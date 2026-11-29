@@ -5,7 +5,7 @@ import {
   parseDoorbellEvent,
   readDoorbellStatus,
   formatRingAgo,
-} from '../use-doorbell.js'
+} from '../doorbell-status.js'
 
 describe('DOORBELL_CATEGORY', () => {
   // The subscription filters on the hub's EventCategory BUS value

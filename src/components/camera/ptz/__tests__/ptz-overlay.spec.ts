@@ -45,13 +45,7 @@ function mountDiscs(ptzToggle?: { open: boolean; onToggle: () => void }) {
       null,
       React.createElement(StreamOverlayControls, {
         frame: { fit: 'cover' as const },
-        layer: {
-          deviceId: 1,
-          config: OVERLAY_DEFAULTS,
-          gates: { audioMeter: false, motion: false, occupancy: false, stats: false, viewers: false, readouts: false, doorbell: false },
-          deviceInfo: 'off' as const,
-          getStats: () => Promise.resolve(null),
-        },
+        layer: { config: OVERLAY_DEFAULTS, onReserve: noop },
         visible: true,
         onRequestHide: noop,
         paused: false,

@@ -49,22 +49,11 @@ describe('the embed mirrors the app\'s overlay size', () => {
 })
 
 describe('every surface that draws read-outs sizes them', () => {
-  it('the single player mounts its read-outs through ONE frame + layer', () => {
+  it('the single player mounts its controls through ONE frame + layer', () => {
     const screen = read('src/screens/CameraDetailScreen.tsx')
     const controls = read('src/components/camera/StreamOverlayControls.tsx')
-    const layer = read('src/components/camera/overlay/OverlayLayer.tsx')
     expect(controls).toContain('<OverlayFrame')
-    expect(controls).toContain('<OverlayLayer')
-    for (const overlay of [
-      '<AudioLevelMeter',
-      '<DeviceInfoOverlay',
-      '<DoorbellBadge',
-      '<OccupancyBadge',
-      '<StreamStatsOverlay',
-      '<LiveViewersBadge',
-    ]) {
-      expect(layer, overlay).toContain(overlay)
-    }
+    expect(controls).toContain('<ChromeLayer')
     // …and the frame follows the player's own fit (letterboxed in fill / wide).
     expect(screen).toContain("fit: fill || isWideDetail ? 'contain' : 'cover'")
   })

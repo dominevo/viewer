@@ -1,0 +1,353 @@
+/**
+ * TileIdentityIndicators — the indicators that say WHICH camera this is and
+ * what is pinned to it: the name pill, the doorbell, the operator's readouts,
+ * and (single view only) the viewing device's pill. Rows of the same stacks as
+ * `TileIndicators`, drawn by `TileOverlayStacks` — the app no longer draws them
+ * itself, so the single view and a wall tile show one look.
+ *
+ * Every value is read from the hub on this page's own connection; the one
+ * exception is the viewing device's own facts (`embed/device-info`), which only
+ * the app can know.
+ */
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useLiveEvent } from '@dominevo/ui-library'
+import type { System } from '@dominevo/sdk'
+import { EventCategory } from '@dominevo/types/enums'
+import { ov } from '../embed/overlay-size'
+import type { TileReadoutConfig } from '../embed/embed-grid-config'
+import { readoutDeviceId, readoutText } from '../embed/readout-values'
+import {
+  LOW_BATTERY_PCT,
+  WEAK_WIFI_PCT,
+  type DeviceInfo,
+} from '../embed/device-info'
+import { fetchDeviceLiveFields, type DeviceLiveField, type LiveQuery } from '../../../src/data/live-fields'
+import {
+  RING_WINDOW_MS,
+  formatRingAgo,
+  parseDoorbellEvent,
+  readDoorbellStatus,
+} from '../../../src/data/doorbell-status'
+import { formatClock, msToNextMinute } from '../../../src/data/host-clock'
+import { THEME } from '../../../src/theme/tokens'
+
+const NAME_REFRESH_MS = 30_000
+const FIELDS_REFRESH_MS = 300_000
+const AGO_TICK_MS = 60_000
+
+/** A row of a stack: never pins itself (the stack box places it). */
+const ROW: CSSProperties = { display: 'flex', pointerEvents: 'none' }
+
+const pillBase: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: ov(6),
+  padding: `${ov(3)} ${ov(8)}`,
+  borderRadius: ov(8),
+  fontFamily: 'system-ui, sans-serif',
+  whiteSpace: 'nowrap',
+  fontVariantNumeric: 'tabular-nums',
+}
+
+// ── Camera name ──────────────────────────────────────────────────────────────
+
+interface DeviceIdentity {
+  readonly name: string
+  readonly online: boolean
+}
+
+interface IdentityRow {
+  readonly id: number
+  readonly name?: string
+  readonly online?: boolean
+}
+
+/** The camera's name and reachability, re-read every 30 s. Null until answered. */
+export function useDeviceIdentity(system: System, deviceId: number): DeviceIdentity | null {
+  const [identity, setIdentity] = useState<DeviceIdentity | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    const read = (): void => {
+      void system.trpcClient.deviceManager.listAll
+        .query({ deviceIds: [deviceId], projection: 'slim' })
+        .then((rows: readonly IdentityRow[]) => {
+          if (cancelled) return
+          const row = rows.find((r) => r.id === deviceId)
+          if (row !== undefined) setIdentity({ name: row.name ?? `Camera ${deviceId}`, online: row.online ?? false })
+        })
+        .catch(() => {
+          /* best-effort: the pill stays as it was */
+        })
+    }
+    read()
+    const timer = setInterval(read, NAME_REFRESH_MS)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [system, deviceId])
+  return identity
+}
+
+export function TileCameraName({ system, deviceId }: { readonly system: System; readonly deviceId: number }) {
+  const identity = useDeviceIdentity(system, deviceId)
+  if (identity === null) return null
+  return (
+    <div style={ROW} data-testid="tile-camera-name">
+      <span
+        className="cs-glass"
+        style={{ ...pillBase, fontSize: ov(13), fontWeight: 600, maxWidth: '100%' }}
+      >
+        <span
+          style={{
+            width: ov(9),
+            height: ov(9),
+            borderRadius: ov(5),
+            flex: 'none',
+            background: identity.online ? THEME.dark.presence : THEME.dark.presenceOff,
+          }}
+        />
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{identity.name}</span>
+      </span>
+    </div>
+  )
+}
+
+// ── Doorbell ─────────────────────────────────────────────────────────────────
+
+interface DoorbellFacts {
+  readonly lastPressedAt: number | null
+  readonly ringingNow: boolean
+}
+
+function useDoorbellFacts(system: System, deviceId: number): DoorbellFacts {
+  const [lastPressedAt, setLastPressedAt] = useState<number | null>(null)
+  const [ringingUntil, setRingingUntil] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
+
+  // The cap's slice seeds the last ring and self-heals a missed event; a camera
+  // without the cap answers nothing, which reads as "never rang".
+  useEffect(() => {
+    let cancelled = false
+    const read = (): void => {
+      void system.trpcClient.doorbell.getStatus
+        .query({ deviceId })
+        .then((status: unknown) => {
+          if (!cancelled) setLastPressedAt(readDoorbellStatus(status).lastPressedAt)
+        })
+        .catch(() => {
+          /* no doorbell cap: never rang */
+        })
+    }
+    read()
+    const timer = setInterval(read, FIELDS_REFRESH_MS)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [system, deviceId])
+
+  useLiveEvent<unknown>(EventCategory.DoorbellOnPressed, (evt) => {
+    const parsed = parseDoorbellEvent(evt.data)
+    if (parsed === null || parsed.deviceId !== deviceId) return
+    setLastPressedAt(parsed.timestamp)
+    setRingingUntil(Date.now() + RING_WINDOW_MS)
+  })
+
+  // The tick expires the ringing window and refreshes the "N ago" label.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), ringingUntil > Date.now() ? 500 : AGO_TICK_MS)
+    return () => clearInterval(timer)
+  }, [ringingUntil])
+
+  return { lastPressedAt, ringingNow: now < ringingUntil }
+}
+
+export function TileDoorbell({ system, deviceId }: { readonly system: System; readonly deviceId: number }) {
+  const { lastPressedAt, ringingNow } = useDoorbellFacts(system, deviceId)
+  const ago = formatRingAgo(lastPressedAt, Date.now())
+  if (!ringingNow && ago === null) return null
+  return (
+    <div style={ROW} data-testid="tile-doorbell">
+      <span
+        style={{
+          ...pillBase,
+          gap: ov(4),
+          fontSize: ov(11),
+          fontWeight: 700,
+          background: ringingNow
+            ? 'color-mix(in srgb, var(--color-primary) 15%, transparent)'
+            : 'color-mix(in srgb, var(--color-background) 80%, transparent)',
+          color: ringingNow ? 'var(--color-primary)' : 'var(--color-foreground-muted)',
+        }}
+      >
+        <svg
+          style={{ width: ov(13), height: ov(13) }}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M10.268 21a2 2 0 0 0 3.464 0" />
+          <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
+        </svg>
+        {ringingNow ? 'Ringing' : `Last ring ${ago ?? ''}`}
+      </span>
+    </div>
+  )
+}
+
+// ── Readouts ─────────────────────────────────────────────────────────────────
+
+const inFlight = new Map<string, Promise<readonly DeviceLiveField[]>>()
+
+/** The SDK client is a proxy over every router; reading a procedure by its
+ *  name is the documented type boundary (`src/data/cap-query` does the same). */
+function liveQueryOf(system: System): LiveQuery {
+  const client = system.trpcClient as unknown as Record<string, Record<string, { query?: (i: unknown) => Promise<unknown> }>>
+  return async (router, method, input) => {
+    const procedure = client[router]?.[method]
+    if (procedure?.query === undefined) return null
+    try {
+      return await procedure.query(input)
+    } catch {
+      return null
+    }
+  }
+}
+
+/** One device's live rows, shared by every chip that reads from it: a second
+ *  chip asking inside a second joins the read already in flight. */
+function readDeviceFields(system: System, deviceId: number): Promise<readonly DeviceLiveField[]> {
+  const key = String(deviceId)
+  const pending = inFlight.get(key)
+  if (pending !== undefined) return pending
+  const read = fetchDeviceLiveFields(liveQueryOf(system), deviceId).finally(() => {
+    setTimeout(() => inFlight.delete(key), 1000)
+  })
+  inFlight.set(key, read)
+  return read
+}
+
+function useDeviceFields(system: System, deviceId: number): readonly DeviceLiveField[] {
+  const [fields, setFields] = useState<readonly DeviceLiveField[]>([])
+  useEffect(() => {
+    let cancelled = false
+    const read = (): void => {
+      void readDeviceFields(system, deviceId).then((rows) => {
+        if (!cancelled) setFields(rows)
+      })
+    }
+    read()
+    const timer = setInterval(read, FIELDS_REFRESH_MS)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [system, deviceId])
+  // A sensor's slice write is announced as `device.state-changed`: re-read then.
+  const source = deviceId
+  useLiveEvent<{ deviceId?: number }>(EventCategory.DeviceStateChanged, (evt) => {
+    if (evt.data?.deviceId !== source) return
+    void readDeviceFields(system, deviceId).then(setFields)
+  })
+  return fields
+}
+
+export function TileReadout({
+  system,
+  deviceId,
+  readout,
+}: {
+  readonly system: System
+  readonly deviceId: number
+  readonly readout: TileReadoutConfig
+}) {
+  const fields = useDeviceFields(system, readoutDeviceId(readout, deviceId))
+  const text = useMemo(() => readoutText(readout, fields), [readout, fields])
+  return (
+    <div style={ROW} data-testid={`tile-readout-${readout.id}`}>
+      <span
+        style={{
+          ...pillBase,
+          gap: ov(5),
+          padding: `${ov(3)} ${ov(7)}`,
+          borderRadius: ov(6),
+          alignItems: 'baseline',
+          background: 'color-mix(in srgb, var(--color-background) 55%, transparent)',
+          color: 'var(--color-foreground)',
+        }}
+      >
+        {readout.showLabel === false ? null : (
+          <span style={{ fontSize: ov(10), fontWeight: 600, color: 'var(--color-foreground-muted)' }}>
+            {readout.label}
+          </span>
+        )}
+        <span style={{ fontSize: ov(12), fontWeight: 700 }}>{text}</span>
+      </span>
+    </div>
+  )
+}
+
+// ── The viewing device ───────────────────────────────────────────────────────
+
+function useClock(locale: string): string {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setTimeout(() => setNow(new Date()), msToNextMinute(Date.now()))
+    return () => clearTimeout(timer)
+  }, [now])
+  return formatClock(now, locale)
+}
+
+export function TileDeviceInfo({ info }: { readonly info: DeviceInfo | undefined }) {
+  const clock = useClock(info?.locale ?? 'en')
+  if (info === undefined) return null
+  const muted = 'var(--color-foreground-muted)'
+  const batteryColor =
+    info.battery?.charging === true
+      ? 'var(--color-info)'
+      : info.battery !== null && info.battery !== undefined && info.battery.percentage <= LOW_BATTERY_PCT
+        ? 'var(--color-danger)'
+        : muted
+  const net = info.network
+  const netColor =
+    net === null || net === undefined
+      ? muted
+      : net.kind === 'offline'
+        ? 'var(--color-danger)'
+        : net.strengthPct !== null && net.strengthPct < WEAK_WIFI_PCT
+          ? 'var(--color-warning)'
+          : muted
+  const item: CSSProperties = { display: 'flex', alignItems: 'center', gap: ov(4) }
+  return (
+    <div style={ROW} data-testid="tile-device-info">
+      <span
+        style={{
+          ...pillBase,
+          gap: ov(8),
+          padding: `${ov(4)} ${ov(8)}`,
+          fontSize: ov(11),
+          fontWeight: 600,
+          background: 'var(--color-surface)',
+          color: muted,
+        }}
+      >
+        <span style={item} data-testid="tile-device-info-clock">{clock}</span>
+        {info.battery ? (
+          <span style={{ ...item, color: batteryColor }} data-testid="tile-device-info-battery">
+            {`${String(info.battery.percentage)}%`}
+          </span>
+        ) : null}
+        {net ? (
+          <span style={{ ...item, color: netColor }} data-testid="tile-device-info-network">
+            {net.kind === 'offline' ? 'Offline' : (net.label ?? net.kind)}
+          </span>
+        ) : null}
+      </span>
+    </div>
+  )
+}

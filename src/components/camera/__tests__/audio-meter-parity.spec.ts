@@ -24,16 +24,7 @@ import {
 
 const SRC = join(process.cwd(), 'src')
 
-describe('one meter, three hosts', () => {
-  it('the single player mounts the ONE overlay layer, which mounts AudioLevelMeter', () => {
-    const screen = readFileSync(join(SRC, 'screens', 'CameraDetailScreen.tsx'), 'utf8')
-    const layer = readFileSync(join(SRC, 'components', 'camera', 'overlay', 'OverlayLayer.tsx'), 'utf8')
-    const controls = readFileSync(join(SRC, 'components', 'camera', 'StreamOverlayControls.tsx'), 'utf8')
-    expect(layer).toContain('<AudioLevelMeter')
-    expect(screen).toContain('<StreamOverlayControls')
-    expect(controls).toContain('<OverlayLayer')
-  })
-
+describe('one meter, two hosts', () => {
   it('the embed pill uses the shared orientation, not a always-compact stack', () => {
     const embed = readFileSync(
       join(process.cwd(), 'embed', 'src', 'components', 'TileIndicators.tsx'),

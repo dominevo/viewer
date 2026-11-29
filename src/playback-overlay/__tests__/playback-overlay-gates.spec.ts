@@ -4,27 +4,21 @@ import { join } from 'node:path'
 import { resolvePlaybackGates } from '../playback-overlay-source'
 
 describe('which source an overlay draws from', () => {
-  it('the motion gate follows either source, and nothing else (planning#745)', () => {
-    expect(resolvePlaybackGates({ isLive: false, paused: false, availability: 'known', audioDbfs: null }).motion).toBe(true)
-    expect(resolvePlaybackGates({ isLive: false, paused: false, availability: 'unknown', audioDbfs: null }).motion).toBe(false)
-  })
-
   it('live edge, playing: the live feeds', () => {
-    const g = resolvePlaybackGates({ isLive: true, paused: false, availability: 'unknown', audioDbfs: null })
-    expect(g).toMatchObject({ liveOverlays: true, fromPlayback: false, boxes: true, border: true, occupancy: true, audioMeter: true })
+    const g = resolvePlaybackGates({ isLive: true, paused: false, availability: 'unknown' })
+    expect(g).toEqual({ liveOverlays: true, fromPlayback: false, boxes: true, border: true })
   })
   it('live edge, paused on a poster: nothing', () => {
-    const g = resolvePlaybackGates({ isLive: true, paused: true, availability: 'known', audioDbfs: null })
-    expect(g).toMatchObject({ liveOverlays: false, fromPlayback: false, boxes: false, occupancy: false, audioMeter: false })
+    const g = resolvePlaybackGates({ isLive: true, paused: true, availability: 'known' })
+    expect(g).toEqual({ liveOverlays: false, fromPlayback: false, boxes: false, border: false })
   })
-  it('recorded, range known: stored boxes, border and occupancy; no meter without a level', () => {
-    const g = resolvePlaybackGates({ isLive: false, paused: false, availability: 'known', audioDbfs: null })
-    expect(g).toMatchObject({ fromPlayback: true, boxes: true, border: true, occupancy: true, audioMeter: false })
-    expect(resolvePlaybackGates({ isLive: false, paused: false, availability: 'known', audioDbfs: -30 }).audioMeter).toBe(true)
+  it('recorded, range known: stored boxes and border', () => {
+    const g = resolvePlaybackGates({ isLive: false, paused: false, availability: 'known' })
+    expect(g).toEqual({ liveOverlays: false, fromPlayback: true, boxes: true, border: true })
   })
   it('recorded, range unknown: every overlay hidden', () => {
-    const g = resolvePlaybackGates({ isLive: false, paused: false, availability: 'unknown', audioDbfs: null })
-    expect(g).toMatchObject({ liveOverlays: false, fromPlayback: false, boxes: false, border: false, occupancy: false, audioMeter: false })
+    const g = resolvePlaybackGates({ isLive: false, paused: false, availability: 'unknown' })
+    expect(g).toEqual({ liveOverlays: false, fromPlayback: false, boxes: false, border: false })
   })
 })
 

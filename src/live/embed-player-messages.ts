@@ -4,7 +4,8 @@
  * = embed→host (state / micState). Pure.
  */
 import type { WebrtcTarget } from './signaling-types.js'
-import type { GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
+import type { GridHighlightEmbedConfig, TileOverlayEmbedConfig } from '../grid-embed/embed-config.js'
+import type { DeviceInfoEmbed, ReservedSlotsEmbed } from './overlay-bridge.js'
 
 export type EmbedPlayerState = 'connecting' | 'playing' | 'error'
 export type MicState = 'idle' | 'starting' | 'talking' | 'error'
@@ -14,6 +15,10 @@ export type PlayerCommand =
   | { readonly kind: 'setTarget'; readonly value: WebrtcTarget }
   | { readonly kind: 'setStats'; readonly value: boolean }
   | { readonly kind: 'setHighlight'; readonly value: GridHighlightEmbedConfig }
+  | { readonly kind: 'setOverlay'; readonly value: TileOverlayEmbedConfig | null }
+  | { readonly kind: 'setReservedSlots'; readonly value: ReservedSlotsEmbed }
+  | { readonly kind: 'setControlsVisible'; readonly value: boolean }
+  | { readonly kind: 'setDeviceInfo'; readonly value: DeviceInfoEmbed | null }
   | { readonly kind: 'setSnapshot'; readonly value: string }
   | { readonly kind: 'setMic'; readonly value: boolean }
   | { readonly kind: 'fit'; readonly w: number; readonly h: number }

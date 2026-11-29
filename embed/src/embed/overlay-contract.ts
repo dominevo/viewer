@@ -15,7 +15,14 @@
  *    own interactive chrome (control groups, PTZ disc, anything that stays
  *    native) occupies. The embed's stack at that anchor starts after it, so
  *    nothing overlaps. Sent when the client's layout changes, never per frame.
- * 3. PLAYBACK — there is NOTHING to send. In recorded playback the embed
+ * 3. CONTROLS VISIBLE — `setControlsVisible(boolean)`: the client's auto-hiding
+ *    controls are showing. The indicators the config flags `fade` (and the
+ *    readouts flagged `fade`) go away with them.
+ * 4. DEVICE INFO — `setDeviceInfo` ({@link DeviceInfo}): the VIEWING device's
+ *    battery and link, which only the client can know. Drawn at
+ *    `overlay.deviceInfo`, in the single view only (a wall carries one pill of
+ *    its own).
+ * 5. PLAYBACK — there is NOTHING to send. In recorded playback the embed
  *    reads the same stored tracks / audio history / motion episodes from the
  *    hub on its own connection and evaluates the app's shared pure source
  *    (`src/playback-overlay`) at its OWN presented clock (`playback/
@@ -40,4 +47,6 @@ export type ReservedSlots = Readonly<Partial<Record<OverlayAnchor, ReservedSlot>
 export const OVERLAY_COMMANDS = {
   setOverlay: 'setOverlay',
   setReservedSlots: 'setReservedSlots',
+  setControlsVisible: 'setControlsVisible',
+  setDeviceInfo: 'setDeviceInfo',
 } as const

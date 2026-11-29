@@ -127,7 +127,7 @@ function epochArg(call: PlayerCall | undefined): number {
 
 async function openTheater(): Promise<void> {
   mountScreen(React.createElement(CameraDetailScreen, { deviceId: 1 }), { hub: HUB })
-  await screen.findAllByText(CAMERA_NAME)
+  await screen.findByTestId('timeline-nav-capsule')
   deliverLayout(document.body, PHONE)
 }
 

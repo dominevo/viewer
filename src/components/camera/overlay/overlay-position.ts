@@ -104,9 +104,7 @@ export const OVERLAY_POSITION_GRID: readonly (readonly OverlayPosition[])[] = [
  * its top-left corner landing at 50%.
  *
  * Lives here, beside the vocabulary, because more than one overlay needs it:
- * it was private to `OverlayReadouts` until the motion badge became
- * positionable on 2026-08-02, and a second copy would be a second set of
- * numbers to drift.
+ * a second copy would be a second set of numbers to drift.
  */
 export const ANCHOR_PLACEMENT: Readonly<Record<OverlayAnchor, object>> = {
   'top-left': { top: 8, left: 8, alignItems: 'flex-start' },

@@ -162,6 +162,11 @@ import { BottomNavBar } from '../navigation/BottomNavBar.js'
 import { bottomNavFootprint } from '../navigation/bottom-nav-metrics.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { LiveView, type LiveViewHandle } from '../live/LiveView.js'
+import { deviceInfoEmbedFor, sameReservedSlots, type OverlayBridge, type ReservedSlotsEmbed } from '../live/overlay-bridge.js'
+import { singleViewOverlayFor } from '../grid-embed/embed-config.js'
+import { useHostBattery } from '../data/use-host-battery.js'
+import { useHostNetwork } from '../data/use-host-network.js'
+import { useDateLocale } from '../lib/date-locale.js'
 import type { PlayerStatus } from '../live/live-view-types.js'
 import {
   resolvePlayRecovery,
@@ -193,15 +198,13 @@ import { useStreamAspect } from '../live/stream-aspect.js'
 import { PlaybackOverlayDriver } from '../playback-overlay/PlaybackOverlayDriver.js'
 import type { PresentedReport } from '../playback-overlay/playback-clock.js'
 import { createPlaybackOverlayStore, usePlaybackSlice } from '../playback-overlay/playback-overlay-store.js'
-import { NO_OCCUPANCY, resolvePlaybackGates, sameOccupancy } from '../playback-overlay/playback-overlay-source.js'
+import { resolvePlaybackGates } from '../playback-overlay/playback-overlay-source.js'
 import { MotionBoxesOverlay } from '../components/camera/MotionBoxesOverlay.js'
 import { StationaryBoxesOverlay } from '../components/camera/StationaryBoxesOverlay.js'
 import { MotionRegionsOverlay } from '../components/camera/MotionRegionsOverlay.js'
 import { DiscardedBoxesOverlay } from '../components/camera/DiscardedBoxesOverlay.js'
-import { AudioMeterPicker } from '../components/camera/AudioLevelMeter.js'
 import { useSettingsStore } from '../store/settings-store.js'
 import { matchesDetectionClass } from '../../shared/highlight-classes.js'
-import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
 import { ZoneDrawOverlay } from '../components/camera/ZoneDrawOverlay.js'
 import { highlightBorderEnabled } from '../components/camera/overlay/highlight-border.js'
 import { ConfiguredZonesOverlay } from '../components/camera/ConfiguredZonesOverlay.js'
@@ -282,7 +285,6 @@ import {
 } from '../components/camera/theater/timeline-dock.js'
 import { timelineDockDisc } from '../components/camera/stream-control-items.js'
 import { CameraStatusDot } from '../components/camera/CameraStatusDot.js'
-import { CameraNameTag } from '../components/camera/overlay/CameraNameTag.js'
 import { useRunOnKeyChange } from '../hooks/use-run-on-key-change.js'
 import { useDetections } from '../data/use-detections.js'
 import { useAudioActive } from '../data/use-audio.js'
@@ -291,7 +293,7 @@ import { useHeld } from '../data/use-held.js'
 import { useCameraLocalStore } from '../store/camera-local-store.js'
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
 import { opensMuted } from '../live/audio-on-open.js'
-import { doorbellBadgeEnabled, hasLayer, placeOverlay } from '../components/camera/overlay/overlay-config.js'
+import { hasLayer } from '../components/camera/overlay/overlay-config.js'
 import { useCameraViewOptions } from '../hooks/use-camera-view-options.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
 import { buildHighlightEmbedConfig, type GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
@@ -1552,18 +1554,6 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const shelfPanelHasPtz =
     canActuate && (shelfPanelCamera?.features ?? []).includes(FEATURE.ptz)
 
-  // Tapping the meter on the video moves it — the fast spatial way, and it
-  // writes to the SAME document the panel edits, so the two never disagree.
-  const [audioPickerOpen, setAudioPickerOpen] = useState(false)
-  const onOpenAudioPicker = useCallback(() => setAudioPickerOpen(true), [])
-  const onCloseAudioPicker = useCallback(() => setAudioPickerOpen(false), [])
-  const onSetAudioPosition = useCallback(
-    (position: OverlayPosition) => {
-      onSetOverlay(placeOverlay(overlay, 'audioMeter', position))
-      setAudioPickerOpen(false)
-    },
-    [onSetOverlay, overlay],
-  )
   const onToggleControls = useCallback(() => setControlsVisible((v) => !v), [])
   const onHideControls = useCallback(() => setControlsVisible(false), [])
 
@@ -1731,7 +1721,6 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     focusOnDemandCamera(deviceId)
   }, [deviceId])
   // Stats overlay reads live health from the same handle (polled by the overlay).
-  const getStats = useCallback(() => liveRef.current?.getStats() ?? Promise.resolve(null), [])
 
   // Two-way audio: a real intercom session. Surfacing the talk error keeps a
   // denied-mic / unsupported-camera failure visible instead of silent.
@@ -2643,21 +2632,10 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const playbackStore = useMemo(createPlaybackOverlayStore, [])
   const playbackAvailability = usePlaybackSlice(playbackStore, (f) => f.availability, Object.is)
   const playbackMotion = usePlaybackSlice(playbackStore, (f) => f.availability === 'known' && f.motion, Object.is)
-  const playbackOccupancy = usePlaybackSlice(
-    playbackStore,
-    (f) => (f.availability === 'known' ? f.occupancy : NO_OCCUPANCY),
-    sameOccupancy,
-  )
-  const playbackAudio = usePlaybackSlice(
-    playbackStore,
-    (f) => (f.availability === 'known' ? f.audioDbfs : null),
-    Object.is,
-  )
   const gates = resolvePlaybackGates({
     isLive: status.isLive,
     paused,
     availability: playbackAvailability,
-    audioDbfs: playbackAudio,
   })
   const playbackOverlaysVisible = gates.fromPlayback
   // The robot moves only with its monitor open: the drive overlay is drawn
@@ -2683,6 +2661,28 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // The WebView embed draws its OWN highlight/boxes; disable them (enabled:false)
   // + zeroed triggers) whenever we're not on the live edge so the embed stops
   // painting live overlays over recorded footage. Re-enabled on go-live.
+  // The indicators over the picture are the embed's: the app says WHAT and
+  // WHERE (`overlay`), how much of each corner its own controls occupy
+  // (`reservedSlots`, measured by `ChromeLayer`), whether they show, and the
+  // facts of THIS device the page cannot read (battery, network, locale).
+  const overlaySize = useDeviceSettingsStore((s) => s.settings.overlaySize)
+  const [reservedSlots, setReservedSlotsState] = useState<ReservedSlotsEmbed>({})
+  const setReservedSlots = useCallback(
+    (next: ReservedSlotsEmbed) => setReservedSlotsState((prev) => (sameReservedSlots(prev, next) ? prev : next)),
+    [],
+  )
+  const hostBattery = useHostBattery()
+  const hostNetwork = useHostNetwork()
+  const hostLocale = useDateLocale()
+  const overlayBridge = useMemo<OverlayBridge>(
+    () => ({
+      overlay: singleViewOverlayFor(overlay, deviceId, overlaySize, deviceInfoPosition),
+      reservedSlots,
+      controlsVisible,
+      deviceInfo: deviceInfoPosition === 'off' ? null : deviceInfoEmbedFor(hostLocale, hostBattery, hostNetwork),
+    }),
+    [overlay, deviceId, overlaySize, deviceInfoPosition, reservedSlots, controlsVisible, hostLocale, hostBattery, hostNetwork],
+  )
   const activeEmbedHighlight = useMemo<GridHighlightEmbedConfig>(
     () => gateLiveHighlight(embedHighlight, liveOverlaysVisible),
     [embedHighlight, liveOverlaysVisible],
@@ -2901,6 +2901,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                 muted={muted}
                 target={liveTarget}
                 highlight={activeEmbedHighlight}
+                overlayBridge={overlayBridge}
                 initialSeekMs={embedInitialSeek}
                 initialClip={embedInitialClip}
                 onPlaybackState={onEmbedPlaybackState}
@@ -3028,10 +3029,6 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
               in TheaterTimeline). The over-video jog row was removed so the nav
               controls no longer sit on the stream. */}
 
-          {audioPickerOpen ? (
-            <AudioMeterPicker position={overlay.audioMeter} onPick={onSetAudioPosition} onClose={onCloseAudioPicker} />
-          ) : null}
-
           {/* The battery hold uses the ORDINARY transports (the stream controls'
               play and the playback bar's play) — the dedicated centre disc +
               "sleeping" hint duplicated both and read as three play buttons
@@ -3047,35 +3044,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
               toggles it. */}
           <StreamOverlayControls
             frame={{ fit: fill || isWideDetail ? 'contain' : 'cover', aspect: streamAspect }}
-            layer={{
-              deviceId,
-              config: overlay,
-              hasDoorbell,
-              deviceInfo: deviceInfoPosition,
-              getStats,
-              playback: playbackOverlaysVisible
-                ? { occupancy: playbackOccupancy, audioDbfs: playbackAudio }
-                : undefined,
-              gates: {
-                audioMeter: gates.audioMeter,
-                motion: playbackOverlaysVisible ? playbackMotion : liveOverlaysVisible && motionActive,
-                readouts: liveOverlaysVisible && status.isLive,
-                viewers: liveOverlaysVisible && status.isLive,
-                occupancy: gates.occupancy,
-                stats: true,
-                doorbell: doorbellBadgeEnabled({ hasDoorbell, switchedOn: overlay.doorbell, overlaysVisible: liveOverlaysVisible }),
-              },
-              name: (
-                <CameraNameTag
-                  deviceId={deviceId}
-                  name={name}
-                  online={online}
-                  disabled={disabled}
-                  sleeping={cameraSleeping}
-                />
-              ),
-              onPressAudioMeter: onOpenAudioPicker,
-            }}
+            layer={{ config: overlay, onReserve: setReservedSlots }}
             visible={controlsVisible}
             onRequestHide={onHideControls}
             paused={effectivePaused}

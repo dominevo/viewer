@@ -653,17 +653,6 @@ export function parseOverlayConfig(raw: unknown): OverlayConfig {
   }
 }
 
-/** Does the screen draw the doorbell badge? Only for a doorbell camera whose
- *  operator switched it on, while the live overlays are showing. */
-export function doorbellBadgeEnabled(input: {
-  readonly hasDoorbell: boolean
-  /** `OverlayConfig.doorbell` */
-  readonly switchedOn: boolean
-  readonly overlaysVisible: boolean
-}): boolean {
-  return input.hasDoorbell && input.switchedOn && input.overlaysVisible
-}
-
 /**
  * Move an overlay to a position. A placed overlay joins the END of the order
  * (the operator's own order is the order they placed things in), and moving to

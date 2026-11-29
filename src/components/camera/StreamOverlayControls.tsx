@@ -7,9 +7,10 @@
  * hide/show, auto-hide, press re-arm and the disc chrome). The two clusters are
  * OVERLAYS like the others — each with a position of its own in the global
  * overlay document (`controlsLeft` / `controlsRight`, bottom-left and
- * bottom-right by default) — so this component also mounts the `OverlayLayer`:
- * the controls, the camera name and the badges share one stack per corner and
- * never overlap. History is just another left-cluster
+ * bottom-right by default) — so this component also mounts the `ChromeLayer`,
+ * which stacks them per corner and tells the embed (the one component that
+ * draws every indicator) how much of each corner they take, so the two never
+ * overlap. History is just another left-cluster
  * item when `timelineToggle` is provided (fill / landscape). A sibling
  * History disc that ignored `visible` is how tap-to-hide left the timeline
  * trigger on screen (operator, 2026-08-23).
@@ -48,7 +49,7 @@ import {
   type OverlayEdgePad,
 } from './OverlayDiscGroup.js'
 import { OverlayFrame, type OverlayFrameProps } from './overlay/OverlayFrame.js'
-import { OverlayLayer, type OverlayLayerProps } from './overlay/OverlayLayer.js'
+import { ChromeLayer, type ChromeLayerProps } from './overlay/ChromeLayer.js'
 import {
   muteDisc,
   talkDisc,
@@ -77,8 +78,8 @@ export interface StreamOverlayControlsProps {
   /** How the overlay container fits the picture (scale only — overlays anchor
    *  to the container) and the stream's aspect. */
   readonly frame: Pick<OverlayFrameProps, 'fit' | 'aspect'>
-  /** Everything the stack draws besides the controls themselves. */
-  readonly layer: Omit<OverlayLayerProps, 'controls' | 'controlsVisible' | 'edgePad'>
+  /** Where the two control groups sit, and where their measured size goes. */
+  readonly layer: Pick<ChromeLayerProps, 'config' | 'onReserve'>
   /** Parent-owned visibility (the stage's single-tap gesture toggles it). */
   readonly visible: boolean
   /** Inactivity auto-hide callback — the parent owns `visible`. */
@@ -223,7 +224,7 @@ export function StreamOverlayControls({
 
   return (
     <OverlayFrame fit={frame.fit} aspect={frame.aspect}>
-      <OverlayLayer {...layer} controls={clusters} controlsVisible={visible} edgePad={edgePad} />
+      <ChromeLayer {...layer} controls={clusters} controlsVisible={visible} edgePad={edgePad} />
     </OverlayFrame>
   )
 }

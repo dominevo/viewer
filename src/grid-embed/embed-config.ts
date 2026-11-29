@@ -8,7 +8,12 @@
 import type { GridQuality, GridLayout, ResolvedGridOptions, GridHighlightSettings } from '../store/grid-store.js'
 import type { HighlightAppearance } from '../store/settings-store.js'
 import { DEFAULT_OVERLAY_SIZE, type OverlaySize } from '../components/camera/overlay/overlay-size.js'
-import { type OverlayConfig } from '../components/camera/overlay/overlay-config.js'
+import {
+  readoutsForCamera,
+  type FadeableOverlay,
+  type OverlayConfig,
+  type OverlayReadout,
+} from '../components/camera/overlay/overlay-config.js'
 import type { OverlayAnchor, OverlayPosition } from '../components/camera/overlay/overlay-position.js'
 import { highlightBorderEnabled } from '../components/camera/overlay/highlight-border.js'
 import type { GridCellSpan } from './embed-messages.js'
@@ -56,6 +61,19 @@ export function buildHighlightEmbedConfig(
   }
 }
 
+/** One pinned readout as it travels: which field, and where. The page reads the
+ *  value from the hub. Mirrors the page's `tileReadoutSchema`. */
+export interface TileReadoutEmbedConfig {
+  readonly id: string
+  readonly source: OverlayReadout['source']
+  readonly label: string
+  readonly unit?: string
+  readonly precision?: number
+  readonly corner: OverlayAnchor
+  readonly fade?: boolean
+  readonly showLabel?: boolean
+}
+
 /**
  * ONE camera's indicators as they travel to the embed. Mirrors the page's
  * `tileOverlaySchema` (`embed/src/embed/embed-grid-config.ts`).
@@ -80,6 +98,16 @@ export interface TileOverlayEmbedConfig {
   readonly viewers?: OverlayPosition
   /** The operator's stacking order, as in the single view. */
   readonly order?: readonly string[]
+  /** The camera's name pill — the single view's; a wall tile draws its own bar. */
+  readonly cameraName?: OverlayPosition
+  /** The doorbell indicator, at the corner the operator chose. */
+  readonly doorbell?: OverlayPosition
+  /** The VIEWING device's pill — the single view's (a wall has one of its own). */
+  readonly deviceInfo?: OverlayPosition
+  /** The operator's pinned readouts for THIS camera. */
+  readonly readouts?: readonly TileReadoutEmbedConfig[]
+  /** Indicator ids that hide with the host's auto-hiding controls. */
+  readonly fade?: readonly string[]
   /** The device's overlay size. Absent = `medium`, so a wall that never touched
    *  the setting sends exactly the bytes it always did; the page reads an
    *  absent field as medium. */
@@ -106,13 +134,18 @@ export interface TileOverlayEmbedConfig {
 export function tileOverlayFor(
   overlay: OverlayConfig,
   size: OverlaySize = DEFAULT_OVERLAY_SIZE,
+  deviceId?: number,
 ): TileOverlayEmbedConfig | null {
+  const readouts =
+    deviceId === undefined ? [] : readoutsForCamera(overlay.readouts, deviceId).map(readoutForEmbed)
   const config: TileOverlayEmbedConfig = {
     ...(overlay.motionBadge !== 'off' ? { motionBadge: overlay.motionBadge } : {}),
     ...(overlay.audioMeter !== 'off' ? { audioMeter: overlay.audioMeter } : {}),
     ...(overlay.occupancy !== 'off' ? { occupancy: overlay.occupancy } : {}),
     ...(overlay.stats !== 'off' ? { stats: true, statsAt: overlay.stats } : {}),
     ...(overlay.viewers !== 'off' ? { viewers: overlay.viewers } : {}),
+    ...(overlay.doorbell ? { doorbell: overlay.doorbellAnchor } : {}),
+    ...(readouts.length > 0 ? { readouts } : {}),
   }
   if (Object.keys(config).length === 0) return null
   // The size rides only on a camera that draws something — it describes how
@@ -120,6 +153,50 @@ export function tileOverlayFor(
   const ordered: TileOverlayEmbedConfig =
     overlay.order.length > 0 ? { ...config, order: [...overlay.order] } : config
   return size === DEFAULT_OVERLAY_SIZE ? ordered : { ...ordered, size }
+}
+
+function readoutForEmbed(r: OverlayReadout): TileReadoutEmbedConfig {
+  return {
+    id: r.id,
+    source: r.source,
+    label: r.label,
+    corner: r.corner,
+    ...(r.unit !== undefined ? { unit: r.unit } : {}),
+    ...(r.precision !== undefined ? { precision: r.precision } : {}),
+    ...(r.fade === true ? { fade: true } : {}),
+    ...(r.showLabel === false ? { showLabel: false } : {}),
+  }
+}
+
+/** The overlay ids the operator flagged `fade`, readouts included. */
+function fadedIds(overlay: OverlayConfig, readouts: readonly TileReadoutEmbedConfig[]): readonly string[] {
+  const named = (Object.keys(overlay.fade) as FadeableOverlay[]).filter((id) => overlay.fade[id])
+  return [...named, ...readouts.filter((r) => r.fade === true).map((r) => `readout:${r.id}`)]
+}
+
+/**
+ * The SINGLE view's overlay: the wall tile's rows plus what only one picture
+ * has — the camera's name and the viewing device's pill — and the `fade` flags
+ * that follow the client's auto-hiding controls. Null when nothing is placed.
+ * The client's own control groups are never part of it: they are native chrome,
+ * and reach the page as reserved slots.
+ */
+export function singleViewOverlayFor(
+  overlay: OverlayConfig,
+  deviceId: number,
+  size: OverlaySize,
+  deviceInfo: OverlayPosition,
+): TileOverlayEmbedConfig | null {
+  const rows = tileOverlayFor(overlay, size, deviceId) ?? (size === DEFAULT_OVERLAY_SIZE ? {} : { size })
+  const config: TileOverlayEmbedConfig = {
+    ...rows,
+    ...(overlay.cameraName !== 'off' ? { cameraName: overlay.cameraName } : {}),
+    ...(deviceInfo !== 'off' ? { deviceInfo } : {}),
+  }
+  const placed = Object.keys(config).filter((k) => k !== 'size' && k !== 'order')
+  if (placed.length === 0) return null
+  const fade = fadedIds(overlay, rows.readouts ?? [])
+  return fade.length > 0 ? { ...config, fade } : config
 }
 
 /** One camera's resolved overlay, as the caller reads it out of the prefs. */
@@ -137,7 +214,7 @@ export function buildTileOverlayMap(
 ): Readonly<Record<string, TileOverlayEmbedConfig>> {
   const map: Record<string, TileOverlayEmbedConfig> = {}
   for (const entry of entries) {
-    const config = tileOverlayFor(entry.overlay, size)
+    const config = tileOverlayFor(entry.overlay, size, entry.deviceId)
     if (config !== null) map[String(entry.deviceId)] = config
   }
   return map

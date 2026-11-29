@@ -19,6 +19,7 @@ import type { FrameSnapshot } from './frame-snapshot-protocol.js'
 import type { WebrtcTarget } from './signaling-types.js'
 import type { PipStartResult } from './pip-request.js'
 import type { GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
+import type { OverlayBridge } from './overlay-bridge.js'
 import type { PlaybackMode } from '../recording/playback-status.js'
 
 /** The player's connection lifecycle, as the embed reports it. */
@@ -54,6 +55,10 @@ export interface LiveViewProps {
    *  border is occluded by the video's compositing layer on iOS). Ignored by the
    *  native player (it draws the border natively). */
   readonly highlight?: GridHighlightEmbedConfig
+  /** What the player draws over its picture and where the app's own chrome
+   *  is (`overlay-bridge`). The embed draws every indicator; the app draws
+   *  none of them. */
+  readonly overlayBridge?: OverlayBridge
   /** Deep-link "go to this moment" (`?at=` → epoch ms), carried INSIDE the
    *  embed config: a NEW embed enters recorded at this instant the moment its
    *  control channel opens (no host round-trip). The host keeps its deferred

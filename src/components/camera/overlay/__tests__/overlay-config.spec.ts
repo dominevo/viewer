@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   addReadout,
-  doorbellBadgeEnabled,
   FADE_DEFAULTS,
   FADEABLE_OVERLAYS,
   isDefaultOverlay,
@@ -313,38 +312,18 @@ describe('live fields', () => {
 })
 
 describe('every overlay of the document has a consumer', () => {
-  it('the layer draws each placed overlay; the screen hands it the document', () => {
-    const layer = readFileSync(join(process.cwd(), 'src', 'components', 'camera', 'overlay', 'OverlayLayer.tsx'), 'utf8')
-    const screen = readFileSync(join(process.cwd(), 'src', 'screens', 'CameraDetailScreen.tsx'), 'utf8')
-    for (const node of ['<AudioLevelMeter', '<OccupancyBadge', '<StreamStatsOverlay', '<LiveViewersBadge', '<DoorbellBadge']) {
-      expect(layer, node).toContain(node)
-    }
-    expect(screen).toContain('config: overlay')
-  })
-
-  it('the motion pill is placed by anchor, in the grid embed as in the single view', () => {
+  it('the screen hands the document to the embed; the host layer draws none of it', () => {
     const read = (...p: string[]): string => readFileSync(join(process.cwd(), ...p), 'utf8')
-    expect(read('src', 'screens', 'CameraDetailScreen.tsx')).not.toContain('<MotionBadge')
-    expect(read('src', 'components', 'CameraCard.tsx')).not.toContain('<MotionBadge')
+    const screen = read('src', 'screens', 'CameraDetailScreen.tsx')
+    expect(screen).toContain('singleViewOverlayFor(overlay, deviceId')
+    expect(screen).toContain('overlayBridge={overlayBridge}')
     expect(read('embed', 'src', 'components', 'TileOverlayStacks.tsx')).toContain('<TileMotionBadge')
-  })
-
-  it('the readouts and the badges use the stack, not a private placement map', () => {
-    const readouts = readFileSync(
-      join(process.cwd(), 'src', 'components', 'camera', 'overlay', 'OverlayReadouts.tsx'),
-      'utf8',
-    )
-    expect(readouts).not.toContain('CORNER_STYLE')
-    expect(readouts).not.toContain('ANCHOR_PLACEMENT')
   })
 })
 
 describe('the doorbell badge is an opt-in overlay', () => {
-  const live = { hasDoorbell: true, overlaysVisible: true }
-
   it('is off by default, so the default config draws no badge', () => {
     expect(OVERLAY_DEFAULTS.doorbell).toBe(false)
-    expect(doorbellBadgeEnabled({ ...live, switchedOn: OVERLAY_DEFAULTS.doorbell })).toBe(false)
   })
 
   it('a document stored before the field existed reads as off', () => {
@@ -352,16 +331,10 @@ describe('the doorbell badge is an opt-in overlay', () => {
     expect(stored.doorbell).toBe(false)
   })
 
-  it('draws on a doorbell camera once switched on, and persists', () => {
+  it('once switched on, persists', () => {
     const on = patchOverlay(OVERLAY_DEFAULTS, { doorbell: true })
     expect(isDefaultOverlay(on)).toBe(false)
     expect(parseOverlayConfig(on).doorbell).toBe(true)
-    expect(doorbellBadgeEnabled({ ...live, switchedOn: on.doorbell })).toBe(true)
-  })
-
-  it('never draws on a camera without a doorbell, or while overlays are hidden', () => {
-    expect(doorbellBadgeEnabled({ hasDoorbell: false, switchedOn: true, overlaysVisible: true })).toBe(false)
-    expect(doorbellBadgeEnabled({ hasDoorbell: true, switchedOn: true, overlaysVisible: false })).toBe(false)
   })
 })
 

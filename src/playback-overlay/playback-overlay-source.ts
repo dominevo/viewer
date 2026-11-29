@@ -433,7 +433,6 @@ export interface PlaybackGateInput {
   readonly isLive: boolean
   readonly paused: boolean
   readonly availability: PlaybackOverlayFrame['availability']
-  readonly audioDbfs: number | null
 }
 
 export interface PlaybackGates {
@@ -441,14 +440,9 @@ export interface PlaybackGates {
   readonly liveOverlays: boolean
   /** Recorded playback with a known range: the stored-track source draws. */
   readonly fromPlayback: boolean
-  /** Boxes, highlight border and occupancy follow either source. */
+  /** Boxes and the highlight border follow either source. */
   readonly boxes: boolean
   readonly border: boolean
-  readonly occupancy: boolean
-  /** The motion pill, border and regions follow either source too. */
-  readonly motion: boolean
-  /** Playback never shows a meter without a real level. */
-  readonly audioMeter: boolean
 }
 
 /** Which source an overlay draws from: live, stored tracks, or nothing. */
@@ -461,16 +455,7 @@ export function resolvePlaybackGates(input: PlaybackGateInput): PlaybackGates {
     fromPlayback,
     boxes: shown,
     border: shown,
-    occupancy: shown,
-    motion: shown,
-    audioMeter: liveOverlays || (fromPlayback && input.audioDbfs !== null),
   }
 }
 
 const NO_REGIONS: readonly MotionRegionBox[] = []
-
-export const NO_OCCUPANCY: readonly OccupancyCount[] = []
-
-export function sameOccupancy(a: readonly OccupancyCount[], b: readonly OccupancyCount[]): boolean {
-  return a.length === b.length && a.every((c, i) => c.className === b[i]?.className && c.count === b[i]?.count)
-}

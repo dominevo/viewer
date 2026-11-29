@@ -50,6 +50,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     videoStyle,
     showStats = false,
     highlight,
+    overlayBridge,
     initialSeekMs,
     onPlaybackState,
     onPlayerState,
@@ -99,13 +100,14 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
             muted,
             stats: showStats,
             highlight,
+            ...(overlayBridge?.overlay ? { overlay: overlayBridge.overlay } : {}),
             // Deep-link go-to-moment — handed over in the embed-ready→embed-config
             // handshake (page boot only); cleared by the host once settled so an
             // iframe reload never re-seeks to a stale instant.
             ...(initialSeekMs !== undefined ? { initialSeekMs } : {}),
           })
         : {},
-    [serverUrl, token, deviceId, target, muted, showStats, highlight, initialSeekMs],
+    [serverUrl, token, deviceId, target, muted, showStats, highlight, overlayBridge?.overlay, initialSeekMs],
   )
 
   const channelRef = useRef(createEmbedChannel())
@@ -242,6 +244,16 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   useEffect(() => postCommand({ kind: 'setMuted', value: muted }), [muted, postCommand])
   useEffect(() => postCommand({ kind: 'setTarget', value: target }), [target, postCommand])
   useEffect(() => postCommand({ kind: 'setStats', value: showStats }), [showStats, postCommand])
+  // The overlay contract (`overlay-bridge`): the page draws every indicator.
+  const overlayKey = JSON.stringify(overlayBridge ?? null)
+  useEffect(() => {
+    if (!overlayBridge) return
+    postCommand({ kind: 'setOverlay', value: overlayBridge.overlay })
+    postCommand({ kind: 'setReservedSlots', value: overlayBridge.reservedSlots })
+    postCommand({ kind: 'setControlsVisible', value: overlayBridge.controlsVisible })
+    postCommand({ kind: 'setDeviceInfo', value: overlayBridge.deviceInfo })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlayKey, state, postCommand])
   // Renewed access token (D812): the host SessionKeeper slides the session;
   // the iframe must adopt it or dies at the 2 h access-token mark. The page
   // no-ops when the value matches what it already holds.

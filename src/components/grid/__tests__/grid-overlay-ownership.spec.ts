@@ -97,7 +97,7 @@ describe('what the cell menu offers, the TILE draws', () => {
     expect(stacks).toContain('<TileStats')
     expect(tile).toContain('showMotion && !paused')
     // Placement is the single view's stacking, not a private corner per indicator.
-    expect(stacks).toContain('buildTileStacks(overlay, reserved)')
+    expect(stacks).toContain('buildTileStacks(overlay, reserved, controlsVisible)')
     expect(code(join(process.cwd(), 'embed', 'src', 'embed', 'tile-stack.ts'))).toContain('buildStacks(items, userOrder)')
   })
 

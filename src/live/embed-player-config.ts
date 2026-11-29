@@ -5,7 +5,7 @@
  * `LiveView.web.tsx` (web).
  */
 import type { WebrtcTarget } from './signaling-types.js'
-import type { GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
+import type { GridHighlightEmbedConfig, TileOverlayEmbedConfig } from '../grid-embed/embed-config.js'
 
 export interface EmbedConfig {
   readonly serverUrl: string
@@ -15,6 +15,8 @@ export interface EmbedConfig {
   readonly muted: boolean
   readonly stats: boolean
   readonly highlight?: GridHighlightEmbedConfig
+  /** The indicators placed on the picture (the page draws them). */
+  readonly overlay?: TileOverlayEmbedConfig
   readonly snapshot?: string
   /** Deep-link "go to this moment" (`?at=` → epoch ms): the embed enters
    *  recorded playback at this instant on its own, the moment its control
@@ -37,6 +39,7 @@ export function buildPlayerEmbedConfig(input: BuildPlayerEmbedConfigInput): Embe
     muted: input.muted,
     stats: input.stats,
     ...(input.highlight ? { highlight: input.highlight } : {}),
+    ...(input.overlay ? { overlay: input.overlay } : {}),
     ...(input.snapshot ? { snapshot: input.snapshot } : {}),
     ...(input.initialSeekMs !== undefined ? { initialSeekMs: input.initialSeekMs } : {}),
   }

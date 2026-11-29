@@ -18,10 +18,6 @@ describe('camera detail does not poll live surfaces during recorded/scrub', () =
     expect(screen).not.toContain('useMotionHighlight(deviceId, true)')
   })
 
-  it('doorbell badge is live-only', () => {
-    expect(screen).toMatch(/doorbellBadgeEnabled\(\{[^}]*overlaysVisible: liveOverlaysVisible/)
-  })
-
   it('PausedPoster does not enrol snapshot demand off the live edge', () => {
     expect(screen).toContain('<PausedPoster')
     expect(screen).toMatch(/PausedPoster[\s\S]*enabled=\{status\.isLive\}/)

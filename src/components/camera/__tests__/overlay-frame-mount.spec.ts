@@ -18,7 +18,6 @@ import {
   useDeviceSettingsStore,
 } from '../../../store/device-settings-store.js'
 import { OverlayFrame, useOverlayScale } from '../overlay/OverlayFrame.js'
-import { LiveViewersBadge } from '../LiveViewersBadge.js'
 import { overlayScale, videoRectIn, type OverlaySize, type VideoFit } from '../overlay/overlay-size.js'
 import { Text } from 'react-native'
 
@@ -141,42 +140,5 @@ describe('OverlayFrame', () => {
     const huge = await mountFrame(3000, 1688, 'cover', 'large')
     expect(tile.scale).toBe(0.5)
     expect(huge.scale).toBe(2)
-  })
-})
-
-describe('an overlay inside the frame is drawn at the frame\'s size', () => {
-  async function countFontPx(size: OverlaySize, width: number, height: number): Promise<number> {
-    box.width = width
-    box.height = height
-    useDeviceSettingsStore.setState({
-      settings: { ...DEVICE_SETTINGS_DEFAULTS, overlaySize: size },
-    })
-    mountScreen(
-      React.createElement(OverlayFrame, {
-        fit: 'cover',
-        children: React.createElement(LiveViewersBadge, {
-          deviceId: 7,
-          enabled: true,
-        }),
-      }),
-      { hub: { 'streamBroker.getLiveViewerCounts': [{ deviceId: 7, viewers: 4 }] } },
-    )
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 30))
-    })
-    const badge = await screen.findByTestId('live-viewers-badge')
-    const count = badge.querySelector('[dir="auto"]')
-    return parseFloat((count as HTMLElement).style.fontSize)
-  }
-
-  it('the count text is the base size times the multiplier of ITS picture', async () => {
-    const mediumPhone = await countFontPx('medium', 390, 219)
-    cleanup()
-    const largePhone = await countFontPx('large', 390, 219)
-    cleanup()
-    const mediumWide = await countFontPx('medium', 780, 439)
-    expect(mediumPhone).toBeCloseTo(12 * overlayScale(390, 'medium'), 1)
-    expect(largePhone).toBeGreaterThan(mediumPhone)
-    expect(mediumWide).toBeGreaterThan(mediumPhone)
   })
 })

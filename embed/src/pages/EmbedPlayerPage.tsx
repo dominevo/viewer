@@ -49,6 +49,7 @@ import {
 } from '../embed/embed-grid-config'
 import { TileOverlayStacks } from '../components/TileOverlayStacks'
 import type { ReservedSlots } from '../embed/overlay-contract'
+import { parseDeviceInfo, type DeviceInfo } from '../embed/device-info'
 import { useOverlayPlayback } from '../playback/use-overlay-playback'
 import { DEFAULT_OVERLAY_SIZE, overlayScale, scaleVarStyle } from '../embed/overlay-size'
 import { PaletteBridge } from '../embed/PaletteBridge'
@@ -171,8 +172,10 @@ declare global {
       setStats: (stats: boolean) => void
       setHighlight: (highlight: GridHighlightConfig) => void
       /** Overlay contract (`embed/overlay-contract`). */
-      setOverlay: (overlay: TileOverlayConfig | undefined) => void
+      setOverlay: (overlay: TileOverlayConfig | null | undefined) => void
       setReservedSlots: (slots: ReservedSlots) => void
+      setControlsVisible: (visible: boolean) => void
+      setDeviceInfo: (info: unknown) => void
       setSnapshot: (snapshot: string) => void
       setMic: (on: boolean) => void
       fit: (w: number, h: number) => void
@@ -410,6 +413,8 @@ function EmbedPlayer({
   // is (reserved slots). Recorded-playback values are the embed's own.
   const [overlayConfig, setOverlayConfig] = useState<TileOverlayConfig | undefined>(initialOverlay)
   const [reservedSlots, setReservedSlots] = useState<ReservedSlots>({})
+  const [controlsVisible, setControlsVisible] = useState(true)
+  const [deviceInfo, setDeviceInfo] = useState<DeviceInfo | undefined>(undefined)
   const overlayPlayback = useOverlayPlayback(system, deviceId)
   const overlayFeed = overlayPlayback.feed
   const overlayFrameRef = useRef<HTMLDivElement | null>(null)
@@ -745,8 +750,10 @@ function EmbedPlayer({
       },
       setStats: (next) => setStats(next),
       setHighlight: (next) => setHighlight(next),
-      setOverlay: (next) => setOverlayConfig(next),
+      setOverlay: (next) => setOverlayConfig(next ?? undefined),
       setReservedSlots: (next) => setReservedSlots(next),
+      setControlsVisible: (next) => setControlsVisible(next !== false),
+      setDeviceInfo: (next) => setDeviceInfo(parseDeviceInfo(next)),
       setSnapshot: (next) => setSnapshot(next),
       setMic: (on: boolean) => setActiveMicRef.current(on ? deviceId : null),
       fit: fitBox,
@@ -941,6 +948,12 @@ function EmbedPlayer({
             break
           case 'setReservedSlots':
             api.setReservedSlots(command.value as Parameters<typeof api.setReservedSlots>[0])
+            break
+          case 'setControlsVisible':
+            api.setControlsVisible(command.value === true)
+            break
+          case 'setDeviceInfo':
+            api.setDeviceInfo(command.value)
             break
           case 'setSnapshot':
             api.setSnapshot(command.value as string)
@@ -1286,6 +1299,8 @@ function EmbedPlayer({
             overlay={overlayConfig}
             reserved={reservedSlots}
             playback={overlayPlayback.frame}
+            controlsVisible={controlsVisible}
+            deviceInfo={deviceInfo}
             containerRef={overlayFrameRef}
           />
         </div>

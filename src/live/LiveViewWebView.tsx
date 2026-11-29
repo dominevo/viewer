@@ -84,6 +84,7 @@ import { PIP_EXIT_SCRIPT } from './pip-foreground.js'
 import { usePipForeground } from './use-pip-foreground.js'
 import { markBoot } from '../connection/boot-timeline.js'
 import { useNativeEmbedSource } from './use-native-embed-source.js'
+import { embedCallScript } from './overlay-bridge.js'
 
 /** Opacity of the dim layer under the error card, over the poster photo. */
 const ERROR_SCRIM_ALPHA = 0.6
@@ -199,6 +200,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
     videoStyle,
     showStats = false,
     highlight,
+    overlayBridge,
     initialSeekMs,
     initialClip,
     onPlaybackState,
@@ -498,6 +500,7 @@ go();})(); true;`
           muted,
           stats: showStats,
           highlight,
+          ...(overlayBridge?.overlay ? { overlay: overlayBridge.overlay } : {}),
           // Seed the poster only when known at load; later hydration is pushed via
           // setSnapshot below so the injected payload stays small when absent.
           ...(snapshot ? { snapshot } : {}),
@@ -889,6 +892,22 @@ go();})(); true;`
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlightKey])
+
+  // The overlay contract (`overlay-bridge`): what to draw, where the app's own
+  // chrome is, whether the auto-hiding controls show, and the viewing device.
+  // Re-pushed when the page reports in (`state`), so a value sent before its
+  // script ran is not lost; the page keeps the last one.
+  const overlayKey = JSON.stringify(overlayBridge ?? null)
+  useEffect(() => {
+    if (!overlayBridge) return
+    const view = webViewRef.current
+    if (!view) return
+    view.injectJavaScript(embedCallScript('setOverlay', overlayBridge.overlay))
+    view.injectJavaScript(embedCallScript('setReservedSlots', overlayBridge.reservedSlots))
+    view.injectJavaScript(embedCallScript('setControlsVisible', overlayBridge.controlsVisible))
+    view.injectJavaScript(embedCallScript('setDeviceInfo', overlayBridge.deviceInfo))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlayKey, state])
 
   const handleMessage = useCallback((event: WebViewMessageEvent): void => {
     // Any message is proof the page's own script is running — the only

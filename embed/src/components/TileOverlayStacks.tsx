@@ -15,8 +15,15 @@ import { useMemo, type RefObject } from 'react'
 import type { System } from '@dominevo/sdk'
 import type { TileOverlayConfig } from '../embed/embed-grid-config'
 import type { ReservedSlots } from '../embed/overlay-contract'
+import type { DeviceInfo } from '../embed/device-info'
 import type { PlaybackOverlayFrame } from '../../../src/playback-overlay/playback-overlay-source'
 import { buildTileStacks } from '../embed/tile-stack'
+import {
+  TileCameraName,
+  TileDeviceInfo,
+  TileDoorbell,
+  TileReadout,
+} from './TileIdentityIndicators'
 import {
   TileAudioMeter,
   TileMotionBadge,
@@ -34,6 +41,11 @@ export interface TileOverlayStacksProps {
   readonly reserved?: ReservedSlots
   /** Recorded playback: the shared source's frame at the playhead. Absent = live. */
   readonly playback?: PlaybackOverlayFrame
+  /** The auto-hiding controls are showing — what `overlay.fade` follows. A
+   *  client without auto-hiding controls leaves it `true`: nothing fades. */
+  readonly controlsVisible?: boolean
+  /** The viewing device's facts, for the `deviceInfo` row (single view only). */
+  readonly deviceInfo?: DeviceInfo
   /** The element the stream stats are measured on. */
   readonly containerRef: RefObject<HTMLDivElement | null>
 }
@@ -44,16 +56,33 @@ export function TileOverlayStacks({
   overlay,
   reserved,
   playback,
+  controlsVisible = true,
+  deviceInfo,
   containerRef,
 }: TileOverlayStacksProps) {
-  const stacks = useMemo(() => buildTileStacks(overlay, reserved), [overlay, reserved])
+  const stacks = useMemo(
+    () => buildTileStacks(overlay, reserved, controlsVisible),
+    [overlay, reserved, controlsVisible],
+  )
   return (
     <>
       {stacks.map((stack) => (
         <div key={stack.anchor} style={stack.style} data-testid={`tile-stack-${stack.anchor}`}>
           <TileStackContext.Provider value>
             {stack.ids.map((id) => {
+              if (id.startsWith('readout:')) {
+                const readout = overlay?.readouts?.find((r) => `readout:${r.id}` === id)
+                return readout === undefined ? null : (
+                  <TileReadout key={id} system={system} deviceId={deviceId} readout={readout} />
+                )
+              }
               switch (id) {
+                case 'cameraName':
+                  return <TileCameraName key={id} system={system} deviceId={deviceId} />
+                case 'doorbell':
+                  return <TileDoorbell key={id} system={system} deviceId={deviceId} />
+                case 'deviceInfo':
+                  return <TileDeviceInfo key={id} info={deviceInfo} />
                 case 'motionBadge':
                   return (
                     <TileMotionBadge

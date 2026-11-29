@@ -44,14 +44,12 @@ describe('iOS no longer hands the stats read-out to the WebView embed', () => {
   const SRC = join(process.cwd(), 'src')
   const read = (...p: string[]): string => readFileSync(join(SRC, ...p), 'utf8')
 
-  it('the detail screen draws the host overlay on EVERY platform and never asks the embed to draw its own', () => {
+  it('the detail screen never asks the embed for its legacy stats pill; the one overlay component draws it', () => {
     const screenSrc = read('screens', 'CameraDetailScreen.tsx')
     // The embed's pill (ui-library's StreamDebugOverlay) is hard-coded
     // bottom-left; turning it on is what made the position setting do nothing.
     expect(screenSrc).not.toMatch(/showStats=\{[^}]*useWebViewPlayer/)
     expect(screenSrc).not.toMatch(/statsPosition !== 'off' && !useWebViewPlayer/)
-    expect(read('components', 'camera', 'overlay', 'OverlayLayer.tsx')).toContain('<StreamStatsOverlay getStats={getStats}')
-    expect(screenSrc).toContain('getStats,')
   })
 
   it('the WebView handle answers getStats from the embed\'s own samples first', () => {
