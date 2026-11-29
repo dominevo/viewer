@@ -52,7 +52,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       NSMicrophoneUsageDescription:
         "Dominevo uses the microphone for two-way talk to your cameras.",
       NSLocalNetworkUsageDescription:
-        "Dominevo uses the local network to reach your hub on Wi-Fi without going through the internet.",
+        "Dominevo uses the local network to find your hub and reach it on Wi-Fi without going through the internet.",
+      // The hub advertises `_dominevo._tcp`; iOS answers a Bonjour browse only
+      // for the types declared here.
+      NSBonjourServices: ["_dominevo._tcp"],
       NSAppTransportSecurity: {
         // LAN HTTP sibling (Network → Local access). Remove when a
         // publicly-trusted LAN name ships (option D).
@@ -70,6 +73,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     predictiveBackGestureEnabled: false,
     permissions: [
       "android.permission.ACCESS_NETWORK_STATE",
+      // LAN hub discovery (mDNS): the zeroconf module needs to hold a
+      // multicast lock while it browses.
+      "android.permission.ACCESS_WIFI_STATE",
+      "android.permission.CHANGE_WIFI_MULTICAST_STATE",
       "android.permission.CAMERA",
       "android.permission.INTERNET",
       "android.permission.MODIFY_AUDIO_SETTINGS",
