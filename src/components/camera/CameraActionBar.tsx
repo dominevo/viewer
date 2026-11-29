@@ -96,7 +96,8 @@ export function CameraActionBar({
               { opacity: item.disabled === true ? 0.4 : pressed ? 0.7 : 1 },
             ]}
           >
-            <Icon size={18} color={overlay ? '#fafaf9' : colors.foreground} /> {/* ui-check-ok: on-picture overlay over live video, pre-existing */}
+            {/* ui-check-ok: on-picture overlay over live video, pre-existing */}
+            <Icon size={18} color={overlay ? '#fafaf9' : colors.foreground} />
           </Pressable>
         )
       })}

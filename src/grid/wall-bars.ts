@@ -8,8 +8,9 @@
  * `insets.top` / `insets.bottom` from a root that is full-bleed anyway, which
  * made the first paint a size the layout then corrected.
  *
- * Hiding the Android NAVIGATION bar is native (`expo-navigation-bar`) and is
- * not part of this change: the wall root is full-bleed, so `onLayout` stays
+ * Hiding the Android NAVIGATION bar is native (`expo-navigation-bar`, phase 2)
+ * and is not part of this change: until then it is VISIBLE on Android and its
+ * inset must still be subtracted (`wallBottomBarHidden`). `onLayout` stays
  * authoritative for whatever the system leaves.
  *
  * Pure — no React, no I/O.
@@ -18,6 +19,13 @@
 /** What the status bar should be: hidden while the wall is the visible screen. */
 export function wallStatusBarHidden(input: { readonly screenActive: boolean }): boolean {
   return input.screenActive
+}
+
+/** Whether the bottom system bar is out of the wall's way. Android draws a
+ *  navigation bar nothing hides yet; iOS and the web have none (the home
+ *  indicator floats over a full-bleed root). */
+export function wallBottomBarHidden(os: string): boolean {
+  return os !== 'android'
 }
 
 export interface SystemBarsHidden {

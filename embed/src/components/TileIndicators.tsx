@@ -42,9 +42,15 @@ import {
   type TilePlaybackStats,
 } from '../embed/tile-overlays'
 import { ov } from '../embed/overlay-size'
+import { THEME, withAlpha } from '../../../src/theme/tokens'
 import { CircleParking } from 'lucide-react'
 import { resolveEventKindIcon } from '@dominevo/ui-library'
-import { occupancyChips, OCCUPANCY_CHIP_METRICS as CHIP } from '../../../shared/occupancy-chips'
+import {
+  occupancyChips,
+  OCCUPANCY_CHIP_METRICS as CHIP,
+  OCCUPANCY_CHIP_ROLES as ROLE,
+  OCCUPANCY_CHIP_ALPHA,
+} from '../../../shared/occupancy-chips'
 import { usePaletteView, paintKind } from '../../../shared/palette'
 import {
   LiveViewersPoller,
@@ -306,6 +312,7 @@ export function TileOccupancy({
     setParked(parseStationaryCount(data))
   })
 
+  const WALL = THEME.dark
   const chips = occupancyChips(counts, parked)
   if (chips.length === 0) return null
   // The SAME strip as the viewer's `OccupancyBadge`: glyph + count chips, the
@@ -321,6 +328,10 @@ export function TileOccupancy({
     fontVariantNumeric: 'tabular-nums',
     fontFamily: 'system-ui, sans-serif',
     whiteSpace: 'nowrap',
+    // The strip's colours are token ROLES shared with the viewer's chip.
+    background: withAlpha(WALL[ROLE.background], OCCUPANCY_CHIP_ALPHA),
+    color: WALL[ROLE.count],
+    border: 'none',
   } as const
   return (
     <div style={{ ...anchorStyle(anchor), gap: ov(CHIP.gap), pointerEvents: 'none' }}>
@@ -336,14 +347,14 @@ export function TileOccupancy({
         }
         if (chip.kind === 'extra') {
           return (
-            <span key="extra" className="cs-chip" style={{ ...chipStyle, opacity: 0.7 }}>
+            <span key="extra" className="cs-chip" style={{ ...chipStyle, color: WALL[ROLE.extra] }}>
               {`+${chip.count}`}
             </span>
           )
         }
         return (
-          <span key="parked" className="cs-chip" style={chipStyle}>
-            <CircleParking size={ov(CHIP.glyph)} />
+          <span key="parked" className="cs-chip" style={{ ...chipStyle, color: WALL[ROLE.parked] }}>
+            <CircleParking size={ov(CHIP.glyph)} color={WALL[ROLE.parked]} />
             {chip.count}
           </span>
         )

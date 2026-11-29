@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hideStatusBar, wallSeedBox, wallStatusBarHidden } from '../wall-bars.js'
+import { hideStatusBar, wallBottomBarHidden, wallSeedBox, wallStatusBarHidden } from '../wall-bars.js'
 
 describe('wallStatusBarHidden', () => {
   it('is hidden while the wall is the visible screen and not otherwise', () => {
@@ -32,5 +32,13 @@ describe('hideStatusBar', () => {
     expect(calls).toEqual([true])
     undo()
     expect(calls).toEqual([true, false])
+  })
+})
+
+describe('wallBottomBarHidden', () => {
+  it('is false on Android (the navigation bar is still drawn until phase 2) and true elsewhere', async () => {
+    expect(wallBottomBarHidden('android')).toBe(false)
+    expect(wallBottomBarHidden('ios')).toBe(true)
+    expect(wallBottomBarHidden('web')).toBe(true)
   })
 })

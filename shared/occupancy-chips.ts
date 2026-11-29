@@ -47,3 +47,19 @@ export function occupancyChips(
   if (parked > 0) chips.push({ kind: 'parked', count: parked })
   return chips
 }
+
+/**
+ * Colour ROLES of the strip — keys of the viewer's `ColorTokens`, so each
+ * renderer resolves them through its own token map (RN: `useTheme().colors`;
+ * the embed wall: `THEME.dark`) and neither carries a colour of its own.
+ * The chip wash is `background` at {@link OCCUPANCY_CHIP_ALPHA} (RN's `CC`).
+ */
+export const OCCUPANCY_CHIP_ROLES = {
+  background: 'background',
+  count: 'foreground',
+  extra: 'foregroundMuted',
+  parked: 'stationary',
+} as const
+
+/** 0xCC / 0xFF — the alpha the RN chip appends to `colors.background`. */
+export const OCCUPANCY_CHIP_ALPHA = 0.8

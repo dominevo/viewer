@@ -12,8 +12,9 @@
  * actions are hidden — there is no persisted grid to edit or snapshot.
  *
  * No screen header: the grid is a full-bleed surface and the wall's own chrome
- * is the collapsible `GridControlBar` (back, title, pause, mute, quality,
- * layout, highlight, active-only, edit). Camera management (reorder / hide /
+ * is the overlaid, auto-hiding `GridControlBar` (back, pause, mute, quality,
+ * layout, highlight, active-only, fullscreen, position, edit); the grid's name
+ * is not drawn on it. Camera management (reorder / hide /
  * remove) lives entirely in the builder ("edit") — there is no separate reorder
  * mode.
  *
@@ -52,7 +53,7 @@ import { HEADER_BUTTON_SIZE, HEADER_PADDING_TOP, HEADER_PADDING_X } from '../com
 import { useTheme } from '../theme/theme-provider.js'
 import { GridWall } from '../components/grid/GridWall.js'
 import { wallHighlight, wallMotionOn } from '../grid/grid-motion.js'
-import { wallSeedBox, wallStatusBarHidden, hideStatusBar } from '../grid/wall-bars.js'
+import { wallSeedBox, wallStatusBarHidden, wallBottomBarHidden, hideStatusBar } from '../grid/wall-bars.js'
 import { resolveToolbarPlacement, wallEdgeInsets, timelineBesideWall, type ToolbarPosition } from '../grid/grid-toolbar-placement.js'
 import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
 import { GridWallTimeline } from '../components/grid/GridWallTimeline.js'
@@ -480,16 +481,16 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   const toggleMassAudio = (): void =>
     updateAllGridAudio(anyAudioOn ? [] : wallCameras.map((c) => c.id), !anyAudioOn)
 
-  // The wall is immersive: the status bar is hidden (above), and the root is
-  // full-bleed, so neither edge subtracts an inset from the first-paint box —
-  // `onLayout` below stays authoritative for whatever the system leaves.
+  // The wall is immersive: the status bar is hidden (above) and takes no room.
+  // The bottom edge gives room back only where no bar sits there (see
+  // `wallBottomBarHidden`); `onLayout` below stays authoritative.
   const seedBox = useMemo(
     () =>
       wallSeedBox({
         width: winW,
         height: winH,
         insets: { top: insets.top, bottom: insets.bottom },
-        hidden: { top: statusBarHidden, bottom: true },
+        hidden: { top: statusBarHidden, bottom: wallBottomBarHidden(Platform.OS) },
       }),
     [winW, winH, insets.top, insets.bottom, statusBarHidden],
   )

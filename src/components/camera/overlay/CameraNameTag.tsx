@@ -1,6 +1,6 @@
 /**
  * CameraNameTag — the ONE camera-name pill drawn over a picture: a glass
- * surface (an opaque scrim, so the label never blends into the frame), the
+ * surface (OPAQUE: `GlassSurface opaque`, so the label never blends into the frame, whatever the platform glass does), the
  * status dot (or the moon of a sleeping battery camera) and the name.
  *
  * Mounted by the single-camera screen and by every grid tile through the
@@ -36,7 +36,7 @@ export function CameraNameTag({
 }: CameraNameTagProps) {
   const { colors } = useTheme()
   return (
-    <GlassSurface contentStyle={styles.row} pointerEvents="none" dense>
+    <GlassSurface contentStyle={styles.row} pointerEvents="none" opaque>
       {sleeping && !disabled ? (
         <Moon size={12} color={colors.foreground} />
       ) : (

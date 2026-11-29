@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { occupancyChips, MAX_OCCUPANCY_CHIPS, OCCUPANCY_CHIP_METRICS } from '../occupancy-chips'
+import { THEME } from '../../src/theme/tokens'
+import { OCCUPANCY_CHIP_ROLES, OCCUPANCY_CHIP_ALPHA, occupancyChips, MAX_OCCUPANCY_CHIPS, OCCUPANCY_CHIP_METRICS } from '../occupancy-chips'
 import { SPACING, RADIUS } from '../../src/theme/tokens'
 
 const cls = (n: number) => Array.from({ length: n }, (_, i) => ({ className: `c${i}`, count: 9 - i }))
@@ -22,5 +23,19 @@ describe('occupancyChips', () => {
     expect(OCCUPANCY_CHIP_METRICS.paddingX).toBe(SPACING.sm)
     expect(OCCUPANCY_CHIP_METRICS.paddingY).toBe(SPACING.xs)
     expect(OCCUPANCY_CHIP_METRICS.radius).toBe(RADIUS.md)
+  })
+  it('pins the colour roles both renderers resolve, and they exist in every theme', () => {
+    expect(OCCUPANCY_CHIP_ROLES).toEqual({
+      background: 'background',
+      count: 'foreground',
+      extra: 'foregroundMuted',
+      parked: 'stationary',
+    })
+    expect(OCCUPANCY_CHIP_ALPHA).toBe(0xcc / 0xff)
+    for (const mode of ['dark', 'light'] as const) {
+      for (const role of Object.values(OCCUPANCY_CHIP_ROLES)) {
+        expect(typeof THEME[mode][role]).toBe('string')
+      }
+    }
   })
 })

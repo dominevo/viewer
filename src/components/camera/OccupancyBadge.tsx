@@ -23,7 +23,7 @@ import { useCurrentOccupancy } from '../../data/use-occupancy.js'
 import { occupancyClassCounts, type OccupancyClassCount } from '../../data/occupancy.js'
 import { useEventKindResolver } from '../../data/use-event-kind-resolver.js'
 import { useKindPaint } from '../../../shared/palette.js'
-import { occupancyChips } from '../../../shared/occupancy-chips.js'
+import { occupancyChips, OCCUPANCY_CHIP_ROLES as ROLE } from '../../../shared/occupancy-chips.js'
 import { useScaledPx, useStyleScaler } from './overlay/OverlayFrame.js'
 
 interface OccupancyBadgeProps {
@@ -48,7 +48,7 @@ export function OccupancyBadge({ deviceId, enabled, playbackCounts }: OccupancyB
   if (!enabled || (counts.length === 0 && parked === 0)) return null
 
   const chips = occupancyChips(counts, parked)
-  const chipBackground = `${colors.background}CC`
+  const chipBackground = `${colors[ROLE.background]}CC`
 
   return (
     <View style={sx(styles.row)} pointerEvents="none">
@@ -58,14 +58,14 @@ export function OccupancyBadge({ deviceId, enabled, playbackCounts }: OccupancyB
           return (
             <View key={chip.className} style={[sx(styles.chip), { backgroundColor: chipBackground }]}>
               <Glyph size={px(13)} color={paint(chip.className)} />
-              <Text style={[sx(styles.count), { color: colors.foreground }]}>{chip.count}</Text>
+              <Text style={[sx(styles.count), { color: colors[ROLE.count] }]}>{chip.count}</Text>
             </View>
           )
         }
         if (chip.kind === 'extra') {
           return (
             <View key="extra" style={[sx(styles.chip), { backgroundColor: chipBackground }]}>
-              <Text style={[sx(styles.count), { color: colors.foregroundMuted }]}>+{chip.count}</Text>
+              <Text style={[sx(styles.count), { color: colors[ROLE.extra] }]}>+{chip.count}</Text>
             </View>
           )
         }
@@ -73,8 +73,8 @@ export function OccupancyBadge({ deviceId, enabled, playbackCounts }: OccupancyB
         // steel, the same accent `StationaryBoxesOverlay` uses.
         return (
           <View key="parked" style={[sx(styles.chip), { backgroundColor: chipBackground }]}>
-            <CircleParking size={px(13)} color={colors.stationary} />
-            <Text style={[sx(styles.count), { color: colors.stationary }]}>{chip.count}</Text>
+            <CircleParking size={px(13)} color={colors[ROLE.parked]} />
+            <Text style={[sx(styles.count), { color: colors[ROLE.parked] }]}>{chip.count}</Text>
           </View>
         )
       })}

@@ -388,7 +388,6 @@ const styles = StyleSheet.create({
   actions: {
     position: 'absolute',
     left: SPACING.sm,
-    // Above the name strip when it is drawn (it is flush to the bottom edge).
-    bottom: SPACING.xl,
+    bottom: SPACING.sm,
   },
 })
