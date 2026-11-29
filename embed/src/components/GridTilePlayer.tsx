@@ -7,15 +7,9 @@ import {
 } from '@dominevo/ui-library'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { GridHighlightConfig, GridQuality, TileOverlayConfig } from '../embed/embed-grid-config'
-import { buildTileStacks } from '../embed/tile-stack'
+import { TileOverlayStacks } from './TileOverlayStacks'
 import {
-  TileAudioMeter,
-  TileMotionBadge,
   TileMotionRegionsOverlay,
-  TileOccupancy,
-  TileStats,
-  TileStackContext,
-  TileViewers,
 } from './TileIndicators'
 import { useStallWatchdog } from '../embed/use-stall-watchdog'
 import { drawsRemoveControl, resolveTileControls, type TileAction } from '../embed/tile-controls'
@@ -173,8 +167,6 @@ export function GridTilePlayer({
    * `video.play()` (Chrome will not start a MediaStream without it).
    */
   const tileRef = useRef<HTMLDivElement | null>(null)
-  // The indicators this camera placed, stacked exactly as in the single view.
-  const tileStacks = useMemo(() => buildTileStacks(overlay), [overlay])
   const [selfReconnect, setSelfReconnect] = useState(0)
   const [playerState, setPlayerState] = useState<PlayerConnectionState>('idle')
   const watchdog = useStallWatchdog({
@@ -373,28 +365,14 @@ export function GridTilePlayer({
           ...scaleVarStyle(overlayScale(measured ? picture.width : (cellW ?? 0), overlay?.size ?? DEFAULT_OVERLAY_SIZE)),
         }}
       >
-        {!paused
-          ? tileStacks.map((stack) => (
-              <div key={stack.anchor} style={stack.style}>
-                <TileStackContext.Provider value>
-                  {stack.ids.map((id) => {
-                    switch (id) {
-                      case 'motionBadge':
-                        return <TileMotionBadge key={id} deviceId={deviceId} anchor={stack.anchor} />
-                      case 'audioMeter':
-                        return <TileAudioMeter key={id} deviceId={deviceId} anchor={stack.anchor} />
-                      case 'occupancy':
-                        return <TileOccupancy key={id} system={system} deviceId={deviceId} anchor={stack.anchor} />
-                      case 'stats':
-                        return <TileStats key={id} containerRef={tileRef} anchor={stack.anchor} />
-                      case 'viewers':
-                        return <TileViewers key={id} system={system} deviceId={deviceId} anchor={stack.anchor} />
-                    }
-                  })}
-                </TileStackContext.Provider>
-              </div>
-            ))
-          : null}
+        {!paused ? (
+          <TileOverlayStacks
+            system={system}
+            deviceId={deviceId}
+            overlay={overlay}
+            containerRef={tileRef}
+          />
+        ) : null}
       </div>
 
       {highlightType &&

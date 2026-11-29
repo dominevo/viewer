@@ -21,6 +21,7 @@ import {
   type PlaybackClock,
   type PresentedReport,
 } from './playback-clock.js'
+import { capWindowQuery } from './host-window-query.js'
 import {
   OVERLAY_WINDOW_MS,
   frameFromWindow,
@@ -139,7 +140,7 @@ export function usePlaybackOverlay(input: PlaybackOverlayInput): PlaybackOverlay
       const system = controller.getSystem()
       const client = system?.trpcClient
       if (!isCapClient(client) || block === null) throw new Error('no connection')
-      return readPlaybackWindow(client, deviceId, block)
+      return readPlaybackWindow(capWindowQuery(client), deviceId, block)
     },
   })
 

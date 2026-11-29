@@ -71,3 +71,23 @@ describe('buildTileStacks', () => {
     expect(buildTileStacks(undefined)).toEqual([])
   })
 })
+
+describe('buildTileStacks — reserved slots (the client native chrome)', () => {
+  const overlay = { audioMeter: 'top-left' as const, occupancy: 'bottom-left' as const }
+
+  it('an anchor with a reserved slot starts after it; the others do not move', () => {
+    const free = buildTileStacks(overlay)
+    const pushed = buildTileStacks(overlay, { 'top-left': { width: 80, height: 48 } })
+    const top = (s: typeof free) => s.find((x) => x.anchor === 'top-left')?.style
+    const bottom = (s: typeof free) => s.find((x) => x.anchor === 'bottom-left')?.style
+    expect(Number.parseFloat(String(top(pushed)?.top))).toBe(Number.parseFloat(String(top(free)?.top)) + 48)
+    expect(bottom(pushed)).toEqual(bottom(free))
+  })
+
+  it('a bottom anchor is pushed up from the bottom edge', () => {
+    const free = buildTileStacks(overlay)
+    const pushed = buildTileStacks(overlay, { 'bottom-left': { width: 80, height: 30 } })
+    const b = (s: typeof free) => Number.parseFloat(String(s.find((x) => x.anchor === 'bottom-left')?.style.bottom))
+    expect(b(pushed)).toBe(b(free) + 30)
+  })
+})

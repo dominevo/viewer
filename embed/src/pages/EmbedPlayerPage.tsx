@@ -41,7 +41,16 @@ import {
   type EmbedTarget,
   type SetDeviceCommand,
 } from '../embed/set-device-command'
-import { gridHighlightSchema, type GridHighlightConfig } from '../embed/embed-grid-config'
+import {
+  gridHighlightSchema,
+  tileOverlaySchema,
+  type GridHighlightConfig,
+  type TileOverlayConfig,
+} from '../embed/embed-grid-config'
+import { TileOverlayStacks } from '../components/TileOverlayStacks'
+import type { ReservedSlots } from '../embed/overlay-contract'
+import { useOverlayPlayback } from '../playback/use-overlay-playback'
+import { DEFAULT_OVERLAY_SIZE, overlayScale, scaleVarStyle } from '../embed/overlay-size'
 import { PaletteBridge } from '../embed/PaletteBridge'
 import { highlightFallback, useTileHighlight } from '../embed/use-tile-highlight'
 import { usePaletteView } from '../../../shared/palette'
@@ -82,6 +91,8 @@ const embedConfigSchema = z.object({
   /** Per-camera highlight config (rendered IN the embed — a native border over
    *  the WebView is occluded by the video's compositing layer on iOS). */
   highlight: gridHighlightSchema.optional(),
+  /** The indicators placed on the picture (same schema as a wall tile's). */
+  overlay: tileOverlaySchema.optional(),
   /** Last-known snapshot data URL — cold-start poster only (before the first
    *  frame). The live stream + retained frame take over once playing. */
   snapshot: z.string().optional(),
@@ -159,6 +170,9 @@ declare global {
       setTarget: (target: EmbedTarget) => void
       setStats: (stats: boolean) => void
       setHighlight: (highlight: GridHighlightConfig) => void
+      /** Overlay contract (`embed/overlay-contract`). */
+      setOverlay: (overlay: TileOverlayConfig | undefined) => void
+      setReservedSlots: (slots: ReservedSlots) => void
       setSnapshot: (snapshot: string) => void
       setMic: (on: boolean) => void
       fit: (w: number, h: number) => void
@@ -348,6 +362,7 @@ interface EmbedPlayerProps {
   readonly initialMuted: boolean
   readonly initialStats: boolean
   readonly initialHighlight?: GridHighlightConfig
+  readonly initialOverlay?: TileOverlayConfig
   readonly initialSnapshot?: string
   /** Config-carried deep-link seek (epoch ms) — see `initialSeekMs` in the schema. */
   readonly initialSeekMs?: number
@@ -368,6 +383,7 @@ function EmbedPlayer({
   initialMuted,
   initialStats,
   initialHighlight,
+  initialOverlay,
   initialSnapshot,
   initialSeekMs,
   initialClipId,
@@ -390,6 +406,13 @@ function EmbedPlayer({
   const [stats, setStats] = useState(initialStats)
   const [highlight, setHighlight] = useState<GridHighlightConfig | undefined>(initialHighlight)
   const [snapshot, setSnapshot] = useState<string | undefined>(initialSnapshot)
+  // The overlay contract: WHAT (config), WHERE the client's own chrome already
+  // is (reserved slots). Recorded-playback values are the embed's own.
+  const [overlayConfig, setOverlayConfig] = useState<TileOverlayConfig | undefined>(initialOverlay)
+  const [reservedSlots, setReservedSlots] = useState<ReservedSlots>({})
+  const overlayPlayback = useOverlayPlayback(system, deviceId)
+  const overlayFeed = overlayPlayback.feed
+  const overlayFrameRef = useRef<HTMLDivElement | null>(null)
   // Host-driven fast reconnect: each reconnect() bump forwards a new
   // reconnectSignal to the player, which reconnects WITHOUT remounting (keeps
   // the last decoded frame). The native shell calls this on a NetInfo
@@ -722,6 +745,8 @@ function EmbedPlayer({
       },
       setStats: (next) => setStats(next),
       setHighlight: (next) => setHighlight(next),
+      setOverlay: (next) => setOverlayConfig(next),
+      setReservedSlots: (next) => setReservedSlots(next),
       setSnapshot: (next) => setSnapshot(next),
       setMic: (on: boolean) => setActiveMicRef.current(on ? deviceId : null),
       fit: fitBox,
@@ -790,6 +815,7 @@ function EmbedPlayer({
       seek: (epochMs) => {
         // Defensive: a malformed command (missing epoch) must be a NO-OP.
         if (!Number.isFinite(epochMs)) return
+        overlayFeed.seek(epochMs)
         // A bare seek (heatmap tap, date change) is "play from here": send it
         // as playRecorded so it carries the PLAYBACK profile — a plain seek
         // would inherit whatever the server profile last was (a scrub pinned
@@ -809,6 +835,7 @@ function EmbedPlayer({
       },
       scrubCommit: (epochMs, dragId) => {
         if (!Number.isFinite(epochMs)) return
+        overlayFeed.seek(epochMs)
         releaseScrub(epochMs, dragId)
       },
       // Drag: the server pushes the keyframe train on the visible WebRTC track.
@@ -824,6 +851,7 @@ function EmbedPlayer({
       },
       scrubTo: (epochMs, m, v) => {
         if (!Number.isFinite(epochMs)) return
+        overlayFeed.seek(epochMs)
         // Both halves or neither: a mode without its velocity would put a
         // guessed number into the hub's per-drag percentiles (the server
         // drops half-hints the same way).
@@ -852,6 +880,7 @@ function EmbedPlayer({
       setRate: (rate) => {
         // Defensive: a malformed command (missing rate) must be a NO-OP.
         if (!Number.isFinite(rate)) return
+        overlayFeed.rate(rate)
         withSession('setRate', (current) => current.setRate(rate))
       },
       stepFrame: (dir) => {
@@ -906,6 +935,12 @@ function EmbedPlayer({
             break
           case 'setHighlight':
             api.setHighlight(command.value as Parameters<typeof api.setHighlight>[0])
+            break
+          case 'setOverlay':
+            api.setOverlay(command.value as Parameters<typeof api.setOverlay>[0])
+            break
+          case 'setReservedSlots':
+            api.setReservedSlots(command.value as Parameters<typeof api.setReservedSlots>[0])
             break
           case 'setSnapshot':
             api.setSnapshot(command.value as string)
@@ -1101,10 +1136,19 @@ function EmbedPlayer({
             onHeldDropped: () => emitHost({ type: 'recState', state: 'error' }),
             // Server playback state + playhead ride the same channel — the
             // page just forwards them to the host chrome.
-            onState: (state) => emitHost({ type: 'recState', state }),
-            onPosition: (epochMs) => emitHost({ type: 'position', positionMs: epochMs }),
+            onState: (state) => {
+              overlayFeed.state(state)
+              emitHost({ type: 'recState', state })
+            },
+            onPosition: (epochMs) => {
+              overlayFeed.position(epochMs)
+              emitHost({ type: 'position', positionMs: epochMs })
+            },
             // The frame on screen, not the send cursor (planning#728 P2).
-            onPresented: (epochMs) => emitHost({ type: 'presented', positionMs: epochMs }),
+            onPresented: (epochMs) => {
+              overlayFeed.presented(epochMs)
+              emitHost({ type: 'presented', positionMs: epochMs })
+            },
             onServedProfile: (served) =>
               emitHost({ type: 'servedProfile', profile: served.profile, requested: served.requested }),
             // The clip's REAL length, measured by the broker from the file's
@@ -1222,6 +1266,30 @@ function EmbedPlayer({
           videoElRef.current = el
         }}
       />
+
+      {/* The indicators: the SAME component a wall tile mounts, over the whole
+          picture frame, laid out by the shared stacking. The client's native
+          chrome is reserved per anchor (`setReservedSlots`). */}
+      {overlayConfig ? (
+        <div
+          ref={overlayFrameRef}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            ...scaleVarStyle(overlayScale(box.w, overlayConfig.size ?? DEFAULT_OVERLAY_SIZE)),
+          }}
+        >
+          <TileOverlayStacks
+            system={system}
+            deviceId={deviceId}
+            overlay={overlayConfig}
+            reserved={reservedSlots}
+            playback={overlayPlayback.frame}
+            containerRef={overlayFrameRef}
+          />
+        </div>
+      ) : null}
 
       {highlightType &&
         (() => {
@@ -1374,6 +1442,7 @@ export function EmbedPlayerPage() {
             initialMuted={effectiveMuted}
             initialStats={effectiveStats}
             initialHighlight={configResult.config.highlight}
+            initialOverlay={configResult.config.overlay}
             initialSnapshot={effectiveSnapshot}
             // The instant comes from the BOOT CONFIG before any swap, and from
             // the SWAP COMMAND after one — never from the boot config once a

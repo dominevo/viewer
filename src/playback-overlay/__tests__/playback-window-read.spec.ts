@@ -10,6 +10,10 @@ import {
   windowCovers,
   windowStartFor,
 } from '../playback-window-read'
+import { capWindowQuery } from '../host-window-query'
+
+const readWindow = (client: Record<string, unknown>, deviceId: number, block: number) =>
+  readPlaybackWindow(capWindowQuery(client), deviceId, block)
 
 interface Row {
   trackId: string
@@ -54,7 +58,7 @@ const block = windowStartFor(T)
 describe('readPlaybackWindow + frameFromWindow', () => {
   it('(a) boxes a long-lived track that began before the window', async () => {
     const longLived = row('long', block - 5 * 60_000, T + 30_000)
-    const read = await readPlaybackWindow(hub([longLived]), 1, block)
+    const read = await readWindow(hub([longLived]), 1, block)
     const frame = frameFromWindow(read, T)
     expect(frame.availability).toBe('known')
     if (frame.availability !== 'known') return
@@ -64,27 +68,27 @@ describe('readPlaybackWindow + frameFromWindow', () => {
 
   it('a track older than the lookback is outside the bound (documented limit)', async () => {
     const tooOld = row('old', block - OVERLAY_LOOKBACK_MS - 1, T + 30_000)
-    const read = await readPlaybackWindow(hub([tooOld]), 1, block)
+    const read = await readWindow(hub([tooOld]), 1, block)
     // nothing in the window; the probe still sees it, so the range reads as quiet
     expect(read.windowTracks).toBe(0)
   })
 
   it('(b) a failed read rejects, so the hook has no data and the frame is unknown', async () => {
-    await expect(readPlaybackWindow(hub([], { fail: true }), 1, block)).rejects.toThrow()
+    await expect(readWindow(hub([], { fail: true }), 1, block)).rejects.toThrow()
     expect(frameFromWindow(undefined, T)).toEqual({ availability: 'unknown' })
   })
 
   it('(c) a limit-full answer is unknown, never known', async () => {
     const many = Array.from({ length: WINDOW_TRACK_LIMIT }, (_, i) => row(`t${i}`, block + i, block + i + 1_000))
-    const read = await readPlaybackWindow(hub(many), 1, block)
+    const read = await readWindow(hub(many), 1, block)
     expect(read.truncated).toBe(true)
     expect(frameFromWindow(read, block + 5).availability).toBe('unknown')
   })
 
   it('an empty window with nothing older is unknown; with older history it is quiet', async () => {
-    const empty = await readPlaybackWindow(hub([]), 1, block)
+    const empty = await readWindow(hub([]), 1, block)
     expect(frameFromWindow(empty, T).availability).toBe('unknown')
-    const quiet = await readPlaybackWindow(hub([row('older', block - 3_600_000, block - 3_599_000)]), 1, block)
+    const quiet = await readWindow(hub([row('older', block - 3_600_000, block - 3_599_000)]), 1, block)
     expect(frameFromWindow(quiet, T)).toMatchObject({ availability: 'known', boxes: [] })
   })
 })
@@ -92,7 +96,7 @@ describe('readPlaybackWindow + frameFromWindow', () => {
 describe('window blocks', () => {
   it('switches to the next block early, and the previous one still covers t', async () => {
     const t = windowStartFor(T) + OVERLAY_WINDOW_MS - OVERLAY_PREFETCH_MS // first instant of the next key
-    const prev = await readPlaybackWindow(hub([]), 1, block)
+    const prev = await readWindow(hub([]), 1, block)
     expect(windowStartFor(t)).toBe(block + OVERLAY_WINDOW_MS)
     expect(windowCovers(prev, t)).toBe(true)
     expect(windowCovers(prev, block + OVERLAY_WINDOW_MS + 1)).toBe(false)
@@ -101,11 +105,11 @@ describe('window blocks', () => {
 
 describe('the previous window as a placeholder', () => {
   it('stands in for the same camera while it covers t', async () => {
-    const a = await readPlaybackWindow(hub([]), 1, block)
+    const a = await readWindow(hub([]), 1, block)
     expect(keepPreviousWindow(a, 1, T)).toBe(a)
   })
   it('never crosses to another camera, even when t is covered', async () => {
-    const a = await readPlaybackWindow(hub([row('x', T - 5_000, T + 5_000)]), 1, block)
+    const a = await readWindow(hub([row('x', T - 5_000, T + 5_000)]), 1, block)
     expect(windowCovers(a, T)).toBe(true)
     expect(keepPreviousWindow(a, 2, T)).toBeUndefined()
   })
@@ -139,7 +143,7 @@ describe('readPlaybackWindow — audio and motion reads (planning#745)', () => {
   }
 
   it('queries the stored audio series at the auto resolution (raw points are kept only days), and the motion episodes, for the window', async () => {
-    const read = await readPlaybackWindow(hubWith({ audio: { series: [{ points: [{ t: block, last: -33, mean: -33, min: -40, max: -30, samples: 1 }] }] }, motion: [{ timestamp: block + 1_000, durationMs: 3_000 }] }), 7, block)
+    const read = await readWindow(hubWith({ audio: { series: [{ points: [{ t: block, last: -33, mean: -33, min: -40, max: -30, samples: 1 }] }] }, motion: [{ timestamp: block + 1_000, durationMs: 3_000 }] }), 7, block)
     const hist = calls.find((c) => c.path === 'deviceHistory.query')
     expect(hist?.input).toMatchObject({ deviceId: 7, key: 'addon:pipeline-analytics/audio-level', resolution: 'auto' })
     expect(calls.some((c) => c.path === 'getMotionEvents' && c.input.deviceId === 7)).toBe(true)
@@ -148,7 +152,7 @@ describe('readPlaybackWindow — audio and motion reads (planning#745)', () => {
   })
 
   it('a failed audio or motion read leaves the window readable, with those two unknown', async () => {
-    const read = await readPlaybackWindow(hubWith({ failAudio: true, failMotion: true }), 7, block)
+    const read = await readWindow(hubWith({ failAudio: true, failMotion: true }), 7, block)
     expect(read.audio).toBeNull()
     expect(read.motion).toBeNull()
     expect(read.windowTracks).toBe(0)
@@ -157,7 +161,7 @@ describe('readPlaybackWindow — audio and motion reads (planning#745)', () => {
 
   it('a motion read that hit its row limit is not trusted', async () => {
     const full = Array.from({ length: 200 }, (_, i) => ({ timestamp: block + i, durationMs: 1 }))
-    const read = await readPlaybackWindow(hubWith({ motion: full }), 7, block)
+    const read = await readWindow(hubWith({ motion: full }), 7, block)
     expect(read.motion).toBeNull()
   })
 })

@@ -9,7 +9,27 @@
  * pages by an opaque cursor across cameras; this is one camera and one page,
  * so `listTracks` is the smaller fit.
  */
-import { BULK_QUERY_DEADLINE_MS, capQuery } from '../data/cap-query.js'
+/**
+ * The read is PURE over an injected `WindowQuery`: the app's host adapts
+ * `capQuery` to it, the embed adapts its own tRPC client — one window mechanism
+ * for both, no connection helper imported here.
+ */
+/** Same bound as the app's bulk reads (`BULK_QUERY_DEADLINE_MS`). */
+const WINDOW_DEADLINE_MS = 30_000
+
+export interface WindowQueryOptions {
+  readonly deadlineMs: number
+  /** Propagate a failure instead of answering null. */
+  readonly rethrow?: boolean
+}
+
+/** One `<cap>.<method>.query(input)`; null = the hub has no such cap. */
+export type WindowQuery = (
+  cap: string,
+  method: string,
+  input: object,
+  options: WindowQueryOptions,
+) => Promise<unknown>
 import {
   AUDIO_LEVEL_HISTORY_KEY,
   AUDIO_HOLD_MS,
@@ -82,32 +102,29 @@ function rows(raw: unknown): readonly unknown[] {
 
 /** Reads one window. Throws when either read fails or does not answer. */
 export async function readPlaybackWindow(
-  client: Record<string, unknown>,
+  query: WindowQuery,
   deviceId: number,
   block: number,
 ): Promise<WindowRead> {
-  const opts = { deadlineMs: BULK_QUERY_DEADLINE_MS, rethrow: true }
+  const opts = { deadlineMs: WINDOW_DEADLINE_MS, rethrow: true }
   const until = block + OVERLAY_WINDOW_MS
   // The audio level and the motion episodes are reads of their own: when one of
   // them fails the window still draws the tracks, and that overlay is unknown.
-  const soft = { deadlineMs: BULK_QUERY_DEADLINE_MS }
+  const soft = { deadlineMs: WINDOW_DEADLINE_MS }
   const [windowRaw, probeRaw, audioRaw, motionRaw] = await Promise.all([
-    capQuery(
-      client,
+    query(
       'pipelineAnalytics',
       'listTracks',
       { deviceId, since: block - OVERLAY_LOOKBACK_MS, until, limit: WINDOW_TRACK_LIMIT, projection: 'full' },
       opts,
     ),
-    capQuery(
-      client,
+    query(
       'pipelineAnalytics',
       'listTracks',
       { deviceId, until, limit: 1, projection: 'slim' },
       opts,
     ),
-    capQuery(
-      client,
+    query(
       'deviceHistory',
       'query',
       {
@@ -119,8 +136,7 @@ export async function readPlaybackWindow(
       },
       soft,
     ),
-    capQuery(
-      client,
+    query(
       'pipelineAnalytics',
       'getMotionEvents',
       { deviceId, since: block - OVERLAY_LOOKBACK_MS, until, limit: WINDOW_MOTION_LIMIT },

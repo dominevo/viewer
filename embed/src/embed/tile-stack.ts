@@ -25,6 +25,7 @@ import { SPACING } from '../../../src/theme/tokens'
 import type { OverlayAnchor } from './tile-overlays'
 import { isOverlayAnchor } from './tile-overlays'
 import type { TileOverlayConfig } from './embed-grid-config'
+import type { ReservedSlots } from './overlay-contract'
 
 /** The indicators a tile can draw, as the ids the single view's stack uses. */
 export type TileIndicatorId = Extract<
@@ -94,17 +95,30 @@ export function stackBoxToCss(box: StackBox): CSSProperties {
 }
 
 /** The stacks of one tile, nearest-the-corner first within each. */
-export function buildTileStacks(overlay: TileOverlayConfig | undefined): readonly TileStack[] {
+export function buildTileStacks(
+  overlay: TileOverlayConfig | undefined,
+  reserved: ReservedSlots = {},
+): readonly TileStack[] {
   const items = tileStackItems(overlay)
   if (items.length === 0) return []
   const userOrder = (overlay?.order ?? []).filter(isItemId)
   const stacks = buildStacks(items, userOrder)
   const occupied = new Set(stacks.map((s) => s.anchor))
   const gutter = SPACING.md
-  const inset = { top: gutter, bottom: gutter, left: gutter, right: gutter }
-  return stacks.map((s) => ({
-    anchor: s.anchor,
-    ids: s.ids.filter(isTileIndicator),
-    style: stackBoxToCss(stackBox(s.anchor, occupied, inset)),
-  }))
+  return stacks.map((s) => {
+    // The client's native chrome at this anchor comes FIRST (nearest the
+    // corner); the stack starts after it, along the edge it grows from.
+    const taken = reserved[s.anchor]?.height ?? 0
+    const inset = {
+      top: gutter + (s.anchor.startsWith('top') ? taken : 0),
+      bottom: gutter + (s.anchor.startsWith('bottom') ? taken : 0),
+      left: gutter,
+      right: gutter,
+    }
+    return {
+      anchor: s.anchor,
+      ids: s.ids.filter(isTileIndicator),
+      style: stackBoxToCss(stackBox(s.anchor, occupied, inset)),
+    }
+  })
 }

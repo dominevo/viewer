@@ -177,9 +177,13 @@ function Placed({
 export function TileMotionBadge({
   deviceId,
   anchor,
+  playbackMotion,
 }: {
   readonly deviceId: number
   readonly anchor: OverlayAnchor
+  /** Recorded playback: whether motion is stored at the playhead; present =
+   *  draw this, not the live feed. */
+  readonly playbackMotion?: boolean
 }) {
   // Both the deadline and the clock are STATE, not a ref read during render:
   // the pill has to disappear on its own when no further event arrives, and a
@@ -205,7 +209,7 @@ export function TileMotionBadge({
     return () => clearInterval(t)
   }, [])
 
-  if (now >= until) return null
+  if (playbackMotion !== undefined ? !playbackMotion : now >= until) return null
   return (
     <Placed anchor={anchor} style={{ pointerEvents: 'none' }}>
       <span
@@ -235,11 +239,16 @@ export function TileMotionBadge({
 export function TileAudioMeter({
   deviceId,
   anchor,
+  playbackDbfs,
 }: {
   readonly deviceId: number
   readonly anchor: OverlayAnchor
+  /** Recorded playback: the level at the embed's playhead. Present (even
+   *  `null`) = draw this, not the live feed. */
+  readonly playbackDbfs?: number | null
 }) {
-  const [dbfs, setDbfs] = useState<number | null>(null)
+  const [liveDbfs, setDbfs] = useState<number | null>(null)
+  const dbfs = playbackDbfs !== undefined ? playbackDbfs : liveDbfs
 
   useLiveEvent<PipelineAudioInferenceResultPayload>(
     EventCategory.PipelineAudioInferenceResult,
@@ -311,13 +320,19 @@ export function TileOccupancy({
   system,
   deviceId,
   anchor,
+  playbackCounts,
 }: {
   readonly system: System
   readonly deviceId: number
   readonly anchor: OverlayAnchor
+  /** Recorded playback: the counts at the embed's playhead; present = draw
+   *  these (no stationary set is stored, so none is drawn), not the live feed. */
+  readonly playbackCounts?: readonly TileOccupancyCount[]
 }) {
-  const [counts, setCounts] = useState<readonly TileOccupancyCount[]>([])
-  const [parked, setParked] = useState(0)
+  const [liveCounts, setCounts] = useState<readonly TileOccupancyCount[]>([])
+  const [liveParked, setParked] = useState(0)
+  const counts = playbackCounts !== undefined ? playbackCounts : liveCounts
+  const parked = playbackCounts !== undefined ? 0 : liveParked
   const palette = usePaletteView()
 
   useEffect(() => {
