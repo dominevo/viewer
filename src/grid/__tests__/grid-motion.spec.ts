@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { parseOverlayConfig } from '../../components/camera/overlay/overlay-config.js'
 import { resolveGridOptions } from '../../store/grid-store.js'
 import { buildTileOverlayMap, tileOverlayFor } from '../../grid-embed/embed-config.js'
-import { wallHighlight, wallMotionOn } from '../grid-motion.js'
+import { wallMotionOn } from '../grid-motion.js'
 
 const read = (rel: string): string => readFileSync(join(process.cwd(), rel), 'utf8')
 
@@ -29,11 +29,6 @@ describe('the wall follows the GRID document for motion (planning#745)', () => {
     expect(config).not.toHaveProperty('motionBoxes')
     expect(config).not.toHaveProperty('motionBadge')
     expect(buildTileOverlayMap([{ deviceId: 5, overlay: own }])['5']).not.toHaveProperty('motionBoxes')
-  })
-
-  it('the border cannot light with the layer off', () => {
-    expect(wallHighlight({ motion: true, audio: false }, []).motion).toBe(false)
-    expect(wallHighlight({ motion: true, audio: false }, ['motion']).motion).toBe(true)
   })
 
   it('the hosted embed receives the grid layer and draws motion only from it', () => {

@@ -10,6 +10,7 @@ import type { HighlightAppearance } from '../store/settings-store.js'
 import { DEFAULT_OVERLAY_SIZE, type OverlaySize } from '../components/camera/overlay/overlay-size.js'
 import { type OverlayConfig } from '../components/camera/overlay/overlay-config.js'
 import type { OverlayAnchor, OverlayPosition } from '../components/camera/overlay/overlay-position.js'
+import { highlightBorderEnabled } from '../components/camera/overlay/highlight-border.js'
 import type { GridCellSpan } from './embed-messages.js'
 import type { TileLabelsEmbedConfig } from './tile-labels.js'
 
@@ -25,6 +26,34 @@ export interface GridHighlightEmbedConfig extends GridHighlightSettings {
    *  hold (motion clears immediately there) — consuming this is a server
    *  follow-up; the native grid tile already lingers via `useMotionHighlight`. */
   readonly motionHoldSec?: number
+}
+
+/** The border's lingers — seconds each trigger stays lit after it stops. */
+export interface HighlightHolds {
+  readonly audioHoldSec: number
+  readonly detectionHoldSec: number
+  readonly motionHoldSec: number
+}
+
+/**
+ * The highlight config the embed is told — ONE decision for the single camera
+ * player and every grid tile. `enabled` is derived from the triggers (the border
+ * is on when any trigger is; planning#749): there is no master switch and the
+ * border does not depend on the motion layer.
+ */
+export function buildHighlightEmbedConfig(
+  triggers: GridHighlightSettings,
+  appearance: HighlightAppearance,
+  holds: HighlightHolds,
+): GridHighlightEmbedConfig {
+  return {
+    enabled: highlightBorderEnabled(triggers),
+    ...triggers,
+    audioHoldSec: holds.audioHoldSec,
+    detectionHoldSec: holds.detectionHoldSec,
+    motionHoldSec: holds.motionHoldSec,
+    appearance,
+  }
 }
 
 /**

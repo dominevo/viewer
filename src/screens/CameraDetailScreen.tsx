@@ -294,7 +294,7 @@ import { opensMuted } from '../live/audio-on-open.js'
 import { doorbellBadgeEnabled, hasLayer, placeOverlay } from '../components/camera/overlay/overlay-config.js'
 import { useCameraViewOptions } from '../hooks/use-camera-view-options.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
-import type { GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
+import { buildHighlightEmbedConfig, type GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
 import { qualityToTargetForRoute } from '../live/quality-target.js'
 import { useRouteChannel } from '../connection/use-route-channel.js'
 import type { StreamQuality } from '../store/settings-store.js'
@@ -581,12 +581,9 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // is): the embed draws its OWN border, so it needs the same answer the native
   // border View below uses; one derivation, both painters.
   const embedHighlight = useMemo<GridHighlightEmbedConfig>(
-    () => ({
-      enabled: highlightBorderEnabled(cameraHighlight),
-      ...cameraHighlight,
+    () => buildHighlightEmbedConfig(cameraHighlight, settings.highlight, {
       audioHoldSec: AUDIO_HIGHLIGHT_HOLD_SEC,
       detectionHoldSec: settings.grid.detectionHoldSec,
-      appearance: settings.highlight,
       motionHoldSec: settings.grid.motionHoldSec,
     }),
     [cameraHighlight, settings.highlight, settings.grid.motionHoldSec, settings.grid.detectionHoldSec],

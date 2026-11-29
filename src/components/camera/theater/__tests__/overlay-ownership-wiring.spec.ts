@@ -59,7 +59,7 @@ describe('everything drawn ON the picture is edited by ONE overlay editor', () =
     // `enabled: true` was hardcoded, so on the WebView player (which draws its
     // own border) the overlay panel's switch toggled nothing.
     const src = read('screens/CameraDetailScreen.tsx')
-    expect(src).toContain('enabled: highlightBorderEnabled(cameraHighlight)')
+    expect(src).toContain('buildHighlightEmbedConfig(cameraHighlight')
   })
 
   it('motion regions and detection boxes stay two LAYERS of one control', () => {

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { GRID_HIGHLIGHT_DEFAULTS } from '../../../../store/grid-store.js'
 import {
@@ -69,5 +71,26 @@ describe('migrateMasterOff (what the hook writes)', () => {
   })
   it('master on: nothing is written, triggers stay untouched', () => {
     expect(migrateMasterOff(parseOverlayConfig({ highlightBorder: true }), stored)).toBeNull()
+  })
+})
+
+describe('buildHighlightEmbedConfig — ONE decision for the single view and the grid', () => {
+  const holds = { audioHoldSec: 5, detectionHoldSec: 3, motionHoldSec: 2 }
+  const appearance = { color: 'warning', thickness: 3 } as never
+  it('enabled is derived from the triggers, with no master switch', async () => {
+    const { buildHighlightEmbedConfig } = await import('../../../../grid-embed/embed-config.js')
+    const on = buildHighlightEmbedConfig({ ...GRID_HIGHLIGHT_DEFAULTS, ...ALL_TRIGGERS_OFF, motion: true }, appearance, holds)
+    expect(on.enabled).toBe(true)
+    const off = buildHighlightEmbedConfig({ ...GRID_HIGHLIGHT_DEFAULTS, ...ALL_TRIGGERS_OFF }, appearance, holds)
+    expect(off.enabled).toBe(false)
+  })
+  it('carries the holds and the appearance through', async () => {
+    const { buildHighlightEmbedConfig } = await import('../../../../grid-embed/embed-config.js')
+    const c = buildHighlightEmbedConfig(GRID_HIGHLIGHT_DEFAULTS, appearance, holds)
+    expect(c).toMatchObject({ audioHoldSec: 5, detectionHoldSec: 3, motionHoldSec: 2, appearance })
+  })
+  it('the grid no longer ties the border to its motion layer', () => {
+    const src = readFileSync(join(process.cwd(), 'src/grid/grid-motion.ts'), 'utf8')
+    expect(src).not.toContain('wallHighlight')
   })
 })

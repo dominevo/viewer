@@ -15,12 +15,3 @@ import type { OverlayLayer } from '../components/camera/overlay/overlay-config.j
 export function wallMotionOn(layers: readonly OverlayLayer[]): boolean {
   return layers.includes('motion')
 }
-
-/** A highlight config whose motion trigger also needs the grid's motion layer:
- *  the border is part of the layer, so it cannot light with the layer off. */
-export function wallHighlight<T extends { readonly motion: boolean }>(
-  highlight: T,
-  layers: readonly OverlayLayer[],
-): T {
-  return wallMotionOn(layers) || !highlight.motion ? highlight : { ...highlight, motion: false }
-}

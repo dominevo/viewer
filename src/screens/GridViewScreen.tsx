@@ -50,7 +50,8 @@ import { ChevronLeft } from '../lib/icons.js'
 import { GlassButton } from '../components/ui/GlassButton.js'
 import { HEADER_BUTTON_SIZE, HEADER_PADDING_TOP, HEADER_PADDING_X } from '../components/screen-header-metrics.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { wallHighlight, wallMotionOn } from '../grid/grid-motion.js'
+import { AUDIO_HIGHLIGHT_HOLD_SEC } from '../components/camera/audio-level.js'
+import { wallMotionOn } from '../grid/grid-motion.js'
 import { wallSeedBox, wallStatusBarHidden, wallBottomBarHidden, hideStatusBar } from '../grid/wall-bars.js'
 import { resolveToolbarPlacement, wallEdgeInsets, timelineBesideWall, type ToolbarPosition } from '../grid/grid-toolbar-placement.js'
 import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
@@ -104,7 +105,7 @@ import {
 } from '../store/grid-local-store.js'
 import type { StreamQuality } from '../store/settings-store.js'
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
-import { buildTileOverlayMap, type GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
+import { buildHighlightEmbedConfig, buildTileOverlayMap, type GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
 import { useCameras, FEATURE, type CameraInfo } from '../data/use-cameras.js'
 import {
   defaultHeldIds,
@@ -554,14 +555,12 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   // Highlight config for the embed: per-grid triggers + the bar's master toggle.
   // Memoized so the embed only re-injects when something actually changes.
   const highlightConfig = useMemo<GridHighlightEmbedConfig>(
-    () => ({
-      enabled: highlightOn,
-      ...wallHighlight(highlightSettings, layers),
+    () => buildHighlightEmbedConfig(highlightSettings, settings.highlight, {
+      audioHoldSec: AUDIO_HIGHLIGHT_HOLD_SEC,
       detectionHoldSec: settings.grid.detectionHoldSec,
-      appearance: settings.highlight,
       motionHoldSec: settings.grid.motionHoldSec,
     }),
-    [highlightOn, highlightSettings, layers, settings.highlight, settings.grid.motionHoldSec, settings.grid.detectionHoldSec],
+    [highlightSettings, settings.highlight, settings.grid.motionHoldSec, settings.grid.detectionHoldSec],
   )
 
   // Ad-hoc grids have no builder to edit — the action is hidden entirely.
