@@ -2,7 +2,7 @@
  * What's new — the notes the operator reads once, at the first launch of a
  * version, and again from Settings → Info.
  *
- * FILL THIS IN BEFORE EVERY SHIP: `update:*` and `release:{ios,android}:*`
+ * FILL THIS IN BEFORE EVERY SHIP: `release:ota:*` and `release:native:*`
  * run `scripts/lib/check-whats-new.js` first and refuse to bump unless the
  * version they are about to write has an entry here; `whats-new.spec.ts`
  * holds the version in `package.json` to the same rule in CI. Newest first,

@@ -360,7 +360,7 @@ Port: 3000 → 80
 
 - Separate channels: development, preview, production
 - Automatic version bumping via scripts
-- `npm run update:patch` → bump + push OTA
+- `npm run release:ota:patch` → bump + tag; CI pushes the OTA
 
 ---
 
@@ -403,9 +403,9 @@ Port: 3000 → 80
 | Script | Description |
 |--------|-------------|
 | `npm run update` | Push OTA to production |
-| `npm run update:patch` | Bump patch + OTA |
-| `npm run update:minor` | Bump minor + OTA |
-| `npm run update:major` | Bump major + OTA |
+| `npm run release:ota:patch` | Bump patch + tag; CI OTA |
+| `npm run release:ota:minor` | Bump minor + tag; CI OTA |
+| `npm run release:ota:major` | Bump major + tag; CI OTA |
 
 ### Web PWA
 

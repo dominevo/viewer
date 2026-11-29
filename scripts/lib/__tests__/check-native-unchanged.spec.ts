@@ -65,9 +65,9 @@ describe('the OTA native-drift gate', () => {
     expect(check({ ...SAME, base: '\n' })).toMatchObject({ ok: false })
   })
 
-  it('the repo as it is: update.js runs the gate before any bump', () => {
+  it('the repo as it is: release-ota.js runs the gate before any bump', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const text = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../update.js'), 'utf8') as string
+    const text = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../release-ota.js'), 'utf8') as string
     expect(text).toMatch(/nativeGateOrExit\(\);\s*\nassertNotBehindRemote\(\);/)
   })
 })

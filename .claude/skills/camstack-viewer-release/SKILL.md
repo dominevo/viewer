@@ -1,6 +1,6 @@
 ---
 name: camstack-viewer-release
-description: Use when shipping the CamStack viewer — an OTA (`npm run update:patch`), a native iOS/Android store release (`release:native:*`), a version bump, the hub web bundle (`build:orchestrator`), or advancing the `camstack/` submodule pin in camstack-server. Also for red viewer CI, EAS build failures, rotted patch-package patches, and the what's-new release notes.
+description: Use when shipping the CamStack viewer — an OTA (`npm run release:ota:patch`), a native iOS/Android store release (`release:native:*`), a version bump, the hub web bundle (`build:orchestrator`), or advancing the `camstack/` submodule pin in camstack-server. Also for red viewer CI, EAS build failures, rotted patch-package patches, and the what's-new release notes.
 ---
 
 # Shipping the CamStack viewer
@@ -13,7 +13,7 @@ is current (the submodule pin plus the committed web bundle). Ship all three.
 
 ## 0. `verify:push` GREEN, then check CI
 
-**Before every commit that will ship (and before `update:patch`)** — in the
+**Before every commit that will ship (and before `release:ota:patch`)** — in the
 viewer checkout:
 
 ```bash
@@ -25,7 +25,7 @@ runs `ts-check`, full `test:v2`, native-deps when lock/config moved, embed
 build when `embed/` moved, and `ui:check` on touched UI files. A single green
 vitest file is not enough — that is how wiring-spec drift reached OTA.
 
-A red CI does not block `update:patch` — the OTA goes out regardless, and a
+A red typecheck CI does not block `release:ota:patch` — the OTA goes out regardless, and a
 broken build rides along for days. Before shipping, still look at CI:
 
 ```bash
@@ -57,7 +57,7 @@ script is about to write (current `package.json` version + the bump):
     newest few clips in the background, so the first ones you open are …'
 ```
 
-**Enforced:** `scripts/update.js` and
+**Enforced:** `scripts/release-ota.js` and
 `scripts/release-native.js` run `scripts/lib/check-whats-new.js` before any
 bump, and abort with no file, git or EAS side effect when the entry is missing,
 not first, lacks `en` or `it`, or has a line over 140 characters. Check it
@@ -71,13 +71,14 @@ node scripts/lib/check-whats-new.js --version 1.2.3
 `--skip-whats-new` on a ship script bypasses it (loudly) — for an emergency
 only; the CI spec `src/app/__tests__/whats-new.spec.ts` will then go red on the
 shipped version until the entry is added. Commit the entry before shipping:
-`update.js` commits only the version/lockfile/embed files.
+`release-ota.js` commits only the version/lockfile/embed files.
 
 ## 2. The ship chain (OTA)
 
 ```bash
 # in the viewer checkout (clean, on main, up to date)
-npm run update:patch            # gate → staleness check → bump → lockfile sync → sync:embed → eas update → commit + push
+npm run release:ota:patch       # gates → bump → lockfile sync → sync:embed → commit + push → tag ota-<version>
+                                # CI (ota-release.yml) then runs `eas update` and creates the GitHub release
 npm run build:orchestrator      # EXPO_PUBLIC_WEB_BASE_PATH=/viewer build:web + copy into the orchestrator
 # in camstack-server
 camstack deploy packages/addon-pipeline-orchestrator
@@ -85,7 +86,20 @@ git add camstack packages/addon-pipeline-orchestrator/assets/viewer   # pin + em
 git commit -m "chore: viewer v<version>" && git push
 ```
 
-- `update.js` refuses a checkout behind its upstream (an OTA bundles the working
+- **No local `eas update`.** The `ota-<version>` tag starts
+  `.github/workflows/ota-release.yml`: it checks the tag against `package.json`,
+  runs `eas update --channel production --environment production
+  --non-interactive --message <version> --json`, and creates GitHub release
+  `ota-<version>` (title "Dominevo update <version> (OTA)", NOT latest — latest
+  stays the native APK release). Notes: the `en` what's-new lines, the runtime it
+  reaches, the EAS update link and the commit subjects since the previous
+  `ota-*`/`beta-*` tag (bump commits skipped), from `scripts/lib/release-notes.js ota`.
+  Watch the run (`gh run list --workflow ota-release.yml`) before building the
+  hub bundle. Re-run by hand: `gh workflow run ota-release.yml -f tag=ota-<version>`.
+- **The hub web bundle stays LOCAL.** `build:orchestrator` and
+  `ship-viewer.mjs` need the LAN hub, which CI cannot reach: run them from the
+  submodule checkout inside camstack-server after the OTA run is green.
+- `release-ota.js` refuses a checkout behind its upstream (an OTA bundles the working
   tree — a stale tree is a rollback for every device). `--allow-stale` is for a
   deliberate hotfix from an older tree.
 - `build:orchestrator` writes `../packages/addon-pipeline-orchestrator/assets/viewer/`
@@ -104,7 +118,7 @@ git commit -m "chore: viewer v<version>" && git push
 `app.config.ts` derives `version` from `package.json`; `runtimeVersion` is a
 literal on purpose — it is the OTA compatibility pin.
 
-- **OTA** (`update:patch|minor|major`, JS/assets only): bumps `package.json`
+- **OTA** (`release:ota:patch|minor|major`, JS/assets only): bumps `package.json`
   only; `runtimeVersion` stays FIXED. An OTA reaches only installs whose
   `runtimeVersion` matches.
 - **Native release** — ONE command for both platforms, `npm run
@@ -197,6 +211,6 @@ part of the ship chain.)
 
 - CI green on the commit you shipped (watched, not assumed).
 - `node scripts/lib/check-whats-new.js --version <shipped>` passes.
-- `eas update:list` shows the update on channel `production`.
+- `eas update:list` (or the `ota-<version>` GitHub release) shows the update on channel `production`.
 - The hub serves the new `.viewer-version`; the submodule pin and the embedded
   bundle are committed in camstack-server (`node scripts/ship-viewer.mjs --check`).

@@ -6,7 +6,10 @@
  * TestFlight line and the EAS build pages. Used by
  * `.github/workflows/native-beta-release.yml`.
  *
- * CLI: node scripts/lib/release-notes.js <version> --build-number N
+ * The OTA release (`ota-<version>`) has its own notes: `buildOtaNotes`.
+ *
+ * CLI: node scripts/lib/release-notes.js ota <version> --runtime R --update-url U [--tag T]
+ *      node scripts/lib/release-notes.js <version> --build-number N
  *        [--android-url URL] [--ios-status success|failure|cancelled|skipped] [--ios-url URL]
  */
 
@@ -49,7 +52,39 @@ function notesForVersion(version, opts, root = process.cwd()) {
   return buildNotes(loadWhatsNew(path.join(root, "src", "app", "whats-new.ts")), version, opts);
 }
 
-module.exports = { installText, iosLine, buildNotes, notesForVersion };
+const notesForOtaVersion = (version, opts, root = process.cwd()) =>
+  buildOtaNotes(loadWhatsNew(path.join(root, "src", "app", "whats-new.ts")), version, opts);
+
+const otaTag = (version) => `ota-${version}`;
+
+/** Version bump commits are noise in a release's commit list. */
+const BUMP_SUBJECT = /^chore(\([a-z]+\))?: bump version\b/;
+
+/** Pure: the `- subject` lines of `git log --format=%s`, bump commits dropped. */
+function commitList(subjects) {
+  return subjects
+    .map((l) => l.trim())
+    .filter((l) => l !== "" && !BUMP_SUBJECT.test(l))
+    .map((l) => `- ${l}`);
+}
+
+/** Pure: markdown for an OTA release. */
+function buildOtaNotes(entries, version, { runtimeVersion, updateUrl, subjects = [] } = {}) {
+  const entry = entries.find((e) => e && e.version === version);
+  const lines = entry?.notes?.en;
+  if (!Array.isArray(lines) || lines.length === 0) {
+    throw new Error(`no English what's-new lines for ${version}`);
+  }
+  const commits = commitList(subjects);
+  return [
+    lines.map((l) => `- ${l}`).join("\n"),
+    `Runtime ${runtimeVersion} — reaches installs of native ${runtimeVersion}.`,
+    ...(updateUrl ? [`EAS update: ${updateUrl}`] : []),
+    ...(commits.length ? [`Changes since the previous release:\n${commits.join("\n")}`] : []),
+  ].join("\n\n") + "\n";
+}
+
+module.exports = { installText, iosLine, buildNotes, notesForVersion, otaTag, commitList, buildOtaNotes };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
@@ -57,6 +92,30 @@ if (require.main === module) {
     const i = argv.indexOf(`--${name}`);
     return i >= 0 ? argv[i + 1] : undefined;
   };
+  if (argv[0] === "ota") {
+    const version = argv[1];
+    const { execFileSync } = require("child_process");
+    const tag = flag("tag") || otaTag(version);
+    let subjects = [];
+    try {
+      const tags = execFileSync("git", ["tag", "--list", "ota-*", "beta-*", "--sort=-creatordate"], { encoding: "utf8" })
+        .split("\n")
+        .filter((t) => t && t !== tag);
+      const range = tags.length ? `${tags[0]}..${tag}` : tag;
+      subjects = execFileSync("git", ["log", "--format=%s", range], { encoding: "utf8" }).split("\n");
+    } catch (e) {
+      console.error(`could not list commits: ${e.message}`);
+    }
+    try {
+      process.stdout.write(
+        notesForOtaVersion(version, { runtimeVersion: flag("runtime"), updateUrl: flag("update-url"), subjects }),
+      );
+    } catch (e) {
+      console.error(e.message);
+      process.exit(1);
+    }
+    process.exit(0);
+  }
   const version = argv[0];
   if (!version || version.startsWith("--")) {
     console.error("Usage: node scripts/lib/release-notes.js <version> --build-number N [--android-url U] [--ios-status S] [--ios-url U]");

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 
 /**
- * Dominevo OTA update: version bump + eas update + git push
- * Usage: node scripts/update.js [patch|minor|major]
- * Default: patch
- * Uses APP_VARIANT=production for the update channel.
+ * Dominevo OTA release: gates + version bump + commit + push + tag `ota-<version>`.
+ * Usage: node scripts/release-ota.js [patch|minor|major]   (default patch)
+ * The tag starts .github/workflows/ota-release.yml, which runs `eas update` on
+ * the channel `production` and creates the GitHub release. Nothing is published
+ * from this machine. `runtimeVersion` stays fixed (only a native release moves it).
  */
 
 const fs = require("fs");
@@ -13,6 +14,7 @@ const { spawn, execFileSync } = require("child_process");
 const { gateOrExit } = require("./lib/check-whats-new");
 const { easProjectGateOrExit } = require("./lib/check-ship-identity");
 const { nativeGateOrExit } = require("./lib/check-native-unchanged");
+const { otaTag } = require("./lib/release-notes");
 
 const colors = { reset: "\x1b[0m", red: "\x1b[31m", green: "\x1b[32m", yellow: "\x1b[33m", blue: "\x1b[34m" };
 const log = (c, m) => console.log(`${colors[c]}${m}${colors.reset}`);
@@ -51,7 +53,7 @@ function git(...args) {
  *
  * `eas update` bundles the WORKING TREE, not the remote branch. On 2026-08-03 a
  * local main sat 20 commits behind origin (v1.0.201 against v1.0.249) and a
- * routine `npm run update:patch` shipped v1.0.202 to every device — a silent
+ * routine OTA command shipped v1.0.202 to every device — a silent
  * ROLLBACK that removed a session's worth of shipped fixes. Nothing failed: the
  * publish succeeded, and only the `git push` afterwards was rejected. Had the
  * branch been pushable, the rollback would have gone unnoticed.
@@ -102,7 +104,7 @@ function assertNotBehindRemote() {
     err(`  behind ${upstream}: ${behind} commit(s)    ahead: ${ahead} commit(s)`);
     err("");
     err(`Fix:  git pull --rebase    (then re-run)`);
-    err(`Or:   npm run update:${bumpType} -- --allow-stale   if the older tree is what you mean to ship.`);
+    err(`Or:   npm run release:ota:${bumpType} -- --allow-stale   if the older tree is what you mean to ship.`);
     process.exit(1);
   }
   ok(`'${branch}' contains everything on ${upstream} — safe to publish.`);
@@ -131,6 +133,10 @@ info(`Version: ${currentVersion} → ${newVersion}`);
 
 // Update package.json
 pkg.version = newVersion;
+if (execFileSync("git", ["ls-remote", "--tags", "origin", otaTag(newVersion)], { encoding: "utf8" }).trim() !== "") {
+  err(`Tag ${otaTag(newVersion)} already exists on origin.`);
+  process.exit(1);
+}
 fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n");
 ok("package.json updated");
 
@@ -168,12 +174,6 @@ async function main() {
     await run("npm", ["run", "sync:embed"]);
     ok("Embed assets synced");
 
-    info("Pushing OTA update (APP_VARIANT=production, channel production)...");
-    // --auto: take the update message from the latest git commit — a bare
-    // non-interactive `eas update` errors out asking for --message/--auto.
-    await run("npx", ["eas", "update", "--environment", "production", "--channel", "production", "--auto"]);
-    ok("EAS update triggered");
-
     info("Committing and pushing...");
     await run("git", [
       "add",
@@ -187,7 +187,13 @@ async function main() {
     await run("git", ["push"]);
     ok("Git push completed");
 
-    ok(`🎉 Update v${newVersion} completed`);
+    // The tag is what starts the CI `eas update` and the GitHub release.
+    const tag = otaTag(newVersion);
+    await run("git", ["tag", tag], { shell: false });
+    await run("git", ["push", "origin", tag], { shell: false });
+    ok(`Tag ${tag} pushed`);
+
+    ok(`🎉 OTA v${newVersion} tagged; CI publishes the update and the GitHub release`);
   } catch (e) {
     err(`Update failed: ${e.message}`);
     process.exit(1);

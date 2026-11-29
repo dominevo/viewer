@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * The native-drift gate: `update:*` (an OTA) refuses to ship when anything
+ * The native-drift gate: `release:ota:*` (an OTA) refuses to ship when anything
  * NATIVE changed since the commit that set the current `runtimeVersion`.
  *
  * An OTA reaches only installs whose `runtimeVersion` matches, but it carries

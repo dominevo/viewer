@@ -652,7 +652,7 @@ Perché sia chiaro dove sta il costo — questa fase **non è OTA-only**:
    rendering della cella libera con letterbox;
 3. `npm run sync:embed` (produce `assets/embed/camstack-embed.html` per l'OTA
    nativo e `public/embed/` per web/iframe);
-4. `npm run update:patch` (OTA);
+4. `npm run release:ota:patch` (OTA);
 5. `npm run build:orchestrator` + `camstack deploy packages/addon-pipeline-orchestrator`
    dal repo server, per l'iframe ospitato;
 6. pin del submodulo + push.

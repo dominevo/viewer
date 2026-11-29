@@ -13,7 +13,7 @@ import {
  * This spec checks the version ALREADY in package.json (CI, after the bump).
  * The ship scripts do not run the suite; they run the same rule for the NEXT
  * version through `scripts/lib/check-whats-new.js` before they bump anything
- * — so the entry must be written before `update:patch`, not after.
+ * — so the entry must be written before `release:ota:patch`, not after.
  */
 describe("what's new is filled in for every version", () => {
   const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string }
