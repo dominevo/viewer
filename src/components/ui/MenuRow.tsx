@@ -13,7 +13,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import type { LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS, SPACING } from '../../theme/tokens.js'
+import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 
 export interface MenuRowProps {
   readonly icon: LucideIcon
@@ -62,5 +62,5 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
     borderRadius: RADIUS.md,
   },
-  label: { flex: 1, fontSize: 15, fontWeight: '500', textAlign: 'left' },
+  label: { flex: 1, fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.regular, textAlign: 'left' },
 })

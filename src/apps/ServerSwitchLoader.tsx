@@ -9,7 +9,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
 import { useTheme } from '../theme/theme-provider.js'
-import { SPACING } from '../theme/tokens.js'
+import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { useAppStore } from './app-store.js'
 
 export function ServerSwitchLoader(): React.JSX.Element | null {
@@ -39,5 +39,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: SPACING.md,
   },
-  label: { fontSize: 14 },
+  label: { fontSize: TYPOGRAPHY.size.md },
 })

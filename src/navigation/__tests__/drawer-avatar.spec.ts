@@ -27,7 +27,7 @@ afterEach(cleanup)
 
 describe('the drawer button is the user avatar', () => {
   it('draws the initial, not a menu glyph, and opens the drawer', () => {
-    const view = mountScreen(React.createElement(DrawerMenuButton, { orientation: 'column' }))
+    const view = mountScreen(React.createElement(DrawerMenuButton, {}))
     const button = view.getByTestId('drawer-menu-button')
     expect(button.textContent).toMatch(/^[A-Z?]$/)
     fireEvent.click(button)

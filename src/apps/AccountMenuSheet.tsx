@@ -9,8 +9,9 @@ import { useTranslation } from 'react-i18next'
 
 import { MenuRow } from '../components/ui/MenuRow.js'
 import { PickerSheet, PickerSheetButton } from '../components/ui/PickerSheet.js'
-import { LogOut, Server, Settings, User, X } from '../lib/icons.js'
+import { LogOut, Play, Server, Settings, User, X } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
+import { TYPOGRAPHY } from '../theme/tokens.js'
 import type { DrawerSettings } from './drawer-model.js'
 
 export interface AccountMenuSheetProps {
@@ -44,7 +45,7 @@ export function AccountMenuSheet({ settings, launchValue, onAccount, onSwitchSer
       {settings !== null ? <MenuRow testID="drawer-settings" icon={Settings} label={settings.label} onPress={() => onSettings(settings.path)} /> : null}
       <MenuRow
         testID="drawer-open-at-launch"
-        icon={Settings}
+        icon={Play}
         label={t('v2.apps.openAtLaunch')}
         onPress={onLaunch}
         trailing={<Text style={[styles.value, { color: colors.foregroundMuted }]}>{launchValue}</Text>}
@@ -55,5 +56,5 @@ export function AccountMenuSheet({ settings, launchValue, onAccount, onSwitchSer
 }
 
 const styles = StyleSheet.create({
-  value: { fontSize: 13 },
+  value: { fontSize: TYPOGRAPHY.size.md },
 })

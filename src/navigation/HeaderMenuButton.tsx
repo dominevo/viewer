@@ -1,6 +1,6 @@
 /**
  * HeaderMenuButton — the ☰ at the right of an inner screen's header. It opens
- * the same app drawer as the home bar's ☰.
+ * the same app drawer as the avatar in the home bar.
  */
 import React, { memo } from 'react'
 import { useTranslation } from 'react-i18next'

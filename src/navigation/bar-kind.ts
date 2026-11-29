@@ -3,8 +3,8 @@
  * is answered in one place and pinned by a spec instead of by each screen.
  *
  *   - `home`  the list pages (Cameras, Library, Grids, Notifications, Settings
- *             root): ☰ · logo · bell · avatar on a phone, the 56 px top bar on a
- *             wide window.
+ *             root): avatar · title · bell · Activity on a phone (48 px), the
+ *             56 px top bar on a wide window.
  *   - `inner` a detail page that is read or edited (a settings sub-page, a rule,
  *             a device): ← title ☰, drawn by the page's own `ScreenHeader`.
  *   - `none`  a picture (the live camera, a grid wall) or anything not listed:

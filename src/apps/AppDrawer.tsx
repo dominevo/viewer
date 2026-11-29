@@ -8,8 +8,8 @@
  *
  * Every row comes from the apps the hub listed (`apps.listApps`, `drawer-model`):
  * no app is named here. The Viewer's own tabs stay in its bar or rail, so the
- * hosted app's nav is empty. The avatar at the right of the bar opens the account sheet
- * ("open at launch"); the avatar at the left opens this drawer.
+ * hosted app's nav is empty. The avatar at the left of the bar opens this drawer; the
+ * account sheet (including "open at launch") opens from the footer row.
  *
  * Drawn as an absolute overlay over the whole app (not a Modal), so the viewer
  * underneath keeps running.
@@ -203,7 +203,9 @@ export function AppDrawer(): React.JSX.Element | null {
                 <X size={18} color={colors.foregroundMuted} />
               </Pressable>
             </View>
-            <PickerSearchRow testID="drawer-search" search={{ value: query, onChange: setQuery, placeholder: t('v2.apps.searchPlaceholder'), autoFocus: searchFocus }} />
+            <View style={styles.searchWrap}>
+              <PickerSearchRow testID="drawer-search" search={{ value: query, onChange: setQuery, placeholder: t('v2.apps.searchPlaceholder'), autoFocus: searchFocus }} />
+            </View>
           </View>
 
           <ScrollView
@@ -246,7 +248,6 @@ export function AppDrawer(): React.JSX.Element | null {
 
           <View style={[styles.footer, { paddingBottom: insets.bottom, backgroundColor: colors.surface, borderTopColor: colors.border }]} testID="drawer-section-footer">
             <Pressable
-              style={styles.account}
               testID="drawer-user-block"
               onPress={() => {
                 hapticTap()
@@ -369,15 +370,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.xl,
     paddingVertical: SPACING.md,
   },
-  top: { borderBottomWidth: StyleSheet.hairlineWidth },
-  headerText: { flex: 1, gap: 2 },
+  top: { borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: SPACING.md },
+  // PickerSearchRow insets itself SPACING.lg (it is shared with the sheets); the drawer's rows sit at SPACING.xl.
+  searchWrap: { paddingHorizontal: SPACING.sm },
+  headerText: { flex: 1, gap: SPACING.xs },
   spacer: { flex: 1 },
-  name: { fontSize: 15, fontWeight: '700' },
-  sub: { fontSize: 12 },
+  name: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.bold },
+  sub: { fontSize: TYPOGRAPHY.size.sm },
   body: { paddingVertical: SPACING.sm },
-  section: { fontSize: 11, fontWeight: '600', paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm },
-  note: { fontSize: 13, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md },
-  value: { fontSize: 13 },
-  footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: SPACING.sm },
-  account: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm },
+  section: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.medium, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm },
+  note: { fontSize: TYPOGRAPHY.size.md, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md },
+  value: { fontSize: TYPOGRAPHY.size.md },
+  footer: { borderTopWidth: StyleSheet.hairlineWidth },
+  account: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md },
 })

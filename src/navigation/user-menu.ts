@@ -1,16 +1,10 @@
 /**
- * user-menu — what the account menu offers, as pure rules.
+ * user-menu — the saved-server and avatar rules, pure.
  *
  * The saved servers are managed in the drawer's server sheet (current one
  * marked, tap another to switch, add a server, remove one); the drawer row that
  * opens it is always drawn, because the sheet also holds "Add server".
  */
-export type UserMenuEntry = 'settings' | 'signOut'
-
-export function userMenuEntries(): readonly UserMenuEntry[] {
-  return ['settings', 'signOut']
-}
-
 export interface ServerListItem {
   readonly id: string
   readonly lastUsedAt?: number

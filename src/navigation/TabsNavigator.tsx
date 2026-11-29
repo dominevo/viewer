@@ -33,8 +33,8 @@ export function TabsNavigator() {
   // Side nav for tablets (full, labelled), phone-landscape (compact, icon-only),
   // AND wide web windows. Bottom bar only for phone-portrait / narrow web.
   const showBottomNav = !showSideNav
-  // The list pages wear the home bar (`bar-kind.ts`); it carries the ☰, the bell
-  // and the account that used to sit in the rail and the bottom capsule.
+  // The list pages wear the home bar (`bar-kind.ts`); it carries the avatar (the
+  // apps drawer), the bell and Activity.
   const showHomeBar = barKindForPath(pathname) === 'home'
   const barVariant = homeBarVariant({ showSidebar: showSideNav, compact })
 

@@ -2,9 +2,10 @@
  * HomeBar — the top bar of the list pages (Cameras, Library, Grids,
  * Notifications, Settings root). Agreed with the operator 2026-11-24 (#691).
  *
- *   - `phone` (48 px): the user's avatar (opens the drawer) at the left, the tab's title centred, bell · Activity at
- *     the right (#707: this bar IS the tab's header, no second one). The bottom tabs stay.
- *   - `wide` (56 px, h-14 like the admin), beside the rail: the avatar at the left, then the section title, the shared search, bell, Activity; the avatar (the apps drawer) leads the bar.
+ *   - `phone` (48 px): the user's avatar (opens the apps drawer) at the left, the tab's title centred,
+ *     bell · Activity at the right (#707: this bar IS the tab's header, no second one). The bottom tabs stay.
+ *   - `wide` (56 px, h-14 like the admin), beside the rail: the avatar at the left, then the section
+ *     title, the shared search, bell, Activity.
  *
  * It spends the top safe-area inset once; the screens below read
  * `useScreenTopInset()` and spend none (`TopInsetSpentContext`).
@@ -17,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAppStore } from '../apps/app-store.js'
 import { ActivityButton } from '../activity/ActivityButton.js'
 import { hapticTap } from '../lib/haptics.js'
-import { Bell, Menu, Search } from '../lib/icons.js'
+import { Bell, Search } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY, type ColorTokens } from '../theme/tokens.js'
 import { homeBarHeight, type HomeBarVariant } from './bar-kind.js'
@@ -85,7 +86,7 @@ export const HomeBar = memo(function HomeBar({ variant, pathname, wrapBell }: Ho
     >
       {wide ? (
         <>
-          <DrawerMenuButton orientation="column" />
+          <DrawerMenuButton />
           <Text style={styles.title} numberOfLines={1}>
             {title}
           </Text>
@@ -96,7 +97,7 @@ export const HomeBar = memo(function HomeBar({ variant, pathname, wrapBell }: Ho
         </>
       ) : (
         <>
-          <DrawerMenuButton orientation="column" />
+          <DrawerMenuButton />
           <View style={[styles.centre, { top: insets.top }]} pointerEvents="none">
             <Text style={styles.centreTitle} numberOfLines={1} accessibilityRole="header">
               {title}
@@ -145,7 +146,6 @@ const createStyles = (colors: ColorTokens) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: SPACING.md,
-      paddingHorizontal: SPACING.lg,
       backgroundColor: colors.background,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.border,

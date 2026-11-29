@@ -76,7 +76,7 @@ export function AppRail({
                   style={[
                     styles.button,
                     app.selected
-                      ? { backgroundColor: colors.surfaceHover }
+                      ? { backgroundColor: colors.surfaceHover, borderColor: colors.primary }
                       : null,
                   ]}
                 >
@@ -108,6 +108,10 @@ const styles = StyleSheet.create({
     width: BUTTON_SIZE,
     height: BUTTON_SIZE,
     borderRadius: RADIUS.md,
+    // A transparent border on every button so the selected one's primary ring
+    // (the tint alone is ~2.6:1 on surfaceHover in light) shifts nothing.
+    borderWidth: 1,
+    borderColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
   },

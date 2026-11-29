@@ -3,17 +3,13 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { orderServers, userInitial, userMenuEntries } from '../user-menu.js'
+import { orderServers, userInitial } from '../user-menu.js'
 import { navItems, registeredTabs } from '../nav-items.js'
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const read = (relative: string): string => readFileSync(path.join(SRC, relative), 'utf8')
 
 describe('the account menu', () => {
-  it('offers Settings then Sign out, and never "Add server" or a Switch button', () => {
-    expect(userMenuEntries()).toEqual(['settings', 'signOut'])
-  })
-
   it('orders the current server first, then the most recently used', () => {
     const list = [{ id: 'a', lastUsedAt: 1 }, { id: 'b', lastUsedAt: 9 }, { id: 'c', lastUsedAt: 5 }]
     expect(orderServers(list, 'c').map((s) => s.id)).toEqual(['c', 'b', 'a'])

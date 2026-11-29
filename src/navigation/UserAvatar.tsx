@@ -7,6 +7,7 @@ import React, { memo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
 import { useTheme } from '../theme/theme-provider.js'
+import { TYPOGRAPHY } from '../theme/tokens.js'
 import { userInitial } from './user-menu.js'
 
 export const AVATAR_SIZE = 34
@@ -34,5 +35,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  initial: { fontSize: 14, fontWeight: '700' },
+  initial: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.bold },
 })

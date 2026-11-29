@@ -27,7 +27,7 @@ import { useRouteChannel } from '../connection/use-route-channel.js'
 import { capMutateOrThrow, isCapClient } from '../data/cap-query.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { SPACING } from '../theme/tokens.js'
+import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import {
   EMBEDDED_BY_VIEWER_SCRIPT,
   HANDOFF_LANDING,
@@ -251,6 +251,6 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  bannerText: { fontSize: 13, flexShrink: 1 },
-  bannerAction: { fontSize: 13, fontWeight: '700' },
+  bannerText: { fontSize: TYPOGRAPHY.size.md, flexShrink: 1 },
+  bannerAction: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.bold },
 })
