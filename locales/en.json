@@ -4636,6 +4636,14 @@
       "stop": "Stop {{device}}",
       "lock": "Lock {{device}}",
       "unlock": "Unlock {{device}}"
+    },
+    "hubDiscovery": {
+      "title": "Hubs on this network",
+      "searching": "Searching your network…",
+      "none": "No hub found on this network",
+      "failed": "The search could not run. Check that Dominevo is allowed to use the local network.",
+      "searchAgain": "Search again",
+      "use": "Use {{name}}"
     }
   },
   "prototype": {

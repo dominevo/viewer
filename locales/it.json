@@ -4636,6 +4636,14 @@
       "stop": "Ferma {{device}}",
       "lock": "Blocca {{device}}",
       "unlock": "Sblocca {{device}}"
+    },
+    "hubDiscovery": {
+      "title": "Hub su questa rete",
+      "searching": "Ricerca sulla rete in corso…",
+      "none": "Nessun hub trovato su questa rete",
+      "failed": "La ricerca non è partita. Controlla che Dominevo possa usare la rete locale.",
+      "searchAgain": "Cerca di nuovo",
+      "use": "Usa {{name}}"
     }
   },
   "prototype": {

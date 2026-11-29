@@ -24,6 +24,8 @@ import { deviceCertDeps, deviceCertificatesSupported } from '../device-cert/deps
 import { createHandoffDeps } from '../device-cert/runtime.js'
 import { runAppLoginHandoff } from '../device-cert/run-app-login-handoff.js'
 import { log } from '../lib/logger.js'
+import { HubSuggestions } from '../components/HubSuggestions.js'
+import { useHubDiscovery, type UseHubDiscoveryOptions } from '../connection/use-hub-discovery.js'
 import {
   HubUnreachableError,
   currentPageProtocol,
@@ -126,6 +128,8 @@ export interface LoginScreenProps {
   readonly onCancel?: () => void
   /** Runs once a sign-in has been SAVED (the new server is active). */
   readonly onSignedIn?: () => void
+  /** The seam for the LAN search (specs pass a fake browser). */
+  readonly discovery?: Pick<UseHubDiscoveryOptions, 'createBrowser' | 'timeoutMs'>
 }
 
 /** Admin-ui-style login: a centered card on the theme background with the
@@ -137,6 +141,7 @@ export function LoginScreen({
   subheading,
   onCancel,
   onSignedIn,
+  discovery,
 }: LoginScreenProps = {}) {
   const { t } = useTranslation()
   const { save, lastServerUrl, rememberServerUrl, servers, server: activeServer, switchServer } = useServer()
@@ -147,6 +152,12 @@ export function LoginScreen({
 
   const [phase, setPhase] = useState<LoginPhase>('credentials')
   const [serverUrl, setServerUrl] = useState(initialServerUrl ?? 'https://')
+  // Hubs the LAN announces are suggested only on a blank start: a link or a
+  // re-sign-in already names its hub.
+  const hubSearch = useHubDiscovery({
+    enabled: initialServerUrl === undefined || initialServerUrl === 'https://',
+    ...discovery,
+  })
   // Prefill the last-used server URL (persisted on every sign-in ATTEMPT,
   // so it survives sign-out and aborted handoffs). Seed-once-during-render
   // so provider hydration can't clobber in-progress typing. An explicit
@@ -467,6 +478,18 @@ export function LoginScreen({
               >
                 {t('v2.login.stillTrying', { host: slowHost })}
               </Text>
+            )}
+
+            {phase === 'credentials' && (
+              <HubSuggestions
+                status={hubSearch.status}
+                hubs={hubSearch.hubs}
+                onPick={(hub) => {
+                  setUrlSeeded(true)
+                  setServerUrl(hub.url)
+                }}
+                onSearchAgain={hubSearch.searchAgain}
+              />
             )}
 
             {phase === 'credentials' ? (

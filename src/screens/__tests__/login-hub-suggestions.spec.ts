@@ -1,0 +1,78 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The LAN hubs on the add-server screen: found hubs are suggested above the
+ * address field, a tap fills it, and every state of the search is spoken.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import React from 'react'
+import { mountScreen } from '../../testing/mount.js'
+import { LoginScreen, type LoginScreenProps } from '../LoginScreen.js'
+import type { HubBrowser, MdnsService } from '../../connection/hub-discovery-model.js'
+
+vi.mock('../../connection/ConnectionProvider.js', async () =>
+  (await import('../../testing/connection-stub.js')).connectionStubModule(),
+)
+
+const HUB: MdnsService = {
+  name: 'Home hub',
+  host: 'hub.local.',
+  port: 443,
+  addresses: ['192.168.1.9'],
+  txt: { role: 'hub', hubId: 'hub-0123456789abcdef', url: 'https://hub.lan:8443', version: '0.9.1' },
+}
+
+function fake() {
+  let handlers: Parameters<HubBrowser['start']>[0] | null = null
+  const createBrowser = (): HubBrowser => ({ start: (h) => void (handlers = h), stop: () => undefined })
+  return { createBrowser, emit: (s: MdnsService) => handlers?.onService(s), fail: () => handlers?.onError(new Error('x')) }
+}
+
+async function mount(f: ReturnType<typeof fake>, props: LoginScreenProps = {}): Promise<void> {
+  const merged: LoginScreenProps = { discovery: { createBrowser: f.createBrowser, timeoutMs: 50 }, ...props }
+  // Called as a function inside a component: its hooks run in that render.
+  const Harness = () => LoginScreen(merged)
+  mountScreen(React.createElement(Harness))
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+}
+
+afterEach(cleanup)
+
+describe('login — hubs found on the LAN', () => {
+  it('shows a pending state first, never "none found"', async () => {
+    await mount(fake())
+    expect(screen.getByText('Searching your network…')).toBeTruthy()
+    expect(screen.queryByText('No hub found on this network')).toBeNull()
+  })
+
+  it('lists a found hub with its address and version; a tap fills the address field', async () => {
+    const f = fake()
+    await mount(f)
+    act(() => f.emit(HUB))
+    expect(screen.getByText('Home hub')).toBeTruthy()
+    expect(screen.getByText('hub.lan:8443 · v0.9.1')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('Use Home hub'))
+    expect(await screen.findByDisplayValue('https://hub.lan:8443')).toBeTruthy()
+  })
+
+  it('says so when nothing is found, and offers Search again', async () => {
+    await mount(fake())
+    expect(await screen.findByText('No hub found on this network', undefined, { timeout: 1000 })).toBeTruthy()
+    expect(screen.getByText('Search again')).toBeTruthy()
+  })
+
+  it('says so when the search could not run', async () => {
+    const f = fake()
+    await mount(f)
+    act(() => f.fail())
+    expect(screen.getByText(/search could not run/)).toBeTruthy()
+  })
+
+  it('is absent when the address is already named (a link, a re-sign-in)', async () => {
+    await mount(fake(), { initialServerUrl: 'https://known.example.com' })
+    expect(screen.queryByText('Hubs on this network')).toBeNull()
+  })
+})

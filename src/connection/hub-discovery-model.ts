@@ -1,0 +1,127 @@
+/**
+ * Hubs found on the LAN over mDNS — the pure half.
+ *
+ * The hub advertises ONE `_dominevo._tcp` service for its HTTPS endpoint; its
+ * TXT record carries `nodeId`, `version`, `role` (= `hub`), `url` (the hub's
+ * internal https address) and `hubId`, nothing secret. Finding a hub grants
+ * nothing: the operator still signs in. The server's CLI parser
+ * (`hub-candidates.ts`) is the reference for what is kept.
+ *
+ * Pure, no React, no react-native, no native module — specs import it directly.
+ * The browse itself is `hub-discovery.native.ts`, behind the `HubBrowser` seam.
+ */
+import { parseHubOrigin } from './hub-origin.js'
+
+/** How the service is browsed: `_dominevo._tcp.local`. */
+export const HUB_MDNS_SERVICE_TYPE = 'dominevo'
+export const HUB_MDNS_PROTOCOL = 'tcp'
+/** TXT keys of the advertisement. */
+export const HUB_MDNS_TXT_KEYS = {
+  nodeId: 'nodeId',
+  version: 'version',
+  role: 'role',
+  url: 'url',
+  hubId: 'hubId',
+} as const
+export const HUB_MDNS_ROLE = 'hub'
+export const HUB_ID_PATTERN = /^hub-[0-9a-f]{16}$/
+
+/** A search is bounded: the hub answers within a second or two on a LAN. */
+export const HUB_BROWSE_TIMEOUT_MS = 6_000
+
+/** One resolved service as the native module reports it. */
+export interface MdnsService {
+  readonly name: string
+  readonly host: string
+  readonly port: number
+  readonly addresses: readonly string[]
+  readonly txt: Readonly<Record<string, string>>
+}
+
+/** One hub worth suggesting. */
+export interface DiscoveredHub {
+  /** Dedupe key: the announced hub id, else the address. */
+  readonly key: string
+  readonly hubId: string | null
+  readonly nodeId: string | null
+  readonly version: string | null
+  /** `https://host[:port]` — what fills the address field. */
+  readonly url: string
+  /** What the row calls it: the service name, else the hub id, else the host. */
+  readonly name: string
+}
+
+export type HubSearchStatus = 'searching' | 'done' | 'failed' | 'unsupported'
+
+export interface HubSearchState {
+  readonly status: HubSearchStatus
+  readonly hubs: readonly DiscoveredHub[]
+}
+
+export const INITIAL_HUB_SEARCH: HubSearchState = { status: 'searching', hubs: [] }
+export const UNSUPPORTED_HUB_SEARCH: HubSearchState = { status: 'unsupported', hubs: [] }
+
+/** Browses until `stop`; every resolved service goes to `onService`. */
+export interface HubBrowser {
+  readonly start: (handlers: {
+    readonly onService: (service: MdnsService) => void
+    readonly onError: (error: Error) => void
+  }) => void
+  readonly stop: () => void
+}
+
+function txtValue(service: MdnsService, key: string): string | null {
+  const value = service.txt[key]
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
+}
+
+function hostOrigin(service: MdnsService): string | null {
+  const address = service.addresses.find((a) => !a.includes(':')) ?? null
+  const host = address ?? service.host.replace(/\.$/, '')
+  if (host.length === 0 || !Number.isInteger(service.port) || service.port <= 0) return null
+  return parseHubOrigin(`https://${host}${service.port === 443 ? '' : `:${service.port}`}`)
+}
+
+/** The hub a service announces, or `null` when it is not a hub we can offer. */
+export function parseHubService(service: MdnsService): DiscoveredHub | null {
+  if (txtValue(service, HUB_MDNS_TXT_KEYS.role) !== HUB_MDNS_ROLE) return null
+  const announced = txtValue(service, HUB_MDNS_TXT_KEYS.hubId)
+  const hubId = announced !== null && HUB_ID_PATTERN.test(announced) ? announced : null
+  const txtUrl = txtValue(service, HUB_MDNS_TXT_KEYS.url)
+  const url = (txtUrl !== null ? parseHubOrigin(txtUrl) : null) ?? hostOrigin(service)
+  if (url === null) return null
+  return {
+    key: hubId ?? url,
+    hubId,
+    nodeId: txtValue(service, HUB_MDNS_TXT_KEYS.nodeId),
+    version: txtValue(service, HUB_MDNS_TXT_KEYS.version),
+    url,
+    name: service.name.trim() || hubId || new URL(url).host,
+  }
+}
+
+/** Adds a hub, one row per `key`: a repeat keeps the first row's place and fills what it lacked. */
+export function mergeHub(hubs: readonly DiscoveredHub[], hub: DiscoveredHub): readonly DiscoveredHub[] {
+  const at = hubs.findIndex((h) => h.key === hub.key)
+  if (at === -1) return [...hubs, hub]
+  const prev = hubs[at]
+  if (prev === undefined) return hubs
+  const merged: DiscoveredHub = {
+    ...prev,
+    nodeId: prev.nodeId ?? hub.nodeId,
+    version: prev.version ?? hub.version,
+  }
+  return hubs.map((h, i) => (i === at ? merged : h))
+}
+
+/** The state after one resolved service. */
+export function withService(state: HubSearchState, service: MdnsService): HubSearchState {
+  const hub = parseHubService(service)
+  return hub === null ? state : { ...state, hubs: mergeHub(state.hubs, hub) }
+}
+
+/** The second line of a row: the address, then the version when it is known. */
+export function hubSuggestionDetail(hub: DiscoveredHub): string {
+  const host = new URL(hub.url).host
+  return hub.version === null ? host : `${host} · v${hub.version}`
+}
