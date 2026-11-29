@@ -19,7 +19,7 @@ const HUB: MdnsService = {
   name: 'Home hub',
   host: 'hub.local.',
   port: 443,
-  addresses: ['192.168.1.9'],
+  addresses: ['192.0.2.9'],
   txt: { role: 'hub', hubId: 'hub-0123456789abcdef', url: 'https://hub.lan:8443', version: '0.9.1' },
 }
 

@@ -19,7 +19,7 @@ function service(over: Partial<MdnsService> & { txt?: Record<string, string> } =
     name: 'Home hub',
     host: 'hub.local.',
     port: 443,
-    addresses: ['192.168.1.9', 'fe80::1'],
+    addresses: ['192.0.2.9', 'fe80::1'],
     ...over,
     txt: { role: 'hub', hubId: HUB_ID, nodeId: 'hub', version: '0.9.1', url: 'https://hub.lan:8443', ...over.txt },
   }
@@ -42,8 +42,8 @@ describe('parseHubService', () => {
   })
 
   it('falls back to the IPv4 address and port when the TXT url is missing or not a bare https origin', () => {
-    expect(parseHubService(service({ port: 8443, txt: { url: '' } }))?.url).toBe('https://192.168.1.9:8443')
-    expect(parseHubService(service({ txt: { url: 'http://hub.lan' } }))?.url).toBe('https://192.168.1.9')
+    expect(parseHubService(service({ port: 8443, txt: { url: '' } }))?.url).toBe('https://192.0.2.9:8443')
+    expect(parseHubService(service({ txt: { url: 'http://hub.lan' } }))?.url).toBe('https://192.0.2.9')
   })
 
   it('keeps only role=hub', () => {
