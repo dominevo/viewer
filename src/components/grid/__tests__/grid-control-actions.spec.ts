@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildGridControlActions, type GridActionsInput } from '../grid-control-actions.js'
 import i18n from '../../../app/i18n.js'
+import { resolveGridOptions } from '../../../store/grid-store.js'
 import { resolveCameraHighlight } from '../../../hooks/use-camera-view-options.js'
 import { THEME } from '../../../theme/tokens.js'
 
@@ -17,12 +18,10 @@ const BASE: GridActionsInput = {
   onSelectQuality: noop,
   layout: 'auto',
   onSelectLayout: noop,
-  highlightOn: true,
-  onToggleHighlight: noop,
+  overlay: resolveGridOptions(undefined).overlay,
+  onChangeOverlay: noop,
   highlightSettings: resolveCameraHighlight(undefined),
   onSetHighlightSettings: noop,
-  layers: [],
-  onToggleLayer: noop,
   activeOnly: false,
   onToggleActiveOnly: noop,
 }
@@ -30,6 +29,12 @@ const keys = (input: GridActionsInput): string[] =>
   buildGridControlActions(input, i18n.t.bind(i18n), THEME.dark).map((a) => a.key)
 
 describe('buildGridControlActions', () => {
+  it('has ONE Overlay menu: the layer and highlight menu is merged into it', () => {
+    const k = keys(BASE)
+    expect(k.filter((key) => key === 'overlay')).toHaveLength(1)
+    expect(k).not.toContain('menu')
+  })
+
   it('draws no fullscreen or position control the host did not offer', () => {
     const k = keys(BASE)
     expect(k).not.toContain('fullscreen')

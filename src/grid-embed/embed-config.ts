@@ -106,6 +106,7 @@ export function tileOverlayFor(
   size: OverlaySize = DEFAULT_OVERLAY_SIZE,
 ): TileOverlayEmbedConfig | null {
   const config: TileOverlayEmbedConfig = {
+    ...(overlay.motionBadge !== 'off' ? { motionBadge: overlay.motionBadge } : {}),
     ...(overlay.audioMeter !== 'off' ? { audioMeter: overlay.audioMeter } : {}),
     ...(overlay.occupancy !== 'off' ? { occupancy: overlay.occupancy } : {}),
     ...(overlay.stats !== 'off' ? { stats: true, statsAt: overlay.stats } : {}),

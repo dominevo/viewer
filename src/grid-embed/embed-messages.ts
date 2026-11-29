@@ -62,9 +62,9 @@ export type GridHostMessage =
  * PTZ keeps its own `ptzOpen` message: it predates this one and the hosted
  * player in the field still speaks it.
  */
-export type CellPanelRequest = 'devices' | 'viewOptions' | 'actions'
+export type CellPanelRequest = 'devices' | 'actions'
 
-const CELL_PANELS: readonly CellPanelRequest[] = ['devices', 'viewOptions', 'actions']
+const CELL_PANELS: readonly CellPanelRequest[] = ['devices', 'actions']
 
 function isCellPanelRequest(v: unknown): v is CellPanelRequest {
   return typeof v === 'string' && CELL_PANELS.includes(v as CellPanelRequest)

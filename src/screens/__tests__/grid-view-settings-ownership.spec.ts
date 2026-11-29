@@ -21,9 +21,9 @@ const screen = readFileSync(join(SRC, 'screens/GridViewScreen.tsx'), 'utf8')
 
 describe('the grid view switches live in the grid, not in the screen', () => {
   it('reads the switches off the resolved per-grid options', () => {
-    expect(screen).toContain('const highlightOn = options.highlightOn')
+    expect(screen).toContain('const gridOverlay = options.overlay')
     expect(screen).toContain('const activeOnly = options.activeOnly')
-    expect(screen).toContain('const layers: readonly OverlayLayer[] = options.layers')
+    expect(screen).toContain('const layers: readonly OverlayLayer[] = gridOverlay.layers')
   })
 
   it('never re-seeds a switch from a component-local literal', () => {
@@ -37,9 +37,8 @@ describe('the grid view switches live in the grid, not in the screen', () => {
   })
 
   it('every toggle writes back through the per-grid options patcher', () => {
-    expect(screen).toContain('updateGridOptions({ highlightOn: !highlightOn })')
+    expect(screen).toContain('updateGridOptions({ overlay: next, layers: next.layers })')
     expect(screen).toContain('updateGridOptions({ activeOnly: !activeOnly })')
-    expect(screen).toContain('updateGridOptions({\n          layers:')
   })
 
   it('pause stays session-only — a wall that reopens frozen looks broken', () => {

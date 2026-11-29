@@ -43,11 +43,14 @@ function code(file: string): string {
 }
 
 describe('the cell panels REUSE the single-camera surfaces', () => {
-  it('mounts the same accessory panel, PTZ pad and view-options surface', () => {
+  it('mounts the same accessory panel and PTZ pad', () => {
     const src = code(OVERLAY)
     expect(src).toContain("from '../camera/accessory-panel/CameraAccessoryPanel.js'")
     expect(src).toContain("from '../camera/PtzControls.js'")
-    expect(src).toContain("from '../camera/CameraViewOptionsSurface.js'")
+    // The per-camera view-options menu left the grid: the grid's ONE Overlay
+    // menu (GridMenuPanel) replaced it.
+    expect(src).not.toContain('CameraViewOptionsSurface')
+    expect(src).not.toContain('useCameraViewOptions')
   })
 
   it('re-implements no accessory control of its own', () => {
@@ -83,9 +86,8 @@ describe('ONE configuration surface, two hosts', () => {
     expect(src).not.toContain('CameraSwitchGroup')
   })
 
-  it('both hosts read the SAME binding hook', () => {
+  it('the single view reads its document through the binding hook', () => {
     expect(code(DETAIL)).toContain('useCameraViewOptions')
-    expect(code(OVERLAY)).toContain('useCameraViewOptions')
   })
 
   it('the camera screen no longer resolves the document a second time', () => {

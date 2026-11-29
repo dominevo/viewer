@@ -23,6 +23,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { log } from '../lib/logger.js'
 import {
   canonicalLayers,
+  parseOverlayConfig,
+  type OverlayConfig,
   migrateLegacyLayers,
   OVERLAY_LAYERS,
   type OverlayLayer,
@@ -68,6 +70,15 @@ export interface GridOptions {
    * one rung.
    */
   readonly layers?: readonly OverlayLayer[]
+  /**
+   * This grid's copy of the single camera view's overlay document — the
+   * elements drawn on EVERY tile, their positions and their fade/size, edited
+   * by the grid's one Overlay menu. Stored as the raw document and parsed by
+   * the single view's own parser ({@link resolveGridOptions}); `layers` here
+   * is mirrored into {@link GridOptions.layers}. One setting applies to all the
+   * grid's cameras.
+   */
+  readonly overlay?: Partial<OverlayConfig>
 }
 
 /**
@@ -232,7 +243,10 @@ export const GRIDS_STORAGE_KEY = '@dominevo/v2/grids'
 
 /** A grid's options as a wall renders them: the account options resolved, plus
  *  the layout THIS device keeps for it (`grid-local-store`). */
-export type ResolvedGridOptions = Required<GridOptions> & { readonly layout: GridLayout }
+export type ResolvedGridOptions = Omit<Required<GridOptions>, 'overlay'> & {
+  readonly layout: GridLayout
+  readonly overlay: OverlayConfig
+}
 
 /** Last-resort display options when a grid's `options` do not supply a field. */
 export const GRID_OPTION_DEFAULTS: ResolvedGridOptions = {
@@ -241,6 +255,7 @@ export const GRID_OPTION_DEFAULTS: ResolvedGridOptions = {
   highlightOn: true,
   activeOnly: false,
   layers: [],
+  overlay: { ...parseOverlayConfig({}), layers: [] },
 }
 
 /** Resolve a grid's effective display options, falling back per field to the
@@ -251,6 +266,15 @@ export function resolveGridOptions(
   layout: GridLayout = GRID_OPTION_DEFAULTS.layout,
 ): ResolvedGridOptions {
   const defaults = GRID_OPTION_DEFAULTS
+  const storedLayers = options?.overlay?.layers
+  const layers: readonly OverlayLayer[] =
+    options === undefined
+      ? defaults.layers
+      : Array.isArray(storedLayers)
+        ? canonicalLayers(storedLayers)
+        : Array.isArray(options.layers)
+          ? canonicalLayers(options.layers)
+          : migrateLegacyLayers(options).filter((layer) => layer !== 'motion')
   return {
     showName: options?.showName ?? defaults.showName,
     layout,
@@ -261,12 +285,10 @@ export function resolveGridOptions(
     // existed is migrated off its `boxes` rung so the wall keeps drawing what
     // it drew. Motion is the grid's own layer only when the canonical set says
     // so; the retired fields never carry it (default OFF).
-    layers:
-      options === undefined
-        ? defaults.layers
-        : Array.isArray(options.layers)
-          ? canonicalLayers(options.layers)
-          : migrateLegacyLayers(options).filter((layer) => layer !== 'motion'),
+    layers,
+    // The grid's copy of the single view's document: the stored raw document
+    // through the single view's parser, its layer set the resolved one above.
+    overlay: { ...parseOverlayConfig(options?.overlay ?? {}), layers },
   }
 }
 

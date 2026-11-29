@@ -23,9 +23,9 @@ import {
  *     closed rather than left floating over cameras it no longer describes.
  */
 describe('resolveCellControls', () => {
-  it('puts both secondary actions inline on a roomy cell', () => {
+  it('puts the secondary action inline on a roomy cell', () => {
     const layout = resolveCellControls(640, 360)
-    expect(layout.inline).toEqual(['devices', 'viewOptions'])
+    expect(layout.inline).toEqual(['devices'])
     expect(layout.overflow).toBe(false)
   })
 
@@ -52,12 +52,12 @@ describe('resolveCellControls', () => {
 })
 
 describe('cellActionRows', () => {
-  it('offers PTZ first when the camera has it, then the two shared surfaces', () => {
-    expect(cellActionRows({ hasPtz: true })).toEqual(['ptz', 'devices', 'viewOptions'])
+  it('offers PTZ first when the camera has it, then the shared surface', () => {
+    expect(cellActionRows({ hasPtz: true })).toEqual(['ptz', 'devices'])
   })
 
   it('omits PTZ for a fixed camera', () => {
-    expect(cellActionRows({ hasPtz: false })).toEqual(['devices', 'viewOptions'])
+    expect(cellActionRows({ hasPtz: false })).toEqual(['devices'])
   })
 })
 

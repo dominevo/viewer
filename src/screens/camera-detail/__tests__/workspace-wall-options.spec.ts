@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { GridHighlightEmbedConfig } from '../../../grid-embed/embed-config.js'
+import { parseOverlayConfig } from '../../../components/camera/overlay/overlay-config.js'
 import { GRID_HIGHLIGHT_DEFAULTS } from '../../../store/grid-store.js'
 import { useWorkspaceStore } from '../../../store/workspace-store.js'
 import { EMPTY_WORKSPACE } from '../../../store/workspace.js'
@@ -14,7 +15,6 @@ import {
   NO_WALL_OPTIONS,
   resolveWorkspaceWall,
   toggleWallAudio,
-  toggleWallLayer,
   type WorkspaceWallPrimary,
 } from '../workspace-wall-options.js'
 
@@ -24,7 +24,8 @@ const HIGHLIGHT: GridHighlightEmbedConfig = {
   motion: true,
   detection: true,
 }
-const PRIMARY: WorkspaceWallPrimary = { quality: 'high', highlight: HIGHLIGHT, showBoxes: true }
+const OVERLAY = { ...parseOverlayConfig({}), layers: ['objects' as const] }
+const PRIMARY: WorkspaceWallPrimary = { quality: 'high', highlight: HIGHLIGHT, overlay: OVERLAY }
 
 afterEach(() => {
   useWorkspaceStore.setState({ workspace: EMPTY_WORKSPACE, wallOptions: NO_WALL_OPTIONS })
@@ -34,8 +35,8 @@ describe('an untouched bar draws the primary', () => {
   it('tier, highlight and boxes are the primary documents; layout auto; active-only off', () => {
     const wall = resolveWorkspaceWall(PRIMARY, NO_WALL_OPTIONS, true)
     expect(wall.quality).toBe('high')
-    expect(wall.highlightOn).toBe(true)
     expect(wall.highlight).toEqual(HIGHLIGHT)
+    expect(wall.overlay).toBe(OVERLAY)
     expect(wall.layers).toEqual(['objects'])
     expect(wall.showBoxes).toBe(true)
     expect(wall.layout).toBe('auto')
@@ -47,23 +48,29 @@ describe('what the bar set wins', () => {
   it('per field, leaving the rest on the primary', () => {
     const wall = resolveWorkspaceWall(
       PRIMARY,
-      { quality: 'low', layout: 3, highlightOn: false, layers: ['stationary'], highlight: { motion: false } },
+      {
+        quality: 'low',
+        layout: 3,
+        overlay: { ...OVERLAY, layers: ['stationary'] },
+        highlight: { motion: false, detection: false, audio: 'off' },
+      },
       true,
     )
     expect(wall.quality).toBe('low')
     expect(wall.layout).toBe(3)
+    // The border is on when any trigger is: all three off = off.
     expect(wall.highlight.enabled).toBe(false)
     expect(wall.highlight.motion).toBe(false)
-    expect(wall.highlight.detection).toBe(true)
     expect(wall.showBoxes).toBe(false)
+    expect(wall.showMotion).toBe(false)
   })
 
   it('off the live edge the embed highlight stops, whatever the bar said', () => {
-    const wall = resolveWorkspaceWall(PRIMARY, { highlightOn: true, highlight: { motion: true } }, false)
+    const wall = resolveWorkspaceWall(PRIMARY, { highlight: { motion: true } }, false)
     expect(wall.highlight.enabled).toBe(false)
     expect(wall.highlight.motion).toBe(false)
     // The menu still shows what the operator chose — only the drawing stops.
-    expect(wall.highlightOn).toBe(true)
+    expect(wall.highlightSettings.motion).toBe(true)
   })
 })
 
@@ -80,11 +87,6 @@ describe('the mass commands cover the whole set', () => {
   it('unmute all, then mute all', () => {
     expect(toggleWallAudio([], [1, 7, 9])).toEqual([1, 7, 9])
     expect(toggleWallAudio([7], [1, 7, 9])).toEqual([])
-  })
-
-  it('a layer chip toggles one layer', () => {
-    expect(toggleWallLayer(['objects'], 'stationary')).toEqual(['objects', 'stationary'])
-    expect(toggleWallLayer(['objects', 'stationary'], 'objects')).toEqual(['stationary'])
   })
 })
 

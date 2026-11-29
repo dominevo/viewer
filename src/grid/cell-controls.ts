@@ -26,7 +26,7 @@
  */
 
 /** A secondary per-cell action: a surface SHARED with the single-camera view. */
-export type GridCellAction = 'devices' | 'viewOptions'
+export type GridCellAction = 'devices'
 
 /** Everything the host can mount over the wall for one cell. `actions` is the
  *  compact list itself (the "more" button's sheet). */
@@ -60,7 +60,7 @@ export interface CellControlLayout {
 }
 
 /** The two secondary actions, in display order. */
-const ACTIONS: readonly GridCellAction[] = ['devices', 'viewOptions']
+const ACTIONS: readonly GridCellAction[] = ['devices']
 
 const INLINE: CellControlLayout = { inline: ACTIONS, overflow: false }
 const COMPACT: CellControlLayout = { inline: [], overflow: true }

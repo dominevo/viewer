@@ -25,11 +25,6 @@ describe('grid message builders', () => {
       deviceId: 7,
       panel: 'devices',
     })
-    expect(cellPanelOpenMsg(7, 'viewOptions')).toEqual({
-      type: 'cellPanelOpen',
-      deviceId: 7,
-      panel: 'viewOptions',
-    })
     expect(cellPanelOpenMsg(7, 'actions')).toEqual({
       type: 'cellPanelOpen',
       deviceId: 7,

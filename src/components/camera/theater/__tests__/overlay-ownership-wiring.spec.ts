@@ -105,7 +105,8 @@ describe('position choices go through ONE picker, inline, never cycled', () => {
     // audio, occupancy, stats, viewers, doorbell, device info + camera name,
     // the motion pill and the two control groups: one `OverlayItemRow` each,
     // itself an `ActivationRow`.
-    expect(rows.length).toBe(10)
+    // …plus the motion pill's second row, in the grid context.
+    expect(rows.length).toBe(11)
     expect(src).toContain('<ActivationRow')
     expect(src).toContain("place('stats', next)")
     expect(src).toContain("place('viewers', next)")

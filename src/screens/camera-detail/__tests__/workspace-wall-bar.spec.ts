@@ -131,7 +131,7 @@ afterEach(() => {
 describe('the wall carries the grid bar, without the saved-grid verbs', () => {
   it('draws the wall commands in a row of its own under the cells', async () => {
     const root = await openWall()
-    for (const label of ['Pause all', 'Audio', 'Stream quality', 'Layout', 'Highlight & overlays', 'Active only']) {
+    for (const label of ['Pause all', 'Audio', 'Stream quality', 'Layout', 'Overlay', 'Active only']) {
       expect(button(root, label), label).not.toBeNull()
     }
   })

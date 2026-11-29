@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  BAR_LAYERS,
-  GRID_ROW_OWNER,
+  GRID_PAINTED_LAYERS,
+  GRID_ROW_OFFERED,
   LAYER_ROW,
   ROW_GROUP,
   VIEW_OPTION_ROWS,
@@ -18,8 +18,8 @@ import {
 /**
  * The four layers are ONE control and, since planning#745, ONE owner on the
  * wall: a grid follows the GRID's settings, never each camera's own document.
- * The single view keeps its own per-camera set; a grid cell's menu offers none
- * of them (the bar owns all four).
+ * The single view keeps its own per-camera set; the grid's one Overlay menu
+ * edits the grid's copy.
  */
 const ROOT = process.cwd()
 const read = (...rel: readonly string[]): string => readFileSync(join(ROOT, ...rel), 'utf8')
@@ -38,27 +38,16 @@ describe('every layer is owned, exactly once', () => {
     }
   })
 
-  it('owns ALL four layers on the wall (planning#745: a grid follows the grid settings)', () => {
-    // Reversed on 2026-11-26: a tile used to paint motion from the camera's own
-    // document, so a wall had no setting that turned the regions off.
-    for (const layer of ['motion', 'objects', 'discarded', 'stationary'] as const) {
-      expect(GRID_ROW_OWNER[LAYER_ROW[layer]]).toBe('bar')
+  it('offers every layer row in the grid menu, but only the layers a tile PAINTS', () => {
+    for (const layer of OVERLAY_LAYERS) {
+      expect(GRID_ROW_OFFERED[LAYER_ROW[layer]]).toBe(true)
     }
+    expect([...visibleLayers('grid')]).toEqual(['motion', 'objects'])
+    expect([...GRID_PAINTED_LAYERS]).toEqual(['motion', 'objects'])
   })
 
-  it('offers all four in the single view, and splits them on the wall', () => {
+  it('offers all four in the single view', () => {
     expect([...visibleLayers('single')]).toEqual(['motion', 'objects', 'discarded', 'stationary'])
-    expect([...visibleLayers('grid-cell')]).toEqual([])
-    expect([...BAR_LAYERS]).toEqual(['motion', 'objects', 'discarded', 'stationary'])
-  })
-
-  it('never offers the same layer in both grid menus', () => {
-    const cell = new Set(visibleLayers('grid-cell'))
-    expect(BAR_LAYERS.filter((layer) => cell.has(layer))).toEqual([])
-  })
-
-  it('loses no layer between the two grid surfaces', () => {
-    expect([...visibleLayers('grid-cell'), ...BAR_LAYERS].sort()).toEqual([...OVERLAY_LAYERS].sort())
   })
 })
 
@@ -71,10 +60,10 @@ describe('a layer the normaliser accepts but no panel offers is unreachable', ()
     expect(panel).toContain('<OverlayLayersRow')
   })
 
-  it('the grid bar draws exactly the layers it owns', () => {
+  it('the grid menu is the SAME sections, in the grid context', () => {
     const panel = read('src', 'components', 'grid', 'GridMenuPanel.tsx')
-    expect(panel).toContain('BAR_LAYERS')
-    expect(panel).toContain('<OverlayLayersRow')
+    expect(panel).toContain('<OverlaySettingsSections')
+    expect(panel).toContain("context=\"grid\"")
   })
 
   it('is a CHECKABLE SET — never a SegmentedControl, never an ordered scale', () => {

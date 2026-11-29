@@ -43,7 +43,6 @@ const ICONS: Readonly<Record<CameraActionKind, LucideIcon>> = {
   playback: PictureInPicture2,
   ptz: Move,
   devices: Lightbulb,
-  viewOptions: SlidersHorizontal,
   actions: MoreHorizontal,
   snapshot: Camera,
 }
@@ -55,7 +54,6 @@ const LABELS: Readonly<Record<CameraActionKind, string>> = {
   playback: 'v2.onDemandPlayer.openA11y',
   ptz: 'v2.cameraDetail.ptz',
   devices: 'v2.gridView.cellDevicesA11y',
-  viewOptions: 'v2.gridView.cellMenuA11y',
   actions: 'v2.gridView.cellActionsA11y',
   snapshot: 'v2.gridView.cellSnapshotA11y',
 }

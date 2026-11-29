@@ -33,7 +33,7 @@ describe('parseGridHostMessage', () => {
   })
 
   it('parses a cellPanelOpen for each panel a tile can ask for', () => {
-    for (const panel of ['devices', 'viewOptions', 'actions'] as const) {
+    for (const panel of ['devices', 'actions'] as const) {
       expect(parseGridHostMessage(JSON.stringify({ type: 'cellPanelOpen', deviceId: 7, panel }))).toEqual({
         type: 'cellPanelOpen',
         deviceId: 7,

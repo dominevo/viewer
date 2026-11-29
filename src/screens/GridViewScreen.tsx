@@ -29,7 +29,6 @@
  * safe-area insets (no header now), then refined by `onLayout`, so it's never
  * blank on first paint.
  */
-import { useOverlayConfig } from '../hooks/use-camera-view-options.js'
 import React, { useEffect, useMemo, useState } from 'react'
 import {
   View,
@@ -254,9 +253,11 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
    * off. Anything the bar can change must land in the grid, or the grid is not
    * where the answer lives.
    */
-  const highlightOn = options.highlightOn
   const activeOnly = options.activeOnly
-  const layers: readonly OverlayLayer[] = options.layers
+  // This grid's copy of the single view's overlay document: ONE setting for every
+  // camera on the wall, edited by the bar's Overlay menu.
+  const gridOverlay = options.overlay
+  const layers: readonly OverlayLayer[] = gridOverlay.layers
   /** Share-builder dialog visibility (bar's Share button). */
   const [shareOpen, setShareOpen] = useState(false)
   /**
@@ -364,17 +365,16 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   useEffect(() => {
     void hydratePrefs()
   }, [hydratePrefs])
-  const globalOverlay = useOverlayConfig()
   const tileOverlays = useMemo(
     () =>
       buildTileOverlayMap(
         wallCameras.map((c) => ({
           deviceId: c.id,
-          overlay: globalOverlay,
+          overlay: gridOverlay,
         })),
         overlaySize,
       ),
-    [wallCameras, globalOverlay, overlaySize],
+    [wallCameras, gridOverlay, overlaySize],
   )
 
   // PTZ: which wall cameras support it (drives the in-tile PTZ buttons).
@@ -598,18 +598,10 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
       onSelectQuality={updateGridQuality}
       layout={options.layout}
       onSelectLayout={updateGridLayout}
-      highlightOn={highlightOn}
-      onToggleHighlight={() => updateGridOptions({ highlightOn: !highlightOn })}
+      overlay={gridOverlay}
+      onChangeOverlay={(next) => updateGridOptions({ overlay: next, layers: next.layers })}
       highlightSettings={highlightSettings}
       onSetHighlightSettings={(patch) => updateGridHighlight({ ...highlightSettings, ...patch })}
-      layers={layers}
-      onToggleLayer={(layer) =>
-        updateGridOptions({
-          layers: layers.includes(layer)
-            ? layers.filter((l) => l !== layer)
-            : [...layers, layer],
-        })
-      }
       activeOnly={activeOnly}
       onToggleActiveOnly={() => updateGridOptions({ activeOnly: !activeOnly })}
       onShare={serverUrl !== null && !isAdhoc ? () => setShareOpen(true) : undefined}
@@ -698,13 +690,12 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
             pausedIds={embedPausedIds}
             highlight={highlightConfig}
             activeOnly={activeOnly}
-            // The hosted embed player draws SURVIVORS only — it has neither a
-            // discarded nor a parked layer — so only the `objects` chip
-            // reaches it. The other two are native-wall/single-view for now.
+            // The tile paints the changed-pixel regions and the detection
+            // boxes (`GRID_PAINTED_LAYERS`); the menu offers no other chip.
             showBoxes={layers.includes('objects')}
             showMotion={wallMotionOn(layers)}
-            // Each camera's OWN indicators — the per-cell menu offers them
-            // per camera, so the wall paints them per camera.
+            // The grid's overlay document, one copy for every tile: the same
+            // elements at the same positions, each fed by its own camera.
             overlays={tileOverlays}
             ptzIds={ptzIds}
             onTileOpen={(id) => router.replace(`/camera/${id}`)}

@@ -87,7 +87,7 @@ describe('grid settings survive a reopen', () => {
 
     await reopenApp()
     const grid = useGridStore.getState().grids.find((g) => g.id === id)
-    expect(resolveGridOptions(grid?.options, 3)).toEqual({
+    expect(resolveGridOptions(grid?.options, 3)).toMatchObject({
       showName: true,
       layout: 3,
       highlightOn: true,

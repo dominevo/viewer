@@ -3,9 +3,8 @@
  *
  * Moved out of `GridControlBar` so the SET is one list that can be tested and
  * reasoned about apart from where it is drawn: pause · AUDIO (combinable
- * multiselect popover) · quality (popover) · layout (popover) · highlight MENU
- * (master toggle + persisted trigger editor + box-overlay layers, via
- * `GridMenuPanel`) · active-only · timeline clock · fullscreen · toolbar
+ * multiselect popover) · quality (popover) · layout (popover) · OVERLAY MENU
+ * (the single view's overlay set for every tile, via `GridMenuPanel`) · active-only · timeline clock · fullscreen · toolbar
  * position · share · edit.
  *
  * Each action carries a `group`, and the bar draws a divider where it changes:
@@ -20,7 +19,7 @@ import React from 'react'
 import { Text } from 'react-native'
 import type { TFunction } from 'i18next'
 import {
-  Play, Pause, Volume2, VolumeX, Gauge, LayoutGrid, Zap, Filter, Pencil, Share2, Clock,
+  Play, Pause, Volume2, VolumeX, Gauge, LayoutGrid, Layers, Filter, Pencil, Share2, Clock,
   Maximize2, Minimize2, PanelLeft,
 } from '../../lib/icons.js'
 import { hapticTap, hapticAction } from '../../lib/haptics.js'
@@ -35,7 +34,8 @@ import { SPACING } from '../../theme/tokens.js'
 import { GridMenuPanel } from './GridMenuPanel.js'
 import type { GridLayout, GridQuality, GridHighlightSettings } from '../../store/grid-store.js'
 import { QUALITY_ORDER, qualityLabelKey } from '../camera/stream-quality-labels.js'
-import type { OverlayLayer } from '../camera/overlay/overlay-config.js'
+import type { OverlayConfig } from '../camera/overlay/overlay-config.js'
+import { highlightBorderEnabled } from '../camera/overlay/highlight-border.js'
 import { TOOLBAR_POSITIONS, type ToolbarPosition } from '../../grid/grid-toolbar-placement.js'
 
 interface CameraRow {
@@ -60,17 +60,13 @@ export interface GridActionsInput {
   readonly onSelectQuality: (q: GridQuality) => void
   readonly layout: GridLayout
   readonly onSelectLayout: (l: GridLayout) => void
-  /** Master highlight toggle (edited inside the runtime menu) — per-grid and
-   *  persisted, defaults ON. */
-  readonly highlightOn: boolean
-  readonly onToggleHighlight: () => void
-  /** PERSISTED per-grid highlight triggers + patcher (runtime menu editor). */
+  /** This grid's copy of the single view's overlay document + its writer —
+   *  the ONE Overlay menu (elements, positions, box layers). */
+  readonly overlay: OverlayConfig
+  readonly onChangeOverlay: (next: OverlayConfig) => void
+  /** PERSISTED per-grid highlight triggers + patcher (edited in the same menu). */
   readonly highlightSettings: GridHighlightSettings
   readonly onSetHighlightSettings: (patch: Partial<GridHighlightSettings>) => void
-  /** Box-overlay layers (runtime menu) — per-grid and persisted; the SAME
-   *  ordered scale the camera-detail overlay uses. */
-  readonly layers: readonly OverlayLayer[]
-  readonly onToggleLayer: (layer: OverlayLayer) => void
   readonly activeOnly: boolean
   readonly onToggleActiveOnly: () => void
   /** Opens the share-builder dialog (standalone frozen-view link). Optional —
@@ -209,18 +205,16 @@ export function buildGridControlActions(
       ),
     },
     {
-      key: 'menu',
+      key: 'overlay',
       group: 'view',
-      icon: Zap,
-      tip: t('v2.gridBar.highlightMenu'),
-      active: input.highlightOn,
+      icon: Layers,
+      tip: t('v2.gridBar.overlayMenu'),
+      active: highlightBorderEnabled(input.highlightSettings),
       panelScroll: true,
       panel: () => (
         <GridMenuPanel
-          highlightOn={input.highlightOn}
-          onToggleHighlight={input.onToggleHighlight}
-          layers={input.layers}
-          onToggleLayer={input.onToggleLayer}
+          overlay={input.overlay}
+          onChangeOverlay={input.onChangeOverlay}
           highlight={input.highlightSettings}
           onSetHighlight={input.onSetHighlightSettings}
         />

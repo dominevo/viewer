@@ -59,7 +59,6 @@ import { WorkspaceGrid } from './WorkspaceGrid.js'
 import {
   resolveWorkspaceWall,
   toggleWallAudio,
-  toggleWallLayer,
   type WorkspaceWallPrimary,
 } from './workspace-wall-options.js'
 
@@ -195,7 +194,7 @@ export function WorkspaceStage({
       devices={devices}
       quality={wall.quality}
       highlight={wall.highlight}
-      layers={wall.layers}
+      overlay={wall.overlay}
       layoutChoice={wall.layout}
       activeOnly={wall.activeOnly}
       onGoTo={onGoTo}
@@ -232,14 +231,12 @@ export function WorkspaceStage({
           onSelectQuality={(quality) => setWallOptions({ quality })}
           layout={wall.layout}
           onSelectLayout={(layout) => setWallOptions({ layout })}
-          highlightOn={wall.highlightOn}
-          onToggleHighlight={() => setWallOptions({ highlightOn: !wall.highlightOn })}
+          overlay={wall.overlay}
+          onChangeOverlay={(overlay) => setWallOptions({ overlay })}
           highlightSettings={wall.highlightSettings}
           onSetHighlightSettings={(patch) =>
             setWallOptions({ highlight: { ...wallOptions.highlight, ...patch } })
           }
-          layers={wall.layers}
-          onToggleLayer={(layer) => setWallOptions({ layers: toggleWallLayer(wall.layers, layer) })}
           activeOnly={wall.activeOnly}
           onToggleActiveOnly={() => setWallOptions({ activeOnly: !wall.activeOnly })}
           panelKey={barPanelKey}

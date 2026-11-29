@@ -78,7 +78,7 @@ import { FEATURE, useCameras, type CameraInfo } from '../../data/use-cameras.js'
 import { useCanActuate } from '../../hooks/use-user-scope.js'
 import { GridLiveEmbed } from '../../grid-embed/GridLiveEmbed.js'
 import { resolvePrimaryWallSpan } from '../../grid/auto-layout.js'
-import type { OverlayLayer } from '../../components/camera/overlay/overlay-config.js'
+import type { OverlayConfig } from '../../components/camera/overlay/overlay-config.js'
 import type { GridCellPanelKind } from '../../grid/cell-controls.js'
 import type { GridCellSpan } from '../../grid-embed/embed-messages.js'
 import {
@@ -86,7 +86,6 @@ import {
   type GridHighlightEmbedConfig,
   type TileOverlayEmbedConfig,
 } from '../../grid-embed/embed-config.js'
-import { useOverlayConfig } from '../../hooks/use-camera-view-options.js'
 import { useCameraPrefsStore } from '../../store/camera-prefs-store.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import type { GridLayout } from '../../store/grid-store.js'
@@ -126,11 +125,11 @@ export interface WorkspaceGridProps {
    *  it is the only camera whose preferences this screen owns. */
   readonly highlight?: GridHighlightEmbedConfig
   /**
-   * The box layers on every tile — the bar's layer chips, or the primary's
-   * `objects` layer until the bar is touched (`workspace-wall-options.ts`).
-   * The embed draws the `objects` layer only.
+   * The overlay document every tile draws with — the bar's Overlay menu, or the
+   * primary's (the single view's) until the bar is touched
+   * (`workspace-wall-options.ts`).
    */
-  readonly layers: readonly OverlayLayer[]
+  readonly overlay: OverlayConfig
   /**
    * The bar's layout pick. `'auto'` is the wall's own split — the primary
    * enlarged; a number is the operator asking for that many even columns, so
@@ -194,7 +193,7 @@ export function WorkspaceGrid({
   devices,
   quality,
   highlight,
-  layers,
+  overlay,
   layoutChoice,
   activeOnly,
   onGoTo,
@@ -244,14 +243,13 @@ export function WorkspaceGrid({
   useEffect(() => {
     void hydratePrefs()
   }, [hydratePrefs])
-  const globalOverlay = useOverlayConfig()
   const overlays = useMemo<Readonly<Record<string, TileOverlayEmbedConfig>>>(
     () =>
       buildTileOverlayMap(
-        wallDeviceIds.map((id) => ({ deviceId: id, overlay: globalOverlay })),
+        wallDeviceIds.map((id) => ({ deviceId: id, overlay })),
         overlaySize,
       ),
-    [wallDeviceIds, globalOverlay, overlaySize],
+    [wallDeviceIds, overlay, overlaySize],
   )
 
   // ONE measurement of the content box, for both branches. See the docblock for
@@ -294,7 +292,8 @@ export function WorkspaceGrid({
   // own split from its own box, which is what it does best. A column count the
   // operator picked on the bar is passed straight through.
   const layout: GridLayout = plan !== null && plan.span > 1 ? plan.cols : layoutChoice
-  const showBoxes = layers.includes('objects')
+  const showBoxes = overlay.layers.includes('objects')
+  const showMotion = overlay.layers.includes('motion')
 
   return (
     <View testID={WORKSPACE_GRID_TEST_ID} style={styles.root}>
@@ -311,6 +310,7 @@ export function WorkspaceGrid({
           ptzIds={ptzIds}
           highlight={highlight}
           showBoxes={showBoxes}
+          showMotion={showMotion}
           activeOnly={activeOnly}
           overlays={overlays}
           onTileOpen={onGoTo}

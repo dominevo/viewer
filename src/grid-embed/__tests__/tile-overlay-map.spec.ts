@@ -45,8 +45,10 @@ describe('tileOverlayFor', () => {
         stats: 'top-left',
       }),
     )
-    // Motion is NOT here: a wall follows the grid's motion layer (`showMotion`).
+    // The motion PILL is placed like every other indicator (the single view's
+    // set); the motion REGIONS follow the grid's layer set (`showMotion`).
     expect(config).toEqual({
+      motionBadge: 'top-right',
       audioMeter: 'bottom-right',
       occupancy: 'bottom-left',
       // `stats` keeps its boolean so a page built before `statsAt` still draws.

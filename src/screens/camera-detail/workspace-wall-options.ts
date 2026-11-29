@@ -32,7 +32,8 @@
  *
  * Pure — no React, no store.
  */
-import type { OverlayLayer } from '../../components/camera/overlay/overlay-config.js'
+import type { OverlayConfig, OverlayLayer } from '../../components/camera/overlay/overlay-config.js'
+import { highlightBorderEnabled } from '../../components/camera/overlay/highlight-border.js'
 import type { GridHighlightEmbedConfig } from '../../grid-embed/embed-config.js'
 import {
   withHighlightDefaults,
@@ -47,12 +48,11 @@ export interface WorkspaceWallOptions {
   /** `'auto'` keeps the wall's own split (the primary enlarged); a number pins
    *  that many columns, evenly. */
   readonly layout?: GridLayout
-  /** The highlight border's master switch. */
-  readonly highlightOn?: boolean
   /** The highlight TRIGGERS the bar's menu edited. Merged over the primary's. */
   readonly highlight?: Partial<GridHighlightSettings>
-  /** The box layers the bar's menu checked (the grid page's `BAR_LAYERS`). */
-  readonly layers?: readonly OverlayLayer[]
+  /** The overlay document the bar's Overlay menu edited — this wall's copy of
+   *  the single view's, for every tile. */
+  readonly overlay?: OverlayConfig
   readonly activeOnly?: boolean
 }
 
@@ -63,27 +63,27 @@ export interface WorkspaceWallPrimary {
   readonly quality: StreamQuality
   /** The primary's highlight config, NOT yet gated on the live edge. */
   readonly highlight: GridHighlightEmbedConfig
-  /** The primary's `objects` layer. */
-  readonly showBoxes: boolean
+  /** The primary's overlay document (the single view's). */
+  readonly overlay: OverlayConfig
 }
 
 /** Everything the wall and its bar draw, resolved. */
 export interface ResolvedWorkspaceWall {
   readonly quality: StreamQuality
   readonly layout: GridLayout
-  readonly highlightOn: boolean
   /** The triggers as the bar's menu edits them (defaults filled). */
   readonly highlightSettings: GridHighlightSettings
   /** The embed's highlight config, live-edge gate applied. */
   readonly highlight: GridHighlightEmbedConfig
+  /** This wall's overlay document: what every tile draws. */
+  readonly overlay: OverlayConfig
   readonly layers: readonly OverlayLayer[]
-  /** The embed's single box switch — the `objects` layer. */
+  /** The embed's box switch — the `objects` layer. */
   readonly showBoxes: boolean
+  /** The embed's motion switch — the `motion` layer. */
+  readonly showMotion: boolean
   readonly activeOnly: boolean
 }
-
-const OBJECT_LAYERS: readonly OverlayLayer[] = ['objects']
-const NO_LAYERS: readonly OverlayLayer[] = []
 
 /**
  * The embed draws its OWN highlight; off the live edge it must stop, or it
@@ -117,30 +117,23 @@ export function resolveWorkspaceWall(
   options: WorkspaceWallOptions,
   liveOverlaysVisible: boolean,
 ): ResolvedWorkspaceWall {
-  const highlightOn = options.highlightOn ?? primary.highlight.enabled
   const highlightSettings = { ...triggersOf(primary.highlight), ...(options.highlight ?? {}) }
-  const layers = options.layers ?? (primary.showBoxes ? OBJECT_LAYERS : NO_LAYERS)
+  const overlay = options.overlay ?? primary.overlay
+  const layers = overlay.layers
   return {
     quality: options.quality ?? primary.quality,
     layout: options.layout ?? 'auto',
-    highlightOn,
     highlightSettings,
     highlight: gateLiveHighlight(
-      { ...primary.highlight, ...highlightSettings, enabled: highlightOn },
+      { ...primary.highlight, ...highlightSettings, enabled: highlightBorderEnabled(highlightSettings) },
       liveOverlaysVisible,
     ),
+    overlay,
     layers,
     showBoxes: layers.includes('objects'),
+    showMotion: layers.includes('motion'),
     activeOnly: options.activeOnly ?? false,
   }
-}
-
-/** Toggle one layer in or out — the bar's layer chips. */
-export function toggleWallLayer(
-  layers: readonly OverlayLayer[],
-  layer: OverlayLayer,
-): readonly OverlayLayer[] {
-  return layers.includes(layer) ? layers.filter((l) => l !== layer) : [...layers, layer]
 }
 
 /** The bar's Mute all / Unmute all: any camera listening ⇒ none; else all. */

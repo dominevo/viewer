@@ -2,10 +2,9 @@
  * GridCellPanelOverlay — the ONE panel the wall mounts for ONE cell.
  *
  * The grid used to mount exactly one thing over itself: `PtzControls`, in a
- * hand-rolled card, opened by a tile's in-tile PTZ button. Two more cell
- * actions arrived on 2026-08-13 — the camera's LINKED DEVICES and its
- * view-options MENU — and both are surfaces the single-camera view already
- * owns. Neither is re-implemented here: this file is a HOST.
+ * hand-rolled card, opened by a tile's in-tile PTZ button. The camera's LINKED DEVICES
+ * arrived on 2026-08-13, a surface the single-camera view already owns. It is
+ * not re-implemented here: this file is a HOST.
  *
  *   • `PtzControls`            — the camera-detail PTZ pad, unchanged.
  *   • `CameraAccessoryPanel`   — the linked companion devices with the
@@ -13,11 +12,6 @@
  *                                floodlight, switches …), the local edit mode
  *                                and the function switches — the ONE
  *                                composition every host mounts, unchanged.
- *   • `CameraViewOptionsSurface` — the per-camera configuration menu, driven by
- *                                `useCameraViewOptions`, the same binding the
- *                                camera screen's menu is driven by. A change
- *                                made from a tile is the change the camera
- *                                screen shows.
  *   • the compact ACTIONS list — the rows a cell too small for two buttons
  *                                offers instead (`cell-controls`).
  *
@@ -46,8 +40,6 @@ import { TimelinePanelHost } from '../camera/theater/TimelinePanelHost.js'
 import { STREAM_SLOT_Z } from '../camera/theater/stream-slot.js'
 import { PtzControls } from '../camera/PtzControls.js'
 import { CameraAccessoryPanel } from '../camera/accessory-panel/CameraAccessoryPanel.js'
-import { CameraViewOptionsSurface } from '../camera/CameraViewOptionsSurface.js'
-import { useCameraViewOptions } from '../../hooks/use-camera-view-options.js'
 import { cellActionRows, type GridCellPanel, type GridCellPanelKind } from '../../grid/cell-controls.js'
 
 export interface GridCellPanelOverlayProps {
@@ -124,39 +116,14 @@ function PanelBody({ panel, cameraName, hasPtz, onSelect, onClose }: PanelBodyPr
       // shelf route), and on the wall it is one cell — one camera either way,
       // so the panel's "+" (a LOCAL addition) is never ambiguous.
       return <CameraAccessoryPanel deviceId={panel.deviceId} cameraName={cameraName} />
-    case 'viewOptions':
-      return <CellViewOptions deviceId={panel.deviceId} />
     case 'actions':
       return <CellActionsList deviceId={panel.deviceId} hasPtz={hasPtz} onSelect={onSelect} />
   }
 }
 
-/**
- * The shared configuration surface, bound to the SAME per-camera document the
- * camera screen's menu edits. Two things are dropped here, both because the host
- * cannot honour them: the management entries (no sibling panel to hand the body
- * to) and — through `context="grid-cell"` — every overlay row the WALL owns
- * grid-wide or never paints. The bar's menu is where those live now; see
- * `grid/view-options-scope`.
- */
-function CellViewOptions({ deviceId }: { readonly deviceId: number }): React.JSX.Element {
-  const viewOptions = useCameraViewOptions(deviceId)
-  return (
-    <CameraViewOptionsSurface
-      deviceId={deviceId}
-      context="grid-cell"
-      overlayConfig={viewOptions.overlay}
-      onChangeOverlay={viewOptions.setOverlay}
-      highlight={viewOptions.highlight}
-      onSetHighlight={viewOptions.setHighlight}
-    />
-  )
-}
-
 const ROW_ICONS: Readonly<Record<GridCellPanelKind, LucideIcon>> = {
   ptz: Move,
   devices: Lightbulb,
-  viewOptions: SlidersHorizontal,
   // Never drawn as a row (the list does not offer itself) — present so the
   // record is total and a new panel kind cannot be forgotten here.
   actions: SlidersHorizontal,
@@ -165,7 +132,6 @@ const ROW_ICONS: Readonly<Record<GridCellPanelKind, LucideIcon>> = {
 const ROW_LABELS: Readonly<Record<GridCellPanelKind, string>> = {
   ptz: 'v2.cameraDetail.ptz',
   devices: 'v2.cameraDetail.devices',
-  viewOptions: 'v2.cameraMenu.title',
   actions: 'v2.gridView.cellActions',
 }
 

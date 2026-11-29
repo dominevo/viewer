@@ -1,18 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import {
-  GRID_BAR_GROUPS,
-  GRID_BAR_ROWS,
-  GRID_ROW_OWNER,
+  GRID_ROW_OFFERED,
   GROUP_HEADER_KEY,
   ROW_GROUP,
   VIEW_OPTION_GROUPS,
   VIEW_OPTION_ROWS,
-  barRowsInGroup,
   hiddenRows,
   isGroupVisible,
   isRowVisible,
   rowsInGroup,
-  type ViewOptionRow,
 } from '../view-options-scope.js'
 
 /**
@@ -71,43 +67,24 @@ describe('groups are the same everywhere', () => {
   })
 })
 
-describe('every row is owned, and no row is hidden from everyone', () => {
-  it('assigns an owner to every row', () => {
-    expect(Object.keys(GRID_ROW_OWNER).sort()).toEqual([...VIEW_OPTION_ROWS].sort())
+describe('the grid\'s one Overlay menu offers the single view\'s picture rows', () => {
+  it('answers for every row', () => {
+    expect(Object.keys(GRID_ROW_OFFERED).sort()).toEqual([...VIEW_OPTION_ROWS].sort())
   })
 
-  it('has only two owners — a row is the bar\'s or the camera\'s', () => {
-    // The regression this replaces: an `unpainted` third class that removed the
-    // audio meter, occupancy and stats from the grid instead of drawing them.
-    const owners = new Set(VIEW_OPTION_ROWS.map((row) => GRID_ROW_OWNER[row]))
-    expect([...owners].sort()).toEqual(['bar', 'cell'])
-  })
-
-  it('keeps the three live indicators per-camera IN THE GRID', () => {
-    const perCamera: readonly ViewOptionRow[] = ['audioMeter', 'occupancy', 'stats']
-    for (const row of perCamera) {
-      expect(GRID_ROW_OWNER[row]).toBe('cell')
-      expect(isRowVisible(row, 'grid-cell')).toBe(true)
+  it('offers every picture row: layers, border, the live indicators, device info', () => {
+    for (const row of [
+      'detectionLayers', 'motionLayer', 'highlightBorder',
+      'audioMeter', 'occupancy', 'stats', 'liveViewers', 'deviceInfo',
+    ] as const) {
+      expect(isRowVisible(row, 'grid'), row).toBe(true)
     }
   })
 
-  it('gives the motion layer to the bar too (planning#745)', () => {
-    // `motionLayer` is a chip of the SAME control, and a grid follows the GRID's
-    // settings: the tile paints motion from the grid document, never from each
-    // camera's own one.
-    expect(isRowVisible('motionLayer', 'grid-cell')).toBe(false)
-    expect(GRID_ROW_OWNER.motionLayer).toBe('bar')
-  })
-
-  it('lists the bar rows as exactly the rows the bar owns', () => {
-    expect([...GRID_BAR_ROWS]).toEqual(VIEW_OPTION_ROWS.filter((r) => GRID_ROW_OWNER[r] === 'bar'))
-    expect([...GRID_BAR_ROWS]).toEqual([
-      'detectionLayers',
-      'motionLayer',
-      'highlightBorder',
-      'deviceInfo',
-      'clusterLabel',
-    ])
+  it('leaves out what is about ONE camera', () => {
+    expect([...hiddenRows('grid')].sort()).toEqual(
+      ['clipSource', 'management', 'readouts', 'recordingSource', 'switches'],
+    )
   })
 })
 
@@ -120,44 +97,9 @@ describe('the single-camera menu is complete', () => {
   })
 })
 
-describe('a grid CELL shows what the tile paints per camera', () => {
-  it('hides every row the grid bar owns, and only those', () => {
-    expect([...hiddenRows('grid-cell')].sort()).toEqual([...GRID_BAR_ROWS].sort())
-  })
-
-  it('never leaves a row visible in both menus', () => {
-    expect(GRID_BAR_ROWS.filter((row) => isRowVisible(row, 'grid-cell'))).toEqual([])
-  })
-
-  it('keeps every group alive in the cell — a group never vanishes wholesale', () => {
-    // Each group has at least one per-camera row, so the cell menu wears the
-    // same headers as the single-camera one and nothing becomes unfindable.
-    //
-    // AMENDED 2026-09-20: `timeline` used to be the exception, because its only
-    // row (`clusterLabel`) is wall-wide. It gained `clipSource`, which is per
-    // camera by the operator's own rule ("come provider di quella camera") —
-    // so the exception is gone and the rule is now universal, which is what it
-    // always wanted to be. The assertion is tightened rather than relaxed.
-    //
-    // AMENDED planning#745: the `detection` group is the exception again. Its
-    // three rows (detector layers, motion layer, highlight border) are all the
-    // GRID's, so the group lives in the bar and the cell wears none of it.
-    for (const group of VIEW_OPTION_GROUPS) {
-      expect(isGroupVisible(group, 'grid-cell'), group).toBe(group !== 'detection')
-    }
-  })
-})
-
-describe('the bar wears the same groups', () => {
-  it('lists only the groups it has rows in, in display order', () => {
-    expect([...GRID_BAR_GROUPS]).toEqual(['detection', 'liveIndicators', 'timeline'])
-  })
-
-  it('splits its rows into those groups without losing any', () => {
-    const collected = GRID_BAR_GROUPS.flatMap((g) => barRowsInGroup(g))
-    expect([...collected].sort()).toEqual([...GRID_BAR_ROWS].sort())
-    expect(barRowsInGroup('detection')).toEqual(['detectionLayers', 'motionLayer', 'highlightBorder'])
-    expect(barRowsInGroup('liveIndicators')).toEqual(['deviceInfo'])
-    expect(barRowsInGroup('timeline')).toEqual(['clusterLabel'])
+describe('the grid menu wears the same groups', () => {
+  it('keeps the picture groups and the timeline label, drops the per-camera ones', () => {
+    const visible = VIEW_OPTION_GROUPS.filter((g) => isGroupVisible(g, 'grid'))
+    expect(visible).toEqual(['detection', 'liveIndicators', 'timeline'])
   })
 })

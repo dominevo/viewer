@@ -90,32 +90,10 @@ export interface CameraActionBarInput {
 }
 
 /**
- * The SHELF's secondary controls — `devices` only, and deliberately not the
- * wall's pair.
+ * The SHELF's secondary controls — `devices` only.
  *
- * ## Why the two surfaces no longer match (2026-09-12, D483)
- *
- * They did, and `camera-action-bar.spec.ts` asserted it control-for-control,
- * because the bar was extracted from `GridTile` precisely so it could not fork.
- * That invariant was right about the CONTROLS and wrong about one of them.
- *
- * `viewOptions` opens per-camera overlay + highlight configuration
- * (`useCameraViewOptions` via `GridCellPanelOverlay`). A wall tile is a live
- * picture and those overlays are drawn on it; a reel card is a SNAPSHOT
- * thumbnail, so on the shelf the control configures a picture that is not
- * there. The operator's judgement — "il pulsante delle settings che non è
- * necessario lì" — is about that, and it is theirs to make.
- *
- * Nothing is stranded by the removal. The same panel is reachable from
- * `GridTile` (the wall cell — where the overlays are visible, and where the
- * reel's own `addToView` sends the camera) and from `CameraDetailScreen` for
- * the camera in the picture. `devices` stays: linked lights are actionable
- * without a picture to draw on.
- *
- * This constant is the shelf's alone, so the WALL is untouched — the honest
- * shape for a divergence of one surface. Removing `viewOptions` from
- * `cell-controls.ts` would have changed the grid too, silently, which is the
- * thing worth more than the invariant.
+ * The shelf and the wall carry the same secondary controls since the per-camera
+ * view-options menu left the grid (the grid's one Overlay menu replaced it).
  */
 export const SHELF_CONTROLS: CellControlLayout = { inline: ['devices'], overflow: false }
 

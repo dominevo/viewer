@@ -23,11 +23,11 @@ describe('the wall follows the GRID document for motion (planning#745)', () => {
     expect(wallMotionOn(resolveGridOptions({ motionBoxes: true, boxes: 'all' }).layers)).toBe(false)
   })
 
-  it('the embed is not told a camera\'s own motion: it travels as the grid setting', () => {
+  it('the embed gets the pill as a placed indicator; the regions travel as the grid setting', () => {
     const own = parseOverlayConfig({ layers: ['motion'], motionBadge: 'top-left' })
     const config = tileOverlayFor(own)
     expect(config).not.toHaveProperty('motionBoxes')
-    expect(config).not.toHaveProperty('motionBadge')
+    expect(config).toHaveProperty('motionBadge', 'top-left')
     expect(buildTileOverlayMap([{ deviceId: 5, overlay: own }])['5']).not.toHaveProperty('motionBoxes')
   })
 

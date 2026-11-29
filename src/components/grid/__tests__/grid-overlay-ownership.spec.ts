@@ -42,9 +42,9 @@ function code(file: string): string {
 }
 
 describe('one menu per overlay', () => {
-  it('every host of the shared surface declares WHERE it is mounted', () => {
+  it('every host of the shared sections declares WHERE it is mounted', () => {
     expect(code(THEATER_PANEL)).toContain('context="single"')
-    expect(code(CELL_OVERLAY)).toContain('context="grid-cell"')
+    expect(code(BAR_MENU)).toContain('context="grid"')
   })
 
   it('the surface and its sections ask the shared list, not the context', () => {
@@ -55,28 +55,16 @@ describe('one menu per overlay', () => {
     const sections = code(SECTIONS)
     expect(sections).toContain("from '../../../grid/view-options-scope.js'")
     expect(sections).toContain('isRowVisible(row, context)')
-    // The rows themselves are gated by the predicate. A section that tested the
-    // context itself would be a second opinion on what "common" means.
     expect(sections).not.toContain("=== 'grid-cell'")
   })
 
-  it('the grid bar draws exactly the rows the list assigns to it', () => {
+  it('the grid has ONE overlay menu: the single view\'s sections on the grid document', () => {
     const bar = code(BAR_MENU)
-    expect(bar).toContain("from '../../grid/view-options-scope.js'")
-    // Keyed by the derived union: promote a row to the bar and this file stops
-    // compiling until it is drawn here.
-    expect(bar).toContain('Readonly<Record<GridBarRow, React.JSX.Element>>')
-    // …and it walks the shared GROUPS, so the bar wears the same headers as the
-    // per-camera menu instead of inventing its own vocabulary.
-    expect(bar).toContain('GRID_BAR_GROUPS.map(')
-    expect(bar).toContain('barRowsInGroup(group).map(')
-    expect(bar).toContain('GROUP_HEADER_KEY[group]')
+    expect(bar).toContain('<OverlaySettingsSections')
+    expect(bar).toContain('config={overlay}')
   })
 
   it('the per-camera menu draws the same group headers', () => {
-    // The operator's requirement: a row that is wall-wide in a grid did not
-    // stop being a detection overlay, and one that is per-camera is still found
-    // under the header it was learned under.
     const sections = code(SECTIONS)
     expect(sections).toContain('GROUP_HEADER_KEY.detection')
     expect(sections).toContain('GROUP_HEADER_KEY.liveIndicators')
@@ -85,10 +73,8 @@ describe('one menu per overlay', () => {
     expect(code(SURFACE)).toContain('GROUP_HEADER_KEY.management')
   })
 
-  it('the cell menu no longer draws the bar-owned rows itself', () => {
-    // They are gone from the CELL by the gate above, not by a copy of the
-    // surface: the overlay host must still mount the shared component.
-    expect(code(CELL_OVERLAY)).toContain('CameraViewOptionsSurface')
+  it('a cell has no view-options menu of its own any more', () => {
+    expect(code(CELL_OVERLAY)).not.toContain('CameraViewOptionsSurface')
     expect(code(CELL_OVERLAY)).not.toContain('HighlightTriggerRows')
   })
 })
@@ -99,10 +85,10 @@ describe('what the cell menu offers, the TILE draws', () => {
    * menu offers in a grid must be painted by BOTH walls — the native one and
    * the hosted embed — or the operator is turning on something invisible.
    */
-  it('the embed tile paints the same five, from the per-device config', () => {
+  it('the embed tile paints the whole per-device set, from the per-device config', () => {
     const tile = code(EMBED_TILE)
     expect(tile).toContain('<TileMotionRegionsOverlay')
-    expect(tile).not.toContain('<TileMotionBadge')
+    expect(tile).toContain('<TileMotionBadge')
     expect(tile).toContain('<TileAudioMeter')
     expect(tile).toContain('<TileOccupancy')
     expect(tile).toContain('<TileStats')

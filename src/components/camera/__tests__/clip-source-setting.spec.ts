@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { GRID_ROW_OWNER, ROW_GROUP, VIEW_OPTION_ROWS, isRowVisible } from '../../../grid/view-options-scope.js'
+import { GRID_ROW_OFFERED, ROW_GROUP, VIEW_OPTION_ROWS, isRowVisible } from '../../../grid/view-options-scope.js'
 
 const SRC = join(process.cwd(), 'src')
 const SURFACE = join(SRC, 'components', 'camera', 'CameraViewOptionsSurface.tsx')
@@ -28,17 +28,14 @@ describe('the clip-source setting is a row of the camera’s own menu', () => {
     expect(ROW_GROUP.clipSource).toBe('timeline')
   })
 
-  it('is owned by the CELL on a wall, never by the bar', () => {
-    // `clusterLabel` is the bar's because one band serves every tile. A clip
-    // source is the opposite: it is per camera by the operator's own rule
-    // ("come provider di quella camera"), and a wall-wide pick would set 24
-    // cameras to a source only one of them has.
-    expect(GRID_ROW_OWNER.clipSource).toBe('cell')
+  it('is per camera only: the grid\'s one Overlay menu does not offer it', () => {
+    // A wall-wide pick would set 24 cameras to a source only one has.
+    expect(GRID_ROW_OFFERED.clipSource).toBe(false)
   })
 
-  it('is drawn on a single camera and in a grid cell alike', () => {
+  it('is drawn in the single view and not in the grid menu', () => {
     expect(isRowVisible('clipSource', 'single')).toBe(true)
-    expect(isRowVisible('clipSource', 'grid-cell')).toBe(true)
+    expect(isRowVisible('clipSource', 'grid')).toBe(false)
   })
 })
 

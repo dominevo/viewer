@@ -2693,8 +2693,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // ungated — `WorkspaceStage` merges the bar's session choices over them and
   // applies the same live-edge gate (`workspace-wall-options.ts`).
   const wallPrimary = useMemo<WorkspaceWallPrimary>(
-    () => ({ quality, highlight: embedHighlight, showBoxes: detectionBoxesOn }),
-    [quality, embedHighlight, detectionBoxesOn],
+    () => ({ quality, highlight: embedHighlight, overlay }),
+    [quality, embedHighlight, overlay],
   )
 
   // ── ONE transport state, TWO affordances ──────────────────────────────────

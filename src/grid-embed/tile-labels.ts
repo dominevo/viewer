@@ -40,7 +40,6 @@ export const TILE_LABEL_I18N = {
   stopTalk: 'v2.gridTile.stopTalk',
   ptz: 'v2.gridTile.ptz',
   linkedDevices: 'v2.gridTile.linkedDevices',
-  viewOptions: 'v2.gridTile.viewOptions',
   moreActions: 'v2.gridTile.moreActions',
   open: 'v2.gridTile.open',
   removeFromView: 'v2.gridTile.removeFromView',

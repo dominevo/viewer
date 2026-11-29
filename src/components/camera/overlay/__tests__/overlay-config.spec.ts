@@ -322,11 +322,11 @@ describe('every overlay of the document has a consumer', () => {
     expect(screen).toContain('config: overlay')
   })
 
-  it('the motion pill is not mounted — the overlay is the motion treatment', () => {
+  it('the motion pill is placed by anchor, in the grid embed as in the single view', () => {
     const read = (...p: string[]): string => readFileSync(join(process.cwd(), ...p), 'utf8')
     expect(read('src', 'screens', 'CameraDetailScreen.tsx')).not.toContain('<MotionBadge')
     expect(read('src', 'components', 'CameraCard.tsx')).not.toContain('<MotionBadge')
-    expect(read('embed', 'src', 'components', 'GridTilePlayer.tsx')).not.toContain('<TileMotionBadge')
+    expect(read('embed', 'src', 'components', 'GridTilePlayer.tsx')).toContain('<TileMotionBadge')
   })
 
   it('the readouts and the badges use the stack, not a private placement map', () => {

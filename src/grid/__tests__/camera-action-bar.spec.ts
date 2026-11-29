@@ -42,39 +42,14 @@ const shelfBar = (hasPtz: boolean) =>
 const wallBar = (hasPtz: boolean) =>
   cameraActionBarForCell(ROOMY_CELL[0], ROOMY_CELL[1], hasPtz)
 
-describe('the wall and the shelf differ by exactly one control', () => {
-  it('the wall keeps both secondary controls', () => {
-    expect(cameraPanelActions(wallBar(true))).toEqual(['ptz', 'devices', 'viewOptions'])
-  })
-
-  /**
-   * `viewOptions` is the difference, and `devices` is NOT: linked lights are
-   * actionable from a card, overlay configuration is not.
-   */
-  it('the shelf keeps devices and drops viewOptions', () => {
+describe('the wall and the shelf carry the same controls', () => {
+  it('both keep PTZ and the linked devices', () => {
+    expect(cameraPanelActions(wallBar(true))).toEqual(['ptz', 'devices'])
     expect(cameraPanelActions(shelfBar(true))).toEqual(['ptz', 'devices'])
   })
 
-  it('the difference is exactly {viewOptions}, in both PTZ cases', () => {
-    for (const hasPtz of [true, false]) {
-      const wall = new Set(cameraPanelActions(wallBar(hasPtz)))
-      const shelf = new Set(cameraPanelActions(shelfBar(hasPtz)))
-      const onlyOnWall = [...wall].filter((k) => !shelf.has(k))
-      const onlyOnShelf = [...shelf].filter((k) => !wall.has(k))
-      expect(onlyOnWall).toEqual(['viewOptions'])
-      // The shelf may never gain a secondary control the wall does not have:
-      // that direction is the fork, and no operator has asked for it.
-      expect(onlyOnShelf).toEqual([])
-    }
-  })
-
-  it('they still agree on ORDER for everything they share', () => {
-    const wall = cameraPanelActions(wallBar(true)).filter((k) => k !== 'viewOptions')
-    expect(cameraPanelActions(shelfBar(true))).toEqual(wall)
-  })
-
   it('they agree when the camera has no PTZ, too', () => {
-    expect(cameraPanelActions(wallBar(false))).toEqual(['devices', 'viewOptions'])
+    expect(cameraPanelActions(wallBar(false))).toEqual(['devices'])
     expect(cameraPanelActions(shelfBar(false))).toEqual(['devices'])
   })
 })
@@ -154,7 +129,7 @@ describe('the panel hosts only ever receive an intent they can answer', () => {
   })
 
   it('lets every panel intent through', () => {
-    const panels: readonly CameraActionKind[] = ['ptz', 'devices', 'viewOptions', 'actions']
+    const panels: readonly CameraActionKind[] = ['ptz', 'devices', 'actions']
     for (const kind of panels) expect(isCameraPanelAction(kind)).toBe(true)
   })
 
@@ -165,7 +140,6 @@ describe('the panel hosts only ever receive an intent they can answer', () => {
       ...CAMERA_NAV_ACTIONS,
       'ptz',
       'devices',
-      'viewOptions',
       'actions',
     ]
     const panels = every.filter(isCameraPanelAction)

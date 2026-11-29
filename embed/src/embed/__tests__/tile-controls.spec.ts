@@ -9,9 +9,9 @@ import {
 } from '../tile-controls'
 
 describe('resolveTileControls', () => {
-  it('draws both secondary buttons on a roomy tile', () => {
+  it('draws the secondary button on a roomy tile', () => {
     expect(resolveTileControls(640, 360)).toEqual({
-      inline: ['devices', 'viewOptions'],
+      inline: ['devices'],
       overflow: false,
     })
   })

@@ -47,8 +47,6 @@ export interface TileLabels {
   readonly ptz: string
   /** The camera's linked-device panel, hosted by the app. */
   readonly linkedDevices: string
-  /** The per-camera view-options menu, hosted by the app. */
-  readonly viewOptions: string
   /** The compact overflow on a cell too small for the two above. */
   readonly moreActions: string
   /** Promote this camera to the picture. */
@@ -83,7 +81,6 @@ export const DEFAULT_TILE_LABELS: TileLabels = {
   stopTalk: 'Stop talk',
   ptz: 'PTZ',
   linkedDevices: 'Linked devices',
-  viewOptions: 'View options',
   moreActions: 'More actions',
   open: 'Open',
   removeFromView: 'Remove from view',

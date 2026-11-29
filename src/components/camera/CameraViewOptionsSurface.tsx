@@ -32,7 +32,7 @@
  * (writing the camera's prefs). One picture, two controls, two documents —
  * whichever the operator touched last was the one that looked broken.
  *
- * So the surface takes a CONTEXT. In `'grid-cell'` it drops every row the grid
+ * So the surface takes a CONTEXT. In `'grid'` it drops every row the grid
  * owns grid-wide plus every row no tile paints; in `'single'` it is complete, as
  * it always was. Which row is which is NOT decided here — it is
  * `grid/view-options-scope`, the same list `GridMenuPanel` renders from, so the
@@ -120,15 +120,6 @@ export function CameraViewOptionsSurface({
 
   return (
     <>
-      {/* Say WHERE the missing rows went. A menu that is simply shorter here
-          reads as a menu missing something; the wall's own menu is one tap
-          away, and it is the only place those rows now live. */}
-      {context === 'grid-cell' ? (
-        <Text style={[styles.hint, { color: colors.foregroundSubtle }]}>
-          {t('v2.cameraMenu.gridCommonHint')}
-        </Text>
-      ) : null}
-
       {/* Everything painted on the picture, inline — ONE per-camera document,
           ONE editor. The sections stay a single component so the border switch
           can never drift apart from its triggers again. */}

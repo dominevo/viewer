@@ -52,7 +52,7 @@ export type GridHostMessage =
  * Mirrors `src/grid-embed/embed-messages.ts` on the host side — keep the
  * members equal; the host REJECTS a panel name it does not know.
  */
-export type CellPanelRequest = 'devices' | 'viewOptions' | 'actions'
+export type CellPanelRequest = 'devices' | 'actions'
 
 export function tileTapMsg(deviceId: number, rect: TileRect): GridHostMessage {
   return { type: 'tileTap', deviceId, rect }

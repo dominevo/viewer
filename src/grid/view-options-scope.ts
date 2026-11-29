@@ -1,34 +1,22 @@
 /**
- * view-options-scope — the GROUPS of the per-camera view-options surface, and
- * who configures each row in each context.
+ * view-options-scope — the GROUPS of the overlay menu, and which rows each
+ * context offers.
  *
- * ## Two questions, deliberately separated
+ * ## One document model, two hosts
  *
- * 1. WHAT is this row about? → its {@link ViewOptionGroup}. The groups are the
- *    same everywhere: the same header, in the same order, in the single-camera
- *    menu, in a grid cell's menu and in the grid bar's menu. A row keeps its
- *    place, so an operator who learned where the audio meter lives finds it in
- *    the same group on the wall.
- * 2. WHERE is it configured HERE? → {@link GRID_ROW_OWNER}, read through
- *    {@link isRowVisible}. In a grid, some rows are ONE value for the whole wall
- *    (the bar owns them) and the rest stay per-camera (the cell's menu owns
- *    them, and the TILE draws them).
+ * A grid draws the single stream's whole overlay set on every tile, so the
+ * grid's "Overlay" menu is the single view's sections in the `'grid'` context,
+ * editing the grid's COPY of the overlay document (`GridOptions.overlay`).
  *
- * ## The history, so it is not repeated
+ * 1. WHAT is this row about? -> its {@link ViewOptionGroup}. The groups are the
+ *    same in both contexts: the same header, in the same order.
+ * 2. WHERE is it offered? -> {@link isRowVisible}. The one list of rows that
+ *    only make sense in one context (for example the grid-only motion pill row,
+ *    or the single view's recording rows).
  *
- * The bar and the cell menu once offered the same four rows against two
- * different documents — the grid's and the camera's — and whichever the operator
- * touched last was the one that looked broken. The first fix (2026-08-13) split
- * them with this module but ALSO hid five rows under an `unpainted` class,
- * because no tile drew them: the audio meter, the occupancy chips, the stream
- * stats, the motion regions and the motion badge.
- *
- * Hiding was the wrong half of the answer. The rows are per-camera and the
- * operator wants them per-camera on the wall too, so the tiles now DRAW them
- * (native wall and hosted embed alike) and the class is gone: every row is
- * either `bar` or `cell`, and a `cell` row is one a tile paints. If a future row
- * cannot be painted where it is offered, the fix is to paint it — not to add
- * back a bucket for controls that do nothing.
+ * There is no per-cell menu any more: one setting applies to every camera, and
+ * the elements unique to a camera (audio level, occupancy, viewers, stream
+ * stats) show each tile's own data at the shared position.
  *
  * Pure — no React, no store (this repo has no renderer; see `docs/roadmap.md`).
  */
@@ -142,72 +130,46 @@ export function rowsInGroup(group: ViewOptionGroup): readonly ViewOptionRow[] {
 }
 
 /** Where the surface is mounted. `'single'` is the camera player's timeline
- *  panel (every row is per-camera there); `'grid-cell'` is the card over the
- *  wall, where the bar owns part of the list. */
-export type ViewOptionsContext = 'single' | 'grid-cell'
+ *  panel (every row is per-camera there); `'grid'` is the grid's ONE Overlay
+ *  menu, which edits the grid's own copy of the single view's overlay document
+ *  for every camera on the wall. */
+export type ViewOptionsContext = 'single' | 'grid'
 
 /**
- * Who answers for a row when the surface is hosted by a grid cell.
+ * Does the grid's Overlay menu offer this row?
  *
- *   • `bar`  — ONE value for the whole wall, edited in the control bar's menu.
- *   • `cell` — per camera, edited here, and PAINTED by the tile.
+ * The grid takes the single view's overlay set and draws it on every tile, so
+ * the menu is that set — not a second list. A row is `false` only where a wall
+ * has no counterpart: the per-camera sources (clips, recording), the pinned
+ * sensor readouts (they are scoped to one camera), the function switches and the
+ * storage entries are about ONE camera, and the camera detail keeps them.
  */
-export type GridRowOwner = 'cell' | 'bar'
-
-export const GRID_ROW_OWNER = {
-  // One set for the wall: a grid where every tile could draw a different amount
-  // of detector output is a wall nobody can read at a glance.
-  detectionLayers: 'bar',
-  // One motion policy for the wall (planning#745): a grid follows the GRID's
-  // settings, never each camera's own document. The motion layer — regions,
-  // pill and border — is the grid document's, next to the detector layers.
-  motionLayer: 'bar',
-  // One border policy for the wall — the bar owns the master switch AND the
-  // triggers, because "which camera just lit up" only means something if every
-  // tile lights up for the same reason.
-  highlightBorder: 'bar',
-  // The three live indicators: per camera, drawn by the tile.
-  audioMeter: 'cell',
-  occupancy: 'cell',
-  stats: 'cell',
-  liveViewers: 'cell',
+export const GRID_ROW_OFFERED = {
+  detectionLayers: true,
+  motionLayer: true,
+  highlightBorder: true,
+  audioMeter: true,
+  occupancy: true,
+  stats: true,
+  liveViewers: true,
   // Phone battery is ONE value for the whole wall (and the single player).
-  deviceInfo: 'bar',
-  // The grid timeline is ONE band for every camera on the wall, so its card
-  // labels are a wall-wide choice.
-  clusterLabel: 'bar',
-  // …and the clip source is NOT the bar's, for the mirror-image reason: it is
-  // per camera by the operator's own rule ("come provider di quella camera"),
-  // and a wall-wide pick would point two dozen cameras at a source one of them
-  // has.
-  clipSource: 'cell',
-  // Per camera for the same reason the clip source is: a wall-wide pick
-  // would point two dozen cameras at a source one of them has.
-  recordingSource: 'cell',
-  readouts: 'cell',
-  switches: 'cell',
-  management: 'cell',
-} as const satisfies Readonly<Record<ViewOptionRow, GridRowOwner>>
+  deviceInfo: true,
+  // The grid timeline is ONE band for every camera on the wall.
+  clusterLabel: true,
+  clipSource: false,
+  recordingSource: false,
+  readouts: false,
+  switches: false,
+  management: false,
+} as const satisfies Readonly<Record<ViewOptionRow, boolean>>
 
-/** The rows the GRID BAR is responsible for drawing — derived from the record
- *  above, never listed a second time. `GridMenuPanel` keys a total map by this
- *  union, so a row promoted to `bar` breaks the build until the bar has it. */
-export type GridBarRow = {
-  [K in ViewOptionRow]: (typeof GRID_ROW_OWNER)[K] extends 'bar' ? K : never
-}[ViewOptionRow]
-
-export const GRID_BAR_ROWS: readonly GridBarRow[] = VIEW_OPTION_ROWS.filter(
-  (row): row is GridBarRow => GRID_ROW_OWNER[row] === 'bar',
-)
-
-/** Should the per-camera surface draw this row in this context? The
- *  single-camera menu is complete; a grid cell drops what the bar owns. */
+/** Should the surface draw this row in this context? The single-camera menu is
+ *  complete; the grid's menu offers what a wall can draw on every tile. */
 export function isRowVisible(row: ViewOptionRow, context: ViewOptionsContext): boolean {
-  return context === 'single' || GRID_ROW_OWNER[row] === 'cell'
+  return context === 'single' || GRID_ROW_OFFERED[row]
 }
 
-/** The rows this context hides — the inverse of {@link isRowVisible}, for tests
- *  and for anything that wants to say WHY a menu is shorter here. */
+/** The rows this context hides — the inverse of {@link isRowVisible}. */
 export function hiddenRows(context: ViewOptionsContext): readonly ViewOptionRow[] {
   return VIEW_OPTION_ROWS.filter((row) => !isRowVisible(row, context))
 }
@@ -218,30 +180,9 @@ export function isGroupVisible(group: ViewOptionGroup, context: ViewOptionsConte
   return rowsInGroup(group).some((row) => isRowVisible(row, context))
 }
 
-/** The groups the GRID BAR draws, in display order — the bar wears the same
- *  headers as the cell menu, so a row that moved did not change what it is. */
-export const GRID_BAR_GROUPS: readonly ViewOptionGroup[] = VIEW_OPTION_GROUPS.filter((group) =>
-  rowsInGroup(group).some((row) => GRID_ROW_OWNER[row] === 'bar'),
-)
-
-/** The bar's rows within one group, in display order. */
-export function barRowsInGroup(group: ViewOptionGroup): readonly GridBarRow[] {
-  return GRID_BAR_ROWS.filter((row) => ROW_GROUP[row] === group)
-}
-
 // ── The box overlay's layers, mapped onto the rows above ─────────────────────
 
-/**
- * Which ROW owns each {@link OverlayLayer}.
- *
- * The operator asked for ONE multi-selector offering motion / objects /
- * discarded / stationary, and that is what every surface renders. But "one
- * control" is a rendering decision and "one owner" is a persistence decision,
- * and they are not the same decision: on the wall every layer is the grid's, in
- * one document, while the record keeps one row per chip. Splitting the rows here
- * lets the panel ask {@link visibleLayers} for its chips and stay honest about
- * which document each chip writes.
- */
+/** Which ROW owns each {@link OverlayLayer}. */
 export const LAYER_ROW = {
   motion: 'motionLayer',
   objects: 'detectionLayers',
@@ -249,14 +190,20 @@ export const LAYER_ROW = {
   stationary: 'detectionLayers',
 } as const satisfies Readonly<Record<OverlayLayer, ViewOptionRow>>
 
-/** The layers the PER-CAMERA surface offers in this context, in display order:
- *  all four in the single view, none in a grid cell (the bar owns them). */
-export function visibleLayers(context: ViewOptionsContext): readonly OverlayLayer[] {
-  return OVERLAY_LAYERS.filter((layer) => isRowVisible(LAYER_ROW[layer], context))
-}
+/**
+ * The layers a hosted grid tile PAINTS: the changed-pixel regions and the
+ * detection boxes. The discarded and the parked-object boxes need per-frame
+ * feeds the embed tile does not subscribe to, so the grid menu does not offer
+ * them — a chip nothing paints is a dead control.
+ */
+export const GRID_PAINTED_LAYERS: readonly OverlayLayer[] = ['motion', 'objects']
 
-/** The layers the GRID BAR offers — derived from the owner record, never listed
- *  a second time. */
-export const BAR_LAYERS: readonly OverlayLayer[] = OVERLAY_LAYERS.filter(
-  (layer) => GRID_ROW_OWNER[LAYER_ROW[layer]] === 'bar',
-)
+/** The layers the surface offers in this context, in display order: all four in
+ *  the single view, the ones a tile paints in the grid. */
+export function visibleLayers(context: ViewOptionsContext): readonly OverlayLayer[] {
+  return OVERLAY_LAYERS.filter(
+    (layer) =>
+      isRowVisible(LAYER_ROW[layer], context) &&
+      (context === 'single' || GRID_PAINTED_LAYERS.includes(layer)),
+  )
+}

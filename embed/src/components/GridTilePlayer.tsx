@@ -10,6 +10,7 @@ import type { GridHighlightConfig, GridQuality, TileOverlayConfig } from '../emb
 import { isOverlayAnchor } from '../embed/tile-overlays'
 import {
   TileAudioMeter,
+  TileMotionBadge,
   TileMotionRegionsOverlay,
   TileOccupancy,
   TileStats,
@@ -370,6 +371,9 @@ export function GridTilePlayer({
           ...scaleVarStyle(overlayScale(measured ? picture.width : (cellW ?? 0), overlay?.size ?? DEFAULT_OVERLAY_SIZE)),
         }}
       >
+        {isOverlayAnchor(overlay?.motionBadge) && !paused ? (
+          <TileMotionBadge deviceId={deviceId} anchor={overlay.motionBadge} />
+        ) : null}
         {isOverlayAnchor(overlay?.audioMeter) && !paused ? (
           <TileAudioMeter deviceId={deviceId} anchor={overlay.audioMeter} />
         ) : null}
@@ -533,23 +537,22 @@ export function GridTilePlayer({
               <PtzIcon size={18} />
             </OverlayButton>
           ) : null}
-          {/* Secondary actions — the camera's LINKED DEVICES and its
-              view-options MENU, both hosted by the app (same components the
-              single-camera view uses). On a cell too small to carry two more
+          {/* Secondary actions — the camera's LINKED DEVICES panel, hosted
+              by the app (the same component the single-camera view uses). On a cell too small to carry two more
               discs they collapse behind one "more" that opens the same panels
               as a list. */}
           {onCellPanel
             ? secondary.inline.map((action) => (
                 <OverlayButton
                   key={action}
-                  label={action === 'devices' ? labels.linkedDevices : labels.viewOptions}
+                  label={labels.linkedDevices}
                   enabled={controlsOn}
                   onClick={(e) => {
                     keepAlive(e)
                     onCellPanel(deviceId, action)
                   }}
                 >
-                  {action === 'devices' ? <DevicesIcon size={18} /> : <SlidersIcon size={18} />}
+                  <DevicesIcon size={18} />
                 </OverlayButton>
               ))
             : null}

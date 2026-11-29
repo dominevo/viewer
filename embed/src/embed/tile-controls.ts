@@ -17,7 +17,7 @@
 
 /** A secondary tile action — each opens a host panel shared with the app's
  *  single-camera view. */
-export type TileAction = 'devices' | 'viewOptions'
+export type TileAction = 'devices'
 
 /** Smallest cell width (CSS px) that can carry the secondary buttons inline.
  *  Sized against the WHOLE bottom row (5 discs of 40 with 8 between, plus the
@@ -33,7 +33,7 @@ export interface TileControlLayout {
   readonly overflow: boolean
 }
 
-const ACTIONS: readonly TileAction[] = ['devices', 'viewOptions']
+const ACTIONS: readonly TileAction[] = ['devices']
 
 const INLINE: TileControlLayout = { inline: ACTIONS, overflow: false }
 const COMPACT: TileControlLayout = { inline: [], overflow: true }

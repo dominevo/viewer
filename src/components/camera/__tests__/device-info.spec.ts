@@ -5,8 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULTS, parseDeviceInfoPosition, parseSettings } from '../../../store/settings-store.js'
 import { isOverlayPosition } from '../overlay/overlay-position.js'
 import {
-  GRID_BAR_ROWS,
-  GRID_ROW_OWNER,
+  GRID_ROW_OFFERED,
   isRowVisible,
   ROW_GROUP,
   VIEW_OPTION_ROWS,
@@ -18,13 +17,12 @@ describe('device information overlay setting', () => {
     expect(isOverlayPosition(DEFAULTS.deviceInfo)).toBe(true)
   })
 
-  it('is a liveIndicators row owned by the grid bar, visible in single', () => {
+  it('is a liveIndicators row offered by the grid Overlay menu and the single view', () => {
     expect(VIEW_OPTION_ROWS).toContain('deviceInfo')
     expect(ROW_GROUP.deviceInfo).toBe('liveIndicators')
-    expect(GRID_ROW_OWNER.deviceInfo).toBe('bar')
-    expect(GRID_BAR_ROWS).toContain('deviceInfo')
+    expect(GRID_ROW_OFFERED.deviceInfo).toBe(true)
     expect(isRowVisible('deviceInfo', 'single')).toBe(true)
-    expect(isRowVisible('deviceInfo', 'grid-cell')).toBe(false)
+    expect(isRowVisible('deviceInfo', 'grid')).toBe(true)
   })
 })
 

@@ -120,7 +120,9 @@ import {
 import { type OverlayAnchor, type OverlayPosition } from '../overlay/overlay-position.js'
 
 export interface OverlaySettingsSectionsProps {
-  readonly deviceId: number
+  /** The camera these sections edit. Absent in a grid: the sections then draw
+   *  only what is not scoped to one camera. */
+  readonly deviceId?: number
   /** WHERE these sections are mounted. In a grid cell the rows the grid owns
    *  grid-wide (and the ones no tile paints) are not drawn — see
    *  `grid/view-options-scope`, the one list that decides this. */
@@ -158,7 +160,6 @@ export function OverlaySettingsSections({
   const { colors } = useTheme()
   const deviceInfo = useSettingsStore((s) => s.settings.deviceInfo)
   const setDeviceInfo = useSettingsStore((s) => s.setDeviceInfo)
-  const [pickerOpen, setPickerOpen] = useState(false)
   // One question per row, answered by the shared list — never by a local
   // `context === 'grid-cell'` test, which is how two menus diverge.
   const shows = useCallback(
@@ -170,8 +171,6 @@ export function OverlaySettingsSections({
   // a menu looks broken, and in a grid cell the grid owns every picture row.
   const anyPictureRow = PICTURE_ROWS.some(shows)
 
-  const { data: linked } = useLinkedDevices(deviceId)
-
   const patch = useCallback(
     (p: Partial<OverlayConfig>) => onChange(patchOverlay(config, p)),
     [config, onChange],
@@ -181,27 +180,6 @@ export function OverlaySettingsSections({
     (id: OverlayItemId, next: OverlayPosition) => onChange(placeOverlay(config, id, next)),
     [config, onChange],
   )
-  const pin = useCallback(
-    (source: OverlayReadoutSource, label: string, unit?: string, precision?: number) => {
-      const readout: {
-        id: string
-        source: OverlayReadoutSource
-        label: string
-        unit?: string
-        precision?: number
-        corner: OverlayAnchor
-        scope?: number
-      } = { id: readoutId(source), source, label, corner: 'top-right' }
-      // A field of another device is pinned ON this camera: it shows here only.
-      if (source.kind === 'deviceField') readout.scope = deviceId
-      if (unit !== undefined) readout.unit = unit
-      if (precision !== undefined) readout.precision = precision
-      onChange(addReadout(config, readout))
-      setPickerOpen(false)
-    },
-    [config, deviceId, onChange],
-  )
-
   const rowCommon = { config, onChange, context } as const
 
   return (
@@ -239,6 +217,20 @@ export function OverlaySettingsSections({
           layers={visibleLayers(context)}
           selected={config.layers}
           onToggle={(layer) => onChange(toggleLayer(config, layer))}
+        />
+      ) : null}
+
+      {/* The motion pill's place. In the single view it sits with the layout
+          rows below; a grid has no layout section (a tile has no controls), so
+          the pill is placed here, with the rest of the motion rows. */}
+      {context === 'grid' ? (
+        <OverlayItemRow
+          {...rowCommon}
+          icon={Activity}
+          label={t('v2.overlay.motionBadge')}
+          item="motionBadge"
+          position={config.motionBadge}
+          onPlace={(next) => place('motionBadge', next)}
         />
       ) : null}
 
@@ -400,7 +392,50 @@ export function OverlaySettingsSections({
         </>
       ) : null}
 
-      {/* ── GROUP: sensors & values — the open-ended per-camera set. */}
+      {/* ── GROUP: sensors & values — the open-ended per-camera set. A grid has
+          no counterpart: a pinned value is scoped to ONE camera's stream. */}
+      {shows('readouts') && deviceId !== undefined ? (
+        <ReadoutsSection deviceId={deviceId} config={config} onChange={onChange} context={context} />
+      ) : null}
+    </>
+  )
+}
+
+interface ReadoutsSectionProps {
+  readonly deviceId: number
+  readonly config: OverlayConfig
+  readonly onChange: (next: OverlayConfig) => void
+  readonly context: ViewOptionsContext
+}
+
+/** The pinned sensor values — per camera, so only the single view draws it. */
+function ReadoutsSection({ deviceId, config, onChange, context }: ReadoutsSectionProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const { data: linked } = useLinkedDevices(deviceId)
+  const pin = useCallback(
+    (source: OverlayReadoutSource, label: string, unit?: string, precision?: number) => {
+      const readout: {
+        id: string
+        source: OverlayReadoutSource
+        label: string
+        unit?: string
+        precision?: number
+        corner: OverlayAnchor
+        scope?: number
+      } = { id: readoutId(source), source, label, corner: 'top-right' }
+      // A field of another device is pinned ON this camera: it shows here only.
+      if (source.kind === 'deviceField') readout.scope = deviceId
+      if (unit !== undefined) readout.unit = unit
+      if (precision !== undefined) readout.precision = precision
+      onChange(addReadout(config, readout))
+      setPickerOpen(false)
+    },
+    [config, deviceId, onChange],
+  )
+  return (
+    <>
       <Text style={[styles.section, { color: colors.foregroundMuted }]}>
         {t(GROUP_HEADER_KEY.sensors)}
       </Text>
@@ -531,7 +566,7 @@ function OverlayItemRow({
         <Text style={[styles.placementLabel, { color: colors.foreground }]}>{t('v2.overlay.position')}</Text>
         <OverlayPositionPicker value={anchor} onChange={onPlace} allowOff={false} />
       </View>
-      {sized !== undefined ? (
+      {sized !== undefined && context === 'single' ? (
         <StepperRow
           compact
           label={t('v2.overlay.size')}
