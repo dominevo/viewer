@@ -87,3 +87,15 @@ jobs:
           else
             gh release create "$TAG" --title "$TITLE" --notes-file release-notes.md --latest=false --verify-tag
           fi
+      - name: Tell the server to pin this viewer
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          DISPATCH_TOKEN: ${{ secrets.SERVER_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$DISPATCH_TOKEN" ]; then echo "::error::SERVER_DISPATCH_TOKEN is not set"; exit 1; fi
+          SHA=$(gh api "repos/${{ github.repository }}/commits/$TAG" -q .sha)
+          GH_TOKEN="$DISPATCH_TOKEN" gh api repos/dominevo/server/dispatches \
+            -f event_type=viewer-released \
+            -f "client_payload[tag]=$TAG" -f "client_payload[version]=$VERSION" -f "client_payload[sha]=$SHA"
+          echo "server pin requested for $TAG ($SHA)"
