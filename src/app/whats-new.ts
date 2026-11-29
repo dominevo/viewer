@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.4',
+    date: '2026-11-29',
+    notes: {
+      en: ['Grids open again when two saved servers share the same grid.'],
+      it: ['Le griglie si riaprono quando due server salvati hanno la stessa griglia.'],
+    },
+  },
+  {
     version: '0.1.3',
     date: '2026-11-29',
     notes: {
