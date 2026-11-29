@@ -128,7 +128,7 @@ describe('the small-cell rule is the pure one, on both walls', () => {
     // The call moved behind `cameraActionBarForCell` when the bar was extracted
     // for the tablet shelf; it still passes the CELL's measured box, which is
     // the whole point of the rule.
-    expect(code(TILE)).toContain('cameraActionBarForCell(width, height, hasPtz)')
+    expect(code(TILE)).toContain('cameraActionBarForCell(width, height, hasPtz,')
   })
 
   it('the embed tile asks its mirrored copy with the measured cell size', () => {

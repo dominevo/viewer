@@ -573,7 +573,8 @@
       "cellActionsA11y": "More actions for this camera",
       "cellDevicesA11y": "Linked devices",
       "cellMenuA11y": "View options",
-      "initialAudio": "Start with audio"
+      "initialAudio": "Start with audio",
+      "cellSnapshotA11y": "Take a snapshot of this camera"
     },
     "gridBuilder": {
       "title": "Edit grid",
@@ -618,7 +619,14 @@
       "hide": "Hide controls",
       "show": "Show controls",
       "muteAll": "Mute all",
-      "unmuteAll": "Unmute all"
+      "unmuteAll": "Unmute all",
+      "position": "Toolbar position",
+      "positionAuto": "Auto",
+      "positionLeft": "Left",
+      "positionRight": "Right",
+      "positionBottom": "Bottom",
+      "fullscreen": "Fullscreen",
+      "exitFullscreen": "Exit fullscreen"
     },
     "gridMenu": {
       "highlightMaster": "Highlight borders"

@@ -52,10 +52,18 @@ export type CameraNavAction = 'goTo' | 'addToView' | 'playback'
  */
 export const CAMERA_NAV_ACTIONS: readonly CameraNavAction[] = ['goTo', 'addToView', 'playback']
 
+/**
+ * A verb of the picture a tile shows, answered by the TILE itself (it holds the
+ * player): not navigation and not a panel. Only the native wall's tile offers
+ * it — the hosted embed has no capture message — so it is opt-in
+ * (`canSnapshot`) and every other surface renders the list it always did.
+ */
+export type CameraTileAction = 'snapshot'
+
 /** Every intent a per-camera bar can post. The panel kinds are the union
  *  `GridCellPanel` carries, so a bar press and a mounted panel can never mean
  *  different things. */
-export type CameraActionKind = GridCellPanelKind | CameraNavAction
+export type CameraActionKind = GridCellPanelKind | CameraNavAction | CameraTileAction
 
 /** One control in the bar. `disabled` is only ever true for a control that
  *  describes a state the operator can SEE (a camera already in the view) —
@@ -77,6 +85,8 @@ export interface CameraActionBarInput {
    * the camera you are already watching" is a control with nothing to do.
    */
   readonly canNavigate?: boolean
+  /** The surface can cut a frame from its player (`CameraTileAction`). */
+  readonly canSnapshot?: boolean
 }
 
 /**
@@ -114,8 +124,9 @@ export function cameraActionBarForCell(
   cellW: number,
   cellH: number,
   hasPtz: boolean,
+  canSnapshot = false,
 ): readonly CameraActionItem[] {
-  return cameraActionBarItems({ hasPtz, layout: resolveCellControls(cellW, cellH) })
+  return cameraActionBarItems({ hasPtz, layout: resolveCellControls(cellW, cellH), canSnapshot })
 }
 
 /**
@@ -130,6 +141,7 @@ export function cameraActionBarItems({
   hasPtz,
   layout,
   canNavigate = false,
+  canSnapshot = false,
 }: CameraActionBarInput): readonly CameraActionItem[] {
   const items: CameraActionItem[] = []
   if (canNavigate) {
@@ -148,6 +160,9 @@ export function cameraActionBarItems({
     // a second picture over it last.
     items.push({ kind: 'playback' })
   }
+  // Snapshot leads the secondary controls and survives the compact collapse:
+  // it is one tap on the picture, and the "more" sheet lists panels only.
+  if (canSnapshot) items.push({ kind: 'snapshot' })
   if (layout.overflow) {
     items.push({ kind: 'actions' })
     return items
@@ -164,8 +179,8 @@ export function isCameraPanelAction(kind: CameraActionKind): kind is GridCellPan
   // Widened to the union rather than casting `kind` down to the nav type: the
   // nav actions ARE camera actions, so the assignment needs no cast, and a cast
   // here would be asserting the very thing this guard is asked to decide.
-  const nav: readonly CameraActionKind[] = CAMERA_NAV_ACTIONS
-  return !nav.includes(kind)
+  const notPanels: readonly CameraActionKind[] = [...CAMERA_NAV_ACTIONS, 'snapshot']
+  return !notPanels.includes(kind)
 }
 
 /** The controls that are NOT about navigation — the set every surface showing

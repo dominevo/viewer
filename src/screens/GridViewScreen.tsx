@@ -38,6 +38,7 @@ import {
   StyleSheet,
   Platform,
   ActivityIndicator,
+  StatusBar as RNStatusBar,
 } from 'react-native'
 import { useViewportSize } from '../hooks/use-viewport-size.js'
 import { useTranslation } from 'react-i18next'
@@ -50,9 +51,10 @@ import { GlassButton } from '../components/ui/GlassButton.js'
 import { HEADER_BUTTON_SIZE, HEADER_PADDING_TOP, HEADER_PADDING_X } from '../components/screen-header-metrics.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { GridWall } from '../components/grid/GridWall.js'
-import { GridWallBackButton } from '../components/grid/GridWallBackButton.js'
 import { wallHighlight, wallMotionOn } from '../grid/grid-motion.js'
-import { createWallTouchRelay } from '../grid/wall-back-visibility.js'
+import { wallSeedBox, wallStatusBarHidden, hideStatusBar } from '../grid/wall-bars.js'
+import { resolveToolbarPlacement, wallEdgeInsets, timelineBesideWall, type ToolbarPosition } from '../grid/grid-toolbar-placement.js'
+import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
 import { GridWallTimeline } from '../components/grid/GridWallTimeline.js'
 import {
   gridWallStackHeight,
@@ -93,11 +95,13 @@ import {
   EMPTY_GRID_LOCAL,
   resolveGridLayout,
   resolveGridQuality,
+  resolveGridToolbar,
   useGridLocalStore,
   withAllGridAudio,
   withGridAudioInitial,
   withGridLayout,
   withGridQuality,
+  withGridToolbar,
   type GridLocal,
 } from '../store/grid-local-store.js'
 import type { StreamQuality } from '../store/settings-store.js'
@@ -154,6 +158,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   const setAllGridAudio = useGridLocalStore((s) => s.setAllGridAudio)
   const setGridQuality = useGridLocalStore((s) => s.setGridQuality)
   const setGridLayout = useGridLocalStore((s) => s.setGridLayout)
+  const setGridToolbar = useGridLocalStore((s) => s.setGridToolbar)
 
   // `data === undefined` means the camera list has NOT been answered yet — by
   // the cold-launch cache OR by the hub. It is not the same as "there are no
@@ -215,6 +220,10 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
     if (gridId === null) setAdhocLocal((prev) => withGridLayout(prev, layout))
     else setGridLayout(gridId, layout)
   }
+  const updateGridToolbar = (position: ToolbarPosition): void => {
+    if (gridId === null) setAdhocLocal((prev) => withGridToolbar(prev, position))
+    else setGridToolbar(gridId, position)
+  }
 
   // All grid display options are PER-GRID with built-in defaults — no global
   // grid settings — so the builder and the wall resolve identically. The layout
@@ -222,6 +231,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   const wallLayout = resolveGridLayout(gridLocal)
   const options = useMemo(() => resolveGridOptions(grid?.options, wallLayout), [grid?.options, wallLayout])
   const quality = resolveGridQuality(gridLocal)
+  const toolbarPosition = resolveGridToolbar(gridLocal)
 
   // Paused tiles — the one genuinely transient control. The bar's mass button
   // shows Play if ANY is paused (grid-wide or individual) → resumes all; else
@@ -302,6 +312,26 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
       void ScreenOrientation.unlockAsync()
     }
   }, [screenMinSide])
+
+  // The status bar is HIDDEN while the wall is the visible screen, on Android
+  // and iOS alike (planning#797) — the expo component below states it for the
+  // tree, this makes the native call so a bar a previous screen drew is gone
+  // too. A hidden bar takes no room, so the wall's box does not subtract its
+  // inset (`wall-bars`). The Android navigation bar is native and not touched.
+  const statusBarHidden = wallStatusBarHidden({ screenActive })
+  useEffect(() => {
+    if (!statusBarHidden) return
+    return hideStatusBar(RNStatusBar)
+  }, [statusBarHidden])
+
+  // Fullscreen where it works without native code: the web's Fullscreen API.
+  // Elsewhere there is nothing to enter (the wall is already immersive), so the
+  // bar draws no button — a control with one option is not rendered.
+  const fullscreen = useStreamFullscreen()
+  const fullscreenAction =
+    fullscreen.browserApi && fullscreen.offeredOnPlatform
+      ? { on: fullscreen.fullscreen, onToggle: fullscreen.toggle }
+      : undefined
 
   const memberCameras = useMemo<readonly CameraInfo[]>(() => {
     if (!grid) return []
@@ -450,9 +480,18 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   const toggleMassAudio = (): void =>
     updateAllGridAudio(anyAudioOn ? [] : wallCameras.map((c) => c.id), !anyAudioOn)
 
+  // The wall is immersive: the status bar is hidden (above), and the root is
+  // full-bleed, so neither edge subtracts an inset from the first-paint box —
+  // `onLayout` below stays authoritative for whatever the system leaves.
   const seedBox = useMemo(
-    () => ({ width: winW, height: Math.max(0, winH - insets.top - insets.bottom) }),
-    [winW, winH, insets.top, insets.bottom],
+    () =>
+      wallSeedBox({
+        width: winW,
+        height: winH,
+        insets: { top: insets.top, bottom: insets.bottom },
+        hidden: { top: statusBarHidden, bottom: true },
+      }),
+    [winW, winH, insets.top, insets.bottom, statusBarHidden],
   )
   const [box, setBox] = useState(seedBox)
 
@@ -506,6 +545,20 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
     [winW, winH],
   )
 
+  // Where the toolbar sits: `auto` from the window (landscape → left rail,
+  // portrait → bottom bar) or the side the operator pinned. It overlays the
+  // wall, so the only inputs are the window and the insets of the edges the
+  // wall actually touches.
+  const toolbarPlacement = useMemo(
+    () => resolveToolbarPlacement({ position: toolbarPosition, width: winW, height: winH }),
+    [toolbarPosition, winW, winH],
+  )
+  const besideWall = timelineBesideWall(timelineShape, showTimeline, timelineOn)
+  const toolbarInsets = useMemo(
+    () => wallEdgeInsets(insets, besideWall),
+    [insets, besideWall],
+  )
+
   const layout = useMemo(
     () => computeGridLayout(wallCameras.length, box.width, box.height, options.layout),
     [wallCameras.length, box.width, box.height, options.layout],
@@ -533,7 +586,6 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   const goEdit = gridId !== null ? (): void => router.push(`/grid/${gridId}/edit`) : undefined
   const goBack = (): void =>
     isAdhoc ? backFromAdhocGrid(router, originDeviceId) : backToCameras(router)
-  const [touches] = useState(createWallTouchRelay)
   const title = isAdhoc
     ? t('v2.gridView.adhocTitle')
     : (grid?.name ?? t('v2.gridView.fallbackTitle'))
@@ -552,7 +604,6 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
 
   const controlBar = (
     <GridControlBar
-      title={title}
       onBack={goBack}
       onEdit={goEdit}
       anyPaused={anyPaused}
@@ -584,6 +635,11 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
       // No button at all on a phone: there is no timeline here to show.
       timelineOn={showTimeline ? timelineOn : undefined}
       onToggleTimeline={showTimeline ? () => setTimelineOn((v) => !v) : undefined}
+      fullscreen={fullscreenAction}
+      toolbarPosition={toolbarPosition}
+      onSelectToolbarPosition={updateGridToolbar}
+      placement={toolbarPlacement}
+      insets={toolbarInsets}
       panelKey={barPanelKey}
       onPanelKey={setBarPanelKey}
     />
@@ -713,7 +769,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
 
   return (
     // ui-check-ok: video wall — live pictures sit on black in both themes
-    <View style={[styles.fill, { backgroundColor: '#000' }]} onTouchStart={touches.notify}>
+    <View ref={fullscreen.ref} style={[styles.fill, { backgroundColor: '#000' }]}>
       <StatusBar hidden style="light" />
       {/* THE timeline, scoped to this grid's cameras — and the wall inside it.
           The wall is its child rather than its sibling because the timeline
@@ -753,10 +809,6 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
         }}
         onClose={dismissPanels}
       />
-
-      {/* Only over a wall that is drawn: the empty / loading states carry their
-          own BackChip. Exits exactly like the control bar's back. */}
-      {wallCameras.length > 0 ? <GridWallBackButton onBack={goBack} touches={touches} /> : null}
 
       {/* Share-builder dialog — mints a scoped view token and copies the
           standalone frozen-view link (seeded from the grid's persisted settings). */}

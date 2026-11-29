@@ -23,10 +23,8 @@ import { useCurrentOccupancy } from '../../data/use-occupancy.js'
 import { occupancyClassCounts, type OccupancyClassCount } from '../../data/occupancy.js'
 import { useEventKindResolver } from '../../data/use-event-kind-resolver.js'
 import { useKindPaint } from '../../../shared/palette.js'
+import { occupancyChips } from '../../../shared/occupancy-chips.js'
 import { useScaledPx, useStyleScaler } from './overlay/OverlayFrame.js'
-
-/** Cap the number of class chips so a busy scene stays a compact strip. */
-const MAX_CHIPS = 4
 
 interface OccupancyBadgeProps {
   readonly deviceId: number
@@ -49,35 +47,37 @@ export function OccupancyBadge({ deviceId, enabled, playbackCounts }: OccupancyB
   const parked = playbackCounts === undefined ? (snapshot?.stationaryCount ?? 0) : 0
   if (!enabled || (counts.length === 0 && parked === 0)) return null
 
-  const chips = counts.slice(0, MAX_CHIPS)
-  const extra = counts.length - chips.length
+  const chips = occupancyChips(counts, parked)
+  const chipBackground = `${colors.background}CC`
 
   return (
     <View style={sx(styles.row)} pointerEvents="none">
-      {chips.map(({ className, count }) => {
-        const Glyph = resolver.resolveIcon(className)
-        const color = paint(className)
+      {chips.map((chip) => {
+        if (chip.kind === 'class') {
+          const Glyph = resolver.resolveIcon(chip.className)
+          return (
+            <View key={chip.className} style={[sx(styles.chip), { backgroundColor: chipBackground }]}>
+              <Glyph size={px(13)} color={paint(chip.className)} />
+              <Text style={[sx(styles.count), { color: colors.foreground }]}>{chip.count}</Text>
+            </View>
+          )
+        }
+        if (chip.kind === 'extra') {
+          return (
+            <View key="extra" style={[sx(styles.chip), { backgroundColor: chipBackground }]}>
+              <Text style={[sx(styles.count), { color: colors.foregroundMuted }]}>+{chip.count}</Text>
+            </View>
+          )
+        }
+        // The parked set, stated whether or not the overlay can draw it. Muted
+        // steel, the same accent `StationaryBoxesOverlay` uses.
         return (
-          <View key={className} style={[sx(styles.chip), { backgroundColor: `${colors.background}CC` }]}>
-            <Glyph size={px(13)} color={color} />
-            <Text style={[sx(styles.count), { color: colors.foreground }]}>{count}</Text>
+          <View key="parked" style={[sx(styles.chip), { backgroundColor: chipBackground }]}>
+            <CircleParking size={px(13)} color={colors.stationary} />
+            <Text style={[sx(styles.count), { color: colors.stationary }]}>{chip.count}</Text>
           </View>
         )
       })}
-      {extra > 0 ? (
-        <View style={[sx(styles.chip), { backgroundColor: `${colors.background}CC` }]}>
-          <Text style={[sx(styles.count), { color: colors.foregroundMuted }]}>+{extra}</Text>
-        </View>
-      ) : null}
-      {/* The parked set, stated whether or not the overlay can draw it. Muted
-          steel, the same accent `StationaryBoxesOverlay` uses, so the number and
-          the boxes read as one thing. */}
-      {parked > 0 ? (
-        <View style={[sx(styles.chip), { backgroundColor: `${colors.background}CC` }]}>
-          <CircleParking size={px(13)} color={colors.stationary} />
-          <Text style={[sx(styles.count), { color: colors.stationary }]}>{parked}</Text>
-        </View>
-      ) : null}
     </View>
   )
 }

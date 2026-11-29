@@ -6,7 +6,7 @@ import { join } from 'node:path'
  * Where the browser has no Fullscreen API, the fullscreen disc drives the
  * app's own `fill`.
  *
- * `CameraDetailScreen` routed web to `toggleWebFullscreen()` ONLY, and the hook
+ * `CameraDetailScreen` (now `useStreamFullscreen`, which it and the grid share) routed web to `toggleWebFullscreen()` ONLY, and the hook
  * silently returned when `requestFullscreen` was not a function. iPhone Safari
  * (browser and installed PWA) has no such function, so the disc was dead there
  * — nothing happened, no error, and the only path to a big picture was to
@@ -23,7 +23,7 @@ import { join } from 'node:path'
  */
 
 const SRC = join(process.cwd(), 'src')
-const screen = readFileSync(join(SRC, 'screens', 'CameraDetailScreen.tsx'), 'utf8')
+const screen = readFileSync(join(SRC, 'hooks', 'use-stream-fullscreen.ts'), 'utf8')
 
 function block(from: string, to: string): string {
   const start = screen.indexOf(from)
@@ -34,11 +34,11 @@ function block(from: string, to: string): string {
 }
 
 describe('the fullscreen disc on web', () => {
-  const toggle = block('const onToggleFullscreen = useCallback', 'useEffect(')
+  const toggle = block('const toggle = useCallback', 'useEffect(')
 
   it('asks the hook whether the browser API is supported before using it', () => {
-    expect(screen).toMatch(/supported: webFullscreenSupported/)
-    expect(toggle).toMatch(/Platform\.OS === 'web' && webFullscreenSupported/)
+    expect(screen).toMatch(/supported, toggle: toggleWeb/)
+    expect(toggle).toMatch(/Platform\.OS === 'web' && supported/)
   })
 
   it('falls back to the app-owned `fill` where the API is absent', () => {
@@ -49,8 +49,8 @@ describe('the fullscreen disc on web', () => {
   })
 
   it('mirrors the browser state into `fullscreen` only when the API is supported', () => {
-    const mirror = block('useEffect(() => {\n    if (Platform.OS === \'web\'', '}, [webIsFullscreen')
-    expect(mirror).toMatch(/Platform\.OS === 'web' && webFullscreenSupported/)
-    expect(mirror).not.toMatch(/if \(Platform\.OS === 'web'\) setFullscreen\(webIsFullscreen\)/)
+    const mirror = block('useEffect(() => {\n    if (Platform.OS === \'web\'', '}, [isFullscreen')
+    expect(mirror).toMatch(/Platform\.OS === 'web' && supported/)
+    expect(mirror).not.toMatch(/if \(Platform\.OS === 'web'\) setFullscreen\(isFullscreen\)/)
   })
 })

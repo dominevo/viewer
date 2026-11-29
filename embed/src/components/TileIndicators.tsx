@@ -33,6 +33,7 @@ import {
   parseMotionZonesRaw,
   composeMotionBoxes,
   parseOccupancyCounts,
+  parseStationaryCount,
   regionAlpha,
   statsLine,
   type OverlayAnchor,
@@ -41,6 +42,10 @@ import {
   type TilePlaybackStats,
 } from '../embed/tile-overlays'
 import { ov } from '../embed/overlay-size'
+import { CircleParking } from 'lucide-react'
+import { resolveEventKindIcon } from '@dominevo/ui-library'
+import { occupancyChips, OCCUPANCY_CHIP_METRICS as CHIP } from '../../../shared/occupancy-chips'
+import { usePaletteView, paintKind } from '../../../shared/palette'
 import {
   LiveViewersPoller,
   queryLiveViewerCounts,
@@ -269,6 +274,8 @@ export function TileOccupancy({
   readonly anchor: OverlayAnchor
 }) {
   const [counts, setCounts] = useState<readonly TileOccupancyCount[]>([])
+  const [parked, setParked] = useState(0)
+  const palette = usePaletteView()
 
   useEffect(() => {
     let cancelled = false
@@ -278,10 +285,14 @@ export function TileOccupancy({
     if (pending === null) return
     void pending
       .then((raw) => {
-        if (!cancelled) setCounts(parseOccupancyCounts(raw))
+        if (cancelled) return
+        setCounts(parseOccupancyCounts(raw))
+        setParked(parseStationaryCount(raw))
       })
       .catch(() => {
-        if (!cancelled) setCounts([])
+        if (cancelled) return
+        setCounts([])
+        setParked(0)
       })
     return () => {
       cancelled = true
@@ -292,27 +303,51 @@ export function TileOccupancy({
     const data = evt.data
     if (data.deviceId !== deviceId) return
     setCounts(parseOccupancyCounts(data))
+    setParked(parseStationaryCount(data))
   })
 
-  if (counts.length === 0) return null
+  const chips = occupancyChips(counts, parked)
+  if (chips.length === 0) return null
+  // The SAME strip as the viewer's `OccupancyBadge`: glyph + count chips, the
+  // overflow, then the parked set — structure and metrics from `shared/`.
+  const chipStyle = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: ov(CHIP.gap),
+    padding: `${ov(CHIP.paddingY)} ${ov(CHIP.paddingX)}`,
+    borderRadius: ov(CHIP.radius),
+    fontSize: ov(CHIP.fontSize),
+    fontWeight: 700,
+    fontVariantNumeric: 'tabular-nums',
+    fontFamily: 'system-ui, sans-serif',
+    whiteSpace: 'nowrap',
+  } as const
   return (
-    <div style={{ ...anchorStyle(anchor), gap: ov(4), pointerEvents: 'none' }}>
-      {counts.slice(0, 4).map((c) => (
-        <span
-          key={c.className}
-          className="cs-chip"
-          style={{
-            padding: `${ov(2)} ${ov(6)}`,
-            borderRadius: ov(6),
-                fontSize: ov(11),
-            fontWeight: 700,
-            fontFamily: 'system-ui, sans-serif',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {`${c.className} ${c.count}`}
-        </span>
-      ))}
+    <div style={{ ...anchorStyle(anchor), gap: ov(CHIP.gap), pointerEvents: 'none' }}>
+      {chips.map((chip) => {
+        if (chip.kind === 'class') {
+          const Glyph = resolveEventKindIcon(chip.className)
+          return (
+            <span key={chip.className} className="cs-chip" style={chipStyle}>
+              <Glyph size={ov(CHIP.glyph)} color={paintKind(palette, chip.className)} />
+              {chip.count}
+            </span>
+          )
+        }
+        if (chip.kind === 'extra') {
+          return (
+            <span key="extra" className="cs-chip" style={{ ...chipStyle, opacity: 0.7 }}>
+              {`+${chip.count}`}
+            </span>
+          )
+        }
+        return (
+          <span key="parked" className="cs-chip" style={chipStyle}>
+            <CircleParking size={ov(CHIP.glyph)} />
+            {chip.count}
+          </span>
+        )
+      })}
     </div>
   )
 }

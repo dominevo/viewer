@@ -18,6 +18,7 @@ import React, { useMemo } from 'react'
 import { View, Pressable, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import {
+  Camera,
   ChevronRight,
   Lightbulb,
   Move,
@@ -44,6 +45,7 @@ const ICONS: Readonly<Record<CameraActionKind, LucideIcon>> = {
   devices: Lightbulb,
   viewOptions: SlidersHorizontal,
   actions: MoreHorizontal,
+  snapshot: Camera,
 }
 
 /** i18n key per intent — the keys the grid already ships, reused verbatim. */
@@ -55,6 +57,7 @@ const LABELS: Readonly<Record<CameraActionKind, string>> = {
   devices: 'v2.gridView.cellDevicesA11y',
   viewOptions: 'v2.gridView.cellMenuA11y',
   actions: 'v2.gridView.cellActionsA11y',
+  snapshot: 'v2.gridView.cellSnapshotA11y',
 }
 
 export type CameraActionBarVariant = 'overlay' | 'surface'
@@ -93,7 +96,7 @@ export function CameraActionBar({
               { opacity: item.disabled === true ? 0.4 : pressed ? 0.7 : 1 },
             ]}
           >
-            <Icon size={18} color={overlay ? '#fafaf9' : colors.foreground} />
+            <Icon size={18} color={overlay ? '#fafaf9' : colors.foreground} /> {/* ui-check-ok: on-picture overlay over live video, pre-existing */}
           </Pressable>
         )
       })}
@@ -115,7 +118,7 @@ function makeStyles(colors: ColorTokens) {
       borderRadius: 20,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: 'rgba(0,0,0,0.55)',
+      backgroundColor: 'rgba(0,0,0,0.55)', // ui-check-ok: on-picture overlay over live video, pre-existing
     },
     btnSurface: {
       width: 32,

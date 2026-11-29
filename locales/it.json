@@ -573,7 +573,8 @@
       "cellActionsA11y": "Altre azioni per questa telecamera",
       "cellDevicesA11y": "Dispositivi collegati",
       "cellMenuA11y": "Opzioni di visualizzazione",
-      "initialAudio": "Avvia con l'audio"
+      "initialAudio": "Avvia con l'audio",
+      "cellSnapshotA11y": "Scatta un'istantanea di questa telecamera"
     },
     "gridBuilder": {
       "title": "Modifica griglia",
@@ -618,7 +619,14 @@
       "hide": "Nascondi controlli",
       "show": "Mostra controlli",
       "muteAll": "Silenzia tutte",
-      "unmuteAll": "Riattiva audio"
+      "unmuteAll": "Riattiva audio",
+      "position": "Posizione della barra",
+      "positionAuto": "Automatica",
+      "positionLeft": "A sinistra",
+      "positionRight": "A destra",
+      "positionBottom": "In basso",
+      "fullscreen": "Schermo intero",
+      "exitFullscreen": "Esci dallo schermo intero"
     },
     "gridMenu": {
       "highlightMaster": "Bordi di evidenziazione"

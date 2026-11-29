@@ -220,3 +220,14 @@ describe('composeMotionBoxes', () => {
     expect(composeMotionBoxes([a, b], [b]).map((x) => x.filtered)).toEqual([false, false, true])
   })
 })
+
+describe('parseStationaryCount', () => {
+  it('reads the parked total top-level or under frame, and nothing else', async () => {
+    const { parseStationaryCount } = await import('../tile-overlays')
+    expect(parseStationaryCount({ stationaryCount: 3 })).toBe(3)
+    expect(parseStationaryCount({ frame: { stationaryCount: 2 } })).toBe(2)
+    expect(parseStationaryCount({ stationaryCount: -1 })).toBe(0)
+    expect(parseStationaryCount(null)).toBe(0)
+    expect(parseStationaryCount({ stationaryCount: 'x' })).toBe(0)
+  })
+})

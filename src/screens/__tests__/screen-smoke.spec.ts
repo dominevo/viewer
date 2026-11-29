@@ -232,7 +232,11 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
   },
   'GridViewScreen.tsx': {
     element: () => h(GridViewScreen, { gridId: 'g1' }),
-    expectKeyContent: () => seesFragment(GRID_NAME),
+    // The grid's name left the toolbar (the bar is overlaid on the wall and
+    // carries no title); what proves the page mounted is its Back control.
+    expectKeyContent: async () => {
+      expect((await screen.findAllByTestId('grid-toolbar-back')).length).toBeGreaterThan(0)
+    },
   },
   'LibraryScreen.tsx': {
     element: () => h(LibraryScreen),

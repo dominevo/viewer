@@ -174,3 +174,13 @@ describe('the panel hosts only ever receive an intent they can answer', () => {
     expect(nav).toEqual([...CAMERA_NAV_ACTIONS])
   })
 })
+
+describe('the per-tile snapshot', () => {
+  it('is offered only when the tile can capture, and is not a panel', () => {
+    const without = cameraActionBarForCell(ROOMY_CELL[0], ROOMY_CELL[1], false)
+    expect(without.map((i) => i.kind)).not.toContain('snapshot')
+    const withIt = cameraActionBarForCell(ROOMY_CELL[0], ROOMY_CELL[1], false, true)
+    expect(withIt.map((i) => i.kind)).toContain('snapshot')
+    expect(cameraPanelActions(withIt)).not.toContain('snapshot')
+  })
+})

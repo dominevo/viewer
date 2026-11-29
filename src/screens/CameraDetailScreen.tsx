@@ -132,7 +132,8 @@ import Animated, {
 } from 'react-native-reanimated'
 import * as FileSystem from 'expo-file-system/legacy'
 import * as Sharing from 'expo-sharing'
-import { useWebFullscreen, webFullscreenButtonShown } from '../hooks/use-web-fullscreen.js'
+import { useSnapshotCapture } from '../hooks/use-snapshot-capture.js'
+import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
 import { useTheaterOrientation } from '../hooks/use-theater-orientation.js'
 import {
   usePlaybackMachine,
@@ -176,9 +177,6 @@ import { DOUBLE_TAP_MAX_DELAY_MS, DOUBLE_TAP_MAX_DISTANCE } from '../live/zoom-t
 import { zoomBoxHeight, type ZoomBoxParams } from './camera-detail/zoom-box.js'
 import { useDeviceCapNames } from '../data/use-device-cap-names.js'
 import { useExportSelection } from '../recording/use-export-selection.js'
-import { useActivityStore } from '../activity/activity-instance.js'
-import { snapshotItemFrom } from '../activity/activity-model.js'
-import { saveSnapshot } from '../activity/save-snapshot.js'
 import { useIntercom } from '../live/use-intercom.js'
 import { StreamOverlayControls } from '../components/camera/StreamOverlayControls.js'
 import { DriveOverlay } from '../components/camera/navigation/DriveOverlay.js'
@@ -284,6 +282,7 @@ import {
 } from '../components/camera/theater/timeline-dock.js'
 import { timelineDockDisc } from '../components/camera/stream-control-items.js'
 import { CameraStatusDot } from '../components/camera/CameraStatusDot.js'
+import { CameraNameTag } from '../components/camera/overlay/CameraNameTag.js'
 import { useRunOnKeyChange } from '../hooks/use-run-on-key-change.js'
 import { useDetections } from '../data/use-detections.js'
 import { useAudioActive } from '../data/use-audio.js'
@@ -1097,46 +1096,12 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // the Activity list. The player's own capture, never a hub call: the operator
   // asked for the picture they are looking at, and the hub only knows the
   // camera's present.
-  const addActivity = useActivityStore((s) => s.add)
-  const takeSnapshot = useCallback((): void => {
-    void (async () => {
-      const failed = (): void =>
-        notice({ title: t('v2.activity.title'), message: t('v2.activity.snapshotFailed') })
-      const player = liveRef.current
-      if (player === null) {
-        failed()
-        return
-      }
-      try {
-        const frame = await player.captureSnapshot()
-        const now = Date.now()
-        const atMs = selectActiveEpoch(playback.state) ?? now
-        const saved = await saveSnapshot(frame.base64, `snapshot-${deviceId}-${atMs}`)
-        if (saved === null) {
-          failed()
-          return
-        }
-        addActivity(
-          snapshotItemFrom({
-            uid: `${deviceId}-${now.toString(36)}`,
-            deviceId,
-            cameraName: name,
-            atMs,
-            fileUri: saved.uri,
-            mime: saved.mime,
-            now,
-          }),
-        )
-        notice({ title: t('v2.activity.title'), message: t('v2.activity.snapshotSaved') })
-      } catch (error) {
-        log.warn('activity', 'snapshot failed', {
-          deviceId,
-          error: error instanceof Error ? error.message : String(error),
-        })
-        failed()
-      }
-    })()
-  }, [addActivity, deviceId, name, notice, playback, t])
+  const takeSnapshot = useSnapshotCapture({
+    deviceId,
+    cameraName: name,
+    getPlayer: () => liveRef.current,
+    getAtMs: () => selectActiveEpoch(playback.state),
+  })
 
   // A clip taking the frame ends a running capture exactly as leaving the live
   // edge does: the <video> is about to show a stored file, and a recorder left
@@ -1349,7 +1314,14 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const stationaryBoxesOn = hasLayer(overlay, 'stationary')
   const streamAspect = useStreamAspect(deviceId)
   const deviceInfoPosition = useSettingsStore((s) => s.settings.deviceInfo)
-  const [fullscreen, setFullscreen] = useState(false)
+  // Fullscreen: the browser's API on the web, the app's own `fill` flag
+  // elsewhere — `hooks/use-stream-fullscreen`, shared with the wall.
+  const {
+    fullscreen,
+    toggle: onToggleFullscreen,
+    ref: fullscreenRef,
+    offeredOnPlatform: fullscreenPlatformOffered,
+  } = useStreamFullscreen()
   // Controls visibility is owned here so the stage's single-tap gesture (not a
   // touch-stealing overlay Pressable) can toggle it alongside pinch/pan.
   const [controlsVisible, setControlsVisible] = useState(true)
@@ -2625,21 +2597,11 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // position from the animated video-box height, and no branch has to say what
   // that height means on the wide rail.
 
-  // Web Fullscreen API — on web, `toggle()` requests/exits native browser
-  // fullscreen on the screen root; `ref` is attached below. On native this is a
-  // no-op; `useTheaterOrientation` below handles the native fullscreen path.
-  const {
-    ref: fullscreenRef,
-    isFullscreen: webIsFullscreen,
-    supported: webFullscreenSupported,
-    mode: webFullscreenMode,
-    toggle: toggleWebFullscreen,
-  } = useWebFullscreen()
   // A touch browser that cannot force landscape gets NO fullscreen button —
   // the native button's promise is landscape, and an iPhone has no fullscreen
   // API at all (`decideWebFullscreenMode`). Native always offers it.
   const fullscreenOffered = fullscreenToggleShown({
-    platformOffered: Platform.OS !== 'web' || webFullscreenButtonShown(webFullscreenMode),
+    platformOffered: fullscreenPlatformOffered,
     fullscreen,
     layoutMode,
   })
@@ -2649,27 +2611,10 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // `isLandscape` true and the stream fills the screen (auto-rotate). On unmount
   // we unlock so we never strand another screen in a forced orientation.
   //
-  // Web takes the browser API only where it EXISTS. iPhone Safari (browser and
-  // installed PWA) has no `Element.requestFullscreen`, and routing it there
-  // left the fullscreen disc silently dead — the only way to a big picture was
-  // to rotate. Without the API the app's own `fill` is the fullscreen: the
-  // layout resolves 'fill', the rail hides, the picture takes the window, and
-  // a standalone PWA has no browser chrome to hide anyway.
-  const onToggleFullscreen = useCallback((): void => {
-    if (Platform.OS === 'web' && webFullscreenSupported) {
-      toggleWebFullscreen()
-      return
-    }
-    setFullscreen((f) => !f)
-  }, [toggleWebFullscreen, webFullscreenSupported])
-  // On web, mirror the browser fullscreen state back into `fullscreen` so the
-  // `fill` style and the overlay icon stay in sync (e.g. when user presses Esc).
-  // Only where the API is supported: with it absent `fullscreenElement` is
-  // always null, and an unguarded mirror wrote `false` over the manual flag.
-  useEffect(() => {
-    if (Platform.OS === 'web' && webFullscreenSupported) setFullscreen(webIsFullscreen)
-  }, [webIsFullscreen, webFullscreenSupported])
-
+  // The toggle itself (`onToggleFullscreen`) is `useStreamFullscreen`'s: the
+  // browser API only where it EXISTS (iPhone Safari has none, so the app's own
+  // `fill` is its fullscreen), mirrored back so Esc keeps the flag in sync.
+  //
   // Re-asserted on every FOCUS, not just on a `fullscreen` change: this screen
   // stays mounted under a pushed route (`freezeOnBlur: false`), and
   // `lockAsync` is app-wide — so a route on top could leave a lock behind that
@@ -3126,16 +3071,13 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                 doorbell: doorbellBadgeEnabled({ hasDoorbell, switchedOn: overlay.doorbell, overlaysVisible: liveOverlaysVisible }),
               },
               name: (
-                <GlassSurface contentStyle={styles.nameTagRow} pointerEvents="none" dense>
-                  {cameraSleeping && !disabled ? (
-                    <Moon size={12} color={colors.foreground} />
-                  ) : (
-                    <CameraStatusDot deviceId={deviceId} online={online} disabled={disabled} size={9} />
-                  )}
-                  <Text style={[styles.nameText, { color: colors.foreground }]} numberOfLines={1}>
-                    {name}
-                  </Text>
-                </GlassSurface>
+                <CameraNameTag
+                  deviceId={deviceId}
+                  name={name}
+                  online={online}
+                  disabled={disabled}
+                  sleeping={cameraSleeping}
+                />
               ),
               onPressAudioMeter: onOpenAudioPicker,
             }}
@@ -3745,16 +3687,5 @@ const styles = StyleSheet.create({
   poster: {
     flex: 1,
     backgroundColor: '#000', // ui-check-ok: video stage — a camera picture sits on black in both themes
-  },
-  nameTagRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  nameText: {
-    fontSize: 13,
-    fontWeight: '600',
   },
 })

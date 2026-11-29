@@ -13,6 +13,9 @@
  *   • quality    — the wall's stream tier ('auto' lets the broker pick)
  *   • layout     — 'auto' or a fixed column count (moved here 2026-10-21 by
  *                  `two-levels-migration.ts` out of the grid's `options`)
+ *   • toolbar    — where the wall's toolbar sits: 'auto' (the system decides
+ *                  from the orientation) or a side the operator pinned. A
+ *                  device fact: a tablet and a phone are held differently.
  *
  * The values on disk before the split are moved here ONCE by
  * `device-local-migration.ts`, which `hydrate()` awaits first.
@@ -23,6 +26,7 @@ import { log } from '../lib/logger.js'
 import { isStreamQuality, type StreamQuality } from './settings-store.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
 import { isGridLayout, type GridLayout } from './grid-store.js'
+import { parseToolbarPosition, type ToolbarPosition } from '../grid/grid-toolbar-placement.js'
 
 /** One grid's device-local state. Absent fields = never set. */
 export interface GridLocal {
@@ -32,6 +36,8 @@ export interface GridLocal {
   readonly quality?: StreamQuality
   /** Wall layout on this screen. Absent ⇒ 'auto'. */
   readonly layout?: GridLayout
+  /** Toolbar position on this device. Absent ⇒ 'auto'. */
+  readonly toolbar?: ToolbarPosition
 }
 
 /** The full persisted document, keyed by grid id. */
@@ -60,6 +66,7 @@ interface MutableGridLocal {
   audioOnIds?: readonly number[]
   quality?: StreamQuality
   layout?: GridLayout
+  toolbar?: ToolbarPosition
 }
 
 function compact(entry: GridLocal): GridLocal {
@@ -67,6 +74,7 @@ function compact(entry: GridLocal): GridLocal {
   if (entry.audioOnIds && entry.audioOnIds.length > 0) next.audioOnIds = entry.audioOnIds
   if (entry.quality) next.quality = entry.quality
   if (entry.layout !== undefined && entry.layout !== 'auto') next.layout = entry.layout
+  if (entry.toolbar !== undefined && entry.toolbar !== 'auto') next.toolbar = entry.toolbar
   return next
 }
 
@@ -92,6 +100,16 @@ export function withGridQuality(entry: GridLocal, quality: StreamQuality): GridL
 /** Set the wall's layout ('auto' is stored as absence). */
 export function withGridLayout(entry: GridLocal, layout: GridLayout): GridLocal {
   return compact({ ...entry, layout })
+}
+
+/** Set the toolbar position ('auto' is stored as absence). */
+export function withGridToolbar(entry: GridLocal, toolbar: ToolbarPosition): GridLocal {
+  return compact({ ...entry, toolbar })
+}
+
+/** The toolbar position on this device: the stored pick, or 'auto'. */
+export function resolveGridToolbar(entry: GridLocal | undefined): ToolbarPosition {
+  return entry?.toolbar ?? 'auto'
 }
 
 /** The wall's effective layout on this device: the stored pick, or 'auto'. */
@@ -133,6 +151,8 @@ export function parseGridLocalEntry(raw: unknown): GridLocal | null {
   }
   if (isStreamQuality(raw.quality)) next.quality = raw.quality
   if (typeof raw.layout === 'number' && isGridLayout(raw.layout)) next.layout = Math.floor(raw.layout)
+  const toolbar = parseToolbarPosition(raw.toolbar)
+  if (toolbar !== null && toolbar !== 'auto') next.toolbar = toolbar
   return Object.keys(next).length > 0 ? next : null
 }
 
@@ -179,6 +199,7 @@ interface GridLocalState {
   setAllGridAudio: (gridId: string, deviceIds: readonly number[], on: boolean) => void
   setGridQuality: (gridId: string, quality: StreamQuality) => void
   setGridLayout: (gridId: string, layout: GridLayout) => void
+  setGridToolbar: (gridId: string, toolbar: ToolbarPosition) => void
   /** Re-read from disk — after `two-levels-migration.ts` moved layouts in. */
   reload: () => Promise<void>
 }
@@ -224,6 +245,7 @@ export const useGridLocalStore = create<GridLocalState>((set, get) => {
     setAllGridAudio: (gridId, deviceIds, on) => apply(gridId, (e) => withAllGridAudio(e, deviceIds, on)),
     setGridQuality: (gridId, quality) => apply(gridId, (e) => withGridQuality(e, quality)),
     setGridLayout: (gridId, layout) => apply(gridId, (e) => withGridLayout(e, layout)),
+    setGridToolbar: (gridId, toolbar) => apply(gridId, (e) => withGridToolbar(e, toolbar)),
     reload: async () => {
       try {
         const raw = await AsyncStorage.getItem(GRID_LOCAL_STORAGE_KEY)

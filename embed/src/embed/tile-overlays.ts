@@ -281,6 +281,15 @@ export function parseOccupancyCounts(raw: unknown): readonly TileOccupancyCount[
   return out.sort((a, b) => b.count - a.count || a.className.localeCompare(b.className))
 }
 
+/** The parked-object total the snapshot reports (`stationaryCount`), top-level
+ *  or under `frame`; anything else is 0 — the same tolerance as the counts. */
+export function parseStationaryCount(raw: unknown): number {
+  if (!isRecord(raw)) return 0
+  const nested = isRecord(raw.frame) ? raw.frame.stationaryCount : undefined
+  const value = typeof nested === 'number' ? nested : raw.stationaryCount
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0
+}
+
 // ── Stats ────────────────────────────────────────────────────────────────────
 
 /** What a tile can report about its stream WITHOUT the peer connection.

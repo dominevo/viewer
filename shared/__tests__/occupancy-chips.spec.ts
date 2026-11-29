@@ -1,0 +1,26 @@
+import { describe, it, expect } from 'vitest'
+import { occupancyChips, MAX_OCCUPANCY_CHIPS, OCCUPANCY_CHIP_METRICS } from '../occupancy-chips'
+import { SPACING, RADIUS } from '../../src/theme/tokens'
+
+const cls = (n: number) => Array.from({ length: n }, (_, i) => ({ className: `c${i}`, count: 9 - i }))
+
+describe('occupancyChips', () => {
+  it('draws nothing with no occupancy and nothing parked', () => {
+    expect(occupancyChips([], 0)).toEqual([])
+  })
+  it('caps class chips, states the overflow, then the parked set', () => {
+    const chips = occupancyChips(cls(MAX_OCCUPANCY_CHIPS + 2), 3)
+    expect(chips.map((c) => c.kind)).toEqual(['class', 'class', 'class', 'class', 'extra', 'parked'])
+    expect(chips[4]).toEqual({ kind: 'extra', count: 2 })
+    expect(chips[5]).toEqual({ kind: 'parked', count: 3 })
+  })
+  it('a parked-only scene is one parked chip', () => {
+    expect(occupancyChips([], 2)).toEqual([{ kind: 'parked', count: 2 }])
+  })
+  it('keeps the metrics in step with the viewer tokens', () => {
+    expect(OCCUPANCY_CHIP_METRICS.gap).toBe(SPACING.xs)
+    expect(OCCUPANCY_CHIP_METRICS.paddingX).toBe(SPACING.sm)
+    expect(OCCUPANCY_CHIP_METRICS.paddingY).toBe(SPACING.xs)
+    expect(OCCUPANCY_CHIP_METRICS.radius).toBe(RADIUS.md)
+  })
+})

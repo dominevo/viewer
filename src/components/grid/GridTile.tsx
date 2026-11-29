@@ -21,11 +21,13 @@ import { CameraActionBar } from '../camera/CameraActionBar.js'
 import { hapticTap } from '../../lib/haptics.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { LiveView } from '../../live/LiveView.js'
+import { useSnapshotCapture } from '../../hooks/use-snapshot-capture.js'
 import type { LiveViewHandle } from '../../live/live-view-types.js'
 import { MotionBoxesOverlay } from '../camera/MotionBoxesOverlay.js'
 import { StationaryBoxesOverlay } from '../camera/StationaryBoxesOverlay.js'
 import { DiscardedBoxesOverlay } from '../camera/DiscardedBoxesOverlay.js'
 import { MotionRegionsOverlay } from '../camera/MotionRegionsOverlay.js'
+import { CameraNameTag } from '../camera/overlay/CameraNameTag.js'
 import { OverlayFrame } from '../camera/overlay/OverlayFrame.js'
 import { OverlayLayer as OverlayLayerView } from '../camera/overlay/OverlayLayer.js'
 import { useOverlayConfig } from '../../hooks/use-camera-view-options.js'
@@ -158,6 +160,19 @@ export const GridTile = React.memo(function GridTile({
    * indicator over a frozen frame describes a moment that has passed.
    */
   const overlay = useOverlayConfig()
+  // The SAME per-stream placement the single-camera screen reads: the device
+  // info corner is a setting, not a grid-local constant.
+  const deviceInfoPosition = settings.deviceInfo
+  // The SAME name pill as the single camera, placed by the shared overlay
+  // document through the layer's `name` slot.
+  const nameTag = showName ? (
+    <CameraNameTag deviceId={camera.id} name={camera.name} online={camera.online} disabled={camera.disabled}>
+      <SwitchedOffBadge
+        switchedOff={switchedOff}
+        accessibilityLabel={t('v2.cameraSwitches.badgeLabel', { count: switchedOff.length })}
+      />
+    </CameraNameTag>
+  ) : undefined
   const live = !effectivePaused && camera.online
   const liveRef = useRef<LiveViewHandle | null>(null)
   const getStats = useCallback(
@@ -199,11 +214,17 @@ export const GridTile = React.memo(function GridTile({
     },
     [arm, onCellPanel, camera.id],
   )
+  // A frame of THIS camera, cut by this tile's own player.
+  const takeSnapshot = useSnapshotCapture({
+    deviceId: camera.id,
+    cameraName: camera.name,
+    getPlayer: () => liveRef.current,
+  })
   // WHICH controls this cell offers is `camera-action-bar.ts`; how big the
   // cell is, is still `cell-controls.ts`. One list, two surfaces.
   const barItems = useMemo(
-    () => cameraActionBarForCell(width, height, hasPtz),
-    [width, height, hasPtz],
+    () => cameraActionBarForCell(width, height, hasPtz, !effectivePaused && camera.online),
+    [width, height, hasPtz, effectivePaused, camera.online],
   )
 
   return (
@@ -255,7 +276,8 @@ export const GridTile = React.memo(function GridTile({
           deviceId={camera.id}
           config={wallTileOverlay(overlay, layers)}
           controlsVisible
-          deviceInfo="off"
+          deviceInfo={deviceInfoPosition}
+          name={nameTag}
           getStats={getStats}
           statsCompact={!statsPanelFits(width, height)}
           gates={{
@@ -305,30 +327,17 @@ export const GridTile = React.memo(function GridTile({
               <CameraActionBar
                 items={barItems}
                 onAction={(kind) => {
-                  if (isCameraPanelAction(kind)) openPanel(kind)
+                  if (kind === 'snapshot') {
+                    hapticTap()
+                    arm()
+                    takeSnapshot()
+                  } else if (isCameraPanelAction(kind)) openPanel(kind)
                 }}
                 variant="overlay"
               />
             </View>
           ) : null}
         </>
-      ) : null}
-      {showName ? (
-        <View style={styles.overlay} pointerEvents="none">
-          <View
-            style={[
-              styles.dot,
-              { backgroundColor: camera.online ? colors.success : colors.foregroundDisabled },
-            ]}
-          />
-          <Text style={styles.name} numberOfLines={1}>
-            {camera.name}
-          </Text>
-          <SwitchedOffBadge
-            switchedOff={switchedOff}
-            accessibilityLabel={t('v2.cameraSwitches.badgeLabel', { count: switchedOff.length })}
-          />
-        </View>
       ) : null}
       {/* LAST in the cell, on purpose. The tap-to-reveal Pressable above covers
           the whole tile with `absoluteFill`, so a play disc drawn earlier is
@@ -375,20 +384,6 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 8,
   },
-  overlay: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    // Translucent scrim so the label stays legible over any frame. Flush to the
-    // tile edges (no radius) to keep the wall seamless.
-    backgroundColor: '#0009', // ui-check-ok: on-picture overlay over live video, pre-existing
-  },
   /** Placement only — the bar itself is `CameraActionBar` (overlay variant). */
   actions: {
     position: 'absolute',
@@ -396,6 +391,4 @@ const styles = StyleSheet.create({
     // Above the name strip when it is drawn (it is flush to the bottom edge).
     bottom: SPACING.xl,
   },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  name: { flex: 1, color: '#fafaf9', fontSize: 12, fontWeight: '600' }, // ui-check-ok: on-picture overlay over live video, pre-existing
 })
