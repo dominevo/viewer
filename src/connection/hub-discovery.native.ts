@@ -5,6 +5,7 @@
  * the module's own manifest. A native-only file: Metro picks it over
  * `hub-discovery.ts` off the web, so the web bundle never imports the module.
  */
+import { NativeModules } from 'react-native'
 import Zeroconf from 'react-native-zeroconf'
 import {
   HUB_MDNS_PROTOCOL,
@@ -29,7 +30,15 @@ function toMdnsService(service: {
   }
 }
 
-export const createHubBrowser: (() => HubBrowser) | null = () => {
+/**
+ * An OTA reaches binaries built BEFORE this module was linked: there the
+ * native side is absent and `new Zeroconf()` throws. Importing the JS wrapper
+ * is safe, so the check is the native module itself, and `null` means "no
+ * browse here" (the section stays hidden, never "No hub found").
+ */
+const browseAvailable = NativeModules.RNZeroconf != null
+
+const browser = (): HubBrowser => {
   const zeroconf = new Zeroconf()
   return {
     start: ({ onService, onError }) => {
@@ -48,3 +57,5 @@ export const createHubBrowser: (() => HubBrowser) | null = () => {
     },
   }
 }
+
+export const createHubBrowser: (() => HubBrowser) | null = browseAvailable ? browser : null
