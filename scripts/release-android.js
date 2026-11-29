@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 
 /**
- * Dominevo Android release: version bump + EAS build + submit
+ * Dominevo Android release: version bump + commit + push + tag `beta-<version>`.
+ * The tag triggers .github/workflows/android-beta-release.yml, which builds the
+ * APK on EAS (profile beta-apk) and publishes it to a GitHub release.
  * Usage: node scripts/release-android.js [patch|minor|major]
  * Default: patch
- * Uses production profile (APP_VARIANT=production from eas.json).
  */
 
 const fs = require("fs");
@@ -98,35 +99,23 @@ async function main() {
     await run("npm", ["install", "--package-lock-only", "--no-audit", "--no-fund"]);
     ok("package-lock.json synced");
 
-    info("Starting EAS build + submit for Android (profile production, --no-wait)...");
-    await run("npx", [
-      "eas",
-      "build",
-      "--platform",
-      "android",
-      "--profile",
-      "production",
-      "--auto-submit-with-profile",
-      "production",
-      "--no-wait",
-    ]);
-    ok("EAS build and submit triggered");
+    info("Committing version changes...");
+    await run("git", ["add", "app.config.ts", "package.json", "package-lock.json"]);
+    await run("git", ["commit", "-m", `chore(android): bump version to ${newVersion} (versionCode ${newVersionCode})`], { shell: false });
+    await run("git", ["push"], { shell: false });
+    ok("Changes committed and pushed");
 
-    try {
-      info("Committing version changes...");
-      await run("git", ["add", "app.config.ts", "package.json", "package-lock.json"]);
-      await run("git", ["commit", "-m", `chore(android): bump version to ${newVersion} (versionCode ${newVersionCode})`], { shell: false });
-      await run("git", ["push"]);
-      ok("Changes committed and pushed");
-    } catch (gitErr) {
-      warn(`Git commit/push skipped: ${gitErr.message}`);
-    }
+    // The tag is what starts the CI build + GitHub release.
+    const tag = `beta-${newVersion}`;
+    await run("git", ["tag", tag], { shell: false });
+    await run("git", ["push", "origin", tag], { shell: false });
+    ok(`Tag ${tag} pushed`);
 
     try {
       fs.unlinkSync(backupPath);
     } catch {}
 
-    ok(`🎉 Android release v${newVersion} (versionCode ${newVersionCode}) triggered`);
+    ok(`🎉 Android release v${newVersion} (versionCode ${newVersionCode}) tagged; CI builds the APK and publishes the release`);
   } catch (e) {
     err(`Release failed: ${e.message}`);
     try {

@@ -110,10 +110,21 @@ literal on purpose — it is the OTA compatibility pin.
 - **Native release** (`release:ios:*`, `release:android:*`; native code, native
   deps, plugins or `app.config.ts`): bumps `package.json`, sets
   `runtimeVersion` to the new version, bumps `buildNumber` (iOS) / `versionCode`
-  (Android), runs `npx eas build --profile production --auto-submit-with-profile
-  production --no-wait`, commits and pushes. iOS also writes
-  `public/native-release.json` (served by the hub after the next
-  `build:orchestrator`). On failure `app.config.ts` is restored from `.backup`.
+  (Android), syncs the lockfile, commits and pushes. On failure `app.config.ts`
+  is restored from `.backup`.
+  - **iOS** also runs `npx eas build --profile production --auto-submit-with-profile
+    production --no-wait` and writes `public/native-release.json` (served by the
+    hub after the next `build:orchestrator`).
+  - **Android runs no local build.** After the push it creates and pushes the tag
+    `beta-<version>`; `.github/workflows/android-beta-release.yml` then builds the
+    APK on EAS (profile `beta-apk`), and publishes it as `dominevo-beta.apk` on a
+    GitHub release `beta-<version>` of this repo (notes = install text + the `en`
+    lines of that version's what's-new entry, from
+    `scripts/lib/android-release-notes.js`). The workflow refuses a tag that
+    differs from `package.json`. Re-run it by hand (Actions → "Android beta
+    release" → Run workflow, optional `tag` input, or `gh workflow run
+    android-beta-release.yml -f tag=beta-<version>`); an existing release gets
+    the APK replaced (`--clobber`). Needs the `EXPO_TOKEN` repo secret.
 - Never bump `runtimeVersion` in an OTA; always in a native release. Usual
   cadence: one store build, then OTA patches until the next native change.
 

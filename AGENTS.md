@@ -68,7 +68,7 @@ npm run build:orchestrator # Web build with /viewer base path + copy into addon-
 npm run prebuild:clean     # Regenerate ios/ and android/ from scratch
 npm run update:patch       # Bump patch version + EAS OTA push + git push
 npm run release:ios:patch  # Full iOS release (bump + EAS build + submit)
-npm run release:android:patch  # Full Android release
+npm run release:android:patch  # Bump + push + tag beta-<version>; CI builds the APK and publishes the GitHub release
 ```
 
 The proven ship chain for an app change: whats-new entry → `npm run update:patch` (OTA) → `npm run build:orchestrator` → `dominevo deploy packages/addon-pipeline-orchestrator` (from dominevo-server) → commit the submodule pin + embedded bundle in dominevo-server and push. Details: `.claude/skills/camstack-viewer-release/SKILL.md`.
