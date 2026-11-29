@@ -58,7 +58,7 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { clampPan, streamPanExtent, type StreamFit } from './stream-zoom-clamp.js'
 import { focalPan, ZOOM_MAX, ZOOM_MIN, ZOOM_STEPS } from './zoom-steps.js'
 import { doubleTapTarget } from '../../shared/zoom/double-tap-zoom.js'
-import { foldGrowth } from './zoom-render.js'
+import { foldGrowth, type RenderTransform } from './zoom-render.js'
 import { doubleTapRefusal } from './zoom-tap-gate.js'
 import { seedFromLive } from './zoom-seed.js'
 import {
@@ -94,6 +94,7 @@ import {
   runOnJS,
   runOnUI,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withTiming,
   type AnimatedStyle,
@@ -160,6 +161,9 @@ export interface StreamZoom {
   /** Animated RENDER transform for the video wrapper: the pinch plus the box's
    *  growth folded in, so the wrapper itself never changes size. */
   readonly videoStyle: AnimatedStyle<ViewStyle>
+  /** The numbers behind `videoStyle`, for anything drawn over the picture that
+   *  must be placed through the same transform (a zone name chip). */
+  readonly renderTransform: SharedValue<RenderTransform>
   /** Animate back to 1× and recenter. Callable from either thread. */
   readonly resetZoom: (reason?: string) => void
   /**
@@ -739,15 +743,18 @@ export function useStreamZoom({
   // scale asks for is drawn by scaling the wrapper further and re-centring it
   // on the grown box — so the player's frame never changes, and what is drawn
   // is pixel for pixel the cover box of that height scaled by the pinch.
-  const videoStyle = useAnimatedStyle(() => {
+  const renderTransform = useDerivedValue<RenderTransform>(() => {
     const s = scale.value
-    const r = foldGrowth({
+    return foldGrowth({
       scale: s,
       tx: tx.value,
       ty: ty.value,
       boxHeight: heightFor(s),
       restHeight: heightFor(ZOOM_MIN),
     })
+  })
+  const videoStyle = useAnimatedStyle(() => {
+    const r = renderTransform.value
     return { transform: [{ translateX: r.tx }, { translateY: r.ty }, { scale: r.scale }] }
   })
 
@@ -864,6 +871,7 @@ export function useStreamZoom({
       scale,
       committedScale,
       videoStyle,
+      renderTransform,
       resetZoom,
       touchSequence,
       traceEvent,
@@ -877,6 +885,7 @@ export function useStreamZoom({
       scale,
       committedScale,
       videoStyle,
+      renderTransform,
       resetZoom,
       touchSequence,
       traceEvent,

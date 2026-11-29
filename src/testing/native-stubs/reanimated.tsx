@@ -53,8 +53,12 @@ export function useAnimatedStyle(factory: () => Record<string, unknown>): Record
   return kept.style
 }
 
+/** ONE handle for the life of the component, like the real hook; the value is
+ *  recomputed at render so a mount test reads the current derivation. */
 export function useDerivedValue<T>(factory: () => T): SharedValue<T> {
-  return { value: factory() }
+  const handle = useSharedValue<T>(factory())
+  handle.value = factory()
+  return handle
 }
 
 export function useAnimatedRef<T>(): React.RefObject<T | null> {

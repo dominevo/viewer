@@ -3044,7 +3044,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
             <ZoneActiveOverlay zone={timelineZone} />
           ) : null}
           {/* The camera's CONFIGURED zones (outline + name), off by default. */}
-          {overlay.zones ? <ConfiguredZonesOverlay deviceId={deviceId} /> : null}
+          {overlay.zones ? <ConfiguredZonesOverlay deviceId={deviceId} transform={zoom.renderTransform} /> : null}
 
           {/* No-recording placeholder — shown when the navigated time has no
               footage (the server feeder reports a gap). Non-interactive so the

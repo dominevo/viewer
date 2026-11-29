@@ -34,8 +34,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.3',
     date: '2026-11-29',
     notes: {
-      en: ['Recent strip: medium thumbnails with icons, no title.'],
-      it: ['Striscia Recenti: miniature medie con icone, senza titolo.'],
+      en: [
+        'Recent strip: medium thumbnails with icons, no title.',
+        'Zones follow the zoom on the stream; names stay readable. Motion shown by default.',
+      ],
+      it: [
+        'Striscia Recenti: miniature medie con icone, senza titolo.',
+        'Le zone seguono lo zoom nello stream; nomi sempre leggibili. Movimento attivo di default.',
+      ],
     },
   },
   {

@@ -221,6 +221,10 @@ export interface OverlayConfig {
    * `OVERLAY_LAYERS` order. Empty = nothing on the picture.
    */
   readonly layers: readonly OverlayLayer[]
+  /** One-shot migration stamp for the layer defaults. A document below
+   *  {@link OVERLAY_DEFAULTS_REV} gains the `motion` layer once on parse; after
+   *  that the operator's own set is honoured, an empty one included. */
+  readonly defaultsRev: number
   /** The transient "motion" pill: an anchor, or off. */
   readonly motionBadge: OverlayPosition
   /** The camera's configured zones (outline + name) drawn over the picture.
@@ -296,12 +300,15 @@ export const FADE_DEFAULTS: Readonly<Record<FadeableOverlay, boolean>> = Object.
 
 /**
  * Defaults. Occupancy is off until the operator places it. The audio meter is
- * on at top-center. Boxes and stats stay off, and so does the motion pill (the
- * regions / highlight border are the motion treatment). The camera name is on
+ * on at top-center. Motion regions are on; boxes and stats stay off, and so
+ * does the motion pill. The camera name is on
  * at the top-left and fades; the control groups sit where they always did.
  */
+export const OVERLAY_DEFAULTS_REV = 1
+
 export const OVERLAY_DEFAULTS: OverlayConfig = Object.freeze({
-  layers: Object.freeze([]) as readonly OverlayLayer[],
+  layers: Object.freeze(['motion']) as readonly OverlayLayer[],
+  defaultsRev: OVERLAY_DEFAULTS_REV,
   motionBadge: 'off',
   zones: false,
   legacyMasterOff: false,
@@ -616,8 +623,13 @@ export function parseOverlayConfig(raw: unknown): OverlayConfig {
   const order = (Array.isArray(raw.order) ? raw.order : []).filter(
     (id): id is OverlayItemId => isOverlayItemId(id) && !seen.has(id) && !!seen.add(id),
   )
+  const storedRev = typeof raw.defaultsRev === 'number' ? raw.defaultsRev : 0
+  const storedLayers = canonicalLayers(raw.layers)
+  const layers =
+    storedRev < OVERLAY_DEFAULTS_REV ? canonicalLayers([...storedLayers, 'motion']) : storedLayers
   return {
-    layers: canonicalLayers(raw.layers),
+    layers,
+    defaultsRev: OVERLAY_DEFAULTS_REV,
     motionBadge: position(raw.motionBadge, OVERLAY_DEFAULTS.motionBadge),
     zones: raw.zones === true,
     // A document from before the master switch left: `highlightBorder: false`
@@ -756,7 +768,8 @@ function isFadeable(id: OverlayItemId): id is FadeableOverlay {
  *  drops it rather than persisting a document that says nothing. */
 export function isDefaultOverlay(config: OverlayConfig): boolean {
   return (
-    config.layers.length === 0 &&
+    config.layers.length === OVERLAY_DEFAULTS.layers.length &&
+    config.layers.every((l, i) => l === OVERLAY_DEFAULTS.layers[i]) &&
     config.motionBadge === OVERLAY_DEFAULTS.motionBadge &&
     config.zones === OVERLAY_DEFAULTS.zones &&
     !config.legacyMasterOff &&

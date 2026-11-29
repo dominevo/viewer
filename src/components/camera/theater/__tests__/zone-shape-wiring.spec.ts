@@ -52,9 +52,9 @@ describe('the shape survives every hop', () => {
     const src = read('components/camera/ZoneShapeView.tsx')
     expect(src).toContain('Polygon')
     expect(src).toContain("shape.kind === 'rect'")
-    // The active filter and the configured zones share the ONE renderer.
     expect(read('components/camera/ZoneActiveOverlay.tsx')).toContain('<ZoneShapeView')
-    expect(read('components/camera/ConfiguredZonesOverlay.tsx')).toContain('<ZoneShapeView')
+    // The configured zones are drawn by the zoom-aware layer.
+    expect(read('components/camera/ConfiguredZonesOverlay.tsx')).toContain('<ZoneOverlayLayer')
   })
 })
 

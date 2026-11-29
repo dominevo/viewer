@@ -1,9 +1,8 @@
 /**
  * ZoneShapeView — draws ONE zone shape (rect or polygon) inside a measured box.
  *
- * The shared renderer behind `ZoneActiveOverlay` (the timeline's active filter)
- * and `ConfiguredZonesOverlay` (the camera's configured zones): one outline
- * look, so the two cannot drift. A rect is a bordered `View`; a polygon is an
+ * The renderer behind `ZoneActiveOverlay` (the timeline's active filter). The
+ * camera's configured zones use `ZoneOverlayLayer`, which follows the zoom. A rect is a bordered `View`; a polygon is an
  * SVG `Polygon` (a two-point tripwire degenerates to its line). Non-interactive.
  * `color` is a theme token the caller picks; an optional `label` is drawn at
  * the shape's top-left.

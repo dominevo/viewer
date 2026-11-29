@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   OVERLAY_DEFAULTS,
+  OVERLAY_DEFAULTS_REV,
   OVERLAY_LAYERS,
   hasLayer,
   isDefaultOverlay,
@@ -28,30 +29,35 @@ import {
  *     (`SUPPRESS_IOU`, server `stationary-registry.ts`), so a parked object can
  *     never arrive through `objects` or `discarded`.
  */
-const config = (raw: unknown): OverlayConfig => parseOverlayConfig(raw)
+// Stamped at the current defaults rev: these specs read the layer vocabulary,
+// not the one-shot defaults migration (see overlay-config.spec.ts).
+const config = (raw: Record<string, unknown>): OverlayConfig =>
+  parseOverlayConfig({ defaultsRev: OVERLAY_DEFAULTS_REV, ...raw })
+
+const NO_LAYERS: OverlayConfig = { ...OVERLAY_DEFAULTS, layers: [] }
 
 describe('the layer vocabulary', () => {
   it('is exactly the four independent layers, in display order', () => {
     expect([...OVERLAY_LAYERS]).toEqual(['motion', 'objects', 'discarded', 'stationary'])
   })
 
-  it('draws nothing by default — the overlay is opt-in, as it always was', () => {
-    expect([...OVERLAY_DEFAULTS.layers]).toEqual([])
+  it('draws the motion regions by default and nothing else', () => {
+    expect([...OVERLAY_DEFAULTS.layers]).toEqual(['motion'])
     expect(isDefaultOverlay(OVERLAY_DEFAULTS)).toBe(true)
   })
 
   it('toggles one layer without disturbing the others', () => {
-    const on = toggleLayer(OVERLAY_DEFAULTS, 'stationary')
+    const on = toggleLayer(NO_LAYERS, 'stationary')
     expect(hasLayer(on, 'stationary')).toBe(true)
     expect(hasLayer(on, 'objects')).toBe(false)
-    // Immutable: the default document is untouched.
-    expect([...OVERLAY_DEFAULTS.layers]).toEqual([])
+    // Immutable: the document it started from is untouched.
+    expect([...NO_LAYERS.layers]).toEqual([])
     const off = toggleLayer(on, 'stationary')
     expect([...off.layers]).toEqual([])
   })
 
   it('keeps a toggled-on set in canonical order, whatever order it was clicked', () => {
-    let c = OVERLAY_DEFAULTS
+    let c = NO_LAYERS
     for (const layer of ['stationary', 'motion', 'discarded'] as const) c = toggleLayer(c, layer)
     expect([...c.layers]).toEqual(['motion', 'discarded', 'stationary'])
   })
@@ -59,7 +65,7 @@ describe('the layer vocabulary', () => {
   it('lets stationary be asked for ALONE — the whole point of the re-scope', () => {
     // Under the retired scale this state was inexpressible: the parked boxes
     // only drew while the object-detection rung was up.
-    const only = toggleLayer(OVERLAY_DEFAULTS, 'stationary')
+    const only = toggleLayer(NO_LAYERS, 'stationary')
     expect([...only.layers]).toEqual(['stationary'])
     expect(isDefaultOverlay(only)).toBe(false)
   })
@@ -110,9 +116,9 @@ describe('the GRID document\'s migration preserves the picture, not the vocabula
   }
 
   it('the global overlay document does NOT migrate: retired fields read as the defaults', () => {
-    expect(isDefaultOverlay(config({ boxes: 'kept' }))).toBe(true)
-    expect(isDefaultOverlay(config({ motionBoxes: true }))).toBe(true)
-    expect(isDefaultOverlay(config({ discardedBoxes: true }))).toBe(true)
+    expect(isDefaultOverlay(parseOverlayConfig({ boxes: 'kept' }))).toBe(true)
+    expect(isDefaultOverlay(parseOverlayConfig({ motionBoxes: true }))).toBe(true)
+    expect(isDefaultOverlay(parseOverlayConfig({ discardedBoxes: true }))).toBe(true)
   })
 
   it('an already-migrated document passes through, deduped and ordered', () => {

@@ -74,7 +74,7 @@ describe('the live box grows under the fingers, the player never changes frame',
   it('ONE height rule feeds the box, the clamp and the folded transform', () => {
     expect(SCREEN).toMatch(/heightFor: zoomBoxHeightFor/)
     expect(block(SCREEN, 'const liveBoxHeight = useDerivedValue(', '\n  }, [')).toContain('zoomBoxHeightFor(')
-    const style = block(HOOK, 'const videoStyle = useAnimatedStyle(', '\n  })')
+    const style = block(HOOK, 'const renderTransform = useDerivedValue', '\n  })')
     expect(style).toContain('foldGrowth(')
     expect(style).toContain('heightFor(')
     expect(HOOK).not.toContain('onLayout')

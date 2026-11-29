@@ -9,6 +9,7 @@ import {
   isDefaultOverlay,
   isOverlayShown,
   OVERLAY_DEFAULTS,
+  OVERLAY_DEFAULTS_REV,
   parseOverlayConfig,
   patchOverlay,
   patchReadout,
@@ -87,8 +88,8 @@ describe('the audio readout is retired into the audio meter (planning#745)', () 
     expect(OVERLAY_DEFAULTS.controlsRight).toBe('bottom-right')
   })
 
-  it('fresh installs show the audio meter, not occupancy', () => {
-    expect([...OVERLAY_DEFAULTS.layers]).toEqual([])
+  it('fresh installs show the audio meter and the motion regions, not occupancy', () => {
+    expect([...OVERLAY_DEFAULTS.layers]).toEqual(['motion'])
     expect(OVERLAY_DEFAULTS.stats).toBe('off')
     expect(OVERLAY_DEFAULTS.occupancy).toBe('off')
     expect(OVERLAY_DEFAULTS.viewers).toBe('off')
@@ -262,7 +263,17 @@ describe('the global config read (parseOverlayConfig)', () => {
     // No migration beyond defaults: the retired fields are simply not read.
     const c = parseOverlayConfig({ boxes: 'all', stats: true })
     expect(c.stats).toBe('off')
-    expect([...c.layers]).toEqual([])
+    expect([...c.layers]).toEqual(['motion'])
+  })
+
+  it('turns the motion layer on ONCE for a document below the defaults rev, then keeps the choice', () => {
+    const old = parseOverlayConfig({ layers: ['objects'] })
+    expect([...old.layers]).toEqual(['motion', 'objects'])
+    expect(old.defaultsRev).toBe(OVERLAY_DEFAULTS_REV)
+    // The operator then switched motion off: the stamp is stored, so it sticks.
+    const off = parseOverlayConfig({ layers: [], defaultsRev: OVERLAY_DEFAULTS_REV })
+    expect([...off.layers]).toEqual([])
+    expect(isDefaultOverlay(off)).toBe(false)
   })
 })
 
