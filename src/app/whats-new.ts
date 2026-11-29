@@ -37,10 +37,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       en: [
         'Recent strip: medium thumbnails with icons, no title.',
         'Zones follow the zoom on the stream; names stay readable. Motion shown by default.',
+        'Track detail: zones and detection box on the full frame.',
       ],
       it: [
         'Striscia Recenti: miniature medie con icone, senza titolo.',
         'Le zone seguono lo zoom nello stream; nomi sempre leggibili. Movimento attivo di default.',
+        'Dettaglio traccia: zone e riquadro sul fotogramma intero.',
       ],
     },
   },

@@ -70,6 +70,8 @@ import {
   type TrackTrajectory,
 } from '../../camera/theater/detail/track-trajectory.js'
 import { TrajectoryOverlay } from '../../camera/theater/detail/TrajectoryOverlay.js'
+import { TrackFrameOverlay } from './TrackFrameOverlay.js'
+import { hostsFrameOverlay } from './frame-overlay.js'
 import { buildPublicLink, trackShareTarget } from '../../../data/track-share.js'
 import { copyText } from '../../../lib/copy-text.js'
 import { targetFromTrack } from '../../../recording/event-download.js'
@@ -465,11 +467,14 @@ export const TrackDetailView = memo(function TrackDetailView({
   const largeAspect =
     shownSize !== null ? shownSize.width / shownSize.height : undefined
 
-  // The best detection feeds the metadata sheet's confidence row — a single lazy
-  // query, fetched only while that sheet is open.
+  // The clean full frame (and only it — never a crop) carries the camera's
+  // zones and the best detection's box.
+  const frameOverlayOn = !pathSelected && hostsFrameOverlay(activeGroup?.logicalKind ?? null)
+  // The best detection feeds the metadata sheet's confidence row and the full
+  // frame's box — a single lazy query, fetched only while either needs it.
   const { detection } = useTrackBestDetection(
     track.deviceId, track.trackId, track.bestEventId,
-    track.firstSeen, track.lastSeen, metaOpen,
+    track.firstSeen, track.lastSeen, metaOpen || frameOverlayOn,
   )
 
   const onContentLayout = useCallback((w: number) => { if (w > 0) setContentWidth(w) }, [])
@@ -820,6 +825,17 @@ export const TrackDetailView = memo(function TrackDetailView({
                       )
                     }}
                   />
+                  {frameOverlayOn ? (
+                    <TrackFrameOverlay
+                      deviceId={track.deviceId}
+                      width={contentWidth}
+                      height={frameHeight}
+                      imageSize={shownSize}
+                      zonesVisited={track.zonesVisited}
+                      zoneNames={zoneLabels}
+                      detection={detection}
+                    />
+                  ) : null}
                   {/* PATH view: every track position drawn over the full frame.
                       Inside the zoom node so the path scales/pans with the
                       image (same trick as the scene bbox overlay). */}
