@@ -75,10 +75,13 @@ describe('every surface that draws read-outs sizes them', () => {
 
   it('the hosted tile publishes --ov on a frame over the PICTURE and draws every indicator inside it', () => {
     const tile = read('embed/src/components/GridTilePlayer.tsx')
-    const frame = tile.slice(tile.indexOf('...scaleVarStyle('), tile.indexOf('<TileViewers'))
+    const frame = tile.slice(tile.indexOf('...scaleVarStyle('))
     expect(tile).toContain('overlayScale(measured ? picture.width')
+    // The indicators are the shared component, mounted inside that frame.
+    expect(frame).toContain('<TileOverlayStacks')
+    const stacks = read('embed/src/components/TileOverlayStacks.tsx')
     for (const overlay of ['<TileAudioMeter', '<TileOccupancy', '<TileStats']) {
-      expect(frame, overlay).toContain(overlay)
+      expect(stacks, overlay).toContain(overlay)
     }
   })
 
