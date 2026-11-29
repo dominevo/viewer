@@ -24,7 +24,7 @@ import {
   defaultAnchorFor,
   type OverlayReadout,
 } from '../overlay-config.js'
-import { parseLiveFields, formatLiveValue } from '../../../../data/use-device-live-fields.js'
+import { parseLiveFields, formatLiveValue } from '../../../../data/live-fields.js'
 
 function readout(over: Partial<OverlayReadout> = {}): OverlayReadout {
   const source = over.source ?? { kind: 'cameraField' as const, sectionId: 'sensors', fieldKey: 'temp' }

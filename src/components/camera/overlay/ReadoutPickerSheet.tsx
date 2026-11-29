@@ -12,7 +12,8 @@ import { Plus, X } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
 import { PickerSheet, PickerSheetButton } from '../../ui/PickerSheet.js'
-import { useDeviceLiveFields, type DeviceLiveField } from '../../../data/use-device-live-fields.js'
+import { useDeviceLiveFields } from '../../../data/use-device-live-fields.js'
+import type { DeviceLiveField } from '../../../data/live-fields.js'
 import type { OverlayReadoutSource } from './overlay-config.js'
 
 export interface ReadoutPickerSheetProps {

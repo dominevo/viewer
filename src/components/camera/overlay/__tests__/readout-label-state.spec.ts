@@ -3,7 +3,7 @@
  * that is a state word is shown in the viewer's language.
  */
 import { describe, expect, it } from 'vitest'
-import { formatLiveValue } from '../../../../data/use-device-live-fields.js'
+import { formatLiveValue } from '../../../../data/live-fields.js'
 import { translateStateWord } from '../../../../lib/state-label.js'
 import { OVERLAY_DEFAULTS, parseOverlayConfig, patchReadout } from '../overlay-config.js'
 

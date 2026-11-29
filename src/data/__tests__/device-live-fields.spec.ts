@@ -5,7 +5,7 @@ import {
   capStatusToField,
   capStatusToFields,
   parseBindingCapNames,
-} from '../use-device-live-fields.js'
+} from '../live-fields.js'
 
 /**
  * The readout catalogue's SECOND source: sensor cap `getStatus` slices.

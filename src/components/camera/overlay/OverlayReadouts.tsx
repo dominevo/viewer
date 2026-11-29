@@ -18,11 +18,8 @@ import React, { useMemo } from 'react'
 import { View, Text, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
-import {
-  formatLiveValue,
-  useDeviceLiveFields,
-  type DeviceLiveField,
-} from '../../../data/use-device-live-fields.js'
+import { useDeviceLiveFields } from '../../../data/use-device-live-fields.js'
+import { formatLiveValue, type DeviceLiveField } from '../../../data/live-fields.js'
 import {
   isOverlayShown,
   readoutsForCamera,

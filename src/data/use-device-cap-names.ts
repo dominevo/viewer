@@ -1,7 +1,7 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery } from './cap-query.js'
-import { parseBindingCapNames } from './use-device-live-fields.js'
+import { parseBindingCapNames } from './live-fields.js'
 
 const EMPTY: readonly string[] = Object.freeze([])
 
