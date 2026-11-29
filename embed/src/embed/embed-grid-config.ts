@@ -93,6 +93,9 @@ export const tileOverlaySchema = z.object({
   /** The device's overlay size (`small | medium | large`). Absent (a host that
    *  never touched the setting, or one built before it) = `medium`. */
   size: z.enum(['small', 'medium', 'large']).optional(),
+  /** The operator's stacking order (`OverlayConfig.order`): first = nearest the
+   *  corner. The tile stacks its indicators exactly as the single view does. */
+  order: z.array(z.string()).optional(),
 })
 export type TileOverlayConfig = z.infer<typeof tileOverlaySchema>
 

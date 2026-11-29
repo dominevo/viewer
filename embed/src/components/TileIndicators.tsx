@@ -16,7 +16,16 @@
  * meter opens one audio subscription, not N. Occupancy seeds once from
  * `getCurrentSnapshot` and then follows `occupancy-changed`.
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { useLiveEvent } from '@dominevo/ui-library'
 import type { System } from '@dominevo/sdk'
 import { EventCategory } from '@dominevo/types/enums'
@@ -42,6 +51,7 @@ import {
   type TilePlaybackStats,
 } from '../embed/tile-overlays'
 import { ov } from '../embed/overlay-size'
+import { STATS_DEFAULT_ANCHOR } from '../embed/tile-stack'
 import { THEME, withAlpha } from '../../../src/theme/tokens'
 import { CircleParking } from 'lucide-react'
 import { resolveEventKindIcon } from '@dominevo/ui-library'
@@ -135,6 +145,33 @@ export function TileMotionRegionsOverlay({ deviceId }: { readonly deviceId: numb
   )
 }
 
+// ── Placement ────────────────────────────────────────────────────────────────
+
+/** True inside a tile's stack: the indicator is a ROW of its anchor's stack
+ *  (the stack box places it), so it must not pin itself to the corner too. */
+export const TileStackContext = createContext(false)
+
+/** An indicator's frame: pinned to its own anchor when alone (the legacy
+ *  placement), or a plain flex row inside a stack. */
+function Placed({
+  anchor,
+  style,
+  children,
+  ...rest
+}: {
+  readonly anchor: OverlayAnchor
+  readonly style?: CSSProperties
+  readonly children: ReactNode
+  readonly 'data-testid'?: string
+}) {
+  const inStack = useContext(TileStackContext)
+  return (
+    <div style={inStack ? { display: 'flex', ...style } : { ...anchorStyle(anchor), ...style }} {...rest}>
+      {children}
+    </div>
+  )
+}
+
 // ── Motion pill ──────────────────────────────────────────────────────────────
 
 export function TileMotionBadge({
@@ -170,7 +207,7 @@ export function TileMotionBadge({
 
   if (now >= until) return null
   return (
-    <div style={{ ...anchorStyle(anchor), pointerEvents: 'none' }}>
+    <Placed anchor={anchor} style={{ pointerEvents: 'none' }}>
       <span
         style={{
           display: 'flex',
@@ -189,7 +226,7 @@ export function TileMotionBadge({
         <span style={{ width: ov(7), height: ov(7), borderRadius: ov(4), background: 'var(--color-warning)' }} />
         Motion
       </span>
-    </div>
+    </Placed>
   )
 }
 
@@ -219,7 +256,7 @@ export function TileAudioMeter({
   const horizontal = orientation === 'horizontal'
   const vertical = orientation === 'vertical'
   return (
-    <div style={{ ...anchorStyle(anchor), pointerEvents: 'none' }}>
+    <Placed anchor={anchor} style={{ pointerEvents: 'none' }}>
       <span
         className="cs-chip"
         style={{
@@ -252,7 +289,7 @@ export function TileAudioMeter({
           )
         })}
       </span>
-    </div>
+    </Placed>
   )
 }
 
@@ -334,7 +371,7 @@ export function TileOccupancy({
     border: 'none',
   } as const
   return (
-    <div style={{ ...anchorStyle(anchor), gap: ov(CHIP.gap), pointerEvents: 'none' }}>
+    <Placed anchor={anchor} style={{ gap: ov(CHIP.gap), pointerEvents: 'none' }}>
       {chips.map((chip) => {
         if (chip.kind === 'class') {
           const Glyph = resolveEventKindIcon(chip.className)
@@ -359,7 +396,7 @@ export function TileOccupancy({
           </span>
         )
       })}
-    </div>
+    </Placed>
   )
 }
 
@@ -377,7 +414,7 @@ export function TileOccupancy({
  */
 /** Where a tile drew the read-out before it could be placed — and still does
  *  for a host that does not say (`statsAt` absent). */
-export const TILE_STATS_DEFAULT_ANCHOR: OverlayAnchor = 'top-right'
+export const TILE_STATS_DEFAULT_ANCHOR: OverlayAnchor = STATS_DEFAULT_ANCHOR
 
 interface TileStatsProps {
   readonly containerRef: { current: HTMLElement | null }
@@ -416,7 +453,7 @@ export function TileStats({ containerRef, anchor }: TileStatsProps) {
   }, [containerRef])
 
   return (
-    <div style={{ ...anchorStyle(anchor), pointerEvents: 'none' }}>
+    <Placed anchor={anchor} style={{ pointerEvents: 'none' }}>
       <div
         className="cs-chip"
         style={{
@@ -434,7 +471,7 @@ export function TileStats({ containerRef, anchor }: TileStatsProps) {
       >
         {statsLine(stats)}
       </div>
-    </div>
+    </Placed>
   )
 }
 
@@ -481,7 +518,7 @@ export function TileViewers({
   const viewers = useTileViewers(system, deviceId)
   if (viewers === null || viewers < 1) return null
   return (
-    <div style={{ ...anchorStyle(anchor), pointerEvents: 'none' }} data-testid="tile-viewers">
+    <Placed anchor={anchor} style={{ pointerEvents: 'none' }} data-testid="tile-viewers">
       <span
         role="img"
         aria-label={`${viewers} watching live`}
@@ -514,6 +551,6 @@ export function TileViewers({
         </svg>
         {viewers}
       </span>
-    </div>
+    </Placed>
   )
 }

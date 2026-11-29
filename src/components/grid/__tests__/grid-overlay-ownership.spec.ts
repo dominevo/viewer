@@ -93,7 +93,9 @@ describe('what the cell menu offers, the TILE draws', () => {
     expect(tile).toContain('<TileOccupancy')
     expect(tile).toContain('<TileStats')
     expect(tile).toContain('showMotion && !paused')
-    expect(tile).toContain('overlay?.stats === true')
+    // Placement is the single view's stacking, not a private corner per indicator.
+    expect(tile).toContain('buildTileStacks(overlay)')
+    expect(code(join(process.cwd(), 'embed', 'src', 'embed', 'tile-stack.ts'))).toContain('buildStacks(items, userOrder)')
   })
 
   it('the protocol carries the per-device map, and the host pushes it', () => {

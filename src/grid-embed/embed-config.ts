@@ -78,6 +78,8 @@ export interface TileOverlayEmbedConfig {
   readonly statsAt?: OverlayAnchor
   /** How many people watch this camera live. */
   readonly viewers?: OverlayPosition
+  /** The operator's stacking order, as in the single view. */
+  readonly order?: readonly string[]
   /** The device's overlay size. Absent = `medium`, so a wall that never touched
    *  the setting sends exactly the bytes it always did; the page reads an
    *  absent field as medium. */
@@ -115,7 +117,9 @@ export function tileOverlayFor(
   if (Object.keys(config).length === 0) return null
   // The size rides only on a camera that draws something — it describes how
   // those indicators are drawn, and says nothing about a camera that has none.
-  return size === DEFAULT_OVERLAY_SIZE ? config : { ...config, size }
+  const ordered: TileOverlayEmbedConfig =
+    overlay.order.length > 0 ? { ...config, order: [...overlay.order] } : config
+  return size === DEFAULT_OVERLAY_SIZE ? ordered : { ...ordered, size }
 }
 
 /** One camera's resolved overlay, as the caller reads it out of the prefs. */
