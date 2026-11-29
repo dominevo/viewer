@@ -136,6 +136,15 @@ export const tileOverlaySchema = z.object({
   /** Indicator ids (`audioMeter`, `readout:<id>`, …) that hide with the host's
    *  auto-hiding controls (`setControlsVisible`). */
   fade: z.array(z.string()).optional(),
+  /** Per-indicator size step (`OverlayConfig.sizeStep`), keyed by indicator id:
+   *  each is drawn at the frame's scale stepped up or down. Absent = 0. */
+  sizeSteps: z.record(z.string(), z.number()).optional(),
+  /** The name the client shows for this camera when it differs from the hub's
+   *  (the operator's local rename). Absent = the hub's name. */
+  cameraNameText: z.string().optional(),
+  /** The words these indicators write, in the client's language. Per label,
+   *  with the English as the fallback (`tile-labels`). */
+  labels: tileLabelsSchema,
 })
 export type TileOverlayConfig = z.infer<typeof tileOverlaySchema>
 

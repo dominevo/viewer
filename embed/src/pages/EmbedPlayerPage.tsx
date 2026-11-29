@@ -50,6 +50,7 @@ import {
 import { TileOverlayStacks } from '../components/TileOverlayStacks'
 import type { ReservedSlots } from '../embed/overlay-contract'
 import { parseDeviceInfo, type DeviceInfo } from '../embed/device-info'
+import { NO_INSETS, parseInsets, type Insets } from '../embed/overlay-view'
 import { useOverlayPlayback } from '../playback/use-overlay-playback'
 import { DEFAULT_OVERLAY_SIZE, overlayScale, scaleVarStyle } from '../embed/overlay-size'
 import { PaletteBridge } from '../embed/PaletteBridge'
@@ -175,6 +176,8 @@ declare global {
       setOverlay: (overlay: TileOverlayConfig | null | undefined) => void
       setReservedSlots: (slots: ReservedSlots) => void
       setControlsVisible: (visible: boolean) => void
+      setInsets: (insets: unknown) => void
+      setLivePaused: (paused: boolean) => void
       setDeviceInfo: (info: unknown) => void
       setSnapshot: (snapshot: string) => void
       setMic: (on: boolean) => void
@@ -414,6 +417,8 @@ function EmbedPlayer({
   const [overlayConfig, setOverlayConfig] = useState<TileOverlayConfig | undefined>(initialOverlay)
   const [reservedSlots, setReservedSlots] = useState<ReservedSlots>({})
   const [controlsVisible, setControlsVisible] = useState(true)
+  const [insets, setInsets] = useState<Insets>(NO_INSETS)
+  const [livePaused, setLivePaused] = useState(false)
   const [deviceInfo, setDeviceInfo] = useState<DeviceInfo | undefined>(undefined)
   const overlayPlayback = useOverlayPlayback(system, deviceId)
   const overlayFeed = overlayPlayback.feed
@@ -753,6 +758,8 @@ function EmbedPlayer({
       setOverlay: (next) => setOverlayConfig(next ?? undefined),
       setReservedSlots: (next) => setReservedSlots(next),
       setControlsVisible: (next) => setControlsVisible(next !== false),
+      setInsets: (next) => setInsets(parseInsets(next)),
+      setLivePaused: (next) => setLivePaused(next === true),
       setDeviceInfo: (next) => setDeviceInfo(parseDeviceInfo(next)),
       setSnapshot: (next) => setSnapshot(next),
       setMic: (on: boolean) => setActiveMicRef.current(on ? deviceId : null),
@@ -951,6 +958,12 @@ function EmbedPlayer({
             break
           case 'setControlsVisible':
             api.setControlsVisible(command.value === true)
+            break
+          case 'setInsets':
+            api.setInsets(command.value)
+            break
+          case 'setLivePaused':
+            api.setLivePaused(command.value === true)
             break
           case 'setDeviceInfo':
             api.setDeviceInfo(command.value)
@@ -1300,6 +1313,10 @@ function EmbedPlayer({
             reserved={reservedSlots}
             playback={overlayPlayback.frame}
             controlsVisible={controlsVisible}
+            insets={insets}
+            livePaused={livePaused}
+            scale={overlayScale(box.w, overlayConfig.size ?? DEFAULT_OVERLAY_SIZE)}
+            onPressAudioMeter={() => emitHost({ type: 'overlayPress', id: 'audioMeter' })}
             deviceInfo={deviceInfo}
             containerRef={overlayFrameRef}
           />

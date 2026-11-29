@@ -209,6 +209,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
     onPresented,
     onLiveCaptureError,
     onScrubDrawn,
+    onOverlayPress,
 
     onServedProfile,
     onClipDuration,
@@ -905,6 +906,8 @@ go();})(); true;`
     view.injectJavaScript(embedCallScript('setOverlay', overlayBridge.overlay))
     view.injectJavaScript(embedCallScript('setReservedSlots', overlayBridge.reservedSlots))
     view.injectJavaScript(embedCallScript('setControlsVisible', overlayBridge.controlsVisible))
+    view.injectJavaScript(embedCallScript('setInsets', overlayBridge.insets))
+    view.injectJavaScript(embedCallScript('setLivePaused', overlayBridge.livePaused))
     view.injectJavaScript(embedCallScript('setDeviceInfo', overlayBridge.deviceInfo))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overlayKey, state])
@@ -1058,6 +1061,10 @@ go();})(); true;`
         onClipIncomplete?.(rec)
         return
       }
+      if (rec && rec.type === 'overlayPress') {
+        onOverlayPress?.(rec.id)
+        return
+      }
       if (rec && rec.type === 'scrubDrawn') {
         // First pushed scrub frame on the WebRTC track → hide the placeholder.
         onScrubDrawn?.()
@@ -1066,7 +1073,7 @@ go();})(); true;`
       const mode = parseRecState(raw)
       if (mode) onPlaybackState?.(mode)
     }
-  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground])
+  }, [onPosition, onPresented, onPlaybackState, onScrubDrawn, onOverlayPress, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter, pipForeground])
 
   const handleLoadError = useCallback((): void => {
     // Covers DNS/connection failures and HTTP errors (incl. TLS rejections,

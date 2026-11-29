@@ -9,7 +9,9 @@ import type { GridQuality, GridLayout, ResolvedGridOptions, GridHighlightSetting
 import type { HighlightAppearance } from '../store/settings-store.js'
 import { DEFAULT_OVERLAY_SIZE, type OverlaySize } from '../components/camera/overlay/overlay-size.js'
 import {
+  SIZED_OVERLAYS,
   readoutsForCamera,
+  sizeStepOf,
   type FadeableOverlay,
   type OverlayConfig,
   type OverlayReadout,
@@ -112,6 +114,12 @@ export interface TileOverlayEmbedConfig {
    *  the setting sends exactly the bytes it always did; the page reads an
    *  absent field as medium. */
   readonly size?: OverlaySize
+  /** Per-indicator size step (non-zero only), keyed by indicator id. */
+  readonly sizeSteps?: Readonly<Record<string, number>>
+  /** The name the app shows for this camera (the operator's local rename). */
+  readonly cameraNameText?: string
+  /** The words the indicators write, in the app's language. */
+  readonly labels?: TileLabelsEmbedConfig
 }
 
 /**
@@ -186,6 +194,7 @@ export function singleViewOverlayFor(
   deviceId: number,
   size: OverlaySize,
   deviceInfo: OverlayPosition,
+  extras: SingleViewExtras = {},
 ): TileOverlayEmbedConfig | null {
   const rows = tileOverlayFor(overlay, size, deviceId) ?? (size === DEFAULT_OVERLAY_SIZE ? {} : { size })
   const config: TileOverlayEmbedConfig = {
@@ -196,7 +205,26 @@ export function singleViewOverlayFor(
   const placed = Object.keys(config).filter((k) => k !== 'size' && k !== 'order')
   if (placed.length === 0) return null
   const fade = fadedIds(overlay, rows.readouts ?? [])
-  return fade.length > 0 ? { ...config, fade } : config
+  const steps: Record<string, number> = {}
+  for (const id of SIZED_OVERLAYS) {
+    const step = sizeStepOf(overlay, id)
+    if (step !== 0) steps[id] = step
+  }
+  return {
+    ...config,
+    ...(fade.length > 0 ? { fade } : {}),
+    ...(Object.keys(steps).length > 0 ? { sizeSteps: steps } : {}),
+    ...(extras.cameraNameText !== undefined && overlay.cameraName !== 'off' ? { cameraNameText: extras.cameraNameText } : {}),
+    ...(extras.labels !== undefined ? { labels: extras.labels } : {}),
+  }
+}
+
+/** What the single view adds that the overlay document does not hold. */
+export interface SingleViewExtras {
+  /** The name to show (the local rename); absent = the hub's. */
+  readonly cameraNameText?: string
+  /** The app's words for the indicators. */
+  readonly labels?: TileLabelsEmbedConfig
 }
 
 /** One camera's resolved overlay, as the caller reads it out of the prefs. */

@@ -24,8 +24,8 @@ const overlay = tileOverlaySchema.parse(wire)
 
 describe('the single view and a tile with the same config', () => {
   it('stack the name, the doorbell and the pinned readouts identically', () => {
-    const single = buildTileStacks(overlay, {}, true)
-    const tile = buildTileStacks(tileOverlaySchema.parse(JSON.parse(JSON.stringify(wire))), {}, true)
+    const single = buildTileStacks(overlay, {}, { controlsVisible: true })
+    const tile = buildTileStacks(tileOverlaySchema.parse(JSON.parse(JSON.stringify(wire))), {}, { controlsVisible: true })
     expect(tile).toEqual(single)
     const ids = single.flatMap((s) => s.ids)
     expect(ids).toEqual(expect.arrayContaining(['cameraName', 'doorbell', 'readout:dev9.k']))
@@ -55,8 +55,8 @@ describe('a reserved slot pushes the stack', () => {
 describe('the fade flags follow the host controls', () => {
   it('a faded indicator is gone while the controls are hidden, the rest stay', () => {
     const o = tileOverlaySchema.parse({ cameraName: 'top-left', doorbell: 'top-left', fade: ['doorbell'] })
-    expect(buildTileStacks(o, {}, true).flatMap((s) => s.ids)).toContain('doorbell')
-    const hidden = buildTileStacks(o, {}, false).flatMap((s) => s.ids)
+    expect(buildTileStacks(o, {}, { controlsVisible: true }).flatMap((s) => s.ids)).toContain('doorbell')
+    const hidden = buildTileStacks(o, {}, { controlsVisible: false }).flatMap((s) => s.ids)
     expect(hidden).not.toContain('doorbell')
     expect(hidden).toContain('cameraName')
   })

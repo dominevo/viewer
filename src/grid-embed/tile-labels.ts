@@ -47,6 +47,11 @@ export const TILE_LABEL_I18N = {
   resizeHeight: 'v2.gridTile.resizeHeight',
   noActiveCameras: 'v2.gridTile.noActiveCameras',
   camera: 'v2.gridTile.camera',
+  on: 'v2.common.on',
+  off: 'v2.common.off',
+  ringing: 'v2.cameras.doorbellRinging',
+  lastRing: 'v2.cameras.doorbellLastRing',
+  offline: 'v2.common.offline',
 } as const
 
 export type TileLabelKey = keyof typeof TILE_LABEL_I18N
@@ -65,7 +70,8 @@ export type TileLabelsEmbedConfig = Readonly<Record<string, string>>
 export function buildTileLabels(t: TFunction): TileLabelsEmbedConfig {
   const out: Record<string, string> = {}
   for (const [key, i18nKey] of Object.entries(TILE_LABEL_I18N)) {
-    const value = t(i18nKey)
+    // A label with a hole keeps it: the page fills `{{time}}` itself.
+    const value = key === 'lastRing' ? t(i18nKey, { time: '{{time}}', interpolation: { escapeValue: false } }) : t(i18nKey)
     if (typeof value !== 'string') continue
     if (value.trim() === '' || value === i18nKey) continue
     out[key] = value

@@ -370,6 +370,7 @@ export function GridTilePlayer({
             system={system}
             deviceId={deviceId}
             overlay={overlay}
+            labels={labels}
             containerRef={tileRef}
           />
         ) : null}

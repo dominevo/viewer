@@ -293,7 +293,10 @@ import { useHeld } from '../data/use-held.js'
 import { useCameraLocalStore } from '../store/camera-local-store.js'
 import { useDeviceSettingsStore } from '../store/device-settings-store.js'
 import { opensMuted } from '../live/audio-on-open.js'
-import { hasLayer } from '../components/camera/overlay/overlay-config.js'
+import { buildTileLabels } from '../grid-embed/tile-labels.js'
+import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
+import { AudioMeterPicker } from '../components/camera/AudioMeterPicker.js'
+import { hasLayer, placeOverlay } from '../components/camera/overlay/overlay-config.js'
 import { useCameraViewOptions } from '../hooks/use-camera-view-options.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
 import { buildHighlightEmbedConfig, type GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
@@ -407,6 +410,9 @@ export const WALL_STAGE_TEST_ID = 'wall-stage'
 /** Stable empty list — a fresh literal would remint the stepping memos every
  *  render, on a screen that re-renders on every position report. */
 const EMPTY_FRAME_CLIPS: readonly Clip[] = []
+
+/** No safe-area padding for the page's stacks (the picture is not full-bleed). */
+const NO_EMBED_INSETS = { top: 0, left: 0, right: 0, bottom: 0 } as const
 
 export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScreenProps) {
   const { t } = useTranslation()
@@ -1554,6 +1560,22 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const shelfPanelHasPtz =
     canActuate && (shelfPanelCamera?.features ?? []).includes(FEATURE.ptz)
 
+  // Tapping the meter on the video moves it: the fast spatial way, and it
+  // writes to the SAME document the panel edits, so the two never disagree.
+  // The meter is drawn by the embed; its tap arrives as an intent and the
+  // picker stays native.
+  const [audioPickerOpen, setAudioPickerOpen] = useState(false)
+  const onCloseAudioPicker = useCallback(() => setAudioPickerOpen(false), [])
+  const onSetAudioPosition = useCallback(
+    (position: OverlayPosition) => {
+      onSetOverlay(placeOverlay(overlay, 'audioMeter', position))
+      setAudioPickerOpen(false)
+    },
+    [onSetOverlay, overlay],
+  )
+  const onOverlayPress = useCallback((id: string) => {
+    if (id === 'audioMeter') setAudioPickerOpen(true)
+  }, [])
   const onToggleControls = useCallback(() => setControlsVisible((v) => !v), [])
   const onHideControls = useCallback(() => setControlsVisible(false), [])
 
@@ -2674,14 +2696,25 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const hostBattery = useHostBattery()
   const hostNetwork = useHostNetwork()
   const hostLocale = useDateLocale()
+  const tileLabels = useMemo(() => buildTileLabels(t), [t])
   const overlayBridge = useMemo<OverlayBridge>(
     () => ({
-      overlay: singleViewOverlayFor(overlay, deviceId, overlaySize, deviceInfoPosition),
+      overlay: singleViewOverlayFor(overlay, deviceId, overlaySize, deviceInfoPosition, {
+        cameraNameText: name,
+        labels: tileLabels,
+      }),
       reservedSlots,
       controlsVisible,
+      // The safe area the app's own chrome keeps clear: what the stack's
+      // `edgePad` was, handed to the page that now draws the stack.
+      insets: fill
+        ? { top: 0, left: insets.left, right: timelineBeside ? 0 : insets.right, bottom: insets.bottom }
+        : NO_EMBED_INSETS,
+      // Only the LIVE hold: recorded playback gates itself inside the page.
+      livePaused: status.isLive && paused,
       deviceInfo: deviceInfoPosition === 'off' ? null : deviceInfoEmbedFor(hostLocale, hostBattery, hostNetwork),
     }),
-    [overlay, deviceId, overlaySize, deviceInfoPosition, reservedSlots, controlsVisible, hostLocale, hostBattery, hostNetwork],
+    [overlay, deviceId, name, tileLabels, overlaySize, deviceInfoPosition, reservedSlots, controlsVisible, fill, insets.left, insets.right, insets.bottom, timelineBeside, status.isLive, paused, hostLocale, hostBattery, hostNetwork],
   )
   const activeEmbedHighlight = useMemo<GridHighlightEmbedConfig>(
     () => gateLiveHighlight(embedHighlight, liveOverlaysVisible),
@@ -2902,6 +2935,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                 target={liveTarget}
                 highlight={activeEmbedHighlight}
                 overlayBridge={overlayBridge}
+                onOverlayPress={onOverlayPress}
                 initialSeekMs={embedInitialSeek}
                 initialClip={embedInitialClip}
                 onPlaybackState={onEmbedPlaybackState}
@@ -3034,6 +3068,10 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
               "sleeping" hint duplicated both and read as three play buttons
               (operator call, 2026-08-15). `batteryHold` still gates the stream
               mount itself; only the extra overlay is gone. */}
+
+          {audioPickerOpen ? (
+            <AudioMeterPicker position={overlay.audioMeter} onPick={onSetAudioPosition} onClose={onCloseAudioPicker} />
+          ) : null}
 
           {/* Per-player controls in the GRID TILE's on-video style: the
               controls that belong to the STREAM (play/pause · mute · talk ·

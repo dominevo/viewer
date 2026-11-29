@@ -23,6 +23,16 @@ describe('parseRecordingHostMessage', () => {
       positionMs: 1234,
     })
   })
+  it('parses a tap on an indicator the page draws, named by id', () => {
+    expect(parseRecordingHostMessage(JSON.stringify({ type: 'overlayPress', id: 'audioMeter' }))).toEqual({
+      type: 'overlayPress',
+      id: 'audioMeter',
+    })
+  })
+  it('refuses an overlayPress that names nothing', () => {
+    expect(parseRecordingHostMessage(JSON.stringify({ type: 'overlayPress' }))).toBeNull()
+    expect(parseRecordingHostMessage(JSON.stringify({ type: 'overlayPress', id: '' }))).toBeNull()
+  })
   it('parses a scrubDrawn message', () => {
     expect(parseRecordingHostMessage(JSON.stringify({ type: 'scrubDrawn' }))).toEqual({
       type: 'scrubDrawn',

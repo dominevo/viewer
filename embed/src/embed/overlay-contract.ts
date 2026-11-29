@@ -22,7 +22,32 @@
  *    battery and link, which only the client can know. Drawn at
  *    `overlay.deviceInfo`, in the single view only (a wall carries one pill of
  *    its own).
- * 5. PLAYBACK — there is NOTHING to send. In recorded playback the embed
+ *
+ *    THE ONE EXCEPTION to "the page reads every value itself": a WebView cannot
+ *    read the phone's battery level or its network link, so these facts travel
+ *    from the client. Everything else an indicator shows comes from the hub on
+ *    the page's own connection.
+ * 5. INSETS — `setInsets({ top, left, right, bottom })` (`overlay-view`): the
+ *    safe area the client's own chrome keeps clear (notch, home bar, a side
+ *    timeline in landscape). Added to the stack gutter on each edge, so the
+ *    indicators sit where the client's own stack sat.
+ * 6. LIVE PAUSED — `setLivePaused(boolean)`: the LIVE stream is held. The live
+ *    indicators step aside (`overlay-view.isGatedOut`); the camera name, the
+ *    stream stats and the device pill stay. Recorded playback needs no flag:
+ *    the page knows it is playing back, and draws only what the hub stored.
+ * 7. WORDS — the config's `labels` (`tile-labels`): every word the indicators
+ *    write (On/Off, Ringing, "Ring {{time}} ago", Offline) in the client's
+ *    language, per label, English when absent. No literal reaches the screen.
+ * 8. CAMERA NAME — the config's `cameraNameText`: the name the client shows
+ *    when it differs from the hub's (the operator's local rename), which the
+ *    page cannot read. The dot beside it (state, recording mode, the moon of a
+ *    sleeping camera) is the page's own, from the hub.
+ * 9. TAP ON THE AUDIO METER — the page posts `{ type: 'overlayPress', id:
+ *    'audioMeter' }` to the client, which opens ITS placement picker. The page
+ *    draws the meter but never owns the picker: where an indicator lives is the
+ *    client's setting. Only the meter takes taps; the rest of the stack is
+ *    `pointer-events: none`.
+ * 10. PLAYBACK — there is NOTHING to send. In recorded playback the embed
  *    reads the same stored tracks / audio history / motion episodes from the
  *    hub on its own connection and evaluates the app's shared pure source
  *    (`src/playback-overlay`) at its OWN presented clock (`playback/
@@ -49,4 +74,6 @@ export const OVERLAY_COMMANDS = {
   setReservedSlots: 'setReservedSlots',
   setControlsVisible: 'setControlsVisible',
   setDeviceInfo: 'setDeviceInfo',
+  setInsets: 'setInsets',
+  setLivePaused: 'setLivePaused',
 } as const

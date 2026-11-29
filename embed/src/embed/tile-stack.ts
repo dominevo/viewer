@@ -26,6 +26,7 @@ import type { OverlayAnchor } from './tile-overlays'
 import { isOverlayAnchor } from './tile-overlays'
 import type { TileOverlayConfig } from './embed-grid-config'
 import type { ReservedSlots } from './overlay-contract'
+import { NO_INSETS, type Insets } from './overlay-view'
 
 /** The indicators a tile can draw, as the ids the single view's stack uses. */
 export type TileIndicatorId = Extract<
@@ -69,11 +70,22 @@ function isTileIndicator(id: OverlayItemId): id is TileIndicatorId {
   )
 }
 
+/** What the client says about the moment: the auto-hiding controls, what the
+ *  transport hides, and the safe-area it keeps clear. All optional: a wall
+ *  tile sends none. */
+export interface TileStackView {
+  readonly controlsVisible?: boolean
+  /** True = this indicator does not draw now (and reserves no room). */
+  readonly gatedOut?: (id: string) => boolean
+  readonly insets?: Insets
+}
+
 /** The placed indicators of one tile, in default order (the stack orders them). */
 export function tileStackItems(
   overlay: TileOverlayConfig | undefined,
-  controlsVisible = true,
+  view: TileStackView = {},
 ): readonly StackItem[] {
+  const controlsVisible = view.controlsVisible ?? true
   if (overlay === undefined) return []
   const items: StackItem[] = []
   const add = (id: TileIndicatorId, at: unknown): void => {
@@ -91,7 +103,9 @@ export function tileStackItems(
   // The auto-hiding controls are away: what is flagged `fade` goes with them
   // (and stops reserving room), exactly as the single view's `isOverlayShown`.
   const fade = new Set(overlay.fade ?? [])
-  return controlsVisible ? items : items.filter((i) => !fade.has(i.id))
+  const gatedOut = view.gatedOut
+  const live = gatedOut === undefined ? items : items.filter((i) => !gatedOut(i.id))
+  return controlsVisible ? live : live.filter((i) => !fade.has(i.id))
 }
 
 const px = (n: number | `${number}%` | undefined): string | number | undefined => n
@@ -120,9 +134,10 @@ export function stackBoxToCss(box: StackBox): CSSProperties {
 export function buildTileStacks(
   overlay: TileOverlayConfig | undefined,
   reserved: ReservedSlots = {},
-  controlsVisible = true,
+  view: TileStackView = {},
 ): readonly TileStack[] {
-  const items = tileStackItems(overlay, controlsVisible)
+  const items = tileStackItems(overlay, view)
+  const pad = view.insets ?? NO_INSETS
   if (items.length === 0) return []
   const userOrder = (overlay?.order ?? []).filter(isItemId)
   const stacks = buildStacks(items, userOrder)
@@ -133,10 +148,10 @@ export function buildTileStacks(
     // corner); the stack starts after it, along the edge it grows from.
     const taken = reserved[s.anchor]?.height ?? 0
     const inset = {
-      top: gutter + (s.anchor.startsWith('top') ? taken : 0),
-      bottom: gutter + (s.anchor.startsWith('bottom') ? taken : 0),
-      left: gutter,
-      right: gutter,
+      top: gutter + pad.top + (s.anchor.startsWith('top') ? taken : 0),
+      bottom: gutter + pad.bottom + (s.anchor.startsWith('bottom') ? taken : 0),
+      left: gutter + pad.left,
+      right: gutter + pad.right,
     }
     return {
       anchor: s.anchor,

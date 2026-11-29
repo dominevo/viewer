@@ -18,7 +18,11 @@ export function readoutDeviceId(readout: TileReadoutConfig, cameraId: number): n
 
 /** The text of one chip's value, in the field's own unit and precision unless
  *  the readout overrides them. */
-export function readoutText(readout: TileReadoutConfig, fields: readonly DeviceLiveField[]): string {
+export function readoutText(
+  readout: TileReadoutConfig,
+  fields: readonly DeviceLiveField[],
+  words: { readonly on: string; readonly off: string } = { on: 'On', off: 'Off' },
+): string {
   const match = fields.find(
     (f) => f.sectionId === readout.source.sectionId && f.key === readout.source.fieldKey,
   )
@@ -26,8 +30,8 @@ export function readoutText(readout: TileReadoutConfig, fields: readonly DeviceL
   const precision = readout.precision ?? match.precision
   const unit = readout.unit ?? match.unit
   return formatLiveValue(match.value, {
-    onLabel: 'On',
-    offLabel: 'Off',
+    onLabel: words.on,
+    offLabel: words.off,
     ...(precision !== undefined ? { precision } : {}),
     ...(unit !== undefined ? { unit } : {}),
   })

@@ -116,6 +116,9 @@ export interface LiveViewProps {
    *  (page → host). Lets the host drop its instant sprite placeholder once the
    *  WebRTC track is showing the requested footage. */
   readonly onScrubDrawn?: () => void
+  /** A tap on an indicator the embed draws (page → host): the audio meter
+   *  opens the app's own placement picker. */
+  readonly onOverlayPress?: (id: string) => void
   /** The recorded tier the embed is really playing, next to the one it asked
    *  for (page → host). Null-free: the embed reports every change. */
   readonly onServedProfile?: (served: ServedProfileReport) => void

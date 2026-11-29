@@ -22,6 +22,14 @@ export interface ReservedSlotEmbed {
 /** Per anchor; an absent anchor reserves nothing. */
 export type ReservedSlotsEmbed = Readonly<Partial<Record<OverlayAnchor, ReservedSlotEmbed>>>
 
+/** Safe-area padding in px; the page's `Insets`. */
+export interface InsetsEmbed {
+  readonly top: number
+  readonly left: number
+  readonly right: number
+  readonly bottom: number
+}
+
 /** The viewing device, as the page's `deviceInfoSchema` reads it. */
 export interface DeviceInfoEmbed {
   readonly locale: string
@@ -55,6 +63,11 @@ export interface OverlayBridge {
   readonly reservedSlots: ReservedSlotsEmbed
   /** The auto-hiding controls are showing. */
   readonly controlsVisible: boolean
+  /** The safe area the app's own chrome keeps clear (notch, home bar, a side
+   *  timeline): the page adds it to its stack gutter, as the app's stack did. */
+  readonly insets: InsetsEmbed
+  /** The LIVE stream is held (paused): the live indicators step aside. */
+  readonly livePaused: boolean
   readonly deviceInfo: DeviceInfoEmbed | null
 }
 

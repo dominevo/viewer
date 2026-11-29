@@ -51,6 +51,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     showStats = false,
     highlight,
     overlayBridge,
+    onOverlayPress,
     initialSeekMs,
     onPlaybackState,
     onPlayerState,
@@ -220,13 +221,15 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       onClipDuration?.({ clipId: rec.clipId, durationMs: rec.durationMs })
     } else if (rec.type === 'clipAudio') {
       onClipAudio?.(rec)
+    } else if (rec.type === 'overlayPress') {
+      onOverlayPress?.(rec.id)
     } else if (rec.type === 'clipIncomplete') {
       // Through the SAME validator as the native host, one arm further down.
       // The clip played and was cut short; the host chrome says so and the
       // player is left exactly as it is.
       onClipIncomplete?.(rec)
     }
-  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter])
+  }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter])
 
   const { iframeRef, src, postCommand, reload } = useEmbedIframe({
     serverUrl,
@@ -251,6 +254,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     postCommand({ kind: 'setOverlay', value: overlayBridge.overlay })
     postCommand({ kind: 'setReservedSlots', value: overlayBridge.reservedSlots })
     postCommand({ kind: 'setControlsVisible', value: overlayBridge.controlsVisible })
+    postCommand({ kind: 'setInsets', value: overlayBridge.insets })
+    postCommand({ kind: 'setLivePaused', value: overlayBridge.livePaused })
     postCommand({ kind: 'setDeviceInfo', value: overlayBridge.deviceInfo })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overlayKey, state, postCommand])

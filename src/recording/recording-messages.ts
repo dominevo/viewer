@@ -18,6 +18,10 @@ export type RecordingHostMessage =
   // First pushed scrub frame rendered on the WebRTC track. The host hides its
   // instant sprite placeholder once the requested footage is visible.
   | { readonly type: 'scrubDrawn' }
+  /** A tap on an indicator the page draws: the client owns what it opens (the
+   *  audio meter's placement picker). Named by indicator, so a client can ignore
+   *  one it does not know. */
+  | { readonly type: 'overlayPress'; readonly id: string }
   /** The recorded tier the player is really on, next to the one it asked for. */
   | { readonly type: 'servedProfile'; readonly profile: ServedTier; readonly requested: string }
   /**
@@ -177,6 +181,9 @@ export function coerceRecordingHostMessage(data: unknown): RecordingHostMessage 
   }
   if (m.type === 'scrubDrawn') {
     return { type: 'scrubDrawn' }
+  }
+  if (m.type === 'overlayPress') {
+    return typeof m.id === 'string' && m.id !== '' ? { type: 'overlayPress', id: m.id } : null
   }
   if (m.type === 'servedProfile') {
     if (!isServedTier(m.profile) || typeof m.requested !== 'string') return null

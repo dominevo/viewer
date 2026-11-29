@@ -163,6 +163,7 @@ function Placed({
   readonly style?: CSSProperties
   readonly children: ReactNode
   readonly 'data-testid'?: string
+  readonly onClick?: () => void
 }) {
   const inStack = useContext(TileStackContext)
   return (
@@ -240,12 +241,16 @@ export function TileAudioMeter({
   deviceId,
   anchor,
   playbackDbfs,
+  onPress,
 }: {
   readonly deviceId: number
   readonly anchor: OverlayAnchor
   /** Recorded playback: the level at the embed's playhead. Present (even
    *  `null`) = draw this, not the live feed. */
   readonly playbackDbfs?: number | null
+  /** A tap on the meter. The client owns the placement picker, so the page
+   *  only reports the tap; absent = the meter is read-only. */
+  readonly onPress?: () => void
 }) {
   const [liveDbfs, setDbfs] = useState<number | null>(null)
   const dbfs = playbackDbfs !== undefined ? playbackDbfs : liveDbfs
@@ -265,7 +270,12 @@ export function TileAudioMeter({
   const horizontal = orientation === 'horizontal'
   const vertical = orientation === 'vertical'
   return (
-    <Placed anchor={anchor} style={{ pointerEvents: 'none' }}>
+    <Placed
+      anchor={anchor}
+      style={{ pointerEvents: onPress ? 'auto' : 'none', cursor: onPress ? 'pointer' : undefined }}
+      onClick={onPress}
+      data-testid="tile-audio-meter"
+    >
       <span
         className="cs-chip"
         style={{

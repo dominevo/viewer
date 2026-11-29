@@ -63,6 +63,17 @@ export interface TileLabels {
    *  ("Camera 5"). A word, not a template: the page appends the id, so no
    *  interpolation engine has to cross the bridge. */
   readonly camera: string
+  /** A pinned on/off readout in the "on" state. */
+  readonly on: string
+  /** A pinned on/off readout in the "off" state. */
+  readonly off: string
+  /** The doorbell indicator while the bell is ringing. */
+  readonly ringing: string
+  /** The doorbell's last ring, with `{{time}}` where the age goes ("Ring {{time}} ago"):
+   *  word order is the language's, so the host sends the sentence. */
+  readonly lastRing: string
+  /** The viewing device has no network (the device-info pill). */
+  readonly offline: string
 }
 
 /**
@@ -88,6 +99,11 @@ export const DEFAULT_TILE_LABELS: TileLabels = {
   resizeHeight: 'Resize height',
   noActiveCameras: 'No active cameras',
   camera: 'Camera',
+  on: 'On',
+  off: 'Off',
+  ringing: 'Ringing',
+  lastRing: 'Ring {{time}} ago',
+  offline: 'Offline',
 }
 
 export type TileLabelKey = keyof TileLabels

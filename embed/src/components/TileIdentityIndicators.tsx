@@ -29,7 +29,9 @@ import {
   readDoorbellStatus,
 } from '../../../src/data/doorbell-status'
 import { formatClock, msToNextMinute } from '../../../src/data/host-clock'
-import { THEME } from '../../../src/theme/tokens'
+import type { RecordingMode } from '../../../src/data/use-recording'
+import type { TileLabels } from '../embed/tile-labels'
+import { cameraStatusKind, statusDotColor } from '../embed/status-dot'
 
 const NAME_REFRESH_MS = 30_000
 const FIELDS_REFRESH_MS = 300_000
@@ -51,63 +53,145 @@ const pillBase: CSSProperties = {
 
 // ── Camera name ──────────────────────────────────────────────────────────────
 
-interface DeviceIdentity {
+export interface DeviceIdentity {
   readonly name: string
   readonly online: boolean
+  readonly disabled: boolean
+  /** The device's feature tags (`doorbell-button`, `battery-operated`, ...). */
+  readonly features: readonly string[]
+  /** The recorder's mode; null = could not be read (never "off"). */
+  readonly recordingMode: RecordingMode | null
+  /** A battery camera that is asleep: the moon replaces the dot. */
+  readonly sleeping: boolean
 }
 
 interface IdentityRow {
   readonly id: number
   readonly name?: string
   readonly online?: boolean
+  readonly disabled?: boolean
+  readonly features?: readonly string[]
 }
 
-/** The camera's name and reachability, re-read every 30 s. Null until answered. */
-export function useDeviceIdentity(system: System, deviceId: number): DeviceIdentity | null {
+const FEATURE_DOORBELL = 'doorbell-button'
+const FEATURE_BATTERY = 'battery-operated'
+
+/** True when the camera has a doorbell button. Unknown (not yet answered) is
+ *  not "no": the caller waits for an answer before drawing or hiding. */
+export function hasDoorbellFeature(identity: DeviceIdentity | null): boolean | null {
+  return identity === null ? null : identity.features.includes(FEATURE_DOORBELL)
+}
+
+function recordingModeOf(raw: unknown): RecordingMode | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const mode: unknown = 'mode' in raw ? raw.mode : undefined
+  return mode === 'continuous' || mode === 'events' ? mode : 'off'
+}
+
+function isSleeping(raw: unknown): boolean {
+  if (typeof raw !== 'object' || raw === null) return false
+  return 'sleeping' in raw && raw.sleeping === true
+}
+
+/** What the camera IS right now: its name and reachability (the hub's slim
+ *  row), its recording mode and, for a battery camera, whether it sleeps —
+ *  re-read every 30 s. Null until answered. `enabled` false = never asks. */
+export function useDeviceIdentity(system: System, deviceId: number, enabled = true): DeviceIdentity | null {
   const [identity, setIdentity] = useState<DeviceIdentity | null>(null)
   useEffect(() => {
+    if (!enabled) return undefined
     let cancelled = false
-    const read = (): void => {
-      void system.trpcClient.deviceManager.listAll
-        .query({ deviceIds: [deviceId], projection: 'slim' })
-        .then((rows: readonly IdentityRow[]) => {
-          if (cancelled) return
-          const row = rows.find((r) => r.id === deviceId)
-          if (row !== undefined) setIdentity({ name: row.name ?? `Camera ${deviceId}`, online: row.online ?? false })
+    const read = async (): Promise<void> => {
+      try {
+        const rows: readonly IdentityRow[] = await system.trpcClient.deviceManager.listAll.query({
+          deviceIds: [deviceId],
+          projection: 'slim',
         })
-        .catch(() => {
-          /* best-effort: the pill stays as it was */
-        })
+        const row = rows.find((r) => r.id === deviceId)
+        if (row === undefined || cancelled) return
+        const features = row.features ?? []
+        const online = row.online ?? false
+        const disabled = row.disabled ?? false
+        const ask = liveQueryOf(system)
+        // The mode only matters (and only polls) while online and enabled; a
+        // failed read stays null, never "off".
+        const recordingMode =
+          online && !disabled ? recordingModeOf(await ask('recordingArchive', 'getDeviceConfig', { deviceId })) : null
+        const sleeping = features.includes(FEATURE_BATTERY)
+          ? isSleeping(await ask('battery', 'getStatus', { deviceId }))
+          : false
+        if (cancelled) return
+        setIdentity({ name: row.name ?? '', online, disabled, features, recordingMode, sleeping })
+      } catch {
+        /* best-effort: the pill stays as it was */
+      }
     }
-    read()
-    const timer = setInterval(read, NAME_REFRESH_MS)
+    void read()
+    const timer = setInterval(() => void read(), NAME_REFRESH_MS)
     return () => {
       cancelled = true
       clearInterval(timer)
     }
-  }, [system, deviceId])
+  }, [system, deviceId, enabled])
   return identity
 }
 
-export function TileCameraName({ system, deviceId }: { readonly system: System; readonly deviceId: number }) {
-  const identity = useDeviceIdentity(system, deviceId)
-  if (identity === null) return null
+export function TileCameraName({
+  deviceId,
+  identity,
+  text,
+  fallbackPrefix,
+}: {
+  readonly deviceId: number
+  readonly identity: DeviceIdentity | null
+  /** The name the client shows when it differs from the hub's (a local rename). */
+  readonly text: string | undefined
+  /** The word before the id when neither name is known ("Camera 5"). */
+  readonly fallbackPrefix: string
+}) {
+  if (identity === null && text === undefined) return null
+  const name =
+    text ?? (identity !== null && identity.name !== '' ? identity.name : `${fallbackPrefix} ${String(deviceId)}`)
+  const asleep = identity !== null && identity.sleeping && !identity.disabled
+  const kind = cameraStatusKind({
+    disabled: identity?.disabled ?? false,
+    online: identity?.online ?? false,
+    recordingMode: identity?.recordingMode ?? null,
+  })
   return (
     <div style={ROW} data-testid="tile-camera-name">
       <span
         className="cs-glass"
         style={{ ...pillBase, fontSize: ov(13), fontWeight: 600, maxWidth: '100%' }}
       >
-        <span
-          style={{
-            width: ov(9),
-            height: ov(9),
-            borderRadius: ov(5),
-            flex: 'none',
-            background: identity.online ? THEME.dark.presence : THEME.dark.presenceOff,
-          }}
-        />
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{identity.name}</span>
+        {asleep ? (
+          <svg
+            style={{ width: ov(12), height: ov(12), flex: 'none' }}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            data-testid="tile-camera-name-moon"
+          >
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+        ) : (
+          <span
+            data-testid="tile-camera-name-dot"
+            data-kind={kind}
+            style={{
+              width: ov(9),
+              height: ov(9),
+              borderRadius: ov(5),
+              flex: 'none',
+              background: statusDotColor(kind),
+            }}
+          />
+        )}
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
       </span>
     </div>
   )
@@ -163,7 +247,15 @@ function useDoorbellFacts(system: System, deviceId: number): DoorbellFacts {
   return { lastPressedAt, ringingNow: now < ringingUntil }
 }
 
-export function TileDoorbell({ system, deviceId }: { readonly system: System; readonly deviceId: number }) {
+export function TileDoorbell({
+  system,
+  deviceId,
+  labels,
+}: {
+  readonly system: System
+  readonly deviceId: number
+  readonly labels: TileLabels
+}) {
   const { lastPressedAt, ringingNow } = useDoorbellFacts(system, deviceId)
   const ago = formatRingAgo(lastPressedAt, Date.now())
   if (!ringingNow && ago === null) return null
@@ -194,7 +286,7 @@ export function TileDoorbell({ system, deviceId }: { readonly system: System; re
           <path d="M10.268 21a2 2 0 0 0 3.464 0" />
           <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
         </svg>
-        {ringingNow ? 'Ringing' : `Last ring ${ago ?? ''}`}
+        {ringingNow ? labels.ringing : labels.lastRing.replace('{{time}}', ago ?? '')}
       </span>
     </div>
   )
@@ -261,13 +353,18 @@ export function TileReadout({
   system,
   deviceId,
   readout,
+  labels,
 }: {
   readonly system: System
   readonly deviceId: number
   readonly readout: TileReadoutConfig
+  readonly labels: TileLabels
 }) {
   const fields = useDeviceFields(system, readoutDeviceId(readout, deviceId))
-  const text = useMemo(() => readoutText(readout, fields), [readout, fields])
+  const text = useMemo(
+    () => readoutText(readout, fields, { on: labels.on, off: labels.off }),
+    [readout, fields, labels.on, labels.off],
+  )
   return (
     <div style={ROW} data-testid={`tile-readout-${readout.id}`}>
       <span
@@ -303,7 +400,7 @@ function useClock(locale: string): string {
   return formatClock(now, locale)
 }
 
-export function TileDeviceInfo({ info }: { readonly info: DeviceInfo | undefined }) {
+export function TileDeviceInfo({ info, labels }: { readonly info: DeviceInfo | undefined; readonly labels: TileLabels }) {
   const clock = useClock(info?.locale ?? 'en')
   if (info === undefined) return null
   const muted = 'var(--color-foreground-muted)'
@@ -344,7 +441,7 @@ export function TileDeviceInfo({ info }: { readonly info: DeviceInfo | undefined
         ) : null}
         {net ? (
           <span style={{ ...item, color: netColor }} data-testid="tile-device-info-network">
-            {net.kind === 'offline' ? 'Offline' : (net.label ?? net.kind)}
+            {net.kind === 'offline' ? labels.offline : (net.label ?? net.kind)}
           </span>
         ) : null}
       </span>

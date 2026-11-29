@@ -4,6 +4,7 @@ import {
   OVERLAY_DEFAULTS,
   readoutId,
   setFade,
+  setSizeStep,
   type OverlayConfig,
   type OverlayReadout,
 } from '../../components/camera/overlay/overlay-config.js'
@@ -75,5 +76,24 @@ describe('deviceInfo appears once per wall', () => {
       expect(tile.deviceInfo).toBeUndefined()
       expect(tile.cameraName).toBeUndefined()
     }
+  })
+})
+
+describe('what only the single view adds to the wire', () => {
+  it('sends the non-zero size steps, keyed by indicator id, and nothing for step 0', () => {
+    const stepped = setSizeStep(setSizeStep(placed, 'cameraName', -2), 'doorbell', 1)
+    expect(singleViewOverlayFor(stepped, 1, 'medium', 'off')?.sizeSteps).toEqual({ cameraName: -2, doorbell: 1 })
+    expect(singleViewOverlayFor(placed, 1, 'medium', 'off')?.sizeSteps).toBeUndefined()
+  })
+
+  it('carries the local rename only while the name pill is placed', () => {
+    expect(singleViewOverlayFor(placed, 1, 'medium', 'off', { cameraNameText: 'Porta' })?.cameraNameText).toBe('Porta')
+    const noName = { ...placed, cameraName: 'off' as const }
+    expect(singleViewOverlayFor(noName, 1, 'medium', 'off', { cameraNameText: 'Porta' })?.cameraNameText).toBeUndefined()
+  })
+
+  it('carries the app words, and they alone never make a camera draw something', () => {
+    expect(singleViewOverlayFor(placed, 1, 'medium', 'off', { labels: { on: 'Acceso' } })?.labels).toEqual({ on: 'Acceso' })
+    expect(singleViewOverlayFor(bare, 1, 'medium', 'off', { cameraNameText: 'x', labels: { on: 'Acceso' } })).toBeNull()
   })
 })
