@@ -1,6 +1,6 @@
 ---
 name: camstack-viewer-release
-description: Use when shipping the CamStack viewer — an OTA (`npm run update:patch`), a native iOS/Android store release (`release:ios:*` / `release:android:*`), a version bump, the hub web bundle (`build:orchestrator`), or advancing the `camstack/` submodule pin in camstack-server. Also for red viewer CI, EAS build failures, rotted patch-package patches, and the what's-new release notes.
+description: Use when shipping the CamStack viewer — an OTA (`npm run update:patch`), a native iOS/Android store release (`release:native:*`), a version bump, the hub web bundle (`build:orchestrator`), or advancing the `camstack/` submodule pin in camstack-server. Also for red viewer CI, EAS build failures, rotted patch-package patches, and the what's-new release notes.
 ---
 
 # Shipping the CamStack viewer
@@ -57,8 +57,8 @@ script is about to write (current `package.json` version + the bump):
     newest few clips in the background, so the first ones you open are …'
 ```
 
-**Enforced:** `scripts/update.js`, `scripts/release-ios.js` and
-`scripts/release-android.js` run `scripts/lib/check-whats-new.js` before any
+**Enforced:** `scripts/update.js` and
+`scripts/release-native.js` run `scripts/lib/check-whats-new.js` before any
 bump, and abort with no file, git or EAS side effect when the entry is missing,
 not first, lacks `en` or `it`, or has a line over 140 characters. Check it
 yourself before shipping:
@@ -107,24 +107,28 @@ literal on purpose — it is the OTA compatibility pin.
 - **OTA** (`update:patch|minor|major`, JS/assets only): bumps `package.json`
   only; `runtimeVersion` stays FIXED. An OTA reaches only installs whose
   `runtimeVersion` matches.
-- **Native release** (`release:ios:*`, `release:android:*`; native code, native
-  deps, plugins or `app.config.ts`): bumps `package.json`, sets
-  `runtimeVersion` to the new version, bumps `buildNumber` (iOS) / `versionCode`
-  (Android), syncs the lockfile, commits and pushes. On failure `app.config.ts`
-  is restored from `.backup`.
-  - **iOS** also runs `npx eas build --profile production --auto-submit-with-profile
-    production --no-wait` and writes `public/native-release.json` (served by the
-    hub after the next `build:orchestrator`).
-  - **Android runs no local build.** After the push it creates and pushes the tag
-    `beta-<version>`; `.github/workflows/android-beta-release.yml` then builds the
-    APK on EAS (profile `beta-apk`), and publishes it as `dominevo-beta.apk` on a
-    GitHub release `beta-<version>` of this repo (notes = install text + the `en`
-    lines of that version's what's-new entry, from
-    `scripts/lib/android-release-notes.js`). The workflow refuses a tag that
-    differs from `package.json`. Re-run it by hand (Actions → "Android beta
-    release" → Run workflow, optional `tag` input, or `gh workflow run
-    android-beta-release.yml -f tag=beta-<version>`); an existing release gets
-    the APK replaced (`--clobber`). Needs the `EXPO_TOKEN` repo secret.
+- **Native release** — ONE command for both platforms, `npm run
+  release:native:patch|minor|major` (native code, native deps, plugins or
+  `app.config.ts`). Gate (what's-new, EAS project, App Store app id, tag free on
+  origin) first, then it bumps `package.json` version, `runtimeVersion`, iOS
+  `buildNumber` and Android `versionCode` together, writes
+  `public/native-release.json` (served by the hub after the next
+  `build:orchestrator`), syncs the lockfile, commits, pushes and pushes tag
+  `beta-<version>`. Nothing is built locally; on failure `app.config.ts` is
+  restored from `.backup`.
+  - The tag starts `.github/workflows/native-beta-release.yml`: job `android`
+    (EAS `beta-apk`, uploads the APK), job `ios` (EAS `production` with
+    `--auto-submit-with-profile production`, so TestFlight), then job `release`
+    creates ONE GitHub release `beta-<version>` with `dominevo-beta.apk` and notes
+    from `scripts/lib/release-notes.js`: install text, the `en` what's-new lines,
+    the TestFlight build line and both EAS build pages. If iOS fails the release
+    still publishes the APK and says iOS did not complete.
+  - The only secret is the `EXPO_TOKEN` repo secret; the App Store Connect
+    credentials are held on EAS (`eas.json` `submit.production` names only the
+    Apple team and app id).
+  - The workflow refuses a tag that differs from `package.json`. Re-run by hand:
+    `gh workflow run native-beta-release.yml -f tag=beta-<version>` (the tag must
+    exist); an existing release gets the APK replaced (`--clobber`).
 - Never bump `runtimeVersion` in an OTA; always in a native release. Usual
   cadence: one store build, then OTA patches until the next native change.
 
