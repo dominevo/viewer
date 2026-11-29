@@ -77,6 +77,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // multicast lock while it browses.
       "android.permission.ACCESS_WIFI_STATE",
       "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+      // Android 17+ (API 37) gates LAN access behind this; older builds ignore it.
+      "android.permission.ACCESS_LOCAL_NETWORK",
       "android.permission.CAMERA",
       "android.permission.INTERNET",
       "android.permission.MODIFY_AUDIO_SETTINGS",

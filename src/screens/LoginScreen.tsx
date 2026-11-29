@@ -154,8 +154,13 @@ export function LoginScreen({
   const [serverUrl, setServerUrl] = useState(initialServerUrl ?? 'https://')
   // Hubs the LAN announces are suggested only on a blank start: a link or a
   // re-sign-in already names its hub.
+  // A tapped suggestion continues like a typed address: once the field holds
+  // it, sign in when the credentials are already there, else move to the
+  // username (what Enter in the URL field does on a phone).
+  const [pickedUrl, setPickedUrl] = useState<string | null>(null)
+  const [focusUsernameTick, setFocusUsernameTick] = useState(0)
   const hubSearch = useHubDiscovery({
-    enabled: initialServerUrl === undefined || initialServerUrl === 'https://',
+    enabled: (initialServerUrl === undefined || initialServerUrl === 'https://') && phase === 'credentials',
     ...discovery,
   })
   // Prefill the last-used server URL (persisted on every sign-in ATTEMPT,
@@ -279,6 +284,14 @@ export function LoginScreen({
       ? t('v2.login.unreachable', { host })
       : null
   }
+
+  useEffect(() => {
+    if (pickedUrl === null || trimmedUrl !== pickedUrl) return
+    setPickedUrl(null)
+    if (credentialsReady) void handleSubmitCredentials()
+    else setFocusUsernameTick((n) => n + 1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per pick, on the render that holds the picked URL
+  }, [pickedUrl, trimmedUrl])
 
   const handleSubmitCredentials = async (): Promise<void> => {
     if (!credentialsReady || submitting) return
@@ -487,6 +500,7 @@ export function LoginScreen({
                 onPick={(hub) => {
                   setUrlSeeded(true)
                   setServerUrl(hub.url)
+                  setPickedUrl(hub.url)
                 }}
                 onSearchAgain={hubSearch.searchAgain}
               />
@@ -501,6 +515,7 @@ export function LoginScreen({
                 showPassword={showPassword}
                 submitting={submitting}
                 canSubmit={credentialsReady}
+                focusUsernameTick={focusUsernameTick}
                 onChangeServerUrl={setServerUrl}
                 onChangeUsername={setUsername}
                 onChangePassword={setPassword}
@@ -640,6 +655,8 @@ interface CredentialsFormProps {
   showPassword: boolean
   submitting: boolean
   canSubmit: boolean
+  /** Bumped to move the cursor to the username (a hub was picked from the LAN list). */
+  focusUsernameTick: number
   onChangeServerUrl: (text: string) => void
   onChangeUsername: (text: string) => void
   onChangePassword: (text: string) => void
@@ -693,9 +710,14 @@ function CredentialsForm({
   onToggleShowPassword,
   onSubmit,
   methods,
+  focusUsernameTick,
 }: CredentialsFormProps) {
   const { t } = useTranslation()
   const enter = useEnterProps(onSubmit)
+  const usernameRef = useRef<TextInputInstance | null>(null)
+  useEffect(() => {
+    if (focusUsernameTick > 0) usernameRef.current?.focus()
+  }, [focusUsernameTick])
   return (
     <>
       <View>
@@ -718,6 +740,10 @@ function CredentialsForm({
         <Text style={fieldLabelStyle(colors)}>{t('v2.login.username')}</Text>
         <TextInput
           {...enter('username')}
+          ref={(node) => {
+            usernameRef.current = node
+            enter('username').ref(node)
+          }}
           value={username}
           onChangeText={onChangeUsername}
           placeholder={t('v2.login.username')}

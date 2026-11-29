@@ -11,6 +11,15 @@ import { mountScreen } from '../../testing/mount.js'
 import { LoginScreen, type LoginScreenProps } from '../LoginScreen.js'
 import type { HubBrowser, MdnsService } from '../../connection/hub-discovery-model.js'
 
+const loginCalls = vi.hoisted(() => [] as string[][])
+vi.mock('../../auth/login.js', () => ({
+  login: (url: string, user: string, pass: string) => {
+    loginCalls.push([url, user, pass])
+    return new Promise(() => undefined)
+  },
+  verifyTotp: () => new Promise(() => undefined),
+}))
+
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )
@@ -56,6 +65,29 @@ describe('login — hubs found on the LAN', () => {
     expect(screen.getByText('hub.lan:8443 · v0.9.1')).toBeTruthy()
     fireEvent.click(screen.getByLabelText('Use Home hub'))
     expect(await screen.findByDisplayValue('https://hub.lan:8443')).toBeTruthy()
+  })
+
+  it('a tap continues like a typed address: the username is focused', async () => {
+    const f = fake()
+    await mount(f)
+    act(() => f.emit(HUB))
+    fireEvent.click(screen.getByLabelText('Use Home hub'))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(document.activeElement).toBe(screen.getAllByPlaceholderText('Username')[0])
+    expect(loginCalls).toEqual([])
+  })
+
+  it('a tap signs in straight away when the credentials were already typed', async () => {
+    loginCalls.length = 0
+    const f = fake()
+    await mount(f)
+    fireEvent.change(screen.getAllByPlaceholderText('Username')[0]!, { target: { value: 'alice' } })
+    fireEvent.change(screen.getAllByPlaceholderText('Password')[0]!, { target: { value: 'pw' } })
+    act(() => f.emit(HUB))
+    fireEvent.click(screen.getByLabelText('Use Home hub'))
+    await vi.waitFor(() => expect(loginCalls).toEqual([['https://hub.lan:8443', 'alice', 'pw']]))
   })
 
   it('says so when nothing is found, and offers Search again', async () => {

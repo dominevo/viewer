@@ -15,6 +15,8 @@ import { parseHubOrigin } from './hub-origin.js'
 /** How the service is browsed: `_dominevo._tcp.local`. */
 export const HUB_MDNS_SERVICE_TYPE = 'dominevo'
 export const HUB_MDNS_PROTOCOL = 'tcp'
+/** What the two above spell together; the drift spec pins it to the server's query name. */
+export const HUB_MDNS_QUERY_NAME = `_${HUB_MDNS_SERVICE_TYPE}._${HUB_MDNS_PROTOCOL}.local`
 /** TXT keys of the advertisement. */
 export const HUB_MDNS_TXT_KEYS = {
   nodeId: 'nodeId',
@@ -84,7 +86,9 @@ function hostOrigin(service: MdnsService): string | null {
 
 /** The hub a service announces, or `null` when it is not a hub we can offer. */
 export function parseHubService(service: MdnsService): DiscoveredHub | null {
-  if (txtValue(service, HUB_MDNS_TXT_KEYS.role) !== HUB_MDNS_ROLE) return null
+  // As the CLI: no role is accepted, a present role that is not `hub` is skipped.
+  const role = txtValue(service, HUB_MDNS_TXT_KEYS.role)
+  if (role !== null && role !== HUB_MDNS_ROLE) return null
   const announced = txtValue(service, HUB_MDNS_TXT_KEYS.hubId)
   const hubId = announced !== null && HUB_ID_PATTERN.test(announced) ? announced : null
   const txtUrl = txtValue(service, HUB_MDNS_TXT_KEYS.url)

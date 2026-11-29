@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as served from '@dominevo/types'
 import {
   HUB_ID_PATTERN,
+  HUB_MDNS_QUERY_NAME,
   HUB_MDNS_ROLE,
   HUB_MDNS_SERVICE_TYPE,
   HUB_MDNS_TXT_KEYS,
@@ -31,6 +32,7 @@ describe('the viewer copy of the advertisement constants', () => {
   it('matches the published @dominevo/types', () => {
     expect(HUB_MDNS_SERVICE_TYPE).toBe(served.HUB_MDNS_SERVICE_TYPE)
     expect(HUB_MDNS_TXT_KEYS).toEqual(served.HUB_MDNS_TXT_KEYS)
+    expect(HUB_MDNS_QUERY_NAME).toBe(served.HUB_MDNS_QUERY_NAME)
     expect(HUB_MDNS_ROLE).toBe(served.HUB_MDNS_ROLE)
     expect(HUB_ID_PATTERN.source).toBe(served.HUB_ID_PATTERN.source)
   })
@@ -46,9 +48,9 @@ describe('parseHubService', () => {
     expect(parseHubService(service({ txt: { url: 'http://hub.lan' } }))?.url).toBe('https://192.0.2.9')
   })
 
-  it('keeps only role=hub', () => {
+  it('skips a present role that is not hub; a service with no role is accepted (as the CLI)', () => {
     expect(parseHubService(service({ txt: { role: 'agent' } }))).toBeNull()
-    expect(parseHubService(service({ txt: { role: '' } }))).toBeNull()
+    expect(parseHubService(service({ txt: { role: '' } }))).not.toBeNull()
   })
 
   it('reads identity, version and name; an invalid hubId is dropped, not trusted', () => {

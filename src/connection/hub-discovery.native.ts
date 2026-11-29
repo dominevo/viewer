@@ -35,10 +35,15 @@ export const createHubBrowser: (() => HubBrowser) | null = () => {
     start: ({ onService, onError }) => {
       zeroconf.on('resolved', (service) => onService(toMdnsService(service)))
       zeroconf.on('error', (error) => onError(error))
+      // Android 17+ gates the LAN behind ACCESS_LOCAL_NETWORK; asking is a no-op elsewhere.
+      void zeroconf.checkLocalNetworkAccess({ type: HUB_MDNS_SERVICE_TYPE }).catch(() => 'unknown')
       zeroconf.scan(HUB_MDNS_SERVICE_TYPE, HUB_MDNS_PROTOCOL, 'local.')
     },
     stop: () => {
       zeroconf.removeAllListeners()
+      // The constructor subscribed its DeviceEventEmitter listeners: without
+      // this each search leaks them.
+      zeroconf.removeDeviceListeners()
       zeroconf.stop()
     },
   }
