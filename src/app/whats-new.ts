@@ -38,11 +38,13 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
         'Recent strip: medium thumbnails with icons, no title.',
         'Zones follow the zoom on the stream; names stay readable. Motion shown by default.',
         'Track detail: zones and detection box on the full frame.',
+        'The launch notes now list every version you skipped.',
       ],
       it: [
         'Striscia Recenti: miniature medie con icone, senza titolo.',
         'Le zone seguono lo zoom nello stream; nomi sempre leggibili. Movimento attivo di default.',
         'Dettaglio traccia: zone e riquadro sul fotogramma intero.',
+        'Le novità all\'avvio elencano ogni versione saltata.',
       ],
     },
   },
@@ -3980,13 +3982,59 @@ export function whatsNewLines(entry: WhatsNewEntry, language: string): readonly 
   return lines.length > 0 ? lines : entry.notes.en
 }
 
+/** `major.minor.patch` → numbers, or null for anything else (a dev tag). */
+function parseVersion(version: string): readonly [number, number, number] | null {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version)
+  if (m === null) return null
+  return [Number(m[1]), Number(m[2]), Number(m[3])]
+}
+
+/** Semver order of two parsed versions: negative when `a` is older. */
+function compareVersions(a: readonly [number, number, number], b: readonly [number, number, number]): number {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
+}
+
 /**
- * Show the notes at launch only ONCE per version, and only when there are
- * notes: a version without an entry announces nothing (the spec forbids that
- * for shipped versions; it stays possible on a dev client).
+ * Every entry the operator has not read: newer than the last version they
+ * saw, up to and including the one now running, newest first.
+ *
+ * Semver order, never string order (`0.1.10` is newer than `0.1.9`). Nothing
+ * seen yet (or a stored value that is not a version) means only the running
+ * version's own entry, as before. A last-seen version that has no entry is
+ * fine — the range is by version number, not by list position. Running the
+ * same version, or an older one (a downgrade), shows nothing.
+ */
+export function whatsNewSince(
+  lastSeenVersion: string | null,
+  current: string | null | undefined,
+): readonly WhatsNewEntry[] {
+  if (!current) return []
+  const now = parseVersion(current)
+  if (now === null) return []
+  const seen = lastSeenVersion === null ? null : parseVersion(lastSeenVersion)
+  if (seen === null) {
+    const own = whatsNewFor(current)
+    return own === null ? [] : [own]
+  }
+  return WHATS_NEW.filter((entry) => {
+    const v = parseVersion(entry.version)
+    return v !== null && compareVersions(v, seen) > 0 && compareVersions(v, now) <= 0
+  })
+    .slice()
+    .sort((a, b) => {
+      const va = parseVersion(a.version)
+      const vb = parseVersion(b.version)
+      return va === null || vb === null ? 0 : compareVersions(vb, va)
+    })
+}
+
+/**
+ * Show the notes at launch when the operator missed at least one entry:
+ * the running version's own, or any version skipped on the way to it. A
+ * version with no entry and nothing missed announces nothing.
  */
 export function shouldShowWhatsNew(lastSeenVersion: string | null, current: string | null | undefined): boolean {
   if (!current) return false
   if (lastSeenVersion === current) return false
-  return whatsNewFor(current) !== null
+  return whatsNewSince(lastSeenVersion, current).length > 0
 }

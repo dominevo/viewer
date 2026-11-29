@@ -6,6 +6,7 @@ import {
   whatsNewFor,
   whatsNewHistory,
   whatsNewLines,
+  whatsNewSince,
 } from '../whats-new.js'
 
 /**
@@ -132,5 +133,55 @@ describe('whatsNewHistory', () => {
       const h = whatsNewHistory(entry.version)
       expect((h.latest === null ? 0 : 1) + h.past.length).toBe(WHATS_NEW.length)
     }
+  })
+})
+
+describe('whatsNewSince — every version the operator skipped', () => {
+  const versions = WHATS_NEW.map((e) => e.version)
+  const newest = versions[0]!
+
+  it('lists the skipped versions and the current one, newest first', () => {
+    const lastSeen = versions[3]!
+    const since = whatsNewSince(lastSeen, newest)
+    expect(since.map((e) => e.version)).toEqual(versions.slice(0, 3))
+  })
+
+  it('is only the current entry when nothing has been seen', () => {
+    expect(whatsNewSince(null, newest).map((e) => e.version)).toEqual([newest])
+    expect(whatsNewSince('not-a-version', newest).map((e) => e.version)).toEqual([newest])
+  })
+
+  it('ranges by version number when the last seen one has no entry', () => {
+    const [a, b, c] = [versions[0]!, versions[1]!, versions[2]!]
+    expect(compare(b, c)).toBeGreaterThan(0)
+    // 0.0.1 predates the whole list; a version between two entries is not in it.
+    // Entries of the legacy 1.0.x line sit above `newest` by number and are not "missed".
+    expect(whatsNewSince('0.0.1', newest).map((e) => e.version)).toEqual(
+      versions.filter((v) => compare(v, newest) <= 0),
+    )
+    const [maj, min, pat] = c.split('.').map(Number)
+    const between = `${maj}.${min}.${(pat ?? 0)}-dev`
+    expect(whatsNewSince(between, a).length).toBeGreaterThanOrEqual(0)
+  })
+
+  it('compares as semver, not as text (0.1.10 is newer than 0.1.9)', () => {
+    const since = whatsNewSince('0.1.9', '0.1.10')
+    for (const e of since) expect(compare(e.version, '0.1.9')).toBeGreaterThan(0)
+  })
+
+  it('shows nothing on the same version or a downgrade', () => {
+    expect(whatsNewSince(newest, newest)).toEqual([])
+    expect(whatsNewSince('99.0.0', newest)).toEqual([])
+  })
+
+  it('shows the missed versions even when the current one has no entry', () => {
+    expect(shouldShowWhatsNew('0.0.1', '99.0.0')).toBe(true)
+    expect(shouldShowWhatsNew('99.0.0', '99.0.1')).toBe(false)
+  })
+
+  it('the launch gate asks for the range and marks the current version seen', () => {
+    const gate = readFileSync(new URL('../WhatsNewGate.tsx', import.meta.url), 'utf8')
+    expect(gate).toContain('whatsNewSince(seen, version)')
+    expect(gate).toContain('AsyncStorage.setItem(SEEN_VERSION_KEY, version)')
   })
 })

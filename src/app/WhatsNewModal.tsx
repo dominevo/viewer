@@ -22,9 +22,10 @@
  * history: an empty panel would say "nothing ever changed".
  */
 import React, { useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
+import { SheetModal } from '../components/ui/SheetModal.js'
 import { ChevronDown, ChevronRight } from '../lib/icons.js'
 import { hapticTap } from '../lib/haptics.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -35,6 +36,12 @@ export interface WhatsNewModalProps {
   readonly visible: boolean
   /** The running version's entry — highlighted. Null on a version with none. */
   readonly latest: WhatsNewEntry | null
+  /**
+   * Every version the operator has not read, newest first (launch dialog).
+   * Each is its own section; the first is the accent one. When given, it
+   * replaces `latest`.
+   */
+  readonly recent?: readonly WhatsNewEntry[]
   /** Everything older, newest first. */
   readonly past: readonly WhatsNewEntry[]
   readonly onClose: () => void
@@ -138,68 +145,57 @@ function PastPanel({
   )
 }
 
-export function WhatsNewModal({ visible, latest, past, onClose }: WhatsNewModalProps) {
+export function WhatsNewModal({ visible, latest, recent, past, onClose }: WhatsNewModalProps) {
   const { t, i18n } = useTranslation()
   const { colors } = useTheme()
   const language = i18n.language
+  const sections: readonly WhatsNewEntry[] = recent ?? (latest !== null ? [latest] : [])
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        {/* Tapping outside closes — this panel asks nothing, it only tells. */}
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          accessibilityRole="button"
-          accessibilityLabel={t('v2.common.close')}
-          onPress={onClose}
-        />
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.backgroundElevated, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.title, { color: colors.foreground }]}>
-            {t('v2.updates.whatsNewHeading')}
-          </Text>
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-            {latest !== null ? (
-              <View style={[styles.latest, { borderColor: colors.primary }]}>
-                <View style={styles.latestHeader}>
-                  <Text style={[styles.latestVersion, { color: colors.primary }]}>
-                    {latest.version}
-                  </Text>
-                  <Text style={[styles.pastDate, { color: colors.foregroundMuted }]}>
-                    {formatDate(latest.date, language)}
-                  </Text>
-                </View>
-                <Notes entry={latest} language={language} />
-              </View>
-            ) : null}
-            {past.length > 0 ? (
-              <PastPanel past={past} language={language} />
-            ) : null}
-          </ScrollView>
-          <Pressable
-            accessibilityRole="button"
-            onPress={onClose}
-            style={[styles.close, { backgroundColor: colors.primary }]}
+    <SheetModal
+      visible={visible}
+      onClose={onClose}
+      centered
+      backdropLabel={t('v2.common.close')}
+      sheetStyle={[
+        styles.card,
+        { backgroundColor: colors.backgroundElevated, borderColor: colors.border },
+      ]}
+    >
+      <Text style={[styles.title, { color: colors.foreground }]}>
+        {t('v2.updates.whatsNewHeading')}
+      </Text>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+        {sections.map((entry, index) => (
+          <View
+            key={entry.version}
+            testID={`whats-new-section-${entry.version}`}
+            style={[styles.latest, { borderColor: index === 0 ? colors.primary : colors.border }]}
           >
-            <Text style={styles.closeLabel}>{t('v2.common.ok')}</Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
+            <View style={styles.latestHeader}>
+              <Text style={[styles.latestVersion, { color: index === 0 ? colors.primary : colors.foreground }]}>
+                {entry.version}
+              </Text>
+              <Text style={[styles.pastDate, { color: colors.foregroundMuted }]}>
+                {formatDate(entry.date, language)}
+              </Text>
+            </View>
+            <Notes entry={entry} language={language} />
+          </View>
+        ))}
+        {past.length > 0 ? <PastPanel past={past} language={language} /> : null}
+      </ScrollView>
+      <Pressable
+        accessibilityRole="button"
+        onPress={onClose}
+        style={[styles.close, { backgroundColor: colors.primary }]}
+      >
+        <Text style={[styles.closeLabel, { color: colors.primaryForeground }]}>{t('v2.common.ok')}</Text>
+      </Pressable>
+    </SheetModal>
   )
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: SPACING.lg,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
   card: {
     width: '100%',
     maxWidth: 460,
@@ -248,5 +244,5 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.sm,
     borderRadius: RADIUS.md,
   },
-  closeLabel: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  closeLabel: { fontSize: 13, fontWeight: '600' },
 })

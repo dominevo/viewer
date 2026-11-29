@@ -21,7 +21,7 @@ import { log } from '../lib/logger.js'
 import { useConfirm } from '../components/ui/confirm.js'
 import { nativeReleaseState, storeUrlFor } from './native-release.js'
 import { runningBuildNumber } from './running-bundle.js'
-import { shouldShowWhatsNew, whatsNewHistory, type WhatsNewEntry } from './whats-new.js'
+import { shouldShowWhatsNew, whatsNewSince, WHATS_NEW, type WhatsNewEntry } from './whats-new.js'
 import { WhatsNewModal } from './WhatsNewModal.js'
 
 const SEEN_VERSION_KEY = 'dominevo.v2.whats-new.seen'
@@ -38,7 +38,7 @@ export function WhatsNewGate() {
   // the subject and every earlier one is reachable underneath it. Held here so
   // the same component serves the launch announcement and Settings → Info.
   const [notes, setNotes] = useState<{
-    readonly latest: WhatsNewEntry | null
+    readonly recent: readonly WhatsNewEntry[]
     readonly past: readonly WhatsNewEntry[]
   } | null>(null)
 
@@ -51,10 +51,11 @@ export function WhatsNewGate() {
         try {
           const seen = await AsyncStorage.getItem(SEEN_VERSION_KEY)
           if (cancelled || !shouldShowWhatsNew(seen, version)) return
-          const history = whatsNewHistory(version)
-          if (history.latest === null || version === null) return
+          // Every version missed since the last one seen, newest first.
+          const recent = whatsNewSince(seen, version)
+          if (recent.length === 0 || version === null) return
           await AsyncStorage.setItem(SEEN_VERSION_KEY, version)
-          setNotes(whatsNewHistory(version))
+          setNotes({ recent, past: WHATS_NEW.filter((entry) => !recent.includes(entry)) })
         } catch (err) {
           log.debug('app', "what's new could not be shown", { error: err instanceof Error ? err.message : String(err) })
         }
@@ -94,7 +95,8 @@ export function WhatsNewGate() {
   return (
     <WhatsNewModal
       visible={notes !== null}
-      latest={notes?.latest ?? null}
+      latest={null}
+      recent={notes?.recent}
       past={notes?.past ?? []}
       onClose={() => {
         setNotes(null)
