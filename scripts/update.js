@@ -155,7 +155,7 @@ async function main() {
   try {
     // Keep package-lock.json's root "version" in sync with the bump — a
     // desynced lockfile fails `npm ci` on the next EAS native build (same
-    // fix release-ios.js already carries).
+    // fix release-native.js already carries).
     info("Syncing package-lock.json...");
     await run("npm", ["install", "--package-lock-only", "--no-audit", "--no-fund"]);
     ok("package-lock.json synced");

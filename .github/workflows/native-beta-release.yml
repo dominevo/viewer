@@ -1,7 +1,8 @@
-name: Android beta release
+name: Native beta release
 
-# A `beta-<version>` tag builds the Android APK on EAS and publishes it to a
-# GitHub release of this repo. `npm run release:android:*` pushes the tag.
+# A `beta-<version>` tag (pushed by `npm run release:native:*`) builds Android and
+# iOS on EAS: the APK, and the iOS build submitted to TestFlight with the
+# credentials stored on EAS. ONE GitHub release is created after both.
 on:
   push:
     tags:
@@ -17,26 +18,28 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-beta-release-${{ github.event.inputs.tag || github.ref_name }}
+  group: native-beta-release-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
+env:
+  EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
 jobs:
-  release:
+  android:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      GH_TOKEN: ${{ github.token }}
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+      build_url: ${{ steps.build.outputs.page }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-
       - name: Resolve tag and check it against package.json
         id: ver
         env:
@@ -54,32 +57,81 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-
-      - name: Install
-        run: npm ci
-
+      - run: npm ci
       - uses: expo/expo-github-action@v8
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
-
       - name: Build the APK on EAS
         id: build
         run: |
           eas build --platform android --profile beta-apk --non-interactive --wait --json > build.json
-          URL=$(node -e "const b=JSON.parse(require('fs').readFileSync('build.json','utf8')); const x=Array.isArray(b)?b[0]:b; if(!x||x.status!=='FINISHED'||!x.artifacts?.buildUrl){console.error('EAS build did not finish:',x&&x.status);process.exit(1)}; console.log(x.artifacts.buildUrl)")
-          curl -fsSL "$URL" -o dominevo-beta.apk
+          node -e "const b=JSON.parse(require('fs').readFileSync('build.json','utf8')); const x=Array.isArray(b)?b[0]:b; if(!x||x.status!=='FINISHED'||!x.artifacts?.buildUrl){console.error('EAS build did not finish:',x&&x.status);process.exit(1)}; require('fs').writeFileSync('apk-url.txt',x.artifacts.buildUrl); console.log('page='+(x.buildDetailsPageUrl||'https://expo.dev/builds/'+x.id))" >> "$GITHUB_OUTPUT"
+          curl -fsSL "$(cat apk-url.txt)" -o dominevo-beta.apk
           ls -l dominevo-beta.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dominevo-beta-apk
+          path: dominevo-beta.apk
+          if-no-files-found: error
 
+  ios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      build_url: ${{ steps.build.outputs.page }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      # The App Store Connect credentials are held on EAS (eas.json names only the
+      # Apple team and the app id), so the EXPO_TOKEN is the only secret needed.
+      - name: Build on EAS and submit to TestFlight
+        id: build
+        run: |
+          eas build --platform ios --profile production --non-interactive --wait --auto-submit-with-profile production --json > build.json
+          node -e "const b=JSON.parse(require('fs').readFileSync('build.json','utf8')); const x=Array.isArray(b)?b[0]:b; if(!x){process.exit(1)}; console.log('page='+(x.buildDetailsPageUrl||'https://expo.dev/builds/'+x.id)); if(x.status!=='FINISHED'){console.error('EAS build did not finish:',x.status);process.exit(1)}" >> "$GITHUB_OUTPUT"
+
+  release:
+    # Android is the asset: publish whenever it succeeded, and say so when iOS did not.
+    needs: [android, ios]
+    if: ${{ always() && needs.android.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: dominevo-beta-apk
       - name: Release notes
         env:
-          VERSION: ${{ steps.ver.outputs.version }}
-        run: node scripts/lib/android-release-notes.js "$VERSION" > release-notes.md
-
+          VERSION: ${{ needs.android.outputs.version }}
+          IOS_STATUS: ${{ needs.ios.result }}
+          ANDROID_URL: ${{ needs.android.outputs.build_url }}
+          IOS_URL: ${{ needs.ios.outputs.build_url }}
+        run: |
+          BUILD_NUMBER=$(node -p "require('./public/native-release.json').buildNumber")
+          node scripts/lib/release-notes.js "$VERSION" --build-number "$BUILD_NUMBER" --ios-status "$IOS_STATUS" --android-url "$ANDROID_URL" --ios-url "$IOS_URL" > release-notes.md
       - name: Publish the GitHub release
         env:
-          TAG: ${{ steps.ver.outputs.tag }}
-          VERSION: ${{ steps.ver.outputs.version }}
+          TAG: ${{ needs.android.outputs.tag }}
+          VERSION: ${{ needs.android.outputs.version }}
         run: |
           TITLE="Dominevo beta $VERSION (Android APK)"
           if gh release view "$TAG" >/dev/null 2>&1; then

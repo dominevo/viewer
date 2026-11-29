@@ -17,7 +17,7 @@ Guidance for coding agents working in this repository. `CLAUDE.md` is a one-line
 
 ## Shipping a release
 
-**Shipping a release** (OTA `update:*`, `release:ios:*` / `release:android:*`, a version bump, `build:orchestrator`, the submodule pin): load `.claude/skills/camstack-viewer-release/SKILL.md` first.
+**Shipping a release** (OTA `update:*`, `release:native:*`, a version bump, `build:orchestrator`, the submodule pin): load `.claude/skills/camstack-viewer-release/SKILL.md` first.
 
 - **Write the `src/app/whats-new.ts` entry FIRST** — one short line per change, en + it, under 90 characters. The ship scripts run `scripts/lib/check-whats-new.js` and refuse to bump without it.
 - Check viewer CI (`gh run list --repo dominevo/viewer`) before shipping; a red CI does not stop an OTA.
@@ -67,8 +67,7 @@ npm run sync:embed         # Build web + self-contained OTA embed artifacts
 npm run build:orchestrator # Web build with /viewer base path + copy into addon-pipeline-orchestrator assets
 npm run prebuild:clean     # Regenerate ios/ and android/ from scratch
 npm run update:patch       # Bump patch version + EAS OTA push + git push
-npm run release:ios:patch  # Full iOS release (bump + EAS build + submit)
-npm run release:android:patch  # Bump + push + tag beta-<version>; CI builds the APK and publishes the GitHub release
+npm run release:native:patch  # iOS + Android: bump, push, tag beta-<version>; CI builds both and publishes the GitHub release
 ```
 
 The proven ship chain for an app change: whats-new entry → `npm run update:patch` (OTA) → `npm run build:orchestrator` → `dominevo deploy packages/addon-pipeline-orchestrator` (from dominevo-server) → commit the submodule pin + embedded bundle in dominevo-server and push. Details: `.claude/skills/camstack-viewer-release/SKILL.md`.

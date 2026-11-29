@@ -20,8 +20,7 @@
  * a transient "copied" state only on success). Never throws; guards nullish input.
  *
  * NOTE: because `expo-clipboard` is a NATIVE module, this only becomes functional
- * on an installed binary after a NATIVE release (`npm run release:ios:*` /
- * `release:android:*`) that bundles it. A JS-only OTA (`npm run update:*`) ships
+ * on an installed binary after a NATIVE release (`npm run release:native:*`) that bundles it. A JS-only OTA (`npm run update:*`) ships
  * the safe fall-through but cannot add the native module to an existing binary.
  */
 import { Platform } from 'react-native'

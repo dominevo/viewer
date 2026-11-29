@@ -9,7 +9,7 @@
  * binary does not contain throws at launch. So an OTA is safe exactly when no
  * native input moved: `modules/**`, `plugins/**`, the `plugins` list of
  * app.config.ts, or a dependency that ships native code. Anything else is a
- * native release (`release:ios:*` / `release:android:*`), which moves
+ * native release (`release:native:*`), which moves
  * `runtimeVersion` and so restarts the comparison.
  *
  * Fails closed: if the baseline commit cannot be found, nothing ships.
@@ -77,7 +77,7 @@ function failureMessage(problems, runtimeVersion) {
     "",
     "An OTA ships JavaScript only. JavaScript that needs this native code crashes every",
     "installed binary that lacks it at launch. Ship a native release instead:",
-    "  npm run release:ios:patch / release:android:patch   (they move runtimeVersion)",
+    "  npm run release:native:patch   (moves runtimeVersion, iOS and Android together)",
   ].join("\n");
 }
 

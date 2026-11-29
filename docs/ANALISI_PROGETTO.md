@@ -396,8 +396,7 @@ Port: 3000 → 80
 | `npm run build:android` | EAS Build Android production |
 | `npm run submit:ios` | Submit to App Store |
 | `npm run submit:android` | Submit to Google Play |
-| `npm run release:ios:patch` | Bump + build + submit iOS |
-| `npm run release:android:patch` | Bump + build + submit Android |
+| `npm run release:native:patch` | Bump + tag; CI builds iOS (TestFlight) + Android (GitHub release) |
 
 ### OTA Updates
 

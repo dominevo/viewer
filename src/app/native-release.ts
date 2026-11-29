@@ -1,7 +1,7 @@
 /**
  * The newest NATIVE build — the one an OTA cannot deliver.
  *
- * `scripts/release-ios.js` writes `public/native-release.json` on every
+ * `scripts/release-native.js` writes `public/native-release.json` on every
  * native release; the web build carries it and the hub serves it at
  * `/viewer/dominevo/native-release.json`. The app compares that with the
  * binary it runs in and, when the file names a newer build, says so once per

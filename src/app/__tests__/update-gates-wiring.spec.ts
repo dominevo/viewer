@@ -56,7 +56,7 @@ describe('update announcements', () => {
     expect(fs).toContain('runtimeQuiesce.begin()')
   })
   it('the release script publishes native-release.json and commits it', () => {
-    const src = read('../../../scripts/release-ios.js')
+    const src = read('../../../scripts/release-native.js')
     expect(src).toContain('public/native-release.json')
     expect(src).toContain('"public/native-release.json"]')
   })
