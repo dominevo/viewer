@@ -197,8 +197,23 @@ describe('replaceServerGridsEntry — account grids are applied onto ONE hub', (
     const incoming: readonly Grid[] = [{ id: 'gB', name: 'MARK-A-from-B', cameraIds: [101] }]
     const once = replaceServerGridsEntry(local, 'hub-a', incoming)
     const twice = replaceServerGridsEntry(once, 'hub-a', incoming)
-    expect(twice.filter((g) => g.serverId === 'hub-a').map((g) => g.id)).toEqual(['gB@hub-a'])
+    expect(twice.filter((g) => g.serverId === 'hub-a').map((g) => g.id)).toEqual(
+      once.filter((g) => g.serverId === 'hub-a').map((g) => g.id),
+    )
     expect(twice.find((g) => g.id === 'gB')?.name).toBe('MARK-B-keep')
+  })
+
+  it('the suffix of a URL server id is route-safe and distinct per server', () => {
+    const urlLocal: readonly Grid[] = [{ id: 'gB', name: 'MARK-B', serverId: 'hub-b', cameraIds: [1] }]
+    const incoming: readonly Grid[] = [{ id: 'gB', name: 'MARK-X', cameraIds: [2] }]
+    const a = replaceServerGridsEntry(urlLocal, 'https://dominevo.example.top', incoming)
+    const idA = a.find((g) => g.serverId === 'https://dominevo.example.top')?.id ?? ''
+    expect(idA).toMatch(/^[A-Za-z0-9_@-]+$/)
+    expect(replaceServerGridsEntry(a, 'https://dominevo.example.top', incoming).map((g) => g.id)).toEqual(
+      a.map((g) => g.id),
+    )
+    const b = replaceServerGridsEntry(urlLocal, 'https://dominevo-example.top', incoming)
+    expect(b.find((g) => g.serverId === 'https://dominevo-example.top')?.id).not.toBe(idA)
   })
 })
 

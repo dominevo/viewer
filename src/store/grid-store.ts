@@ -411,6 +411,21 @@ export function setGridOptionsEntry(
 }
 
 /**
+ * A route-safe, deterministic suffix for a server id (a URL such as
+ * `https://hub.example`): the host slug (`[A-Za-z0-9_-]` only) plus a short
+ * hash of the full id, so two server ids that slug alike stay distinct. A
+ * grid id lands in `/grid/<id>`, where `://` collapses to `:/` and 404s.
+ */
+export function routeSafeServerSuffix(serverId: string): string {
+  const slug = serverId.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
+  let hash = 0x811c9dc5
+  for (let i = 0; i < serverId.length; i++) {
+    hash = Math.imul(hash ^ serverId.charCodeAt(i), 0x01000193) >>> 0
+  }
+  return `${slug}-${hash.toString(36)}`
+}
+
+/**
  * Replace ONE hub's grids, keeping every other hub's in place (the account
  * sync's apply path, and a copy from another hub). Each incoming grid is
  * stamped with `serverId`; an id another hub's grid already uses is suffixed
@@ -425,7 +440,7 @@ export function replaceServerGridsEntry(
   const takenElsewhere = new Set(others.map((g) => g.id))
   const mine = incoming.map((g) => ({
     ...g,
-    id: takenElsewhere.has(g.id) ? `${g.id}@${serverId}` : g.id,
+    id: takenElsewhere.has(g.id) ? `${g.id}@${routeSafeServerSuffix(serverId)}` : g.id,
     serverId,
   }))
   return [...others, ...mine]
