@@ -21,12 +21,12 @@ describe('resolveEmbedLocation — never frame the hub from another origin', () 
       resolveEmbedLocation({
         serverUrl: 'https://hub.example.com:4443/',
         mode: 'grid',
-        pageOrigin: 'https://dominevo.app',
+        pageOrigin: 'https://viewer.dominevo.app',
         mountPrefix: '/',
       }),
     ).toEqual({
-      src: 'https://dominevo.app/embed/index.html?mode=grid',
-      origin: 'https://dominevo.app',
+      src: 'https://viewer.dominevo.app/embed/index.html?mode=grid',
+      origin: 'https://viewer.dominevo.app',
     })
   })
 

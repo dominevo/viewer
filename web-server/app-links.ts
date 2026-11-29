@@ -4,7 +4,7 @@
  * `/.well-known/assetlinks.json`.
  *
  * Ported from dominevo-link (`src/app-links.mjs`), which this server
- * supersedes: the hosted viewer PWA at https://dominevo.app IS the link
+ * supersedes: the hosted viewer PWA at https://viewer.dominevo.app IS the link
  * domain now (operator decision 2026-10-06). The team id and bundle ids are
  * REDECLARED from `app.config.ts` (`ios.bundleIdentifier`, `android.package`)
  * and the hub's `well-known-app-links.ts` — different deploy units, nothing to

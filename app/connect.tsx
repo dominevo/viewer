@@ -1,5 +1,5 @@
 // `/connect?hub=<origin>` — the "add this server" link
-// (https://dominevo.app/connect?hub=…). OUTSIDE the (app) auth group on
+// (https://viewer.dominevo.app/connect?hub=…). OUTSIDE the (app) auth group on
 // purpose: it must render, and survive its own login, while signed out. The
 // rules (offer, never replace) live in src/connection/hub-link.ts.
 import { ConnectScreen } from "../src/screens/ConnectScreen";

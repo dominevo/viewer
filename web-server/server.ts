@@ -1,5 +1,5 @@
 /**
- * The production server for the hosted viewer PWA (https://dominevo.app).
+ * The production server for the hosted viewer PWA (https://viewer.dominevo.app).
  *
  * Serves the static web export (`dist/`, built with base path `/`), the SPA
  * fallback, the Universal/App Link pair and `/health`. It talks to no hub:

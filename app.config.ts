@@ -12,11 +12,9 @@ const { ALTERNATE_ICONS } = require("./config-alternate-icons.js");
 // serves under and what the manifest names cannot drift apart again.
 const webMountPrefix: string = getWebMountPrefix();
 
-// TODO(operator, planning#757): the universal-link host of the Dominevo app is
-// dominevo.app; the hub-side apple-app-site-association / assetlinks for it are
-// later work. Until then the links point at no host that serves them, so
-// associated domains and Android autoVerify are declared but cannot verify.
-const LINK_HOST = "dominevo.app";
+// The universal-link host of the Dominevo app: the hosted viewer PWA on Railway,
+// which serves apple-app-site-association and assetlinks.json for it.
+const LINK_HOST = "viewer.dominevo.app";
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
