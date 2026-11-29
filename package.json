@@ -47,7 +47,6 @@
     "build:ha-addon": "EXPO_PUBLIC_WEB_BASE_PATH=/api/hassio_ingress/dominevo npm run build:web && node scripts/copy-dist-to-ha-addon.js",
     "build:orchestrator": "EXPO_PUBLIC_WEB_BASE_PATH=/viewer npm run build:web && node scripts/copy-dist-to-orchestrator.js",
     "build:web:all-targets": "npm run build:web:embedded && npm run build:ha-addon",
-    "regen:icons": "node scripts/regen-icons.js",
     "test:nvr-videoclips": "node scripts/test-nvr-videoclips.mjs",
     "test:events-app-api": "node scripts/test-events-app-api.mjs",
     "test:nvr-api": "node scripts/test-nvr-api.mjs",

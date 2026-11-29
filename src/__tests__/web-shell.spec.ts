@@ -137,8 +137,9 @@ describe('the manifest template is one app, under the mount prefix', () => {
   })
 
   it('carries the app colours, not the Expo defaults', () => {
+    // Light is the default: the install splash (background_color) is light stone.
     expect(manifest.theme_color).toBe(THEME.dark.background)
-    expect(manifest.background_color).toBe(THEME.dark.background)
+    expect(manifest.background_color).toBe('#f5f5f4')
     expect(manifest.display).toBe('standalone')
     expect(manifest.orientation).toBe('any')
   })

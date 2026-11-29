@@ -7,11 +7,7 @@ if (!config.resolver.assetExts.includes("html")) {
   config.resolver.assetExts.push("html");
 }
 
-// Exclude unused assets: logos/ contains source files for icon generation (logoV1, logoV2),
-// used only by regen-icons script at build time, never required in the app bundle.
-const logosBlock = /[\/\\]assets[\/\\]logos[\/\\]/;
 config.resolver.blockList = [
-  logosBlock,
   ...(Array.isArray(config.resolver.blockList) ? config.resolver.blockList : [config.resolver.blockList].filter(Boolean)),
 ];
 
