@@ -4,6 +4,7 @@ import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-c
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '../theme/theme-provider.js'
 import { ThemedStatusBar } from './ThemedStatusBar.js'
+import { PwaStatusStrip } from './PwaStatusStrip.js'
 import { ServerProvider } from './ServerProvider.js'
 import { CameraOrderBoot } from './CameraOrderBoot.js'
 import { ServerScopeBinder } from './ServerScopeBinder.js'
@@ -63,6 +64,7 @@ export function RootProviders({ children }: { children: React.ReactNode }) {
           <QueryClientProvider client={queryClient}>
             <ThemeProvider>
               <ThemedStatusBar />
+              <PwaStatusStrip />
               <ConfirmProvider>
                 <ServerProvider>
                   <CameraOrderBoot />

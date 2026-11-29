@@ -85,21 +85,31 @@ describe('the shell template declares the safe area', () => {
     )
   })
 
-  it('paints the OS bands and the body with the app background, per colour scheme', () => {
-    const light = THEME.light.background
-    const dark = THEME.dark.background
+  it('paints the OS bands and html/body amber (colors.primary), #root with the app background', () => {
+    const light = THEME.light.primary
+    const dark = THEME.dark.primary
     expect(shell).toContain(
       `<meta name="theme-color" media="(prefers-color-scheme: light)" content="${light}"`,
     )
     expect(shell).toContain(
       `<meta name="theme-color" media="(prefers-color-scheme: dark)" content="${dark}"`,
     )
-    expect(shell).toMatch(new RegExp(`body\\s*\\{\\s*background:\\s*${light}`))
+    expect(shell).toMatch(new RegExp(`html,\\s*body\\s*\\{\\s*background:\\s*${light}`))
     expect(shell).toMatch(
       new RegExp(
-        `@media \\(prefers-color-scheme: dark\\)\\s*\\{\\s*body\\s*\\{\\s*background:\\s*${dark}`,
+        `@media \\(prefers-color-scheme: dark\\)\\s*\\{\\s*html,\\s*body\\s*\\{\\s*background:\\s*${dark}`,
       ),
     )
+    expect(shell).toMatch(new RegExp(`#root\\s*\\{\\s*background:\\s*${THEME.light.background}`))
+    expect(shell).toMatch(new RegExp(`#root\\s*\\{\\s*background:\\s*${THEME.dark.background}`))
+  })
+
+  it('mounts the status strip once at the provider root, painted colors.primary', () => {
+    const root = read('src/app/RootProviders.tsx')
+    expect(root).toContain('<PwaStatusStrip />')
+    const strip = read('src/app/PwaStatusStrip.tsx')
+    expect(strip).toContain('colors.primary')
+    expect(strip).toContain('env(safe-area-inset-top)')
   })
 })
 
@@ -138,7 +148,7 @@ describe('the manifest template is one app, under the mount prefix', () => {
 
   it('carries the app colours, not the Expo defaults', () => {
     // Light is the default: the install splash (background_color) is light stone.
-    expect(manifest.theme_color).toBe(THEME.dark.background)
+    expect(manifest.theme_color).toBe(THEME.light.primary)
     expect(manifest.background_color).toBe('#f5f5f4')
     expect(manifest.display).toBe('standalone')
     expect(manifest.orientation).toBe('any')
