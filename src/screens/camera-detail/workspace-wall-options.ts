@@ -33,6 +33,7 @@
  * Pure — no React, no store.
  */
 import type { OverlayConfig, OverlayLayer } from '../../components/camera/overlay/overlay-config.js'
+import type { OverlayPosition } from '../../components/camera/overlay/overlay-position.js'
 import { highlightBorderEnabled } from '../../components/camera/overlay/highlight-border.js'
 import type { GridHighlightEmbedConfig } from '../../grid-embed/embed-config.js'
 import {
@@ -53,6 +54,8 @@ export interface WorkspaceWallOptions {
   /** The overlay document the bar's Overlay menu edited — this wall's copy of
    *  the single view's, for every tile. */
   readonly overlay?: OverlayConfig
+  /** Where the viewing device's pill sits on the whole wall. */
+  readonly deviceInfo?: OverlayPosition
   readonly activeOnly?: boolean
 }
 
@@ -65,6 +68,8 @@ export interface WorkspaceWallPrimary {
   readonly highlight: GridHighlightEmbedConfig
   /** The primary's overlay document (the single view's). */
   readonly overlay: OverlayConfig
+  /** Where the viewing device's pill sits (the single view's setting). */
+  readonly deviceInfo: OverlayPosition
 }
 
 /** Everything the wall and its bar draw, resolved. */
@@ -77,6 +82,8 @@ export interface ResolvedWorkspaceWall {
   readonly highlight: GridHighlightEmbedConfig
   /** This wall's overlay document: what every tile draws. */
   readonly overlay: OverlayConfig
+  /** The viewing device's pill: ONE per wall, anchored to the whole grid. */
+  readonly deviceInfo: OverlayPosition
   readonly layers: readonly OverlayLayer[]
   /** The embed's box switch — the `objects` layer. */
   readonly showBoxes: boolean
@@ -129,6 +136,7 @@ export function resolveWorkspaceWall(
       liveOverlaysVisible,
     ),
     overlay,
+    deviceInfo: options.deviceInfo ?? primary.deviceInfo,
     layers,
     showBoxes: layers.includes('objects'),
     showMotion: layers.includes('motion'),

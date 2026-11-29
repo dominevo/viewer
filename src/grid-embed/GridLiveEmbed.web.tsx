@@ -10,10 +10,15 @@ import { useTranslation } from 'react-i18next'
 import { RotateCw } from '../lib/icons.js'
 import { useServer } from '../app/ServerProvider.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { GridDeviceInfo } from '../components/grid/GridDeviceInfo.js'
 import { SPACING } from '../theme/tokens.js'
 import type { GridQuality, GridLayout } from '../store/grid-store.js'
-import { buildGridEmbedConfig, type GridHighlightEmbedConfig } from './embed-config.js'
+import {
+  buildGridEmbedConfig,
+  type GridHighlightEmbedConfig,
+  type TileOverlayEmbedConfig,
+} from './embed-config.js'
+import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
+import { GridDeviceInfo } from '../components/grid/GridDeviceInfo.js'
 import { buildTileLabels } from './tile-labels.js'
 import {
   coerceGridHostMessage,
@@ -41,6 +46,11 @@ interface GridLiveEmbedProps {
   readonly showBoxes?: boolean
   readonly showMotion?: boolean
   readonly ptzIds?: readonly number[]
+  /** Per-device indicators (see `buildTileOverlayMap`): the grid's overlay
+   *  document, drawn on EVERY tile with that camera's own data. */
+  readonly overlays?: Readonly<Record<string, TileOverlayEmbedConfig>>
+  /** Where the viewing device's pill sits on the whole wall (drawn once, by the host). */
+  readonly deviceInfo?: OverlayPosition
   readonly onTileTap?: (deviceId: number, rect: TileRect) => void
   readonly onTileLongPress?: (deviceId: number, rect: TileRect) => void
   readonly onTileOpen?: (deviceId: number) => void
@@ -62,7 +72,7 @@ interface GridLiveEmbedProps {
 }
 
 export function GridLiveEmbed(props: GridLiveEmbedProps) {
-  const { devices, quality, layout, showName, audioOnIds, pausedIds, highlight, activeOnly, showBoxes, showMotion, ptzIds, editable, spans } = props
+  const { devices, quality, layout, showName, audioOnIds, pausedIds, highlight, activeOnly, showBoxes, showMotion, ptzIds, editable, spans, overlays, deviceInfo } = props
   const { server, token } = useServer()
   const { colors } = useTheme()
   const { t } = useTranslation()
@@ -105,12 +115,13 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
             audioOnIds,
             pausedIds,
             ptzIds,
+            overlays,
             editable,
             spans,
             labels,
           })
         : {},
-    [serverUrl, token, devices, showName, quality, layout, highlight, activeOnly, showBoxes, showMotion, audioOnIds, pausedIds, ptzIds, editable, spans, labels],
+    [serverUrl, token, devices, showName, quality, layout, highlight, activeOnly, showBoxes, showMotion, audioOnIds, pausedIds, ptzIds, overlays, editable, spans, labels],
   )
 
   const onHostMessage = useCallback(
@@ -216,6 +227,13 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
   useEffect(() => postCommand({ kind: 'setActiveOnly', value: activeOnly ?? false }), [activeOnly, postCommand])
   useEffect(() => postCommand({ kind: 'setShowBoxes', value: showBoxes ?? false }), [showBoxes, postCommand])
   useEffect(() => postCommand({ kind: 'setShowMotion', value: showMotion ?? false }), [showMotion, postCommand])
+  // Keyed by the serialised map: the host rebuilds it every render.
+  const overlaysKey = JSON.stringify(overlays ?? {})
+  useEffect(
+    () => postCommand({ kind: 'setOverlays', value: overlays ?? {} }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [overlaysKey, postCommand],
+  )
 
   useEffect(() => {
     const onOnline = (): void => postCommand({ kind: 'reconnect' })
@@ -278,7 +296,7 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
         </View>
       )}
       {/* The embed is one WebView/iframe: the app draws the device pill OVER it. */}
-      <GridDeviceInfo />
+      <GridDeviceInfo position={deviceInfo ?? 'off'} />
     </View>
   )
 }

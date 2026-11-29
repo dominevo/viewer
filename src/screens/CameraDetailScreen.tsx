@@ -437,12 +437,10 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     setStreamDefault('clipLoop', !clipLoop)
   }, [setStreamDefault, clipLoop])
 
-  // On iOS the WebView embed renders its OWN highlight (a host border is
-  // occluded by the WebView's video layer). iOS now always uses the WebView
-  // embed. The stats read-out is NOT the embed's any more: the embed's pill was
-  // pinned bottom-left and ignored the operator's position, so the host draws
-  // it from the embed's samples like on every other platform.
-  const useWebViewPlayer = Platform.OS === 'ios'
+  // The player is the WebView embed on every native platform, and it renders its
+  // OWN highlight on the live edge (a host border is occluded by the WebView's
+  // video layer). The host border below draws only over RECORDED playback, and
+  // the host runs no detection / audio subscription of its own for the border.
 
   // PTZ MOVES the camera, so it is an `actuate`-grade surface: a session the
   // hub would refuse never sees the toolbar disc, and therefore never reaches
@@ -543,14 +541,14 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
 
   // For the WebView player the embed computes + draws highlight itself (same
   // solution as the grid), so skip the native detection/audio subscriptions here.
-  const detState = useDetections(deviceId, cameraHighlight.detection && !useWebViewPlayer)
+  const detState = useDetections(deviceId, false)
   const detMatch =
     cameraHighlight.detection &&
     detState.boxes.some(
       (b) => matchesDetectionClass(cameraHighlight.detectionClasses, b.label),
     )
   const detActive = useHeld(detMatch, settings.grid.detectionHoldSec * 1000)
-  const audioRaw = useAudioActive(deviceId, useWebViewPlayer ? 'off' : cameraHighlight.audio, cameraHighlight.audioDb)
+  const audioRaw = useAudioActive(deviceId, 'off', cameraHighlight.audioDb)
   const audioActive = useHeld(
     cameraHighlight.audio !== 'off' && audioRaw,
     AUDIO_HIGHLIGHT_HOLD_SEC * 1000,
@@ -2693,8 +2691,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // ungated — `WorkspaceStage` merges the bar's session choices over them and
   // applies the same live-edge gate (`workspace-wall-options.ts`).
   const wallPrimary = useMemo<WorkspaceWallPrimary>(
-    () => ({ quality, highlight: embedHighlight, overlay }),
-    [quality, embedHighlight, overlay],
+    () => ({ quality, highlight: embedHighlight, overlay, deviceInfo: deviceInfoPosition }),
+    [quality, embedHighlight, overlay, deviceInfoPosition],
   )
 
   // ── ONE transport state, TWO affordances ──────────────────────────────────
@@ -2902,7 +2900,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                 deviceId={deviceId}
                 muted={muted}
                 target={liveTarget}
-                highlight={useWebViewPlayer ? activeEmbedHighlight : undefined}
+                highlight={activeEmbedHighlight}
                 initialSeekMs={embedInitialSeek}
                 initialClip={embedInitialClip}
                 onPlaybackState={onEmbedPlaybackState}
@@ -3003,7 +3001,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
               embed (iOS) draws its OWN on the live edge, so there this one draws
               only over RECORDED playback, where the embed's highlight is gated
               off. Color/thickness from the global highlight appearance settings. */}
-          {highlightType && (!useWebViewPlayer || playbackOverlaysVisible) && gates.border && highlightBorderEnabled(cameraHighlight) ? (
+          {highlightType && playbackOverlaysVisible && gates.border && highlightBorderEnabled(cameraHighlight) ? (
             <View
               pointerEvents="none"
               style={[

@@ -195,6 +195,7 @@ export function WorkspaceStage({
       quality={wall.quality}
       highlight={wall.highlight}
       overlay={wall.overlay}
+      deviceInfo={wall.deviceInfo}
       layoutChoice={wall.layout}
       activeOnly={wall.activeOnly}
       onGoTo={onGoTo}
@@ -233,6 +234,8 @@ export function WorkspaceStage({
           onSelectLayout={(layout) => setWallOptions({ layout })}
           overlay={wall.overlay}
           onChangeOverlay={(overlay) => setWallOptions({ overlay })}
+          deviceInfo={wall.deviceInfo}
+          onChangeDeviceInfo={(deviceInfo) => setWallOptions({ deviceInfo })}
           highlightSettings={wall.highlightSettings}
           onSetHighlightSettings={(patch) =>
             setWallOptions({ highlight: { ...wallOptions.highlight, ...patch } })

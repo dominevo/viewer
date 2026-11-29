@@ -35,6 +35,7 @@ import { GridMenuPanel } from './GridMenuPanel.js'
 import type { GridLayout, GridQuality, GridHighlightSettings } from '../../store/grid-store.js'
 import { QUALITY_ORDER, qualityLabelKey } from '../camera/stream-quality-labels.js'
 import type { OverlayConfig } from '../camera/overlay/overlay-config.js'
+import type { OverlayPosition } from '../camera/overlay/overlay-position.js'
 import { highlightBorderEnabled } from '../camera/overlay/highlight-border.js'
 import { TOOLBAR_POSITIONS, type ToolbarPosition } from '../../grid/grid-toolbar-placement.js'
 
@@ -64,6 +65,9 @@ export interface GridActionsInput {
    *  the ONE Overlay menu (elements, positions, box layers). */
   readonly overlay: OverlayConfig
   readonly onChangeOverlay: (next: OverlayConfig) => void
+  /** Where the viewing device's pill sits on the WHOLE wall (one per grid). */
+  readonly deviceInfo: OverlayPosition
+  readonly onChangeDeviceInfo: (next: OverlayPosition) => void
   /** PERSISTED per-grid highlight triggers + patcher (edited in the same menu). */
   readonly highlightSettings: GridHighlightSettings
   readonly onSetHighlightSettings: (patch: Partial<GridHighlightSettings>) => void
@@ -215,6 +219,8 @@ export function buildGridControlActions(
         <GridMenuPanel
           overlay={input.overlay}
           onChangeOverlay={input.onChangeOverlay}
+          deviceInfo={input.deviceInfo}
+          onChangeDeviceInfo={input.onChangeDeviceInfo}
           highlight={input.highlightSettings}
           onSetHighlight={input.onSetHighlightSettings}
         />

@@ -33,6 +33,7 @@ import { RotateCw } from '../lib/icons.js'
 import { useServer } from '../app/ServerProvider.js'
 import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
 import { useTheme } from '../theme/theme-provider.js'
+import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
 import { GridDeviceInfo } from '../components/grid/GridDeviceInfo.js'
 import { RADIUS, SPACING } from '../theme/tokens.js'
 import type { GridQuality, GridLayout } from '../store/grid-store.js'
@@ -80,6 +81,8 @@ interface GridLiveEmbedProps {
    *  page draws them per tile — the cell menu may only offer what something
    *  paints, and on this platform that is the embed. */
   readonly overlays?: Readonly<Record<string, TileOverlayEmbedConfig>>
+  /** Where the viewing device's pill sits on the whole wall (drawn once, by the host). */
+  readonly deviceInfo?: OverlayPosition
   readonly onTileTap?: (deviceId: number, rect: TileRect) => void
   readonly onTileLongPress?: (deviceId: number, rect: TileRect) => void
   /** The in-tile "open" button → navigate to the camera detail. */
@@ -126,6 +129,7 @@ export function GridLiveEmbed({
   showMotion,
   ptzIds,
   overlays,
+  deviceInfo,
   onTileTap,
   onTileLongPress,
   onTileOpen,
@@ -493,7 +497,7 @@ export function GridLiveEmbed({
         </View>
       )}
       {/* The embed is one WebView/iframe: the app draws the device pill OVER it. */}
-      <GridDeviceInfo />
+      <GridDeviceInfo position={deviceInfo ?? 'off'} />
     </View>
   )
 }

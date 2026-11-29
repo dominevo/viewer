@@ -600,6 +600,8 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
       onSelectLayout={updateGridLayout}
       overlay={gridOverlay}
       onChangeOverlay={(next) => updateGridOptions({ overlay: next, layers: next.layers })}
+      deviceInfo={options.deviceInfo}
+      onChangeDeviceInfo={(deviceInfo) => updateGridOptions({ deviceInfo })}
       highlightSettings={highlightSettings}
       onSetHighlightSettings={(patch) => updateGridHighlight({ ...highlightSettings, ...patch })}
       activeOnly={activeOnly}
@@ -697,6 +699,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
             // The grid's overlay document, one copy for every tile: the same
             // elements at the same positions, each fed by its own camera.
             overlays={tileOverlays}
+            deviceInfo={options.deviceInfo}
             ptzIds={ptzIds}
             onTileOpen={(id) => router.replace(`/camera/${id}`)}
             onAudioToggle={toggleAudio}

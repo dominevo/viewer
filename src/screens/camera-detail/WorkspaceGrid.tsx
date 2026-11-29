@@ -79,6 +79,7 @@ import { useCanActuate } from '../../hooks/use-user-scope.js'
 import { GridLiveEmbed } from '../../grid-embed/GridLiveEmbed.js'
 import { resolvePrimaryWallSpan } from '../../grid/auto-layout.js'
 import type { OverlayConfig } from '../../components/camera/overlay/overlay-config.js'
+import type { OverlayPosition } from '../../components/camera/overlay/overlay-position.js'
 import type { GridCellPanelKind } from '../../grid/cell-controls.js'
 import type { GridCellSpan } from '../../grid-embed/embed-messages.js'
 import {
@@ -130,6 +131,8 @@ export interface WorkspaceGridProps {
    * (`workspace-wall-options.ts`).
    */
   readonly overlay: OverlayConfig
+  /** Where the viewing device's pill sits on the whole wall. */
+  readonly deviceInfo: OverlayPosition
   /**
    * The bar's layout pick. `'auto'` is the wall's own split — the primary
    * enlarged; a number is the operator asking for that many even columns, so
@@ -194,6 +197,7 @@ export function WorkspaceGrid({
   quality,
   highlight,
   overlay,
+  deviceInfo,
   layoutChoice,
   activeOnly,
   onGoTo,
@@ -313,6 +317,7 @@ export function WorkspaceGrid({
           showMotion={showMotion}
           activeOnly={activeOnly}
           overlays={overlays}
+          deviceInfo={deviceInfo}
           onTileOpen={onGoTo}
           onPtzOpen={(id) => onCellPanel('ptz', id)}
           onCellPanelOpen={onCellPanel}

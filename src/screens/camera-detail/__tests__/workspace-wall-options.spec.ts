@@ -25,7 +25,7 @@ const HIGHLIGHT: GridHighlightEmbedConfig = {
   detection: true,
 }
 const OVERLAY = { ...parseOverlayConfig({}), layers: ['objects' as const] }
-const PRIMARY: WorkspaceWallPrimary = { quality: 'high', highlight: HIGHLIGHT, overlay: OVERLAY }
+const PRIMARY: WorkspaceWallPrimary = { quality: 'high', highlight: HIGHLIGHT, overlay: OVERLAY, deviceInfo: 'off' }
 
 afterEach(() => {
   useWorkspaceStore.setState({ workspace: EMPTY_WORKSPACE, wallOptions: NO_WALL_OPTIONS })

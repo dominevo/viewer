@@ -137,6 +137,11 @@ export interface OverlaySettingsSectionsProps {
   /** The camera has the doorbell feature AND this host paints the badge (the
    *  single-camera player). Absent ⟺ the doorbell switch is not offered. */
   readonly hasDoorbell?: boolean
+  /** The viewing device's pill. A grid supplies its OWN position (one pill for
+   *  the whole wall, stored on the grid); absent = the device-wide setting the
+   *  single view uses. */
+  readonly deviceInfo?: OverlayPosition
+  readonly onChangeDeviceInfo?: (next: OverlayPosition) => void
 }
 
 /** Everything drawn ON the picture — the two groups above the readouts. Derived
@@ -155,11 +160,15 @@ export function OverlaySettingsSections({
   highlight,
   onSetHighlight,
   hasDoorbell = false,
+  deviceInfo: deviceInfoOverride,
+  onChangeDeviceInfo,
 }: OverlaySettingsSectionsProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const deviceInfo = useSettingsStore((s) => s.settings.deviceInfo)
-  const setDeviceInfo = useSettingsStore((s) => s.setDeviceInfo)
+  const globalDeviceInfo = useSettingsStore((s) => s.settings.deviceInfo)
+  const setGlobalDeviceInfo = useSettingsStore((s) => s.setDeviceInfo)
+  const deviceInfo = deviceInfoOverride ?? globalDeviceInfo
+  const setDeviceInfo = onChangeDeviceInfo ?? setGlobalDeviceInfo
   // One question per row, answered by the shared list — never by a local
   // `context === 'grid-cell'` test, which is how two menus diverge.
   const shows = useCallback(

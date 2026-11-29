@@ -29,6 +29,7 @@ import {
   OVERLAY_LAYERS,
   type OverlayLayer,
 } from '../components/camera/overlay/overlay-config.js'
+import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
 import { renameStoredGridLocalIds } from './grid-local-store.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
 
@@ -79,6 +80,13 @@ export interface GridOptions {
    * grid's cameras.
    */
   readonly overlay?: Partial<OverlayConfig>
+  /**
+   * Where the VIEWING device's information pill (battery, clock, signal) sits on
+   * the wall. It describes the device running the viewer, not a camera, so it is
+   * ONE pill per wall anchored to the whole grid — never a row of every tile.
+   * Absent = off.
+   */
+  readonly deviceInfo?: OverlayPosition
 }
 
 /**
@@ -256,6 +264,7 @@ export const GRID_OPTION_DEFAULTS: ResolvedGridOptions = {
   activeOnly: false,
   layers: [],
   overlay: { ...parseOverlayConfig({}), layers: [] },
+  deviceInfo: 'off',
 }
 
 /** Resolve a grid's effective display options, falling back per field to the
@@ -289,6 +298,7 @@ export function resolveGridOptions(
     // The grid's copy of the single view's document: the stored raw document
     // through the single view's parser, its layer set the resolved one above.
     overlay: { ...parseOverlayConfig(options?.overlay ?? {}), layers },
+    deviceInfo: options?.deviceInfo ?? defaults.deviceInfo,
   }
 }
 

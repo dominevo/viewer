@@ -139,3 +139,21 @@ describe('live viewers and the overlay size travel to the wall', () => {
   })
 })
 
+
+describe('a per-camera overlay is drawn on EVERY tile', () => {
+  it('the grid\'s one document puts the same placements on each camera\'s entry', () => {
+    const doc = overlay({ audioMeter: 'bottom-right', occupancy: 'bottom-right' })
+    const map = buildTileOverlayMap([
+      { deviceId: 1, overlay: doc },
+      { deviceId: 2, overlay: doc },
+    ])
+    expect(Object.keys(map)).toEqual(['1', '2'])
+    expect(map['1']).toEqual(map['2'])
+    expect(map['1']).toMatchObject({ audioMeter: 'bottom-right', occupancy: 'bottom-right' })
+  })
+
+  it('the device pill describes the viewing device, so it is never a per-tile member', () => {
+    const entry = tileOverlayFor(overlay({ audioMeter: 'bottom-right' }))
+    expect(entry).not.toHaveProperty('deviceInfo')
+  })
+})

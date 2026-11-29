@@ -20,6 +20,8 @@ const BASE: GridActionsInput = {
   onSelectLayout: noop,
   overlay: resolveGridOptions(undefined).overlay,
   onChangeOverlay: noop,
+  deviceInfo: 'off',
+  onChangeDeviceInfo: noop,
   highlightSettings: resolveCameraHighlight(undefined),
   onSetHighlightSettings: noop,
   activeOnly: false,

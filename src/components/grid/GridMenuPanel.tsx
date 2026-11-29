@@ -30,12 +30,16 @@ import { ClusterLabelRow } from '../camera/HighlightTriggerRows.js'
 import { OverlaySettingsSections } from '../camera/theater/TimelineOverlayPanel.js'
 import type { GridHighlightSettings } from '../../store/grid-store.js'
 import type { OverlayConfig } from '../camera/overlay/overlay-config.js'
+import type { OverlayPosition } from '../camera/overlay/overlay-position.js'
 import { GROUP_HEADER_KEY } from '../../grid/view-options-scope.js'
 
 export interface GridMenuPanelProps {
   /** This grid's copy of the single view's overlay document. */
   readonly overlay: OverlayConfig
   readonly onChangeOverlay: (next: OverlayConfig) => void
+  /** The viewing device's pill: one position for the whole wall. */
+  readonly deviceInfo: OverlayPosition
+  readonly onChangeDeviceInfo: (next: OverlayPosition) => void
   /** PERSISTED per-grid highlight triggers + patcher (store-backed). */
   readonly highlight: GridHighlightSettings
   readonly onSetHighlight: (patch: Partial<GridHighlightSettings>) => void
@@ -44,6 +48,8 @@ export interface GridMenuPanelProps {
 export function GridMenuPanel({
   overlay,
   onChangeOverlay,
+  deviceInfo,
+  onChangeDeviceInfo,
   highlight,
   onSetHighlight,
 }: GridMenuPanelProps): React.JSX.Element {
@@ -55,6 +61,8 @@ export function GridMenuPanel({
         context="grid"
         config={overlay}
         onChange={onChangeOverlay}
+        deviceInfo={deviceInfo}
+        onChangeDeviceInfo={onChangeDeviceInfo}
         highlight={highlight}
         onSetHighlight={onSetHighlight}
       />
