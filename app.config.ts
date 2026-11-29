@@ -79,7 +79,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "android.permission.BLUETOOTH",
     ],
     package: bundleIdentifier,
-    versionCode: 1,
+    versionCode: 2,
     intentFilters: [
       {
         action: "VIEW",
