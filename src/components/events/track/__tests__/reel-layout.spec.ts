@@ -8,8 +8,6 @@ import { join } from 'node:path'
 import {
   REEL_BLOCK_PADDING_BOTTOM,
   REEL_BLOCK_PADDING_TOP,
-  REEL_CAPTION_LINE_HEIGHT,
-  REEL_CAPTION_PADDING_BOTTOM,
   reelBlockHeight,
   reelRowHeight,
 } from '../reel-layout.js'
@@ -30,19 +28,17 @@ describe('reelRowHeight', () => {
  * The RESERVED BLOCK, not just the strip.
  *
  * `reelRowHeight` only ever described the scrolling strip. The Cameras page
- * puts a caption above it and padding around it, and that whole block is what
+ * puts padding around it, and that whole block is what
  * has to be reserved before the embed has painted — otherwise the list still
- * jumps by the caption's height the moment the reel appears. Three surfaces
+ * jumps by the padding the moment the reel appears. Three surfaces
  * size off it (the fixed header, the cold-launch skeleton, the not-connected
  * placeholder), so it is ONE function, here, beside the strip contract it
  * builds on.
  */
 describe('reelBlockHeight — what the Cameras page reserves', () => {
-  it('is the strip plus the caption line and the block padding', () => {
+  it('is the strip plus the block padding', () => {
     expect(reelBlockHeight(80)).toBe(
       REEL_BLOCK_PADDING_TOP +
-        REEL_CAPTION_LINE_HEIGHT +
-        REEL_CAPTION_PADDING_BOTTOM +
         reelRowHeight(80) +
         REEL_BLOCK_PADDING_BOTTOM,
     )
@@ -56,15 +52,6 @@ describe('reelBlockHeight — what the Cameras page reserves', () => {
         reelRowHeight(large) - reelRowHeight(small),
       )
     }
-  })
-
-  it('reserves a caption line that a platform font cannot resize', () => {
-    // The caption is rendered with this EXPLICIT lineHeight. Without it the
-    // line is whatever the platform makes of `fontSize: 11` — iOS, Android and
-    // the browser each pick a different number, and the reserved block is then
-    // right on exactly one of them.
-    expect(REEL_CAPTION_LINE_HEIGHT).toBeGreaterThan(0)
-    expect(RECENT_REEL_SRC).toContain('lineHeight: REEL_CAPTION_LINE_HEIGHT')
   })
 })
 

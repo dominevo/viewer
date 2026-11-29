@@ -15,8 +15,8 @@
  *
  * The block is reserved at its FINAL height from the first frame, whether or
  * not the hub has answered and whether or not there is anything to show. The
- * strip already reserved its own height (`reelRowHeight`); the caption above it
- * and the padding around it did not, and the whole block vanished entirely
+ * strip already reserved its own height (`reelRowHeight`); the padding around it
+ * did not, and the whole block vanished entirely
  * while the connection was still dialling — so the camera grid jumped down by
  * the full block the moment the socket came up.
  *
@@ -157,14 +157,4 @@ describe('the reel block reserves its space before it has anything to show', () 
     expect(blockHeight(container)).toBe(`${reelBlockHeight(CARD_WIDTH)}px`)
   })
 
-  it('the caption is drawn in both phases — the block is never a bare gap', () => {
-    for (const live of [false, true]) {
-      const { container } = mountScreen(
-        React.createElement(RecentReelBlock, { cardWidth: CARD_WIDTH, live }),
-        { hub: HUB },
-      )
-      expect(container.textContent).toContain('Recent')
-      cleanup()
-    }
-  })
 })

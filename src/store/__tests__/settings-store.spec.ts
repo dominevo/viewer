@@ -226,9 +226,9 @@ describe('parseSettings', () => {
     )
   })
 
-  it('defaults events.reelThumbSize to small on a wrong-typed value', () => {
+  it('defaults events.reelThumbSize to medium on a wrong-typed value', () => {
     const parsed = parseSettings(JSON.stringify({ events: { reelThumbSize: 'huge' } }))
-    expect(parsed.events.reelThumbSize).toBe('small')
+    expect(parsed.events.reelThumbSize).toBe('medium')
   })
 
   it('round-trips a chosen reel size', () => {
@@ -238,8 +238,8 @@ describe('parseSettings', () => {
 })
 
 describe('events preferences (reel thumbnail size)', () => {
-  it('defaults to the compact (small) preset', () => {
-    expect(DEFAULTS.events.reelThumbSize).toBe('small')
+  it('defaults to the medium preset', () => {
+    expect(DEFAULTS.events.reelThumbSize).toBe('medium')
   })
 
   it('uses the 60 / 80 / 106 px scale', () => {
@@ -256,11 +256,19 @@ describe('events preferences (reel thumbnail size)', () => {
   })
 
   it('migrates a pre-rev reel preset one step up so the px edge stays similar', () => {
-    const parsed = parseSettings(JSON.stringify({ events: { reelThumbSize: 'small', reelThumbSizeRev: 0 } }))
+    const parsed = parseSettings(JSON.stringify({ events: { reelThumbSize: 'small', reelThumbSizeRev: 0, reelChromeRev: 2 } }))
     expect(parsed.events.reelThumbSize).toBe('medium')
     expect(parsed.events.reelThumbSizeRev).toBe(REEL_THUMB_SIZE_REV)
-    const kept = parseSettings(JSON.stringify({ events: { reelThumbSize: 'small', reelThumbSizeRev: REEL_THUMB_SIZE_REV } }))
+    const kept = parseSettings(JSON.stringify({ events: { reelThumbSize: 'small', reelThumbSizeRev: REEL_THUMB_SIZE_REV, reelChromeRev: 2 } }))
     expect(kept.events.reelThumbSize).toBe('small')
+  })
+
+  it('moves a document below reelChromeRev 2 to medium once, then keeps the choice', () => {
+    const old = parseSettings(JSON.stringify({ events: { reelThumbSize: 'large', reelThumbSizeRev: REEL_THUMB_SIZE_REV, reelChromeRev: 1 } }))
+    expect(old.events.reelThumbSize).toBe('medium')
+    expect(old.events.reelChromeRev).toBe(2)
+    const again = parseSettings(JSON.stringify({ ...old, events: { ...old.events, reelThumbSize: 'large' } }))
+    expect(again.events.reelThumbSize).toBe('large')
   })
 
   it('isReelThumbSize guards the union', () => {
@@ -272,16 +280,16 @@ describe('events preferences (reel thumbnail size)', () => {
 
   it('setEventsEntry updates immutably', () => {
     const base = resetSettingsEntry()
-    const next = setEventsEntry(base, 'reelThumbSize', 'medium')
-    expect(next.events.reelThumbSize).toBe('medium')
+    const next = setEventsEntry(base, 'reelThumbSize', 'large')
+    expect(next.events.reelThumbSize).toBe('large')
     expect(next.events).not.toBe(base.events)
-    expect(base.events.reelThumbSize).toBe('small')
+    expect(base.events.reelThumbSize).toBe('medium')
   })
 })
 
 describe('events reel label mode', () => {
-  it('defaults to off on the reel and icon on the gallery', () => {
-    expect(DEFAULTS.events.reelLabelMode).toBe('off')
+  it('defaults to icon on the reel and the gallery', () => {
+    expect(DEFAULTS.events.reelLabelMode).toBe('icon')
     expect(DEFAULTS.events.tileLabelMode).toBe('icon')
   })
 
@@ -301,9 +309,9 @@ describe('events reel label mode', () => {
 
   it('parseSettings migrates legacy reel fields and honours reelChromeRev', () => {
     const bare = parseSettings(JSON.stringify({ events: { reelShowLabels: true, reelShowImportance: true } }))
-    expect(bare.events.reelLabelMode).toBe('off')
+    expect(bare.events.reelLabelMode).toBe('icon')
     const kept = parseSettings(
-      JSON.stringify({ events: { reelChromeRev: 1, reelShowLabels: true, reelLabelStyle: 'text' } }),
+      JSON.stringify({ events: { reelChromeRev: 2, reelShowLabels: true, reelLabelStyle: 'text' } }),
     )
     expect(kept.events.reelLabelMode).toBe('label')
   })
@@ -323,12 +331,12 @@ describe('events reel label mode', () => {
 
   it('round-trips label modes', () => {
     const custom: AppSettings = setEventsEntry(
-      setEventsEntry(resetSettingsEntry(), 'reelLabelMode', 'icon'),
+      setEventsEntry(resetSettingsEntry(), 'reelLabelMode', 'label'),
       'tileLabelMode',
       'label',
     )
     const parsed = parseSettings(JSON.stringify(custom))
-    expect(parsed.events.reelLabelMode).toBe('icon')
+    expect(parsed.events.reelLabelMode).toBe('label')
     expect(parsed.events.tileLabelMode).toBe('label')
   })
 })

@@ -229,8 +229,8 @@ export interface ClusterPreferences {
 }
 
 /** Reel thumbnail size preset (events "Recent" reel). Maps to a px edge via
- *  {@link reelThumbSizePx}. `small` is the default — a compact strip that packs
- *  more tracks on screen; `large` restores the pre-resize tile. */
+ *  {@link reelThumbSizePx}. `medium` is the default; `small` packs more tracks on
+ *  screen and `large` restores the pre-resize tile. */
 export type ReelThumbSize = 'small' | 'medium' | 'large'
 
 /** Events-page grid density preset: how tightly the track tiles pack. Maps to a
@@ -258,9 +258,9 @@ export interface EventsPreferences {
   /** Reel item label chips: off, icon-only capsule, or icon + text. */
   readonly reelLabelMode: TileLabelMode
   /**
-   * One-shot migration stamp. Documents below rev 1 still carry the old
-   * "labels on" defaults and are flipped to the bare reel on parse. After
-   * the rev, the operator's choice is honoured.
+   * One-shot migration stamp. Documents below rev 2 are moved to the current
+   * reel defaults (medium thumbnails, icon chips) on parse. After the rev,
+   * the operator's choice is honoured.
    */
   readonly reelChromeRev: number
   /** Events-page track card label chips. */
@@ -480,11 +480,11 @@ export const DEFAULTS: AppSettings = Object.freeze({
     showClass: true,
   }) as ClusterPreferences,
   events: Object.freeze({
-    reelThumbSize: 'small',
+    reelThumbSize: 'medium',
     reelThumbSizeRev: REEL_THUMB_SIZE_REV,
     gridDensity: 'medium',
-    reelLabelMode: 'off',
-    reelChromeRev: 1,
+    reelLabelMode: 'icon',
+    reelChromeRev: 2,
     tileLabelMode: 'icon',
     tileDetailCamera: false,
     tileDetailZone: false,
@@ -775,9 +775,9 @@ export function parseSettings(raw: string | null): AppSettings {
   const review = (data.review ?? {}) as Record<string, unknown>
   const color = (v: unknown, fallback: string): string =>
     typeof v === 'string' && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(v) ? v : fallback
-  // Documents persisted before the bare-reel default stored `true` for both
-  // toggles without the operator ever touching them. Stamp the rev so a later
-  // opt-in is kept.
+  // Documents below the current rev carry the previous reel defaults (small
+  // thumbnails, no chips). Move them once to the new defaults; the stamp keeps
+  // a later choice.
   const migrateReelChrome = num(events.reelChromeRev, 0) < DEFAULTS.events.reelChromeRev
 
   return {
@@ -826,17 +826,18 @@ export function parseSettings(raw: string | null): AppSettings {
       const hadValidReelSize = isReelThumbSize(rawReelThumb)
       if (hadValidReelSize) storedReelSize = rawReelThumb
       const thumbRev = num(events.reelThumbSizeRev, 0)
-      const reelThumbSize =
+      const rescaledReelSize =
         hadValidReelSize && thumbRev < REEL_THUMB_SIZE_REV
           ? migrateReelThumbSizePreset(storedReelSize, thumbRev)
           : storedReelSize
+      const reelThumbSize = migrateReelChrome ? DEFAULTS.events.reelThumbSize : rescaledReelSize
       let reelLabelMode = migrateTileLabelMode(
         events.reelLabelMode,
         events.reelShowLabels,
         events.reelLabelStyle,
         DEFAULTS.events.reelLabelMode,
       )
-      if (migrateReelChrome) reelLabelMode = 'off'
+      if (migrateReelChrome) reelLabelMode = DEFAULTS.events.reelLabelMode
       const tileLabelMode = migrateTileLabelMode(
         events.tileLabelMode,
         events.tileShowLabels,

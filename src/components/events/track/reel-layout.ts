@@ -31,27 +31,17 @@ export function reelRowHeight(cardWidth: number): number {
 
 // ── Reel BLOCK height contract ───────────────────────────────────────────────
 // `reelRowHeight` describes the strip alone. What the Cameras page reserves is
-// the whole block: a caption line ("RECENT"), the strip, and the padding that
-// separates both from the header above and the grid below. Reserving only the
-// strip still lets the page jump by the caption's height the moment the reel
-// appears, which is precisely the bounce the block height exists to stop.
+// the whole block: the strip and the padding that separates it from the
+// header above and the grid below. Reserving only the strip still lets the
+// page jump by that padding the moment the reel appears, which is precisely
+// the bounce the block height exists to stop.
 //
 // THREE surfaces size off this and they must agree exactly: the fixed block on
 // the Cameras page, the cold-launch skeleton, and the not-connected
 // placeholder. Hence one function, here.
-/** Space above the caption. Mirrors the camera list's own top padding, so the
+/** Space above the strip. Mirrors the camera list's own top padding, so the
  *  block sits where the old list header used to. */
 export const REEL_BLOCK_PADDING_TOP = SPACING.md
-/**
- * The caption's EXPLICIT line height.
- *
- * Not optional: `fontSize: 11` alone resolves to a different line box on iOS,
- * on Android and in a browser, so a block reserved against one of them is
- * wrong on the other two — and being wrong by 2 px is still a jump.
- */
-export const REEL_CAPTION_LINE_HEIGHT = 14
-/** Gap between the caption and the strip. */
-export const REEL_CAPTION_PADDING_BOTTOM = SPACING.xs
 /** Space below the strip, before the camera grid starts scrolling under it. */
 export const REEL_BLOCK_PADDING_BOTTOM = SPACING.sm
 
@@ -74,10 +64,6 @@ export const RECENT_REEL_TEST_ID = 'cameras-recent-reel'
  */
 export const REEL_FILTER_DOT_TEST_ID = 'cameras-reel-filter-dot'
 
-/** Marker on the reel's caption, which carries the active filter condition —
- *  the always-visible half of the pair above. */
-export const REEL_CAPTION_TEST_ID = 'cameras-recent-reel-caption'
-
 /**
  * Height of the whole "Recent" block on the Cameras page, loaded or not.
  *
@@ -90,8 +76,6 @@ export const REEL_CAPTION_TEST_ID = 'cameras-recent-reel-caption'
 export function reelBlockHeight(cardWidth: number): number {
   return (
     REEL_BLOCK_PADDING_TOP +
-    REEL_CAPTION_LINE_HEIGHT +
-    REEL_CAPTION_PADDING_BOTTOM +
     reelRowHeight(cardWidth) +
     REEL_BLOCK_PADDING_BOTTOM
   )

@@ -61,16 +61,9 @@ describe('the condition is visible without opening anything', () => {
     expect(camerasFab).toContain("const reelNarrowed = reelCondition.kind !== 'all'")
   })
 
-  it('is also in the strip caption, directly above the rows it describes', () => {
-    expect(reelBlock).toContain('reelFilterCondition')
-    expect(reelBlock).toContain("t('v2.cameras.reelFilterDefaultTag'")
-  })
-
-  it('costs the fixed block no height — only the caption TEXT changes', () => {
-    // The block is `reelBlockHeight(cardWidth)` tall whatever the reel says; a
-    // fixed header whose height moves is the defect it was introduced to fix.
+  it('leaves the strip bare — the condition lives in the fan menu, not a caption', () => {
+    expect(reelBlock).not.toContain('reelFilterCondition')
     expect(reelBlock).toContain('height: reelBlockHeight(cardWidth)')
-    expect(reelBlock).not.toContain('REEL_CAPTION_LINE_HEIGHT * 2')
   })
 
   it('spells the condition out inside the sheet as well', () => {

@@ -39,7 +39,7 @@ const LEGACY_SETTINGS = {
   stream: { audioOnOpen: 'on', toolbarDensity: 'large', navBarOnStream: true }, // mixed
   highlight: { motionColor: '#ABCDEF', thickness: 5 }, // ACCOUNT
   clusters: { gapPercent: 22, cardWidthFraction: 0.72, showClass: false }, // mixed
-  events: { reelThumbSize: 'large', reelThumbSizeRev: 2, gridDensity: 'compact', tileLabelMode: 'label', reelChromeRev: 1 },
+  events: { reelThumbSize: 'large', reelThumbSizeRev: 2, gridDensity: 'compact', tileLabelMode: 'label', reelChromeRev: 2 },
   cameraList: { occupancy: 'top-left' }, // ACCOUNT
   deviceInfo: 'bottom-right', // DEVICE
   haptics: { uiFeedback: false }, // DEVICE

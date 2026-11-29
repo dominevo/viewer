@@ -1,5 +1,5 @@
 /**
- * The "Recent" block on the Cameras page: the caption + the reel strip, in a
+ * The "Recent" block on the Cameras page: the reel strip, in a
  * box of a FIXED, pre-computable height.
  *
  * ## Why a component and not two lines of JSX in the screen
@@ -33,23 +33,16 @@
  * layout collapse.
  */
 import React from 'react'
-import { View, Text, StyleSheet } from 'react-native'
-import { useTranslation } from 'react-i18next'
-import { useTheme } from '../../../theme/theme-provider.js'
-import { SPACING } from '../../../theme/tokens.js'
+import { View, StyleSheet } from 'react-native'
 import { ReelStripSkeleton } from './ReelStripSkeleton.js'
 import { TrackReel } from './TrackReel.js'
 import {
   RECENT_REEL_TEST_ID,
   REEL_BLOCK_PADDING_BOTTOM,
-  REEL_CAPTION_TEST_ID,
   REEL_BLOCK_PADDING_TOP,
-  REEL_CAPTION_LINE_HEIGHT,
-  REEL_CAPTION_PADDING_BOTTOM,
   reelBlockHeight,
 } from './reel-layout.js'
 import type { TrackSummary } from '../../../data/track-events.js'
-import { reelFilterCondition, useReelFilterStore } from '../../../store/reel-filter-store.js'
 
 interface RecentReelBlockProps {
   /** Card edge (px) — the user's reel-size preference. */
@@ -65,41 +58,8 @@ interface RecentReelBlockProps {
 }
 
 export function RecentReelBlock({ cardWidth, live, onSeek }: RecentReelBlockProps) {
-  const { t } = useTranslation()
-  const { colors } = useTheme()
-  /**
-   * The strip's condition, in the caption that is ALWAYS on screen.
-   *
-   * The fan menu carries it too, but a speed-dial is closed almost all of the
-   * time and a closed control explains nothing. The caption sits directly
-   * above the rows it is describing, which is where "this is shorter than
-   * reality" has to be readable. It costs no height: the caption line is
-   * already reserved (`REEL_CAPTION_LINE_HEIGHT`) and this only changes its
-   * text, so the fixed block height is untouched.
-   *
-   * `default` is reported as a narrowing, not as "Recent" — it hides audio and
-   * sensor markers.
-   */
-  const condition = reelFilterCondition(useReelFilterStore((s) => s.filter))
-  const recent = t('v2.tracks.recent', 'Recent')
-  const caption =
-    condition.kind === 'all'
-      ? recent
-      : `${recent} · ${
-          condition.kind === 'default'
-            ? t('v2.cameras.reelFilterDefaultTag', 'Detections')
-            : t('v2.cameras.reelFilterCountTag', '{{count}} types', { count: condition.count })
-        }`
-
   return (
     <View testID={RECENT_REEL_TEST_ID} style={[styles.block, { height: reelBlockHeight(cardWidth) }]}>
-      <Text
-        testID={REEL_CAPTION_TEST_ID}
-        numberOfLines={1}
-        style={[styles.caption, { color: colors.foregroundSubtle }]}
-      >
-        {caption}
-      </Text>
       {!live ? (
         <ReelStripSkeleton cardWidth={cardWidth} />
       ) : (
@@ -113,19 +73,8 @@ const styles = StyleSheet.create({
   block: {
     paddingTop: REEL_BLOCK_PADDING_TOP,
     paddingBottom: REEL_BLOCK_PADDING_BOTTOM,
-    // The strip scrolls edge to edge; only the caption is inset. `overflow`
+    // The strip scrolls edge to edge; `overflow`
     // keeps a mis-measured strip from painting over the first camera row.
     overflow: 'hidden',
-  },
-  caption: {
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-    // Explicit, so the reserved block height is the same on every platform —
-    // see REEL_CAPTION_LINE_HEIGHT.
-    lineHeight: REEL_CAPTION_LINE_HEIGHT,
-    paddingHorizontal: SPACING.xl,
-    paddingBottom: REEL_CAPTION_PADDING_BOTTOM,
   },
 })
