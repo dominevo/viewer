@@ -25,8 +25,6 @@ const SECTIONS = join(SRC, 'components', 'camera', 'theater', 'TimelineOverlayPa
 const THEATER_PANEL = join(SRC, 'components', 'camera', 'theater', 'TimelineViewOptionsPanel.tsx')
 const CELL_OVERLAY = join(SRC, 'components', 'grid', 'GridCellPanelOverlay.tsx')
 const BAR_MENU = join(SRC, 'components', 'grid', 'GridMenuPanel.tsx')
-const WALL = join(SRC, 'components', 'grid', 'GridWall.tsx')
-const TILE = join(SRC, 'components', 'grid', 'GridTile.tsx')
 const SCREEN = join(SRC, 'screens', 'GridViewScreen.tsx')
 const HOST_EMBED = join(SRC, 'grid-embed', 'GridLiveEmbed.tsx')
 const EMBED_PAGE = join(process.cwd(), 'embed', 'src', 'pages', 'EmbedGridPage.tsx')
@@ -101,33 +99,6 @@ describe('what the cell menu offers, the TILE draws', () => {
    * menu offers in a grid must be painted by BOTH walls — the native one and
    * the hosted embed — or the operator is turning on something invisible.
    */
-  it('the native tile paints every per-camera indicator', () => {
-    const tile = code(TILE)
-    // ONE global overlay document, drawn by the shared layer.
-    expect(tile).toContain('useOverlayConfig()')
-    expect(tile).toContain('<MotionRegionsOverlay')
-    expect(tile).not.toContain('<MotionBadge')
-    expect(tile).toContain('<OverlayLayerView')
-    const layer = code(join(CAMERA_OVERLAY, 'OverlayLayer.tsx'))
-    expect(layer).toContain('<AudioLevelMeter')
-    expect(layer).toContain('<OccupancyBadge')
-    expect(layer).toContain('<StreamStatsOverlay')
-  })
-
-  it('the native tile subscribes ONLY where the indicator was placed', () => {
-    // A wall is N tiles; an unconditional mount would open N audio
-    // subscriptions, N occupancy polls and N stats timers for chrome nobody
-    // asked for.
-    const tile = code(TILE)
-    // The layer builds its stacks from the PLACED overlays only (`stackItems`
-    // skips `off`), and the tile gates every one on `live`.
-    // Motion follows the GRID's layer (planning#745), never the camera's own.
-    expect(tile).toContain('wallMotionOn(layers) && live')
-    expect(tile).toContain('audioMeter: live')
-    expect(tile).toContain('stats: live')
-    expect(code(join(CAMERA_OVERLAY, 'overlay-stack.ts'))).toContain("placed(config.audioMeter, 'audioMeter')")
-  })
-
   it('the embed tile paints the same five, from the per-device config', () => {
     const tile = code(EMBED_TILE)
     expect(tile).toContain('<TileMotionRegionsOverlay')
@@ -153,18 +124,6 @@ describe('what the cell menu offers, the TILE draws', () => {
 })
 
 describe('the wall centres a contiguous block', () => {
-  it('the native wall lays out rows of the published block', () => {
-    const wall = code(WALL)
-    expect(wall).toContain('splitIntoRows(cameras, layout.cols)')
-    expect(wall).toContain('width: layout.wallW, height: layout.wallH')
-    // The shape that put a band between the rows.
-    expect(wall).not.toContain('flexWrap')
-  })
-
-  it('the screen hands the wall the whole layout, cells and block together', () => {
-    expect(code(SCREEN)).toContain('layout={layout}')
-  })
-
   it('the embed wall does the same, on its own bundle', () => {
     // The rows moved into `GridWallSurface` when the tiles became siblings of
     // one parent (a camera joining the wall must not re-parent the others), but

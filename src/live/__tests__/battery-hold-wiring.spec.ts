@@ -86,37 +86,13 @@ describe('the single-camera player', () => {
 })
 
 describe('the grid', () => {
-  it('the native tile runs the same gate per cell, and every consumer reads it', () => {
-    const tile = read('components', 'grid', 'GridTile.tsx')
-    expect(tile).toContain('resolveLivePaused(tileGate)')
-    expect(tile).toContain('isBatteryHold(tileGate)')
-    // A consumer left on the raw wall-wide `paused` would keep streaming (or
-    // keep subscribing) behind the poster — the wake this prevents.
-    expect(tile).toContain('const live = !effectivePaused && camera.online')
-    // The snapshot is gated on PAUSED alone since D190: whether the camera is
-    // reachable is the hub's business, and the hub has a tile either way. What
-    // must never regress is the `effectivePaused` part — a tile that fetches a
-    // snapshot while it is live is a second pull on the camera.
-    expect(tile).toContain('useSnapshot(camera.id, effectivePaused,')
-    expect(tile).toContain('useMotionHighlight(camera.id, !effectivePaused && camera.online)')
-    expect(tile).toContain('{effectivePaused ? (')
-    expect(tile).toContain('<BatteryHoldOverlay onStart={onStartBatteryTile} compact />')
-    // Same trap as the detail screen, different lid: the tap-to-reveal
-    // Pressable covers the cell with `absoluteFill`, so the disc must be the
-    // LAST child or the press only opens the cell actions.
-    const reveal = tile.indexOf('onPress={toggleActions}')
-    const disc = tile.indexOf('<BatteryHoldOverlay onStart={onStartBatteryTile} compact />')
-    expect(reveal).toBeGreaterThan(-1)
-    expect(disc).toBeGreaterThan(reveal)
-  })
-
   it('the embedded wall boots battery tiles paused, so no peer is ever negotiated', () => {
     const grid = read('screens', 'GridViewScreen.tsx')
     expect(grid).toContain('heldTileIds(')
     expect(grid).toContain('pausedIds={embedPausedIds}')
     expect(grid).toContain('toggleTileTransport(')
     // The seed must NOT go through `pausedIds`: that would flip `anyPaused` on
-    // a wall nobody paused and blanket-pause the Android native wall.
+    // a wall nobody paused.
     expect(grid).toContain('const anyPaused = pausedIds.size > 0')
   })
 
@@ -139,11 +115,5 @@ describe('the strings', () => {
         expect(typeof v2.battery[key], `${locale}.v2.battery.${key}`).toBe('string')
       }
     }
-  })
-
-  it('the wake press is an ACTION haptic, through the policy', () => {
-    const overlay = read('components', 'camera', 'BatteryHoldOverlay.tsx')
-    expect(overlay).toContain("import { hapticAction } from '../../lib/haptics.js'")
-    expect(overlay).toContain('hapticAction()')
   })
 })

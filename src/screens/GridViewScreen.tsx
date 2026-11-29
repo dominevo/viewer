@@ -23,8 +23,7 @@
  * own band of per-camera lanes was deleted on 2026-09-02; a phone still has no
  * timeline here at all, and its tree is unchanged.
  *
- * iOS/web render the shared server embed (one WebView, N peers, decodes H265);
- * Android keeps the native per-tile wall (`react-native-webrtc` has no HEVC).
+ * Every platform renders the shared server embed (one WebView, N peers, decodes H265).
  *
  * SIZING — the wall is seeded deterministically from `Dimensions` minus the
  * safe-area insets (no header now), then refined by `onLayout`, so it's never
@@ -51,7 +50,6 @@ import { ChevronLeft } from '../lib/icons.js'
 import { GlassButton } from '../components/ui/GlassButton.js'
 import { HEADER_BUTTON_SIZE, HEADER_PADDING_TOP, HEADER_PADDING_X } from '../components/screen-header-metrics.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { GridWall } from '../components/grid/GridWall.js'
 import { wallHighlight, wallMotionOn } from '../grid/grid-motion.js'
 import { wallSeedBox, wallStatusBarHidden, wallBottomBarHidden, hideStatusBar } from '../grid/wall-bars.js'
 import { resolveToolbarPlacement, wallEdgeInsets, timelineBesideWall, type ToolbarPosition } from '../grid/grid-toolbar-placement.js'
@@ -78,7 +76,6 @@ import {
 } from '../components/camera/overlay/overlay-config.js'
 import { useCameraPrefsStore } from '../store/camera-prefs-store.js'
 import { SPACING, RADIUS } from '../theme/tokens.js'
-import { computeGridLayout } from '../grid/auto-layout.js'
 import {
   useGridStore,
   resolveGridOptions,
@@ -133,10 +130,6 @@ interface GridViewScreenProps {
 
 /** Local id stamped on the transient ad-hoc grid object (never persisted). */
 const ADHOC_GRID_ID = 'adhoc'
-
-/** iOS/web render the shared server embed (one WebView, N peers, decodes H265);
- *  Android keeps the native per-tile wall (`react-native-webrtc` has no HEVC). */
-const USE_EMBED = Platform.OS === 'ios' || Platform.OS === 'web'
 
 export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }: GridViewScreenProps) {
   const { t } = useTranslation()
@@ -245,9 +238,8 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
    *
    * A sleeping (or not yet known) battery camera's default on this wall is
    * stopped — opening a grid must never wake one; an awake one plays (`live/battery-stream-gate.ts`). That default cannot live in
-   * `pausedIds`: seeding it there would make `anyPaused` true, flip the bar's
-   * mass button to Play on a wall nobody paused, and blanket-pause the Android
-   * native wall (which reads the aggregate, not per-tile). So the operator's
+   * `pausedIds`: seeding it there would make `anyPaused` true and flip the bar's
+   * mass button to Play on a wall nobody paused. So the operator's
    * consent is its own set, and the two resolve through the shared gate.
    */
   const [startedIds, setStartedIds] = useState<ReadonlySet<number>>(new Set())
@@ -436,19 +428,14 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   const gateCameras = useWallGateCameras(wallCameras, screenActive)
   /** Tiles held by default: sleeping or not-yet-known battery cameras. */
   const heldByDefaultIds = useMemo(() => defaultHeldIds(gateCameras), [gateCameras])
-  const sleepingById = useMemo(
-    () => Object.fromEntries(gateCameras.map((c) => [c.id, c.sleeping])),
-    [gateCameras],
-  )
   /**
-   * What the EMBEDDED wall (iOS + web) boots paused, and is pushed on change.
+   * What the embedded wall boots paused, and is pushed on change.
    *
    * `pausedIds` is seeded into the injected config, so a tile in this list never
    * negotiates at all — which is the property that keeps a sleeping camera
    * asleep. The embed tile already draws a Play button while paused, so the
    * explicit start the operator has to make is the affordance that is already
-   * there. (The Android native wall does not use this: `GridTile` runs the same
-   * gate per tile, because its `paused` prop is a wall-wide aggregate.)
+   * there.
    */
   const wallPausedIds = useMemo(() => {
     if (screenActive) return pausedIds
@@ -483,7 +470,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
 
   // The wall is immersive: the status bar is hidden (above) and takes no room.
   // The bottom edge gives room back only where no bar sits there (see
-  // `wallBottomBarHidden`); `onLayout` below stays authoritative.
+  // `wallBottomBarHidden`).
   const seedBox = useMemo(
     () =>
       wallSeedBox({
@@ -494,7 +481,6 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
       }),
     [winW, winH, insets.top, insets.bottom, statusBarHidden],
   )
-  const [box, setBox] = useState(seedBox)
 
   /**
    * THE timeline — the theater's, scoped to this grid's cameras.
@@ -558,11 +544,6 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   const toolbarInsets = useMemo(
     () => wallEdgeInsets(insets, besideWall),
     [insets, besideWall],
-  )
-
-  const layout = useMemo(
-    () => computeGridLayout(wallCameras.length, box.width, box.height, options.layout),
-    [wallCameras.length, box.width, box.height, options.layout],
   )
 
   // Persisted per-grid highlight triggers (defaults filled) — edited live from
@@ -665,19 +646,11 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
     </>
   )
 
-  // The wall, exactly as it was: the same subtree, the same `onLayout`, so the
-  // cells still reflow to the box that is actually LEFT — whether that box is
-  // the whole screen or what the timeline's rail / column does not take.
+  // The wall: the embed fits itself to the box that is actually LEFT — whether
+  // that box is the whole screen or what the timeline's rail / column does not
+  // take.
   const wall = (
-    <View
-      style={styles.content}
-      onLayout={(e) => {
-        const { width, height } = e.nativeEvent.layout
-        if (width > 0 && height > 0) {
-          setBox((prev) => (prev.width === width && prev.height === height ? prev : { width, height }))
-        }
-      }}
-    >
+    <View style={styles.content}>
       {memberCameras.length === 0 && !camerasKnown && (grid?.cameraIds.length ?? 0) > 0 ? (
         /* The grid names cameras and we do not yet have a camera list to
            resolve them against. Saying "this grid is empty, add cameras" here
@@ -715,7 +688,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
           </Text>
           {chrome}
         </View>
-      ) : USE_EMBED ? (
+      ) : (
         <>
           <GridLiveEmbed
             devices={wallCameras.map((c) => c.id)}
@@ -746,25 +719,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
           />
           {chrome}
         </>
-      ) : layout.cellW > 0 ? (
-        <>
-          {/* Android native wall: combinable per-tile audio isn't wired yet —
-              unmute all when any camera is selected (iOS uses the embed). */}
-          <GridWall
-            cameras={wallCameras}
-            layout={layout}
-            showName={options.showName}
-            quality={quality}
-            muted={audioOnIds.size === 0}
-            paused={anyPaused || !screenActive}
-            layers={layers}
-            ptzIds={ptzIds}
-            sleepingById={sleepingById}
-            onCellPanelOpen={openCellPanel}
-          />
-          {chrome}
-        </>
-      ) : null}
+      )}
     </View>
   )
 

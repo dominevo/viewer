@@ -28,7 +28,6 @@ import { join } from 'node:path'
 
 const SRC = join(process.cwd(), 'src')
 const OVERLAY = join(SRC, 'components', 'grid', 'GridCellPanelOverlay.tsx')
-const TILE = join(SRC, 'components', 'grid', 'GridTile.tsx')
 const SCREEN = join(SRC, 'screens', 'GridViewScreen.tsx')
 const DETAIL = join(SRC, 'screens', 'CameraDetailScreen.tsx')
 const SURFACE = join(SRC, 'components', 'camera', 'CameraViewOptionsSurface.tsx')
@@ -109,28 +108,9 @@ describe('nothing heavy is mounted per cell', () => {
     expect(occurrences).toHaveLength(1)
   })
 
-  it('the native tile hosts no panel of its own — it only asks', () => {
-    const src = code(TILE)
-    expect(src).not.toContain('DevicesPanel')
-    expect(src).not.toContain('CameraViewOptionsSurface')
-    expect(src).toContain('onCellPanel')
-  })
-
-  it('the tile chrome is revealed by a tap, not drawn permanently', () => {
-    const src = code(TILE)
-    expect(src).toContain('actionsOn')
-    expect(src).toContain('ACTIONS_HIDE_MS')
-  })
 })
 
-describe('the small-cell rule is the pure one, on both walls', () => {
-  it('the native tile asks the pure rule with its measured size', () => {
-    // The call moved behind `cameraActionBarForCell` when the bar was extracted
-    // for the tablet shelf; it still passes the CELL's measured box, which is
-    // the whole point of the rule.
-    expect(code(TILE)).toContain('cameraActionBarForCell(width, height, hasPtz,')
-  })
-
+describe('the small-cell rule is the pure one', () => {
   it('the embed tile asks its mirrored copy with the measured cell size', () => {
     const src = code(EMBED_TILE)
     expect(src).toContain('resolveTileControls(cellW ?? 0, cellH ?? 0)')
@@ -138,16 +118,11 @@ describe('the small-cell rule is the pure one, on both walls', () => {
     expect(src).toContain('secondary.overflow')
   })
 
-  it('PTZ collapses with the rest on a compact cell, on both walls', () => {
+  it('PTZ collapses with the rest on a compact cell', () => {
     // The PTZ disc is the first one that stops fitting, and the compact list
     // offers it (`cellActionRows`). A wall that kept it inline while hiding the
     // other two would still overflow the cell it was measured for.
     expect(code(EMBED_TILE)).toContain('!onCellPanel || !secondary.overflow')
-    // The native side now proves this BY VALUE — see
-    // `grid/__tests__/camera-action-bar.spec.ts`, which asserts a compact bar
-    // is exactly `['actions']` whether or not the camera has PTZ. The source
-    // guard here only has to show the tile still goes through that list.
-    expect(code(TILE)).toContain('<CameraActionBar')
   })
 
   it('the embed tile posts an intent instead of rendering a panel', () => {

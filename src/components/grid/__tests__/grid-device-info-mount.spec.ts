@@ -1,9 +1,8 @@
 /**
  * @vitest-environment jsdom
  *
- * The device-information pill on the GRID. 1.0.596 mounted it only inside
- * `GridWall` (Android); iOS and web draw the grid in `GridLiveEmbed` (one
- * WebView / iframe), which never mounted it — the setting did nothing there.
+ * The device-information pill on the GRID: the embed host draws it over the
+ * WebView / iframe, on every platform (the grid has one renderer).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, screen } from '@testing-library/react'
@@ -14,8 +13,6 @@ import { DEFAULTS, useSettingsStore } from '../../../store/settings-store.js'
 import { GridLiveEmbed } from '../../../grid-embed/GridLiveEmbed.js'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { GridWall } from '../GridWall.js'
-import { computeGridLayout } from '../../../grid/auto-layout.js'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
@@ -36,17 +33,7 @@ const PROPS = {
 } as never
 
 describe.each([
-  ['GridLiveEmbed (iOS WebView)', () => React.createElement(GridLiveEmbed, PROPS)],
-  [
-    'GridWall (Android native wall)',
-    () =>
-      React.createElement(GridWall, {
-        cameras: [],
-        layout: computeGridLayout(1, 400, 300, 'auto'),
-        showName: true,
-        quality: 'auto',
-      } as never),
-  ],
+  ['GridLiveEmbed (native WebView)', () => React.createElement(GridLiveEmbed, PROPS)],
 ])('%s', (_name, make) => {
   beforeEach(() => cleanup())
   afterEach(() => cleanup())

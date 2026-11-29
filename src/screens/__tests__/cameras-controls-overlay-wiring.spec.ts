@@ -97,10 +97,4 @@ describe('the yellow badge — where its signal went', () => {
     expect(panel).toContain("from '../SwitchedOffBadge.js'")
     expect(panel).toContain('<SwitchedOffBadge')
   })
-
-  it('the grid wall keeps its own badge untouched — out of scope for C.2', () => {
-    const tile = code(join(SRC, 'components', 'grid', 'GridTile.tsx'))
-    expect(tile).toContain('SwitchedOffBadge')
-    expect(tile).toContain('useSwitchedOffFor')
-  })
 })

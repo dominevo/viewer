@@ -512,17 +512,14 @@ describe('removing members walks the layout back, symmetrically', () => {
   })
 })
 
-describe('the Android tablet gets the wall too, through the native tiles', () => {
-  it('the same two members, the same wall — but no embedded page', async () => {
+describe('the Android tablet gets the same wall — one renderer', () => {
+  it('the same two members, the same embedded page as on iOS', async () => {
     setTestPlatform('android')
     setTestViewport(IPAD_LANDSCAPE)
     const root = await openTheater({ members: [5, 9], primaryId: 5 })
-    // The wall is there and the shelf reduced, exactly as on iOS...
     expect(grid(root)).not.toBeNull()
     await waitFor(() => expect(shelfVariant(root)).toBe('strip'))
-    // ...and it is the NATIVE wall: `USE_EMBED` excludes Android, so nothing
-    // here may quietly mount a WebView the platform is not meant to boot.
-    expect(wallSurface(root)).toBeNull()
+    await waitFor(() => expect(wallSurface(root)).not.toBeNull())
   })
 })
 

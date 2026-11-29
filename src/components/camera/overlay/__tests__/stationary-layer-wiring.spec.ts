@@ -52,13 +52,6 @@ describe('the parked layer has a gate of its own', () => {
     expect(screen).toContain('<StationaryBoxesOverlay')
   })
 
-  it('the grid tile draws the parked layer too, from the WALL’s set', () => {
-    // An operator who asked for parked boxes in the single view and saw none on
-    // the wall would call the wall broken.
-    const tile = read('components/grid/GridTile.tsx')
-    expect(tile).toContain('<StationaryBoxesOverlay')
-    expect(tile).toContain("layers.includes('stationary')")
-  })
 })
 
 describe('the parked layer is fresh enough to look alive', () => {

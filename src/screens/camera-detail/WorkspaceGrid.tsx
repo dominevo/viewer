@@ -6,8 +6,8 @@
  * The operator settled this: the workspace extends THE GRID — one embed drawing
  * N cameras — rather than mounting N native players. So this file mounts the
  * same two components `GridViewScreen` mounts, behind the same platform split:
- * `GridLiveEmbed` on iOS/web (one `WKWebView`/iframe, N peers, one SPA boot) and
- * `GridWall` on Android. Nothing about the wall is reimplemented here; this is
+ * `GridLiveEmbed` on every platform (one WebView/iframe, N peers, one SPA boot).
+ * Nothing about the wall is reimplemented here; this is
  * the box it is put in and the props it is given.
  *
  * Two consequences of that choice, both load-bearing:
@@ -66,7 +66,6 @@ import {
   View,
   Pressable,
   StyleSheet,
-  Platform,
   type LayoutChangeEvent,
 } from 'react-native'
 import { useViewportSize } from '../../hooks/use-viewport-size.js'
@@ -78,8 +77,7 @@ import { SPACING, RADIUS, type ColorTokens } from '../../theme/tokens.js'
 import { FEATURE, useCameras, type CameraInfo } from '../../data/use-cameras.js'
 import { useCanActuate } from '../../hooks/use-user-scope.js'
 import { GridLiveEmbed } from '../../grid-embed/GridLiveEmbed.js'
-import { GridWall } from '../../components/grid/GridWall.js'
-import { computeGridLayout, resolvePrimaryWallSpan } from '../../grid/auto-layout.js'
+import { resolvePrimaryWallSpan } from '../../grid/auto-layout.js'
 import type { OverlayLayer } from '../../components/camera/overlay/overlay-config.js'
 import type { GridCellPanelKind } from '../../grid/cell-controls.js'
 import type { GridCellSpan } from '../../grid-embed/embed-messages.js'
@@ -100,16 +98,6 @@ import type { StreamQuality } from '../../store/settings-store.js'
 export const WORKSPACE_GRID_TEST_ID = 'workspace-grid'
 /** The row under the cells that hosts the docked control bar. */
 export const WORKSPACE_GRID_FOOTER_TEST_ID = 'workspace-grid-footer'
-
-/**
- * The same split `GridViewScreen` makes, for the same reason: on iOS and web
- * the wall is one embedded page (N peers, one SPA boot); on Android it is
- * native tiles. Read per render rather than frozen at module load, because the
- * mount harness picks the platform branch per spec.
- */
-function useEmbeddedWall(): boolean {
-  return Platform.OS === 'ios' || Platform.OS === 'web'
-}
 
 /** Stable empty arrays — a fresh literal in a prop would give the wall a new
  *  identity every render, which is exactly what this surface exists not to do. */
@@ -140,9 +128,7 @@ export interface WorkspaceGridProps {
   /**
    * The box layers on every tile — the bar's layer chips, or the primary's
    * `objects` layer until the bar is touched (`workspace-wall-options.ts`).
-   * The embed draws the `objects` layer only; the Android wall draws them all.
-   * Before the Android branch received this it accepted a box switch and threw
-   * it away, so the toggle said on and drew nothing.
+   * The embed draws the `objects` layer only.
    */
   readonly layers: readonly OverlayLayer[]
   /**
@@ -230,7 +216,6 @@ export function WorkspaceGrid({
   const styles = useMemo(() => makeStyles(colors), [colors])
   const { data: cameras } = useCameras()
   const canActuate = useCanActuate()
-  const embedded = useEmbeddedWall()
 
   const wallCameras = useMemo<readonly CameraInfo[]>(() => {
     const known = new Map((cameras ?? []).map((c) => [c.id, c]))
@@ -314,45 +299,30 @@ export function WorkspaceGrid({
   return (
     <View testID={WORKSPACE_GRID_TEST_ID} style={styles.root}>
       <View style={styles.content} onLayout={onLayout}>
-        {embedded ? (
-          <GridLiveEmbed
-            devices={wallDeviceIds}
-            quality={quality}
-            layout={layout}
-            showName
-            audioOnIds={audioOnIds}
-            pausedIds={pausedIds}
-            onAudioToggle={onAudioToggle}
-            onPauseToggle={onPauseToggle}
-            ptzIds={ptzIds}
-            highlight={highlight}
-            showBoxes={showBoxes}
-            activeOnly={activeOnly}
-            overlays={overlays}
-            onTileOpen={onGoTo}
-            onPtzOpen={(id) => onCellPanel('ptz', id)}
-            onCellPanelOpen={onCellPanel}
-            // This wall IS the operator's view, so its cells carry the two verbs
-            // a saved grid's cells must not: leave the wall, and change size.
-            editable
-            spans={effectiveSpans}
-            onTileRemove={onRemove}
-            onTileResize={onResize}
-          />
-        ) : (
-          <NativeWorkspaceWall
-            cameras={wallCameras}
-            quality={quality}
-            ptzIds={ptzIds}
-            layers={layers}
-            layout={layoutChoice}
-            audioOnIds={audioOnIds}
-            pausedIds={pausedIds}
-            sleepingById={sleepingById}
-            box={box}
-            onCellPanel={onCellPanel}
-          />
-        )}
+        <GridLiveEmbed
+          devices={wallDeviceIds}
+          quality={quality}
+          layout={layout}
+          showName
+          audioOnIds={audioOnIds}
+          pausedIds={pausedIds}
+          onAudioToggle={onAudioToggle}
+          onPauseToggle={onPauseToggle}
+          ptzIds={ptzIds}
+          highlight={highlight}
+          showBoxes={showBoxes}
+          activeOnly={activeOnly}
+          overlays={overlays}
+          onTileOpen={onGoTo}
+          onPtzOpen={(id) => onCellPanel('ptz', id)}
+          onCellPanelOpen={onCellPanel}
+          // This wall IS the operator's view, so its cells carry the two verbs
+          // a saved grid's cells must not: leave the wall, and change size.
+          editable
+          spans={effectiveSpans}
+          onTileRemove={onRemove}
+          onTileResize={onResize}
+        />
         {cellsOverlay}
       </View>
 
@@ -381,76 +351,6 @@ export function WorkspaceGrid({
     </View>
   )
 }
-
-export interface NativeWorkspaceWallProps {
-  readonly cameras: readonly CameraInfo[]
-  readonly quality: StreamQuality
-  readonly ptzIds: readonly number[]
-  /** The wall-wide box layers (see `WorkspaceGridProps.layers`). */
-  readonly layers: readonly OverlayLayer[]
-  /** The bar's column pick; absent ⇒ `'auto'`. */
-  readonly layout?: GridLayout
-  /** The per-cell sets, COLLAPSED: `GridWall` has no per-tile transport, only
-   *  one `muted` and one `paused` for the whole wall — the same shape the grid
-   *  page gives it. iOS/web keep the per-cell answer through the embed. */
-  readonly audioOnIds: readonly number[]
-  readonly pausedIds: readonly number[]
-  readonly sleepingById?: Readonly<Record<number, boolean | null>>
-  /** The measured content box, or null until it has been. */
-  readonly box: WallBox | null
-  readonly onCellPanel: (kind: GridCellPanelKind, deviceId: number) => void
-}
-
-/**
- * The Android branch. `GridWall` is a pure layout shell — the sizing decision is
- * the caller's — so it is handed the box the parent measured.
- *
- * It draws the EVEN wall, always. `GridWall` lays cells out row by row from an
- * `AutoLayout` and has no notion of a track grid, so the primary's span is an
- * iOS/web answer; an Android tablet gets every camera the same size, with the
- * primary simply first. That is a smaller wall for the primary, never a broken
- * one — and it is stated here rather than left to be discovered.
- */
-export function NativeWorkspaceWall({
-  cameras,
-  quality,
-  ptzIds,
-  layers,
-  layout: layoutChoice = 'auto',
-  audioOnIds,
-  pausedIds,
-  sleepingById,
-  box,
-  onCellPanel,
-}: NativeWorkspaceWallProps): React.JSX.Element {
-  const layout = useMemo(
-    () => (box === null ? null : computeGridLayout(cameras.length, box.w, box.h, layoutChoice)),
-    [cameras.length, box, layoutChoice],
-  )
-
-  return (
-    <View style={styles.nativeBox}>
-      {layout !== null && layout.cellW > 0 ? (
-        <GridWall
-          cameras={cameras}
-          layout={layout}
-          showName
-          quality={quality}
-          ptzIds={ptzIds}
-          layers={layers}
-          muted={audioOnIds.length === 0}
-          paused={pausedIds.length > 0}
-          sleepingById={sleepingById}
-          onCellPanelOpen={onCellPanel}
-        />
-      ) : null}
-    </View>
-  )
-}
-
-const styles = StyleSheet.create({
-  nativeBox: { flex: 1, minHeight: 0, backgroundColor: '#000' }, // ui-check-ok: video surface, black in both themes
-})
 
 function makeStyles(colors: ColorTokens) {
   return StyleSheet.create({

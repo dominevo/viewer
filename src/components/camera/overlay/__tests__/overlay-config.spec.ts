@@ -326,7 +326,6 @@ describe('every overlay of the document has a consumer', () => {
     const read = (...p: string[]): string => readFileSync(join(process.cwd(), ...p), 'utf8')
     expect(read('src', 'screens', 'CameraDetailScreen.tsx')).not.toContain('<MotionBadge')
     expect(read('src', 'components', 'CameraCard.tsx')).not.toContain('<MotionBadge')
-    expect(read('src', 'components', 'grid', 'GridTile.tsx')).not.toContain('<MotionBadge')
     expect(read('embed', 'src', 'components', 'GridTilePlayer.tsx')).not.toContain('<TileMotionBadge')
   })
 

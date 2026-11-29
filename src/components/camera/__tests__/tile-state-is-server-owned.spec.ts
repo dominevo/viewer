@@ -129,7 +129,6 @@ describe('no client-side rendering of a camera state survives', () => {
     // Every tile in the app, not just the Cameras page: a grid tile that skips
     // an offline camera is the same bug with a different container.
     for (const file of [
-      ['components', 'grid', 'GridTile.tsx'],
       ['screens', 'GridsScreen.tsx'],
       ['screens', 'GridBuilderScreen.web.tsx'],
     ] as const) {

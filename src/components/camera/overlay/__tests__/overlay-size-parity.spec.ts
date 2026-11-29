@@ -69,12 +69,6 @@ describe('every surface that draws read-outs sizes them', () => {
     expect(screen).toContain("fit: fill || isWideDetail ? 'contain' : 'cover'")
   })
 
-  it('the native wall tile mounts its indicators in an OverlayFrame', () => {
-    const tile = read('src/components/grid/GridTile.tsx')
-    const frame = tile.slice(tile.indexOf('<OverlayFrame'), tile.indexOf('</OverlayFrame>'))
-    expect(frame).toContain('<OverlayLayerView')
-  })
-
   it('the wall\'s device-information pill is framed too', () => {
     expect(read('src/components/grid/GridDeviceInfo.tsx')).toContain('<OverlayFrame')
   })
