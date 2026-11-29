@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.2',
+    date: '2026-11-29',
+    notes: {
+      en: [
+        'The app no longer closes right after sign-in on iOS 27.',
+        'New Dominevo app icon.',
+        'Links to viewer.dominevo.app open straight in the app.',
+      ],
+      it: [
+        "L'app non si chiude più subito dopo l'accesso su iOS 27.",
+        'Nuova icona dell\'app Dominevo.',
+        'I link a viewer.dominevo.app si aprono direttamente nell\'app.',
+      ],
+    },
+  },
+  {
     version: '0.1.1',
     date: '2026-11-28',
     notes: {

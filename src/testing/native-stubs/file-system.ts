@@ -17,6 +17,8 @@
 export const documentDirectory = 'file:///test/'
 export const cacheDirectory = 'file:///test-cache/'
 export const EncodingType = { UTF8: 'utf8', Base64: 'base64' } as const
+/** Mirrors the native enum: 0 = background (the library default), 1 = foreground. */
+export const FileSystemSessionType = { BACKGROUND: 0, FOREGROUND: 1 } as const
 
 /** Absolute file URI → contents. */
 const files = new Map<string, string>()
@@ -90,11 +92,22 @@ function capturedAtFrom(url: string): string | null {
   return version?.[1] ?? null
 }
 
+export interface DownloadOptions {
+  readonly headers?: Readonly<Record<string, string>>
+  readonly sessionType?: number
+}
+
 export function downloadAsync(
   url: string,
   fileUri: string,
-  _options?: unknown,
+  options?: DownloadOptions,
 ): Promise<{ uri: string; status: number; headers: Record<string, string> }> {
+  // The library defaults to the BACKGROUND session, whose lazy getter asserts
+  // the main actor from a background queue and aborts the app on iOS 27
+  // (TestFlight 0.1.1 (2), crash right after sign-in). Refuse it here too.
+  if (options?.sessionType !== FileSystemSessionType.FOREGROUND) {
+    return Promise.reject(new Error('downloadAsync without sessionType FOREGROUND aborts on iOS'))
+  }
   downloadedUrls.push(url)
   const device = /\/(\d+)\.jpg/.exec(url)?.[1] ?? null
   const capturedAt = capturedAtFrom(url)

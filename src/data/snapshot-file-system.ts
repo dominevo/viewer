@@ -57,6 +57,8 @@ export function createSnapshotFileSystemPort(): SnapshotFileSystemPort | null {
       try {
         const result = await FileSystem.downloadAsync(url, `${directory}${targetFileName}`, {
           headers: { ...headers },
+          // FOREGROUND: the default background session aborts the app on iOS 27.
+          sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
         })
         return { status: result.status, etag: readEtagHeader(result.headers) }
       } finally {

@@ -48,7 +48,11 @@ export function useMediaDownload(): MediaDownloader {
     }
     try {
       const target = `${FileSystem.cacheDirectory}${fileName}`
-      const { uri } = await FileSystem.downloadAsync(url, target, { headers: headers ?? {} })
+      const { uri } = await FileSystem.downloadAsync(url, target, {
+        headers: headers ?? {},
+        // FOREGROUND: the default background session aborts the app on iOS 27.
+        sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
+      })
       // No share sheet on this platform is not a failure — the bytes are on the
       // device either way, and reporting it as one would send the operator back
       // to repeat a download that worked.
