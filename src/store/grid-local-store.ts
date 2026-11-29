@@ -154,6 +154,19 @@ export function parseGridLocal(raw: string | null): AppGridLocal {
   return { byId }
 }
 
+/** Move device-local entries to new grid ids (`oldId → newId`). An entry
+ *  already stored under the new id wins; absent old ids are ignored. */
+export function renameGridLocalIds(doc: AppGridLocal, renames: Readonly<Record<string, string>>): AppGridLocal {
+  const byId: Record<string, GridLocal> = { ...doc.byId }
+  for (const [from, to] of Object.entries(renames)) {
+    const entry = byId[from]
+    if (entry === undefined || from === to) continue
+    delete byId[from]
+    if (byId[to] === undefined) byId[to] = entry
+  }
+  return { byId }
+}
+
 // ── zustand store (glue) ─────────────────────────────────────────────────────
 
 interface GridLocalState {
@@ -174,6 +187,14 @@ function persist(local: AppGridLocal): void {
   void AsyncStorage.setItem(GRID_LOCAL_STORAGE_KEY, JSON.stringify(local)).catch((e: unknown) => {
     log.error('grids', 'grid-local persist failed', { error: e instanceof Error ? e.message : String(e) })
   })
+}
+
+/** Persist a grid-id rename into the stored document, then refresh the store. */
+export async function renameStoredGridLocalIds(renames: Readonly<Record<string, string>>): Promise<void> {
+  if (Object.keys(renames).length === 0) return
+  const raw = await AsyncStorage.getItem(GRID_LOCAL_STORAGE_KEY)
+  persist(renameGridLocalIds(parseGridLocal(raw), renames))
+  await useGridLocalStore.getState().reload()
 }
 
 export const useGridLocalStore = create<GridLocalState>((set, get) => {

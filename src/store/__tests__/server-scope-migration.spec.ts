@@ -26,6 +26,8 @@ import {
   gridsForServer,
   parseGrids,
   replaceServerGridsEntry,
+  rekeyUnsafeGridIds,
+  routeSafeServerSuffix,
   type Grid,
 } from '../grid-store.js'
 import { CAMERA_FAVOURITES_STORAGE_KEY, useCameraFavouritesStore } from '../camera-favourites-store.js'
@@ -265,5 +267,36 @@ describe('favourites, the last camera and the events filter move too', () => {
     useServerScopeStore.getState().bind('hub-a')
     await new Promise((r) => setTimeout(r, 0))
     expect([...useCameraFavouritesStore.getState().ids]).toEqual([616])
+  })
+})
+
+describe('rekeyUnsafeGridIds — ids persisted with a raw URL suffix', () => {
+  const url = 'https://dominevo.example.top'
+  const stored: readonly Grid[] = [
+    { id: `gX@${url}`, name: 'MARK-old', serverId: url, cameraIds: [1] },
+    { id: 'gY', name: 'MARK-plain', serverId: url, cameraIds: [2] },
+  ]
+
+  it('re-derives the id from the grid serverId and reports the rename', () => {
+    const { grids, renames } = rekeyUnsafeGridIds(stored)
+    const id = `gX@${routeSafeServerSuffix(url)}`
+    expect(grids.map((g) => g.id)).toEqual([id, 'gY'])
+    expect(id).toMatch(/^[A-Za-z0-9_@-]+$/)
+    expect(renames).toEqual({ [`gX@${url}`]: id })
+  })
+
+  it('is idempotent', () => {
+    const once = rekeyUnsafeGridIds(stored)
+    const twice = rekeyUnsafeGridIds(once.grids)
+    expect(twice.grids).toBe(once.grids)
+    expect(twice.renames).toEqual({})
+  })
+})
+
+describe('renameGridLocalIds', () => {
+  it('moves the device-local entry to the new id', async () => {
+    const { renameGridLocalIds } = await import('../grid-local-store.js')
+    const doc = { byId: { old: { layout: 4 }, keep: { layout: 2 } } }
+    expect(renameGridLocalIds(doc, { old: 'new' }).byId).toEqual({ new: { layout: 4 }, keep: { layout: 2 } })
   })
 })

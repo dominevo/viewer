@@ -27,6 +27,7 @@ import {
   OVERLAY_LAYERS,
   type OverlayLayer,
 } from '../components/camera/overlay/overlay-config.js'
+import { renameStoredGridLocalIds } from './grid-local-store.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
 
 /**
@@ -425,6 +426,33 @@ export function routeSafeServerSuffix(serverId: string): string {
   return `${slug}-${hash.toString(36)}`
 }
 
+export interface RekeyedGrids {
+  readonly grids: readonly Grid[]
+  /** `oldId → newId` for every grid whose id changed. */
+  readonly renames: Readonly<Record<string, string>>
+}
+
+/**
+ * Re-derive a grid id whose `@<suffix>` is not route-safe (written by an
+ * older build with the raw server URL) as `<base>@<routeSafeServerSuffix>`,
+ * from the grid's own `serverId`. A route-safe id is left untouched.
+ */
+export function rekeyUnsafeGridIds(grids: readonly Grid[]): RekeyedGrids {
+  const renames: Record<string, string> = {}
+  const taken = new Set(grids.map((g) => g.id))
+  const next = grids.map((g) => {
+    const at = g.id.indexOf('@')
+    if (at < 0 || g.serverId === undefined) return g
+    if (/^[A-Za-z0-9_-]+$/.test(g.id.slice(at + 1))) return g
+    const id = `${g.id.slice(0, at)}@${routeSafeServerSuffix(g.serverId)}`
+    if (id === g.id || taken.has(id)) return g
+    taken.add(id)
+    renames[g.id] = id
+    return { ...g, id }
+  })
+  return Object.keys(renames).length === 0 ? { grids, renames } : { grids: next, renames }
+}
+
 /**
  * Replace ONE hub's grids, keeping every other hub's in place (the account
  * sync's apply path, and a copy from another hub). Each incoming grid is
@@ -612,7 +640,12 @@ export const useGridStore = create<GridState>((set, get) => ({
       // list is read (`device-local-migration.ts`).
       await migrateDeviceLocalOnce()
       const raw = await AsyncStorage.getItem(GRIDS_STORAGE_KEY)
-      set({ grids: parseGrids(raw), hydrated: true })
+      const { grids, renames } = rekeyUnsafeGridIds(parseGrids(raw))
+      set({ grids, hydrated: true })
+      if (Object.keys(renames).length > 0) {
+        persist(grids)
+        await renameStoredGridLocalIds(renames)
+      }
     } catch (e) {
       log.error('grids', 'grid-store hydrate failed', { error: e instanceof Error ? e.message : String(e) })
       set({ hydrated: true })
