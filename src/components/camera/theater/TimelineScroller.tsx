@@ -75,6 +75,7 @@ import { resolveClusterBand } from './cluster-band.js'
 // consumer, so one pulse per press — instrumenting both ends would fire twice
 // for the same finger.
 import { hapticTap } from '../../../lib/haptics.js'
+import { currentDateLocale } from '../../../lib/date-locale.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
 import { formatGapLabel, GAP_ELLIPSIS } from '../../../clips/clip-timeline.js'
 
@@ -240,6 +241,8 @@ export interface TimelineScrollerProps {
 /** Entries kept before the label cache starts over (a day of 1-minute rows). */
 const TICK_LABEL_CACHE_MAX = 1_440
 const tickLabelCache = new Map<number, string>()
+/** The locale the cached labels were formatted in; a language switch drops them. */
+let tickLabelCacheLocale = ''
 
 /**
  * Format epoch ms as "HH:MM".
@@ -251,10 +254,15 @@ const tickLabelCache = new Map<number, string>()
  * the same few dozen values repeat; a bounded map is enough.
  */
 function formatHHMM(ms: number): string {
+  const locale = currentDateLocale()
+  if (locale !== tickLabelCacheLocale) {
+    tickLabelCache.clear()
+    tickLabelCacheLocale = locale
+  }
   const cached = tickLabelCache.get(ms)
   if (cached !== undefined) return cached
   if (tickLabelCache.size >= TICK_LABEL_CACHE_MAX) tickLabelCache.clear()
-  const label = new Date(ms).toLocaleTimeString(undefined, {
+  const label = new Date(ms).toLocaleTimeString(locale, {
     hour: '2-digit',
     minute: '2-digit',
   })

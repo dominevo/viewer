@@ -23,7 +23,7 @@
 
 import React, { memo, useMemo, useState } from 'react'
 import { dayRelativeLabel } from '../../../lib/day-relative-label.js'
-import { useDateLocale } from '../../../lib/date-locale.js'
+import { currentDateLocale, useDateLocale } from '../../../lib/date-locale.js'
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Download, Search, Video } from '../../../lib/icons.js'
 import { clusterCardFrame } from './cluster-card-frame.js'
@@ -145,7 +145,7 @@ export interface ClusterCardProps {
 
 /** Format epoch ms as "HH:MM". */
 function formatHHMM(ms: number): string {
-  return new Date(ms).toLocaleTimeString(undefined, {
+  return new Date(ms).toLocaleTimeString(currentDateLocale(), {
     hour: '2-digit',
     minute: '2-digit',
   })

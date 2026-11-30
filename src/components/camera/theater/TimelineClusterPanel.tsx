@@ -23,6 +23,7 @@
  */
 import React, { memo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { currentDateLocale } from '../../../lib/date-locale.js'
 
 import { TimelinePanelHost } from './TimelinePanelHost.js'
 import { ClusterDetailBody } from './detail/ClusterDetailBody.js'
@@ -51,7 +52,7 @@ export const TimelineClusterPanel = memo(function TimelineClusterPanel({
   // holds — the two things that identify it in a list of otherwise similar
   // panels. `carouselEvents` is one item per distinct subject (tracker
   // fragments already collapsed), which is what the body pages over.
-  const clock = new Date(cluster.representative.timestamp).toLocaleTimeString(undefined, {
+  const clock = new Date(cluster.representative.timestamp).toLocaleTimeString(currentDateLocale(), {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',

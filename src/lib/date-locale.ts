@@ -23,6 +23,7 @@
  * `resolveDateLocale` is the pure half, exported for tests and for the
  * non-React call sites.
  */
+import i18n from 'i18next'
 import { useTranslation } from 'react-i18next'
 
 /**
@@ -38,6 +39,15 @@ export function resolveDateLocale(language: string | undefined): string {
   if (language === undefined || language.length === 0) return 'en'
   if (language === 'cimode' || language === 'dev') return 'en'
   return language
+}
+
+/**
+ * The app language for code that has no hook: a pure formatter or a module-level
+ * helper. Reads the same i18next instance `useDateLocale` does, at call time, so a
+ * language switch is honoured by the next render that formats.
+ */
+export function currentDateLocale(): string {
+  return resolveDateLocale(i18n.language)
 }
 
 /** The locale to hand every `Intl` / `toLocale*` call in a component. */

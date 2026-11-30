@@ -13,6 +13,7 @@ import React, { useState } from 'react'
 import { View, Text, StyleSheet } from 'react-native'
 import { Image } from 'expo-image'
 import { ImageOff } from '../../../lib/icons.js'
+import { currentDateLocale } from '../../../lib/date-locale.js'
 import { useServer } from '../../../app/ServerProvider.js'
 import { useConnection } from '../../../connection/ConnectionProvider.js'
 import { useTheme } from '../../../theme/theme-provider.js'
@@ -40,7 +41,7 @@ export const COMPACT_STILL_HEIGHT_PX = 96
 
 /** Clock label (HH:MM:SS) for the previewed epoch. */
 function clockLabel(atMs: number): string {
-  return new Date(atMs).toLocaleTimeString(undefined, {
+  return new Date(atMs).toLocaleTimeString(currentDateLocale(), {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',

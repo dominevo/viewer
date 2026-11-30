@@ -43,6 +43,7 @@ import { TrackFlagButtons } from './TrackFlagButtons.js'
 import { TrackDetailSkeleton } from './TrackDetailSkeleton.js'
 import { TrackMetadataSheet } from './TrackMetadataSheet.js'
 import { hapticTap } from '../../../lib/haptics.js'
+import { currentDateLocale } from '../../../lib/date-locale.js'
 import { useTrackDetailMedia } from '../../../data/use-track-detail-media.js'
 import { mediaFileUri, mediaImageSource } from '../../../data/track-media-uri.js'
 import { useConnection } from '../../../connection/ConnectionProvider.js'
@@ -112,7 +113,7 @@ export interface TrackDetailViewProps {
 const FRAME_ASPECT = 16 / 9
 
 function hhmmss(ms: number): string {
-  return new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  return new Date(ms).toLocaleTimeString(currentDateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
 interface MediaGroupTileProps {

@@ -4,6 +4,7 @@
  * produced through an injected translate fn (i18next `t`-compatible).
  */
 import type { ExportOptions, ExportRecord, ExportState } from './use-exports.js'
+import { currentDateLocale } from '../lib/date-locale.js'
 
 /** Minimal i18next translate signature these helpers need. */
 export type Translate = (key: string, opts?: Record<string, unknown>) => string
@@ -39,16 +40,16 @@ export function formatDuration(ms: number): string {
 
 /** Clock label (HH:MM) for an epoch. */
 function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  return new Date(ms).toLocaleTimeString(currentDateLocale(), { hour: '2-digit', minute: '2-digit' })
 }
 
 /** Full range label: "12 Jul, 14:30 → 14:45 (15m)". */
 export function rangeLabel(fromMs: number, toMs: number): string {
-  const day = new Date(fromMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  const day = new Date(fromMs).toLocaleDateString(currentDateLocale(), { day: 'numeric', month: 'short' })
   const sameDay = new Date(fromMs).toDateString() === new Date(toMs).toDateString()
   const end = sameDay
     ? clock(toMs)
-    : `${new Date(toMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${clock(toMs)}`
+    : `${new Date(toMs).toLocaleDateString(currentDateLocale(), { day: 'numeric', month: 'short' })} ${clock(toMs)}`
   return `${day}, ${clock(fromMs)} → ${end} (${formatDuration(toMs - fromMs)})`
 }
 

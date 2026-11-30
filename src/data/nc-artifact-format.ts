@@ -8,6 +8,7 @@
  * `export-format.ts`, which already renders exactly the sizes this screen shows.
  */
 import type { Translate } from './export-format.js'
+import { currentDateLocale } from '../lib/date-locale.js'
 import type { NcArtifactKind, NcArtifactRecord } from './nc-artifacts.js'
 
 const MINUTE_MS = 60_000
@@ -50,7 +51,7 @@ export function capturedLabel(capturedAt: number, now: number, t: Translate): st
   if (age < HOUR_MS) return t('v2.artifacts.time.minutesAgo', { count: Math.floor(age / MINUTE_MS) })
   if (age < DAY_MS) return t('v2.artifacts.time.hoursAgo', { count: Math.floor(age / HOUR_MS) })
   if (age < 7 * DAY_MS) return t('v2.artifacts.time.daysAgo', { count: Math.floor(age / DAY_MS) })
-  return new Date(capturedAt).toLocaleDateString(undefined, {
+  return new Date(capturedAt).toLocaleDateString(currentDateLocale(), {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -60,8 +61,8 @@ export function capturedLabel(capturedAt: number, now: number, t: Translate): st
 /** Full "12 Jul 2026, 14:30" stamp for the detail sheet. */
 export function capturedStamp(capturedAt: number): string {
   const d = new Date(capturedAt)
-  const day = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-  const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  const day = d.toLocaleDateString(currentDateLocale(), { day: 'numeric', month: 'short', year: 'numeric' })
+  const time = d.toLocaleTimeString(currentDateLocale(), { hour: '2-digit', minute: '2-digit' })
   return `${day}, ${time}`
 }
 

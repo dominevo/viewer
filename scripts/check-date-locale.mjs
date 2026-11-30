@@ -15,13 +15,11 @@
  * The fix is `lib/date-locale.ts`: `useDateLocale()` in a component, or a
  * `locale` parameter threaded into a pure module.
  *
- * ## The allowlist only shrinks
+ * ## The allowlist only shrinks (now empty)
  *
- * Eighteen call sites existed when this guard was written, in thirteen files
- * (the calendar's two are already gone).
- * The calendar was fixed the same day; the rest are listed below WITH their
- * count so they are visible rather than forgotten, and the numbers may only
- * go down. A new one fails this check on the day it is written, which is the
+ * Eighteen call sites existed when this guard was written. They were paid down
+ * to zero through `currentDateLocale()` (pure modules) and `useDateLocale()`
+ * (components); the allowlist stays as the ratchet for any future exception. A new one fails this check on the day it is written, which is the
  * only moment it is cheap to fix.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -31,15 +29,7 @@ const SRC = new URL('../src/', import.meta.url).pathname
 const PATTERN = /toLocale(?:Date|Time)?String\(\s*undefined/g
 
 /** path → how many runtime-locale calls it is still allowed to have. */
-const ALLOWED = new Map([
-  ['components/camera/theater/ClusterCard.tsx', 1],
-  ['components/camera/theater/ExportFramePreview.tsx', 1],
-  ['components/camera/theater/TimelineClusterPanel.tsx', 1],
-  ['components/camera/theater/TimelineScroller.tsx', 1],
-  ['components/events/track/TrackDetailView.tsx', 1],
-  ['data/export-format.ts', 3],
-  ['data/nc-artifact-format.ts', 3],
-])
+const ALLOWED = new Map([])
 
 function files(dir) {
   const out = []
