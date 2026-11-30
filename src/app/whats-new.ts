@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.5',
+    date: '2026-11-30',
+    notes: {
+      en: [
+        'Grid tiles show the same overlays as the single view, from one Overlay menu.',
+        'Grid tiles draw detection boxes, live and in playback.',
+      ],
+      it: [
+        'Le celle della griglia mostrano gli stessi overlay della vista singola, da un menu Overlay.',
+        'Le celle della griglia disegnano i riquadri dei rilevamenti, dal vivo e in riproduzione.',
+      ],
+    },
+  },
+  {
     version: '0.1.4',
     date: '2026-11-29',
     notes: {
