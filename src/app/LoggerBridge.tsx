@@ -5,7 +5,7 @@ import { configureLogShipping, setLogVerbose, log } from '../lib/logger.js'
 
 /** Headless bridge that wires the unified logger to app state:
  *  - debug-mode flag → logger verbosity (capture/ship `debug` logs)
- *  - active server + token → batched log shipping to the hub
+ *  - no session → log shipping off (the live route is wired by `LiveLogShipping`)
  *  Rendered once near the top of the tree (inside ServerProvider). */
 export function LoggerBridge({ children }: { children: React.ReactNode }) {
   const { server, token } = useServer()
@@ -23,15 +23,11 @@ export function LoggerBridge({ children }: { children: React.ReactNode }) {
     log.info('app', `debug mode ${debugMode ? 'ON (verbose)' : 'off'}`)
   }, [debugMode])
 
-  const serverUrl = server?.serverUrl ?? null
+  // Shipping itself follows the LIVE route (`LiveLogShipping`, inside the
+  // connection); without a session there is nothing to ship to.
   useEffect(() => {
-    if (serverUrl && token) {
-      configureLogShipping({ serverUrl, token })
-      log.info('app', 'log shipping configured', { serverUrl })
-    } else {
-      configureLogShipping(null)
-    }
-  }, [serverUrl, token])
+    if (!server || !token) configureLogShipping(null)
+  }, [server, token])
 
   return <>{children}</>
 }

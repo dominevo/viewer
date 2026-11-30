@@ -30,6 +30,7 @@ import {
 import { OnDemandPlayerHost } from '../../src/components/camera/OnDemandPlayerHost';
 import { DeviceCardSheetHost } from '../../src/device-embed/DeviceCardSheetHost';
 import { AppHost } from '../../src/apps/AppHost';
+import { LiveLogShipping } from '../../src/app/LiveLogShipping';
 import { DeviceEnrollmentProvider } from '../../src/device-cert/DeviceEnrollmentProvider';
 import { useActivityHost } from '../../src/activity/use-activity-host';
 
@@ -154,6 +155,7 @@ export default function AppLayout() {
       attachSystem={attachSystem}
     >
       <AppPhaseTracer />
+      <LiveLogShipping />
       <HubParamOffer href={`${pathname}${searchQueryString(params)}`} params={params} />
       <LiveInvalidationBridge />
       <ResumeReconcileBridge />
