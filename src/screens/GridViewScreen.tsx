@@ -41,7 +41,7 @@ import {
 } from 'react-native'
 import { useViewportSize } from '../hooks/use-viewport-size.js'
 import { useTranslation } from 'react-i18next'
-import { useRouter } from 'expo-router'
+import { Stack, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
 import * as ScreenOrientation from 'expo-screen-orientation'
@@ -51,6 +51,7 @@ import { HEADER_BUTTON_SIZE, HEADER_PADDING_TOP, HEADER_PADDING_X } from '../com
 import { useTheme } from '../theme/theme-provider.js'
 import { AUDIO_HIGHLIGHT_HOLD_SEC } from '../components/camera/audio-level.js'
 import { wallMotionOn } from '../grid/grid-motion.js'
+import { WALL_STATUS_BAR } from '../app/status-bar-options.js'
 import { wallSeedBox, wallStatusBarHidden, wallBottomBarHidden, hideStatusBar } from '../grid/wall-bars.js'
 import { resolveToolbarPlacement, wallEdgeInsets, timelineBesideWall, type ToolbarPosition } from '../grid/grid-toolbar-placement.js'
 import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
@@ -719,6 +720,8 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   return (
     // ui-check-ok: video wall — live pictures sit on black in both themes
     <View ref={fullscreen.ref} style={[styles.fill, { backgroundColor: '#000' }]}>
+      {/* iOS decides through the screen's view controller, Android through the component. */}
+      <Stack.Screen options={WALL_STATUS_BAR} />
       <StatusBar hidden style="light" />
       {/* THE timeline, scoped to this grid's cameras — and the wall inside it.
           The wall is its child rather than its sibling because the timeline

@@ -118,9 +118,10 @@ import { GlassSurface } from '../components/ui/GlassSurface.js'
 import { useConfirm, useNotice } from '../components/ui/confirm.js'
 import type { LayoutChangeEvent, ViewStyle } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { usePathname, useRouter } from 'expo-router'
+import { Stack, usePathname, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
+import { detailStatusBar } from '../app/status-bar-options.js'
 import * as ScreenOrientation from 'expo-screen-orientation'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
@@ -3487,6 +3488,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
       >
       {/* Over the black video (fill) the bar text is always light; in portrait it
           sits over the themed background, so follow the theme to stay legible. */}
+      <Stack.Screen options={detailStatusBar({ fill, mode })} />
       <StatusBar hidden={fill} style={fill ? 'light' : mode === 'dark' ? 'light' : 'dark'} />
 
       {/* The camera-detail column, whole. `TheaterTimeline` owns the toolbar,

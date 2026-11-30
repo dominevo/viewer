@@ -8,6 +8,8 @@ import { AccountSyncBridge } from "../../src/account/AccountSyncBridge";
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { Redirect, Stack, useGlobalSearchParams, usePathname } from "expo-router";
+import { useTheme } from "../../src/theme/theme-provider";
+import { themeStatusBarStyle } from "../../src/app/status-bar-options";
 import { useServer } from "../../src/app/ServerProvider";
 import { stashPendingDeepLink } from "../../src/navigation/pending-deep-link";
 import { HubParamOffer } from "../../src/navigation/HubParamOffer";
@@ -87,6 +89,7 @@ function SnapshotOverviewBridge({ children }: { children: React.ReactNode }) {
 }
 
 export default function AppLayout() {
+  const { mode } = useTheme();
   const {
     server,
     token,
@@ -180,6 +183,9 @@ export default function AppLayout() {
               // react-native-screens freezes a blurred screen by default, which
               // showed the camera list alive and stale behind them.
               freezeOnBlur: false,
+              // The default bar for every route under the tabs follows the
+              // theme; the wall and the camera fill mode override it.
+              statusBarStyle: themeStatusBarStyle(mode),
             }}
           />
           {/* AFTER the navigator, so paint order puts it over every route —

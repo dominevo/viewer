@@ -45,6 +45,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     buildNumber: "4",
     associatedDomains: [`applinks:${LINK_HOST}`],
     infoPlist: {
+      // The status bar is decided by the screen's view controller
+      // (react-native-screens `statusBarHidden` / `statusBarStyle`). Expo's
+      // default is `false`, which routes React Native's `<StatusBar>` through
+      // the app-level `UIApplication` setters — and an app built with the
+      // iOS 27 SDK gets NO-OP versions of those (RCTStatusBarManager.mm), so
+      // the bar stayed on screen over the grid and the camera fill mode.
+      UIViewControllerBasedStatusBarAppearance: true,
       UIBackgroundModes: ["audio"],
       ITSAppUsesNonExemptEncryption: false,
       // The grid embed runs in a WKWebView; talk-back captures the mic via
