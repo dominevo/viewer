@@ -20,11 +20,11 @@ import { HubUnreachableError } from '../../auth/web-reachability.js'
 import { LoginScreen, type LoginScreenProps } from '../LoginScreen.js'
 
 const wire = vi.hoisted(() => ({
-  login: vi.fn<(url: string, user: string, pass: string) => Promise<{ status: string; token: string }>>(),
+  login: vi.fn<(url: string, user: string, pass: string) => Promise<{ status: string; token: string; factors?: string[] }>>(),
   verifyTotp: vi.fn<(url: string, challenge: string, code: string) => Promise<{ token: string }>>(),
 }))
 
-vi.mock('../../auth/login.js', () => ({ login: wire.login, verifyTotp: wire.verifyTotp }))
+vi.mock('../../auth/login.js', () => ({ login: wire.login, verifyTotp: wire.verifyTotp, verifyPasskey: vi.fn() }))
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )
@@ -74,7 +74,7 @@ afterEach(() => {
 
 describe('web login — Enter submits', () => {
   it.each(['https://hub.local:4443', 'Username', 'Password'])('from the %s field', async (placeholder) => {
-    wire.login.mockResolvedValue({ status: 'totp-required', token: 'challenge' })
+    wire.login.mockResolvedValue({ status: 'second-factor', token: 'challenge', factors: ['totp'] })
     await mountLogin()
     await fillCredentials()
 
@@ -85,7 +85,7 @@ describe('web login — Enter submits', () => {
   })
 
   it('from the TOTP code field', async () => {
-    wire.login.mockResolvedValue({ status: 'totp-required', token: 'challenge' })
+    wire.login.mockResolvedValue({ status: 'second-factor', token: 'challenge', factors: ['totp'] })
     wire.verifyTotp.mockReturnValue(new Promise(() => undefined))
     await mountLogin()
     await fillCredentials()

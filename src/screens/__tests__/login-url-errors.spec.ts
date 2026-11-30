@@ -18,7 +18,7 @@ import { HubUnreachableError } from '../../auth/web-reachability.js'
 import { LoginScreen, LOGIN_SLOW_HINT_MS, type LoginScreenProps } from '../LoginScreen.js'
 
 const wire = vi.hoisted(() => ({
-  login: vi.fn<(url: string, user: string, pass: string) => Promise<{ status: string; token: string }>>(),
+  login: vi.fn<(url: string, user: string, pass: string) => Promise<{ status: string; token: string; factors?: string[] }>>(),
   verifyTotp: vi.fn<(url: string, challenge: string, code: string) => Promise<{ token: string }>>(),
 }))
 
@@ -142,7 +142,7 @@ describe('every failure ends with the spinner off and a reason', () => {
   })
 
   it('a refused TOTP code', async () => {
-    wire.login.mockResolvedValue({ status: 'totp-required', token: 'challenge' })
+    wire.login.mockResolvedValue({ status: 'second-factor', token: 'challenge', factors: ['totp'] })
     wire.verifyTotp.mockRejectedValue(new Error('Invalid code'))
     await mountLogin()
     await signIn()

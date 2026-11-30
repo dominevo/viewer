@@ -11,7 +11,8 @@ import {
 import { useTranslation } from 'react-i18next'
 import { router } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { login, verifyTotp } from '../auth/login.js'
+import { login, verifyPasskey, verifyTotp, type LoginOutcome, type SecondFactor } from '../auth/login.js'
+import { passkeyCeremonyAvailable, runPasskeyAssertion } from '../auth/webauthn-assertion.js'
 import { isValidServerUrl } from '../auth/handoff.js'
 import { appFlowErrorKey, redeemBoundHandoffCode } from '../device-cert/app-login-handoff.js'
 import { useSessionNotice } from '../auth/session-notice-store.js'
@@ -142,6 +143,16 @@ function hubProbeDeps(): CandidateProbeDeps {
   return { fetchImpl: (url, init) => fetch(url, init), now: () => Date.now() }
 }
 
+/** The hub's passkey belongs to ONE origin (its relying party): the in-page
+ *  ceremony works only from a page served by that very origin. */
+function pageIsHubOrigin(hubUrl: string): boolean {
+  try {
+    return typeof window !== 'undefined' && window.location.origin === new URL(hubUrl).origin
+  } catch {
+    return false
+  }
+}
+
 export function LoginScreen({
   initialServerUrl,
   heading,
@@ -185,6 +196,7 @@ export function LoginScreen({
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [challengeToken, setChallengeToken] = useState('')
+  const [factors, setFactors] = useState<readonly SecondFactor[]>([])
   const [totpCode, setTotpCode] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -300,6 +312,20 @@ export function LoginScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per pick, on the render that holds the picked URL
   }, [pickedUrl, trimmedUrl])
 
+  /** The hub owes a second factor: the token is a CHALLENGE, kept only in
+   *  memory for the second leg and never persisted as a session. */
+  const enterSecondFactor = (out: LoginOutcome): void => {
+    const passkeyUsable = Platform.OS === 'web' && passkeyCeremonyAvailable() && pageIsHubOrigin(trimmedUrl)
+    const usable = out.factors.filter((f) => f === 'totp' || passkeyUsable)
+    if (usable.length === 0) {
+      setError(t(out.factors.includes('passkey') ? 'v2.login.passkeyOtherOrigin' : 'v2.login.secondFactorUnavailable'))
+      return
+    }
+    setChallengeToken(out.token)
+    setFactors(usable)
+    setPhase('totp')
+  }
+
   const handleSubmitCredentials = async (): Promise<void> => {
     if (!credentialsReady || submitting) return
     // Decided before anything is sent or remembered: `abc` would otherwise be
@@ -319,9 +345,8 @@ export function LoginScreen({
     setPending({ host: hubHostOf(trimmedUrl) })
     try {
       const out = await login(trimmedUrl, username.trim(), password)
-      if (out.status === 'totp-required') {
-        setChallengeToken(out.token)
-        setPhase('totp')
+      if (out.status === 'second-factor') {
+        enterSecondFactor(out)
         return
       }
       await persist({ token: out.token, refreshToken: out.refreshToken })
@@ -332,9 +357,8 @@ export function LoginScreen({
         setServerUrl(twin)
         try {
           const out = await login(twin, username.trim(), password)
-          if (out.status === 'totp-required') {
-            setChallengeToken(out.token)
-            setPhase('totp')
+          if (out.status === 'second-factor') {
+            enterSecondFactor(out)
             return
           }
           await persist({ token: out.token, refreshToken: out.refreshToken }, { offerDevice: true, serverUrl: twin })
@@ -458,8 +482,24 @@ export function LoginScreen({
     }
   }
 
+  const handleSubmitPasskey = async (): Promise<void> => {
+    if (submitting) return
+    setError('')
+    setSubmitting(true)
+    setPending({ host: hubHostOf(trimmedUrl) })
+    try {
+      await persist(await verifyPasskey(trimmedUrl, challengeToken, runPasskeyAssertion))
+    } catch (err) {
+      setError(reachMessage(err) ?? getErrorMessage(err, t('v2.login.passkeyFailed')))
+    } finally {
+      setSubmitting(false)
+      setPending(null)
+    }
+  }
+
   const handleBack = (): void => {
     setPhase('credentials')
+    setFactors([])
     setChallengeToken('')
     setTotpCode('')
     setError('')
@@ -567,6 +607,8 @@ export function LoginScreen({
                 submitting={submitting}
                 onChangeTotp={(text) => setTotpCode(text.replace(/\D/g, '').slice(0, 6))}
                 onSubmit={() => void handleSubmitTotp()}
+                showCode={factors.includes('totp')}
+                onPasskey={factors.includes('passkey') ? () => void handleSubmitPasskey() : undefined}
                 onBack={handleBack}
               />
             )}
@@ -863,6 +905,10 @@ interface TotpFormProps {
   submitting: boolean
   onChangeTotp: (text: string) => void
   onSubmit: () => void
+  /** The TOTP code field + button; false when the passkey is the only factor. */
+  showCode: boolean
+  /** Present when a passkey can complete this sign-in. */
+  onPasskey?: () => void
   onBack: () => void
 }
 
@@ -873,6 +919,8 @@ function TotpForm({
   submitting,
   onChangeTotp,
   onSubmit,
+  showCode,
+  onPasskey,
   onBack,
 }: TotpFormProps) {
   const { t } = useTranslation()
@@ -884,11 +932,13 @@ function TotpForm({
           {t('v2.login.twoFactor')}
         </Text>
         <Text style={{ color: colors.foregroundSubtle, fontSize: 13 }}>
-          {t('v2.login.totpHint')}
+          {showCode ? t('v2.login.totpHint') : t('v2.login.passkeyHint')}
           <Text style={{ color: colors.foreground }}>{username}</Text>.
         </Text>
       </View>
 
+      {showCode && (
+        <>
       <View>
         <Text style={fieldLabelStyle(colors)}>{t('v2.login.verificationCode')}</Text>
         <TextInput
@@ -918,6 +968,20 @@ function TotpForm({
         loadingLabel={t('v2.login.verifying')}
         onPress={onSubmit}
       />
+
+        </>
+      )}
+
+      {onPasskey !== undefined && (
+        <PrimaryButton
+          colors={colors}
+          disabled={submitting}
+          submitting={submitting}
+          label={t('v2.login.usePasskey')}
+          loadingLabel={t('v2.login.verifying')}
+          onPress={onPasskey}
+        />
+      )}
 
       <Pressable accessibilityRole="button" onPress={onBack} style={{ alignItems: 'center' }}>
         <Text style={{ color: colors.foregroundSubtle, fontSize: 13 }}>{t('v2.login.back')}</Text>
