@@ -183,29 +183,38 @@ function fadedIds(overlay: OverlayConfig, readouts: readonly TileReadoutEmbedCon
 }
 
 /**
- * The SINGLE view's overlay: the wall tile's rows plus what only one picture
- * has — the camera's name and the viewing device's pill — and the `fade` flags
- * that follow the client's auto-hiding controls. Null when nothing is placed.
- * The client's own control groups are never part of it: they are native chrome,
- * and reach the page as reserved slots.
+ * ONE camera's overlay as the embed draws it — the single view and a wall tile
+ * build it here, so the same document gives the same rows, positions, order,
+ * fade flags and size steps in both: the tile rows plus the camera's name row
+ * and the `fade` / `sizeSteps` that follow the client's auto-hiding controls.
+ * Null when nothing is placed. The client's own control groups are never part
+ * of it: they are native chrome, and reach the page as reserved slots.
+ *
+ * Two things differ BY DESIGN, and each is an option, not a second builder:
+ *  - `deviceInfo` is the VIEWING device's pill (its network, battery). It
+ *    describes the person looking, not the camera, so a wall would repeat one
+ *    pill on every tile; only the single view places it.
+ *  - `layers` (the picture layers) are the single view's own; on a wall they
+ *    are the grid bar's switches (`showBoxes` / `showMotion`), which travel
+ *    beside the map.
  */
-export function singleViewOverlayFor(
+export function cameraOverlayFor(
   overlay: OverlayConfig,
   deviceId: number,
   size: OverlaySize,
-  deviceInfo: OverlayPosition,
+  scope: CameraOverlayScope,
   extras: SingleViewExtras = {},
 ): TileOverlayEmbedConfig | null {
   const rows = tileOverlayFor(overlay, size, deviceId) ?? (size === DEFAULT_OVERLAY_SIZE ? {} : { size })
   const config: TileOverlayEmbedConfig = {
     ...rows,
     ...(overlay.cameraName !== 'off' ? { cameraName: overlay.cameraName } : {}),
-    ...(deviceInfo !== 'off' ? { deviceInfo } : {}),
+    ...(scope.deviceInfo !== undefined && scope.deviceInfo !== 'off' ? { deviceInfo: scope.deviceInfo } : {}),
   }
   const placed = Object.keys(config).filter((k) => k !== 'size' && k !== 'order')
   // The picture layers ride the single view's config: the page draws them, so a
   // camera that placed no indicator but switched a layer on still has one.
-  const layers = overlay.layers.length > 0 ? { layers: overlay.layers } : {}
+  const layers = scope.layers && overlay.layers.length > 0 ? { layers: overlay.layers } : {}
   if (placed.length === 0 && Object.keys(layers).length === 0) return null
   const fade = fadedIds(overlay, rows.readouts ?? [])
   const steps: Record<string, number> = {}
@@ -222,6 +231,25 @@ export function singleViewOverlayFor(
     ...(extras.cameraNameText !== undefined && overlay.cameraName !== 'off' ? { cameraNameText: extras.cameraNameText } : {}),
     ...(extras.labels !== undefined ? { labels: extras.labels } : {}),
   }
+}
+
+/** What differs between the single view and a wall tile (see `cameraOverlayFor`). */
+export interface CameraOverlayScope {
+  /** The viewing device's pill; absent = not placed (a wall tile). */
+  readonly deviceInfo?: OverlayPosition
+  /** Carry the camera's picture layers (the single view). */
+  readonly layers: boolean
+}
+
+/** The SINGLE view's overlay: `cameraOverlayFor` with the device pill and layers. */
+export function singleViewOverlayFor(
+  overlay: OverlayConfig,
+  deviceId: number,
+  size: OverlaySize,
+  deviceInfo: OverlayPosition,
+  extras: SingleViewExtras = {},
+): TileOverlayEmbedConfig | null {
+  return cameraOverlayFor(overlay, deviceId, size, { deviceInfo, layers: true }, extras)
 }
 
 /** What the single view adds that the overlay document does not hold. */
@@ -249,7 +277,7 @@ export function buildTileOverlayMap(
 ): Readonly<Record<string, TileOverlayEmbedConfig>> {
   const map: Record<string, TileOverlayEmbedConfig> = {}
   for (const entry of entries) {
-    const config = tileOverlayFor(entry.overlay, size, entry.deviceId)
+    const config = cameraOverlayFor(entry.overlay, entry.deviceId, size, { layers: false })
     if (config !== null) map[String(entry.deviceId)] = config
   }
   return map
