@@ -28,6 +28,7 @@ import {
     traceSwitchDropped,
 } from './lifecycle-trace.js'
 import { markBoot } from './boot-timeline.js'
+import { judgeProfileAddress, type ProfileAddressVerdict } from './profile-address.js'
 import { hubLanguage } from './hub-language.js'
 import {
   classifySecureTwinFailure,
@@ -109,6 +110,12 @@ export interface SystemControllerConfig {
    */
   readonly onEndpointsDiscovered?: (endpoints: readonly DiscoveredEndpoint[]) => void
   /**
+   * Called once the route pass settles with what the hub's announcement says
+   * about the saved profile's own address (`profile-address.ts`). The host
+   * persists a `replace` / `dead` verdict; `keep` clears a stale flag.
+   */
+  readonly onProfileAddress?: (verdict: ProfileAddressVerdict) => void
+  /**
    * The candidate race, injectable.
    *
    * The controller's other I/O already arrives through seams; this one exists
@@ -170,6 +177,12 @@ export class SystemController {
   /** Last endpoints the hub advertised — what turns a URL into a NAMED channel
    *  ("LAN — eth0", "Public tunnel") instead of a string to squint at. */
   private lastEndpoints: readonly DiscoveredEndpoint[] = []
+  /** What the last race measured for the CONFIGURED url, and whether any other
+   *  candidate won it — the evidence `judgeProfileAddress` needs. */
+  private serverUrlProbe: CandidateProbeResult | null = null
+  private raceReachedHub = false
+  /** What the hub announced on the last discovery. */
+  private lastAnnounced: readonly DiscoveredEndpoint[] = []
   /** Operator pin; `null` means the usual fastest-wins race. */
   private pinnedRouteUrl: string | null
   /** `https:` on the hosted PWA, `null` on native. See `isMixedContentUrl`. */
@@ -444,6 +457,9 @@ export class SystemController {
       })
     }
     this.traceSecureTwinFailures(outcome.results)
+    const configured = normaliseBaseUrl(this.config.serverUrl)
+    this.serverUrlProbe = outcome.results.find((r) => normaliseBaseUrl(r.url) === configured) ?? null
+    this.raceReachedHub = winner !== null && normaliseBaseUrl(winner) !== configured
     // Re-check `this.system`: dispose() may have nulled it during the await.
     if (winner && this.system) {
       markBoot('routeDecided', { reason })
@@ -596,6 +612,7 @@ export class SystemController {
     // the freshest endpoint list rather than the previous one's.
     this.lastEndpoints = endpoints
     this.config.onEndpointsDiscovered?.(endpoints)
+    this.lastAnnounced = advertised.endpoints
     const next = dropMixedContentUrls(
       endpointsToCandidates(endpoints, this.config.serverUrl),
       this.pageProtocol,
@@ -610,9 +627,28 @@ export class SystemController {
       // the pass in silence — so the last thing the log said about the route
       // was a `race failed`, which reads as "no route at all".
       this.adoptRoute(this.system.serverUrl, 'unchanged')
+      this.reportProfileAddress()
       return
     }
     await this.race('discovery')
+    this.reportProfileAddress()
+  }
+
+  /**
+   * Tell the host what the hub's announcement says about the saved profile's
+   * own address. Called once the route pass settled, so the evidence (did the
+   * configured URL answer, did another route win) is from the LAST race — the
+   * connect-time one may have had only the dead URL to try.
+   */
+  private reportProfileAddress(): void {
+    this.config.onProfileAddress?.(
+      judgeProfileAddress({
+        serverUrl: this.config.serverUrl,
+        probe: this.serverUrlProbe,
+        reachedElsewhere: this.raceReachedHub,
+        announced: this.lastAnnounced,
+      }),
+    )
   }
 
   /**

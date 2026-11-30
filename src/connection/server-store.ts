@@ -1,5 +1,6 @@
 import type { DiscoveredEndpoint } from './endpoint-discovery.js'
 import { sameHubOrigin } from './hub-origin.js'
+import type { ProfileAddressVerdict } from './profile-address.js'
 import { log } from '../lib/logger.js'
 
 /** Minimal KV surface — satisfied by `@react-native-async-storage/async-storage`
@@ -20,6 +21,10 @@ export interface ServerConfig {
   /** Epoch ms of the last time this server was made active. Absent on a
    *  server saved before the switcher existed. */
   readonly lastUsedAt?: number
+  /** Set when the profile's public address no longer answers and the hub does
+   *  not announce it any more (see `profile-address.ts`). Cleared by the next
+   *  connection that finds it answering again, or replaced by a new address. */
+  readonly addressDead?: true
 }
 
 /** What happened to the pre-switcher single token on boot. */
@@ -152,6 +157,27 @@ export class ServerStore {
       return name === null ? rest : { ...rest, name }
     })
     await this.kv.setItem(K_SERVERS, JSON.stringify(next))
+  }
+
+  /**
+   * Apply the hub's announcement to a profile's address. Returns the profile
+   * when something changed, `null` when it did not (or it is gone).
+   */
+  async applyAddressVerdict(id: string, verdict: ProfileAddressVerdict): Promise<ServerConfig | null> {
+    const servers = await this.getServers()
+    const current = servers.find((s) => s.id === id)
+    if (current === undefined) return null
+    const { addressDead: _flag, ...clean } = current
+    let next: ServerConfig
+    if (verdict.kind === 'replace') next = { ...clean, serverUrl: verdict.serverUrl }
+    else if (verdict.kind === 'dead') next = { ...clean, addressDead: true }
+    else next = clean
+    if (JSON.stringify(next) === JSON.stringify(current)) return null
+    await this.kv.setItem(K_SERVERS, JSON.stringify(servers.map((s) => (s.id === id ? next : s))))
+    if (verdict.kind === 'replace' && (await this.kv.getItem(K_LAST_URL)) === current.serverUrl) {
+      await this.kv.setItem(K_LAST_URL, verdict.serverUrl)
+    }
+    return next
   }
 
   /** Make `id` the active server and stamp its `lastUsedAt`. */

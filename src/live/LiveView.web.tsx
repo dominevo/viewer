@@ -4,6 +4,7 @@
  * bridge instead of RN injectedJavaScript. Registers a per-device `EmbedChannel`
  * so the talk button (`use-intercom.web`) can post `setMic` / read `micState`.
  */
+import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { View, Text, ActivityIndicator, Pressable, StyleSheet } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -65,7 +66,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   },
   ref,
 ) {
-  const { server, token } = useServer()
+  const { token } = useServer()
   const { colors } = useTheme()
   const { t } = useTranslation()
   // A live picture on screen keeps the screen on: the muted iframe video does
@@ -88,7 +89,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   // frame on every reconnect.
   const [hasPlayed, setHasPlayed] = useState(false)
 
-  const serverUrl = server?.serverUrl ?? null
+  // The route the app actually resolved, never the saved profile URL (which can be a dead domain).
+  const serverUrl = useLiveHubUrl()
 
   const buildConfig = useCallback(
     () =>

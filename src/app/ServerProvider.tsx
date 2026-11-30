@@ -18,6 +18,7 @@ import {
   isIpv6Url,
   type DiscoveredEndpoint,
 } from '../connection/endpoint-discovery.js'
+import type { ProfileAddressVerdict } from '../connection/profile-address.js'
 import { markBoot } from '../connection/boot-timeline.js'
 import { asyncKvStore } from './kv-async-storage.js'
 import { isJwtExpired } from '../auth/session-token.js'
@@ -67,6 +68,9 @@ export interface ServerContextValue {
   readonly persistPinnedRouteUrl: (url: string | null) => Promise<void>
   /** Persist + display freshly-probed endpoints. Passed to the SystemController. */
   readonly onEndpointsDiscovered: (endpoints: readonly DiscoveredEndpoint[]) => void
+  /** Persist what the hub's announcement says about the active profile's own
+   *  address: adopt its new public address, or flag the profile as dead. */
+  readonly onProfileAddress: (verdict: ProfileAddressVerdict) => void
   /** Every saved server, with whether it holds a usable token. */
   readonly servers: readonly SavedServer[]
   /** Persist a server as active and store ITS session, then refresh local
@@ -494,6 +498,22 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     [store, serverId],
   )
 
+  const onProfileAddress = useCallback(
+    (verdict: ProfileAddressVerdict) => {
+      if (!serverId) return
+      void store.applyAddressVerdict(serverId, verdict).then(async (updated) => {
+        if (updated === null) return
+        log.warn('server-store', 'Saved profile address refreshed from the hub', {
+          verdict: verdict.kind,
+          ...(verdict.kind === 'replace' ? { serverUrl: verdict.serverUrl } : {}),
+        })
+        setServer((prev) => (prev !== null && prev.id === serverId ? updated : prev))
+        await refreshServers()
+      })
+    },
+    [store, serverId, refreshServers],
+  )
+
   const persistPinnedRouteUrl = useCallback(
     async (url: string | null) => {
       if (!serverId) return
@@ -521,6 +541,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       initialPinnedRouteUrl,
       persistPinnedRouteUrl,
       onEndpointsDiscovered,
+      onProfileAddress,
       servers,
       save,
       switchServer,
@@ -544,6 +565,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       initialPinnedRouteUrl,
       persistPinnedRouteUrl,
       onEndpointsDiscovered,
+      onProfileAddress,
       servers,
       save,
       switchServer,

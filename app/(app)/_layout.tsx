@@ -97,6 +97,7 @@ export default function AppLayout() {
     initialCandidates,
     initialPinnedRouteUrl,
     onEndpointsDiscovered,
+    onProfileAddress,
     renewSession,
     attachSystem,
     getLiveToken,
@@ -125,9 +126,10 @@ export default function AppLayout() {
               initialCandidates.length > 0 ? [...initialCandidates] : [serverUrl],
             pinnedRouteUrl: initialPinnedRouteUrl,
             onEndpointsDiscovered,
+            onProfileAddress,
           }
         : null,
-    [serverUrl, sessionToken, getLiveToken, refreshCredential, initialCandidates, initialPinnedRouteUrl, onEndpointsDiscovered],
+    [serverUrl, sessionToken, getLiveToken, refreshCredential, initialCandidates, initialPinnedRouteUrl, onEndpointsDiscovered, onProfileAddress],
   );
 
   if (!server || !token || !config) {

@@ -4,6 +4,7 @@
  * `GridLiveEmbed.tsx`; uses the web postMessage bridge instead of RN
  * injectedJavaScript. Reconnect self-heals on browser online/visibility events.
  */
+import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, ActivityIndicator, Pressable, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
@@ -74,7 +75,7 @@ interface GridLiveEmbedProps {
 
 export function GridLiveEmbed(props: GridLiveEmbedProps) {
   const { devices, quality, layout, showName, audioOnIds, pausedIds, highlight, activeOnly, showBoxes, showMotion, ptzIds, editable, spans, overlays, deviceInfo } = props
-  const { server, token } = useServer()
+  const { token } = useServer()
   const { colors } = useTheme()
   const { t } = useTranslation()
   // A wall of live pictures keeps the screen on — same reason as the single
@@ -98,7 +99,8 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
   const labels = useMemo(() => buildTileLabels(t), [t])
   const kindLabels = useEventKindLabels()
 
-  const serverUrl = server?.serverUrl ?? null
+  // The route the app actually resolved, never the saved profile URL (which can be a dead domain).
+  const serverUrl = useLiveHubUrl()
 
   const buildConfig = useCallback(
     () =>
