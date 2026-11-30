@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
-import { ServerStore, secretKeySafe, type KvStore } from '../server-store.js'
+import { describe, it, expect, vi } from 'vitest'
+import { log } from '../../lib/logger.js'
+import { signInWrite, ServerStore, secretKeySafe, type KvStore } from '../server-store.js'
 
 interface MemoryKv extends KvStore {
   readonly map: Map<string, string>
@@ -38,13 +39,13 @@ describe('per-server tokens', () => {
     const store = new ServerStore(memoryKv(), { secrets: strictSecrets() })
     await store.upsertServer(A)
     await store.upsertServer(B)
-    await store.setSession(A.id, { token: 'tok-a', refreshToken: null })
-    await store.setSession(B.id, { token: 'tok-b', refreshToken: null })
+    await store.setSession(A.id, signInWrite({ token: 'tok-a', refreshToken: null }))
+    await store.setSession(B.id, signInWrite({ token: 'tok-b', refreshToken: null }))
 
     expect(await store.getToken(A.id)).toBe('tok-a')
     expect(await store.getToken(B.id)).toBe('tok-b')
 
-    await store.clearToken(A.id)
+    await store.clearToken(A.id, 'sign-out')
     expect(await store.getToken(A.id)).toBeNull()
     expect(await store.getToken(B.id)).toBe('tok-b')
   })
@@ -53,7 +54,7 @@ describe('per-server tokens', () => {
     const kv = memoryKv()
     const secrets = strictSecrets()
     const store = new ServerStore(kv, { secrets })
-    await store.setSession(A.id, { token: 'tok-a', refreshToken: null })
+    await store.setSession(A.id, signInWrite({ token: 'tok-a', refreshToken: null }))
     expect([...kv.map.values()]).not.toContain('tok-a')
     expect([...secrets.map.values()]).toEqual(['tok-a'])
   })
@@ -63,8 +64,8 @@ describe('per-server tokens', () => {
     const store = new ServerStore(kv, { secrets: strictSecrets() })
     await store.upsertServer(A)
     await store.upsertServer(B)
-    await store.setSession(A.id, { token: 'tok-a', refreshToken: null })
-    await store.setSession(B.id, { token: 'tok-b', refreshToken: null })
+    await store.setSession(A.id, signInWrite({ token: 'tok-a', refreshToken: null }))
+    await store.setSession(B.id, signInWrite({ token: 'tok-b', refreshToken: null }))
     await store.setPinnedRouteUrl(A.id, 'http://10.0.0.2:4480')
     await store.setActive(A.id)
 
@@ -101,7 +102,7 @@ describe('per-server refresh tokens (D812)', () => {
     const secrets = strictSecrets()
     const store = new ServerStore(kv, { secrets })
     await store.upsertServer(A)
-    await store.setSession(A.id, { token: 'access-a', refreshToken: 'csr_a' })
+    await store.setSession(A.id, signInWrite({ token: 'access-a', refreshToken: 'csr_a' }))
     expect(await store.getToken(A.id)).toBe('access-a')
     expect(await store.getRefreshToken(A.id)).toBe('csr_a')
     expect([...kv.map.values()].some((v) => v.includes('csr_a'))).toBe(false)
@@ -110,8 +111,8 @@ describe('per-server refresh tokens (D812)', () => {
 
   it('a session without a refresh token clears the previous one, so it never renews a stranger', async () => {
     const store = new ServerStore(memoryKv(), { secrets: strictSecrets() })
-    await store.setSession(A.id, { token: 'access-a', refreshToken: 'csr_a' })
-    await store.setSession(A.id, { token: 'legacy-a', refreshToken: null })
+    await store.setSession(A.id, signInWrite({ token: 'access-a', refreshToken: 'csr_a' }))
+    await store.setSession(A.id, signInWrite({ token: 'legacy-a', refreshToken: null }))
     expect(await store.getRefreshToken(A.id)).toBeNull()
   })
 
@@ -127,15 +128,15 @@ describe('per-server refresh tokens (D812)', () => {
         },
       },
     })
-    await store.setSession(A.id, { token: 'access-a', refreshToken: 'csr_a' })
+    await store.setSession(A.id, signInWrite({ token: 'access-a', refreshToken: 'csr_a' }))
     expect(order).toEqual(['refresh', 'access'])
   })
 
   it('signing out of one server drops its refresh token and keeps the other server\'s', async () => {
     const store = new ServerStore(memoryKv(), { secrets: strictSecrets() })
-    await store.setSession(A.id, { token: 'a', refreshToken: 'csr_a' })
-    await store.setSession(B.id, { token: 'b', refreshToken: 'csr_b' })
-    await store.clearToken(A.id)
+    await store.setSession(A.id, signInWrite({ token: 'a', refreshToken: 'csr_a' }))
+    await store.setSession(B.id, signInWrite({ token: 'b', refreshToken: 'csr_b' }))
+    await store.clearToken(A.id, 'sign-out')
     expect(await store.getRefreshToken(A.id)).toBeNull()
     expect(await store.getRefreshToken(B.id)).toBe('csr_b')
   })
@@ -143,7 +144,7 @@ describe('per-server refresh tokens (D812)', () => {
   it('forgetting a server forgets its refresh token', async () => {
     const store = new ServerStore(memoryKv(), { secrets: strictSecrets() })
     await store.upsertServer(A)
-    await store.setSession(A.id, { token: 'a', refreshToken: 'csr_a' })
+    await store.setSession(A.id, signInWrite({ token: 'a', refreshToken: 'csr_a' }))
     await store.removeServer(A.id)
     expect(await store.getRefreshToken(A.id)).toBeNull()
   })
@@ -189,7 +190,7 @@ describe('legacy v2.token migration', () => {
     const store = new ServerStore(kv)
     await store.upsertServer(A)
     await store.setActive(A.id)
-    await store.setSession(A.id, { token: 'newer', refreshToken: null })
+    await store.setSession(A.id, signInWrite({ token: 'newer', refreshToken: null }))
     kv.map.set('v2.token', 'legacy-jwt')
     expect(await store.migrateLegacyToken()).toBe('dropped')
     expect(await store.getToken(A.id)).toBe('newer')
@@ -219,5 +220,49 @@ describe('legacy v2.token migration', () => {
     kv.map.set('v2.token', 'legacy-jwt')
     await expect(store.migrateLegacyToken()).rejects.toThrow('keychain unavailable')
     expect(kv.map.get('v2.token')).toBe('legacy-jwt')
+  })
+})
+
+describe('refresh slot writes', () => {
+  async function seeded(): Promise<{ store: ServerStore; secrets: MemoryKv }> {
+    const secrets = strictSecrets()
+    const store = new ServerStore(memoryKv(), { secrets })
+    await store.setSession(A.id, { token: 'tok-1', refresh: { kind: 'replace', token: 'csr_1' } })
+    return { store, secrets }
+  }
+
+  it('keep renews the access token and leaves the refresh token alone', async () => {
+    const { store } = await seeded()
+    await store.setSession(A.id, { token: 'tok-2', refresh: { kind: 'keep' } })
+    expect(await store.getToken(A.id)).toBe('tok-2')
+    expect(await store.getRefreshToken(A.id)).toBe('csr_1')
+  })
+
+  it('replace stores the rotated refresh token', async () => {
+    const { store } = await seeded()
+    await store.setSession(A.id, { token: 'tok-2', refresh: { kind: 'replace', token: 'csr_2' } })
+    expect(await store.getRefreshToken(A.id)).toBe('csr_2')
+  })
+
+  it('an explicit clear removes it and logs the reason once', async () => {
+    const { store } = await seeded()
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+    await store.clearToken(A.id, 'hub-refused-session')
+    expect(await store.getRefreshToken(A.id)).toBeNull()
+    expect(await store.getToken(A.id)).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith('session', 'Refresh token cleared', { reason: 'hub-refused-session', serverId: A.id })
+    await store.clearToken(A.id, 'sign-out')
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+  })
+
+  it('a sign-in without a refresh token clears a stale one, with a reason', async () => {
+    const { store } = await seeded()
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+    await store.setSession(A.id, signInWrite({ token: 'tok-9', refreshToken: null }))
+    expect(await store.getRefreshToken(A.id)).toBeNull()
+    expect(warn).toHaveBeenCalledWith('session', 'Refresh token cleared', expect.objectContaining({ reason: 'new-sign-in-without-refresh' }))
+    warn.mockRestore()
   })
 })

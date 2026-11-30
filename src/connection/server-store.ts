@@ -1,5 +1,6 @@
 import type { DiscoveredEndpoint } from './endpoint-discovery.js'
 import { sameHubOrigin } from './hub-origin.js'
+import { log } from '../lib/logger.js'
 
 /** Minimal KV surface — satisfied by `@react-native-async-storage/async-storage`
  *  in the app and by an in-memory mock in tests. */
@@ -47,6 +48,36 @@ const K_REFRESH = (serverId: string): string => `v2.refresh.${secretKeySafe(serv
 export interface SessionCredentials {
   readonly token: string
   readonly refreshToken: string | null
+}
+
+/** Why a stored refresh token was cleared; logged once, never the token. */
+export type RefreshClearReason =
+  | 'sign-out'
+  | 'hub-refused-session'
+  | 'stored-session-unrenewable'
+  | 'new-sign-in-without-refresh'
+
+/** What a session write does to the refresh slot: never an ambiguous null. */
+export type RefreshWrite =
+  | { readonly kind: 'keep' }
+  | { readonly kind: 'replace'; readonly token: string }
+  | { readonly kind: 'clear'; readonly reason: RefreshClearReason }
+
+/** One write of a server's session: the access token and what happens to the refresh slot. */
+export interface SessionWrite {
+  readonly token: string
+  readonly refresh: RefreshWrite
+}
+
+/** A session as a sign-in delivers it, as a write: a null refresh token REPLACES the slot with nothing. */
+export function signInWrite(session: SessionCredentials): SessionWrite {
+  return {
+    token: session.token,
+    refresh:
+      session.refreshToken === null
+        ? { kind: 'clear', reason: 'new-sign-in-without-refresh' }
+        : { kind: 'replace', token: session.refreshToken },
+  }
 }
 
 /**
@@ -193,19 +224,27 @@ export class ServerStore {
   }
 
   /**
-   * Store a whole session. The refresh token goes FIRST: a refresh rotates it
+   * Store a session. The refresh slot is written FIRST: a refresh rotates it
    * and the old one is dead, so a write that fails between the two must lose
-   * the (short-lived, re-mintable) access token, never the rotation. A session
-   * with no refresh token CLEARS the slot — the previous session's token must
-   * never renew this one.
+   * the (short-lived, re-mintable) access token, never the rotation. `keep`
+   * leaves the stored refresh token alone — a renewal that did not rotate it
+   * must not wipe it; only `replace` and an explicit `clear` touch the slot.
    */
-  async setSession(serverId: string, session: SessionCredentials): Promise<void> {
-    if (session.refreshToken !== null) {
-      await this.secrets.setItem(K_REFRESH(serverId), session.refreshToken)
-    } else {
-      await this.secrets.removeItem(K_REFRESH(serverId))
+  async setSession(serverId: string, write: SessionWrite): Promise<void> {
+    if (write.refresh.kind === 'replace') {
+      await this.secrets.setItem(K_REFRESH(serverId), write.refresh.token)
+    } else if (write.refresh.kind === 'clear') {
+      await this.clearRefresh(serverId, write.refresh.reason)
     }
-    await this.secrets.setItem(K_TOKEN(serverId), session.token)
+    await this.secrets.setItem(K_TOKEN(serverId), write.token)
+  }
+
+  /** Drop the refresh slot; says why, once, only when there was one. */
+  private async clearRefresh(serverId: string, reason: RefreshClearReason): Promise<void> {
+    const held = await this.secrets.getItem(K_REFRESH(serverId))
+    if (held === null) return
+    log.warn('session', 'Refresh token cleared', { reason, serverId })
+    await this.secrets.removeItem(K_REFRESH(serverId))
   }
 
   async getRefreshToken(serverId: string): Promise<string | null> {
@@ -213,9 +252,9 @@ export class ServerStore {
   }
 
   /** Sign out of ONE server: its tokens go, every other server keeps its own. */
-  async clearToken(serverId: string): Promise<void> {
+  async clearToken(serverId: string, reason: RefreshClearReason): Promise<void> {
     await this.secrets.removeItem(K_TOKEN(serverId))
-    await this.secrets.removeItem(K_REFRESH(serverId))
+    await this.clearRefresh(serverId, reason)
   }
 
   /**

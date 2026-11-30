@@ -11,7 +11,7 @@ import React, { useEffect } from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
 import { useServer, type ServerContextValue } from '../ServerProvider.js'
-import { ServerStore } from '../../connection/server-store.js'
+import { signInWrite, ServerStore } from '../../connection/server-store.js'
 import { asyncKvStore } from '../kv-async-storage.js'
 import { secureKvStore } from '../kv-secure-storage.js'
 import { capQuery } from '../../data/cap-query.js'
@@ -69,7 +69,7 @@ const store = new ServerStore(asyncKvStore, { secrets: secureKvStore })
 
 async function seed(token: string, refreshToken: string | null): Promise<void> {
   await store.upsertServer(HUB)
-  await store.setSession(HUB.id, { token, refreshToken })
+  await store.setSession(HUB.id, signInWrite({ token, refreshToken }))
   await store.setActive(HUB.id)
 }
 

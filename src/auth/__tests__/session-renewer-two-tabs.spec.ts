@@ -16,7 +16,8 @@ function sharedVault(): SessionVault & { readonly refresh: () => string | null }
     getRefreshToken: async () => refresh,
     setSession: async (_id, s) => {
       token = s.token
-      refresh = s.refreshToken
+      if (s.refresh.kind === 'replace') refresh = s.refresh.token
+      if (s.refresh.kind === 'clear') refresh = null
     },
     refresh: () => refresh,
   }

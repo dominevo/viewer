@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
-import { ServerStore, type KvStore } from '../server-store.js'
+import { signInWrite, ServerStore, type KvStore } from '../server-store.js'
 import { listServerSessions, switchToServer, type SwitchQueryCache } from '../server-switch.js'
 
 function memoryKv(): KvStore {
@@ -20,8 +20,8 @@ async function twoServers(): Promise<ServerStore> {
   const store = new ServerStore(memoryKv(), { now: () => 42 })
   await store.upsertServer(A)
   await store.upsertServer(B)
-  await store.setSession(A.id, { token: 'tok-a', refreshToken: null })
-  await store.setSession(B.id, { token: 'tok-b', refreshToken: null })
+  await store.setSession(A.id, signInWrite({ token: 'tok-a', refreshToken: null }))
+  await store.setSession(B.id, signInWrite({ token: 'tok-b', refreshToken: null }))
   await store.setActive(A.id)
   return store
 }
@@ -66,7 +66,7 @@ describe('switchToServer', () => {
 
   it('asks for a login, and touches nothing, when the target holds no usable token', async () => {
     const store = await twoServers()
-    await store.setSession(B.id, { token: 'expired', refreshToken: null })
+    await store.setSession(B.id, signInWrite({ token: 'expired', refreshToken: null }))
     const events: string[] = []
     const outcome = await switchToServer(B.id, { store, queryCache: recordingCache(events), isTokenUsable: usable })
     expect(outcome).toEqual({ status: 'needs-login', serverUrl: B.serverUrl })
@@ -76,7 +76,7 @@ describe('switchToServer', () => {
 
   it('an expired access token with a refresh token is still a session (D812): it switches', async () => {
     const store = await twoServers()
-    await store.setSession(B.id, { token: 'expired', refreshToken: 'csr_b' })
+    await store.setSession(B.id, signInWrite({ token: 'expired', refreshToken: 'csr_b' }))
     const outcome = await switchToServer(B.id, { store, queryCache: recordingCache([]), isTokenUsable: usable })
     expect(outcome.status).toBe('switched')
   })
@@ -97,7 +97,7 @@ describe('switchToServer', () => {
 describe('listServerSessions', () => {
   it('reports which servers hold a usable token', async () => {
     const store = await twoServers()
-    await store.clearToken(B.id)
+    await store.clearToken(B.id, 'sign-out')
     const sessions = await listServerSessions(store, usable)
     expect(sessions.map((s) => [s.id, s.signedIn])).toEqual([
       [A.id, true],
@@ -107,7 +107,7 @@ describe('listServerSessions', () => {
 
   it('counts an expired access token with a refresh token as signed in', async () => {
     const store = await twoServers()
-    await store.setSession(B.id, { token: 'expired', refreshToken: 'csr_b' })
+    await store.setSession(B.id, signInWrite({ token: 'expired', refreshToken: 'csr_b' }))
     const sessions = await listServerSessions(store, usable)
     expect(sessions.find((s) => s.id === B.id)?.signedIn).toBe(true)
   })

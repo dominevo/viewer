@@ -13,7 +13,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 
 import { mountScreen } from '../../testing/mount.js'
 import { routerCalls } from '../../testing/native-stubs/expo-router.js'
-import { ServerStore } from '../../connection/server-store.js'
+import { signInWrite, ServerStore } from '../../connection/server-store.js'
 import { asyncKvStore } from '../../app/kv-async-storage.js'
 import { secureKvStore } from '../../app/kv-secure-storage.js'
 import { ConnectScreen } from '../ConnectScreen.js'
@@ -34,7 +34,7 @@ async function seedSignedIn(...servers: readonly (typeof A)[]): Promise<void> {
   const s = store()
   for (const server of servers) {
     await s.upsertServer(server)
-    await s.setSession(server.id, { token: `tok-${server.label}`, refreshToken: null })
+    await s.setSession(server.id, signInWrite({ token: `tok-${server.label}`, refreshToken: null }))
   }
 }
 
@@ -48,7 +48,7 @@ async function mountConnect(hub: string): Promise<void> {
 
 beforeEach(async () => {
   await AsyncStorage.clear()
-  for (const server of [A, B]) await store().clearToken(server.id)
+  for (const server of [A, B]) await store().clearToken(server.id, 'sign-out')
 })
 
 afterEach(() => {

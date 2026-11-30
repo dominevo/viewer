@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Platform } from 'react-native'
-import { ServerStore, type ServerConfig, type SessionCredentials } from '../connection/server-store.js'
+import { ServerStore, signInWrite, type ServerConfig, type SessionCredentials } from '../connection/server-store.js'
 import {
   dropPreviousHubCache,
   listServerSessions,
@@ -72,7 +72,8 @@ export interface ServerContextValue {
   /** Persist a server as active and store ITS session, then refresh local
    *  state. A different server than the active one drops the previous hub's
    *  cache. */
-  save: (server: ServerConfig, session: SessionCredentials) => Promise<void>
+  /** `keepRefresh`: a null refresh token leaves a held one alone (the cookie exchange, which never issues one). */
+  save: (server: ServerConfig, session: SessionCredentials, options?: { readonly keepRefresh?: true }) => Promise<void>
   /** Make another saved server active with its own token — no restart, no
    *  sign-out. `needs-login` when that server holds no usable token. */
   switchServer: (serverId: string) => Promise<SwitchOutcome>
@@ -273,13 +274,18 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
   }, [serverId, serverUrlOfActive, signedInNow, store, refreshServers])
 
   const save = useCallback(
-    async (next: ServerConfig, session: SessionCredentials) => {
+    async (next: ServerConfig, session: SessionCredentials, options?: { readonly keepRefresh?: true }) => {
       // A sign-in to ANOTHER hub is a switch: the previous hub's answers must
       // not render under the new one (see server-switch.ts).
       if (serverId !== null && serverId !== next.id) await dropPreviousHubCache(queryClient)
       await store.upsertServer(next)
       renewer.forget(next.id)
-      await store.setSession(next.id, session)
+      await store.setSession(
+        next.id,
+        options?.keepRefresh === true && session.refreshToken === null
+          ? { token: session.token, refresh: { kind: 'keep' } }
+          : signInWrite(session),
+      )
       await store.setActive(next.id)
       const stored = (await store.getActiveServer()) ?? next
       await applyActive(stored, session.token)
@@ -373,7 +379,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     }
     if (server !== null) {
       renewer.forget(server.id)
-      await store.clearToken(server.id)
+      await store.clearToken(server.id, 'sign-out')
       // An explicit sign-out must stick: the certificate stays, but stops
       // signing in on its own until the operator signs in again on purpose.
       await setAutoLogin(deviceCertDeps, server.id, false).catch((err: unknown) => {
@@ -414,7 +420,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
   const signedOutByHub = useCallback(
     async (endedServerId: string) => {
       renewer.forget(endedServerId)
-      await store.clearToken(endedServerId)
+      await store.clearToken(endedServerId, 'hub-refused-session')
       if (endedServerId !== serverId) return
       // A device certificate signs in again by itself (D855): the session
       // ended, the credential may well stand.
@@ -594,7 +600,7 @@ async function dropStoredSession(
   server: ServerConfig,
 ): Promise<string | null> {
   renewer.forget(server.id)
-  await store.clearToken(server.id)
+  await store.clearToken(server.id, 'stored-session-unrenewable')
   // The session is gone, the device certificate may not be (D855).
   return signInWithDeviceCertificate(store, server)
 }

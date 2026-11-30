@@ -111,6 +111,7 @@ export function HubSessionBootstrap({ fallback }: HubSessionBootstrapProps) {
         await save(
           { id: origin, label: origin, serverUrl: origin },
           { token: outcome.token, refreshToken: outcome.refreshToken },
+          { keepRefresh: true },
         )
         return
       }

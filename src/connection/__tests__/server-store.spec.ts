@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ServerStore, type KvStore, type ServerConfig } from '../server-store.js'
+import { signInWrite, ServerStore, type KvStore, type ServerConfig } from '../server-store.js'
 
 function memoryKv(): KvStore {
   const m = new Map<string, string>()
@@ -18,7 +18,7 @@ describe('ServerStore', () => {
     const store = new ServerStore(kv, { now: () => 1000 })
     await store.upsertServer(SERVER)
     await store.setActive('s1')
-    await store.setSession('s1', { token: 'jwt-abc', refreshToken: null })
+    await store.setSession('s1', signInWrite({ token: 'jwt-abc', refreshToken: null }))
 
     const reloaded = new ServerStore(kv)
     const stamped = { ...SERVER, lastUsedAt: 1000 }
@@ -35,8 +35,8 @@ describe('ServerStore', () => {
   it('clears the token on clearToken but keeps servers', async () => {
     const store = new ServerStore(memoryKv())
     await store.upsertServer(SERVER)
-    await store.setSession('s1', { token: 'jwt-abc', refreshToken: null })
-    await store.clearToken('s1')
+    await store.setSession('s1', signInWrite({ token: 'jwt-abc', refreshToken: null }))
+    await store.clearToken('s1', 'sign-out')
     expect(await store.getToken('s1')).toBeNull()
     expect(await store.getServers()).toEqual([SERVER])
   })
@@ -80,8 +80,8 @@ describe('getLastServerUrl', () => {
     const store = new ServerStore(memoryKv())
     await store.upsertServer({ id: 'a', label: 'A', serverUrl: 'https://a:4443' })
     await store.setActive('a')
-    await store.setSession('a', { token: 'tok', refreshToken: null })
-    await store.clearToken('a')
+    await store.setSession('a', signInWrite({ token: 'tok', refreshToken: null }))
+    await store.clearToken('a', 'sign-out')
     expect(await store.getLastServerUrl()).toBe('https://a:4443')
   })
 

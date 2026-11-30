@@ -7,7 +7,7 @@
  * The hub is dialled at its saved address first and then at the routes the app
  * has learned for it; the credential is the same whichever answers.
  */
-import type { ServerConfig, ServerStore } from '../connection/server-store.js'
+import { signInWrite, type ServerConfig, type ServerStore } from '../connection/server-store.js'
 import { log } from '../lib/logger.js'
 import { deviceCertDeps } from './deps.js'
 import { useDeviceNotice } from './device-notice-store.js'
@@ -79,7 +79,7 @@ export async function signInWithDeviceCertificate(
         return null
       }
       if (outcome.status !== 'signed-in') return null
-      await store.setSession(server.id, { token: outcome.session.token, refreshToken: outcome.session.refreshToken })
+      await store.setSession(server.id, signInWrite(outcome.session))
       const first = targets[0]
       if (first !== undefined) renewInBackground(first)
       return outcome.session.token

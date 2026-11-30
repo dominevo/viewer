@@ -18,7 +18,7 @@
  */
 import { Platform } from 'react-native'
 import { log } from '../lib/logger.js'
-import type { SessionCredentials } from '../connection/server-store.js'
+import type { SessionWrite } from '../connection/server-store.js'
 import { hasCredentialClaim, isJwtExpired } from './session-token.js'
 import { renewSession, type RenewInput, type RenewOutcome } from './refresh-session.js'
 
@@ -27,7 +27,7 @@ export interface SessionVault {
   /** The stored access token; lets a tab adopt a renewal another tab stored. */
   getToken?(serverId: string): Promise<string | null>
   getRefreshToken(serverId: string): Promise<string | null>
-  setSession(serverId: string, session: SessionCredentials): Promise<void>
+  setSession(serverId: string, write: SessionWrite): Promise<void>
 }
 
 export type RenewRequest = Omit<RenewInput, 'refreshToken'>
@@ -106,10 +106,14 @@ export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
     // Only a refresh of a certificate-bound session says anything good about the credential.
     if (hasCredentialClaim(request.currentToken)) deps.onDeviceAnswer?.(serverId, request.serverUrl, { kind: 'success' })
     try {
-      await deps.vault.setSession(serverId, { token: outcome.token, refreshToken: outcome.refreshToken })
+      // A renewal that did not rotate the refresh token must not wipe the one held.
+      await deps.vault.setSession(serverId, {
+        token: outcome.token,
+        refresh: outcome.refreshToken === null ? { kind: 'keep' } : { kind: 'replace', token: outcome.refreshToken },
+      })
       unsaved.delete(serverId)
     } catch (err) {
-      unsaved.set(serverId, outcome.refreshToken)
+      unsaved.set(serverId, outcome.refreshToken ?? refreshToken)
       log.warn('session', 'Renewed session could not be stored', {
         message: err instanceof Error ? err.message : String(err),
       })

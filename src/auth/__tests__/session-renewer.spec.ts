@@ -1,18 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createSessionRenewer, type SessionVault } from '../session-renewer.js'
+import type { RefreshWrite } from '../../connection/server-store.js'
 import type { RenewInput, RenewOutcome } from '../refresh-session.js'
 
 function vault(initial: Record<string, string | null> = {}): SessionVault & {
-  readonly writes: { serverId: string; token: string; refreshToken: string | null }[]
+  readonly writes: { serverId: string; token: string; refresh: RefreshWrite }[]
 } {
   const refresh = new Map(Object.entries(initial))
-  const writes: { serverId: string; token: string; refreshToken: string | null }[] = []
+  const writes: { serverId: string; token: string; refresh: RefreshWrite }[] = []
   return {
     writes,
     getRefreshToken: async (id) => refresh.get(id) ?? null,
     setSession: async (id, session) => {
       writes.push({ serverId: id, ...session })
-      refresh.set(id, session.refreshToken)
+      if (session.refresh.kind === 'replace') refresh.set(id, session.refresh.token)
+      if (session.refresh.kind === 'clear') refresh.set(id, null)
     },
   }
 }
@@ -29,7 +31,18 @@ describe('createSessionRenewer', () => {
     const renewer = createSessionRenewer({ vault: v, renew })
     const out = await renewer.renew('s1', REQUEST)
     expect(out.status).toBe('renewed')
-    expect(v.writes).toEqual([{ serverId: 's1', token: 'access-2', refreshToken: 'csr_2' }])
+    expect(v.writes).toEqual([{ serverId: 's1', token: 'access-2', refresh: { kind: 'replace', token: 'csr_2' } }])
+  })
+
+  it('a renewal that does not rotate the refresh token keeps the stored one', async () => {
+    const v = vault({ s1: 'csr_1' })
+    const renewer = createSessionRenewer({
+      vault: v,
+      renew: async () => ({ status: 'renewed', token: 'access-2', refreshToken: null, supersededToken: null }),
+    })
+    await renewer.renew('s1', REQUEST)
+    expect(v.writes).toEqual([{ serverId: 's1', token: 'access-2', refresh: { kind: 'keep' } }])
+    expect(await v.getRefreshToken('s1')).toBe('csr_1')
   })
 
   it('is single-flight per server: concurrent callers share ONE refresh (a second would reuse a rotated token)', async () => {
@@ -63,7 +76,7 @@ describe('createSessionRenewer', () => {
     const failingVault: SessionVault = {
       getRefreshToken: async () => 'csr_1',
       setSession: async (_id, s) => {
-        writes.push(s.refreshToken ?? 'null')
+        writes.push(s.refresh.kind)
         throw new Error('keychain locked')
       },
     }
