@@ -13,12 +13,16 @@
  *
  * ## Placement (the grid page)
  *
- * With a `placement` the floating bar is a RAIL down the left or right edge or
- * a BAR along the bottom (`grid/grid-toolbar-placement`), standing off the
- * window by the safe-area `insets` of the edge it hugs, so the notch and the
- * home indicator never sit on a button. Its popover opens on the side facing
- * the wall (beside a rail, above a bar). Without `placement` it is the bottom
- * pill it has always been, so the docked host is untouched.
+ * With a `placement` the floating bar is a RAIL down the left or right side or
+ * a BAR along the top or bottom (`grid/grid-toolbar-placement`), a gutter off
+ * the WINDOW edge and nothing more: the safe area is ignored on purpose, the
+ * bar floats over the picture and the operator moves it where it is out of the
+ * way (planning#830). A LONG PRESS on the bar lifts it; a dashed anchor shows
+ * the side and the spot it will land on, and the release snaps it there and
+ * reports it through `onMove` (`use-toolbar-drag`). A short tap still reaches
+ * the buttons. Its popover opens on the side facing the wall (beside a rail,
+ * above or below a bar). Without `placement` it is the bottom pill it has
+ * always been, so the docked host is untouched.
  *
  * Compaction is stepped and has NO overflow menu (`control-toolbar-fit`):
  * the gap closes, then the controls shrink, then the bar scrolls along its

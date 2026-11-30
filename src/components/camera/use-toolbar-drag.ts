@@ -27,9 +27,10 @@ import {
 
 /** How long the finger rests on the bar before it can be dragged. */
 export const TOOLBAR_LONG_PRESS_MS = 500
-/** The tap that ends a matured press arrives after the finger lifts; this is
- *  how long a press stays "spent" afterwards. */
-const SPENT_PRESS_MS = 120
+/** The click that ends a matured press fires in the same event turn as the
+ *  release (a few ms on a finger, none on a mouse), so the press only has to
+ *  stay "spent" for a beat; longer would eat a real tap that follows. */
+const SPENT_PRESS_MS = 50
 
 export interface ToolbarDragInput {
   /** Off while docked or without a way to store the result. */
