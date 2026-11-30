@@ -247,6 +247,12 @@ export const gridConfigSchema = z.object({
    * config, draws exactly the wall it drew before this field existed.
    */
   labels: tileLabelsSchema,
+  /**
+   * `{ kind: label }`, already in the app's language: what a detection's class
+   * is called on EVERY tile. A camera's own overlay may carry a dictionary too
+   * and wins; this one is for the tile that carries none. Absent ⇒ the raw id.
+   */
+  kindLabels: z.record(z.string(), z.string()).optional(),
 }).superRefine(requireTokenUnlessTransportAuthenticated)
 
 export type GridConfig = z.infer<typeof gridConfigSchema>

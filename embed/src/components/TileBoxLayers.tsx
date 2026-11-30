@@ -78,6 +78,8 @@ export interface TileBoxLayersProps {
   /** The decoded stream's aspect (`use-video-aspect`). */
   readonly aspect: number
   readonly labels: TileLabels
+  /** The grid's kind dictionary, for a tile whose overlay carries none. */
+  readonly kindLabels?: Readonly<Record<string, string>>
 }
 
 interface Size {
@@ -348,13 +350,13 @@ function LiveObjects({ deviceId, picture, resolve }: { readonly deviceId: number
 
 // ── The component ────────────────────────────────────────────────────────────
 
-export function TileBoxLayers({ system, deviceId, overlay, wall, playback, livePaused = false, aspect, labels }: TileBoxLayersProps): ReactElement | null {
+export function TileBoxLayers({ system, deviceId, overlay, wall, playback, livePaused = false, aspect, labels, kindLabels }: TileBoxLayersProps): ReactElement | null {
   const source = boxSource(playback, livePaused)
   const layers = drawnLayers(effectiveLayers(overlay?.layers, wall), source)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const size = useElementSize(rootRef, layers.length > 0)
   const picture = pictureRectIn(size, aspect)
-  const kindMap = useMemo(() => new Map(Object.entries(overlay?.kindLabels ?? {})), [overlay?.kindLabels])
+  const kindMap = useMemo(() => new Map(Object.entries(overlay?.kindLabels ?? kindLabels ?? {})), [overlay?.kindLabels, kindLabels])
   const resolve = useMemo(() => (kind: string): string => kindLabelFor(kind, kindMap), [kindMap])
   if (layers.length === 0) return null
 

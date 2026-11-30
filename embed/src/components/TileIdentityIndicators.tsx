@@ -30,6 +30,7 @@ import {
 } from '../../../src/data/doorbell-status'
 import { formatClock, msToNextMinute } from '../../../src/data/host-clock'
 import type { RecordingMode } from '../../../src/data/use-recording'
+import { emitHost } from '../embed/host-bridge'
 import { fillLabel, type TileLabels } from '../embed/tile-labels'
 import { cameraStatusKind, statusDotColor } from '../embed/status-dot'
 
@@ -296,16 +297,30 @@ export function TileDoorbell({
 
 const inFlight = new Map<string, Promise<readonly DeviceLiveField[]>>()
 
-/** The SDK client is a proxy over every router; reading a procedure by its
- *  name is the documented type boundary (`src/data/cap-query` does the same). */
-function liveQueryOf(system: System): LiveQuery {
-  const client = system.trpcClient as unknown as Record<string, Record<string, { query?: (i: unknown) => Promise<unknown> }>>
+function isObjectLike(v: unknown): v is Record<string, unknown> {
+  return (typeof v === 'object' || typeof v === 'function') && v !== null
+}
+
+/** The SDK client is a proxy over every router, and the router a field lives
+ *  under is data (the cap's own name), so a procedure is found by name and
+ *  narrowed step by step — no cast. A failed read is logged with the device
+ *  and answers null (unknown), never an empty list. */
+export function liveQueryOf(system: System): LiveQuery {
   return async (router, method, input) => {
-    const procedure = client[router]?.[method]
-    if (procedure?.query === undefined) return null
+    const client: unknown = system.trpcClient
+    const routerNode = isObjectLike(client) ? client[router] : undefined
+    const procedure = isObjectLike(routerNode) ? routerNode[method] : undefined
+    const query = isObjectLike(procedure) ? procedure.query : undefined
+    if (typeof query !== 'function') return null
     try {
-      return await procedure.query(input)
-    } catch {
+      return await Reflect.apply(query, procedure, [input])
+    } catch (error) {
+      emitHost({
+        type: 'log',
+        scope: 'readouts',
+        msg: `live field read failed: ${router}.${method}`,
+        data: { deviceId: input.deviceId, error: error instanceof Error ? error.message : String(error) },
+      })
       return null
     }
   }

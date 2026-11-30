@@ -20,6 +20,7 @@ import {
 import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
 import { GridDeviceInfo } from '../components/grid/GridDeviceInfo.js'
 import { buildTileLabels } from './tile-labels.js'
+import { useEventKindLabels } from '../data/use-event-kind-labels.js'
 import {
   coerceGridHostMessage,
   GRID_HOT_DEVICES_COMMAND,
@@ -95,6 +96,7 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
   // a fresh config object, and rebuilding sixteen strings per render would make
   // it do so for nothing.
   const labels = useMemo(() => buildTileLabels(t), [t])
+  const kindLabels = useEventKindLabels()
 
   const serverUrl = server?.serverUrl ?? null
 
@@ -119,9 +121,10 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
             editable,
             spans,
             labels,
+            kindLabels,
           })
         : {},
-    [serverUrl, token, devices, showName, quality, layout, highlight, activeOnly, showBoxes, showMotion, audioOnIds, pausedIds, ptzIds, overlays, editable, spans, labels],
+    [serverUrl, token, devices, showName, quality, layout, highlight, activeOnly, showBoxes, showMotion, audioOnIds, pausedIds, ptzIds, overlays, editable, spans, labels, kindLabels],
   )
 
   const onHostMessage = useCallback(
@@ -228,6 +231,12 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
   useEffect(() => postCommand({ kind: 'setShowBoxes', value: showBoxes ?? false }), [showBoxes, postCommand])
   useEffect(() => postCommand({ kind: 'setShowMotion', value: showMotion ?? false }), [showMotion, postCommand])
   // Keyed by the serialised map: the host rebuilds it every render.
+  const kindLabelsKey = JSON.stringify(kindLabels)
+  useEffect(
+    () => postCommand({ kind: 'setKindLabels', value: kindLabels }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kindLabelsKey, postCommand],
+  )
   const overlaysKey = JSON.stringify(overlays ?? {})
   useEffect(
     () => postCommand({ kind: 'setOverlays', value: overlays ?? {} }),

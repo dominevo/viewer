@@ -188,6 +188,12 @@ export type GridCommand =
       readonly kind: 'setOverlays'
       readonly value: Readonly<Record<string, TileOverlayEmbedConfig>>
     }
+  // What a detection's class is called on every tile: the app's dictionary
+  // arrives after the taxonomy answers, usually after the wall is up.
+  | {
+      readonly kind: 'setKindLabels'
+      readonly value: Readonly<Record<string, string>>
+    }
   // The device SET, at runtime. Until this existed the only way to change the
   // cameras on the wall was to remount the WebView — a fresh document boot and
   // N renegotiated peers for one added camera, which is what made "add this

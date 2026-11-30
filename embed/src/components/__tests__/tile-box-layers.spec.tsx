@@ -66,6 +66,16 @@ describe('the single view and a tile with the same config', () => {
     expect(single[0]).toEqual(placeNormalizedBox(live[0]!, { x: 0, y: 0, width: WIDTH, height: HEIGHT }))
   })
 
+  it('a tile with no overlay of its own names the class from the grid dictionary', () => {
+    render(<TileBoxLayers {...base} wall={{ showBoxes: true }} kindLabels={{ person: 'Persona' }} />)
+    expect(screen.getByTestId('box-tag').textContent).toContain('Persona')
+  })
+
+  it('the camera\'s own words win over the grid\'s', () => {
+    render(<TileBoxLayers {...base} overlay={{ layers: ['objects'], kindLabels: { person: 'Uomo' } }} kindLabels={{ person: 'Persona' }} />)
+    expect(screen.getByTestId('box-tag').textContent).toContain('Uomo')
+  })
+
   it('draw nothing when no layer is on', () => {
     render(<TileBoxLayers {...base} overlay={{ layers: [] }} />)
     expect(screen.queryByTestId('tile-box-layers')).toBeNull()

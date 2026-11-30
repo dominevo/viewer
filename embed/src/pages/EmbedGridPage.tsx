@@ -14,7 +14,7 @@
  * Contract:
  *   IN  (set before load):  window.__DOMINEVO_GRID__ = { serverUrl, token, devices, layout, quality, showName, showBadges, muted, paused }
  *   OUT (postMessage):      state / layout / tileOpen / audioToggle (see grid-messages)
- *   IN  (once mounted):     window.__dominevoGrid = { setAudioOn, setMutedAll, setActiveMic, setPaused, setDevices, setQuality, setLayout, setShowName, setShowBadges, setShowBoxes, setShowMotion, setOverlays, fit }
+ *   IN  (once mounted):     window.__dominevoGrid = { setAudioOn, setMutedAll, setActiveMic, setPaused, setDevices, setQuality, setLayout, setShowName, setShowBadges, setShowBoxes, setShowMotion, setOverlays, setKindLabels, fit }
  *
  * Tap a tile to reveal in-tile controls (auto-hide): center pause/play (per
  * tile), bottom-left audio + mic, bottom-right open (→ host navigates via the
@@ -80,6 +80,7 @@ declare global {
        *  per-camera channel in this protocol (everything before it was one
        *  value for the whole wall). */
       setOverlays: (overlays: Record<string, TileOverlayConfig>) => void
+      setKindLabels: (labels: Record<string, string>) => void
       setPaused: (ids: readonly number[]) => void
       /** The device SET, at runtime. Without it the only way to change the
        *  cameras on the wall was for the host to reload this document, which
@@ -183,6 +184,8 @@ function Grid({ system, config }: GridProps) {
   const [overlays, setOverlays] = useState<Record<string, TileOverlayConfig>>(
     () => config.overlays ?? {},
   )
+  // What a detection's class is called on every tile (the app's language).
+  const [kindLabels, setKindLabels] = useState<Record<string, string>>(() => config.kindLabels ?? {})
   // Per-camera track spans — the operator's arrangement. HOST-owned, exactly
   // like the audio and paused sets: a grip posts `tileResize` and the host
   // pushes the resolved map back. The page keeps no optimistic copy, so what it
@@ -268,6 +271,7 @@ function Grid({ system, config }: GridProps) {
       setShowBoxes: (b) => setShowBoxes(b),
       setShowMotion: (b) => setShowMotion(b),
       setOverlays: (next) => setOverlays(next),
+      setKindLabels: (next) => setKindLabels(next),
       setPaused: (ids) => setPausedIds(new Set(ids)),
       setDevices: (ids) => setDevices((prev) => (sameIds(prev, ids) ? prev : [...ids])),
       setSpans: (next) => setSpans(next),
@@ -317,6 +321,9 @@ function Grid({ system, config }: GridProps) {
             break
           case 'setOverlays':
             api.setOverlays(command.value as Record<string, TileOverlayConfig>)
+            break
+          case 'setKindLabels':
+            api.setKindLabels(command.value as Record<string, string>)
             break
           case 'setPaused':
             api.setPaused(command.value as readonly number[])
@@ -464,6 +471,7 @@ function Grid({ system, config }: GridProps) {
             onRemove={(id) => postToHost(tileRemoveMsg(id))}
             onResize={(id, cw, ch) => postToHost(tileResizeMsg(id, cw, ch))}
             labels={labels}
+            kindLabels={kindLabels}
           />
         )}
       />

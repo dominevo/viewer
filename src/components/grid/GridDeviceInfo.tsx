@@ -1,12 +1,8 @@
 /**
- * GridDeviceInfo — the device-information pill for a WHOLE grid wall, whichever
- * renderer draws the wall. It reads the global setting itself so the three
- * wall hosts (`GridWall` on Android, `GridLiveEmbed` on iOS and `.web` on the
- * PWA) mount one identical element and cannot disagree.
- *
- * The 1.0.596 pill was mounted only inside `GridWall`. iOS and web draw the
- * grid in ONE WebView/iframe (`GridLiveEmbed`), which never mounted it — so on
- * those platforms the setting did nothing on the grid.
+ * GridDeviceInfo — the device-information pill for a WHOLE grid wall. Every
+ * platform draws the wall in ONE embed (`GridLiveEmbed` in a WebView, `.web`
+ * in an iframe); this reads the global setting itself so both hosts mount one
+ * identical element and cannot disagree.
  */
 import React from 'react'
 import { DeviceInfoOverlay } from '../camera/DeviceInfoOverlay.js'

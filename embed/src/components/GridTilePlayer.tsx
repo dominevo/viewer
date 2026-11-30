@@ -98,6 +98,8 @@ interface GridTilePlayerProps {
    *  Absent ⇒ the English that ships — an older host, or an external iframe
    *  that sends no strings, draws exactly the wall it drew before. */
   readonly labels?: TileLabels
+  /** The grid's kind dictionary (what a detection's class is called). */
+  readonly kindLabels?: Readonly<Record<string, string>>
   /** The config's bearer, for `/adaptive-probe` only (D635): a `file://`
    *  page has no session cookie. Never logged. */
   readonly probeAuthToken?: string
@@ -131,6 +133,7 @@ export function GridTilePlayer({
   onStall,
   posterUrl,
   labels = DEFAULT_TILE_LABELS,
+  kindLabels,
   editable,
   span,
   onRemove,
@@ -354,6 +357,7 @@ export function GridTilePlayer({
           livePaused={paused}
           aspect={videoAspect}
           labels={labels}
+          kindLabels={kindLabels}
         />
       </ZoomPan>
       </div>

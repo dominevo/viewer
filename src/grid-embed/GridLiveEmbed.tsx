@@ -43,6 +43,7 @@ import {
   type TileOverlayEmbedConfig,
 } from './embed-config.js'
 import { buildTileLabels } from './tile-labels.js'
+import { useEventKindLabels } from '../data/use-event-kind-labels.js'
 import { useNativeEmbedSource } from '../live/use-native-embed-source.js'
 import {
   parseGridHostMessage,
@@ -180,6 +181,7 @@ export function GridLiveEmbed({
   // getting one (`tile-labels.ts`). Memoised on `t`, whose identity moves when
   // the language does and only then.
   const labels = useMemo(() => buildTileLabels(t), [t])
+  const kindLabels = useEventKindLabels()
 
   // The injected config seeds the INITIAL grid state; later changes flow in as
   // commands (below) without reloading. Built once per (serverUrl, token,
@@ -207,6 +209,7 @@ export function GridLiveEmbed({
             editable,
             spans,
             labels,
+            kindLabels,
           }),
         )}; true;`
       : undefined
@@ -271,6 +274,11 @@ export function GridLiveEmbed({
   // Per-device indicators. Keyed by the SERIALISED map, not its identity: the
   // host rebuilds it from the prefs store on every render, and re-injecting an
   // identical map on each one would cross the bridge for nothing.
+  const kindLabelsKey = JSON.stringify(kindLabels)
+  useEffect(() => {
+    webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setKindLabels', value: kindLabels }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kindLabelsKey])
   const overlaysKey = JSON.stringify(overlays ?? {})
   useEffect(() => {
     webViewRef.current?.injectJavaScript(

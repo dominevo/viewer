@@ -289,6 +289,8 @@ export interface GridEmbedConfig {
    *  draws the English it ships with — which is what an older host, and any
    *  external iframe writing its own config, must keep getting. */
   readonly labels?: TileLabelsEmbedConfig
+  /** What a detection's class is called on every tile (the app's language). */
+  readonly kindLabels?: Readonly<Record<string, string>>
 }
 
 /**
@@ -333,6 +335,8 @@ export interface BuildGridEmbedConfigInput {
   readonly spans?: Readonly<Record<string, GridCellSpan>>
   /** The page's words, already translated (see {@link buildTileLabels}). */
   readonly labels?: TileLabelsEmbedConfig
+  /** The app's translated kind dictionary, once for every tile. */
+  readonly kindLabels?: Readonly<Record<string, string>>
 }
 
 /** Map a resolved grid + connection into the embed page's injected config. */
@@ -371,5 +375,6 @@ export function buildGridEmbedConfig(input: BuildGridEmbedConfigInput): GridEmbe
     // no words must produce the config that shipped, byte for byte, so the
     // page's English fallback is reached by absence rather than by an empty map.
     ...(input.labels && Object.keys(input.labels).length > 0 ? { labels: input.labels } : {}),
+    ...(input.kindLabels && Object.keys(input.kindLabels).length > 0 ? { kindLabels: input.kindLabels } : {}),
   }
 }

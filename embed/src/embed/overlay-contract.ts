@@ -45,7 +45,8 @@
  * 9. TAP ON THE AUDIO METER — the page posts `{ type: 'overlayPress', id:
  *    'audioMeter' }` to the client, which opens ITS placement picker. The page
  *    draws the meter but never owns the picker: where an indicator lives is the
- *    client's setting. Only the meter takes taps; the rest of the stack is
+ *    client's setting. Single view only: a wall tile draws the meter but sends
+ *    no press. Only the meter takes taps; the rest of the stack is
  *    `pointer-events: none`.
  * 10. PLAYBACK — there is NOTHING to send. In recorded playback the embed
  *    reads the same stored tracks / audio history / motion episodes from the

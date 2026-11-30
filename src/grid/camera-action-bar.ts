@@ -4,7 +4,7 @@
  * ## Why this is extracted rather than reinvented
  *
  * The grid already shows a per-camera bar: the tap-to-reveal row of discs on a
- * `GridTile`. It is the right SET of controls and the wrong CHROME — translucent
+ * wall tile (drawn in the embed). It is the right SET of controls and the wrong CHROME — translucent
  * discs sized for a video wall, in a language nothing else in the app speaks.
  * The tablet snapshot shelf needs the same set on an app-styled surface.
  *

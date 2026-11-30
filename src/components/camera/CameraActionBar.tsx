@@ -8,8 +8,8 @@
  * controls exist.
  *
  *   `overlay` — the wall's language: 34pt translucent discs, light glyphs.
- *               Unchanged from what `GridTile` drew, on purpose: nothing about
- *               the wall is meant to move in this change.
+ *               The look the wall's per-camera bar has always had; the
+ *               wall's own tile draws its controls in the embed.
  *   `surface`  — the app's language: themed pills on an elevated background,
  *               with the theme's radius and spacing tokens. This is the one the
  *               tablet snapshot shelf wears.
@@ -108,9 +108,8 @@ function makeStyles(colors: ColorTokens) {
     /** The wall's row: it is positioned by the tile, so no placement here. */
     rowOverlay: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
     rowSurface: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
-    /** The wall's disc, to the point: same 40pt, same radius, same scrim as
-     *  `GridTile` drew before the bar was extracted. Nothing about the live
-     *  wall is meant to move in this change. */
+    /** The wall's disc, to the point: 40pt, round, on a translucent scrim:
+     *  the wall's disc, kept as the wall has always drawn it. */
     btnOverlay: {
       width: 40,
       height: 40,
