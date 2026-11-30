@@ -53,6 +53,13 @@ describe('parseHubService', () => {
     expect(parseHubService(service({ txt: { role: '' } }))).not.toBeNull()
   })
 
+  it('refuses a service that is neither role=hub nor carries a hubId, and the phone itself', () => {
+    expect(parseHubService(service({ txt: { role: '', hubId: '' } }))).toBeNull()
+    expect(parseHubService(service({ name: 'rnzeroconf-4F2A', txt: {} }))).toBeNull()
+    expect(parseHubService(service({ name: 'RNZeroconf-4F2A' }))).toBeNull()
+    expect(parseHubService(service({ txt: { role: 'hub', hubId: '' } }))).not.toBeNull()
+  })
+
   it('reads identity, version and name; an invalid hubId is dropped, not trusted', () => {
     expect(parseHubService(service())).toMatchObject({ key: HUB_ID, hubId: HUB_ID, nodeId: 'hub', version: '0.9.1', name: 'Home hub' })
     expect(parseHubService(service({ txt: { hubId: 'nope' } }))?.hubId).toBeNull()

@@ -44,7 +44,9 @@ const browser = (): HubBrowser => {
     start: ({ onService, onError }) => {
       zeroconf.on('resolved', (service) => onService(toMdnsService(service)))
       zeroconf.on('error', (error) => onError(error))
-      // Android 17+ gates the LAN behind ACCESS_LOCAL_NETWORK; asking is a no-op elsewhere.
+      // Android 17+ gates the LAN behind ACCESS_LOCAL_NETWORK. On iOS this starts a listener
+      // that advertises on this service type, so the scan resolves the phone itself: the
+      // model refuses that service (`parseHubService`).
       void zeroconf.checkLocalNetworkAccess({ type: HUB_MDNS_SERVICE_TYPE }).catch(() => 'unknown')
       zeroconf.scan(HUB_MDNS_SERVICE_TYPE, HUB_MDNS_PROTOCOL, 'local.')
     },

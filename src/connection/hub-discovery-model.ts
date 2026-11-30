@@ -84,13 +84,20 @@ function hostOrigin(service: MdnsService): string | null {
   return parseHubOrigin(`https://${host}${service.port === 443 ? '' : `:${service.port}`}`)
 }
 
+/** The service react-native-zeroconf's local-network probe advertises from this phone. */
+const PHONE_OWN_SERVICE = /^rnzeroconf-/i
+
 /** The hub a service announces, or `null` when it is not a hub we can offer. */
 export function parseHubService(service: MdnsService): DiscoveredHub | null {
-  // As the CLI: no role is accepted, a present role that is not `hub` is skipped.
+  // A hub announces `role=hub` and a `hubId` (header above). A service with
+  // neither is not a hub: on iOS the phone's own local-network probe
+  // advertises `rnzeroconf-<uuid>` on this service type and the scan resolves it.
+  if (PHONE_OWN_SERVICE.test(service.name.trim())) return null
   const role = txtValue(service, HUB_MDNS_TXT_KEYS.role)
   if (role !== null && role !== HUB_MDNS_ROLE) return null
   const announced = txtValue(service, HUB_MDNS_TXT_KEYS.hubId)
   const hubId = announced !== null && HUB_ID_PATTERN.test(announced) ? announced : null
+  if (role !== HUB_MDNS_ROLE && hubId === null) return null
   const txtUrl = txtValue(service, HUB_MDNS_TXT_KEYS.url)
   const url = (txtUrl !== null ? parseHubOrigin(txtUrl) : null) ?? hostOrigin(service)
   if (url === null) return null
