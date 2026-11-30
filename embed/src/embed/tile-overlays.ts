@@ -151,6 +151,17 @@ export function audioMeterLabelMode(orientation: AudioMeterOrientation): AudioMe
   return orientation === 'horizontal' ? 'full' : 'short'
 }
 
+/** The box the segments occupy, in `ov` units (the room the number sits in). */
+export function meterBarsExtent(orientation: AudioMeterOrientation): { readonly width: number; readonly height: number } {
+  const order = meterRenderOrder(orientation)
+  const gap = orientation === 'compact' ? 3 : 4
+  const sizes = order.map((i) => meterSegmentSize(orientation, i))
+  const along = orientation === 'vertical'
+  const main = sizes.reduce((sum, s) => sum + (along ? s.height : s.width), 0) + gap * (sizes.length - 1)
+  const cross = Math.max(...sizes.map((s) => (along ? s.width : s.height)))
+  return along ? { width: cross, height: main } : { width: main, height: cross }
+}
+
 export function formatAudioMeterLabel(dbfs: number | null, mode: AudioMeterLabelMode): string {
   if (dbfs === null || !Number.isFinite(dbfs)) return '\u2014'
   const rounded = Math.round(dbfs)

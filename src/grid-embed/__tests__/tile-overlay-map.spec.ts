@@ -149,6 +149,25 @@ describe('the camera name rides the map like every other row', () => {
   })
 })
 
+describe('the camera rename reaches the wall', () => {
+  it('rides the entry even when the wall document does not place the name', () => {
+    const map = buildTileOverlayMap([
+      { deviceId: 4, overlay: overlay({ audioMeter: 'off' }), cameraNameText: 'Porch' },
+      { deviceId: 5, overlay: overlay({ audioMeter: 'off' }) },
+    ])
+    expect(map['4']).toEqual({ cameraNameText: 'Porch' })
+    expect(map['5']).toBeUndefined()
+  })
+  it('each camera keeps its own rename under the one wall document', () => {
+    const doc = overlay({ cameraName: 'top-left' })
+    const map = buildTileOverlayMap([
+      { deviceId: 1, overlay: doc, cameraNameText: 'One' },
+      { deviceId: 2, overlay: doc, cameraNameText: 'Two' },
+    ])
+    expect([map['1']?.cameraNameText, map['2']?.cameraNameText]).toEqual(['One', 'Two'])
+  })
+})
+
 describe('a per-camera overlay is drawn on EVERY tile', () => {
   it('the grid\'s one document puts the same placements on each camera\'s entry', () => {
     const doc = overlay({ audioMeter: 'bottom-right', occupancy: 'bottom-right' })

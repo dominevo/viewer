@@ -41,8 +41,8 @@ function qualityToTarget(quality: GridQuality): WebrtcTarget {
 interface GridTilePlayerProps {
   readonly system: System
   readonly deviceId: number
-  readonly name: string
-  readonly online: boolean
+  /** The hub's name for the camera, when the page has read one. Never a composed fallback. */
+  readonly name: string | undefined
   readonly quality: GridQuality
   readonly muted: boolean
   readonly paused: boolean

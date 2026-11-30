@@ -105,7 +105,7 @@ export interface TileOverlayEmbedConfig {
   readonly viewers?: OverlayPosition
   /** The operator's stacking order, as in the single view. */
   readonly order?: readonly string[]
-  /** The camera's name pill — the single view's; a wall tile draws its own bar. */
+  /** The camera's name row — the single view's and a wall tile's (grid `showName`). */
   readonly cameraName?: OverlayPosition
   /** The doorbell indicator, at the corner the operator chose. */
   readonly doorbell?: OverlayPosition
@@ -266,6 +266,9 @@ export interface SingleViewExtras {
 export interface CameraOverlayEntry {
   readonly deviceId: number
   readonly overlay: OverlayConfig
+  /** The name the app shows for this camera (its local rename). A wall tile
+   *  draws the name only through the shared row, so the rename travels here. */
+  readonly cameraNameText?: string
 }
 
 /** The per-device map the embed receives — only the cameras that placed
@@ -278,7 +281,13 @@ export function buildTileOverlayMap(
   const map: Record<string, TileOverlayEmbedConfig> = {}
   for (const entry of entries) {
     const config = cameraOverlayFor(entry.overlay, entry.deviceId, size, { layers: false })
-    if (config !== null) map[String(entry.deviceId)] = config
+    // The name is per camera even when the wall's document does not place it:
+    // grid `showName` can still draw the row, and it must say the rename.
+    const named =
+      entry.cameraNameText !== undefined && entry.cameraNameText !== ''
+        ? { ...(config ?? {}), cameraNameText: entry.cameraNameText }
+        : config
+    if (named !== null) map[String(entry.deviceId)] = named
   }
   return map
 }

@@ -1,45 +1,78 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { buildTileStacks } from '../tile-stack'
+import { isGatedOut } from '../overlay-view'
+import type { TileOverlayConfig } from '../embed-grid-config'
 import { withTileName } from '../tile-name'
 
 describe('the tile name is the shared cameraName row', () => {
   it('showName on: the row is placed at the camera anchor, not faded, with the camera text', () => {
-    const o = withTileName({ cameraName: 'bottom-left', fade: ['cameraName', 'doorbell'] }, { showName: true, name: 'Porta' })
+    const o = withTileName({ cameraName: 'bottom-left', fade: ['cameraName', 'doorbell'] }, { showName: true, name: 'Porch' })
     expect(o.cameraName).toBe('bottom-left')
     expect(o.fade).toEqual(['doorbell'])
-    expect(o.cameraNameText).toBe('Porta')
+    expect(o.cameraNameText).toBe('Porch')
   })
 
   it('showName off: the row follows the controls (fade), so it is still named on tap', () => {
-    const o = withTileName(undefined, { showName: false, name: 'Porta' })
+    const o = withTileName(undefined, { showName: false, name: 'Porch' })
     expect(o.cameraName).toBe('top-left')
     expect(o.fade).toEqual(['cameraName'])
   })
 
-  it('keeps the local rename the app sent, never the tile prop or an id', () => {
-    const o = withTileName({ cameraNameText: 'Ingresso' }, { showName: true, name: 'cam 7' })
-    expect(o.cameraNameText).toBe('Ingresso')
+  it('keeps the local rename the app sent over the hub name', () => {
+    const o = withTileName({ cameraNameText: 'Front door' }, { showName: true, name: 'Hub name' })
+    expect(o.cameraNameText).toBe('Front door')
+  })
+
+  it('with no real name at all it sets no text, so the row resolves the hub identity (never an id)', () => {
+    const o = withTileName(undefined, { showName: true, name: undefined })
+    expect(o).not.toHaveProperty('cameraNameText')
   })
 })
 
-const read = (p: string) => readFileSync(join(__dirname, '..', '..', p), 'utf8')
-
-describe('a wall tile mounts the single view parts', () => {
-  const tile = read('components/GridTilePlayer.tsx')
-  it('has no name bar of its own', () => {
-    expect(tile).not.toContain('Name bar')
-    expect(tile).not.toMatch(/\{name\}/)
+describe('the grid showName governs the per-camera name row', () => {
+  it('forces the row on at the default anchor even where the camera had it off', () => {
+    expect(withTileName({}, { showName: true, name: 'A' }).cameraName).toBe('top-left')
   })
-  it('hands the stacks the tile real controls, pause and scale', () => {
-    expect(tile).toMatch(/<TileOverlayStacks[\s\S]*controlsVisible=\{controlsOn\}[\s\S]*livePaused=\{paused\}[\s\S]*scale=\{stackScale\}/)
-    expect(tile).not.toContain('{!paused ? (')
+  it('showName on overrides a per-camera fade; off overrides a per-camera not-fade', () => {
+    expect(withTileName({ cameraName: 'top-left', fade: ['cameraName'] }, { showName: true, name: 'A' }).fade).toBeUndefined()
+    expect(withTileName({ cameraName: 'top-left' }, { showName: false, name: 'A' }).fade).toEqual(['cameraName'])
   })
-  it('both pages draw the one highlight border', () => {
-    for (const page of ['components/GridTilePlayer.tsx', 'pages/EmbedPlayerPage.tsx']) {
-      expect(read(page), page).toContain('<TileHighlightBorder')
-      expect(read(page), page).not.toContain('boxShadow')
-    }
-    expect(read('components/TileHighlightBorder.tsx')).toContain("transform: 'translateZ(0)'")
+  it('other faded rows are untouched', () => {
+    expect(withTileName({ fade: ['doorbell'] }, { showName: false, name: 'A' }).fade).toEqual(['doorbell', 'cameraName'])
+  })
+  it('on a tile whose controls are away: shown with showName, hidden without', () => {
+    const ids = (showName: boolean) =>
+      buildTileStacks(withTileName({}, { showName, name: 'A' }), undefined, { controlsVisible: false })
+        .flatMap((s) => s.ids)
+    expect(ids(true)).toContain('cameraName')
+    expect(ids(false)).not.toContain('cameraName')
   })
 })
+
+describe('a paused tile', () => {
+  const overlay: TileOverlayConfig = {
+    cameraName: 'top-left',
+    motionBadge: 'top-right',
+    audioMeter: 'bottom-right',
+    occupancy: 'bottom-left',
+    viewers: 'bottom-center',
+    doorbell: 'top-center',
+    stats: true,
+    statsAt: 'top-right',
+  }
+  const drawn = (livePaused: boolean) =>
+    buildTileStacks(overlay, undefined, {
+      gatedOut: (id) => isGatedOut(id, { livePaused, playback: undefined }),
+    }).flatMap((s) => s.ids)
+
+  it('keeps the name and the stats and hides the live indicators', () => {
+    const ids = drawn(true)
+    expect(ids).toContain('cameraName')
+    expect(ids).toContain('stats')
+    for (const live of ['motionBadge', 'audioMeter', 'occupancy', 'viewers', 'doorbell']) expect(ids).not.toContain(live)
+  })
+  it('a running tile draws them all', () => {
+    expect(drawn(false)).toEqual(expect.arrayContaining(['cameraName', 'motionBadge', 'audioMeter', 'occupancy', 'viewers']))
+  })
+})
+

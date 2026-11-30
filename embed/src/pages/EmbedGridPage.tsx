@@ -6,7 +6,7 @@
  * which is the whole point of the shared embed: on iOS each WKWebView booting
  * the full SPA + its own peer doesn't scale, so the grid lives in ONE WebView.
  *
- * Hybrid model: this page renders video + PASSIVE overlays (name + online dot);
+ * Hybrid model: this page renders video + PASSIVE overlays (the shared indicator rows, name included);
  * the native app draws the interactive chrome (control bar, fullscreen, tap →
  * camera detail, long-press → controls). The page reports tapped-tile rects so
  * the native overlays anchor without pixel measurement.
@@ -222,11 +222,9 @@ function Grid({ system, config }: GridProps) {
   // rotation); fall back to the window until the first fit() arrives.
   const { box, fit: fitBox } = useHostBox()
 
-  // Resolve device names (best-effort; falls back to the host's word for a
-  // camera plus the id — the ONE place the page composes a name itself, which
-  // is why the word travels rather than the whole template).
-  const cameraWord = labels.camera
-  const [names, setNames] = useState<Record<number, { name: string; online: boolean }>>({})
+  // The hub's name for each camera (best-effort). Only a REAL name is kept: a
+  // composed "Camera <id>" would shadow the name the tile's own row resolves.
+  const [names, setNames] = useState<Record<number, { name: string }>>({})
   useEffect(() => {
     let cancelled = false
     // Gli id di cui la griglia ha bisogno li CONOSCE gia' (`config.devices`).
@@ -239,23 +237,19 @@ function Grid({ system, config }: GridProps) {
       .query({ deviceIds: [...devices], projection: 'slim' })
       .then((rows: readonly DeviceRow[]) => {
         if (cancelled) return
-        const map: Record<number, { name: string; online: boolean }> = {}
-        for (const d of rows)
-          map[d.id] = { name: d.name ?? `${cameraWord} ${d.id}`, online: d.online ?? false }
+        const map: Record<number, { name: string }> = {}
+        for (const d of rows) if (d.name !== undefined && d.name !== '') map[d.id] = { name: d.name }
         setNames(map)
       })
       .catch(() => {
-        /* names are best-effort; the tile composes the same fallback itself */
+        /* names are best-effort; the tile's name row resolves its own */
       })
     return () => {
       cancelled = true
     }
     // `devices` entra fra le dipendenze perche' adesso la query lo LEGGE: una
     // griglia che cambia insieme di riquadri deve ri-risolvere i nomi.
-    // `cameraWord` is injected once at the handshake and never pushed hot, so
-    // it is constant for the life of the document: listing it is honest about
-    // the read without costing a re-query.
-  }, [system, devices, cameraWord])
+  }, [system, devices])
 
   useEffect(() => {
     window.__dominevoGrid = {
@@ -430,8 +424,7 @@ function Grid({ system, config }: GridProps) {
             system={system}
             probeAuthToken={config.token}
             deviceId={deviceId}
-            name={names[deviceId]?.name ?? `${labels.camera} ${deviceId}`}
-            online={names[deviceId]?.online ?? false}
+            name={names[deviceId]?.name}
             quality={quality}
             muted={!audioOnIds.has(deviceId)}
             paused={pausedIds.has(deviceId)}

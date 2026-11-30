@@ -250,10 +250,10 @@ export function WorkspaceGrid({
   const overlays = useMemo<Readonly<Record<string, TileOverlayEmbedConfig>>>(
     () =>
       buildTileOverlayMap(
-        wallDeviceIds.map((id) => ({ deviceId: id, overlay })),
+        wallCameras.map((c) => ({ deviceId: c.id, overlay, cameraNameText: c.name })),
         overlaySize,
       ),
-    [wallDeviceIds, overlay, overlaySize],
+    [wallCameras, overlay, overlaySize],
   )
 
   // ONE measurement of the content box, for both branches. See the docblock for

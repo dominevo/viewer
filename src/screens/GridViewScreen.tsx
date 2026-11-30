@@ -372,6 +372,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
         wallCameras.map((c) => ({
           deviceId: c.id,
           overlay: gridOverlay,
+          cameraNameText: c.name,
         })),
         overlaySize,
       ),
