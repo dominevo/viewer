@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 import {
   AUDIO_LEVEL_STEPS,
+  audioMeterLabelMode,
+  formatAudioMeterLabel,
   anchorStyle,
   dbfsToLevel,
   framesPerSecond,
@@ -229,5 +231,24 @@ describe('parseStationaryCount', () => {
     expect(parseStationaryCount({ stationaryCount: -1 })).toBe(0)
     expect(parseStationaryCount(null)).toBe(0)
     expect(parseStationaryCount({ stationaryCount: 'x' })).toBe(0)
+  })
+})
+
+describe('the dBFS number drawn inside the meter', () => {
+  it('shows the unit only where the strip is wide enough to hold it', () => {
+    expect(audioMeterLabelMode('horizontal')).toBe('full')
+    expect(audioMeterLabelMode('vertical')).toBe('short')
+    expect(audioMeterLabelMode('compact')).toBe('short')
+  })
+
+  it('formats like the app readout, rounded', () => {
+    expect(formatAudioMeterLabel(-12.4, 'full')).toBe('-12 dBFS')
+    expect(formatAudioMeterLabel(-12.6, 'short')).toBe('-13')
+  })
+
+  it('shows a placeholder for silence / unknown, never 0 or NaN', () => {
+    expect(formatAudioMeterLabel(null, 'full')).toBe('\u2014')
+    expect(formatAudioMeterLabel(Number.NaN, 'short')).toBe('\u2014')
+    expect(formatAudioMeterLabel(-Infinity, 'full')).toBe('\u2014')
   })
 })
