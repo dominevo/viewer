@@ -27,6 +27,7 @@ const RecordSchema = z.object({
   lastAutoReloginAt: z.number().optional(),
 })
 
+// i18n-ok: a persisted-storage key, never a translation key
 const keyFor = (origin: string): string => `v2.devicecert.${secretKeySafe(origin)}`
 
 /** The base key alias of a hub; the two enrollment slots are `<base>.0` and `<base>.1`. */

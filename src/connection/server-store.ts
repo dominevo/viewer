@@ -40,12 +40,16 @@ const K_LEGACY_TOKEN = 'v2.token'
 const K_LAST_URL = 'v2.lastServerUrl'
 /** Per-server cache of the hub's last-known connection endpoints (LAN-first
  *  candidates). Keyed by server id so each hub keeps its own. */
+// i18n-ok: a persisted-storage key, never a translation key
 const K_ENDPOINTS = (serverId: string): string => `v2.endpoints.${serverId}`
+// i18n-ok: a persisted-storage key, never a translation key
 const K_PINNED_ROUTE = (serverId: string): string => `v2.pinnedRoute.${serverId}`
 /** Per-server session token, in the SECRETS store. */
+// i18n-ok: a persisted-storage key, never a translation key
 const K_TOKEN = (serverId: string): string => `v2.token.${secretKeySafe(serverId)}`
 /** Per-server refresh token (D812), in the SECRETS store. A password-grade
  *  secret: never in the plain kv, never logged. */
+// i18n-ok: a persisted-storage key, never a translation key
 const K_REFRESH = (serverId: string): string => `v2.refresh.${secretKeySafe(serverId)}`
 
 /** One server's credentials: the access token, and the refresh token a

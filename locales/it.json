@@ -3804,7 +3804,9 @@
         "text": "Testo",
         "time": "Tempo",
         "tools": "Strumenti",
-        "travel": "Viaggi"
+        "travel": "Viaggi",
+        "people": "Persone",
+        "seasons": "Stagioni"
       },
       "hide": "Nascondi {{device}}",
       "show": "Mostra {{device}}",

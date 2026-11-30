@@ -3804,7 +3804,9 @@
         "text": "Text",
         "time": "Time",
         "tools": "Tools",
-        "travel": "Travel"
+        "travel": "Travel",
+        "people": "People",
+        "seasons": "Seasons"
       },
       "hide": "Hide {{device}}",
       "show": "Show {{device}}",

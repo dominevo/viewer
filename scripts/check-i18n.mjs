@@ -23,6 +23,17 @@
  *     `i18n.t('…')` call must resolve in both locales (plural keys resolve
  *     through their `_one` / `_other` forms).
  *
+ * ## Computed keys
+ *
+ * A key built from pieces (`t(`v2.recordMenu.${action}`)`) cannot be read off the
+ * call, so it must be DECLARED in `src/i18n/dynamic-key-prefixes.ts` with where its
+ * suffixes come from; the guard expands every family and requires each key in BOTH
+ * locales (`scripts/i18n-dynamic-keys.mjs`). An undeclared computed key fails, and so
+ * does a declared one nothing builds. A key that arrives through an identifier or a
+ * call (`t(row.labelKey)`) is indirect: every key-shaped literal in the sources is
+ * checked, which covers the table that feeds it. A hub-sent vocabulary is declared
+ * `{ open }` (nothing to expand). `--indirect` lists the indirect calls.
+ *
  * `embed/` is out of scope: the embed player has no i18n by design
  * (`embed/src/embed/tile-labels.ts`).
  *
@@ -46,6 +57,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { evalKey, expand, familyValues, loadRegistry, patternText, REGISTRY_FILE, stringConsts } from './i18n-dynamic-keys.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE_ROOTS = ['src', 'app']
@@ -312,16 +324,23 @@ function pinnedByComment(sf, node, lines) {
 
 /**
  * Scan one source file.
- * @returns {{ strings: Array<{file:string,line:number,where:string,text:string}>, keys: Array<{file:string,line:number,key:string}>, dynamicKeys: number }}
+ * @returns {{ strings: Array<{file:string,line:number,where:string,text:string}>, keys: Array<{file:string,line:number,key:string}>, patterns: Array<{file:string,line:number,pattern:string}>, indirect: Array<{file:string,line:number,text:string}> }}
  */
-export function scanSource(rel, src) {
+/** `v2.token`: two segments under `v2` is a persisted-storage key, never a translation (they are all `v2.<section>.<key>`). */
+const isStorageKey = (text) => /^v2\.[\w-]+$/.test(text)
+
+export function scanSource(rel, src, opts = {}) {
+  const keyLike = opts.roots ?? KEY_LIKE
   const tsx = rel.endsWith('.tsx')
   const sf = ts.createSourceFile(rel, src, ts.ScriptTarget.Latest, true, tsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
   const lines = src.split('\n')
   const strings = []
   const keys = []
   const keyLiterals = []
-  let dynamicKeys = 0
+  const patterns = []
+  const indirect = []
+  const consts = stringConsts(sf)
+  const lineOf = (n) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1
   const seen = new Set()
   const filePinned = PIN_FILE.test(src)
   const judge = (node, where, prose) => {
@@ -347,16 +366,27 @@ export function scanSource(rel, src) {
       if (LOGGER_CALL.test(callee)) return
       if (T_CALL.test(callee) && node.arguments[0]) {
         const arg = node.arguments[0]
-        if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) {
-          const line = sf.getLineAndCharacterOfPosition(arg.getStart(sf)).line + 1
-          keys.push({ file: rel, line, key: arg.text })
-        } else dynamicKeys++
+        for (const alt of evalKey(arg, consts)) {
+          if (alt.kind === 'literal') keys.push({ file: rel, line: lineOf(arg), key: alt.key })
+          else if (alt.kind === 'pattern') patterns.push({ file: rel, line: lineOf(arg), pattern: alt.text })
+          else indirect.push({ file: rel, line: lineOf(arg), text: alt.text })
+        }
+      }
+    }
+    // A key built from pieces OUTSIDE a t() call (`labelKey: `v2.x.${k}``, a helper
+    // that returns one) is a computed key too: the root decides whether it is.
+    if ((ts.isTemplateExpression(node) || (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken)) &&
+      !(ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind === ts.SyntaxKind.PlusToken) &&
+      !isInsideCall(node, sf, T_CALL) && !pinnedByComment(sf, node, lines)) {
+      for (const alt of evalKey(node, consts)) {
+        if (alt.kind === 'pattern' && keyLike.test(alt.text.replace(/\*/g, 'x'))) patterns.push({ file: rel, line: lineOf(node), pattern: alt.text })
       }
     }
     if (isProseLiteral(node) && !isNonTextPosition(node, sf)) judge(node, 'prose literal', false)
     else if (isRenderedWord(node)) judge(node, 'word literal', false)
-    if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && KEY_LIKE.test(node.text) && isKeyProperty(node.parent) && !isInsideCall(node, sf, T_CALL)) {
-      // A key carried as data (`labelKey: 'v2.clips.sourceHksv'`) is checked like a `t()` argument.
+    if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && keyLike.test(node.text) && !isStorageKey(node.text) && !isInsideCall(node, sf, T_CALL)) {
+      // A key-shaped literal ANYWHERE (a table value, a return, a default) is checked like a `t()`
+      // argument: it is how an indirect `t(row.labelKey)` is covered.
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
       keyLiterals.push({ file: rel, line, key: node.text })
     }
@@ -377,7 +407,7 @@ export function scanSource(rel, src) {
     ts.forEachChild(node, visit)
   }
   visit(sf)
-  return { strings, keys, keyLiterals, dynamicKeys }
+  return { strings, keys, keyLiterals, patterns, indirect }
 }
 
 export function flatten(tree, prefix = '', out = new Map()) {
@@ -416,10 +446,52 @@ export function localeReport(locales) {
   return { issues, keyCount: Object.fromEntries(Object.entries(locales).map(([n, m]) => [n, m.size])) }
 }
 
+/** `v2.x` when `v2.x.y` exists: a family root held in a constant. */
+function isPrefix(map, key) {
+  const head = `${key}.`
+  return [...map.keys()].some((k) => k.startsWith(head))
+}
+
 /** A key resolves if it is a leaf, or a plural base whose forms exist. */
 export function resolves(map, key) {
   if (map.has(key)) return true
   return [...map.keys()].some((k) => PLURAL_SUFFIX.test(k) && k.replace(PLURAL_SUFFIX, '') === key)
+}
+
+/**
+ * Every computed key must be a declared family (`src/i18n/dynamic-key-prefixes.ts`);
+ * each family is expanded and every key checked in BOTH locales.
+ * @returns {{ problems: string[], families: number, expanded: number }}
+ */
+export function checkDynamicKeys(root, locales, used) {
+  const problems = []
+  let expanded = 0
+  const families = loadRegistry(root)
+  const byPattern = new Map(families.map((f) => [f.pattern, f]))
+  const hit = new Set()
+  for (const u of used) {
+    if (byPattern.has(u.pattern)) hit.add(u.pattern)
+    else problems.push(`${u.file}:${u.line}  [computed t() key not declared in ${REGISTRY_FILE}]  ${u.pattern}`)
+  }
+  for (const f of families) {
+    if (!hit.has(f.pattern) && !used.some((u) => u.pattern === f.pattern)) {
+      problems.push(`${REGISTRY_FILE}  [declared but no call builds it]  ${f.pattern}`)
+      continue
+    }
+    const { values, error, open } = familyValues(root, f)
+    if (error) { problems.push(`${REGISTRY_FILE}  [${f.pattern}] ${error}`); continue }
+    // A hub-sent vocabulary: nothing to expand. It is listed (and reported) so the hub phase has its inventory.
+    if (open) continue
+    const holes = (f.pattern.match(/\*/g) ?? []).length
+    if (holes !== 1) { problems.push(`${REGISTRY_FILE}  [${f.pattern}] exactly one * hole is supported`); continue }
+    for (const key of expand(f.pattern, values)) {
+      expanded++
+      for (const [name, map] of Object.entries(locales)) {
+        if (!resolves(map, key)) problems.push(`${REGISTRY_FILE}  [${f.pattern}] key missing in ${name}: ${key}`)
+      }
+    }
+  }
+  return { problems, families: families.length, expanded }
 }
 
 export function census(root = ROOT) {
@@ -429,23 +501,32 @@ export function census(root = ROOT) {
   const { issues, keyCount } = localeReport(locales)
   const strings = []
   const missingKeys = []
-  let dynamicKeys = 0
+  const roots = new RegExp(`^(${[...new Set([...locales.en.keys()].map((k) => k.split('.')[0]))].join('|')})\\.[\\w-]+(\\.[\\w-]+)*$`)
+  const used = []
+  const indirect = []
   let files = 0
   for (const r of SOURCE_ROOTS) {
     for (const full of walk(join(root, r), [])) {
       files++
       const rel = relative(root, full)
-      const res = scanSource(rel, readFileSync(full, 'utf8'))
+      const res = scanSource(rel, readFileSync(full, 'utf8'), { roots })
       strings.push(...res.strings)
-      dynamicKeys += res.dynamicKeys
+      used.push(...res.patterns)
+      indirect.push(...res.indirect)
       for (const k of [...res.keys, ...res.keyLiterals]) {
         for (const [name, map] of Object.entries(locales)) {
-          if (!resolves(map, k.key)) missingKeys.push({ ...k, locale: name })
+          // A bare root of a family (`const UI = 'v2.deviceValuePicker'`) is a prefix, not a key.
+          if (!resolves(map, k.key) && !isPrefix(map, k.key)) missingKeys.push({ ...k, locale: name })
         }
       }
     }
   }
-  return { files, keyCount, localeIssues: issues, strings, missingKeys, dynamicKeys }
+  const dynamic = checkDynamicKeys(root, locales, used)
+  return {
+    files, keyCount, localeIssues: issues, strings, missingKeys,
+    dynamicProblems: dynamic.problems, dynamicFamilies: dynamic.families, dynamicExpanded: dynamic.expanded,
+    dynamicUses: used.length, indirectKeys: indirect.length, indirect,
+  }
 }
 
 function main() {
@@ -457,11 +538,12 @@ function main() {
   }
   const byFile = new Map()
   for (const s of c.strings) byFile.set(s.file, (byFile.get(s.file) ?? 0) + 1)
-  const failed = c.strings.length + c.missingKeys.length + c.localeIssues.length
+  const failed = c.strings.length + c.missingKeys.length + c.localeIssues.length + c.dynamicProblems.length
   const summary =
     `check-i18n: ${c.files} sources; keys ${Object.entries(c.keyCount).map(([n, k]) => `${n}=${k}`).join(' ')}; ` +
     `hard-coded strings ${c.strings.length} in ${byFile.size} files; missing t() keys ${c.missingKeys.length}; ` +
-    `locale issues ${c.localeIssues.length}; dynamic t() keys (not checkable) ${c.dynamicKeys}`
+    `locale issues ${c.localeIssues.length}; computed t() keys: ${c.dynamicUses} call(s) in ${c.dynamicFamilies} declared families, ${c.dynamicExpanded} keys expanded, ${c.dynamicProblems.length} undeclared/missing; indirect t(<expr>) ${c.indirectKeys} (sources are key-shaped literals, checked)`
+  if (args.has('--indirect')) for (const i of c.indirect) console.log(`${i.file}:${i.line}\t${i.text}`)
   if (failed === 0) {
     console.log(`${summary} — OK`)
     return
@@ -470,6 +552,7 @@ function main() {
   if (list) {
     for (const i of c.localeIssues) console.error(`locales  ${i}`)
     for (const k of c.missingKeys) console.error(`${k.file}:${k.line}  [t() key missing in ${k.locale}]  ${k.key}`)
+    for (const d of c.dynamicProblems) console.error(d)
     for (const s of c.strings) console.error(`${s.file}:${s.line}  [${s.where}]  ${s.text.slice(0, 120)}`)
   } else {
     for (const [f, n] of [...byFile].sort((a, b) => b[1] - a[1]).slice(0, 40)) console.error(`${String(n).padStart(4)}  ${f}`)

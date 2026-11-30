@@ -40,6 +40,8 @@ const CACHE_FORMAT = 1
  *
  * The hub URL is not hashed: AsyncStorage keys are opaque strings and a
  * readable one is worth more during an investigation than the few bytes.
+ *
+ * i18n-ok: a persisted-storage key, never a translation key.
  */
 export function cameraListCacheKey(hubUrl: string): string {
   return `v2.cache.cameras.${String(CACHE_FORMAT)}.${hubUrl.replace(/\/+$/, '')}`
