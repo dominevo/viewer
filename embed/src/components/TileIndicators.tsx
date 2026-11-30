@@ -32,8 +32,10 @@ import { EventCategory } from '@dominevo/types/enums'
 import type { PipelineAudioInferenceResultPayload } from '@dominevo/types'
 import {
   audioLevelColor,
+  audioMeterLabelMode,
   anchorStyle,
   dbfsToLevel,
+  formatAudioMeterLabel,
   framesPerSecond,
   meterOrientation,
   meterRenderOrder,
@@ -211,26 +213,59 @@ export function TileAudioMeter({
           borderRadius: ov(8),
         }}
       >
-        {/* The frame is always drawn, even in silence: a meter that disappears
-            when quiet is indistinguishable from one that stopped working.
-            Geometry is the viewer's `audio-level` ladder — same bars, same
-            order, same size at every anchor. */}
-        {meterRenderOrder(orientation).map((logicalIndex) => {
-          const lit = logicalIndex < level
-          const size = meterSegmentSize(orientation, logicalIndex)
-          return (
-            <span
-              key={logicalIndex}
-              style={{
-                width: ov(size.width),
-                height: ov(size.height),
-                borderRadius: ov(2),
-                background: lit ? audioLevelColor(logicalIndex) : 'var(--color-foreground-disabled)',
-                opacity: lit ? 1 : 0.35,
-              }}
-            />
-          )
-        })}
+        {/* The bars sit in their own box; the number is laid over it (absolute,
+            centred), so the text never changes the chip's size. The frame is
+            always drawn, even in silence: a meter that disappears when quiet is
+            indistinguishable from one that stopped working. Geometry is the
+            viewer's `audio-level` ladder — same bars, same order, same size at
+            every anchor. */}
+        <span
+          style={{
+            position: 'relative',
+            display: 'flex',
+            flexDirection: vertical ? 'column' : 'row',
+            alignItems: vertical || horizontal ? 'center' : 'flex-end',
+            gap: ov(vertical || horizontal ? 4 : 3),
+          }}
+        >
+          {meterRenderOrder(orientation).map((logicalIndex) => {
+            const lit = logicalIndex < level
+            const size = meterSegmentSize(orientation, logicalIndex)
+            return (
+              <span
+                key={logicalIndex}
+                style={{
+                  width: ov(size.width),
+                  height: ov(size.height),
+                  borderRadius: ov(2),
+                  background: lit ? audioLevelColor(logicalIndex) : 'var(--color-foreground-disabled)',
+                  opacity: lit ? 1 : 0.35,
+                }}
+              />
+            )
+          })}
+          <span
+            data-testid="tile-audio-meter-value"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'hidden',
+              pointerEvents: 'none',
+              whiteSpace: 'nowrap',
+              fontSize: ov(9),
+              fontWeight: 700,
+              fontVariantNumeric: 'tabular-nums',
+              fontFamily: 'system-ui, sans-serif',
+              color: 'var(--color-foreground)',
+              textShadow: '0 0 3px var(--color-background), 0 0 3px var(--color-background)',
+            }}
+          >
+            {formatAudioMeterLabel(dbfs, audioMeterLabelMode(orientation))}
+          </span>
+        </span>
       </span>
     </Placed>
   )

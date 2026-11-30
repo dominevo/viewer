@@ -49,6 +49,7 @@ import {
 } from '../embed/embed-grid-config'
 import { TileOverlayStacks } from '../components/TileOverlayStacks'
 import { TileBoxLayers } from '../components/TileBoxLayers'
+import { TileHighlightBorder } from '../components/TileHighlightBorder'
 import { useVideoAspect } from '../embed/use-video-aspect'
 import { resolveTileLabels } from '../embed/tile-labels'
 import type { ReservedSlots } from '../embed/overlay-contract'
@@ -57,8 +58,7 @@ import { NO_INSETS, parseInsets, type Insets } from '../embed/overlay-view'
 import { useOverlayPlayback } from '../playback/use-overlay-playback'
 import { DEFAULT_OVERLAY_SIZE, overlayScale, scaleVarStyle } from '../embed/overlay-size'
 import { PaletteBridge } from '../embed/PaletteBridge'
-import { highlightFallback, useTileHighlight } from '../embed/use-tile-highlight'
-import { usePaletteView } from '../../../shared/palette'
+import { useTileHighlight } from '../embed/use-tile-highlight'
 import { THEME } from '../../../src/theme/tokens'
 import {
   emitHost,
@@ -401,7 +401,6 @@ function EmbedPlayer({
   probeAuthToken,
 }: EmbedPlayerProps) {
   const [target, setTarget] = useState<EmbedTarget>(initialTarget)
-  const kindPalette = usePaletteView()
   // Stamp the camera onto every outgoing log message (→ tags.deviceId on the hub).
   useEffect(() => setLogDeviceTag(deviceId), [deviceId])
   // The live profile selector's decision, read fresh inside the mount-once
@@ -1344,30 +1343,7 @@ function EmbedPlayer({
         </div>
       ) : null}
 
-      {highlightType &&
-        (() => {
-          const ap = highlight?.appearance
-          const color =
-            highlightType === 'motion'
-              ? (ap?.motionColor ?? highlightFallback('motion', kindPalette))
-              : highlightType === 'audio'
-                ? (ap?.audioColor ?? highlightFallback('audio', kindPalette))
-                : (ap?.detectionColor ?? highlightFallback('detection', kindPalette))
-          const width = ap?.thickness ?? 3
-          return (
-            <div
-              style={{
-                position: 'absolute',
-                inset: 0,
-                border: `${width}px solid ${color}`,
-                boxShadow: `inset 0 0 12px ${color}`,
-                pointerEvents: 'none',
-                // GPU-promote so it composites ABOVE the WebKit video layer.
-                transform: 'translateZ(0)',
-              }}
-            />
-          )
-        })()}
+      <TileHighlightBorder type={highlightType} highlight={highlight} />
     </div>
   )
 }

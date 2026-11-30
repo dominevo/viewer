@@ -36,9 +36,25 @@ describe('the single view and a tile with the same config', () => {
     expect(single?.readouts?.map((r) => r.id)).toEqual([pinned.id])
   })
 
-  it('only the single view carries the camera name', () => {
-    expect(singleViewOverlayFor(placed, 1, 'medium', 'off')?.cameraName).toBe('top-left')
-    expect(tileOverlayFor(placed, undefined, 1)?.cameraName).toBeUndefined()
+  it('both carry the camera name, its fade flag and its size step', () => {
+    const stepped = setFade(setSizeStep(placed, 'cameraName', -2), 'cameraName', true)
+    const tile = buildTileOverlayMap([{ deviceId: 1, overlay: stepped }], 'medium')['1']
+    const single = singleViewOverlayFor(stepped, 1, 'medium', 'off')
+    expect(tile?.cameraName).toBe('top-left')
+    expect(tile?.fade).toEqual(single?.fade)
+    expect(tile?.sizeSteps).toEqual(single?.sizeSteps)
+  })
+
+  it('the tile map and the single view build the same document, but for the viewing device pill and the layers', () => {
+    const rich: OverlayConfig = { ...placed, layers: ['objects'], audioMeter: 'bottom-right', occupancy: 'top-right' }
+    const single = singleViewOverlayFor(rich, 1, 'large', 'bottom-center')
+    const tile = buildTileOverlayMap([{ deviceId: 1, overlay: rich }], 'large')['1']
+    const { deviceInfo, layers, ...sharedSingle } = single ?? {}
+    expect(deviceInfo).toBe('bottom-center')
+    expect(layers).toEqual(['objects'])
+    expect(tile).toEqual(sharedSingle)
+    expect(tile).not.toHaveProperty('deviceInfo')
+    expect(tile).not.toHaveProperty('layers')
   })
 
   it('a readout scoped to another camera is not drawn on this one', () => {
@@ -66,7 +82,7 @@ describe('singleViewOverlayFor', () => {
 })
 
 describe('deviceInfo appears once per wall', () => {
-  it('no tile of a wall ever carries it, nor a camera name: the wall draws ONE pill itself', () => {
+  it('no tile of a wall ever carries it: the wall draws ONE pill itself', () => {
     const map = buildTileOverlayMap([
       { deviceId: 1, overlay: placed },
       { deviceId: 2, overlay: placed },
@@ -74,7 +90,6 @@ describe('deviceInfo appears once per wall', () => {
     expect(Object.keys(map)).toHaveLength(2)
     for (const tile of Object.values(map)) {
       expect(tile.deviceInfo).toBeUndefined()
-      expect(tile.cameraName).toBeUndefined()
     }
   })
 })

@@ -141,6 +141,33 @@ export function meterRenderOrder(orientation: AudioMeterOrientation): readonly n
   return orientation === 'vertical' ? [...forward].reverse() : forward
 }
 
+/** The number drawn INSIDE the meter. Same text as the app's `formatAudioDbfs`
+ *  (`-12 dBFS`, `—` when there is no reading), except in the narrow layouts
+ *  (the vertical strip and the corner ladder), where the unit is dropped so the
+ *  chip keeps its size: the number must fit over the bars, never grow them. */
+export type AudioMeterLabelMode = 'full' | 'short'
+
+export function audioMeterLabelMode(orientation: AudioMeterOrientation): AudioMeterLabelMode {
+  return orientation === 'horizontal' ? 'full' : 'short'
+}
+
+/** The box the segments occupy, in `ov` units (the room the number sits in). */
+export function meterBarsExtent(orientation: AudioMeterOrientation): { readonly width: number; readonly height: number } {
+  const order = meterRenderOrder(orientation)
+  const gap = orientation === 'compact' ? 3 : 4
+  const sizes = order.map((i) => meterSegmentSize(orientation, i))
+  const along = orientation === 'vertical'
+  const main = sizes.reduce((sum, s) => sum + (along ? s.height : s.width), 0) + gap * (sizes.length - 1)
+  const cross = Math.max(...sizes.map((s) => (along ? s.width : s.height)))
+  return along ? { width: cross, height: main } : { width: main, height: cross }
+}
+
+export function formatAudioMeterLabel(dbfs: number | null, mode: AudioMeterLabelMode): string {
+  if (dbfs === null || !Number.isFinite(dbfs)) return '\u2014'
+  const rounded = Math.round(dbfs)
+  return mode === 'full' ? `${rounded} dBFS` : `${rounded}`
+}
+
 // ── Motion regions ───────────────────────────────────────────────────────────
 
 /** One moving area, NORMALISED 0..1 (the wire carries analysis-frame PIXELS). */

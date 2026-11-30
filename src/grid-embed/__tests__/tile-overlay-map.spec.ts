@@ -19,7 +19,9 @@ import {
  * map is re-pushed across the WebView bridge whenever any camera's prefs change.
  */
 function overlay(patch: Partial<OverlayConfig>): OverlayConfig {
-  return { ...OVERLAY_DEFAULTS, ...patch }
+  // The name row is the shared `cameraName` (the default document places it);
+  // these cases are about the OTHER indicators, so the name starts off here.
+  return { ...OVERLAY_DEFAULTS, cameraName: 'off', fade: { ...OVERLAY_DEFAULTS.fade, cameraName: false }, ...patch }
 }
 
 describe('tileOverlayFor', () => {
@@ -142,6 +144,13 @@ describe('live viewers and the overlay size travel to the wall', () => {
 })
 
 
+describe('the camera name rides the map like every other row', () => {
+  it('a camera that placed only its name still has an entry, at its own anchor', () => {
+    const map = buildTileOverlayMap([{ deviceId: 3, overlay: overlay({ audioMeter: 'off', cameraName: 'bottom-left' }) }])
+    expect(map['3']).toEqual({ cameraName: 'bottom-left' })
+  })
+})
+
 describe('a per-camera overlay is drawn on EVERY tile', () => {
   it('the grid\'s one document puts the same placements on each camera\'s entry', () => {
     const doc = overlay({ audioMeter: 'bottom-right', occupancy: 'bottom-right' })
@@ -194,8 +203,9 @@ describe('the hosts hand the app\'s name to the wall', () => {
   it('the workspace wall passes CameraInfo.name', () => {
     expect(read('screens/camera-detail/WorkspaceGrid.tsx')).toContain('name: c.name')
   })
-  it('the page prefers it to its own read of the hub list', () => {
+  it('the page hands the tile only the hub name it read (the tile prefers the rename, never an id)', () => {
     const page = readFileSync(join(__dirname, '..', '..', '..', 'embed/src/pages/EmbedGridPage.tsx'), 'utf8')
-    expect(page).toContain('overlays[String(deviceId)]?.cameraNameText ?? names[deviceId]?.name')
+    expect(page).toContain('name={names[deviceId]?.name}')
+    expect(page).not.toContain('${labels.camera} ${deviceId}')
   })
 })

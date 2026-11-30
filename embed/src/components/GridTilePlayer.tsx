@@ -14,10 +14,11 @@ import { fitInside, VIDEO_ASPECT } from '../embed/cell-fit'
 import { DEFAULT_OVERLAY_SIZE, overlayScale, scaleVarStyle } from '../embed/overlay-size'
 import type { CellSpan } from '../embed/grid-layout'
 import { DEFAULT_TILE_LABELS, type TileLabels } from '../embed/tile-labels'
-import { highlightFallback, useTileHighlight } from '../embed/use-tile-highlight'
-import { usePaletteView } from '../../../shared/palette'
+import { useTileHighlight } from '../embed/use-tile-highlight'
 import { THEME } from '../../../src/theme/tokens'
 import { TileBoxLayers } from './TileBoxLayers'
+import { TileHighlightBorder } from './TileHighlightBorder'
+import { withTileName } from '../embed/tile-name'
 import { useVideoAspect } from '../embed/use-video-aspect'
 import { ZoomPan } from './ZoomPan'
 import { posterUrlFromLinkRows, type SnapshotLinkRow } from './grid-tile-poster'
@@ -40,8 +41,8 @@ function qualityToTarget(quality: GridQuality): WebrtcTarget {
 interface GridTilePlayerProps {
   readonly system: System
   readonly deviceId: number
-  readonly name: string
-  readonly online: boolean
+  /** The hub's name for the camera, when the page has read one. Never a composed fallback. */
+  readonly name: string | undefined
   readonly quality: GridQuality
   readonly muted: boolean
   readonly paused: boolean
@@ -109,7 +110,6 @@ export function GridTilePlayer({
   system,
   deviceId,
   name,
-  online,
   quality,
   muted,
   paused,
@@ -140,7 +140,6 @@ export function GridTilePlayer({
   onResize,
   probeAuthToken,
 }: GridTilePlayerProps) {
-  const kindPalette = usePaletteView()
   const {
     handleOffer,
     getIceServers,
@@ -260,6 +259,10 @@ export function GridTilePlayer({
   const videoAspect = useVideoAspect(videoEl)
   const measured = cellW !== undefined && cellH !== undefined && cellW > 0 && cellH > 0
   const picture = fitInside(cellW ?? 0, cellH ?? 0, VIDEO_ASPECT)
+  // The tile's indicators are the single view's: the grid's `showName` only
+  // decides whether the shared name row is always there or follows the controls.
+  const stackOverlay = useMemo(() => withTileName(overlay, { showName, name }), [overlay, showName, name])
+  const stackScale = overlayScale(measured ? picture.width : (cellW ?? 0), overlay?.size ?? DEFAULT_OVERLAY_SIZE)
   const pictureStyle = measured
     ? {
         position: 'absolute' as const,
@@ -368,80 +371,22 @@ export function GridTilePlayer({
         style={{
           ...pictureStyle,
           pointerEvents: 'none',
-          ...scaleVarStyle(overlayScale(measured ? picture.width : (cellW ?? 0), overlay?.size ?? DEFAULT_OVERLAY_SIZE)),
+          ...scaleVarStyle(stackScale),
         }}
       >
-        {!paused ? (
-          <TileOverlayStacks
-            system={system}
-            deviceId={deviceId}
-            overlay={overlay}
-            labels={labels}
-            containerRef={tileRef}
-          />
-        ) : null}
+        <TileOverlayStacks
+          system={system}
+          deviceId={deviceId}
+          overlay={stackOverlay}
+          labels={labels}
+          controlsVisible={controlsOn}
+          livePaused={paused}
+          scale={stackScale}
+          containerRef={tileRef}
+        />
       </div>
 
-      {highlightType &&
-        (() => {
-          const ap = highlight?.appearance
-          const color =
-            highlightType === 'motion'
-              ? (ap?.motionColor ?? highlightFallback('motion', kindPalette))
-              : highlightType === 'audio'
-                ? (ap?.audioColor ?? highlightFallback('audio', kindPalette))
-                : (ap?.detectionColor ?? highlightFallback('detection', kindPalette))
-          const width = ap?.thickness ?? 3
-          return (
-            <div
-              style={{
-                position: 'absolute',
-                inset: 0,
-                border: `${width}px solid ${color}`,
-                boxShadow: `inset 0 0 12px ${color}`,
-                pointerEvents: 'none',
-              }}
-            />
-          )
-        })()}
-
-      {/* Name bar: shown when the grid's per-grid showName is on, OR transiently
-          while the tap-to-reveal control overlay is up — so the camera name is
-          always identifiable on tap even when names are hidden by default
-          (matches the single camera-detail view). */}
-      {(showName || controlsOn) && (
-        <div
-          className="cs-glass cs-fade"
-          data-on={showName || controlsOn}
-          style={{
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            top: 0,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '4px 8px',
-            fontSize: 12,
-            fontWeight: 600,
-            fontFamily: 'system-ui, sans-serif',
-            pointerEvents: 'none',
-            opacity: showName || controlsOn ? 1 : 0,
-          }}
-        >
-          <span
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: 4,
-              background: online ? THEME.dark.presence : THEME.dark.presenceOff,
-            }}
-          />
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {name}
-          </span>
-        </div>
-      )}
+      <TileHighlightBorder type={highlightType} highlight={highlight} />
 
       {/* Control overlay — wrapper never captures pointers so taps on empty
           space fall through to ZoomPan (toggle); only the buttons are hit

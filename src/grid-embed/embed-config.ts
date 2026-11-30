@@ -105,7 +105,7 @@ export interface TileOverlayEmbedConfig {
   readonly viewers?: OverlayPosition
   /** The operator's stacking order, as in the single view. */
   readonly order?: readonly string[]
-  /** The camera's name pill — the single view's; a wall tile draws its own bar. */
+  /** The camera's name row — the single view's and a wall tile's (grid `showName`). */
   readonly cameraName?: OverlayPosition
   /** The doorbell indicator, at the corner the operator chose. */
   readonly doorbell?: OverlayPosition
@@ -183,29 +183,38 @@ function fadedIds(overlay: OverlayConfig, readouts: readonly TileReadoutEmbedCon
 }
 
 /**
- * The SINGLE view's overlay: the wall tile's rows plus what only one picture
- * has — the camera's name and the viewing device's pill — and the `fade` flags
- * that follow the client's auto-hiding controls. Null when nothing is placed.
- * The client's own control groups are never part of it: they are native chrome,
- * and reach the page as reserved slots.
+ * ONE camera's overlay as the embed draws it — the single view and a wall tile
+ * build it here, so the same document gives the same rows, positions, order,
+ * fade flags and size steps in both: the tile rows plus the camera's name row
+ * and the `fade` / `sizeSteps` that follow the client's auto-hiding controls.
+ * Null when nothing is placed. The client's own control groups are never part
+ * of it: they are native chrome, and reach the page as reserved slots.
+ *
+ * Two things differ BY DESIGN, and each is an option, not a second builder:
+ *  - `deviceInfo` is the VIEWING device's pill (its network, battery). It
+ *    describes the person looking, not the camera, so a wall would repeat one
+ *    pill on every tile; only the single view places it.
+ *  - `layers` (the picture layers) are the single view's own; on a wall they
+ *    are the grid bar's switches (`showBoxes` / `showMotion`), which travel
+ *    beside the map.
  */
-export function singleViewOverlayFor(
+export function cameraOverlayFor(
   overlay: OverlayConfig,
   deviceId: number,
   size: OverlaySize,
-  deviceInfo: OverlayPosition,
+  scope: CameraOverlayScope,
   extras: SingleViewExtras = {},
 ): TileOverlayEmbedConfig | null {
   const rows = tileOverlayFor(overlay, size, deviceId) ?? (size === DEFAULT_OVERLAY_SIZE ? {} : { size })
   const config: TileOverlayEmbedConfig = {
     ...rows,
     ...(overlay.cameraName !== 'off' ? { cameraName: overlay.cameraName } : {}),
-    ...(deviceInfo !== 'off' ? { deviceInfo } : {}),
+    ...(scope.deviceInfo !== undefined && scope.deviceInfo !== 'off' ? { deviceInfo: scope.deviceInfo } : {}),
   }
   const placed = Object.keys(config).filter((k) => k !== 'size' && k !== 'order')
   // The picture layers ride the single view's config: the page draws them, so a
   // camera that placed no indicator but switched a layer on still has one.
-  const layers = overlay.layers.length > 0 ? { layers: overlay.layers } : {}
+  const layers = scope.layers && overlay.layers.length > 0 ? { layers: overlay.layers } : {}
   if (placed.length === 0 && Object.keys(layers).length === 0) return null
   const fade = fadedIds(overlay, rows.readouts ?? [])
   const steps: Record<string, number> = {}
@@ -222,6 +231,25 @@ export function singleViewOverlayFor(
     ...(extras.cameraNameText !== undefined && overlay.cameraName !== 'off' ? { cameraNameText: extras.cameraNameText } : {}),
     ...(extras.labels !== undefined ? { labels: extras.labels } : {}),
   }
+}
+
+/** What differs between the single view and a wall tile (see `cameraOverlayFor`). */
+export interface CameraOverlayScope {
+  /** The viewing device's pill; absent = not placed (a wall tile). */
+  readonly deviceInfo?: OverlayPosition
+  /** Carry the camera's picture layers (the single view). */
+  readonly layers: boolean
+}
+
+/** The SINGLE view's overlay: `cameraOverlayFor` with the device pill and layers. */
+export function singleViewOverlayFor(
+  overlay: OverlayConfig,
+  deviceId: number,
+  size: OverlaySize,
+  deviceInfo: OverlayPosition,
+  extras: SingleViewExtras = {},
+): TileOverlayEmbedConfig | null {
+  return cameraOverlayFor(overlay, deviceId, size, { deviceInfo, layers: true }, extras)
 }
 
 /** What the single view adds that the overlay document does not hold. */
@@ -252,13 +280,13 @@ export function buildTileOverlayMap(
 ): Readonly<Record<string, TileOverlayEmbedConfig>> {
   const map: Record<string, TileOverlayEmbedConfig> = {}
   for (const entry of entries) {
-    const rows = tileOverlayFor(entry.overlay, size, entry.deviceId)
-    // The name rides EVERY camera: the tile's name bar is not an indicator the
-    // camera placed, and without it the page falls back to its own read of the
-    // hub's list — and from there to "Camera <id>".
+    const config = cameraOverlayFor(entry.overlay, entry.deviceId, size, { layers: false })
+    // The name rides EVERY camera, even one whose wall document places nothing:
+    // grid `showName` can still draw the shared name row, and it must say the
+    // rename (else the hub's name — never an id).
     const name = entry.name?.trim() ?? ''
-    if (rows === null && name === '') continue
-    map[String(entry.deviceId)] = name === '' ? (rows ?? {}) : { ...(rows ?? {}), cameraNameText: name }
+    const named = name === '' ? config : { ...(config ?? {}), cameraNameText: name }
+    if (named !== null) map[String(entry.deviceId)] = named
   }
   return map
 }
