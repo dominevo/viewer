@@ -99,7 +99,11 @@ jobs:
         id: build
         run: |
           eas build --platform ios --profile production --non-interactive --wait --auto-submit-with-profile production --json > build.json
-          node -e "const b=JSON.parse(require('fs').readFileSync('build.json','utf8')); const x=Array.isArray(b)?b[0]:b; if(!x){process.exit(1)}; console.log('page='+(x.buildDetailsPageUrl||'https://expo.dev/builds/'+x.id)); if(x.status!=='FINISHED'){console.error('EAS build did not finish:',x.status);process.exit(1)}" >> "$GITHUB_OUTPUT"
+          # With --auto-submit the --json output is the build as QUEUED (status NEW),
+          # so the final status is read back from EAS by id.
+          BUILD_ID=$(node -e "const b=JSON.parse(require('fs').readFileSync('build.json','utf8')); const x=Array.isArray(b)?b[0]:b; if(!x||!x.id){process.exit(1)}; console.log(x.id)")
+          eas build:view "$BUILD_ID" --json > build-final.json
+          node -e "const x=JSON.parse(require('fs').readFileSync('build-final.json','utf8')); console.log('page='+(x.buildDetailsPageUrl||'https://expo.dev/builds/'+x.id)); if(x.status!=='FINISHED'){console.error('EAS build did not finish:',x.status);process.exit(1)}" >> "$GITHUB_OUTPUT"
 
   release:
     # Android is the asset: publish whenever it succeeded, and say so when iOS did not.
