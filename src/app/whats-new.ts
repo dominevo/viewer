@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.6',
+    date: '2026-11-30',
+    notes: {
+      en: ['The browser no longer asks for the password again after a session renewal.'],
+      it: ['Il browser non chiede più di nuovo la password dopo un rinnovo della sessione.'],
+    },
+  },
+  {
     version: '0.1.5',
     date: '2026-11-30',
     notes: {
