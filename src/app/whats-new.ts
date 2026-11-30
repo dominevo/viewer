@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.9',
+    date: '2026-12-01',
+    notes: {
+      en: [
+        'Long-press the grid toolbar to move it to any side of the screen; it stays there.',
+        'On iPad the status bar hides in full-screen camera and wall views.',
+        'Dates and times follow the app language and keep your region.',
+      ],
+      it: [
+        'Tieni premuta la barra della griglia per spostarla su un lato dello schermo; resta lì.',
+        "Su iPad la barra di stato si nasconde nella camera a schermo intero e nella parete.",
+        "Date e orari seguono la lingua dell'app e mantengono la tua regione.",
+      ],
+    },
+  },
+  {
     version: '0.1.8',
     date: '2026-11-30',
     notes: {
