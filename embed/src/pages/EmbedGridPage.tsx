@@ -430,7 +430,7 @@ function Grid({ system, config }: GridProps) {
             system={system}
             probeAuthToken={config.token}
             deviceId={deviceId}
-            name={names[deviceId]?.name ?? `${labels.camera} ${deviceId}`}
+            name={overlays[String(deviceId)]?.cameraNameText ?? names[deviceId]?.name ?? `${labels.camera} ${deviceId}`}
             online={names[deviceId]?.online ?? false}
             quality={quality}
             muted={!audioOnIds.has(deviceId)}

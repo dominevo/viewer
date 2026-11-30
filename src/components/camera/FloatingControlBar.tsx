@@ -33,7 +33,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native'
 import { useViewportSize } from '../../hooks/use-viewport-size.js'
 import {
-  ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check, type LucideIcon,
+  ArrowLeft, Check, type LucideIcon,
+  PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelBottomClose, PanelBottomOpen,
 } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { Tooltip } from '../ui/Tooltip.js'
@@ -54,6 +55,19 @@ const NO_INSETS: ToolbarInsets = { top: 0, bottom: 0, left: 0, right: 0 }
 
 /** Which divider-separated run an action belongs to. */
 export type ControlBarGroup = 'transport' | 'view' | 'manage'
+
+/** The bar's three arrows: GO BACK, HIDE the bar, SHOW it again. Back is an
+ *  arrow; hide and show are the panel glyphs of the bar's own edge, so the two
+ *  can never look alike on any edge. */
+export function controlBarIcons(edge: ToolbarEdge | null): {
+  readonly back: LucideIcon
+  readonly hide: LucideIcon
+  readonly show: LucideIcon
+} {
+  if (edge === 'left') return { back: ArrowLeft, hide: PanelLeftClose, show: PanelLeftOpen }
+  if (edge === 'right') return { back: ArrowLeft, hide: PanelRightClose, show: PanelRightOpen }
+  return { back: ArrowLeft, hide: PanelBottomClose, show: PanelBottomOpen }
+}
 
 /** One bar button: a direct action (`onPress`) or a popover (`panel`). */
 export interface ControlBarAction {
@@ -177,12 +191,12 @@ export function FloatingControlBar({
           style={[styles.handle, { backgroundColor: colors.surface, borderColor: colors.border }]}
           hitSlop={10}
         >
-          <ChevronUp size={18} color={colors.foreground} />
+          <PanelBottomOpen size={18} color={colors.foreground} />
         </Pressable>
       )
     }
     // The stub: back (when the page has one) and the way to bring the bar back.
-    const ExpandIcon = edge === 'left' ? ChevronRight : edge === 'right' ? ChevronLeft : ChevronUp
+    const { show: ExpandIcon } = controlBarIcons(edge)
     return (
       <View style={[styles.wrap, wrapBox(edge, offsets)]} pointerEvents="box-none">
         <View
@@ -193,7 +207,7 @@ export function FloatingControlBar({
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          {onBack ? <BarButton icon={ChevronLeft} tip={backTip ?? ''} onPress={onBack} size={CONTROL_SIZE} testID="grid-toolbar-stub-back" /> : null}
+          {onBack ? <BarButton icon={controlBarIcons(edge).back} tip={backTip ?? ''} onPress={onBack} size={CONTROL_SIZE} testID="grid-toolbar-stub-back" /> : null}
           <BarButton icon={ExpandIcon} tip={showTip} onPress={() => setExpanded(true)} size={CONTROL_SIZE} testID="grid-toolbar-stub-show" />
         </View>
       </View>
@@ -205,7 +219,7 @@ export function FloatingControlBar({
 
   const buttons: React.ReactNode[] = []
   if (onBack) {
-    buttons.push(<BarButton key="__back" icon={ChevronLeft} tip={backTip ?? ''} onPress={onBack} size={size} testID="grid-toolbar-back" />)
+    buttons.push(<BarButton key="__back" icon={controlBarIcons(edge).back} tip={backTip ?? ''} onPress={onBack} size={size} testID="grid-toolbar-back" />)
     buttons.push(<Sep key="__sep-back" vertical={vertical === true} />)
   }
   actions.forEach((action, i) => {
@@ -234,7 +248,7 @@ export function FloatingControlBar({
     )
   })
   if (!docked) {
-    const HideIcon = edge === 'left' ? ChevronLeft : edge === 'right' ? ChevronRight : ChevronDown
+    const { hide: HideIcon } = controlBarIcons(edge)
     buttons.push(<Sep key="__sep-hide" vertical={vertical === true} />)
     buttons.push(
       <BarButton

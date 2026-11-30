@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { buildTileOverlayMap, tileOverlayFor } from '../embed-config.js'
 import {
   OVERLAY_DEFAULTS,
@@ -155,5 +157,45 @@ describe('a per-camera overlay is drawn on EVERY tile', () => {
   it('the device pill describes the viewing device, so it is never a per-tile member', () => {
     const entry = tileOverlayFor(overlay({ audioMeter: 'bottom-right' }))
     expect(entry).not.toHaveProperty('deviceInfo')
+  })
+})
+
+describe('the wall names each camera with the app\'s own name', () => {
+  it('carries the name on a camera that placed nothing else', () => {
+    const map = buildTileOverlayMap([
+      { deviceId: 7, overlay: overlay({ audioMeter: 'off' }), name: 'Garage' },
+    ])
+    expect(map).toEqual({ '7': { cameraNameText: 'Garage' } })
+  })
+
+  it('rides beside the indicators a camera placed', () => {
+    const map = buildTileOverlayMap([
+      { deviceId: 7, overlay: overlay({ audioMeter: 'bottom-right' }), name: 'Garage' },
+    ])
+    expect(map['7']).toEqual({ audioMeter: 'bottom-right', cameraNameText: 'Garage' })
+  })
+
+  it('a rename changes the entry, so the re-push reaches the page', () => {
+    const before = buildTileOverlayMap([{ deviceId: 7, overlay: overlay({ audioMeter: 'off' }), name: 'Garage' }])
+    const after = buildTileOverlayMap([{ deviceId: 7, overlay: overlay({ audioMeter: 'off' }), name: 'Workshop' }])
+    expect(JSON.stringify(after)).not.toBe(JSON.stringify(before))
+  })
+
+  it('a blank name says nothing, so the page keeps the hub\'s', () => {
+    expect(buildTileOverlayMap([{ deviceId: 7, overlay: overlay({ audioMeter: 'off' }), name: '  ' }])).toEqual({})
+  })
+})
+
+describe('the hosts hand the app\'s name to the wall', () => {
+  const read = (rel: string): string => readFileSync(join(__dirname, '..', '..', rel), 'utf8')
+  it('the grid screen passes CameraInfo.name', () => {
+    expect(read('screens/GridViewScreen.tsx')).toMatch(/overlay: gridOverlay,\s*(\/\/[^\n]*\n\s*)?name: c\.name/)
+  })
+  it('the workspace wall passes CameraInfo.name', () => {
+    expect(read('screens/camera-detail/WorkspaceGrid.tsx')).toContain('name: c.name')
+  })
+  it('the page prefers it to its own read of the hub list', () => {
+    const page = readFileSync(join(__dirname, '..', '..', '..', 'embed/src/pages/EmbedGridPage.tsx'), 'utf8')
+    expect(page).toContain('overlays[String(deviceId)]?.cameraNameText ?? names[deviceId]?.name')
   })
 })

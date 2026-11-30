@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.8',
+    date: '2026-11-30',
+    notes: {
+      en: [
+        'Grid tiles show the camera name, including your rename, instead of "Camera N".',
+        'The control bar uses a back arrow and distinct hide/show icons.',
+      ],
+      it: [
+        'I riquadri della griglia mostrano il nome della camera, anche rinominata.',
+        'La barra usa una freccia indietro e icone distinte per nascondere/mostrare.',
+      ],
+    },
+  },
+  {
     version: '0.1.7',
     date: '2026-11-30',
     notes: {
