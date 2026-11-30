@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.7',
+    date: '2026-11-30',
+    notes: {
+      en: ['The status bar hides again in grids and full-screen camera views on iPhone and iPad.'],
+      it: ['La barra di stato si nasconde di nuovo nelle griglie e nella camera a schermo pieno su iPhone e iPad.'],
+    },
+  },
+  {
     version: '0.1.6',
     date: '2026-11-30',
     notes: {
