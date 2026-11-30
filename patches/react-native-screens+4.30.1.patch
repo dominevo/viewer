@@ -1,0 +1,24 @@
+diff --git a/node_modules/react-native-screens/ios/RNSScreen.mm b/node_modules/react-native-screens/ios/RNSScreen.mm
+index 049fd22..4d6be91 100644
+--- a/node_modules/react-native-screens/ios/RNSScreen.mm
++++ b/node_modules/react-native-screens/ios/RNSScreen.mm
+@@ -1876,7 +1876,18 @@ - (UIViewController *)findChildVCForConfigAndTrait:(RNSWindowTrait)trait includi
+   if ([self.presentedViewController isKindOfClass:[RNSScreen class]]) {
+     lastViewController = self.presentedViewController;
+ 
+-    if (!includingModals) {
++    // A contained modal (`containedModal` / `containedTransparentModal`, i.e.
++    // UIModalPresentationCurrentContext / OverCurrentContext) is presented from a
++    // child context, so UIKit never asks it for the status bar: its
++    // `statusBarHidden` / `statusBarStyle` / `statusBarAnimation` reach the
++    // window only through this traversal. Descend into it for those traits.
++    // Offered upstream to software-mansion/react-native-screens.
++    UIModalPresentationStyle modalStyle = lastViewController.modalPresentationStyle;
++    BOOL isContainedModal = modalStyle == UIModalPresentationCurrentContext ||
++        modalStyle == UIModalPresentationOverCurrentContext;
++    BOOL isStatusBarTrait = trait == RNSWindowTraitStyle || trait == RNSWindowTraitAnimation ||
++        trait == RNSWindowTraitHidden;
++    if (!includingModals && !(isContainedModal && isStatusBarTrait)) {
+       return nil;
+     }
+ 
