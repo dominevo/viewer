@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { census, checkDynamicKeys, flatten, localeReport, scanSource } from '../check-i18n.mjs'
+import { familyValues } from '../i18n-dynamic-keys.mjs'
 
 interface Finding {
   readonly where: string
@@ -151,5 +152,23 @@ describe('computed keys', () => {
     const root = rootWithRegistry("[{ pattern: 'v2.gone.*', values: ['a'] }]")
     const out = checkDynamicKeys(root, localeMaps({}, {}), [])
     expect(out.problems).toEqual([expect.stringContaining('declared but no call builds it')])
+  })
+})
+
+describe('registry value sources read from viewer code', () => {
+  const source = (code: string): string => {
+    const root = mkdtempSync(join(tmpdir(), 'i18n-src-'))
+    mkdirSync(join(root, 'src'), { recursive: true })
+    writeFileSync(join(root, 'src', 'm.ts'), code)
+    return root
+  }
+
+  it('reads a z.enum const, and folds a member prefix into one word', () => {
+    const root = source("export type S = 'off' | 'armed_a' | 'armed_b'\nexport const Z = z.enum(['x', 'y'])\n")
+    expect(familyValues(root, { pattern: 'k.*', values: { file: 'src/m.ts', symbol: 'Z' } }).values).toEqual(['x', 'y'])
+    expect(
+      familyValues(root, { pattern: 'k.*', values: { file: 'src/m.ts', symbol: 'S', fold: { prefix: 'armed_', to: 'armed' } } })
+        .values,
+    ).toEqual(['off', 'armed'])
   })
 })

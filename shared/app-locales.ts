@@ -8,9 +8,9 @@
  *
  * Mirrors `SUPPORTED_LOCALES` of `@dominevo/types` (the hub's registry). The
  * published `@dominevo/types` the viewer pins does not export it yet, and this
- * module is shared with the embed player, which cannot import the barrel; the
- * `app-locales` spec pins the two lists together when the types package exposes
- * it.
+ * module is shared with the embed player, which cannot import the barrel.
+ * `app-locales.spec.ts` pins the helpers below and that every listed language
+ * has its `locales/<code>.json` (and no other catalog exists).
  */
 export const APP_LOCALES = ['en', 'it'] as const
 

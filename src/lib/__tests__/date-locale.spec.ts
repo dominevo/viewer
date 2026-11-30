@@ -10,7 +10,31 @@
  * neighbours.
  */
 import { describe, expect, it } from 'vitest'
-import { resolveDateLocale, weekdayInitials } from '../date-locale.js'
+import { dateLocaleFor, resolveDateLocale, weekdayInitials } from '../date-locale.js'
+
+describe('dateLocaleFor — the app language, keeping the device region when it agrees', () => {
+  it('keeps the region (and so the 24h clock / day-first dates) when the languages match', () => {
+    expect(dateLocaleFor('en', 'en-GB')).toBe('en-GB')
+    expect(dateLocaleFor('it', 'it-CH')).toBe('it-CH')
+  })
+
+  it('answers the bare app language when the device speaks another one', () => {
+    expect(dateLocaleFor('it', 'en-US')).toBe('it')
+    expect(dateLocaleFor('en', 'it-IT')).toBe('en')
+  })
+
+  it('falls back to the app language for an unparsable or missing device tag', () => {
+    expect(dateLocaleFor('en', 'not a tag!!')).toBe('en')
+    expect(dateLocaleFor('it', '')).toBe('it')
+    expect(dateLocaleFor('it', undefined)).toBe('it')
+  })
+
+  it('keeps a regional app language as it is and never returns undefined', () => {
+    expect(dateLocaleFor('it-IT', 'it-CH')).toBe('it-IT')
+    expect(dateLocaleFor(undefined, 'en-GB')).toBe('en-GB')
+    expect(dateLocaleFor('cimode', undefined)).toBe('en')
+  })
+})
 
 describe('resolveDateLocale', () => {
   it('passes a real language through, bare or regional', () => {

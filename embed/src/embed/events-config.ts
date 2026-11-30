@@ -17,6 +17,7 @@
  * reader the page passes to `useEmbedConfig`.
  */
 import { z } from 'zod'
+import { APP_LOCALES, type AppLocale } from '../../../shared/app-locales'
 import { eventsLabelsSchema } from '../../../shared/events/events-labels'
 import { eventsAttributeSchema, eventsTrackSourceSchema } from '../../../shared/events/events-share-url'
 import { REEL_LIST_PADDING_V } from '../../../shared/events/events-reel-geometry'
@@ -51,9 +52,9 @@ export type EventsThumbSize = z.infer<typeof eventsThumbSizeSchema>
 /** Colour scheme. `auto` follows the host's `prefers-color-scheme`. */
 export const eventsThemeSchema = z.enum(['auto', 'dark', 'light'])
 
-/** The languages the viewer ships (`locales/{en,it}.json`). */
-export const EVENTS_LOCALES = ['en', 'it'] as const
-export type EventsLocale = (typeof EVENTS_LOCALES)[number]
+/** The languages the viewer ships — `shared/app-locales.ts` is the one list. */
+export const EVENTS_LOCALES = APP_LOCALES
+export type EventsLocale = AppLocale
 
 /** A language tag (`it`, `it-IT`) to a shipped locale, or `undefined` for any other. */
 export function parseEventsLocale(raw: string | null | undefined): EventsLocale | undefined {

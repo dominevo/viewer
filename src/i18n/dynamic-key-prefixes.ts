@@ -8,14 +8,20 @@
  * `values`   the suffixes, one of:
  *   - `{ file, symbol }`        a union / enum / const array of literals in that file
  *   - `{ file, symbol, prop }`  a const array of objects: the literal `prop` of each
- *   - `readonly string[]`       an explicit list (the values live outside the viewer
- *                               sources, or in an inline union)
+ *   - `{ …, fold }`             members starting with `fold.prefix` collapse to `fold.to`
+ *                               (the call maps `armed_home` to the word `armed`)
+ *   A `z.enum([...])` const counts as a const array of literals.
+ *   - `readonly string[]`       an explicit list. Where the values are a union or const in a
+ *                               viewer source, prefer `{ file, symbol }`: an explicit list that
+ *                               merely equals the catalog's children only guards en/it parity,
+ *                               it cannot notice a new enum member without a key.
  *   - `{ open }`                a hub-sent vocabulary: the viewer cannot enumerate it and the
- *                               call carries a `defaultValue`; the family root must exist in both
- *                               locales. Each is a hub-phase item (planning#828).
+ *                               call carries a `defaultValue`. The guard lists the family but
+ *                               checks no key in it (most have no locale keys at all). Each is a
+ *                               hub-phase item (planning#828).
  */
 export type DynamicKeyValues =
-  | { readonly file: string; readonly symbol: string; readonly prop?: string; readonly keys?: boolean }
+  | { readonly file: string; readonly symbol: string; readonly prop?: string; readonly keys?: boolean; readonly fold?: { readonly prefix: string; readonly to: string } }
   | readonly string[]
   | { readonly open: string }
 
@@ -30,7 +36,7 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "nav.*", values: ["cameras","events","grids","library","list","notifications","settings","videoclips"] },
   { pattern: "v2.accessories.alarmState.*", values: ["arming","pending","triggered"] },
   { pattern: "v2.accessories.armAnywayRejected.*", values: ["expired","unknown-refusal","stale","used"] },
-  { pattern: "v2.accessories.armMode.*", values: ["home","away","night","vacation","custom_bypass"] },
+  { pattern: "v2.accessories.armMode.*", values: {"file":"src/data/use-accessory-controls.ts","symbol":"AlarmArmMode"} },
   { pattern: "v2.accessories.climateModes.*", values: {"file":"src/components/camera/accessory-controls/climate-logic.ts","symbol":"HvacMode"} },
   { pattern: "v2.accessories.mediaState.*", values: {"file":"src/data/use-accessory-controls-ext.ts","symbol":"MediaPlayerState"} },
   { pattern: "v2.accessories.timedRun.unit.*", values: {"file":"src/data/timed-run.ts","symbol":"TimedRunUnit"} },
@@ -53,7 +59,7 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.login.webError.*", values: ["failed","expired","cancelled","bad-redirect","wrong-verifier","state-mismatch","too-many-attempts","unreachable"] },
   { pattern: "v2.navigation.mode.*", values: { open: "hub navigation mode identifier, shown raw when untranslated" } },
   { pattern: "v2.nc.alarm.skipReason.*", values: ["detection-off","muted","offline"] },
-  { pattern: "v2.nc.alarm.stateWord.*", values: ["armed","arming","disarmed","disarming","pending","triggered"] },
+  { pattern: "v2.nc.alarm.stateWord.*", values: {"file":"src/data/use-accessory-controls.ts","symbol":"AlarmState","fold":{"prefix":"armed_","to":"armed"}} },
   { pattern: "v2.nc.devicePicker.filter.*", values: ["noType","noZone","noLocation","type","zone","location"] },
   { pattern: "v2.nc.deviceType.*", values: { open: "hub device types (`defaultValue`)" } },
   { pattern: "v2.nc.rules.ai.defaultPrompt.*", values: ["occupancy","detection-immediate","detection-track"] },
@@ -104,7 +110,7 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.nc.rules.summary.notification.*", values: ["default","custom"] },
   { pattern: "v2.nc.snooze.durations.*", values: ["h1","m10","m30"] },
   { pattern: "v2.nc.snooze.remaining.*", values: ["ended","hours","hoursMinutes","minutes"] },
-  { pattern: "v2.nc.snooze.scope.*", values: ["all","device","rule"] },
+  { pattern: "v2.nc.snooze.scope.*", values: {"file":"src/data/notification-center.ts","symbol":"NcSnoozeScopeSchema"} },
   { pattern: "v2.nc.summary.aiLanguage.*", values: ["en","it"] },
   { pattern: "v2.nc.summary.aiOnFailure.*", values: ["deliver-without-text","skip"] },
   { pattern: "v2.nc.summary.captions.*", values: ["none","tiles","all"] },
@@ -112,10 +118,10 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.nc.templateField.groups.*", values: ["time","sensor","occupancy","system","sound","subject","place","rule","digest","ai"] },
   { pattern: "v2.nc.templateVars.*", values: { open: "hub template variables (`defaultValue`)" } },
   { pattern: "v2.overlay.positions.*", values: {"file":"src/components/camera/overlay/overlay-position.ts","symbol":"OverlayPosition"} },
-  { pattern: "v2.playback.tier.*", values: ["high","low","mid"] },
+  { pattern: "v2.playback.tier.*", values: {"file":"src/components/camera/theater/auto-profile-badge.ts","symbol":"AutoProfileTier"} },
   { pattern: "v2.recordMenu.*", values: {"file":"src/recording/record-menu.ts","symbol":"RecordMenuAction"} },
   { pattern: "v2.remote.failure.*", values: {"file":"src/data/use-remote.ts","symbol":"RemotePressFailure"} },
-  { pattern: "v2.retrain.class.*", values: ["package","animal","face","person","plate","vehicle"] },
+  { pattern: "v2.retrain.class.*", values: {"file":"src/data/retrain-parse.ts","symbol":"RETRAIN_MACROS"} },
   { pattern: "v2.retrain.review.*", values: ["added","adjusted","draft","modelError","reclassified","removed","unchanged"] },
   { pattern: "v2.settings.appIconNames.*", values: ["NeonAmber","NeonCyan","Synthwave","Midnight","Mint","Lava","Gold","Owl","Home","Constellation"] },
   { pattern: "v2.settings.audioOnOpenMode.*", values: {"file":"src/live/audio-on-open.ts","symbol":"AudioOnOpenMode"} },

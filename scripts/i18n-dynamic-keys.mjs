@@ -120,7 +120,10 @@ function literalsOfDeclaration(sf, symbol, mode, prop) {
   }
   const fromExpr = (e0) => {
     const e = stripWrappers(e0)
-    if (ts.isArrayLiteralExpression(e)) {
+    // `z.enum(['a', 'b'])`: the literals are the call's array argument.
+    if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === 'enum' && e.arguments[0] !== undefined) {
+      fromExpr(e.arguments[0])
+    } else if (ts.isArrayLiteralExpression(e)) {
       for (const el of e.elements) {
         const x = stripWrappers(el)
         if (ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x)) found.push(x.text)
@@ -179,7 +182,9 @@ export function familyValues(root, family) {
   if (typeof v.open === 'string') return { values: [], open: true }
   try {
     const sf = ts.createSourceFile(v.file, readFileSync(join(root, v.file), 'utf8'), ts.ScriptTarget.Latest, true)
-    const values = literalsOfDeclaration(sf, v.symbol, v.keys === true ? 'keys' : 'values', v.prop)
+    let values = literalsOfDeclaration(sf, v.symbol, v.keys === true ? 'keys' : 'values', v.prop)
+    // `fold`: the call collapses a family of members to one word (`armed_home` -> `armed`).
+    if (v.fold !== undefined) values = [...new Set(values.map((x) => (x.startsWith(v.fold.prefix) ? v.fold.to : x)))]
     if (values.length === 0) return { values: [], error: `no string literals found for ${v.symbol} in ${v.file}` }
     return { values }
   } catch (e) {

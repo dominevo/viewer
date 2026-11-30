@@ -41,19 +41,55 @@ export function resolveDateLocale(language: string | undefined): string {
   return language
 }
 
+/** The primary language subtag of a tag (`en-GB` -> `en`), lower-cased. */
+function languageOf(tag: string): string {
+  return (tag.split(/[-_]/)[0] ?? '').toLowerCase()
+}
+
+/**
+ * The tag to format dates in: the app's language, keeping the DEVICE's region
+ * when the device speaks that same language. An English UI on an en-GB device
+ * keeps day-first dates and the 24h clock; an Italian UI on an en-US device
+ * gets plain `it`, never the US conventions. An unparsable or missing device
+ * tag changes nothing.
+ */
+export function dateLocaleFor(
+  appLanguage: string | undefined,
+  deviceLocale: string | undefined,
+): string {
+  const app = resolveDateLocale(appLanguage)
+  if (deviceLocale === undefined || deviceLocale.length === 0) return app
+  let device: string
+  try {
+    device = Intl.getCanonicalLocales(deviceLocale)[0] ?? ''
+  } catch {
+    return app
+  }
+  if (device.length === 0 || app.includes('-')) return app
+  return languageOf(device) === languageOf(app) ? device : app
+}
+
+function deviceLocale(): string | undefined {
+  try {
+    return new Intl.DateTimeFormat().resolvedOptions().locale
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * The app language for code that has no hook: a pure formatter or a module-level
  * helper. Reads the same i18next instance `useDateLocale` does, at call time, so a
  * language switch is honoured by the next render that formats.
  */
 export function currentDateLocale(): string {
-  return resolveDateLocale(i18n.language)
+  return dateLocaleFor(i18n.language, deviceLocale())
 }
 
 /** The locale to hand every `Intl` / `toLocale*` call in a component. */
 export function useDateLocale(): string {
   const { i18n } = useTranslation()
-  return resolveDateLocale(i18n.language)
+  return dateLocaleFor(i18n.language, deviceLocale())
 }
 
 /**
