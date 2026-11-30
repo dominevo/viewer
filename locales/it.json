@@ -2551,7 +2551,19 @@
       "notDominevoHub": "{{host}} ha risposto, ma non è un server Dominevo — controlla l’indirizzo.",
       "stillTrying": "Sto ancora provando a raggiungere {{host}}…",
       "signInTo": "Accedi a {{name}}",
-      "signedOutOf": "Sei stato disconnesso da {{server}}."
+      "signedOutOf": "Sei stato disconnesso da {{server}}.",
+      "signInOnHub": "Accedi sul tuo hub",
+      "webBackToSignIn": "Torna all'accesso",
+      "webError": {
+        "cancelled": "Accesso annullato.",
+        "bad-redirect": "Il tuo hub non accetta l'indirizzo di questa app. Aggiungilo alle origini viewer consentite dell'hub, oppure apri l'indirizzo dell'hub.",
+        "expired": "Il codice di accesso è scaduto o già usato. Accedi di nuovo.",
+        "wrong-verifier": "Questo accesso è stato avviato in un'altra finestra o browser e non può essere completato qui. Riavvialo.",
+        "state-mismatch": "La risposta non appartiene a questo accesso. Riavvialo.",
+        "too-many-attempts": "Troppi tentativi. Attendi un minuto e riprova.",
+        "unreachable": "Impossibile raggiungere l'hub per completare l'accesso. Controlla l'indirizzo e riprova.",
+        "failed": "Accesso non riuscito. Riprova."
+      }
     },
     "live": {
       "webUnsupported": "La vista live non è ancora disponibile nella versione web.",

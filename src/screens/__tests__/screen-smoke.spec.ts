@@ -36,6 +36,7 @@ import { CameraDetailScreen } from '../CameraDetailScreen.js'
 import { CamerasManageScreen } from '../CamerasManageScreen.js'
 import { CamerasScreen } from '../CamerasScreen.js'
 import { ConnectScreen } from '../ConnectScreen.js'
+import { WebAuthCallbackScreen } from '../WebAuthCallbackScreen.js'
 import { DeviceDetailScreen } from '../DeviceDetailScreen.js'
 import { EnrollScreen } from '../EnrollScreen.js'
 import { EventsScreen } from '../EventsScreen.js'
@@ -199,6 +200,11 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
   'DeviceDetailScreen.tsx': {
     element: () => h(DeviceDetailScreen, { deviceId: 1, deviceName: CAMERA_NAME, deviceType: 'camera', shown: true }),
     expectKeyContent: () => seesText(CAMERA_NAME),
+  },
+  'WebAuthCallbackScreen.tsx': {
+    // No pending sign-in in this tab: the page says so instead of spinning.
+    element: () => h(WebAuthCallbackScreen),
+    expectKeyContent: () => seesText(t('v2.login.webError.wrong-verifier')),
   },
   'EnrollScreen.tsx': {
     element: () => h(EnrollScreen),

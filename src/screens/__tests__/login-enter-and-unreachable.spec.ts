@@ -25,6 +25,11 @@ const wire = vi.hoisted(() => ({
 }))
 
 vi.mock('../../auth/login.js', () => ({ login: wire.login, verifyTotp: wire.verifyTotp, verifyPasskey: vi.fn() }))
+vi.mock('../../auth/web-handoff.js', async (original) => ({
+  ...(await original<typeof import('../../auth/web-handoff.js')>()),
+  // These specs sign in with a password as the hub's own page; the foreign-origin screen is web-handoff-login.spec.ts.
+  isForeignOrigin: () => false,
+}))
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )

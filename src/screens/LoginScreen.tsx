@@ -24,6 +24,23 @@ import { fetchLoginMethods, primaryBrowserArms, type BrowserArm, type LoginMetho
 import { deviceCertDeps, deviceCertificatesSupported } from '../device-cert/deps.js'
 import { createHandoffDeps } from '../device-cert/runtime.js'
 import { runAppLoginHandoff } from '../device-cert/run-app-login-handoff.js'
+import {
+  exchangeWebCode,
+  isForeignOrigin,
+  parseWebCallback,
+  readPending,
+  webHandoffErrorKey,
+  type WebHandoffError,
+} from '../auth/web-handoff.js'
+import {
+  awaitSigninResult,
+  beginWebSignin,
+  discardPending,
+  loadPendingStorage,
+  openSigninWindow,
+} from '../auth/web-handoff-window.js'
+import { handoffLang } from '../device-cert/app-login-handoff.js'
+import i18n from '../app/i18n.js'
 import { log } from '../lib/logger.js'
 import { HubSuggestions } from '../components/HubSuggestions.js'
 import { announcedHttpTwin, chooseHubUrl } from '../connection/hub-reach.js'
@@ -429,6 +446,56 @@ export function LoginScreen({
     }
   }
 
+  /** A web page on another origin than the hub cannot run the hub's second factor: sign in on the hub's own
+   *  domain (popup, else this tab) and take the one-shot code back (src/auth/web-handoff.ts). */
+  const foreignWeb = Platform.OS === 'web' && typeof window !== 'undefined' && isForeignOrigin(window.location.origin, trimmedUrl)
+  const handleWebHubSignIn = async (): Promise<void> => {
+    if (submitting) return
+    // Opened inside the click, before any await: a popup opened later is blocked.
+    const popup = openSigninWindow()
+    if (!isValidServerUrl(trimmedUrl)) {
+      popup?.close()
+      setError(t('v2.login.invalidServerUrl'))
+      return
+    }
+    if (isMixedContentHub(currentPageProtocol(), trimmedUrl)) {
+      popup?.close()
+      setError(t('v2.login.needsHttps'))
+      return
+    }
+    await rememberServerUrl(trimmedUrl)
+    setError('')
+    setSubmitting(true)
+    const fail = (code: WebHandoffError): void => setError(t(webHandoffErrorKey(code)))
+    try {
+      const mode = await beginWebSignin({ hubUrl: trimmedUrl, popup, lang: handoffLang(i18n.resolvedLanguage) })
+      if (mode === null) return fail('failed')
+      // A redirect leaves the page; the callback route finishes the sign-in.
+      if (mode === 'redirect' || popup === null) return
+      const search = await awaitSigninResult(popup)
+      const storage = loadPendingStorage()
+      const pending = storage === null ? null : readPending(storage)
+      discardPending()
+      if (search === null || pending === null) return // popup closed without an answer
+      const callback = parseWebCallback(search, pending.state)
+      if (callback.status === 'error') {
+        if (callback.error !== 'cancelled') fail(callback.error)
+        return
+      }
+      const result = await exchangeWebCode(pending, { code: callback.code, state: pending.state })
+      if (result.status === 'error') {
+        log.warn('login', 'Web sign-in exchange refused', { error: result.error })
+        return fail(result.error)
+      }
+      await persist({ token: result.token, refreshToken: result.refreshToken })
+    } catch (err) {
+      log.warn('login', 'Web sign-in failed', { message: err instanceof Error ? err.message : String(err) })
+      fail('failed')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   /** "Sign in with this device": the stored certificate, on purpose (a tap). */
   const handleDeviceSignIn = async (): Promise<void> => {
     if (submitting) return
@@ -590,6 +657,7 @@ export function LoginScreen({
                 onChangePassword={setPassword}
                 onToggleShowPassword={() => setShowPassword((v) => !v)}
                 onSubmit={() => void handleSubmitCredentials()}
+                hubSignIn={foreignWeb ? () => void handleWebHubSignIn() : undefined}
                 methods={loginButtons({
                   views: methods,
                   hasDeviceCert,
@@ -735,6 +803,8 @@ interface CredentialsFormProps {
   onSubmit: () => void
   /** Extra ways in, under the "or" divider: this device's certificate and the hub's web methods. */
   methods: readonly LoginButton[]
+  /** A page on a foreign origin signs in on the hub's own domain: only the hub URL and one button are shown. */
+  hubSignIn?: (() => void) | undefined
 }
 
 /** One button under the "or" divider. */
@@ -782,9 +852,10 @@ function CredentialsForm({
   onSubmit,
   methods,
   focusUsernameTick,
+  hubSignIn,
 }: CredentialsFormProps) {
   const { t } = useTranslation()
-  const enter = useEnterProps(onSubmit)
+  const enter = useEnterProps(hubSignIn ?? onSubmit)
   const usernameRef = useRef<TextInputInstance | null>(null)
   useEffect(() => {
     if (focusUsernameTick > 0) usernameRef.current?.focus()
@@ -807,6 +878,17 @@ function CredentialsForm({
         />
       </View>
 
+      {hubSignIn !== undefined ? (
+        <PrimaryButton
+          colors={colors}
+          disabled={serverUrl.trim().length === 0 || submitting}
+          submitting={submitting}
+          label={t('v2.login.signInOnHub')}
+          loadingLabel={t('v2.login.signingIn')}
+          onPress={hubSignIn}
+        />
+      ) : (
+        <>
       <View>
         <Text style={fieldLabelStyle(colors)}>{t('v2.login.username')}</Text>
         <TextInput
@@ -864,6 +946,8 @@ function CredentialsForm({
         loadingLabel={t('v2.login.signingIn')}
         onPress={onSubmit}
       />
+        </>
+      )}
 
       {methods.length > 0 && (
         <>

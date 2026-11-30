@@ -2551,7 +2551,19 @@
       "notDominevoHub": "{{host}} answered, but it is not a Dominevo server — check the address.",
       "stillTrying": "Still trying to reach {{host}}…",
       "signInTo": "Sign in to {{name}}",
-      "signedOutOf": "You were signed out of {{server}}."
+      "signedOutOf": "You were signed out of {{server}}.",
+      "signInOnHub": "Sign in on your hub",
+      "webBackToSignIn": "Back to sign in",
+      "webError": {
+        "cancelled": "Sign-in was cancelled.",
+        "bad-redirect": "Your hub does not accept this app's address. Add it to the hub's allowed viewer origins, or open the hub's own address.",
+        "expired": "The sign-in code expired or was already used. Sign in again.",
+        "wrong-verifier": "This sign-in was started in another window or browser, so it cannot be completed here. Start it again.",
+        "state-mismatch": "The answer did not belong to this sign-in. Start it again.",
+        "too-many-attempts": "Too many attempts. Wait a minute and try again.",
+        "unreachable": "Can't reach your hub to finish the sign-in. Check the address and try again.",
+        "failed": "Sign-in failed. Try again."
+      }
     },
     "live": {
       "webUnsupported": "Live view is not available on the web version yet.",
