@@ -34,7 +34,7 @@ describe('the wall follows the GRID document for motion (planning#745)', () => {
   it('the hosted embed receives the grid layer and draws motion only from it', () => {
     expect(read('src/screens/GridViewScreen.tsx')).toContain('showMotion={wallMotionOn(layers)}')
     const player = read('embed/src/components/GridTilePlayer.tsx')
-    expect(player).toContain('showMotion && !paused')
+    expect(player).toContain('wall={{ showBoxes, showMotion }}')
     expect(player).not.toContain('overlay?.motionBoxes')
     expect(read('embed/src/pages/EmbedGridPage.tsx')).toContain("case 'setShowMotion'")
     for (const f of ['GridLiveEmbed.tsx', 'GridLiveEmbed.web.tsx']) {

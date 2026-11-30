@@ -15,7 +15,7 @@ import {
  * device's pill and the fade flags. The page draws both with one component, so
  * what this pair of functions agrees on is what the two surfaces agree on.
  */
-const bare: OverlayConfig = { ...OVERLAY_DEFAULTS, audioMeter: 'off', cameraName: 'off' }
+const bare: OverlayConfig = { ...OVERLAY_DEFAULTS, audioMeter: 'off', cameraName: 'off', layers: [] }
 const source = { kind: 'deviceField', deviceId: 9, sectionId: 's', fieldKey: 'k' } as const
 const pinned: OverlayReadout = { id: readoutId(source), source, label: 'Temp', corner: 'top-right', unit: '°C' }
 const placed: OverlayConfig = {
@@ -95,5 +95,19 @@ describe('what only the single view adds to the wire', () => {
   it('carries the app words, and they alone never make a camera draw something', () => {
     expect(singleViewOverlayFor(placed, 1, 'medium', 'off', { labels: { on: 'Acceso' } })?.labels).toEqual({ on: 'Acceso' })
     expect(singleViewOverlayFor(bare, 1, 'medium', 'off', { cameraNameText: 'x', labels: { on: 'Acceso' } })).toBeNull()
+  })
+})
+
+describe('the picture layers on the wire', () => {
+  const withLayers: OverlayConfig = { ...bare, layers: ['objects', 'motion'] }
+
+  it('are carried by the single view even when no indicator is placed', () => {
+    expect(singleViewOverlayFor(withLayers, 1, 'medium', 'off')?.layers).toEqual(['objects', 'motion'])
+  })
+
+  it('travel with the kind words, and the words alone do not make a camera draw', () => {
+    const words = { person: 'Persona' }
+    expect(singleViewOverlayFor(withLayers, 1, 'medium', 'off', { kindLabels: words })?.kindLabels).toEqual(words)
+    expect(singleViewOverlayFor(bare, 1, 'medium', 'off', { kindLabels: words })).toBeNull()
   })
 })

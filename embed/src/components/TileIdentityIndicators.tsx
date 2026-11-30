@@ -30,7 +30,7 @@ import {
 } from '../../../src/data/doorbell-status'
 import { formatClock, msToNextMinute } from '../../../src/data/host-clock'
 import type { RecordingMode } from '../../../src/data/use-recording'
-import type { TileLabels } from '../embed/tile-labels'
+import { fillLabel, type TileLabels } from '../embed/tile-labels'
 import { cameraStatusKind, statusDotColor } from '../embed/status-dot'
 
 const NAME_REFRESH_MS = 30_000
@@ -286,7 +286,7 @@ export function TileDoorbell({
           <path d="M10.268 21a2 2 0 0 0 3.464 0" />
           <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
         </svg>
-        {ringingNow ? labels.ringing : labels.lastRing.replace('{{time}}', ago ?? '')}
+        {ringingNow ? labels.ringing : fillLabel(labels.lastRing, { time: ago ?? '' })}
       </span>
     </div>
   )

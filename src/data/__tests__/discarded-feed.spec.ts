@@ -11,7 +11,7 @@ import {
   DISCARDED_CATEGORY,
   PIPELINE_TRACE_CATEGORY,
   type DiscardedBox,
-} from '../use-discarded-detections.js'
+} from '../discarded-feed.js'
 
 /** A well-formed `detection.result` envelope carrying a `frame.discarded[]`. */
 function detectionEvent(discarded: unknown): unknown {
@@ -288,27 +288,16 @@ describe('wiring — a diagnostic mode nobody mounts is a dead switch', () => {
     expect(panel).toContain('visibleLayers(context)')
   })
 
-  it("the screen mounts the DiscardedBoxesOverlay behind the 'discarded' layer", () => {
-    // The overlay-config guard asserts every layer is READ by the screen; this
-    // asserts the read actually mounts the drawing component.
-    const screen = readFileSync(join(root, 'src', 'screens', 'CameraDetailScreen.tsx'), 'utf8')
-    expect(screen).toContain('DiscardedBoxesOverlay')
-    expect(screen).toContain("hasLayer(overlay, 'discarded')")
-  })
-
-  it('the overlay DRAWS the filtered set and COUNTS the unfiltered one', () => {
+  it('the embed layer DRAWS the filtered set and COUNTS the unfiltered one', () => {
     // The pill is the diagnostic (it must keep reporting the whole gap); the
     // boxes are the UX. Drawing straight from `boxes` is the regression this
     // guards — it is what put chairs and full-frame phantoms on the picture.
     const overlay = readFileSync(
-      join(root, 'src', 'components', 'camera', 'DiscardedBoxesOverlay.tsx'),
+      join(root, 'embed', 'src', 'components', 'TileBoxLayers.tsx'),
       'utf8',
     )
-    expect(overlay).toContain('filterRelevantDiscards')
-    expect(overlay).toContain('drawnBoxes.map(')
-    expect(overlay).not.toContain('boxes.map(')
-    // `model N · kept M` still comes from the trace, untouched by the filter.
-    expect(overlay).toContain('saw: trace.modelSaw, kept: trace.kept')
+    expect(overlay).toContain('filterRelevantDiscards(boxes)')
+    expect(overlay).toContain('modelSaw - trace.kept')
   })
 
   it("the discarded layer's hint promises the near-miss / out-of-zone set, in both languages", () => {

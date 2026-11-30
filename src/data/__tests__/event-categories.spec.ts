@@ -17,7 +17,7 @@
 import { describe, expect, it } from 'vitest'
 import { EventCategory } from '@dominevo/types/enums'
 import { MOTION_CATEGORY } from '../use-motion.js'
-import { DETECTION_CATEGORY, FRAME_TRACKED_CATEGORY } from '../use-detections.js'
+import { DETECTION_CATEGORY, FRAME_TRACKED_CATEGORY } from '../detection-feed.js'
 import { AUDIO_CATEGORY } from '../use-audio.js'
 
 describe('viewer live-event categories match the hub EventCategory enum', () => {

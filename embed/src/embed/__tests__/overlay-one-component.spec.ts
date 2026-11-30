@@ -9,6 +9,7 @@ describe('one overlay component for the single view and a wall tile', () => {
     for (const page of ['pages/EmbedPlayerPage.tsx', 'components/GridTilePlayer.tsx']) {
       const src = read(page)
       expect(src, page).toContain('<TileOverlayStacks')
+      expect(src, page).toContain('<TileBoxLayers')
       expect(src, page).not.toContain('buildTileStacks')
       expect(src, page).not.toMatch(/<Tile(AudioMeter|Occupancy|MotionBadge|Stats|Viewers)\b/)
     }

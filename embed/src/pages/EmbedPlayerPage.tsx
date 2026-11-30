@@ -48,6 +48,9 @@ import {
   type TileOverlayConfig,
 } from '../embed/embed-grid-config'
 import { TileOverlayStacks } from '../components/TileOverlayStacks'
+import { TileBoxLayers } from '../components/TileBoxLayers'
+import { useVideoAspect } from '../embed/use-video-aspect'
+import { resolveTileLabels } from '../embed/tile-labels'
 import type { ReservedSlots } from '../embed/overlay-contract'
 import { parseDeviceInfo, type DeviceInfo } from '../embed/device-info'
 import { NO_INSETS, parseInsets, type Insets } from '../embed/overlay-view'
@@ -423,6 +426,10 @@ function EmbedPlayer({
   const overlayPlayback = useOverlayPlayback(system, deviceId)
   const overlayFeed = overlayPlayback.feed
   const overlayFrameRef = useRef<HTMLDivElement | null>(null)
+  // The picture's own shape, read off the element: the boxes are placed on it.
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
+  const videoAspect = useVideoAspect(videoEl)
+  const overlayWords = useMemo(() => resolveTileLabels(overlayConfig?.labels), [overlayConfig?.labels])
   // Host-driven fast reconnect: each reconnect() bump forwards a new
   // reconnectSignal to the player, which reconnects WITHOUT remounting (keeps
   // the last decoded frame). The native shell calls this on a NetInfo
@@ -1290,7 +1297,21 @@ function EmbedPlayer({
         }}
         onVideoElement={(el) => {
           videoElRef.current = el
+          setVideoEl(el)
         }}
+      />
+
+      {/* The picture layers (boxes, motion regions, parked objects, discarded
+          ghosts): the SAME component a wall tile mounts. The client names
+          which are on (`layers`); the page reads the hub, live or stored. */}
+      <TileBoxLayers
+        system={system}
+        deviceId={deviceId}
+        overlay={overlayConfig}
+        playback={overlayPlayback.frame}
+        livePaused={livePaused}
+        aspect={videoAspect}
+        labels={overlayWords}
       />
 
       {/* The indicators: the SAME component a wall tile mounts, over the whole

@@ -14,6 +14,7 @@ import {
   sizeStepOf,
   type FadeableOverlay,
   type OverlayConfig,
+  type OverlayLayer,
   type OverlayReadout,
 } from '../components/camera/overlay/overlay-config.js'
 import type { OverlayAnchor, OverlayPosition } from '../components/camera/overlay/overlay-position.js'
@@ -87,7 +88,11 @@ export interface TileReadoutEmbedConfig {
  * tile is the embed, so the embed has to be told.
  */
 export interface TileOverlayEmbedConfig {
-  readonly motionBoxes?: boolean
+  /** The picture layers that are on (`motion`, `objects`, `stationary`,
+   *  `discarded`). Absent = the wall's own `showBoxes` / `showMotion`. */
+  readonly layers?: readonly OverlayLayer[]
+  /** What a box's class is called, in the app's language. */
+  readonly kindLabels?: Readonly<Record<string, string>>
   readonly motionBadge?: OverlayPosition
   readonly audioMeter?: OverlayPosition
   readonly occupancy?: OverlayPosition
@@ -133,11 +138,6 @@ export interface TileOverlayEmbedConfig {
  * The rows here are exactly the `cell`-owned picture rows of
  * `grid/view-options-scope` — the detector layers and the highlight border are
  * the BAR's, and they already travel in `showBoxes` / `highlight`.
- *
- * `motionBoxes` keeps its wire name deliberately: the page's schema
- * (`embed/src/embed/embed-grid-config.ts`) is a separate, separately-built
- * artifact, and renaming a field the viewer and the page must agree on to match
- * an internal refactor is how a wall goes blank after an OTA.
  */
 export function tileOverlayFor(
   overlay: OverlayConfig,
@@ -203,7 +203,10 @@ export function singleViewOverlayFor(
     ...(deviceInfo !== 'off' ? { deviceInfo } : {}),
   }
   const placed = Object.keys(config).filter((k) => k !== 'size' && k !== 'order')
-  if (placed.length === 0) return null
+  // The picture layers ride the single view's config: the page draws them, so a
+  // camera that placed no indicator but switched a layer on still has one.
+  const layers = overlay.layers.length > 0 ? { layers: overlay.layers } : {}
+  if (placed.length === 0 && Object.keys(layers).length === 0) return null
   const fade = fadedIds(overlay, rows.readouts ?? [])
   const steps: Record<string, number> = {}
   for (const id of SIZED_OVERLAYS) {
@@ -212,6 +215,8 @@ export function singleViewOverlayFor(
   }
   return {
     ...config,
+    ...layers,
+    ...(Object.keys(layers).length > 0 && extras.kindLabels !== undefined ? { kindLabels: extras.kindLabels } : {}),
     ...(fade.length > 0 ? { fade } : {}),
     ...(Object.keys(steps).length > 0 ? { sizeSteps: steps } : {}),
     ...(extras.cameraNameText !== undefined && overlay.cameraName !== 'off' ? { cameraNameText: extras.cameraNameText } : {}),
@@ -225,6 +230,8 @@ export interface SingleViewExtras {
   readonly cameraNameText?: string
   /** The app's words for the indicators. */
   readonly labels?: TileLabelsEmbedConfig
+  /** What a box's class is called, in the app's language. */
+  readonly kindLabels?: Readonly<Record<string, string>>
 }
 
 /** One camera's resolved overlay, as the caller reads it out of the prefs. */

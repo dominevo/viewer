@@ -70,7 +70,7 @@ export function OccupancyBadge({ deviceId, enabled, playbackCounts }: OccupancyB
           )
         }
         // The parked set, stated whether or not the overlay can draw it. Muted
-        // steel, the same accent `StationaryBoxesOverlay` uses.
+        // steel, the same accent the parked boxes use in the embed.
         return (
           <View key="parked" style={[sx(styles.chip), { backgroundColor: chipBackground }]}>
             <CircleParking size={px(13)} color={colors[ROLE.parked]} />

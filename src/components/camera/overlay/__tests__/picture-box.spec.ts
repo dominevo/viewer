@@ -70,24 +70,12 @@ describe('placeNormalizedBox — a detection over the picture, not the bands', (
   })
 })
 
-const SRC = join(process.cwd(), 'src')
-const read = (rel: string): string => readFileSync(join(SRC, rel), 'utf8')
-
-describe('every live box overlay maps onto the picture', () => {
-  const overlays = [
-    'components/camera/MotionBoxesOverlay.tsx',
-    'components/camera/StationaryBoxesOverlay.tsx',
-    'components/camera/DiscardedBoxesOverlay.tsx',
-    'components/camera/MotionRegionsOverlay.tsx',
-  ]
-  for (const rel of overlays) {
-    it(`${rel} follows the stream aspect and places through the picture`, () => {
-      const src = read(rel)
-      expect(src).toContain('useStreamAspect(deviceId)')
-      expect(src).toContain('pictureRectIn(')
-      expect(src).toContain('placeNormalizedBox(')
-      // The old mapping: a normalised coordinate times the whole container.
-      expect(src).not.toMatch(/\*\s*(size|box)\.(width|height)\b/)
-    })
-  }
+describe('every live box layer maps onto the picture', () => {
+  it('the embed layers follow the stream aspect and place through the picture', () => {
+    const src = readFileSync(join(process.cwd(), 'embed', 'src', 'components', 'TileBoxLayers.tsx'), 'utf8')
+    expect(src).toContain('pictureRectIn(')
+    expect(src).toContain('placeNormalizedBox(')
+    // The old mapping: a normalised coordinate times the whole container.
+    expect(src).not.toMatch(/\*\s*(size|box)\.(width|height)\b/)
+  })
 })

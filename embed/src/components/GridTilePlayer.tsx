@@ -8,9 +8,6 @@ import {
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { GridHighlightConfig, GridQuality, TileOverlayConfig } from '../embed/embed-grid-config'
 import { TileOverlayStacks } from './TileOverlayStacks'
-import {
-  TileMotionRegionsOverlay,
-} from './TileIndicators'
 import { useStallWatchdog } from '../embed/use-stall-watchdog'
 import { drawsRemoveControl, resolveTileControls, type TileAction } from '../embed/tile-controls'
 import { fitInside, VIDEO_ASPECT } from '../embed/cell-fit'
@@ -20,7 +17,8 @@ import { DEFAULT_TILE_LABELS, type TileLabels } from '../embed/tile-labels'
 import { highlightFallback, useTileHighlight } from '../embed/use-tile-highlight'
 import { usePaletteView } from '../../../shared/palette'
 import { THEME } from '../../../src/theme/tokens'
-import { TileBoxesOverlay } from './TileBoxesOverlay'
+import { TileBoxLayers } from './TileBoxLayers'
+import { useVideoAspect } from '../embed/use-video-aspect'
 import { ZoomPan } from './ZoomPan'
 import { posterUrlFromLinkRows, type SnapshotLinkRow } from './grid-tile-poster'
 import { createTileOfferBridge } from './grid-tile-offer'
@@ -255,6 +253,8 @@ export function GridTilePlayer({
   // leaving them on the cell would put every rectangle beside its object. The
   // name, the highlight border and the controls stay on the cell, which is the
   // camera's territory whatever shape it has.
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
+  const videoAspect = useVideoAspect(videoEl)
   const measured = cellW !== undefined && cellH !== undefined && cellW > 0 && cellH > 0
   const picture = fitInside(cellW ?? 0, cellH ?? 0, VIDEO_ASPECT)
   const pictureStyle = measured
@@ -321,6 +321,7 @@ export function GridTilePlayer({
             addIceCandidate={addIceCandidate}
             getIceCandidates={getIceCandidates}
             closeSession={closeSession}
+            onVideoElement={setVideoEl}
             // The host's nonce and the watchdog's are summed: either can
             // rebuild the session, and neither can cancel the other out.
             reconnectSignal={(reconnectSignal ?? 0) + selfReconnect}
@@ -343,17 +344,18 @@ export function GridTilePlayer({
             }
           />
         )}
+        {/* The picture layers ride the zoomable surface, so a pinch or a pan
+            moves the boxes with the video they describe. */}
+        <TileBoxLayers
+          system={system}
+          deviceId={deviceId}
+          overlay={overlay}
+          wall={{ showBoxes, showMotion }}
+          livePaused={paused}
+          aspect={videoAspect}
+          labels={labels}
+        />
       </ZoomPan>
-
-      {showBoxes && !paused ? <TileBoxesOverlay deviceId={deviceId} /> : null}
-
-      {/* ── This camera's OWN indicators (see `tile-overlays`). Each is mounted
-          only where the operator placed it, so the subscription/poll behind it
-          is the one that was asked for. Live only: a paused tile shows a still,
-          and an indicator over a frozen frame describes a moment that passed. */}
-      {showMotion && !paused ? (
-        <TileMotionRegionsOverlay deviceId={deviceId} />
-      ) : null}
       </div>
       {/* The anchored indicators live in a frame laid over the PICTURE (not the
           cell: a spanned cell is banded) that publishes the device's overlay

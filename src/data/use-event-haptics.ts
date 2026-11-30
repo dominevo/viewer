@@ -30,7 +30,7 @@ import {
   parseDetectionEvent,
   parseFrameTrackedEvent,
   type DetectionBox,
-} from './use-detections.js'
+} from './detection-feed.js'
 import {
   detectionEventKind,
   resolveHaptic,

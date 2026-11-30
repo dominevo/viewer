@@ -102,8 +102,13 @@ export const tileReadoutSchema = z.object({
 export type TileReadoutConfig = z.infer<typeof tileReadoutSchema>
 
 export const tileOverlaySchema = z.object({
-  /** Motion REGIONS (changed-pixel rectangles), not detection boxes. */
-  motionBoxes: z.boolean().optional(),
+  /** The picture layers that are on (`motion`, `objects`, `stationary`,
+   *  `discarded` — `overlay-config`'s names; one this build does not know is
+   *  dropped). Absent = the wall's own `showBoxes` / `showMotion` decide. */
+  layers: z.array(z.string()).optional(),
+  /** `{ kind: label }`, already in the app's language: what a box's class is
+   *  called. A kind absent from it reads as its id. */
+  kindLabels: z.record(z.string(), z.string()).optional(),
   /** The transient "motion" pill. */
   motionBadge: overlayPositionSchema.optional(),
   /** The audio-level meter. */

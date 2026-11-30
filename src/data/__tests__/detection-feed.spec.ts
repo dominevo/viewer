@@ -5,7 +5,7 @@ import {
   shouldSuppressRaw,
   DETECTION_FADE_MS,
   type RawSuppressionInput,
-} from '../use-detections.js'
+} from '../detection-feed.js'
 
 describe('parseDetectionEvent', () => {
   it('normalizes pixel bboxes ({x,y,width,height}) by frame dimensions', () => {

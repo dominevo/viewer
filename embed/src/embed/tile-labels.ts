@@ -74,6 +74,20 @@ export interface TileLabels {
   readonly lastRing: string
   /** The viewing device has no network (the device-info pill). */
   readonly offline: string
+  /** A parked object's tag, with `{{min}}` where the minutes go. */
+  readonly stationaryFor: string
+  /** Why a detection was dropped, one label per reason the picture names. */
+  readonly reasonThreshold: string
+  readonly reasonFullFrame: string
+  readonly reasonNms: string
+  readonly reasonClassFilter: string
+  readonly reasonZoneGate: string
+  /** The discarded-boxes pill: a shed frame (`{{reason}}`), the model's count
+   *  against the kept one (`{{saw}}`, `{{kept}}`), and the two remainders. */
+  readonly diagShed: string
+  readonly diagCounts: string
+  readonly diagHidden: string
+  readonly diagOffTopic: string
 }
 
 /**
@@ -104,6 +118,21 @@ export const DEFAULT_TILE_LABELS: TileLabels = {
   ringing: 'Ringing',
   lastRing: 'Ring {{time}} ago',
   offline: 'Offline',
+  stationaryFor: 'stationary {{min}}m',
+  reasonThreshold: 'below threshold',
+  reasonFullFrame: 'full-frame guard',
+  reasonNms: 'suppressed by NMS',
+  reasonClassFilter: 'class filter',
+  reasonZoneGate: 'zone rule',
+  diagShed: 'frame shed · {{reason}}',
+  diagCounts: 'model {{saw}} · kept {{kept}}',
+  diagHidden: '{{hidden}} hidden',
+  diagOffTopic: '{{offTopic}} off-topic',
+}
+
+/** Fill a label's `{{hole}}`s. A hole with no value stays empty, never literal. */
+export function fillLabel(template: string, values: Readonly<Record<string, string | number>>): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(values[name] ?? ''))
 }
 
 export type TileLabelKey = keyof TileLabels

@@ -15,7 +15,7 @@ reachable from the viewer via `system.trpcClient.<cap>` and the SDK's live-event
   + `detection-colors.ts` (per-class colors). Boxes are normalized → scale to the rendered
   video rect.
 - **Plan:** `useDeviceDetections(deviceId)` hook in srcV2 (subscribe via the SDK live-event
-  API), feed `MotionBoxesOverlay` (already on screen, gated by the toolbar bolt toggle).
+  API), feed the box overlay (already on screen, gated by the toolbar bolt toggle).
 
 ## 2. Events (timeline highlights)
 - **Cap:** `events` (device-scoped). `getEvents({ deviceId, from?, to?, limit? }) → EventItem[]`

@@ -1,6 +1,9 @@
 /**
- * useDiscardedDetections — the DIAGNOSTIC feed: what the model saw that the
- * pipeline threw away before the overlay could draw it.
+ * discarded-feed — the DIAGNOSTIC feed: what the model saw that the pipeline
+ * threw away before the overlay could draw it. Pure: the wire narrowing, the
+ * relevance filter and the reason vocabulary; the browser embed's discarded
+ * layer subscribes to the two events and fades them on `DETECTION_FADE_MS`
+ * (`detection-feed`), the same window the survivor boxes use.
  *
  * ## Why this exists
  *
@@ -26,19 +29,15 @@
  *   the frame was deliberately not inferred, which is a different fact from
  *   "the model saw nothing" and is surfaced separately.
  *
- * ## Coordinate spaces (they differ per shape — see use-detections.ts)
+ * ## Coordinate spaces (they differ per shape — see detection-feed.ts)
  *
  * Survivor boxes on `detection.result` arrive as `{x,y,width,height}` in
  * PIXELS of the analysis frame. The executor's drop sites hold `AbsoluteBbox`
  * TUPLES `[x1,y1,x2,y2]`, also in analysis-frame pixels. Both are normalised
  * here against `frame.width`/`frame.height` from the same event; an
  * `{x1,y1,x2,y2}` OBJECT is treated as already normalised (the NVR shape),
- * mirroring `use-detections.ts`.
+ * mirroring `detection-feed.ts`.
  */
-import { useEffect, useRef, useState } from 'react'
-import { useConnection } from '../connection/ConnectionProvider.js'
-import { DETECTION_FADE_MS } from './use-detections.js'
-
 /** The discarded boxes ride the same live event as the survivors. */
 export const DISCARDED_CATEGORY = 'detection.result'
 
@@ -78,7 +77,8 @@ export interface DiscardedState {
   readonly trace: TraceDiagnostics | null
 }
 
-const EMPTY: DiscardedState = { boxes: [], frameWidth: 0, frameHeight: 0, trace: null }
+/** Nothing on screen: no boxes, no fresh trace. */
+export const EMPTY_DISCARDED: DiscardedState = { boxes: [], frameWidth: 0, frameHeight: 0, trace: null }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -290,73 +290,4 @@ export function filterRelevantDiscards(
   boxes: readonly DiscardedBox[],
 ): readonly DiscardedBox[] {
   return boxes.filter(isRelevantDiscard)
-}
-
-/**
- * Subscribe to the diagnostic feed for `deviceId`. When `enabled` is false no
- * subscription is opened and the state stays empty. Boxes and the trace pill
- * fade independently after `DETECTION_FADE_MS` (the same window the survivor
- * overlay uses, so the two layers appear and disappear together).
- */
-export function useDiscardedDetections(deviceId: number, enabled: boolean): DiscardedState {
-  const { controller, state: connState } = useConnection()
-  const [state, setState] = useState<DiscardedState>(EMPTY)
-  const boxFade = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const traceFade = useRef<ReturnType<typeof setTimeout>>(undefined)
-
-  useEffect(() => {
-    if (!enabled || connState !== 'connected') {
-      setState(EMPTY)
-      return
-    }
-
-    const system = controller.getSystem()
-    if (!system) return
-
-    const clearTimer = (ref: { current: ReturnType<typeof setTimeout> | undefined }): void => {
-      if (ref.current) clearTimeout(ref.current)
-      ref.current = undefined
-    }
-
-    const unsubscribeDiscarded = system.subscribeEvent(DISCARDED_CATEGORY, (event: unknown) => {
-      const parsed = parseDiscardedEvent(event)
-      if (!parsed) return
-      // `source.id` may be string or number across providers; compare loosely.
-      if (Number(parsed.sourceId) !== deviceId) return
-
-      setState((prev) => ({
-        ...prev,
-        boxes: parsed.boxes,
-        frameWidth: parsed.width,
-        frameHeight: parsed.height,
-      }))
-      clearTimer(boxFade)
-      boxFade.current = setTimeout(
-        () => setState((prev) => ({ ...prev, boxes: [], frameWidth: 0, frameHeight: 0 })),
-        DETECTION_FADE_MS,
-      )
-    })
-
-    const unsubscribeTrace = system.subscribeEvent(PIPELINE_TRACE_CATEGORY, (event: unknown) => {
-      const parsed = parseTraceEvent(event)
-      if (!parsed || parsed.deviceId !== deviceId) return
-
-      setState((prev) => ({ ...prev, trace: parsed }))
-      clearTimer(traceFade)
-      traceFade.current = setTimeout(
-        () => setState((prev) => ({ ...prev, trace: null })),
-        DETECTION_FADE_MS,
-      )
-    })
-
-    return () => {
-      unsubscribeDiscarded()
-      unsubscribeTrace()
-      clearTimer(boxFade)
-      clearTimer(traceFade)
-      setState(EMPTY)
-    }
-  }, [controller, connState, deviceId, enabled])
-
-  return state
 }

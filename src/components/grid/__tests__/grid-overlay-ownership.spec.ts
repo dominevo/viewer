@@ -87,7 +87,7 @@ describe('what the cell menu offers, the TILE draws', () => {
    */
   it('the embed tile paints the whole per-device set, from the per-device config', () => {
     const tile = code(EMBED_TILE)
-    expect(tile).toContain('<TileMotionRegionsOverlay')
+    expect(tile).toContain('<TileBoxLayers')
     // The indicators are the ONE overlay component, shared with the single view.
     expect(tile).toContain('<TileOverlayStacks')
     const stacks = code(join(process.cwd(), 'embed', 'src', 'components', 'TileOverlayStacks.tsx'))
@@ -95,7 +95,7 @@ describe('what the cell menu offers, the TILE draws', () => {
     expect(stacks).toContain('<TileAudioMeter')
     expect(stacks).toContain('<TileOccupancy')
     expect(stacks).toContain('<TileStats')
-    expect(tile).toContain('showMotion && !paused')
+    expect(tile).toContain('wall={{ showBoxes, showMotion }}')
     // Placement is the single view's stacking, not a private corner per indicator.
     expect(stacks).toContain('buildTileStacks(overlay, reserved, view)')
     expect(code(join(process.cwd(), 'embed', 'src', 'embed', 'tile-stack.ts'))).toContain('buildStacks(items, userOrder)')

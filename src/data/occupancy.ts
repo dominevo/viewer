@@ -14,7 +14,12 @@
  * helper that used to live here went with the hook that called it — a helper
  * kept "just in case" for a deprecated surface reads as a recommendation.
  */
-import { isRecord } from './cap-query.js'
+
+// Local, not `cap-query`'s: the browser embed reads this module, and `cap-query`
+// drags the app's auth and logger chain in with it.
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null
+}
 
 /** A per-scope occupancy breakdown (frame-wide / per-zone / unzoned). */
 export interface OccupancyBreakdown {

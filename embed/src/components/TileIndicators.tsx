@@ -38,15 +38,10 @@ import {
   meterOrientation,
   meterRenderOrder,
   meterSegmentSize,
-  parseMotionRegions,
-  parseMotionZonesRaw,
-  composeMotionBoxes,
   parseOccupancyCounts,
   parseStationaryCount,
-  regionAlpha,
   statsLine,
   type OverlayAnchor,
-  type TileMotionRegion,
   type TileOccupancyCount,
   type TilePlaybackStats,
 } from '../embed/tile-overlays'
@@ -68,82 +63,11 @@ import {
   viewersFor,
 } from '../embed/live-viewers'
 
-/** Milliseconds a region set survives without a fresh analysis frame — the
- *  overlay empties instead of freezing on the last shape. */
-const REGIONS_FADE_MS = 1200
 /** Motion pill linger after the falling edge (the wall's tiles are scanned, not
  *  stared at; a pill that blinks off instantly is a pill nobody sees). */
 const MOTION_BADGE_HOLD_MS = 3000
 /** Stats sample cadence — one playback-quality read per second. */
 const STATS_POLL_MS = 1000
-
-// ── Motion regions ───────────────────────────────────────────────────────────
-
-export function TileMotionRegionsOverlay({ deviceId }: { readonly deviceId: number }) {
-  const [raw, setRaw] = useState<readonly TileMotionRegion[]>([])
-  const [filtered, setFiltered] = useState<readonly TileMotionRegion[]>([])
-  const rawFade = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const filteredFade = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-
-  // The regions that passed the area bar — orange.
-  useLiveEvent<Record<string, unknown>>(EventCategory.MotionAnalysis, (evt) => {
-    const p = evt.data
-    if (!p || p.deviceId !== deviceId) return
-    setFiltered(parseMotionRegions(p))
-    if (filteredFade.current) clearTimeout(filteredFade.current)
-    filteredFade.current = setTimeout(() => setFiltered([]), REGIONS_FADE_MS)
-  })
-
-  // Every changed area, whatever the bar decided — neutral.
-  useLiveEvent<Record<string, unknown>>(EventCategory.MotionZonesRaw, (evt) => {
-    const p = evt.data
-    if (!p || p.deviceId !== deviceId) return
-    setRaw(parseMotionZonesRaw(p))
-    if (rawFade.current) clearTimeout(rawFade.current)
-    rawFade.current = setTimeout(() => setRaw([]), REGIONS_FADE_MS)
-  })
-
-  useEffect(
-    () => () => {
-      if (rawFade.current) clearTimeout(rawFade.current)
-      if (filteredFade.current) clearTimeout(filteredFade.current)
-    },
-    [deviceId],
-  )
-
-  const boxes = composeMotionBoxes(raw, filtered)
-  if (boxes.length === 0) return null
-  return (
-    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}>
-      {boxes.map((r, i) => (
-        <div
-          // A region has no identity to track across frames; its geometry is
-          // the only stable key within one.
-          key={`${r.filtered ? 'f' : 'r'}:${r.x}:${r.y}:${r.w}:${r.h}:${i}`}
-          style={{
-            position: 'absolute',
-            left: `${r.x * 100}%`,
-            top: `${r.y * 100}%`,
-            width: `${r.w * 100}%`,
-            height: `${r.h * 100}%`,
-            borderRadius: 2,
-            ...(r.filtered
-              ? {
-                  border: '2px dashed var(--color-warning)',
-                  background: `color-mix(in srgb, var(--color-warning) ${Math.round(regionAlpha(r.pixelCount) * 100)}%, transparent)`,
-                }
-              : {
-                  border: '1px dashed var(--color-foreground)',
-                  // A themed halo, so the stroke reads on any picture.
-                  boxShadow: '0 0 0 1px var(--color-background)',
-                  opacity: 0.7,
-                }),
-          }}
-        />
-      ))}
-    </div>
-  )
-}
 
 // ── Placement ────────────────────────────────────────────────────────────────
 

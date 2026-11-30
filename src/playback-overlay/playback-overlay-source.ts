@@ -13,7 +13,7 @@
  * {@link resolveCoverage} is the one place that tells the two apart, and
  * {@link frameAt} on unknown coverage returns no frame at all.
  */
-import type { DetectionBox } from '../data/use-detections.js'
+import type { DetectionBox } from '../data/detection-feed.js'
 import {
   frameSizeFromEnvelope,
   parseNormalizedEnvelope,
@@ -440,8 +440,7 @@ export interface PlaybackGates {
   readonly liveOverlays: boolean
   /** Recorded playback with a known range: the stored-track source draws. */
   readonly fromPlayback: boolean
-  /** Boxes and the highlight border follow either source. */
-  readonly boxes: boolean
+  /** The highlight border follows either source. */
   readonly border: boolean
 }
 
@@ -453,7 +452,6 @@ export function resolvePlaybackGates(input: PlaybackGateInput): PlaybackGates {
   return {
     liveOverlays,
     fromPlayback,
-    boxes: shown,
     border: shown,
   }
 }

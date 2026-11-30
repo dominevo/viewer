@@ -103,19 +103,19 @@ export interface OverlayReadout {
  * scale — and independent by construction, not by convention:
  *
  * - `motion` — the raw changed-pixel regions (`motion.onMotionChanged`
- *   `regions[]`, drawn by `MotionRegionsOverlay`). A different data plane
+ *   `regions[]`, drawn by the embed's `TileBoxLayers`). A different data plane
  *   entirely: this is what an operator tunes motion sensitivity against.
  * - `objects` — the SURVIVORS (`FrameResult.detections`): what came through
  *   NMS, the confidence filter, the full-frame guard and the zone rules. Drawn
- *   by `MotionBoxesOverlay`.
+ *   by `TileBoxLayers`.
  * - `discarded` — the complement on the SAME frame: the near-miss and
  *   out-of-zone boxes of enabled classes (`FrameResult.discarded` narrowed by
  *   `filterRelevantDiscards`, dashed ghosts + a `model N · kept M · hidden`
- *   pill from `DiscardedBoxesOverlay`). Not literally everything the model
+ *   pill from `TileBoxLayers`). Not literally everything the model
  *   emitted — `class-filter` and `full-frame-guard` drops are counted in the
  *   pill but never drawn.
  * - `stationary` — the PARKED objects (`zoneAnalytics.getCurrentSnapshot`
- *   `stationaryObjects[]`, drawn by `StationaryBoxesOverlay`). Disjoint from
+ *   `stationaryObjects[]`, drawn by `TileBoxLayers`). Disjoint from
  *   the two above by construction: the hub SUPPRESSES a parked object's
  *   detection (`SUPPRESS_IOU`, server `stationary-registry.ts`), so a parked
  *   car can never arrive through `objects` or `discarded`.
@@ -445,8 +445,8 @@ export interface LegacyLayerFields {
  * The RUNGS of the retired scale, expressed as layer sets.
  *
  * Read this as "what the screen was drawing at that rung", not as a rename:
- * `kept` carried the parked objects because `StationaryBoxesOverlay`'s drawing
- * lived inside `MotionBoxesOverlay` and was mounted by the very same gate. An
+ * `kept` carried the parked objects because the parked drawing
+ * lived inside the detection-box overlay and was mounted by the very same gate. An
  * operator on `kept` today IS looking at parked boxes, and a migration that
  * dropped them would take a working overlay away without a word.
  */

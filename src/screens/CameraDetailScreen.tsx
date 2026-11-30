@@ -2,8 +2,8 @@
  * CameraDetailScreen — single-camera detail view (V1 "theater" layout).
  *
  * Below the status bar (top safe-area inset): a stream block (`LiveView` / a
- * frozen poster, with a name tag + the tile-style `StreamOverlayControls` + optional dummy
- * `MotionBoxesOverlay`) over `TheaterTimeline` (fills remaining height; owns the
+ * frozen poster, with the tile-style `StreamOverlayControls`; the embed draws
+ * every indicator and box over the picture) over `TheaterTimeline` (fills remaining height; owns the
  * back arrow + the devices/detections toggles + the snapshot button). The stream
  * box defaults to 16:9 and grows up to 50% of the page (the timeline shrinks)
  * via BOTH the bottom drag handle AND the pinch progress — pinching out enlarges
@@ -195,14 +195,11 @@ import {
   type LiveStreamGateInput,
 } from '../live/battery-stream-gate.js'
 import { useStreamAspect } from '../live/stream-aspect.js'
+import { useEventKindLabels } from '../data/use-event-kind-labels.js'
 import { PlaybackOverlayDriver } from '../playback-overlay/PlaybackOverlayDriver.js'
 import type { PresentedReport } from '../playback-overlay/playback-clock.js'
 import { createPlaybackOverlayStore, usePlaybackSlice } from '../playback-overlay/playback-overlay-store.js'
 import { resolvePlaybackGates } from '../playback-overlay/playback-overlay-source.js'
-import { MotionBoxesOverlay } from '../components/camera/MotionBoxesOverlay.js'
-import { StationaryBoxesOverlay } from '../components/camera/StationaryBoxesOverlay.js'
-import { MotionRegionsOverlay } from '../components/camera/MotionRegionsOverlay.js'
-import { DiscardedBoxesOverlay } from '../components/camera/DiscardedBoxesOverlay.js'
 import { useSettingsStore } from '../store/settings-store.js'
 import { matchesDetectionClass } from '../../shared/highlight-classes.js'
 import { ZoneDrawOverlay } from '../components/camera/ZoneDrawOverlay.js'
@@ -296,7 +293,7 @@ import { opensMuted } from '../live/audio-on-open.js'
 import { buildTileLabels } from '../grid-embed/tile-labels.js'
 import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
 import { AudioMeterPicker } from '../components/camera/AudioMeterPicker.js'
-import { hasLayer, placeOverlay } from '../components/camera/overlay/overlay-config.js'
+import { placeOverlay } from '../components/camera/overlay/overlay-config.js'
 import { useCameraViewOptions } from '../hooks/use-camera-view-options.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
 import { buildHighlightEmbedConfig, type GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
@@ -1307,14 +1304,9 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     }
   }, [hydrated, prefsHydrated, settings.stream.audioOnOpen, storedAudioOn])
 
-  // The video overlays now come from `overlay` above — see the overlay panel.
-  // Four INDEPENDENT layers, each with its own membership test: the parked
-  // objects used to ride `objects`, which defaults off, so a fresh install
-  // never drew one and "parked only" was inexpressible.
-  const motionRegionsOn = hasLayer(overlay, 'motion')
-  const detectionBoxesOn = hasLayer(overlay, 'objects')
-  const discardedBoxesOn = hasLayer(overlay, 'discarded')
-  const stationaryBoxesOn = hasLayer(overlay, 'stationary')
+  // The picture layers (boxes, motion regions, parked objects, discarded
+  // ghosts) are drawn by the embed; `overlay.layers` reaches it through
+  // `overlayBridge` below.
   const streamAspect = useStreamAspect(deviceId)
   const deviceInfoPosition = useSettingsStore((s) => s.settings.deviceInfo)
   // Fullscreen: the browser's API on the web, the app's own `fill` flag
@@ -2697,11 +2689,13 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const hostNetwork = useHostNetwork()
   const hostLocale = useDateLocale()
   const tileLabels = useMemo(() => buildTileLabels(t), [t])
+  const kindLabels = useEventKindLabels()
   const overlayBridge = useMemo<OverlayBridge>(
     () => ({
       overlay: singleViewOverlayFor(overlay, deviceId, overlaySize, deviceInfoPosition, {
         cameraNameText: name,
         labels: tileLabels,
+        kindLabels,
       }),
       reservedSlots,
       controlsVisible,
@@ -2714,7 +2708,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
       livePaused: status.isLive && paused,
       deviceInfo: deviceInfoPosition === 'off' ? null : deviceInfoEmbedFor(hostLocale, hostBattery, hostNetwork),
     }),
-    [overlay, deviceId, name, tileLabels, overlaySize, deviceInfoPosition, reservedSlots, controlsVisible, fill, insets.left, insets.right, insets.bottom, timelineBeside, status.isLive, paused, hostLocale, hostBattery, hostNetwork],
+    [overlay, deviceId, name, tileLabels, kindLabels, overlaySize, deviceInfoPosition, reservedSlots, controlsVisible, fill, insets.left, insets.right, insets.bottom, timelineBeside, status.isLive, paused, hostLocale, hostBattery, hostNetwork],
   )
   const activeEmbedHighlight = useMemo<GridHighlightEmbedConfig>(
     () => gateLiveHighlight(embedHighlight, liveOverlaysVisible),
@@ -2955,16 +2949,6 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                 onPeerReconnect={onPeerReconnect}
               />
             )}
-            {/* Motion REGIONS under the detection boxes — "where did the
-                picture change" beneath "what is it". Drawn first so a detection
-                box always reads on top of the area that triggered it. */}
-            {motionRegionsOn && (liveOverlaysVisible || playbackOverlaysVisible) ? (
-              <MotionRegionsOverlay
-                deviceId={deviceId}
-                enabled={motionRegionsOn}
-                playbackStore={playbackOverlaysVisible ? playbackStore : undefined}
-              />
-            ) : null}
             <PlaybackOverlayDriver
               store={playbackStore}
               input={{
@@ -2979,27 +2963,6 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
                 presentedRef,
               }}
             />
-            {detectionBoxesOn && gates.boxes ? (
-              <MotionBoxesOverlay
-                deviceId={deviceId}
-                enabled={detectionBoxesOn}
-                playbackStore={playbackOverlaysVisible ? playbackStore : undefined}
-              />
-            ) : null}
-            {/* The PARKED objects — a layer of their own since 2026-08-18.
-                Drawn under the discarded ghosts and over the live boxes: a
-                parked car is a standing fact about the picture, not an event. */}
-            {stationaryBoxesOn && liveOverlaysVisible ? (
-              <StationaryBoxesOverlay deviceId={deviceId} enabled={stationaryBoxesOn} />
-            ) : null}
-            {/* What the pipeline DISCARDED
-                (dashed red ghosts + the model/kept count pill). On top of the
-                surviving boxes so the gap between "model saw" and "overlay
-                drew" is visible in one glance, and so a subject the filters
-                keep dropping still carries a continuous box. */}
-            {discardedBoxesOn && liveOverlaysVisible ? (
-              <DiscardedBoxesOverlay deviceId={deviceId} enabled={discardedBoxesOn} />
-            ) : null}
           </Animated.View>
           </View>
 

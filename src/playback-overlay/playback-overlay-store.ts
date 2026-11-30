@@ -1,7 +1,8 @@
 /**
  * playback-overlay-store — the current playback frame, held outside React
- * state so the 200 ms tick re-renders only the components that read it (the
- * box layer), not the camera screen. Consumers select a slice and re-render
+ * state so the 200 ms tick re-renders only the components that read it, not
+ * the camera screen (which reads the availability and the motion flag for its
+ * gates and highlight border; the embed draws the boxes from its own clock). Consumers select a slice and re-render
  * when that slice changes.
  */
 import { useRef, useSyncExternalStore } from 'react'

@@ -28,6 +28,7 @@
  * (`__tests__/tile-labels.spec.ts`) rather than kept in step by hand.
  */
 import type { TFunction } from 'i18next'
+import { TILE_LABEL_HOLES } from '../../shared/tile-label-holes'
 
 /** The i18n key behind each of the page's labels. The KEYS of this record are
  *  the page's `TileLabelKey`s; nothing here may invent one of its own. */
@@ -52,6 +53,16 @@ export const TILE_LABEL_I18N = {
   ringing: 'v2.cameras.doorbellRinging',
   lastRing: 'v2.cameras.doorbellLastRing',
   offline: 'v2.common.offline',
+  stationaryFor: 'v2.cameras.stationaryFor',
+  reasonThreshold: 'v2.overlay.reasonThreshold',
+  reasonFullFrame: 'v2.overlay.reasonFullFrame',
+  reasonNms: 'v2.overlay.reasonNms',
+  reasonClassFilter: 'v2.overlay.reasonClassFilter',
+  reasonZoneGate: 'v2.overlay.reasonZoneGate',
+  diagShed: 'v2.overlay.diagShed',
+  diagCounts: 'v2.overlay.diagCounts',
+  diagHidden: 'v2.overlay.diagHidden',
+  diagOffTopic: 'v2.overlay.diagOffTopic',
 } as const
 
 export type TileLabelKey = keyof typeof TILE_LABEL_I18N
@@ -70,8 +81,11 @@ export type TileLabelsEmbedConfig = Readonly<Record<string, string>>
 export function buildTileLabels(t: TFunction): TileLabelsEmbedConfig {
   const out: Record<string, string> = {}
   for (const [key, i18nKey] of Object.entries(TILE_LABEL_I18N)) {
-    // A label with a hole keeps it: the page fills `{{time}}` itself.
-    const value = key === 'lastRing' ? t(i18nKey, { time: '{{time}}', interpolation: { escapeValue: false } }) : t(i18nKey)
+    // A label with holes keeps them: the page fills `{{time}}`, `{{min}}`…
+    // itself (`TILE_LABEL_HOLES`, the one list of which labels carry which).
+    const holes = TILE_LABEL_HOLES[key] ?? []
+    const open = Object.fromEntries(holes.map((h) => [h, `{{${h}}}`]))
+    const value = holes.length > 0 ? t(i18nKey, { ...open, interpolation: { escapeValue: false } }) : t(i18nKey)
     if (typeof value !== 'string') continue
     if (value.trim() === '' || value === i18nKey) continue
     out[key] = value

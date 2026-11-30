@@ -12,7 +12,7 @@
  * in `TimelineViewOptionsPanel`, which is why this exports a fragment of
  * sections and wears no `TimelinePanelHost`. The file keeps its historical
  * name because an out-of-directory guard
- * (`src/data/__tests__/use-discarded-detections.spec.ts`) pins the path.
+ * (`src/data/__tests__/discarded-feed.spec.ts`) pins the path.
  *
  * ## What moved here, and why
  *

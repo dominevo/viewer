@@ -47,7 +47,7 @@ describe('everything drawn ON the picture is edited by ONE overlay editor', () =
   it('the overlay sections host the border TRIGGERS and no master switch', () => {
     // The RENDER, not the import — an unused import would satisfy the weaker
     // check while the section shipped empty. (The file keeps the historical
-    // `TimelineOverlayPanel` name: `use-discarded-detections.spec.ts` pins the
+    // `TimelineOverlayPanel` name: `discarded-feed.spec.ts` pins the
     // path from outside this directory.)
     const src = read('components/camera/theater/TimelineOverlayPanel.tsx')
     expect(src).toContain('<HighlightTriggerRows')
