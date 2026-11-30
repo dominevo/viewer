@@ -56,45 +56,79 @@ export const webPkcePrimitives: PkcePrimitives = {
   sha256: async (bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes))),
 }
 
-export type WebHandoffMode = 'popup' | 'redirect'
-
-/** What one run remembers until its callback: kept in sessionStorage, never the session itself. */
+/**
+ * What one run remembers until its callback. Kept in a storage SHARED by every
+ * same-origin window (localStorage) and keyed by its `state`: the callback may
+ * land in the popup, in a tab (popup blocked), or in a popup whose opener the
+ * hub's COOP severed, and a sessionStorage copy taken at `window.open` time is
+ * not visible to all three. Single use (`takePending` deletes on read) and
+ * short-lived (`PENDING_TTL_MS`); never the session itself.
+ */
 export interface PendingWebHandoff {
   readonly state: string
   readonly codeVerifier: string
   readonly hubUrl: string
-  readonly mode: WebHandoffMode
 }
 
-export const PENDING_KEY = 'dominevo:web-handoff'
+export const PENDING_PREFIX = 'dominevo:web-handoff:'
+/** The hub's code lives 60 s; a person finishing a sign-in page can take minutes. */
+export const PENDING_TTL_MS = 5 * 60_000
 
 export interface PendingStorage {
+  readonly length: number
+  key(index: number): string | null
   getItem(key: string): string | null
   setItem(key: string, value: string): void
   removeItem(key: string): void
 }
 
-export function savePending(storage: PendingStorage, pending: PendingWebHandoff): void {
-  storage.setItem(PENDING_KEY, JSON.stringify(pending))
+interface StoredPending extends PendingWebHandoff {
+  readonly expiresAt: number
 }
 
-export function clearPending(storage: PendingStorage): void {
-  storage.removeItem(PENDING_KEY)
-}
-
-export function readPending(storage: PendingStorage): PendingWebHandoff | null {
-  const raw = storage.getItem(PENDING_KEY)
+function parseStored(raw: string | null): StoredPending | null {
   if (raw === null) return null
   try {
     const value: unknown = JSON.parse(raw)
     if (typeof value !== 'object' || value === null) return null
-    const { state, codeVerifier, hubUrl, mode } = value as Record<string, unknown>
+    const { state, codeVerifier, hubUrl, expiresAt } = value as Record<string, unknown>
     if (typeof state !== 'string' || typeof codeVerifier !== 'string' || typeof hubUrl !== 'string') return null
-    if (mode !== 'popup' && mode !== 'redirect') return null
-    return { state, codeVerifier, hubUrl, mode }
+    if (typeof expiresAt !== 'number') return null
+    return { state, codeVerifier, hubUrl, expiresAt }
   } catch {
     return null
   }
+}
+
+/** Drop entries nobody came back for. */
+function sweepExpired(storage: PendingStorage, now: number): void {
+  const stale: string[] = []
+  for (let i = 0; i < storage.length; i += 1) {
+    const key = storage.key(i)
+    if (key === null || !key.startsWith(PENDING_PREFIX)) continue
+    const stored = parseStored(storage.getItem(key))
+    if (stored === null || stored.expiresAt <= now) stale.push(key)
+  }
+  for (const key of stale) storage.removeItem(key)
+}
+
+export function savePending(storage: PendingStorage, pending: PendingWebHandoff, now: number = Date.now()): void {
+  sweepExpired(storage, now)
+  const stored: StoredPending = { ...pending, expiresAt: now + PENDING_TTL_MS }
+  storage.setItem(`${PENDING_PREFIX}${pending.state}`, JSON.stringify(stored))
+}
+
+/** Read AND delete: an entry is redeemed once, whatever comes of it. `null` when absent, expired or malformed. */
+export function takePending(storage: PendingStorage, state: string, now: number = Date.now()): PendingWebHandoff | null {
+  const key = `${PENDING_PREFIX}${state}`
+  const stored = parseStored(storage.getItem(key))
+  storage.removeItem(key)
+  if (stored === null || stored.expiresAt <= now || stored.state !== state) return null
+  return { state: stored.state, codeVerifier: stored.codeVerifier, hubUrl: stored.hubUrl }
+}
+
+export function discardPending(storage: PendingStorage, state: string): void {
+  storage.removeItem(`${PENDING_PREFIX}${state}`)
 }
 
 /** A fresh PKCE pair and the URL to open for it. */

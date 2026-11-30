@@ -5,7 +5,7 @@
  * login asks for the hub URL only and signs in on the hub's own domain.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import React from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
@@ -53,5 +53,29 @@ describe('login on a foreign web origin', () => {
     setTestPlatform('ios')
     await mountLogin('https://hub.example.com')
     expect(screen.getByPlaceholderText('Username')).toBeTruthy()
+  })
+
+  it('a second click while the popup is pending keeps one listener and one pending entry', async () => {
+    const location = { href: 'about:blank' }
+    const popup = { location, close: vi.fn() } as unknown as Window
+    vi.spyOn(window, 'open').mockReturnValue(popup)
+    const add = vi.spyOn(window, 'addEventListener')
+    const remove = vi.spyOn(window, 'removeEventListener')
+    await mountLogin('https://hub.example.com')
+    const button = screen.getByText('Sign in on your hub')
+    await act(async () => {
+      fireEvent.click(button)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    await act(async () => {
+      fireEvent.click(button)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    const pending = Object.keys(window.localStorage).filter((k) => k.startsWith('dominevo:web-handoff:'))
+    expect(pending).toHaveLength(1)
+    const count = (spy: typeof add): number => spy.mock.calls.filter(([type]) => type === 'message').length
+    expect(count(add) - count(remove)).toBe(1)
+    vi.restoreAllMocks()
+    window.localStorage.clear()
   })
 })

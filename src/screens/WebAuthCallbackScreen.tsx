@@ -9,14 +9,8 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { router } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useServer } from '../app/ServerProvider.js'
-import {
-  exchangeWebCode,
-  parseWebCallback,
-  readPending,
-  webHandoffErrorKey,
-  type WebHandoffError,
-} from '../auth/web-handoff.js'
-import { discardPending, forwardToOpener, loadPendingStorage, runsInSigninPopup } from '../auth/web-handoff-window.js'
+import { exchangeWebCode, parseWebCallback, webHandoffErrorKey, type WebHandoffError } from '../auth/web-handoff.js'
+import { forwardToOpener, runsInSigninPopup, stripCallbackQuery, takePendingFor } from '../auth/web-handoff-window.js'
 import { useSessionNotice } from '../auth/session-notice-store.js'
 import { useDeviceNotice } from '../device-cert/device-notice-store.js'
 import { sameHubOrigin } from '../connection/hub-origin.js'
@@ -31,22 +25,25 @@ export function WebAuthCallbackScreen() {
   const [error, setError] = useState<WebHandoffError | null>(null)
   const started = useRef(false)
 
+  const callbackSearch = useRef<string | null>(null)
+  // On mount, before anything reads it, in every mode and for every outcome: the code leaves the address bar.
   useEffect(() => {
-    if (loading || started.current) return
+    callbackSearch.current = stripCallbackQuery()
+    if (runsInSigninPopup()) forwardToOpener(callbackSearch.current)
+  }, [])
+
+  useEffect(() => {
+    if (loading || started.current || callbackSearch.current === null || runsInSigninPopup()) return
     started.current = true
-    const search = window.location.search
-    if (runsInSigninPopup()) {
-      forwardToOpener(search)
-      return
-    }
-    const storage = loadPendingStorage()
-    const pending = storage === null ? null : readPending(storage)
+    const search = callbackSearch.current
+    const state = new URLSearchParams(search).get('state')
+    const pending = state === null ? null : takePendingFor(state)
     if (pending === null) {
-      setError('wrong-verifier')
+      // Nothing of ours to complete (another browser, an expired run). A refusal the hub sent still says why.
+      const refusal = parseWebCallback(search, '')
+      setError(refusal.status === 'error' && refusal.error !== 'state-mismatch' ? refusal.error : 'wrong-verifier')
       return
     }
-    // The pending entry is single use: gone before the exchange, whatever comes of it.
-    discardPending()
     const callback = parseWebCallback(search, pending.state)
     if (callback.status === 'error') {
       setError(callback.error)

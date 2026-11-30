@@ -24,21 +24,8 @@ import { fetchLoginMethods, primaryBrowserArms, type BrowserArm, type LoginMetho
 import { deviceCertDeps, deviceCertificatesSupported } from '../device-cert/deps.js'
 import { createHandoffDeps } from '../device-cert/runtime.js'
 import { runAppLoginHandoff } from '../device-cert/run-app-login-handoff.js'
-import {
-  exchangeWebCode,
-  isForeignOrigin,
-  parseWebCallback,
-  readPending,
-  webHandoffErrorKey,
-  type WebHandoffError,
-} from '../auth/web-handoff.js'
-import {
-  awaitSigninResult,
-  beginWebSignin,
-  discardPending,
-  loadPendingStorage,
-  openSigninWindow,
-} from '../auth/web-handoff-window.js'
+import { isForeignOrigin, webHandoffErrorKey } from '../auth/web-handoff.js'
+import { startWebSignin, type WebSigninRun } from '../auth/web-signin-flow.js'
 import { handoffLang } from '../device-cert/app-login-handoff.js'
 import i18n from '../app/i18n.js'
 import { log } from '../lib/logger.js'
@@ -449,51 +436,42 @@ export function LoginScreen({
   /** A web page on another origin than the hub cannot run the hub's second factor: sign in on the hub's own
    *  domain (popup, else this tab) and take the one-shot code back (src/auth/web-handoff.ts). */
   const foreignWeb = Platform.OS === 'web' && typeof window !== 'undefined' && isForeignOrigin(window.location.origin, trimmedUrl)
-  const handleWebHubSignIn = async (): Promise<void> => {
-    if (submitting) return
-    // Opened inside the click, before any await: a popup opened later is blocked.
-    const popup = openSigninWindow()
+  // The run waiting on the hub's window, if any. A click while one waits REPLACES it (the escape for a
+  // window the person closed): the old run is cancelled and clears its own listener and pending entry.
+  const webRun = useRef<WebSigninRun | null>(null)
+  const handleWebHubSignIn = (): void => {
+    if (submitting && webRun.current === null) return
+    // Everything up to the popup is synchronous: a window opened after an await is blocked.
     if (!isValidServerUrl(trimmedUrl)) {
-      popup?.close()
       setError(t('v2.login.invalidServerUrl'))
       return
     }
     if (isMixedContentHub(currentPageProtocol(), trimmedUrl)) {
-      popup?.close()
       setError(t('v2.login.needsHttps'))
       return
     }
-    await rememberServerUrl(trimmedUrl)
+    webRun.current?.cancel()
+    const run = startWebSignin({ hubUrl: trimmedUrl, lang: handoffLang(i18n.resolvedLanguage) })
+    webRun.current = run
+    void rememberServerUrl(trimmedUrl)
     setError('')
     setSubmitting(true)
-    const fail = (code: WebHandoffError): void => setError(t(webHandoffErrorKey(code)))
-    try {
-      const mode = await beginWebSignin({ hubUrl: trimmedUrl, popup, lang: handoffLang(i18n.resolvedLanguage) })
-      if (mode === null) return fail('failed')
-      // A redirect leaves the page; the callback route finishes the sign-in.
-      if (mode === 'redirect' || popup === null) return
-      const search = await awaitSigninResult(popup)
-      const storage = loadPendingStorage()
-      const pending = storage === null ? null : readPending(storage)
-      discardPending()
-      if (search === null || pending === null) return // popup closed without an answer
-      const callback = parseWebCallback(search, pending.state)
-      if (callback.status === 'error') {
-        if (callback.error !== 'cancelled') fail(callback.error)
-        return
+    void run.done.then(async (outcome) => {
+      // A newer click owns the screen now.
+      if (webRun.current !== run) return
+      webRun.current = null
+      try {
+        if (outcome.kind === 'error') {
+          log.warn('login', 'Web sign-in refused', { error: outcome.error })
+          setError(t(webHandoffErrorKey(outcome.error)))
+        } else if (outcome.kind === 'signed-in') {
+          await persist({ token: outcome.token, refreshToken: outcome.refreshToken })
+        }
+      } finally {
+        // A redirect leaves the page; the callback route finishes the sign-in.
+        if (outcome.kind !== 'redirected') setSubmitting(false)
       }
-      const result = await exchangeWebCode(pending, { code: callback.code, state: pending.state })
-      if (result.status === 'error') {
-        log.warn('login', 'Web sign-in exchange refused', { error: result.error })
-        return fail(result.error)
-      }
-      await persist({ token: result.token, refreshToken: result.refreshToken })
-    } catch (err) {
-      log.warn('login', 'Web sign-in failed', { message: err instanceof Error ? err.message : String(err) })
-      fail('failed')
-    } finally {
-      setSubmitting(false)
-    }
+    })
   }
 
   /** "Sign in with this device": the stored certificate, on purpose (a tap). */
@@ -657,7 +635,7 @@ export function LoginScreen({
                 onChangePassword={setPassword}
                 onToggleShowPassword={() => setShowPassword((v) => !v)}
                 onSubmit={() => void handleSubmitCredentials()}
-                hubSignIn={foreignWeb ? () => void handleWebHubSignIn() : undefined}
+                hubSignIn={foreignWeb ? handleWebHubSignIn : undefined}
                 methods={loginButtons({
                   views: methods,
                   hasDeviceCert,
@@ -881,7 +859,8 @@ function CredentialsForm({
       {hubSignIn !== undefined ? (
         <PrimaryButton
           colors={colors}
-          disabled={serverUrl.trim().length === 0 || submitting}
+          // Not disabled while the hub's window is pending: clicking again replaces it.
+          disabled={serverUrl.trim().length === 0}
           submitting={submitting}
           label={t('v2.login.signInOnHub')}
           loadingLabel={t('v2.login.signingIn')}

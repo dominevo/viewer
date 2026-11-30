@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { webcrypto } from 'node:crypto'
 import {
-  PENDING_KEY,
+  PENDING_PREFIX,
+  PENDING_TTL_MS,
+  discardPending,
+  takePending,
   buildWebSigninUrl,
   createWebHandoff,
   exchangeWebCode,
   isForeignOrigin,
   parseWebCallback,
-  readPending,
   savePending,
   webCallbackUrl,
   webHandoffErrorKey,
@@ -30,13 +32,17 @@ function memory(): PendingStorage & { data: Map<string, string> } {
   const data = new Map<string, string>()
   return {
     data,
+    get length() {
+      return data.size
+    },
+    key: (i) => [...data.keys()][i] ?? null,
     getItem: (k) => data.get(k) ?? null,
     setItem: (k, v) => void data.set(k, v),
     removeItem: (k) => void data.delete(k),
   }
 }
 
-const PENDING: PendingWebHandoff = { state: 'st-1', codeVerifier: 'ver-1', hubUrl: 'https://hub.example', mode: 'popup' }
+const PENDING: PendingWebHandoff = { state: 'st-1', codeVerifier: 'ver-1', hubUrl: 'https://hub.example' }
 
 describe('foreign origin', () => {
   it('is foreign when the page is not the hub origin', () => {
@@ -117,14 +123,40 @@ describe('callback parsing and the state check', () => {
 })
 
 describe('pending storage', () => {
-  it('round-trips and rejects a malformed entry', () => {
+  it('is keyed by state, read once and then gone', () => {
+    const s = memory()
+    savePending(s, PENDING, 1000)
+    expect(s.data.has(`${PENDING_PREFIX}st-1`)).toBe(true)
+    expect(takePending(s, 'st-1', 2000)).toEqual(PENDING)
+    expect(takePending(s, 'st-1', 2000)).toBeNull()
+    expect(s.data.size).toBe(0)
+  })
+  it('refuses an entry past its lifetime, and still deletes it', () => {
+    const s = memory()
+    savePending(s, PENDING, 1000)
+    expect(takePending(s, 'st-1', 1000 + PENDING_TTL_MS)).toBeNull()
+    expect(s.data.size).toBe(0)
+  })
+  it('does not hand one run the entry of another', () => {
+    const s = memory()
+    savePending(s, PENDING, 1000)
+    expect(takePending(s, 'st-2', 2000)).toBeNull()
+    expect(takePending(s, 'st-1', 2000)).toEqual(PENDING)
+  })
+  it('sweeps expired entries when a new one is saved, and ignores a malformed one', () => {
+    const s = memory()
+    savePending(s, { ...PENDING, state: 'old' }, 1000)
+    s.setItem(`${PENDING_PREFIX}junk`, 'not json')
+    s.setItem('unrelated', 'keep')
+    savePending(s, PENDING, 1000 + PENDING_TTL_MS + 1)
+    expect([...s.data.keys()].sort()).toEqual([`${PENDING_PREFIX}st-1`, 'unrelated'])
+    expect(takePending(s, 'junk')).toBeNull()
+  })
+  it('discards on request', () => {
     const s = memory()
     savePending(s, PENDING)
-    expect(readPending(s)).toEqual(PENDING)
-    s.setItem(PENDING_KEY, '{"state":1}')
-    expect(readPending(s)).toBeNull()
-    s.setItem(PENDING_KEY, 'not json')
-    expect(readPending(s)).toBeNull()
+    discardPending(s, 'st-1')
+    expect(takePending(s, 'st-1')).toBeNull()
   })
 })
 
