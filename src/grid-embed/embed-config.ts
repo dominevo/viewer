@@ -238,6 +238,9 @@ export interface SingleViewExtras {
 export interface CameraOverlayEntry {
   readonly deviceId: number
   readonly overlay: OverlayConfig
+  /** The name the app shows for this camera (`CameraInfo.name`: the operator's
+   *  local rename, else the hub's). Absent or blank = the page reads the hub's. */
+  readonly name?: string
 }
 
 /** The per-device map the embed receives — only the cameras that placed
@@ -249,8 +252,13 @@ export function buildTileOverlayMap(
 ): Readonly<Record<string, TileOverlayEmbedConfig>> {
   const map: Record<string, TileOverlayEmbedConfig> = {}
   for (const entry of entries) {
-    const config = tileOverlayFor(entry.overlay, size, entry.deviceId)
-    if (config !== null) map[String(entry.deviceId)] = config
+    const rows = tileOverlayFor(entry.overlay, size, entry.deviceId)
+    // The name rides EVERY camera: the tile's name bar is not an indicator the
+    // camera placed, and without it the page falls back to its own read of the
+    // hub's list — and from there to "Camera <id>".
+    const name = entry.name?.trim() ?? ''
+    if (rows === null && name === '') continue
+    map[String(entry.deviceId)] = name === '' ? (rows ?? {}) : { ...(rows ?? {}), cameraNameText: name }
   }
   return map
 }
