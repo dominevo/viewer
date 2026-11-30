@@ -21,6 +21,7 @@ import {
   type PendingStorage,
   type PendingWebHandoff,
 } from './web-handoff.js'
+import { type AppLocale } from '../../shared/app-locales.js'
 
 export const SIGNIN_POPUP_NAME = 'dominevo-web-signin'
 export const SIGNIN_MESSAGE = 'dominevo:web-signin-result'
@@ -63,7 +64,7 @@ export type WebSigninStart = { readonly mode: 'popup' | 'redirect'; readonly sta
 export async function beginWebSignin(input: {
   readonly hubUrl: string
   readonly popup: Window | null
-  readonly lang?: 'en' | 'it'
+  readonly lang?: AppLocale
 }): Promise<WebSigninStart | null> {
   const storage = pendingStorage()
   if (storage === null) {

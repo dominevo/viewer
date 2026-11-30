@@ -28,6 +28,7 @@
  * Run: `node scripts/check-event-label-coverage.mjs` (wired into `ts-check`).
  */
 import { createRequire } from 'node:module'
+import { loadAppLocales } from './app-locales.mjs'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
@@ -44,7 +45,7 @@ const {
 } = require('@dominevo/types')
 
 /** The locales every operator-facing string must exist in. */
-const LOCALES = ['en', 'it']
+const LOCALES = loadAppLocales()
 
 const AUDIO_PREFIX = 'audio-'
 

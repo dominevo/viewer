@@ -35,6 +35,7 @@
  * the only name those elements have — which is why a blank is refused below.
  */
 import { z } from 'zod'
+import type { AppLocale } from '../app-locales.js'
 
 /** Every word this surface draws for itself. One key per control, named after
  *  what it labels. */
@@ -97,7 +98,7 @@ export const IT_EVENTS_LABELS: EventsLabels = {
 }
 
 /** The labels a page speaks before any host word is merged in. */
-export function defaultEventsLabels(locale: 'en' | 'it' | undefined): EventsLabels {
+export function defaultEventsLabels(locale: AppLocale | undefined): EventsLabels {
   return locale === 'it' ? IT_EVENTS_LABELS : DEFAULT_EVENTS_LABELS
 }
 
@@ -128,7 +129,7 @@ export type EventsLabelsConfig = Readonly<Record<string, string>>
  * strictly worse than leaving it in English. Anything that is not a string is
  * refused for the same reason — this value crossed a trust boundary.
  */
-export function resolveEventsLabels(input: unknown, locale?: 'en' | 'it'): EventsLabels {
+export function resolveEventsLabels(input: unknown, locale?: AppLocale): EventsLabels {
   const base = defaultEventsLabels(locale)
   if (input === null || typeof input !== 'object') return base
   const given: Record<string, unknown> = input as Record<string, unknown>

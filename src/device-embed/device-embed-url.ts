@@ -22,6 +22,7 @@
  * device, it messages the document that is already up — it does not reload.
  */
 import type { ThemeMode } from '../theme/tokens.js'
+import { DEFAULT_APP_LOCALE, appLocaleOf, type AppLocale } from '../../shared/app-locales.js'
 
 /** The admin's stored-session keys (`addon-admin-ui/src/lib/admin-session.ts`). */
 export const ADMIN_ACCESS_TOKEN_KEY = 'dominevo_admin_token'
@@ -29,11 +30,11 @@ export const ADMIN_REFRESH_TOKEN_KEY = 'dominevo_admin_refresh'
 export const ADMIN_TOKEN_EXPIRES_KEY = 'dominevo_admin_token_expires'
 
 /** The languages the embed page takes on `?lang=`. */
-export type DeviceEmbedLang = 'en' | 'it'
+export type DeviceEmbedLang = AppLocale
 
 /** The app's language, narrowed to one the embed page reads. */
 export function deviceEmbedLang(language: string): DeviceEmbedLang {
-  return language.toLowerCase().startsWith('it') ? 'it' : 'en'
+  return appLocaleOf(language) ?? DEFAULT_APP_LOCALE
 }
 
 export interface DeviceEmbedUrlInput {

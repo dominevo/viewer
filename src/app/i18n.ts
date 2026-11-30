@@ -28,14 +28,17 @@ import { resolveLanguage } from "../data/use-language.js";
 
 import en from "../../locales/en.json";
 import it from "../../locales/it.json";
+import { APP_LOCALES, DEFAULT_APP_LOCALE, appLocaleOf, isAppLocale, type AppLocale } from "../../shared/app-locales.js";
 
-const resources = {
-  en: { translation: en },
-  it: { translation: it },
-};
+// One catalog per shipped locale: `Record<AppLocale, …>` fails to compile when a
+// language is added to `shared/app-locales.ts` without its catalog.
+const catalogs: Readonly<Record<AppLocale, typeof en>> = { en, it };
 
-const deviceLocale = Localization.getLocales()[0]?.languageCode?.slice(0, 2) ?? "en";
-const lng = Object.keys(resources).includes(deviceLocale) ? deviceLocale : "en";
+const resources = Object.fromEntries(
+  APP_LOCALES.map((code) => [code, { translation: catalogs[code] }]),
+);
+
+const lng = appLocaleOf(Localization.getLocales()[0]?.languageCode) ?? DEFAULT_APP_LOCALE;
 
 i18n.use(initReactI18next).init({
   resources,
@@ -56,7 +59,7 @@ void new ServerStore(asyncKvStore)
   .getActiveServerId()
   .then(readBootLanguage)
   .then((saved) => {
-    if (saved === "it" || saved === "en") void i18n.changeLanguage(saved);
+    if (isAppLocale(saved)) void i18n.changeLanguage(saved);
   })
   .catch(() => undefined);
 

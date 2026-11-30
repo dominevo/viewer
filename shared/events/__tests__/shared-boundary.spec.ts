@@ -30,7 +30,7 @@ describe('shared/events boundary', () => {
     const offenders = sources.flatMap(({ name, code }) =>
       [...code.matchAll(/from\s+'([^']+)'/g)]
         .map((m) => m[1] ?? '')
-        .filter((spec) => spec.startsWith('.') && !spec.startsWith('./') && spec !== '../embed-path.js')
+        .filter((spec) => spec.startsWith('.') && !spec.startsWith('./') && spec !== '../embed-path.js' && spec !== '../app-locales.js')
         .map((spec) => `${name} -> ${spec}`),
     )
     expect(offenders).toEqual([])

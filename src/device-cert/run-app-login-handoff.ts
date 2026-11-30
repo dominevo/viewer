@@ -11,6 +11,7 @@ import {
   type HandoffPurpose,
 } from './app-login-handoff.js'
 import { createPkcePair, type PkcePrimitives } from './pkce.js'
+import { type AppLocale } from '../../shared/app-locales.js'
 
 export type AuthSessionResult =
   | { readonly type: 'success'; readonly url: string }
@@ -23,7 +24,7 @@ export interface HandoffDeps {
   /** The canonical `dominevo://auth-callback` (or the dev scheme). */
   readonly callbackUrl: string
   /** The app's current language (`i18n.resolvedLanguage`), read per run. */
-  readonly lang?: () => 'en' | 'it'
+  readonly lang?: () => AppLocale
 }
 
 export type HandoffLeg =

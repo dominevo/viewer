@@ -14,6 +14,7 @@
 import { createPkcePair, type PkcePair, type PkcePrimitives } from '../device-cert/pkce.js'
 import { redeemBoundHandoffCode } from '../device-cert/app-login-handoff.js'
 import type { FetchLike } from './hub-auth-wire.js'
+import { type AppLocale } from '../../shared/app-locales.js'
 
 /** The path the hub redirects back to — exactly `<origin>/auth/callback`. */
 export const WEB_CALLBACK_PATH = '/auth/callback'
@@ -37,7 +38,7 @@ export function buildWebSigninUrl(input: {
   readonly hubUrl: string
   readonly pageOrigin: string
   readonly pkce: Pick<PkcePair, 'codeChallenge' | 'state'>
-  readonly lang?: 'en' | 'it'
+  readonly lang?: AppLocale
 }): string {
   const query = new URLSearchParams({
     code_challenge: input.pkce.codeChallenge,
@@ -135,7 +136,7 @@ export function discardPending(storage: PendingStorage, state: string): void {
 export async function createWebHandoff(input: {
   readonly hubUrl: string
   readonly pageOrigin: string
-  readonly lang?: 'en' | 'it'
+  readonly lang?: AppLocale
   readonly primitives?: PkcePrimitives
 }): Promise<{ readonly url: string; readonly pkce: PkcePair }> {
   const pkce = await createPkcePair(input.primitives ?? webPkcePrimitives)

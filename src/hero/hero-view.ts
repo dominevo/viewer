@@ -14,11 +14,12 @@
  */
 import type { HeroAction, HeroControl, HeroFact, HeroRowModel, HeroText, HeroTone } from '@dominevo/types'
 import type { ColorTokens } from '../theme/tokens.js'
+import { DEFAULT_APP_LOCALE, appLocaleOf, type AppLocale } from '../../shared/app-locales.js'
 
-export type HeroLocale = 'en' | 'it'
+export type HeroLocale = AppLocale
 
 export function heroLocale(language: string | undefined): HeroLocale {
-  return language !== undefined && language.toLowerCase().startsWith('it') ? 'it' : 'en'
+  return appLocaleOf(language) ?? DEFAULT_APP_LOCALE
 }
 
 export function heroText(text: HeroText, locale: HeroLocale): string {

@@ -11,6 +11,7 @@
 
 import { remoteRoleIcon, remoteRoleLabel, remoteRoleLegend, type VocabLocale } from '@dominevo/types/client'
 import { resolveAppBrand, type AppBrand } from './app-brand-icons.js'
+import { DEFAULT_APP_LOCALE, appLocaleOf } from '../../../../shared/app-locales.js'
 
 export interface RemoteLayoutButton {
   readonly id: string
@@ -209,7 +210,7 @@ export function remoteLayoutFromTemplates(raw: unknown, templateId: string): Rem
 
 /** The vocabulary's locales: the app language as `it` or `en` (anything else is English). */
 export function vocabLocale(language: string | undefined): VocabLocale {
-  return typeof language === 'string' && language.slice(0, 2).toLowerCase() === 'it' ? 'it' : 'en'
+  return appLocaleOf(language) ?? DEFAULT_APP_LOCALE
 }
 
 /** A key's name: its own label, else the shared vocabulary's name for its role in `locale`. */

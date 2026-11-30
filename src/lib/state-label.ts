@@ -10,10 +10,11 @@
  */
 import { stateLabel } from '@dominevo/types/client'
 import type { StateLabelLocale } from '@dominevo/types'
+import { DEFAULT_APP_LOCALE, appLocaleOf } from '../../shared/app-locales.js'
 
 /** The dictionary locale for an i18n language tag (`it`, `it-IT` → `it`). */
 export function stateLabelLocale(language: string | undefined): StateLabelLocale {
-  return (language ?? '').toLowerCase().startsWith('it') ? 'it' : 'en'
+  return appLocaleOf(language) ?? DEFAULT_APP_LOCALE
 }
 
 /** The human label of a stored state word, or the word itself. Never throws. */

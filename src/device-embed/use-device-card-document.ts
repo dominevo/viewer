@@ -5,9 +5,10 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { deviceEmbedCardReady, markDeviceEmbed } from './device-embed-timing.js'
+import { type AppLocale } from '../../shared/app-locales.js'
 
 export type DeviceCardTheme = 'light' | 'dark'
-export type DeviceCardLang = 'en' | 'it'
+export type DeviceCardLang = AppLocale
 
 export type DeviceCardHostCommand =
   | {

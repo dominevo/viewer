@@ -12,8 +12,9 @@ import { create } from 'zustand'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { log } from '../lib/logger.js'
 import { onServerScopeChange, scopedStorageKey, whenServerScoped } from './server-scope.js'
+import { isAppLocale, type AppLocale } from '../../shared/app-locales.js'
 
-export type LanguagePreference = 'system' | 'it' | 'en'
+export type LanguagePreference = 'system' | AppLocale
 
 /** Base key; one copy per hub (`scopedStorageKey`). */
 export const LANGUAGE_STORAGE_KEY = 'v2.language'
@@ -21,7 +22,7 @@ export const LANGUAGE_STORAGE_KEY = 'v2.language'
 export const LANGUAGE_DEFAULT: LanguagePreference = 'system'
 
 export function parseLanguagePreference(raw: unknown): LanguagePreference {
-  return raw === 'it' || raw === 'en' || raw === 'system' ? raw : LANGUAGE_DEFAULT
+  return raw === 'system' || isAppLocale(raw) ? raw : LANGUAGE_DEFAULT
 }
 
 interface LanguageState {

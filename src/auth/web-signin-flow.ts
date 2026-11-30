@@ -17,6 +17,7 @@ import {
   type SigninWait,
 } from './web-handoff-window.js'
 import type { FetchLike } from './hub-auth-wire.js'
+import { type AppLocale } from '../../shared/app-locales.js'
 
 export type WebSigninOutcome =
   | { readonly kind: 'signed-in'; readonly token: string; readonly refreshToken: string | null }
@@ -39,7 +40,7 @@ export interface WebSigninRun {
  */
 export function startWebSignin(input: {
   readonly hubUrl: string
-  readonly lang?: 'en' | 'it'
+  readonly lang?: AppLocale
   readonly fetchFn?: FetchLike
 }): WebSigninRun {
   const popup = openSigninWindow()

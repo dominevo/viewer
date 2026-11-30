@@ -12,13 +12,14 @@
 import { APP_SCHEME, HANDOFF_CALLBACK_PATH, canonicalizeCallbackUrl } from '../auth/handoff.js'
 import { postHubAuthMutation, type FetchLike, type HubAuthOutcome } from '../auth/hub-auth-wire.js'
 import type { PkcePair } from './pkce.js'
+import { DEFAULT_APP_LOCALE, appLocaleOf, type AppLocale } from '../../shared/app-locales.js'
 
 export type HandoffPurpose = 'new-session' | 'step-up'
-export type AppLang = 'en' | 'it'
+export type AppLang = AppLocale
 
 /** The hub page language for an i18n language tag: Italian, else English. */
 export function handoffLang(resolvedLanguage: string | undefined): AppLang {
-  return resolvedLanguage?.startsWith('it') === true ? 'it' : 'en'
+  return appLocaleOf(resolvedLanguage) ?? DEFAULT_APP_LOCALE
 }
 
 /** The callback the hub's app flow falls back to; any other (the dev scheme) is sent as `redirect`. */

@@ -58,10 +58,11 @@ import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { evalKey, expand, familyValues, loadRegistry, patternText, REGISTRY_FILE, stringConsts } from './i18n-dynamic-keys.mjs'
+import { loadAppLocales } from './app-locales.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE_ROOTS = ['src', 'app']
-const LOCALES = ['en', 'it']
+const LOCALES = loadAppLocales()
 const SKIP_DIRS = new Set(['node_modules', 'dist', '__tests__', '__mocks__', 'testing'])
 const TEST_FILE = /\.(spec|test|stories)\.tsx?$|\.d\.ts$/
 const LOGGER_CALL = /(^|\.)(log|logger|console|Sentry)\??\.(trace|debug|info|warn|error|log|captureMessage)$/
@@ -499,6 +500,11 @@ export function census(root = ROOT) {
     LOCALES.map((n) => [n, flatten(JSON.parse(readFileSync(join(root, 'locales', `${n}.json`), 'utf8')))]),
   )
   const { issues, keyCount } = localeReport(locales)
+  // The catalogs on disk are exactly the language set `shared/app-locales.ts` declares.
+  const onDisk = readdirSync(join(root, 'locales')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5))
+  for (const code of onDisk.filter((c) => !LOCALES.includes(c))) {
+    issues.push(`locales/${code}.json is not in APP_LOCALES (shared/app-locales.ts)`)
+  }
   const strings = []
   const missingKeys = []
   const roots = new RegExp(`^(${[...new Set([...locales.en.keys()].map((k) => k.split('.')[0]))].join('|')})\\.[\\w-]+(\\.[\\w-]+)*$`)
