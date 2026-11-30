@@ -29,7 +29,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   version: require("./package.json").version,
   // Deliberately NOT derived: `runtimeVersion` is the OTA compatibility pin and
   // must stay FIXED across OTA bumps (it moves only on a native release).
-  runtimeVersion: "0.1.7",
+  runtimeVersion: "0.1.9",
   orientation: "default",
   // The PNG stays the web/Android launcher source; iOS takes the Icon Composer
   // bundle through `ios.icon`.
@@ -42,7 +42,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier,
     icon: "./app.icon",
     appleTeamId: process.env.EXPO_APPLE_TEAM_ID ?? "C3F24V5NS5",
-    buildNumber: "5",
+    buildNumber: "6",
     associatedDomains: [`applinks:${LINK_HOST}`],
     infoPlist: {
       // The status bar is decided by the screen's view controller
@@ -95,7 +95,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "android.permission.BLUETOOTH",
     ],
     package: bundleIdentifier,
-    versionCode: 4,
+    versionCode: 5,
     intentFilters: [
       {
         action: "VIEW",
