@@ -53,7 +53,7 @@ import { AUDIO_HIGHLIGHT_HOLD_SEC } from '../components/camera/audio-level.js'
 import { wallMotionOn } from '../grid/grid-motion.js'
 import { WALL_STATUS_BAR } from '../app/status-bar-options.js'
 import { wallSeedBox, wallStatusBarHidden, wallBottomBarHidden, hideStatusBar } from '../grid/wall-bars.js'
-import { resolveToolbarPlacement, wallEdgeInsets, timelineBesideWall, type ToolbarPosition } from '../grid/grid-toolbar-placement.js'
+import { resolveToolbarPlacement, type ToolbarPosition } from '../grid/grid-toolbar-placement.js'
 import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
 import { GridWallTimeline } from '../components/grid/GridWallTimeline.js'
 import {
@@ -95,6 +95,7 @@ import {
   resolveGridLayout,
   resolveGridQuality,
   resolveGridToolbar,
+  resolveGridToolbarOffset,
   useGridLocalStore,
   withAllGridAudio,
   withGridAudioInitial,
@@ -215,9 +216,11 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
     if (gridId === null) setAdhocLocal((prev) => withGridLayout(prev, layout))
     else setGridLayout(gridId, layout)
   }
-  const updateGridToolbar = (position: ToolbarPosition): void => {
-    if (gridId === null) setAdhocLocal((prev) => withGridToolbar(prev, position))
-    else setGridToolbar(gridId, position)
+  // Picking a side from the bar's menu centres the bar on it; a drag also
+  // names where along the side it was dropped.
+  const updateGridToolbar = (position: ToolbarPosition, offset?: number): void => {
+    if (gridId === null) setAdhocLocal((prev) => withGridToolbar(prev, position, offset))
+    else setGridToolbar(gridId, position, offset)
   }
 
   // All grid display options are PER-GRID with built-in defaults — no global
@@ -227,6 +230,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   const options = useMemo(() => resolveGridOptions(grid?.options, wallLayout), [grid?.options, wallLayout])
   const quality = resolveGridQuality(gridLocal)
   const toolbarPosition = resolveGridToolbar(gridLocal)
+  const toolbarOffset = resolveGridToolbarOffset(gridLocal)
 
   // Paused tiles — the one genuinely transient control. The bar's mass button
   // shows Play if ANY is paused (grid-wide or individual) → resumes all; else
@@ -537,17 +541,12 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   )
 
   // Where the toolbar sits: `auto` from the window (landscape → left rail,
-  // portrait → bottom bar) or the side the operator pinned. It overlays the
-  // wall, so the only inputs are the window and the insets of the edges the
-  // wall actually touches.
+  // portrait → bottom bar) or the side and spot the operator dragged it to.
+  // It overlays the wall and ignores the safe area, so the only inputs are the
+  // window and the stored pick.
   const toolbarPlacement = useMemo(
-    () => resolveToolbarPlacement({ position: toolbarPosition, width: winW, height: winH }),
-    [toolbarPosition, winW, winH],
-  )
-  const besideWall = timelineBesideWall(timelineShape, showTimeline, timelineOn)
-  const toolbarInsets = useMemo(
-    () => wallEdgeInsets(insets, besideWall),
-    [insets, besideWall],
+    () => resolveToolbarPlacement({ position: toolbarPosition, offset: toolbarOffset, width: winW, height: winH }),
+    [toolbarPosition, toolbarOffset, winW, winH],
   )
 
   // Persisted per-grid highlight triggers (defaults filled) — edited live from
@@ -617,7 +616,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
       toolbarPosition={toolbarPosition}
       onSelectToolbarPosition={updateGridToolbar}
       placement={toolbarPlacement}
-      insets={toolbarInsets}
+      onMoveToolbar={updateGridToolbar}
       panelKey={barPanelKey}
       onPanelKey={setBarPanelKey}
     />

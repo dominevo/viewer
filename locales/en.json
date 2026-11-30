@@ -623,6 +623,7 @@
       "positionAuto": "Auto",
       "positionLeft": "Left",
       "positionRight": "Right",
+      "positionTop": "Top",
       "positionBottom": "Bottom",
       "fullscreen": "Fullscreen",
       "exitFullscreen": "Exit fullscreen"

@@ -623,6 +623,7 @@
       "positionAuto": "Automatica",
       "positionLeft": "A sinistra",
       "positionRight": "A destra",
+      "positionTop": "In alto",
       "positionBottom": "In basso",
       "fullscreen": "Schermo intero",
       "exitFullscreen": "Esci dallo schermo intero"

@@ -121,6 +121,7 @@ const POSITION_LABEL: Record<ToolbarPosition, string> = {
   auto: 'v2.gridBar.positionAuto',
   left: 'v2.gridBar.positionLeft',
   right: 'v2.gridBar.positionRight',
+  top: 'v2.gridBar.positionTop',
   bottom: 'v2.gridBar.positionBottom',
 }
 

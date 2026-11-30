@@ -31,27 +31,32 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native'
+import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useViewportSize } from '../../hooks/use-viewport-size.js'
+import { hapticTap } from '../../lib/haptics.js'
 import {
   ArrowLeft, Check, type LucideIcon,
   PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelBottomClose, PanelBottomOpen,
+  PanelTopClose, PanelTopOpen,
 } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { Tooltip } from '../ui/Tooltip.js'
-import { SPACING, RADIUS } from '../../theme/tokens.js'
+import { SPACING, RADIUS, withAlpha } from '../../theme/tokens.js'
 import {
-  toolbarOffsets,
+  TOOLBAR_GUTTER,
+  orientationOf,
+  toolbarPopoverBox,
+  toolbarRect,
+  type ToolbarAnchor,
   type ToolbarEdge,
-  type ToolbarInsets,
   type ToolbarPlacement,
+  type ToolbarSize,
 } from '../../grid/grid-toolbar-placement.js'
+import { TOOLBAR_LONG_PRESS_MS, useToolbarDrag } from './use-toolbar-drag.js'
 import { fitControlToolbar, CONTROL_SIZE } from './control-toolbar-fit.js'
 
 /** Ms of inactivity before the bar auto-collapses to its edge handle. */
 const AUTO_HIDE_MS = 4500
-/** The bar's own padding + border across its thickness. */
-const BAR_CHROME = SPACING.sm * 2 + 2
-const NO_INSETS: ToolbarInsets = { top: 0, bottom: 0, left: 0, right: 0 }
 
 /** Which divider-separated run an action belongs to. */
 export type ControlBarGroup = 'transport' | 'view' | 'manage'
@@ -66,6 +71,7 @@ export function controlBarIcons(edge: ToolbarEdge | null): {
 } {
   if (edge === 'left') return { back: ArrowLeft, hide: PanelLeftClose, show: PanelLeftOpen }
   if (edge === 'right') return { back: ArrowLeft, hide: PanelRightClose, show: PanelRightOpen }
+  if (edge === 'top') return { back: ArrowLeft, hide: PanelTopClose, show: PanelTopOpen }
   return { back: ArrowLeft, hide: PanelBottomClose, show: PanelBottomOpen }
 }
 
@@ -117,10 +123,11 @@ export interface FloatingControlBarProps {
    * the grid page has always had.
    */
   readonly docked?: boolean
-  /** Edge and axis of a floating bar. Absent ⇒ the legacy bottom pill. */
+  /** Edge, axis and offset of a floating bar. Absent ⇒ the legacy bottom pill. */
   readonly placement?: ToolbarPlacement
-  /** The window's safe-area insets; read only with a `placement`. */
-  readonly insets?: ToolbarInsets
+  /** A drag of the placed bar ended: the side and the fraction along it. Absent
+   *  ⇒ the bar cannot be dragged. */
+  readonly onMove?: (position: ToolbarAnchor['position'], offset: number) => void
 }
 
 export function FloatingControlBar({
@@ -133,7 +140,7 @@ export function FloatingControlBar({
   onPanelKey,
   docked = false,
   placement,
-  insets = NO_INSETS,
+  onMove,
 }: FloatingControlBarProps) {
   const { colors } = useTheme()
   const { width: winW, height: winH } = useViewportSize()
@@ -144,23 +151,55 @@ export function FloatingControlBar({
   const [interactionEpoch, setInteractionEpoch] = useState(0)
   const bump = useCallback(() => setInteractionEpoch((v) => v + 1), [])
 
-  useEffect(() => {
-    if (docked || !expanded || panelKey !== null) return
-    const t = setTimeout(() => setExpanded(false), AUTO_HIDE_MS)
-    return () => clearTimeout(t)
-  }, [docked, expanded, panelKey, interactionEpoch])
-
   // A popover opened on one edge must not follow the bar to another one.
   const edge = placement?.edge ?? null
+  const vertical = placement?.orientation === 'vertical'
   useEffect(() => {
     onPanelKey(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the edge IS the trigger
   }, [edge])
 
+  // The box the placed bar lives in and the bar's own measure, both LIVE: the
+  // rest position is resolved against them on every render, never cached.
+  // Until the layer is measured the window stands in for it, and the bar stays
+  // invisible until it has been measured too, so it never flashes at a guess.
+  const [measured, setMeasured] = useState<ToolbarSize | null>(null)
+  const [barDims, setBarDims] = useState<BarDims | null>(null)
+  const container = useMemo<ToolbarSize>(() => measured ?? { width: winW, height: winH }, [measured, winW, winH])
+  const barSize = dimsToSize(barDims ?? NO_DIMS, vertical)
+  const rect =
+    edge !== null && placement !== undefined ? toolbarRect(edge, placement.offset, barSize, container) : null
+  const ready = measured !== null && barDims !== null
+
+  const drag = useToolbarDrag({
+    enabled: !docked && onMove !== undefined && ready,
+    edge,
+    rect,
+    container,
+    length: barDims?.length ?? 0,
+    onArm: () => {
+      hapticTap()
+      onPanelKey(null)
+      bump()
+    },
+    onDrop: (anchor) => {
+      bump()
+      onMove?.(anchor.position, anchor.offset)
+    },
+  })
+  const dragging = drag.armed
+
+  useEffect(() => {
+    if (docked || !expanded || panelKey !== null || dragging) return
+    const t = setTimeout(() => setExpanded(false), AUTO_HIDE_MS)
+    return () => clearTimeout(t)
+  }, [docked, expanded, panelKey, dragging, interactionEpoch])
+
   const closePanel = useCallback(() => { onPanelKey(null); setInteractionEpoch((v) => v + 1) }, [onPanelKey])
 
-  const vertical = placement?.orientation === 'vertical'
-  const offsets = useMemo(() => (edge === null ? null : toolbarOffsets(edge, insets)), [edge, insets])
+  const dragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: drag.dragX.get() }, { translateY: drag.dragY.get() }],
+  }))
 
   const separators = useMemo(() => {
     let n = onBack !== undefined ? 1 : 0
@@ -168,21 +207,84 @@ export function FloatingControlBar({
     return docked ? n : n + 1
   }, [actions, onBack, docked])
   const fit = useMemo(() => {
-    if (placement === undefined || offsets === null) return null
-    const available = vertical
-      ? winH - offsets.top - offsets.bottom
-      : winW - offsets.left - offsets.right - SPACING.lg * 2
+    if (placement === undefined) return null
+    const run = vertical ? container.height : container.width
+    const available = run - TOOLBAR_GUTTER * 2
     return fitControlToolbar({
       available: available > 0 ? available : null,
       buttons: actions.length + (onBack ? 1 : 0) + (docked ? 0 : 1),
       badges: actions.filter((a) => a.badge !== undefined).length,
       separators,
     })
-  }, [placement, offsets, vertical, winH, winW, actions, onBack, docked, separators])
+  }, [placement, container, vertical, winH, winW, actions, onBack, docked, separators])
   const size = fit?.size ?? null
 
+  const guard = drag.guardPress
+  // The long press that starts a drag, on every button and on the bar's surface.
+  const hold = { onLongPress: drag.longPress, onPressOut: drag.pressEnd }
+
+  /** The full-window layer a placed bar lives in: the dashed anchor of a drag
+   *  in progress, the popover on the wall's side of the bar, and the bar
+   *  itself, lifted by the drag's own transform. */
+  const placedLayer = (content: React.ReactNode, pop: React.ReactNode) => {
+    const ghost =
+      drag.armed && drag.target !== null && barDims !== null
+        ? toolbarRect(
+            drag.target.position,
+            drag.target.offset,
+            dimsToSize(barDims, orientationOf(drag.target.position) === 'vertical'),
+            container,
+          )
+        : null
+    const popoverBox =
+      pop !== null && rect !== null && edge !== null
+        ? toolbarPopoverBox(edge, rect, container)
+        : null
+    return (
+      <View
+        style={styles.layer}
+        pointerEvents="box-none"
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout
+          setMeasured((prev) => (prev !== null && prev.width === width && prev.height === height ? prev : { width, height }))
+        }}
+      >
+        {ghost !== null ? (
+          <View
+            pointerEvents="none"
+            testID="grid-toolbar-anchor"
+            style={[
+              styles.anchor,
+              { left: ghost.x, top: ghost.y, width: ghost.width, height: ghost.height },
+              { borderColor: colors.primary, backgroundColor: withAlpha(colors.primary, 0.12) },
+            ]}
+          />
+        ) : null}
+        {pop !== null && popoverBox !== null ? (
+          <View style={[styles.wrap, popoverBox, boundsStyle(container)]} pointerEvents="box-none">{pop}</View>
+        ) : null}
+        <Animated.View
+          {...drag.handlers}
+          pointerEvents="box-none"
+          onLayout={(e) => {
+            const { width, height } = e.nativeEvent.layout
+            const next = vertical ? { length: height, thickness: width } : { length: width, thickness: height }
+            setBarDims((prev) => (prev !== null && prev.length === next.length && prev.thickness === next.thickness ? prev : next))
+          }}
+          style={[
+            styles.wrap,
+            { left: rect?.x ?? 0, top: rect?.y ?? 0, opacity: ready ? 1 : 0 },
+            dragStyle,
+          ]}
+        >
+          {content}
+        </Animated.View>
+      </View>
+    )
+  }
+
   if (!expanded && !docked) {
-    if (placement === undefined || offsets === null || edge === null) {
+    if (placement === undefined || edge === null) {
       return (
         <Pressable
           onPress={() => setExpanded(true)}
@@ -197,29 +299,30 @@ export function FloatingControlBar({
     }
     // The stub: back (when the page has one) and the way to bring the bar back.
     const { show: ExpandIcon } = controlBarIcons(edge)
-    return (
-      <View style={[styles.wrap, wrapBox(edge, offsets)]} pointerEvents="box-none">
-        <View
-          style={[
-            styles.bar,
-            styles.barPlaced,
-            vertical ? styles.barColumn : styles.barRow,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          {onBack ? <BarButton icon={controlBarIcons(edge).back} tip={backTip ?? ''} onPress={onBack} size={CONTROL_SIZE} testID="grid-toolbar-stub-back" /> : null}
-          <BarButton icon={ExpandIcon} tip={showTip} onPress={() => setExpanded(true)} size={CONTROL_SIZE} testID="grid-toolbar-stub-show" />
-        </View>
-      </View>
+    return placedLayer(
+      <Pressable
+        accessible={false}
+        {...hold}
+        delayLongPress={TOOLBAR_LONG_PRESS_MS}
+        style={[
+          styles.bar,
+          styles.barPlaced,
+          vertical ? styles.barColumn : styles.barRow,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        {onBack ? <BarButton icon={controlBarIcons(edge).back} tip={backTip ?? ''} onPress={guard(onBack)} size={CONTROL_SIZE} testID="grid-toolbar-stub-back" {...hold} /> : null}
+        <BarButton icon={ExpandIcon} tip={showTip} onPress={guard(() => setExpanded(true))} size={CONTROL_SIZE} testID="grid-toolbar-stub-show" {...hold} />
+      </Pressable>,
+      null,
     )
   }
 
   const openAction = actions.find((a) => a.key === panelKey && a.panel !== undefined)
-  const thickness = (size ?? CONTROL_SIZE) + BAR_CHROME
 
   const buttons: React.ReactNode[] = []
   if (onBack) {
-    buttons.push(<BarButton key="__back" icon={controlBarIcons(edge).back} tip={backTip ?? ''} onPress={onBack} size={size} testID="grid-toolbar-back" />)
+    buttons.push(<BarButton key="__back" icon={controlBarIcons(edge).back} tip={backTip ?? ''} onPress={guard(onBack)} size={size} testID="grid-toolbar-back" {...hold} />)
     buttons.push(<Sep key="__sep-back" vertical={vertical === true} />)
   }
   actions.forEach((action, i) => {
@@ -235,7 +338,8 @@ export function FloatingControlBar({
         disabled={action.disabled}
         size={size}
         testID={`grid-toolbar-${action.key}`}
-        onPress={() => {
+        {...hold}
+        onPress={guard(() => {
           if (action.panel !== undefined) {
             onPanelKey(panelKey === action.key ? null : action.key)
           } else {
@@ -243,7 +347,7 @@ export function FloatingControlBar({
             onPanelKey(null)
           }
           bump()
-        }}
+        })}
       />,
     )
   })
@@ -257,7 +361,8 @@ export function FloatingControlBar({
         tip={hideTip}
         size={size}
         testID="grid-toolbar-hide"
-        onPress={() => { onPanelKey(null); setExpanded(false) }}
+        {...hold}
+        onPress={guard(() => { onPanelKey(null); setExpanded(false) })}
       />,
     )
   }
@@ -288,7 +393,7 @@ export function FloatingControlBar({
     </View>
   ) : null
 
-  if (placement === undefined || offsets === null || edge === null) {
+  if (placement === undefined || edge === null) {
     return (
       <>
         {popover}
@@ -297,8 +402,13 @@ export function FloatingControlBar({
     )
   }
 
-  const bar = (
-    <View style={barStyle} pointerEvents="box-none">
+  return placedLayer(
+    <Pressable
+      accessible={false}
+      {...hold}
+      delayLongPress={TOOLBAR_LONG_PRESS_MS}
+      style={[barStyle, boundsStyle(container)]}
+    >
       {fit?.scroll ? (
         <ScrollView
           horizontal={!vertical}
@@ -311,41 +421,29 @@ export function FloatingControlBar({
       ) : (
         <View style={[vertical ? styles.barColumn : styles.barRow, gapStyle]}>{buttons}</View>
       )}
-    </View>
-  )
-  const popoverBox = popoverWrapBox(edge, offsets, thickness)
-  return (
-    <>
-      {popover ? (
-        <View style={[styles.wrap, popoverBox]} pointerEvents="box-none">{popover}</View>
-      ) : null}
-      <View style={[styles.wrap, wrapBox(edge, offsets)]} pointerEvents="box-none">{bar}</View>
-    </>
+    </Pressable>,
+    popover,
   )
 }
 
-/** The box the bar is centred in: the rail's whole side, or the bottom strip. */
-function wrapBox(edge: ToolbarEdge, o: { top: number; bottom: number; left: number; right: number }) {
-  if (edge === 'bottom') return { left: o.left, right: o.right, bottom: o.bottom, alignItems: 'center' as const }
-  return edge === 'left'
-    ? { left: o.left, top: o.top, bottom: o.bottom, justifyContent: 'center' as const }
-    : { right: o.right, top: o.top, bottom: o.bottom, justifyContent: 'center' as const }
+const NO_DIMS: BarDims = { length: 0, thickness: 0 }
+
+interface BarDims {
+  readonly length: number
+  readonly thickness: number
 }
 
-/** The same box, pushed off the bar by its thickness, so the popover opens on
- *  the wall's side of it. */
-function popoverWrapBox(
-  edge: ToolbarEdge,
-  o: { top: number; bottom: number; left: number; right: number },
-  thickness: number,
-) {
-  const push = thickness + SPACING.sm
-  if (edge === 'bottom') {
-    return { left: o.left, right: o.right, bottom: o.bottom + push, alignItems: 'center' as const }
+/** The bar's measure as a box, either way up. */
+function dimsToSize(dims: BarDims, vertical: boolean): ToolbarSize {
+  return vertical ? { width: dims.thickness, height: dims.length } : { width: dims.length, height: dims.thickness }
+}
+
+/** A placed bar or popover never outgrows the window minus its gutters. */
+function boundsStyle(container: ToolbarSize) {
+  return {
+    maxWidth: Math.max(0, container.width - TOOLBAR_GUTTER * 2),
+    maxHeight: Math.max(0, container.height - TOOLBAR_GUTTER * 2),
   }
-  return edge === 'left'
-    ? { left: o.left + push, top: o.top, bottom: o.bottom, justifyContent: 'center' as const, alignItems: 'flex-start' as const }
-    : { right: o.right + push, top: o.top, bottom: o.bottom, justifyContent: 'center' as const, alignItems: 'flex-end' as const }
 }
 
 function Sep({ vertical }: { readonly vertical: boolean }) {
@@ -419,6 +517,8 @@ function BarButton({
   disabled = false,
   size = null,
   testID,
+  onLongPress,
+  onPressOut,
 }: {
   readonly icon: LucideIcon
   readonly tip: string
@@ -428,12 +528,18 @@ function BarButton({
   readonly disabled?: boolean
   readonly size?: number | null
   readonly testID?: string
+  /** The hold that starts a drag of the whole bar (placed bars only). */
+  readonly onLongPress?: () => void
+  readonly onPressOut?: () => void
 }) {
   const { colors } = useTheme()
   return (
     <Tooltip label={tip}>
       <Pressable
         onPress={onPress}
+        onLongPress={onLongPress}
+        onPressOut={onPressOut}
+        delayLongPress={TOOLBAR_LONG_PRESS_MS}
         disabled={disabled}
         accessibilityRole="button"
         accessibilityLabel={tip}
@@ -482,14 +588,21 @@ const styles = StyleSheet.create({
     position: 'relative',
     bottom: undefined,
     alignSelf: 'auto',
-    maxWidth: '100%',
-    maxHeight: '100%',
     padding: SPACING.sm,
   },
   barRow: { flexDirection: 'row', alignItems: 'center' },
   barColumn: { flexDirection: 'column', alignItems: 'center' },
-  /** The full-edge box a placed bar or popover is centred in. */
+  /** The window-sized layer a placed bar lives in. */
+  layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  /** A placed bar or popover: positioned by its rect, in the layer. */
   wrap: { position: 'absolute' },
+  /** Where a drag will land: the on-demand window's dashed anchor, on the bar. */
+  anchor: {
+    position: 'absolute',
+    borderRadius: RADIUS.xl,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+  },
   /** Docked: in the host's row, centred, no lift off the edge. */
   barDocked: {
     position: 'relative',

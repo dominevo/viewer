@@ -14,8 +14,11 @@
  *   • layout     — 'auto' or a fixed column count (moved here 2026-10-21 by
  *                  `two-levels-migration.ts` out of the grid's `options`)
  *   • toolbar    — where the wall's toolbar sits: 'auto' (the system decides
- *                  from the orientation) or a side the operator pinned. A
- *                  device fact: a tablet and a phone are held differently.
+ *                  from the orientation) or a side the operator pinned
+ *                  (`left` | `right` | `top` | `bottom`), with `toolbarOffset`,
+ *                  the fraction 0..1 along that side where it was dropped
+ *                  (absent ⇒ centred). A device fact: a tablet and a phone are
+ *                  held differently.
  *
  * The values on disk before the split are moved here ONCE by
  * `device-local-migration.ts`, which `hydrate()` awaits first.
@@ -26,7 +29,13 @@ import { log } from '../lib/logger.js'
 import { isStreamQuality, type StreamQuality } from './settings-store.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
 import { isGridLayout, type GridLayout } from './grid-store.js'
-import { parseToolbarPosition, type ToolbarPosition } from '../grid/grid-toolbar-placement.js'
+import {
+  TOOLBAR_OFFSET_DEFAULT,
+  clampOffset,
+  parseToolbarOffset,
+  parseToolbarPosition,
+  type ToolbarPosition,
+} from '../grid/grid-toolbar-placement.js'
 
 /** One grid's device-local state. Absent fields = never set. */
 export interface GridLocal {
@@ -38,6 +47,8 @@ export interface GridLocal {
   readonly layout?: GridLayout
   /** Toolbar position on this device. Absent ⇒ 'auto'. */
   readonly toolbar?: ToolbarPosition
+  /** Where along the pinned side the bar was dropped, 0..1. Absent ⇒ centred. */
+  readonly toolbarOffset?: number
 }
 
 /** The full persisted document, keyed by grid id. */
@@ -67,6 +78,7 @@ interface MutableGridLocal {
   quality?: StreamQuality
   layout?: GridLayout
   toolbar?: ToolbarPosition
+  toolbarOffset?: number
 }
 
 function compact(entry: GridLocal): GridLocal {
@@ -74,7 +86,11 @@ function compact(entry: GridLocal): GridLocal {
   if (entry.audioOnIds && entry.audioOnIds.length > 0) next.audioOnIds = entry.audioOnIds
   if (entry.quality) next.quality = entry.quality
   if (entry.layout !== undefined && entry.layout !== 'auto') next.layout = entry.layout
-  if (entry.toolbar !== undefined && entry.toolbar !== 'auto') next.toolbar = entry.toolbar
+  if (entry.toolbar !== undefined && entry.toolbar !== 'auto') {
+    next.toolbar = entry.toolbar
+    const offset = entry.toolbarOffset === undefined ? TOOLBAR_OFFSET_DEFAULT : clampOffset(entry.toolbarOffset)
+    if (offset !== TOOLBAR_OFFSET_DEFAULT) next.toolbarOffset = offset
+  }
   return next
 }
 
@@ -102,14 +118,25 @@ export function withGridLayout(entry: GridLocal, layout: GridLayout): GridLocal 
   return compact({ ...entry, layout })
 }
 
-/** Set the toolbar position ('auto' is stored as absence). */
-export function withGridToolbar(entry: GridLocal, toolbar: ToolbarPosition): GridLocal {
-  return compact({ ...entry, toolbar })
+/** Set the toolbar position ('auto' is stored as absence) and where along the
+ *  side it sits (centred unless given; the centre is stored as absence too). */
+export function withGridToolbar(
+  entry: GridLocal,
+  toolbar: ToolbarPosition,
+  offset: number = TOOLBAR_OFFSET_DEFAULT,
+): GridLocal {
+  return compact({ ...entry, toolbar, toolbarOffset: offset })
 }
 
 /** The toolbar position on this device: the stored pick, or 'auto'. */
 export function resolveGridToolbar(entry: GridLocal | undefined): ToolbarPosition {
   return entry?.toolbar ?? 'auto'
+}
+
+/** Where along its side the toolbar sits on this device: the dropped fraction,
+ *  or the centre. */
+export function resolveGridToolbarOffset(entry: GridLocal | undefined): number {
+  return entry?.toolbarOffset ?? TOOLBAR_OFFSET_DEFAULT
 }
 
 /** The wall's effective layout on this device: the stored pick, or 'auto'. */
@@ -152,7 +179,11 @@ export function parseGridLocalEntry(raw: unknown): GridLocal | null {
   if (isStreamQuality(raw.quality)) next.quality = raw.quality
   if (typeof raw.layout === 'number' && isGridLayout(raw.layout)) next.layout = Math.floor(raw.layout)
   const toolbar = parseToolbarPosition(raw.toolbar)
-  if (toolbar !== null && toolbar !== 'auto') next.toolbar = toolbar
+  if (toolbar !== null && toolbar !== 'auto') {
+    next.toolbar = toolbar
+    const offset = parseToolbarOffset(raw.toolbarOffset)
+    if (offset !== null && offset !== TOOLBAR_OFFSET_DEFAULT) next.toolbarOffset = offset
+  }
   return Object.keys(next).length > 0 ? next : null
 }
 
@@ -199,7 +230,7 @@ interface GridLocalState {
   setAllGridAudio: (gridId: string, deviceIds: readonly number[], on: boolean) => void
   setGridQuality: (gridId: string, quality: StreamQuality) => void
   setGridLayout: (gridId: string, layout: GridLayout) => void
-  setGridToolbar: (gridId: string, toolbar: ToolbarPosition) => void
+  setGridToolbar: (gridId: string, toolbar: ToolbarPosition, offset?: number) => void
   /** Re-read from disk — after `two-levels-migration.ts` moved layouts in. */
   reload: () => Promise<void>
 }
@@ -245,7 +276,7 @@ export const useGridLocalStore = create<GridLocalState>((set, get) => {
     setAllGridAudio: (gridId, deviceIds, on) => apply(gridId, (e) => withAllGridAudio(e, deviceIds, on)),
     setGridQuality: (gridId, quality) => apply(gridId, (e) => withGridQuality(e, quality)),
     setGridLayout: (gridId, layout) => apply(gridId, (e) => withGridLayout(e, layout)),
-    setGridToolbar: (gridId, toolbar) => apply(gridId, (e) => withGridToolbar(e, toolbar)),
+    setGridToolbar: (gridId, toolbar, offset) => apply(gridId, (e) => withGridToolbar(e, toolbar, offset)),
     reload: async () => {
       try {
         const raw = await AsyncStorage.getItem(GRID_LOCAL_STORAGE_KEY)

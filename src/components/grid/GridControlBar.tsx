@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../theme/theme-provider.js'
 import { FloatingControlBar } from '../camera/FloatingControlBar.js'
 import { buildGridControlActions, type GridActionsInput } from './grid-control-actions.js'
-import type { ToolbarInsets, ToolbarPlacement } from '../../grid/grid-toolbar-placement.js'
+import type { ToolbarAnchor, ToolbarPlacement } from '../../grid/grid-toolbar-placement.js'
 
 export interface GridControlBarProps extends GridActionsInput {
   /** Leave the page. Absent ⇒ no back button (camera-detail has its own). */
@@ -28,9 +28,10 @@ export interface GridControlBarProps extends GridActionsInput {
   readonly onPanelKey: (key: string | null) => void
   /** In its host's row instead of floating — see `FloatingControlBar`. */
   readonly docked?: boolean
-  /** Edge and axis of the floating bar, and the window's safe-area insets. */
+  /** Edge, axis and offset of the floating bar. */
   readonly placement?: ToolbarPlacement
-  readonly insets?: ToolbarInsets
+  /** The bar was dragged and dropped: the side and where along it. */
+  readonly onMoveToolbar?: (position: ToolbarAnchor['position'], offset: number) => void
 }
 
 export function GridControlBar({
@@ -39,7 +40,7 @@ export function GridControlBar({
   onPanelKey,
   docked,
   placement,
-  insets,
+  onMoveToolbar,
   ...input
 }: GridControlBarProps) {
   const { t } = useTranslation()
@@ -57,7 +58,7 @@ export function GridControlBar({
       panelKey={panelKey}
       onPanelKey={onPanelKey}
       placement={placement}
-      insets={insets}
+      onMove={onMoveToolbar}
     />
   )
 }

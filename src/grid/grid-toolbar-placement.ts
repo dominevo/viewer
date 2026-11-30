@@ -1,39 +1,50 @@
 /**
  * grid-toolbar-placement — where the wall's toolbar sits, as one pure answer.
  *
- * The operator's rule: the position is `auto` by default, and the SYSTEM
+ * The position is `auto` until the operator drags the bar, and then the SYSTEM
  * decides — a rail down the left edge in landscape (the thumb that holds a
  * tablet or a phone on its short sides lands there), a bar along the bottom in
- * portrait. The operator may pin a side instead (`left`, `right`, `bottom`).
+ * portrait, centred. Dragging (a long press on the bar, then a move, as the
+ * on-demand window does) pins one of the four window sides and WHERE along it:
+ * `left` / `right` are vertical rails, `top` / `bottom` horizontal bars, and the
+ * offset is a fraction 0..1 of the free run along that side.
  *
  * The toolbar OVERLAYS the wall and auto-hides, so the placement costs no
- * picture; what it has to respect is the safe area. {@link toolbarOffsets}
- * says how far the bar stands off each window edge: the inset of the edge it
- * hugs (notch, camera island, home indicator) plus a gutter, and the insets of
- * the two perpendicular edges so a rail or a bar never runs under them.
+ * picture — and it IGNORES the safe area: it stands one gutter off the window
+ * edge and nothing else, so a rail can sit in the black band beside a notch
+ * instead of being pushed into the picture. {@link toolbarRect} resolves the
+ * rest position against the live container; {@link nearestToolbarAnchor} turns
+ * a drop point back into a side and an offset, clamped so the bar stays fully
+ * on screen.
  *
  * Pure — no React, no I/O.
  */
 import { SPACING } from '../theme/tokens.js'
 
 /** What the operator can choose. `auto` is the default. */
-export type ToolbarPosition = 'auto' | 'left' | 'right' | 'bottom'
+export type ToolbarPosition = 'auto' | 'left' | 'right' | 'top' | 'bottom'
 /** Every position the operator can pin, in the order the picker lists them. */
-export const TOOLBAR_POSITIONS: readonly ToolbarPosition[] = ['auto', 'left', 'right', 'bottom']
+export const TOOLBAR_POSITIONS: readonly ToolbarPosition[] = ['auto', 'left', 'right', 'top', 'bottom']
 export const TOOLBAR_POSITION_DEFAULT: ToolbarPosition = 'auto'
+/** Along the side: the middle of the free run. */
+export const TOOLBAR_OFFSET_DEFAULT = 0.5
 
 /** The window edge a toolbar actually hugs. */
-export type ToolbarEdge = 'left' | 'right' | 'bottom'
+export type ToolbarEdge = 'left' | 'right' | 'top' | 'bottom'
 /** The axis its buttons run along. */
 export type ToolbarOrientation = 'horizontal' | 'vertical'
 
 export interface ToolbarPlacement {
   readonly edge: ToolbarEdge
   readonly orientation: ToolbarOrientation
+  /** Fraction 0..1 along the edge. */
+  readonly offset: number
 }
 
 export interface PlacementInput {
   readonly position: ToolbarPosition
+  /** Where along the side it was dropped; absent ⇒ centred. */
+  readonly offset?: number
   /** The window the wall lives in. */
   readonly width: number
   readonly height: number
@@ -44,78 +55,150 @@ export function parseToolbarPosition(raw: unknown): ToolbarPosition | null {
   return TOOLBAR_POSITIONS.find((p) => p === raw) ?? null
 }
 
+/** A fraction 0..1 held to its range. */
+export function clampOffset(n: number): number {
+  return Math.min(1, Math.max(0, n))
+}
+
+/** A stored offset: a finite number, clamped to 0..1; anything else `null`. */
+export function parseToolbarOffset(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isFinite(raw) ? clampOffset(raw) : null
+}
+
 /** `auto` decided from the window: landscape → left rail, portrait → bottom. */
 export function autoEdge(width: number, height: number): ToolbarEdge {
   return width > height ? 'left' : 'bottom'
 }
 
-export function resolveToolbarPlacement({ position, width, height }: PlacementInput): ToolbarPlacement {
-  const edge: ToolbarEdge = position === 'auto' ? autoEdge(width, height) : position
-  return { edge, orientation: edge === 'bottom' ? 'horizontal' : 'vertical' }
+export function orientationOf(edge: ToolbarEdge): ToolbarOrientation {
+  return edge === 'left' || edge === 'right' ? 'vertical' : 'horizontal'
 }
 
-/** Safe-area insets of the window, in points. */
-export interface ToolbarInsets {
-  readonly top: number
-  readonly bottom: number
-  readonly left: number
-  readonly right: number
-}
-
-/** Distance from the window edge to the bar's near edge, per side. */
-export interface ToolbarOffsets {
-  readonly top: number
-  readonly bottom: number
-  readonly left: number
-  readonly right: number
-}
-
-/** Gutter between the bar and the edge it hugs (or the inset on that edge). */
-export const TOOLBAR_GUTTER = SPACING.lg
-
-/**
- * How far each side of the bar stands off the window.
- *
- * - bottom bar: `bottom` = home-indicator inset + gutter; `left` / `right` are
- *   the side insets, so the bar centres inside the safe area.
- * - rail: the hugged side = its inset + gutter; `top` / `bottom` are the
- *   vertical insets plus a gutter, so the rail runs inside the safe area.
- */
-export function toolbarOffsets(edge: ToolbarEdge, insets: ToolbarInsets): ToolbarOffsets {
-  if (edge === 'bottom') {
-    return { top: 0, bottom: insets.bottom + TOOLBAR_GUTTER, left: insets.left, right: insets.right }
+export function resolveToolbarPlacement({ position, offset, width, height }: PlacementInput): ToolbarPlacement {
+  if (position === 'auto') {
+    const edge = autoEdge(width, height)
+    return { edge, orientation: orientationOf(edge), offset: TOOLBAR_OFFSET_DEFAULT }
   }
   return {
-    top: insets.top + TOOLBAR_GUTTER,
-    bottom: insets.bottom + TOOLBAR_GUTTER,
-    left: edge === 'left' ? insets.left + TOOLBAR_GUTTER : 0,
-    right: edge === 'right' ? insets.right + TOOLBAR_GUTTER : 0,
+    edge: position,
+    orientation: orientationOf(position),
+    offset: clampOffset(offset ?? TOOLBAR_OFFSET_DEFAULT),
   }
 }
 
-/** What shares the window with the wall: a timeline rail on the right, a
- *  timeline column under it, or nothing. */
-export type WallTimelineShape = 'none' | 'wide' | 'stack'
+export interface ToolbarSize {
+  readonly width: number
+  readonly height: number
+}
 
-/** The timeline shape that really sits beside the wall: its layout mode, but
- *  only while the timeline is both offered and switched on. */
-export function timelineBesideWall(
-  layoutMode: string,
-  offered: boolean,
-  on: boolean,
-): WallTimelineShape {
-  if (!offered || !on) return 'none'
-  return layoutMode === 'wide' || layoutMode === 'stack' ? layoutMode : 'none'
+export interface ToolbarRect extends ToolbarSize {
+  readonly x: number
+  readonly y: number
+}
+
+/** Gutter between the bar and the window edge it hugs. The ONLY clearance:
+ *  the safe area is deliberately not part of it. */
+export const TOOLBAR_GUTTER = SPACING.lg
+
+/** Gap between the bar and the popover that opens beside it. */
+export const TOOLBAR_POPOVER_GAP = SPACING.sm
+
+/** Free run along an axis: what is left of the container once the bar and a
+ *  gutter at each end are taken out. Never negative. */
+function freeRun(container: number, bar: number): number {
+  return Math.max(0, container - bar - TOOLBAR_GUTTER * 2)
 }
 
 /**
- * The insets that actually touch the WALL's box. The toolbar lives inside the
- * wall, so an edge the timeline's rail or column covers is not a window edge
- * any more: the notch inset on the right of a window is nothing to a wall that
- * stops 380 pt short of it.
+ * Where the bar sits, in the container's own coordinates. The hugged axis is
+ * one gutter off the edge; the other axis is `offset` along the free run, so
+ * the bar is fully on screen at 0, at 1 and anywhere between.
  */
-export function wallEdgeInsets(insets: ToolbarInsets, timeline: WallTimelineShape): ToolbarInsets {
-  if (timeline === 'wide') return { ...insets, right: 0 }
-  if (timeline === 'stack') return { ...insets, bottom: 0 }
-  return insets
+export function toolbarRect(
+  edge: ToolbarEdge,
+  offset: number,
+  bar: ToolbarSize,
+  container: ToolbarSize,
+): ToolbarRect {
+  const o = clampOffset(offset)
+  if (edge === 'left' || edge === 'right') {
+    return {
+      ...bar,
+      x: edge === 'left' ? TOOLBAR_GUTTER : container.width - bar.width - TOOLBAR_GUTTER,
+      y: TOOLBAR_GUTTER + o * freeRun(container.height, bar.height),
+    }
+  }
+  return {
+    ...bar,
+    x: TOOLBAR_GUTTER + o * freeRun(container.width, bar.width),
+    y: edge === 'top' ? TOOLBAR_GUTTER : container.height - bar.height - TOOLBAR_GUTTER,
+  }
+}
+
+export interface AnchorInput {
+  /** Where the bar's centre is now, drag included. */
+  readonly center: { readonly x: number; readonly y: number }
+  /** The bar's long side — the same either way up. */
+  readonly length: number
+  readonly container: ToolbarSize
+}
+
+export interface ToolbarAnchor {
+  readonly position: Exclude<ToolbarPosition, 'auto'>
+  readonly offset: number
+}
+
+/**
+ * The side a drop lands on — the window edge nearest the bar's centre — and
+ * where along it, clamped to 0..1 so the bar stays fully on screen. The inverse
+ * of {@link toolbarRect}.
+ */
+export function nearestToolbarAnchor({ center, length, container }: AnchorInput): ToolbarAnchor {
+  const distances: ReadonlyArray<readonly [ToolbarEdge, number]> = [
+    ['left', center.x],
+    ['right', container.width - center.x],
+    ['top', center.y],
+    ['bottom', container.height - center.y],
+  ]
+  let edge: ToolbarEdge = 'left'
+  let best = Number.POSITIVE_INFINITY
+  for (const [e, d] of distances) {
+    if (d < best) {
+      best = d
+      edge = e
+    }
+  }
+  const vertical = orientationOf(edge) === 'vertical'
+  const run = freeRun(vertical ? container.height : container.width, length)
+  const lead = (vertical ? center.y : center.x) - length / 2 - TOOLBAR_GUTTER
+  return { position: edge, offset: run === 0 ? TOOLBAR_OFFSET_DEFAULT : clampOffset(lead / run) }
+}
+
+/** The popover's anchors, in container coordinates: only the sides that apply. */
+export interface PopoverBox {
+  readonly left?: number
+  readonly right?: number
+  readonly top?: number
+  readonly bottom?: number
+}
+
+/**
+ * Where a popover opens: on the wall's side of the bar (beside a rail, above a
+ * bottom bar, below a top bar), flush with the bar on the half of the window
+ * the bar is in, so a long list grows toward the middle.
+ */
+export function toolbarPopoverBox(edge: ToolbarEdge, bar: ToolbarRect, container: ToolbarSize): PopoverBox {
+  const gap = TOOLBAR_POPOVER_GAP
+  if (edge === 'left') return { left: bar.x + bar.width + gap, ...alongY(bar, container) }
+  if (edge === 'right') return { right: container.width - bar.x + gap, ...alongY(bar, container) }
+  const across = edge === 'top' ? { top: bar.y + bar.height + gap } : { bottom: container.height - bar.y + gap }
+  return bar.x + bar.width / 2 < container.width / 2
+    ? { ...across, left: bar.x }
+    : { ...across, right: container.width - (bar.x + bar.width) }
+}
+
+function alongY(bar: ToolbarRect, container: ToolbarSize): PopoverBox {
+  return bar.y + bar.height / 2 < container.height / 2
+    ? { top: bar.y }
+    : { bottom: container.height - (bar.y + bar.height) }
 }

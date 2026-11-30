@@ -8,7 +8,7 @@ import { controlBarIcons } from '../FloatingControlBar.js'
  * pointing left on a left-edge bar. Back is an arrow, hide and show are the
  * panel glyphs of the bar's own edge — three different icons on every edge.
  */
-const EDGES = ['left', 'right', 'bottom', null] as const
+const EDGES = ['left', 'right', 'top', 'bottom', null] as const
 
 describe('controlBarIcons', () => {
   for (const edge of EDGES) {
@@ -19,8 +19,8 @@ describe('controlBarIcons', () => {
   }
 
   it('hide and show differ between the edges, so each follows its own side', () => {
-    const hides = new Set(['left', 'right', 'bottom'].map((e) => controlBarIcons(e as 'left').hide))
-    expect(hides.size).toBe(3)
+    const hides = new Set(['left', 'right', 'top', 'bottom'].map((e) => controlBarIcons(e as 'left').hide))
+    expect(hides.size).toBe(4)
   })
 })
 
