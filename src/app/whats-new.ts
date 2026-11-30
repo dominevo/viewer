@@ -37,10 +37,18 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       en: [
         'Grid tiles show the camera name, including your rename, instead of "Camera N".',
         'The control bar uses a back arrow and distinct hide/show icons.',
+        'The audio meter shows its dBFS level again.',
+        "A saved server's old public address is refreshed from the hub.",
+        'A hub found on the network is reached on the first address that answers.',
+        "In the browser, you sign in on your hub's own page.",
       ],
       it: [
         'I riquadri della griglia mostrano il nome della camera, anche rinominata.',
         'La barra usa una freccia indietro e icone distinte per nascondere/mostrare.',
+        'Il misuratore audio mostra di nuovo il livello in dBFS.',
+        "L'indirizzo pubblico vecchio di un server salvato viene aggiornato dall'hub.",
+        "Un hub trovato in rete viene raggiunto sul primo indirizzo che risponde.",
+        "Nel browser l'accesso avviene sulla pagina del tuo hub.",
       ],
     },
   },
