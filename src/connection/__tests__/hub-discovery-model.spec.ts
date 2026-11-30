@@ -7,6 +7,7 @@ import {
   HUB_MDNS_SERVICE_TYPE,
   HUB_MDNS_TXT_KEYS,
   INITIAL_HUB_SEARCH,
+  hubCandidateUrls,
   hubSuggestionDetail,
   parseHubService,
   withService,
@@ -31,7 +32,12 @@ describe('the viewer copy of the advertisement constants', () => {
   // `/client`), so the constants are copied; this spec fails when they drift.
   it('matches the published @dominevo/types', () => {
     expect(HUB_MDNS_SERVICE_TYPE).toBe(served.HUB_MDNS_SERVICE_TYPE)
-    expect(HUB_MDNS_TXT_KEYS).toEqual(served.HUB_MDNS_TXT_KEYS)
+    // The published package may predate the address keys: everything it has must agree.
+    expect(HUB_MDNS_TXT_KEYS).toMatchObject(served.HUB_MDNS_TXT_KEYS)
+    // Server commit 0c6861e8d4 (packages/types hub-address.ts).
+    expect(HUB_MDNS_TXT_KEYS.httpUrl).toBe('httpUrl')
+    expect(HUB_MDNS_TXT_KEYS.publicUrl).toBe('publicUrl')
+    expect(HUB_MDNS_TXT_KEYS.publicUrls).toBe('publicUrls')
     expect(HUB_MDNS_QUERY_NAME).toBe(served.HUB_MDNS_QUERY_NAME)
     expect(HUB_MDNS_ROLE).toBe(served.HUB_MDNS_ROLE)
     expect(HUB_ID_PATTERN.source).toBe(served.HUB_ID_PATTERN.source)
@@ -84,5 +90,38 @@ describe('hubSuggestionDetail', () => {
   it('shows the address and the version', () => {
     const hub = parseHubService(service())
     expect(hub && hubSuggestionDetail(hub)).toBe('hub.lan:8443 · v0.9.1')
+  })
+})
+
+describe('announced addresses (#811)', () => {
+  const full = (): MdnsService =>
+    service({
+      txt: {
+        httpUrl: 'http://192.0.2.9:4480',
+        publicUrl: 'https://hub.example.com',
+        publicUrls: 'https://a.example.org,https://b.example.net:8443',
+      },
+    })
+
+  it('carries every address, in the order they are tried', () => {
+    const hub = parseHubService(full())
+    expect(hub?.httpUrl).toBe('http://192.0.2.9:4480')
+    expect(hub?.publicUrls).toEqual(['https://hub.example.com', 'https://a.example.org', 'https://b.example.net:8443'])
+    expect(hub === null ? [] : hubCandidateUrls(hub)).toEqual([
+      'https://hub.lan:8443',
+      'http://192.0.2.9:4480',
+      'https://hub.example.com',
+      'https://a.example.org',
+      'https://b.example.net:8443',
+    ])
+  })
+
+  it('omits what the hub did not announce and refuses a malformed entry', () => {
+    const bare = parseHubService(service())
+    expect(bare?.httpUrl).toBeNull()
+    expect(bare?.publicUrls).toEqual([])
+    const bad = parseHubService(service({ txt: { httpUrl: 'ftp://x', publicUrls: 'nope,https://ok.example.org/path,https://ok.example.org' } }))
+    expect(bad?.httpUrl).toBeNull()
+    expect(bad?.publicUrls).toEqual(['https://ok.example.org'])
   })
 })

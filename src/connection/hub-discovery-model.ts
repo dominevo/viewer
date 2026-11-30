@@ -24,6 +24,12 @@ export const HUB_MDNS_TXT_KEYS = {
   role: 'role',
   url: 'url',
   hubId: 'hubId',
+  /** The LAN http origin (`:4480`); omitted when LAN HTTP is off. */
+  httpUrl: 'httpUrl',
+  /** The publicEndpoint origin; omitted when it is a LAN host or equals `url`. */
+  publicUrl: 'publicUrl',
+  /** Other public origins, comma-joined with no spaces; omitted when empty. */
+  publicUrls: 'publicUrls',
 } as const
 export const HUB_MDNS_ROLE = 'hub'
 export const HUB_ID_PATTERN = /^hub-[0-9a-f]{16}$/
@@ -49,6 +55,10 @@ export interface DiscoveredHub {
   readonly version: string | null
   /** `https://host[:port]` — what fills the address field. */
   readonly url: string
+  /** The LAN http origin the hub also serves, or `null` (LAN HTTP off, or an old hub). */
+  readonly httpUrl: string | null
+  /** Every public origin the hub announced, `publicUrl` first. */
+  readonly publicUrls: readonly string[]
   /** What the row calls it: the service name, else the hub id, else the host. */
   readonly name: string
 }
@@ -87,6 +97,45 @@ function hostOrigin(service: MdnsService): string | null {
 /** The service react-native-zeroconf's local-network probe advertises from this phone. */
 const PHONE_OWN_SERVICE = /^rnzeroconf-/i
 
+/** An `http:` or `https:` origin with no credentials, path, query or fragment; else `null`. */
+export function parseAnnouncedOrigin(raw: string | null): string | null {
+  if (raw === null) return null
+  try {
+    const url = new URL(raw.trim())
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    if (url.username !== '' || url.password !== '' || url.hostname === '') return null
+    if (url.search !== '' || url.hash !== '' || (url.pathname !== '/' && url.pathname !== '')) return null
+    return url.origin
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The addresses of a hub in the order they are tried: its https internal
+ * origin, the LAN http twin, the public endpoint, then the other public
+ * origins. Duplicates dropped.
+ */
+export function hubCandidateUrls(hub: Pick<DiscoveredHub, 'url' | 'httpUrl' | 'publicUrls'>): string[] {
+  const out: string[] = []
+  for (const u of [hub.url, hub.httpUrl, ...hub.publicUrls]) {
+    if (u !== null && !out.includes(u)) out.push(u)
+  }
+  return out
+}
+
+function announcedPublicUrls(service: MdnsService): readonly string[] {
+  const single = parseAnnouncedOrigin(txtValue(service, HUB_MDNS_TXT_KEYS.publicUrl))
+  const many = (txtValue(service, HUB_MDNS_TXT_KEYS.publicUrls) ?? '')
+    .split(',')
+    .map((u) => parseAnnouncedOrigin(u))
+  const out: string[] = []
+  for (const u of [single, ...many]) {
+    if (u !== null && !out.includes(u)) out.push(u)
+  }
+  return out
+}
+
 /** The hub a service announces, or `null` when it is not a hub we can offer. */
 export function parseHubService(service: MdnsService): DiscoveredHub | null {
   // A hub announces `role=hub` and a `hubId` (header above). A service with
@@ -107,6 +156,8 @@ export function parseHubService(service: MdnsService): DiscoveredHub | null {
     nodeId: txtValue(service, HUB_MDNS_TXT_KEYS.nodeId),
     version: txtValue(service, HUB_MDNS_TXT_KEYS.version),
     url,
+    httpUrl: parseAnnouncedOrigin(txtValue(service, HUB_MDNS_TXT_KEYS.httpUrl)),
+    publicUrls: announcedPublicUrls(service),
     name: service.name.trim() || hubId || new URL(url).host,
   }
 }
@@ -121,6 +172,8 @@ export function mergeHub(hubs: readonly DiscoveredHub[], hub: DiscoveredHub): re
     ...prev,
     nodeId: prev.nodeId ?? hub.nodeId,
     version: prev.version ?? hub.version,
+    httpUrl: prev.httpUrl ?? hub.httpUrl,
+    publicUrls: prev.publicUrls.length > 0 ? prev.publicUrls : hub.publicUrls,
   }
   return hubs.map((h, i) => (i === at ? merged : h))
 }

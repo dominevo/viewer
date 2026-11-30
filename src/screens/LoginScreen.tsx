@@ -25,6 +25,8 @@ import { createHandoffDeps } from '../device-cert/runtime.js'
 import { runAppLoginHandoff } from '../device-cert/run-app-login-handoff.js'
 import { log } from '../lib/logger.js'
 import { HubSuggestions } from '../components/HubSuggestions.js'
+import { announcedHttpTwin, chooseHubUrl } from '../connection/hub-reach.js'
+import type { CandidateProbeDeps } from '../connection/candidate-probe.js'
 import { useHubDiscovery, type UseHubDiscoveryOptions } from '../connection/use-hub-discovery.js'
 import {
   HubUnreachableError,
@@ -135,6 +137,11 @@ export interface LoginScreenProps {
 /** Admin-ui-style login: a centered card on the theme background with the
  *  Dominevo logo, a server URL field (the mobile-only addition over admin-ui),
  *  username + password, and a second TOTP phase when the server requires it. */
+/** Real-world I/O for the pick-time address probe (the same prober the connection race uses). */
+function hubProbeDeps(): CandidateProbeDeps {
+  return { fetchImpl: (url, init) => fetch(url, init), now: () => Date.now() }
+}
+
 export function LoginScreen({
   initialServerUrl,
   heading,
@@ -231,12 +238,12 @@ export function LoginScreen({
 
   const hubKey = knownServer?.id ?? trimmedUrl
 
-  const persist = async (session: SessionCredentials, options: { readonly offerDevice: boolean } = { offerDevice: true }): Promise<void> => {
+  const persist = async (session: SessionCredentials, options: { readonly offerDevice: boolean; readonly serverUrl?: string } = { offerDevice: true }): Promise<void> => {
     await save(
       {
         id: hubKey,
         label: knownServer?.label ?? trimmedUrl,
-        serverUrl: knownServer?.serverUrl ?? trimmedUrl,
+        serverUrl: knownServer?.serverUrl ?? options.serverUrl ?? trimmedUrl,
         ...(hubName !== null ? { name: hubName } : {}),
       },
       session,
@@ -319,6 +326,24 @@ export function LoginScreen({
       }
       await persist({ token: out.token, refreshToken: out.refreshToken })
     } catch (err) {
+      const twin = reachMessage(err) !== null ? announcedHttpTwin(trimmedUrl, hubSearch.hubs, currentPageProtocol()) : null
+      if (twin !== null) {
+        log.warn('login', 'Typed https address unreachable; using the hub\'s announced http twin', { twin })
+        setServerUrl(twin)
+        try {
+          const out = await login(twin, username.trim(), password)
+          if (out.status === 'totp-required') {
+            setChallengeToken(out.token)
+            setPhase('totp')
+            return
+          }
+          await persist({ token: out.token, refreshToken: out.refreshToken }, { offerDevice: true, serverUrl: twin })
+          return
+        } catch (twinErr) {
+          setError(reachMessage(twinErr) ?? getErrorMessage(twinErr, t('v2.login.loginFailed')))
+          return
+        }
+      }
       log.warn('login', 'Sign-in failed', { message: err instanceof Error ? err.message : String(err) })
       setError(reachMessage(err) ?? getErrorMessage(err, t('v2.login.loginFailed')))
     } finally {
@@ -499,8 +524,12 @@ export function LoginScreen({
                 hubs={hubSearch.hubs}
                 onPick={(hub) => {
                   setUrlSeeded(true)
-                  setServerUrl(hub.url)
-                  setPickedUrl(hub.url)
+                  // The https LAN address first, the announced http twin when the
+                  // phone does not trust the hub's CA (hub-reach.ts).
+                  void chooseHubUrl(hub, currentPageProtocol(), hubProbeDeps()).then((url) => {
+                    setServerUrl(url)
+                    setPickedUrl(url)
+                  })
                 }}
                 onSearchAgain={hubSearch.searchAgain}
               />
