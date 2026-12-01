@@ -12,6 +12,8 @@ const { ALTERNATE_ICONS } = require("./config-alternate-icons.js");
 // serves under and what the manifest names cannot drift apart again.
 const webMountPrefix: string = getWebMountPrefix();
 
+const isProduction: boolean = process.env.APP_VARIANT === "production";
+
 // The universal-link host of the Dominevo app: the hosted viewer PWA on Railway,
 // which serves apple-app-site-association and assetlinks.json for it.
 const LINK_HOST = "viewer.dominevo.app";
@@ -163,6 +165,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // LAN HTTP. Not `android.usesCleartextTraffic` — that key is not on
     // ExpoConfig.Android and fails `tsc --noEmit` (viewer CI typecheck).
     "./plugins/withCleartextTraffic",
+    // One update scope for the EAS server and every hub (planning#821).
+    "./plugins/withFixedUpdatesScopeKey",
     // Alternate launcher icons (iOS + Android); the list lives in
     // config-alternate-icons.js, the runtime switch in src/lib/app-icon.ts.
     [
@@ -199,6 +203,25 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   updates: {
     url: "https://u.expo.dev/b40de197-0a02-43f3-b141-3cf49c54e750",
+    // Updates served by the hub (planning#821). Production builds only: a dev or
+    // preview build keeps taking UNSIGNED updates from its own channel.
+    //
+    // - Code signing: the binary refuses any update not signed with the key whose
+    //   PUBLIC certificate is embedded here. EVERY update for this runtime, from
+    //   EAS or from a hub, must be signed (`ota-release.yml` does it). The private
+    //   key lives only in the `ota-signing` GitHub environment.
+    // - disableAntiBrickingMeasures: required by
+    //   `Updates.setUpdateURLAndRequestHeadersOverride`, which the hidden
+    //   "Updates from the hub" setting calls. Brick risk and the way back to EAS:
+    //   docs/hub-ota.md (patches/expo-updates+*.patch keeps the embedded bundle
+    //   as the floor even with an override set).
+    ...(isProduction
+      ? {
+          codeSigningCertificate: "./certs/certificate.pem",
+          codeSigningMetadata: { keyid: "main", alg: "rsa-v1_5-sha256" },
+          disableAntiBrickingMeasures: true,
+        }
+      : {}),
   },
   // The new Expo organization for the Dominevo app (planning#757).
   owner: "dominevo",

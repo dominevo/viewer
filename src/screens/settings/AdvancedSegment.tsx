@@ -9,17 +9,26 @@ import React, { useState } from 'react'
 import { Share } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bug, Download, RotateCcw, ScrollText, Trash2 } from '../../lib/icons.js'
+import { Bug, Download, RefreshCw, RotateCcw, ScrollText, Trash2 } from '../../lib/icons.js'
 import { Section } from '../../components/ui/Section.js'
 import { Row } from '../../components/ui/Row.js'
 import { ToggleRow } from '../../components/ui/ToggleRow.js'
 import { useConfirm, useNotice } from '../../components/ui/confirm.js'
+import { useServer } from '../../app/ServerProvider.js'
+import { readUpdateState } from '../../app/hub-updates-native.js'
+import { planHubUpdates } from '../../app/hub-updates.js'
 import { useSettings } from '../../data/use-settings.js'
 import { clearAppCache } from '../../data/clear-cache.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { SettingsGrid } from './SettingsGrid.js'
 import { NetworkSection } from './NetworkSection.js'
 import { LogsModal } from './LogsModal.js'
+
+const HUB_UPDATE_SOURCE_KEY = {
+  hub: 'v2.settings.hubUpdatesSource.hub',
+  eas: 'v2.settings.hubUpdatesSource.eas',
+  disabled: 'v2.settings.hubUpdatesSource.disabled',
+} as const
 
 export interface AdvancedSegmentProps {
   /** The segment is on screen (tab focused, app foreground, segment shown). */
@@ -35,7 +44,11 @@ export function AdvancedSegment({ active }: AdvancedSegmentProps) {
   // A DEVICE setting — never part of the account settings.
   const debugMode = useDeviceSettingsStore((s) => s.settings.debugMode)
   const setDebugMode = useDeviceSettingsStore((s) => s.setDebugMode)
+  const hubUpdates = useDeviceSettingsStore((s) => s.settings.hubUpdates)
+  const setHubUpdates = useDeviceSettingsStore((s) => s.setHubUpdates)
+  const { server, token } = useServer()
   const [logsOpen, setLogsOpen] = useState(false)
+  const updateState = readUpdateState(planHubUpdates({ enabled: hubUpdates, serverUrl: server?.serverUrl, token }))
 
   const handleClearCache = (): void => {
     void (async (): Promise<void> => {
@@ -86,6 +99,21 @@ export function AdvancedSegment({ active }: AdvancedSegmentProps) {
             value={debugMode}
             onValueChange={setDebugMode}
           />
+          {/* Hidden: shown only with debug mode on (planning#821). */}
+          {debugMode ? (
+            <ToggleRow
+              icon={RefreshCw}
+              label={t('v2.settings.hubUpdates')}
+              description={t('v2.settings.hubUpdatesState', {
+                source: t(HUB_UPDATE_SOURCE_KEY[updateState.source]),
+                launch: t(updateState.embedded ? 'v2.settings.hubUpdatesEmbedded' : 'v2.settings.hubUpdatesDownloaded'),
+                id: updateState.updateId ?? '—',
+                runtime: updateState.runtime ?? '—',
+              })}
+              value={hubUpdates}
+              onValueChange={setHubUpdates}
+            />
+          ) : null}
           <Row icon={ScrollText} label={t('v2.settings.viewLogs')} onPress={() => setLogsOpen(true)} last />
         </Section>
 

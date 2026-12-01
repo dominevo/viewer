@@ -64,7 +64,7 @@ describe('memory-only fields', () => {
     useDeviceSettingsStore.getState().setSettingsSegment('advanced')
     useDeviceSettingsStore.getState().setDebugMode(true)
     await Promise.resolve()
-    expect(await disk(DEVICE_SETTINGS_STORAGE_KEY)).toEqual({ debugMode: true, overlaySize: 'medium' })
+    expect(await disk(DEVICE_SETTINGS_STORAGE_KEY)).toEqual({ debugMode: true, hubUpdates: false, overlaySize: 'medium' })
     expect(useDeviceSettingsStore.getState().settings.settingsSegment).toBe('advanced')
   })
 })

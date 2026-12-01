@@ -31,6 +31,9 @@ yarn-error.*
 # macOS
 .DS_Store
 *.pem
+# The PUBLIC update-signing certificate is baked into the binary (planning#821);
+# EAS skips gitignored files, so it must be un-ignored.
+!certs/certificate.pem
 
 # local env files (keep .env.example)
 .env

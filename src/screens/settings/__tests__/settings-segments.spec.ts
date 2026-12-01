@@ -52,6 +52,6 @@ describe('the last segment is kept for the session only', () => {
 
   it('a stored document keeps its debug switch', () => {
     const parsed = parseDeviceSettings(JSON.stringify({ debugMode: true, settingsSegment: 'network' }))
-    expect(parsed).toEqual({ debugMode: true, settingsSegment: 'viewing', overlaySize: 'medium' })
+    expect(parsed).toEqual({ debugMode: true, hubUpdates: false, settingsSegment: 'viewing', overlaySize: 'medium' })
   })
 })

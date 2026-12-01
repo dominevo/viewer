@@ -828,6 +828,15 @@
       "keepLogsHint": "Record a rolling buffer of in-app log messages",
       "debugMode": "Debug mode",
       "debugModeHint": "Verbose logs across live, playback and scrub — sent to the server",
+      "hubUpdates": "Updates from the hub",
+      "hubUpdatesState": "Source: {{source}} · {{launch}} · update {{id}} · runtime {{runtime}}",
+      "hubUpdatesEmbedded": "embedded build",
+      "hubUpdatesDownloaded": "downloaded update",
+      "hubUpdatesSource": {
+        "hub": "this hub",
+        "eas": "update service",
+        "disabled": "updates off"
+      },
       "logsClear": "Clear",
       "resetSettings": "Reset settings",
       "resetSettingsHint": "Restore all defaults",

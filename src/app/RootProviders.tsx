@@ -10,6 +10,7 @@ import { CameraOrderBoot } from './CameraOrderBoot.js'
 import { ServerScopeBinder } from './ServerScopeBinder.js'
 import { EmbedWarmup } from './EmbedWarmup.js'
 import { AppUpdateActivityBridge } from './AppUpdateActivityBridge.js'
+import { HubUpdatesBridge } from './HubUpdatesBridge.js'
 import { WhatsNewGate } from './WhatsNewGate.js'
 import { SplashOverlay } from '../components/splash/SplashOverlay.js'
 import { LoggerBridge } from './LoggerBridge.js'
@@ -69,6 +70,7 @@ export function RootProviders({ children }: { children: React.ReactNode }) {
                 <ServerProvider>
                   <CameraOrderBoot />
                   <LoggerBridge>
+                    <HubUpdatesBridge />
                     <AppUpdateActivityBridge />
                     <WhatsNewGate />
                     <EmbedWarmup />

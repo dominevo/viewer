@@ -1,0 +1,61 @@
+# Updates from the hub (planning#821)
+
+The app can take JS updates from its active hub instead of EAS. It is OFF by
+default and switched on from a hidden row in Settings → Advanced → Diagnostics
+("Updates from the hub", visible with debug mode on).
+
+## How it works
+
+- ON: `Updates.setUpdateURLAndRequestHeadersOverride({ updateUrl:
+  <hub>/viewer/dominevo/_updates/manifest, requestHeaders })`, then a check.
+  Rules in `src/app/hub-updates.ts`, native call in `hub-updates-native.ts`,
+  applied by `HubUpdatesBridge`. The override is stored natively and survives
+  relaunches and store upgrades.
+- OFF: `setUpdateURLAndRequestHeadersOverride(null)` on the next launch with the
+  setting off (or immediately), and EAS answers again.
+- Every update is signed (RSA-SHA256, keyid `main`). The binary embeds the public
+  certificate `certs/certificate.pem` and refuses an unsigned or wrongly signed
+  update, from EAS or from a hub alike. The private key exists only in the GitHub
+  environment `ota-signing` (secret `OTA_SIGNING_PRIVATE_KEY`) plus an offline backup.
+- One scope key (`plugins/withFixedUpdatesScopeKey.js`) for EAS and every hub:
+  the newest `createdAt` wins across sources.
+
+## Brick risk, and the way back
+
+`Updates.setUpdateURLAndRequestHeadersOverride` throws unless the build sets
+`disableAntiBrickingMeasures`. Stock expo-updates then also sets
+`hasEmbeddedUpdate = false` while an override is saved: the embedded bundle stops
+being a fallback and `rollBackToEmbedded` is refused. `patches/expo-updates+*.patch`
+removes that: the embedded bundle stays the floor, with or without an override.
+
+What remains:
+
+- A hub update that crashes at launch: expo-updates error recovery falls back to
+  the previous update or the embedded bundle; the app opens and the setting can be
+  switched off.
+- A hub that is down or answers 204: the app keeps what it has.
+- A bad update everywhere: publish a signed `rollBackToEmbedded` directive.
+- An update signed with the wrong key: refused, the app keeps running.
+- A key rotation needs a native release (the certificate is baked in).
+- Switching the setting off is the way back to EAS; no reinstall is needed.
+
+## Release
+
+The native release carries this (new binary). Installs on the old runtime cannot
+use the override (their binary has no `disableAntiBrickingMeasures`): they keep
+getting EAS updates until they take the store update. From the first native
+release on, EVERY update for its runtime must be signed:
+`.github/workflows/ota-release.yml` signs the EAS update and builds the hub
+tarballs with `scripts/build-hub-update.mjs`.
+
+Tarball `ota-<version>-<platform>.tar.gz` (attached to the `ota-<version>` release):
+
+```
+manifest.json   signed bytes, served verbatim by the hub
+manifest.sig    base64 RSA-SHA256 of manifest.json
+assets/<key>    every file the manifest names, key = md5 hex
+```
+
+The hub answers `multipart/mixed` with the manifest part and
+`expo-signature: sig="<manifest.sig>", keyid="main", alg="rsa-v1_5-sha256"`.
+Asset urls are relative (`assets/<key>`), resolved against the manifest URL.

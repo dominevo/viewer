@@ -1,0 +1,33 @@
+diff --git a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt
+index d2173b2..5ed9d07 100644
+--- a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt
++++ b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt
+@@ -199,9 +199,9 @@ data class UpdatesConfiguration(
+       disableAntiBrickingMeasures: Boolean,
+       configOverride: UpdatesConfigurationOverride?
+     ): Boolean {
+-      if (disableAntiBrickingMeasures && configOverride != null) {
+-        return false
+-      }
++      // Dominevo patch (planning#821): an update-URL override must never drop the
++      // embedded bundle as the floor. Without it a bad hub update (or a hub that
++      // went away) has nothing to fall back to and rollBackToEmbedded is refused.
+       return getOriginalHasEmbeddedUpdate(context, overrideMap)
+     }
+ 
+diff --git a/node_modules/expo-updates/ios/EXUpdates/UpdatesConfig.swift b/node_modules/expo-updates/ios/EXUpdates/UpdatesConfig.swift
+index bfb41a2..6de7fe9 100644
+--- a/node_modules/expo-updates/ios/EXUpdates/UpdatesConfig.swift
++++ b/node_modules/expo-updates/ios/EXUpdates/UpdatesConfig.swift
+@@ -425,9 +425,8 @@ public final class UpdatesConfig: NSObject {
+     fromDictionary config: [String: Any],
+     configOverride: UpdatesConfigOverride?
+   ) -> Bool {
+-    if getDisableAntiBrickingMeasures(fromDictionary: config) && configOverride != nil {
+-      return false
+-    }
++    // Dominevo patch (planning#821): an update-URL override must never drop the
++    // embedded bundle as the floor (see the Android twin).
+     return getOriginalHasEmbeddedUpdate(fromDictionary: config)
+   }
+ 

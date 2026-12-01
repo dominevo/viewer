@@ -3,6 +3,13 @@ name: OTA release
 # An `ota-<version>` tag (pushed by `npm run release:ota:*`) publishes the JS
 # bundle to the EAS channel `production` and creates a GitHub release for it.
 # The release is NOT marked latest: latest stays the native APK release.
+#
+# Every update is SIGNED (planning#821): the binary embeds the public
+# certificate and refuses anything else. The private key is the secret
+# OTA_SIGNING_PRIVATE_KEY of the environment `ota-signing` (deployment policy:
+# tags `ota-*`). It is written to a 0600 temp file, handed to `--private-key-path`
+# and deleted; it is never echoed. The same job exports the bundles and attaches
+# one pre-signed tarball per platform for the hubs (scripts/build-hub-update.mjs).
 on:
   push:
     tags:
@@ -25,6 +32,7 @@ jobs:
   ota:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    environment: ota-signing
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       GH_TOKEN: ${{ github.token }}
@@ -60,13 +68,35 @@ jobs:
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
-      - name: Publish the update
+      - name: Publish the update and build the hub tarballs
         id: update
         env:
           VERSION: ${{ steps.ver.outputs.version }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          OTA_SIGNING_PRIVATE_KEY: ${{ secrets.OTA_SIGNING_PRIVATE_KEY }}
         run: |
-          eas update --channel production --environment production --non-interactive --message "$VERSION" --json > update.json
+          if [ -z "$OTA_SIGNING_PRIVATE_KEY" ]; then echo "::error::OTA_SIGNING_PRIVATE_KEY is not available (environment ota-signing)"; exit 1; fi
+          umask 077
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s\n' "$OTA_SIGNING_PRIVATE_KEY" > "$KEY_FILE"
+          eas update --channel production --environment production --non-interactive --message "$VERSION" --private-key-path "$KEY_FILE" --json > update.json
+          eas env:exec production "npx expo export --platform ios --platform android --output-dir dist-ota"
+          node scripts/build-hub-update.mjs --dist dist-ota --out hub-ota --version "$VERSION" \
+            --private-key-path "$KEY_FILE" --created-at "$(git log -1 --format=%cI "$TAG")"
+          rm -f "$KEY_FILE"
           node -e "const u=JSON.parse(require('fs').readFileSync('update.json','utf8')); const x=Array.isArray(u)?u[0]:u; if(!x||!x.group||!x.runtimeVersion){console.error('no update group in eas output');process.exit(1)}; console.log('group='+x.group); console.log('runtime='+x.runtimeVersion)" >> "$GITHUB_OUTPUT"
+      - name: Check the tarballs against the embedded certificate
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          for p in ios android; do
+            mkdir -p "hub-ota-check/$p"
+            tar -xzf "hub-ota/ota-$VERSION-$p.tar.gz" -C "hub-ota-check/$p"
+            openssl x509 -in certs/certificate.pem -pubkey -noout > "hub-ota-check/$p/pub.pem"
+            openssl base64 -d -A -in "hub-ota-check/$p/manifest.sig" -out "hub-ota-check/$p/sig.bin"
+            openssl dgst -sha256 -verify "hub-ota-check/$p/pub.pem" -signature "hub-ota-check/$p/sig.bin" "hub-ota-check/$p/manifest.json"
+          done
       - name: Release notes
         env:
           VERSION: ${{ steps.ver.outputs.version }}
@@ -87,6 +117,7 @@ jobs:
           else
             gh release create "$TAG" --title "$TITLE" --notes-file release-notes.md --latest=false --verify-tag
           fi
+          gh release upload "$TAG" "hub-ota/ota-${VERSION}-ios.tar.gz" "hub-ota/ota-${VERSION}-android.tar.gz" --clobber
       - name: Tell the server to pin this viewer
         env:
           TAG: ${{ steps.ver.outputs.tag }}
