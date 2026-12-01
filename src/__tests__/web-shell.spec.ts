@@ -122,7 +122,7 @@ describe('the shell template names every asset under the mount prefix', () => {
   })
 
   it('links the apple-touch-icon and the favicon under the mount', () => {
-    expect(shell).toContain(`<link rel="apple-touch-icon" href="${MOUNT_TOKEN}icon-192.png"`)
+    expect(shell).toContain(`<link rel="apple-touch-icon" href="${MOUNT_TOKEN}apple-touch-icon.png"`)
     expect(shell).toContain(`href="${MOUNT_TOKEN}favicon.png"`)
     // The admin-ui root — outside the viewer's mount.
     expect(shell).not.toContain('href="/favicon')
@@ -182,7 +182,7 @@ describe('renderWebShell', () => {
   it('renders the hub mount: /viewer → /viewer/dominevo/', () => {
     const out = script.renderWebShell(shell, '/viewer/dominevo/')
     expect(out).toContain('href="/viewer/dominevo/manifest.json"')
-    expect(out).toContain('href="/viewer/dominevo/icon-192.png"')
+    expect(out).toContain('href="/viewer/dominevo/apple-touch-icon.png"')
     expect(out).not.toContain(MOUNT_TOKEN)
   })
 
