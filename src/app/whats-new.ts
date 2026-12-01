@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.12',
+    date: '2026-12-01',
+    notes: {
+      en: ['Recording scrub logs playback diagnostics to help fix stalls.', 'Transparent icons in the browser tab and installed web app.'],
+      it: ['Lo scrub delle registrazioni registra diagnostica per risolvere i blocchi.', "Icone trasparenti nella scheda del browser e nella web app installata."],
+    },
+  },
+  {
     version: '0.1.11',
     date: '2026-12-01',
     notes: {
