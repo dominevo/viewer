@@ -66,7 +66,7 @@ npm run build:web          # Export PWA to dist/
 npm run sync:embed         # Build web + self-contained OTA embed artifacts
 npm run build:orchestrator # Web build with /viewer base path + copy into addon-pipeline-orchestrator assets
 npm run prebuild:clean     # Regenerate ios/ and android/ from scratch
-npm run release:ota:patch   # Bump patch, push, tag ota-<version>; CI runs eas update + GitHub release
+npm run release:ota:patch   # Bump patch, push, tag ota-<version>; CI signs the hub tarballs + GitHub release (no EAS)
 npm run release:native:patch  # iOS + Android: bump, push, tag beta-<version>; CI builds both and publishes the GitHub release
 ```
 

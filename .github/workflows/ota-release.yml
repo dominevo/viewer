@@ -1,17 +1,18 @@
 name: OTA release
 
-# An `ota-<version>` tag (pushed by `npm run release:ota:*`) publishes the JS
-# bundle to the EAS channel `production` and creates a GitHub release for it.
+# An `ota-<version>` tag (pushed by `npm run release:ota:*`) builds the JS
+# bundle, signs one tarball per platform for the hubs and creates a GitHub
+# release carrying them. Nothing is published to EAS (planning#821): installs
+# get updates only from their hub.
 # The release is NOT marked latest: latest stays the native APK release.
 #
 # Every update is SIGNED (planning#821): the binary embeds the public
 # certificate and refuses anything else. The private key is the secret
 # OTA_SIGNING_PRIVATE_KEY of the environment `ota-signing` (deployment policy:
 # tags `ota-*`). It is written to a 0600 temp file, handed to `--private-key-path`
-# and deleted; it is never echoed. The same job exports the bundles and attaches
-# one pre-signed tarball per platform for the hubs (scripts/build-hub-update.mjs).
-# Order: build and verify the tarballs, publish to EAS last, attach the release assets.
-# This workflow is the ONLY path that publishes an update to the production channel.
+# and deleted; it is never echoed (scripts/build-hub-update.mjs signs).
+# Order: build and verify the tarballs, attach the release assets, pin the server.
+# This workflow is the ONLY path that produces a signed update.
 on:
   push:
     tags:
@@ -70,7 +71,7 @@ jobs:
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
-      - name: Build and verify the hub tarballs, then publish to EAS
+      - name: Build, sign and verify the hub tarballs
         id: update
         env:
           VERSION: ${{ steps.ver.outputs.version }}
@@ -99,19 +100,18 @@ jobs:
             openssl base64 -d -A -in "hub-ota-check/$p/manifest.sig" -out "hub-ota-check/$p/sig.bin"
             openssl dgst -sha256 -verify "hub-ota-check/$p/pub.pem" -signature "hub-ota-check/$p/sig.bin" "hub-ota-check/$p/manifest.json"
           done
-          # 2. Publish to EAS LAST.
-          eas update --channel production --environment production --non-interactive --message "$VERSION" --private-key-path "$KEY_FILE" --json > update.json
+          # 2. No EAS publish: EAS refuses signed updates without a paid plan, and the
+          #    installed app accepts only signed manifests, so the hubs are the one
+          #    channel (operator 2026-12-01, planning#821).
           rm -f "$KEY_FILE"
-          node -e "const u=JSON.parse(require('fs').readFileSync('update.json','utf8')); const x=Array.isArray(u)?u[0]:u; if(!x||!x.group||!x.runtimeVersion){console.error('no update group in eas output');process.exit(1)}; console.log('group='+x.group); console.log('runtime='+x.runtimeVersion)" >> "$GITHUB_OUTPUT"
+          node -e "const c=JSON.parse(require('fs').readFileSync('dist-ota/expoConfig.json','utf8')); if(!c.runtimeVersion){console.error('no runtimeVersion');process.exit(1)}; console.log('runtime='+c.runtimeVersion)" >> "$GITHUB_OUTPUT"
       - name: Release notes
         env:
           VERSION: ${{ steps.ver.outputs.version }}
           TAG: ${{ steps.ver.outputs.tag }}
-          GROUP: ${{ steps.update.outputs.group }}
           RUNTIME: ${{ steps.update.outputs.runtime }}
         run: |
-          node scripts/lib/release-notes.js ota "$VERSION" --tag "$TAG" --runtime "$RUNTIME" \
-            --update-url "https://expo.dev/accounts/dominevo/projects/dominevo/updates/$GROUP" > release-notes.md
+          node scripts/lib/release-notes.js ota "$VERSION" --tag "$TAG" --runtime "$RUNTIME" > release-notes.md
       - name: Publish the GitHub release
         env:
           TAG: ${{ steps.ver.outputs.tag }}

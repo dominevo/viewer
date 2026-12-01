@@ -3,9 +3,9 @@
 /**
  * Dominevo OTA release: gates + version bump + commit + push + tag `ota-<version>`.
  * Usage: node scripts/release-ota.js [patch|minor|major]   (default patch)
- * The tag starts .github/workflows/ota-release.yml, which runs `eas update` on
- * the channel `production` and creates the GitHub release. Nothing is published
- * from this machine. `runtimeVersion` stays fixed (only a native release moves it).
+ * The tag starts .github/workflows/ota-release.yml, which builds and signs the
+ * hub tarballs and creates the GitHub release (no EAS publish, planning#821).
+ * Nothing is published from this machine. `runtimeVersion` stays fixed (only a native release moves it).
  */
 
 const fs = require("fs");
@@ -187,7 +187,7 @@ async function main() {
     await run("git", ["push"]);
     ok("Git push completed");
 
-    // The tag is what starts the CI `eas update` and the GitHub release.
+    // The tag is what starts the CI build of the signed hub tarballs and the GitHub release.
     const tag = otaTag(newVersion);
     await run("git", ["tag", tag], { shell: false });
     await run("git", ["push", "origin", tag], { shell: false });
