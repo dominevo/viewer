@@ -1,5 +1,5 @@
 /**
- * The native half of "Updates from the hub": the one place that calls
+ * The native half of the hub updates: the one place that calls
  * `Updates.setUpdateURLAndRequestHeadersOverride`. The rules are in
  * `hub-updates.ts`.
  */

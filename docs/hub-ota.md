@@ -1,18 +1,18 @@
 # Updates from the hub (planning#821)
 
-The app can take JS updates from its active hub instead of EAS. It is OFF by
-default and switched on from a hidden row in Settings → Advanced → Diagnostics
-("Updates from the hub", visible with debug mode on).
+The app always takes JS updates from its active hub instead of EAS; there is no
+setting. With debug mode on, Settings → Advanced → Diagnostics shows a read-only
+line with the update source, the launch kind, the update id and the runtime.
 
 ## How it works
 
-- ON: `Updates.setUpdateURLAndRequestHeadersOverride({ updateUrl:
+- With a usable hub: `Updates.setUpdateURLAndRequestHeadersOverride({ updateUrl:
   <hub>/viewer/dominevo/_updates/manifest, requestHeaders })`, then a check.
   Rules in `src/app/hub-updates.ts`, native call in `hub-updates-native.ts`,
   applied by `HubUpdatesBridge`. The override is stored natively and survives
   relaunches and store upgrades.
-- OFF: `setUpdateURLAndRequestHeadersOverride(null)` on the next launch with the
-  setting off (or immediately), and EAS answers again.
+- Without a usable hub (none selected, or an address that cannot serve a
+  manifest): `setUpdateURLAndRequestHeadersOverride(null)`, and EAS answers.
 - Every update is signed (RSA-SHA256, keyid `main`). The binary embeds the public
   certificate `certs/certificate.pem` and refuses an unsigned or wrongly signed
   update, from EAS or from a hub alike. The private key exists only in the GitHub
@@ -31,13 +31,12 @@ removes that: the embedded bundle stays the floor, with or without an override.
 What remains:
 
 - A hub update that crashes at launch: expo-updates error recovery falls back to
-  the previous update or the embedded bundle; the app opens and the setting can be
-  switched off.
+  the previous update or the embedded bundle; the app opens.
 - A hub that is down or answers 204: the app keeps what it has.
 - A bad update everywhere: publish a signed `rollBackToEmbedded` directive.
 - An update signed with the wrong key: refused, the app keeps running.
 - A key rotation needs a native release (the certificate is baked in).
-- Switching the setting off is the way back to EAS; no reinstall is needed.
+- Without an active hub the app is back on EAS; no reinstall is needed.
 
 ## Release
 

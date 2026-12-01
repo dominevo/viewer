@@ -1,10 +1,10 @@
 /**
  * hub-updates — the pure rules of "Updates from the hub" (planning#821).
  *
- * When the hidden setting is ON, the app asks the ACTIVE hub for JS updates
- * instead of EAS: expo-updates is told, at runtime, to use
- * `<hub>/viewer/dominevo/_updates/manifest` as its update URL. When it is OFF the
- * override is cleared and the build-time EAS URL answers again.
+ * The app always asks the ACTIVE hub for JS updates instead
+ * of EAS: expo-updates is told, at runtime, to use
+ * `<hub>/viewer/dominevo/_updates/manifest` as its update URL. Without a usable
+ * hub the override is cleared and the build-time EAS URL answers.
  *
  * Nothing here touches a native module (the node-env suite loads it as is); the
  * native calls are in `hub-updates-native.ts`, the mount point in
@@ -20,7 +20,7 @@ export interface UpdateUrlOverride {
   readonly requestHeaders: Readonly<Record<string, string>>
 }
 
-export type HubUpdatesFallbackReason = 'off' | 'no-hub' | 'bad-url'
+export type HubUpdatesFallbackReason = 'no-hub' | 'bad-url'
 
 /** What the app should do about the update source. */
 export type HubUpdatesPlan =
@@ -28,8 +28,6 @@ export type HubUpdatesPlan =
   | { readonly kind: 'eas'; readonly reason: HubUpdatesFallbackReason }
 
 export interface HubUpdatesInput {
-  /** The device setting. */
-  readonly enabled: boolean
   /** The active server's stored address, or `null` with none selected. */
   readonly serverUrl: string | null | undefined
 }
@@ -55,14 +53,13 @@ export function hubUpdateManifestUrl(serverUrl: string | null | undefined): stri
 }
 
 /**
- * The decision. ON without a usable hub answers EAS, not a half override: an
+ * The decision. Without a usable hub the plan answers EAS, not a half override: an
  * override to nowhere would leave the app asking a dead address for updates.
  * No auth header: the manifest route is public, and the override is persisted
  * natively (UserDefaults / SharedPreferences) and never refreshed, so a token
  * there would be a stored credential that goes stale.
  */
 export function planHubUpdates(input: HubUpdatesInput): HubUpdatesPlan {
-  if (!input.enabled) return { kind: 'eas', reason: 'off' }
   if (input.serverUrl === null || input.serverUrl === undefined || input.serverUrl.trim() === '') {
     return { kind: 'eas', reason: 'no-hub' }
   }
@@ -81,19 +78,16 @@ export function samePlanTarget(a: HubUpdatesPlan | null, b: HubUpdatesPlan): boo
 export type HubUpdatesAction = 'apply' | 'clear' | 'none'
 
 /**
- * What to do NOW. `applied` is the hub target this session already installed;
- * `overrideStored` is whether a native override is known to be saved (persisted
- * flag). A switched-off app clears once, and only when one was saved: with
- * nothing set it never calls the native module (a dev or preview build would
- * warn on every launch).
+ * What to do NOW. `applied` is the plan this session already installed. A hub
+ * plan is applied once per target; an EAS plan clears any override a previous
+ * launch left behind, once per session.
  */
 export function decideHubUpdatesAction(
   plan: HubUpdatesPlan,
   applied: HubUpdatesPlan | null,
-  overrideStored: boolean,
 ): HubUpdatesAction {
   if (plan.kind === 'hub') return samePlanTarget(applied, plan) ? 'none' : 'apply'
-  return overrideStored ? 'clear' : 'none'
+  return samePlanTarget(applied, plan) ? 'none' : 'clear'
 }
 
 export interface UpdateStateInput {

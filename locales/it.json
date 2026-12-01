@@ -828,7 +828,6 @@
       "keepLogsHint": "Registra un buffer dei messaggi di log dell'app",
       "debugMode": "Modalità debug",
       "debugModeHint": "Log verbosi su live, playback e scrub — inviati al server",
-      "hubUpdates": "Aggiornamenti dall'hub",
       "hubUpdatesState": "Fonte: {{source}} · {{launch}} · aggiornamento {{id}} · runtime {{runtime}}",
       "hubUpdatesEmbedded": "build incorporata",
       "hubUpdatesDownloaded": "aggiornamento scaricato",

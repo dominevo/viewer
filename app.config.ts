@@ -211,8 +211,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     //   EAS or from a hub, must be signed (`ota-release.yml` does it). The private
     //   key lives only in the `ota-signing` GitHub environment.
     // - disableAntiBrickingMeasures: required by
-    //   `Updates.setUpdateURLAndRequestHeadersOverride`, which the hidden
-    //   "Updates from the hub" setting calls. Brick risk and the way back to EAS:
+    //   `Updates.setUpdateURLAndRequestHeadersOverride`, which the app
+    //   calls at launch to take updates from its active hub. Brick risk and the way back to EAS:
     //   docs/hub-ota.md (patches/expo-updates+*.patch keeps the embedded bundle
     //   as the floor even with an override set).
     ...(isProduction

@@ -44,11 +44,9 @@ export function AdvancedSegment({ active }: AdvancedSegmentProps) {
   // A DEVICE setting — never part of the account settings.
   const debugMode = useDeviceSettingsStore((s) => s.settings.debugMode)
   const setDebugMode = useDeviceSettingsStore((s) => s.setDebugMode)
-  const hubUpdates = useDeviceSettingsStore((s) => s.settings.hubUpdates)
-  const setHubUpdates = useDeviceSettingsStore((s) => s.setHubUpdates)
   const { server } = useServer()
   const [logsOpen, setLogsOpen] = useState(false)
-  const updateState = readUpdateState(planHubUpdates({ enabled: hubUpdates, serverUrl: server?.serverUrl }))
+  const updateState = readUpdateState(planHubUpdates({ serverUrl: server?.serverUrl }))
 
   const handleClearCache = (): void => {
     void (async (): Promise<void> => {
@@ -99,19 +97,16 @@ export function AdvancedSegment({ active }: AdvancedSegmentProps) {
             value={debugMode}
             onValueChange={setDebugMode}
           />
-          {/* Hidden: shown only with debug mode on (planning#821). */}
+          {/* Read-only: where JS updates come from and what runs now (planning#821). */}
           {debugMode ? (
-            <ToggleRow
+            <Row
               icon={RefreshCw}
-              label={t('v2.settings.hubUpdates')}
-              description={t('v2.settings.hubUpdatesState', {
+              label={t('v2.settings.hubUpdatesState', {
                 source: t(HUB_UPDATE_SOURCE_KEY[updateState.source]),
                 launch: t(updateState.embedded ? 'v2.settings.hubUpdatesEmbedded' : 'v2.settings.hubUpdatesDownloaded'),
                 id: updateState.updateId ?? '—',
                 runtime: updateState.runtime ?? '—',
               })}
-              value={hubUpdates}
-              onValueChange={setHubUpdates}
             />
           ) : null}
           <Row icon={ScrollText} label={t('v2.settings.viewLogs')} onPress={() => setLogsOpen(true)} last />

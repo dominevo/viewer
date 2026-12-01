@@ -33,20 +33,16 @@ describe('hubUpdateManifestUrl', () => {
 describe('planHubUpdates', () => {
   const hub = 'https://hub.example.com'
 
-  it('is OFF by default: EAS answers, nothing is overridden', () => {
-    expect(planHubUpdates({ enabled: false, serverUrl: hub })).toEqual({ kind: 'eas', reason: 'off' })
-  })
-
-  it('ON points at the active hub and carries no credential', () => {
-    expect(planHubUpdates({ enabled: true, serverUrl: hub })).toEqual({
+  it('A usable hub always yields a hub plan and carries no credential', () => {
+    expect(planHubUpdates({ serverUrl: hub })).toEqual({
       kind: 'hub',
       override: { updateUrl: `${hub}${HUB_UPDATES_MANIFEST_PATH}`, requestHeaders: {} },
     })
   })
 
-  it('ON without a usable hub falls back to EAS instead of a half override', () => {
-    expect(planHubUpdates({ enabled: true, serverUrl: null })).toEqual({ kind: 'eas', reason: 'no-hub' })
-    expect(planHubUpdates({ enabled: true, serverUrl: 'ftp://x' })).toEqual({
+  it('Without a usable hub falls back to EAS instead of a half override', () => {
+    expect(planHubUpdates({ serverUrl: null })).toEqual({ kind: 'eas', reason: 'no-hub' })
+    expect(planHubUpdates({ serverUrl: 'ftp://x' })).toEqual({
       kind: 'eas',
       reason: 'bad-url',
     })
@@ -54,20 +50,19 @@ describe('planHubUpdates', () => {
 })
 
 describe('samePlanTarget', () => {
-  const a = planHubUpdates({ enabled: true, serverUrl: 'https://a.example.com' })
+  const a = planHubUpdates({ serverUrl: 'https://a.example.com' })
   it('the same hub is the same target', () => {
-    expect(samePlanTarget(a, planHubUpdates({ enabled: true, serverUrl: 'https://a.example.com' }))).toBe(true)
+    expect(samePlanTarget(a, planHubUpdates({ serverUrl: 'https://a.example.com' }))).toBe(true)
   })
-  it('sees another hub, and the switch off', () => {
-    expect(samePlanTarget(a, planHubUpdates({ enabled: true, serverUrl: 'https://b.example.com' }))).toBe(false)
-    expect(samePlanTarget(a, planHubUpdates({ enabled: false, serverUrl: 'https://a.example.com' }))).toBe(false)
+  it('sees another hub and no previous plan', () => {
+    expect(samePlanTarget(a, planHubUpdates({ serverUrl: 'https://b.example.com' }))).toBe(false)
     expect(samePlanTarget(null, a)).toBe(false)
   })
 })
 
 describe('describeUpdateState', () => {
   it('names the source and what runs now', () => {
-    const plan = planHubUpdates({ enabled: true, serverUrl: 'https://hub.example.com' })
+    const plan = planHubUpdates({ serverUrl: 'https://hub.example.com' })
     expect(
       describeUpdateState({ updatesEnabled: true, isEmbeddedLaunch: false, updateId: 'u1', runtimeVersion: '0.1.11', plan }),
     ).toEqual({
@@ -79,30 +74,26 @@ describe('describeUpdateState', () => {
     })
   })
 
-  it('reports EAS when the setting is off and "disabled" when updates are off', () => {
-    const plan = planHubUpdates({ enabled: false, serverUrl: null })
+  it('reports EAS without a hub and "disabled" when updates are off', () => {
+    const plan = planHubUpdates({ serverUrl: null })
     expect(describeUpdateState({ updatesEnabled: true, isEmbeddedLaunch: true, updateId: null, runtimeVersion: null, plan }).source).toBe('eas')
     expect(describeUpdateState({ updatesEnabled: false, isEmbeddedLaunch: true, updateId: null, runtimeVersion: null, plan }).source).toBe('disabled')
   })
 })
 
 describe('decideHubUpdatesAction', () => {
-  const on = planHubUpdates({ enabled: true, serverUrl: 'https://hub.example.com' })
-  const off = planHubUpdates({ enabled: false, serverUrl: 'https://hub.example.com' })
+  const hub = planHubUpdates({ serverUrl: 'https://hub.example.com' })
+  const none = planHubUpdates({ serverUrl: null })
 
-  it('OFF with nothing saved never touches the native module', () => {
-    expect(decideHubUpdatesAction(off, null, false)).toBe('none')
+  it('a hub applies once per target, again on another hub', () => {
+    expect(decideHubUpdatesAction(hub, null)).toBe('apply')
+    expect(decideHubUpdatesAction(hub, hub)).toBe('none')
+    expect(decideHubUpdatesAction(hub, planHubUpdates({ serverUrl: 'https://other.example.com' }))).toBe('apply')
   })
 
-  it('OFF with a saved override clears it', () => {
-    expect(decideHubUpdatesAction(off, null, true)).toBe('clear')
-  })
-
-  it('ON applies once per target, again on another hub', () => {
-    expect(decideHubUpdatesAction(on, null, false)).toBe('apply')
-    expect(decideHubUpdatesAction(on, on, true)).toBe('none')
-    expect(
-      decideHubUpdatesAction(on, planHubUpdates({ enabled: true, serverUrl: 'https://other.example.com' }), true),
-    ).toBe('apply')
+  it('no usable hub clears a leftover override once', () => {
+    expect(decideHubUpdatesAction(none, null)).toBe('clear')
+    expect(decideHubUpdatesAction(none, hub)).toBe('clear')
+    expect(decideHubUpdatesAction(none, none)).toBe('none')
   })
 })

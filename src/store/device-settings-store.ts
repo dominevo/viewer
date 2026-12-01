@@ -26,9 +26,6 @@ export interface DeviceSettings {
   /** Debug mode: raise log verbosity (capture `debug`-level logs across live /
    *  playback / scrub) and ship them to the connected server. Off by default. */
   readonly debugMode: boolean
-  /** Take JS updates from the active hub instead of EAS (planning#821). Hidden
-   *  behind debug mode; off by default. `app/hub-updates.ts` holds the rules. */
-  readonly hubUpdates: boolean
   /** The Settings tab's segment last shown in this session (memory only). */
   readonly settingsSegment: SettingsSegmentKey
   /** How big the read-outs over a picture are (stream stats, device info,
@@ -39,7 +36,6 @@ export interface DeviceSettings {
 
 export const DEVICE_SETTINGS_DEFAULTS: DeviceSettings = Object.freeze({
   debugMode: false,
-  hubUpdates: false,
   settingsSegment: DEFAULT_SETTINGS_SEGMENT,
   overlaySize: DEFAULT_OVERLAY_SIZE,
 })
@@ -47,7 +43,6 @@ export const DEVICE_SETTINGS_DEFAULTS: DeviceSettings = Object.freeze({
 /** Which fields are written (device) and which live in memory only. */
 export const DEVICE_SETTINGS_LEVELS: Readonly<Record<keyof DeviceSettings, 'device' | 'ephemeral'>> = {
   debugMode: 'device',
-  hubUpdates: 'device',
   overlaySize: 'device',
   settingsSegment: 'ephemeral',
 }
@@ -62,10 +57,8 @@ export function parseDeviceSettings(raw: string | null): DeviceSettings {
     const data: unknown = JSON.parse(raw)
     if (typeof data !== 'object' || data === null) return DEVICE_SETTINGS_DEFAULTS
     const debugMode = 'debugMode' in data ? data.debugMode : undefined
-    const hubUpdates = 'hubUpdates' in data ? data.hubUpdates : undefined
     return {
       debugMode: typeof debugMode === 'boolean' ? debugMode : DEVICE_SETTINGS_DEFAULTS.debugMode,
-      hubUpdates: typeof hubUpdates === 'boolean' ? hubUpdates : DEVICE_SETTINGS_DEFAULTS.hubUpdates,
       // Ephemeral: a segment an older build stored is not read back.
       settingsSegment: DEVICE_SETTINGS_DEFAULTS.settingsSegment,
       overlaySize: parseOverlaySize('overlaySize' in data ? data.overlaySize : undefined),
@@ -80,14 +73,13 @@ interface DeviceSettingsState {
   readonly hydrated: boolean
   hydrate: () => Promise<void>
   setDebugMode: (on: boolean) => void
-  setHubUpdates: (on: boolean) => void
   setSettingsSegment: (segment: SettingsSegmentKey) => void
   setOverlaySize: (size: OverlaySize) => void
 }
 
 /** Only the device fields are written; the ephemeral ones stay in memory. */
 function persist(settings: DeviceSettings): void {
-  const doc = { debugMode: settings.debugMode, hubUpdates: settings.hubUpdates, overlaySize: settings.overlaySize }
+  const doc = { debugMode: settings.debugMode, overlaySize: settings.overlaySize }
   void AsyncStorage.setItem(DEVICE_SETTINGS_STORAGE_KEY, JSON.stringify(doc)).catch((e: unknown) => {
     log.error('settings', 'device-settings persist failed', { error: e instanceof Error ? e.message : String(e) })
   })
@@ -112,13 +104,6 @@ export const useDeviceSettingsStore = create<DeviceSettingsState>((set, get) => 
 
   setDebugMode: (on) => {
     const settings: DeviceSettings = { ...get().settings, debugMode: on }
-    set({ settings })
-    persist(settings)
-  },
-
-  setHubUpdates: (on) => {
-    if (get().settings.hubUpdates === on) return
-    const settings: DeviceSettings = { ...get().settings, hubUpdates: on }
     set({ settings })
     persist(settings)
   },
