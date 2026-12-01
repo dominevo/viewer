@@ -87,6 +87,9 @@ jobs:
           CREATED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           # 1. Build and verify everything that can fail, before anything is live.
           eas env:exec production "npx expo export --platform ios --platform android --output-dir dist-ota"
+          # `expo export` writes no expoConfig.json (only `eas update` does); the hub
+          # manifest needs the public config and its runtimeVersion, so dump it here.
+          eas env:exec production "node -e \"const {getConfig}=require('@expo/config');require('fs').writeFileSync('dist-ota/expoConfig.json',JSON.stringify(getConfig('.',{isPublicConfig:true,skipSDKVersionRequirement:true}).exp))\""
           node scripts/build-hub-update.mjs --dist dist-ota --out hub-ota --version "$VERSION" \
             --private-key-path "$KEY_FILE" --created-at "$CREATED_AT"
           for p in ios android; do
