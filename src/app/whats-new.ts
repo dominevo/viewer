@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.14',
+    date: '2026-12-01',
+    notes: {
+      en: ['Camera names on the video are one size smaller.', 'The audio level number sits on its own dark capsule and stays readable.'],
+      it: ['I nomi delle camere sul video sono di una misura più piccoli.', "Il numero del livello audio ha una sua capsula scura e si legge sempre."],
+    },
+  },
+  {
     version: '0.1.13',
     date: '2026-12-01',
     notes: {

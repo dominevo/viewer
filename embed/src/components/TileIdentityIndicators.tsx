@@ -163,11 +163,11 @@ export function TileCameraName({
     <div style={ROW} data-testid="tile-camera-name">
       <span
         className="cs-glass"
-        style={{ ...pillBase, fontSize: ov(13), fontWeight: 600, maxWidth: '100%' }}
+        style={{ ...pillBase, fontSize: ov(11), fontWeight: 600, maxWidth: '100%' }}
       >
         {asleep ? (
           <svg
-            style={{ width: ov(12), height: ov(12), flex: 'none' }}
+            style={{ width: ov(10), height: ov(10), flex: 'none' }}
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -184,9 +184,9 @@ export function TileCameraName({
             data-testid="tile-camera-name-dot"
             data-kind={kind}
             style={{
-              width: ov(9),
-              height: ov(9),
-              borderRadius: ov(5),
+              width: ov(8),
+              height: ov(8),
+              borderRadius: ov(4),
               flex: 'none',
               background: statusDotColor(kind),
             }}

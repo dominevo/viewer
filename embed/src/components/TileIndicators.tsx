@@ -32,10 +32,10 @@ import { EventCategory } from '@dominevo/types/enums'
 import type { PipelineAudioInferenceResultPayload } from '@dominevo/types'
 import {
   audioLevelColor,
-  audioMeterLabelMode,
   anchorStyle,
   dbfsToLevel,
   formatAudioMeterLabel,
+  AUDIO_METER_LABEL,
   framesPerSecond,
   meterOrientation,
   meterRenderOrder,
@@ -255,15 +255,25 @@ export function TileAudioMeter({
               overflow: 'hidden',
               pointerEvents: 'none',
               whiteSpace: 'nowrap',
-              fontSize: ov(9),
-              fontWeight: 700,
-              fontVariantNumeric: 'tabular-nums',
-              fontFamily: 'system-ui, sans-serif',
-              color: 'var(--color-foreground)',
-              textShadow: '0 0 3px var(--color-background), 0 0 3px var(--color-background)',
             }}
           >
-            {formatAudioMeterLabel(dbfs, audioMeterLabelMode(orientation))}
+            {/* The capsule gives the number its own dark ground, so it reads over
+                lit bars of any colour (planning#862). */}
+            <span
+              style={{
+                padding: `0 ${ov(AUDIO_METER_LABEL.padX)}`,
+                borderRadius: ov(999),
+                background: 'color-mix(in srgb, var(--color-background) 85%, transparent)',
+                fontSize: ov(AUDIO_METER_LABEL.fontSize),
+                lineHeight: 1.2,
+                fontWeight: 700,
+                fontVariantNumeric: 'tabular-nums',
+                fontFamily: 'system-ui, sans-serif',
+                color: 'var(--color-foreground)',
+              }}
+            >
+              {formatAudioMeterLabel(dbfs)}
+            </span>
           </span>
         </span>
       </span>
