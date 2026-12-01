@@ -113,11 +113,29 @@ describe('RecordedTrackSession probe lifecycle', () => {
     expect(getStats).not.toHaveBeenCalled()
     session.begin('d1')
     ch.emit(JSON.stringify({ t: 'position', epochMs: 5000, seq: 7 }))
-    expect(acks).toEqual([{ seq: 7, epoch: 5000 }])
+    expect(acks).toEqual([{ seq: 7, epoch: 5000, droppedSinceLast: 0 }])
+    for (let i = 8; i < 12; i++) ch.emit(JSON.stringify({ t: 'position', epochMs: 5000 + i, seq: i }))
+    expect(acks).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(300)
+    ch.emit(JSON.stringify({ t: 'position', epochMs: 6000, seq: 12 }))
+    expect(acks[1]).toEqual({ seq: 12, epoch: 6000, droppedSinceLast: 4 })
     await vi.advanceTimersByTimeAsync(2000)
     expect(logs.filter((m) => m === INBOUND_VIDEO_LOG_MSG)).toHaveLength(2)
     session.dispose()
     await vi.advanceTimersByTimeAsync(3000)
     expect(logs.filter((m) => m === INBOUND_VIDEO_LOG_MSG)).toHaveLength(2)
+  })
+
+  it('logs no ack line when the probe is not armed', () => {
+    const logs: string[] = []
+    const ch = channel()
+    const session = new RecordedTrackSession({
+      channel: ch,
+      video: () => null,
+      onLog: (msg) => logs.push(msg),
+    })
+    session.begin('d1')
+    ch.emit(JSON.stringify({ t: 'position', epochMs: 5000, seq: 1 }))
+    expect(logs).not.toContain('scrub:ack-sent')
   })
 })

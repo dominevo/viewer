@@ -119,6 +119,9 @@ const ANCHOR_BREAKING: ReadonlySet<string> = new Set([
 /** Intents that start the 1 s inbound-video probe: the session is recorded or scrubbing. */
 const STATS_ARMING: ReadonlySet<string> = new Set(['playRecorded', 'playClip', 'seek', 'scrubStart'])
 
+/** The most often a `scrub:ack-sent` line is logged (#852). */
+export const ACK_LOG_MS = 250
+
 /** The most often a presented epoch is reported to the host. */
 export const PRESENTED_REPORT_MS = 200
 
@@ -523,10 +526,33 @@ export class RecordedTrackSession {
 
   /** One receiver-credit ack, naming the newest push this viewer has seen. */
   private sendAck(): void {
-    this.deps.onLog?.('scrub:ack-sent', { seq: this.lastPushSeq, epoch: this.lastCursorMs })
     this.send(
       this.lastPushSeq === null ? { t: 'scrubAck' } : { t: 'scrubAck', seq: this.lastPushSeq },
     )
+    this.logAckSent()
+  }
+
+  private lastAckLogAt = 0
+  private acksSinceAckLog = 0
+
+  /**
+   * The #852 ack trail, only while the probe is armed and at most once per
+   * {@link ACK_LOG_MS}: one line carries the newest `{seq, epoch}` and how many
+   * acks it stands for (an ack per presented frame would be ~30 posts a second).
+   */
+  private logAckSent(): void {
+    if (this.stopStats === null) return
+    this.acksSinceAckLog += 1
+    const now = Date.now()
+    if (now - this.lastAckLogAt < ACK_LOG_MS) return
+    this.lastAckLogAt = now
+    const droppedSinceLast = this.acksSinceAckLog - 1
+    this.acksSinceAckLog = 0
+    this.deps.onLog?.('scrub:ack-sent', {
+      seq: this.lastPushSeq,
+      epoch: this.lastCursorMs,
+      droppedSinceLast,
+    })
   }
 
   /**
