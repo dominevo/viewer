@@ -415,6 +415,58 @@ function useClock(locale: string): string {
   return formatClock(now, locale)
 }
 
+// ── Device info glyphs ───────────────────────────────────────────────────────
+// The same icons the app's own pill draws (lucide paths, inline: the embed has
+// no icon set). Each row of the pill is a glyph plus its value (planning#865).
+
+type DeviceInfoGlyph =
+  | 'clock'
+  | 'batteryFull'
+  | 'batteryLow'
+  | 'batteryCharging'
+  | 'wifi'
+  | 'wifiOff'
+  | 'cellular'
+  | 'ethernet'
+
+const DEVICE_INFO_GLYPHS: Readonly<Record<DeviceInfoGlyph, readonly string[]>> = {
+  clock: ['M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20Z', 'M12 6v6l4 2'],
+  batteryFull: ['M4 7h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z', 'M22 11v2', 'M6 11v2', 'M10 11v2', 'M14 11v2'],
+  batteryLow: ['M4 7h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z', 'M22 11v2', 'M6 11v2'],
+  batteryCharging: ['M15 7h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2', 'M6 7H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h1', 'm11 7-3 5h4l-3 5', 'M22 11v2'],
+  wifi: ['M12 20h.01', 'M2 8.82a15 15 0 0 1 20 0', 'M5 12.859a10 10 0 0 1 14 0', 'M8.5 16.429a5 5 0 0 1 7 0'],
+  wifiOff: ['M12 20h.01', 'M8.5 16.429a5 5 0 0 1 7 0', 'M5 12.859a10 10 0 0 1 5.17-2.69', 'M19 12.859a10 10 0 0 0-2.007-1.523', 'M2 8.82a15 15 0 0 1 4.177-2.643', 'M22 8.82a15 15 0 0 0-11.288-3.764', 'm2 2 20 20'],
+  cellular: ['M2 20h.01', 'M7 20v-4', 'M12 20v-8', 'M17 20V8'],
+  ethernet: ['m15 20 3-3h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2l3 3z', 'M6 8v1', 'M10 8v1', 'M14 8v1', 'M18 8v1'],
+}
+
+function DeviceInfoIcon({ glyph }: { readonly glyph: DeviceInfoGlyph }) {
+  return (
+    <svg
+      style={{ width: ov(13), height: ov(13), flex: 'none' }}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      data-glyph={glyph}
+    >
+      {DEVICE_INFO_GLYPHS[glyph].map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  )
+}
+
+function networkGlyph(kind: NonNullable<DeviceInfo['network']>['kind']): DeviceInfoGlyph {
+  if (kind === 'offline') return 'wifiOff'
+  if (kind === 'cellular') return 'cellular'
+  if (kind === 'ethernet') return 'ethernet'
+  return 'wifi'
+}
+
 export function TileDeviceInfo({ info, labels }: { readonly info: DeviceInfo | undefined; readonly labels: TileLabels }) {
   const clock = useClock(info?.locale ?? 'en')
   if (info === undefined) return null
@@ -425,6 +477,12 @@ export function TileDeviceInfo({ info, labels }: { readonly info: DeviceInfo | u
       : info.battery !== null && info.battery !== undefined && info.battery.percentage <= LOW_BATTERY_PCT
         ? 'var(--color-danger)'
         : muted
+  const batteryGlyph: DeviceInfoGlyph =
+    info.battery?.charging === true
+      ? 'batteryCharging'
+      : info.battery !== null && info.battery !== undefined && info.battery.percentage <= LOW_BATTERY_PCT
+        ? 'batteryLow'
+        : 'batteryFull'
   const net = info.network
   const netColor =
     net === null || net === undefined
@@ -448,14 +506,19 @@ export function TileDeviceInfo({ info, labels }: { readonly info: DeviceInfo | u
           color: muted,
         }}
       >
-        <span style={item} data-testid="tile-device-info-clock">{clock}</span>
+        <span style={item} data-testid="tile-device-info-clock">
+          <DeviceInfoIcon glyph="clock" />
+          {clock}
+        </span>
         {info.battery ? (
           <span style={{ ...item, color: batteryColor }} data-testid="tile-device-info-battery">
+            <DeviceInfoIcon glyph={batteryGlyph} />
             {`${String(info.battery.percentage)}%`}
           </span>
         ) : null}
         {net ? (
           <span style={{ ...item, color: netColor }} data-testid="tile-device-info-network">
+            <DeviceInfoIcon glyph={networkGlyph(net.kind)} />
             {net.kind === 'offline' ? labels.offline : (net.label ?? net.kind)}
           </span>
         ) : null}
