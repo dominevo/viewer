@@ -511,6 +511,8 @@ function EmbedPlayer({
    *  a pointer-move message, every picture on the track already on screen.
    *  Rebuilt per reconnect (a fresh connection carries a fresh channel). */
   const recordedSessionRef = useRef<RecordedTrackSession | null>(null)
+  /** The player's current PeerConnection — the getStats source of the #852 probe. */
+  const peerConnectionRef = useRef<RTCPeerConnection | null>(null)
   /** The live player's <video> — the rvfc source for receiver-credit acks. */
   const videoElRef = useRef<HTMLVideoElement | null>(null)
   /** The frame the player renders into — the stall watchdog's search root. */
@@ -1152,6 +1154,9 @@ function EmbedPlayer({
         // The push-scrub transport: the control channel on THIS PeerConnection
         // (client-created, so it is negotiated into the offer). Each reconnect
         // builds a fresh connection + channel — replace the session with it.
+        onPeerConnection={(pc) => {
+          peerConnectionRef.current = pc
+        }}
         onControlChannel={(channel) => {
           // A move the old session held for an open edge that never came (an
           // auto-retry replaced a channel still negotiating) is CARRIED into
@@ -1203,6 +1208,7 @@ function EmbedPlayer({
               emitAdaptiveLine()
             },
             onFirstFrame: () => emitHost({ type: 'scrubDrawn' }),
+            getStats: async () => peerConnectionRef.current?.getStats() ?? null,
             onLog: (msg, data) =>
               emitHost({
                 type: 'log',

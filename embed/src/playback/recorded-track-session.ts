@@ -33,6 +33,7 @@
  * replaces it, so the recorded→live flash is impossible by construction.
  */
 
+import { startInboundVideoSampler, type StatsProvider } from './inbound-video-sampler.js'
 import { anchorFromPosition, presentedEpoch, type PresentedAnchor } from './presented-clock.js'
 
 /**
@@ -114,6 +115,9 @@ const ANCHOR_BREAKING: ReadonlySet<string> = new Set([
   'playRecorded', 'playClip', 'seek', 'setRate', 'stepFrame', 'goLive',
   'scrubStart', 'scrubTo', 'scrubCommit',
 ])
+
+/** Intents that start the 1 s inbound-video probe: the session is recorded or scrubbing. */
+const STATS_ARMING: ReadonlySet<string> = new Set(['playRecorded', 'playClip', 'seek', 'scrubStart'])
 
 /** The most often a presented epoch is reported to the host. */
 export const PRESENTED_REPORT_MS = 200
@@ -208,6 +212,11 @@ export interface RecordedTrackSessionDeps {
    */
   readonly onClipIncomplete?: (report: ClipIncompleteReport) => void
   readonly onLog?: (msg: string, data: Record<string, unknown>) => void
+  /**
+   * The PeerConnection's getStats, when the page has one. With it, a scrub or
+   * recorded session logs a 1 s inbound-video line (planning#852).
+   */
+  readonly getStats?: StatsProvider
 }
 
 /**
@@ -474,6 +483,7 @@ export class RecordedTrackSession {
     }
     if (msg.t === 'state' && isRecordedTrackState(msg.state)) {
       this.lastState = msg.state
+      if (msg.state === 'live') this.stopStatsSampler()
       if (msg.state === 'playing' || msg.state === 'paused') {
         this.maybeArmPlaybackUpgrade()
         if (this.playIntentAt !== null) {
@@ -513,6 +523,7 @@ export class RecordedTrackSession {
 
   /** One receiver-credit ack, naming the newest push this viewer has seen. */
   private sendAck(): void {
+    this.deps.onLog?.('scrub:ack-sent', { seq: this.lastPushSeq, epoch: this.lastCursorMs })
     this.send(
       this.lastPushSeq === null ? { t: 'scrubAck' } : { t: 'scrubAck', seq: this.lastPushSeq },
     )
@@ -570,6 +581,7 @@ export class RecordedTrackSession {
    * {@link HELD_CARRY_GRACE_MS} reports the drop.
    */
   private readonly onClose = (): void => {
+    this.stopStatsSampler()
     if (this.held === null || this.disposed) return
     if (this.heldTimer !== null) clearTimeout(this.heldTimer)
     this.deps.onLog?.('playback:held-awaiting-carry', describeHeld(this.held))
@@ -654,7 +666,22 @@ export class RecordedTrackSession {
     // old anchor is the stale box after a seek. The next `position` re-anchors.
     if (typeof msg.t === 'string' && ANCHOR_BREAKING.has(msg.t)) this.presentedAnchor = null
     this.deps.channel.send(JSON.stringify(msg))
+    if (typeof msg.t === 'string' && STATS_ARMING.has(msg.t)) this.startStatsSampler()
     return true
+  }
+
+  private stopStats: (() => void) | null = null
+
+  /** One sampler per session, started by the first recorded / scrub intent. */
+  private startStatsSampler(): void {
+    const { getStats, onLog } = this.deps
+    if (this.stopStats !== null || getStats === undefined || onLog === undefined) return
+    this.stopStats = startInboundVideoSampler({ getStats, log: onLog })
+  }
+
+  private stopStatsSampler(): void {
+    this.stopStats?.()
+    this.stopStats = null
   }
 
   private sendPlayRecorded(
@@ -957,6 +984,7 @@ export class RecordedTrackSession {
       this.deps.onLog?.('scrub:push-golive', { clipId: this.clipId })
       // One dispatch leaves the clip and forgets it (D570), server and mirror.
       this.clipId = null
+      this.stopStatsSampler()
     }
     this.end()
     return sent
@@ -1064,6 +1092,7 @@ export class RecordedTrackSession {
     this.end()
     // Still held here means nobody carried it (`takeHeld`): report it.
     this.dropHeld('disposed')
+    this.stopStatsSampler()
     this.disposed = true
     this.deps.channel.removeEventListener('message', this.onMessage)
     this.deps.channel.removeEventListener('open', this.onOpen)
