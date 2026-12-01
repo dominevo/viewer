@@ -2,6 +2,7 @@
  * app-icons — the icon NAMES the hub sends (a lucide name) mapped to this app's
  * own icon set. A name nobody mapped is the neutral glyph.
  */
+import { shouldAttachSnapshotBearer } from '../data/snapshot-image-auth.js'
 import type { AppIcon } from './app-catalog.js'
 import {
   Archive,
@@ -71,4 +72,28 @@ export function appIconImageUrl(serverUrl: string, addonId: string, icon: Extrac
   const asset = dark && icon.darkAsset !== undefined ? icon.darkAsset : icon.asset
   const path = asset.split('/').map(encodeURIComponent).join('/')
   return `${serverUrl.replace(/\/+$/, '')}/api/addon-assets/${encodeURIComponent(addonId)}/${path}`
+}
+
+export interface AppIconRequest {
+  readonly uri: string
+  readonly headers?: Record<string, string>
+}
+
+/** The image request for an app icon; authenticated exactly as a snapshot is. */
+export function appIconRequest(
+  platform: string,
+  serverUrl: string,
+  addonId: string,
+  icon: Extract<AppIcon, { kind: 'image' }>,
+  dark: boolean,
+  token: string | null,
+): AppIconRequest {
+  const uri = appIconImageUrl(serverUrl, addonId, icon, dark)
+  return shouldAttachSnapshotBearer({ platform, uri, token }) && token !== null ? { uri, headers: { Authorization: `Bearer ${token}` } } : { uri }
+}
+
+/** What to draw: the image while it loads fine, the glyph (named or default) once it failed. */
+export function appIconDrawing(icon: AppIcon, failed: boolean): { readonly kind: 'image' } | { readonly kind: 'glyph'; readonly name: string } {
+  if (icon.kind === 'image' && !failed) return { kind: 'image' }
+  return { kind: 'glyph', name: icon.kind === 'glyph' ? icon.name : 'layers' }
 }

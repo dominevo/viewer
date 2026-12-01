@@ -10,7 +10,7 @@ import { Image } from 'expo-image'
 import { useServer } from '../app/ServerProvider.js'
 import { useTheme } from '../theme/theme-provider.js'
 import type { AppIcon } from './app-catalog.js'
-import { appIconFor, appIconImageUrl } from './app-icons.js'
+import { appIconDrawing, appIconFor, appIconRequest } from './app-icons.js'
 
 export interface AppIconViewProps {
   readonly icon: AppIcon
@@ -27,13 +27,12 @@ export function AppIconView({ icon, addonId, size, color }: AppIconViewProps): R
   const imageKey = icon.kind === 'image' ? `${addonId}:${icon.asset}:${icon.darkAsset ?? ''}:${mode}` : ''
   useEffect(() => setFailed(false), [imageKey])
 
-  if (icon.kind === 'image' && !failed && server !== null) {
-    const uri = appIconImageUrl(server.serverUrl, addonId, icon, mode === 'dark')
-    // The web build rides the session cookie; native sends the token like a snapshot does.
-    const headers = Platform.OS !== 'web' && token !== null ? { Authorization: `Bearer ${token}` } : undefined
+  const drawing = appIconDrawing(icon, failed)
+  if (icon.kind === 'image' && drawing.kind === 'image' && server !== null) {
+    const source = appIconRequest(Platform.OS, server.serverUrl, addonId, icon, mode === 'dark', token)
     return (
       <Image
-        source={{ uri, ...(headers ? { headers } : {}) }}
+        source={source}
         style={{ width: size, height: size }}
         contentFit="contain"
         cachePolicy="memory-disk"
@@ -43,6 +42,6 @@ export function AppIconView({ icon, addonId, size, color }: AppIconViewProps): R
       />
     )
   }
-  const Glyph = appIconFor(icon.kind === 'glyph' ? icon.name : 'layers')
+  const Glyph = appIconFor(drawing.kind === 'glyph' ? drawing.name : 'layers')
   return <Glyph size={size} color={color} />
 }
