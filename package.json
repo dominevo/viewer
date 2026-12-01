@@ -25,7 +25,7 @@
     "ui:catalogue": "node scripts/ui/cli.mjs catalogue",
     "ui:pointers": "node scripts/ui/cli.mjs pointers",
     "postinstall": "patch-package",
-    "update": "eas update --environment production --channel production",
+    "update": "node -e \"console.error('Unsigned updates are refused: every update must be signed. Use npm run release:ota:patch (ota-release.yml signs it).');process.exit(1)\"",
     "release:ota:patch": "node scripts/release-ota.js patch",
     "release:ota:minor": "node scripts/release-ota.js minor",
     "release:ota:major": "node scripts/release-ota.js major",

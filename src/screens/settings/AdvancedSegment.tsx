@@ -46,9 +46,9 @@ export function AdvancedSegment({ active }: AdvancedSegmentProps) {
   const setDebugMode = useDeviceSettingsStore((s) => s.setDebugMode)
   const hubUpdates = useDeviceSettingsStore((s) => s.settings.hubUpdates)
   const setHubUpdates = useDeviceSettingsStore((s) => s.setHubUpdates)
-  const { server, token } = useServer()
+  const { server } = useServer()
   const [logsOpen, setLogsOpen] = useState(false)
-  const updateState = readUpdateState(planHubUpdates({ enabled: hubUpdates, serverUrl: server?.serverUrl, token }))
+  const updateState = readUpdateState(planHubUpdates({ enabled: hubUpdates, serverUrl: server?.serverUrl }))
 
   const handleClearCache = (): void => {
     void (async (): Promise<void> => {

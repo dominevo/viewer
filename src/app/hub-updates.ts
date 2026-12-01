@@ -32,8 +32,6 @@ export interface HubUpdatesInput {
   readonly enabled: boolean
   /** The active server's stored address, or `null` with none selected. */
   readonly serverUrl: string | null | undefined
-  /** The live access token, or `null` signed out. */
-  readonly token: string | null
 }
 
 /**
@@ -59,8 +57,9 @@ export function hubUpdateManifestUrl(serverUrl: string | null | undefined): stri
 /**
  * The decision. ON without a usable hub answers EAS, not a half override: an
  * override to nowhere would leave the app asking a dead address for updates.
- * The token goes in as a Bearer header the way every other hub request carries
- * it; the manifest route itself is public, so a signed-out app still updates.
+ * No auth header: the manifest route is public, and the override is persisted
+ * natively (UserDefaults / SharedPreferences) and never refreshed, so a token
+ * there would be a stored credential that goes stale.
  */
 export function planHubUpdates(input: HubUpdatesInput): HubUpdatesPlan {
   if (!input.enabled) return { kind: 'eas', reason: 'off' }
@@ -69,9 +68,7 @@ export function planHubUpdates(input: HubUpdatesInput): HubUpdatesPlan {
   }
   const updateUrl = hubUpdateManifestUrl(input.serverUrl)
   if (updateUrl === null) return { kind: 'eas', reason: 'bad-url' }
-  const requestHeaders: Record<string, string> =
-    input.token === null || input.token === '' ? {} : { Authorization: `Bearer ${input.token}` }
-  return { kind: 'hub', override: { updateUrl, requestHeaders } }
+  return { kind: 'hub', override: { updateUrl, requestHeaders: {} } }
 }
 
 /** Two plans that need no second native call (the token alone does not count). */
@@ -79,6 +76,24 @@ export function samePlanTarget(a: HubUpdatesPlan | null, b: HubUpdatesPlan): boo
   if (a === null || a.kind !== b.kind) return false
   if (a.kind === 'hub' && b.kind === 'hub') return a.override.updateUrl === b.override.updateUrl
   return true
+}
+
+export type HubUpdatesAction = 'apply' | 'clear' | 'none'
+
+/**
+ * What to do NOW. `applied` is the hub target this session already installed;
+ * `overrideStored` is whether a native override is known to be saved (persisted
+ * flag). A switched-off app clears once, and only when one was saved: with
+ * nothing set it never calls the native module (a dev or preview build would
+ * warn on every launch).
+ */
+export function decideHubUpdatesAction(
+  plan: HubUpdatesPlan,
+  applied: HubUpdatesPlan | null,
+  overrideStored: boolean,
+): HubUpdatesAction {
+  if (plan.kind === 'hub') return samePlanTarget(applied, plan) ? 'none' : 'apply'
+  return overrideStored ? 'clear' : 'none'
 }
 
 export interface UpdateStateInput {

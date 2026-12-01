@@ -6,12 +6,13 @@ import {
   hubUpdateManifestUrl,
   planHubUpdates,
   samePlanTarget,
+  decideHubUpdatesAction,
 } from '../hub-updates.js'
 
 describe('hubUpdateManifestUrl', () => {
   it('appends the manifest path and drops trailing slashes', () => {
     expect(hubUpdateManifestUrl('https://hub.example.com/')).toBe(`https://hub.example.com${HUB_UPDATES_MANIFEST_PATH}`)
-    expect(hubUpdateManifestUrl('http://192.168.1.9:4443')).toBe(`http://192.168.1.9:4443${HUB_UPDATES_MANIFEST_PATH}`)
+    expect(hubUpdateManifestUrl('http://192.0.2.9:4443')).toBe(`http://192.0.2.9:4443${HUB_UPDATES_MANIFEST_PATH}`)
   })
 
   it('keeps a reverse-proxy path prefix', () => {
@@ -33,28 +34,19 @@ describe('planHubUpdates', () => {
   const hub = 'https://hub.example.com'
 
   it('is OFF by default: EAS answers, nothing is overridden', () => {
-    expect(planHubUpdates({ enabled: false, serverUrl: hub, token: 't' })).toEqual({ kind: 'eas', reason: 'off' })
+    expect(planHubUpdates({ enabled: false, serverUrl: hub })).toEqual({ kind: 'eas', reason: 'off' })
   })
 
-  it('ON points at the active hub with its Bearer token', () => {
-    expect(planHubUpdates({ enabled: true, serverUrl: hub, token: 'abc' })).toEqual({
+  it('ON points at the active hub and carries no credential', () => {
+    expect(planHubUpdates({ enabled: true, serverUrl: hub })).toEqual({
       kind: 'hub',
-      override: {
-        updateUrl: `${hub}${HUB_UPDATES_MANIFEST_PATH}`,
-        requestHeaders: { Authorization: 'Bearer abc' },
-      },
+      override: { updateUrl: `${hub}${HUB_UPDATES_MANIFEST_PATH}`, requestHeaders: {} },
     })
   })
 
-  it('ON while signed out still points at the hub, with no auth header', () => {
-    const plan = planHubUpdates({ enabled: true, serverUrl: hub, token: null })
-    expect(plan.kind).toBe('hub')
-    if (plan.kind === 'hub') expect(plan.override.requestHeaders).toEqual({})
-  })
-
   it('ON without a usable hub falls back to EAS instead of a half override', () => {
-    expect(planHubUpdates({ enabled: true, serverUrl: null, token: null })).toEqual({ kind: 'eas', reason: 'no-hub' })
-    expect(planHubUpdates({ enabled: true, serverUrl: 'ftp://x', token: null })).toEqual({
+    expect(planHubUpdates({ enabled: true, serverUrl: null })).toEqual({ kind: 'eas', reason: 'no-hub' })
+    expect(planHubUpdates({ enabled: true, serverUrl: 'ftp://x' })).toEqual({
       kind: 'eas',
       reason: 'bad-url',
     })
@@ -62,20 +54,20 @@ describe('planHubUpdates', () => {
 })
 
 describe('samePlanTarget', () => {
-  const a = planHubUpdates({ enabled: true, serverUrl: 'https://a.example.com', token: 'one' })
-  it('ignores a renewed token', () => {
-    expect(samePlanTarget(a, planHubUpdates({ enabled: true, serverUrl: 'https://a.example.com', token: 'two' }))).toBe(true)
+  const a = planHubUpdates({ enabled: true, serverUrl: 'https://a.example.com' })
+  it('the same hub is the same target', () => {
+    expect(samePlanTarget(a, planHubUpdates({ enabled: true, serverUrl: 'https://a.example.com' }))).toBe(true)
   })
   it('sees another hub, and the switch off', () => {
-    expect(samePlanTarget(a, planHubUpdates({ enabled: true, serverUrl: 'https://b.example.com', token: 'one' }))).toBe(false)
-    expect(samePlanTarget(a, planHubUpdates({ enabled: false, serverUrl: 'https://a.example.com', token: 'one' }))).toBe(false)
+    expect(samePlanTarget(a, planHubUpdates({ enabled: true, serverUrl: 'https://b.example.com' }))).toBe(false)
+    expect(samePlanTarget(a, planHubUpdates({ enabled: false, serverUrl: 'https://a.example.com' }))).toBe(false)
     expect(samePlanTarget(null, a)).toBe(false)
   })
 })
 
 describe('describeUpdateState', () => {
   it('names the source and what runs now', () => {
-    const plan = planHubUpdates({ enabled: true, serverUrl: 'https://hub.example.com', token: null })
+    const plan = planHubUpdates({ enabled: true, serverUrl: 'https://hub.example.com' })
     expect(
       describeUpdateState({ updatesEnabled: true, isEmbeddedLaunch: false, updateId: 'u1', runtimeVersion: '0.1.11', plan }),
     ).toEqual({
@@ -88,8 +80,29 @@ describe('describeUpdateState', () => {
   })
 
   it('reports EAS when the setting is off and "disabled" when updates are off', () => {
-    const plan = planHubUpdates({ enabled: false, serverUrl: null, token: null })
+    const plan = planHubUpdates({ enabled: false, serverUrl: null })
     expect(describeUpdateState({ updatesEnabled: true, isEmbeddedLaunch: true, updateId: null, runtimeVersion: null, plan }).source).toBe('eas')
     expect(describeUpdateState({ updatesEnabled: false, isEmbeddedLaunch: true, updateId: null, runtimeVersion: null, plan }).source).toBe('disabled')
+  })
+})
+
+describe('decideHubUpdatesAction', () => {
+  const on = planHubUpdates({ enabled: true, serverUrl: 'https://hub.example.com' })
+  const off = planHubUpdates({ enabled: false, serverUrl: 'https://hub.example.com' })
+
+  it('OFF with nothing saved never touches the native module', () => {
+    expect(decideHubUpdatesAction(off, null, false)).toBe('none')
+  })
+
+  it('OFF with a saved override clears it', () => {
+    expect(decideHubUpdatesAction(off, null, true)).toBe('clear')
+  })
+
+  it('ON applies once per target, again on another hub', () => {
+    expect(decideHubUpdatesAction(on, null, false)).toBe('apply')
+    expect(decideHubUpdatesAction(on, on, true)).toBe('none')
+    expect(
+      decideHubUpdatesAction(on, planHubUpdates({ enabled: true, serverUrl: 'https://other.example.com' }), true),
+    ).toBe('apply')
   })
 })
