@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.13',
+    date: '2026-12-01',
+    notes: {
+      en: ['Updates always come from your hub; the hidden setting is gone.', 'App icons in the menu refresh when an addon changes them.'],
+      it: ["Gli aggiornamenti arrivano sempre dal tuo hub; l'impostazione nascosta non c'è più.", 'Le icone delle app nel menu si aggiornano quando un addon le cambia.'],
+    },
+  },
+  {
     version: '0.1.12',
     date: '2026-12-01',
     notes: {

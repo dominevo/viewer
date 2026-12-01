@@ -1,7 +1,8 @@
 /**
  * AppIconView — one app's icon: the image its addon ships (the dark variant on a dark
  * surface), or a glyph. An image that fails to load becomes the glyph, so an icon never
- * leaves a blank button.
+ * leaves a blank button. Cached in memory only: an addon that changes its icon
+ * keeps the same URL, and a disk cache would show the old one forever.
  */
 import React, { useEffect, useState } from 'react'
 import { Platform } from 'react-native'
@@ -35,7 +36,7 @@ export function AppIconView({ icon, addonId, size, color }: AppIconViewProps): R
         source={source}
         style={{ width: size, height: size }}
         contentFit="contain"
-        cachePolicy="memory-disk"
+        cachePolicy="memory"
         accessibilityIgnoresInvertColors
         onError={() => setFailed(true)}
         testID={`app-icon-image-${addonId}`}
