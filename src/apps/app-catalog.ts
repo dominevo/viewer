@@ -8,9 +8,28 @@
  * name. An app is absent only from a list that ANSWERED (D315): pending and a
  * failed read are their own states.
  */
-import type { AppDeclaration, AppEntry, AppInfo, AppLabel, AppNavItem, AppNavSection } from '@dominevo/types'
+import type { AppDeclaration as WireAppDeclaration, AppEntry, AppLabel, AppNavItem, AppNavSection } from '@dominevo/types'
 
 import { isRecord } from '../data/cap-query.js'
+
+/**
+ * An app's icon, as `AppDeclaration.icon` in `@dominevo/types` (server 0.1.24+,
+ * `app-source.cap.ts`): a glyph NAME, or an image the providing addon ships (served at
+ * `/api/addon-assets/<addonId>/<asset>`; `darkAsset` for a dark surface). Defined here
+ * because the pinned types release still declares the old string form.
+ */
+export type AppIcon =
+  | { readonly kind: 'glyph'; readonly name: string }
+  | { readonly kind: 'image'; readonly asset: string; readonly darkAsset?: string }
+
+/** The glyph an app gets when its icon cannot be read: an icon never hides an app. */
+export const DEFAULT_APP_ICON: AppIcon = { kind: 'glyph', name: 'layers' }
+
+export type AppDeclaration = Omit<WireAppDeclaration, 'icon'> & { readonly icon: AppIcon }
+export interface AppInfo {
+  readonly addonId: string
+  readonly app: AppDeclaration
+}
 
 /** Where the hub serves the viewer web build. A path, not an app id. */
 export const VIEWER_WEB_MOUNT = '/viewer/dominevo'
@@ -35,6 +54,21 @@ export function catalogOf(result: CatalogQueryResult): AppCatalog {
 
 function str(v: unknown): string | null {
   return typeof v === 'string' ? v : null
+}
+
+function parseIcon(raw: unknown): AppIcon {
+  if (isRecord(raw)) {
+    if (raw.kind === 'glyph') {
+      const name = str(raw.name)
+      if (name !== null && name !== '') return { kind: 'glyph', name }
+    }
+    if (raw.kind === 'image') {
+      const asset = str(raw.asset)
+      const darkAsset = str(raw.darkAsset)
+      if (asset !== null && asset !== '') return { kind: 'image', asset, ...(darkAsset !== null && darkAsset !== '' ? { darkAsset } : {}) }
+    }
+  }
+  return DEFAULT_APP_ICON
 }
 
 function parseLabel(raw: unknown): AppLabel | null {
@@ -101,10 +135,9 @@ function parseSection(raw: unknown): AppNavSection | null {
 function parseDeclaration(raw: unknown): AppDeclaration | null {
   if (!isRecord(raw)) return null
   const id = str(raw.id)
-  const icon = str(raw.icon)
   const label = parseLabel(raw.label)
   const entry = parseEntry(raw.entry)
-  if (id === null || id === '' || icon === null || label === null || entry === null) return null
+  if (id === null || id === '' || label === null || entry === null) return null
   const nav = Array.isArray(raw.nav) ? raw.nav.map(parseSection).filter((s): s is AppNavSection => s !== null) : []
   const settingsRaw = raw.settings
   const settingsPath = isRecord(settingsRaw) ? str(settingsRaw.path) : null
@@ -112,7 +145,7 @@ function parseDeclaration(raw: unknown): AppDeclaration | null {
   return {
     id,
     label,
-    icon,
+    icon: parseIcon(raw.icon),
     ...(typeof raw.order === 'number' ? { order: raw.order } : {}),
     entry,
     reach: parseReach(raw.reach),

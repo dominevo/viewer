@@ -7,17 +7,19 @@
  * is made only from a list that answered (D315): pending and a failed read draw
  * no app rows at all rather than a wrong one.
  */
-import type { AppInfo, AppLabel } from '@dominevo/types'
+import type { AppLabel } from '@dominevo/types'
 
-import { hostedAppOf, orderApps, type AppCatalog } from './app-catalog.js'
+import { hostedAppOf, orderApps, type AppCatalog, type AppIcon, type AppInfo } from './app-catalog.js'
 import type { AppId } from './app-launch.js'
 
 export type Translate = (label: AppLabel) => string
 
 export interface DrawerApp {
   readonly id: string
+  /** The addon that ships the app: an image icon is served from its package. */
+  readonly addonId: string
   readonly label: string
-  readonly icon: string
+  readonly icon: AppIcon
   readonly selected: boolean
 }
 
@@ -86,6 +88,7 @@ export function buildDrawerModel({ catalog, activeAppId, translate }: DrawerInpu
     catalog.status === 'answered'
       ? orderApps(catalog.apps).map((info) => ({
           id: info.app.id,
+          addonId: info.addonId,
           label: translate(info.app.label),
           icon: info.app.icon,
           selected: info.app.id === activeId,

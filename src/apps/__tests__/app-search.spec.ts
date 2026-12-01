@@ -12,7 +12,7 @@ function app(id: string, items: readonly Record<string, unknown>[], extra: Recor
     app: {
       id,
       label: L(`apps.${id}`, id),
-      icon: 'monitor',
+      icon: { kind: 'glyph', name: 'monitor' },
       entry: { kind: 'web', path: `/${id}`, auth: 'handoff' },
       reach: { kind: 'hub' },
       adminOnly: false,

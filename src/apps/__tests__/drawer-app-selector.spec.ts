@@ -21,7 +21,7 @@ function app(id: string, label: string, extra: Record<string, unknown> = {}) {
     app: {
       id,
       label: { key: `apps.${id}`, fallback: label },
-      icon: 'monitor',
+      icon: { kind: 'glyph', name: 'monitor' },
       entry: { kind: 'web', path: `/${id}`, auth: 'handoff' },
       reach: { kind: 'hub' },
       adminOnly: false,

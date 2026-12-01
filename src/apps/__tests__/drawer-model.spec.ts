@@ -12,7 +12,7 @@ function app(id: string, extra: Record<string, unknown> = {}): Record<string, un
     app: {
       id,
       label: L(`apps.${id}`, id.toUpperCase()),
-      icon: 'monitor',
+      icon: { kind: 'glyph', name: 'monitor' },
       entry: { kind: 'web', path: `/${id}`, auth: 'handoff' },
       reach: { kind: 'hub' },
       adminOnly: false,

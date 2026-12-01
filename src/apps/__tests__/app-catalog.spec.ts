@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { catalogOf, hostedAppOf, isHostedEntry, parseAppInfos, type AppCatalog } from '../app-catalog.js'
+import { catalogOf, DEFAULT_APP_ICON, hostedAppOf, isHostedEntry, parseAppInfos, type AppCatalog } from '../app-catalog.js'
 
 const label = (key: string, fallback: string) => ({ key, fallback })
 
@@ -10,7 +10,7 @@ function declared(id: string, extra: Record<string, unknown> = {}): Record<strin
     app: {
       id,
       label: label(`apps.${id}`, id),
-      icon: 'monitor',
+      icon: { kind: 'glyph', name: 'monitor' },
       entry: { kind: 'web', path: '/', auth: 'handoff' },
       reach: { kind: 'hub' },
       adminOnly: false,
@@ -112,5 +112,39 @@ describe('the app the shell hosts itself', () => {
     const catalog: AppCatalog = { status: 'answered', apps: apps ?? [] }
     expect(hostedAppOf(catalog)?.app.id).toBe('b')
     expect(hostedAppOf({ status: 'pending' })).toBeNull()
+  })
+})
+
+describe('the app icon (the union the hub sends)', () => {
+  const iconOf = (icon: unknown) => parseAppInfos([declared('one', { icon })])?.[0]?.app.icon
+
+  it('reads an image icon, with and without a dark variant', () => {
+    expect(iconOf({ kind: 'image', asset: 'assets/a.svg' })).toEqual({ kind: 'image', asset: 'assets/a.svg' })
+    expect(iconOf({ kind: 'image', asset: 'assets/a.svg', darkAsset: 'assets/a-dark.svg' })).toEqual({
+      kind: 'image',
+      asset: 'assets/a.svg',
+      darkAsset: 'assets/a-dark.svg',
+    })
+  })
+
+  it('reads a glyph icon', () => {
+    expect(iconOf({ kind: 'glyph', name: 'camera' })).toEqual({ kind: 'glyph', name: 'camera' })
+  })
+
+  it('keeps the app, with the default glyph, when the icon cannot be read', () => {
+    for (const bad of ['monitor', { kind: 'blob' }, { kind: 'image' }, { kind: 'glyph', name: '' }, null, undefined]) {
+      expect(iconOf(bad)).toEqual(DEFAULT_APP_ICON)
+    }
+  })
+
+  it('parses the production answer to its four apps', () => {
+    const page = (kind: string, extra: Record<string, unknown>) => ({ kind, ...extra })
+    const prod = [
+      declared('viewer', { icon: { kind: 'image', asset: 'assets/viewer/favicon.svg' }, entry: page('web', { path: '/viewer/dominevo' }) }),
+      declared('admin', { icon: { kind: 'image', asset: 'assets/app-icon.svg' } }),
+      declared('homematic-ccu', { icon: { kind: 'glyph', name: 'home' }, entry: page('addon-page', { pageId: 'ccu' }) }),
+      declared('series-scraper', { icon: { kind: 'glyph', name: 'library' }, entry: page('addon-page', { pageId: 'series' }) }),
+    ]
+    expect(parseAppInfos(prod)?.map((a) => a.app.id)).toEqual(['viewer', 'admin', 'homematic-ccu', 'series-scraper'])
   })
 })

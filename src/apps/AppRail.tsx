@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Layers } from "../lib/icons.js";
 import { useTheme } from "../theme/theme-provider.js";
 import { RADIUS, SPACING } from "../theme/tokens.js";
-import { appIconFor } from "./app-icons.js";
+import { AppIconView } from "./AppIconView.js";
 import type { DrawerApp, RailState } from "./drawer-model.js";
 
 export const APP_RAIL_WIDTH = 56;
@@ -63,7 +63,6 @@ export function AppRail({
         ) : (
           <View style={styles.list} accessibilityRole="tablist">
             {apps.map((app) => {
-              const Icon = appIconFor(app.icon);
               return (
                 <Pressable
                   key={app.id}
@@ -80,7 +79,9 @@ export function AppRail({
                       : null,
                   ]}
                 >
-                  <Icon
+                  <AppIconView
+                    icon={app.icon}
+                    addonId={app.addonId}
                     size={20}
                     color={
                       app.selected ? colors.primary : colors.foregroundMuted

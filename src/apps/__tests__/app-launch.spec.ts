@@ -9,7 +9,7 @@ function app(id: string, entry: Record<string, unknown>, order: number): Record<
     app: {
       id,
       label: { key: `apps.${id}`, fallback: id },
-      icon: 'monitor',
+      icon: { kind: 'glyph', name: 'monitor' },
       order,
       entry,
       reach: { kind: 'hub' },

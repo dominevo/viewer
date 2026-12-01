@@ -26,7 +26,7 @@ const APP_X = {
   app: {
     id: 'x',
     label: { key: 'apps.x', fallback: 'Ex' },
-    icon: 'monitor',
+    icon: { kind: 'glyph', name: 'monitor' },
     entry: { kind: 'web', path: '/', auth: 'handoff' },
     reach: { kind: 'hub' },
     adminOnly: false,
