@@ -203,6 +203,8 @@ export function familyFilterVisibility(
     deviceTypes: allowed.includes('deviceTypes') && systemEventFilterAppliesToAnyKind(kinds, 'deviceTypes'),
     nodes: allowed.includes('nodeIds') && systemEventFilterAppliesToAnyKind(kinds, 'nodeIds'),
     packages: allowed.includes('packageNames') && systemEventFilterAppliesToAnyKind(kinds, 'packageNames'),
+    addonEvents:
+      allowed.includes('addonEventKinds') && systemEventFilterAppliesToAnyKind(kinds, 'addonEventKinds'),
     // D642: only the consumable kinds are judged at a threshold, and only a
     // device-events rule may carry one.
     consumableThreshold:
@@ -242,6 +244,7 @@ export function pruneSystemEventForFamily(
   const deviceTypes = keep(visible.deviceTypes, value.deviceTypes)
   const nodeIds = keep(visible.nodes, value.nodeIds)
   const packageNames = keep(visible.packages, value.packageNames)
+  const addonEventKinds = keep(visible.addonEvents, value.addonEventKinds)
   const commandActions = keep(visible.commandActions, value.commandActions)
   const commandOutcomes = keep(visible.commandOutcomes, value.commandOutcomes)
   const commandActorKinds = keep(visible.commandActorKinds, value.commandActorKinds)
@@ -256,6 +259,7 @@ export function pruneSystemEventForFamily(
     ...(deviceTypes !== undefined ? { deviceTypes } : {}),
     ...(nodeIds !== undefined ? { nodeIds } : {}),
     ...(packageNames !== undefined ? { packageNames } : {}),
+    ...(addonEventKinds !== undefined ? { addonEventKinds } : {}),
     ...(commandActions !== undefined ? { commandActions } : {}),
     ...(commandOutcomes !== undefined ? { commandOutcomes } : {}),
     ...(commandActorKinds !== undefined ? { commandActorKinds } : {}),
@@ -263,6 +267,17 @@ export function pruneSystemEventForFamily(
     ...(faultSeverities !== undefined ? { faultSeverities } : {}),
     ...(consumableLowPercent !== undefined ? { consumableLowPercent } : {}),
   }
+}
+
+/**
+ * An `addon-event` rule must name at least one addon event kind: with none it
+ * could match every addon's events or none, so the hub refuses it
+ * (`systemEventFamilyProblems` → `addon-event-kinds-missing`). Said before the
+ * save, as the admin's twin does.
+ */
+export function addonEventKindsMissing(condition: NcSystemEventCondition | undefined): boolean {
+  if (condition === undefined || !condition.kinds.includes('addon-event')) return false
+  return condition.addonEventKinds === undefined || condition.addonEventKinds.length === 0
 }
 
 /** The bounds the hub's schema holds a consumable threshold to (D642). */

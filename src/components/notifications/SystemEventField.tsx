@@ -29,7 +29,7 @@ import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { DeviceValueField } from '../device-value-picker/DeviceValueField.js'
 import { CAMERA_REQUIRES, deviceIdsOf, pickedDevices } from '../device-value-picker/picked-devices.js'
 import { Hint } from './FieldHint.js'
-import { NodePicker, PackagePicker } from './ScopePickers.js'
+import { AddonEventKindPicker, NodePicker, PackagePicker } from './ScopePickers.js'
 import {
   NC_DEVICE_TYPE_OPTIONS,
   deviceTypeLabelKey,
@@ -273,6 +273,7 @@ export function SystemEventField({
     const deviceTypes = carried(next, value, 'deviceTypes')
     const nodeIds = carried(next, value, 'nodeIds')
     const packageNames = carried(next, value, 'packageNames')
+    const addonEventKinds = carried(next, value, 'addonEventKinds')
     const commandActions = carried(next, value, 'commandActions')
     const commandOutcomes = carried(next, value, 'commandOutcomes')
     const commandActorKinds = carried(next, value, 'commandActorKinds')
@@ -286,6 +287,7 @@ export function SystemEventField({
       ...(deviceTypes !== undefined ? { deviceTypes } : {}),
       ...(nodeIds !== undefined ? { nodeIds } : {}),
       ...(packageNames !== undefined ? { packageNames } : {}),
+      ...(addonEventKinds !== undefined ? { addonEventKinds } : {}),
       ...(commandActions !== undefined ? { commandActions } : {}),
       ...(commandOutcomes !== undefined ? { commandOutcomes } : {}),
       ...(commandActorKinds !== undefined ? { commandActorKinds } : {}),
@@ -418,6 +420,25 @@ export function SystemEventField({
             onChange={(next) => patch({ nodeIds: next.length > 0 ? next : undefined })}
             testID="system-event-nodes"
           />
+        </View>
+      ) : null}
+
+      {visible.addonEvents ? (
+        <View style={{ gap: SPACING.sm }}>
+          <Hint text={t(`${FILTERS}.addonEvents`)} />
+          <AddonEventKindPicker
+            value={value?.addonEventKinds ?? []}
+            onChange={(next) => patch({ addonEventKinds: next.length > 0 ? next : undefined })}
+            testID="system-event-addon-events"
+          />
+          {kinds.includes('addon-event') && (value?.addonEventKinds ?? []).length === 0 ? (
+            <Text
+              testID="system-event-addon-events-required"
+              style={{ color: colors.warning, fontSize: 12, lineHeight: 16 }}
+            >
+              {t(`${FILTERS}.addonEventsRequired`)}
+            </Text>
+          ) : null}
         </View>
       ) : null}
 

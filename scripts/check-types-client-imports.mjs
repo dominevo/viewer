@@ -49,6 +49,8 @@ function isTestFile(rel) {
 }
 
 function isTypesSpecifier(spec) {
+  // The shipped catalog JSON (`i18n/<ns>/<lang>.json`) is data, not the barrel.
+  if (spec.startsWith(`${BARE}/i18n/`) && spec.endsWith('.json')) return false
   return spec === BARE || spec.startsWith(`${BARE}/`)
 }
 

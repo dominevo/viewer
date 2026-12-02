@@ -18,11 +18,13 @@ import { View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
 import { SPACING } from '../../theme/tokens.js'
+import { useAddonEventKinds } from '../../data/use-addon-event-kinds.js'
 import { useAddonPackages } from '../../data/use-addon-packages.js'
 import { useNodeDirectory } from '../../data/use-node-directory.js'
 import type { PickerGroup } from './device-picker-model.js'
 import { offListSelections, type SelectedDeviceRow } from './device-selection.js'
 import { ItemPicker, PickerLine } from './ItemPicker.js'
+import { addonEventScopeState } from './addon-event-picker.helpers.js'
 import { nodeScopeState, packageScopeState, type ScopePickerState } from './scope-pickers.helpers.js'
 
 const PICKER = 'v2.nc.devicePicker'
@@ -118,6 +120,32 @@ export function PackagePicker({ value, onChange, testID }: ScopePickerProps): Re
       removedLabel={(id) => t(`${PICKER}.packageNotInstalled`, { name: id })}
       unknownLabel={(id) => id}
       groupTitle={groupTitle}
+      onOpenChange={setOpen}
+      {...(testID !== undefined ? { testID } : {})}
+    />
+  )
+}
+
+export function AddonEventKindPicker({ value, onChange, testID }: ScopePickerProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const query = useAddonEventKinds(open || value.length > 0)
+  const state = addonEventScopeState(query)
+  return (
+    <ItemPicker<string>
+      items={state.items}
+      state={state.listState}
+      judged={judgedOf(state, value)}
+      value={value}
+      onChange={onChange}
+      emptyLabel={t(`${PICKER}.addonEventNone`)}
+      title={t(`${PICKER}.addonEventTitle`)}
+      unavailableLabel={t(`${PICKER}.addonEventsUnavailable`)}
+      searchLabel={t(`${PICKER}.addonEventSearch`)}
+      noMatchesLabel={t(`${PICKER}.addonEventNoMatches`)}
+      removedLabel={(id) => t(`${PICKER}.addonEventNotDeclared`, { id })}
+      unknownLabel={(id) => id}
+      groupTitle={(group) => group.type ?? t(`${PICKER}.addonEventGroupOther`)}
       onOpenChange={setOpen}
       {...(testID !== undefined ? { testID } : {})}
     />

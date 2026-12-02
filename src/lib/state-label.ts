@@ -8,6 +8,7 @@
  * (Italian, else English). An unknown word is shown as it is stored — the
  * shared function's own fallback.
  */
+import './framework-catalogs.js'
 import { stateLabel } from '@dominevo/types/client'
 import type { StateLabelLocale } from '@dominevo/types'
 import { DEFAULT_APP_LOCALE, appLocaleOf } from '../../shared/app-locales.js'

@@ -753,6 +753,7 @@ describe('helpers', () => {
     deviceTypes: 'deviceTypes',
     nodeIds: 'nodes',
     packageNames: 'packages',
+    addonEventKinds: 'addonEvents',
     consumableLowPercent: 'consumableThreshold',
     commandActions: 'commandActions',
     commandOutcomes: 'commandOutcomes',

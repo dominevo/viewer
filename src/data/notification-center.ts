@@ -170,6 +170,10 @@ export const NcSystemEventKindSchema = z.enum([
   'export-completed',
   // A whole backup RUN, not one destination (same history as above).
   'backup-completed',
+  // An event an ADDON declared itself (planning#855): which ones is the rule's
+  // `addonEventKinds`. Missing here, a rule carrying it would fail safeParse and
+  // vanish from the phone.
+  'addon-event',
   // The alarm panel's own lifecycle — ordinary system events, no branch. In
   // LIFECYCLE order, which is the order the editor lists them and the order a
   // person experiences them.
@@ -239,6 +243,12 @@ export const NcSystemEventConditionSchema = z.object({
   excludeDeviceIds: z.array(z.number().int()).min(1).optional(),
   nodeIds: z.array(z.string().min(1)).min(1).optional(),
   packageNames: z.array(z.string().min(1)).min(1).optional(),
+  /**
+   * `addon-event` only (planning#855): qualified ids (`<addonId>/<kind>`) this rule speaks
+   * about. Required while the kind is selected — the hub refuses the rule otherwise.
+   * Unmirrored, a phone save would strip them.
+   */
+  addonEventKinds: z.array(z.string().min(3)).min(1).optional(),
   /**
    * `device-command` only: vocabulary action ids this rule speaks about.
    * Unmirrored, a phone save strips them (`formToInput` re-emits the condition).
@@ -1493,7 +1503,12 @@ export const NcTemplateVarDescriptorSchema = z.object({
    * `['summary']` is the state-summary vocabulary (`{{summaryText}}`, …).
    */
   systemEventDeliveries: z.array(NcSystemEventDeliveryModeSchema).optional(),
-  dynamic: z.object({ prefix: z.literal('count_'), from: z.literal('classes') }).optional(),
+  dynamic: z
+    .discriminatedUnion('prefix', [
+      z.object({ prefix: z.literal('count_'), from: z.literal('classes') }),
+      z.object({ prefix: z.literal('payload_'), from: z.literal('addonEventPayload') }),
+    ])
+    .optional(),
 })
 export type NcTemplateVarDescriptor = z.infer<typeof NcTemplateVarDescriptorSchema>
 

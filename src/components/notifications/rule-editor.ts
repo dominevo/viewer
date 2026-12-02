@@ -32,7 +32,7 @@ import {
   systemFamilyOfKind,
 } from '@dominevo/types/client'
 import type { NcDroppedCondition, NcRuleKind } from '@dominevo/types'
-import { pruneSystemEventForFamily } from './system-event-family.js'
+import { addonEventKindsMissing, pruneSystemEventForFamily } from './system-event-family.js'
 import { reconcileOccupancyClasses } from './occupancy-condition.js'
 import { linkedCamerasApplies } from './rule-field-choices.js'
 import {
@@ -254,6 +254,8 @@ export type RuleFormProblem =
   | 'actions'
   | 'groupingSec'
   | 'groupedConfirm'
+  /** An `addon-event` rule that names no addon event kind (planning#855). */
+  | 'addonEventKinds'
   | NcSummaryFormProblem
 
 /** Who is judging the form — see {@link ruleFormProblems}. */
@@ -295,6 +297,7 @@ export function ruleFormProblems(
     problems.push('targets')
   }
   if (options.isAdmin === true && formToActions(form.actions).errors.length > 0) problems.push('actions')
+  if (addonEventKindsMissing(form.conditions.systemEvent)) problems.push('addonEventKinds')
   if (groupingIsSent(form)) {
     const seconds = form.groupingSec
     if (
@@ -1022,6 +1025,8 @@ export interface NcSystemEventFilterVisibility {
   readonly deviceTypes: boolean
   readonly nodes: boolean
   readonly packages: boolean
+  /** The addon-event kind picker (planning#855) → `addonEventKinds`. */
+  readonly addonEvents: boolean
   /** The rule's consumable threshold (D642) → `consumableLowPercent`. */
   readonly consumableThreshold: boolean
   /** `device-command` filters (D1022) → `commandActions` / `commandOutcomes` / `commandActorKinds`. */

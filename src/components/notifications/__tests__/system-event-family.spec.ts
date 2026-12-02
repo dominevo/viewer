@@ -25,7 +25,7 @@ describe('viewer system-event families (D637)', () => {
   it('offers only the family’s kinds, in group order — each reachable through exactly one chip', () => {
     expect(systemEventOptionsForFamily('system', undefined).flatMap((o) => o.clears)).toEqual([
       'node-offline', 'node-online', 'node-restarting', 'node-inference-unavailable',
-      'addon-crash-loop', 'addon-update-available', 'addon-updated',
+      'addon-crash-loop', 'addon-event', 'addon-update-available', 'addon-updated',
       'server-update-available', 'node-updating', 'server-updated', 'wrapper-update-available',
       'backup-completed', 'export-completed',
       'storage-location-low', 'storage-location-critical', 'storage-location-ok',
@@ -75,17 +75,17 @@ describe('viewer system-event families (D637)', () => {
   })
   it('each family shows only the filters it may carry', () => {
     expect(familyFilterVisibility('device-events', ['device-offline'])).toEqual({
-      devices: true, excludeDevices: true, deviceTypes: true, nodes: false, packages: false, consumableThreshold: false,
+      devices: true, excludeDevices: true, deviceTypes: true, nodes: false, packages: false, addonEvents: false, consumableThreshold: false,
       commandActions: false, commandOutcomes: false, commandActorKinds: false, faultCodes: false, faultSeverities: false,
     })
     expect(familyFilterVisibility('alarm', ['alarm-triggered']).excludeDevices).toBe(false)
     expect(familyFilterVisibility('system', ['addon-update-available'])).toEqual({
-      devices: false, excludeDevices: false, deviceTypes: false, nodes: true, packages: true, consumableThreshold: false,
+      devices: false, excludeDevices: false, deviceTypes: false, nodes: true, packages: true, addonEvents: false, consumableThreshold: false,
       commandActions: false, commandOutcomes: false, commandActorKinds: false, faultCodes: false, faultSeverities: false,
     })
     // `export-completed` names no device, node or package.
     expect(familyFilterVisibility('system', ['export-completed'])).toEqual({
-      devices: false, excludeDevices: false, deviceTypes: false, nodes: false, packages: false, consumableThreshold: false,
+      devices: false, excludeDevices: false, deviceTypes: false, nodes: false, packages: false, addonEvents: false, consumableThreshold: false,
       commandActions: false, commandOutcomes: false, commandActorKinds: false, faultCodes: false, faultSeverities: false,
     })
   })
@@ -98,7 +98,7 @@ describe('viewer system-event families (D637)', () => {
     // the defence behind that: the hub refuses the filter on that family, so
     // the family's visibility never offers it whatever kinds it is handed.
     expect(familyFilterVisibility('system', ['node-offline', 'device-offline'])).toEqual({
-      devices: false, excludeDevices: false, deviceTypes: false, nodes: true, packages: false, consumableThreshold: false,
+      devices: false, excludeDevices: false, deviceTypes: false, nodes: true, packages: false, addonEvents: false, consumableThreshold: false,
       commandActions: false, commandOutcomes: false, commandActorKinds: false, faultCodes: false, faultSeverities: false,
     })
     expect(familyFilterVisibility('alarm', ['alarm-triggered', 'device-offline']).excludeDevices).toBe(false)
