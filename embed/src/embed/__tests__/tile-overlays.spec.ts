@@ -231,6 +231,13 @@ describe('parseStationaryCount', () => {
     expect(parseStationaryCount(null)).toBe(0)
     expect(parseStationaryCount({ stationaryCount: 'x' })).toBe(0)
   })
+
+  it('counts the snapshot\'s stationaryObjects[] (what the hub sends, planning#881)', async () => {
+    const { parseStationaryCount } = await import('../tile-overlays')
+    expect(parseStationaryCount({ stationaryObjects: [{}, {}] })).toBe(2)
+    expect(parseStationaryCount({ frame: { stationaryObjects: [{}] } })).toBe(1)
+    expect(parseStationaryCount({ stationaryObjects: [], stationaryCount: 4 })).toBe(0)
+  })
 })
 
 describe('the dBFS number drawn inside the meter', () => {

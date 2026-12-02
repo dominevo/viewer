@@ -303,13 +303,20 @@ export function parseOccupancyCounts(raw: unknown): readonly TileOccupancyCount[
   return out.sort((a, b) => b.count - a.count || a.className.localeCompare(b.className))
 }
 
-/** The parked-object total the snapshot reports (`stationaryCount`), top-level
- *  or under `frame`; anything else is 0 — the same tolerance as the counts. */
+/** The parked-object total: the snapshot lists them (`stationaryObjects[]`, top-level or
+ *  under `frame`); a server that still sends a `stationaryCount` is honoured when there is
+ *  no list. Anything else is 0 — the same tolerance as the counts. */
 export function parseStationaryCount(raw: unknown): number {
   if (!isRecord(raw)) return 0
-  const nested = isRecord(raw.frame) ? raw.frame.stationaryCount : undefined
-  const value = typeof nested === 'number' ? nested : raw.stationaryCount
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0
+  const nested = isRecord(raw.frame) ? raw.frame : undefined
+  const list = Array.isArray(raw.stationaryObjects)
+    ? raw.stationaryObjects
+    : Array.isArray(nested?.stationaryObjects)
+      ? nested.stationaryObjects
+      : undefined
+  if (list !== undefined) return list.length
+  const count = typeof nested?.stationaryCount === 'number' ? nested.stationaryCount : raw.stationaryCount
+  return typeof count === 'number' && Number.isFinite(count) && count > 0 ? Math.round(count) : 0
 }
 
 // ── Stats ────────────────────────────────────────────────────────────────────
