@@ -98,6 +98,8 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   hydrate: () => Promise<void>
   /** Show an app; it becomes the one remembered. */
   open: (app: ActiveApp, entryPath?: string) => void
+  /** Remember an app as the last used without putting it on screen (a native-route app is on screen by its route). */
+  remember: (appId: AppId) => void
   /** Spend the launch resolution once (does not touch the remembered app). */
   settleLaunch: (app: AppId) => void
   setLaunchPreference: (preference: LaunchPreference) => void
@@ -151,6 +153,13 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
     const byServer = serverId === null ? lastAppByServer : { ...lastAppByServer, [serverId]: app.appId }
     set({ active: app, lastApp: app.appId, lastAppByServer: byServer, shellSheet: null, entryPath: entryPath ?? null, framePath: null })
     persist({ lastApp: app.appId, launchPreference, lastAppByServer: byServer })
+  },
+  remember: (appId) => {
+    const { serverId, lastAppByServer, launchPreference, lastApp } = get()
+    if (lastApp === appId) return
+    const byServer = serverId === null ? lastAppByServer : { ...lastAppByServer, [serverId]: appId }
+    set({ lastApp: appId, lastAppByServer: byServer })
+    persist({ lastApp: appId, launchPreference, lastAppByServer: byServer })
   },
   settleLaunch: (app) => {
     if (get().launchSettled) return

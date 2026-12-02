@@ -4,17 +4,16 @@
  * "what a tap on General settings does".
  */
 import { useCallback, useId, useLayoutEffect, useMemo } from 'react'
-import { useIsFocused, useRouter } from 'expo-router'
+import { useIsFocused, usePathname, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import type { AppLabel } from '@dominevo/types'
 
-import type { AppCatalog } from './app-catalog.js'
-import type { AppId } from './app-launch.js'
+import { effectiveAppId, planGoApp } from './native-route.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { hapticTap } from '../lib/haptics.js'
 import { useShellRail } from '../hooks/use-responsive.js'
 import { ACCOUNT_PATH } from '../screens/account/AccountScreen.js'
-import { VIEWER_NATIVE_HOME, findApp, hostedAppOf, nativeRouteOf } from './app-catalog.js'
+import { hostedAppOf } from './app-catalog.js'
 import { useAppStore } from './app-store.js'
 import { GENERAL_SETTINGS_PATH, buildShellApps, isShellRailShown, type ShellApps } from './shell-model.js'
 
@@ -47,7 +46,9 @@ export function useShellImmersive(on: boolean): void {
 export function useShellApps(): ShellApps {
   const { t } = useTranslation()
   const { catalog } = useAppCatalog()
-  const activeAppId = useAppStore((s) => s.active.appId)
+  const storeAppId = useAppStore((s) => s.active.appId)
+  const pathname = usePathname()
+  const activeAppId = effectiveAppId(catalog, storeAppId, pathname)
   const translate = useMemo(() => (label: AppLabel): string => t(label.key, { defaultValue: label.fallback }), [t])
   return useMemo(() => buildShellApps({ catalog, activeAppId, translate }), [catalog, activeAppId, translate])
 }
@@ -61,33 +62,35 @@ export interface ShellActions {
   readonly goAccount: () => void
 }
 
-function activeInfoIsNative(catalog: AppCatalog, appId: AppId): boolean {
-  const info = appId === null ? null : findApp(catalog, appId)
-  return info !== null && nativeRouteOf(info.app.entry) !== null
+function hostedIdOf(catalog: ReturnType<typeof useAppCatalog>['catalog']): string | null {
+  return hostedAppOf(catalog)?.app.id ?? null
 }
 
 export function useShellActions(): ShellActions {
   const router = useRouter()
+  const pathname = usePathname()
   const { catalog } = useAppCatalog()
-  const activeAppId = useAppStore((s) => s.active.appId)
+  const storeAppId = useAppStore((s) => s.active.appId)
   const openApp = useAppStore((s) => s.open)
+  const remember = useAppStore((s) => s.remember)
   const closeShellSheet = useAppStore((s) => s.closeShellSheet)
-  const hostedId = hostedAppOf(catalog)?.app.id ?? null
 
   const goApp = useCallback(
     (id: string): void => {
       hapticTap()
       closeShellSheet()
-      const isHosted = hostedId === id
-      if (isHosted && activeAppId === null) return
-      if (!isHosted && activeAppId === id) return
-      openApp({ appId: isHosted ? null : id })
-      // A native app lives at its own route; leaving it for the Viewer returns to the cameras tabs.
-      const route = isHosted ? null : nativeRouteOf(findApp(catalog, id)?.app.entry ?? { kind: 'addon-page', pageId: id })
-      if (route !== null) router.push(route)
-      else if (isHosted && activeInfoIsNative(catalog, activeAppId)) router.replace(VIEWER_NATIVE_HOME)
+      const plan = planGoApp({ catalog, target: id, storeAppId, pathname })
+      if (plan === null) return
+      // The route says which native app is on screen; the store holds only a framed app.
+      if (plan.appId !== null) openApp({ appId: plan.appId })
+      else {
+        if (storeAppId !== null) openApp({ appId: null })
+        remember(id === hostedIdOf(catalog) ? null : id)
+      }
+      if (plan.move?.kind === 'navigate') router.navigate(plan.move.route)
+      else if (plan.move?.kind === 'replace') router.replace(plan.move.route)
     },
-    [hostedId, activeAppId, catalog, router, openApp, closeShellSheet],
+    [catalog, storeAppId, pathname, openApp, remember, closeShellSheet, router],
   )
   const goShellScreen = useCallback(
     (path: string): void => {

@@ -93,6 +93,6 @@ describe('an addon-page app entry', () => {
 
   it('a web entry keeps its own path; a native entry is not framed', () => {
     expect(frameTargetOf({ kind: 'web', path: '/x', auth: 'session-cookie' })).toEqual({ path: '/x', auth: 'session-cookie', openAfterHandoff: null })
-    expect(frameTargetOf({ kind: 'native', route: '/cameras' })).toBeNull()
+    expect(frameTargetOf({ kind: 'native', route: '/media' })).toBeNull()
   })
 })

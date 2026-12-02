@@ -65,7 +65,7 @@ describe('parseAppInfos', () => {
 
   it('reads the three entry kinds', () => {
     const entries = [
-      { kind: 'native', route: '/cameras' },
+      { kind: 'native', route: '/media' },
       { kind: 'web', path: '/x', auth: 'session-cookie' },
       { kind: 'addon-page', pageId: 'p' },
     ]
@@ -95,17 +95,17 @@ describe('catalogOf — pending is not absent (D315)', () => {
 })
 
 describe('the app the shell hosts itself', () => {
-  it('a native entry is the shell', () => {
-    expect(isHostedEntry({ kind: 'native', route: '/cameras' })).toBe(true)
+  it('a native entry is never the shell: it is an app with its own route', () => {
+    expect(isHostedEntry({ kind: 'native', route: '/media' })).toBe(false)
+    expect(isHostedEntry({ kind: 'native', route: '/cameras' })).toBe(false)
   })
   it('a web entry at the viewer mount is the shell too', () => {
     expect(isHostedEntry({ kind: 'web', path: '/viewer/dominevo/', auth: 'session-cookie' })).toBe(true)
     expect(isHostedEntry({ kind: 'web', path: '/viewer/dominevo', auth: 'session-cookie' })).toBe(true)
   })
-  it('a native entry at another route is its own app, never the viewer', () => {
-    expect(isHostedEntry({ kind: 'native', route: '/media' })).toBe(false)
+  it('a native entry has its own route', () => {
     expect(nativeRouteOf({ kind: 'native', route: '/media' })).toBe('/media')
-    expect(nativeRouteOf({ kind: 'native', route: '/cameras' })).toBeNull()
+    expect(nativeRouteOf({ kind: 'web', path: '/x', auth: 'handoff' })).toBeNull()
   })
   it('with the viewer and media declared, the hosted app is the viewer', () => {
     const apps = parseAppInfos([
@@ -119,7 +119,7 @@ describe('the app the shell hosts itself', () => {
     expect(isHostedEntry({ kind: 'addon-page', pageId: 'p' })).toBe(false)
   })
   it('finds the hosted app in an answered catalog only', () => {
-    const apps = parseAppInfos([declared('a'), declared('b', { entry: { kind: 'native', route: '/cameras' } })])
+    const apps = parseAppInfos([declared('a'), declared('b', { entry: { kind: 'web', path: '/viewer/dominevo/', auth: 'session-cookie' } })])
     const catalog: AppCatalog = { status: 'answered', apps: apps ?? [] }
     expect(hostedAppOf(catalog)?.app.id).toBe('b')
     expect(hostedAppOf({ status: 'pending' })).toBeNull()

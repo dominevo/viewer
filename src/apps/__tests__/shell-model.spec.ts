@@ -37,7 +37,7 @@ function answered(...entries: Record<string, unknown>[]): AppCatalog {
   return { status: 'answered', apps: parseAppInfos(entries) ?? [] }
 }
 
-const hosted = app('shell', { order: 10, entry: { kind: 'native', route: '/cameras' } })
+const hosted = app('shell', { order: 10, entry: { kind: 'web', path: '/viewer/dominevo/', auth: 'session-cookie' } })
 const admin = app('admin', { entry: { kind: 'web', path: '/', auth: 'session-cookie' } })
 const other = app('other')
 

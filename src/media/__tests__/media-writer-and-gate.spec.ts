@@ -27,7 +27,7 @@ describe('the shell drawer hides a feature-gated native app', () => {
   const app = (id: string, entry: object) => ({ addonId: id, app: { id, entry } as never })
   const catalog: AppCatalog = {
     status: 'answered',
-    apps: [app('media', { kind: 'native', route: '/media' }), app('viewer', { kind: 'native', route: '/cameras' }), app('x', { kind: 'web', path: '/media', auth: 'session-cookie' })],
+    apps: [app('media', { kind: 'native', route: '/media' }), app('viewer', { kind: 'web', path: '/viewer/dominevo/', auth: 'session-cookie' }), app('x', { kind: 'web', path: '/media', auth: 'session-cookie' })],
   }
   const ids = (c: AppCatalog): string[] => (c.status === 'answered' ? c.apps.map((a) => a.app.id) : [])
 

@@ -1,0 +1,105 @@
+/**
+ * native-route — apps that live at a route of the viewer itself (the media library at `/media`),
+ * as pure rules. The route is the ONE source of truth for "this app is on screen": the store's
+ * `active.appId` only ever holds a FRAMED app or `null`, so the back gesture, a deep link and a
+ * drawer tap cannot disagree about which app is open.
+ */
+import { findApp, hostedAppOf, nativeRouteOf, type AppCatalog, type AppInfo } from './app-catalog.js'
+import type { AppId } from './app-launch.js'
+
+/** The cameras tabs: where the Viewer app opens. */
+export const VIEWER_HOME_ROUTE = '/cameras'
+
+function pathOnly(route: string): string {
+  const bare = route.split(/[?#]/, 1)[0] ?? route
+  return bare.length > 1 ? bare.replace(/\/+$/, '') : bare
+}
+
+/** Whether `pathname` is `route` or sits under it. */
+export function isOnRoute(pathname: string, route: string): boolean {
+  const base = pathOnly(route)
+  const here = pathOnly(pathname)
+  return here === base || here.startsWith(`${base}/`)
+}
+
+/** The native-route app the current pathname belongs to; the longest route wins. */
+export function nativeAppAt(catalog: AppCatalog, pathname: string): AppInfo | null {
+  if (catalog.status !== 'answered') return null
+  let best: AppInfo | null = null
+  let bestLength = -1
+  for (const info of catalog.apps) {
+    const route = nativeRouteOf(info.app.entry)
+    if (route === null || !isOnRoute(pathname, route)) continue
+    const length = pathOnly(route).length
+    if (length > bestLength) {
+      best = info
+      bestLength = length
+    }
+  }
+  return best
+}
+
+/** The app on screen: a framed app covers everything; else the native app the route is in; else the Viewer. */
+export function effectiveAppId(catalog: AppCatalog, storeAppId: AppId, pathname: string): AppId {
+  return storeAppId ?? nativeAppAt(catalog, pathname)?.app.id ?? null
+}
+
+export interface GoAppPlan {
+  /** What the store's `active.appId` becomes (a framed app, or `null`). */
+  readonly appId: AppId
+  /** The route move, if any. `navigate` reuses an existing screen instead of stacking a duplicate. */
+  readonly move: { readonly kind: 'navigate' | 'replace'; readonly route: string } | null
+}
+
+export interface GoAppInput {
+  readonly catalog: AppCatalog
+  readonly target: string
+  readonly storeAppId: AppId
+  readonly pathname: string
+}
+
+/**
+ * What a tap on an app in the drawer does. `null` is "already there".
+ * A native app: show its route, clear any framed app. A framed app: frame it, and pop off any
+ * native route so it does not stay underneath. The Viewer: clear the frame and leave a native route.
+ */
+export function planGoApp({ catalog, target, storeAppId, pathname }: GoAppInput): GoAppPlan | null {
+  const info = findApp(catalog, target)
+  if (info === null) return null
+  const onNative = nativeAppAt(catalog, pathname) !== null
+  const route = nativeRouteOf(info.app.entry)
+  if (route !== null) {
+    if (storeAppId === null && isOnRoute(pathname, route)) return null
+    return { appId: null, move: isOnRoute(pathname, route) ? null : { kind: 'navigate', route } }
+  }
+  if (hostedAppOf(catalog)?.app.id === target) {
+    if (storeAppId === null && !onNative) return null
+    return { appId: null, move: onNative ? { kind: 'replace', route: VIEWER_HOME_ROUTE } : null }
+  }
+  if (storeAppId === target) return null
+  return { appId: target, move: onNative ? { kind: 'replace', route: VIEWER_HOME_ROUTE } : null }
+}
+
+export interface RestoreInput {
+  readonly catalog: AppCatalog
+  /** The app the launch (or a server switch) wants. */
+  readonly wanted: AppId
+  readonly pathname: string
+  /** Where the session started; a route the user moved to since is never overridden. */
+  readonly initialPathname: string
+}
+
+/**
+ * The route to open once for a wanted native app: only from an ANSWERED list, only while the
+ * user is still where the session started and that is the Viewer's front door (never a deeper
+ * route they already reached).
+ */
+export function launchRestoreRoute({ catalog, wanted, pathname, initialPathname }: RestoreInput): string | null {
+  if (wanted === null || catalog.status !== 'answered') return null
+  const info = findApp(catalog, wanted)
+  const route = info === null ? null : nativeRouteOf(info.app.entry)
+  if (route === null) return null
+  if (pathOnly(pathname) !== pathOnly(initialPathname)) return null
+  if (isOnRoute(pathname, route)) return null
+  return pathOnly(pathname) === '/' || isOnRoute(pathname, VIEWER_HOME_ROUTE) ? route : null
+}

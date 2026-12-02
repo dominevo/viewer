@@ -23,7 +23,7 @@ function app(id: string, entry: Record<string, unknown>, order: number): Record<
 const answered: AppCatalog = {
   status: 'answered',
   apps: parseAppInfos([
-    app('shell', { kind: 'native', route: '/cameras' }, 10),
+    app('shell', { kind: 'web', path: '/viewer/dominevo/', auth: 'session-cookie' }, 10),
     app('other', { kind: 'web', path: '/', auth: 'handoff' }, 20),
   ]) ?? [],
 }

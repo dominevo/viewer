@@ -10,7 +10,7 @@
  */
 import React, { useEffect, useRef } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
-import { useRouter } from 'expo-router'
+import { usePathname, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 
 import { useServer } from '../app/ServerProvider.js'
@@ -19,8 +19,9 @@ import { log } from '../lib/logger.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { findApp, isHostedEntry, nativeRouteOf } from './app-catalog.js'
-import { DEFAULT_APP, LAUNCH_COVER_MAX_MS, launchCoversViewer, launchResolvable, offeredLaunchPreferences, resolveLaunchApp, resolveSwitchApp, switchResolvable } from './app-launch.js'
+import { type AppId, DEFAULT_APP, LAUNCH_COVER_MAX_MS, launchCoversViewer, launchResolvable, offeredLaunchPreferences, resolveLaunchApp, resolveSwitchApp, switchResolvable } from './app-launch.js'
 import { useAppStore } from './app-store.js'
+import { effectiveAppId, isOnRoute, launchRestoreRoute } from './native-route.js'
 import { EmbeddedApp } from './EmbeddedApp.js'
 import { applyServerChange } from './server-transition.js'
 import { ServerSwitchLoader } from './ServerSwitchLoader.js'
@@ -30,6 +31,11 @@ export function AppHost(): React.JSX.Element {
   const { t } = useTranslation()
   const { server } = useServer()
   const router = useRouter()
+  const pathname = usePathname()
+  const initialPathname = useRef(pathname)
+  const wantedNative = useRef<AppId>(null)
+  const restoreChecked = useRef(false)
+  const pendingRoute = useRef<string | null>(null)
   const { catalog } = useAppCatalog()
   const { state: connection } = useConnection()
   const hydrated = useAppStore((s) => s.hydrated)
@@ -62,13 +68,20 @@ export function AppHost(): React.JSX.Element {
   useEffect(() => {
     if (!hydrated || settled) return
     const fallback = resolveLaunchApp(preference, lastApp, catalog)
+    // A native-route app is on screen by its ROUTE: the store holds only a framed app (or the Viewer).
+    const settle = (app: AppId): void => {
+      const entry = app === null ? undefined : findApp(catalog, app)?.app.entry
+      const native = entry !== undefined && nativeRouteOf(entry) !== null
+      wantedNative.current = native ? app : null
+      useAppStore.getState().settleLaunch(native ? null : app)
+    }
     if (carried === null) {
-      if (launchResolvable(preference, lastApp, catalog)) useAppStore.getState().settleLaunch(fallback)
+      if (launchResolvable(preference, lastApp, catalog)) settle(fallback)
       return
     }
     if (!switchResolvable(carried.appId, catalog)) return
     const remembered = serverId === null ? undefined : lastAppByServer[serverId]
-    useAppStore.getState().settleLaunch(resolveSwitchApp({ previous: carried.appId, remembered, catalog, fallback }))
+    settle(resolveSwitchApp({ previous: carried.appId, remembered, catalog, fallback }))
   }, [hydrated, settled, preference, lastApp, catalog, carried, serverId, lastAppByServer])
 
   // A stored preference the hub no longer offers (a legacy bare id) goes back to "last used".
@@ -90,14 +103,27 @@ export function AppHost(): React.JSX.Element {
   const info = activeId === null ? null : findApp(catalog, activeId)
   const framed = info !== null && info.app.entry.kind !== 'native' && !isHostedEntry(info.app.entry)
 
-  // A launch that settles on a native-route app (the last one used) opens its route once.
-  const nativeRoute = info === null ? null : nativeRouteOf(info.app.entry)
-  const openedAtLaunch = useRef(false)
+  // The wanted native-route app opens its route ONCE, when an ANSWERED list holds it — also when the
+  // answer came after the launch cover gave up. A route the user already moved to is never overridden.
   useEffect(() => {
-    if (!settled || openedAtLaunch.current) return
-    openedAtLaunch.current = true
-    if (nativeRoute !== null) router.replace(nativeRoute)
-  }, [settled, nativeRoute, router])
+    if (!hydrated || !settled || catalog.status !== 'answered' || restoreChecked.current) return
+    restoreChecked.current = true
+    const wanted = wantedNative.current ?? (carried === null ? resolveLaunchApp(preference, lastApp, catalog) : null)
+    const route = launchRestoreRoute({ catalog, wanted, pathname, initialPathname: initialPathname.current })
+    if (route === null) return
+    pendingRoute.current = route
+    router.replace(route)
+  }, [hydrated, settled, catalog, carried, preference, lastApp, pathname, router])
+
+  // Which app was used last follows the route (back gesture included), once the launch is spent.
+  useEffect(() => {
+    if (!hydrated || !settled || catalog.status !== 'answered' || !restoreChecked.current || activeId !== null) return
+    if (pendingRoute.current !== null) {
+      if (!isOnRoute(pathname, pendingRoute.current)) return
+      pendingRoute.current = null
+    }
+    useAppStore.getState().remember(effectiveAppId(catalog, null, pathname))
+  }, [hydrated, settled, catalog, pathname, activeId])
 
   const covered = launchCoversViewer({ hydrated, settled, preference, lastApp, connection })
 

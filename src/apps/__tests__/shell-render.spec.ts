@@ -34,7 +34,7 @@ const entry = (id: string, extra: Record<string, unknown> = {}): Record<string, 
 })
 
 const ADMIN = entry('admin', { entry: { kind: 'web', path: '/', auth: 'session-cookie' } })
-const VIEWER = entry('viewer', { order: 1, entry: { kind: 'native', route: '/cameras' } })
+const VIEWER = entry('viewer', { order: 1, entry: { kind: 'web', path: '/viewer/dominevo/', auth: 'session-cookie' } })
 const HUB = {
   'auth.me': { id: 'u1', username: 'operator', isAdmin: true },
   'apps.listApps': [VIEWER, ADMIN],
