@@ -31,17 +31,31 @@ export const navItems: readonly NavItem[] = [
   // only the label moved on (`nav.library`), because the tab now holds the
   // Artifacts gallery beside the events page.
   { name: 'events', href: '/events', key: 'library', segment: '/events', icon: Zap },
-  {
-    name: 'notifications',
-    href: '/notifications' as Href,
-    key: 'notifications',
-    segment: '/notifications',
-    icon: Bell,
-  },
   // Settings is a bar entry at every width: the viewer's own settings (the shell's
   // general settings are the rail's / the avatar sheet's).
   { name: 'settings', href: '/settings', key: 'settings', segment: '/settings', icon: Settings },
 ] as const
+
+/**
+ * Notifications has ONE entry: the HomeBar bell. The route stays registered on the
+ * hidden TabList (so the bell's trigger and deep links resolve) but is not a
+ * bottom-bar item. planning#883.
+ */
+export const notificationsItem: NavItem = {
+  name: 'notifications',
+  href: '/notifications' as Href,
+  key: 'notifications',
+  segment: '/notifications',
+  icon: Bell,
+}
+
+/** Every route the tab navigator registers: the bar's items plus the hidden ones. */
+export const routeItems: readonly NavItem[] = [...navItems, notificationsItem]
+
+/** The bell's active state: the notifications route is on screen. */
+export function isNotificationsActive(pathname: string): boolean {
+  return isItemActive(pathname, notificationsItem.segment)
+}
 
 /** Active when the current path is exactly the segment or nested under it. */
 export function isItemActive(pathname: string, segment: string): boolean {

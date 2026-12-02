@@ -22,9 +22,9 @@ import { ActivityButton } from '../activity/ActivityButton.js'
 import { hapticTap } from '../lib/haptics.js'
 import { Bell } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { SPACING, TYPOGRAPHY, type ColorTokens } from '../theme/tokens.js'
+import { RADIUS, SPACING, TYPOGRAPHY, type ColorTokens } from '../theme/tokens.js'
 import { homeBarHeight, type HomeBarVariant } from './bar-kind.js'
-import { isItemActive, navItems } from './nav-items.js'
+import { isItemActive, isNotificationsActive, routeItems } from './nav-items.js'
 
 export const HOME_BAR_TEST_ID = 'home-bar'
 export const HOME_BAR_BELL_TEST_ID = 'home-bar-bell'
@@ -52,8 +52,9 @@ export const HomeBar = memo(function HomeBar({ variant, pathname, wrapBell }: Ho
   const styles = useMemo(() => createStyles(colors), [colors])
   const wide = variant === 'wide'
   // `/` is the app's index and lands on the Cameras tab; it has no segment of its own.
-  const section = navItems.find((tab) => isItemActive(pathname === '/' ? '/cameras' : pathname, tab.segment))
+  const section = routeItems.find((tab) => isItemActive(pathname === '/' ? '/cameras' : pathname, tab.segment))
 
+  const bellActive = isNotificationsActive(pathname)
   const title = section === undefined ? '' : t(`nav.${section.key}`)
 
   const bell = wrapBell(
@@ -63,9 +64,10 @@ export const HomeBar = memo(function HomeBar({ variant, pathname, wrapBell }: Ho
       hitSlop={6}
       accessibilityRole="button"
       accessibilityLabel={t('nav.notifications')}
-      style={styles.hit}
+      accessibilityState={{ selected: bellActive }}
+      style={[styles.hit, bellActive && styles.hitActive]}
     >
-      <Bell size={BELL_ICON_SIZE} color={colors.foregroundMuted} />
+      <Bell size={BELL_ICON_SIZE} color={bellActive ? colors.primary : colors.foregroundMuted} />
     </Pressable>,
   )
 
@@ -120,6 +122,7 @@ const createStyles = (colors: ColorTokens) =>
       borderBottomColor: colors.border,
     },
     hit: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center' },
+    hitActive: { backgroundColor: colors.surface, borderRadius: RADIUS.lg },
     spacer: { flex: 1 },
     // The tab's title, centred on the BAR, not on the room left between the buttons.
     centre: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },

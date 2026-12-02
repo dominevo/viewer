@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useShellRailShown } from '../apps/use-shell.js'
 import { useTheme } from '../theme/theme-provider.js'
 import type { ColorTokens } from '../theme/tokens.js'
-import { navItems } from './nav-items.js'
+import { routeItems } from './nav-items.js'
 import { BottomNavBar, type NavItemWrapperProps } from './BottomNavBar.js'
 import { BottomNavInsetProvider } from './bottom-nav-inset.js'
 import { bottomNavFootprint } from './bottom-nav-metrics.js'
@@ -38,7 +38,7 @@ export function TabsNavigator() {
     <Tabs style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Hidden TabList — expo-router needs it to discover + register routes. */}
       <TabList style={styles.hiddenTabList}>
-        {navItems.map(({ name, href, key }) => (
+        {routeItems.map(({ name, href, key }) => (
           <TabTrigger key={key} name={name} href={href} />
         ))}
       </TabList>

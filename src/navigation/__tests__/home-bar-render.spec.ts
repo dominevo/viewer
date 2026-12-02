@@ -63,3 +63,19 @@ describe('HomeBar', () => {
     expect(view.getByTestId('home-bar').textContent).toContain('Cameras')
   })
 })
+
+describe('notifications has one entry (#883)', () => {
+  it('the bottom bar items exclude notifications, the route stays registered', async () => {
+    const nav = await import('../nav-items.js')
+    expect(nav.navItems.map((i) => i.name)).not.toContain('notifications')
+    expect(nav.routeItems.map((i) => i.name)).toContain('notifications')
+  })
+
+  it('the bell is active only while /notifications is on screen', () => {
+    const on = mountScreen(React.createElement(HomeBar, { variant: 'phone', pathname: '/notifications', wrapBell }))
+    expect(on.getByTestId('home-bar-bell').className).toContain('r-backgroundColor')
+    cleanup()
+    const off = mountScreen(React.createElement(HomeBar, { variant: 'phone', pathname: '/cameras', wrapBell }))
+    expect(off.getByTestId('home-bar-bell').className).not.toContain('r-backgroundColor')
+  })
+})

@@ -27,15 +27,15 @@ describe('the account menu', () => {
 })
 
 describe('the Viewer bottom bar, at every width', () => {
-  it('lists Cameras, Events, Grids, Notifications and Settings', () => {
+  it('lists Cameras, Events, Grids and Settings (notifications is the bell, #883)', () => {
     expect(navItems.map((i) => i.name).sort()).toEqual(
-      ['cameras', 'events', 'grids', 'notifications', 'settings'].sort(),
+      ['cameras', 'events', 'grids', 'settings'].sort(),
     )
   })
 
   it('the tab navigator registers its tabs from the same list and draws no side rail', () => {
     const nav = read('navigation/TabsNavigator.tsx')
-    expect(nav).toContain('navItems')
+    expect(nav).toContain('routeItems')
     expect(nav).not.toContain('SideNavRail')
   })
 })
