@@ -1,0 +1,140 @@
+/**
+ * planning#881 — the single-camera view's overlay indicators drew no data.
+ * A real tRPC client is a Proxy over a FUNCTION, so lookups that required
+ * `typeof === 'object'` found no cap and read "absent".
+ */
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { act } from 'react'
+import type { System } from '@dominevo/sdk'
+import { queryLiveViewerCounts } from '../live-viewers'
+import { queryCurrentSnapshot, TileOccupancy, TileStats } from '../../components/TileIndicators'
+
+// The live-event bus needs a hub connection; these specs drive the snapshot read.
+vi.mock('@dominevo/ui-library', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  useLiveEvent: () => undefined,
+}))
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+/** A client shaped like tRPC's: every node is a function-typed Proxy. */
+function trpcLike(answers: Record<string, unknown>): unknown {
+  const node = (path: string[]): unknown =>
+    new Proxy(() => undefined, {
+      get: (_t, prop) => {
+        if (prop === 'query') return () => answers[path.join('.')]
+        if (typeof prop !== 'string') return undefined
+        return node([...path, prop])
+      },
+    })
+  return node([])
+}
+
+const SNAPSHOT = { ts: 1, frame: { totalObjects: 3, byClass: { vehicle: 3 } }, zones: [] }
+
+const flush = async (): Promise<void> => {
+  await act(async () => {
+    await Promise.resolve()
+  })
+}
+
+function mount(node: ReturnType<typeof createElement>): { host: HTMLElement; unmount: () => void } {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  act(() => root.render(node))
+  return {
+    host,
+    unmount: () => {
+      act(() => root.unmount())
+      host.remove()
+    },
+  }
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('a function-typed tRPC client is a real client', () => {
+  it('the live viewer count is read through it', async () => {
+    const client = trpcLike({ 'streamBroker.getLiveViewerCounts': [{ deviceId: 4, viewers: 2 }] })
+    expect(await queryLiveViewerCounts(client)).toEqual({ 4: 2 })
+  })
+
+  it('the current snapshot is read through it', async () => {
+    const client = trpcLike({ 'zoneAnalytics.getCurrentSnapshot': SNAPSHOT })
+    expect(await queryCurrentSnapshot(client, 4)).toEqual(SNAPSHOT)
+  })
+})
+
+describe('TileOccupancy — live uses the snapshot, recorded uses the playhead counts', () => {
+  const system = (answer: unknown): System =>
+    ({ trpcClient: trpcLike({ 'zoneAnalytics.getCurrentSnapshot': answer }) }) as unknown as System
+
+  it('LIVE (no playbackCounts): draws the hub snapshot', async () => {
+    const m = mount(createElement(TileOccupancy, { system: system(SNAPSHOT), deviceId: 4, anchor: 'top-right' }))
+    await flush()
+    expect(m.host.textContent).toContain('3')
+    m.unmount()
+  })
+
+  it('RECORDED (playbackCounts given): draws those, never the live snapshot', async () => {
+    const m = mount(
+      createElement(TileOccupancy, {
+        system: system(SNAPSHOT),
+        deviceId: 4,
+        anchor: 'top-right',
+        playbackCounts: [{ className: 'person', count: 1 }],
+      }),
+    )
+    await flush()
+    expect(m.host.textContent).toContain('1')
+    expect(m.host.textContent).not.toContain('3')
+    m.unmount()
+  })
+
+  it('RECORDED with no one at the playhead draws nothing, not the live snapshot', async () => {
+    const m = mount(
+      createElement(TileOccupancy, { system: system(SNAPSHOT), deviceId: 4, anchor: 'top-right', playbackCounts: [] }),
+    )
+    await flush()
+    expect(m.host.textContent).toBe('')
+    m.unmount()
+  })
+
+  it('a failed snapshot read is logged and keeps the counts, not an empty answer', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const failing = {
+      trpcClient: new Proxy(() => undefined, {
+        get: () => new Proxy(() => undefined, { get: () => ({ query: () => Promise.reject(new Error('boom')) }) }),
+      }),
+    } as unknown as System
+    const m = mount(createElement(TileOccupancy, { system: failing, deviceId: 4, anchor: 'top-right' }))
+    await flush()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('getCurrentSnapshot failed'), expect.any(Error))
+    m.unmount()
+  })
+})
+
+describe('TileStats reads the player <video>', () => {
+  it('the single view hands it the player surface, which holds the <video>, not the overlay div', () => {
+    const page = readFileSync(join(__dirname, '..', '..', 'pages/EmbedPlayerPage.tsx'), 'utf8')
+    expect(page).toContain('containerRef={surfaceRef}')
+    expect(page).not.toContain('containerRef={overlayFrameRef}')
+  })
+
+  it('finds a <video> inside the container it is given (wall tiles pass the tile)', async () => {
+    const tile = document.createElement('div')
+    const video = document.createElement('video')
+    Object.defineProperty(video, 'videoWidth', { value: 1920 })
+    Object.defineProperty(video, 'videoHeight', { value: 1080 })
+    tile.appendChild(video)
+    const m = mount(createElement(TileStats, { containerRef: { current: tile }, anchor: 'bottom-left' }))
+    await flush()
+    expect(m.host.textContent).toContain('1920x1080')
+    m.unmount()
+  })
+})

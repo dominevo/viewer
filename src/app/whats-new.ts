@@ -34,8 +34,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.22',
     date: '2026-12-02',
     notes: {
-      en: ['The Media app opens the media library instead of the Viewer.'],
-      it: ["L'app Media apre la libreria media invece del Viewer."],
+      en: [
+        'The Media app opens the media library instead of the Viewer.',
+        'Live view overlays show stats, occupancy and viewers again.',
+      ],
+      it: [
+        "L'app Media apre la libreria media invece del Viewer.",
+        'Gli overlay della vista live mostrano di nuovo statistiche, presenze e spettatori.',
+      ],
     },
   },
   {

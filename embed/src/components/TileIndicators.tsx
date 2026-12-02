@@ -64,6 +64,7 @@ import {
   queryLiveViewerCounts,
   viewersFor,
 } from '../embed/live-viewers'
+import { findQuery } from '../embed/trpc-query'
 
 /** Motion pill linger after the falling edge (the wall's tiles are scanned, not
  *  stared at; a pill that blinks off instantly is a pill nobody sees). */
@@ -283,16 +284,9 @@ export function TileAudioMeter({
 
 // ── Occupancy ────────────────────────────────────────────────────────────────
 
-function queryCurrentSnapshot(client: unknown, deviceId: number): Promise<unknown> | null {
-  if (typeof client !== 'object' || client === null) return null
-  const router = Reflect.get(client, 'zoneAnalytics')
-  if (typeof router !== 'object' || router === null) return null
-  const method = Reflect.get(router, 'getCurrentSnapshot')
-  if (typeof method !== 'object' || method === null) return null
-  const query = Reflect.get(method, 'query')
-  if (typeof query !== 'function') return null
-  const result: unknown = query.call(method, { deviceId })
-  return result instanceof Promise ? result : Promise.resolve(result)
+export function queryCurrentSnapshot(client: unknown, deviceId: number): Promise<unknown> | null {
+  const handle = findQuery(client, 'zoneAnalytics', 'getCurrentSnapshot')
+  return handle === null ? null : handle.run({ deviceId })
 }
 
 export function TileOccupancy({
@@ -326,10 +320,10 @@ export function TileOccupancy({
         setCounts(parseOccupancyCounts(raw))
         setParked(parseStationaryCount(raw))
       })
-      .catch(() => {
-        if (cancelled) return
-        setCounts([])
-        setParked(0)
+      .catch((err: unknown) => {
+        // A failed read says nothing about the scene: keep what is drawn (the
+        // live event keeps it fresh) and leave a trace — never an empty answer.
+        console.warn(`[overlay] zoneAnalytics.getCurrentSnapshot failed for device ${deviceId}`, err)
       })
     return () => {
       cancelled = true

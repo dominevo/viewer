@@ -1344,7 +1344,7 @@ function EmbedPlayer({
             scale={overlayScale(box.w, overlayConfig.size ?? DEFAULT_OVERLAY_SIZE)}
             onPressAudioMeter={() => emitHost({ type: 'overlayPress', id: 'audioMeter' })}
             deviceInfo={deviceInfo}
-            containerRef={overlayFrameRef}
+            containerRef={surfaceRef}
           />
         </div>
       ) : null}

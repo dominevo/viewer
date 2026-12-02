@@ -15,6 +15,8 @@
  * `components/TileIndicators.tsx`).
  */
 
+import { findQuery } from './trpc-query'
+
 export const LIVE_VIEWERS_POLL_MS = 10_000
 
 export type LiveViewerCounts = Readonly<Record<number, number>>
@@ -45,16 +47,12 @@ export function viewersFor(counts: LiveViewerCounts | null, deviceId: number): n
 
 /** Call `streamBroker.getLiveViewerCounts.query()` on an untyped tRPC proxy. */
 export async function queryLiveViewerCounts(client: unknown): Promise<LiveViewerCounts | null> {
-  if (typeof client !== 'object' || client === null) return null
-  const router: unknown = Reflect.get(client, 'streamBroker')
-  if (typeof router !== 'object' || router === null) return null
-  const method: unknown = Reflect.get(router, 'getLiveViewerCounts')
-  if (typeof method !== 'object' || method === null) return null
-  const query: unknown = Reflect.get(method, 'query')
-  if (typeof query !== 'function') return null
+  const handle = findQuery(client, 'streamBroker', 'getLiveViewerCounts')
+  if (handle === null) return null
   try {
-    return parseLiveViewerCounts(await query.call(method))
-  } catch {
+    return parseLiveViewerCounts(await handle.run())
+  } catch (err) {
+    console.warn('[overlay] streamBroker.getLiveViewerCounts failed', err)
     return null
   }
 }
