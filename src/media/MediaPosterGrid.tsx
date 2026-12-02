@@ -13,6 +13,8 @@ import { MediaPoster } from './components/MediaPoster.js'
 import { gridLayout, GRID_GAP } from './media-grid.js'
 import { progressFraction } from './media-progress.js'
 import { itemHref } from './media-routes.js'
+import { watchActions } from './media-watched.js'
+import { useWatchMenu } from './use-watch-menu.js'
 import type { MediaItemSummary } from './media-model.js'
 import { useMediaUrls } from './use-media.js'
 
@@ -27,9 +29,11 @@ export function MediaPosterGrid({ items, bottomInset }: MediaPosterGridProps): R
   const { colors } = useTheme()
   const router = useRouter()
   const urls = useMediaUrls()
+  const watchMenu = useWatchMenu()
   const { columns, tileWidth } = gridLayout(width, SCREEN_GUTTER)
   const tileHeight = Math.round(tileWidth * 1.5)
   return (
+    <>
     <FlatList
       key={columns}
       data={items}
@@ -46,6 +50,13 @@ export function MediaPosterGrid({ items, bottomInset }: MediaPosterGridProps): R
             hapticTap()
             router.push(itemHref(item))
           }}
+          onLongPress={() =>
+            watchMenu.open({
+              title: item.title,
+              actions: item.kind === 'series' ? watchActions(1, 2) : watchActions(item.progress?.watched === true ? 1 : 0, 1),
+              run: (watched) => watchMenu.markItem(item.id, watched),
+            })
+          }
         >
           <MediaPoster
             uri={urls.resolve(item.posterPath)}
@@ -62,6 +73,8 @@ export function MediaPosterGrid({ items, bottomInset }: MediaPosterGridProps): R
       )}
       ItemSeparatorComponent={Separator}
     />
+    {watchMenu.sheet}
+    </>
   )
 }
 

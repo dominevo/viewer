@@ -35,8 +35,9 @@ export function activeMediaSection(pathname: string): MediaSection {
   return 'home'
 }
 
-export function seriesHref(seriesId: string): Href {
-  return `/media/series/${encodeURIComponent(seriesId)}` as Href
+export function seriesHref(seriesId: string, seasonNumber?: number | null): Href {
+  const base = `/media/series/${encodeURIComponent(seriesId)}`
+  return (seasonNumber === undefined || seasonNumber === null ? base : `${base}?season=${seasonNumber}`) as Href
 }
 
 export function playHref(itemId: string): Href {
@@ -46,4 +47,19 @@ export function playHref(itemId: string): Href {
 /** Where a tapped item goes: a movie or an episode plays, a series opens its page. */
 export function itemHref(item: { readonly id: string; readonly kind: 'series' | 'movie' | 'episode' }): Href {
   return item.kind === 'series' ? seriesHref(item.id) : playHref(item.id)
+}
+
+/**
+ * Where a tapped Continue / shelf card opens: an episode opens its series on the
+ * episode's season, a series opens its page, a movie has no page of its own and
+ * opens the player. Never plays an episode directly.
+ */
+export function openHref(item: {
+  readonly id: string
+  readonly kind: 'series' | 'movie' | 'episode'
+  readonly seriesId?: string | null
+  readonly seasonNumber?: number | null
+}): Href {
+  if (item.kind === 'episode' && item.seriesId !== null && item.seriesId !== undefined) return seriesHref(item.seriesId, item.seasonNumber)
+  return itemHref(item)
 }

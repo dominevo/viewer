@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.25',
+    date: '2026-12-03',
+    notes: {
+      en: [
+        'Continue watching shows one card per series and opens it.',
+        'A play button on the cover resumes playback.',
+        'Mark a series, season, movie or episode as watched or not.',
+        'Episodes without a picture show the series artwork.',
+      ],
+      it: [
+        'Continua a guardare mostra una scheda per serie e la apre.',
+        'Un pulsante play sulla copertina riprende la riproduzione.',
+        'Segna serie, stagione, film o episodio come visto o non visto.',
+        'Gli episodi senza immagine mostrano la grafica della serie.',
+      ],
+    },
+  },
+  {
     version: '0.1.24',
     date: '2026-12-02',
     notes: {

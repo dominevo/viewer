@@ -1,0 +1,62 @@
+/**
+ * MediaWatchSheet — the watched menu of a series, season, movie or episode: the
+ * one or two marks the level offers (`watchActions`), in the kit's sheet.
+ */
+import React from 'react'
+import { StyleSheet, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { MenuRow } from '../../components/ui/MenuRow.js'
+import { SheetHeader } from '../../components/ui/SheetHeader.js'
+import { SheetModal } from '../../components/ui/SheetModal.js'
+import { Check, EyeOff } from '../../lib/icons.js'
+import { useTheme } from '../../theme/theme-provider.js'
+import { RADIUS, SPACING } from '../../theme/tokens.js'
+import type { WatchAction } from '../media-watched.js'
+
+export interface MediaWatchTarget {
+  readonly title: string
+  readonly actions: readonly WatchAction[]
+  readonly onPick: (action: WatchAction) => void
+}
+
+export interface MediaWatchSheetProps {
+  /** `null` closes the sheet. */
+  readonly target: MediaWatchTarget | null
+  readonly onClose: () => void
+}
+
+export function MediaWatchSheet({ target, onClose }: MediaWatchSheetProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  const insets = useSafeAreaInsets()
+  return (
+    <SheetModal
+      visible={target !== null}
+      onClose={onClose}
+      testID="media-watch-sheet"
+      sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated, paddingBottom: insets.bottom + SPACING.lg }]}
+    >
+      <View style={styles.body}>
+        <SheetHeader title={target?.title ?? ''} onClose={onClose} />
+        {(target?.actions ?? []).map((action) => (
+          <MenuRow
+            key={action}
+            testID={`media-watch-${action}`}
+            icon={action === 'watched' ? Check : EyeOff}
+            label={t(action === 'watched' ? 'media.watch.markWatched' : 'media.watch.markUnwatched')}
+            onPress={() => {
+              target?.onPick(action)
+              onClose()
+            }}
+          />
+        ))}
+      </View>
+    </SheetModal>
+  )
+}
+
+const styles = StyleSheet.create({
+  sheet: { borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl, paddingTop: SPACING.md },
+  body: { paddingHorizontal: SPACING.xl, gap: SPACING.xs },
+})

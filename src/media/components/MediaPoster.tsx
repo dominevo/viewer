@@ -4,8 +4,9 @@
  * The data plane is authenticated, so the credential rides on the image source.
  */
 import React from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
+import { Play } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 
@@ -20,7 +21,13 @@ export interface MediaPosterProps {
   readonly badge?: string
   /** A short label in the bottom-right corner ("16m left"). */
   readonly caption?: string
+  /** Draws a play button over the picture that calls this (resume). */
+  readonly onPlay?: () => void
+  /** Accessible name of the play button; required with `onPlay`. */
+  readonly playLabel?: string
 }
+
+const PLAY_SIZE = 44
 
 export const MediaPoster = React.memo(function MediaPoster({
   uri,
@@ -30,6 +37,8 @@ export const MediaPoster = React.memo(function MediaPoster({
   progress,
   badge,
   caption,
+  onPlay,
+  playLabel,
 }: MediaPosterProps): React.JSX.Element {
   const { colors } = useTheme()
   return (
@@ -54,6 +63,17 @@ export const MediaPoster = React.memo(function MediaPoster({
           <Text style={[styles.captionText, { color: colors.onPicture }]}>{caption}</Text>
         </View>
       ) : null}
+      {onPlay !== undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={playLabel}
+          hitSlop={SPACING.md}
+          onPress={onPlay}
+          style={[styles.play, { backgroundColor: colors.mediaBlack }]}
+        >
+          <Play size={18} color={colors.onPicture} />
+        </Pressable>
+      ) : null}
       {progress !== undefined && progress > 0 ? (
         <View style={[styles.track, { backgroundColor: colors.border }]}>
           <View style={{ height: 4, width: `${Math.round(progress * 100)}%`, backgroundColor: colors.primary }} />
@@ -69,5 +89,6 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.bold },
   caption: { position: 'absolute', right: SPACING.md, bottom: SPACING.lg, paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs, borderRadius: RADIUS.sm, opacity: 0.85 },
   captionText: { fontSize: TYPOGRAPHY.size.sm },
+  play: { position: 'absolute', left: SPACING.md, bottom: SPACING.lg, width: PLAY_SIZE, height: PLAY_SIZE, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', opacity: 0.85 },
   track: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4 },
 })

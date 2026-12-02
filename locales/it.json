@@ -4818,7 +4818,8 @@
       "continueLeft": "{{time}} rimasti",
       "nextUp": "Prossimo episodio",
       "recent": "Aggiunti di recente",
-      "new": "NUOVO"
+      "new": "NUOVO",
+      "resume": "Riprendi {{title}}"
     },
     "browse": {
       "loadFailed": "Impossibile caricare l'elenco",
@@ -4835,7 +4836,8 @@
       "season": "Stagione {{number}}",
       "unavailable": "Non disponibile",
       "watched": "Visto",
-      "left": "{{time}} rimasti"
+      "left": "{{time}} rimasti",
+      "seasonWatched": "Stagione {{number}} · {{watched}} di {{total}} viste"
     },
     "player": {
       "unsupported": "Questo player non può aprire la libreria da questo indirizzo web. Usa l'app o la pagina web dell'hub.",
@@ -4851,6 +4853,13 @@
       "seek": "Posizione",
       "next": "Prossimo episodio",
       "nextIn": "Prossimo episodio tra {{seconds}} s"
+    },
+    "watch": {
+      "markWatched": "Segna come visto",
+      "markUnwatched": "Segna come non visto",
+      "seriesMenu": "Opzioni visto per questa serie",
+      "seasonMenu": "Opzioni visto per la stagione {{number}}",
+      "episodeMenu": "Opzioni visto per questo episodio"
     }
   }
 }

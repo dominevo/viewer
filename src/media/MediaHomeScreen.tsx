@@ -17,7 +17,9 @@ import { MediaPoster } from './components/MediaPoster.js'
 import { MediaRail } from './components/MediaRail.js'
 import { MEDIA_CAPSULE_FOOTPRINT } from './components/MediaCapsule.js'
 import { episodeCode, formatDuration, progressFraction, remainingMs } from './media-progress.js'
-import { itemHref } from './media-routes.js'
+import { openHref, playHref } from './media-routes.js'
+import { dedupeContinue, watchActions } from './media-watched.js'
+import { useWatchMenu } from './use-watch-menu.js'
 import type { MediaItemSummary } from './media-model.js'
 import { useContinue, useMediaUrls, useNextUp, useRecentlyAdded, useSeriesMap } from './use-media.js'
 
@@ -42,7 +44,20 @@ export function MediaHomeScreen(): React.JSX.Element {
 
   const open = (item: MediaItemSummary): void => {
     hapticTap()
-    router.push(itemHref(item))
+    router.push(openHref(item))
+  }
+  const play = (item: MediaItemSummary): void => {
+    hapticTap()
+    router.push(playHref(item.id))
+  }
+  const watchMenu = useWatchMenu()
+  const openWatchMenu = (item: MediaItemSummary): void => {
+    const target = item.kind === 'episode' && item.seriesId !== null ? item.seriesId : item.id
+    watchMenu.open({
+      title: seriesTitle(item),
+      actions: watchActions(1, 2),
+      run: (watched) => watchMenu.markItem(target, watched),
+    })
   }
   const seriesTitle = (item: MediaItemSummary): string =>
     (item.seriesId !== null ? series.get(item.seriesId)?.title : undefined) ?? item.title
@@ -51,7 +66,7 @@ export function MediaHomeScreen(): React.JSX.Element {
 
   const failed = cont.isError && recent.isError
   const pending = cont.isPending || recent.isPending
-  const continues = cont.data ?? []
+  const continues = React.useMemo(() => dedupeContinue(cont.data ?? []), [cont.data])
   const recents = recent.data ?? []
 
   if (failed) {
@@ -87,10 +102,13 @@ export function MediaHomeScreen(): React.JSX.Element {
               accessibilityRole="button"
               accessibilityLabel={`${seriesTitle(item)}, ${t('media.home.continueLeft', { time: formatDuration(remainingMs(progress, item.durationMs)) })}`}
               onPress={() => open(item)}
+              onLongPress={() => openWatchMenu(item)}
             >
               <MediaPoster
                 uri={posterOf(item)}
                 headers={urls.headers}
+                onPlay={() => play(item)}
+                playLabel={t('media.home.resume', { title: seriesTitle(item) })}
                 width={CONTINUE_TILE.width}
                 height={CONTINUE_TILE.height}
                 progress={progressFraction(progress, item.durationMs)}
@@ -145,6 +163,7 @@ export function MediaHomeScreen(): React.JSX.Element {
           ))}
         </MediaRail>
       ) : null}
+      {watchMenu.sheet}
     </ScrollView>
   )
 }

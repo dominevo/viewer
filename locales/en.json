@@ -4818,7 +4818,8 @@
       "continueLeft": "{{time}} left",
       "nextUp": "Next episode",
       "recent": "Recently added",
-      "new": "NEW"
+      "new": "NEW",
+      "resume": "Resume {{title}}"
     },
     "browse": {
       "loadFailed": "Could not load the list",
@@ -4835,7 +4836,8 @@
       "season": "Season {{number}}",
       "unavailable": "Not available",
       "watched": "Watched",
-      "left": "{{time}} left"
+      "left": "{{time}} left",
+      "seasonWatched": "Season {{number}} · {{watched}} of {{total}} watched"
     },
     "player": {
       "unsupported": "This player cannot open the library from this web address. Use the app or the hub's own web page.",
@@ -4851,6 +4853,13 @@
       "seek": "Position",
       "next": "Next episode",
       "nextIn": "Next episode in {{seconds}} s"
+    },
+    "watch": {
+      "markWatched": "Mark watched",
+      "markUnwatched": "Mark unwatched",
+      "seriesMenu": "Watched options for this series",
+      "seasonMenu": "Watched options for season {{number}}",
+      "episodeMenu": "Watched options for this episode"
     }
   }
 }
