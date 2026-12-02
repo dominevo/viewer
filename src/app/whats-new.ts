@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.18',
+    date: '2026-12-02',
+    notes: {
+      en: [
+        'Notification rules can now fire on events from addons.',
+        'Snoozes that silence one value of an event show which one.',
+      ],
+      it: [
+        'Le regole di notifica ora possono scattare sugli eventi degli addon.',
+        'Gli snooze che silenziano un solo valore mostrano quale.',
+      ],
+    },
+  },
+  {
     version: '0.1.17',
     date: '2026-12-02',
     notes: {
