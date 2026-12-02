@@ -5,11 +5,12 @@
  * (apps for the phone, rows for everyone). No search anywhere.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent } from '@testing-library/react'
+import { cleanup, fireEvent, within } from '@testing-library/react'
 import React from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
 import { useAppStore } from '../app-store.js'
+import { frameController } from '../frame-controller.js'
 import { ShellRail } from '../ShellRail.js'
 import { ShellSheet } from '../ShellSheet.js'
 
@@ -73,11 +74,105 @@ describe('the shell sheet', () => {
     expect(view.getByTestId('shell-sheet-app-admin')).toBeTruthy()
   })
 
+  it('the apps are a horizontal scrollable band ABOVE the menu rows, not rows of the list', async () => {
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    const band = await vi.waitFor(() => view.getByTestId('shell-sheet-apps-band'))
+    const rows = view.getByTestId('shell-sheet-rows')
+    expect(band.contains(view.getByTestId('shell-sheet-app-admin'))).toBe(true)
+    expect(band.contains(view.getByTestId('shell-sheet-app-viewer'))).toBe(true)
+    expect(rows.contains(view.getByTestId('shell-sheet-app-admin'))).toBe(false)
+    expect(band.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('tapping a tile opens that app and closes the sheet', async () => {
+    useAppStore.getState().openShellSheet('full')
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    fireEvent.click(await vi.waitFor(() => view.getByTestId('shell-sheet-app-admin')))
+    expect(useAppStore.getState().shellSheet).toBeNull()
+  })
+
   it('a row that opens a destination closes the sheet', () => {
     useAppStore.getState().openShellSheet('full')
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
     fireEvent.click(view.getByTestId('shell-row-general-settings'))
     expect(useAppStore.getState().shellSheet).toBeNull()
+  })
+
+  it('Server and Open at launch show their sheet INSTEAD of the menu sheet (one modal at a time)', async () => {
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    fireEvent.click(view.getByTestId('shell-row-switch-server'))
+    expect(view.getByTestId('server-switch-sheet')).toBeTruthy()
+    expect(view.queryByTestId('shell-sheet')).toBeNull()
+    cleanup()
+    const again = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    fireEvent.click(again.getByTestId('shell-row-open-at-launch'))
+    expect(again.getByTestId('launch-preference-sheet')).toBeTruthy()
+    expect(again.queryByTestId('shell-sheet')).toBeNull()
+  })
+
+  it('My access with admin already framed navigates the frame instead of only setting an unspent entry path', async () => {
+    const sent: string[] = []
+    const detach = frameController.attachNavigate((p) => sent.push(p) > 0)
+    useAppStore.setState({ active: { appId: 'admin' } })
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
+    fireEvent.click(await vi.waitFor(() => view.getByTestId('shell-row-my-access')))
+    detach()
+    useAppStore.setState({ active: { appId: null } })
+    expect(sent).toEqual(['/system/my-access'])
+  })
+
+  it('navigate answers false when no frame is attached', () => {
+    expect(frameController.navigate('/x')).toBe(false)
+  })
+
+  it('My access opens Admin on the access page when another app is active', async () => {
+    useAppStore.setState({ active: { appId: null }, entryPath: null })
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
+    fireEvent.click(await vi.waitFor(() => view.getByTestId('shell-row-my-access')))
+    expect(useAppStore.getState().active.appId).toBe('admin')
+    expect(useAppStore.getState().entryPath).toBe('/system/my-access')
+    useAppStore.setState({ active: { appId: null }, entryPath: null })
+  })
+
+  it('My access falls back to openApp when admin is active but the frame did not take the message', async () => {
+    const detach = frameController.attachNavigate(() => false)
+    useAppStore.setState({ active: { appId: 'admin' }, entryPath: null })
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
+    fireEvent.click(await vi.waitFor(() => view.getByTestId('shell-row-my-access')))
+    detach()
+    expect(useAppStore.getState().entryPath).toBe('/system/my-access')
+    useAppStore.setState({ active: { appId: null }, entryPath: null })
+  })
+
+  it('closing a sub-sheet returns to the menu and keeps the shell sheet open', () => {
+    useAppStore.getState().openShellSheet('full')
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    fireEvent.click(view.getByTestId('shell-row-open-at-launch'))
+    fireEvent.click(within(view.getByTestId('launch-preference-sheet')).getAllByLabelText('Close')[0]!)
+    expect(view.getByTestId('shell-sheet')).toBeTruthy()
+    expect(useAppStore.getState().shellSheet).toBe('full')
+    fireEvent.click(view.getByTestId('shell-row-switch-server'))
+    fireEvent.click(within(view.getByTestId('server-switch-sheet')).getAllByLabelText('Close')[0]!)
+    expect(view.getByTestId('shell-sheet')).toBeTruthy()
+    expect(useAppStore.getState().shellSheet).toBe('full')
+  })
+
+  it('the band has a section label, marks the active tile selected and selects the tapped app', async () => {
+    useAppStore.setState({ active: { appId: 'viewer' } })
+    useAppStore.getState().openShellSheet('full')
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    const admin = await vi.waitFor(() => view.getByTestId('shell-sheet-app-admin'))
+    expect(view.getByTestId('shell-sheet-apps').textContent).toContain('Apps')
+    expect(view.getByTestId('shell-sheet-app-viewer').getAttribute('aria-selected')).toBe('true')
+    expect(admin.getAttribute('aria-selected')).toBe('false')
+    fireEvent.click(admin)
+    expect(useAppStore.getState().active.appId).toBe('admin')
+    useAppStore.setState({ active: { appId: null } })
+  })
+
+  it('the band is hidden until the hub answered', () => {
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: {} })
+    expect(view.queryByTestId('shell-sheet-apps')).toBeNull()
   })
 
   it('reload is offered only while an app is framed', () => {

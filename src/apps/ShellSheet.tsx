@@ -1,6 +1,6 @@
 /**
  * ShellSheet — the ONE sheet the shell opens from the avatar. On a phone (`full`) it holds the
- * apps the hub offered, General settings and the account rows; beside the rail (`account`) it
+ * apps the hub offered (a horizontal band of tiles at the top, `ShellAppBand`), then General settings and the account rows; beside the rail (`account`) it
  * holds the account rows alone, because the apps are in the rail.
  *
  * Rows come from `shellRows` (the rules, pinned by spec): General settings, Account, My access
@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next'
 import type { AppLabel } from '@dominevo/types'
 
 import { useServer } from '../app/ServerProvider.js'
-import { MENU_ROW_ICON_SIZE, MenuRow } from '../components/ui/MenuRow.js'
+import { MenuRow } from '../components/ui/MenuRow.js'
 import { PickerSheet, PickerSheetButton } from '../components/ui/PickerSheet.js'
 import { serverDisplayName } from '../connection/hub-origin.js'
 import { serverLabelOf } from '../connection/server-name.js'
@@ -25,11 +25,11 @@ import { UserAvatar } from '../navigation/UserAvatar.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { useAppStore, type ShellSheetKind } from './app-store.js'
-import { AppIconView } from './AppIconView.js'
 import { frameController } from './frame-controller.js'
 import { LaunchPreferenceSheet } from './LaunchPreferenceSheet.js'
 import { launchValueLabel } from './launch-choices.js'
 import { MY_ACCESS_PATH, adminAppOf, sheetHasApps, shellRows, type ShellRowId } from './shell-model.js'
+import { ShellAppBand } from './ShellAppBand.js'
 import { ServerSwitchSheet } from './ServerSwitchSheet.js'
 import { useShellActions, useShellApps } from './use-shell.js'
 
@@ -70,7 +70,10 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
         break
       case 'my-access':
         closeShellSheet()
-        if (admin !== null) openApp({ appId: admin.app.id }, MY_ACCESS_PATH)
+        if (admin === null) break
+        // Admin already framed: it sends no `ready`, so the entry path would never be spent. Navigate it.
+        if (activeAppId === admin.app.id && frameController.navigate(MY_ACCESS_PATH)) break
+        openApp({ appId: admin.app.id }, MY_ACCESS_PATH)
         break
       case 'switch-server':
         setSwitching(true)
@@ -117,6 +120,11 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
     }
   }
 
+  // One modal at a time: a second RN Modal presented over a visible one is silently not shown on
+  // iOS, so the menu sheet steps out while a sub-sheet is up and returns when it closes.
+  if (switching) return <ServerSwitchSheet onClose={() => setSwitching(false)} />
+  if (launching) return <LaunchPreferenceSheet onClose={() => setLaunching(false)} />
+
   return (
     <>
       <PickerSheet
@@ -143,24 +151,13 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
           </View>
         </View>
         {sheetHasApps(kind) && shell.selectorState === 'ready' && shell.apps.length > 1 ? (
-          <View testID="shell-sheet-apps">
+          <View testID="shell-sheet-apps" style={[styles.appsBlock, { borderBottomColor: colors.borderSubtle }]}>
             <Text style={[styles.section, { color: colors.foregroundSubtle }]}>{t('v2.apps.apps')}</Text>
-            {shell.apps.map((app) => (
-              <MenuRow
-                key={app.id}
-                testID={`shell-sheet-app-${app.id}`}
-                leading={<AppIconView icon={app.icon} addonId={app.addonId} size={MENU_ROW_ICON_SIZE} color={colors.foregroundMuted} />}
-                label={app.label}
-                selected={app.selected}
-                onPress={() => goApp(app.id)}
-              />
-            ))}
+            <ShellAppBand apps={shell.apps} onSelect={goApp} />
           </View>
         ) : null}
         <View testID="shell-sheet-rows">{rows.map(row)}</View>
       </PickerSheet>
-      {switching ? <ServerSwitchSheet onClose={() => setSwitching(false)} /> : null}
-      {launching ? <LaunchPreferenceSheet onClose={() => setLaunching(false)} /> : null}
     </>
   )
 }
@@ -171,5 +168,6 @@ const styles = StyleSheet.create({
   name: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.bold },
   sub: { fontSize: TYPOGRAPHY.size.sm },
   section: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.medium, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm },
+  appsBlock: { borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: SPACING.sm, paddingBottom: SPACING.sm },
   value: { fontSize: TYPOGRAPHY.size.md },
 })

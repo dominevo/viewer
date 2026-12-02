@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.19',
+    date: '2026-12-02',
+    notes: {
+      en: [
+        'The phone menu shows your apps as a scrollable row at the top.',
+        'Server, My access and Open at launch in the phone menu work again.',
+      ],
+      it: [
+        'Il menu sul telefono mostra le app in una banda scorrevole in alto.',
+        'Server, Il mio accesso e All\'avvio nel menu del telefono funzionano di nuovo.',
+      ],
+    },
+  },
+  {
     version: '0.1.18',
     date: '2026-12-02',
     notes: {
