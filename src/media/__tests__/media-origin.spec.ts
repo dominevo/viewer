@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { absoluteMediaPath } from '../../data/event-media-url.js'
 import type { CandidateRaceOutcome } from '../../connection/candidate-probe.js'
-import { fetchRoleEndpoints, MEDIA_ROLE_ID, resolveMediaOrigin, type MediaOriginDeps } from '../media-origin.js'
+import { fetchRoleEndpoints, MEDIA_ROLE_DEADLINE_MS, MEDIA_ROLE_ID, resolveMediaOrigin, type MediaOriginDeps } from '../media-origin.js'
 import { buildMediaUrls, videoPlaybackSupported } from '../media-urls.js'
 
 const HUB = 'https://hub.example:4443'
@@ -104,5 +104,18 @@ describe('web same-origin rule', () => {
   it('a same-origin winner is accepted', async () => {
     const out = await resolveMediaOrigin(HUB, deps({ fetchRole: async () => ({ follow: 'x', baseUrls: [HUB] }), race: async () => won(HUB), webPageOrigin: HUB }))
     expect(out.url).toBe(HUB)
+  })
+})
+
+describe('role call deadline', () => {
+  it('a hub that never answers resolves to the connected server', async () => {
+    vi.useFakeTimers()
+    try {
+      const pending = resolveMediaOrigin(HUB, deps({ fetchRole: () => new Promise(() => undefined) }))
+      await vi.advanceTimersByTimeAsync(MEDIA_ROLE_DEADLINE_MS)
+      expect(await pending).toEqual({ url: HUB, reason: 'role-timeout' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

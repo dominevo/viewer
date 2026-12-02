@@ -17,13 +17,15 @@ import { log } from '../lib/logger.js'
 
 export const MEDIA_ROLE_ID = 'media-library:media'
 export const MEDIA_RACE_TIMEOUT_MS = 1500
+/** A hub that accepts the role call and never answers must not hold playback: after this the election is the connected hub. */
+export const MEDIA_ROLE_DEADLINE_MS = 3000
 
 export interface RoleEndpointsAnswer {
   readonly follow: string
   readonly baseUrls: readonly string[]
 }
 
-export type MediaOriginReason = 'web-cross-origin' | 'connection' | 'role-empty' | 'role-failed' | 'race-winner' | 'race-failed'
+export type MediaOriginReason = 'role-timeout' | 'web-cross-origin' | 'connection' | 'role-empty' | 'role-failed' | 'race-winner' | 'race-failed'
 
 export interface MediaOrigin {
   readonly url: string
@@ -90,7 +92,14 @@ export async function resolveMediaOrigin(serverUrl: string, deps: MediaOriginDep
   }
   let answer: RoleEndpointsAnswer
   try {
-    answer = await deps.fetchRole(MEDIA_ROLE_ID)
+    const timedOut = Symbol('role-timeout')
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const deadline = new Promise<typeof timedOut>((resolve) => {
+      timer = setTimeout(() => resolve(timedOut), MEDIA_ROLE_DEADLINE_MS)
+    })
+    const got = await Promise.race([deps.fetchRole(MEDIA_ROLE_ID), deadline]).finally(() => clearTimeout(timer))
+    if (got === timedOut) return settle({ url: serverUrl, reason: 'role-timeout' }, { deadlineMs: MEDIA_ROLE_DEADLINE_MS })
+    answer = got
   } catch (e) {
     return settle({ url: serverUrl, reason: 'role-failed' }, { error: e instanceof Error ? e.message : String(e) })
   }
