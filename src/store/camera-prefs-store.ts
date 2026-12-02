@@ -32,6 +32,12 @@ import {
   type CameraAccessoryPrefs,
 } from '../accessories/accessory-prefs.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
+import {
+  HIGHLIGHT_SOUND_TONES,
+  HIGHLIGHT_SOUND_VOLUMES,
+  HIGHLIGHT_VIBRATION_INTENSITIES,
+  normalizeActions,
+} from '../../shared/highlight-actions.js'
 import { onServerScopeChange, scopedStorageKey, whenServerScoped } from './server-scope.js'
 
 // ── Domain types ──────────────────────────────────────────────────────────────
@@ -288,6 +294,16 @@ function parseHighlight(raw: unknown): GridHighlightSettings | undefined {
       ? r.detectionClasses.filter((c): c is string => typeof c === 'string')
       : [],
     clusterLabel: r.clusterLabel === 'text' ? 'text' : GRID_HIGHLIGHT_DEFAULTS.clusterLabel,
+    // Triggers stored before actions existed have none: they keep the border.
+    motionActions: normalizeActions(r.motionActions),
+    audioActions: normalizeActions(r.audioActions),
+    detectionActions: normalizeActions(r.detectionActions),
+    vibrationIntensity:
+      HIGHLIGHT_VIBRATION_INTENSITIES.find((v) => v === r.vibrationIntensity) ??
+      GRID_HIGHLIGHT_DEFAULTS.vibrationIntensity,
+    soundTone: HIGHLIGHT_SOUND_TONES.find((v) => v === r.soundTone) ?? GRID_HIGHLIGHT_DEFAULTS.soundTone,
+    soundVolume:
+      HIGHLIGHT_SOUND_VOLUMES.find((v) => v === r.soundVolume) ?? GRID_HIGHLIGHT_DEFAULTS.soundVolume,
   }
 }
 

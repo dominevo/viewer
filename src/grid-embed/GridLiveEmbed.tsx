@@ -45,6 +45,7 @@ import {
 import { buildTileLabels } from './tile-labels.js'
 import { useEventKindLabels } from '../data/use-event-kind-labels.js'
 import { useNativeEmbedSource } from '../live/use-native-embed-source.js'
+import { hapticAlert } from '../lib/haptics.js'
 import {
   parseGridHostMessage,
   gridCommandScript,
@@ -402,6 +403,9 @@ export function GridLiveEmbed({
           break
         case 'cellPanelOpen':
           onCellPanelOpen?.(msg.panel, msg.deviceId)
+          break
+        case 'highlightVibrate':
+          hapticAlert(msg.intensity)
           break
         case 'tileRemove':
           onTileRemove?.(msg.deviceId)

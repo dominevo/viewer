@@ -32,6 +32,14 @@ import {
 import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
 import { renameStoredGridLocalIds } from './grid-local-store.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
+import {
+  DEFAULT_HIGHLIGHT_ACTIONS,
+  normalizeActions,
+  type HighlightAction,
+  type HighlightSoundTone,
+  type HighlightSoundVolume,
+  type HighlightVibrationIntensity,
+} from '../../shared/highlight-actions.js'
 
 /**
  * Per-grid display preferences. Each is optional in storage; readers resolve
@@ -176,6 +184,15 @@ export interface GridHighlightSettings {
   readonly detectionClasses: readonly string[]
   /** How timeline cluster labels render their kinds (icon glyph vs text). */
   readonly clusterLabel: GridClusterLabelMode
+  /** What a motion / audio / detection trigger DOES when it fires (planning#861).
+   *  Never empty; absent in a stored document = the border only. */
+  readonly motionActions: readonly HighlightAction[]
+  readonly audioActions: readonly HighlightAction[]
+  readonly detectionActions: readonly HighlightAction[]
+  /** The shared vibration / sound detail (one row, all three triggers). */
+  readonly vibrationIntensity: HighlightVibrationIntensity
+  readonly soundTone: HighlightSoundTone
+  readonly soundVolume: HighlightSoundVolume
 }
 
 
@@ -190,12 +207,26 @@ export const GRID_HIGHLIGHT_DEFAULTS: GridHighlightSettings = {
   detectionHoldSec: 3,
   detectionClasses: [],
   clusterLabel: 'icon',
+  motionActions: DEFAULT_HIGHLIGHT_ACTIONS,
+  audioActions: DEFAULT_HIGHLIGHT_ACTIONS,
+  detectionActions: DEFAULT_HIGHLIGHT_ACTIONS,
+  vibrationIntensity: 'medium',
+  soundTone: 'beep',
+  soundVolume: 'mid',
 }
 
 /** Fill any missing highlight field from defaults (forward-compat for grids /
  *  cameras persisted before a field existed). */
 export function withHighlightDefaults(p?: Partial<GridHighlightSettings>): GridHighlightSettings {
-  return { ...GRID_HIGHLIGHT_DEFAULTS, ...(p ?? {}) }
+  const merged = { ...GRID_HIGHLIGHT_DEFAULTS, ...(p ?? {}) }
+  // A trigger stored before actions existed has none: it keeps doing what it
+  // did (the border). A stored empty list reads the same way.
+  return {
+    ...merged,
+    motionActions: normalizeActions(merged.motionActions),
+    audioActions: normalizeActions(merged.audioActions),
+    detectionActions: normalizeActions(merged.detectionActions),
+  }
 }
 
 /** A persisted grid: a name + the ordered camera device ids it shows, plus

@@ -21,7 +21,8 @@
  */
 import { useSettingsStore } from '../store/settings-store.js'
 import { fireHaptic } from './haptics-driver.js'
-import { resolveUiHaptic, type UiHapticIntent } from './haptics-policy.js'
+import { hapticKindForAlert, resolveUiHaptic, type UiHapticIntent } from './haptics-policy.js'
+import type { HighlightVibrationIntensity } from '../../shared/highlight-actions.js'
 
 /**
  * Resolve the intent against the user's CURRENT setting and play it.
@@ -80,4 +81,14 @@ export function hapticDetent(): void {
  */
 export function hapticResult(success: boolean): void {
   fire(success ? 'success' : 'error')
+}
+
+/**
+ * A highlight trigger fired its VIBRATION action (planning#861). Not a press and
+ * not a passive event pulse: the operator ticked it on that trigger, so no
+ * global haptics flag gates it (`hapticKindForAlert`). The per-camera cooldown
+ * has already been applied by whoever asks.
+ */
+export function hapticAlert(intensity: HighlightVibrationIntensity): void {
+  fireHaptic(hapticKindForAlert(intensity))
 }

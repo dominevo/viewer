@@ -21,8 +21,18 @@ import { EventCategory } from '@dominevo/types/enums'
 import type { PipelineAudioInferenceResultPayload } from '@dominevo/types'
 import type { GridHighlightConfig } from './embed-grid-config'
 import { paintKind, type PaletteView } from '../../../shared/palette'
+import { createFeedbackCooldown, normalizeActions } from '../../../shared/highlight-actions'
+import { highlightVibrateMsg, postToHost } from './grid-messages'
+import { planFeedback, type ActiveTriggers, type TriggerKind } from '../../../shared/highlight-feedback'
+import { armHighlightSoundUnlock, playHighlightTone } from './highlight-sound'
 
 export type HighlightType = 'motion' | 'audio' | 'detection' | null
+
+/** One cooldown for the page: it keys on the camera, so each camera has its own
+ *  30 s window per action and another camera is never silenced by it. */
+const feedbackCooldown = createFeedbackCooldown()
+
+const NO_TRIGGERS: ActiveTriggers = { motion: false, audio: false, detection: false }
 
 /** How often to re-evaluate hold windows so a highlight clears on time. */
 const TICK_MS = 500
@@ -134,12 +144,40 @@ export function useTileHighlight(
     return () => clearInterval(t)
   }, [enabled])
 
-  if (!cfg?.enabled) return null
   const now = Date.now()
-  if (cfg.detection && now < detUntil.current) return 'detection'
-  if (audioMode !== 'off' && now < audioUntil.current) return 'audio'
-  if (cfg.motion && (motion !== null || now < motionUntil.current)) return 'motion'
-  return null
+  const active: ActiveTriggers = cfg?.enabled
+    ? {
+        detection: cfg.detection && now < detUntil.current,
+        audio: audioMode !== 'off' && now < audioUntil.current,
+        motion: cfg.motion && (motion !== null || now < motionUntil.current),
+      }
+    : NO_TRIGGERS
+  const actions = {
+    motion: normalizeActions(cfg?.motionActions),
+    audio: normalizeActions(cfg?.audioActions),
+    detection: normalizeActions(cfg?.detectionActions),
+  }
+
+  // Vibration and sound fire on a trigger's rising edge, rate-limited per
+  // camera. The effect runs after every render (the tick keeps rendering while
+  // enabled) and compares against what the last render saw.
+  const prevActive = useRef<ActiveTriggers>(NO_TRIGGERS)
+  const feedbackRef = useRef({ cfg, actions, active })
+  feedbackRef.current = { cfg, actions, active }
+  useEffect(() => {
+    const { cfg: c, actions: a, active: next } = feedbackRef.current
+    const plan = planFeedback(prevActive.current, next, a, deviceId, feedbackCooldown, Date.now())
+    prevActive.current = next
+    if (plan.vibrate) postToHost(highlightVibrateMsg(deviceId, c?.vibrationIntensity ?? 'medium'))
+    if (plan.sound) playHighlightTone(c?.soundTone ?? 'beep', c?.soundVolume ?? 'mid')
+  })
+  useEffect(() => {
+    if (cfg?.enabled) armHighlightSoundUnlock()
+  }, [cfg?.enabled])
+
+  // The border: the first trigger in priority order that is lit AND reacts with it.
+  const order: readonly TriggerKind[] = ['detection', 'audio', 'motion']
+  return order.find((k) => active[k] && actions[k].includes('border')) ?? null
 }
 
 /** Border colour when the share URL does not carry an operator override. */

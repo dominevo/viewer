@@ -20,6 +20,7 @@
  * `expo-haptics`.
  */
 import type { HapticKind, HapticsConfig } from './event-haptics.js'
+import type { HighlightVibrationIntensity } from '../../shared/highlight-actions.js'
 
 /**
  * What a press MEANS — the only vocabulary components use.
@@ -132,4 +133,23 @@ export function resolveUiHaptic(
 ): HapticKind | null {
   if (!isUiHapticEnabled(config)) return null
   return hapticKindForIntent(intent)
+}
+
+/**
+ * The haptic for a HIGHLIGHT trigger that reacts with a vibration (planning#861).
+ *
+ * Neither press feedback nor the passive event pulses: the operator ticked
+ * "Vibration" on that trigger, so the action itself is the switch and the global
+ * flags do not gate it. Rate limiting is the highlight cooldown's (per camera,
+ * 30 s), applied before the host is asked.
+ */
+export function hapticKindForAlert(intensity: HighlightVibrationIntensity): HapticKind {
+  switch (intensity) {
+    case 'light':
+      return 'impact-light'
+    case 'medium':
+      return 'impact-medium'
+    case 'heavy':
+      return 'notification'
+  }
 }

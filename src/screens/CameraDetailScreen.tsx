@@ -204,7 +204,7 @@ import { resolvePlaybackGates } from '../playback-overlay/playback-overlay-sourc
 import { useSettingsStore } from '../store/settings-store.js'
 import { matchesDetectionClass } from '../../shared/highlight-classes.js'
 import { ZoneDrawOverlay } from '../components/camera/ZoneDrawOverlay.js'
-import { highlightBorderEnabled } from '../components/camera/overlay/highlight-border.js'
+import { highlightBorderEnabled, triggerDrawsBorder } from '../components/camera/overlay/highlight-border.js'
 import { ConfiguredZonesOverlay } from '../components/camera/ConfiguredZonesOverlay.js'
 import { ZoneActiveOverlay } from '../components/camera/ZoneActiveOverlay.js'
 import { serializeAdhocDeviceIds } from '../grid/adhoc-devices.js'
@@ -3000,7 +3000,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
               embed (iOS) draws its OWN on the live edge, so there this one draws
               only over RECORDED playback, where the embed's highlight is gated
               off. Color/thickness from the global highlight appearance settings. */}
-          {highlightType && playbackOverlaysVisible && gates.border && highlightBorderEnabled(cameraHighlight) ? (
+          {highlightType && playbackOverlaysVisible && gates.border && highlightBorderEnabled(cameraHighlight) && triggerDrawsBorder(cameraHighlight, highlightType) ? (
             <View
               pointerEvents="none"
               style={[

@@ -1,4 +1,10 @@
 import { z } from 'zod'
+import {
+  HIGHLIGHT_ACTIONS,
+  HIGHLIGHT_SOUND_TONES,
+  HIGHLIGHT_SOUND_VOLUMES,
+  HIGHLIGHT_VIBRATION_INTENSITIES,
+} from '../../../shared/highlight-actions'
 import { tileLabelsSchema } from './tile-labels'
 import { requireTokenUnlessTransportAuthenticated } from './transport-auth'
 
@@ -39,6 +45,14 @@ export const gridHighlightSchema = z.object({
   detectionHoldSec: z.number(),
   /** Macro classes that trigger the detection highlight; empty/absent = any. */
   detectionClasses: z.array(z.string()).optional(),
+  /** What each trigger does when it fires (planning#861). Absent / empty = the
+   *  border only, which is what a host that predates actions means. */
+  motionActions: z.array(z.enum(HIGHLIGHT_ACTIONS)).optional(),
+  audioActions: z.array(z.enum(HIGHLIGHT_ACTIONS)).optional(),
+  detectionActions: z.array(z.enum(HIGHLIGHT_ACTIONS)).optional(),
+  vibrationIntensity: z.enum(HIGHLIGHT_VIBRATION_INTENSITIES).optional(),
+  soundTone: z.enum(HIGHLIGHT_SOUND_TONES).optional(),
+  soundVolume: z.enum(HIGHLIGHT_SOUND_VOLUMES).optional(),
   /** Border appearance (global) — color per type + thickness. Absent = defaults. */
   appearance: z
     .object({

@@ -25,11 +25,17 @@
  * configured (`ClusterLabelRow` below) — bundling it here once put a card
  * setting inside the camera view's border editor.
  */
-import React from 'react'
+import React, { useState } from 'react'
+import { Pressable, StyleSheet, Text } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { Zap, Volume2, Box, Tag } from '../../lib/icons.js'
+import { Zap, Volume2, Box, Tag, Vibrate, ChevronRight } from '../../lib/icons.js'
 import { ActivationRow, PanelToggleRow } from './ActivationRow.js'
+import { HighlightActionChips } from './HighlightActionChips.js'
+import { HighlightFeedbackSheet } from './HighlightFeedbackSheet.js'
 import { SelectRow, type SelectOption } from '../ui/SelectRow.js'
+import { SegmentedControl, type SegmentOption } from '../ui/SegmentedControl.js'
+import { useTheme } from '../../theme/theme-provider.js'
+import { CONTROL, ICON, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { HighlightClassChips } from '../grid/HighlightClassChips.js'
 import {
   AUDIO_HIGHLIGHT_HOLD_SEC,
@@ -39,6 +45,7 @@ import {
   type AudioHighlightLevel,
 } from './audio-level.js'
 import { classesFromEditor } from '../../../shared/highlight-classes.js'
+import { normalizeActions } from '../../../shared/highlight-actions.js'
 import type { GridHighlightSettings, GridClusterLabelMode } from '../../store/grid-store.js'
 
 export interface HighlightTriggerRowsProps {
@@ -51,6 +58,11 @@ export interface HighlightTriggerRowsProps {
 
 export function HighlightTriggerRows({ highlight, onSetHighlight, ownHold = false }: HighlightTriggerRowsProps) {
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const whenCaption = (
+    <Text style={[styles.caption, { color: colors.foregroundMuted }]}>{t('v2.gridBuilder.highlightWhen')}</Text>
+  )
 
   // The audio trigger is a SWITCH with its level behind it — the same shape as
   // `detection` below, and for the same reason: "does this light the border?"
@@ -65,7 +77,7 @@ export function HighlightTriggerRows({ highlight, onSetHighlight, ownHold = fals
     mid: t('v2.gridBuilder.highlightAudioMid'),
     high: t('v2.gridBuilder.highlightAudioHigh'),
   }
-  const audioLevelOptions: readonly SelectOption<AudioHighlightLevel>[] =
+  const audioLevelOptions: readonly SegmentOption<AudioHighlightLevel>[] =
     AUDIO_HIGHLIGHT_LEVEL_ORDER.map((ui) => ({ value: ui, label: levelLabel[ui] }))
   // Every audio edit — the switch in EITHER direction, and the level picker —
   // writes the same three fields. Off pins the rung it was showing rather than
@@ -87,19 +99,27 @@ export function HighlightTriggerRows({ highlight, onSetHighlight, ownHold = fals
         label={t('v2.gridBuilder.highlightMotion')}
         on={highlight.motion}
         onToggle={() => onSetHighlight({ motion: !highlight.motion })}
-      />
+      >
+        <HighlightActionChips
+          actions={normalizeActions(highlight.motionActions)}
+          onChange={(next) => onSetHighlight({ motionActions: next })}
+        />
+      </ActivationRow>
       <ActivationRow
         icon={Volume2}
         label={t('v2.gridBuilder.highlightAudio')}
         on={audioOn}
         onToggle={() => setAudio(!audioOn, audioLevel)}
       >
-        <SelectRow
-          icon={Volume2}
-          label={t('v2.gridBuilder.highlightAudioLevel')}
+        {whenCaption}
+        <SegmentedControl
           options={audioLevelOptions}
           value={audioLevel}
           onChange={(ui) => setAudio(true, ui)}
+        />
+        <HighlightActionChips
+          actions={normalizeActions(highlight.audioActions)}
+          onChange={(next) => onSetHighlight({ audioActions: next })}
         />
       </ActivationRow>
       <ActivationRow
@@ -108,6 +128,7 @@ export function HighlightTriggerRows({ highlight, onSetHighlight, ownHold = fals
         on={highlight.detection}
         onToggle={() => onSetHighlight({ detection: !highlight.detection })}
       >
+        {whenCaption}
         <HighlightClassChips
           selected={highlight.detectionClasses}
           onChange={(next) =>
@@ -128,10 +149,38 @@ export function HighlightTriggerRows({ highlight, onSetHighlight, ownHold = fals
             onChange={(v) => onSetHighlight({ detectionHoldSec: v })}
           />
         ) : null}
+        <HighlightActionChips
+          actions={normalizeActions(highlight.detectionActions)}
+          onChange={(next) => onSetHighlight({ detectionActions: next })}
+        />
       </ActivationRow>
+      <Pressable
+        onPress={() => setFeedbackOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={t('v2.gridBuilder.highlightFeedbackRow')}
+        style={styles.feedbackRow}
+      >
+        <Vibrate size={ICON.md} color={colors.foregroundMuted} />
+        <Text style={[styles.feedbackLabel, { color: colors.foreground }]}>
+          {t('v2.gridBuilder.highlightFeedbackRow')}
+        </Text>
+        <ChevronRight size={ICON.md} color={colors.foregroundMuted} />
+      </Pressable>
+      <HighlightFeedbackSheet
+        visible={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        highlight={highlight}
+        onSetHighlight={onSetHighlight}
+      />
     </>
   )
 }
+
+const styles = StyleSheet.create({
+  caption: { fontSize: TYPOGRAPHY.size.sm, marginTop: SPACING.md, marginBottom: SPACING.sm },
+  feedbackRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, minHeight: CONTROL.lg },
+  feedbackLabel: { flex: 1, fontSize: TYPOGRAPHY.size.md },
+})
 
 export interface ClusterLabelRowProps {
   readonly value: GridClusterLabelMode

@@ -1,4 +1,5 @@
 import { emitHost } from './host-bridge'
+import type { HighlightVibrationIntensity } from '../../../shared/highlight-actions'
 
 /** A tile's pixel rect in the WebView viewport (CSS px). */
 export interface TileRect {
@@ -28,6 +29,14 @@ export type GridHostMessage =
   | { readonly type: 'audioToggle'; readonly deviceId: number }
   | { readonly type: 'pauseToggle'; readonly deviceId: number }
   | { readonly type: 'ptzOpen'; readonly deviceId: number }
+  /** A highlight trigger asked for a vibration (planning#861). The page cannot
+   *  vibrate a phone; the host plays the haptic. Already past the page's
+   *  per-camera cooldown. */
+  | {
+      readonly type: 'highlightVibrate'
+      readonly deviceId: number
+      readonly intensity: HighlightVibrationIntensity
+    }
   | { readonly type: 'cellPanelOpen'; readonly deviceId: number; readonly panel: CellPanelRequest }
   /** Take THIS camera off the wall, leaving the others. The page does not act
    *  on it: the wall's membership is the host's (`setDevices` is how it comes
@@ -65,6 +74,14 @@ export function tileLongPressMsg(deviceId: number, rect: TileRect): GridHostMess
 /** The in-tile "open" button — asks the host to navigate to the camera detail. */
 export function tileOpenMsg(deviceId: number): GridHostMessage {
   return { type: 'tileOpen', deviceId }
+}
+
+/** A highlight trigger fired a vibration — the host plays the haptic. */
+export function highlightVibrateMsg(
+  deviceId: number,
+  intensity: HighlightVibrationIntensity,
+): GridHostMessage {
+  return { type: 'highlightVibrate', deviceId, intensity }
 }
 
 /** The in-tile audio button — asks the host to toggle this camera's audio. The

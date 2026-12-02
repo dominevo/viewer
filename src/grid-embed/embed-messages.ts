@@ -8,6 +8,10 @@
  *   page's `window.__dominevoGrid` command API (host → page).
  */
 import type { GridQuality, GridLayout } from '../store/grid-store.js'
+import {
+  HIGHLIGHT_VIBRATION_INTENSITIES,
+  type HighlightVibrationIntensity,
+} from '../../shared/highlight-actions.js'
 import type { GridHighlightEmbedConfig, TileOverlayEmbedConfig } from './embed-config.js'
 
 /** A tile's pixel rect in the WebView viewport (CSS px). */
@@ -42,6 +46,13 @@ export type GridHostMessage =
   | { readonly type: 'audioToggle'; readonly deviceId: number }
   | { readonly type: 'pauseToggle'; readonly deviceId: number }
   | { readonly type: 'ptzOpen'; readonly deviceId: number }
+  /** A highlight trigger fired its vibration action; the host plays the haptic
+   *  (the page cannot vibrate a phone). */
+  | {
+      readonly type: 'highlightVibrate'
+      readonly deviceId: number
+      readonly intensity: HighlightVibrationIntensity
+    }
   | { readonly type: 'cellPanelOpen'; readonly deviceId: number; readonly panel: CellPanelRequest }
   /** Take THIS camera off the wall and leave the others. Before it the only
    *  per-cell verbs were `tileOpen` (which PROMOTES a camera) and the host's own
@@ -123,6 +134,12 @@ export function coerceGridHostMessage(data: unknown): GridHostMessage | null {
     case 'ptzOpen': {
       if (typeof m.deviceId !== 'number') return null
       return { type: 'ptzOpen', deviceId: m.deviceId }
+    }
+    case 'highlightVibrate': {
+      if (typeof m.deviceId !== 'number') return null
+      const intensity = HIGHLIGHT_VIBRATION_INTENSITIES.find((i) => i === m.intensity)
+      if (intensity === undefined) return null
+      return { type: 'highlightVibrate', deviceId: m.deviceId, intensity }
     }
     case 'cellPanelOpen': {
       if (typeof m.deviceId !== 'number' || !isCellPanelRequest(m.panel)) return null

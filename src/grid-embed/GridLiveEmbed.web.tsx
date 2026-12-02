@@ -22,6 +22,7 @@ import type { OverlayPosition } from '../components/camera/overlay/overlay-posit
 import { GridDeviceInfo } from '../components/grid/GridDeviceInfo.js'
 import { buildTileLabels } from './tile-labels.js'
 import { useEventKindLabels } from '../data/use-event-kind-labels.js'
+import { hapticAlert } from '../lib/haptics.js'
 import {
   coerceGridHostMessage,
   GRID_HOT_DEVICES_COMMAND,
@@ -160,6 +161,9 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
           break
         case 'cellPanelOpen':
           props.onCellPanelOpen?.(msg.panel, msg.deviceId)
+          break
+        case 'highlightVibrate':
+          hapticAlert(msg.intensity)
           break
         case 'tileRemove':
           props.onTileRemove?.(msg.deviceId)

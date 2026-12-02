@@ -84,12 +84,14 @@ describe('audio is a switch, like its neighbours', () => {
     const off = mount(withAudio('off', dbfsForAudioUi('high')))
     // The switch itself is there (positive control); the level row is not.
     expect(byText(off.root, 'On audio')).not.toBeNull()
-    expect(byText(off.root, 'Level')).toBeNull()
+    expect(byText(off.root, 'High')).toBeNull()
     cleanup()
 
     const on = mount(withAudio('level', dbfsForAudioUi('high')))
-    expect(byText(on.root, 'Level')).not.toBeNull()
-    // …showing the stored rung, which is the value the row reads back.
+    // The level is a Low / Mid / High segmented control under "When" (planning#861).
+    expect(byText(on.root, 'When')).not.toBeNull()
+    expect(byText(on.root, 'Low')).not.toBeNull()
+    expect(byText(on.root, 'Mid')).not.toBeNull()
     expect(byText(on.root, 'High')).not.toBeNull()
   })
 })

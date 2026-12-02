@@ -20,6 +20,7 @@
  */
 import type { GridHighlightSettings } from '../../../store/grid-store.js'
 import { withHighlightDefaults } from '../../../store/grid-store.js'
+import { normalizeActions } from '../../../../shared/highlight-actions.js'
 import type { OverlayConfig } from './overlay-config.js'
 
 /** The patch that turns every border trigger off (levels and holds kept). */
@@ -34,6 +35,16 @@ export function highlightBorderEnabled(
   h: Pick<GridHighlightSettings, 'motion' | 'audio' | 'detection'>,
 ): boolean {
   return h.motion || h.audio !== 'off' || h.detection
+}
+
+/** Does the trigger of this kind draw the border? A trigger that reacts with a
+ *  vibration or a sound only lights nothing (planning#861). */
+export function triggerDrawsBorder(
+  h: Pick<GridHighlightSettings, 'motionActions' | 'audioActions' | 'detectionActions'>,
+  kind: 'motion' | 'audio' | 'detection',
+): boolean {
+  const actions = kind === 'motion' ? h.motionActions : kind === 'audio' ? h.audioActions : h.detectionActions
+  return normalizeActions(actions).includes('border')
 }
 
 /** A camera's effective triggers: what it stored, else the defaults — or
