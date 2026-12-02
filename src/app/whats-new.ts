@@ -34,8 +34,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.21',
     date: '2026-12-02',
     notes: {
-      en: ['Media can stream from the address chosen for it on the Network page.'],
-      it: ["I media possono arrivare dall'indirizzo scelto per loro nella pagina Rete."],
+      en: [
+        'Media can stream from the address chosen for it on the Network page.',
+        'Bigger app icons in the apps bar, with new icons for Viewer and Media.',
+      ],
+      it: [
+        "I media possono arrivare dall'indirizzo scelto per loro nella pagina Rete.",
+        'Icone delle app più grandi nella barra delle app, con nuove icone per Viewer e Media.',
+      ],
     },
   },
   {
