@@ -34,8 +34,8 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.24',
     date: '2026-12-02',
     notes: {
-      en: ['Occupancy shows P 0 when the scene is empty.', 'Stream stats stay on screen.'],
-      it: ['Occupazione mostra P 0 quando la scena è vuota.', 'Le statistiche del flusso restano visibili.'],
+      en: ['Live view shows P 0 when no one is in the scene.', 'Stream stats stay on screen.'],
+      it: ['La vista live mostra P 0 con la scena vuota.', 'Le statistiche del flusso restano visibili.'],
     },
   },
   {

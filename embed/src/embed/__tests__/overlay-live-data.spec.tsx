@@ -9,11 +9,12 @@ import { join } from 'node:path'
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
-import type { System } from '@dominevo/sdk'
+import { System } from '@dominevo/sdk'
 import { queryLiveViewerCounts } from '../live-viewers'
 import { TileOccupancy, TileStats } from '../../components/TileIndicators'
 import { queryCurrentSnapshot } from '../trpc-query'
 import { useLiveStationary } from '../../components/box-feeds'
+import type { TileOverlayConfig } from '../embed-grid-config'
 import { TileOverlayStacks } from '../../components/TileOverlayStacks'
 
 // The live-event bus needs a hub connection; these specs drive the snapshot read.
@@ -23,6 +24,11 @@ vi.mock('@dominevo/ui-library', async (orig) => ({
 }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+/** A System that carries only the tRPC client the overlay reads: no transport. */
+function fakeSystem(trpcClient: unknown): System {
+  return Object.create(System.prototype, { trpcClient: { value: trpcClient } })
+}
 
 /** A client shaped like tRPC's: every node is a function-typed Proxy. */
 function trpcLike(answers: Record<string, unknown>): unknown {
@@ -75,7 +81,7 @@ describe('a function-typed tRPC client is a real client', () => {
 
 describe('TileOccupancy — live uses the snapshot, recorded uses the playhead counts', () => {
   const system = (answer: unknown): System =>
-    ({ trpcClient: trpcLike({ 'zoneAnalytics.getCurrentSnapshot': answer }) }) as unknown as System
+    fakeSystem(trpcLike({ 'zoneAnalytics.getCurrentSnapshot': answer }))
 
   it('LIVE (no playbackCounts): draws the hub snapshot', async () => {
     const m = mount(createElement(TileOccupancy, { system: system(SNAPSHOT), deviceId: 4, anchor: 'top-right' }))
@@ -99,13 +105,29 @@ describe('TileOccupancy — live uses the snapshot, recorded uses the playhead c
     m.unmount()
   })
 
-  it('RECORDED with no one at the playhead states P 0, never the live snapshot', async () => {
+  it('RECORDED with no one at the playhead draws nothing, not the live snapshot', async () => {
     const m = mount(
       createElement(TileOccupancy, { system: system(SNAPSHOT), deviceId: 4, anchor: 'top-right', playbackCounts: [] }),
     )
     await flush()
-    expect(m.host.textContent).toBe('0')
+    expect(m.host.textContent).toBe('')
     m.unmount()
+  })
+
+  it('RECORDED with an unknown availability (empty counts handed down) draws nothing', async () => {
+    const stack = mount(
+      createElement(TileOverlayStacks, {
+        system: fakeSystem(trpcLike({ 'zoneAnalytics.getCurrentSnapshot': SNAPSHOT })),
+        deviceId: 4,
+        overlay: { occupancy: 'top-right' },
+        reserved: {},
+        playback: { availability: 'unknown' },
+        containerRef: { current: null },
+      }),
+    )
+    await flush()
+    expect(stack.host.textContent).toBe('')
+    stack.unmount()
   })
 
   it('LIVE, answered with an empty scene, states P 0 (planning#887)', async () => {
@@ -117,11 +139,11 @@ describe('TileOccupancy — live uses the snapshot, recorded uses the playhead c
   })
 
   it('LIVE, not yet answered, draws nothing', async () => {
-    const never = {
-      trpcClient: new Proxy(() => undefined, {
+    const never = fakeSystem(
+      new Proxy(() => undefined, {
         get: () => new Proxy(() => undefined, { get: () => ({ query: () => new Promise(() => undefined) }) }),
       }),
-    } as unknown as System
+    )
     const m = mount(createElement(TileOccupancy, { system: never, deviceId: 4, anchor: 'top-right' }))
     await flush()
     expect(m.host.textContent).toBe('')
@@ -129,7 +151,7 @@ describe('TileOccupancy — live uses the snapshot, recorded uses the playhead c
   })
 
   it('LIVE, a hub without the cap, draws nothing', async () => {
-    const none = { trpcClient: {} } as unknown as System
+    const none = fakeSystem({})
     const m = mount(createElement(TileOccupancy, { system: none, deviceId: 4, anchor: 'top-right' }))
     await flush()
     expect(m.host.textContent).toBe('')
@@ -138,11 +160,11 @@ describe('TileOccupancy — live uses the snapshot, recorded uses the playhead c
 
   it('a failed snapshot read is logged and keeps the counts, not an empty answer', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const failing = {
-      trpcClient: new Proxy(() => undefined, {
+    const failing = fakeSystem(
+      new Proxy(() => undefined, {
         get: () => new Proxy(() => undefined, { get: () => ({ query: () => Promise.reject(new Error('boom')) }) }),
       }),
-    } as unknown as System
+    )
     const m = mount(createElement(TileOccupancy, { system: failing, deviceId: 4, anchor: 'top-right' }))
     await flush()
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('getCurrentSnapshot failed'), expect.any(Error))
@@ -153,7 +175,7 @@ describe('TileOccupancy — live uses the snapshot, recorded uses the playhead c
 describe('useLiveStationary — the parked boxes load in the live view', () => {
   it('reads the parked set through a function-typed client', async () => {
     const parked = { ...SNAPSHOT, stationaryObjects: [{ id: 'p1', className: 'car', frameWidth: 100, frameHeight: 100, bbox: { x: 10, y: 10, w: 20, h: 20 }, becameStationaryAt: 1 }] }
-    const system = { trpcClient: trpcLike({ 'zoneAnalytics.getCurrentSnapshot': parked }) } as unknown as System
+    const system = fakeSystem(trpcLike({ 'zoneAnalytics.getCurrentSnapshot': parked }))
     let seen = 0
     function Probe(): null {
       seen = useLiveStationary(system, 4).objects.length
@@ -197,14 +219,22 @@ describe('TileStats survives a transient missing <video> (planning#888)', () => 
     const m = mount(createElement(TileStats, { containerRef: { current: tile }, anchor: 'bottom-left' }))
     expect(m.host.textContent).toContain('1920x1080')
     tile.removeChild(video)
+    const chip = (): HTMLElement | null => m.host.querySelector('.cs-chip')
     await act(async () => {
-      vi.advanceTimersByTime(3000)
+      vi.advanceTimersByTime(1000)
     })
+    expect(m.host.textContent).toContain('1920x1080')
+    expect(chip()?.style.opacity).toBe('1')
+    await act(async () => {
+      vi.advanceTimersByTime(2000)
+    })
+    expect(chip()?.style.opacity).toBe('0.35')
     expect(m.host.textContent).toContain('1920x1080')
     tile.appendChild(video)
     await act(async () => {
       vi.advanceTimersByTime(1000)
     })
+    expect(chip()?.style.opacity).toBe('1')
     expect(m.host.textContent).toContain('1920x1080')
     m.unmount()
     vi.useRealTimers()
@@ -216,8 +246,8 @@ describe('TileStats survives a transient missing <video> (planning#888)', () => 
     Object.defineProperty(video, 'videoWidth', { value: 1280 })
     Object.defineProperty(video, 'videoHeight', { value: 720 })
     tile.appendChild(video)
-    const system = { trpcClient: trpcLike({}) } as unknown as System
-    const overlay = { cameraName: 'top-left', cameraNameText: 'Door', stats: true, statsAt: 'top-left', fade: ['cameraName'] } as never
+    const system = fakeSystem(trpcLike({}))
+    const overlay: TileOverlayConfig = { cameraName: 'top-left', cameraNameText: 'Door', stats: true, statsAt: 'top-left', fade: ['cameraName'] }
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)

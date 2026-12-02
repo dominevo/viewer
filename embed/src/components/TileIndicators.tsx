@@ -71,6 +71,8 @@ import { queryCurrentSnapshot } from '../embed/trpc-query'
 const MOTION_BADGE_HOLD_MS = 3000
 /** Stats sample cadence — one playback-quality read per second. */
 const STATS_POLL_MS = 1000
+/** Polls without a <video> before the last good read-out is dimmed. */
+const STATS_STALE_POLLS = 3
 
 // ── Placement ────────────────────────────────────────────────────────────────
 
@@ -304,7 +306,8 @@ export function TileOccupancy({
   const [liveAnswered, setAnswered] = useState(false)
   const counts = playbackCounts !== undefined ? playbackCounts : liveCounts
   const parked = playbackCounts !== undefined ? 0 : liveParked
-  const answered = playbackCounts !== undefined || liveAnswered
+  // Live only: recorded playback never states "P 0" (known range or not).
+  const answered = playbackCounts === undefined && liveAnswered
   const palette = usePaletteView()
 
   useEffect(() => {
@@ -415,6 +418,10 @@ interface TileStatsProps {
 export function TileStats({ containerRef, anchor }: TileStatsProps) {
   const [stats, setStats] = useState<TilePlaybackStats | null>(null)
   const previous = useRef<{ frames: number; at: number } | null>(null)
+  // Consecutive polls with no <video>: a short gap keeps the last good line, a
+  // longer one dims it (same 0.35 the audio meter gives an unlit segment).
+  const [stale, setStale] = useState(false)
+  const misses = useRef(0)
 
   useEffect(() => {
     const sample = (): void => {
@@ -424,8 +431,12 @@ export function TileStats({ containerRef, anchor }: TileStatsProps) {
         // nothing about the stream: keep the last good line and restart the fps
         // window, never blank a read-out that was working.
         previous.current = null
+        misses.current += 1
+        if (misses.current >= STATS_STALE_POLLS) setStale(true)
         return
       }
+      misses.current = 0
+      setStale(false)
       const quality =
         typeof video.getVideoPlaybackQuality === 'function' ? video.getVideoPlaybackQuality() : null
       const frames = quality?.totalVideoFrames ?? 0
@@ -461,6 +472,7 @@ export function TileStats({ containerRef, anchor }: TileStatsProps) {
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           pointerEvents: 'none',
+          opacity: stale ? 0.35 : 1,
         }}
       >
         {statsLine(stats)}
