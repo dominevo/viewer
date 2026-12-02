@@ -9,7 +9,6 @@
  */
 import { useCallback, useMemo } from 'react'
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
-import { useServer } from '../app/ServerProvider.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capMutate, capQuery, BULK_QUERY_DEADLINE_MS, type CapQueryInput } from '../data/cap-query.js'
 import { absoluteMediaPath } from '../data/event-media-url.js'
@@ -28,7 +27,8 @@ import {
   type MediaProgress,
   type MediaSeason,
 } from './media-model.js'
-import { nextUpHeads, selectNextEpisode } from './media-progress.js'
+import { nextUpHeads, selectNextEpisode, stampedWrite } from './media-progress.js'
+import { buildMediaUrls, type MediaUrls } from './media-urls.js'
 
 export const MEDIA_CAP = 'mediaLibrary'
 /** Every method this surface calls; the spec checks each against the capability the hub serves. */
@@ -68,24 +68,11 @@ async function read(client: Client | null, method: string, input: CapQueryInput)
   return raw
 }
 
-/** Hub-relative paths → absolute URLs, plus the credential the data plane wants. */
-export interface MediaUrls {
-  /** Absolute URL of a hub-relative path; `null` when there is no hub address yet. */
-  readonly resolve: (path: string | null) => string | null
-  /** `Authorization` for the data plane, or `undefined` when the surface is authenticated another way. */
-  readonly headers: Record<string, string> | undefined
-}
+export type { MediaUrls } from './media-urls.js'
 
 export function useMediaUrls(): MediaUrls {
   const { serverUrl, bearer } = useThumbAuth()
-  const { token } = useServer()
-  return useMemo(
-    () => ({
-      resolve: (path) => (path === null ? null : absoluteMediaPath(serverUrl, path)),
-      headers: bearer !== null ? { Authorization: `Bearer ${bearer}` } : token ? { Authorization: `Bearer ${token}` } : undefined,
-    }),
-    [serverUrl, bearer, token],
-  )
+  return useMemo(() => buildMediaUrls({ serverUrl, bearer }, absoluteMediaPath), [serverUrl, bearer])
 }
 
 export function useContinue(): UseQueryResult<readonly MediaContinueEntry[]> {
@@ -261,14 +248,14 @@ export function useMediaProgressWriter(): MediaProgressWriter {
     mutationFn: async (input: ProgressWrite): Promise<MediaProgress | null> => {
       const c = client()
       if (c === null) return null
-      return parseProgress(await capMutate(c, MEDIA_CAP, 'setProgress', { ...input, updatedAt: Date.now() }))
+      return parseProgress(await capMutate(c, MEDIA_CAP, 'setProgress', { ...stampedWrite(input, Date.now()) }))
     },
   })
   const mark = useMutation({
     mutationFn: async (input: { itemId: string; watched: boolean }): Promise<MediaProgress | null> => {
       const c = client()
       if (c === null) return null
-      return parseProgress(await capMutate(c, MEDIA_CAP, 'markWatched', { ...input, updatedAt: Date.now() }))
+      return parseProgress(await capMutate(c, MEDIA_CAP, 'markWatched', { ...stampedWrite(input, Date.now()) }))
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: MEDIA_KEY })

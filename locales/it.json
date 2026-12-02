@@ -4838,6 +4838,7 @@
       "left": "{{time}} rimasti"
     },
     "player": {
+      "unsupported": "Questo player non può aprire la libreria da questo indirizzo web. Usa l'app o la pagina web dell'hub.",
       "failed": "Impossibile riprodurre",
       "toggleControls": "Mostra o nascondi i controlli",
       "close": "Chiudi il player",

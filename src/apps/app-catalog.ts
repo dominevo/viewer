@@ -9,6 +9,7 @@
  * failed read are their own states.
  */
 import type { AppDeclaration as WireAppDeclaration, AppEntry, AppLabel, AppNavItem, AppNavSection } from '@dominevo/types'
+import type { ViewerFeatureId } from '../hooks/viewer-features.js'
 
 import { isRecord } from '../data/cap-query.js'
 
@@ -190,4 +191,31 @@ export function findApp(catalog: AppCatalog, appId: string): AppInfo | null {
 /** The hub's order, then label: what the drawer lists. */
 export function orderApps(apps: readonly AppInfo[]): readonly AppInfo[] {
   return [...apps].sort((a, b) => (a.app.order ?? 1000) - (b.app.order ?? 1000) || a.app.label.fallback.localeCompare(b.app.label.fallback))
+}
+
+/**
+ * The viewer feature that gates a native route family. An app declaration has no
+ * feature field, so the shell hides a native-route app whose route belongs to a
+ * family listed here when the session lacks that feature — the same check
+ * `FeatureRouteGate` makes when the route itself is opened.
+ */
+export const FEATURE_GATED_ROUTE_FAMILIES: Readonly<Record<string, ViewerFeatureId>> = { '/media': 'media' }
+
+function gatingFeature(entry: AppEntry): ViewerFeatureId | null {
+  if (entry.kind !== 'native') return null
+  const route = entry.route.split(/[?#]/, 1)[0] ?? entry.route
+  for (const [family, feature] of Object.entries(FEATURE_GATED_ROUTE_FAMILIES)) {
+    if (route === family || route.startsWith(`${family}/`)) return feature
+  }
+  return null
+}
+
+/** Drops the apps whose native route needs a feature the session does not hold. */
+export function filterAppsByFeature(catalog: AppCatalog, granted: readonly ViewerFeatureId[]): AppCatalog {
+  if (catalog.status !== 'answered') return catalog
+  const apps = catalog.apps.filter((info) => {
+    const feature = gatingFeature(info.app.entry)
+    return feature === null || granted.includes(feature)
+  })
+  return apps.length === catalog.apps.length ? catalog : { status: 'answered', apps }
 }

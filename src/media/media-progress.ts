@@ -164,3 +164,8 @@ export function nextUpHeads(entries: readonly MediaContinueEntry[], limit: numbe
   }
   return out
 }
+
+/** A write as the hub wants it: the caller's clock decides which writer wins. */
+export function stampedWrite<T extends object>(input: T, now: number): T & { readonly updatedAt: number } {
+  return { ...input, updatedAt: now }
+}

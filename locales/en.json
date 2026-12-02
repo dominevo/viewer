@@ -4838,6 +4838,7 @@
       "left": "{{time}} left"
     },
     "player": {
+      "unsupported": "This player cannot open the library from this web address. Use the app or the hub's own web page.",
       "failed": "Could not play this",
       "toggleControls": "Show or hide the controls",
       "close": "Close the player",

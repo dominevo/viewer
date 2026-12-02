@@ -5,7 +5,7 @@
  * marks the item watched at the end, then offers the next episode.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import Video, { type OnLoadData, type OnProgressData, type VideoRef } from 'react-native-video'
 import * as ScreenOrientation from 'expo-screen-orientation'
 import { useRouter } from 'expo-router'
@@ -19,9 +19,12 @@ import { ChevronLeft, Pause, Play, RotateCcw, RotateCw, SkipForward } from '../l
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY, withAlpha } from '../theme/tokens.js'
 import { episodeCode, formatClock, isFinished, resumePositionMs, SEEK_STEP_MS, seekTarget } from './media-progress.js'
+import { bindBackgroundFlush } from './media-background-flush.js'
 import { createProgressReporter } from './media-progress-reporter.js'
 import { useMediaPrefsStore } from './media-prefs-store.js'
 import { playHref } from './media-routes.js'
+import { snapshotPageOrigin } from '../data/snapshot-image-auth.js'
+import { videoPlaybackSupported } from './media-urls.js'
 import { useItem, useMediaProgressWriter, useMediaUrls, useNextEpisode, useProgress, useRefreshMedia } from './use-media.js'
 
 /** Seconds the next episode waits before it starts by itself. */
@@ -100,6 +103,17 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
     [reporter, refresh],
   )
 
+  // Leaving the foreground never runs the cleanup above: write the position now.
+  useEffect(
+    () =>
+      bindBackgroundFlush({
+        appState: AppState,
+        document: Platform.OS === 'web' && typeof document !== 'undefined' ? document : null,
+        flush: () => reporter.flush(latest.current.positionMs, latest.current.durationMs),
+      }),
+    [reporter],
+  )
+
   // The controls fade while playing; any touch brings them back.
   useEffect(() => {
     if (!controls || paused || ended) return
@@ -108,6 +122,7 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
   }, [controls, paused, ended, positionMs])
 
   const detail = item.data ?? null
+  const supported = videoPlaybackSupported({ platform: Platform.OS, serverUrl: urls.serverUrl, pageOrigin: snapshotPageOrigin() })
   const url = urls.resolve(detail?.playPath ?? null)
   const nextEpisode = next.data ?? null
   const finishedNear = isFinished(positionMs, durationMs)
@@ -184,11 +199,11 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
     router.back()
   }
 
-  if (item.isError || (item.isSuccess && (detail === null || detail.playPath === null)) || failed) {
+  if (item.isError || (item.isSuccess && (detail === null || detail.playPath === null)) || failed || !supported) {
     return (
       <View style={[styles.page, { backgroundColor: colors.mediaBlack }]}>
         <ErrorState
-          title={t('media.player.failed')}
+          title={t(supported ? 'media.player.failed' : 'media.player.unsupported')}
           onRetry={() => {
             setFailed(false)
             void item.refetch()
