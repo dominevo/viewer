@@ -11,6 +11,7 @@ import React from 'react'
 import { mountScreen } from '../../testing/mount.js'
 import { routerCalls } from '../../testing/native-stubs/expo-router.js'
 import { MediaMovieScreen } from '../MediaMovieScreen.js'
+import { formatClock, resumePositionMs } from '../media-progress.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
@@ -48,6 +49,61 @@ describe('MediaMovieScreen', () => {
     })
     await view.findByText('Heat')
     await view.findByText('Resume at 10:00')
+  })
+
+  it('resumes at exactly the position the player starts from', async () => {
+    const progress = { itemId: 'm1', positionMs: 603_000, durationMs: 10_200_000, watched: false, updatedAt: 5 }
+    const view = mountScreen(React.createElement(MediaMovieScreen, { movieId: 'm1' }), {
+      hub: { 'mediaLibrary.getItem': movie, 'mediaLibrary.getProgress': progress },
+    })
+    await view.findByText(`Resume at ${formatClock(resumePositionMs(progress, movie.durationMs))}`)
+  })
+
+  it('ignores the progress carried by the item and waits for the saved one', async () => {
+    const stale = { itemId: 'm1', positionMs: 603_000, durationMs: 10_200_000, watched: false, updatedAt: 5 }
+    const view = mountScreen(React.createElement(MediaMovieScreen, { movieId: 'm1' }), {
+      hub: { 'mediaLibrary.getItem': { ...movie, progress: stale }, 'mediaLibrary.getProgress': null },
+    })
+    await view.findByText('Play')
+    expect(view.queryByText(/Resume at/)).toBeNull()
+  })
+
+  it('says a movie that cannot be played is not available', async () => {
+    const view = mountScreen(React.createElement(MediaMovieScreen, { movieId: 'm1' }), {
+      hub: { 'mediaLibrary.getItem': { ...movie, playable: false }, 'mediaLibrary.getProgress': null },
+    })
+    await view.findByText('Not available')
+    expect(view.queryByText('Play')).toBeNull()
+  })
+
+  it('shows the error state when the hub call throws', async () => {
+    const view = mountScreen(React.createElement(MediaMovieScreen, { movieId: 'm1' }), {
+      hub: {
+        'mediaLibrary.getItem': () => {
+          throw new Error('boom')
+        },
+      },
+    })
+    await view.findByText('Could not open this movie')
+  })
+
+  it("opens the watched menu with the movie's own state", async () => {
+    const unwatched = mountScreen(React.createElement(MediaMovieScreen, { movieId: 'm1' }), {
+      hub: { 'mediaLibrary.getItem': movie, 'mediaLibrary.getProgress': null },
+    })
+    await unwatched.findByText('Play')
+    fireEvent.click(unwatched.getByLabelText('Watched options for this movie'))
+    await unwatched.findByTestId('media-watch-watched')
+    expect(unwatched.queryByTestId('media-watch-unwatched')).toBeNull()
+    cleanup()
+    const done = { itemId: 'm1', positionMs: 10_000_000, durationMs: 10_200_000, watched: true, updatedAt: 5 }
+    const watched = mountScreen(React.createElement(MediaMovieScreen, { movieId: 'm1' }), {
+      hub: { 'mediaLibrary.getItem': movie, 'mediaLibrary.getProgress': done },
+    })
+    await watched.findByText('Play')
+    fireEvent.click(watched.getByLabelText('Watched options for this movie'))
+    await watched.findByTestId('media-watch-unwatched')
+    expect(watched.queryByTestId('media-watch-watched')).toBeNull()
   })
 
   it('says it could not open a movie the hub does not know', async () => {

@@ -16,7 +16,6 @@ import { ChevronLeft, MoreHorizontal, Play } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SCREEN_GUTTER, SPACING, TYPOGRAPHY, withAlpha } from '../theme/tokens.js'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { MediaPoster } from './components/MediaPoster.js'
 import { formatClock, formatDuration, movieEntry, progressFraction } from './media-progress.js'
 import { playHref } from './media-routes.js'
 import { singleOutcome, watchActions } from './media-watched.js'
@@ -24,7 +23,6 @@ import { useWatchMenu } from './use-watch-menu.js'
 import { useItem, useMediaUrls, useProgress } from './use-media.js'
 
 const HERO_HEIGHT = 260
-const POSTER = { width: 96, height: 144 } as const
 
 export interface MediaMovieScreenProps {
   readonly movieId: string
@@ -41,7 +39,7 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
   const watchMenu = useWatchMenu()
 
   const detail = item.data
-  const progress = saved.data ?? detail?.progress ?? null
+  const progress = saved.data ?? null
   const durationMs = detail?.durationMs ?? null
   const entry = movieEntry(progress, durationMs)
   const watched = progress?.watched === true
@@ -106,7 +104,7 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
 
         <View style={styles.body}>
           {detail !== undefined && detail !== null ? (
-            detail.playable ? (
+            detail.playable && saved.isPending ? null : detail.playable ? (
               <Pressable accessibilityRole="button" style={[styles.cta, { backgroundColor: colors.primary }]} onPress={play}>
                 <Play size={18} color={colors.primaryForeground} />
                 <Text style={[styles.ctaText, { color: colors.primaryForeground }]}>
@@ -117,24 +115,13 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
               <Text style={[styles.meta, { color: colors.foregroundMuted }]}>{t('media.movie.unavailable')}</Text>
             )
           ) : null}
-          {detail === undefined ? <SkeletonBox style={styles.cta} /> : null}
+          {detail === undefined || (detail !== null && saved.isPending) ? <SkeletonBox style={styles.cta} /> : null}
           {fraction > 0 && !watched ? (
             <View style={[styles.track, { backgroundColor: colors.border }]}>
               <View style={[styles.fill, { backgroundColor: colors.primary, width: `${Math.round(fraction * 100)}%` }]} />
             </View>
           ) : null}
-          <View style={styles.summary}>
-            {detail !== undefined && detail !== null ? (
-              <MediaPoster
-                uri={urls.resolve(detail.posterPath)}
-                headers={urls.headers}
-                width={POSTER.width}
-                height={POSTER.height}
-                progress={fraction}
-              />
-            ) : null}
-            {detail?.overview ? <Text style={[styles.overview, { color: colors.foregroundMuted }]}>{detail.overview}</Text> : null}
-          </View>
+          {detail?.overview ? <Text style={[styles.overview, { color: colors.foregroundMuted }]}>{detail.overview}</Text> : null}
         </View>
       </ScrollView>
       <BackButton top={insets.top} onPress={() => router.back()} />
@@ -180,8 +167,7 @@ const styles = StyleSheet.create({
   ctaText: { fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.bold },
   track: { height: 4, borderRadius: RADIUS.pill, overflow: 'hidden' },
   fill: { height: 4 },
-  summary: { flexDirection: 'row', gap: SPACING.lg, alignItems: 'flex-start' },
-  overview: { flex: 1, fontSize: TYPOGRAPHY.size.md, lineHeight: 20 },
+  overview: { fontSize: TYPOGRAPHY.size.md, lineHeight: 20 },
   menu: {
     position: 'absolute',
     right: SPACING.lg,
