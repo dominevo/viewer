@@ -299,8 +299,12 @@ export function TileOccupancy({
 }) {
   const [liveCounts, setCounts] = useState<readonly TileOccupancyCount[]>([])
   const [liveParked, setParked] = useState(0)
+  // True once the hub has answered for this camera (read or live event): only
+  // an answered empty scene states "P 0"; an unanswered one draws nothing.
+  const [liveAnswered, setAnswered] = useState(false)
   const counts = playbackCounts !== undefined ? playbackCounts : liveCounts
   const parked = playbackCounts !== undefined ? 0 : liveParked
+  const answered = playbackCounts !== undefined || liveAnswered
   const palette = usePaletteView()
 
   useEffect(() => {
@@ -312,8 +316,11 @@ export function TileOccupancy({
     void pending
       .then((raw) => {
         if (cancelled) return
+        // A resolved null/undefined is the hub saying nothing, not an empty scene.
+        if (raw === null || raw === undefined) return
         setCounts(parseOccupancyCounts(raw))
         setParked(parseStationaryCount(raw))
+        setAnswered(true)
       })
       .catch((err: unknown) => {
         // A failed read says nothing about the scene: keep what is drawn (the
@@ -330,10 +337,11 @@ export function TileOccupancy({
     if (data.deviceId !== deviceId) return
     setCounts(parseOccupancyCounts(data))
     setParked(parseStationaryCount(data))
+    setAnswered(true)
   })
 
   const WALL = THEME.dark
-  const chips = occupancyChips(counts, parked)
+  const chips = occupancyChips(counts, parked, answered)
   if (chips.length === 0) return null
   // The SAME strip as the viewer's `OccupancyBadge`: glyph + count chips, the
   // overflow, then the parked set — structure and metrics from `shared/`.
@@ -412,7 +420,10 @@ export function TileStats({ containerRef, anchor }: TileStatsProps) {
     const sample = (): void => {
       const video = containerRef.current?.querySelector('video')
       if (!video) {
-        setStats(null)
+        // A video that is momentarily absent (a player swap, a reconnect) says
+        // nothing about the stream: keep the last good line and restart the fps
+        // window, never blank a read-out that was working.
+        previous.current = null
         return
       }
       const quality =

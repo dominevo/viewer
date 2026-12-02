@@ -31,10 +31,16 @@ export const OCCUPANCY_CHIP_METRICS = {
 } as const
 
 /** The chips of one strip: the busiest classes, the overflow, then the parked
- *  set. `counts` arrive highest first. Empty = draw nothing. */
+ *  set. `counts` arrive highest first. Empty = draw nothing.
+ *
+ *  `answered` is true only once the hub (or the stored range) has actually
+ *  answered for this camera: an answered empty scene states "P 0" instead of
+ *  drawing nothing. Not-yet-answered, or a hub without the capability, passes
+ *  false and an empty scene stays empty. */
 export function occupancyChips(
   counts: readonly OccupancyClassCountLike[],
   parked: number,
+  answered = false,
 ): readonly OccupancyChip[] {
   const shown = counts.slice(0, MAX_OCCUPANCY_CHIPS)
   const extra = counts.length - shown.length
@@ -44,7 +50,7 @@ export function occupancyChips(
     count: c.count,
   }))
   if (extra > 0) chips.push({ kind: 'extra', count: extra })
-  if (parked > 0) chips.push({ kind: 'parked', count: parked })
+  if (parked > 0 || answered) chips.push({ kind: 'parked', count: parked })
   return chips
 }
 

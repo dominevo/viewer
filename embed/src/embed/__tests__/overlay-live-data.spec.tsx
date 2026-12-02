@@ -14,6 +14,7 @@ import { queryLiveViewerCounts } from '../live-viewers'
 import { TileOccupancy, TileStats } from '../../components/TileIndicators'
 import { queryCurrentSnapshot } from '../trpc-query'
 import { useLiveStationary } from '../../components/box-feeds'
+import { TileOverlayStacks } from '../../components/TileOverlayStacks'
 
 // The live-event bus needs a hub connection; these specs drive the snapshot read.
 vi.mock('@dominevo/ui-library', async (orig) => ({
@@ -98,10 +99,38 @@ describe('TileOccupancy — live uses the snapshot, recorded uses the playhead c
     m.unmount()
   })
 
-  it('RECORDED with no one at the playhead draws nothing, not the live snapshot', async () => {
+  it('RECORDED with no one at the playhead states P 0, never the live snapshot', async () => {
     const m = mount(
       createElement(TileOccupancy, { system: system(SNAPSHOT), deviceId: 4, anchor: 'top-right', playbackCounts: [] }),
     )
+    await flush()
+    expect(m.host.textContent).toBe('0')
+    m.unmount()
+  })
+
+  it('LIVE, answered with an empty scene, states P 0 (planning#887)', async () => {
+    const empty = { ts: 1, frame: { totalObjects: 0, byClass: {} }, zones: [] }
+    const m = mount(createElement(TileOccupancy, { system: system(empty), deviceId: 4, anchor: 'top-right' }))
+    await flush()
+    expect(m.host.textContent).toBe('0')
+    m.unmount()
+  })
+
+  it('LIVE, not yet answered, draws nothing', async () => {
+    const never = {
+      trpcClient: new Proxy(() => undefined, {
+        get: () => new Proxy(() => undefined, { get: () => ({ query: () => new Promise(() => undefined) }) }),
+      }),
+    } as unknown as System
+    const m = mount(createElement(TileOccupancy, { system: never, deviceId: 4, anchor: 'top-right' }))
+    await flush()
+    expect(m.host.textContent).toBe('')
+    m.unmount()
+  })
+
+  it('LIVE, a hub without the cap, draws nothing', async () => {
+    const none = { trpcClient: {} } as unknown as System
+    const m = mount(createElement(TileOccupancy, { system: none, deviceId: 4, anchor: 'top-right' }))
     await flush()
     expect(m.host.textContent).toBe('')
     m.unmount()
@@ -154,5 +183,60 @@ describe('TileStats reads the player <video>', () => {
     await flush()
     expect(m.host.textContent).toContain('1920x1080')
     m.unmount()
+  })
+})
+
+describe('TileStats survives a transient missing <video> (planning#888)', () => {
+  it('keeps the last good line when the video is briefly absent', async () => {
+    vi.useFakeTimers()
+    const tile = document.createElement('div')
+    const video = document.createElement('video')
+    Object.defineProperty(video, 'videoWidth', { value: 1920 })
+    Object.defineProperty(video, 'videoHeight', { value: 1080 })
+    tile.appendChild(video)
+    const m = mount(createElement(TileStats, { containerRef: { current: tile }, anchor: 'bottom-left' }))
+    expect(m.host.textContent).toContain('1920x1080')
+    tile.removeChild(video)
+    await act(async () => {
+      vi.advanceTimersByTime(3000)
+    })
+    expect(m.host.textContent).toContain('1920x1080')
+    tile.appendChild(video)
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(m.host.textContent).toContain('1920x1080')
+    m.unmount()
+    vi.useRealTimers()
+  })
+
+  it('a faded row leaving the stack does not remount the stats row', async () => {
+    const tile = document.createElement('div')
+    const video = document.createElement('video')
+    Object.defineProperty(video, 'videoWidth', { value: 1280 })
+    Object.defineProperty(video, 'videoHeight', { value: 720 })
+    tile.appendChild(video)
+    const system = { trpcClient: trpcLike({}) } as unknown as System
+    const overlay = { cameraName: 'top-left', cameraNameText: 'Door', stats: true, statsAt: 'top-left', fade: ['cameraName'] } as never
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const statsChip = (): Element | undefined =>
+      Array.from(host.querySelectorAll('.cs-chip')).find((c) => c.textContent?.includes('1280x720'))
+    const draw = (controlsVisible: boolean) =>
+      act(() =>
+        root.render(
+          createElement(TileOverlayStacks, { system, deviceId: 4, overlay, reserved: {}, controlsVisible, containerRef: { current: tile } }),
+        ),
+      )
+    draw(true)
+    await flush()
+    const first = statsChip()
+    expect(first).toBeDefined()
+    draw(false)
+    await flush()
+    expect(statsChip()).toBe(first)
+    act(() => root.unmount())
+    host.remove()
   })
 })

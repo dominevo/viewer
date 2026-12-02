@@ -45,9 +45,12 @@ export function OccupancyBadge({ deviceId, enabled, playbackCounts }: OccupancyB
   const { data: snapshot = null } = useCurrentOccupancy(deviceId, enabled && playbackCounts === undefined)
   const counts = playbackCounts ?? occupancyClassCounts(snapshot)
   const parked = playbackCounts === undefined ? (snapshot?.stationaryCount ?? 0) : 0
-  if (!enabled || (counts.length === 0 && parked === 0)) return null
+  // Answered = the stored range gave counts, or the hub returned a snapshot;
+  // a null snapshot is unanswered / no capability and draws nothing when empty.
+  const answered = playbackCounts !== undefined || snapshot !== null
+  const chips = occupancyChips(counts, parked, answered)
+  if (!enabled || chips.length === 0) return null
 
-  const chips = occupancyChips(counts, parked)
   const chipBackground = `${colors[ROLE.background]}CC`
 
   return (

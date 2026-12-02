@@ -11,7 +11,7 @@
  * and the occupancy chips draw the shared playback source's frame at the
  * embed's own playhead instead (`playback/use-overlay-playback`).
  */
-import { useMemo, type CSSProperties, type ReactElement, type RefObject } from 'react'
+import { Fragment, useMemo, type CSSProperties, type ReactElement, type RefObject } from 'react'
 import type { System } from '@dominevo/sdk'
 import type { TileOverlayConfig } from '../embed/embed-grid-config'
 import type { ReservedSlots } from '../embed/overlay-contract'
@@ -103,7 +103,9 @@ export function TileOverlayStacks({
   }, [overlay, reserved, controlsVisible, insets, livePaused, playback, hasDoorbell])
   const stepped = (id: string, node: ReactElement): ReactElement => {
     const step = overlay?.sizeSteps?.[id] ?? 0
-    if (step === 0) return node
+    // Keyed by indicator id in both branches: a row that leaves its stack (a
+    // faded name) must not shift the others' positions and remount them.
+    if (step === 0) return <Fragment key={id}>{node}</Fragment>
     const style: CSSProperties = { display: 'contents', ...scaleVarStyle(stepScale(scale, step)) }
     return (
       <div key={id} style={style}>

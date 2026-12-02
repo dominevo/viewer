@@ -15,6 +15,10 @@ describe('occupancyChips', () => {
     expect(chips[4]).toEqual({ kind: 'extra', count: 2 })
     expect(chips[5]).toEqual({ kind: 'parked', count: 3 })
   })
+  it('an answered empty scene states P 0; an unanswered one stays empty', () => {
+    expect(occupancyChips([], 0, true)).toEqual([{ kind: 'parked', count: 0 }])
+    expect(occupancyChips([], 0, false)).toEqual([])
+  })
   it('a parked-only scene is one parked chip', () => {
     expect(occupancyChips([], 2)).toEqual([{ kind: 'parked', count: 2 }])
   })
