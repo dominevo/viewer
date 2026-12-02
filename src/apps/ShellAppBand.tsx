@@ -12,8 +12,8 @@ import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { AppIconView } from './AppIconView.js'
 import type { ShellApp } from './shell-model.js'
 
-export const APP_TILE_WIDTH = 80
-const APP_TILE_ICON_SIZE = 24
+export const APP_TILE_WIDTH = 96
+const APP_TILE_ICON_SIZE = 52
 
 export interface ShellAppBandProps {
   readonly apps: readonly ShellApp[]
@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: SPACING.md,
     paddingVertical: SPACING.lg,
-    paddingHorizontal: SPACING.sm,
+    paddingHorizontal: SPACING.md,
     borderWidth: 1,
     borderRadius: RADIUS.lg,
   },
