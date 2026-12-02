@@ -23,7 +23,7 @@ import type { GridHighlightConfig } from './embed-grid-config'
 import { paintKind, type PaletteView } from '../../../shared/palette'
 import { createFeedbackCooldown, normalizeActions } from '../../../shared/highlight-actions'
 import { highlightVibrateMsg, postToHost } from './grid-messages'
-import { planFeedback, type ActiveTriggers, type TriggerKind } from '../../../shared/highlight-feedback'
+import { createFeedbackTracker, pickBorderTrigger, type ActiveTriggers, type FeedbackTracker } from '../../../shared/highlight-feedback'
 import { armHighlightSoundUnlock, playHighlightTone } from './highlight-sound'
 
 export type HighlightType = 'motion' | 'audio' | 'detection' | null
@@ -161,23 +161,24 @@ export function useTileHighlight(
   // Vibration and sound fire on a trigger's rising edge, rate-limited per
   // camera. The effect runs after every render (the tick keeps rendering while
   // enabled) and compares against what the last render saw.
-  const prevActive = useRef<ActiveTriggers>(NO_TRIGGERS)
+  // One tracker per tile: the first observation (mount, or an in-place camera
+  // swap) seeds the baseline, so a trigger already lit then does not buzz.
+  const trackerRef = useRef<FeedbackTracker | null>(null)
+  if (trackerRef.current === null) trackerRef.current = createFeedbackTracker(feedbackCooldown)
   const feedbackRef = useRef({ cfg, actions, active })
   feedbackRef.current = { cfg, actions, active }
   useEffect(() => {
     const { cfg: c, actions: a, active: next } = feedbackRef.current
-    const plan = planFeedback(prevActive.current, next, a, deviceId, feedbackCooldown, Date.now())
-    prevActive.current = next
-    if (plan.vibrate) postToHost(highlightVibrateMsg(deviceId, c?.vibrationIntensity ?? 'medium'))
-    if (plan.sound) playHighlightTone(c?.soundTone ?? 'beep', c?.soundVolume ?? 'mid')
+    const plan = trackerRef.current?.observe(deviceId, next, a, Date.now())
+    if (plan?.vibrate) postToHost(highlightVibrateMsg(deviceId, c?.vibrationIntensity ?? 'medium'))
+    if (plan?.sound) playHighlightTone(c?.soundTone ?? 'beep', c?.soundVolume ?? 'mid')
   })
   useEffect(() => {
     if (cfg?.enabled) armHighlightSoundUnlock()
   }, [cfg?.enabled])
 
   // The border: the first trigger in priority order that is lit AND reacts with it.
-  const order: readonly TriggerKind[] = ['detection', 'audio', 'motion']
-  return order.find((k) => active[k] && actions[k].includes('border')) ?? null
+  return pickBorderTrigger(active, actions)
 }
 
 /** Border colour when the share URL does not carry an operator override. */

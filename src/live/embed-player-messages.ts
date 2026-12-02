@@ -3,6 +3,7 @@
  * `EmbedPlayerPage` contract. `PlayerCommand` = host→embed; `PlayerHostMessage`
  * = embed→host (state / micState). Pure.
  */
+import { HIGHLIGHT_VIBRATION_INTENSITIES, type HighlightVibrationIntensity } from '../../shared/highlight-actions.js'
 import type { WebrtcTarget } from './signaling-types.js'
 import type { GridHighlightEmbedConfig, TileOverlayEmbedConfig } from '../grid-embed/embed-config.js'
 import type { DeviceInfoEmbed, ReservedSlotsEmbed } from './overlay-bridge.js'
@@ -35,6 +36,8 @@ export type PlayerCommand =
 export type PlayerHostMessage =
   | { readonly type: 'state'; readonly state: EmbedPlayerState; readonly message?: string }
   | { readonly type: 'micState'; readonly state: MicState }
+  /** A highlight trigger fired its vibration action (planning#861); the host plays the haptic. */
+  | { readonly type: 'highlightVibrate'; readonly intensity: HighlightVibrationIntensity }
 
 const PLAYER_STATES: readonly EmbedPlayerState[] = ['connecting', 'playing', 'error']
 const MIC_STATES: readonly MicState[] = ['idle', 'starting', 'talking', 'error']
@@ -50,5 +53,22 @@ export function coercePlayerHostMessage(data: unknown): PlayerHostMessage | null
   if (m.type === 'micState' && typeof m.state === 'string' && MIC_STATES.includes(m.state as MicState)) {
     return { type: 'micState', state: m.state as MicState }
   }
+  if (m.type === 'highlightVibrate') {
+    const intensity = HIGHLIGHT_VIBRATION_INTENSITIES.find((i) => i === m.intensity)
+    return intensity === undefined ? null : { type: 'highlightVibrate', intensity }
+  }
   return null
+}
+
+/** The same validator for the native host's JSON string form. */
+export function parsePlayerVibrate(raw: string): HighlightVibrationIntensity | null {
+  if (!raw.includes('"highlightVibrate"')) return null
+  let data: unknown
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  const msg = coercePlayerHostMessage(data)
+  return msg !== null && msg.type === 'highlightVibrate' ? msg.intensity : null
 }

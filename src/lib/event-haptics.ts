@@ -29,6 +29,7 @@ export type HapticKind =
   | 'selection'
   | 'impact-light'
   | 'impact-medium'
+  | 'impact-heavy'
   | 'notification'
   | 'notification-success'
   | 'notification-error'

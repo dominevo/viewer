@@ -150,6 +150,6 @@ export function hapticKindForAlert(intensity: HighlightVibrationIntensity): Hapt
     case 'medium':
       return 'impact-medium'
     case 'heavy':
-      return 'notification'
+      return 'impact-heavy'
   }
 }

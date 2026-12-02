@@ -21,7 +21,7 @@ interface HapticsModule {
   selectionAsync: () => Promise<void>
   impactAsync: (style?: unknown) => Promise<void>
   notificationAsync: (type?: unknown) => Promise<void>
-  ImpactFeedbackStyle: { Light: unknown; Medium: unknown }
+  ImpactFeedbackStyle: { Light: unknown; Medium: unknown; Heavy: unknown }
   NotificationFeedbackType: { Warning: unknown; Success: unknown; Error: unknown }
 }
 
@@ -69,6 +69,8 @@ export function fireHaptic(kind: HapticKind): void {
             return h.impactAsync(h.ImpactFeedbackStyle.Light)
           case 'impact-medium':
             return h.impactAsync(h.ImpactFeedbackStyle.Medium)
+          case 'impact-heavy':
+            return h.impactAsync(h.ImpactFeedbackStyle.Heavy)
           case 'notification':
             return h.notificationAsync(h.NotificationFeedbackType.Warning)
           case 'notification-success':

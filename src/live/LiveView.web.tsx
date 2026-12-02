@@ -22,6 +22,7 @@ import {
 } from './live-view-types.js'
 import { useHostAutoRetry } from './use-host-auto-retry.js'
 import { buildPlayerEmbedConfig } from './embed-player-config.js'
+import { hapticAlert } from '../lib/haptics.js'
 import { coercePlayerHostMessage, type PlayerCommand } from './embed-player-messages.js'
 import { coerceRecordingHostMessage } from '../recording/recording-messages.js'
 import { log } from '../lib/logger.js'
@@ -187,6 +188,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
         )
         if (msg.state === 'playing') setHasPlayed(true)
       } else if (msg.type === 'micState') channelRef.current.setMicState(msg.state)
+      else hapticAlert(msg.intensity) // web: a no-op in the driver
       return
     }
     // Recorded-playback embed→host messages (distinct types from the live

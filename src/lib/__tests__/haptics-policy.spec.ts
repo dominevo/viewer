@@ -3,11 +3,20 @@ import { describe, it, expect } from 'vitest'
 import { HAPTICS_DEFAULTS, type HapticsConfig } from '../event-haptics.js'
 import {
   UI_HAPTIC_INTENTS,
+  hapticKindForAlert,
   hapticKindForIntent,
   isUiHapticEnabled,
   resolveUiHaptic,
   type UiHapticIntent,
 } from '../haptics-policy.js'
+
+describe('haptics-policy — highlight vibration strength (planning#861)', () => {
+  it('maps light / medium / heavy to three distinct impacts, Strong being a real heavy impact', () => {
+    expect(hapticKindForAlert('light')).toBe('impact-light')
+    expect(hapticKindForAlert('medium')).toBe('impact-medium')
+    expect(hapticKindForAlert('heavy')).toBe('impact-heavy')
+  })
+})
 
 function config(patch: Partial<HapticsConfig> = {}): HapticsConfig {
   return { ...HAPTICS_DEFAULTS, ...patch }

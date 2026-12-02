@@ -45,11 +45,21 @@ export const VOLUME_GAIN: Readonly<Record<HighlightSoundVolume, number>> = {
   high: 0.45,
 }
 
-let context: AudioContext | null = null
+/** The slice of an `AudioContext` the unlock and the player use. */
+export interface ToneContext {
+  readonly state: string
+  readonly currentTime: number
+  readonly destination: AudioNode
+  resume(): Promise<void>
+  createOscillator(): OscillatorNode
+  createGain(): GainNode
+}
+
+let context: ToneContext | null = null
 let warnedBlocked = false
 let unlockArmed = false
 
-function ensureContext(): AudioContext | null {
+function ensureContext(): ToneContext | null {
   if (context) return context
   if (typeof AudioContext === 'undefined') return null
   try {
@@ -60,6 +70,13 @@ function ensureContext(): AudioContext | null {
   return context
 }
 
+/** Test seam: replace (or clear) the shared context and the arm latch. */
+export function resetHighlightSoundForTest(ctx: ToneContext | null): void {
+  context = ctx
+  warnedBlocked = false
+  unlockArmed = false
+}
+
 function warnBlockedOnce(): void {
   if (warnedBlocked) return
   warnedBlocked = true
@@ -67,19 +84,28 @@ function warnBlockedOnce(): void {
 }
 
 /** Resume the audio context on the first user gesture. Idempotent. */
-export function armHighlightSoundUnlock(): void {
-  if (unlockArmed || typeof window === 'undefined') return
+export const UNLOCK_EVENTS = ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown'] as const
+
+/** iOS only honours `resume()` from `touchend` / `click`, not from `touchstart`,
+ *  so every gesture retries and the listeners go only once the context RUNS. */
+export function armHighlightSoundUnlock(target: Window = window): void {
+  if (unlockArmed || typeof target === 'undefined') return
   unlockArmed = true
   const unlock = (): void => {
     const ctx = ensureContext()
-    if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {})
-    window.removeEventListener('pointerdown', unlock)
-    window.removeEventListener('touchstart', unlock)
-    window.removeEventListener('keydown', unlock)
+    if (ctx === null) return
+    if (ctx.state === 'running') {
+      for (const e of UNLOCK_EVENTS) target.removeEventListener(e, unlock)
+      return
+    }
+    void ctx
+      .resume()
+      .then(() => {
+        if (ctx.state === 'running') for (const e of UNLOCK_EVENTS) target.removeEventListener(e, unlock)
+      })
+      .catch(() => {})
   }
-  window.addEventListener('pointerdown', unlock)
-  window.addEventListener('touchstart', unlock)
-  window.addEventListener('keydown', unlock)
+  for (const e of UNLOCK_EVENTS) target.addEventListener(e, unlock)
 }
 
 /** Play the tone. Fire-and-forget: never throws; a locked context logs once. */
