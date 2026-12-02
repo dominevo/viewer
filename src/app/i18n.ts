@@ -25,6 +25,7 @@ import { ServerStore } from "../connection/server-store.js";
 import { asyncKvStore } from "./kv-async-storage.js";
 import { readBootLanguage, useLanguageStore } from "../store/language-store.js";
 import { resolveLanguage } from "../data/use-language.js";
+import "../lib/framework-catalogs.js";
 
 import en from "../../locales/en.json";
 import it from "../../locales/it.json";
