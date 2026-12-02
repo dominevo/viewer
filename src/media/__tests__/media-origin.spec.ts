@@ -94,3 +94,15 @@ describe('cross-origin video gate judges the media origin', () => {
     expect(videoPlaybackSupported({ platform: 'web', serverUrl: urls.serverUrl, pageOrigin: MEDIA })).toBe(true)
   })
 })
+
+describe('web same-origin rule', () => {
+  const role = async () => ({ follow: 'publicEndpoint', baseUrls: [MEDIA] })
+  it('a foreign winner is refused on a hub-served page', async () => {
+    const out = await resolveMediaOrigin(HUB, deps({ fetchRole: role, race: async () => won(MEDIA), webPageOrigin: HUB }))
+    expect(out).toEqual({ url: HUB, reason: 'web-cross-origin' })
+  })
+  it('a same-origin winner is accepted', async () => {
+    const out = await resolveMediaOrigin(HUB, deps({ fetchRole: async () => ({ follow: 'x', baseUrls: [HUB] }), race: async () => won(HUB), webPageOrigin: HUB }))
+    expect(out.url).toBe(HUB)
+  })
+})

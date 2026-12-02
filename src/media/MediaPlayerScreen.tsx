@@ -218,14 +218,19 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
   const height = detail?.file?.streams.find((s) => s.kind === 'video')?.height ?? null
   const subtitle = detail === null ? '' : detail.kind === 'episode' ? `${episodeCode(detail)} · ${detail.title}` : (detail.year?.toString() ?? '')
   // The picture waits for the saved position so the file never starts at 0 first.
-  const ready = url !== null && !saved.isPending
+  const ready = url !== null && urls.settled && !saved.isPending
+  // The source is frozen once playback starts: the origin election landing late must not restart the picture.
+  const [playUrl, setPlayUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (playUrl === null && ready) setPlayUrl(url)
+  }, [playUrl, ready, url])
 
   return (
     <View style={[styles.page, { backgroundColor: colors.mediaBlack }]}>
-      {ready ? (
+      {ready && playUrl !== null ? (
         <Video
           ref={videoRef}
-          source={urls.headers === undefined ? { uri: url } : { uri: url, headers: urls.headers }}
+          source={urls.headers === undefined ? { uri: playUrl } : { uri: playUrl, headers: urls.headers }}
           style={StyleSheet.absoluteFill}
           resizeMode="contain"
           controls={false}
@@ -237,6 +242,9 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
           onError={(e: unknown) => {
             log.warn('media', 'playback failed', { itemId, error: String(e) })
             setFailed(true)
+            // A failed elected origin falls back to the connected hub at once.
+            urls.reportOriginFailure()
+            setPlayUrl(null)
           }}
         />
       ) : null}

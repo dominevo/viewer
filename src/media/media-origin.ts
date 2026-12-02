@@ -23,7 +23,7 @@ export interface RoleEndpointsAnswer {
   readonly baseUrls: readonly string[]
 }
 
-export type MediaOriginReason = 'connection' | 'role-empty' | 'role-failed' | 'race-winner' | 'race-failed'
+export type MediaOriginReason = 'web-cross-origin' | 'connection' | 'role-empty' | 'role-failed' | 'race-winner' | 'race-failed'
 
 export interface MediaOrigin {
   readonly url: string
@@ -35,6 +35,13 @@ export interface MediaOriginDeps {
   readonly fetchRole: (roleId: string) => Promise<RoleEndpointsAnswer>
   readonly race: (urls: readonly string[], timeoutMs: number) => Promise<CandidateRaceOutcome>
   readonly pageProtocol: string | null
+  /**
+   * Set on web only (`window.location.origin`). A hub-served page authenticates
+   * media with its own origin's cookie, and its `<video>` cannot carry a header,
+   * so a winner on ANOTHER origin would turn direct play "unsupported": on web
+   * only a same-origin winner is accepted.
+   */
+  readonly webPageOrigin?: string | null
 }
 
 /** Read the role through the tRPC escape hatch; a missing method throws. */
@@ -46,11 +53,30 @@ export async function fetchRoleEndpoints(client: Record<string, unknown> | null,
   const res = (await (query as (i: unknown) => Promise<unknown>)({ roleId })) as
     | { follow?: unknown; endpoints?: readonly { baseUrl?: unknown; kind?: unknown }[] }
     | undefined
-  const endpoints = Array.isArray(res?.endpoints) ? res.endpoints : []
-  const baseUrls = endpoints
-    .filter((e) => typeof e.baseUrl === 'string' && e.baseUrl.length > 0 && e.kind !== 'loopback')
-    .map((e) => e.baseUrl as string)
+  const baseUrls: string[] = []
+  for (const e of Array.isArray(res?.endpoints) ? res.endpoints : []) {
+    if (isUsableEndpoint(e)) baseUrls.push(e.baseUrl)
+  }
   return { follow: typeof res?.follow === 'string' ? res.follow : 'connection', baseUrls }
+}
+
+interface UsableEndpoint {
+  readonly baseUrl: string
+}
+
+function isUsableEndpoint(v: unknown): v is UsableEndpoint {
+  if (typeof v !== 'object' || v === null) return false
+  const { baseUrl, kind } = v as { baseUrl?: unknown; kind?: unknown }
+  return typeof baseUrl === 'string' && baseUrl.length > 0 && kind !== 'loopback'
+}
+
+/** The origin of an absolute URL, or null. */
+function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin
+  } catch {
+    return null
+  }
 }
 
 export function raceDeps(): CandidateProbeDeps {
@@ -76,6 +102,10 @@ export async function resolveMediaOrigin(serverUrl: string, deps: MediaOriginDep
   try {
     const outcome = await deps.race(candidates, MEDIA_RACE_TIMEOUT_MS)
     if (outcome.winner !== null) {
+      const page = deps.webPageOrigin ?? null
+      if (page !== null && originOf(outcome.winner) !== page) {
+        return settle({ url: serverUrl, reason: 'web-cross-origin' }, { rejected: outcome.winner, pageOrigin: page })
+      }
       return settle({ url: outcome.winner, reason: outcome.winner === serverUrl ? 'connection' : 'race-winner' }, { candidates: candidates.length })
     }
     return settle({ url: serverUrl, reason: 'race-failed' }, { candidates: candidates.length })

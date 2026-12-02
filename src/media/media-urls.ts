@@ -17,6 +17,10 @@ export interface MediaUrlInput {
 }
 
 export interface MediaUrls {
+  /** False while the media origin is still being elected: build the PLAY url only once true. */
+  readonly settled: boolean
+  /** The elected origin failed a media request: fall back to the connected hub and re-elect on the next connection. */
+  readonly reportOriginFailure: () => void
   /** The hub the data plane lives on. */
   readonly serverUrl: string | null
   /** Absolute URL of a hub-relative path; `null` when there is no hub address yet. */
@@ -25,8 +29,14 @@ export interface MediaUrls {
   readonly headers: Record<string, string> | undefined
 }
 
-export function buildMediaUrls(input: MediaUrlInput, absolute: (serverUrl: string | null, path: string) => string | null): MediaUrls {
+export function buildMediaUrls(
+  input: MediaUrlInput,
+  absolute: (serverUrl: string | null, path: string) => string | null,
+  extra: { readonly settled: boolean; readonly reportOriginFailure: () => void } = { settled: true, reportOriginFailure: () => undefined },
+): MediaUrls {
   return {
+    settled: extra.settled,
+    reportOriginFailure: extra.reportOriginFailure,
     serverUrl: input.serverUrl,
     resolve: (path) => (path === null ? null : absolute(input.serverUrl, path)),
     headers: input.bearer !== null ? { Authorization: `Bearer ${input.bearer}` } : undefined,
