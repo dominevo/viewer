@@ -1789,6 +1789,29 @@ export type NcSnoozeScope = z.infer<typeof NcSnoozeScopeSchema>
 // `NC_SNOOZE_MAX_MINUTES` and the `snoozeOptions` bounds are declared up with
 // the rule schema — see the note there.
 
+/** Bounds of an addon-event payload filter on a snooze (mirrors `NC_SNOOZE_PAYLOAD_*`, planning#859). */
+export const NC_SNOOZE_PAYLOAD_KEY_MAX = 64
+export const NC_SNOOZE_PAYLOAD_VALUE_MAX = 200
+export const NC_SNOOZE_PAYLOAD_MATCH_MAX_KEYS = 8
+
+/**
+ * `{ series: 'X' }` silences only the addon events whose payload carries it. The app
+ * only READS and ENDS such a window, but an unmirrored key would be stripped the day a
+ * client echoes one back, and a row that fails to parse disappears from the list.
+ */
+export const NcSnoozePayloadMatchSchema = z
+  .record(
+    z.string().min(1).max(NC_SNOOZE_PAYLOAD_KEY_MAX),
+    z.string().min(1).max(NC_SNOOZE_PAYLOAD_VALUE_MAX),
+  )
+  .refine(
+    (m) => {
+      const n = Object.keys(m).length
+      return n >= 1 && n <= NC_SNOOZE_PAYLOAD_MATCH_MAX_KEYS
+    },
+    { message: `payloadMatch needs 1 to ${NC_SNOOZE_PAYLOAD_MATCH_MAX_KEYS} keys` }, // i18n-ok: schema diagnostic, never shown
+  )
+
 /** What the app sends. A DURATION, never an instant: a phone with a skewed
  *  clock must not be able to author a window that never ends. */
 export const NcSnoozeInputSchema = z.object({
@@ -1805,6 +1828,8 @@ export const NcSnoozeInputSchema = z.object({
    * wire shape, and the panel must omit the field rather than send `[]`.
    */
   classes: z.array(z.string().min(1)).min(1).optional(),
+  /** Addon-event payload filter; absent = no payload narrowing. */
+  payloadMatch: NcSnoozePayloadMatchSchema.optional(),
   durationMinutes: z.number().int().min(1).max(NC_SNOOZE_MAX_MINUTES),
   /** Silence it for everyone. Permission is the hub's decision — asking for one
    *  the caller may not have is REFUSED, not downgraded. */
@@ -1822,6 +1847,8 @@ export const NcSnoozeSchema = z.object({
   deviceId: z.number().int().optional(),
   /** Subject classes this window covers. ABSENT = every class. */
   classes: z.array(z.string().min(1)).min(1).optional(),
+  /** Addon-event payload filter this window covers. ABSENT = no payload narrowing. */
+  payloadMatch: NcSnoozePayloadMatchSchema.optional(),
   startedAt: z.number(),
   /** Exclusive — at this instant the silence is over, with nothing having run. */
   expiresAt: z.number(),

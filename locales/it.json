@@ -1996,6 +1996,7 @@
         "endNow": "Termina ora",
         "endsIn": "finisce tra {{label}}",
         "everyone": "per tutti",
+        "payloadOnly": "solo {{key}} = {{value}}",
         "loadError": "Non riesco a caricare i silenzi.",
         "createError": "Non riesco ad avviare il silenzio.",
         "classesTitle": "Solo questi",

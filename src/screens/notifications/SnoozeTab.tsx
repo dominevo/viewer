@@ -54,6 +54,7 @@ import {
   sortSnoozes,
   type SnoozeClassOption,
   type SnoozeTarget,
+  snoozePayloadMatchPairs,
 } from './snooze-options.js'
 import { EmptyState, ErrorState } from '../../components/ui/EmptyState.js'
 
@@ -410,6 +411,11 @@ function SnoozeRow({ snooze, nowMs, ruleName, cameraName, last = false, onEnd }:
             label: t(`v2.nc.snooze.remaining.${remaining.key}`, remaining.params),
           })}
         </Text>
+        {snoozePayloadMatchPairs(snooze.payloadMatch).map((pair) => (
+          <Text key={pair.key} style={{ color: colors.foregroundSubtle, fontSize: 12 }}>
+            {t('v2.nc.snooze.payloadOnly', { key: pair.key, value: pair.value })}
+          </Text>
+        ))}
       </View>
       {onEnd ? (
         <Pressable accessibilityRole="button" onPress={() => { hapticAction(); onEnd() }}>

@@ -248,3 +248,13 @@ export function snoozeMinuteLabel(minutes: number): SnoozeRemainingLabel {
   if (minutes >= 60 && minutes % 60 === 0) return { key: 'hours', params: { hours: minutes / 60 } }
   return { key: 'minutes', params: { minutes } }
 }
+
+/** The `key = value` pairs of a window's payload filter, in key order; `[]` when it has none. */
+export function snoozePayloadMatchPairs(
+  payloadMatch: Readonly<Record<string, string>> | undefined,
+): readonly { readonly key: string; readonly value: string }[] {
+  if (payloadMatch === undefined) return []
+  return Object.keys(payloadMatch)
+    .sort()
+    .map((key) => ({ key, value: payloadMatch[key] ?? '' }))
+}

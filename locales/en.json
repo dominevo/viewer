@@ -1996,6 +1996,7 @@
         "endNow": "End now",
         "endsIn": "ends in {{label}}",
         "everyone": "for everyone",
+        "payloadOnly": "only {{key}} = {{value}}",
         "loadError": "Couldn't load your snoozes.",
         "createError": "Couldn't start that snooze.",
         "classesTitle": "Only these",
