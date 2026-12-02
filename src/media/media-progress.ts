@@ -142,6 +142,18 @@ export function formatClock(ms: number): string {
   return `${m}:${ss}`
 }
 
+/**
+ * The main button of a movie page: resume at the saved position (the one the
+ * player starts from), else play from the top.
+ */
+export function movieEntry(
+  progress: MediaProgress | null,
+  durationMs: number | null,
+): { readonly resume: boolean; readonly positionMs: number } {
+  const positionMs = resumePositionMs(progress, durationMs)
+  return { resume: positionMs > 0, positionMs }
+}
+
 /** `S05E21`. */
 export function episodeCode(item: Pick<MediaItemSummary, 'seasonNumber' | 'episodeNumber'>): string {
   const s = String(item.seasonNumber ?? 0).padStart(2, '0')

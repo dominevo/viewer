@@ -50,9 +50,9 @@ describe('media prefs', () => {
 })
 
 describe('routes and series choices', () => {
-  it('a series opens its page, a movie or episode plays', () => {
+  it('a series and a movie open their page, an episode plays', () => {
     expect(itemHref({ id: 's 1', kind: 'series' })).toBe('/media/series/s%201')
-    expect(itemHref({ id: 'm1', kind: 'movie' })).toBe('/media/play/m1')
+    expect(itemHref({ id: 'm1', kind: 'movie' })).toBe('/media/movie/m1')
   })
 
   it('the capsule highlights the section a path belongs to', () => {

@@ -31,7 +31,7 @@ export const MEDIA_SECTIONS: readonly MediaSectionSpec[] = [
 /** The section a pathname belongs to; Home for the group root and anything unknown. */
 export function activeMediaSection(pathname: string): MediaSection {
   if (pathname === '/media/series' || pathname.startsWith('/media/series/')) return 'series'
-  if (pathname === '/media/movies' || pathname.startsWith('/media/movies/')) return 'movies'
+  if (pathname === '/media/movies' || pathname.startsWith('/media/movies/') || pathname.startsWith('/media/movie/')) return 'movies'
   return 'home'
 }
 
@@ -40,19 +40,25 @@ export function seriesHref(seriesId: string, seasonNumber?: number | null): Href
   return (seasonNumber === undefined || seasonNumber === null ? base : `${base}?season=${seasonNumber}`) as Href
 }
 
+export function movieHref(movieId: string): Href {
+  return `/media/movie/${encodeURIComponent(movieId)}` as Href
+}
+
 export function playHref(itemId: string): Href {
   return `/media/play/${encodeURIComponent(itemId)}` as Href
 }
 
-/** Where a tapped item goes: a movie or an episode plays, a series opens its page. */
+/** Where a tapped item goes: an episode plays, a series and a movie open their page. */
 export function itemHref(item: { readonly id: string; readonly kind: 'series' | 'movie' | 'episode' }): Href {
-  return item.kind === 'series' ? seriesHref(item.id) : playHref(item.id)
+  if (item.kind === 'series') return seriesHref(item.id)
+  if (item.kind === 'movie') return movieHref(item.id)
+  return playHref(item.id)
 }
 
 /**
  * Where a tapped Continue / shelf card opens: an episode opens its series on the
- * episode's season, a series opens its page, a movie has no page of its own and
- * opens the player. Never plays an episode directly.
+ * episode's season, a series and a movie open their page.
+ * Never plays directly (the cover's play button does).
  */
 export function openHref(item: {
   readonly id: string

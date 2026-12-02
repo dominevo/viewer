@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.26',
+    date: '2026-12-03',
+    notes: {
+      en: ['Movies open a detail page; the play button on the cover still plays.'],
+      it: ['I film aprono una pagina di dettaglio; il pulsante play sulla copertina avvia la riproduzione.'],
+    },
+  },
+  {
     version: '0.1.25',
     date: '2026-12-03',
     notes: {

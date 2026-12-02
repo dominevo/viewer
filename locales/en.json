@@ -4839,6 +4839,14 @@
       "left": "{{time}} left",
       "seasonWatched": "Season {{number}} · {{watched}} of {{total}} watched"
     },
+    "movie": {
+      "loadFailed": "Could not open this movie",
+      "play": "Play",
+      "resume": "Resume at {{time}}",
+      "unavailable": "Not available",
+      "watched": "Watched",
+      "menu": "Watched options for this movie"
+    },
     "player": {
       "unsupported": "This player cannot open the library from this web address. Use the app or the hub's own web page.",
       "failed": "Could not play this",

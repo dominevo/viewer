@@ -4839,6 +4839,14 @@
       "left": "{{time}} rimasti",
       "seasonWatched": "Stagione {{number}} · {{watched}} di {{total}} viste"
     },
+    "movie": {
+      "loadFailed": "Impossibile aprire questo film",
+      "play": "Guarda",
+      "resume": "Riprendi da {{time}}",
+      "unavailable": "Non disponibile",
+      "watched": "Visto",
+      "menu": "Opzioni visto per questo film"
+    },
     "player": {
       "unsupported": "Questo player non può aprire la libreria da questo indirizzo web. Usa l'app o la pagina web dell'hub.",
       "failed": "Impossibile riprodurre",

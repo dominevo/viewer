@@ -10,6 +10,7 @@ import {
   formatClock,
   formatDuration,
   isFinished,
+  movieEntry,
   nextUpHeads,
   progressFraction,
   resumePositionMs,
@@ -164,5 +165,18 @@ describe('formatting', () => {
     expect(formatDuration(972_000)).toBe('16m')
     expect(formatClock(1_565_000)).toBe('26:05')
     expect(formatClock(3_725_000)).toBe('1:02:05')
+  })
+})
+
+describe('movieEntry', () => {
+  const progress = (positionMs: number, watched = false): MediaProgress =>
+    ({ itemId: 'm1', positionMs, durationMs: 6_000_000, watched, updatedAt: 1 })
+  it('plays from the top with no progress, a watched movie or a barely started one', () => {
+    expect(movieEntry(null, 6_000_000)).toEqual({ resume: false, positionMs: 0 })
+    expect(movieEntry(progress(3_000_000, true), 6_000_000).resume).toBe(false)
+    expect(movieEntry(progress(2_000), 6_000_000).resume).toBe(false)
+  })
+  it('resumes where the player will start, less the rewind', () => {
+    expect(movieEntry(progress(600_000), 6_000_000)).toEqual({ resume: true, positionMs: 600_000 - RESUME_REWIND_MS })
   })
 })
