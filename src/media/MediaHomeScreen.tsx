@@ -18,7 +18,7 @@ import { MediaRail } from './components/MediaRail.js'
 import { MEDIA_CAPSULE_FOOTPRINT } from './components/MediaCapsule.js'
 import { episodeCode, formatDuration, progressFraction, remainingMs } from './media-progress.js'
 import { openHref, playHref } from './media-routes.js'
-import { dedupeContinue, watchActions } from './media-watched.js'
+import { dedupeContinue, singleOutcome, watchActions } from './media-watched.js'
 import { useWatchMenu } from './use-watch-menu.js'
 import type { MediaItemSummary } from './media-model.js'
 import { useContinue, useMediaUrls, useNextUp, useRecentlyAdded, useSeriesMap } from './use-media.js'
@@ -51,12 +51,13 @@ export function MediaHomeScreen(): React.JSX.Element {
     router.push(playHref(item.id))
   }
   const watchMenu = useWatchMenu()
-  const openWatchMenu = (item: MediaItemSummary): void => {
-    const target = item.kind === 'episode' && item.seriesId !== null ? item.seriesId : item.id
+  const openWatchMenu = (item: MediaItemSummary, watched: boolean): void => {
+    const inSeries = item.kind === 'episode' && item.seriesId !== null
+    const target = inSeries ? item.seriesId! : item.id
     watchMenu.open({
       title: seriesTitle(item),
-      actions: watchActions(1, 2),
-      run: (watched) => watchMenu.markItem(target, watched),
+      actions: inSeries ? watchMenu.seriesActions(target) : watchActions(watched ? 1 : 0, 1),
+      run: async (mark) => singleOutcome(await watchMenu.markItem(target, mark)),
     })
   }
   const seriesTitle = (item: MediaItemSummary): string =>
@@ -102,7 +103,7 @@ export function MediaHomeScreen(): React.JSX.Element {
               accessibilityRole="button"
               accessibilityLabel={`${seriesTitle(item)}, ${t('media.home.continueLeft', { time: formatDuration(remainingMs(progress, item.durationMs)) })}`}
               onPress={() => open(item)}
-              onLongPress={() => openWatchMenu(item)}
+              onLongPress={() => openWatchMenu(item, progress.watched)}
             >
               <MediaPoster
                 uri={posterOf(item)}
@@ -114,9 +115,13 @@ export function MediaHomeScreen(): React.JSX.Element {
                 progress={progressFraction(progress, item.durationMs)}
                 caption={`-${formatDuration(remainingMs(progress, item.durationMs))}`}
               />
-              <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={1}>{seriesTitle(item)}</Text>
+              <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={1}>
+                {seriesTitle(item)}
+              </Text>
               <Text style={[styles.sub, { color: colors.foregroundMuted }]} numberOfLines={1}>
-                {item.kind === 'episode' ? `${episodeCode(item)} · ${item.title}` : [item.year, item.durationMs !== null ? formatDuration(item.durationMs) : null].filter((p) => p !== null).join(' · ')}
+                {item.kind === 'episode'
+                  ? `${episodeCode(item)} · ${item.title}`
+                  : [item.year, item.durationMs !== null ? formatDuration(item.durationMs) : null].filter((p) => p !== null).join(' · ')}
               </Text>
             </Pressable>
           ))}
@@ -134,7 +139,9 @@ export function MediaHomeScreen(): React.JSX.Element {
               onPress={() => open(item)}
             >
               <MediaPoster uri={posterOf(item)} headers={urls.headers} width={POSTER_TILE.width} height={POSTER_TILE.height} />
-              <Text style={[styles.nameSmall, { color: colors.foreground }]} numberOfLines={1}>{seriesTitle(item)}</Text>
+              <Text style={[styles.nameSmall, { color: colors.foreground }]} numberOfLines={1}>
+                {seriesTitle(item)}
+              </Text>
               <Text style={[styles.sub, { color: colors.foregroundMuted }]}>{episodeCode(item)}</Text>
             </Pressable>
           ))}
@@ -158,7 +165,9 @@ export function MediaHomeScreen(): React.JSX.Element {
                 height={POSTER_TILE.height}
                 {...(Date.now() - item.addedAt < NEW_WINDOW_MS ? { badge: t('media.home.new') } : {})}
               />
-              <Text style={[styles.nameSmall, { color: colors.foreground }]} numberOfLines={1}>{item.title}</Text>
+              <Text style={[styles.nameSmall, { color: colors.foreground }]} numberOfLines={1}>
+                {item.title}
+              </Text>
             </Pressable>
           ))}
         </MediaRail>

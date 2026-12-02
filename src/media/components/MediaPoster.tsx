@@ -85,10 +85,35 @@ export const MediaPoster = React.memo(function MediaPoster({
 
 const styles = StyleSheet.create({
   box: { borderRadius: RADIUS.xl, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
-  badge: { position: 'absolute', top: SPACING.md, left: SPACING.md, paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs, borderRadius: RADIUS.sm },
+  badge: {
+    position: 'absolute',
+    top: SPACING.md,
+    left: SPACING.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.sm,
+  },
   badgeText: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.bold },
-  caption: { position: 'absolute', right: SPACING.md, bottom: SPACING.lg, paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs, borderRadius: RADIUS.sm, opacity: 0.85 },
+  caption: {
+    position: 'absolute',
+    right: SPACING.md,
+    bottom: SPACING.lg,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.sm,
+    opacity: 0.85,
+  },
   captionText: { fontSize: TYPOGRAPHY.size.sm },
-  play: { position: 'absolute', left: SPACING.md, bottom: SPACING.lg, width: PLAY_SIZE, height: PLAY_SIZE, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', opacity: 0.85 },
+  play: {
+    position: 'absolute',
+    left: SPACING.md,
+    bottom: SPACING.lg,
+    width: PLAY_SIZE,
+    height: PLAY_SIZE,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: 0.85,
+  },
   track: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4 },
 })

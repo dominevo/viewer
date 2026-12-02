@@ -42,24 +42,59 @@ export const SEASON_MARK_BATCH = 4
 
 export type MarkFn = (itemId: string, watched: boolean) => Promise<unknown>
 
+/** What a mark did: how many writes were tried and how many the hub did not answer. */
+export interface MarkOutcome {
+  readonly failed: number
+  readonly total: number
+}
+
+/** The outcome of ONE write: the writer resolves `null` for a failed one. */
+export function singleOutcome(answer: unknown): MarkOutcome {
+  return { failed: answer === null || answer === undefined ? 1 : 0, total: 1 }
+}
+
+/** The notice a failed mark shows: nothing when it went through, else the i18n key and its values. */
+export function markFailureNotice(
+  outcome: MarkOutcome,
+): {
+  readonly key: 'media.watch.failed' | 'media.watch.partial'
+  readonly values: { readonly failed: number; readonly total: number }
+} | null {
+  if (outcome.failed <= 0) return null
+  return {
+    key: outcome.failed >= outcome.total ? 'media.watch.failed' : 'media.watch.partial',
+    values: { failed: outcome.failed, total: outcome.total },
+  }
+}
+
 /**
  * Marks every episode of a season that is not already in the target state, in
- * small batches. Resolves with how many marks the hub did not answer (a failed
- * mark resolves null in the writer); the caller refreshes either way.
+ * small batches. Resolves with the outcome (a failed mark resolves null in the
+ * writer); the caller refreshes either way.
  */
 export async function markSeason(
   episodes: readonly Pick<MediaItemSummary, 'id' | 'progress'>[],
   watched: boolean,
   mark: MarkFn,
   batch = SEASON_MARK_BATCH,
-): Promise<number> {
+): Promise<MarkOutcome> {
   const todo = episodes.filter((e) => (e.progress?.watched === true) !== watched)
   let failed = 0
   for (let i = 0; i < todo.length; i += batch) {
     const results = await Promise.all(todo.slice(i, i + batch).map((e) => mark(e.id, watched)))
     failed += results.filter((r) => r === null).length
   }
-  return failed
+  return { failed, total: todo.length }
+}
+
+/** The marks a series offers from its seasons' counts. */
+export function seasonsWatchActions(
+  seasons: readonly { readonly watchedCount: number; readonly episodeCount: number }[],
+): readonly WatchAction[] {
+  return watchActions(
+    seasons.reduce((n, x) => n + x.watchedCount, 0),
+    seasons.reduce((n, x) => n + x.episodeCount, 0),
+  )
 }
 
 /**

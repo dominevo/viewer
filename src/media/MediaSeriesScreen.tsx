@@ -20,8 +20,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MediaPoster } from './components/MediaPoster.js'
 import { episodeCode, formatDuration, progressFraction, remainingMs, selectPlayEntry } from './media-progress.js'
 import { playHref } from './media-routes.js'
-import { initialSeason, resumingEpisode } from './media-series.js'
-import { episodeThumbPath, markSeason, watchActions } from './media-watched.js'
+import { openingSeason, resumingEpisode } from './media-series.js'
+import { episodeThumbPath, markSeason, singleOutcome, watchActions } from './media-watched.js'
 import { useWatchMenu } from './use-watch-menu.js'
 import type { MediaItemSummary } from './media-model.js'
 import { useContinue, useEpisodes, useItem, useMediaUrls, useSeasons } from './use-media.js'
@@ -46,10 +46,7 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
   const cont = useContinue()
   const resuming = cont.data === undefined ? null : resumingEpisode(cont.data, seriesId)
   const opening = useMemo(
-    () =>
-      seasons.data === undefined
-        ? null
-        : initialSeason(seasons.data, requestedSeason !== null ? { seasonNumber: requestedSeason } : (resuming?.item ?? null)),
+    () => (seasons.data === undefined ? null : openingSeason(seasons.data, requestedSeason, resuming?.item ?? null)),
     [seasons.data, resuming?.item, requestedSeason],
   )
   const [picked, setPicked] = useState<number | null>(null)
@@ -57,7 +54,12 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
   const episodes = useEpisodes(seriesId, season)
   const openingEpisodes = useEpisodes(seriesId, opening)
   const entry = useMemo(
-    () => (resuming !== null ? { item: resuming.item, resume: true } : openingEpisodes.data === undefined ? null : selectPlayEntry(openingEpisodes.data)),
+    () =>
+      resuming !== null
+        ? { item: resuming.item, resume: true }
+        : openingEpisodes.data === undefined
+          ? null
+          : selectPlayEntry(openingEpisodes.data),
     [resuming, openingEpisodes.data],
   )
 
@@ -70,7 +72,7 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
     watchMenu.open({
       title: detail?.title ?? '',
       actions: watchActions(seriesWatched, seriesTotal),
-      run: (watched) => watchMenu.markItem(seriesId, watched),
+      run: async (watched) => singleOutcome(await watchMenu.markItem(seriesId, watched)),
     })
   const openSeasonMenu = (): void => {
     if (seasonRow === undefined || episodes.data === undefined) return
@@ -85,7 +87,7 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
     watchMenu.open({
       title: `${episodeCode(ep)} · ${ep.title}`,
       actions: watchActions(ep.progress?.watched === true ? 1 : 0, 1),
-      run: (watched) => watchMenu.markItem(ep.id, watched),
+      run: async (watched) => singleOutcome(await watchMenu.markItem(ep.id, watched)),
     })
   const play = (target: MediaItemSummary): void => {
     hapticTap()
@@ -102,10 +104,7 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
   }
 
   const seasonCount = seasons.data?.length ?? 0
-  const meta = [
-    detail?.year ?? null,
-    seasonCount > 0 ? t('media.series.seasonCount', { count: seasonCount }) : null,
-  ]
+  const meta = [detail?.year ?? null, seasonCount > 0 ? t('media.series.seasonCount', { count: seasonCount }) : null]
     .filter((p) => p !== null)
     .join(' · ')
   const hero = urls.resolve(detail?.fanartPath ?? detail?.posterPath ?? null)
@@ -188,17 +187,23 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
           {seasonRow !== undefined ? (
             <View style={styles.seasonHead}>
               <Text style={[styles.seasonTitle, { color: colors.foregroundMuted }]}>
-                {t('media.series.seasonWatched', { number: seasonRow.seasonNumber, watched: seasonRow.watchedCount, total: seasonRow.episodeCount })}
+                {t('media.series.seasonWatched', {
+                  number: seasonRow.seasonNumber,
+                  watched: seasonRow.watchedCount,
+                  total: seasonRow.episodeCount,
+                })}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('media.watch.seasonMenu', { number: seasonRow.seasonNumber })}
-                hitSlop={SPACING.md}
-                style={styles.menuButton}
-                onPress={openSeasonMenu}
-              >
-                <MoreHorizontal size={20} color={colors.foregroundMuted} />
-              </Pressable>
+              {episodes.data !== undefined ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('media.watch.seasonMenu', { number: seasonRow.seasonNumber })}
+                  hitSlop={SPACING.md}
+                  style={styles.menuButton}
+                  onPress={openSeasonMenu}
+                >
+                  <MoreHorizontal size={20} color={colors.foregroundMuted} />
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
           {episodes.isError ? (
@@ -207,7 +212,14 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
             <SkeletonBox style={styles.episodeSkeleton} />
           ) : (
             episodes.data.map((ep) => (
-              <EpisodeRow key={ep.id} episode={ep} onPlay={play} onMenu={openEpisodeMenu} thumb={urls.resolve(episodeThumbPath(ep, detail))} headers={urls.headers} />
+              <EpisodeRow
+                key={ep.id}
+                episode={ep}
+                onPlay={play}
+                onMenu={openEpisodeMenu}
+                thumb={urls.resolve(episodeThumbPath(ep, detail))}
+                headers={urls.headers}
+              />
             ))
           )}
         </View>
@@ -244,30 +256,39 @@ function EpisodeRow({ episode, thumb, headers, onPlay, onMenu }: EpisodeRowProps
   if (episode.durationMs !== null) parts.push(formatDuration(episode.durationMs))
   if (!episode.playable) parts.push(t('media.series.unavailable'))
   else if (watched) parts.push(t('media.series.watched'))
-  else if (progress !== null && fraction > 0) parts.push(t('media.series.left', { time: formatDuration(remainingMs(progress, episode.durationMs)) }))
+  else if (progress !== null && fraction > 0)
+    parts.push(t('media.series.left', { time: formatDuration(remainingMs(progress, episode.durationMs)) }))
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !episode.playable }}
-      disabled={!episode.playable}
-      style={[styles.row, { borderBottomColor: colors.borderSubtle, opacity: episode.playable ? 1 : 0.5 }]}
-      onPress={() => onPlay(episode)}
-      onLongPress={() => onMenu(episode)}
-    >
-      <MediaPoster uri={thumb} headers={headers} width={THUMB.width} height={THUMB.height} progress={fraction} />
-      <View style={styles.rowText}>
-        <Text style={[styles.rowTitle, { color: colors.foreground }]} numberOfLines={1}>
-          {`${episode.episodeNumber ?? ''} · ${episode.title}`}
-        </Text>
-        <Text style={[styles.rowMeta, { color: colors.foregroundMuted }]} numberOfLines={1}>
-          {parts.join(' · ')}
-        </Text>
-      </View>
-      {watched ? <Check size={18} color={colors.success} /> : null}
-      <Pressable accessibilityRole="button" accessibilityLabel={t('media.watch.episodeMenu')} hitSlop={SPACING.sm} style={styles.menuButton} onPress={() => onMenu(episode)}>
+    <View style={[styles.row, { borderBottomColor: colors.borderSubtle }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !episode.playable }}
+        disabled={!episode.playable}
+        style={[styles.rowMain, { opacity: episode.playable ? 1 : 0.5 }]}
+        onPress={() => onPlay(episode)}
+        onLongPress={() => onMenu(episode)}
+      >
+        <MediaPoster uri={thumb} headers={headers} width={THUMB.width} height={THUMB.height} progress={fraction} />
+        <View style={styles.rowText}>
+          <Text style={[styles.rowTitle, { color: colors.foreground }]} numberOfLines={1}>
+            {`${episode.episodeNumber ?? ''} · ${episode.title}`}
+          </Text>
+          <Text style={[styles.rowMeta, { color: colors.foregroundMuted }]} numberOfLines={1}>
+            {parts.join(' · ')}
+          </Text>
+        </View>
+        {watched ? <Check size={18} color={colors.success} /> : null}
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('media.watch.episodeMenu')}
+        hitSlop={SPACING.sm}
+        style={styles.menuButton}
+        onPress={() => onMenu(episode)}
+      >
         <MoreHorizontal size={20} color={colors.foregroundMuted} />
       </Pressable>
-    </Pressable>
+    </View>
   )
 }
 
@@ -302,13 +323,36 @@ const styles = StyleSheet.create({
   chipText: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
   episodes: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.lg },
   episodeSkeleton: { height: 68 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACING.lg, paddingVertical: SPACING.md, borderBottomWidth: StyleSheet.hairlineWidth },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACING.lg },
   rowText: { flex: 1, gap: SPACING.sm },
   rowTitle: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
   rowMeta: { fontSize: TYPOGRAPHY.size.sm },
-  menu: { position: 'absolute', right: SPACING.lg, width: 44, height: 44, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
+  menu: {
+    position: 'absolute',
+    right: SPACING.lg,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   menuButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   seasonHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   seasonTitle: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
-  back: { position: 'absolute', left: SPACING.lg, width: 44, height: 44, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
+  back: {
+    position: 'absolute',
+    left: SPACING.lg,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 })

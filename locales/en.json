@@ -4859,7 +4859,9 @@
       "markUnwatched": "Mark unwatched",
       "seriesMenu": "Watched options for this series",
       "seasonMenu": "Watched options for season {{number}}",
-      "episodeMenu": "Watched options for this episode"
+      "episodeMenu": "Watched options for this episode",
+      "failed": "Could not mark as watched or unwatched",
+      "partial": "{{failed}} of {{total}} could not be marked"
     }
   }
 }

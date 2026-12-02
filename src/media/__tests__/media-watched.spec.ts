@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { MediaContinueEntry, MediaItemSummary } from '../media-model.js'
-import { dedupeContinue, episodeThumbPath, markSeason, watchActions } from '../media-watched.js'
+import {
+  dedupeContinue,
+  episodeThumbPath,
+  markFailureNotice,
+  markSeason,
+  seasonsWatchActions,
+  singleOutcome,
+  watchActions,
+} from '../media-watched.js'
 
 const entry = (id: string, seriesId: string | null, updatedAt: number): MediaContinueEntry => ({
   item: {
@@ -48,11 +56,28 @@ describe('markSeason', () => {
     const mark = vi.fn(async (_id: string) => ({}))
     const failed = await markSeason([ep('a', false), ep('b', true), ep('c', false), ep('d', false)], true, mark, 2)
     expect(mark.mock.calls.map((c) => c[0])).toEqual(['a', 'c', 'd'])
-    expect(failed).toBe(0)
+    expect(failed).toEqual({ failed: 0, total: 3 })
   })
   it('counts the marks the hub did not answer', async () => {
     const mark = vi.fn(async (id: string) => (id === 'a' ? null : {}))
-    expect(await markSeason([ep('a', false), ep('b', false)], true, mark)).toBe(1)
+    expect(await markSeason([ep('a', false), ep('b', false)], true, mark)).toEqual({ failed: 1, total: 2 })
+  })
+  it('runs at most 4 marks at once by default, and only batching achieves that', async () => {
+    let inFlight = 0
+    let peak = 0
+    const mark = async (_id: string): Promise<object> => {
+      inFlight += 1
+      peak = Math.max(peak, inFlight)
+      await new Promise((r) => setTimeout(r, 1))
+      inFlight -= 1
+      return {}
+    }
+    const nine = Array.from({ length: 9 }, (_, i) => ep(`e${i}`, false))
+    await markSeason(nine, true, mark)
+    expect(peak).toBe(4)
+    peak = 0
+    await markSeason(nine, true, mark, 1)
+    expect(peak).toBe(1)
   })
 })
 
@@ -63,5 +88,29 @@ describe('episodeThumbPath', () => {
     expect(episodeThumbPath({ posterPath: null }, series)).toBe('f')
     expect(episodeThumbPath({ posterPath: null }, { posterPath: 'p', fanartPath: null })).toBe('p')
     expect(episodeThumbPath({ posterPath: null }, undefined)).toBeNull()
+  })
+})
+
+describe('mark outcomes', () => {
+  it('a null answer is one failure', () => {
+    expect(singleOutcome(null)).toEqual({ failed: 1, total: 1 })
+    expect(singleOutcome({})).toEqual({ failed: 0, total: 1 })
+  })
+  it('names the notice: none, partial or total failure', () => {
+    expect(markFailureNotice({ failed: 0, total: 5 })).toBeNull()
+    expect(markFailureNotice({ failed: 2, total: 5 })).toEqual({ key: 'media.watch.partial', values: { failed: 2, total: 5 } })
+    expect(markFailureNotice({ failed: 1, total: 1 })?.key).toBe('media.watch.failed')
+  })
+})
+
+describe('seasonsWatchActions', () => {
+  it('sums the seasons', () => {
+    expect(
+      seasonsWatchActions([
+        { watchedCount: 2, episodeCount: 2 },
+        { watchedCount: 0, episodeCount: 3 },
+      ]),
+    ).toEqual(['watched', 'unwatched'])
+    expect(seasonsWatchActions([{ watchedCount: 2, episodeCount: 2 }])).toEqual(['unwatched'])
   })
 })

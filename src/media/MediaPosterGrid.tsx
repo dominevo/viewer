@@ -13,7 +13,7 @@ import { MediaPoster } from './components/MediaPoster.js'
 import { gridLayout, GRID_GAP } from './media-grid.js'
 import { progressFraction } from './media-progress.js'
 import { itemHref } from './media-routes.js'
-import { watchActions } from './media-watched.js'
+import { singleOutcome, watchActions } from './media-watched.js'
 import { useWatchMenu } from './use-watch-menu.js'
 import type { MediaItemSummary } from './media-model.js'
 import { useMediaUrls } from './use-media.js'
@@ -34,46 +34,47 @@ export function MediaPosterGrid({ items, bottomInset }: MediaPosterGridProps): R
   const tileHeight = Math.round(tileWidth * 1.5)
   return (
     <>
-    <FlatList
-      key={columns}
-      data={items}
-      numColumns={columns}
-      keyExtractor={(item) => item.id}
-      columnWrapperStyle={{ gap: GRID_GAP }}
-      contentContainerStyle={[styles.content, { paddingBottom: bottomInset }]}
-      renderItem={({ item }) => (
-        <Pressable
-          style={{ width: tileWidth, gap: SPACING.md }}
-          accessibilityRole="button"
-          accessibilityLabel={item.title}
-          onPress={() => {
-            hapticTap()
-            router.push(itemHref(item))
-          }}
-          onLongPress={() =>
-            watchMenu.open({
-              title: item.title,
-              actions: item.kind === 'series' ? watchActions(1, 2) : watchActions(item.progress?.watched === true ? 1 : 0, 1),
-              run: (watched) => watchMenu.markItem(item.id, watched),
-            })
-          }
-        >
-          <MediaPoster
-            uri={urls.resolve(item.posterPath)}
-            headers={urls.headers}
-            width={tileWidth}
-            height={tileHeight}
-            progress={item.kind === 'series' ? 0 : progressFraction(item.progress, item.durationMs)}
-          />
-          <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={2}>
-            {item.title}
-          </Text>
-          {item.year !== null ? <Text style={[styles.sub, { color: colors.foregroundMuted }]}>{item.year}</Text> : null}
-        </Pressable>
-      )}
-      ItemSeparatorComponent={Separator}
-    />
-    {watchMenu.sheet}
+      <FlatList
+        key={columns}
+        data={items}
+        numColumns={columns}
+        keyExtractor={(item) => item.id}
+        columnWrapperStyle={{ gap: GRID_GAP }}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomInset }]}
+        renderItem={({ item }) => (
+          <Pressable
+            style={{ width: tileWidth, gap: SPACING.md }}
+            accessibilityRole="button"
+            accessibilityLabel={item.title}
+            onPress={() => {
+              hapticTap()
+              router.push(itemHref(item))
+            }}
+            onLongPress={() =>
+              watchMenu.open({
+                title: item.title,
+                actions:
+                  item.kind === 'series' ? watchMenu.seriesActions(item.id) : watchActions(item.progress?.watched === true ? 1 : 0, 1),
+                run: async (watched) => singleOutcome(await watchMenu.markItem(item.id, watched)),
+              })
+            }
+          >
+            <MediaPoster
+              uri={urls.resolve(item.posterPath)}
+              headers={urls.headers}
+              width={tileWidth}
+              height={tileHeight}
+              progress={item.kind === 'series' ? 0 : progressFraction(item.progress, item.durationMs)}
+            />
+            <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={2}>
+              {item.title}
+            </Text>
+            {item.year !== null ? <Text style={[styles.sub, { color: colors.foregroundMuted }]}>{item.year}</Text> : null}
+          </Pressable>
+        )}
+        ItemSeparatorComponent={Separator}
+      />
+      {watchMenu.sheet}
     </>
   )
 }

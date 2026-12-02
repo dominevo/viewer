@@ -26,6 +26,7 @@ import {
   type MediaSeason,
 } from './media-model.js'
 import { nextUpHeads, selectNextEpisode, stampedWrite } from './media-progress.js'
+import { seasonsWatchActions, type WatchAction } from './media-watched.js'
 import type { MediaUrls } from './media-urls.js'
 import { useMediaUrls } from './use-media-urls.js'
 
@@ -271,4 +272,24 @@ export function useRefreshMedia(): () => void {
   return useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: MEDIA_KEY })
   }, [queryClient])
+}
+
+/**
+ * For a series, how to ask which marks it offers: its seasons' counts, through
+ * the cache the series page shares (a stale answer is refetched when the sheet opens).
+ */
+export function useSeriesWatchActions(): (seriesId: string) => () => Promise<readonly WatchAction[]> {
+  const { client } = useClientRef()
+  const queryClient = useQueryClient()
+  return useCallback(
+    (seriesId) => async () => {
+      const seasons = await queryClient.fetchQuery({
+        queryKey: [...MEDIA_KEY, 'seasons', seriesId],
+        staleTime: 5_000,
+        queryFn: async () => parseSeasons(await read(client(), 'listSeasons', { seriesId })),
+      })
+      return seasonsWatchActions(seasons)
+    },
+    [client, queryClient],
+  )
 }
