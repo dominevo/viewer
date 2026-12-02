@@ -10,6 +10,7 @@
  */
 import React, { useEffect, useRef } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 
 import { useServer } from '../app/ServerProvider.js'
@@ -17,7 +18,7 @@ import { useConnection } from '../connection/ConnectionProvider.js'
 import { log } from '../lib/logger.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { findApp, isHostedEntry } from './app-catalog.js'
+import { findApp, isHostedEntry, nativeRouteOf } from './app-catalog.js'
 import { DEFAULT_APP, LAUNCH_COVER_MAX_MS, launchCoversViewer, launchResolvable, offeredLaunchPreferences, resolveLaunchApp, resolveSwitchApp, switchResolvable } from './app-launch.js'
 import { useAppStore } from './app-store.js'
 import { EmbeddedApp } from './EmbeddedApp.js'
@@ -28,6 +29,7 @@ export function AppHost(): React.JSX.Element {
   const { colors } = useTheme()
   const { t } = useTranslation()
   const { server } = useServer()
+  const router = useRouter()
   const { catalog } = useAppCatalog()
   const { state: connection } = useConnection()
   const hydrated = useAppStore((s) => s.hydrated)
@@ -86,7 +88,16 @@ export function AppHost(): React.JSX.Element {
   }, [activeId, catalog])
 
   const info = activeId === null ? null : findApp(catalog, activeId)
-  const framed = info !== null && !isHostedEntry(info.app.entry)
+  const framed = info !== null && info.app.entry.kind !== 'native' && !isHostedEntry(info.app.entry)
+
+  // A launch that settles on a native-route app (the last one used) opens its route once.
+  const nativeRoute = info === null ? null : nativeRouteOf(info.app.entry)
+  const openedAtLaunch = useRef(false)
+  useEffect(() => {
+    if (!settled || openedAtLaunch.current) return
+    openedAtLaunch.current = true
+    if (nativeRoute !== null) router.replace(nativeRoute)
+  }, [settled, nativeRoute, router])
 
   const covered = launchCoversViewer({ hydrated, settled, preference, lastApp, connection })
 

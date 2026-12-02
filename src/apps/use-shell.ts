@@ -8,11 +8,13 @@ import { useIsFocused, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import type { AppLabel } from '@dominevo/types'
 
+import type { AppCatalog } from './app-catalog.js'
+import type { AppId } from './app-launch.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { hapticTap } from '../lib/haptics.js'
 import { useShellRail } from '../hooks/use-responsive.js'
 import { ACCOUNT_PATH } from '../screens/account/AccountScreen.js'
-import { hostedAppOf } from './app-catalog.js'
+import { VIEWER_NATIVE_HOME, findApp, hostedAppOf, nativeRouteOf } from './app-catalog.js'
 import { useAppStore } from './app-store.js'
 import { GENERAL_SETTINGS_PATH, buildShellApps, isShellRailShown, type ShellApps } from './shell-model.js'
 
@@ -59,6 +61,11 @@ export interface ShellActions {
   readonly goAccount: () => void
 }
 
+function activeInfoIsNative(catalog: AppCatalog, appId: AppId): boolean {
+  const info = appId === null ? null : findApp(catalog, appId)
+  return info !== null && nativeRouteOf(info.app.entry) !== null
+}
+
 export function useShellActions(): ShellActions {
   const router = useRouter()
   const { catalog } = useAppCatalog()
@@ -75,8 +82,12 @@ export function useShellActions(): ShellActions {
       if (isHosted && activeAppId === null) return
       if (!isHosted && activeAppId === id) return
       openApp({ appId: isHosted ? null : id })
+      // A native app lives at its own route; leaving it for the Viewer returns to the cameras tabs.
+      const route = isHosted ? null : nativeRouteOf(findApp(catalog, id)?.app.entry ?? { kind: 'addon-page', pageId: id })
+      if (route !== null) router.push(route)
+      else if (isHosted && activeInfoIsNative(catalog, activeAppId)) router.replace(VIEWER_NATIVE_HOME)
     },
-    [hostedId, activeAppId, openApp, closeShellSheet],
+    [hostedId, activeAppId, catalog, router, openApp, closeShellSheet],
   )
   const goShellScreen = useCallback(
     (path: string): void => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { catalogOf, DEFAULT_APP_ICON, hostedAppOf, isHostedEntry, parseAppInfos, type AppCatalog } from '../app-catalog.js'
+import { catalogOf, DEFAULT_APP_ICON, hostedAppOf, isHostedEntry, nativeRouteOf, parseAppInfos, type AppCatalog } from '../app-catalog.js'
 
 const label = (key: string, fallback: string) => ({ key, fallback })
 
@@ -101,6 +101,18 @@ describe('the app the shell hosts itself', () => {
   it('a web entry at the viewer mount is the shell too', () => {
     expect(isHostedEntry({ kind: 'web', path: '/viewer/dominevo/', auth: 'session-cookie' })).toBe(true)
     expect(isHostedEntry({ kind: 'web', path: '/viewer/dominevo', auth: 'session-cookie' })).toBe(true)
+  })
+  it('a native entry at another route is its own app, never the viewer', () => {
+    expect(isHostedEntry({ kind: 'native', route: '/media' })).toBe(false)
+    expect(nativeRouteOf({ kind: 'native', route: '/media' })).toBe('/media')
+    expect(nativeRouteOf({ kind: 'native', route: '/cameras' })).toBeNull()
+  })
+  it('with the viewer and media declared, the hosted app is the viewer', () => {
+    const apps = parseAppInfos([
+      declared('media', { entry: { kind: 'native', route: '/media' } }),
+      declared('viewer', { entry: { kind: 'web', path: '/viewer/dominevo/', auth: 'session-cookie' } }),
+    ])
+    expect(hostedAppOf({ status: 'answered', apps: apps ?? [] })?.app.id).toBe('viewer')
   })
   it('any other entry is an embedded app', () => {
     expect(isHostedEntry({ kind: 'web', path: '/', auth: 'handoff' })).toBe(false)

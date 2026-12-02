@@ -169,11 +169,27 @@ export function parseAppInfos(raw: unknown): readonly AppInfo[] | null {
   return infos
 }
 
-/** Whether the shell draws this app itself (the native Viewer) instead of framing it. */
+/** The viewer's own home route: a native entry declaring it IS the Viewer. */
+export const VIEWER_NATIVE_HOME = '/cameras'
+
+function pathOf(route: string): string {
+  return (route.split(/[?#]/, 1)[0] ?? route).replace(/\/+$/, '')
+}
+
+/**
+ * Whether the shell draws this app itself (the native Viewer): the web entry at the viewer's
+ * own mount, or a native entry at the viewer's home. Any other native entry is another app with
+ * its own route (see {@link nativeRouteOf}), never "the viewer".
+ */
 export function isHostedEntry(entry: AppEntry): boolean {
-  if (entry.kind === 'native') return true
+  if (entry.kind === 'native') return pathOf(entry.route) === VIEWER_NATIVE_HOME
   if (entry.kind !== 'web') return false
   return entry.path.replace(/\/+$/, '') === VIEWER_WEB_MOUNT
+}
+
+/** The viewer route an app opens on, for a native app that is not the Viewer; `null` otherwise. */
+export function nativeRouteOf(entry: AppEntry): string | null {
+  return entry.kind === 'native' && !isHostedEntry(entry) ? entry.route : null
 }
 
 /** The app the shell hosts, once the list answered. */

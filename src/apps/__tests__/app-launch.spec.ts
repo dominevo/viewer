@@ -49,6 +49,21 @@ describe('an app is offered only from an ANSWERED list (D315)', () => {
   })
 })
 
+describe('a native-route app', () => {
+  const withMedia: AppCatalog = {
+    status: 'answered',
+    apps: parseAppInfos([
+      app('viewer', { kind: 'web', path: '/viewer/dominevo/', auth: 'session-cookie' }, 10),
+      app('media', { kind: 'native', route: '/media' }, 20),
+    ]) ?? [],
+  }
+  it('is restorable as the last app and the launch app', () => {
+    expect(resolveApp('media', withMedia)).toBe('media')
+    expect(resolveLaunchApp('last', 'media', withMedia)).toBe('media')
+    expect(resolveApp('viewer', withMedia)).toBeNull()
+  })
+})
+
 describe('resolving the app to show', () => {
   it('an embedded app that the list holds opens', () => {
     expect(resolveApp('other', answered)).toBe('other')
