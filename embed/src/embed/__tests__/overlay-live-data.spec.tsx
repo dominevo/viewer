@@ -11,7 +11,9 @@ import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import type { System } from '@dominevo/sdk'
 import { queryLiveViewerCounts } from '../live-viewers'
-import { queryCurrentSnapshot, TileOccupancy, TileStats } from '../../components/TileIndicators'
+import { TileOccupancy, TileStats } from '../../components/TileIndicators'
+import { queryCurrentSnapshot } from '../trpc-query'
+import { useLiveStationary } from '../../components/box-feeds'
 
 // The live-event bus needs a hub connection; these specs drive the snapshot read.
 vi.mock('@dominevo/ui-library', async (orig) => ({
@@ -115,6 +117,22 @@ describe('TileOccupancy — live uses the snapshot, recorded uses the playhead c
     const m = mount(createElement(TileOccupancy, { system: failing, deviceId: 4, anchor: 'top-right' }))
     await flush()
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('getCurrentSnapshot failed'), expect.any(Error))
+    m.unmount()
+  })
+})
+
+describe('useLiveStationary — the parked boxes load in the live view', () => {
+  it('reads the parked set through a function-typed client', async () => {
+    const parked = { ...SNAPSHOT, stationaryObjects: [{ id: 'p1', className: 'car', frameWidth: 100, frameHeight: 100, bbox: { x: 10, y: 10, w: 20, h: 20 }, becameStationaryAt: 1 }] }
+    const system = { trpcClient: trpcLike({ 'zoneAnalytics.getCurrentSnapshot': parked }) } as unknown as System
+    let seen = 0
+    function Probe(): null {
+      seen = useLiveStationary(system, 4).objects.length
+      return null
+    }
+    const m = mount(createElement(Probe))
+    await flush()
+    expect(seen).toBe(1)
     m.unmount()
   })
 })

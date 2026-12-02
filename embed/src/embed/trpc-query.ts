@@ -31,3 +31,9 @@ export function findQuery(client: unknown, cap: string, method: string): QueryHa
     },
   }
 }
+
+/** `zoneAnalytics.getCurrentSnapshot` for one camera, or `null` on a hub without the cap. */
+export function queryCurrentSnapshot(client: unknown, deviceId: number): Promise<unknown> | null {
+  const handle = findQuery(client, 'zoneAnalytics', 'getCurrentSnapshot')
+  return handle === null ? null : handle.run({ deviceId })
+}

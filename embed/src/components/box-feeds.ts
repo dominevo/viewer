@@ -9,6 +9,7 @@
  * fade windows are the app's (`DETECTION_FADE_MS`): a layer empties when its
  * feed goes quiet instead of freezing on the last frame.
  */
+import { queryCurrentSnapshot } from '../embed/trpc-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLiveEvent } from '@dominevo/ui-library'
 import type { System } from '@dominevo/sdk'
@@ -134,18 +135,6 @@ export interface LiveStationary {
   readonly at: number
 }
 
-function queryCurrentSnapshot(client: unknown, deviceId: number): Promise<unknown> | null {
-  if (typeof client !== 'object' || client === null) return null
-  const router = Reflect.get(client, 'zoneAnalytics')
-  if (typeof router !== 'object' || router === null) return null
-  const method = Reflect.get(router, 'getCurrentSnapshot')
-  if (typeof method !== 'object' || method === null) return null
-  const query = Reflect.get(method, 'query')
-  if (typeof query !== 'function') return null
-  const result: unknown = query.call(method, { deviceId })
-  return result instanceof Promise ? result : Promise.resolve(result)
-}
-
 /** The parked objects: read once, re-read when the hub says the set changed. */
 export function useLiveStationary(system: System, deviceId: number): LiveStationary {
   const [state, setState] = useState<LiveStationary>({ objects: NO_STATIONARY, at: 0 })
@@ -161,9 +150,10 @@ export function useLiveStationary(system: System, deviceId: number): LiveStation
         if (cancelled) return
         setState({ objects: toCameraOccupancy(raw)?.stationaryObjects ?? NO_STATIONARY, at: Date.now() })
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         // A read that failed leaves what is on screen; the next change or the
         // reconcile asks again.
+        console.warn(`[overlay] zoneAnalytics.getCurrentSnapshot failed for device ${deviceId}`, err)
       })
     return () => {
       cancelled = true

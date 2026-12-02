@@ -64,7 +64,7 @@ import {
   queryLiveViewerCounts,
   viewersFor,
 } from '../embed/live-viewers'
-import { findQuery } from '../embed/trpc-query'
+import { queryCurrentSnapshot } from '../embed/trpc-query'
 
 /** Motion pill linger after the falling edge (the wall's tiles are scanned, not
  *  stared at; a pill that blinks off instantly is a pill nobody sees). */
@@ -283,11 +283,6 @@ export function TileAudioMeter({
 }
 
 // ── Occupancy ────────────────────────────────────────────────────────────────
-
-export function queryCurrentSnapshot(client: unknown, deviceId: number): Promise<unknown> | null {
-  const handle = findQuery(client, 'zoneAnalytics', 'getCurrentSnapshot')
-  return handle === null ? null : handle.run({ deviceId })
-}
 
 export function TileOccupancy({
   system,
