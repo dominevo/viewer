@@ -28,6 +28,9 @@ import {
   type MediaSeason,
 } from './media-model.js'
 import { nextUpHeads, selectNextEpisode, stampedWrite } from './media-progress.js'
+import { raceCandidates } from '../connection/candidate-probe.js'
+import { currentPageProtocol } from '../connection/endpoint-discovery.js'
+import { fetchRoleEndpoints, raceDeps, resolveMediaOrigin } from './media-origin.js'
 import { buildMediaUrls, type MediaUrls } from './media-urls.js'
 
 export const MEDIA_CAP = 'mediaLibrary'
@@ -70,9 +73,35 @@ async function read(client: Client | null, method: string, input: CapQueryInput)
 
 export type { MediaUrls } from './media-urls.js'
 
+/**
+ * The origin media is served from, resolved once per connection. Until the
+ * answer lands (and for ever when there is none) it is the connected hub.
+ */
+function useMediaOrigin(serverUrl: string | null): string | null {
+  const { client, connected } = useClientRef()
+  const q = useQuery({
+    queryKey: [...MEDIA_KEY, 'origin', serverUrl],
+    enabled: connected && serverUrl !== null,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+    queryFn: async (): Promise<string> => {
+      const base = serverUrl as string
+      const origin = await resolveMediaOrigin(base, {
+        fetchRole: (roleId) => fetchRoleEndpoints(client(), roleId),
+        race: (urls, timeoutMs) => raceCandidates(urls, timeoutMs, raceDeps()),
+        pageProtocol: currentPageProtocol(),
+      })
+      return origin.url
+    },
+  })
+  return q.data ?? serverUrl
+}
+
 export function useMediaUrls(): MediaUrls {
   const { serverUrl, bearer } = useThumbAuth()
-  return useMemo(() => buildMediaUrls({ serverUrl, bearer }, absoluteMediaPath), [serverUrl, bearer])
+  const origin = useMediaOrigin(serverUrl)
+  return useMemo(() => buildMediaUrls({ serverUrl: origin, bearer }, absoluteMediaPath), [origin, bearer])
 }
 
 export function useContinue(): UseQueryResult<readonly MediaContinueEntry[]> {
