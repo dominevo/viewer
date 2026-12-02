@@ -4,7 +4,7 @@
  * A person on the hub is an admin or a viewer. A viewer reaches its devices
  * and, on top, the features an admin switched on for it one at a time
  * (`auth.me.scope.features`): face assignment, plate assignment, retrain,
- * scenes. An admin holds every feature. A session the hub calls `scoped` is a
+ * scenes, media. An admin holds every feature. A session the hub calls `scoped` is a
  * person not yet converted to a role; it holds none, which is exactly what it
  * had before features existed (those surfaces were admin-only).
  *
@@ -30,6 +30,7 @@ const KNOWN_FEATURES: Readonly<Record<ViewerFeatureId, true>> = {
   'plate-assignment': true,
   retrain: true,
   scenes: true,
+  media: true,
 }
 
 export function isViewerFeatureId(value: unknown): value is ViewerFeatureId {

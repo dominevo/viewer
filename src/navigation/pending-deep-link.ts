@@ -46,6 +46,7 @@ const DESTINATION_FAMILIES = [
   '/remote',
   '/artifacts',
   '/exports',
+  '/media',
 ] as const
 
 let pending: string | null = null

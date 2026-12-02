@@ -4789,5 +4789,67 @@
     "audio-vehicle": "Vehicle",
     "audio-water": "Water",
     "audio-wind": "Wind / Weather"
+  },
+  "media": {
+    "nav": {
+      "home": "Home",
+      "series": "Series",
+      "movies": "Movies"
+    },
+    "search": {
+      "open": "Search",
+      "title": "Search",
+      "placeholder": "Search series and movies",
+      "hint": "Type a title",
+      "failed": "Could not search",
+      "none": "Nothing found for “{{query}}”"
+    },
+    "settings": {
+      "title": "Media settings",
+      "playback": "Playback",
+      "autoplayNext": "Play the next episode automatically",
+      "autoplayNextHint": "When an episode ends, the next one starts after a short countdown."
+    },
+    "home": {
+      "loadFailed": "Could not load the media library",
+      "empty": "The media library is empty",
+      "emptyBody": "Series and movies appear here once the library has scanned them.",
+      "continue": "Continue watching",
+      "continueLeft": "{{time}} left",
+      "nextUp": "Next episode",
+      "recent": "Recently added",
+      "new": "NEW"
+    },
+    "browse": {
+      "loadFailed": "Could not load the list",
+      "noSeries": "No series yet",
+      "noMovies": "No movies yet"
+    },
+    "series": {
+      "loadFailed": "Could not open this series",
+      "episodesFailed": "Could not load the episodes",
+      "seasonCount_one": "{{count}} season",
+      "seasonCount_other": "{{count}} seasons",
+      "resume": "Resume {{code}} · {{time}} left",
+      "play": "Play {{code}}",
+      "season": "Season {{number}}",
+      "unavailable": "Not available",
+      "watched": "Watched",
+      "left": "{{time}} left"
+    },
+    "player": {
+      "failed": "Could not play this",
+      "toggleControls": "Show or hide the controls",
+      "close": "Close the player",
+      "direct": "DIRECT",
+      "directHeight": "DIRECT · {{height}}p",
+      "back10": "Back 10 seconds",
+      "forward10": "Forward 10 seconds",
+      "play": "Play",
+      "pause": "Pause",
+      "seek": "Position",
+      "next": "Next episode",
+      "nextIn": "Next episode in {{seconds}} s"
+    }
   }
 }

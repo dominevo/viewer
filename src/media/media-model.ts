@@ -1,0 +1,171 @@
+/**
+ * media-model — the viewer's reading of the `media-library` capability answers.
+ *
+ * The router for a capability newer than the pinned SDK is reached through the
+ * defensive `capQuery` (see `data/cap-query.ts`), so every answer arrives as
+ * `unknown`. Each parser validates the shape at the boundary and returns `null`
+ * for a row it cannot read: a malformed row is dropped, never rendered half-empty.
+ *
+ * The types are the capability's own (`@dominevo/types`, type-only import), so a
+ * schema change on the hub is a compile error here.
+ */
+import type {
+  MediaContinueEntry,
+  MediaItemDetail,
+  MediaItemKind,
+  MediaItemPage,
+  MediaItemSummary,
+  MediaProgress,
+  MediaSeason,
+} from '@dominevo/types'
+
+export type {
+  MediaContinueEntry,
+  MediaItemDetail,
+  MediaItemKind,
+  MediaItemPage,
+  MediaItemSummary,
+  MediaProgress,
+  MediaSeason,
+}
+
+type Wire = Readonly<Record<string, unknown>>
+
+function isWire(v: unknown): v is Wire {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+function int(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : null
+}
+
+function str(v: unknown): string | null {
+  return typeof v === 'string' ? v : null
+}
+
+function isKind(v: unknown): v is MediaItemKind {
+  return v === 'series' || v === 'movie' || v === 'episode'
+}
+
+export function parseProgress(raw: unknown): MediaProgress | null {
+  if (!isWire(raw)) return null
+  const itemId = str(raw.itemId)
+  const positionMs = int(raw.positionMs)
+  const durationMs = int(raw.durationMs)
+  const updatedAt = int(raw.updatedAt)
+  if (itemId === null || positionMs === null || durationMs === null || updatedAt === null) return null
+  return { itemId, positionMs, durationMs, updatedAt, watched: raw.watched === true }
+}
+
+export function parseSummary(raw: unknown): MediaItemSummary | null {
+  if (!isWire(raw)) return null
+  const id = str(raw.id)
+  const title = str(raw.title)
+  const addedAt = int(raw.addedAt)
+  if (id === null || title === null || addedAt === null || !isKind(raw.kind)) return null
+  return {
+    id,
+    kind: raw.kind,
+    title,
+    year: int(raw.year),
+    seriesId: str(raw.seriesId),
+    seasonNumber: int(raw.seasonNumber),
+    episodeNumber: int(raw.episodeNumber),
+    posterPath: str(raw.posterPath),
+    addedAt,
+    durationMs: int(raw.durationMs),
+    playable: raw.playable === true,
+    progress: parseProgress(raw.progress),
+  }
+}
+
+export function parseSummaryList(raw: unknown): readonly MediaItemSummary[] {
+  if (!Array.isArray(raw)) return []
+  const out: MediaItemSummary[] = []
+  for (const row of raw) {
+    const item = parseSummary(row)
+    if (item !== null) out.push(item)
+  }
+  return out
+}
+
+/** A page answer; `null` when the hub answered with something that is not a page. */
+export function parsePage(raw: unknown): MediaItemPage | null {
+  if (!isWire(raw) || !Array.isArray(raw.items)) return null
+  const items = parseSummaryList(raw.items)
+  return { items, total: int(raw.total) ?? items.length }
+}
+
+export function parseSeasons(raw: unknown): readonly MediaSeason[] {
+  if (!Array.isArray(raw)) return []
+  const out: MediaSeason[] = []
+  for (const row of raw) {
+    if (!isWire(row)) continue
+    const seasonNumber = int(row.seasonNumber)
+    const episodeCount = int(row.episodeCount)
+    if (seasonNumber === null || episodeCount === null) continue
+    out.push({ seasonNumber, episodeCount, watchedCount: int(row.watchedCount) ?? 0 })
+  }
+  return out
+}
+
+export function parseContinue(raw: unknown): readonly MediaContinueEntry[] {
+  if (!Array.isArray(raw)) return []
+  const out: MediaContinueEntry[] = []
+  for (const row of raw) {
+    if (!isWire(row)) continue
+    const item = parseSummary(row.item)
+    const progress = parseProgress(row.progress)
+    if (item !== null && progress !== null) out.push({ item, progress })
+  }
+  return out
+}
+
+export function parseDetail(raw: unknown): MediaItemDetail | null {
+  const base = parseSummary(raw)
+  if (base === null || !isWire(raw)) return null
+  const ids = isWire(raw.ids) ? raw.ids : {}
+  return {
+    ...base,
+    overview: str(raw.overview),
+    ids: { tvdb: int(ids.tvdb), tmdb: int(ids.tmdb), imdb: str(ids.imdb) },
+    fanartPath: str(raw.fanartPath),
+    playPath: str(raw.playPath),
+    file: parseFile(raw.file),
+  }
+}
+
+function parseFile(raw: unknown): MediaItemDetail['file'] {
+  if (!isWire(raw)) return null
+  const streams = Array.isArray(raw.streams) ? raw.streams : []
+  return {
+    container: str(raw.container),
+    sizeBytes: int(raw.sizeBytes) ?? 0,
+    durationMs: int(raw.durationMs),
+    probed: raw.probed === true,
+    streams: streams.flatMap((s) => {
+      if (!isWire(s)) return []
+      const index = int(s.index)
+      const codec = str(s.codec)
+      const kind = s.kind
+      if (index === null || codec === null || (kind !== 'video' && kind !== 'audio' && kind !== 'subtitle')) return []
+      const hdr = s.hdr
+      return [
+        {
+          index,
+          kind,
+          codec,
+          profile: str(s.profile),
+          language: str(s.language),
+          channels: int(s.channels),
+          bitDepth: int(s.bitDepth),
+          hdr: hdr === 'hdr10' || hdr === 'hlg' || hdr === 'dolby-vision' ? hdr : null,
+          width: int(s.width),
+          height: int(s.height),
+          isDefault: s.isDefault === true,
+          isForced: s.isForced === true,
+        },
+      ]
+    }),
+  }
+}

@@ -4789,5 +4789,67 @@
     "audio-vehicle": "Veicolo",
     "audio-water": "Acqua",
     "audio-wind": "Vento / Maltempo"
+  },
+  "media": {
+    "nav": {
+      "home": "Home",
+      "series": "Serie",
+      "movies": "Film"
+    },
+    "search": {
+      "open": "Cerca",
+      "title": "Cerca",
+      "placeholder": "Cerca serie e film",
+      "hint": "Scrivi un titolo",
+      "failed": "Ricerca non riuscita",
+      "none": "Nessun risultato per «{{query}}»"
+    },
+    "settings": {
+      "title": "Impostazioni Media",
+      "playback": "Riproduzione",
+      "autoplayNext": "Riproduci il prossimo episodio in automatico",
+      "autoplayNextHint": "Quando un episodio finisce, il successivo parte dopo un breve conto alla rovescia."
+    },
+    "home": {
+      "loadFailed": "Impossibile caricare la libreria media",
+      "empty": "La libreria media è vuota",
+      "emptyBody": "Serie e film compaiono qui dopo la scansione della libreria.",
+      "continue": "Continua a guardare",
+      "continueLeft": "{{time}} rimasti",
+      "nextUp": "Prossimo episodio",
+      "recent": "Aggiunti di recente",
+      "new": "NUOVO"
+    },
+    "browse": {
+      "loadFailed": "Impossibile caricare l'elenco",
+      "noSeries": "Ancora nessuna serie",
+      "noMovies": "Ancora nessun film"
+    },
+    "series": {
+      "loadFailed": "Impossibile aprire questa serie",
+      "episodesFailed": "Impossibile caricare gli episodi",
+      "seasonCount_one": "{{count}} stagione",
+      "seasonCount_other": "{{count}} stagioni",
+      "resume": "Riprendi {{code}} · {{time}} rimasti",
+      "play": "Guarda {{code}}",
+      "season": "Stagione {{number}}",
+      "unavailable": "Non disponibile",
+      "watched": "Visto",
+      "left": "{{time}} rimasti"
+    },
+    "player": {
+      "failed": "Impossibile riprodurre",
+      "toggleControls": "Mostra o nascondi i controlli",
+      "close": "Chiudi il player",
+      "direct": "DIRETTO",
+      "directHeight": "DIRETTO · {{height}}p",
+      "back10": "Indietro 10 secondi",
+      "forward10": "Avanti 10 secondi",
+      "play": "Riproduci",
+      "pause": "Pausa",
+      "seek": "Posizione",
+      "next": "Prossimo episodio",
+      "nextIn": "Prossimo episodio tra {{seconds}} s"
+    }
   }
 }

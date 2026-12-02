@@ -47,8 +47,8 @@ describe('grantedFeatures', () => {
 })
 
 describe('the catalog', () => {
-  it('knows the four seeded features in catalog order', () => {
-    expect(ALL_VIEWER_FEATURES).toEqual(['face-assignment', 'plate-assignment', 'retrain', 'scenes'])
+  it('knows the five seeded features in catalog order', () => {
+    expect(ALL_VIEWER_FEATURES).toEqual(['face-assignment', 'plate-assignment', 'retrain', 'scenes', 'media'])
   })
 
   it('refuses ids it does not know, and anything that is not a string', () => {
@@ -57,5 +57,20 @@ describe('the catalog', () => {
     expect(isViewerFeatureId(3)).toBe(false)
     expect(parseViewerFeatures('retrain')).toEqual([])
     expect(parseViewerFeatures(['scenes', 'scenes', 7, 'x'])).toEqual(['scenes'])
+  })
+})
+
+describe('the media feature (planning#863)', () => {
+  it('is a known feature: parsed from the wire and held by an admin', () => {
+    expect(isViewerFeatureId('media')).toBe(true)
+    expect(parseViewerFeatures(['media', 'nonsense'])).toEqual(['media'])
+    expect(ALL_VIEWER_FEATURES).toContain('media')
+  })
+
+  it('a viewer holds it only when its row lists it', () => {
+    expect(holdsFeature(grantedFeatures(viewer(['scenes'])), 'media')).toBe(false)
+    expect(holdsFeature(grantedFeatures(viewer(['media'])), 'media')).toBe(true)
+    expect(holdsFeature(grantedFeatures({ isAdmin: true, scope: null }), 'media')).toBe(true)
+    expect(holdsFeature(grantedFeatures(undefined), 'media')).toBe(false)
   })
 })
