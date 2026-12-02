@@ -18,15 +18,11 @@ export function navigateMessage(path: string): ShellToAppMessage {
   return { ...ENVELOPE, type: 'navigate', path }
 }
 
-export function searchMessage(query: string): ShellToAppMessage {
-  return { ...ENVELOPE, type: 'search', query }
-}
-
 export function themeMessage(mode: 'light' | 'dark'): ShellToAppMessage {
   return { ...ENVELOPE, type: 'theme', mode }
 }
 
-/** What the drawer acts on. */
+/** What the shell acts on. */
 export type AppEvent =
   | { readonly kind: 'ready'; readonly path: string }
   | { readonly kind: 'path'; readonly path: string; readonly title: string }

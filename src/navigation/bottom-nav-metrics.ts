@@ -1,7 +1,7 @@
 /**
  * How much window the bottom navigation bar takes, as plain numbers.
  *
- * The exact counterpart of `side-nav-metrics.ts`, and for the exact same
+ * The exact counterpart of `apps/shell-rail-metrics.ts`, and for the exact same
  * reason: a second surface now has to subtract this bar from the window before
  * it can size itself (the camera detail, when the operator asks for the bar to
  * stay visible over a single stream), and importing a `.tsx` component to read
@@ -10,7 +10,7 @@
  * ## Why the bar is given an explicit height instead of growing to its content
  *
  * A metric that GUESSES the height of something laid out by padding is a
- * measurement nobody checks. `side-nav-metrics.ts` already says it: "two copies
+ * measurement nobody checks. `apps/shell-rail-metrics.ts` already says it: "two copies
  * of a rail width is how one surface ends up laying out against the other's
  * idea of it". So the bar renders at {@link BOTTOM_NAV_ROW_HEIGHT} + its bottom
  * padding, and this module reports the same expression — one number, drawn and
@@ -50,8 +50,8 @@ export function bottomNavPaddingBottom(insetBottom: number): number {
 }
 
 export interface BottomNavFootprintInput {
-  /** Is the bar on screen at all? A side rail, `fill` and the default single
-   *  stream all hide it. */
+  /** Is the bar on screen at all? `fill` and the default single
+   *  stream hide it. */
   readonly visible: boolean
   /** `useSafeAreaInsets().bottom`. */
   readonly insetBottom: number

@@ -16,7 +16,8 @@ beforeEach(() => {
     serverId: null,
     carried: null,
     lastAppByServer: {},
-    drawerOpen: false,
+    shellSheet: null,
+    immersive: false,
   })
 })
 

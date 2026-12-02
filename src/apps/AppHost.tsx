@@ -1,10 +1,9 @@
 /**
- * AppHost — mounts the drawer, the account sheet and the framed app over the
- * viewer, and settles which app opens at launch.
+ * AppHost — mounts the framed app over the viewer, and settles which app opens at launch.
+ * (The shell's rail and sheet are `ShellLayout`'s.)
  *
- * The viewer stays mounted underneath: its navigation, and the bottom bar or
- * side rail that belongs to it, are simply covered while an embedded app is on
- * screen. Which apps exist is the hub's answer (`apps.listApps`); nothing here
+ * The viewer stays mounted underneath: its navigation and bottom bar are simply
+ * covered while an embedded app is on screen. Which apps exist is the hub's answer (`apps.listApps`); nothing here
  * names one. The launch resolution runs once per session, after the device
  * settings are read and — when the wanted app is an embedded one — after the
  * list has answered.
@@ -21,7 +20,6 @@ import { useTheme } from '../theme/theme-provider.js'
 import { findApp, isHostedEntry } from './app-catalog.js'
 import { DEFAULT_APP, LAUNCH_COVER_MAX_MS, launchCoversViewer, launchResolvable, offeredLaunchPreferences, resolveLaunchApp, resolveSwitchApp, switchResolvable } from './app-launch.js'
 import { useAppStore } from './app-store.js'
-import { AppDrawer } from './AppDrawer.js'
 import { EmbeddedApp } from './EmbeddedApp.js'
 import { applyServerChange } from './server-transition.js'
 import { ServerSwitchLoader } from './ServerSwitchLoader.js'
@@ -114,7 +112,6 @@ export function AppHost(): React.JSX.Element {
           <EmbeddedApp key={info.app.id} info={info} title={t(info.app.label.key, { defaultValue: info.app.label.fallback })} />
         </View>
       ) : null}
-      <AppDrawer />
       <ServerSwitchLoader />
     </>
   )

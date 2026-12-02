@@ -112,7 +112,8 @@ export function shouldOfferLocalSwitch(loadedLocal: boolean, nowLocal: boolean, 
 
 /**
  * The script a native frame runs before its page loads, telling the app the
- * viewer is hosting it (the older signal; the `hello` bridge message is the one
- * an app goes chromeless on). Idempotent.
+ * viewer is hosting it (the older signal). The `hello` bridge message is the one
+ * an app reads to hide the controls the shell already owns (the account, the app
+ * switcher); the app keeps drawing its own navigation. Idempotent.
  */
 export const EMBEDDED_BY_VIEWER_SCRIPT = 'window.__DOMINEVO_VIEWER_EMBED__ = true; true;'

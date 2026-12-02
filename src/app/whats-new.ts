@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.16',
+    date: '2026-12-02',
+    notes: {
+      en: [
+        'A slimmer app shell: one thin rail, Settings back in the bottom bar.',
+        'General settings now live in the shell, next to your account.',
+      ],
+      it: [
+        'Una shell più snella: una barra sottile e Impostazioni di nuovo nella barra in basso.',
+        'Le impostazioni generali ora sono nella shell, accanto al tuo account.',
+      ],
+    },
+  },
+  {
     version: '0.1.15',
     date: '2026-12-01',
     notes: {

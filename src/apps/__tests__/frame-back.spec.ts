@@ -12,7 +12,7 @@ import { mountScreen } from '../../testing/mount.js'
 import { resetRouterStub, routerCalls, setTestCanGoBack } from '../../testing/native-stubs/expo-router.js'
 import { FRAME_BACK_WAIT_MS, goBackInFrame } from '../frame-back.js'
 import { frameController } from '../frame-controller.js'
-import { AppTopStrip } from '../AppTopStrip.js'
+import { ShellStrip } from '../ShellStrip.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 
@@ -80,9 +80,10 @@ describe('goBackInFrame', () => {
   })
 })
 
-describe('the top strip Back', () => {
+describe('the shell strip Back and reload', () => {
   beforeEach(() => resetRouterStub())
-  const strip = () => mountScreen(React.createElement(AppTopStrip, { title: 'Admin', local: true, onMenu: () => undefined }))
+  const onReload = vi.fn()
+  const strip = () => mountScreen(React.createElement(ShellStrip, { title: 'Admin', local: true, railShown: false, onReload }))
 
   it('a frame that moved back keeps the shell where it is', async () => {
     const back = vi.fn(() => Promise.resolve(true))
@@ -118,10 +119,22 @@ describe('the top strip Back', () => {
     release()
   })
 
-  it('puts Back to the right of the menu button', () => {
+  it('puts Back to the right of the avatar when there is no rail', () => {
     const view = strip()
-    const menu = view.getByTestId('app-strip-menu')
+    const avatar = view.getByTestId('shell-avatar-button')
     const back = view.getByTestId('app-strip-back')
-    expect(menu.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(avatar.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('draws no avatar when the shell rail already holds it', () => {
+    const view = mountScreen(React.createElement(ShellStrip, { title: 'Admin', local: true, railShown: true, onReload }))
+    expect(view.queryByTestId('shell-avatar-button')).toBeNull()
+    expect(view.getByTestId('app-strip-back')).toBeTruthy()
+  })
+
+  it('the reload button reloads the frame', () => {
+    const view = strip()
+    fireEvent.click(view.getByTestId('app-strip-reload'))
+    expect(onReload).toHaveBeenCalledTimes(1)
   })
 })

@@ -6,7 +6,7 @@
  * (`ActivityLanes`), the header row of icons above them
  * (`TimelineLaneHeader`) and the soft dots drawn where the cursor crosses each
  * lane (`TimelineCursorLayers`). One module, so none of them can drift from
- * another — the failure mode `side-nav-metrics.ts` and `bottom-nav-metrics.ts`
+ * another — the failure mode `apps/shell-rail-metrics.ts` and `bottom-nav-metrics.ts`
  * were written against.
  *
  * Order, left to right: audio, recording, motion. Each lane has a slot wide

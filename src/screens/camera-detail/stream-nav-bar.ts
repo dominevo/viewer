@@ -1,26 +1,15 @@
 /**
- * stream-nav-bar — whether the app's main navigation stays on screen while a
+ * stream-nav-bar — whether the Viewer's bottom bar stays on screen while a
  * single camera is open, and what that costs the column underneath.
  *
- * ## The gap this closes
- *
  * The camera detail is a STACK route pushed OVER the tabs, and it paints
- * opaque, so the tab navigator's bar is simply covered. On a wide window the
- * screen already fixes this by mounting `SideNavRail` itself (2026-08-20) — the
- * rail IS the navigation there and it is always on. On a phone in portrait
- * there was no equivalent, so opening a camera left the operator with no way
- * back to Libreria or Griglie except the back arrow.
- *
- * The setting adds the missing half, and nothing more: `stream.navBarOnStream`
- * mounts the SAME bottom bar the tab navigator would have drawn for this
- * window. Where the rail is already showing, the navigation is already visible
- * and the setting has nothing to add — which is why {@link
- * shouldShowStreamNavBar} refuses on `showSidebar` rather than drawing two
- * navigations at once.
+ * opaque, so the tab navigator's bar is simply covered. `stream.navBarOnStream`
+ * mounts the SAME bottom bar the tab navigator would have drawn, at every
+ * width: the shell rail is the app switcher, not the Viewer's navigation, so a
+ * wide window needs the bar here exactly as a phone does.
  *
  * `fill` keeps its meaning untouched: an explicit fullscreen, and a phone in
- * landscape, own the whole window. That is the same gate `SideNavRail` is
- * behind on this screen, quoted rather than re-decided.
+ * landscape, own the whole window.
  *
  * Pure — no React. The bar itself is `navigation/BottomNavBar.tsx` and its
  * height is `navigation/bottom-nav-metrics.ts`.
@@ -29,19 +18,13 @@
 export interface StreamNavBarInput {
   /** `settings.stream.navBarOnStream`. OFF by default — today's behaviour. */
   readonly enabled: boolean
-  /** Is the side rail on screen? Then the navigation already is. */
-  readonly showSidebar: boolean
   /** The picture owns the window (explicit fullscreen, or a phone in landscape). */
   readonly fill: boolean
 }
 
 /** Does the single-stream screen draw the bottom navigation bar? */
-export function shouldShowStreamNavBar({
-  enabled,
-  showSidebar,
-  fill,
-}: StreamNavBarInput): boolean {
-  return enabled && !showSidebar && !fill
+export function shouldShowStreamNavBar({ enabled, fill }: StreamNavBarInput): boolean {
+  return enabled && !fill
 }
 
 export interface StreamColumnHeightInput {

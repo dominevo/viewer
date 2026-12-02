@@ -33,7 +33,7 @@ export function ServerSwitchSheet({ onClose }: ServerSwitchSheetProps): React.JS
   const { servers, server, switchServer, removeServer } = useServer()
   const confirm = useConfirm()
   const notice = useNotice()
-  const setDrawerOpen = useAppStore((s) => s.setDrawerOpen)
+  const closeShellSheet = useAppStore((s) => s.closeShellSheet)
   const setServerSwitch = useAppStore((s) => s.setServerSwitch)
 
   const labelOf = (saved: (typeof servers)[number]): string =>
@@ -42,7 +42,7 @@ export function ServerSwitchSheet({ onClose }: ServerSwitchSheetProps): React.JS
   const switchTo = (saved: (typeof servers)[number]): void => {
     const id = saved.id
     onClose()
-    setDrawerOpen(false)
+    closeShellSheet()
     if (id === server?.id) return
     // The sheet is closed with the tap: the cover lives in the store and stays until the outcome.
     setServerSwitch({ name: labelOf(saved) })
@@ -60,7 +60,7 @@ export function ServerSwitchSheet({ onClose }: ServerSwitchSheetProps): React.JS
 
   const addServer = (): void => {
     onClose()
-    setDrawerOpen(false)
+    closeShellSheet()
     router.push('/add-server')
   }
 

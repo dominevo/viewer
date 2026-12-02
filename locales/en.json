@@ -912,7 +912,6 @@
       "overlaySizeLarge": "Large",
       "general": "General",
       "segments": {
-        "viewing": "Viewing",
         "app": "App",
         "advanced": "Advanced"
       },
@@ -4264,7 +4263,6 @@
     "apps": {
       "apps": "Apps",
       "openMenu": "Open menu",
-      "closeMenu": "Close menu",
       "routeLocal": "LOCAL",
       "routeRemote": "REMOTE",
       "reload": "Reload",
@@ -4282,15 +4280,12 @@
       "unsupported": "{{name}} cannot be shown here",
       "unsupportedBody": "This app has no page the viewer can open.",
       "launchLast": "Last used",
-      "searchPlaceholder": "Search apps, devices, integrations",
-      "searchPages": "Pages",
-      "searchDevices": "Devices",
-      "searchIntegrations": "Integrations",
-      "searchNothing": "Nothing found",
-      "searching": "Searching…",
-      "searchFailed": "Search is unavailable",
       "unavailable": "Apps are unavailable right now.",
-      "loading": "Loading apps…"
+      "loading": "Loading apps…",
+      "generalSettings": "General settings",
+      "myAccess": "My access",
+      "reloadApp": "Reload app",
+      "shellTitle": "Menu"
     },
     "recordMenu": {
       "open": "Recording actions",

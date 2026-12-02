@@ -15,9 +15,8 @@ describe('the top bar wiring (#691)', () => {
     expect(tabs).toMatch(/TopInsetSpentContext\.Provider value=\{showHomeBar\}/)
   })
 
-  it('the rail and the bottom capsule give up the Activity centre only while the bar carries them', () => {
-    expect(tabs.match(/chrome=\{showHomeBar \? 'nav' : 'full'\}/g)).toHaveLength(2)
-    expect(read('navigation/SideNavRail.tsx')).toMatch(/chrome = 'full'/)
+  it('the bottom capsule gives up the Activity centre only while the bar carries it', () => {
+    expect(tabs.match(/chrome=\{showHomeBar \? 'nav' : 'full'\}/g)).toHaveLength(1)
     expect(read('navigation/BottomNavBar.tsx')).toMatch(/chrome = 'full'/)
   })
 
@@ -46,9 +45,9 @@ describe('the top bar wiring (#691)', () => {
     expect(camera).not.toMatch(/HomeBar|HeaderMenuButton/)
   })
 
-  it('the wide bar search opens the drawer search, not a second search', () => {
+  it('the shell has no search: neither the bar nor the store carries one', () => {
     const bar = read('navigation/HomeBar.tsx')
-    expect(bar).toMatch(/openDrawerSearch/)
-    expect(read('apps/AppDrawer.tsx')).toMatch(/autoFocus: searchFocus/)
+    expect(bar).not.toMatch(/Search/)
+    expect(read('apps/app-store.ts')).not.toMatch(/SearchFocus|openDrawerSearch/)
   })
 })

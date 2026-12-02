@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * The navigation bar in the real tree: it is absent by default, present when
- * the operator switches it on, and it never doubles up with the side rail.
+ * the operator switches it on, at every width: the Viewer has no side rail any more.
  *
  * The default case is the one that matters most. This screen is the operator's
  * daily surface and the setting ships OFF, so a bar that appeared without being
@@ -90,15 +90,13 @@ describe('the bar appears only when the setting is on', () => {
     setTestViewport(IPHONE_PORTRAIT)
     const bar = navBar(await openTheater())
     expect(bar).not.toBeNull()
-    for (const label of ['Cameras', 'Grids', 'Library']) {
+    for (const label of ['Cameras', 'Grids', 'Library', 'Settings']) {
       expect(bar?.textContent, label).toContain(label)
     }
-    // Settings left the bar: it is a route behind the drawer now. The bar carries
-    // no avatar (the one avatar is the shell top bar's), and the Activity centre
-    // only while it has something not yet dismissed.
-    expect(bar?.textContent).not.toContain('Settings')
+    // The bar carries no avatar (the shell's), and the Activity centre only
+    // while it has something not yet dismissed.
     expect(bar?.querySelector('[data-testid="user-menu-button"]')).toBeNull()
-    expect(bar?.querySelector('[data-testid="drawer-menu-button"]')).toBeNull()
+    expect(bar?.querySelector('[data-testid="shell-avatar-button"]')).toBeNull()
     expect(bar?.querySelector('[data-testid="activity-button"]')).toBeNull()
     act(() => {
       useActivityStore.setState({ items: [queuedJob({ id: 'job:1', jobKind: 'face-assign', title: 'Assign', now: 1 })] })
@@ -110,9 +108,16 @@ describe('the bar appears only when the setting is on', () => {
   })
 })
 
-describe('it never doubles the navigation, and never fights the picture', () => {
-  it('a tablet in landscape keeps the side rail and grows no second bar', async () => {
+describe('it follows the setting at every width, and never fights the picture', () => {
+  it('a tablet in landscape gets it too, under the picture, next to the shelf', async () => {
     setNavBarSetting(true)
+    setTestViewport(IPAD_LANDSCAPE)
+    const root = await openTheater()
+    expect(navBar(root)).not.toBeNull()
+    expect(root.querySelector(`[data-testid="${CAMERA_SHELF_TEST_ID}"]`)).not.toBeNull()
+  })
+
+  it('a tablet in landscape does NOT get it by default', async () => {
     setTestViewport(IPAD_LANDSCAPE)
     expect(navBar(await openTheater())).toBeNull()
   })
@@ -121,20 +126,5 @@ describe('it never doubles the navigation, and never fights the picture', () => 
     setNavBarSetting(true)
     setTestViewport(IPHONE_LANDSCAPE)
     expect(navBar(await openTheater())).toBeNull()
-  })
-
-  it('and the shelf is never on screen next to it, in either direction', async () => {
-    // The operator's stated worry, checked at the mount rather than argued:
-    // the two surfaces that compete for the space under the picture.
-    setNavBarSetting(true)
-    for (const viewport of [IPHONE_PORTRAIT, IPAD_LANDSCAPE]) {
-      setTestViewport(viewport)
-      const root = await openTheater()
-      const both =
-        navBar(root) !== null &&
-        root.querySelector(`[data-testid="${CAMERA_SHELF_TEST_ID}"]`) !== null
-      expect(both).toBe(false)
-      cleanup()
-    }
   })
 })

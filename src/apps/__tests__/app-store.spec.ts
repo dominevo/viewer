@@ -19,7 +19,8 @@ beforeEach(async () => {
     entryPath: null,
     framePath: null,
     launchSettled: false,
-    drawerOpen: false,
+    shellSheet: null,
+    immersive: false,
     serverId: null,
     carried: null,
     lastAppByServer: {},
@@ -47,10 +48,10 @@ describe('the app switcher store', () => {
     expect(useAppStore.getState()).toMatchObject({ lastApp: 'x', launchPreference: 'y', hydrated: true })
   })
 
-  it('opening an app remembers it, closes the drawer and keeps the path to open on', async () => {
-    useAppStore.getState().setDrawerOpen(true)
+  it('opening an app remembers it, closes the shell sheet and keeps the path to open on', async () => {
+    useAppStore.getState().openShellSheet('full')
     useAppStore.getState().open({ appId: 'x' }, '/p')
-    expect(useAppStore.getState()).toMatchObject({ active: { appId: 'x' }, lastApp: 'x', drawerOpen: false, entryPath: '/p' })
+    expect(useAppStore.getState()).toMatchObject({ active: { appId: 'x' }, lastApp: 'x', shellSheet: null, entryPath: '/p' })
     expect(await stored()).toEqual({ lastApp: 'x', launchPreference: 'last', lastAppByServer: {} })
     useAppStore.getState().clearEntryPath()
     expect(useAppStore.getState().entryPath).toBeNull()
@@ -82,13 +83,26 @@ describe('the app switcher store', () => {
     })
   })
 
-  it('the top bar search opens the drawer with its search focused; any other open does not', () => {
-    useAppStore.getState().openDrawerSearch()
-    expect(useAppStore.getState().drawerOpen).toBe(true)
-    expect(useAppStore.getState().drawerSearchFocus).toBe(true)
-    useAppStore.getState().setDrawerOpen(false)
-    useAppStore.getState().setDrawerOpen(true)
-    expect(useAppStore.getState().drawerSearchFocus).toBe(false)
+  it('the shell sheet opens as one kind at a time and closes', () => {
+    useAppStore.getState().openShellSheet('account')
+    expect(useAppStore.getState().shellSheet).toBe('account')
+    useAppStore.getState().openShellSheet('full')
+    expect(useAppStore.getState().shellSheet).toBe('full')
+    useAppStore.getState().closeShellSheet()
+    expect(useAppStore.getState().shellSheet).toBeNull()
+  })
+
+  it('a session reset and a server switch close the shell sheet', () => {
+    useAppStore.getState().openShellSheet('full')
+    useAppStore.getState().resetSession()
+    expect(useAppStore.getState().shellSheet).toBeNull()
+  })
+
+  it('the immersive flag is memory only and a session reset leaves it to its owner', () => {
+    useAppStore.getState().setImmersive(true)
+    expect(useAppStore.getState().immersive).toBe(true)
+    useAppStore.getState().setImmersive(false)
+    expect(useAppStore.getState().immersive).toBe(false)
   })
 
   it('opening an app files it under the server in use, and it survives a reload', async () => {

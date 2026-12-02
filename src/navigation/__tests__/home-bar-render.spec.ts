@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * HomeBar, mounted: the avatar opens the app drawer, the bell is the element the
+ * HomeBar, mounted: the avatar opens the shell sheet, the bell is the element the
  * navigator wraps in its notifications trigger, the wide title names `/` as
  * Cameras, and the bar clears a side notch.
  */
@@ -25,16 +25,16 @@ const wrapBell = (children: React.ReactElement): React.JSX.Element => {
 
 beforeEach(() => {
   wrapped.length = 0
-  useAppStore.getState().setDrawerOpen(false)
+  useAppStore.getState().closeShellSheet()
 })
 afterEach(cleanup)
 
 describe('HomeBar', () => {
-  it('opens the app drawer from the avatar', () => {
+  it('opens the shell sheet from the avatar (phone)', () => {
     const view = mountScreen(React.createElement(HomeBar, { variant: 'phone', pathname: '/cameras', wrapBell }))
-    expect(useAppStore.getState().drawerOpen).toBe(false)
-    fireEvent.click(view.getByTestId('drawer-menu-button'))
-    expect(useAppStore.getState().drawerOpen).toBe(true)
+    expect(useAppStore.getState().shellSheet).toBeNull()
+    fireEvent.click(view.getByTestId('shell-avatar-button'))
+    expect(useAppStore.getState().shellSheet).toBe('full')
   })
 
   it('hands the bell to the navigator wrapper, which routes it to notifications', () => {
@@ -46,6 +46,16 @@ describe('HomeBar', () => {
   it('names the phone bar after the tab, so the bar is the tab\'s only header (#707)', () => {
     const view = mountScreen(React.createElement(HomeBar, { variant: 'phone', pathname: '/grids', wrapBell }))
     expect(view.getByTestId('home-bar').textContent).toContain('Grids')
+  })
+
+  it('the wide bar carries no avatar: the rail owns the account', () => {
+    const view = mountScreen(React.createElement(HomeBar, { variant: 'wide', pathname: '/', wrapBell }))
+    expect(view.queryByTestId('shell-avatar-button')).toBeNull()
+  })
+
+  it('has no search in the shell', () => {
+    const view = mountScreen(React.createElement(HomeBar, { variant: 'phone', pathname: '/cameras', wrapBell }))
+    expect(view.queryByTestId('home-bar-search')).toBeNull()
   })
 
   it('names the wide bar after Cameras on the index route', () => {

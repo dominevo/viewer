@@ -3,25 +3,27 @@ import {
   isLandscapeViewport,
   isTabletViewport,
   shouldRestorePortraitLock,
-  shouldShowSidebar,
+  shouldShowShellRail,
   shouldUseWideDetail,
 } from '../sidebar-rules.js'
 
-describe('shouldShowSidebar', () => {
-  it('shows sidebar on a real tablet (shortest side >= 768)', () => {
-    expect(shouldShowSidebar({ width: 1024, height: 768, isWeb: false })).toBe(true)
+describe('shouldShowShellRail', () => {
+  it('shows the rail on a real tablet (shortest side >= 768)', () => {
+    expect(shouldShowShellRail({ width: 1024, height: 768, isWeb: false })).toBe(true)
+    expect(shouldShowShellRail({ width: 820, height: 1180, isWeb: false })).toBe(true)
   })
-  it('shows sidebar on phone-landscape (width > height, shortest side < 768)', () => {
-    expect(shouldShowSidebar({ width: 932, height: 430, isWeb: false })).toBe(true)
+  it('has no rail on a phone in landscape — the avatar opens the sheet there', () => {
+    expect(shouldShowShellRail({ width: 932, height: 430, isWeb: false })).toBe(false)
   })
-  it('hides sidebar on phone-portrait (native)', () => {
-    expect(shouldShowSidebar({ width: 390, height: 844, isWeb: false })).toBe(false)
+  it('has no rail on a phone in portrait', () => {
+    expect(shouldShowShellRail({ width: 390, height: 844, isWeb: false })).toBe(false)
   })
-  it('shows sidebar on wide web even when short (e.g. 1280x720 browser)', () => {
-    expect(shouldShowSidebar({ width: 1280, height: 720, isWeb: true })).toBe(true)
+  it('shows the rail on a wide web window even when short (1280x720 browser)', () => {
+    expect(shouldShowShellRail({ width: 1280, height: 720, isWeb: true })).toBe(true)
   })
-  it('keeps bottom nav on a narrow web window (phone-sized browser)', () => {
-    expect(shouldShowSidebar({ width: 420, height: 800, isWeb: true })).toBe(false)
+  it('has no rail on a narrow web window (phone-sized browser)', () => {
+    expect(shouldShowShellRail({ width: 420, height: 800, isWeb: true })).toBe(false)
+    expect(shouldShowShellRail({ width: 390, height: 844, isWeb: true })).toBe(false)
   })
 })
 

@@ -910,7 +910,6 @@
       "overlaySizeLarge": "Grande",
       "general": "Generale",
       "segments": {
-        "viewing": "Visione",
         "app": "App",
         "advanced": "Avanzate"
       },
@@ -4264,7 +4263,6 @@
     "apps": {
       "apps": "App",
       "openMenu": "Apri il menu",
-      "closeMenu": "Chiudi il menu",
       "routeLocal": "LOCALE",
       "routeRemote": "REMOTO",
       "reload": "Ricarica",
@@ -4282,15 +4280,12 @@
       "unsupported": "{{name}} non può essere mostrata qui",
       "unsupportedBody": "Questa app non ha una pagina che il viewer possa aprire.",
       "launchLast": "Ultima usata",
-      "searchPlaceholder": "Cerca app, dispositivi, integrazioni",
-      "searchPages": "Pagine",
-      "searchDevices": "Dispositivi",
-      "searchIntegrations": "Integrazioni",
-      "searchNothing": "Nessun risultato",
-      "searching": "Ricerca…",
-      "searchFailed": "Ricerca non disponibile",
       "unavailable": "Le app non sono disponibili al momento.",
-      "loading": "Caricamento app…"
+      "loading": "Caricamento app…",
+      "generalSettings": "Impostazioni generali",
+      "myAccess": "Il mio accesso",
+      "reloadApp": "Ricarica app",
+      "shellTitle": "Menu"
     },
     "recordMenu": {
       "open": "Azioni di registrazione",

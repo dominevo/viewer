@@ -26,6 +26,12 @@ export interface ActiveApp {
   readonly appId: AppId
 }
 
+/**
+ * Which shell sheet is open. `account` (the rail's avatar): who is signed in and the account rows.
+ * `full` (the phone's avatar): the same, preceded by the apps and General settings.
+ */
+export type ShellSheetKind = 'account' | 'full'
+
 export interface PersistedAppSwitcher {
   readonly lastApp: AppId
   readonly launchPreference: LaunchPreference
@@ -80,11 +86,12 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   readonly serverId: string | null
   /** Set by a server switch: the app that was on screen, which the new server keeps when it offers it. */
   readonly carried: { readonly appId: AppId } | null
-  readonly drawerOpen: boolean
+  /** The shell sheet on screen, or `null`. */
+  readonly shellSheet: ShellSheetKind | null
   /** The server being switched to, while `switchServer` runs: a full-page loader names it. */
   readonly serverSwitch: { readonly name: string } | null
-  /** The drawer was opened from the top bar's search field: its search takes focus. */
-  readonly drawerSearchFocus: boolean
+  /** A screen owns the whole window (fullscreen camera, grid wall): the shell rail steps aside. */
+  readonly immersive: boolean
   /** The path the embedded app last reported, to tick its nav item. */
   readonly framePath: string | null
   hydrate: () => Promise<void>
@@ -100,15 +107,15 @@ interface AppSwitcherState extends PersistedAppSwitcher {
    * the old one, carry it to the new one, and let the launch resolution pick.
    */
   switchServer: (toServerId: string) => void
-  setDrawerOpen: (open: boolean) => void
+  openShellSheet: (kind: ShellSheetKind) => void
+  closeShellSheet: () => void
   setServerSwitch: (target: { readonly name: string } | null) => void
-  /** Open the drawer with its search focused (the wide top bar's search field). */
-  openDrawerSearch: () => void
+  setImmersive: (immersive: boolean) => void
   setFramePath: (path: string | null) => void
   /** The embedded app took the path it was asked to open on. */
   clearEntryPath: () => void
   /**
-   * Sign-out / server switch: leave the embedded app, close the drawer and
+   * Sign-out / server switch: leave the embedded app, close the shell sheet and
    * let the next session resolve its own launch app. The remembered app and the
    * launch preference are this device's and stay.
    */
@@ -123,9 +130,9 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   launchSettled: false,
   serverId: null,
   carried: null,
-  drawerOpen: false,
+  shellSheet: null,
   serverSwitch: null,
-  drawerSearchFocus: false,
+  immersive: false,
   framePath: null,
   hydrate: async () => {
     if (get().hydrated) return
@@ -140,7 +147,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   open: (app, entryPath) => {
     const { serverId, lastAppByServer, launchPreference } = get()
     const byServer = serverId === null ? lastAppByServer : { ...lastAppByServer, [serverId]: app.appId }
-    set({ active: app, lastApp: app.appId, lastAppByServer: byServer, drawerOpen: false, entryPath: entryPath ?? null, framePath: null })
+    set({ active: app, lastApp: app.appId, lastAppByServer: byServer, shellSheet: null, entryPath: entryPath ?? null, framePath: null })
     persist({ lastApp: app.appId, launchPreference, lastAppByServer: byServer })
   },
   settleLaunch: (app) => {
@@ -163,16 +170,16 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
       entryPath: null,
       framePath: null,
       launchSettled: false,
-      drawerOpen: false,
-      drawerSearchFocus: false,
+      shellSheet: null,
     })
     persist({ lastApp, launchPreference, lastAppByServer: byServer })
   },
-  setDrawerOpen: (drawerOpen) => set({ drawerOpen, drawerSearchFocus: false }),
+  openShellSheet: (shellSheet) => set({ shellSheet }),
+  closeShellSheet: () => set({ shellSheet: null }),
   setServerSwitch: (serverSwitch) => set({ serverSwitch }),
-  openDrawerSearch: () => set({ drawerOpen: true, drawerSearchFocus: true }),
+  setImmersive: (immersive) => set({ immersive }),
   setFramePath: (framePath) => set({ framePath }),
   clearEntryPath: () => set({ entryPath: null }),
   resetSession: () =>
-    set({ active: { appId: DEFAULT_APP }, entryPath: null, framePath: null, launchSettled: false, carried: null, drawerOpen: false, drawerSearchFocus: false }),
+    set({ active: { appId: DEFAULT_APP }, entryPath: null, framePath: null, launchSettled: false, carried: null, shellSheet: null }),
 }))

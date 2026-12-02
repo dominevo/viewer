@@ -1,10 +1,10 @@
 /**
  * launch-choices — the rows of the "Open at launch" picker, as pure rules: "last
- * used" and one row per app the hub offered, labelled the way the drawer labels it.
+ * used" and one row per app the hub offered, labelled the way the shell labels it.
  */
 import type { AppCatalog } from './app-catalog.js'
 import { offeredLaunchPreferences, type LaunchPreference } from './app-launch.js'
-import type { Translate } from './drawer-model.js'
+import type { Translate } from './shell-model.js'
 
 export interface LaunchChoice {
   readonly preference: LaunchPreference

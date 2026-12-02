@@ -1,0 +1,85 @@
+/**
+ * use-shell — the shell's shared reads and the one place its actions live, so the rail,
+ * the sheet and the strip never draw a second copy of "which apps", "is the rail shown" or
+ * "what a tap on General settings does".
+ */
+import { useCallback, useEffect, useMemo } from 'react'
+import { useRouter } from 'expo-router'
+import { useTranslation } from 'react-i18next'
+import type { AppLabel } from '@dominevo/types'
+
+import { useAppCatalog } from '../data/use-apps.js'
+import { hapticTap } from '../lib/haptics.js'
+import { useShellRail } from '../hooks/use-responsive.js'
+import { ACCOUNT_PATH } from '../screens/account/AccountScreen.js'
+import { hostedAppOf } from './app-catalog.js'
+import { useAppStore } from './app-store.js'
+import { GENERAL_SETTINGS_PATH, buildShellApps, isShellRailShown, type ShellApps } from './shell-model.js'
+
+/** Is the shell rail drawn right now: the window fits it and no screen owns the whole window. */
+export function useShellRailShown(): boolean {
+  const fits = useShellRail()
+  const immersive = useAppStore((s) => s.immersive)
+  return isShellRailShown({ fits, immersive })
+}
+
+/** A screen that owns the whole window (a grid wall, the camera in fill mode) hides the rail while `on`. */
+export function useShellImmersive(on: boolean): void {
+  const setImmersive = useAppStore((s) => s.setImmersive)
+  useEffect(() => {
+    if (!on) return undefined
+    setImmersive(true)
+    return () => setImmersive(false)
+  }, [on, setImmersive])
+}
+
+/** The hub's apps, the active one selected. */
+export function useShellApps(): ShellApps {
+  const { t } = useTranslation()
+  const { catalog } = useAppCatalog()
+  const activeAppId = useAppStore((s) => s.active.appId)
+  const translate = useMemo(() => (label: AppLabel): string => t(label.key, { defaultValue: label.fallback }), [t])
+  return useMemo(() => buildShellApps({ catalog, activeAppId, translate }), [catalog, activeAppId, translate])
+}
+
+export interface ShellActions {
+  /** Switch app; the hosted one is the shell's own (`appId: null`). */
+  readonly goApp: (id: string) => void
+  /** The shell's own General settings screen, over whatever is framed. */
+  readonly goGeneralSettings: () => void
+  /** The account screen, over whatever is framed. */
+  readonly goAccount: () => void
+}
+
+export function useShellActions(): ShellActions {
+  const router = useRouter()
+  const { catalog } = useAppCatalog()
+  const activeAppId = useAppStore((s) => s.active.appId)
+  const openApp = useAppStore((s) => s.open)
+  const closeShellSheet = useAppStore((s) => s.closeShellSheet)
+  const hostedId = hostedAppOf(catalog)?.app.id ?? null
+
+  const goApp = useCallback(
+    (id: string): void => {
+      hapticTap()
+      closeShellSheet()
+      const isHosted = hostedId === id
+      if (isHosted && activeAppId === null) return
+      if (!isHosted && activeAppId === id) return
+      openApp({ appId: isHosted ? null : id })
+    },
+    [hostedId, activeAppId, openApp, closeShellSheet],
+  )
+  const goShellScreen = useCallback(
+    (path: string): void => {
+      hapticTap()
+      closeShellSheet()
+      openApp({ appId: null })
+      router.push(path)
+    },
+    [openApp, closeShellSheet, router],
+  )
+  const goGeneralSettings = useCallback((): void => goShellScreen(GENERAL_SETTINGS_PATH), [goShellScreen])
+  const goAccount = useCallback((): void => goShellScreen(ACCOUNT_PATH), [goShellScreen])
+  return { goApp, goGeneralSettings, goAccount }
+}

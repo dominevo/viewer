@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { helloMessage, interpretAppMessage, navigateMessage, searchMessage, themeMessage } from '../bridge-host.js'
+import { helloMessage, interpretAppMessage, navigateMessage, themeMessage } from '../bridge-host.js'
 
 const ENV = { dominevo: 'app-bridge', v: 1 } as const
 
@@ -8,9 +8,8 @@ describe('what the shell says to an app', () => {
   it('hello is the versioned envelope', () => {
     expect(helloMessage()).toEqual({ ...ENV, type: 'hello' })
   })
-  it('navigate, search and theme carry their payload', () => {
+  it('navigate and theme carry their payload', () => {
     expect(navigateMessage('/x')).toEqual({ ...ENV, type: 'navigate', path: '/x' })
-    expect(searchMessage('cam')).toEqual({ ...ENV, type: 'search', query: 'cam' })
     expect(themeMessage('dark')).toEqual({ ...ENV, type: 'theme', mode: 'dark' })
   })
 })

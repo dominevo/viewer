@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { orderServers, userInitial } from '../user-menu.js'
-import { navItems, registeredTabs } from '../nav-items.js'
+import { navItems } from '../nav-items.js'
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const read = (relative: string): string => readFileSync(path.join(SRC, relative), 'utf8')
@@ -26,19 +26,16 @@ describe('the account menu', () => {
   })
 })
 
-describe('Settings is a route, not a destination in the bar', () => {
-  it('the bar lists Cameras, Grids, Library (Events) and Notifications — no Settings', () => {
-    expect(navItems.map((i) => i.name)).not.toContain('settings')
-    expect(navItems.map((i) => i.name)).toEqual(['cameras', 'grids', 'events', 'notifications'])
+describe('the Viewer bottom bar, at every width', () => {
+  it('lists Cameras, Events, Grids, Notifications and Settings', () => {
+    expect(navItems.map((i) => i.name).sort()).toEqual(
+      ['cameras', 'events', 'grids', 'notifications', 'settings'].sort(),
+    )
   })
 
-  it('but the tab navigator still registers /settings so the route resolves', () => {
-    expect(registeredTabs.map((i) => i.name)).toContain('settings')
-    expect(read('navigation/TabsNavigator.tsx')).toContain('registeredTabs.map')
-  })
-
-  it('both navigation surfaces carry the cluster (Activity only, the account lives in the drawer)', () => {
-    expect(read('navigation/BottomNavBar.tsx')).toContain('<NavAccountCluster')
-    expect(read('navigation/SideNavRail.tsx')).toContain('<NavAccountCluster')
+  it('the tab navigator registers its tabs from the same list and draws no side rail', () => {
+    const nav = read('navigation/TabsNavigator.tsx')
+    expect(nav).toContain('navItems')
+    expect(nav).not.toContain('SideNavRail')
   })
 })

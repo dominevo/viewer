@@ -117,13 +117,12 @@ export interface StreamDefaults {
    *  it grows past 16:9 (no black bars). */
   readonly pinchExpandsHeight: boolean
   /**
-   * Keep the app's main navigation (Cameras / Library / Grids / Settings) on
+   * Keep the app's main navigation (Cameras / Library / Grids / Notifications / Settings) on
    * screen while a single camera is open.
    *
    * The camera detail is a stacked route painted OVER the tabs, so the bottom
-   * bar is covered — on a wide window the screen already mounts `SideNavRail`
-   * itself, on a phone there was nothing. OFF by default, which is exactly
-   * today's behaviour. See `screens/camera-detail/stream-nav-bar.ts` for where
+   * bar is covered. The setting draws it again, at every width. OFF by default,
+   * which is exactly today's behaviour. See `screens/camera-detail/stream-nav-bar.ts` for where
    * it does and does not apply.
    */
   readonly navBarOnStream: boolean

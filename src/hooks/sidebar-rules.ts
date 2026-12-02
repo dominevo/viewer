@@ -13,8 +13,8 @@
  * whenever the caller knows it.
  *
  * "Does this WINDOW have room for X?" is a question about the window, and it
- * stays keyed to the window: {@link shouldShowSidebar} asks whether the nav
- * LABELS fit, which is a fit question, not a device question.
+ * stays keyed to the window: {@link shouldShowShellRail} asks whether the rail
+ * fits beside the content, which is a fit question, not a device question.
  *
  * The distinction is the fix for a reported defect, not decoration. The tablet
  * test used to be `Math.min(windowWidth, windowHeight) >= 768`, and in landscape
@@ -29,13 +29,12 @@
 
 /** Shortest side (pt) at/above which a device is a tablet. A phone's shortest
  *  side stays ~390–430, so keying off the SHORTEST side is what stops a phone in
- *  landscape (932×430) reading as a tablet and getting the wide labelled sidebar
- *  whose labels then truncated ("Telecan", "Grigl"…). */
+ *  landscape (932×430) reading as a tablet and getting the shell rail it has no room for. */
 export const TABLET_MIN_SIDE = 768
 
-/** Width (pt) at/above which a web window gets the persistent sidebar even when
- *  its height is short (a landscape laptop browser). */
-export const WEB_SIDEBAR_MIN_WIDTH = 900
+/** Width (pt) at/above which a web window gets the shell rail even when its
+ *  height is short (a landscape laptop browser). */
+export const WEB_RAIL_MIN_WIDTH = 900
 
 /** Width (pt) at/above which a web window is wide enough for the camera-detail
  *  WIDE layout: stream column + the fixed 380px vertical timeline rail. Below
@@ -48,11 +47,11 @@ export interface ViewportSize {
   readonly height: number
 }
 
-export interface SidebarInput extends ViewportSize {
+export interface ShellRailInput extends ViewportSize {
   readonly isWeb: boolean
 }
 
-export interface ViewportInput extends SidebarInput {
+export interface ViewportInput extends ShellRailInput {
   /**
    * Shortest side (pt) of the DEVICE screen — `Dimensions.get('screen')`, which
    * no soft keyboard, browser chrome or window resize can shrink.
@@ -118,18 +117,19 @@ export function isTabletViewport(input: ViewportInput): boolean {
 }
 
 /**
- * Side nav shows for: a real tablet (shortest side >= 768), a phone in
- * landscape, OR a wide web window.
+ * The shell rail (the thin 48 pt column with the app selector, general settings
+ * and the account avatar) shows for: a real tablet (shortest side >= 768) OR a
+ * wide web window. A phone — portrait AND landscape — has no rail: its avatar
+ * opens the shell sheet instead.
  *
- * Still keyed to the WINDOW on purpose: this is the "do the labels fit" question
- * (see the module docblock), and a tablet in a narrow split view genuinely has
- * no room for the labelled rail.
+ * Keyed to the WINDOW on purpose: this is the "is there room beside the content"
+ * question (see the module docblock), and a tablet in a narrow split view has
+ * none.
  */
-export function shouldShowSidebar({ width, height, isWeb }: SidebarInput): boolean {
+export function shouldShowShellRail({ width, height, isWeb }: ShellRailInput): boolean {
   const isTablet = Math.min(width, height) >= TABLET_MIN_SIDE
-  const isPhoneLandscape = Math.min(width, height) < TABLET_MIN_SIDE && width > height
-  const isWideWeb = isWeb && width >= WEB_SIDEBAR_MIN_WIDTH
-  return isTablet || isPhoneLandscape || isWideWeb
+  const isWideWeb = isWeb && width >= WEB_RAIL_MIN_WIDTH
+  return isTablet || isWideWeb
 }
 
 /**

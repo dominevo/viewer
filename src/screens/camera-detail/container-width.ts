@@ -23,8 +23,8 @@
  *     therefore stamped with the window width it was taken in and is refused
  *     for any other.
  *  3. **The fallback ignored the rail.** `winWidth` is the WINDOW; this screen
- *     draws `SideNavRail` beside the column, so the real column is narrower by
- *     `sideNavFootprint()`. On an iPad 11" (1194pt) the unmeasured frame
+ *     sits beside the shell rail, so the real column is narrower by
+ *     `shellRailFootprint()`. On an iPad 11" (1194pt) the unmeasured frame
  *     computed a 380pt rail and an 814pt picture for a column that is 1122pt
  *     wide with a 340pt rail — the picture overlapping the rail — and then
  *     jumped when the measurement arrived.
@@ -33,7 +33,7 @@
  * shrinks the height without moving this column, and invalidating on it would
  * throw away a good measurement several times per keystroke.
  */
-import { sideNavFootprint, type SideNavFootprintInput } from '../../navigation/side-nav-metrics.js'
+import { shellRailFootprint, type ShellRailFootprintInput } from '../../apps/shell-rail-metrics.js'
 
 export interface MeasuredContainerWidth {
   /** What `onLayout` reported. */
@@ -46,8 +46,8 @@ export interface ContainerWidthInput {
   /** The last accepted layout pass, or `null` before the first one. */
   readonly measured: MeasuredContainerWidth | null
   readonly windowWidth: number
-  /** What the side nav takes out of the window right now. */
-  readonly sideNav: SideNavFootprintInput
+  /** What the shell rail takes out of the window right now. */
+  readonly shellRail: ShellRailFootprintInput
 }
 
 /** `true` when a layout pass is worth keeping: a real, positive width. */
@@ -100,12 +100,12 @@ export function containerWidthSource({
 export function resolveContainerWidth({
   measured,
   windowWidth,
-  sideNav,
+  shellRail,
 }: ContainerWidthInput): number {
   if (acceptsMeasurement(measured, windowWidth)) {
     return measured.width
   }
-  const derived = windowWidth - sideNavFootprint(sideNav)
+  const derived = windowWidth - shellRailFootprint(shellRail)
   return derived > 0 ? derived : Math.max(0, windowWidth)
 }
 

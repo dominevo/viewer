@@ -1,8 +1,11 @@
 /**
- * AppTopStrip — the one thin strip over a framed app (Admin):
- * [menu] [back] title, where the route is (LOCAL / REMOTE) and a reload. Back goes back inside
- * the app while the frame really moves back, and at the app's root returns to the previous screen, or to
- * the Cameras tab when there is none; the drawer reaches everything else.
+ * ShellStrip — the slim strip (40 px) over a framed app on a phone and on a native tablet:
+ * [avatar] [back] app name · route badge · [reload]. The avatar is there only where no rail
+ * carries it. Back goes back inside the app while the frame really moves back, and at the app's
+ * root returns to the previous screen, or to the Cameras tab when there is none. Nothing of the
+ * framed app's own navigation is drawn here: the app owns it.
+ *
+ * A desktop web window has no strip (the rail is the shell there); the caller does not mount it.
  */
 import React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
@@ -13,23 +16,24 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { HeaderBackButton } from '../components/ScreenHeader.js'
 import { Badge } from '../components/ui/Badge.js'
 import { hapticTap } from '../lib/haptics.js'
-import { Menu, RotateCw } from '../lib/icons.js'
+import { RotateCw } from '../lib/icons.js'
 import { backOrCameras } from '../navigation/back-or-cameras.js'
-import { frameController } from './frame-controller.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING } from '../theme/tokens.js'
+import { frameController } from './frame-controller.js'
+import { SHELL_STRIP_HEIGHT, stripHasAvatar } from './shell-model.js'
+import { ShellAvatarButton } from './ShellAvatarButton.js'
 
-export const APP_STRIP_HEIGHT = 44
-
-export interface AppTopStripProps {
+export interface ShellStripProps {
   readonly title: string
   /** `null` while the route is not known: no badge rather than a wrong one. */
   readonly local: boolean | null
-  readonly onMenu: () => void
+  /** The shell rail is drawn: it carries the avatar, the strip does not. */
+  readonly railShown: boolean
   readonly onReload?: () => void
 }
 
-export function AppTopStrip({ title, local, onMenu, onReload }: AppTopStripProps): React.JSX.Element {
+export function ShellStrip({ title, local, railShown, onReload }: ShellStripProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
@@ -41,24 +45,20 @@ export function AppTopStrip({ title, local, onMenu, onReload }: AppTopStripProps
   }
   return (
     <View
+      testID="shell-strip"
       style={[
         styles.strip,
-        { paddingTop: insets.top, height: APP_STRIP_HEIGHT + insets.top, backgroundColor: colors.backgroundElevated, borderBottomColor: colors.border },
+        {
+          paddingTop: insets.top,
+          height: SHELL_STRIP_HEIGHT + insets.top,
+          paddingLeft: SPACING.lg + (railShown ? 0 : insets.left),
+          paddingRight: SPACING.lg + insets.right,
+          backgroundColor: colors.backgroundElevated,
+          borderBottomColor: colors.border,
+        },
       ]}
     >
-      <Pressable
-        testID="app-strip-menu"
-        onPress={() => {
-          hapticTap()
-          onMenu()
-        }}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel={t('v2.apps.openMenu')}
-        style={styles.icon}
-      >
-        <Menu size={20} color={colors.foreground} />
-      </Pressable>
+      {stripHasAvatar({ railShown }) ? <ShellAvatarButton kind="full" /> : null}
       <HeaderBackButton size={32} testID="app-strip-back" onPress={onBack} />
       <Text numberOfLines={1} style={[styles.title, { color: colors.foreground }]}>
         {title}
@@ -70,7 +70,10 @@ export function AppTopStrip({ title, local, onMenu, onReload }: AppTopStripProps
       {onReload !== undefined ? (
         <Pressable
           testID="app-strip-reload"
-          onPress={onReload}
+          onPress={() => {
+            hapticTap()
+            onReload()
+          }}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel={t('v2.apps.reload')}
@@ -88,7 +91,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.md,
-    paddingHorizontal: SPACING.lg,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   icon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },

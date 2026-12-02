@@ -4,18 +4,18 @@ import { join } from 'node:path'
 
 const read = (rel: string): string => readFileSync(join(process.cwd(), rel), 'utf8')
 
-describe('the app drawer has ONE row structure', () => {
-  const drawer = read('src/apps/AppDrawer.tsx') + read('src/apps/AccountMenuSheet.tsx')
+describe('the shell sheet has ONE row structure', () => {
+  const sheet = read('src/apps/ShellSheet.tsx')
   const row = read('src/components/ui/MenuRow.tsx')
 
-  it('apps, nodes, servers and the account entries all render through MenuRow, with no row layout of their own', () => {
-    expect(drawer).toContain('<MenuRow')
-    expect(drawer).not.toContain('styles.entry')
-    expect(drawer).not.toContain('styles.serverRow')
+  it('apps and the account entries all render through MenuRow, with no row layout of their own', () => {
+    expect(sheet).toContain('<MenuRow')
+    expect(sheet).not.toContain('styles.entry')
+    expect(sheet).not.toContain('styles.serverRow')
   })
 
   it('a destructive row only changes colour', () => {
-    expect(drawer).toMatch(/testID="drawer-sign-out"[\s\S]*destructive/)
+    expect(sheet).toMatch(/testID="shell-row-sign-out"[\s\S]*destructive/)
     expect(row).toContain('destructive ? colors.danger')
   })
 

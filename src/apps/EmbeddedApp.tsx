@@ -9,10 +9,10 @@
  *
  * The shell and the page talk over the `app-bridge` envelope (`bridge-host.ts`):
  * the shell says `hello` when the page loads (and again when it says `ready`, so
- * an app that mounted late still hears it), replays the path a search result
- * asked for, and forwards the drawer's navigation. An unknown or malformed
- * message is ignored. The nav the drawer shows is the app's declaration
- * (`apps.listApps`), not something the page sends.
+ * an app that mounted late still hears it), replays the path a deep link
+ * asked for ("My access"), and forwards navigation. An unknown or malformed
+ * message is ignored. The app draws its own navigation; the shell draws only its strip
+ * (phone, native tablet) or nothing (a desktop web window, where the rail is the shell).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
@@ -40,7 +40,9 @@ import {
 import type { AppInfo } from './app-catalog.js'
 
 import { AppFrame } from './AppFrame.js'
-import { AppTopStrip } from './AppTopStrip.js'
+import { ShellStrip } from './ShellStrip.js'
+import { shellStripHeight } from './shell-model.js'
+import { useShellRailShown } from './use-shell.js'
 import { BRIDGE_FORWARDER_SCRIPT } from './app-frame-types.js'
 import { useAppStore } from './app-store.js'
 import { createReadyNavigator } from './ready-navigation.js'
@@ -74,7 +76,8 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
   const liveBase = useLiveHubUrl()
   const channel = useRouteChannel()
   const nowLocal = isLocalRouteChannel(channel)
-  const setDrawerOpen = useAppStore((s) => s.setDrawerOpen)
+  const railShown = useShellRailShown()
+  const stripHeight = shellStripHeight({ isWeb: Platform.OS === 'web', railShown })
   const [reloadKey, setReloadKey] = useState(0)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'minting' })
   const [note, setNote] = useState<string | null>(null)
@@ -135,6 +138,13 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
     void load(liveBase, nowLocal)
   }
 
+  // The shell's account menu reloads the framed app through the controller.
+  const reloadRef = useRef(reload)
+  useEffect(() => {
+    reloadRef.current = reload
+  })
+  useEffect(() => frameController.attachReload(() => reloadRef.current()), [])
+
   // The bridge: hello on load and on `ready`, the entry path a search result asked for, the app's nav events.
   const hello = useCallback((): void => {
     bridgeChannel.send(helloMessage())
@@ -182,12 +192,14 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]} testID="embedded-app">
-      <AppTopStrip
-        title={title}
-        local={liveBase === null ? null : loaded.status === 'ready' ? loaded.local : nowLocal}
-        onMenu={() => setDrawerOpen(true)}
-        onReload={plan?.kind === 'new-tab' ? undefined : reload}
-      />
+      {stripHeight > 0 ? (
+        <ShellStrip
+          title={title}
+          local={liveBase === null ? null : loaded.status === 'ready' ? loaded.local : nowLocal}
+          railShown={railShown}
+          onReload={plan?.kind === 'new-tab' ? undefined : reload}
+        />
+      ) : null}
       {offer && liveBase !== null ? (
         <Pressable
           testID="embedded-switch-local"

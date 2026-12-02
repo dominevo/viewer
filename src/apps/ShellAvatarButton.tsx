@@ -1,0 +1,46 @@
+/**
+ * ShellAvatarButton — the user's avatar. It opens the ONE shell sheet: the phone's full one
+ * (apps, General settings, account) from the home bar and the framed-app strip, the account
+ * menu from the rail's foot.
+ */
+import React, { memo } from 'react'
+import { Pressable, StyleSheet } from 'react-native'
+import { useTranslation } from 'react-i18next'
+
+import { useMe } from '../data/use-me.js'
+import { hapticTap } from '../lib/haptics.js'
+import { AVATAR_SIZE, UserAvatar } from '../navigation/UserAvatar.js'
+import { useAppStore, type ShellSheetKind } from './app-store.js'
+
+export const SHELL_AVATAR_TEST_ID = 'shell-avatar-button'
+
+export interface ShellAvatarButtonProps {
+  readonly kind: ShellSheetKind
+}
+
+export const ShellAvatarButton = memo(function ShellAvatarButton({ kind }: ShellAvatarButtonProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const { data: me } = useMe()
+  const open = useAppStore((s) => s.shellSheet !== null)
+  const openShellSheet = useAppStore((s) => s.openShellSheet)
+  return (
+    <Pressable
+      testID={SHELL_AVATAR_TEST_ID}
+      onPress={() => {
+        hapticTap()
+        openShellSheet(kind)
+      }}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      accessibilityLabel={t('v2.apps.openMenu')}
+      style={styles.hit}
+    >
+      <UserAvatar name={me?.username ?? null} />
+    </Pressable>
+  )
+})
+
+const styles = StyleSheet.create({
+  hit: { width: AVATAR_SIZE, height: AVATAR_SIZE, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
+})

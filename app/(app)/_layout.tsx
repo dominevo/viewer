@@ -6,7 +6,6 @@
 // lifted here from the old tabs layout: no active server/token → back to login.
 import { AccountSyncBridge } from "../../src/account/AccountSyncBridge";
 import { useMemo } from "react";
-import { StyleSheet, View } from "react-native";
 import { Redirect, Stack, useGlobalSearchParams, usePathname } from "expo-router";
 import { useTheme } from "../../src/theme/theme-provider";
 import { themeStatusBarStyle } from "../../src/app/status-bar-options";
@@ -30,6 +29,7 @@ import {
 import { OnDemandPlayerHost } from '../../src/components/camera/OnDemandPlayerHost';
 import { DeviceCardSheetHost } from '../../src/device-embed/DeviceCardSheetHost';
 import { AppHost } from '../../src/apps/AppHost';
+import { ShellLayout } from '../../src/apps/ShellLayout';
 import { LiveLogShipping } from '../../src/app/LiveLogShipping';
 import { DeviceEnrollmentProvider } from '../../src/device-cert/DeviceEnrollmentProvider';
 import { useActivityHost } from '../../src/activity/use-activity-host';
@@ -173,12 +173,12 @@ export default function AppLayout() {
       <AccountSyncBridge />
       <DeviceEnrollmentProvider>
       <SnapshotOverviewBridge>
-        {/* The navigator and the on-demand player share a positioned parent so
-            the overlay can be absolutely placed over whatever route is
-            mounted. One extra View above the <Stack>, which re-parents no
-            screen — the thing that matters, since re-parenting a route is what
+        {/* The shell (rail + content box). The content box is the positioned
+            parent the navigator and the on-demand player share, so the overlay
+            can be absolutely placed over whatever route is mounted. One extra
+            View above the <Stack>, which re-parents no screen — the thing that matters, since re-parenting a route is what
             remounts the WebRTC sessions inside it. */}
-        <View style={styles.navigatorRoot}>
+        <ShellLayout>
           <Stack
             screenOptions={{
               headerShown: false,
@@ -208,8 +208,7 @@ export default function AppLayout() {
               Paint order puts it over routes; the connection note stays
               above this so a dead hub is still the top layer. */}
           <DeviceCardSheetHost />
-          {/* The app switcher: Admin and node UIs framed over the viewer, and
-              the drawer that replaces the account popover. */}
+          {/* The app switcher: Admin and node UIs framed over the viewer. */}
           <AppHost />
           {/* THE hub-connection status, once for the whole app and over
               every route (after the player host in paint order). Screens
@@ -218,7 +217,7 @@ export default function AppLayout() {
           <HubConnectionOverlay />
           <FirstConnectOverlay />
           <PaletteUnknownNote />
-        </View>
+        </ShellLayout>
       </SnapshotOverviewBridge>
       </DeviceEnrollmentProvider>
     </ConnectionProvider>
@@ -236,8 +235,3 @@ function searchQueryString(params: Record<string, string | string[] | undefined>
   }
   return pairs.length > 0 ? `?${pairs.join("&")}` : "";
 }
-
-const styles = StyleSheet.create({
-  /** Fills the group so the overlay has a box to be absolutely placed in. */
-  navigatorRoot: { flex: 1 },
-});

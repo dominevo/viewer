@@ -41,7 +41,7 @@ import {
   TIMELINE_RAIL_WIDTH,
   TIMELINE_RAIL_WIDTH_NARROW,
 } from '../wide-detail-sizes.js'
-import { SIDE_NAV_WIDTH } from '../../../navigation/side-nav-metrics.js'
+import { SHELL_RAIL_WIDTH } from '../../../apps/shell-rail-metrics.js'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
@@ -124,7 +124,7 @@ describe('the wide GEOMETRY survives the same sequence', () => {
     setTestViewport(IPAD_LANDSCAPE)
     const root = openTheater()
 
-    expect(IPAD_LANDSCAPE.width - SIDE_NAV_WIDTH).toBeLessThan(1180)
+    expect(IPAD_LANDSCAPE.width - SHELL_RAIL_WIDTH).toBeLessThan(1180)
     expect(railWidthOf(root)).toBe(TIMELINE_RAIL_WIDTH_NARROW)
   })
 

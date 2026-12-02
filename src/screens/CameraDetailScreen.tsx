@@ -158,7 +158,7 @@ import {
 } from './camera-detail/stream-swipes.js'
 import { classifyViewportChange, type WindowSize } from './camera-detail/viewport-change.js'
 import { backToCameras } from '../navigation/back-to-cameras.js'
-import { SideNavRail } from '../navigation/SideNavRail.js'
+import { useShellImmersive } from '../apps/use-shell.js'
 import { BottomNavBar } from '../navigation/BottomNavBar.js'
 import { bottomNavFootprint } from '../navigation/bottom-nav-metrics.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -264,7 +264,7 @@ import {
   buildDetailLayoutTrace,
   detailLayoutTraceSignature,
 } from './camera-detail/layout-trace.js'
-import { useScreenMinSide, useSidebarLayout } from '../hooks/use-responsive.js'
+import { useScreenMinSide, useShellRail } from '../hooks/use-responsive.js'
 import { useSnapshot } from '../data/use-snapshot.js'
 import { SnapshotImage } from '../components/camera/SnapshotImage.js'
 import { useCameras, FEATURE } from '../data/use-cameras.js'
@@ -1761,7 +1761,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const screenMinSide = useScreenMinSide()
   // Same gate the tab navigator uses, so "wide enough for the rail" has one
   // answer app-wide and the detail cannot disagree with the screen it came from.
-  const { showSidebar: showSideNav, compact: sidebarCompact } = useSidebarLayout()
+  const railFits = useShellRail()
   const pathname = usePathname()
   const layoutInput = {
     width: winWidth,
@@ -1922,21 +1922,21 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     () => stampRootLayout(rootPass, { width: winWidth, height: winHeight }),
     [rootPass, winWidth, winHeight],
   )
-  const sideNav = useMemo(
-    () => ({ visible: showSideNav && !fill, compact: sidebarCompact, insetLeft: insets.left }),
-    [showSideNav, fill, sidebarCompact, insets.left],
+  const shellRail = useMemo(
+    () => ({ visible: railFits && !fill, insetLeft: insets.left }),
+    [railFits, fill, insets.left],
   )
   const containerWidth = resolveContainerWidth({
     measured: measuredWidth,
     windowWidth: winWidth,
-    sideNav,
+    shellRail,
   })
-  // The main navigation, kept on screen over the stream when the operator asks
-  // for it. The rail above already does this for a wide window; this is the
-  // narrow half that was missing (`camera-detail/stream-nav-bar.ts`).
+  // The main navigation (the bottom bar), kept on screen over the stream when the
+  // operator asks for it, at every width (`camera-detail/stream-nav-bar.ts`).
+  // The shell rail (`ShellLayout`) is outside this route and always there on a wide window.
+  useShellImmersive(fill)
   const showNavBar = shouldShowStreamNavBar({
     enabled: settings.stream.navBarOnStream,
-    showSidebar: showSideNav,
     fill,
   })
   // What the bar takes out of the window — 0 whenever it is not drawn, which is
@@ -1973,7 +1973,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     deviceId,
     layout: layoutInput,
     viewport: viewportReadout,
-    sideNav,
+    shellRail,
     measured: measuredWidth,
     containerWidth,
     railWidth: wideSizes.railWidth,
@@ -3463,19 +3463,6 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   )
   return (
     <View style={styles.screenRow}>
-      {/* The side navigation stays on screen here.
-          This route is a STACK route pushed OVER the tabs, so it never had the
-          tab navigator's rail — open a camera on a tablet or a wide browser
-          window and the navigation simply vanished, on the surface an operator
-          sits in longest. Same `SideNavRail` the tabs mount, same list, same
-          highlight rule (`nav-items.ts` maps `/camera/<id>` back to Cameras).
-
-          `fill` is the deliberate-fullscreen gate and is left intact: an
-          explicit fullscreen, and a phone in landscape, still own the whole
-          window. On web the browser Fullscreen API elevates `fullscreenRef`
-          below — which does NOT contain this rail — so that path hides it too,
-          without a second rule. */}
-      {showSideNav && !fill ? <SideNavRail pathname={pathname} compact={sidebarCompact} /> : null}
       <View
         ref={fullscreenRef}
         onLayout={onRootLayout}
@@ -3501,14 +3488,11 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
           picture at all. */}
       {renderTimeline()}
 
-      {/* The same bar the tab navigator draws, off the tab tree — the narrow
-          half of what `SideNavRail` above does for a wide window.
+      {/* The same bar the tab navigator draws, off the tab tree.
 
           Inside the COLUMN, not floating over it: a bar that overlapped the
           picture would be the touch-eating absolute chain this screen has been
-          burned by before. It costs no wrapper because the bar and the rail can
-          never both be on screen (`stream-nav-bar.spec.ts` proves it by value),
-          so the column IS the full width whenever this renders. */}
+          burned by before. */}
       {showNavBar ? <BottomNavBar pathname={pathname} insetBottom={insets.bottom} /> : null}
 
       {/* Nothing that belongs to THIS camera floats here. Every panel that used

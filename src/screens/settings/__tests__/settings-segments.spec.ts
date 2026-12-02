@@ -1,5 +1,5 @@
 /**
- * The Settings tab's four segments, and the session memory of the last one.
+ * The shell General settings' two segments, and the session memory of the last one.
  */
 import { describe, expect, it } from 'vitest'
 import enLocale from '../../../../locales/en.json'
@@ -13,15 +13,15 @@ import {
 import { DEVICE_SETTINGS_DEFAULTS, parseDeviceSettings } from '../../../store/device-settings-store.js'
 
 describe('settings segments', () => {
-  it('are Viewing, App, Advanced — in that order (Account is the shell screen, D1102)', () => {
-    expect(SETTINGS_SEGMENT_ORDER).toEqual(['viewing', 'app', 'advanced'])
-    expect(DEFAULT_SETTINGS_SEGMENT).toBe('viewing')
+  it('are App and Advanced, in that order (the viewer own settings are the Settings tab, not a segment)', () => {
+    expect(SETTINGS_SEGMENT_ORDER).toEqual(['app', 'advanced'])
+    expect(DEFAULT_SETTINGS_SEGMENT).toBe('app')
   })
 
   it('builds one option per segment through t', () => {
     const options = buildSettingsSegments((k) => `T:${k}`)
     expect(options.map((o) => o.value)).toEqual([...SETTINGS_SEGMENT_ORDER])
-    expect(options[0]?.label).toBe('T:v2.settings.segments.viewing')
+    expect(options[0]?.label).toBe('T:v2.settings.segments.app')
   })
 
   it('every label exists in both locales, translated', () => {
@@ -32,26 +32,25 @@ describe('settings segments', () => {
       expect(en, `en ${leaf}`).toBeTypeOf('string')
       expect(it, `it ${leaf}`).toBeTypeOf('string')
     }
-    // "App" is the Italian word too; the other two are not.
-    expect(itLocale.v2.settings.segments.viewing).not.toBe(enLocale.v2.settings.segments.viewing)
+    // "App" is the Italian word too; Advanced is not.
     expect(itLocale.v2.settings.segments.advanced).not.toBe(enLocale.v2.settings.segments.advanced)
   })
 })
 
 describe('the last segment is kept for the session only', () => {
-  it('defaults to Viewing', () => {
-    expect(DEVICE_SETTINGS_DEFAULTS.settingsSegment).toBe('viewing')
-    expect(parseDeviceSettings(null).settingsSegment).toBe('viewing')
+  it('defaults to App', () => {
+    expect(DEVICE_SETTINGS_DEFAULTS.settingsSegment).toBe('app')
+    expect(parseDeviceSettings(null).settingsSegment).toBe('app')
   })
 
   it('a segment an older build stored is not read back', () => {
-    expect(parseDeviceSettings(JSON.stringify({ debugMode: false, settingsSegment: 'app' })).settingsSegment).toBe(
-      'viewing',
+    expect(parseDeviceSettings(JSON.stringify({ debugMode: false, settingsSegment: 'advanced' })).settingsSegment).toBe(
+      'app',
     )
   })
 
   it('a stored document keeps its debug switch', () => {
     const parsed = parseDeviceSettings(JSON.stringify({ debugMode: true, settingsSegment: 'network' }))
-    expect(parsed).toEqual({ debugMode: true, settingsSegment: 'viewing', overlaySize: 'medium' })
+    expect(parsed).toEqual({ debugMode: true, settingsSegment: 'app', overlaySize: 'medium' })
   })
 })

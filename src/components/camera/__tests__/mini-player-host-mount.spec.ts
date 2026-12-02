@@ -69,8 +69,7 @@ function expectedAt(pathname: string, corner: OnDemandCorner) {
   const insets = onDemandInsets({
     pathname,
     safe: { ...TEST_INSETS, left: 0, right: 0 },
-    showSidebar: false,
-    compactSidebar: false,
+    railShown: false,
   })
   const box = resolveOnDemandBox('medium', onDemandArea(PHONE, insets))
   return { insets, box, at: cornerPosition(corner, box, PHONE, insets) }

@@ -37,6 +37,7 @@ const DESTINATION_FAMILIES = [
   '/notifications',
   '/settings',
   '/account',
+  '/general-settings',
   '/device',
   '/rule',
   '/timelapse-rule',

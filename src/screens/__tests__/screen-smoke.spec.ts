@@ -62,6 +62,7 @@ import { RetrainScreen } from '../retrain/RetrainScreen.js'
 import { ScenesScreen } from '../scenes/ScenesScreen.js'
 import { AccountScreen } from '../account/AccountScreen.js'
 import { SettingsScreen } from '../SettingsScreen.js'
+import { GeneralSettingsScreen } from '../GeneralSettingsScreen.js'
 import { TimelineLibraryScreen } from '../TimelineLibraryScreen.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
@@ -326,7 +327,13 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
   'SettingsScreen.tsx': {
     element: () => h(SettingsScreen),
     expectKeyContent: async () => {
-      await seesText(t('v2.settings.segments.viewing'))
+      await seesText(t('v2.settings.streamDefaults'))
+    },
+  },
+  'GeneralSettingsScreen.tsx': {
+    element: () => h(GeneralSettingsScreen),
+    expectKeyContent: async () => {
+      await seesText(t('v2.apps.generalSettings'))
     },
   },
   'TimelineLibraryScreen.tsx': {

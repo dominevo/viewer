@@ -30,7 +30,8 @@ import itLocale from '../../../locales/it.json'
 const ROOT = process.cwd()
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8')
 const SEGMENT_FILES = {
-  shell: 'src/screens/SettingsScreen.tsx',
+  shell: 'src/screens/GeneralSettingsScreen.tsx',
+  tab: 'src/screens/SettingsScreen.tsx',
   viewing: 'src/screens/settings/ViewingSegment.tsx',
   app: 'src/screens/settings/AppSegment.tsx',
   advanced: 'src/screens/settings/AdvancedSegment.tsx',
@@ -201,7 +202,7 @@ describe('their wording exists in both locales', () => {
   }
 })
 
-describe('the four segments', () => {
+describe('the shell segments and the Viewer tab', () => {
   it('the shell draws them with the Library tab\'s selector', () => {
     expect(read(SEGMENT_FILES.shell)).toContain('<ScopeBar')
     expect(read('src/screens/LibraryScreen.tsx')).toContain('<ScopeBar')
@@ -216,6 +217,7 @@ describe('the four segments', () => {
   it('each segment owns its sections', () => {
     const owns: Record<keyof typeof SEGMENT_FILES, readonly string[]> = {
       shell: [],
+      tab: ['<ViewingSegment'],
       viewing: ['v2.settings.streamDefaults', 'v2.settings.timeline', 'v2.settings.highlightAppearance'],
       app: ['v2.settings.general', '<SettingsLevelsSection', 'v2.settings.aboutUpdates'],
       advanced: ['<NetworkSection', 'v2.settings.diagnostics', 'v2.settings.data'],
@@ -224,6 +226,21 @@ describe('the four segments', () => {
       const src = read(SEGMENT_FILES[file as keyof typeof SEGMENT_FILES])
       for (const mark of marks) expect(src, `${file} lost ${mark}`).toContain(mark)
     }
+  })
+
+  it('the Settings tab is the viewer settings alone: no segments, no shared sections', () => {
+    const tab = read(SEGMENT_FILES.tab)
+    expect(tab).not.toContain('<ScopeBar')
+    for (const mark of ['<AppSegment', '<AdvancedSegment', '<NetworkSection', '<SettingsLevelsSection']) {
+      expect(tab, `the Settings tab still renders ${mark}`).not.toContain(mark)
+    }
+  })
+
+  it('the shell General settings has exactly App and Advanced, and no Viewing', () => {
+    const shell = read(SEGMENT_FILES.shell)
+    expect(shell).toContain('<AppSegment')
+    expect(shell).toContain('<AdvancedSegment')
+    expect(shell).not.toContain('<ViewingSegment')
   })
 
   it('the settings carry no account or server data any more (D1102)', () => {

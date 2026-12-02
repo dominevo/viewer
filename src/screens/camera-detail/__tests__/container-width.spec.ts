@@ -20,7 +20,7 @@ import {
 import { computeWideDetailSizes,
   TIMELINE_RAIL_WIDTH_NARROW,
 } from '../wide-detail-sizes.js'
-import { SIDE_NAV_WIDTH } from '../../../navigation/side-nav-metrics.js'
+import { SHELL_RAIL_WIDTH } from '../../../apps/shell-rail-metrics.js'
 
 /** iPad 11" in landscape, full screen, with the labelled rail on. */
 const IPAD_W = 1194
@@ -30,30 +30,30 @@ function width(input: Partial<ContainerWidthInput> = {}): number {
   return resolveContainerWidth({
     measured: null,
     windowWidth: IPAD_W,
-    sideNav: TABLET_NAV,
+    shellRail: TABLET_NAV,
     ...input,
   })
 }
 
 describe('the unmeasured answer already knows about the side nav', () => {
   it('subtracts the labelled rail from the window', () => {
-    expect(width()).toBe(IPAD_W - SIDE_NAV_WIDTH)
+    expect(width()).toBe(IPAD_W - SHELL_RAIL_WIDTH)
   })
 
   it('subtracts the compact rail when that is the one on screen', () => {
-    expect(width({ sideNav: { visible: true, insetLeft: 0 } })).toBe(
-      IPAD_W - SIDE_NAV_WIDTH,
+    expect(width({ shellRail: { visible: true, insetLeft: 0 } })).toBe(
+      IPAD_W - SHELL_RAIL_WIDTH,
     )
   })
 
   it('subtracts the left safe area, which the rail adds to its own width', () => {
-    expect(width({ sideNav: { visible: true, insetLeft: 59 } })).toBe(
-      IPAD_W - SIDE_NAV_WIDTH - 59,
+    expect(width({ shellRail: { visible: true, insetLeft: 59 } })).toBe(
+      IPAD_W - SHELL_RAIL_WIDTH - 59,
     )
   })
 
   it('is the whole window when the rail is not on screen (fill, phone portrait)', () => {
-    expect(width({ sideNav: { visible: false, insetLeft: 0 } })).toBe(IPAD_W)
+    expect(width({ shellRail: { visible: false, insetLeft: 0 } })).toBe(IPAD_W)
   })
 
   /**
@@ -67,12 +67,12 @@ describe('the unmeasured answer already knows about the side nav', () => {
   it('resolves the SETTLED rail and picture on the very first frame', () => {
     const seeded = computeWideDetailSizes({ containerWidth: width(), viewportHeight: 834 })
     const settled = computeWideDetailSizes({
-      containerWidth: IPAD_W - SIDE_NAV_WIDTH,
+      containerWidth: IPAD_W - SHELL_RAIL_WIDTH,
       viewportHeight: 834,
     })
     expect(seeded).toEqual(settled)
     expect(seeded.railWidth).toBe(TIMELINE_RAIL_WIDTH_NARROW)
-    expect(seeded.streamWidth).toBeLessThanOrEqual(IPAD_W - SIDE_NAV_WIDTH - seeded.railWidth)
+    expect(seeded.streamWidth).toBeLessThanOrEqual(IPAD_W - SHELL_RAIL_WIDTH - seeded.railWidth)
   })
 })
 
@@ -92,7 +92,7 @@ describe('a degenerate layout pass is refused, not latched', () => {
    * was written; this screen never did.
    */
   it('a zero measurement does not become the column width', () => {
-    expect(width({ measured: { width: 0, windowWidth: IPAD_W } })).toBe(IPAD_W - SIDE_NAV_WIDTH)
+    expect(width({ measured: { width: 0, windowWidth: IPAD_W } })).toBe(IPAD_W - SHELL_RAIL_WIDTH)
   })
 })
 
@@ -110,9 +110,9 @@ describe('a measurement expires with the window it was taken in', () => {
       resolveContainerWidth({
         measured: { width: 762, windowWidth: 834 },
         windowWidth: IPAD_W,
-        sideNav: TABLET_NAV,
+        shellRail: TABLET_NAV,
       }),
-    ).toBe(IPAD_W - SIDE_NAV_WIDTH)
+    ).toBe(IPAD_W - SHELL_RAIL_WIDTH)
   })
 
   it('a measurement from a WIDER window does not survive into a narrower one', () => {
@@ -120,9 +120,9 @@ describe('a measurement expires with the window it was taken in', () => {
       resolveContainerWidth({
         measured: { width: 1122, windowWidth: IPAD_W },
         windowWidth: 834,
-        sideNav: TABLET_NAV,
+        shellRail: TABLET_NAV,
       }),
-    ).toBe(834 - SIDE_NAV_WIDTH)
+    ).toBe(834 - SHELL_RAIL_WIDTH)
   })
 })
 

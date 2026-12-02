@@ -1,15 +1,13 @@
 import { Dimensions, PixelRatio, Platform } from 'react-native'
 import { useViewportSize } from './use-viewport-size.js'
 import {
-  TABLET_MIN_SIDE,
-  WEB_SIDEBAR_MIN_WIDTH,
   isTabletViewport,
-  shouldShowSidebar,
+  shouldShowShellRail,
   shouldUseWideDetail,
 } from './sidebar-rules.js'
 
 export {
-  shouldShowSidebar,
+  shouldShowShellRail,
   shouldUseWideDetail,
   shouldRestorePortraitLock,
   isTabletViewport,
@@ -19,7 +17,7 @@ export {
 } from './sidebar-rules.js'
 export type {
   PortraitRestoreInput,
-  SidebarInput,
+  ShellRailInput,
   ViewportInput,
   ViewportSize,
 } from './sidebar-rules.js'
@@ -44,16 +42,10 @@ export function useScreenMinSide(): number | undefined {
   return Math.min(screen.width, screen.height)
 }
 
-/** Hook form: whether to show the side nav, and whether it should be the full
- *  labelled rail (vs the compact icon-only rail used in phone-landscape). */
-export function useSidebarLayout(): { readonly showSidebar: boolean; readonly compact: boolean } {
+/** Hook form of {@link shouldShowShellRail}: is the shell rail on screen in this window? */
+export function useShellRail(): boolean {
   const { width, height } = useViewportSize()
-  const isWeb = Platform.OS === 'web'
-  const showSidebar = shouldShowSidebar({ width, height, isWeb })
-  const isTablet = Math.min(width, height) >= TABLET_MIN_SIDE
-  const isWideWeb = isWeb && width >= WEB_SIDEBAR_MIN_WIDTH
-  const compact = showSidebar && !isTablet && !isWideWeb
-  return { showSidebar, compact }
+  return shouldShowShellRail({ width, height, isWeb: Platform.OS === 'web' })
 }
 
 /** Hook form of `shouldUseWideDetail`: camera-detail wide layout (stream left,
@@ -68,29 +60,11 @@ export function useWideDetailLayout(): boolean {
 /**
  * Hook form of {@link isTabletViewport} — "is this a tablet DEVICE", asked of
  * the device screen on native and of the window on web.
- *
- * The one to reach for. {@link useIsTablet} below answers the same question off
- * the WINDOW alone, which is the measurement a soft keyboard shrinks; it is
- * kept for the sidebar, whose question really is about the window's room.
  */
 export function useTabletViewport(): boolean {
   const { width, height } = useViewportSize()
   const screenMinSide = useScreenMinSide()
   return isTabletViewport({ width, height, screenMinSide, isWeb: Platform.OS === 'web' })
-}
-
-/** `true` only on a real tablet (shortest side >= 768pt) — phone-landscape is
- *  excluded. Drives the full labelled-sidebar layout. */
-export function useIsTablet(): boolean {
-  const { width, height } = useViewportSize()
-  return Math.min(width, height) >= TABLET_MIN_SIDE
-}
-
-/** `true` for a (non-tablet) phone held in landscape. Drives the COMPACT
- *  icon-only sidebar variant — no labels to truncate. */
-export function useIsMobileLandscape(): boolean {
-  const { width, height } = useViewportSize()
-  return Math.min(width, height) < TABLET_MIN_SIDE && width > height
 }
 
 /** Breakpoints (pt) for the responsive cameras grid. */

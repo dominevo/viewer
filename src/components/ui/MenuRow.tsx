@@ -16,7 +16,10 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 
 export interface MenuRowProps {
-  readonly icon: LucideIcon
+  /** The row's glyph. Omit when `leading` draws the icon (an app's own image). */
+  readonly icon?: LucideIcon
+  /** A drawn leading icon, in place of `icon` (the caller sizes it to `MENU_ROW_ICON_SIZE`). */
+  readonly leading?: React.ReactNode
   readonly label: string
   readonly onPress: () => void
   /** Colours the row as destructive; the structure is unchanged. */
@@ -31,7 +34,7 @@ export interface MenuRowProps {
 
 export const MENU_ROW_ICON_SIZE = 18
 
-export function MenuRow({ icon: Icon, label, onPress, destructive = false, trailing, selected, testID, disabled = false }: MenuRowProps): React.JSX.Element {
+export function MenuRow({ icon: Icon, leading, label, onPress, destructive = false, trailing, selected, testID, disabled = false }: MenuRowProps): React.JSX.Element {
   const { colors } = useTheme()
   return (
     <Pressable
@@ -42,7 +45,7 @@ export function MenuRow({ icon: Icon, label, onPress, destructive = false, trail
       accessibilityState={selected === undefined && !disabled ? undefined : { ...(selected !== undefined ? { selected } : {}), disabled }}
     >
       <View style={styles.row} testID={testID === undefined ? undefined : `${testID}-row`}>
-        <Icon size={MENU_ROW_ICON_SIZE} color={disabled ? colors.foregroundDisabled : destructive ? colors.danger : colors.foregroundMuted} />
+        {leading ?? (Icon === undefined ? null : <Icon size={MENU_ROW_ICON_SIZE} color={disabled ? colors.foregroundDisabled : destructive ? colors.danger : colors.foregroundMuted} />)}
         <Text numberOfLines={1} style={[styles.label, { color: disabled ? colors.foregroundDisabled : destructive ? colors.danger : colors.foreground }]}>
           {label}
         </Text>

@@ -47,17 +47,17 @@ describe('the bar a route wears (#691)', () => {
 })
 
 describe('the home bar variant', () => {
-  it('a phone in portrait: 48 px', () => {
-    expect(homeBarVariant({ showSidebar: false, compact: false })).toBe('phone')
+  it('no shell rail (a phone): 48 px', () => {
+    expect(homeBarVariant({ railShown: false })).toBe('phone')
     expect(homeBarHeight('phone')).toBe(48)
   })
 
-  it('a tablet or a wide window: 56 px (h-14, like the admin)', () => {
-    expect(homeBarVariant({ showSidebar: true, compact: false })).toBe('wide')
+  it('a shell rail (a tablet or a wide window): 56 px (h-14, like the admin)', () => {
+    expect(homeBarVariant({ railShown: true })).toBe('wide')
     expect(homeBarHeight('wide')).toBe(56)
   })
 
-  it('phone landscape (compact rail) keeps the small bar: height is scarce there', () => {
-    expect(homeBarVariant({ showSidebar: true, compact: true })).toBe('phone')
+  it('General settings is an inner route: a back header, no home bar', () => {
+    expect(barKindForPath('/general-settings')).toBe('inner')
   })
 })

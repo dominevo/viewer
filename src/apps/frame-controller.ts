@@ -2,8 +2,8 @@
  * frame-controller — the shell's handle on the one framed app's own history.
  *
  * The frame registers how it goes back while it is mounted (the same-origin iframe's
- * `history.back()` on the web, the webview's `goBack()` natively), so the top strip
- * never holds a reference to a webview. `back` answers whether the frame REALLY
+ * `history.back()` on the web, the webview's `goBack()` natively), so the shell strip and the
+ * account menu never hold a reference to a webview. `back` answers whether the frame REALLY
  * moved: `false` (nothing to go back to, no frame, access refused) lets the caller
  * fall back to the shell's own back.
  */
@@ -12,8 +12,10 @@ export interface BackContext {
   readonly navigatedSinceLoad: boolean
 }
 type GoBack = (context: BackContext) => Promise<boolean>
+type Reload = () => void
 
 let current: GoBack | null = null
+let currentReload: Reload | null = null
 let navigations = 0
 
 export const frameController = {
@@ -24,6 +26,19 @@ export const frameController = {
     return () => {
       if (current === goBack) current = null
     }
+  },
+  /** Register the frame's reload (a fresh load of the framed app); the returned function detaches it. */
+  attachReload(reload: Reload): () => void {
+    currentReload = reload
+    return () => {
+      if (currentReload === reload) currentReload = null
+    }
+  },
+  /** Reload the framed app; `false` when no app is framed. */
+  reload(): boolean {
+    if (currentReload === null) return false
+    currentReload()
+    return true
   },
   /** The page (re)loaded: it has not navigated yet. */
   markLoaded(): void {

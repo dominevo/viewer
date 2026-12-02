@@ -3,16 +3,13 @@
  *
  * ## Why this is not inside `TabsNavigator` any more
  *
- * The exact story `SideNavRail.tsx` tells, one layout down. The bar used to be
- * private to the tab navigator, so it existed only on the tab screens; the
- * camera detail is a STACK route pushed OVER the tabs and paints opaque, so
- * opening a camera on a phone hid the navigation entirely. The rail was given
- * its escape hatch on 2026-08-20 and the bar was not, because a wide window
- * shows the rail and nobody was looking at the narrow one.
+ * The bar used to be private to the tab navigator, so it existed only on the
+ * tab screens; the camera detail is a STACK route pushed OVER the tabs and
+ * paints opaque, so opening a camera hid the navigation entirely. It is the
+ * Viewer's navigation at EVERY width (the shell rail is the app switcher).
  *
  * A detail route has no `<Tabs>` context, so it cannot drive `TabTrigger`. The
- * bar therefore takes its item wrapper from the caller — same contract as the
- * rail: inside `<Tabs>` the navigator wraps each item in a `TabTrigger` (which
+ * bar therefore takes its item wrapper from the caller: inside `<Tabs>` the navigator wraps each item in a `TabTrigger` (which
  * preserves per-tab state); outside it, the bar navigates with the router.
  * Same list, same highlight rule (`nav-items.ts`), so the two can never drift
  * into disagreeing about where you are.
@@ -175,8 +172,7 @@ export function BottomNavBar({
                 // Off the tab tree this bar sits on a stacked
                 // `containedTransparentModal`. `navigate` PUSHES a second tab
                 // navigator on top of that modal; `dismissTo` pops back to the
-                // already-mounted `(tabs)` route. Same reasoning, and the same
-                // call, as `SideNavRail`.
+                // already-mounted `(tabs)` route.
                 router.dismissTo(item.href)
               }}
               style={styles.bottomNavItem}
@@ -193,7 +189,7 @@ export function BottomNavBar({
       })}
       </View>
       {/* The Activity centre at the right. It is not a destination — no
-          highlight, no TabTrigger; the one avatar (the drawer) is the shell bar's. */}
+          highlight, no TabTrigger; the one avatar (the shell sheet) is the shell's. */}
       {chrome === 'full' ? <NavAccountCluster orientation="row" /> : null}
       </GlassSurface>
       </GlassGroup>

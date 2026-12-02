@@ -36,7 +36,7 @@
  * A verdict that cannot see the case is worse than none — the numbers below
  * do not need one.
  */
-import { sideNavFootprint, type SideNavFootprintInput } from '../../navigation/side-nav-metrics.js'
+import { shellRailFootprint, type ShellRailFootprintInput } from '../../apps/shell-rail-metrics.js'
 import {
   DETAIL_WIDE_MIN_WIDTH,
   TABLET_MIN_SIDE,
@@ -75,8 +75,8 @@ export interface DetailLayoutTraceInput {
   readonly layout: DetailLayoutInput
   /** The raw sources `layout.width/height` were resolved from. */
   readonly viewport: ViewportReadout
-  /** The exact object `sideNavFootprint` was called with. */
-  readonly sideNav: SideNavFootprintInput
+  /** The exact object `shellRailFootprint` was called with. */
+  readonly shellRail: ShellRailFootprintInput
   /** The latched layout pass, or `null` before the first one. */
   readonly measured: MeasuredContainerWidth | null
   /** What `resolveContainerWidth` returned for this render. */
@@ -127,10 +127,10 @@ export interface DetailLayoutTrace {
   /** The branch chosen: `fill` | `wide` | `stack`. */
   readonly mode: DetailLayoutMode
   // ── the width machinery, which decides NOTHING above ──
-  readonly sideNavVisible: boolean
+  readonly shellRailVisible: boolean
   readonly insetLeft: number
   /** Points subtracted from the window for the rail (0 when it is hidden). */
-  readonly sideNavWidth: number
+  readonly shellRailWidth: number
   readonly containerWidth: number
   /** `measured` = a live pass for THIS window; `derived` = window minus rail. */
   readonly containerWidthSource: ContainerWidthSource
@@ -148,7 +148,7 @@ export function buildDetailLayoutTrace({
   deviceId,
   layout,
   viewport,
-  sideNav,
+  shellRail,
   measured,
   containerWidth,
   railWidth,
@@ -173,14 +173,14 @@ export function buildDetailLayoutTrace({
     webWideMinWidth: DETAIL_WIDE_MIN_WIDTH,
     fullscreen: layout.fullscreen,
     mode,
-    sideNavVisible: sideNav.visible,
-    insetLeft: sideNav.insetLeft,
-    sideNavWidth: sideNavFootprint(sideNav),
+    shellRailVisible: shellRail.visible,
+    insetLeft: shellRail.insetLeft,
+    shellRailWidth: shellRailFootprint(shellRail),
     containerWidth,
     containerWidthSource: containerWidthSource({
       measured,
       windowWidth: layout.width,
-      sideNav,
+      shellRail,
     }),
     measuredWidth: measured?.width ?? -1,
     measuredInWindowWidth: measured?.windowWidth ?? -1,
@@ -234,7 +234,7 @@ export function detailLayoutTraceSignature(trace: DetailLayoutTrace): string {
     trace.isTablet ? 't' : 'p',
     trace.fullscreen ? 'f' : '-',
     trace.mode,
-    trace.sideNavWidth,
+    trace.shellRailWidth,
     trace.containerWidth,
     trace.containerWidthSource,
     trace.railWidth,

@@ -16,14 +16,14 @@ describe('the sliding tab pill target', () => {
     expect(grids.x).toBe(grids.width)
     expect(grids.visible).toBe(true)
     expect(tabPillTarget('/cameras', navItems, W).x).toBe(0)
-    expect(tabPillTarget('/notifications', navItems, W).index).toBe(navItems.length - 1)
+    expect(tabPillTarget('/settings', navItems, W).index).toBe(navItems.length - 1)
   })
 
   it('moves when the destination changes (a different target index)', () => {
     expect(tabPillTarget('/events', navItems, W).index).not.toBe(tabPillTarget('/grids', navItems, W).index)
   })
 
-  it('is hidden with no lit entry (Settings) and before the row is measured', () => {
+  it('is hidden with no lit entry and before the row is measured', () => {
     expect(tabPillTarget(null, navItems, W).visible).toBe(false)
     expect(tabPillTarget('/grids', navItems, 0).visible).toBe(false)
     expect(tabPillTarget('/nowhere', navItems, W).index).toBe(-1)

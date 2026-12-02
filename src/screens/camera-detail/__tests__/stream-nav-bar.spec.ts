@@ -15,9 +15,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { shouldShowStreamNavBar, streamColumnHeight } from '../stream-nav-bar.js'
-import { shouldShowCameraShelf } from '../camera-shelf.js'
-import { resolveDetailLayoutMode } from '../detail-layout.js'
-import { shouldShowSidebar } from '../../../hooks/sidebar-rules.js'
 import {
   BOTTOM_NAV_FALLBACK_INSET,
   BOTTOM_NAV_ROW_HEIGHT,
@@ -26,73 +23,17 @@ import {
 } from '../../../navigation/bottom-nav-metrics.js'
 import { STREAM_MAX_HEIGHT_FRACTION, computeWideDetailSizes } from '../wide-detail-sizes.js'
 
-describe('the bar is off unless the operator asks for it', () => {
+describe('the bar follows the setting', () => {
   it('is not drawn by default — the shipped behaviour is unchanged', () => {
-    expect(shouldShowStreamNavBar({ enabled: false, showSidebar: false, fill: false })).toBe(false)
+    expect(shouldShowStreamNavBar({ enabled: false, fill: false })).toBe(false)
   })
 
-  it('is drawn with the setting on, on a window that has no side rail', () => {
-    expect(shouldShowStreamNavBar({ enabled: true, showSidebar: false, fill: false })).toBe(true)
-  })
-
-  it('is NOT drawn where the side rail already shows the same destinations', () => {
-    // Two navigations for one app is worse than the one that was missing.
-    expect(shouldShowStreamNavBar({ enabled: true, showSidebar: true, fill: false })).toBe(false)
+  it('is drawn with the setting on, at every width (the shell has no side nav any more)', () => {
+    expect(shouldShowStreamNavBar({ enabled: true, fill: false })).toBe(true)
   })
 
   it('is NOT drawn in fill — the picture owns the window, as it always has', () => {
-    expect(shouldShowStreamNavBar({ enabled: true, showSidebar: false, fill: true })).toBe(false)
-  })
-})
-
-/**
- * Every viewport family the app distinguishes, described the way the rules take
- * them: a WINDOW plus the DEVICE screen behind it (`sidebar-rules.ts` asks the
- * two different questions of the two different sources).
- */
-const VIEWPORTS = [
-  { name: 'iPhone portrait', width: 430, height: 932, screenMinSide: 430, isWeb: false },
-  { name: 'iPhone landscape', width: 932, height: 430, screenMinSide: 430, isWeb: false },
-  { name: 'iPad portrait', width: 834, height: 1194, screenMinSide: 834, isWeb: false },
-  { name: 'iPad landscape', width: 1194, height: 834, screenMinSide: 834, isWeb: false },
-  {
-    name: 'iPad landscape, keyboard open',
-    width: 1194,
-    height: 600,
-    screenMinSide: 834,
-    isWeb: false,
-  },
-  { name: 'iPad half split view', width: 507, height: 1194, screenMinSide: 834, isWeb: false },
-  { name: 'narrow web window', width: 420, height: 900, isWeb: true },
-  { name: 'wide web window', width: 1440, height: 900, isWeb: true },
-] as const
-
-describe('the bar and the camera shelf cannot be on screen together', () => {
-  for (const viewport of VIEWPORTS) {
-    it(`${viewport.name}: at most one of the two`, () => {
-      const input = { ...viewport, fullscreen: false }
-      const mode = resolveDetailLayoutMode(input)
-      const bar = shouldShowStreamNavBar({
-        // The setting ON, deliberately: the claim must hold in the state the
-        // operator can actually reach, not only in the default.
-        enabled: true,
-        showSidebar: shouldShowSidebar(viewport),
-        fill: mode === 'fill',
-      })
-      const shelf = shouldShowCameraShelf(mode)
-      expect(bar && shelf, `${viewport.name} drew both`).toBe(false)
-    })
-  }
-
-  it('and the reason is structural: the shelf needs `wide`, which needs a rail', () => {
-    // `wide` is (tablet AND landscape) or a >=1000pt web window, and every one
-    // of those windows also satisfies `shouldShowSidebar`. Stated here so a
-    // future breakpoint change breaks a test that says WHY, not just THAT.
-    for (const viewport of VIEWPORTS) {
-      const mode = resolveDetailLayoutMode({ ...viewport, fullscreen: false })
-      if (!shouldShowCameraShelf(mode)) continue
-      expect(shouldShowSidebar(viewport), `${viewport.name} is wide without a rail`).toBe(true)
-    }
+    expect(shouldShowStreamNavBar({ enabled: true, fill: true })).toBe(false)
   })
 })
 
