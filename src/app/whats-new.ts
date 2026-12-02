@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.17',
+    date: '2026-12-02',
+    notes: {
+      en: [
+        'Highlights can now vibrate or play a sound, not only light the border.',
+        'Each trigger has its own reactions; audio level picked as Low/Mid/High.',
+      ],
+      it: [
+        'Gli evidenziatori ora possono vibrare o suonare, non solo accendere il bordo.',
+        'Ogni evento ha le sue reazioni; livello audio scelto come Basso/Medio/Alto.',
+      ],
+    },
+  },
+  {
     version: '0.1.16',
     date: '2026-12-02',
     notes: {
