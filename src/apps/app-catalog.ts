@@ -25,7 +25,7 @@ export type AppIcon =
 /** The glyph an app gets when its icon cannot be read: an icon never hides an app. */
 export const DEFAULT_APP_ICON: AppIcon = { kind: 'glyph', name: 'layers' }
 
-export type AppDeclaration = Omit<WireAppDeclaration, 'icon'> & { readonly icon: AppIcon }
+export type AppDeclaration = Omit<WireAppDeclaration, 'icon' | 'takesSharedSearch'> & { readonly icon: AppIcon }
 export interface AppInfo {
   readonly addonId: string
   readonly app: AppDeclaration
@@ -151,7 +151,6 @@ function parseDeclaration(raw: unknown): AppDeclaration | null {
     reach: parseReach(raw.reach),
     adminOnly: raw.adminOnly === true,
     nav,
-    takesSharedSearch: raw.takesSharedSearch === true,
     settings: settingsPath === null ? null : { path: settingsPath, ...(settingsLabel !== null ? { label: settingsLabel } : {}) },
   }
 }

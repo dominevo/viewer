@@ -10,10 +10,10 @@
  */
 import React, { useEffect, useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
-import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 
 import { useServer } from '../app/ServerProvider.js'
+import { useAppStore } from '../apps/app-store.js'
 import { serverDisplayName } from '../connection/hub-origin.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { firstConnectPhase } from '../connection/first-connect.js'
@@ -24,12 +24,11 @@ import { Button } from './ui/Button.js'
 import { SheetModal } from './ui/SheetModal.js'
 
 const TICKS_MS = [300, 10_000] as const
-const SETTINGS_HREF = '/settings'
 
 export function FirstConnectOverlay(): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const router = useRouter()
+  const openShellSheet = useAppStore((s) => s.openShellSheet)
   const { controller, state } = useConnection()
   const { server } = useServer()
   const [hasConnected, setHasConnected] = useState(false)
@@ -64,7 +63,7 @@ export function FirstConnectOverlay(): React.JSX.Element | null {
 
   const changeServer = (): void => {
     setDismissed(true)
-    router.push(SETTINGS_HREF)
+    openShellSheet('account')
   }
 
   return (

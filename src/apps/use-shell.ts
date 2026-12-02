@@ -3,8 +3,8 @@
  * the sheet and the strip never draw a second copy of "which apps", "is the rail shown" or
  * "what a tap on General settings does".
  */
-import { useCallback, useEffect, useMemo } from 'react'
-import { useRouter } from 'expo-router'
+import { useCallback, useId, useLayoutEffect, useMemo } from 'react'
+import { useIsFocused, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import type { AppLabel } from '@dominevo/types'
 
@@ -19,18 +19,26 @@ import { GENERAL_SETTINGS_PATH, buildShellApps, isShellRailShown, type ShellApps
 /** Is the shell rail drawn right now: the window fits it and no screen owns the whole window. */
 export function useShellRailShown(): boolean {
   const fits = useShellRail()
-  const immersive = useAppStore((s) => s.immersive)
+  const immersive = useAppStore((s) => s.immersiveOwners.length > 0)
   return isShellRailShown({ fits, immersive })
 }
 
-/** A screen that owns the whole window (a grid wall, the camera in fill mode) hides the rail while `on`. */
+/**
+ * A screen that owns the whole window (a grid wall, the camera in fill mode) hides the rail while
+ * `on`. Only a FOCUSED screen owns it: a stack screen stays mounted under the one pushed over it,
+ * and owners are tracked per screen so one screen's cleanup never clears another's claim. The
+ * claim is made in a layout effect, so the first painted frame already has no rail.
+ */
 export function useShellImmersive(on: boolean): void {
-  const setImmersive = useAppStore((s) => s.setImmersive)
-  useEffect(() => {
-    if (!on) return undefined
-    setImmersive(true)
-    return () => setImmersive(false)
-  }, [on, setImmersive])
+  const owner = useId()
+  const focused = useIsFocused()
+  const claim = useAppStore((s) => s.claimImmersive)
+  const release = useAppStore((s) => s.releaseImmersive)
+  useLayoutEffect(() => {
+    if (!on || !focused) return undefined
+    claim(owner)
+    return () => release(owner)
+  }, [on, focused, owner, claim, release])
 }
 
 /** The hub's apps, the active one selected. */

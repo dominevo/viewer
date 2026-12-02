@@ -91,7 +91,8 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   /** The server being switched to, while `switchServer` runs: a full-page loader names it. */
   readonly serverSwitch: { readonly name: string } | null
   /** A screen owns the whole window (fullscreen camera, grid wall): the shell rail steps aside. */
-  readonly immersive: boolean
+  /** Ids of the FOCUSED screens that own the whole window; the rail steps aside while any exists. */
+  readonly immersiveOwners: readonly string[]
   /** The path the embedded app last reported, to tick its nav item. */
   readonly framePath: string | null
   hydrate: () => Promise<void>
@@ -110,7 +111,8 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   openShellSheet: (kind: ShellSheetKind) => void
   closeShellSheet: () => void
   setServerSwitch: (target: { readonly name: string } | null) => void
-  setImmersive: (immersive: boolean) => void
+  claimImmersive: (owner: string) => void
+  releaseImmersive: (owner: string) => void
   setFramePath: (path: string | null) => void
   /** The embedded app took the path it was asked to open on. */
   clearEntryPath: () => void
@@ -132,7 +134,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   carried: null,
   shellSheet: null,
   serverSwitch: null,
-  immersive: false,
+  immersiveOwners: [],
   framePath: null,
   hydrate: async () => {
     if (get().hydrated) return
@@ -177,7 +179,9 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   openShellSheet: (shellSheet) => set({ shellSheet }),
   closeShellSheet: () => set({ shellSheet: null }),
   setServerSwitch: (serverSwitch) => set({ serverSwitch }),
-  setImmersive: (immersive) => set({ immersive }),
+  claimImmersive: (owner) =>
+    set((s) => (s.immersiveOwners.includes(owner) ? s : { immersiveOwners: [...s.immersiveOwners, owner] })),
+  releaseImmersive: (owner) => set((s) => ({ immersiveOwners: s.immersiveOwners.filter((o) => o !== owner) })),
   setFramePath: (framePath) => set({ framePath }),
   clearEntryPath: () => set({ entryPath: null }),
   resetSession: () =>

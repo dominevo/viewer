@@ -16,7 +16,6 @@ const catalog: AppCatalog = {
         reach: { kind: 'hub' },
         adminOnly: false,
         nav: [],
-        takesSharedSearch: false,
         settings: null,
       },
     },

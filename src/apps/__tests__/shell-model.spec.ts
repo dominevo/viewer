@@ -27,7 +27,6 @@ function app(id: string, extra: Record<string, unknown> = {}): Record<string, un
       reach: { kind: 'hub' },
       adminOnly: false,
       nav: [],
-      takesSharedSearch: true,
       settings: null,
       ...extra,
     },

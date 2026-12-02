@@ -15,7 +15,6 @@ function declared(id: string, extra: Record<string, unknown> = {}): Record<strin
       reach: { kind: 'hub' },
       adminOnly: false,
       nav: [],
-      takesSharedSearch: true,
       settings: null,
       ...extra,
     },

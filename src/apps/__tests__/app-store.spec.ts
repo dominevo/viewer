@@ -20,7 +20,7 @@ beforeEach(async () => {
     framePath: null,
     launchSettled: false,
     shellSheet: null,
-    immersive: false,
+    immersiveOwners: [],
     serverId: null,
     carried: null,
     lastAppByServer: {},
@@ -98,11 +98,14 @@ describe('the app switcher store', () => {
     expect(useAppStore.getState().shellSheet).toBeNull()
   })
 
-  it('the immersive flag is memory only and a session reset leaves it to its owner', () => {
-    useAppStore.getState().setImmersive(true)
-    expect(useAppStore.getState().immersive).toBe(true)
-    useAppStore.getState().setImmersive(false)
-    expect(useAppStore.getState().immersive).toBe(false)
+  it('immersive owners are per screen: one release never clears another claim', () => {
+    const st = useAppStore.getState()
+    st.claimImmersive('grid')
+    st.claimImmersive('camera')
+    st.releaseImmersive('grid')
+    expect(useAppStore.getState().immersiveOwners).toEqual(['camera'])
+    st.releaseImmersive('camera')
+    expect(useAppStore.getState().immersiveOwners).toEqual([])
   })
 
   it('opening an app files it under the server in use, and it survives a reload', async () => {

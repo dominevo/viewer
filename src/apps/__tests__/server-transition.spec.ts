@@ -17,7 +17,7 @@ beforeEach(() => {
     carried: null,
     lastAppByServer: {},
     shellSheet: null,
-    immersive: false,
+    immersiveOwners: [],
   })
 })
 

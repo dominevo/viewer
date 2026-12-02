@@ -16,6 +16,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { useShellRailShown } from '../apps/use-shell.js'
 import { ShellAvatarButton } from '../apps/ShellAvatarButton.js'
 import { ActivityButton } from '../activity/ActivityButton.js'
 import { hapticTap } from '../lib/haptics.js'
@@ -47,6 +48,7 @@ export const HomeBar = memo(function HomeBar({ variant, pathname, wrapBell }: Ho
   const { colors } = useTheme()
   const { t } = useTranslation()
   const insets = useSafeAreaInsets()
+  const railShown = useShellRailShown()
   const styles = useMemo(() => createStyles(colors), [colors])
   const wide = variant === 'wide'
   // `/` is the app's index and lands on the Cameras tab; it has no segment of its own.
@@ -76,7 +78,7 @@ export const HomeBar = memo(function HomeBar({ variant, pathname, wrapBell }: Ho
           height: homeBarHeight(variant) + insets.top,
           paddingTop: insets.top,
           // A notch in landscape sits at the side: keep the bar's content clear of it.
-          paddingLeft: SPACING.lg + insets.left,
+          paddingLeft: SPACING.lg + (railShown ? 0 : insets.left),
           paddingRight: SPACING.lg + insets.right,
         },
       ]}

@@ -36,9 +36,13 @@ describe('the shell rail has ONE definition', () => {
 
   it('the camera detail reserves the rail through the shell footprint and hides it in fill', () => {
     const src = read('src/screens/CameraDetailScreen.tsx')
-    expect(src).toContain('useShellRail()')
-    expect(src).toContain('railFits && !fill')
+    expect(src).toContain('useShellRailShown()')
+    expect(src).toContain('railShown && !fill')
     expect(src).toContain('useShellImmersive(fill)')
+  })
+
+  it('the wide home bar does not add the left inset a second time next to the rail', () => {
+    expect(read('src/navigation/HomeBar.tsx')).toContain('railShown ? 0 : insets.left')
   })
 
   it('the rail is hidden while a screen is immersive', () => {

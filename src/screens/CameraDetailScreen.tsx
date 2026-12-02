@@ -158,7 +158,7 @@ import {
 } from './camera-detail/stream-swipes.js'
 import { classifyViewportChange, type WindowSize } from './camera-detail/viewport-change.js'
 import { backToCameras } from '../navigation/back-to-cameras.js'
-import { useShellImmersive } from '../apps/use-shell.js'
+import { useShellImmersive, useShellRailShown } from '../apps/use-shell.js'
 import { BottomNavBar } from '../navigation/BottomNavBar.js'
 import { bottomNavFootprint } from '../navigation/bottom-nav-metrics.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -264,7 +264,7 @@ import {
   buildDetailLayoutTrace,
   detailLayoutTraceSignature,
 } from './camera-detail/layout-trace.js'
-import { useScreenMinSide, useShellRail } from '../hooks/use-responsive.js'
+import { useScreenMinSide } from '../hooks/use-responsive.js'
 import { useSnapshot } from '../data/use-snapshot.js'
 import { SnapshotImage } from '../components/camera/SnapshotImage.js'
 import { useCameras, FEATURE } from '../data/use-cameras.js'
@@ -1761,7 +1761,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const screenMinSide = useScreenMinSide()
   // Same gate the tab navigator uses, so "wide enough for the rail" has one
   // answer app-wide and the detail cannot disagree with the screen it came from.
-  const railFits = useShellRail()
+  const railShown = useShellRailShown()
   const pathname = usePathname()
   const layoutInput = {
     width: winWidth,
@@ -1923,8 +1923,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     [rootPass, winWidth, winHeight],
   )
   const shellRail = useMemo(
-    () => ({ visible: railFits && !fill, insetLeft: insets.left }),
-    [railFits, fill, insets.left],
+    () => ({ visible: railShown && !fill, insetLeft: insets.left }),
+    [railShown, fill, insets.left],
   )
   const containerWidth = resolveContainerWidth({
     measured: measuredWidth,

@@ -15,7 +15,6 @@ function app(id: string, entry: Record<string, unknown>, order: number): Record<
       reach: { kind: 'hub' },
       adminOnly: false,
       nav: [],
-      takesSharedSearch: false,
       settings: null,
     },
   }

@@ -12,6 +12,7 @@ import React from 'react'
 
 import i18n from '../../app/i18n.js'
 import { ThemeProvider } from '../../theme/theme-provider.js'
+import { useAppStore } from '../../apps/app-store.js'
 import { resetRouterStub, routerCalls } from '../../testing/native-stubs/expo-router.js'
 import {
   FIRST_CONNECT_ACTIONS_MS,
@@ -56,6 +57,7 @@ beforeEach(async () => {
   conn.state = 'connecting'
   conn.retries = 0
   resetRouterStub()
+  useAppStore.setState({ shellSheet: null })
   await i18n.changeLanguage('en')
 })
 afterEach(() => {
@@ -120,11 +122,12 @@ describe('FirstConnectOverlay', () => {
     expect(conn.retries).toBe(1)
   })
 
-  it('Change server opens the existing server list (Settings → Account)', () => {
+  it('Change server opens the shell account sheet, which holds the server switch', () => {
     render(tree())
     elapse(FIRST_CONNECT_ACTIONS_MS + 500)
     fireEvent.click(screen.getByText('Change server'))
-    expect(routerCalls()).toContainEqual({ kind: 'push', target: '/settings' })
+    expect(useAppStore.getState().shellSheet).toBe('account')
+    expect(routerCalls()).toEqual([])
   })
 
   it('speaks Italian', async () => {
