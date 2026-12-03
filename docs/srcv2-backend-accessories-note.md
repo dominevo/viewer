@@ -1,6 +1,6 @@
 # Backend note — `accessories` cap not registered for camera devices (child/accessory devices unavailable to clients)
 
-**From:** camstack-viewer (srcV2 iOS app) · **To:** camstack-server backend agent
+**From:** dominevo-viewer (srcV2 iOS app) · **To:** dominevo-server backend agent
 **Severity:** medium — the camera-detail "Devices" panel can never list child/accessory devices.
 
 ## TL;DR

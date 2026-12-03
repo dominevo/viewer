@@ -1,6 +1,6 @@
 # Separate NVR API CORS
 
-When the camstack web app runs on a different origin (e.g. `http://localhost:8081`) than Separate NVR (e.g. `https://nvr.example.com`), the browser blocks API requests due to CORS.
+When the dominevo web app runs on a different origin (e.g. `http://localhost:8081`) than Separate NVR (e.g. `https://nvr.example.com`), the browser blocks API requests due to CORS.
 
 **Solution:** Add CORS headers in the reverse proxy in front of Separate NVR (nginx, Caddy, Traefik, etc.).
 
@@ -72,4 +72,4 @@ labels:
 
 ## After changes
 
-Reload your reverse proxy (e.g. `nginx -s reload` or restart Caddy/Traefik), then retry adding cameras in camstack.
+Reload your reverse proxy (e.g. `nginx -s reload` or restart Caddy/Traefik), then retry adding cameras in dominevo.

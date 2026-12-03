@@ -21,15 +21,15 @@
     "paths": {
       "@/*": ["./src/*"],
       "@dominevo/types": [
-        "../camstack-server/packages/types/src/index.ts",
+        "../dominevo-server/packages/types/src/index.ts",
         "../packages/types/src/index.ts"
       ],
       "@dominevo/types/client": [
-        "../camstack-server/packages/types/src/client.ts",
+        "../dominevo-server/packages/types/src/client.ts",
         "../packages/types/src/client.ts"
       ],
       "@dominevo/sdk": [
-        "../camstack-server/packages/sdk/src/index.ts",
+        "../dominevo-server/packages/sdk/src/index.ts",
         "../packages/sdk/src/index.ts"
       ]
     }

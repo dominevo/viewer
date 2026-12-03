@@ -2,7 +2,7 @@
 
 - **Date:** 2026-06-14
 - **Status:** Approved (brainstorm). **Serving architecture revised twice on 2026-06-14** (see "Serving revision") — re-targeted off the admin-ui onto an addon data-plane, then off the (deprecated) `addon-webrtc-native` onto the **`stream-broker`** addon inside `addon-pipeline`.
-- **Repos:** `camstack-viewer` (consumer), `camstack-server` (embed bundle hosted by the **`stream-broker`** addon in `packages/addon-pipeline`, branch `feat/admin-ui-embed-player`)
+- **Repos:** `dominevo-viewer` (consumer), `dominevo-server` (embed bundle hosted by the **`stream-broker`** addon in `packages/addon-pipeline`, branch `feat/admin-ui-embed-player`)
 - **Related:** [[project-viewer-srcv2]] grid backlog; the deep per-event "highlights" project (separate); the unmerged embed branch.
 
 ## Serving revision (2026-06-14, host corrected)
@@ -13,7 +13,7 @@
 > `addon-pipeline` bundle (`packages/addon-pipeline/src/stream-broker/`). The embed is
 > therefore hosted by `stream-broker`, NOT `addon-webrtc-native`. The recorder — which uses
 > the same `dataPlane.serve` mechanism — lives in the SAME bundle, so the precedent is
-> right next door, and `addon-pipeline` is already allowed to import `@camstack/core`
+> right next door, and `addon-pipeline` is already allowed to import `@dominevo/core`
 > (the recorder does), so we use the real `createFileDataPlaneHandler` (wrapped for SPA
 > fallback) rather than an inline handler.
 
@@ -27,7 +27,7 @@ reverse-proxies `/addon/stream-broker/embed/*` to a `127.0.0.1` listener in the 
 
 Consequences (these override the original Contracts/Security/Components below):
 - **Auth (RESOLVED 2026-06-14): the viewer injects the Bearer token into the page BODY**
-  (`window.__CAMSTACK_GRID__ = { serverUrl, token, ... }`), exactly as the existing
+  (`window.__DOMINEVO_GRID__ = { serverUrl, token, ... }`), exactly as the existing
   single-camera embed does — NOT in the URL. The SDK authenticates tRPC/WS via
   `Authorization: Bearer <token>` only (it does NOT send cookies — confirmed in
   `sdk/system.ts`), so a token is required for the data layer; a same-origin cookie alone
@@ -49,7 +49,7 @@ Consequences (these override the original Contracts/Security/Components below):
   `vite` build (React bundled, base `'./'`) → `embed-dist/` at the addon root (packed via the
   `files` allowlist). `addon-pipeline` already ships React widgets, so react/vite are present.
   The `stream-broker` addon serves `embed-dist/` via `ctx.dataPlane.serve` using
-  `createFileDataPlaneHandler` (from `@camstack/core`, allowed in this bundle) wrapped with an
+  `createFileDataPlaneHandler` (from `@dominevo/core`, allowed in this bundle) wrapped with an
   SPA fallback (map `/` and extension-less paths → `index.html`; see
   `src/stream-broker/embed-file-handler.ts`). The embed is a SINGLE html entry; player-vs-grid
   mode + view params come from the query string / injected global
@@ -137,7 +137,7 @@ black (the very reason iOS uses a WebView). So native multiplex is not a viable 
 
 ### Embed config (input)
 
-Injected as `window.__CAMSTACK_GRID__` before content load, mirrored on URL query params for
+Injected as `window.__DOMINEVO_GRID__` before content load, mirrored on URL query params for
 the iframe/web case:
 
 ```
@@ -160,7 +160,7 @@ token) — mirrors the single-camera embed contract.
 
 `rect` = `{x, y, w, h}` in WebView CSS px.
 
-### RN → Embed (injected API `window.__camstackGrid`)
+### RN → Embed (injected API `window.__dominevoGrid`)
 
 `setMutedAll(b)` · `setPaused(b)` · `setQuality(q)` · `setLayout(l)` · `setShowName(b)` ·
 `setShowBadges(b)` · `fit(w, h)` (size on rotation).
@@ -168,10 +168,10 @@ token) — mirrors the single-camera embed contract.
 ## Data flow
 
 1. `GridViewScreen` builds the config from the **grid store** + settings → loads
-   `/embed/grid` → injects `__CAMSTACK_GRID__`.
+   `/embed/grid` → injects `__DOMINEVO_GRID__`.
 2. The embed boots: creates N peers (`webrtcSession.handleOffer` per `deviceId`), subscribes
    to events for badges, computes the layout (shared `computeGridLayout` logic), renders.
-3. The native **control bar** calls `window.__camstackGrid.setX(...)`; the embed applies to all
+3. The native **control bar** calls `window.__dominevoGrid.setX(...)`; the embed applies to all
    tiles. Persisted fields (quality, layout) are saved to the grid store as today.
 4. **Tap** → `tileTap` → RN navigates to camera detail. **Long-press** → `tileLongPress` → RN
    opens the native controls panel (`pickAccessoryControl` / `use-accessories`), anchorable to
@@ -197,14 +197,14 @@ the orientation is free; outside it the page follows the device.
 
 ## Components
 
-### Server (`camstack-server`, embed branch)
+### Server (`dominevo-server`, embed branch)
 
-- New Expo route `camstack/app/embed/grid.tsx` (sibling of `player.tsx`): reads
-  `__CAMSTACK_GRID__`, computes layout, renders N players (reuse the single-player component),
+- New Expo route `dominevo/app/embed/grid.tsx` (sibling of `player.tsx`): reads
+  `__DOMINEVO_GRID__`, computes layout, renders N players (reuse the single-player component),
   passive overlays (name + dot + badges via the system event subscription), tap/long-press →
-  `postMessage` with `rect`, the `window.__camstackGrid` command API, and `fit`.
+  `postMessage` with `rect`, the `window.__dominevoGrid` command API, and `fit`.
 
-### Viewer (`camstack-viewer` srcV2)
+### Viewer (`dominevo-viewer` srcV2)
 
 - `srcV2/live/GridLiveEmbed.tsx` — wraps one `WebView` to `/embed/grid`; injects config;
   parses embed→RN messages; forwards commands; `fit` on layout; self-heal on foreground;

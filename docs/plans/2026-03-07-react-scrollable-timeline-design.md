@@ -214,7 +214,7 @@ interface EventItemConfig {
 - **Infinite scroll**: Load-more on scroll boundaries for large datasets
 - **Touch enhancements**: Pinch-to-zoom, momentum scrolling tuning
 
-### Phase 4: CamStack Integration
+### Phase 4: Dominevo Integration
 - **Replace DetectionTimelineV2**: Migrate existing Separate NVR timeline to use ReactScrollableTimeline
 - **Multi-camera support**: Extend for grid timeline view
 - **Real-time updates**: Live timeline updates for ongoing recordings and detections
@@ -224,4 +224,4 @@ interface EventItemConfig {
 1. **Phase 2 Implementation** — Activity bars, heatmap strip, and event items
 2. **Create example/demo component** to test all Phase 1+2 features
 3. **Performance testing** with large datasets (24+ hour ranges)
-4. **Integration planning** with existing CamStack timeline features
+4. **Integration planning** with existing Dominevo timeline features

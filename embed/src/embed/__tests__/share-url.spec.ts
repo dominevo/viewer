@@ -2,7 +2,7 @@
  * share-url spec — encode/decode round-trip + the SHARED test-vector table.
  *
  * VECTOR TABLE MIRROR: the `VECTORS` constant below is copied VERBATIM into the
- * viewer repo's `camstack/srcV2/grid-embed/__tests__/share-url.spec.ts` (which
+ * viewer repo's `dominevo/srcV2/grid-embed/__tests__/share-url.spec.ts` (which
  * tests the mirrored module). Any change to a vector MUST land in both files in
  * the same change — the table is what keeps the two copies of the module locked
  * to one wire format.

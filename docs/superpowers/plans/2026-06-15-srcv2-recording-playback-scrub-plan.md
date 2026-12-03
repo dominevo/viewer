@@ -2,15 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add recorded-footage **continuous playback (HLS VOD)** and, later, **frame-accurate scrub** to the srcV2 camera-detail timeline, reusing the backend contracts in `camstack-server/docs/superpowers/specs/2026-06-15-viewer-recording-integration-notes.md` and the scrub design in `…/2026-06-13-viewer-scrub-client-design.md`.
+**Goal:** Add recorded-footage **continuous playback (HLS VOD)** and, later, **frame-accurate scrub** to the srcV2 camera-detail timeline, reusing the backend contracts in `dominevo-server/docs/superpowers/specs/2026-06-15-viewer-recording-integration-notes.md` and the scrub design in `…/2026-06-13-viewer-scrub-client-design.md`.
 
 **Architecture:** A single **hub-served recording embed** (`/addon/stream-broker/embed/?mode=recording`) loaded in a WKWebView is the playback/scrub *surface*; the viewer's **native RN timeline** (`TheaterTimeline`) is the *controller*, driving the embed via injected config + `injectJavaScript` commands and receiving state via `postMessage` — exactly the pattern already used by `LiveViewWebView`/the grid embed. Phase 1 ships VOD (HLS `<video>`); Phase 3 adds a WebCodecs `ScrubEngine` to the SAME embed page. The embed loads from the hub origin so the data-plane's relative, token-in-path HLS URLs resolve and WebCodecs runs in a secure context.
 
-**Tech Stack:** TypeScript 5.9; server embed = React + Vite (in `camstack-server/packages/addon-pipeline/embed`); viewer = Expo/React Native + `react-native-webview`; tRPC client via `@camstack/sdk`; HLS = Safari/WKWebView native `<video>` (+ `hls.js` for web in Phase 1b); scrub = `mp4box.js` + WebCodecs (Phase 3). Tests = vitest (`npm run test:v2`).
+**Tech Stack:** TypeScript 5.9; server embed = React + Vite (in `dominevo-server/packages/addon-pipeline/embed`); viewer = Expo/React Native + `react-native-webview`; tRPC client via `@dominevo/sdk`; HLS = Safari/WKWebView native `<video>` (+ `hls.js` for web in Phase 1b); scrub = `mp4box.js` + WebCodecs (Phase 3). Tests = vitest (`npm run test:v2`).
 
 **Sequencing (locked):** Phase 1 VOD → Phase 2 scrub de-risk spike (go/no-go) → Phase 3 ScrubEngine. **This document fully details Phase 1**; Phases 2–3 are a roadmap (each gets its own plan once Phase 1 lands / the spike reports).
 
-**Repos touched (Phase 1):** `camstack-server` (embed page + route) and `camstack-viewer` (timeline data + WebView controller). Build/deploy the embed with `cd camstack-server/packages/addon-pipeline && npm run build && camstack deploy . --no-build --server https://localhost:4443` (rebuild `ui-library` first only if it changed — it does not here).
+**Repos touched (Phase 1):** `dominevo-server` (embed page + route) and `dominevo-viewer` (timeline data + WebView controller). Build/deploy the embed with `cd dominevo-server/packages/addon-pipeline && npm run build && dominevo deploy . --no-build --server https://localhost:4443` (rebuild `ui-library` first only if it changed — it does not here).
 
 ---
 
@@ -31,12 +31,12 @@ recording.getDeviceConfig({ deviceId })
 
 ## File Structure
 
-**Server embed (`camstack-server/packages/addon-pipeline/embed/src/`):**
-- Create `embed/embed-recording-config.ts` — zod schema + `readRecordingConfig()` for `window.__CAMSTACK_RECORDING__`.
-- Create `pages/EmbedRecordingPage.tsx` — HLS `<video>` VOD player; host API `window.__camstackRecording`; posts state/position.
+**Server embed (`dominevo-server/packages/addon-pipeline/embed/src/`):**
+- Create `embed/embed-recording-config.ts` — zod schema + `readRecordingConfig()` for `window.__DOMINEVO_RECORDING__`.
+- Create `pages/EmbedRecordingPage.tsx` — HLS `<video>` VOD player; host API `window.__dominevoRecording`; posts state/position.
 - Modify `EmbedApp.tsx` — route `?mode=recording` → `EmbedRecordingPage`.
 
-**Viewer (`camstack-viewer/srcV2/`):**
+**Viewer (`dominevo-viewer/srcV2/`):**
 - Create `recording/recording-messages.ts` (+ `__tests__/recording-messages.spec.ts`) — host↔embed contract (pure).
 - Create `recording/recording-availability.ts` (+ test) — map `getAvailability` → merged `TimeRange[]` (reuse `timeline/coverage.ts`).
 - Create `data/use-recording.ts` — `useRecordingAvailability`, `useRecordingMode` (tRPC hooks).
@@ -54,14 +54,14 @@ recording.getDeviceConfig({ deviceId })
 ### Task 1: Recording embed config (server, pure)
 
 **Files:**
-- Create: `camstack-server/packages/addon-pipeline/embed/src/embed/embed-recording-config.ts`
+- Create: `dominevo-server/packages/addon-pipeline/embed/src/embed/embed-recording-config.ts`
 
 - [ ] **Step 1: Write the config module**
 
 ```ts
 import { z } from 'zod'
 
-/** Injected as window.__CAMSTACK_RECORDING__ before the page loads (host-set). */
+/** Injected as window.__DOMINEVO_RECORDING__ before the page loads (host-set). */
 export const recordingConfigSchema = z.object({
   serverUrl: z.string().min(1),
   token: z.string().min(1),
@@ -86,28 +86,28 @@ export function parseRecordingConfig(raw: unknown): RecordingConfigResult {
 }
 
 export function readRecordingConfig(): RecordingConfigResult {
-  const raw = (window as unknown as { __CAMSTACK_RECORDING__?: unknown }).__CAMSTACK_RECORDING__
-  if (raw === undefined || raw === null) return { ok: false, error: 'window.__CAMSTACK_RECORDING__ is not set' }
+  const raw = (window as unknown as { __DOMINEVO_RECORDING__?: unknown }).__DOMINEVO_RECORDING__
+  if (raw === undefined || raw === null) return { ok: false, error: 'window.__DOMINEVO_RECORDING__ is not set' }
   return parseRecordingConfig(raw)
 }
 ```
 
 - [ ] **Step 2: Type-check**
 
-Run: `cd camstack-server/packages/addon-pipeline && npx tsc -p embed/tsconfig.json`
+Run: `cd dominevo-server/packages/addon-pipeline && npx tsc -p embed/tsconfig.json`
 Expected: exit 0.
 
 - [ ] **Step 3: Commit**
 
 ```bash
-git -C camstack-server add packages/addon-pipeline/embed/src/embed/embed-recording-config.ts
-git -C camstack-server commit -m "feat(embed): recording-mode config reader"
+git -C dominevo-server add packages/addon-pipeline/embed/src/embed/embed-recording-config.ts
+git -C dominevo-server commit -m "feat(embed): recording-mode config reader"
 ```
 
 ### Task 2: Recording embed page (server) — HLS VOD player + host API
 
 **Files:**
-- Create: `camstack-server/packages/addon-pipeline/embed/src/pages/EmbedRecordingPage.tsx`
+- Create: `dominevo-server/packages/addon-pipeline/embed/src/pages/EmbedRecordingPage.tsx`
 
 **Window epoch↔media mapping (the rule the page uses):** the page loads a master for `[fromMs, fromMs + WINDOW_MS]`; `<video>.currentTime` is media-relative, so the playhead epoch = `fromMs + currentTime*1000`. Each `seekTo(epochMs)` reloads a fresh master at `fromMs = epochMs` (coarse seek — frame-exact is Phase 3).
 
@@ -115,7 +115,7 @@ git -C camstack-server commit -m "feat(embed): recording-mode config reader"
 
 ```tsx
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createSystem, type System } from '@camstack/sdk'
+import { createSystem, type System } from '@dominevo/sdk'
 import { readRecordingConfig, type RecordingConfig } from '../embed/embed-recording-config'
 
 /** A 6h window per loaded master keeps playlists small; re-seek loads a new one. */
@@ -133,8 +133,8 @@ interface RecMessage {
 
 declare global {
   interface Window {
-    __CAMSTACK_RECORDING__?: unknown
-    __camstackRecording?: {
+    __DOMINEVO_RECORDING__?: unknown
+    __dominevoRecording?: {
       seekTo: (epochMs: number) => void
       play: () => void
       pause: () => void
@@ -186,7 +186,7 @@ function RecordingPlayer({ system, config }: PlayerProps) {
 
   // Expose the host control surface + report playback state.
   useEffect(() => {
-    window.__camstackRecording = {
+    window.__dominevoRecording = {
       seekTo: (epochMs) => { void loadAt(epochMs) },
       play: () => { void videoRef.current?.play().catch(() => {}) },
       pause: () => videoRef.current?.pause(),
@@ -194,7 +194,7 @@ function RecordingPlayer({ system, config }: PlayerProps) {
       fit: (w, h) => setBox({ w, h }),
     }
     if (config.startMs && config.startMs > 0) void loadAt(config.startMs)
-    return () => { if (window.__camstackRecording) delete window.__camstackRecording }
+    return () => { if (window.__dominevoRecording) delete window.__dominevoRecording }
   }, [loadAt, config.startMs])
 
   return (
@@ -228,19 +228,19 @@ export function EmbedRecordingPage() {
 }
 ```
 
-- [ ] **Step 2: Type-check** — `cd camstack-server/packages/addon-pipeline && npx tsc -p embed/tsconfig.json` → exit 0.
+- [ ] **Step 2: Type-check** — `cd dominevo-server/packages/addon-pipeline && npx tsc -p embed/tsconfig.json` → exit 0.
 
 - [ ] **Step 3: Commit**
 
 ```bash
-git -C camstack-server add packages/addon-pipeline/embed/src/pages/EmbedRecordingPage.tsx
-git -C camstack-server commit -m "feat(embed): recording-mode HLS VOD player page"
+git -C dominevo-server add packages/addon-pipeline/embed/src/pages/EmbedRecordingPage.tsx
+git -C dominevo-server commit -m "feat(embed): recording-mode HLS VOD player page"
 ```
 
 ### Task 3: Route `?mode=recording` (server)
 
 **Files:**
-- Modify: `camstack-server/packages/addon-pipeline/embed/src/EmbedApp.tsx`
+- Modify: `dominevo-server/packages/addon-pipeline/embed/src/EmbedApp.tsx`
 
 - [ ] **Step 1: Add the route**
 
@@ -257,22 +257,22 @@ export function EmbedApp() {
 }
 ```
 
-- [ ] **Step 2: Build the embed** — `cd camstack-server/packages/addon-pipeline && npm run build` → built; grep the bundle: `grep -c "__CAMSTACK_RECORDING__" embed-dist/assets/index-*.js` → ≥ 1.
+- [ ] **Step 2: Build the embed** — `cd dominevo-server/packages/addon-pipeline && npm run build` → built; grep the bundle: `grep -c "__DOMINEVO_RECORDING__" embed-dist/assets/index-*.js` → ≥ 1.
 
-- [ ] **Step 3: Deploy + health** — `camstack deploy . --no-build --server https://localhost:4443` → `Hub healthy`.
+- [ ] **Step 3: Deploy + health** — `dominevo deploy . --no-build --server https://localhost:4443` → `Hub healthy`.
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git -C camstack-server add packages/addon-pipeline/embed/src/EmbedApp.tsx
-git -C camstack-server commit -m "feat(embed): route ?mode=recording to the VOD player"
+git -C dominevo-server add packages/addon-pipeline/embed/src/EmbedApp.tsx
+git -C dominevo-server commit -m "feat(embed): route ?mode=recording to the VOD player"
 ```
 
 ### Task 4: Viewer host↔embed message contract (pure, TDD)
 
 **Files:**
-- Create: `camstack-viewer/srcV2/recording/recording-messages.ts`
-- Test: `camstack-viewer/srcV2/recording/__tests__/recording-messages.spec.ts`
+- Create: `dominevo-viewer/srcV2/recording/recording-messages.ts`
+- Test: `dominevo-viewer/srcV2/recording/__tests__/recording-messages.spec.ts`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -297,9 +297,9 @@ describe('parseRecordingHostMessage', () => {
 })
 
 describe('recordingCommandScript', () => {
-  it('serializes each command to a window.__camstackRecording call ending in true;', () => {
+  it('serializes each command to a window.__dominevoRecording call ending in true;', () => {
     expect(recordingCommandScript({ kind: 'seekTo', epochMs: 1700000000000 }))
-      .toContain('window.__camstackRecording')
+      .toContain('window.__dominevoRecording')
     expect(recordingCommandScript({ kind: 'seekTo', epochMs: 1700000000000 })).toContain('seekTo(1700000000000)')
     expect(recordingCommandScript({ kind: 'play' })).toContain('play()')
     expect(recordingCommandScript({ kind: 'pause' })).toContain('pause()')
@@ -310,7 +310,7 @@ describe('recordingCommandScript', () => {
 })
 ```
 
-- [ ] **Step 2: Run it — expect FAIL** — `cd camstack-viewer && npx vitest run srcV2/recording/__tests__/recording-messages.spec.ts` → FAIL (module not found).
+- [ ] **Step 2: Run it — expect FAIL** — `cd dominevo-viewer && npx vitest run srcV2/recording/__tests__/recording-messages.spec.ts` → FAIL (module not found).
 
 - [ ] **Step 3: Implement**
 
@@ -349,7 +349,7 @@ export type RecordingCommand =
   | { readonly kind: 'fit'; readonly w: number; readonly h: number }
 
 export function recordingCommandScript(cmd: RecordingCommand): string {
-  const api = 'window.__camstackRecording'
+  const api = 'window.__dominevoRecording'
   const call =
     cmd.kind === 'seekTo' ? `${api}.seekTo(${cmd.epochMs})`
     : cmd.kind === 'play' ? `${api}.play()`
@@ -365,15 +365,15 @@ export function recordingCommandScript(cmd: RecordingCommand): string {
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C camstack-viewer add srcV2/recording/recording-messages.ts srcV2/recording/__tests__/recording-messages.spec.ts
-git -C camstack-viewer commit -m "feat(recording): host<->embed message contract"
+git -C dominevo-viewer add srcV2/recording/recording-messages.ts srcV2/recording/__tests__/recording-messages.spec.ts
+git -C dominevo-viewer commit -m "feat(recording): host<->embed message contract"
 ```
 
 ### Task 5: Availability → merged coverage (pure, TDD)
 
 **Files:**
-- Create: `camstack-viewer/srcV2/recording/recording-availability.ts`
-- Test: `camstack-viewer/srcV2/recording/__tests__/recording-availability.spec.ts`
+- Create: `dominevo-viewer/srcV2/recording/recording-availability.ts`
+- Test: `dominevo-viewer/srcV2/recording/__tests__/recording-availability.spec.ts`
 
 Reuses `srcV2/timeline/coverage.ts` (`mergeRanges`, `TimeRange`) — already unit-tested.
 
@@ -430,14 +430,14 @@ export function availabilityToCoverage(spans: readonly AvailabilitySpan[]): Time
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C camstack-viewer add srcV2/recording/recording-availability.ts srcV2/recording/__tests__/recording-availability.spec.ts
-git -C camstack-viewer commit -m "feat(recording): availability -> merged timeline coverage"
+git -C dominevo-viewer add srcV2/recording/recording-availability.ts srcV2/recording/__tests__/recording-availability.spec.ts
+git -C dominevo-viewer commit -m "feat(recording): availability -> merged timeline coverage"
 ```
 
 ### Task 6: Recording data hooks (viewer)
 
 **Files:**
-- Create: `camstack-viewer/srcV2/data/use-recording.ts`
+- Create: `dominevo-viewer/srcV2/data/use-recording.ts`
 
 - [ ] **Step 1: Implement the hooks**
 
@@ -490,19 +490,19 @@ export function useRecordingMode(deviceId: number, enabled: boolean): UseQueryRe
 }
 ```
 
-- [ ] **Step 2: Type-check** — `cd camstack-viewer && npm run ts-check` → exit 0. (If `recording` is missing on `trpcClient`'s type, the SDK types need regen against `feat/recording-modes-and-videoclips`; note it and proceed — the calls are structurally correct.)
+- [ ] **Step 2: Type-check** — `cd dominevo-viewer && npm run ts-check` → exit 0. (If `recording` is missing on `trpcClient`'s type, the SDK types need regen against `feat/recording-modes-and-videoclips`; note it and proceed — the calls are structurally correct.)
 
 - [ ] **Step 3: Commit**
 
 ```bash
-git -C camstack-viewer add srcV2/data/use-recording.ts
-git -C camstack-viewer commit -m "feat(recording): availability + mode tRPC hooks"
+git -C dominevo-viewer add srcV2/data/use-recording.ts
+git -C dominevo-viewer commit -m "feat(recording): availability + mode tRPC hooks"
 ```
 
 ### Task 7: `EmbedMode` adds `recording` (viewer)
 
 **Files:**
-- Modify: `camstack-viewer/srcV2/grid-embed/embed-url.ts`
+- Modify: `dominevo-viewer/srcV2/grid-embed/embed-url.ts`
 
 - [ ] **Step 1: Extend the union**
 
@@ -516,16 +516,16 @@ export type EmbedMode = 'grid' | 'player' | 'recording'
 - [ ] **Step 3: Commit**
 
 ```bash
-git -C camstack-viewer add srcV2/grid-embed/embed-url.ts
-git -C camstack-viewer commit -m "feat(recording): add 'recording' embed mode to the url builder"
+git -C dominevo-viewer add srcV2/grid-embed/embed-url.ts
+git -C dominevo-viewer commit -m "feat(recording): add 'recording' embed mode to the url builder"
 ```
 
 ### Task 8: `RecordingPlayerWebView` (viewer controller)
 
 **Files:**
-- Create: `camstack-viewer/srcV2/live/RecordingPlayerWebView.tsx`
+- Create: `dominevo-viewer/srcV2/live/RecordingPlayerWebView.tsx`
 
-Mirror `LiveViewWebView`: load `buildGridEmbedUrl(serverUrl, 'recording')`, inject `window.__CAMSTACK_RECORDING__`, drive via `recordingCommandScript`, parse `postMessage` via `parseRecordingHostMessage`. Expose an imperative handle (`seekTo/play/pause`) and `onState`/`onPosition` callbacks.
+Mirror `LiveViewWebView`: load `buildGridEmbedUrl(serverUrl, 'recording')`, inject `window.__DOMINEVO_RECORDING__`, drive via `recordingCommandScript`, parse `postMessage` via `parseRecordingHostMessage`. Expose an imperative handle (`seekTo/play/pause`) and `onState`/`onPosition` callbacks.
 
 - [ ] **Step 1: Implement**
 
@@ -591,7 +591,7 @@ export const RecordingPlayerWebView = forwardRef<RecordingPlayerHandle, Recordin
 
     if (!serverUrl) return <View style={styles.fill} />
 
-    const injectedBefore = `window.__CAMSTACK_RECORDING__ = ${JSON.stringify({
+    const injectedBefore = `window.__DOMINEVO_RECORDING__ = ${JSON.stringify({
       serverUrl, token: token ?? '', deviceId, startMs,
     })}; true;`
 
@@ -622,15 +622,15 @@ const styles = StyleSheet.create({ fill: { flex: 1, backgroundColor: '#000' } })
 - [ ] **Step 3: Commit**
 
 ```bash
-git -C camstack-viewer add srcV2/live/RecordingPlayerWebView.tsx
-git -C camstack-viewer commit -m "feat(recording): WKWebView VOD player controller"
+git -C dominevo-viewer add srcV2/live/RecordingPlayerWebView.tsx
+git -C dominevo-viewer commit -m "feat(recording): WKWebView VOD player controller"
 ```
 
 ### Task 9: Wire real coverage into the timeline
 
 **Files:**
-- Modify: `camstack-viewer/srcV2/components/camera/theater/TheaterTimeline.tsx`
-- Modify: `camstack-viewer/srcV2/components/camera/theater/HeatmapBar.tsx`
+- Modify: `dominevo-viewer/srcV2/components/camera/theater/TheaterTimeline.tsx`
+- Modify: `dominevo-viewer/srcV2/components/camera/theater/HeatmapBar.tsx`
 
 - [ ] **Step 1: Fetch coverage for the visible day** — in `TheaterTimeline`, alongside the existing `useEvents(deviceId, dayWindow.from, dayWindow.to)`, add:
 
@@ -662,15 +662,15 @@ Add `coverageBand` to the HeatmapBar stylesheet (e.g. `{ position: 'absolute', t
 - [ ] **Step 4: Commit**
 
 ```bash
-git -C camstack-viewer add srcV2/components/camera/theater/TheaterTimeline.tsx srcV2/components/camera/theater/HeatmapBar.tsx
-git -C camstack-viewer commit -m "feat(recording): real getAvailability coverage on the timeline"
+git -C dominevo-viewer add srcV2/components/camera/theater/TheaterTimeline.tsx srcV2/components/camera/theater/HeatmapBar.tsx
+git -C dominevo-viewer commit -m "feat(recording): real getAvailability coverage on the timeline"
 ```
 
 ### Task 10: VOD mode in camera detail (tap-to-play / return-to-live)
 
 **Files:**
-- Modify: `camstack-viewer/srcV2/screens/CameraDetailScreen.tsx`
-- Modify: `camstack-viewer/srcV2/components/camera/theater/TheaterTimeline.tsx`
+- Modify: `dominevo-viewer/srcV2/screens/CameraDetailScreen.tsx`
+- Modify: `dominevo-viewer/srcV2/components/camera/theater/TheaterTimeline.tsx`
 
 - [ ] **Step 1: Add a `onSeekToTime` callback up from the timeline** — `TheaterTimeline` already maps scroll/rows to time. Add a prop `onSeekToTime?: (epochMs: number) => void` and call it when the user taps a covered time (a row tap, or a tap on the `HeatmapBar` mapped to epoch via `dayStart + fraction*span`). Only fire when the tapped time is within `coverage` (use `isCovered` from `timeline/coverage.ts`; snap to `nearestCoveredEdge` otherwise).
 
@@ -694,14 +694,14 @@ const recRef = useRef<RecordingPlayerHandle>(null)
 - [ ] **Step 7: Commit**
 
 ```bash
-git -C camstack-viewer add srcV2/screens/CameraDetailScreen.tsx srcV2/components/camera/theater/TheaterTimeline.tsx
-git -C camstack-viewer commit -m "feat(recording): VOD playback from the timeline (tap-to-play, return-to-live)"
+git -C dominevo-viewer add srcV2/screens/CameraDetailScreen.tsx srcV2/components/camera/theater/TheaterTimeline.tsx
+git -C dominevo-viewer commit -m "feat(recording): VOD playback from the timeline (tap-to-play, return-to-live)"
 ```
 
 ### Task 11: Phase-1 verification pass
 
-- [ ] **Step 1:** `cd camstack-viewer && npm run ts-check && npm run test:v2` → ts clean, all tests pass.
-- [ ] **Step 2:** `cd camstack-server/packages/addon-pipeline && npx tsc -p embed/tsconfig.json && npm run build && camstack deploy . --no-build --server https://localhost:4443` → tsc 0, built, **Hub healthy**.
+- [ ] **Step 1:** `cd dominevo-viewer && npm run ts-check && npm run test:v2` → ts clean, all tests pass.
+- [ ] **Step 2:** `cd dominevo-server/packages/addon-pipeline && npx tsc -p embed/tsconfig.json && npm run build && dominevo deploy . --no-build --server https://localhost:4443` → tsc 0, built, **Hub healthy**.
 - [ ] **Step 3:** Confirm the served bundle has the recording page: `curl -sk https://localhost:4443/addon/stream-broker/embed/?mode=recording` returns the embed HTML (200).
 - [ ] **Step 4:** Device-retest the Task-10 Step-6 checklist on the iOS dev build.
 
@@ -742,7 +742,7 @@ Per `2026-06-13-viewer-scrub-client-design.md` §4, add to `EmbedRecordingPage` 
 
 **Type consistency:** `RecordingReportState` / `RecordingHostMessage` / `RecordingCommand` names match across `recording-messages.ts` (Task 4), `RecordingPlayerWebView` (Task 8), and the embed page's local `RecState`/`RecMessage` (the embed and viewer are separate bundles — the embed need not import the viewer types, but the string values MUST match: `idle|loading|playing|paused|ended|error` and command shapes `seekTo/play/pause/setRate/fit`). Verified identical. `TimeRange = { startMs, endMs }` used consistently (Tasks 5, 6, 9). ✓
 
-**Known follow-up:** SDK `trpcClient.recording.*` / the `videoclips` cap require the hub running `feat/recording-modes-and-videoclips` + a regen of `@camstack/sdk` types in the viewer; flagged in Task 6 Step 2.
+**Known follow-up:** SDK `trpcClient.recording.*` / the `videoclips` cap require the hub running `feat/recording-modes-and-videoclips` + a regen of `@dominevo/sdk` types in the viewer; flagged in Task 6 Step 2.
 
 ---
 

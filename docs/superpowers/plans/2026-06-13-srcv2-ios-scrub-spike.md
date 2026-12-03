@@ -6,7 +6,7 @@
 
 **Architecture:** A throwaway Expo dev-client screen with a horizontal pan gesture mapped to a time T; on drag it requests the keyframe of T's segment, on settle it requests the exact frame at T. Backed by `AVAssetImageGenerator` with `requestedTimeToleranceBefore/After = .zero`, batched async generation, latest-wins cancellation.
 
-**Tech Stack:** Expo dev-client, `expo-video` (`generateThumbnailsAsync`) OR a tiny native module wrapping `AVAssetImageGenerator`, `react-native-gesture-handler`, a real signed LOW segment URL from a running camstack-server.
+**Tech Stack:** Expo dev-client, `expo-video` (`generateThumbnailsAsync`) OR a tiny native module wrapping `AVAssetImageGenerator`, `react-native-gesture-handler`, a real signed LOW segment URL from a running dominevo-server.
 
 **Status:** Investigation spike — NOT product code. Output is a go/no-go + measured numbers recorded in this file's "Findings" section. Do not merge the spike screen.
 
@@ -14,7 +14,7 @@
 
 ## Prerequisites
 
-- A running camstack-server with at least one camera that has recorded LOW footage.
+- A running dominevo-server with at least one camera that has recorded LOW footage.
 - A signed playback manifest: call `recording.getPlaybackManifest({deviceId, fromMs, toMs})` (admin auth) and capture the LOW variant segment URLs from `playbackUrl`/`playbackEndpoints` (token is in the URL path). Save 3–5 real `.m4s` segment URLs (or the LOW media playlist URL) to test against.
 - iOS device or simulator running the Expo dev-client (the project already requires `expo-dev-client`).
 
@@ -38,7 +38,7 @@
 
 **Files:**
 - Modify: `srcV2/_spike/ScrubSpikeScreen.tsx`
-- Create (only if `expo-video` thumbnails prove insufficient): `modules/camstack-frame-extractor/` (a minimal native module exposing `frameAt(url, timeSec): Promise<base64|uri>` over `AVAssetImageGenerator`).
+- Create (only if `expo-video` thumbnails prove insufficient): `modules/dominevo-frame-extractor/` (a minimal native module exposing `frameAt(url, timeSec): Promise<base64|uri>` over `AVAssetImageGenerator`).
 
 - [ ] **Step 1: Try `expo-video` first** — install `expo-video`; for a given segment URL, create a player/asset and call `generateThumbnailsAsync([timeSec])`. Wire it so dragging requests the segment's first-keyframe time (coarse) and settling requests the exact in-segment offset for T.
 

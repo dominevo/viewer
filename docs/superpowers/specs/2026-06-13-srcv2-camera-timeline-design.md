@@ -2,22 +2,22 @@
 
 **Date:** 2026-06-13
 **Status:** Approved design (pending user review)
-**Repo:** `camstack-viewer` (the `camstack/` submodule)
-**Area:** new `src/` rewrite namespace (`srcV2`), camstack-only client
+**Repo:** `dominevo-viewer` (the `dominevo/` submodule)
+**Area:** new `src/` rewrite namespace (`srcV2`), dominevo-only client
 **Related (server):**
-- `camstack-server/docs/superpowers/specs/2026-06-09-recording-system-design.md`
-- `camstack-server/docs/superpowers/specs/2026-06-13-viewer-scrub-client-design.md` (the backend agent's scrub-engine design — **partially superseded here**, see §2.1)
-- `camstack-server/docs/superpowers/specs/2026-06-11-recording-timeline-phase2-design.md` (motion/audio density source)
+- `dominevo-server/docs/superpowers/specs/2026-06-09-recording-system-design.md`
+- `dominevo-server/docs/superpowers/specs/2026-06-13-viewer-scrub-client-design.md` (the backend agent's scrub-engine design — **partially superseded here**, see §2.1)
+- `dominevo-server/docs/superpowers/specs/2026-06-11-recording-timeline-phase2-design.md` (motion/audio density source)
 
 ---
 
 ## 0. One-paragraph summary
 
-srcV2 is a clean, **camstack-only** reimplementation of the viewer (no Separate NVR/External hub/RTSP
+srcV2 is a clean, **dominevo-only** reimplementation of the viewer (no Separate NVR/External hub/RTSP
 adapters). It **keeps the current app's structure and layout** (vertical-scroll scrubber, grids,
-camera grid) and **restyles** it to the camstack **Warm Amber / Stone** design language. The app
+camera grid) and **restyles** it to the dominevo **Warm Amber / Stone** design language. The app
 stays **fully React Native / Expo (no WebView)**. The first sub-project delivers (a) a **connection
-foundation** built entirely on `@camstack/sdk`'s `System` (continuous LAN→remote endpoint
+foundation** built entirely on `@dominevo/sdk`'s `System` (continuous LAN→remote endpoint
 evaluation, reconnect, scoped-JWT data-plane access) and (b) the **camera·timeline page** — live,
 VOD playback, frame-accurate **scrub**, and motion/audio/recording **activity bands** (heatmap).
 Events (a list/tab, clickable detection markers, object detection) are **out of scope**.
@@ -28,7 +28,7 @@ srcV2 is too large for one spec. It decomposes into sequenced sub-projects, each
 spec → plan → implementation cycle:
 
 1. **Foundations: SDK/connection + Camera·Timeline page** ← *this spec*.
-2. **Grids + Camera grid** — port the existing structure, restyle to camstack.
+2. **Grids + Camera grid** — port the existing structure, restyle to dominevo.
 3. **Onboarding / Settings / app shell** — server management, auth, navigation chrome.
 4. **Events macro-block** (timeline events tab, detection markers, videoclips) — explicitly later.
 
@@ -43,11 +43,11 @@ because every media surface depends on it and it is the stated robustness priori
 | D2 | **Scrub via a platform-swappable `ScrubEngine`.** Native backend = `AVAssetImageGenerator` (iOS) / `MediaMetadataRetriever` (Android); web backend = WebCodecs. | One engine, one timeline UI; only the low-level decode differs behind an interface. The all-keyframe image-extraction primitives decode-forward internally given a time, so they satisfy frame-accuracy on a long-GOP source. |
 | D3 | **Reuse-low scrub source.** Scrub off the recorded **LOW substream** (HEVC 640×360, GOP≈4s, fMP4 segments each ≈1 GOP starting on a keyframe). No dedicated server-side scrub track. | Matches the backend agent's reuse-low decision; the dedicated all-keyframe `scrubPlaylistUrl` track (implemented on `feat/recorder-scrub-track`) is **shelved as fallback** and NOT consumed by srcV2. |
 | D4 | **Live = native WebRTC recvonly; VOD = native HLS ABR.** Scrub interacts with live only at the now-edge boundary. | Reuses the viewer's existing WebRTC path; standard players handle ABR playback. |
-| D5 | **Keep current structure/layout; restyle to camstack.** Vertical-scroll scrubber with fixed cursor (~70%), overlay controls, day picker; grids & camera grid unchanged structurally. | Product owner: "use exactly the structure we already have… applying camstack styles." |
-| D6 | **camstack Warm Amber / Stone palette**, amber cursor, **semantic activity bands**. | Product owner chose option A. Tokens below. |
-| D7 | **New RN components on camstack theme tokens; `@camstack/ui-library` NOT used on native** (it is DOM-only: react-dom/react-konva). Theme tokens shared/extracted from `@camstack/ui-library` `./theme`. | ui-library cannot run on RN native; only its design tokens are portable. |
-| D8 | **Connection on `@camstack/sdk` `System`.** | The SDK already implements the exact resilience required (see §3). Do not reinvent. |
-| D9 | **Dark + Light themes.** | camstack defines both; the current viewer ships neon + lightNeon. |
+| D5 | **Keep current structure/layout; restyle to dominevo.** Vertical-scroll scrubber with fixed cursor (~70%), overlay controls, day picker; grids & camera grid unchanged structurally. | Product owner: "use exactly the structure we already have… applying dominevo styles." |
+| D6 | **dominevo Warm Amber / Stone palette**, amber cursor, **semantic activity bands**. | Product owner chose option A. Tokens below. |
+| D7 | **New RN components on dominevo theme tokens; `@dominevo/ui-library` NOT used on native** (it is DOM-only: react-dom/react-konva). Theme tokens shared/extracted from `@dominevo/ui-library` `./theme`. | ui-library cannot run on RN native; only its design tokens are portable. |
+| D8 | **Connection on `@dominevo/sdk` `System`.** | The SDK already implements the exact resilience required (see §3). Do not reinvent. |
+| D9 | **Dark + Light themes.** | dominevo defines both; the current viewer ships neon + lightNeon. |
 
 ### 2.1 Relationship to the server `viewer-scrub-client-design.md`
 
@@ -57,7 +57,7 @@ Renderer) and its server-contract reading (reuse-low, ranges, `playbackEndpoints
 **replaces the decode/render layer with a native backend** (D1/D2). The WebCodecs backend remains
 the **web/PWA** implementation only.
 
-## 3. Connection foundation (`@camstack/sdk` `System`)
+## 3. Connection foundation (`@dominevo/sdk` `System`)
 
 All server access goes through one `System` instance.
 
@@ -133,7 +133,7 @@ ScrubEngine ─(onFrame(epochMs, frame), onState)─▶ TimelineUI
 - Tablet/desktop: the existing responsive behavior (sidebar nav, larger video) is **preserved**;
   only the visual style changes.
 
-### 5.3 Style (camstack Warm Amber / Stone)
+### 5.3 Style (dominevo Warm Amber / Stone)
 Dark tokens (light mirror defined too):
 ```
 background #0c0a09  background-elevated/surface #1c1917  surface-hover #292524
@@ -146,7 +146,7 @@ radius sm4 md6 lg8 xl12 · type base 12px · icons Lucide (no emoji)
 - **Scrub cursor:** amber `#f59e42`.
 - **Activity bands (semantic):** recording = `#f87171` (danger), motion = `#60a5fa` (info),
   audio = gradient `#4ade80 → #fbbf24 → #f87171`.
-- New RN components on these tokens; tokens shared/extracted from `@camstack/ui-library` `./theme`
+- New RN components on these tokens; tokens shared/extracted from `@dominevo/ui-library` `./theme`
   (no DOM components on native).
 
 ## 6. Testing (TDD)
@@ -173,7 +173,7 @@ radius sm4 md6 lg8 xl12 · type base 12px · icons Lucide (no emoji)
 - **react-native-video + per-segment Range** — confirm direct `AVURLAsset` load of token-in-path
   segment URLs and `AVAssetImageGenerator` against an HLS/segment URL; otherwise the native backend
   does its own Range-GET into an in-memory asset.
-- **Theme token sharing** — decide whether to extract a platform-agnostic `@camstack/design-tokens`
+- **Theme token sharing** — decide whether to extract a platform-agnostic `@dominevo/design-tokens`
   package now or vendor the `./theme` values into srcV2 (cheaper first step).
 
 ## 8. Out of scope (this sub-project)

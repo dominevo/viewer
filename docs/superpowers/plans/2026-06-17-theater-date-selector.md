@@ -9,16 +9,16 @@
 **Tech Stack:** TypeScript, Zod, tRPC v11 (server cap); React Native, TanStack Query, vitest (viewer). Viewer vitest env is `node` — no component render tests; all testable logic lives in pure helpers.
 
 **Two repos:**
-- Server: `/Users/alice/Documents/Git/camstack/camstack-server` (branch `feat/recorded-webrtc-timeline`)
-- Viewer: `/Users/alice/Documents/Git/camstack/camstack-viewer` (branch `feat/recorded-webrtc-timeline`)
+- Server: `/Users/alice/Documents/Git/dominevo/dominevo-server` (branch `feat/recorded-webrtc-timeline`)
+- Viewer: `/Users/alice/Documents/Git/dominevo/dominevo-viewer` (branch `feat/recorded-webrtc-timeline`)
 
-**Spec:** `camstack-viewer/docs/superpowers/specs/2026-06-17-theater-date-selector-design.md`
+**Spec:** `dominevo-viewer/docs/superpowers/specs/2026-06-17-theater-date-selector-design.md`
 
 ---
 
 ## File Structure
 
-**Server (`camstack-server`):**
+**Server (`dominevo-server`):**
 - Create: `packages/addon-pipeline/src/recorder/day-bucket.ts` — pure day-bucketing helpers (`localMidnightEpoch`, `distinctRecordingDays`)
 - Create: `packages/addon-pipeline/src/recorder/__tests__/day-bucket.spec.ts`
 - Modify: `packages/types/src/capabilities/recording.cap.ts` — add `RecordingDaysSchema` + `getDaysWithRecordings` method
@@ -26,7 +26,7 @@
 - Modify: `packages/addon-pipeline/src/recorder/addon/__tests__/recording-provider.spec.ts` — provider tests
 - Generated (do not hand-edit): codegen outputs after `npm run codegen`
 
-**Viewer (`camstack-viewer`):**
+**Viewer (`dominevo-viewer`):**
 - Create: `srcV2/components/camera/theater/calendar-grid.ts` — pure month-grid helpers
 - Create: `srcV2/components/camera/theater/__tests__/calendar-grid.spec.ts`
 - Create: `srcV2/recording/day-nav.ts` — `dayAtSameTime`, `dateLabel`
@@ -91,7 +91,7 @@ describe('distinctRecordingDays', () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-server && npx vitest run packages/addon-pipeline/src/recorder/__tests__/day-bucket.spec.ts`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-server && npx vitest run packages/addon-pipeline/src/recorder/__tests__/day-bucket.spec.ts`
 Expected: FAIL — `Cannot find module '../day-bucket.js'`.
 
 - [ ] **Step 3: Write minimal implementation**
@@ -137,13 +137,13 @@ export function distinctRecordingDays(
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-server && npx vitest run packages/addon-pipeline/src/recorder/__tests__/day-bucket.spec.ts`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-server && npx vitest run packages/addon-pipeline/src/recorder/__tests__/day-bucket.spec.ts`
 Expected: PASS (4 tests).
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /Users/alice/Documents/Git/camstack/camstack-server
+cd /Users/alice/Documents/Git/dominevo/dominevo-server
 git add packages/addon-pipeline/src/recorder/day-bucket.ts packages/addon-pipeline/src/recorder/__tests__/day-bucket.spec.ts
 git commit -m "feat(recorder): pure day-bucketing helpers for date-selector"
 ```
@@ -185,18 +185,18 @@ In the `methods:` object, immediately after the `getAvailability` method (after 
 
 - [ ] **Step 3: Run codegen**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-server && npm run codegen`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-server && npm run codegen`
 Expected: completes without error; regenerates cap routers + status types. (The `recording` router is already mounted in `trpc.router.ts`, so the new method appears automatically — no new mount line.)
 
 - [ ] **Step 4: Verify types package compiles**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-server && npx tsc --noEmit -p packages/types/tsconfig.json`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-server && npx tsc --noEmit -p packages/types/tsconfig.json`
 Expected: PASS. (Note: the addon-pipeline typecheck will now FAIL until Task 3 implements the method — that's expected and resolved next.)
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /Users/alice/Documents/Git/camstack/camstack-server
+cd /Users/alice/Documents/Git/dominevo/dominevo-server
 git add packages/types/src/capabilities/recording.cap.ts server/backend/src/api/trpc/generated-cap-routers.ts packages/types/src/generated/
 git commit -m "feat(recording): add getDaysWithRecordings cap method + codegen"
 ```
@@ -261,7 +261,7 @@ describe('buildRecordingProvider — getDaysWithRecordings', () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-server && npx vitest run packages/addon-pipeline/src/recorder/addon/__tests__/recording-provider.spec.ts -t getDaysWithRecordings`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-server && npx vitest run packages/addon-pipeline/src/recorder/addon/__tests__/recording-provider.spec.ts -t getDaysWithRecordings`
 Expected: FAIL — `provider.getDaysWithRecordings is not a function`.
 
 - [ ] **Step 3: Write minimal implementation**
@@ -272,7 +272,7 @@ In `recording-provider.ts`, add the import near the other recorder imports at th
 import { distinctRecordingDays } from '../day-bucket.js'
 ```
 
-Also import the `RecordingDays` type from the cap module alongside the other recording type imports (find the existing `import { ... } from '@camstack/types'` or the recording-cap import and add `RecordingDays`).
+Also import the `RecordingDays` type from the cap module alongside the other recording type imports (find the existing `import { ... } from '@dominevo/types'` or the recording-cap import and add `RecordingDays`).
 
 Then, inside the object returned by `buildRecordingProvider`, immediately after the `getAvailability` method (after line 213), add:
 
@@ -285,13 +285,13 @@ Then, inside the object returned by `buildRecordingProvider`, immediately after 
 
 - [ ] **Step 4: Run test + typecheck to verify they pass**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-server && npx vitest run packages/addon-pipeline/src/recorder/addon/__tests__/recording-provider.spec.ts -t getDaysWithRecordings && npx tsc --noEmit -p packages/addon-pipeline/tsconfig.json`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-server && npx vitest run packages/addon-pipeline/src/recorder/addon/__tests__/recording-provider.spec.ts -t getDaysWithRecordings && npx tsc --noEmit -p packages/addon-pipeline/tsconfig.json`
 Expected: tests PASS (2), typecheck PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /Users/alice/Documents/Git/camstack/camstack-server
+cd /Users/alice/Documents/Git/dominevo/dominevo-server
 git add packages/addon-pipeline/src/recorder/addon/recording-provider.ts packages/addon-pipeline/src/recorder/addon/__tests__/recording-provider.spec.ts
 git commit -m "feat(recording): implement getDaysWithRecordings provider method"
 ```
@@ -357,7 +357,7 @@ describe('buildMonthGrid', () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-viewer && npx vitest run srcV2/components/camera/theater/__tests__/calendar-grid.spec.ts`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-viewer && npx vitest run srcV2/components/camera/theater/__tests__/calendar-grid.spec.ts`
 Expected: FAIL — `Cannot find module '../calendar-grid.js'`.
 
 - [ ] **Step 3: Write minimal implementation**
@@ -417,13 +417,13 @@ export function buildMonthGrid(year: number, month: number, nowMs: number): DayC
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-viewer && npx vitest run srcV2/components/camera/theater/__tests__/calendar-grid.spec.ts`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-viewer && npx vitest run srcV2/components/camera/theater/__tests__/calendar-grid.spec.ts`
 Expected: PASS (5 tests).
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /Users/alice/Documents/Git/camstack/camstack-viewer
+cd /Users/alice/Documents/Git/dominevo/dominevo-viewer
 git add srcV2/components/camera/theater/calendar-grid.ts srcV2/components/camera/theater/__tests__/calendar-grid.spec.ts
 git commit -m "feat(theater): pure month-grid helpers for the date picker"
 ```
@@ -486,7 +486,7 @@ describe('dateLabel', () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-viewer && npx vitest run srcV2/recording/__tests__/day-nav.spec.ts`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-viewer && npx vitest run srcV2/recording/__tests__/day-nav.spec.ts`
 Expected: FAIL — `Cannot find module '../day-nav.js'`.
 
 - [ ] **Step 3: Write minimal implementation**
@@ -526,13 +526,13 @@ export function dateLabel(dayFromMs: number, nowMs: number, t: (key: string) => 
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-viewer && npx vitest run srcV2/recording/__tests__/day-nav.spec.ts`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-viewer && npx vitest run srcV2/recording/__tests__/day-nav.spec.ts`
 Expected: PASS (5 tests).
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /Users/alice/Documents/Git/camstack/camstack-viewer
+cd /Users/alice/Documents/Git/dominevo/dominevo-viewer
 git add srcV2/recording/day-nav.ts srcV2/recording/__tests__/day-nav.spec.ts
 git commit -m "feat(theater): day-nav helpers (same time-of-day, date label)"
 ```
@@ -586,13 +586,13 @@ export function useDaysWithRecordings(
 
 - [ ] **Step 2: Verify it typechecks**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-viewer && npm run ts-check`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-viewer && npm run ts-check`
 Expected: PASS (0 errors).
 
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /Users/alice/Documents/Git/camstack/camstack-viewer
+cd /Users/alice/Documents/Git/dominevo/dominevo-viewer
 git add srcV2/data/use-recording.ts
 git commit -m "feat(theater): useDaysWithRecordings hook"
 ```
@@ -748,13 +748,13 @@ const styles = StyleSheet.create({
 
 - [ ] **Step 2: Verify it typechecks**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-viewer && npm run ts-check`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-viewer && npm run ts-check`
 Expected: PASS. (If `colors.primaryForeground`/`foregroundSubtle`/`surface` names differ, open `srcV2/theme/theme-provider.ts` and use the actual token names — match those already used in `TimelineToolbarInline.tsx`.)
 
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /Users/alice/Documents/Git/camstack/camstack-viewer
+cd /Users/alice/Documents/Git/dominevo/dominevo-viewer
 git add srcV2/components/camera/theater/DatePickerModal.tsx
 git commit -m "feat(theater): controlled month-calendar DatePickerModal"
 ```
@@ -802,13 +802,13 @@ Immediately after the Date pill `</Pressable>` (after line 88) and before `<View
 
 - [ ] **Step 4: Verify it typechecks**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-viewer && npm run ts-check`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-viewer && npm run ts-check`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /Users/alice/Documents/Git/camstack/camstack-viewer
+cd /Users/alice/Documents/Git/dominevo/dominevo-viewer
 git add srcV2/components/camera/theater/TimelineToolbarInline.tsx
 git commit -m "feat(theater): next-day arrow in the timeline toolbar"
 ```
@@ -945,18 +945,18 @@ Immediately before the final closing `</View>` of the component's returned tree 
 
 - [ ] **Step 6: Verify typecheck + full viewer test suite**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-viewer && npm run ts-check && npx vitest run srcV2`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-viewer && npm run ts-check && npx vitest run srcV2`
 Expected: ts-check PASS; all suites PASS (existing 272 + the new calendar-grid/day-nav tests).
 
 - [ ] **Step 7: Lint the changed files**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-viewer && npx eslint srcV2/components/camera/theater/TheaterTimeline.tsx srcV2/components/camera/theater/DatePickerModal.tsx srcV2/components/camera/theater/TimelineToolbarInline.tsx srcV2/data/use-recording.ts srcV2/recording/day-nav.ts srcV2/components/camera/theater/calendar-grid.ts`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-viewer && npx eslint srcV2/components/camera/theater/TheaterTimeline.tsx srcV2/components/camera/theater/DatePickerModal.tsx srcV2/components/camera/theater/TimelineToolbarInline.tsx srcV2/data/use-recording.ts srcV2/recording/day-nav.ts srcV2/components/camera/theater/calendar-grid.ts`
 Expected: 0 errors.
 
 - [ ] **Step 8: Commit**
 
 ```bash
-cd /Users/alice/Documents/Git/camstack/camstack-viewer
+cd /Users/alice/Documents/Git/dominevo/dominevo-viewer
 git add srcV2/components/camera/theater/TheaterTimeline.tsx locales/en.json locales/it.json
 git commit -m "feat(theater): wire date selector (arrows + calendar modal) into the timeline"
 ```
@@ -971,7 +971,7 @@ git commit -m "feat(theater): wire date selector (arrows + calendar modal) into 
 
 Run:
 ```bash
-cd /Users/alice/Documents/Git/camstack/camstack-server
+cd /Users/alice/Documents/Git/dominevo/dominevo-server
 npx tsc --noEmit -p packages/addon-pipeline/tsconfig.json
 npx vitest run packages/addon-pipeline/src/recorder
 npx eslint packages/types/src/capabilities/recording.cap.ts packages/addon-pipeline/src/recorder/day-bucket.ts packages/addon-pipeline/src/recorder/addon/recording-provider.ts
@@ -980,7 +980,7 @@ Expected: all PASS / 0 errors.
 
 - [ ] **Step 2: Deploy the addon (the new cap method must reach the running hub)**
 
-Run: `cd /Users/alice/Documents/Git/camstack/camstack-server/packages/addon-pipeline && camstack deploy . --server https://localhost:4443`
+Run: `cd /Users/alice/Documents/Git/dominevo/dominevo-server/packages/addon-pipeline && dominevo deploy . --server https://localhost:4443`
 Expected: builds embed+addon, respawns runner, hub-healthy. (Per the memory: avoid deploying while the user is actively recording/testing — coordinate first.)
 
 - [ ] **Step 3: Manual verification on the device**
@@ -996,8 +996,8 @@ After a full app restart:
 - [ ] **Step 4: Push both branches** (only after the user confirms the manual checks pass)
 
 ```bash
-cd /Users/alice/Documents/Git/camstack/camstack-server && git push
-cd /Users/alice/Documents/Git/camstack/camstack-viewer && git push
+cd /Users/alice/Documents/Git/dominevo/dominevo-server && git push
+cd /Users/alice/Documents/Git/dominevo/dominevo-viewer && git push
 ```
 
 ---
@@ -1006,5 +1006,5 @@ cd /Users/alice/Documents/Git/camstack/camstack-viewer && git push
 
 - **Spec coverage:** backend method (Tasks 1-3), data hook (Task 6), calendar grid + modal (Tasks 4, 7), day-nav + label (Task 5), toolbar arrow (Task 8), wiring + i18n (Task 9), edge cases (future-clamp in `dayAtSameTime`, empty-day placeholder reused, per-month fetch, tz alignment), testing (server + viewer pure-helper specs). All present.
 - **Soft back-bound:** `‹` (prev) is intentionally never disabled — empty earlier days show the placeholder. Only `›` (next) is bounded (disabled on today).
-- **No SDK regen on the viewer:** `useDaysWithRecordings` uses the same defensive `capQuery` proxy access as `useRecordingAvailability`, so the viewer needs no `@camstack/sdk` type regen — only the server `npm run codegen`.
+- **No SDK regen on the viewer:** `useDaysWithRecordings` uses the same defensive `capQuery` proxy access as `useRecordingAvailability`, so the viewer needs no `@dominevo/sdk` type regen — only the server `npm run codegen`.
 - **Theme tokens:** `DatePickerModal` assumes the same tokens `TimelineToolbarInline` uses (`colors.foreground/foregroundMuted/foregroundSubtle/surface/border/background/primary/primaryForeground`). Confirm against `theme-provider.ts` during Task 7.

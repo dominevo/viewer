@@ -2,7 +2,7 @@
 
 **Date:** 2026-06-16
 **Status:** Draft (regroup after device testing on cam 99 showed instability)
-**Scope:** viewer (`camstack-viewer/srcV2`) ↔ embed (`addon-pipeline/embed`) ↔ stream-broker WebRTC `TimelineSession`
+**Scope:** viewer (`dominevo-viewer/srcV2`) ↔ embed (`addon-pipeline/embed`) ↔ stream-broker WebRTC `TimelineSession`
 **Related:** [[project_recorded_webrtc_timeline]], specs `2026-06-16-recording-scrub-vod-design.md`, plan `2026-06-16-recorded-webrtc-timeline-viewer.md`
 
 ---
@@ -11,7 +11,7 @@
 
 Recorded playback over WebRTC *renders* (the server RTP source-switch rebase works), but device
 testing showed the **control layer is incoherent**. Symptoms reported by the user and confirmed in
-the server log (`camstack-2026-06-16.log`, cam 99):
+the server log (`dominevo-2026-06-16.log`, cam 99):
 
 | Symptom | Evidence in log | Root area |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Full chain for one command:
 
 ```
 CameraDetailScreen  →  liveRef (LiveViewHandle)  →  WebView injectJavaScript
-   playbackCommandToScript(cmd)  →  window.__camstackEmbed.<method>()
+   playbackCommandToScript(cmd)  →  window.__dominevoEmbed.<method>()
    →  sendControl({kind})  →  hostCommandToControl  →  {t:…}  →  data channel
    →  server TimelineSession.handleControl
 ```
@@ -121,7 +121,7 @@ running embed+broker == source, then stop redeploying during testing.
 ### 5.1 Verify the command path end-to-end (BLOCKER — do first)
 - Restore diagnostics (`control dispatch`, GATED/UNGATED, `data channel arrived`, embed `console.log`
   of `sendControl ->`). Rebuild ui-library + addon-pipeline, deploy once.
-- From the device: tap Go-Live. Confirm whether `__camstackEmbed.goLive()` fires, whether
+- From the device: tap Go-Live. Confirm whether `__dominevoEmbed.goLive()` fires, whether
   `sendControl -> goLive` logs in the WebView console, and whether `{t:'goLive'}` reaches
   `control dispatch`. This localises the break to viewer-handle vs embed-bundle vs server.
 

@@ -1,14 +1,14 @@
 ---
-name: camstack-viewer-release
-description: Use when shipping the CamStack viewer — an OTA (`npm run release:ota:patch`), a native iOS/Android store release (`release:native:*`), a version bump, the hub web bundle (`build:orchestrator`), or advancing the `camstack/` submodule pin in camstack-server. Also for red viewer CI, EAS build failures, rotted patch-package patches, and the what's-new release notes.
+name: dominevo-viewer-release
+description: Use when shipping the Dominevo viewer — an OTA (`npm run release:ota:patch`), a native iOS/Android store release (`release:native:*`), a version bump, the hub web bundle (`build:orchestrator`), or advancing the `dominevo/` submodule pin in dominevo-server. Also for red viewer CI, EAS build failures, rotted patch-package patches, and the what's-new release notes.
 ---
 
-# Shipping the CamStack viewer
+# Shipping the Dominevo viewer
 
-The viewer is github.com/camstack/viewer, consumed by camstack-server as the
-`camstack/` git submodule. One bundle reaches the operator three ways: the phone
+The viewer is github.com/dominevo/viewer, consumed by dominevo-server as the
+`dominevo/` git submodule. One bundle reaches the operator three ways: the phone
 (EAS OTA or a store binary), the browser and desktop shell (the web bundle the
-hub serves at `/viewer/camstack/`), and camstack-server's record of which viewer
+hub serves at `/viewer/dominevo/`), and dominevo-server's record of which viewer
 is current (the submodule pin plus the committed web bundle). Ship all three.
 
 ## 0. `verify:push` GREEN, then check CI
@@ -29,8 +29,8 @@ A red typecheck CI does not block `release:ota:patch` — the OTA goes out regar
 broken build rides along for days. Before shipping, still look at CI:
 
 ```bash
-gh run list --repo camstack/viewer --limit 5
-gh run view <id> --repo camstack/viewer --log-failed | tail -40
+gh run list --repo dominevo/viewer --limit 5
+gh run view <id> --repo dominevo/viewer --log-failed | tail -40
 ```
 
 The job is called `TypeScript Check` (`.github/workflows/typecheck.yml`: Node 24,
@@ -80,9 +80,9 @@ shipped version until the entry is added. Commit the entry before shipping:
 npm run release:ota:patch       # gates → bump → lockfile sync → sync:embed → commit + push → tag ota-<version>
                                 # CI (ota-release.yml) then runs `eas update` and creates the GitHub release
 npm run build:orchestrator      # EXPO_PUBLIC_WEB_BASE_PATH=/viewer build:web + copy into the orchestrator
-# in camstack-server
-camstack deploy packages/addon-pipeline-orchestrator
-git add camstack packages/addon-pipeline-orchestrator/assets/viewer   # pin + embedded web bundle
+# in dominevo-server
+dominevo deploy packages/addon-pipeline-orchestrator
+git add dominevo packages/addon-pipeline-orchestrator/assets/viewer   # pin + embedded web bundle
 git commit -m "chore: viewer v<version>" && git push
 ```
 
@@ -98,15 +98,15 @@ git commit -m "chore: viewer v<version>" && git push
   hub bundle. Re-run by hand: `gh workflow run ota-release.yml -f tag=ota-<version>`.
 - **The hub web bundle stays LOCAL.** `build:orchestrator` and
   `ship-viewer.mjs` need the LAN hub, which CI cannot reach: run them from the
-  submodule checkout inside camstack-server after the OTA run is green.
+  submodule checkout inside dominevo-server after the OTA run is green.
 - `release-ota.js` refuses a checkout behind its upstream (an OTA bundles the working
   tree — a stale tree is a rollback for every device). `--allow-stale` is for a
   deliberate hotfix from an older tree.
 - `build:orchestrator` writes `../packages/addon-pipeline-orchestrator/assets/viewer/`
   (relative to the viewer), so it only works from the submodule checkout inside
-  camstack-server, and stamps `.viewer-version` there. There is no deployable
+  dominevo-server, and stamps `.viewer-version` there. There is no deployable
   `addon-viewer-ui` package.
-- camstack-server has `node scripts/ship-viewer.mjs` (does the whole chain and
+- dominevo-server has `node scripts/ship-viewer.mjs` (does the whole chain and
   verifies the hub serves the new version before pinning) and
   `node scripts/ship-viewer.mjs --check` (verifies OTA, bundle and pin agree).
   Use `--check` after any manual chain.
@@ -188,7 +188,7 @@ since the bump — re-cut the patch against the installed version and say so.
 
 ## 6. The `@types` upward-resolution trap
 
-This checkout usually lives inside camstack-server, and TypeScript resolves an
+This checkout usually lives inside dominevo-server, and TypeScript resolves an
 explicit import's `@types/*` by walking `node_modules` upwards — no tsconfig
 setting stops it (`typeRoots` governs ambient globals only). Local `ts-check`
 can be green on a package the viewer does not declare; CI, which checks the
@@ -201,7 +201,7 @@ server source.)
 
 `npm run build:web` exports a static SPA to `dist/`.
 `EXPO_PUBLIC_WEB_BASE_PATH=/viewer` makes `app.config.ts` set
-`experiments.baseUrl` to `/viewer/camstack`, so every asset URL matches the
+`experiments.baseUrl` to `/viewer/dominevo`, so every asset URL matches the
 hub mount; a build without it renders blank under the hub. Always ship the hub
 bundle through `npm run build:orchestrator`, which sets it. (`build:ha-addon`
 and `build:web:embedded` are legacy targets from the pre-hub app; they are not
@@ -213,4 +213,4 @@ part of the ship chain.)
 - `node scripts/lib/check-whats-new.js --version <shipped>` passes.
 - `eas update:list` (or the `ota-<version>` GitHub release) shows the update on channel `production`.
 - The hub serves the new `.viewer-version`; the submodule pin and the embedded
-  bundle are committed in camstack-server (`node scripts/ship-viewer.mjs --check`).
+  bundle are committed in dominevo-server (`node scripts/ship-viewer.mjs --check`).

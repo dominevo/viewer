@@ -2,7 +2,7 @@
 
 **Date:** 2026-06-16
 **Status:** Approved (brainstorming) — ready for implementation plan
-**Repos:** `camstack-viewer` (timeline/heatmap/controller — native RN) + `camstack-server` `packages/addon-pipeline/embed` (decode/preview/VOD — WebView)
+**Repos:** `dominevo-viewer` (timeline/heatmap/controller — native RN) + `dominevo-server` `packages/addon-pipeline/embed` (decode/preview/VOD — WebView)
 
 ## Goal (one sentence)
 
@@ -26,7 +26,7 @@ A unified app logger (Settings → Debug mode → ships to the hub winston via `
 The hard constraint: **timeline + heatmap are native (React Native)**, **decode/preview/VOD live in the WebView (embed)**. We keep that split and make the seam continuous + cancellable.
 
 ```
- NATIVE (camstack-viewer)                         EMBED (addon-pipeline/embed, WebView)
+ NATIVE (dominevo-viewer)                         EMBED (addon-pipeline/embed, WebView)
  ┌─────────────────────────────────────┐         ┌───────────────────────────────────┐
  │ scrub-controller (single truth)      │  bridge │ scrub renderer                    │
  │  scrubEpoch / scrubbing / playhead   │ ──────▶ │  persistent VideoDecoder          │

@@ -111,7 +111,7 @@ Find the contract mode block (`} else {` at line 752). Replace the cluster push 
 **Step 3: Verify TypeScript**
 
 ```bash
-cd /Users/alice/Documents/Git/camstack && npm run ts-check 2>&1 | head -40
+cd /Users/alice/Documents/Git/dominevo && npm run ts-check 2>&1 | head -40
 ```
 
 Expected: no new errors (overlayCardHeight is optional so existing callers are unaffected).

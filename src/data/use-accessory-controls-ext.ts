@@ -7,7 +7,7 @@
  * Each hook reads one cap's auto-injected `getStatus({ deviceId })` via the
  * shared `useCapStatus` and narrows the payload with a local type guard (no
  * `any`). Shapes mirror the server `*StatusSchema`s in
- * `camstack-server/packages/types/src/capabilities/*.cap.ts` — only the fields
+ * `dominevo-server/packages/types/src/capabilities/*.cap.ts` — only the fields
  * the compact row renders are narrowed.
  *
  * The core controls' hooks (switch/lock/cover/…) live in

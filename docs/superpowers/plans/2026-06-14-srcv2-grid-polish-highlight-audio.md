@@ -1,10 +1,10 @@
 # Plan — srcV2 Grid Polish: per-tile controls, audio/mic, zoom, highlight, active-only, immersive UI
 
 **Date:** 2026-06-14
-**Repos:** `camstack-server` (`packages/addon-pipeline/embed`, `packages/ui-library`) + `camstack-viewer` (`srcV2`)
+**Repos:** `dominevo-server` (`packages/addon-pipeline/embed`, `packages/ui-library`) + `dominevo-viewer` (`srcV2`)
 **Builds on:** `2026-06-14-srcv2-shared-grid-embed-{server,viewer}.md` (Plan 1 + Plan 2). Phase 0 (Tailwind/crop fix) already shipped (`fix(embed): wire Tailwind v4 …`).
 
-**STATUS (2026-06-14): ALL PHASES IMPLEMENTED + DEPLOYED.** F1–F9 landed on `main` in both repos (typecheck/lint/tests green; embed built + `camstack deploy`ed to the local hub, host-API symbols verified in the served bundle). **F10 (per-camera highlight in the single detail view) also done** — native border overlay over `LiveView` (the detail isn't the embed) driven by `useMotion`/`useDetections`/`useAudioActive` + `useHeld`, with per-camera settings in `camera-prefs-store` edited from the camera view-options menu. So highlight now works on BOTH grid (per-grid) and single (per-camera), as requested.
+**STATUS (2026-06-14): ALL PHASES IMPLEMENTED + DEPLOYED.** F1–F9 landed on `main` in both repos (typecheck/lint/tests green; embed built + `dominevo deploy`ed to the local hub, host-API symbols verified in the served bundle). **F10 (per-camera highlight in the single detail view) also done** — native border overlay over `LiveView` (the detail isn't the embed) driven by `useMotion`/`useDetections`/`useAudioActive` + `useHeld`, with per-camera settings in `camera-prefs-store` edited from the camera view-options menu. So highlight now works on BOTH grid (per-grid) and single (per-camera), as requested.
 
 Device-only behaviors (overlay/zoom/mic/immersive/highlight/active-only live signals) still need on-device verification on the iOS build. Mic also needs a native rebuild (`prebuild`) for the new Info.plist mic permission, and an admin-scoped token for the `intercom` cap.
 
@@ -22,12 +22,12 @@ Device-only behaviors (overlay/zoom/mic/immersive/highlight/active-only live sig
   - `intercom` cap (`packages/types/src/capabilities/intercom.cap.ts`) — exclusive (one WebRTC OR raw-PCM session per device) two-way audio; WebRTC `audioDir` becomes `sendrecv` when intercom is on (`stream-broker/webrtc/session.ts:1296`).
   - `motion` cap + `motion.on-motion-changed` event; `audio-metrics` cap (`getCurrentSnapshot` dBFS + class scores) + `pipeline.audio-inference-result` event.
   - Live subscription via `live.onEvent` (`server/backend/src/api/core/live-events.router.ts`), pattern in `useDeviceDetections`.
-- **V1 highlight reference** (`camstack-viewer/src`): per-camera settings — motion toggle; audio `off|sensor|level` with `windowSeconds/decibelThreshold/hitPercentage/holdSeconds`; detection toggle with `classnames[]/holdSeconds`; global appearance `color`+`borderWidth` per type (motion red / audio blue / detection green). Audio level presets (Crying/Alarm/Dog/Doorbell/Glass/Custom). V1 had **no** active-only grid mode — new, reuses the same thresholds.
+- **V1 highlight reference** (`dominevo-viewer/src`): per-camera settings — motion toggle; audio `off|sensor|level` with `windowSeconds/decibelThreshold/hitPercentage/holdSeconds`; detection toggle with `classnames[]/holdSeconds`; global appearance `color`+`borderWidth` per type (motion red / audio blue / detection green). Audio level presets (Crying/Alarm/Dog/Doorbell/Glass/Custom). V1 had **no** active-only grid mode — new, reuses the same thresholds.
 - **Zoom:** grid has none today; `srcV2/live/use-stream-zoom.ts` is single-camera native only. Per-tile zoom must live in the embed.
 
 ## Current message protocol (to extend)
 
-- Host→embed (`window.__camstackGrid`): `setMutedAll`, `setPaused`, `setQuality`, `setLayout`, `setShowName`, `setShowBadges`(no-op), `fit`.
+- Host→embed (`window.__dominevoGrid`): `setMutedAll`, `setPaused`, `setQuality`, `setLayout`, `setShowName`, `setShowBadges`(no-op), `fit`.
 - Embed→host (`grid-messages.ts`): `state`, `tileTap`, `tileLongPress`, `layout`.
 - Config (`embed-grid-config.ts`): `serverUrl, token, devices[], layout, quality, showName, showBadges, muted, paused`.
 

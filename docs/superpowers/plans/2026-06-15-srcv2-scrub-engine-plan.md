@@ -2,18 +2,18 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans. Steps use `- [ ]`.
 
-**Goal:** Add frame-accurate scrub over recorded footage to the hub-served recording embed (`?mode=recording`), reusing the recorded `low` HEVC stream + WebCodecs, per `camstack-server/docs/superpowers/specs/2026-06-13-viewer-scrub-client-design.md`. Builds on the Phase-1 VOD plan (`2026-06-15-srcv2-recording-playback-scrub-plan.md`).
+**Goal:** Add frame-accurate scrub over recorded footage to the hub-served recording embed (`?mode=recording`), reusing the recorded `low` HEVC stream + WebCodecs, per `dominevo-server/docs/superpowers/specs/2026-06-13-viewer-scrub-client-design.md`. Builds on the Phase-1 VOD plan (`2026-06-15-srcv2-recording-playback-scrub-plan.md`).
 
 **Architecture:** Same surface as VOD — the WebCodecs `ScrubEngine` lives INSIDE `EmbedRecordingPage` (secure context from the hub origin; same-origin Range fetches with token-in-path). The native RN timeline drives it via new `scrubStart/scrubTo/scrubEnd` host commands; on `scrubEnd` the page hands back to the HLS `<video>` at the settled epoch. Two-tier: coarse keyframe-jump during drag, exact decode-forward on settle.
 
-**Tech Stack:** `mp4box.js` (demux fMP4 `.m4s` → `EncodedVideoChunk`), WebCodecs `VideoDecoder` (HEVC hw on Safari/WKWebView ≥ 16.4), canvas render. Added to `camstack-server/packages/addon-pipeline` (bundled into the embed by vite).
+**Tech Stack:** `mp4box.js` (demux fMP4 `.m4s` → `EncodedVideoChunk`), WebCodecs `VideoDecoder` (HEVC hw on Safari/WKWebView ≥ 16.4), canvas render. Added to `dominevo-server/packages/addon-pipeline` (bundled into the embed by vite).
 
 **Sequencing (de-risk-first):**
 - **Slice A — de-risk (this plan, detailed):** prove WebCodecs HEVC decode of a recorded `low` segment in the target WKWebView; render the covering segment's keyframe on a canvas on `scrubTo` (coarse). Real, committed, testable alongside VOD. If decode is unsupported/black on device → fall back (native `AVAssetImageGenerator`, or coarse `<video>` seek) before investing in B/C.
 - **Slice B — exact frame:** decode-forward from the keyframe to the frame at T on settle.
 - **Slice C — production engine:** latest-wins ScrubQueue, segment LRU + prefetch, gap handling, segment-not-finalized clamp, endpoint failover, leak-free `VideoFrame.close()`.
 
-**Repos:** `camstack-server` (embed scrub engine) + `camstack-viewer` (timeline scrub gesture + commands). Deploy: `cd camstack-server/packages/addon-pipeline && npm run build && camstack deploy . --no-build --server https://localhost:4443`.
+**Repos:** `dominevo-server` (embed scrub engine) + `dominevo-viewer` (timeline scrub gesture + commands). Deploy: `cd dominevo-server/packages/addon-pipeline && npm run build && dominevo deploy . --no-build --server https://localhost:4443`.
 
 ---
 
@@ -29,15 +29,15 @@
 
 ### Task 1: Add mp4box.js to the embed bundle
 
-**Files:** `camstack-server/packages/addon-pipeline/package.json`
+**Files:** `dominevo-server/packages/addon-pipeline/package.json`
 
-- [ ] **Step 1:** `cd camstack-server/packages/addon-pipeline && npm i mp4box@^0.5.2`
+- [ ] **Step 1:** `cd dominevo-server/packages/addon-pipeline && npm i mp4box@^0.5.2`
 - [ ] **Step 2:** Confirm it resolves: `node -e "require('mp4box')"` (no throw) — or that `import MP4Box from 'mp4box'` type-checks in the embed (vite bundles it).
-- [ ] **Step 3: Commit** — `git -C camstack-server add packages/addon-pipeline/package.json package-lock.json && git -C camstack-server commit -m "chore(embed): add mp4box.js for scrub demux"`
+- [ ] **Step 3: Commit** — `git -C dominevo-server add packages/addon-pipeline/package.json package-lock.json && git -C dominevo-server commit -m "chore(embed): add mp4box.js for scrub demux"`
 
 ### Task 2: Low-playlist + segment index resolver (embed, pure-ish)
 
-**Files:** Create `camstack-server/packages/addon-pipeline/embed/src/scrub/low-index.ts`
+**Files:** Create `dominevo-server/packages/addon-pipeline/embed/src/scrub/low-index.ts`
 
 Resolves a `low` segment index from a master URL: fetch master → find the `low` variant URI → fetch that media playlist → parse `.m4s` URIs + epoch starts from `<startMs>-<durMs>.m4s` filenames.
 
@@ -104,12 +104,12 @@ export function segmentAt(index: readonly LowSegment[], epochMs: number): LowSeg
 }
 ```
 
-- [ ] **Step 2: Type-check** — `cd camstack-server/packages/addon-pipeline && npx tsc -p embed/tsconfig.json` → 0.
-- [ ] **Step 3: Commit** — `git -C camstack-server add packages/addon-pipeline/embed/src/scrub/low-index.ts && git -C camstack-server commit -m "feat(scrub): low-variant segment index resolver"`
+- [ ] **Step 2: Type-check** — `cd dominevo-server/packages/addon-pipeline && npx tsc -p embed/tsconfig.json` → 0.
+- [ ] **Step 3: Commit** — `git -C dominevo-server add packages/addon-pipeline/embed/src/scrub/low-index.ts && git -C dominevo-server commit -m "feat(scrub): low-variant segment index resolver"`
 
 ### Task 3: Keyframe decoder (embed)
 
-**Files:** Create `camstack-server/packages/addon-pipeline/embed/src/scrub/keyframe-decoder.ts`
+**Files:** Create `dominevo-server/packages/addon-pipeline/embed/src/scrub/keyframe-decoder.ts`
 
 mp4box-demux a single `.m4s` (fetched whole — it's ~1 GOP) → `VideoDecoderConfig` + first `EncodedVideoChunk` (key) → `VideoDecoder` → draw the `VideoFrame` to a canvas.
 
@@ -185,15 +185,15 @@ export async function decodeFirstKeyframe(segmentBytes: ArrayBuffer, segStartMs:
 > NOTE for the implementer: mp4box.js typings are loose — `mp4box` ships partial types; if the build complains, add a local `embed/src/scrub/mp4box.d.ts` shim declaring `createFile()`, `DataStream`, and the callback shapes used above (do NOT use `any`; declare the minimal members). The `description`-extraction (hvcC/avcC → decoder `description`) is the one fiddly bit — verify against a real segment in Task 5.
 
 - [ ] **Step 2: Type-check** → 0 (add the d.ts shim if needed).
-- [ ] **Step 3: Commit** — `git -C camstack-server add packages/addon-pipeline/embed/src/scrub/ && git -C camstack-server commit -m "feat(scrub): single-segment keyframe decoder (WebCodecs)"`
+- [ ] **Step 3: Commit** — `git -C dominevo-server add packages/addon-pipeline/embed/src/scrub/ && git -C dominevo-server commit -m "feat(scrub): single-segment keyframe decoder (WebCodecs)"`
 
 ### Task 4: Wire coarse scrub into the recording embed + host commands
 
 **Files:**
-- Modify `camstack-server/packages/addon-pipeline/embed/src/pages/EmbedRecordingPage.tsx`
-- Modify `camstack-viewer/srcV2/recording/recording-messages.ts` (+ extend the spec test)
-- Modify `camstack-viewer/srcV2/live/RecordingPlayerWebView.tsx`
-- Modify `camstack-viewer/srcV2/components/camera/theater/TheaterTimeline.tsx` + `HeatmapBar.tsx`
+- Modify `dominevo-server/packages/addon-pipeline/embed/src/pages/EmbedRecordingPage.tsx`
+- Modify `dominevo-viewer/srcV2/recording/recording-messages.ts` (+ extend the spec test)
+- Modify `dominevo-viewer/srcV2/live/RecordingPlayerWebView.tsx`
+- Modify `dominevo-viewer/srcV2/components/camera/theater/TheaterTimeline.tsx` + `HeatmapBar.tsx`
 
 - [ ] **Step 1 (embed):** add a full-cover `<canvas>` over the `<video>` (hidden unless scrubbing). Add host API `scrubStart()`, `scrubTo(epochMs)`, `scrubEnd(epochMs)`:
   - `scrubStart`: show the canvas; lazily build the low index for the current window via `getPlaybackManifest(epochMs±WINDOW).playbackUrl` → `buildLowIndex`.
@@ -202,7 +202,7 @@ export async function decodeFirstKeyframe(segmentBytes: ArrayBuffer, segStartMs:
 - [ ] **Step 2 (viewer messages):** add `scrubStart | scrubTo(epochMs) | scrubEnd(epochMs)` to `RecordingCommand` + `recordingCommandScript`; extend the spec test (assert `scrubTo(123)` etc.). Run `npx vitest run srcV2/recording`.
 - [ ] **Step 3 (viewer WebView):** add `scrubStart/scrubTo/scrubEnd` to `RecordingPlayerHandle` + imperative impl.
 - [ ] **Step 4 (viewer timeline):** add a horizontal drag (or vertical-scrub) gesture on the `HeatmapBar` that emits `scrubStart` → `scrubTo(epoch)` per move → `scrubEnd(epoch)` on release; map x-fraction → epoch over the day window (snap to coverage). Only when a `RecordingPlayerHandle` is active (in VOD).
-- [ ] **Step 5: build + deploy** — embed `tsc` 0, `npm run build`, `camstack deploy`; viewer `ts-check` + `test:v2`.
+- [ ] **Step 5: build + deploy** — embed `tsc` 0, `npm run build`, `dominevo deploy`; viewer `ts-check` + `test:v2`.
 - [ ] **Step 6: DEVICE de-risk verify (manual, the go/no-go):** on iOS ≥ 16.4 against the hub, scrub the timeline of a camera with `low` footage:
   - coarse keyframe renders on the canvas during drag (measure finger→frame latency, median + p90);
   - `isConfigSupported` true (HEVC decodes — NOT black);

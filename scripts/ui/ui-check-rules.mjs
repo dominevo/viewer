@@ -8,7 +8,7 @@
  * a comment on the same line or the line above (a video letterbox that must
  * stay black on every theme).
  *
- * The single source of the UI rules is the `camstack-ui` / `camstack-ui-viewer`
+ * The single source of the UI rules is the `dominevo-ui` / `dominevo-ui-viewer`
  * skills in the server repository; this file only detects.
  */
 

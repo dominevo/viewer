@@ -1,4 +1,4 @@
-# CamStack — General Project Analysis
+# Dominevo — General Project Analysis
 
 > Generated on 2026-03-01
 
@@ -6,7 +6,7 @@
 
 ## 1. Purpose and Description
 
-**CamStack** is a multi-platform application (iOS, Android, Web/PWA) built with Expo/React Native that acts as a **universal video feed aggregator** for surveillance cameras.
+**Dominevo** is a multi-platform application (iOS, Android, Web/PWA) built with Expo/React Native that acts as a **universal video feed aggregator** for surveillance cameras.
 
 **Main goal:** Provide a unified interface to view, manage, and control cameras from different platforms (External hub, Separate NVR, ONVIF, RTSP) with support for WebRTC, MJPEG, and RTSP streaming.
 
@@ -74,7 +74,7 @@
 | react-native-webrtc | ^124.0.7 | WebRTC for RN |
 | @external-hub/client | ^1.3.26 | External hub SDK |
 | socket.io-client | ^4.8.3 | Real-time WebSocket |
-| camstack-webrtc-audio | local | Custom WebRTC audio management |
+| dominevo-webrtc-audio | local | Custom WebRTC audio management |
 
 ### Internationalization
 
@@ -89,7 +89,7 @@
 ## 3. Project Structure
 
 ```
-camstack/
+dominevo/
 ├── app/                          # Expo Router routes (file-based)
 │   ├── _layout.tsx              # Root layout with providers
 │   ├── index.tsx                # Home page (camera grid)
@@ -119,7 +119,7 @@ camstack/
 │   └── i18n.ts                  # i18next setup
 │
 ├── modules/
-│   └── camstack-webrtc-audio/   # Local WebRTC audio module
+│   └── dominevo-webrtc-audio/   # Local WebRTC audio module
 │
 ├── plugins/                     # Native Expo config plugins
 │   ├── withAudioSessionControl.js
@@ -335,9 +335,9 @@ buildNvrAssetUrl() / getVideoStreamUrl()
 
 | Variant | Bundle ID | OTA Channel |
 |---------|-----------|------------|
-| `development` | `...camstack.dev` | development |
-| `preview` | `...camstack` | preview |
-| `production` | `...camstack` | production |
+| `development` | `...dominevo.dev` | development |
+| `preview` | `...dominevo` | preview |
+| `production` | `...dominevo` | production |
 
 ### Expo Configuration (`app.config.ts`)
 

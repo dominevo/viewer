@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript 5.9; Expo / React Native; Zustand-free local reducer (`useReducer`); vitest (`srcV2/**/__tests__/**/*.spec.ts`, `environment: 'node'`). Relative imports use `.js` extensions. Logger: `log.debug/info/warn/error(scope, msg, data?)` from `srcV2/lib/logger.js`.
 
-**Repo:** `camstack-viewer` only. This plan does NOT touch the embed/server — the embed engine is covered by the companion plan `camstack-server/docs/superpowers/plans/2026-06-16-recording-scrub-engine-prod.md`. The two plans are independent and may land in either order (the bridge protocol is unchanged).
+**Repo:** `dominevo-viewer` only. This plan does NOT touch the embed/server — the embed engine is covered by the companion plan `dominevo-server/docs/superpowers/plans/2026-06-16-recording-scrub-engine-prod.md`. The two plans are independent and may land in either order (the bridge protocol is unchanged).
 
 **Run tests:** `npx vitest run <spec>` (lint is broken at the repo script level — use `npx eslint <files>`; type-check with `npm run ts-check`).
 
@@ -139,10 +139,10 @@ Expected: PASS (all 6).
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C /Users/alice/Documents/Git/camstack/camstack-viewer add \
+git -C /Users/alice/Documents/Git/dominevo/dominevo-viewer add \
   srcV2/components/camera/theater/timeline-geometry.ts \
   srcV2/components/camera/theater/__tests__/timeline-geometry.spec.ts
-git -C /Users/alice/Documents/Git/camstack/camstack-viewer commit -m "feat(timeline): add offset↔epoch geometry for vertical scrub"
+git -C /Users/alice/Documents/Git/dominevo/dominevo-viewer commit -m "feat(timeline): add offset↔epoch geometry for vertical scrub"
 ```
 
 ---
@@ -420,10 +420,10 @@ Run: `npm run ts-check`
 Expected: no new errors.
 
 ```bash
-git -C /Users/alice/Documents/Git/camstack/camstack-viewer add \
+git -C /Users/alice/Documents/Git/dominevo/dominevo-viewer add \
   srcV2/recording/scrub-controller.ts \
   srcV2/recording/__tests__/scrub-controller.spec.ts
-git -C /Users/alice/Documents/Git/camstack/camstack-viewer commit -m "feat(recording): add shared scrub-controller (reducer + echo guard + throttle)"
+git -C /Users/alice/Documents/Git/dominevo/dominevo-viewer commit -m "feat(recording): add shared scrub-controller (reducer + echo guard + throttle)"
 ```
 
 ---
@@ -515,10 +515,10 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C /Users/alice/Documents/Git/camstack/camstack-viewer add \
+git -C /Users/alice/Documents/Git/dominevo/dominevo-viewer add \
   srcV2/components/camera/theater/mock-data.ts \
   srcV2/components/camera/theater/__tests__/mock-data.spec.ts
-git -C /Users/alice/Documents/Git/camstack/camstack-viewer commit -m "feat(timeline): expose tickMs epoch on timeline rows"
+git -C /Users/alice/Documents/Git/dominevo/dominevo-viewer commit -m "feat(timeline): expose tickMs epoch on timeline rows"
 ```
 
 ---
@@ -558,9 +558,9 @@ Expected: no new errors. (No unit test — covered by the integration manual tes
 - [ ] **Step 4: Commit**
 
 ```bash
-git -C /Users/alice/Documents/Git/camstack/camstack-viewer add \
+git -C /Users/alice/Documents/Git/dominevo/dominevo-viewer add \
   srcV2/components/camera/theater/TimelineListRow.tsx
-git -C /Users/alice/Documents/Git/camstack/camstack-viewer commit -m "feat(timeline): make timeline rows pressable for tap-to-seek"
+git -C /Users/alice/Documents/Git/dominevo/dominevo-viewer commit -m "feat(timeline): make timeline rows pressable for tap-to-seek"
 ```
 
 ---
@@ -694,9 +694,9 @@ Expected: no new errors.
 - [ ] **Step 8: Commit**
 
 ```bash
-git -C /Users/alice/Documents/Git/camstack/camstack-viewer add \
+git -C /Users/alice/Documents/Git/dominevo/dominevo-viewer add \
   srcV2/components/camera/theater/TheaterTimeline.tsx
-git -C /Users/alice/Documents/Git/camstack/camstack-viewer commit -m "feat(timeline): scroll-scrub, tap-seek, and shared-position cursor"
+git -C /Users/alice/Documents/Git/dominevo/dominevo-viewer commit -m "feat(timeline): scroll-scrub, tap-seek, and shared-position cursor"
 ```
 
 ---
@@ -763,9 +763,9 @@ Expected: no new errors. Confirm there are no remaining references to the remove
 - [ ] **Step 6: Commit**
 
 ```bash
-git -C /Users/alice/Documents/Git/camstack/camstack-viewer add \
+git -C /Users/alice/Documents/Git/dominevo/dominevo-viewer add \
   srcV2/screens/CameraDetailScreen.tsx
-git -C /Users/alice/Documents/Git/camstack/camstack-viewer commit -m "feat(recording): drive scrub from shared controller + connect onPosition"
+git -C /Users/alice/Documents/Git/dominevo/dominevo-viewer commit -m "feat(recording): drive scrub from shared controller + connect onPosition"
 ```
 
 ---
@@ -780,7 +780,7 @@ No automated E2E exists for the WebView path; verify on device with debug loggin
 
 Run on the server host:
 ```bash
-grep '"source":"app"' /Users/alice/Documents/Git/camstack/camstack-server/server/backend/camstack-data/logs/camstack-$(date +%F).log | tail -40
+grep '"source":"app"' /Users/alice/Documents/Git/dominevo/dominevo-server/server/backend/dominevo-data/logs/dominevo-$(date +%F).log | tail -40
 ```
 Expected: `rec:host mount` → `rec:state loading` → `rec:state playing`; then `rec:position` advancing; `scrub:ctrl seek {source:'heatmap'}`.
 

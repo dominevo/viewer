@@ -13,7 +13,7 @@ Analisi del plugin External hub NVR (v0.12.42) per comprendere i meccanismi di s
 3. [Playback (Riproduzione Registrazioni)](#playback-riproduzione-registrazioni)
 4. [WebCodec Pipeline](#webcodec-pipeline)
 5. [RtspSplicer (Stream Stitching)](#rtspsplicer-stream-stitching)
-6. [Implicazioni per Camstack](#implicazioni-per-camstack)
+6. [Implicazioni per Dominevo](#implicazioni-per-dominevo)
 
 ---
 
@@ -401,7 +401,7 @@ if (!useWebCodec.value || !device.interfaces?.includes("VideoRecorder")) {
 
 ### PATH 1: RTSP/WebRTC (Non-WebCodec)
 
-Questo e' il path "classico" e quello piu' rilevante per Camstack.
+Questo e' il path "classico" e quello piu' rilevante per Dominevo.
 
 #### Flusso di Avvio
 
@@ -938,7 +938,7 @@ async function resolveDestination(cameraId, time, requestedDestination) {
 
 ---
 
-## Implicazioni per Camstack
+## Implicazioni per Dominevo
 
 ### API External hub per il Playback delle Registrazioni
 
@@ -970,11 +970,11 @@ interface VideoRecorder {
 }
 ```
 
-### Per implementare il Playback in Camstack
+### Per implementare il Playback in Dominevo
 
 **Approccio raccomandato: RTSP/WebRTC** (come il path non-WebCodec di NVR)
 
-Camstack gia' usa WebRTC per il live. Il playback delle registrazioni puo' seguire lo stesso pattern:
+Dominevo gia' usa WebRTC per il live. Il playback delle registrazioni puo' seguire lo stesso pattern:
 
 ```
 1. PRIMO AVVIO:
@@ -1011,15 +1011,15 @@ Camstack gia' usa WebRTC per il live. Il playback delle registrazioni puo' segui
    const currentTime = await device.getRecordingStreamCurrentTime(existingStream);
 ```
 
-**Punto cruciale scoperto nell'analisi**: il secondo parametro `existingStream` di `getRecordingStream()` e' la chiave per il seek efficiente. Il server NVR cambia il segmento di registrazione che sta streamando **senza toccare la connessione WebRTC**. Questo significa che in Camstack si puo':
+**Punto cruciale scoperto nell'analisi**: il secondo parametro `existingStream` di `getRecordingStream()` e' la chiave per il seek efficiente. Il server NVR cambia il segmento di registrazione che sta streamando **senza toccare la connessione WebRTC**. Questo significa che in Dominevo si puo':
 
 - Usare la stessa `sharedRtcConnection` gia' esistente
 - Non serve rinegoziare quando l'utente fa seek
 - Il server gestisce lo stitching dei segmenti (RtspSplicer)
 
-### Per implementare lo Scrubbing in Camstack
+### Per implementare lo Scrubbing in Dominevo
 
-L'NVR usa `getKeyFrame()` a bassa risoluzione per lo scrubbing WebCodec. Per Camstack (React Native, no VideoDecoder):
+L'NVR usa `getKeyFrame()` a bassa risoluzione per lo scrubbing WebCodec. Per Dominevo (React Native, no VideoDecoder):
 
 1. **Opzione A - Thumbnail JPEG** (piu' semplice):
    ```
@@ -1055,7 +1055,7 @@ L'NVR usa `getKeyFrame()` a bassa risoluzione per lo scrubbing WebCodec. Per Cam
 | HW Decode | Si (via WebRTC) | Si (VideoDecoder prefer-hardware) |
 | Audio | Gestito da WebRTC | Gestito separatamente (AudioDecoder) |
 
-### Raccomandazione per Camstack
+### Raccomandazione per Dominevo
 
 1. **Playback**: Usare il path RTSP/WebRTC con `getRecordingStream({ container: "rtsp", startTime }, existingStream)` tramite la connessione WebRTC condivisa. Il pattern di seek in-place (secondo parametro) e' la chiave per un'esperienza fluida.
 

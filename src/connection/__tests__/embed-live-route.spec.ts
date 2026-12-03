@@ -10,7 +10,7 @@ import { buildGridEmbedConfig } from '../../grid-embed/embed-config.js'
 import { buildPlayerEmbedConfig } from '../../live/embed-player-config.js'
 import { pickLiveHubUrl } from '../live-hub-url.js'
 
-const DEAD_PROFILE = 'https://camstack.example.top'
+const DEAD_PROFILE = 'https://dominevo.example.top'
 const LIVE = 'https://192.0.2.9:4443'
 
 describe('embed config serverUrl', () => {

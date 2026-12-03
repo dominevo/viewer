@@ -2,21 +2,21 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make the Web/PWA build of `@camstack/viewer` stream by rendering the stream-broker embed in a browser `<iframe>` (single-camera live + grid + intercom), and give the web app a desktop shell (persistent sidebar + fullscreen).
+**Goal:** Make the Web/PWA build of `@dominevo/viewer` stream by rendering the stream-broker embed in a browser `<iframe>` (single-camera live + grid + intercom), and give the web app a desktop shell (persistent sidebar + fullscreen).
 
 **Architecture:** A web-only iframe bridge (`use-embed-iframe.ts`) loads the same `/addon/stream-broker/embed/?mode=player|grid` URL the iOS WebView loads, runs the `embed-ready`→`embed-config` handshake, sends `embed-command` messages, and receives host events via `postMessage`. `.web.tsx` variants of `LiveView` and `GridLiveEmbed` use it; `use-intercom.web.ts` delegates talk-back to the player iframe via a per-device channel. A responsive change makes the existing sidebar persistent on wide web, plus a Fullscreen API hook.
 
-**Tech Stack:** Expo ~54, React Native 0.81 / react-native-web, React 19, TypeScript 5.9, Vitest (node; jsdom per-file for DOM specs). Repo: `camstack-viewer`, dir `srcV2/`.
+**Tech Stack:** Expo ~54, React Native 0.81 / react-native-web, React 19, TypeScript 5.9, Vitest (node; jsdom per-file for DOM specs). Repo: `dominevo-viewer`, dir `srcV2/`.
 
 **Companion spec:** `docs/superpowers/specs/2026-06-15-srcv2-web-viewer-completion-design.md`
-**Depends on:** `camstack-server/docs/superpowers/plans/2026-06-15-web-viewer-server-embed.md` MUST be implemented and deployed to the hub for end-to-end web streaming. The unit tasks here do not require it; the final verification (Task 8) does.
+**Depends on:** `dominevo-server/docs/superpowers/plans/2026-06-15-web-viewer-server-embed.md` MUST be implemented and deployed to the hub for end-to-end web streaming. The unit tasks here do not require it; the final verification (Task 8) does.
 **Branch:** `feat/srcv2-web-viewer` (already created; the spec is committed there).
 
 ---
 
 ## Conventions for this plan
 
-- Paths relative to `camstack-viewer/` unless absolute. Tests: `npm run test:v2` (vitest, env `node`).
+- Paths relative to `dominevo-viewer/` unless absolute. Tests: `npm run test:v2` (vitest, env `node`).
 - Single file: `npx vitest run srcV2/<path>.spec.ts`.
 - DOM specs (postMessage/iframe) need jsdom — add `// @vitest-environment jsdom` as the FIRST line of the spec file.
 - **Viewer files may use `eslint-disable react-hooks/*`** (only `ui-library`/`embed` files forbid it).
@@ -223,7 +223,7 @@ Create `srcV2/live/embed-player-config.ts`:
 ```typescript
 /**
  * Shared single-camera embed config — the payload the player embed reads as
- * `window.__CAMSTACK_EMBED__` (native: injected before load; web: sent via the
+ * `window.__DOMINEVO_EMBED__` (native: injected before load; web: sent via the
  * embed-config handshake). The shape MUST match the server's
  * `embedConfigSchema` (`addon-pipeline/embed/src/pages/EmbedPlayerPage.tsx`).
  * Pure — unit-tested. Used by both `LiveViewWebView.tsx` (native) and
@@ -294,7 +294,7 @@ const injectedBefore = serverUrl
 ```
 
 `buildBeforeContentScript(config: EmbedConfig)` keeps its existing body
-(`window.__CAMSTACK_EMBED__ = ${JSON.stringify(config)}; true;`).
+(`window.__DOMINEVO_EMBED__ = ${JSON.stringify(config)}; true;`).
 
 - [ ] **Step 5: Run tests + type-check**
 
@@ -1359,7 +1359,7 @@ Expected: `expo export --platform web` produces `dist/` with no bundling errors.
 
 Run: `npm run web` (Expo web dev server) OR serve `dist/` statically, and open it
 in a browser pointed at a running hub (`https://localhost:4443` or the remote
-`camstack.example.com`). Log in.
+`dominevo.example.com`). Log in.
 
 - [ ] **Step 3: Manual checklist (record results)**
 

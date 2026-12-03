@@ -18,6 +18,6 @@ A deliberate exception (a video letterbox that must stay black on every theme)
 carries `ui-check-ok: <reason>` on the line or the line above. `ui:check` is a
 developer tool and never a CI gate.
 
-The rules themselves live in the server repository: the `camstack-ui` and
-`camstack-ui-viewer` skills and `docs/ui/viewer.md` (see the UI block at the
+The rules themselves live in the server repository: the `dominevo-ui` and
+`dominevo-ui-viewer` skills and `docs/ui/viewer.md` (see the UI block at the
 top of `AGENTS.md`).

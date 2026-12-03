@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 >
-> **DEPENDENCY:** This plan consumes the server control protocol delivered by `camstack-server/docs/superpowers/plans/2026-06-16-recorded-webrtc-timeline-server.md`. The player embed must already expose `window.__camstackEmbed.playRecorded/seek/scrubCommit/scrubStart/scrubTo/scrubEnd/setRate/goLive` and forward `{type:'recState',state}` + `{type:'position',positionMs}` host messages. Do not start until the server plan's Task 11 passes on device.
+> **DEPENDENCY:** This plan consumes the server control protocol delivered by `dominevo-server/docs/superpowers/plans/2026-06-16-recorded-webrtc-timeline-server.md`. The player embed must already expose `window.__dominevoEmbed.playRecorded/seek/scrubCommit/scrubStart/scrubTo/scrubEnd/setRate/goLive` and forward `{type:'recState',state}` + `{type:'position',positionMs}` host messages. Do not start until the server plan's Task 11 passes on device.
 
 **Goal:** Unify recorded playback onto the *same* live WebRTC surface — the timeline scroll/drag drives playback directly (no tap gate), seek never tears down the connection, and the screen shows one continuous surface (LIVE ↔ recorded clock) with a Go-Live pill and ±10 s jog. Retire the native HLS recording embed (keep it only as the web fallback).
 
@@ -10,7 +10,7 @@
 
 **Tech Stack:** Expo ~54 / React Native 0.81 / React 19 / TypeScript 5.9. WebView player embed (iOS WebKit, HEVC). Tests: vitest (`npx vitest run`), `npm run ts-check`, `npx eslint <file>` (repo `npm run lint` is broken — lint per file). Native runtime: Metro app reload (NOT an embed deploy) to pick up changes.
 
-**Repo:** `camstack-viewer` only. Paths below are relative to `/Users/alice/Documents/Git/camstack/camstack-viewer`.
+**Repo:** `dominevo-viewer` only. Paths below are relative to `/Users/alice/Documents/Git/dominevo/dominevo-viewer`.
 
 ---
 
@@ -18,14 +18,14 @@
 
 - **Scrub controller:** `srcV2/recording/scrub-controller.ts` — pure `scrubReducer` over `ScrubState { scrubbing, scrubEpoch, playheadEpoch, lastSource }`; actions `begin|update|end|seek|playhead`; `shouldEmit(lastMs, now, 70)`; `cursorFractionFor(state, day)`; `useScrubController(recRef, vodActiveRef, onEnterVod)`. The hook currently bridges to a `RecordingPlayerHandle` (`recRef`) and **gates every call on `vodActiveRef.current`** — this gate is what we remove. Tests: `srcV2/recording/__tests__/scrub-controller.spec.ts`.
 - **Camera screen:** `srcV2/screens/CameraDetailScreen.tsx` — holds `vodStartMs` state; renders `RecordingPlayerWebView` when `vodStartMs !== null`, else `PausedPoster`/`LiveView`; `vodActiveRef.current = vodStartMs !== null` (line ~196); VOD exit chip (lines ~485-496); wires `TheaterTimeline` gesture props to `scrub.*` (lines ~520-547).
-- **Live surface:** `srcV2/live/LiveView.tsx` (dispatcher) → `LiveViewWebView.tsx` (iOS, the player embed in a WKWebView) / `LiveViewNative.tsx` (Android) / `LiveView.web.tsx` (web). `LiveViewHandle` (`srcV2/live/live-view-types.ts`) currently = `{ startPip(); getStats() }`. The embed host bridge: `injectJavaScript('window.__camstackEmbed.<fn>(...)')` out, `onMessage` in (`{type:'state'|'stats'}`).
+- **Live surface:** `srcV2/live/LiveView.tsx` (dispatcher) → `LiveViewWebView.tsx` (iOS, the player embed in a WKWebView) / `LiveViewNative.tsx` (Android) / `LiveView.web.tsx` (web). `LiveViewHandle` (`srcV2/live/live-view-types.ts`) currently = `{ startPip(); getStats() }`. The embed host bridge: `injectJavaScript('window.__dominevoEmbed.<fn>(...)')` out, `onMessage` in (`{type:'state'|'stats'}`).
 - **Recording messages:** `srcV2/recording/recording-messages.ts` — `RecordingCommand` (`seekTo|play|pause|setRate|fit|scrubStart|scrubTo|scrubEnd`), `RecordingHostMessage` (`state|position|log`), `recordingCommandScript(cmd)`, `parseRecordingHostMessage(raw)`. We reuse the command/message shapes but route them through the **live** surface now.
 - **Recording player (to retire on native):** `srcV2/live/RecordingPlayerWebView.tsx` — the standalone HLS VOD WebView. `RecordingPlayerHandle` = `{ seekTo, play, pause, scrubStart, scrubTo, scrubEnd }`.
 - **Timeline:** `srcV2/components/camera/theater/TheaterTimeline.tsx` — gesture props `onSeekToTime`, `onScrubStart/onScrubToTime/onScrubEnd` (heatmap), `onTimelineScrubStart/To/End`, `onTimelineSeek`; state props `playheadEpoch`, `scrubEpoch`, `scrubbing`; status pill "● LIVE" / "↑ Go to live"; `nowMs = Date.now()`. Geometry: `timeline-geometry.ts` (`offsetToEpoch`/`epochToOffset`).
 
 **Verify loop:**
 ```bash
-cd /Users/alice/Documents/Git/camstack/camstack-viewer
+cd /Users/alice/Documents/Git/dominevo/dominevo-viewer
 npm run ts-check
 npx vitest run
 npx eslint srcV2/<changed-file>        # per file; npm run lint is broken
@@ -37,7 +37,7 @@ npx eslint srcV2/<changed-file>        # per file; npm run lint is broken
 ## File Structure (what gets created / modified)
 
 - Create `srcV2/recording/playback-status.ts` — pure status-chip derivation (LIVE vs clock).
-- Create `srcV2/live/live-control-map.ts` — pure map from a unified `PlaybackCommand` to the embed host-bridge call (the injected `window.__camstackEmbed.*` script).
+- Create `srcV2/live/live-control-map.ts` — pure map from a unified `PlaybackCommand` to the embed host-bridge call (the injected `window.__dominevoEmbed.*` script).
 - Modify `srcV2/live/live-view-types.ts` — extend `LiveViewHandle` with recorded-control methods; extend `LiveViewProps` with `onPlaybackState`/`onPosition`.
 - Modify `srcV2/live/LiveViewWebView.tsx` — implement the new handle methods (inject control) + parse `recState`/`position` host messages.
 - Modify `srcV2/recording/scrub-controller.ts` — drop the `vodActiveRef` gate; bridge to a generic `PlaybackControlSink` that is always active.
@@ -133,7 +133,7 @@ git commit -m "feat(viewer): pure playback-status chip derivation"
 
 ## Task 2: Unified playback-command → embed bridge map (pure)
 
-Map a single `PlaybackCommand` union to the exact `window.__camstackEmbed.*` injection string. Pure and testable; the actual `injectJavaScript` happens in Task 3.
+Map a single `PlaybackCommand` union to the exact `window.__dominevoEmbed.*` injection string. Pure and testable; the actual `injectJavaScript` happens in Task 3.
 
 **Files:**
 - Create: `srcV2/live/live-control-map.ts`
@@ -148,20 +148,20 @@ import { playbackCommandToScript } from '../live-control-map'
 describe('playbackCommandToScript', () => {
   it('emits playRecorded', () => {
     expect(playbackCommandToScript({ kind: 'playRecorded', deviceId: 99, epochMs: 6000, profile: 'mid' }))
-      .toContain('window.__camstackEmbed.playRecorded(99,6000,"mid")')
+      .toContain('window.__dominevoEmbed.playRecorded(99,6000,"mid")')
   })
   it('emits seek and scrubCommit', () => {
-    expect(playbackCommandToScript({ kind: 'seek', epochMs: 6000 })).toContain('window.__camstackEmbed.seek(6000)')
-    expect(playbackCommandToScript({ kind: 'scrubCommit', epochMs: 6000 })).toContain('window.__camstackEmbed.scrubCommit(6000)')
+    expect(playbackCommandToScript({ kind: 'seek', epochMs: 6000 })).toContain('window.__dominevoEmbed.seek(6000)')
+    expect(playbackCommandToScript({ kind: 'scrubCommit', epochMs: 6000 })).toContain('window.__dominevoEmbed.scrubCommit(6000)')
   })
   it('emits drag commands (embed-local WebCodecs)', () => {
-    expect(playbackCommandToScript({ kind: 'scrubStart' })).toContain('window.__camstackEmbed.scrubStart()')
-    expect(playbackCommandToScript({ kind: 'scrubTo', epochMs: 6000 })).toContain('window.__camstackEmbed.scrubTo(6000)')
-    expect(playbackCommandToScript({ kind: 'scrubEnd', epochMs: 6000 })).toContain('window.__camstackEmbed.scrubEnd(6000)')
+    expect(playbackCommandToScript({ kind: 'scrubStart' })).toContain('window.__dominevoEmbed.scrubStart()')
+    expect(playbackCommandToScript({ kind: 'scrubTo', epochMs: 6000 })).toContain('window.__dominevoEmbed.scrubTo(6000)')
+    expect(playbackCommandToScript({ kind: 'scrubEnd', epochMs: 6000 })).toContain('window.__dominevoEmbed.scrubEnd(6000)')
   })
   it('emits setRate and goLive', () => {
-    expect(playbackCommandToScript({ kind: 'setRate', rate: 0 })).toContain('window.__camstackEmbed.setRate(0)')
-    expect(playbackCommandToScript({ kind: 'goLive' })).toContain('window.__camstackEmbed.goLive()')
+    expect(playbackCommandToScript({ kind: 'setRate', rate: 0 })).toContain('window.__dominevoEmbed.setRate(0)')
+    expect(playbackCommandToScript({ kind: 'goLive' })).toContain('window.__dominevoEmbed.goLive()')
   })
   it('always returns a trailing true; for the WebView injection contract', () => {
     expect(playbackCommandToScript({ kind: 'goLive' }).trim().endsWith('true;')).toBe(true)
@@ -191,14 +191,14 @@ export type PlaybackCommand =
 export function playbackCommandToScript(cmd: PlaybackCommand): string {
   const call = ((): string => {
     switch (cmd.kind) {
-      case 'playRecorded': return `window.__camstackEmbed.playRecorded(${cmd.deviceId},${cmd.epochMs},${JSON.stringify(cmd.profile)})`
-      case 'seek': return `window.__camstackEmbed.seek(${cmd.epochMs})`
-      case 'scrubStart': return `window.__camstackEmbed.scrubStart()`
-      case 'scrubTo': return `window.__camstackEmbed.scrubTo(${cmd.epochMs})`
-      case 'scrubEnd': return `window.__camstackEmbed.scrubEnd(${cmd.epochMs})`
-      case 'scrubCommit': return `window.__camstackEmbed.scrubCommit(${cmd.epochMs})`
-      case 'setRate': return `window.__camstackEmbed.setRate(${cmd.rate})`
-      case 'goLive': return `window.__camstackEmbed.goLive()`
+      case 'playRecorded': return `window.__dominevoEmbed.playRecorded(${cmd.deviceId},${cmd.epochMs},${JSON.stringify(cmd.profile)})`
+      case 'seek': return `window.__dominevoEmbed.seek(${cmd.epochMs})`
+      case 'scrubStart': return `window.__dominevoEmbed.scrubStart()`
+      case 'scrubTo': return `window.__dominevoEmbed.scrubTo(${cmd.epochMs})`
+      case 'scrubEnd': return `window.__dominevoEmbed.scrubEnd(${cmd.epochMs})`
+      case 'scrubCommit': return `window.__dominevoEmbed.scrubCommit(${cmd.epochMs})`
+      case 'setRate': return `window.__dominevoEmbed.setRate(${cmd.rate})`
+      case 'goLive': return `window.__dominevoEmbed.goLive()`
     }
   })()
   return `try{${call}}catch(e){}; true;`
@@ -709,4 +709,4 @@ Record: scrub frame latency, seek-commit → first frame latency, any `w:0 h:0` 
 ## Notes
 
 - The viewer is NATIVE (Metro) — reload the app to pick up these changes; do NOT deploy an embed for RN-only edits. Embed changes belong to the server plan.
-- Recordings/control are validated against cam 99. Public device URL `https://camstack.example.com` may cache embed assets — hard-reload after a server embed deploy.
+- Recordings/control are validated against cam 99. Public device URL `https://dominevo.example.com` may cache embed assets — hard-reload after a server embed deploy.

@@ -1,12 +1,12 @@
 # srcV2 Web Viewer Completion — Design
 
 **Date:** 2026-06-15
-**Repos:** `camstack-viewer` (srcV2, primary) + `camstack-server` (`addon-pipeline/embed`)
+**Repos:** `dominevo-viewer` (srcV2, primary) + `dominevo-server` (`addon-pipeline/embed`)
 **Status:** Design — approved in brainstorming, pending spec review.
 
 ## Goal
 
-Make the Web/PWA build of `@camstack/viewer` a first-class platform by reusing the
+Make the Web/PWA build of `@dominevo/viewer` a first-class platform by reusing the
 **stream-broker embed** (the same surface the iOS `WKWebView` loads) inside a browser
 `<iframe>`, and giving the web app a **desktop shell** (persistent sidebar + fluid
 content). Recording/VOD/scrub web UI is explicitly **out of scope** (parked).
@@ -59,8 +59,8 @@ live/grid transport).
 
 | Seam | Native (iOS, unchanged) | Web (new) |
 |------|-------------------------|-----------|
-| **Config IN** | `injectedJavaScriptBeforeContentLoaded` sets `window.__CAMSTACK_GRID__` / `__CAMSTACK_EMBED__` before boot; read synchronously | Handshake: embed posts `embed-ready` → host replies `embed-config{config}` via `postMessage` → embed boots (async) |
-| **Commands IN** (live) | `webViewRef.injectJavaScript("window.__camstackGrid.fit(...)")` | A `message` listener routes `embed-command{kind,…}` to the **same** `window.__camstackGrid.*` handlers |
+| **Config IN** | `injectedJavaScriptBeforeContentLoaded` sets `window.__DOMINEVO_GRID__` / `__DOMINEVO_EMBED__` before boot; read synchronously | Handshake: embed posts `embed-ready` → host replies `embed-config{config}` via `postMessage` → embed boots (async) |
+| **Commands IN** (live) | `webViewRef.injectJavaScript("window.__dominevoGrid.fit(...)")` | A `message` listener routes `embed-command{kind,…}` to the **same** `window.__dominevoGrid.*` handlers |
 | **Events OUT** | `window.ReactNativeWebView.postMessage(...)` | `window.parent.postMessage(...)` |
 
 ### Unified vs platform-specific
@@ -69,7 +69,7 @@ Shared (one copy, both platforms):
 - The message schema / vocabulary (aligned with existing `grid-messages.ts` /
   `embed-messages.ts`).
 - `embed/src/embed/host-bridge.ts` (server) — the embed-side transport centraliser.
-- The command handler object (`window.__camstackGrid = { fit, setQuality, setAudioOn,
+- The command handler object (`window.__dominevoGrid = { fit, setQuality, setAudioOn,
   setActiveMic, setPaused, setLayout, setShowName, setShowBadges, … }`) — unchanged names.
 - The single OUT function (`postToHost`).
 
@@ -77,7 +77,7 @@ Platform-specific (a few lines):
 - Physical send/recv (`ReactNativeWebView` vs `parent.postMessage` / `message`).
 - Config delivery (sync inject on native, handshake on web).
 
-## Embed changes (`camstack-server` / `addon-pipeline/embed`)
+## Embed changes (`dominevo-server` / `addon-pipeline/embed`)
 
 1. **New `src/embed/host-bridge.ts`** — transport centraliser:
    - `emitHost(msg)`: post via `window.ReactNativeWebView.postMessage(JSON.stringify(msg))`
@@ -85,7 +85,7 @@ Platform-specific (a few lines):
      `window.parent !== window`).
    - `onHostCommand(handler)`: add a `window` `message` listener that validates origin and
      dispatches `embed-command` payloads to the shared handlers. (Native keeps calling the
-     `window.__camstackGrid.*` handlers directly via injected JS; web routes through this
+     `window.__dominevoGrid.*` handlers directly via injected JS; web routes through this
      listener to the same handlers.)
    - `acquireConfig(mode)`: returns the sync global if set; otherwise, when in an iframe,
      posts `embed-ready{mode}` to the parent and resolves a Promise on `embed-config`.
@@ -104,7 +104,7 @@ Platform-specific (a few lines):
    shell; all data stays token-gated, so origin checks are defence-in-depth, not the auth
    boundary).
 
-## Viewer changes (`camstack-viewer` / `srcV2`)
+## Viewer changes (`dominevo-viewer` / `srcV2`)
 
 1. **New `grid-embed/iframe-bridge.ts`** (web host side): mounts/queries the `<iframe>`,
    runs the handshake (listen `embed-ready` → post `embed-config`), sends
@@ -160,12 +160,12 @@ and web share one vocabulary.
   the `parent`/handshake branch activates only when the global is absent **and**
   `window.parent !== window`.
 - **Pre-commit eslint:** no `react-hooks/*` eslint-disable in `embed/` or `ui-library`
-  files (pre-commit fails). Build workspace dep dists first (`@camstack/types`, `core`,
+  files (pre-commit fails). Build workspace dep dists first (`@dominevo/types`, `core`,
   `kernel`, `sdk`, `ui-library`) before type-aware lint.
 - **Two-repo coordination:** the embed change must be **deployed to the hub** for web to
-  work (`addon-pipeline` full `npm run build` then `camstack deploy . --no-build`);
+  work (`addon-pipeline` full `npm run build` then `dominevo deploy . --no-build`);
   `build:web` is independent but useless without the embed change live. Re-check
-  `camstack-server` main HEAD before committing (concurrent backend writer).
+  `dominevo-server` main HEAD before committing (concurrent backend writer).
 - **Never `git add -A`** in agents (stages `node_modules`/`.expo` symlinks) — stage explicit
   paths.
 

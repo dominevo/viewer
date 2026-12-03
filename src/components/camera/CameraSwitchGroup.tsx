@@ -1,6 +1,6 @@
 /**
  * CameraSwitchGroup — the viewer half of the per-camera FUNCTION SWITCHES
- * ([D62](../../../../camstack-server/docs/decisions/adr-0062.md)).
+ * ([D62](../../../../dominevo-server/docs/decisions/adr-0062.md)).
  *
  * The same group the admin UI renders, from the same server-composed payload.
  * Two properties are not negotiable and each has a matching test:

@@ -389,7 +389,7 @@ Oggi ogni uscita dal player distrugge la sessione e ogni rientro ne negozia una
 nuova. Col design, un rientro entro la finestra `warm` **riattacca**.
 
 **Onestà sul guadagno.** La pagina embed è un asset OTA locale
-(`src/live/use-native-embed-source.ts` → `assets/embed/camstack-embed.html`),
+(`src/live/use-native-embed-source.ts` → `assets/embed/dominevo-embed.html`),
 quindi il costo evitato **non** è un download: è l'avvio della WKWebView, il
 parse dell'SPA e la negoziazione WebRTC. Che l'avvio della WKWebView pesi è
 documentato e misurato (`EmbedWarmup`: *"Measured cold-start breakdowns put the

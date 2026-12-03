@@ -1,7 +1,7 @@
 # Cluster Detail View — Design
 
 **Date:** 2026-06-17
-**Repo:** `camstack-viewer` (viewer-only this cycle; **no backend changes** — bbox/trajectory deferred, see "Deferred backend plan")
+**Repo:** `dominevo-viewer` (viewer-only this cycle; **no backend changes** — bbox/trajectory deferred, see "Deferred backend plan")
 **Branch:** `feat/recorded-webrtc-timeline`
 **Status:** Approved direction (Option B). User authorized autonomous build → working prototype, review together.
 
@@ -88,7 +88,7 @@ designed so those overlays drop into reserved slots later without a rewrite.
   gallery still renders.
 
 ### 4. Detail modal (`srcV2/components/camera/theater/detail/ClusterDetailModal.tsx`)
-- Full-screen RN `Modal` (camstack-themed), props `{ deviceId, cluster, onSeek, onClose }`.
+- Full-screen RN `Modal` (dominevo-themed), props `{ deviceId, cluster, onSeek, onClose }`.
 - **Header:** time range, class-summary pills, detection count, close button.
 - **Frame pager:** horizontal swipe across `frames` (FlatList paging or a snap ScrollView),
   one `DetailFrameView` per frame; a thumbnail strip / dots for position.

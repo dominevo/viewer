@@ -119,7 +119,7 @@ describe('the generated pointer', () => {
     const lines = pointerLines()
     expect(lines.length).toBeGreaterThanOrEqual(6)
     expect(lines.length).toBeLessThanOrEqual(10)
-    expect(lines.join('\n')).toContain('camstack-ui-viewer/SKILL.md')
+    expect(lines.join('\n')).toContain('dominevo-ui-viewer/SKILL.md')
     expect(lines.join('\n')).toContain('ask before restructuring')
   })
 

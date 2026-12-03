@@ -2,7 +2,7 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** Refactor the entire CamStack app to a dark-only Neon design system, redesign settings UX with contextual bottom sheets, and unify events+videoclips into a single view.
+**Goal:** Refactor the entire Dominevo app to a dark-only Neon design system, redesign settings UX with contextual bottom sheets, and unify events+videoclips into a single view.
 
 **Architecture:** Create a foundational design token system (`src/theme/neon/`) with shared primitive components (`src/components/neon/`), then progressively migrate all screens from the current light/dark theme to dark-only Neon styling. Settings pages are restructured from tab-based long forms to a card hub with collapsible sections. Events and Videoclips tabs merge into one unified view with client-side clip linking.
 

@@ -2,24 +2,24 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Stand up the `srcV2/` namespace (camstack-only) with a test harness, the camstack Warm Amber/Stone theme tokens, and a connection foundation built on `@camstack/sdk`'s `System` — continuous LAN→remote endpoint racing, reconnect-aware re-race policy, scoped-JWT data-plane failover, and persisted server config.
+**Goal:** Stand up the `srcV2/` namespace (dominevo-only) with a test harness, the dominevo Warm Amber/Stone theme tokens, and a connection foundation built on `@dominevo/sdk`'s `System` — continuous LAN→remote endpoint racing, reconnect-aware re-race policy, scoped-JWT data-plane failover, and persisted server config.
 
 **Architecture:** Pure-TS, dependency-injected modules under `srcV2/connection/` (unit-tested with vitest in node) compose the SDK's `createSystem` + `raceFastestEndpoint` + `switchServerUrl`. A thin RN layer (`ConnectionProvider` + `ConnectionBanner`) exposes connection state to the UI. No WebView; no other providers.
 
-**Tech Stack:** TypeScript 5.9, `@camstack/sdk` (`System`, `createSystem`, `raceFastestEndpoint`, `BackendConnectionState`), vitest, Expo/React Native, `@react-native-async-storage/async-storage` (already transitively available; injected via an interface in tests).
+**Tech Stack:** TypeScript 5.9, `@dominevo/sdk` (`System`, `createSystem`, `raceFastestEndpoint`, `BackendConnectionState`), vitest, Expo/React Native, `@react-native-async-storage/async-storage` (already transitively available; injected via an interface in tests).
 
 ---
 
 ## File Structure
 
-- `srcV2/theme/tokens.ts` — camstack dark+light color/radius/spacing tokens (vendored from `@camstack/ui-library` `./theme`). One responsibility: design tokens.
+- `srcV2/theme/tokens.ts` — dominevo dark+light color/radius/spacing tokens (vendored from `@dominevo/ui-library` `./theme`). One responsibility: design tokens.
 - `srcV2/connection/manifest-endpoints.ts` — ordered, deduped playback endpoint list from a manifest.
 - `srcV2/connection/data-plane-failover.ts` — `fetchWithFailover()` over an ordered endpoint list (LAN→relay), injected `fetch`.
 - `srcV2/connection/recheck-policy.ts` — pure decision: when to re-race endpoints on a connection-state change.
 - `srcV2/connection/server-store.ts` — persist/load server config + token over an injected KV interface.
 - `srcV2/connection/system-controller.ts` — composes `createSystem` + racing + recheck policy; owns the live transport pivot.
 - `srcV2/connection/ConnectionProvider.tsx` — React context exposing `{ system, state }` (RN).
-- `srcV2/components/ConnectionBanner.tsx` — camstack-styled connection-state banner (RN).
+- `srcV2/components/ConnectionBanner.tsx` — dominevo-styled connection-state banner (RN).
 - `vitest.config.ts`, `srcV2/**/__tests__/*.spec.ts` — test harness + specs.
 
 ---
@@ -28,7 +28,7 @@
 
 **Files:**
 - Create: `vitest.config.ts`
-- Modify: `package.json` (devDep `vitest`, script `test:v2`, bump `@camstack/sdk`)
+- Modify: `package.json` (devDep `vitest`, script `test:v2`, bump `@dominevo/sdk`)
 - Modify: `tsconfig.json:8-13` (add `@v2/*` path)
 - Create: `srcV2/connection/__tests__/smoke.spec.ts`
 
@@ -51,7 +51,7 @@ export default defineConfig({
 })
 ```
 
-- [ ] **Step 3: package.json** — add `"vitest": "^3.2.0"` to `devDependencies`, add `"test:v2": "vitest run"` to `scripts`, and bump `"@camstack/sdk"` from `0.1.22` to `"^0.1.54"` (the version that ships `raceFastestEndpoint` + `switchServerUrl`). Then:
+- [ ] **Step 3: package.json** — add `"vitest": "^3.2.0"` to `devDependencies`, add `"test:v2": "vitest run"` to `scripts`, and bump `"@dominevo/sdk"` from `0.1.22` to `"^0.1.54"` (the version that ships `raceFastestEndpoint` + `switchServerUrl`). Then:
 
 ```bash
 npm install
@@ -78,12 +78,12 @@ Expected: PASS (1 test).
 
 ```bash
 git add vitest.config.ts package.json package-lock.json tsconfig.json srcV2/connection/__tests__/smoke.spec.ts
-git commit -m "chore(srcV2): scaffold namespace, vitest harness, bump @camstack/sdk"
+git commit -m "chore(srcV2): scaffold namespace, vitest harness, bump @dominevo/sdk"
 ```
 
 ---
 
-### Task 2: camstack theme tokens (dark + light)
+### Task 2: dominevo theme tokens (dark + light)
 
 **Files:**
 - Create: `srcV2/theme/tokens.ts`
@@ -95,8 +95,8 @@ git commit -m "chore(srcV2): scaffold namespace, vitest harness, bump @camstack/
 import { describe, it, expect } from 'vitest'
 import { THEME, type ThemeMode, type ColorTokens } from '../tokens.js'
 
-describe('camstack theme tokens', () => {
-  it('exposes dark and light modes with the camstack Warm Amber/Stone palette', () => {
+describe('dominevo theme tokens', () => {
+  it('exposes dark and light modes with the dominevo Warm Amber/Stone palette', () => {
     expect(THEME.dark.background).toBe('#0c0a09')
     expect(THEME.dark.primary).toBe('#f59e42')
     expect(THEME.light.background).toBe('#fafaf9')
@@ -207,7 +207,7 @@ Expected: PASS (3 tests).
 
 ```bash
 git add srcV2/theme/tokens.ts srcV2/theme/__tests__/tokens.spec.ts
-git commit -m "feat(srcV2): camstack Warm Amber/Stone theme tokens (dark+light)"
+git commit -m "feat(srcV2): dominevo Warm Amber/Stone theme tokens (dark+light)"
 ```
 
 ---
@@ -439,7 +439,7 @@ Expected: FAIL — cannot find module.
 - [ ] **Step 3: Write minimal implementation** — create `srcV2/connection/recheck-policy.ts`:
 
 ```typescript
-/** The connection states we react to. Mirrors `@camstack/sdk`'s
+/** The connection states we react to. Mirrors `@dominevo/sdk`'s
  *  `BackendConnectionState` string union (kept structural so this module
  *  has no SDK import). */
 export type ConnState = 'connecting' | 'connected' | 'reconnecting' | 'disconnected'
@@ -546,7 +546,7 @@ const K_SERVERS = 'v2.servers'
 const K_ACTIVE = 'v2.activeServerId'
 const K_TOKEN = 'v2.token'
 
-/** Persists the list of known camstack servers, which one is active, and the
+/** Persists the list of known dominevo servers, which one is active, and the
  *  current auth token. All reads/writes go through the injected `KvStore`. */
 export class ServerStore {
   constructor(private readonly kv: KvStore) {}
@@ -624,7 +624,7 @@ const { switchServerUrl, createSystem, raceFastestEndpoint } = vi.hoisted(() => 
   }
 })
 
-vi.mock('@camstack/sdk', () => ({ createSystem, raceFastestEndpoint }))
+vi.mock('@dominevo/sdk', () => ({ createSystem, raceFastestEndpoint }))
 
 import { SystemController } from '../system-controller.js'
 
@@ -690,7 +690,7 @@ Expected: FAIL — cannot find module `../system-controller.js`.
 - [ ] **Step 3: Write minimal implementation** — create `srcV2/connection/system-controller.ts`:
 
 ```typescript
-import { createSystem, raceFastestEndpoint } from '@camstack/sdk'
+import { createSystem, raceFastestEndpoint } from '@dominevo/sdk'
 import { shouldRerace, type ConnState } from './recheck-policy.js'
 
 const RACE_TIMEOUT_MS = 1500
@@ -873,7 +873,7 @@ Expected: no new errors in `srcV2/`.
 
 ```bash
 git add srcV2/connection/ConnectionProvider.tsx srcV2/components/ConnectionBanner.tsx
-git commit -m "feat(srcV2): ConnectionProvider context + camstack-styled ConnectionBanner"
+git commit -m "feat(srcV2): ConnectionProvider context + dominevo-styled ConnectionBanner"
 ```
 
 ---
@@ -881,14 +881,14 @@ git commit -m "feat(srcV2): ConnectionProvider context + camstack-styled Connect
 ## Self-Review
 
 **Spec coverage (sub-project 1, connection half):**
-- D8 connection on `@camstack/sdk` `System` → Task 7 (`createSystem`). ✓
+- D8 connection on `@dominevo/sdk` `System` → Task 7 (`createSystem`). ✓
 - §3 continuous LAN→remote evaluation (`raceFastestEndpoint` + `switchServerUrl`) → Task 7 (`race()` on connect + recovery). ✓
 - §3 reconnect/backoff → delegated to the SDK (`createSystem` keepalive/backoff); re-race policy → Task 5. ✓
 - §3 connection state in UI → Task 8 (`ConnectionProvider` + `ConnectionBanner`). ✓
 - §3.1 data-plane endpoint failover (LAN→relay), token-in-path → Task 3 (ordering) + Task 4 (`fetchWithFailover`). ✓
 - §3 onboarding: persisted server URL(s) + token → Task 6 (`ServerStore`). ✓
-- §5.3 camstack tokens (dark+light) → Task 2. ✓
-- Scaffold + camstack-only namespace → Task 1. ✓
+- §5.3 dominevo tokens (dark+light) → Task 2. ✓
+- Scaffold + dominevo-only namespace → Task 1. ✓
 
 **Out of this plan (correctly deferred):** ScrubEngine, live/VOD wiring, activity bands, camera·timeline UI → Plan C (gated by the iOS spike `2026-06-13-srcv2-ios-scrub-spike.md` + the motion/audio density contract confirmation). The `react-native-video` VOD player and PTZ/quality controls also land in Plan C.
 
@@ -902,7 +902,7 @@ git commit -m "feat(srcV2): ConnectionProvider context + camstack-styled Connect
 
 The code+tests are the source of truth; these review-driven corrections were applied on top of the task text above (commit `46e4a11`):
 
-1. **SDK teardown uses `close()`, not `dispose()`** — the `@camstack/sdk` `System` exposes `close(): void`. `SystemLike` now declares `close?(): void` and `SystemController.dispose()` calls `this.system?.close?.()` (the previous `dispose?()` was a silent no-op → WebSocket leak). The test mock returns `{ switchServerUrl, close }`.
+1. **SDK teardown uses `close()`, not `dispose()`** — the `@dominevo/sdk` `System` exposes `close(): void`. `SystemLike` now declares `close?(): void` and `SystemController.dispose()` calls `this.system?.close?.()` (the previous `dispose?()` was a silent no-op → WebSocket leak). The test mock returns `{ switchServerUrl, close }`.
 2. **`ConnState` matches the SDK union exactly** — `'connecting' | 'connected' | 'disconnected'` (there is NO `'reconnecting'`; a reconnect surfaces as connected→disconnected→connecting→connected). The recheck-policy + system-controller tests and the banner's `LABEL`/`COLOR` maps use the 3-value union.
 3. **No connect-time double-race** — `connect()` sets `prevState = 'connected'` BEFORE the connect-time `race()`, so the SDK's immediate `'connected'` event doesn't trigger a second concurrent race.
 4. **`race()` re-checks `this.system` after the await** — `if (winner && this.system)` guards a null deref if `dispose()` runs during the race.

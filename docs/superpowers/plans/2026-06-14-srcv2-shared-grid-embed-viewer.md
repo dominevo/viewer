@@ -6,13 +6,13 @@
 
 **Goal:** Consume the shared grid embed in the srcV2 viewer. iOS/web load ONE `WebView`/iframe pointing at the stream-broker embed (one SPA boot, N peers); Android keeps the existing native wall. The native app injects the grid config, wires the existing control bar to the embed, adds immersive full-screen + auto-hide bar, routes tap→camera detail and long-press→accessory-controls, and adds "Copy embed URL".
 
-**Repo:** `camstack-viewer`, code under `srcV2/`. Tests: Vitest (`srcV2/**/__tests__/*.spec.ts`).
+**Repo:** `dominevo-viewer`, code under `srcV2/`. Tests: Vitest (`srcV2/**/__tests__/*.spec.ts`).
 
 ---
 
 ## Key facts (from code map, 2026-06-14)
 
-- **Mirror** `srcV2/live/LiveViewWebView.tsx` (single-cam embed): `injectedJavaScriptBeforeContentLoaded` sets `window.__CAMSTACK_EMBED__`; `onMessage` parses `{type:'state'}`; `injectJavaScript(...)` drives `window.__camstackEmbed.setX`; `AppState` → `reload()` self-heal; error/retry overlay with `ActivityIndicator`/`RotateCw`.
+- **Mirror** `srcV2/live/LiveViewWebView.tsx` (single-cam embed): `injectedJavaScriptBeforeContentLoaded` sets `window.__DOMINEVO_EMBED__`; `onMessage` parses `{type:'state'}`; `injectJavaScript(...)` drives `window.__dominevoEmbed.setX`; `AppState` → `reload()` self-heal; error/retry overlay with `ActivityIndicator`/`RotateCw`.
 - **Token + serverUrl:** `useServer()` (`srcV2/app/ServerProvider.tsx`) → `{ server: { serverUrl }, token }`. `token` is the hub session JWT.
 - **AUTH (FINAL: embed bundle served `access:'public'`).** The embed bundle is a non-sensitive app shell (HTML/JS, no secrets); it carries NO data without a host-injected token (renders a config-error + fetches nothing). ALL data stays token-gated at the SDK/tRPC layer. So the stream-broker serves the embed prefix **`access:'public'`** (committed `15f9256b`), and `GridLiveEmbed` loads the embed URL **DIRECTLY** (`buildGridEmbedUrl(serverUrl,'grid')`) with NO Authorization header / no cookie — the token rides only in the injected body config. Runtime-verified: index.html + JS asset both 200 WITHOUT auth; page shows config-error (no data) without a token. This eliminated the earlier cookie/`@react-native-cookies`/`/api/embed-auth` approaches. (The `GET /api/embed-auth` endpoint added earlier — `648efbe3` — is now UNUSED dead code; remove or keep as a fallback for any future authenticated embed.)
 - **Grid store** (`srcV2/store/grid-store.ts`): `Grid { id, name, cameraIds[], hiddenCameraIds?, options? }`, `GridOptions { showName?, quality?: 'auto'|'high'|'medium'|'low', layout?: 'auto'|number }`. `resolveGridOptions(grid.options, globalDefaults)`. Pure reducers tested in `__tests__/grid-store.spec.ts` (immutability pattern).
@@ -40,7 +40,7 @@ All in `srcV2/grid-embed/` with `__tests__`. No React. These are the testable co
 ### Task A3: page→host message parser + host→page command serializer
 - Create `srcV2/grid-embed/embed-messages.ts` + test. Mirror the server `grid-messages` contract.
 - `parseGridHostMessage(raw: string): GridHostMessage | null` for `{type:'state'|'layout'|'tileTap'|'tileLongPress', …}` (rect = `{x,y,w,h}`).
-- `gridCommandScript(cmd)` → the `window.__camstackGrid.setX(...)` / `fit(w,h)` JS string for `injectJavaScript` (one per command: setMutedAll/setPaused/setQuality/setLayout/setShowName/setShowBadges/fit).
+- `gridCommandScript(cmd)` → the `window.__dominevoGrid.setX(...)` / `fit(w,h)` JS string for `injectJavaScript` (one per command: setMutedAll/setPaused/setQuality/setLayout/setShowName/setShowBadges/fit).
 - [ ] Failing tests (valid/invalid parse; each command serializes; rejects junk). [ ] Implement. [ ] Green. [ ] Commit.
 
 ---
@@ -51,8 +51,8 @@ All in `srcV2/grid-embed/` with `__tests__`. No React. These are the testable co
 - Create `srcV2/grid-embed/GridLiveEmbed.tsx` (native) — mirror `LiveViewWebView` structure.
 - Props: `{ devices: number[]; options: ResolvedGridOptions; muted; paused; onTileTap(deviceId, rect); onTileLongPress(deviceId, rect); onState(state); onLayout(tiles) }`.
 - Behavior:
-  - **Auth cookie:** on mount (and token change), `await CookieManager.set(serverUrl, {name:'camstack_session', value: token, httpOnly:true, secure:true, path:'/'})` BEFORE rendering the WebView (gate rendering on a `cookieReady` state). Add dep `@react-native-cookies/cookies` (verify it's installed; if not, add to package.json + prebuild note).
-  - `uri = buildGridEmbedUrl(serverUrl,'grid')`; `injectedJavaScriptBeforeContentLoaded = window.__CAMSTACK_GRID__ = ${JSON.stringify(buildGridEmbedConfig(...))}; true;`.
+  - **Auth cookie:** on mount (and token change), `await CookieManager.set(serverUrl, {name:'dominevo_session', value: token, httpOnly:true, secure:true, path:'/'})` BEFORE rendering the WebView (gate rendering on a `cookieReady` state). Add dep `@react-native-cookies/cookies` (verify it's installed; if not, add to package.json + prebuild note).
+  - `uri = buildGridEmbedUrl(serverUrl,'grid')`; `injectedJavaScriptBeforeContentLoaded = window.__DOMINEVO_GRID__ = ${JSON.stringify(buildGridEmbedConfig(...))}; true;`.
   - `onMessage` → `parseGridHostMessage` → dispatch `onState/onLayout/onTileTap/onTileLongPress`.
   - `useEffect` on muted/paused/quality/layout/showName → `injectJavaScript(gridCommandScript(...))` (no reload).
   - `onLayout` (RN View) → `injectJavaScript(gridCommandScript({fit, w, h}))` on size/rotation change (anti-stale-innerHeight, like the single-cam fit).

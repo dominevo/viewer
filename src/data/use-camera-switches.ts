@@ -1,6 +1,6 @@
 /**
  * use-camera-switches — the per-camera FUNCTION SWITCH group over the hub
- * ([D62](../../../camstack-server/docs/decisions/adr-0062.md)).
+ * ([D62](../../../dominevo-server/docs/decisions/adr-0062.md)).
  *
  * `pipelineOrchestrator.getCameraSwitches` composes the group SERVER-side: one
  * bounded fan-out per camera over the four authorities that already owned these

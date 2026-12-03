@@ -4,8 +4,8 @@ Guidance for coding agents working in this repository. `CLAUDE.md` is a one-line
 
 ## UI work
 
-<!-- camstack-ui-pointer:begin — written by `node scripts/ui/cli.mjs pointers`; edit the generator, not this block -->
-**UI work here** (a screen, sheet, row, the embed player): follow the `camstack-ui` then `camstack-ui-viewer` skills. They live in the server repository — `../.claude/skills/camstack-ui/SKILL.md` and `../.claude/skills/camstack-ui-viewer/SKILL.md` when this repo is its `dominevo/` submodule, else https://github.com/dominevo/server/blob/main/.claude/skills/camstack-ui-viewer/SKILL.md — with the rules in `docs/ui/viewer.md` there.
+<!-- dominevo-ui-pointer:begin — written by `node scripts/ui/cli.mjs pointers`; edit the generator, not this block -->
+**UI work here** (a screen, sheet, row, the embed player): follow the `dominevo-ui` then `dominevo-ui-viewer` skills. They live in the server repository — `../.claude/skills/dominevo-ui/SKILL.md` and `../.claude/skills/dominevo-ui-viewer/SKILL.md` when this repo is its `dominevo/` submodule, else https://github.com/dominevo/server/blob/main/.claude/skills/dominevo-ui-viewer/SKILL.md — with the rules in `docs/ui/viewer.md` there.
 
 - **Layout changes are co-designed with the operator: ask before restructuring a screen.**
 - Search before building: `npm run ui:find -- "<need>"`, `npm run ui:show -- <Name>`, `npm run ui:tokens`.
@@ -13,11 +13,11 @@ Guidance for coding agents working in this repository. `CLAUDE.md` is a one-line
 - Every user-facing string is `t(…)` with a key in `locales/en.json` AND `locales/it.json`.
 - Done = `npm run ui:check -- <files>` with 0 new findings, **`npm run verify:push` GREEN** (same gates as TypeScript Check: ts-check + test:v2 + embed when touched), and the screen seen on a simulator and the web build (≈390 px and desktop), dark and light.
 - **Before every commit (and before push) — `npm run verify:push` GREEN.** It grades the changed set against `origin/main` (working tree included). A single green vitest file is NOT the CI gate.
-<!-- camstack-ui-pointer:end -->
+<!-- dominevo-ui-pointer:end -->
 
 ## Shipping a release
 
-**Shipping a release** (OTA `release:ota:*`, `release:native:*`, a version bump, `build:orchestrator`, the submodule pin): load `.claude/skills/camstack-viewer-release/SKILL.md` first.
+**Shipping a release** (OTA `release:ota:*`, `release:native:*`, a version bump, `build:orchestrator`, the submodule pin): load `.claude/skills/dominevo-viewer-release/SKILL.md` first.
 
 - **Write the `src/app/whats-new.ts` entry FIRST** — one short line per change, en + it, under 90 characters. The ship scripts run `scripts/lib/check-whats-new.js` and refuse to bump without it.
 - Check viewer CI (`gh run list --repo dominevo/viewer`) before shipping; a red CI does not stop an OTA.
@@ -70,13 +70,13 @@ npm run release:ota:patch   # Bump patch, push, tag ota-<version>; CI signs the 
 npm run release:native:patch  # iOS + Android: bump, push, tag beta-<version>; CI builds both and publishes the GitHub release
 ```
 
-The proven ship chain for an app change: whats-new entry → `npm run release:ota:patch` (OTA, CI) → `npm run build:orchestrator` → `dominevo deploy packages/addon-pipeline-orchestrator` (from dominevo-server) → commit the submodule pin + embedded bundle in dominevo-server and push. Details: `.claude/skills/camstack-viewer-release/SKILL.md`.
+The proven ship chain for an app change: whats-new entry → `npm run release:ota:patch` (OTA, CI) → `npm run build:orchestrator` → `dominevo deploy packages/addon-pipeline-orchestrator` (from dominevo-server) → commit the submodule pin + embedded bundle in dominevo-server and push. Details: `.claude/skills/dominevo-viewer-release/SKILL.md`.
 
 ## Architecture
 
 ### Path Aliases
 - `@/*` maps to `./src/*` (tsconfig only; the codebase uses relative NodeNext-style `.js` import specifiers that point at TS sources — metro strips the `.js` for relative imports inside `src/`)
-- `@dominevo/sdk` maps to `../camstack-server/packages/sdk/src/index.ts`
+- `@dominevo/sdk` maps to `../dominevo-server/packages/sdk/src/index.ts`
 
 ### Routing (Expo Router)
 File-based routing in `app/`:
@@ -120,7 +120,7 @@ File-based routing in `app/`:
   INSIDE dominevo-server.** Two separate leaks, and only one is closed:
   - `@dominevo/*` — **CLOSED.** `tsconfig.json` now resolves them from
     `node_modules`, the PUBLISHED packages, exactly as metro, vitest and CI do.
-    The old default mapped them to `../camstack-server/packages/*/src`, so
+    The old default mapped them to `../dominevo-server/packages/*/src`, so
     anything written in the workspace and not yet published type-checked green
     and threw on first evaluation. To develop a server type and its consumer
     here together, use **`tsconfig.workspace.json`** by name — and when the

@@ -1,14 +1,14 @@
 # Timeline Event Clusters + Activity Bars — Design (Cycle 2)
 
 **Date:** 2026-06-17
-**Repo:** `camstack-viewer` (viewer-only this cycle; no backend changes)
+**Repo:** `dominevo-viewer` (viewer-only this cycle; no backend changes)
 **Branch:** `feat/recorded-webrtc-timeline`
 **Status:** Approved direction (user authorized autonomous build → working prototype)
 
 ## Goal
 
 Replace the thin event "ticks" on the theater vertical timeline with real detection
-**clusters as cards** (V1-fidelity carousel + indicators, camstack-styled), and
+**clusters as cards** (V1-fidelity carousel + indicators, dominevo-styled), and
 restore **right-side activity bars** (recording, motion, audio) with **two
 switchable visual variants** (Lanes + Ribbon). Clicking a cluster seeks playback to
 that moment. Clustering is dynamic (zoom-driven, no overlap, configurable gap/size).
@@ -79,7 +79,7 @@ that moment. Clustering is dynamic (zoom-driven, no overlap, configurable gap/si
   (`sizePx = sizePercent% * pxPerHour(zoom)` capped to a min; `gapPx = gapPercent% * sizePx`).
 
 ### 3. Cluster card (`srcV2/components/camera/theater/ClusterCard.tsx`)
-Port V1 `NeonClusterCard` compact, camstack-themed. Preserve: left neon border (class
+Port V1 `NeonClusterCard` compact, dominevo-themed. Preserve: left neon border (class
 color), thumbnail **carousel** (one image per event, horizontal snap ScrollView),
 **+N** badge, **class pills** (distinct classes), **time** label, **page counter**
 (N/M while carousel open), **carousel toggle** button, **clip/recorded dot**, selected

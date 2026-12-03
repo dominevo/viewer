@@ -6,9 +6,9 @@
 
 **Goal:** Ship a chrome-less embed web bundle, hosted by the `stream-broker` addon and served at `/addon/stream-broker/embed/`, that renders either a single camera (`?mode=player`) or an N-camera grid (`?mode=grid`) — one SPA boot, N WebRTC peers — with name/status overlays, tap/long-press routing to the hosting app, and a grid command API. This is the dependency root the viewer (Plan 2) consumes.
 
-**Architecture:** The embed app lives INSIDE `packages/addon-pipeline/embed/` with its own vite build (React bundled, base `'./'`) → `embed-dist/` at the addon root. It is a SINGLE html entry; `EmbedApp` dispatches on `?mode=` — `player` → `EmbedPlayerPage` (ported from admin-ui), `grid` → `EmbedGridPage` (new). Each page reads its config from an injected `window` global (`__CAMSTACK_EMBED__` / `__CAMSTACK_GRID__`), builds one `System` SDK from `{serverUrl, token}` (Bearer-token-only; injected in the page body, NOT the URL), and renders `CameraStreamPlayer` + `useDeviceWebrtc` peers. The `stream-broker` addon serves `embed-dist/` via `ctx.dataPlane.serve({prefix:'embed', access:'authenticated'})` using `createFileDataPlaneHandler` (from `@camstack/core`) wrapped for SPA fallback.
+**Architecture:** The embed app lives INSIDE `packages/addon-pipeline/embed/` with its own vite build (React bundled, base `'./'`) → `embed-dist/` at the addon root. It is a SINGLE html entry; `EmbedApp` dispatches on `?mode=` — `player` → `EmbedPlayerPage` (ported from admin-ui), `grid` → `EmbedGridPage` (new). Each page reads its config from an injected `window` global (`__DOMINEVO_EMBED__` / `__DOMINEVO_GRID__`), builds one `System` SDK from `{serverUrl, token}` (Bearer-token-only; injected in the page body, NOT the URL), and renders `CameraStreamPlayer` + `useDeviceWebrtc` peers. The `stream-broker` addon serves `embed-dist/` via `ctx.dataPlane.serve({prefix:'embed', access:'authenticated'})` using `createFileDataPlaneHandler` (from `@dominevo/core`) wrapped for SPA fallback.
 
-**Tech Stack:** React 19, `@camstack/ui-library`, `@camstack/sdk`, `@camstack/types`, `zod`, `@tanstack/react-query`, vite 6, Vitest + jsdom. **Repo:** `camstack-server`, branch `feat/admin-ui-embed-player`, worktree `/private/tmp/camstack-embed-player`, package `packages/addon-pipeline`, app under `embed/`.
+**Tech Stack:** React 19, `@dominevo/ui-library`, `@dominevo/sdk`, `@dominevo/types`, `zod`, `@tanstack/react-query`, vite 6, Vitest + jsdom. **Repo:** `dominevo-server`, branch `feat/admin-ui-embed-player`, worktree `/private/tmp/dominevo-embed-player`, package `packages/addon-pipeline`, app under `embed/`.
 
 **Reference:**
 - `packages/addon-admin-ui/src/pages/EmbedPlayerPage.tsx` — the single-camera embed to PORT.
@@ -26,15 +26,15 @@ The serving foundation is implemented and build-verified on `stream-broker`:
 - ✅ `src/stream-broker/addon.ts` — `dataPlane.serve({prefix:'embed', access:'authenticated'})` in `onInitialize` (resolves `path.resolve(__dirname,'../../embed-dist')`), handle stored + `dispose()` in `onShutdown`.
 - ✅ `package.json` — `build:embed` script (chained into `build`), `embed-dist` added to `files`.
 - ✅ Typecheck clean for the changed files (`embed-file-handler.ts`, `stream-broker/addon.ts`); `build:server` produces `dist/stream-broker/index.js` with the serve wiring intact (`__dirname` + `resolve(...,"../../embed-dist")` + `prefix:"embed"` present in the CJS).
-- ✅ **Runtime VERIFIED (2026-06-14):** deployed `addon-pipeline` to the local hub (`camstack deploy . --no-build`); `https://localhost:4443/addon/stream-broker/embed/?mode=grid&devices=7` renders the scaffold ("CamStack embed scaffold / mode: grid / no config") in-browser. Found + fixed two issues during verification: (a) core's `DEFAULT_CONTENT_TYPES` lacked web MIME types → HTML downloaded instead of rendering → added `.html`/`.js`/`.css`/… to `packages/core/src/http/authenticated-file-server.ts` (consumers can still override). (b) the wrong-origin/wrong-addon traps from the earlier webrtc-native attempt. **Auth note:** the browser admin-ui session satisfies the data-plane `access:'authenticated'` for a raw navigation (page rendered); an upload-scoped CLI token does NOT (curl → 403). The iOS WebView will present a Bearer `Authorization` header instead.
+- ✅ **Runtime VERIFIED (2026-06-14):** deployed `addon-pipeline` to the local hub (`dominevo deploy . --no-build`); `https://localhost:4443/addon/stream-broker/embed/?mode=grid&devices=7` renders the scaffold ("Dominevo embed scaffold / mode: grid / no config") in-browser. Found + fixed two issues during verification: (a) core's `DEFAULT_CONTENT_TYPES` lacked web MIME types → HTML downloaded instead of rendering → added `.html`/`.js`/`.css`/… to `packages/core/src/http/authenticated-file-server.ts` (consumers can still override). (b) the wrong-origin/wrong-addon traps from the earlier webrtc-native attempt. **Auth note:** the browser admin-ui session satisfies the data-plane `access:'authenticated'` for a raw navigation (page rendered); an upload-scoped CLI token does NOT (curl → 403). The iOS WebView will present a Bearer `Authorization` header instead.
 
 ### Prerequisite gate (USER-driven — PASSED ✅)
 
 `stream-broker` is a hub-only **core pipeline** addon, so it should already be enabled on the dev hub. Deploy the rebuilt bundle and load through the hub:
 ```bash
-cd /private/tmp/camstack-embed-player/packages/addon-pipeline
+cd /private/tmp/dominevo-embed-player/packages/addon-pipeline
 npm run build:embed && npm run build:server      # embed-dist/ + dist/stream-broker
-# deploy the pipeline bundle to the LOCAL hub (camstack deploy / scripts/deploy-addon.sh),
+# deploy the pipeline bundle to the LOCAL hub (dominevo deploy / scripts/deploy-addon.sh),
 # then load on the HUB origin (port 4443), NOT the admin-ui vite dev server:
 #   https://localhost:4443/addon/stream-broker/embed/?mode=grid&devices=7
 ```
@@ -67,7 +67,7 @@ src/stream-broker/addon.ts                # DONE (serve wired)
 
 **Files:** `packages/addon-pipeline/package.json`, `embed/vitest.config.ts`, `embed/tsconfig.json`.
 
-- [ ] **Step 1: Add embed deps.** `addon-pipeline` already has `react`/`react-dom` (peerDeps), `zod`, `@vitejs/plugin-react`, vite, vitest. Add as devDeps (versions from `addon-admin-ui`): `@camstack/ui-library` (`*`), `@camstack/sdk` (`*`), `@tanstack/react-query` (`^5.90.0`), `@trpc/react-query` (`^11.16.0`), `@testing-library/react`, `@testing-library/jest-dom`, `jsdom`, `@types/react`, `@types/react-dom`. Then `npm install` at the repo root.
+- [ ] **Step 1: Add embed deps.** `addon-pipeline` already has `react`/`react-dom` (peerDeps), `zod`, `@vitejs/plugin-react`, vite, vitest. Add as devDeps (versions from `addon-admin-ui`): `@dominevo/ui-library` (`*`), `@dominevo/sdk` (`*`), `@tanstack/react-query` (`^5.90.0`), `@trpc/react-query` (`^11.16.0`), `@testing-library/react`, `@testing-library/jest-dom`, `jsdom`, `@types/react`, `@types/react-dom`. Then `npm install` at the repo root.
 - [ ] **Step 2: `embed/vitest.config.ts`** — `environment: 'jsdom'`, include `embed/src/**/*.spec.{ts,tsx}`. Add `"test:embed": "vitest run -c embed/vitest.config.ts"` to package.json.
 - [ ] **Step 3: `embed/tsconfig.json`** — extend base, `jsx: react-jsx`, `lib: ["DOM","ESNext"]`, include `embed/src`. (Keeps the embed app OUT of the package `tsc --noEmit`, which is `rootDir: src` — embed/ is already excluded.) Add `"typecheck:embed": "tsc --noEmit -p embed/tsconfig.json"`.
 - [ ] **Step 4: Verify + commit** — `npm run build:embed` still builds; `npx tsc --noEmit -p embed/tsconfig.json` resolves the new deps. Commit.
@@ -83,11 +83,11 @@ src/stream-broker/addon.ts                # DONE (serve wired)
 
 ## Task 2: Port EmbedPlayerPage
 
-**Files:** Create `embed/src/pages/EmbedPlayerPage.tsx` (port of `addon-admin-ui/src/pages/EmbedPlayerPage.tsx`). Contract FIXED: IN `window.__CAMSTACK_EMBED__`; OUT `postMessage({type:'state'})`; mounted `window.__camstackEmbed`. Copy verbatim, adjust only relative import paths (package imports unchanged). Typecheck + commit.
+**Files:** Create `embed/src/pages/EmbedPlayerPage.tsx` (port of `addon-admin-ui/src/pages/EmbedPlayerPage.tsx`). Contract FIXED: IN `window.__DOMINEVO_EMBED__`; OUT `postMessage({type:'state'})`; mounted `window.__dominevoEmbed`. Copy verbatim, adjust only relative import paths (package imports unchanged). Typecheck + commit.
 
 ## Task 3: Build EmbedGridPage (N players)
 
-**Files:** Create `embed/src/pages/EmbedGridPage.tsx` — reads `readGridConfig()`, one `System`, names via `deviceManager.listAll`, layout via `computeGridLayout`, N `GridTilePlayer`, `window.__camstackGrid` API (`setMutedAll/setPaused/setQuality/setLayout/setShowName/setShowBadges(stub)/fit`), reports `state`/`layout`/`tileTap`/`tileLongPress`. (Logic per the earlier draft; imports → `./embed/*`, `../components/GridTilePlayer`.) Typecheck + commit.
+**Files:** Create `embed/src/pages/EmbedGridPage.tsx` — reads `readGridConfig()`, one `System`, names via `deviceManager.listAll`, layout via `computeGridLayout`, N `GridTilePlayer`, `window.__dominevoGrid` API (`setMutedAll/setPaused/setQuality/setLayout/setShowName/setShowBadges(stub)/fit`), reports `state`/`layout`/`tileTap`/`tileLongPress`. (Logic per the earlier draft; imports → `./embed/*`, `../components/GridTilePlayer`.) Typecheck + commit.
 
 ## Task 4: EmbedApp dispatcher on `?mode=`
 
@@ -95,13 +95,13 @@ src/stream-broker/addon.ts                # DONE (serve wired)
 
 ## Task 5: Runtime verification through the hub
 
-`npm run build:embed && npm run build:server`, redeploy pipeline to the local hub, load `?mode=player` (with `__CAMSTACK_EMBED__`) then `?mode=grid` (with `__CAMSTACK_GRID__`, `devices:[7,8,9]`) at `https://localhost:4443/addon/stream-broker/embed/...`. Confirm: video plays, ONE document + N `RTCPeerConnection`s, `setMutedAll/setLayout/setPaused` live, tap/long-press post (stub `window.ReactNativeWebView.postMessage`).
+`npm run build:embed && npm run build:server`, redeploy pipeline to the local hub, load `?mode=player` (with `__DOMINEVO_EMBED__`) then `?mode=grid` (with `__DOMINEVO_GRID__`, `devices:[7,8,9]`) at `https://localhost:4443/addon/stream-broker/embed/...`. Confirm: video plays, ONE document + N `RTCPeerConnection`s, `setMutedAll/setLayout/setPaused` live, tap/long-press post (stub `window.ReactNativeWebView.postMessage`).
 
 ---
 
 ## Self-Review
 
-- **Host correct:** `stream-broker` (owns `webrtc-session`), in `addon-pipeline`, served via the recorder's `dataPlane.serve` precedent in the same bundle; `@camstack/core` import allowed → real file handler + SPA wrapper.
+- **Host correct:** `stream-broker` (owns `webrtc-session`), in `addon-pipeline`, served via the recorder's `dataPlane.serve` precedent in the same bundle; `@dominevo/core` import allowed → real file handler + SPA wrapper.
 - **No re-authoring:** Tasks 1-3 reuse already-tested code; only homes + import paths change. Net-new = EmbedGridPage + the EmbedApp dispatcher + toolchain wiring.
 - **Phase-0 done:** serving wired + build-verified; only runtime verification remains (the gate).
 - **Deferred:** event badges (`setShowBadges` stub → Plan 1b); viewer integration → Plan 2; deleting the deprecated `addon-webrtc-native` (incl. its abandoned `embed/` scaffold + serve wiring, commit `78850564`) → separate cleanup.

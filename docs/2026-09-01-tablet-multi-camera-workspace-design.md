@@ -10,7 +10,7 @@ Input obbligatorio: [`2026-09-01-persistent-player-host-design.md`](./2026-09-01
 Tocca (se approvato): `src/components/camera/theater/*`, `src/screens/GridViewScreen.tsx`,
 `src/screens/CameraDetailScreen.tsx`, `src/grid/*`, `src/components/grid/*`,
 `src/grid-embed/*`, `embed/src/embed/*`, e — per la Fase D — **il repo
-`camstack-server`** (`packages/types/src/capabilities/{pipeline-analytics,recording}.cap.ts`).
+`dominevo-server`** (`packages/types/src/capabilities/{pipeline-analytics,recording}.cap.ts`).
 
 ---
 
@@ -190,7 +190,7 @@ N camere non ha senso.
 ### 2.4 «Batch» — cosa esiste davvero lato hub
 
 Verificato leggendo gli schemi zod in
-`camstack-server/packages/types/src/capabilities/`, non dedotto.
+`dominevo-server/packages/types/src/capabilities/`, non dedotto.
 
 | Metodo | Input | Esiste il batch? |
 | --- | --- | --- |
@@ -227,7 +227,7 @@ incomparabili:**
   - **tre nuovi metodi hub** (`getEventDensityBatch`,
     `recording.getAvailabilityBatch`, `recording.getDaysWithRecordingsBatch`).
     Poco codice, **molta catena**: `*.cap.ts` → `npm run codegen` → typecheck →
-    build → `camstack deploy` di due addon → OTA viewer. È l'unica parte del
+    build → `dominevo deploy` di due addon → OTA viewer. È l'unica parte del
     progetto che vive **in un altro repo**.
 
 > `use-grid-timeline-events.ts:26-35` documenta già questa esatta lacuna e chiede
@@ -650,10 +650,10 @@ Perché sia chiaro dove sta il costo — questa fase **non è OTA-only**:
 1. viewer: modello di span, gesture, `GridWall` con celle libere;
 2. **artefatto embed**: nuovi campi/comandi (`setDevices`, `setSpans`),
    rendering della cella libera con letterbox;
-3. `npm run sync:embed` (produce `assets/embed/camstack-embed.html` per l'OTA
+3. `npm run sync:embed` (produce `assets/embed/dominevo-embed.html` per l'OTA
    nativo e `public/embed/` per web/iframe);
 4. `npm run release:ota:patch` (OTA);
-5. `npm run build:orchestrator` + `camstack deploy packages/addon-pipeline-orchestrator`
+5. `npm run build:orchestrator` + `dominevo deploy packages/addon-pipeline-orchestrator`
    dal repo server, per l'iframe ospitato;
 6. pin del submodulo + push.
 
@@ -733,9 +733,9 @@ heatmap (per le camere che stanno nel tetto), calendario, export, PTZ, filtri �
 una timeline sola in tutta l'app.
 
 ### Fase D — il batch vero per la heatmap ⚠️ **altro repo**
-`camstack-server`, poco codice, **molta catena**: `getEventDensityBatch`,
+`dominevo-server`, poco codice, **molta catena**: `getEventDensityBatch`,
 `recording.getAvailabilityBatch`, `recording.getDaysWithRecordingsBatch` →
-`npm run codegen` → typecheck → build → `camstack deploy` di due addon → OTA
+`npm run codegen` → typecheck → build → `dominevo deploy` di due addon → OTA
 viewer. **Valore proprio:** il tetto di 12 camere sparisce e la heatmap smette
 di essere un fan-out. **Indipendente da C**: C funziona senza, con il degrado
 dichiarato.

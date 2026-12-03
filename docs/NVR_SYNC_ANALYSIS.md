@@ -88,7 +88,7 @@ Riferimento: `docs/NVR-scrubbing-playback-analysis.md` (plugin External hub NVR 
 
 ### 4.1 Seek continui / scrubbing
 
-| Aspetto | App NVR | Camstack (noi) |
+| Aspetto | App NVR | Dominevo (noi) |
 |--------|---------|-----------------|
 | **Path** | NVR ha due path: **WebCodec** (scrub animato a keyframe) e **RTSP/WebRTC** (seek su stream esistente). | Solo RTSP/WebRTC via shared connection (no WebCodec). |
 | **Serializzazione** | **WebCodec**: `scrub()` è in singleton — `if (!scrubPromise) { scrubPromise = promise.finally(() => { scrubPromise = undefined; }); }`. Una sola animazione alla volta; le chiamate successive riusano la stessa promise. **Backend**: `scrubInternal()` fa un loop di keyframe poi `changeStream(targetTime)`. | **Noi**: throttle 100ms + coda (seekInFlightRef + drain in finally). Più seek possono essere schedulati ma solo uno in volo; dopo il seek si drena il pending. |
@@ -99,7 +99,7 @@ Riferimento: `docs/NVR-scrubbing-playback-analysis.md` (plugin External hub NVR 
 
 ### 4.2 Go to live / ritorno al live
 
-| Aspetto | App NVR | Camstack (noi) |
+| Aspetto | App NVR | Dominevo (noi) |
 |--------|---------|-----------------|
 | **Modello** | Tre “slot”: live (O), recording RTSP (x), recording WebCodec (A). Se `!playbackTime` → live. | Un solo &lt;video&gt;; si cambia `srcObject` tra live MediaStream e NVR MediaStream. |
 | **Azione** | Impostare `playbackTime = null` (o equivalente) → il watcher avvia `startLiveStream()` (slot O). | Clear delle mappe `playingVideoclip*` + `pauseNvrPlayback()` (rate 0). Il player mostra di nuovo `stream.mediaStream` (live). |
@@ -109,7 +109,7 @@ Sostanza: entrambi tornano al live commutando quale stream è attivo. Noi teniam
 
 ### 4.3 Sincronizzazione timeline ↔ backend
 
-| Aspetto | App NVR | Camstack (noi) |
+| Aspetto | App NVR | Dominevo (noi) |
 |--------|---------|-----------------|
 | **Current time** | **RTSP/WebRTC**: RPC `getRecordingStreamCurrentTime(stream)` (polling ~1s). **WebCodec**: calcolo locale da RTP. | Polling ~1s → `onNvrPollTime` → `setPlaybackPositionEpochMs`. Nessun filtro (come NVR doc). |
 | **Auto-follow timeline** | Non descritto. | Effect in DetectionTimeline: scroll programmatico ogni 200ms per tenere il cursore di playback in vista. |

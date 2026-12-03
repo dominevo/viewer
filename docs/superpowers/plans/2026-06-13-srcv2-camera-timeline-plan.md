@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax.
 
-**Goal:** Build the srcV2 camera·timeline page — live, VOD playback, frame-accurate scrub, and motion/audio/recording activity bands — reusing the current app's structure, restyled to camstack.
+**Goal:** Build the srcV2 camera·timeline page — live, VOD playback, frame-accurate scrub, and motion/audio/recording activity bands — reusing the current app's structure, restyled to dominevo.
 
 **Architecture:** RN-native. A `ScrubEngine` with a platform-swappable decode backend (native `AVAssetImageGenerator`/`MediaMetadataRetriever`; WebCodecs on web) scrubs the recorded LOW substream (reuse-low, HEVC 640×360 GOP≈4s, two-tier coarse-keyframe + decode-forward). Live = native WebRTC; VOD = native HLS ABR. The timeline data layer is pure TS over `recording.getAvailability` (coverage) + `pipeline-analytics.getEventDensity` (bands).
 
-**Tech Stack:** TypeScript, vitest, `@camstack/sdk`, `react-native-video`, React Native.
+**Tech Stack:** TypeScript, vitest, `@dominevo/sdk`, `react-native-video`, React Native.
 
 **Spec:** `docs/superpowers/specs/2026-06-13-srcv2-camera-timeline-design.md`
 
@@ -23,7 +23,7 @@ This plan is phased because the scrub decode approach is **gated by the iOS de-r
   (epoch↔segment), SegmentSource (reuses `data-plane-failover`), DecodeBackend (native + WebCodecs),
   ScrubQueue (latest-wins), Renderer. Tasks authored AFTER the spike confirms the approach.
 - **Phase C3 — Camera·timeline RN screen + restyle (GATED on the srcV2 ThemeProvider).** The screen
-  scaffold, vertical-scroll scrubber, overlay controls, live/VOD/scrub wiring, and camstack restyle.
+  scaffold, vertical-scroll scrubber, overlay controls, live/VOD/scrub wiring, and dominevo restyle.
   Needs the `ThemeProvider`/`useColorScheme` plumbing (dark+light) which also unlocks the tracked
   `BAND`/`ConnectionBanner` light-mode follow-up.
 
@@ -274,7 +274,7 @@ Expected: all green (the 20 connection-foundation tests + 11 new timeline tests 
 - [ ] **Step 2: Type-check**
 
 Run: `npm run ts-check`
-Expected: no NEW errors in any `srcV2/` path (pre-existing legacy `src/` and `@camstack/sdk` source errors are acceptable).
+Expected: no NEW errors in any `srcV2/` path (pre-existing legacy `src/` and `@dominevo/sdk` source errors are acceptable).
 
 ---
 
@@ -300,7 +300,7 @@ Expected: no NEW errors in any `srcV2/` path (pre-existing legacy `src/` and `@c
 - **Camera·timeline screen** — port the current structure (verified against the live mobile view:
   video top, vertical-scroll scrubber with fixed amber cursor ~70%, activity strip + recording band,
   `↑ ORA`/go-live, day picker, quality, floating zoom/filter/record controls, tab bar). Restyle to
-  camstack tokens. Wire live (WebRTC), VOD (`react-native-video` on the master HLS), scrub
+  dominevo tokens. Wire live (WebRTC), VOD (`react-native-video` on the master HLS), scrub
   (ScrubEngine), bands (Phase C1 `toBands` + `mergeRanges`).
 
 ---

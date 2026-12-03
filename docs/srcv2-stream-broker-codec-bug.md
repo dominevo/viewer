@@ -1,6 +1,6 @@
 # Backend note — stream broker doesn't honor the negotiated codec (H265 source + H264-only client → black / no answer)
 
-**From:** camstack-viewer (srcV2 iOS app) · **To:** camstack-server backend agent
+**From:** dominevo-viewer (srcV2 iOS app) · **To:** dominevo-server backend agent
 **Severity:** high — every H265 camera is unviewable on the native mobile client.
 
 ## TL;DR
@@ -47,7 +47,7 @@ Please pull the broker session logs for the Studio device when the iOS client co
   - answer path: `const answerVideoCodec = detectNegotiatedVideoCodec(resolvedSdp, this.sourceCodec)` (~L1367) and the transcode/feed-loop that should follow when `needsTranscode`.
 
 ## Repro
-1. Run camstack hub with at least one **H265** camera (the "Studio" cam) and one H264 camera.
+1. Run dominevo hub with at least one **H265** camera (the "Studio" cam) and one H264 camera.
 2. From the srcV2 iOS viewer (native react-native-webrtc), open each camera.
 3. H264 → plays; H265 → black, client log shows `OFFER codecs=[H264]`, no `ANSWER`, PC close ~16s.
 

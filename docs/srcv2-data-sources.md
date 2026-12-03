@@ -1,15 +1,15 @@
 # srcV2 — data sources for the dummy features (research)
 
-How to wire the currently-dummy camera-detail features to real camstack data. All
+How to wire the currently-dummy camera-detail features to real dominevo data. All
 reachable from the viewer via `system.trpcClient.<cap>` and the SDK's live-event API.
 
 ## 1. Bounding boxes (live detection overlay)
 - **Source:** live event `detection.result` (pipeline), NOT the `native-object-detection`
   cap (that one only carries `{class, timestamp, confidence}` — no coords).
 - **Payload shape** (from admin-ui `useDeviceDetections`): `event.data.frame = { width, height, detections: [...] }`; filter by `event.source.id === deviceId`.
-- **Client API:** the viewer SDK already exposes this — `@camstack/sdk` exports
+- **Client API:** the viewer SDK already exposes this — `@dominevo/sdk` exports
   `NormalizedBoundingBox`, `DetectionData`, `LiveDetectionEvent`, `SystemLiveEvent`,
-  `SystemLiveEventListener` (see `node_modules/@camstack/sdk/dist/nvr.d.ts`). Subscribe to
+  `SystemLiveEventListener` (see `node_modules/@dominevo/sdk/dist/nvr.d.ts`). Subscribe to
   live detection events, take the normalized boxes, render an overlay.
 - **UI reference to port:** ui-library `composites/detection-overlay.tsx` + `detection-canvas.tsx`
   + `detection-colors.ts` (per-class colors). Boxes are normalized → scale to the rendered

@@ -1229,7 +1229,7 @@ All 12 tasks completed:
 
 1. **Integration testing** - Create demo component with sample data
 2. **Performance testing** - Test with large datasets (24h+ ranges)
-3. **CamStack integration** - Hook into existing Separate NVR/External hub timeline data
+3. **Dominevo integration** - Hook into existing Separate NVR/External hub timeline data
 4. **Phase 3 planning** - Clusters, infinite scroll, touch enhancements
 
 **Usage Example:**

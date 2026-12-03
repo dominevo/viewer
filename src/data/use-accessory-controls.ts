@@ -4,7 +4,7 @@
  * Each hook reads one cap's `getStatus({ deviceId })` via `useCapStatus` and
  * narrows the payload with a local type guard (no `any` — `unknown` in, typed
  * out). Shapes mirror the server `*StatusSchema`s in
- * `camstack-server/packages/types/src/capabilities/*.cap.ts`:
+ * `dominevo-server/packages/types/src/capabilities/*.cap.ts`:
  *   - switch          → { on, lastChangedAt }
  *   - brightness      → { percentage(0..100), lastChangedAt }
  *   - lock-control    → { state: 'locked'|'unlocked'|'locking'|'unlocking'|'jammed', … }

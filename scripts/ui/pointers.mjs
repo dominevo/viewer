@@ -1,18 +1,18 @@
 /**
  * The generated UI pointer for this repository: a block in `AGENTS.md`
  * (Codex, Cursor and — through `CLAUDE.md` = `@AGENTS.md` — Claude Code read
- * it) and `.cursor/rules/camstack-ui-viewer.mdc` (Cursor auto-attaches it to
- * UI files). Both POINT at the one source of the rules — the `camstack-ui`
- * and `camstack-ui-viewer` skills and `docs/ui/viewer.md` in the server
+ * it) and `.cursor/rules/dominevo-ui-viewer.mdc` (Cursor auto-attaches it to
+ * UI files). Both POINT at the one source of the rules — the `dominevo-ui`
+ * and `dominevo-ui-viewer` skills and `docs/ui/viewer.md` in the server
  * repository — and copy none of it.
  *
  * `npm run ui:pointers` writes them; `--check` (in `ts-check`) fails when one
  * is missing or edited by hand.
  */
 export const BLOCK_BEGIN =
-  '<!-- camstack-ui-pointer:begin — written by `node scripts/ui/cli.mjs pointers`; edit the generator, not this block -->'
-export const BLOCK_END = '<!-- camstack-ui-pointer:end -->'
-export const MDC_PATH = '.cursor/rules/camstack-ui-viewer.mdc'
+  '<!-- dominevo-ui-pointer:begin — written by `node scripts/ui/cli.mjs pointers`; edit the generator, not this block -->'
+export const BLOCK_END = '<!-- dominevo-ui-pointer:end -->'
+export const MDC_PATH = '.cursor/rules/dominevo-ui-viewer.mdc'
 export const AGENTS_PATH = 'AGENTS.md'
 
 const SERVER = 'https://github.com/dominevo/server/blob/main'
@@ -21,7 +21,7 @@ export const VIEWER_UI_GLOBS = ['src/**', 'app/**', 'embed/src/**', 'locales/**'
 
 export function pointerLines() {
   return [
-    `**UI work here** (a screen, sheet, row, the embed player): follow the \`camstack-ui\` then \`camstack-ui-viewer\` skills. They live in the server repository — \`../.claude/skills/camstack-ui/SKILL.md\` and \`../.claude/skills/camstack-ui-viewer/SKILL.md\` when this repo is its \`dominevo/\` submodule, else ${SERVER}/.claude/skills/camstack-ui-viewer/SKILL.md — with the rules in \`docs/ui/viewer.md\` there.`,
+    `**UI work here** (a screen, sheet, row, the embed player): follow the \`dominevo-ui\` then \`dominevo-ui-viewer\` skills. They live in the server repository — \`../.claude/skills/dominevo-ui/SKILL.md\` and \`../.claude/skills/dominevo-ui-viewer/SKILL.md\` when this repo is its \`dominevo/\` submodule, else ${SERVER}/.claude/skills/dominevo-ui-viewer/SKILL.md — with the rules in \`docs/ui/viewer.md\` there.`,
     '',
     '- **Layout changes are co-designed with the operator: ask before restructuring a screen.**',
     '- Search before building: `npm run ui:find -- "<need>"`, `npm run ui:show -- <Name>`, `npm run ui:tokens`.',

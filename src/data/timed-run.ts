@@ -2,7 +2,7 @@
  * Timed run (`timed-run` cap) — the pure half of the one-tap "quick run".
  *
  * Shapes mirror `TimedRunStatusSchema` / `TimedRunResultSchema` in
- * `camstack-server/packages/types/src/capabilities/timed-run.cap.ts` (UI subset).
+ * `dominevo-server/packages/types/src/capabilities/timed-run.cap.ts` (UI subset).
  * Kept free of React so the visibility rule, the refusal wording and the
  * countdown are specced without a mount.
  */

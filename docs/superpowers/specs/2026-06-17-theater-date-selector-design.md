@@ -1,7 +1,7 @@
 # Theater Date Selector — Design
 
 **Date:** 2026-06-17
-**Repos:** `camstack-viewer` (primary), `camstack-server` (one new cap method)
+**Repos:** `dominevo-viewer` (primary), `dominevo-server` (one new cap method)
 **Branch:** `feat/recorded-webrtc-timeline` (continues the recorded-over-WebRTC work)
 **Status:** Approved design — ready for implementation plan
 

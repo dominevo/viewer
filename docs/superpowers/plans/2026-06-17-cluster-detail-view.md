@@ -17,7 +17,7 @@
 - [ ] **Remove stale subagent worktrees** (they make vitest run duplicate test files and report phantom failures — see session notes):
 
 ```bash
-cd /Users/alice/Documents/Git/camstack/camstack-viewer
+cd /Users/alice/Documents/Git/dominevo/dominevo-viewer
 git worktree list | grep 'agent-' | awk '{print $1}' | xargs -r -n1 git worktree remove --force
 git worktree list
 ```

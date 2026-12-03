@@ -14,7 +14,7 @@
 
 - `srcV2/auth/login.ts` (+ test) — pure auth orchestration over an injected `createAuthClient` (TDD).
 - `srcV2/app/ServerProvider.tsx` — context over `ServerStore` (shared active-server state: `{ loading, server, token, save, signOut }`). Replaces per-screen `useActiveServer`.
-- `srcV2/screens/LoginScreen.tsx` — admin-ui-style login (serverUrl + username + password + TOTP phase), camstack-themed.
+- `srcV2/screens/LoginScreen.tsx` — admin-ui-style login (serverUrl + username + password + TOTP phase), dominevo-themed.
 - `srcV2/screens/SettingsScreen.tsx` — current server URL, **Change server / Sign out**.
 - `app/settings.tsx` — Expo Router route rendering `SettingsScreen`.
 - Edits: `RootProviders` mounts `ServerProvider`; `AppRoot` consumes `useServer()` and renders `LoginScreen` when no server/token; `CamerasScreen` gains a gear → `router.push('/settings')`.
@@ -25,7 +25,7 @@
 
 `srcV2/auth/login.ts`:
 ```typescript
-import { createSystem } from '@camstack/sdk'
+import { createSystem } from '@dominevo/sdk'
 
 /** Subset of the SDK System used for the public login procedures. */
 export interface AuthClient {
@@ -100,10 +100,10 @@ TDD: test fails (no module) → implement → pass (3) → commit.
 ### Task 2 — ServerProvider + AppRoot refactor + LoginScreen
 - `ServerProvider`: lift the `useActiveServer` logic into a context (`useServer()`), mounted inside `RootProviders` (after ThemeProvider). Same API `{ loading, server, token, save, signOut }`.
 - `AppRoot`: use `useServer()`; if `!server || !token` → `<LoginScreen/>`; else `<ConnectionProvider config={{serverUrl, token, candidates:[serverUrl]}}><CamerasScreen/></ConnectionProvider>`.
-- `LoginScreen`: read the admin-ui `packages/addon-admin-ui/src/pages/Login.tsx` for design fidelity; build a centered card with the viewer logo (`assets/icons/logo.png`), a **server URL** field (default `https://`), username, password (with reveal toggle), error alert, "Accedi" primary button + loading; on submit call `login(serverUrl, user, pass)`; if `totp-required`, swap to a 6-digit code phase calling `verifyTotp(serverUrl, challenge, code)`; on success call `server.save({ id: serverUrl, label: serverUrl, serverUrl }, token)`. camstack-themed via `useTheme().colors` + SPACING/RADIUS.
+- `LoginScreen`: read the admin-ui `packages/addon-admin-ui/src/pages/Login.tsx` for design fidelity; build a centered card with the viewer logo (`assets/icons/logo.png`), a **server URL** field (default `https://`), username, password (with reveal toggle), error alert, "Accedi" primary button + loading; on submit call `login(serverUrl, user, pass)`; if `totp-required`, swap to a 6-digit code phase calling `verifyTotp(serverUrl, challenge, code)`; on success call `server.save({ id: serverUrl, label: serverUrl, serverUrl }, token)`. dominevo-themed via `useTheme().colors` + SPACING/RADIUS.
 
 ### Task 3 — Settings + route + gear
-- `SettingsScreen`: shows the active server URL + a "Cambia server" action (signOut → returns to LoginScreen, preserving nothing sensitive) and an explicit "Esci" (signOut). camstack-themed.
+- `SettingsScreen`: shows the active server URL + a "Cambia server" action (signOut → returns to LoginScreen, preserving nothing sensitive) and an explicit "Esci" (signOut). dominevo-themed.
 - `app/settings.tsx`: `export default` rendering `<SettingsScreen/>` (relative import `../srcV2/screens/SettingsScreen`).
 - `CamerasScreen`: add a header row with a gear icon button → `useRouter().push('/settings')`.
 

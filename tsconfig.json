@@ -5,7 +5,7 @@
   // The mapping to the workspace SOURCE used to live here, and it is a trap
   // that sprang three times. Two resolutions of one specifier exist:
   //
-  //   tsc (with source paths)  → ../camstack-server/packages/types/src
+  //   tsc (with source paths)  → ../dominevo-server/packages/types/src
   //   metro, vitest, CI        → node_modules/@dominevo/types  (published)
   //
   // Anything that exists in the source and not yet in the published package

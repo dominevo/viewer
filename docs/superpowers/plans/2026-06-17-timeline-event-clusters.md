@@ -1,7 +1,7 @@
 # Timeline Event Clusters + Activity Bars — Implementation Plan (Cycle 2)
 
 > Executed subagent-driven. Modules are mostly independent; build in order. Viewer-only
-> (`camstack-viewer`, branch `feat/recorded-webrtc-timeline`). vitest env is `node` →
+> (`dominevo-viewer`, branch `feat/recorded-webrtc-timeline`). vitest env is `node` →
 > pure helpers are unit-tested; components are presentational shells verified manually.
 > Spec: `docs/superpowers/specs/2026-06-17-timeline-event-clusters-design.md`.
 
@@ -120,7 +120,7 @@ Tests: `dbfsToUnit(-60)=0`, `dbfsToUnit(0)=1`, mid clamps; motion normalization 
 ## M6 — `ClusterCard.tsx` (port V1 compact)
 
 Props: `{ cluster: PositionedCluster, width:number, selected?:boolean, onPress:()=>void, priority:readonly string[] }`.
-Render (camstack theme tokens): left neon border (color = class color of representative via `detection-colors`/`colorForEventType`); a horizontal snap `ScrollView` of `EventThumb` (one per event, only when >1 with media, else single rep thumb) with a toggle button; bottom overlay = class pills (distinct classes, max 3 + "+N"), time label (`HH:MM` of representative), page counter (`i/N` while carousel open); a small "recorded/clip" dot (top-right) — for the prototype show it when the cluster has any event (or omit). `onPress` (whole card) → `onPress()`. Match V1's structure (carousel snap-to-width, activeIndex on scroll, toggle). Style adapted to camstack (use `useTheme()` colors + tokens, not V1's neon hardcodes).
+Render (dominevo theme tokens): left neon border (color = class color of representative via `detection-colors`/`colorForEventType`); a horizontal snap `ScrollView` of `EventThumb` (one per event, only when >1 with media, else single rep thumb) with a toggle button; bottom overlay = class pills (distinct classes, max 3 + "+N"), time label (`HH:MM` of representative), page counter (`i/N` while carousel open); a small "recorded/clip" dot (top-right) — for the prototype show it when the cluster has any event (or omit). `onPress` (whole card) → `onPress()`. Match V1's structure (carousel snap-to-width, activeIndex on scroll, toggle). Style adapted to dominevo (use `useTheme()` colors + tokens, not V1's neon hardcodes).
 
 **Verify:** ts-check clean.
 

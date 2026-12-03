@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development. Steps use checkbox (`- [ ]`) syntax.
 
-**Goal:** A platform-agnostic, fully-tested `WebrtcLiveSession` orchestrator that drives camstack's `webrtcSession` cap (client-offer flow + trickle ICE + adaptive renegotiation) to receive a recvonly live stream — the core of the srcV2 live view.
+**Goal:** A platform-agnostic, fully-tested `WebrtcLiveSession` orchestrator that drives dominevo's `webrtcSession` cap (client-offer flow + trickle ICE + adaptive renegotiation) to receive a recvonly live stream — the core of the srcV2 live view.
 
 **Architecture:** The orchestrator depends only on injected interfaces — a `SignalingClient` (the subset of `webrtcSession` + `turnProvider` cap methods) and a `createPeerConnection` factory returning a structural `PeerConnectionLike`. This keeps it pure-TS testable (vitest, hand-written fakes — NO `vi.mock`, NO timers) and reusable across `react-native-webrtc` (native) and browser `RTCPeerConnection` (web). Polling cadence (remote-ICE pull, renegotiation check) lives in the RN layer that calls the orchestrator's methods on an interval, not in the orchestrator.
 
@@ -58,7 +58,7 @@ export interface MediaStreamLike {
   readonly id: string
 }
 
-/** The subset of the camstack `webrtcSession` + `turnProvider` caps the
+/** The subset of the dominevo `webrtcSession` + `turnProvider` caps the
  *  orchestrator calls. Implemented in the app by an adapter over the SDK. */
 export interface SignalingClient {
   getTurnServers(): Promise<readonly IceServer[]>
@@ -235,7 +235,7 @@ import type {
   MediaStreamLike,
 } from './signaling-types.js'
 
-/** Drives the camstack `webrtcSession` client-offer flow to receive a recvonly
+/** Drives the dominevo `webrtcSession` client-offer flow to receive a recvonly
  *  live stream. Transport-agnostic: all WebRTC + signaling are injected. The
  *  polling methods (`pollRemoteIce`, `checkRenegotiation`) are driven by the
  *  caller on an interval — the orchestrator holds no timers. */
@@ -485,11 +485,11 @@ git commit -m "feat(srcV2): WebRTC live session — remote ICE pull, renegotiati
 
 - **SDK SignalingClient adapter** — `srcV2/live/sdk-signaling-client.ts`: implement `SignalingClient` over the SDK `System` caps (`webrtcSession.handleOffer/addIceCandidate/getIceCandidates/getSessionState/closeSession`, `turnProvider.getTurnServers`). Thin mapping; ts-check.
 - **react-native-webrtc factory** — `createPeerConnection(iceServers)` returning the lib's `RTCPeerConnection` (already a dep, v124). Wires `onicecandidate`/`ontrack` to the `PeerConnectionLike` shape.
-- **LiveView component** — `srcV2/live/LiveView.tsx`: owns a `WebrtcLiveSession`, runs the poll intervals (remote-ICE until `done`, renegotiation check), renders the stream via `RTCView` (native) / `<video>` (web), camstack-styled overlay (mute, quality target switch via `target`), connection-state aware (pause when offline). ts-check.
+- **LiveView component** — `srcV2/live/LiveView.tsx`: owns a `WebrtcLiveSession`, runs the poll intervals (remote-ICE until `done`, renegotiation check), renders the stream via `RTCView` (native) / `<video>` (web), dominevo-styled overlay (mute, quality target switch via `target`), connection-state aware (pause when offline). ts-check.
 
 ## Self-Review
 
-**Spec coverage:** D4 live = native WebRTC recvonly via camstack `webrtcSession` → Task 1 (connect handshake, recvonly transceivers, client-offer) + Task 2 (trickle both directions, adaptive renegotiation via `getSessionState`, teardown). ✓ RN rendering + SDK adapter are the outlined glue (gated only by being UI/IO, not by the spike). ✓
+**Spec coverage:** D4 live = native WebRTC recvonly via dominevo `webrtcSession` → Task 1 (connect handshake, recvonly transceivers, client-offer) + Task 2 (trickle both directions, adaptive renegotiation via `getSessionState`, teardown). ✓ RN rendering + SDK adapter are the outlined glue (gated only by being UI/IO, not by the spike). ✓
 
 **Placeholder scan:** Tasks 1–2 show full type/impl/test code + commands + expected output. The RN glue is an explicit outline, not a placeholder inside an executable task. ✓
 

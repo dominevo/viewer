@@ -7,7 +7,7 @@
  * free-text box). Its own header carried the TODO that ends it: *"collapse it
  * into a re-export as soon as that dependency is bumped"*. The dependency was
  * pinned at `@dominevo/types@0.1.42`, which predates the hoist; it is
- * `^1.2.89` now (`camstack/package.json`), and the installed package ships
+ * `^1.2.89` now (`dominevo/package.json`), and the installed package ships
  * `dist/notification/condition-taxonomy`. So the copy is gone.
  *
  * The re-export is EXPLICIT rather than `export *`: this app uses the picker

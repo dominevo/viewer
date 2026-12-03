@@ -1,6 +1,6 @@
 /**
  * camera-switches — the PURE half of the per-camera function switch group
- * ([D62](../../../camstack-server/docs/decisions/adr-0062.md)).
+ * ([D62](../../../dominevo-server/docs/decisions/adr-0062.md)).
  *
  * ## Nothing here knows what a switch IS
  *
