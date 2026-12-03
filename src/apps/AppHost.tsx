@@ -8,7 +8,7 @@
  * settings are read and — when the wanted app is an embedded one — after the
  * list has answered.
  */
-import React, { useEffect, useRef } from 'react'
+import React, { lazy, Suspense, useEffect, useRef } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { usePathname, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -24,8 +24,10 @@ import { useAppStore } from './app-store.js'
 import { effectiveAppId, isOnRoute, launchRestoreRoute } from './native-route.js'
 import { EmbeddedApp } from './EmbeddedApp.js'
 import { applyServerChange } from './server-transition.js'
-import { PluginAppFrame } from '../plugins/PluginAppFrame.js'
 import { ServerSwitchLoader } from './ServerSwitchLoader.js'
+
+// A plugin app is the only reason the host module set (video, navigation, …) is evaluated: load it on first use.
+const PluginAppFrame = lazy(async () => ({ default: (await import('../plugins/PluginAppFrame.js')).PluginAppFrame }))
 
 export function AppHost(): React.JSX.Element {
   const { colors } = useTheme()
@@ -153,7 +155,9 @@ export function AppHost(): React.JSX.Element {
       ) : null}
       {plugin !== null ? (
         <View style={[styles.overlay, { backgroundColor: colors.background }]} testID="app-host-plugin">
-          <PluginAppFrame key={plugin.app.id} info={plugin} title={t(plugin.app.label.key, { defaultValue: plugin.app.label.fallback })} />
+          <Suspense fallback={<ActivityIndicator color={colors.primary} />}>
+            <PluginAppFrame key={plugin.app.id} info={plugin} title={t(plugin.app.label.key, { defaultValue: plugin.app.label.fallback })} />
+          </Suspense>
         </View>
       ) : null}
       <ServerSwitchLoader />
