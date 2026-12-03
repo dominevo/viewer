@@ -73,9 +73,9 @@ describe('notifications has one entry (#883)', () => {
 
   it('the bell is active only while /notifications is on screen', () => {
     const on = mountScreen(React.createElement(HomeBar, { variant: 'phone', pathname: '/notifications', wrapBell }))
-    expect(on.getByTestId('home-bar-bell').className).toContain('r-backgroundColor')
+    expect(on.getByTestId('home-bar-bell').style.backgroundColor).not.toBe('')
     cleanup()
     const off = mountScreen(React.createElement(HomeBar, { variant: 'phone', pathname: '/cameras', wrapBell }))
-    expect(off.getByTestId('home-bar-bell').className).not.toContain('r-backgroundColor')
+    expect(off.getByTestId('home-bar-bell').style.backgroundColor).toBe('')
   })
 })

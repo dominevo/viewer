@@ -65,7 +65,8 @@ export const HomeBar = memo(function HomeBar({ variant, pathname, wrapBell }: Ho
       accessibilityRole="button"
       accessibilityLabel={t('nav.notifications')}
       accessibilityState={{ selected: bellActive }}
-      style={[styles.hit, bellActive && styles.hitActive]}
+      // Flattened: an `asChild` slot spreads the child's style, and an array becomes `{0:…,1:…}` (#919).
+      style={StyleSheet.flatten([styles.hit, bellActive && styles.hitActive])}
     >
       <Bell size={BELL_ICON_SIZE} color={bellActive ? colors.primary : colors.foregroundMuted} />
     </Pressable>,

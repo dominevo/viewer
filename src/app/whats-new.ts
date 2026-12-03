@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.38',
+    date: '2026-12-04',
+    notes: {
+      en: ['The web home screen no longer crashes'],
+      it: ['La schermata iniziale web non va più in errore'],
+    },
+  },
+  {
     version: '0.1.37',
     date: '2026-12-03',
     notes: {
