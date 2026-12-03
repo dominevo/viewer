@@ -53,11 +53,6 @@ describe('check-cap-query-typed', () => {
     expect(result.out).toContain('--update')
   })
 
-  it('counts every call to the typed names inside src/plugins (the kit forwards plain strings)', () => {
-    const { root, baselineFile } = tree({ 'plugins/kit.ts': 'return capQuery(client, cap, method, input)\n' }, 0)
-    expect(run(root, baselineFile).status).toBe(1)
-  })
-
   it('ignores specs', () => {
     const { root, baselineFile } = tree({ '__tests__/x.spec.ts': 'capQueryUntyped(c, a, b)\n' }, 0)
     expect(run(root, baselineFile).status).toBe(0)

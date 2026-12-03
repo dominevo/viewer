@@ -17,7 +17,7 @@ import { CLIP_PLAYBACK_OPTIONS } from '@dominevo/types'
 import {
   CLIP_LEGACY_RATE_LADDER,
   normaliseClipRates,
-  readClipPlaybackOptions,
+  parseClipPlaybackOptions,
 } from '../clip-playback-options.js'
 import { classifyClipPlaybackOptions } from '../use-clip-playback-options.js'
 
@@ -47,10 +47,10 @@ describe('normaliseClipRates', () => {
   })
 })
 
-describe('readClipPlaybackOptions', () => {
+describe('parseClipPlaybackOptions', () => {
   it('reads each of the hub’s three envelopes verbatim', () => {
     for (const envelope of Object.values(CLIP_PLAYBACK_OPTIONS)) {
-      expect(readClipPlaybackOptions(envelope)).toEqual({
+      expect(parseClipPlaybackOptions(JSON.parse(JSON.stringify(envelope)))).toEqual({
         transport: envelope.transport,
         seek: envelope.seek,
         stepBack: envelope.stepBack,
@@ -60,15 +60,29 @@ describe('readClipPlaybackOptions', () => {
     }
   })
 
-  it('normalises the ladder it carries', () => {
-    const wire = { transport: 'file', seek: 'free', stepBack: true, scrub: true, rates: [4, 1, 1, 0] } as const
-    expect(readClipPlaybackOptions(wire)?.rates).toEqual([1, 4])
+  it('refuses a payload missing ANY verb — there is no partial declaration', () => {
+    const whole = {
+      transport: 'stream',
+      seek: 'forward',
+      stepBack: false,
+      scrub: false,
+      rates: [0.25, 0.5, 1],
+    }
+    expect(parseClipPlaybackOptions(whole)).not.toBeNull()
+    for (const key of Object.keys(whole)) {
+      const partial: Record<string, unknown> = { ...whole }
+      delete partial[key]
+      expect(parseClipPlaybackOptions(partial), key).toBeNull()
+    }
   })
 
-  it('an envelope whose ladder has no 1× is unreadable, not a restriction', () => {
-    const wire = { transport: 'file', seek: 'free', stepBack: true, scrub: true, rates: [0.5, 2] } as const
-    expect(readClipPlaybackOptions(wire)).toBeNull()
-    expect(readClipPlaybackOptions(null)).toBeNull()
+  it('refuses a word it cannot act on rather than passing it through', () => {
+    const base = { transport: 'file', seek: 'free', stepBack: true, scrub: true, rates: [1] }
+    expect(parseClipPlaybackOptions({ ...base, seek: 'rewind' })).toBeNull()
+    expect(parseClipPlaybackOptions({ ...base, transport: 'carrier-pigeon' })).toBeNull()
+    expect(parseClipPlaybackOptions({ ...base, stepBack: 'yes' })).toBeNull()
+    expect(parseClipPlaybackOptions(null)).toBeNull()
+    expect(parseClipPlaybackOptions([])).toBeNull()
   })
 })
 

@@ -43,6 +43,8 @@
 import { CLIP_BROKER_PACED_RATES } from '@dominevo/types/client'
 import type { ClipPlaybackOptions } from '@dominevo/types'
 
+import { isRecord } from '../data/cap-query.js'
+
 
 /**
  * What is known about one camera+provider's playback options.
@@ -94,23 +96,34 @@ export function normaliseClipRates(raw: unknown): readonly number[] | null {
 }
 
 /**
- * Read a `getPlaybackOptions` answer.
+ * Narrow a `getPlaybackOptions` payload.
  *
- * The shape is the cap's own (`CapOutput<'videoclips', 'getPlaybackOptions'>`),
- * so nothing structural is re-checked here: every field is required on the wire
- * and a word this build does not know is a type error, not a runtime branch.
- * What stays is the one judgement the type cannot make — the rate ladder is
- * normalised, and one this app cannot play at normal speed makes the whole
- * envelope unreadable (the caller renders it as `unknown`, the old freedom,
- * rather than an invented restriction).
+ * Structural, and whole-or-nothing. Every field is required on the wire, so a
+ * payload missing one is not a partial declaration to be topped up with
+ * defaults — it is a payload this build cannot read, and the caller renders it
+ * as `unknown`, which is the old freedom rather than an invented restriction.
  *
  * `transport` is carried but never branched on by this app: the VERBS are the
  * answer, and a viewer that re-derived them from the transport name would be
  * the second authority the envelope exists to remove.
  */
-export function readClipPlaybackOptions(wire: ClipPlaybackOptions | null): ClipPlaybackOptions | null {
-  if (wire === null) return null
-  const ladder = normaliseClipRates(wire.rates)
+export function parseClipPlaybackOptions(raw: unknown): ClipPlaybackOptions | null {
+  if (!isRecord(raw)) return null
+  const { transport, seek, stepBack, scrub, rates } = raw
+  if (transport !== 'stream' && transport !== 'file') return null
+  if (seek !== 'forward' && seek !== 'free') return null
+  if (typeof stepBack !== 'boolean' || typeof scrub !== 'boolean') return null
+  const ladder = normaliseClipRates(rates)
   if (ladder === null) return null
-  return { transport: wire.transport, seek: wire.seek, stepBack: wire.stepBack, scrub: wire.scrub, rates: ladder }
+  return { transport, seek, stepBack, scrub, rates: ladder }
+}
+
+/**
+ * The typed entry: the cap's own output is the INPUT type, so the call site is
+ * checked against the contract — and the payload is still parsed, because the
+ * viewer talks to hubs of other versions and a generated type is a compile-time
+ * promise, not a runtime guarantee.
+ */
+export function readClipPlaybackOptions(wire: ClipPlaybackOptions | null): ClipPlaybackOptions | null {
+  return parseClipPlaybackOptions(wire)
 }

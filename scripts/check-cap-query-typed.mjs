@@ -6,10 +6,9 @@
  * typed from the generated cap definitions: router key → method → `z.input` /
  * `z.output`. A call that cannot be typed (a name only known as a `string`, a
  * router that is not a cap such as `auth`, an input that does not match yet)
- * goes through the `…Untyped` twin, which is greppable on purpose. This guard
- * counts those call sites, plus every call to the typed names inside
- * `src/plugins/` (the plugin kit forwards plain strings through the typed
- * names' string overload), and compares the count with the committed baseline:
+ * goes through the `…Untyped` twin, which is greppable on purpose (the plugin
+ * kit forwards plain strings that way). This guard counts those call sites and
+ * compares the count with the committed baseline:
  *
  *   - more than the baseline → fail: new code uses the typed form;
  *   - fewer than the baseline → fail too, until the baseline is lowered
@@ -20,7 +19,7 @@
  *   node scripts/check-cap-query-typed.mjs [--root <dir>] [--baseline <file>] [--update]
  */
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { join } from 'node:path'
 
 const args = process.argv.slice(2)
 const option = (name, fallback) => {
@@ -32,7 +31,6 @@ const baselineFile = option('--baseline', 'scripts/cap-query-typed-baseline.json
 const update = args.includes('--update')
 
 const UNTYPED = /\bcap(?:Query|Mutate|MutateOrThrow)Untyped\s*\(/g
-const TYPED = /\bcap(?:Query|Mutate|MutateOrThrow)\s*\(/g
 
 function sources(dir, out = []) {
   for (const entry of readdirSync(dir)) {
@@ -53,8 +51,7 @@ const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/
 const sites = []
 for (const file of sources(root)) {
   const text = code(readFileSync(file, 'utf8'))
-  const inPlugins = relative(root, file).split(sep)[0] === 'plugins'
-  const found = [...text.matchAll(UNTYPED)].length + (inPlugins ? [...text.matchAll(TYPED)].length : 0)
+  const found = [...text.matchAll(UNTYPED)].length
   if (found > 0) sites.push({ file, found })
 }
 const count = sites.reduce((sum, s) => sum + s.found, 0)

@@ -261,29 +261,9 @@ export function capQuery<K extends CapRouterKey, M extends CapMethodOf<K>>(
   cap: K,
   method: M,
   ...tail: CapCallTail<K, M, CapQueryOptions>
-): Promise<CapOutput<K, M> | null>
-/**
- * Names that are only known as plain `string`s at runtime — the plugin kit
- * forwarding what a plugin passed. A LITERAL that names nothing does not match
- * this overload. Counted by `scripts/check-cap-query-typed.mjs` (every call in
- * `src/plugins/`); everywhere else use {@link capQueryUntyped} or, better, the
- * typed form above.
- */
-export function capQuery<C extends string, M extends string>(
-  client: Record<string, unknown>,
-  cap: string extends C ? C : never,
-  method: string extends M ? M : never,
-  input?: CapQueryInput,
-  options?: CapQueryOptions,
-): Promise<unknown>
-export function capQuery(
-  client: Record<string, unknown>,
-  cap: string,
-  method: string,
-  input?: unknown,
-  options?: CapQueryOptions,
-): Promise<unknown> {
-  return capQueryUntyped(client, cap, method, input, options)
+): Promise<CapOutput<K, M> | null> {
+  const [input, options] = tail
+  return capQueryUntyped(client, cap, method, input, options) as Promise<CapOutput<K, M> | null>
 }
 
 /** Typed {@link capMutateUntyped}: same shape as {@link capQuery}, `null` on any failure. */
@@ -302,19 +282,6 @@ export function capMutateOrThrow<K extends CapRouterKey, M extends CapMethodOf<K
   cap: K,
   method: M,
   input: CapInput<K, M>,
-): Promise<CapOutput<K, M>>
-/** Plain-`string` names (the plugin kit's forwarding): see the {@link capQuery} overload. */
-export function capMutateOrThrow<C extends string, M extends string>(
-  client: Record<string, unknown>,
-  cap: string extends C ? C : never,
-  method: string extends M ? M : never,
-  input: Record<string, unknown>,
-): Promise<unknown>
-export function capMutateOrThrow(
-  client: Record<string, unknown>,
-  cap: string,
-  method: string,
-  input: unknown,
-): Promise<unknown> {
-  return capMutateOrThrowUntyped(client, cap, method, input)
+): Promise<CapOutput<K, M>> {
+  return capMutateOrThrowUntyped(client, cap, method, input) as Promise<CapOutput<K, M>>
 }

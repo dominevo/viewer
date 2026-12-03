@@ -14,7 +14,7 @@ import { appIconFor } from '../apps/app-icons.js'
 import { EmptyState as ViewerEmptyState } from '../components/ui/EmptyState.js'
 import { MenuRow as ViewerMenuRow } from '../components/ui/MenuRow.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutateOrThrow, capQuery, isCapClient } from '../data/cap-query.js'
+import { capMutateOrThrowUntyped, capQueryUntyped, isCapClient } from '../data/cap-query.js'
 import { shouldAttachSnapshotBearer } from '../data/snapshot-image-auth.js'
 import { useThumbAuth } from '../data/use-thumb-auth.js'
 import { hapticAction, hapticDetent, hapticResult, hapticTap } from '../lib/haptics.js'
@@ -61,7 +61,7 @@ export function useCapQuery(cap: string, method: string, input?: object, opts?: 
     queryFn: async () => {
       const client = controller.getSystem()?.trpcClient
       if (!isCapClient(client)) throw new Error('not connected')
-      return capQuery(client, cap, method, input, { rethrow: true })
+      return capQueryUntyped(client, cap, method, input, { rethrow: true })
     },
   })
 }
@@ -73,7 +73,7 @@ export function useCapMutation(cap: string, method: string): UseMutationResult<u
     mutationFn: async (input) => {
       const client = controller.getSystem()?.trpcClient
       if (!isCapClient(client)) throw new Error('not connected')
-      return capMutateOrThrow(client, cap, method, input)
+      return capMutateOrThrowUntyped(client, cap, method, input)
     },
   })
 }

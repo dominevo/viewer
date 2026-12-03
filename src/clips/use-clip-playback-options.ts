@@ -78,12 +78,11 @@ export function useClipPlaybackOptions(
   provider: string | null,
 ): ClipControlsView {
   const { controller, state } = useConnection()
-  const asked =
-    deviceId !== null &&
-    Number.isFinite(deviceId) &&
-    provider !== null &&
-    provider.length > 0 &&
-    state === 'connected'
+  const target =
+    deviceId !== null && Number.isFinite(deviceId) && provider !== null && provider.length > 0
+      ? { deviceId, provider }
+      : null
+  const asked = target !== null && state === 'connected'
 
   const query: UseQueryResult<ClipPlaybackOptions | null> = useQuery<ClipPlaybackOptions | null>({
     queryKey: clipPlaybackOptionsKey(deviceId ?? -1, provider ?? ''),
@@ -93,13 +92,13 @@ export function useClipPlaybackOptions(
     queryFn: async () => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      // `enabled: asked` guarantees both; the narrowing is for the types.
-      if (deviceId === null || provider === null) throw new Error('not asked')
+      // Nothing to ask (no clip, no provider) is the legacy freedom, not an error.
+      if (target === null) return null
       const wire = await capQuery(
         system.trpcClient as unknown as Record<string, unknown>,
         'videoclips',
         'getPlaybackOptions',
-        { deviceId, provider },
+        target,
         // See the header: an absent optional method still answers `null`;
         // everything else is a failure the caller must be able to tell apart.
         { rethrow: true },

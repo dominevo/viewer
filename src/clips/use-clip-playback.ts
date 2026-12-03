@@ -17,7 +17,7 @@
 import { useCallback, useState } from 'react'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capQuery } from '../data/cap-query.js'
+import { capQuery, isRecord } from '../data/cap-query.js'
 import type { CapOutput } from '../data/cap-types.js'
 import { clipServedMismatch, type ClipProfile, type ClipServedMismatch } from './clip-quality.js'
 import { noteClipPlayback } from './clip-telemetry.js'
@@ -55,14 +55,21 @@ export interface UseClipPlayback {
 
 type ClipPlaybackWire = CapOutput<'videoclips', 'getClipPlayback'>
 
-/** The answer's own shape is typed; what is left is "an empty address plays nothing" and the `mp4` default. */
-function readPlayback(wire: ClipPlaybackWire | null, asked: ClipProfile | null): ResolvedClipPlayback | null {
-  if (wire === null || wire.playbackUrl.length === 0) return null
+/** Parse a minted playback payload; `null` when nothing playable. Hub-supplied, so validated, not trusted. */
+function parsePlayback(raw: unknown, asked: ClipProfile | null): ResolvedClipPlayback | null {
+  if (!isRecord(raw)) return null
+  const { playbackUrl, format, served } = raw
+  if (typeof playbackUrl !== 'string' || playbackUrl.length === 0) return null
   return {
-    playbackUrl: wire.playbackUrl,
-    format: wire.format ?? 'mp4',
-    mismatch: clipServedMismatch(asked, wire.served ?? null),
+    playbackUrl,
+    format: typeof format === 'string' && format.length > 0 ? format : 'mp4',
+    mismatch: clipServedMismatch(asked, typeof served === 'string' ? served : null),
   }
+}
+
+/** The typed entry: the cap's output is the parser's input type (checked against the contract), the guards stay. */
+function readPlayback(wire: ClipPlaybackWire | null, asked: ClipProfile | null): ResolvedClipPlayback | null {
+  return parsePlayback(wire, asked)
 }
 
 export function useClipPlayback(): UseClipPlayback {
