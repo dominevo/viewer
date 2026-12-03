@@ -137,7 +137,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         },
       },
     ],
-    "react-native-video",
+    // Android picture in picture needs this flag; it takes effect with the next native build.
+    ["react-native-video", { enableAndroidPictureInPicture: true }],
     "@config-plugins/react-native-webrtc",
     "expo-pip",
     // SDK 56: modules with config plugins must be listed explicitly

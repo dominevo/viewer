@@ -22,12 +22,16 @@ export interface MediaPrefs {
 
 export const DEFAULT_MEDIA_PREFS: MediaPrefs = { autoplayNext: true, audioLanguage: '', subtitleLanguage: '' }
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
 export function parseMediaPrefs(raw: string | null | undefined): MediaPrefs {
   if (raw === null || raw === undefined) return DEFAULT_MEDIA_PREFS
   try {
     const v: unknown = JSON.parse(raw)
-    if (typeof v === 'object' && v !== null) {
-      const o = v as Record<string, unknown>
+    if (isRecord(v)) {
+      const o = v
       return {
         autoplayNext: o.autoplayNext !== false,
         audioLanguage: typeof o.audioLanguage === 'string' ? o.audioLanguage : '',

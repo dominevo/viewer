@@ -23,7 +23,7 @@ import { playHref } from './media-routes.js'
 import { openingSeason, resumingEpisode } from './media-series.js'
 import { episodeThumbPath, markSeason, singleOutcome, watchActions } from './media-watched.js'
 import { useWatchMenu } from './use-watch-menu.js'
-import type { MediaItemSummary } from './media-model.js'
+import type { MediaItemSummary, MediaSummaryRow } from './media-model.js'
 import { useContinue, useEpisodes, useItem, useMediaUrls, useSeasons } from './use-media.js'
 
 export const HERO_HEIGHT = 260
@@ -239,7 +239,7 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
 }
 
 interface EpisodeRowProps {
-  readonly episode: MediaItemSummary & { readonly overview?: string | null }
+  readonly episode: MediaSummaryRow
   readonly thumb: string | null
   readonly headers: Record<string, string> | undefined
   readonly onPlay: (episode: MediaItemSummary) => void

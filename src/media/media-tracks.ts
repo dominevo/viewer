@@ -3,12 +3,14 @@
  * readable label for an embedded track, which tracks the preferred languages
  * pick at load, and the playback speeds on offer.
  */
+import { SelectedTrackType } from 'react-native-video'
 
 /** One embedded track as the player reports it on load. */
 export interface PlayerTrack {
   readonly index: number
   readonly title?: string | undefined
   readonly language?: string | undefined
+  readonly selected?: boolean | undefined
 }
 
 /** The tracks the player starts on: `null` audio is the system default, `null` text is off. */
@@ -108,4 +110,49 @@ export function chooseTracks({ audioTracks, textTracks, preferredAudio, preferre
 /** "0.5×", "1×", "1.25×". */
 export function speedLabel(speed: number): string {
   return `${speed}×`
+}
+
+export interface PreferenceInput extends TrackChoiceInput {
+  /** The person picked a track in the sheet: nothing below overrides it. */
+  readonly picked: boolean
+  /** What plays now. */
+  readonly current: TrackChoice
+  /** Only once the stored preferences are read; before that the choice waits. */
+  readonly hydrated: boolean
+}
+
+/** The choice to show: the current one when a pick was made or the preferences are not read yet, else the preferred one. */
+export function applyPreferences({ picked, current, hydrated, ...input }: PreferenceInput): TrackChoice {
+  if (picked || !hydrated) return current
+  const choice = chooseTracks(input)
+  const fallbackAudio = input.audioTracks.find((track) => track.selected === true)?.index ?? null
+  return { audio: choice.audio ?? fallbackAudio, text: choice.text }
+}
+
+export interface TrackSelection {
+  readonly type: SelectedTrackType
+  readonly value?: number
+}
+
+/** The player's `selectedTextTrack`: disabled when off, the picked index otherwise. */
+export function textSelection(text: number | null): TrackSelection {
+  return text === null ? { type: SelectedTrackType.DISABLED } : { type: SelectedTrackType.INDEX, value: text }
+}
+
+/** The player's `selectedAudioTrack`: the system default until one is chosen. */
+export function audioSelection(audio: number | null): TrackSelection | undefined {
+  return audio === null ? undefined : { type: SelectedTrackType.INDEX, value: audio }
+}
+
+/**
+ * Picture in picture is offered on iOS only: Android needs the native build that
+ * carries the plugin flag `enableAndroidPictureInPicture`. It also never starts
+ * on leaving while paused or ended.
+ */
+export function pipAvailable(platform: string): boolean {
+  return platform === 'ios'
+}
+
+export function pipOnLeave(platform: string, paused: boolean, ended: boolean): boolean {
+  return pipAvailable(platform) && !paused && !ended
 }

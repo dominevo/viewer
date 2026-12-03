@@ -7,7 +7,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
-import Video, { type OnLoadData, type OnProgressData, SelectedTrackType, type VideoRef } from 'react-native-video'
+import Video, { type OnAudioTracksData, type OnLoadData, type OnProgressData, type OnTextTracksData, type VideoRef } from 'react-native-video'
 import * as ScreenOrientation from 'expo-screen-orientation'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -23,7 +23,7 @@ import { episodeCode, formatClock, isFinished, resumePositionMs, SEEK_STEP_MS, s
 import { bindBackgroundFlush } from './media-background-flush.js'
 import { createProgressReporter } from './media-progress-reporter.js'
 import { useMediaPrefsStore } from './media-prefs-store.js'
-import { chooseTracks, DEFAULT_SPEED, type PlayerTrack } from './media-tracks.js'
+import { applyPreferences, audioSelection, DEFAULT_SPEED, pipAvailable, pipOnLeave, type PlayerTrack, textSelection } from './media-tracks.js'
 import { MediaTrackSheet } from './MediaTrackSheet.js'
 import { playHref } from './media-routes.js'
 import { snapshotPageOrigin } from '../data/snapshot-image-auth.js'
@@ -54,6 +54,7 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
   const hydratePrefs = useMediaPrefsStore((s) => s.hydrate)
   const preferredAudio = useMediaPrefsStore((s) => s.audioLanguage)
   const preferredSubtitle = useMediaPrefsStore((s) => s.subtitleLanguage)
+  const prefsHydrated = useMediaPrefsStore((s) => s.hydrated)
   const writer = useMediaProgressWriter()
   const refresh = useRefreshMedia()
 
@@ -169,22 +170,35 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
       const duration = Math.round(data.duration * 1000)
       setDurationMs(duration)
       latest.current = { ...latest.current, durationMs: duration }
-      const audioList = data.audioTracks.map((track): PlayerTrack => ({ index: track.index, title: track.title, language: track.language }))
-      const textList = data.textTracks.map((track): PlayerTrack => ({ index: track.index, title: track.title, language: track.language }))
-      setAudioTracks(audioList)
-      setTextTracks(textList)
-      if (!pickedTracks.current) {
-        const choice = chooseTracks({ audioTracks: audioList, textTracks: textList, preferredAudio, preferredSubtitle })
-        setAudio(choice.audio ?? data.audioTracks.find((track) => track.selected === true)?.index ?? null)
-        setText(choice.text)
-      }
+      setAudioTracks(data.audioTracks.map(toPlayerTrack))
+      setTextTracks(data.textTracks.map(toPlayerTrack))
       if (loadedFor.current === itemId) return
       loadedFor.current = itemId
       const start = resumePositionMs(saved.data ?? null, duration)
       if (start > 0) seekTo(start)
     },
-    [itemId, saved.data, seekTo, preferredAudio, preferredSubtitle],
+    [itemId, saved.data, seekTo],
   )
+
+  // Android reports the tracks after the load; the same preference rule applies to them.
+  const onAudioTracks = useCallback((data: OnAudioTracksData): void => setAudioTracks(data.audioTracks.map(toPlayerTrack)), [])
+  const onTextTracks = useCallback((data: OnTextTracksData): void => setTextTracks(data.textTracks.map(toPlayerTrack)), [])
+
+  // The preferred languages choose the tracks once the preferences are read and the file's tracks are known; a pick in the sheet wins.
+  useEffect(() => {
+    const choice = applyPreferences({
+      picked: pickedTracks.current,
+      hydrated: prefsHydrated,
+      current: { audio, text },
+      audioTracks,
+      textTracks,
+      preferredAudio,
+      preferredSubtitle,
+    })
+    setAudio(choice.audio)
+    setText(choice.text)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run on the inputs; the current choice is what it replaces
+  }, [prefsHydrated, audioTracks, textTracks, preferredAudio, preferredSubtitle])
 
   const onProgress = useCallback(
     (data: OnProgressData): void => {
@@ -273,10 +287,12 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
           controls={false}
           paused={paused || ended}
           rate={speed}
-          selectedAudioTrack={audio === null ? undefined : { type: SelectedTrackType.INDEX, value: audio }}
-          selectedTextTrack={text === null ? { type: SelectedTrackType.DISABLED } : { type: SelectedTrackType.INDEX, value: text }}
+          selectedAudioTrack={audioSelection(audio)}
+          selectedTextTrack={textSelection(text)}
+          onAudioTracks={onAudioTracks}
+          onTextTracks={onTextTracks}
           allowsExternalPlayback
-          enterPictureInPictureOnLeave={Platform.OS !== 'web' && !paused && !ended}
+          enterPictureInPictureOnLeave={pipOnLeave(Platform.OS, paused, ended)}
           progressUpdateInterval={500}
           onLoad={onLoad}
           onProgress={onProgress}
@@ -322,7 +338,7 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
             <Pressable accessibilityRole="button" accessibilityLabel={t('media.player.tracks')} onPress={() => setSheetOpen(true)} style={styles.hit}>
               <Captions size={22} color={colors.onPicture} />
             </Pressable>
-            {Platform.OS === 'web' ? null : (
+            {!pipAvailable(Platform.OS) ? null : (
               <Pressable accessibilityRole="button" accessibilityLabel={t('media.player.pip')} onPress={enterPip} style={styles.hit}>
                 <PictureInPicture2 size={22} color={colors.onPicture} />
               </Pressable>
@@ -417,6 +433,10 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
       ) : null}
     </View>
   )
+}
+
+function toPlayerTrack(track: { index: number; title?: string; language?: string; selected?: boolean }): PlayerTrack {
+  return { index: track.index, title: track.title, language: track.language, selected: track.selected }
 }
 
 function CloseButton({ top, onPress }: { readonly top: number; readonly onPress: () => void }): React.JSX.Element {

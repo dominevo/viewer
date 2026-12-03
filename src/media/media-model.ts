@@ -83,9 +83,9 @@ export function parseSummary(raw: unknown): MediaSummaryRow | null {
   }
 }
 
-export function parseSummaryList(raw: unknown): readonly MediaItemSummary[] {
+export function parseSummaryList(raw: unknown): readonly MediaSummaryRow[] {
   if (!Array.isArray(raw)) return []
-  const out: MediaItemSummary[] = []
+  const out: MediaSummaryRow[] = []
   for (const row of raw) {
     const item = parseSummary(row)
     if (item !== null) out.push(item)
