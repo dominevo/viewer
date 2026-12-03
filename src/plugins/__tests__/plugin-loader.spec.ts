@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { createMemoryPluginCache } from '../plugin-cache.js'
-import { evaluatePlugin, loadPlugin, type PluginLoaderDeps, type PluginRef } from '../plugin-loader.js'
+import { evaluatePlugin, fetchPluginText, loadPlugin, pluginRefOf, type PluginLoaderDeps, type PluginRef } from '../plugin-loader.js'
 
 const GOOD = 'module.exports.default = function Root() { return null }; module.exports.hostApi = 1'
-const ref: PluginRef = { cacheKey: 'media@1.0.0:native.js', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
+const ref: PluginRef = { family: 'hub1|media|native.js', cacheKey: 'hub1|media|native.js@1.0.0', request: { uri: 'https://hub/api/addon-assets/media/native.js' }, hostApi: 1 }
 
 function deps(over: Partial<PluginLoaderDeps> = {}): PluginLoaderDeps {
   return {
@@ -76,7 +76,7 @@ describe('loadPlugin', () => {
   it('a new version is a different key and fetches again', async () => {
     const d = deps()
     await loadPlugin(ref, d)
-    await loadPlugin({ ...ref, cacheKey: 'media@1.0.1:native.js' }, d)
+    await loadPlugin({ ...ref, cacheKey: 'hub1|media|native.js@1.0.1' }, d)
     expect(d.fetchText).toHaveBeenCalledTimes(2)
   })
   it('refuses a newer declared host API before any request', async () => {
@@ -110,8 +110,58 @@ describe('loadPlugin', () => {
       get: vi.fn(async () => { throw new Error('disk') }),
       set: vi.fn(async () => { throw new Error('disk') }),
       remove: vi.fn(async () => undefined),
+      keys: vi.fn(async () => { throw new Error('disk') }),
     }
     const r = await loadPlugin(ref, deps({ cache }))
     expect(r.status).toBe('ok')
+  })
+})
+
+describe('eviction of older versions', () => {
+  it('drops the other versions of the same hub+addon+asset, and only those', async () => {
+    const d = deps()
+    await d.cache.set('hub1|media|native.js@0.9.0', GOOD)
+    await d.cache.set('hub2|media|native.js@0.9.0', GOOD)
+    await d.cache.set('hub1|other|native.js@0.9.0', GOOD)
+    await d.cache.set('hub1|media|web.js@0.9.0', GOOD)
+    await loadPlugin(ref, d)
+    expect([...(await d.cache.keys())].sort()).toEqual([
+      'hub1|media|native.js@1.0.0',
+      'hub1|media|web.js@0.9.0',
+      'hub1|other|native.js@0.9.0',
+      'hub2|media|native.js@0.9.0',
+    ])
+  })
+})
+
+describe('fetchPluginText — a rebuilt bundle must not come from the HTTP cache', () => {
+  const ok = { ok: true, status: 200, text: async () => GOOD }
+  it('puts the version in the URL and bypasses the HTTP cache', async () => {
+    const doFetch = vi.fn(async () => ok)
+    await fetchPluginText('https://hub/api/addon-assets/media/index.native.js', '1.2.3+b', { Authorization: 'Bearer t' }, doFetch)
+    expect(doFetch).toHaveBeenCalledWith('https://hub/api/addon-assets/media/index.native.js?v=1.2.3%2Bb', { cache: 'no-store', headers: { Authorization: 'Bearer t' } })
+  })
+  it('appends to an existing query', async () => {
+    const doFetch = vi.fn(async () => ok)
+    await fetchPluginText('https://hub/a.js?x=1', '2', undefined, doFetch)
+    expect(doFetch).toHaveBeenCalledWith('https://hub/a.js?x=1&v=2', { cache: 'no-store' })
+  })
+  it('throws on a non-2xx answer', async () => {
+    await expect(fetchPluginText('https://hub/a.js', '1', undefined, async () => ({ ok: false, status: 502, text: async () => '' }))).rejects.toThrow('HTTP 502')
+  })
+})
+
+describe('pluginRefOf', () => {
+  const entry = { native: 'rn/native.js', web: 'rn/web.js', version: '3', hostApi: 1 }
+  it('keys per hub, addon, asset and version, with the platform asset', () => {
+    const r = pluginRefOf({ hubId: 'h', addonId: 'media', entry, platform: 'ios', serverUrl: 'https://hub', token: null })
+    expect(r.cacheKey).toBe('h|media|rn/native.js@3')
+    expect(r.request.uri).toBe('https://hub/api/addon-assets/media/rn/native.js')
+    expect(pluginRefOf({ hubId: 'h', addonId: 'media', entry, platform: 'web', serverUrl: 'https://hub', token: null }).family).toBe('h|media|rn/web.js')
+  })
+  it('two hubs never share a key', () => {
+    const a = pluginRefOf({ hubId: 'a', addonId: 'm', entry, platform: 'ios', serverUrl: 'https://x', token: null })
+    const b = pluginRefOf({ hubId: 'b', addonId: 'm', entry, platform: 'ios', serverUrl: 'https://x', token: null })
+    expect(a.cacheKey).not.toBe(b.cacheKey)
   })
 })

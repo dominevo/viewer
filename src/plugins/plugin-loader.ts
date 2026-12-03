@@ -10,6 +10,7 @@
 import type { ComponentType } from 'react'
 
 import { isRecord } from '../data/cap-query.js'
+import { addonAssetRequest } from '../apps/app-icons.js'
 import { log } from '../lib/logger.js'
 import { HOST_API, type HostRequire } from './host-registry.js'
 import type { PluginCache } from './plugin-cache.js'
@@ -21,7 +22,9 @@ export interface PluginRootProps {
 }
 
 export interface PluginRef {
-  /** `addonId@version:asset` — a new version is a new key. */
+  /** `hub|addon|asset` — what a cached bundle is a version OF; older versions of one family are evicted. */
+  readonly family: string
+  /** `<family>@<version>` — a new version is a new key. */
   readonly cacheKey: string
   readonly request: { readonly uri: string; readonly headers?: Record<string, string> }
   /** The host API the app entry declares. */
@@ -120,5 +123,51 @@ export async function loadPlugin(ref: PluginRef, deps: PluginLoaderDeps): Promis
   const result = evaluatePlugin(source, deps.require)
   if (result.status !== 'ok') return result
   await store(deps, ref.cacheKey, source)
+  await evictOlder(deps, ref)
   return { ...result, from: 'network' }
+}
+
+/** Drops the other versions of this bundle: a stored version is never asked for again once a newer one runs. */
+async function evictOlder(deps: PluginLoaderDeps, ref: PluginRef): Promise<void> {
+  try {
+    for (const key of await deps.cache.keys()) {
+      if (key !== ref.cacheKey && key.startsWith(`${ref.family}@`)) await deps.cache.remove(key)
+    }
+  } catch (e) {
+    log.warn('plugin', 'cache eviction failed', { family: ref.family, error: messageOf(e) })
+  }
+}
+
+type FetchLike = (uri: string, init?: { readonly headers?: Record<string, string>; readonly cache?: 'no-store' }) => Promise<{ readonly ok: boolean; readonly status: number; text(): Promise<string> }>
+
+/**
+ * Downloads a bundle. The hub serves it at one URL per build with a day of HTTP caching, so a rebuild
+ * could come back as the OLD source and be stored under the NEW version: the URL carries the version
+ * and the request bypasses the HTTP cache. The version cache is ours.
+ */
+export async function fetchPluginText(uri: string, version: string, headers: Record<string, string> | undefined, doFetch: FetchLike): Promise<string> {
+  const url = `${uri}${uri.includes('?') ? '&' : '?'}v=${encodeURIComponent(version)}`
+  const response = await doFetch(url, { cache: 'no-store', ...(headers !== undefined ? { headers } : {}) })
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  return response.text()
+}
+
+/** What to download for this platform, and under which cache key (per hub, per addon, per asset, per version). */
+export function pluginRefOf(input: {
+  readonly hubId: string
+  readonly addonId: string
+  readonly entry: { readonly native: string; readonly web: string; readonly version: string; readonly hostApi: number }
+  readonly platform: string
+  readonly serverUrl: string
+  readonly token: string | null
+}): PluginRef {
+  const { hubId, addonId, entry, platform, serverUrl, token } = input
+  const asset = platform === 'web' ? entry.web : entry.native
+  const family = `${hubId}|${addonId}|${asset}`
+  return {
+    family,
+    cacheKey: `${family}@${entry.version}`,
+    request: addonAssetRequest(platform, serverUrl, addonId, asset, token),
+    hostApi: entry.hostApi,
+  }
 }

@@ -13,6 +13,8 @@ export interface PluginCache {
   get(key: string): Promise<string | null>
   set(key: string, source: string): Promise<void>
   remove(key: string): Promise<void>
+  /** Every key held. */
+  keys(): Promise<readonly string[]>
 }
 
 export function createMemoryPluginCache(): PluginCache {
@@ -25,14 +27,25 @@ export function createMemoryPluginCache(): PluginCache {
     remove: async (key) => {
       store.delete(key)
     },
+    keys: async () => [...store.keys()],
   }
 }
 
 const DIR_NAME = 'plugins/'
 
-/** A key as a file name: no separators, and no collision between two different keys. */
+/** A key as a file name: no separators, and no collision between two different keys (`$` is always escaped by `encodeURIComponent`). */
 export function cacheFileName(key: string): string {
-  return `${encodeURIComponent(key).replace(/%/g, '~')}.js`
+  return `${encodeURIComponent(key).replace(/%/g, '$')}.js`
+}
+
+/** The key a file name stands for; `null` for a file this cache did not write. */
+export function keyOfCacheFile(name: string): string | null {
+  if (!name.endsWith('.js')) return null
+  try {
+    return decodeURIComponent(name.slice(0, -3).replace(/\$/g, '%'))
+  } catch {
+    return null
+  }
 }
 
 function createFilePluginCache(root: string): PluginCache {
@@ -49,6 +62,11 @@ function createFilePluginCache(root: string): PluginCache {
     },
     remove: async (key) => {
       await FileSystem.deleteAsync(pathOf(key), { idempotent: true })
+    },
+    keys: async () => {
+      const info = await FileSystem.getInfoAsync(dir)
+      if (!info.exists) return []
+      return (await FileSystem.readDirectoryAsync(dir)).map(keyOfCacheFile).filter((k): k is string => k !== null)
     },
   }
 }
@@ -80,6 +98,11 @@ function createWebPluginCache(): PluginCache {
       await memory.remove(key)
       const cache = await storage()
       if (cache !== null) await cache.delete(requestOf(key))
+    },
+    keys: async () => {
+      const cache = await storage()
+      const stored = cache === null ? [] : (await cache.keys()).map((r) => decodeURIComponent(new URL(r.url, 'http://x').pathname.replace('/__plugin-cache/', '')))
+      return [...new Set([...(await memory.keys()), ...stored])]
     },
   }
 }

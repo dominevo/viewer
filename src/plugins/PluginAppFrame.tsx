@@ -9,7 +9,6 @@ import { NavigationIndependentTree } from '@react-navigation/native'
 import { useTranslation } from 'react-i18next'
 
 import { useServer } from '../app/ServerProvider.js'
-import { addonAssetRequest } from '../apps/app-icons.js'
 import type { AppInfo, RnPluginEntry } from '../apps/app-catalog.js'
 import { ConnectingIndicator } from '../components/ui/ConnectingIndicator.js'
 import { EmptyState } from '../components/ui/EmptyState.js'
@@ -19,7 +18,7 @@ import { log } from '../lib/logger.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { hostRequire } from './host-modules.js'
 import { pluginCache } from './plugin-cache.js'
-import { loadPlugin, type PluginLoad, type PluginRef } from './plugin-loader.js'
+import { fetchPluginText, loadPlugin, pluginRefOf, type PluginLoad } from './plugin-loader.js'
 
 export interface PluginAppFrameProps {
   readonly info: AppInfo & { readonly app: { readonly entry: RnPluginEntry } }
@@ -28,43 +27,28 @@ export interface PluginAppFrameProps {
   readonly initialPath?: string
 }
 
-async function fetchText(uri: string, headers?: Record<string, string>): Promise<string> {
-  const response = await fetch(uri, headers === undefined ? undefined : { headers })
-  if (!response.ok) throw new Error(`HTTP ${response.status}`)
-  return response.text()
-}
-
-/** What to download for this platform, and under which cache key. */
-export function pluginRefOf(addonId: string, entry: RnPluginEntry, platform: string, serverUrl: string, token: string | null): PluginRef {
-  const asset = platform === 'web' ? entry.web : entry.native
-  return {
-    cacheKey: `${addonId}@${entry.version}:${asset}`,
-    request: addonAssetRequest(platform, serverUrl, addonId, asset, token),
-    hostApi: entry.hostApi,
-  }
-}
-
 type State = { readonly status: 'loading' } | PluginLoad
 
 export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFrameProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const { serverUrl } = useThumbAuth()
-  const { token } = useServer()
+  const { token, server } = useServer()
+  const hubId = server?.id ?? null
   const entry = info.app.entry
   const [state, setState] = useState<State>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
 
   const ref = useMemo(
-    () => (serverUrl === null ? null : pluginRefOf(info.addonId, entry, Platform.OS, serverUrl, token)),
-    [info.addonId, entry, serverUrl, token],
+    () => (serverUrl === null || hubId === null ? null : pluginRefOf({ hubId, addonId: info.addonId, entry, platform: Platform.OS, serverUrl, token })),
+    [info.addonId, entry, serverUrl, hubId, token],
   )
 
   useEffect(() => {
     if (ref === null) return undefined
     let alive = true
     setState({ status: 'loading' })
-    void loadPlugin(ref, { fetchText, cache: pluginCache(), require: hostRequire() }).then((result) => {
+    void loadPlugin(ref, { fetchText: (uri, headers) => fetchPluginText(uri, entry.version, headers, fetch), cache: pluginCache(), require: hostRequire() }).then((result) => {
       if (!alive) return
       if (result.status !== 'ok') log.warn('plugin', `${info.app.id} did not load`, { status: result.status })
       setState(result)
@@ -72,7 +56,7 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
     return () => {
       alive = false
     }
-  }, [ref, attempt, info.app.id])
+  }, [ref, entry.version, attempt, info.app.id])
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
 
