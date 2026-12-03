@@ -46,8 +46,8 @@ export function adminRootUrl(baseUrl: string): string {
   return `${trimBase(baseUrl)}/`
 }
 
-/** Where the admin SPA serves an addon page: `/addon/:pagePath`. */
-export const ADDON_PAGE_MOUNT = '/addon'
+/** Where the admin SPA serves an addon page alone, with no sidebar or top bar: `/app/:pagePath`. */
+export const ADDON_PAGE_ALONE_MOUNT = '/app'
 
 /** What to frame for an app entry: the hub-relative path and how the frame signs in. */
 export interface FrameTarget {
@@ -61,7 +61,7 @@ export interface FrameTarget {
 export function frameTargetOf(entry: AppEntry): FrameTarget | null {
   if (entry.kind === 'web') return { path: entry.path, auth: entry.auth, openAfterHandoff: null }
   if (entry.kind === 'addon-page') {
-    const path = `${ADDON_PAGE_MOUNT}/${encodeURIComponent(entry.pageId)}`
+    const path = `${ADDON_PAGE_ALONE_MOUNT}/${encodeURIComponent(entry.pageId)}`
     return { path, auth: 'handoff', openAfterHandoff: path }
   }
   return null

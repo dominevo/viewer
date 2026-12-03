@@ -78,16 +78,16 @@ describe('offering the faster route', () => {
 })
 
 describe('an addon-page app entry', () => {
-  it('is framed at the admin SPA addon route, signed in by a handoff', () => {
+  it('is framed at the admin SPA page-alone route (no chrome), signed in by a handoff', () => {
     const target = frameTargetOf({ kind: 'addon-page', pageId: 'homematic-ccu' })
-    expect(target).toEqual({ path: '/addon/homematic-ccu', auth: 'handoff', openAfterHandoff: '/addon/homematic-ccu' })
+    expect(target).toEqual({ path: '/app/homematic-ccu', auth: 'handoff', openAfterHandoff: '/app/homematic-ccu' })
     if (target === null) throw new Error('no target')
     expect(planAdminFrame({ os: 'ios', baseUrl: 'http://hub', pageOrigin: null, path: target.path, auth: target.auth })).toEqual({
       kind: 'webview-handoff',
     })
     expect(planAdminFrame({ os: 'web', baseUrl: 'http://hub', pageOrigin: 'http://hub', path: target.path, auth: target.auth })).toEqual({
       kind: 'iframe',
-      src: 'http://hub/addon/homematic-ccu',
+      src: 'http://hub/app/homematic-ccu',
     })
   })
 
