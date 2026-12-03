@@ -4811,7 +4811,12 @@
       "autoplayNextHint": "Quando un episodio finisce, il successivo parte dopo un breve conto alla rovescia.",
       "audioLanguage": "Lingua audio preferita",
       "subtitleLanguage": "Lingua sottotitoli preferita",
-      "noPreference": "Nessuna preferenza"
+      "noPreference": "Nessuna preferenza",
+      "stillWatching": "Chiedi “Stai ancora guardando?”",
+      "stillWatchingHint": "Dopo più episodi di fila senza toccare lo schermo, chiede prima del successivo.",
+      "stillWatchingAfter": "Chiedi dopo",
+      "afterEpisodes_one": "{{count}} episodio",
+      "afterEpisodes_other": "{{count}} episodi"
     },
     "home": {
       "loadFailed": "Impossibile caricare la libreria media",
@@ -4870,7 +4875,20 @@
       "subtitlesOff": "Disattivati",
       "speed": "Velocità",
       "pip": "Picture in picture",
-      "trackNumber": "Traccia {{number}}"
+      "trackNumber": "Traccia {{number}}",
+      "lock": "Blocca lo schermo",
+      "unlock": "Sblocca",
+      "locked": "Lo schermo è bloccato",
+      "subtitleStyle": "Dimensione sottotitoli",
+      "subtitleSizeSmall": "Piccola",
+      "subtitleSizeMedium": "Media",
+      "subtitleSizeLarge": "Grande",
+      "playNextNow": "Riproduci subito il prossimo episodio",
+      "dismissNext": "Chiudi",
+      "stillWatching": "Stai ancora guardando?",
+      "stillWatchingBody": "Riproduzione in pausa dopo diversi episodi di fila.",
+      "stillWatchingContinue": "Continua a guardare",
+      "stillWatchingStop": "Ferma"
     },
     "watch": {
       "markWatched": "Segna come visto",

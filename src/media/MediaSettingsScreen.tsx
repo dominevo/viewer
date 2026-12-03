@@ -1,6 +1,6 @@
 /**
  * MediaSettingsScreen — the media surface's own settings. Only what works: the
- * next-episode autoplay of the player. A preference lives on this device and
+ * next-episode autoplay of the player, "Still watching?" and the languages. A preference lives on this device and
  * applies at once (a display preference, not a hub setting, so there is no
  * Save / Discard).
  */
@@ -15,6 +15,7 @@ import { ToggleRow } from '../components/ui/ToggleRow.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../theme/tokens.js'
 import { useMediaPrefsStore } from './media-prefs-store.js'
+import { STILL_WATCHING_OPTIONS } from './media-next-episode.js'
 import { languageName, PREFERRED_LANGUAGES } from './media-tracks.js'
 
 export function MediaSettingsScreen(): React.JSX.Element {
@@ -27,7 +28,15 @@ export function MediaSettingsScreen(): React.JSX.Element {
   const subtitleLanguage = useMediaPrefsStore((s) => s.subtitleLanguage)
   const setAudioLanguage = useMediaPrefsStore((s) => s.setAudioLanguage)
   const setSubtitleLanguage = useMediaPrefsStore((s) => s.setSubtitleLanguage)
+  const stillWatching = useMediaPrefsStore((s) => s.stillWatching)
+  const stillWatchingAfter = useMediaPrefsStore((s) => s.stillWatchingAfter)
+  const setStillWatching = useMediaPrefsStore((s) => s.setStillWatching)
+  const setStillWatchingAfter = useMediaPrefsStore((s) => s.setStillWatchingAfter)
   const hydrate = useMediaPrefsStore((s) => s.hydrate)
+  const afterOptions = useMemo<readonly SelectOption<number>[]>(
+    () => STILL_WATCHING_OPTIONS.map((count) => ({ value: count, label: t('media.settings.afterEpisodes', { count }) })),
+    [t],
+  )
   const languageOptions = useMemo<readonly SelectOption<string>[]>(
     () => [
       { value: '', label: t('media.settings.noPreference') },
@@ -50,6 +59,15 @@ export function MediaSettingsScreen(): React.JSX.Element {
             value={autoplayNext}
             onValueChange={setAutoplayNext}
           />
+          <ToggleRow
+            label={t('media.settings.stillWatching')}
+            description={t('media.settings.stillWatchingHint')}
+            value={stillWatching}
+            onValueChange={setStillWatching}
+          />
+          {stillWatching ? (
+            <SelectRow label={t('media.settings.stillWatchingAfter')} options={afterOptions} value={stillWatchingAfter} onChange={setStillWatchingAfter} />
+          ) : null}
           <SelectRow label={t('media.settings.audioLanguage')} options={languageOptions} value={audioLanguage} onChange={setAudioLanguage} />
           <SelectRow
             label={t('media.settings.subtitleLanguage')}

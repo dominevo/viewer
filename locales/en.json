@@ -4811,7 +4811,12 @@
       "autoplayNextHint": "When an episode ends, the next one starts after a short countdown.",
       "audioLanguage": "Preferred audio language",
       "subtitleLanguage": "Preferred subtitle language",
-      "noPreference": "No preference"
+      "noPreference": "No preference",
+      "stillWatching": "Ask “Still watching?”",
+      "stillWatchingHint": "After several episodes in a row with no touch, ask before playing the next one.",
+      "stillWatchingAfter": "Ask after",
+      "afterEpisodes_one": "{{count}} episode",
+      "afterEpisodes_other": "{{count}} episodes"
     },
     "home": {
       "loadFailed": "Could not load the media library",
@@ -4870,7 +4875,20 @@
       "subtitlesOff": "Off",
       "speed": "Speed",
       "pip": "Picture in picture",
-      "trackNumber": "Track {{number}}"
+      "trackNumber": "Track {{number}}",
+      "lock": "Lock the screen",
+      "unlock": "Unlock",
+      "locked": "The screen is locked",
+      "subtitleStyle": "Subtitle size",
+      "subtitleSizeSmall": "Small",
+      "subtitleSizeMedium": "Medium",
+      "subtitleSizeLarge": "Large",
+      "playNextNow": "Play the next episode now",
+      "dismissNext": "Close",
+      "stillWatching": "Still watching?",
+      "stillWatchingBody": "Playback paused after several episodes in a row.",
+      "stillWatchingContinue": "Keep watching",
+      "stillWatchingStop": "Stop"
     },
     "watch": {
       "markWatched": "Mark watched",

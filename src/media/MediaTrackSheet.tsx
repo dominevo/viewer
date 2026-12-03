@@ -1,6 +1,6 @@
 /**
  * MediaTrackSheet — "Audio & subtitles" of the player: the embedded audio tracks,
- * the subtitle tracks with an Off entry, and the playback speed. A pick applies
+ * and the subtitle tracks with an Off entry. A pick applies
  * at once to this playback only (the preferred languages live in the media
  * settings).
  */
@@ -12,7 +12,7 @@ import { PickerSheet, PickerSheetButton } from '../components/ui/PickerSheet.js'
 import { Check, X } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
-import { SPEED_OPTIONS, speedLabel, trackLabel, type PlayerTrack } from './media-tracks.js'
+import { trackLabel, type PlayerTrack } from './media-tracks.js'
 
 export interface MediaTrackSheetProps {
   readonly audioTracks: readonly PlayerTrack[]
@@ -21,14 +21,12 @@ export interface MediaTrackSheetProps {
   readonly audio: number | null
   /** The shown subtitle track index; null is off. */
   readonly text: number | null
-  readonly speed: number
   readonly onAudio: (index: number) => void
   readonly onText: (index: number | null) => void
-  readonly onSpeed: (speed: number) => void
   readonly onClose: () => void
 }
 
-export function MediaTrackSheet({ audioTracks, textTracks, audio, text, speed, onAudio, onText, onSpeed, onClose }: MediaTrackSheetProps): React.JSX.Element {
+export function MediaTrackSheet({ audioTracks, textTracks, audio, text, onAudio, onText, onClose }: MediaTrackSheetProps): React.JSX.Element {
   const { t, i18n } = useTranslation()
   const { colors } = useTheme()
   const numbered = (n: number): string => t('media.player.trackNumber', { number: n })
@@ -77,12 +75,6 @@ export function MediaTrackSheet({ audioTracks, textTracks, audio, text, speed, o
             ))}
           </View>
         ) : null}
-        <View>
-          {heading(t('media.player.speed'))}
-          {SPEED_OPTIONS.map((option) => (
-            <MenuRow key={option} label={speedLabel(option)} selected={speed === option} trailing={mark(speed === option)} onPress={() => onSpeed(option)} />
-          ))}
-        </View>
       </ScrollView>
     </PickerSheet>
   )

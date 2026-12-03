@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.28',
+    date: '2026-12-04',
+    notes: {
+      en: [
+        'Player: double-tap the sides to skip 10 s, swipe up or down for the volume.',
+        'Player: speed, screen lock and subtitle size in a row under the progress bar.',
+        'A card offers the next episode in the credits and plays it when this one ends.',
+        'Optional "Still watching?" question in the media settings.',
+      ],
+      it: [
+        'Player: doppio tocco ai lati per saltare 10 s, scorri su o giù per il volume.',
+        'Player: velocità, blocco schermo e dimensione sottotitoli sotto la barra.',
+        'Una scheda propone il prossimo episodio nei titoli e lo avvia alla fine.',
+        'Domanda facoltativa "Stai ancora guardando?" nelle impostazioni media.',
+      ],
+    },
+  },
+  {
     version: '0.1.27',
     date: '2026-12-03',
     notes: {
