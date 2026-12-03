@@ -223,6 +223,8 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
                     style={[styles.chip, on ? { backgroundColor: colors.primary } : { borderColor: colors.border, borderWidth: 1 }]}
                     onPress={() => {
                       hapticTap()
+                      // A hand-picked season cancels a pending FAB scroll.
+                      pendingScroll.current = null
                       setPicked(s.seasonNumber)
                     }}
                   >
