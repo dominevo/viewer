@@ -34,6 +34,8 @@ export interface EmptyStateProps {
   /** Absent ⇒ the generic empty tray. */
   readonly icon?: LucideIcon
   readonly action?: EmptyStateAction
+  /** A way out under the main action (Back to the Viewer): same look, never the primary choice. */
+  readonly secondaryAction?: EmptyStateAction
   /** `danger` colours the icon: a failure, not an empty answer. */
   readonly tone?: 'neutral' | 'danger'
   /** Centre in the parent's whole box (default) or sit inline. */
@@ -49,6 +51,7 @@ export function EmptyState({
   body,
   icon: Icon = Inbox,
   action,
+  secondaryAction,
   tone = 'neutral',
   fill = true,
   testID,
@@ -61,25 +64,31 @@ export function EmptyState({
       {body !== undefined && body.length > 0 ? (
         <Text style={[styles.body, { color: colors.foregroundMuted }]}>{body}</Text>
       ) : null}
-      {action !== undefined ? (
-        <Pressable
-          onPress={action.onPress}
-          accessibilityRole="button"
-          accessibilityLabel={action.label}
-          testID={action.testID}
-          style={({ pressed }) => [
-            styles.action,
-            { borderColor: colors.border, backgroundColor: pressed ? colors.surfaceHover : colors.surface },
-          ]}
-        >
-          <Text style={[styles.actionText, { color: colors.foreground }]}>{action.label}</Text>
-        </Pressable>
-      ) : null}
+      {action !== undefined ? <ActionButton action={action} /> : null}
+      {secondaryAction !== undefined ? <ActionButton action={secondaryAction} /> : null}
     </View>
   )
 }
 
-export interface ErrorStateProps extends Omit<EmptyStateProps, 'tone' | 'action' | 'icon'> {
+function ActionButton({ action }: { readonly action: EmptyStateAction }): React.JSX.Element {
+  const { colors } = useTheme()
+  return (
+    <Pressable
+      onPress={action.onPress}
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
+      testID={action.testID}
+      style={({ pressed }) => [
+        styles.action,
+        { borderColor: colors.border, backgroundColor: pressed ? colors.surfaceHover : colors.surface },
+      ]}
+    >
+      <Text style={[styles.actionText, { color: colors.foreground }]}>{action.label}</Text>
+    </Pressable>
+  )
+}
+
+export interface ErrorStateProps extends Omit<EmptyStateProps, 'tone' | 'action' | 'secondaryAction' | 'icon'> {
   /** Offer Retry. */
   readonly onRetry?: () => void
   readonly retryTestID?: string

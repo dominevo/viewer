@@ -8,6 +8,7 @@ import { Platform, StyleSheet, View } from 'react-native'
 import { NavigationIndependentTree } from '@react-navigation/native'
 import { useTranslation } from 'react-i18next'
 
+import { useAppStore } from '../apps/app-store.js'
 import { useServer } from '../app/ServerProvider.js'
 import type { AppInfo, RnPluginEntry } from '../apps/app-catalog.js'
 import { ConnectingIndicator } from '../components/ui/ConnectingIndicator.js'
@@ -59,10 +60,20 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
   }, [ref, entry.version, attempt, info.app.id])
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  // A plugin that failed must not be what "Open at launch: Last used" reopens: file the Viewer as last used.
+  const failed = state.status !== 'loading' && state.status !== 'ok'
+  const leave = useCallback(() => useAppStore.getState().open({ appId: null }), [])
+  useEffect(() => {
+    if (failed) useAppStore.getState().remember(null)
+  }, [failed])
+  const onCrash = useCallback((error: Error) => {
+    log.error('plugin', `${info.app.id} crashed while rendering`, { error: error.message })
+    useAppStore.getState().remember(null)
+  }, [info.app.id])
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]} testID="plugin-app-frame">
-      <Body state={state} title={title} appId={info.app.id} initialPath={initialPath} onRetry={retry} t={t} />
+      <Body state={state} title={title} appId={info.app.id} initialPath={initialPath} onRetry={retry} onLeave={leave} onCrash={onCrash} t={t} />
     </View>
   )
 }
@@ -73,30 +84,34 @@ interface BodyProps {
   readonly appId: string
   readonly initialPath: string
   readonly onRetry: () => void
+  /** The way out of a failure: back to the Viewer. */
+  readonly onLeave: () => void
+  readonly onCrash: (error: Error) => void
   readonly t: (key: string, options?: Record<string, unknown>) => string
 }
 
-function Body({ state, title, appId, initialPath, onRetry, t }: BodyProps): React.JSX.Element {
+function Body({ state, title, appId, initialPath, onRetry, onLeave, onCrash, t }: BodyProps): React.JSX.Element {
   const { colors } = useTheme()
+  const leaveAction = { label: t('v2.apps.pluginLeave'), onPress: onLeave, testID: 'plugin-leave' }
   switch (state.status) {
     case 'loading':
       return <ConnectingIndicator visible label={t('v2.apps.opening', { name: title })} dotColor={colors.primary} />
     case 'host-mismatch':
-      return <EmptyState title={t('v2.apps.pluginUpdateTitle', { name: title })} body={t('v2.apps.pluginUpdateBody', { name: title })} testID="plugin-host-mismatch" />
+      return <EmptyState title={t('v2.apps.pluginUpdateTitle', { name: title })} body={t('v2.apps.pluginUpdateBody', { name: title })} secondaryAction={leaveAction} testID="plugin-host-mismatch" />
     case 'network':
       return (
-        <EmptyState tone="danger" title={t('v2.apps.openFailed', { name: title })} body={t('v2.apps.pluginNetworkBody', { name: title })} action={{ label: t('v2.apps.pluginRetry'), onPress: onRetry }} />
+        <EmptyState tone="danger" title={t('v2.apps.openFailed', { name: title })} body={t('v2.apps.pluginNetworkBody', { name: title })} action={{ label: t('v2.apps.pluginRetry'), onPress: onRetry }} secondaryAction={leaveAction} />
       )
     case 'eval-error':
       return (
-        <EmptyState tone="danger" title={t('v2.apps.openFailed', { name: title })} body={t('v2.apps.pluginErrorBody', { name: title })} action={{ label: t('v2.apps.pluginRetry'), onPress: onRetry }} />
+        <EmptyState tone="danger" title={t('v2.apps.openFailed', { name: title })} body={t('v2.apps.pluginErrorBody', { name: title })} action={{ label: t('v2.apps.pluginRetry'), onPress: onRetry }} secondaryAction={leaveAction} />
       )
     case 'ok': {
       const Root = state.component
       return (
         <RenderErrorBoundary
-          fallback={<EmptyState tone="danger" title={t('v2.apps.openFailed', { name: title })} body={t('v2.apps.pluginErrorBody', { name: title })} action={{ label: t('v2.apps.pluginRetry'), onPress: onRetry }} />}
-          onError={(error) => log.error('plugin', `${appId} crashed while rendering`, { error: error.message })}
+          fallback={<EmptyState tone="danger" title={t('v2.apps.openFailed', { name: title })} body={t('v2.apps.pluginErrorBody', { name: title })} action={{ label: t('v2.apps.pluginRetry'), onPress: onRetry }} secondaryAction={leaveAction} />}
+          onError={onCrash}
         >
           <NavigationIndependentTree>
             <Root appId={appId} initialPath={initialPath} />

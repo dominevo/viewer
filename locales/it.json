@@ -4314,6 +4314,7 @@
       "pluginNetworkBody": "Impossibile scaricare {{name}} dall'hub.",
       "pluginErrorBody": "{{name}} non è partita.",
       "pluginRetry": "Riprova",
+      "pluginLeave": "Torna al Viewer",
       "newTab": "{{name}} si apre in una scheda propria",
       "newTabBody": "Questa pagina non è servita dal tuo hub, quindi l’app non può essere mostrata al suo interno.",
       "unsupported": "{{name}} non può essere mostrata qui",
