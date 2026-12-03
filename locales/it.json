@@ -4808,7 +4808,10 @@
       "title": "Impostazioni Media",
       "playback": "Riproduzione",
       "autoplayNext": "Riproduci il prossimo episodio in automatico",
-      "autoplayNextHint": "Quando un episodio finisce, il successivo parte dopo un breve conto alla rovescia."
+      "autoplayNextHint": "Quando un episodio finisce, il successivo parte dopo un breve conto alla rovescia.",
+      "audioLanguage": "Lingua audio preferita",
+      "subtitleLanguage": "Lingua sottotitoli preferita",
+      "noPreference": "Nessuna preferenza"
     },
     "home": {
       "loadFailed": "Impossibile caricare la libreria media",
@@ -4860,7 +4863,14 @@
       "pause": "Pausa",
       "seek": "Posizione",
       "next": "Prossimo episodio",
-      "nextIn": "Prossimo episodio tra {{seconds}} s"
+      "nextIn": "Prossimo episodio tra {{seconds}} s",
+      "tracks": "Audio e sottotitoli",
+      "audio": "Audio",
+      "subtitles": "Sottotitoli",
+      "subtitlesOff": "Disattivati",
+      "speed": "Velocità",
+      "pip": "Picture in picture",
+      "trackNumber": "Traccia {{number}}"
     },
     "watch": {
       "markWatched": "Segna come visto",

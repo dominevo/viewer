@@ -239,7 +239,7 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
 }
 
 interface EpisodeRowProps {
-  readonly episode: MediaItemSummary
+  readonly episode: MediaItemSummary & { readonly overview?: string | null }
   readonly thumb: string | null
   readonly headers: Record<string, string> | undefined
   readonly onPlay: (episode: MediaItemSummary) => void
@@ -276,6 +276,11 @@ function EpisodeRow({ episode, thumb, headers, onPlay, onMenu }: EpisodeRowProps
           <Text style={[styles.rowMeta, { color: colors.foregroundMuted }]} numberOfLines={1}>
             {parts.join(' · ')}
           </Text>
+          {episode.overview !== undefined && episode.overview !== null && episode.overview.length > 0 ? (
+            <Text style={[styles.rowOverview, { color: colors.foregroundMuted }]} numberOfLines={2}>
+              {episode.overview}
+            </Text>
+          ) : null}
         </View>
         {watched ? <Check size={18} color={colors.success} /> : null}
       </Pressable>
@@ -318,6 +323,7 @@ const styles = StyleSheet.create({
   cta: { height: 48, borderRadius: RADIUS.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACING.md },
   ctaText: { fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.bold },
   overview: { fontSize: TYPOGRAPHY.size.md, lineHeight: 20 },
+  rowOverview: { fontSize: TYPOGRAPHY.size.sm },
   chips: { gap: SPACING.md },
   chip: { height: 36, paddingHorizontal: SPACING.xl, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
   chipText: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },

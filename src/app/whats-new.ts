@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.27',
+    date: '2026-12-03',
+    notes: {
+      en: [
+        'The player picks audio and subtitle tracks, and the playback speed.',
+        'Set a preferred audio and subtitle language in the media settings.',
+        'Picture in picture, also when you leave the app while playing.',
+        'Episodes show their overview when the hub provides it.',
+      ],
+      it: [
+        'Il player sceglie tracce audio e sottotitoli e la velocità di riproduzione.',
+        'Imposta lingua audio e sottotitoli preferite nelle impostazioni media.',
+        'Picture in picture, anche quando esci dall\'app durante la riproduzione.',
+        'Gli episodi mostrano la trama quando l\'hub la fornisce.',
+      ],
+    },
+  },
+  {
     version: '0.1.26',
     date: '2026-12-03',
     notes: {

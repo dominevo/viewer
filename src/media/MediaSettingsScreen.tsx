@@ -4,24 +4,37 @@
  * applies at once (a display preference, not a hub setting, so there is no
  * Save / Discard).
  */
-import React, { useEffect } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { ScreenHeader } from '../components/ScreenHeader.js'
 import { Section } from '../components/ui/Section.js'
+import { SelectRow, type SelectOption } from '../components/ui/SelectRow.js'
 import { ToggleRow } from '../components/ui/ToggleRow.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../theme/tokens.js'
 import { useMediaPrefsStore } from './media-prefs-store.js'
+import { languageName, PREFERRED_LANGUAGES } from './media-tracks.js'
 
 export function MediaSettingsScreen(): React.JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { colors } = useTheme()
   const router = useRouter()
   const autoplayNext = useMediaPrefsStore((s) => s.autoplayNext)
   const setAutoplayNext = useMediaPrefsStore((s) => s.setAutoplayNext)
+  const audioLanguage = useMediaPrefsStore((s) => s.audioLanguage)
+  const subtitleLanguage = useMediaPrefsStore((s) => s.subtitleLanguage)
+  const setAudioLanguage = useMediaPrefsStore((s) => s.setAudioLanguage)
+  const setSubtitleLanguage = useMediaPrefsStore((s) => s.setSubtitleLanguage)
   const hydrate = useMediaPrefsStore((s) => s.hydrate)
+  const languageOptions = useMemo<readonly SelectOption<string>[]>(
+    () => [
+      { value: '', label: t('media.settings.noPreference') },
+      ...PREFERRED_LANGUAGES.map((code) => ({ value: code, label: languageName(code, i18n.language) ?? code })),
+    ],
+    [t, i18n.language],
+  )
   useEffect(() => {
     void hydrate()
   }, [hydrate])
@@ -36,6 +49,13 @@ export function MediaSettingsScreen(): React.JSX.Element {
             description={t('media.settings.autoplayNextHint')}
             value={autoplayNext}
             onValueChange={setAutoplayNext}
+          />
+          <SelectRow label={t('media.settings.audioLanguage')} options={languageOptions} value={audioLanguage} onChange={setAudioLanguage} />
+          <SelectRow
+            label={t('media.settings.subtitleLanguage')}
+            options={languageOptions}
+            value={subtitleLanguage}
+            onChange={setSubtitleLanguage}
             last
           />
         </Section>

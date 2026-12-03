@@ -2,7 +2,7 @@
  * media-prefs-store — the media surface's own preferences, kept on this device.
  *
  * Only a preference the player really reads lives here: "play the next episode
- * automatically". In memory first, so a screen opens on the value with no
+ * automatically" and the preferred audio / subtitle language. In memory first, so a screen opens on the value with no
  * storage round trip; storage carries it across a restart. Unreadable storage
  * is "the default", never a throw.
  */
@@ -14,16 +14,25 @@ export const MEDIA_PREFS_STORAGE_KEY = 'viewer-media-prefs-v1'
 export interface MediaPrefs {
   /** At the end of an episode, start the next one after the countdown. */
   readonly autoplayNext: boolean
+  /** Preferred audio language, two letters; empty is "no preference". */
+  readonly audioLanguage: string
+  /** Preferred subtitle language, two letters; empty is "no preference". */
+  readonly subtitleLanguage: string
 }
 
-export const DEFAULT_MEDIA_PREFS: MediaPrefs = { autoplayNext: true }
+export const DEFAULT_MEDIA_PREFS: MediaPrefs = { autoplayNext: true, audioLanguage: '', subtitleLanguage: '' }
 
 export function parseMediaPrefs(raw: string | null | undefined): MediaPrefs {
   if (raw === null || raw === undefined) return DEFAULT_MEDIA_PREFS
   try {
     const v: unknown = JSON.parse(raw)
-    if (typeof v === 'object' && v !== null && 'autoplayNext' in v) {
-      return { autoplayNext: (v as { autoplayNext: unknown }).autoplayNext !== false }
+    if (typeof v === 'object' && v !== null) {
+      const o = v as Record<string, unknown>
+      return {
+        autoplayNext: o.autoplayNext !== false,
+        audioLanguage: typeof o.audioLanguage === 'string' ? o.audioLanguage : '',
+        subtitleLanguage: typeof o.subtitleLanguage === 'string' ? o.subtitleLanguage : '',
+      }
     }
   } catch {
     // fall through to the default
@@ -35,6 +44,13 @@ interface MediaPrefsState extends MediaPrefs {
   readonly hydrated: boolean
   hydrate: () => Promise<void>
   setAutoplayNext: (value: boolean) => void
+  setAudioLanguage: (value: string) => void
+  setSubtitleLanguage: (value: string) => void
+}
+
+function persist(prefs: MediaPrefs): void {
+  const { autoplayNext, audioLanguage, subtitleLanguage } = prefs
+  void AsyncStorage.setItem(MEDIA_PREFS_STORAGE_KEY, JSON.stringify({ autoplayNext, audioLanguage, subtitleLanguage })).catch(() => undefined)
 }
 
 export const useMediaPrefsStore = create<MediaPrefsState>((set, get) => ({
@@ -47,6 +63,14 @@ export const useMediaPrefsStore = create<MediaPrefsState>((set, get) => ({
   },
   setAutoplayNext: (value) => {
     set({ autoplayNext: value })
-    void AsyncStorage.setItem(MEDIA_PREFS_STORAGE_KEY, JSON.stringify({ autoplayNext: value })).catch(() => undefined)
+    persist(get())
+  },
+  setAudioLanguage: (value) => {
+    set({ audioLanguage: value })
+    persist(get())
+  },
+  setSubtitleLanguage: (value) => {
+    set({ subtitleLanguage: value })
+    persist(get())
   },
 }))

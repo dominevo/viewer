@@ -45,7 +45,7 @@ describe('media prefs', () => {
   it('unreadable storage is the default; a stored off stays off', () => {
     expect(parseMediaPrefs(null)).toEqual(DEFAULT_MEDIA_PREFS)
     expect(parseMediaPrefs('{broken')).toEqual(DEFAULT_MEDIA_PREFS)
-    expect(parseMediaPrefs('{"autoplayNext":false}')).toEqual({ autoplayNext: false })
+    expect(parseMediaPrefs('{"autoplayNext":false}')).toEqual({ ...DEFAULT_MEDIA_PREFS, autoplayNext: false })
   })
 })
 

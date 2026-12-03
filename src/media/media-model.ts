@@ -57,7 +57,10 @@ export function parseProgress(raw: unknown): MediaProgress | null {
   return { itemId, positionMs, durationMs, updatedAt, watched: raw.watched === true }
 }
 
-export function parseSummary(raw: unknown): MediaItemSummary | null {
+/** A list row that may carry the episode's overview once the hub's list returns it. */
+export type MediaSummaryRow = MediaItemSummary & { readonly overview?: string | null }
+
+export function parseSummary(raw: unknown): MediaSummaryRow | null {
   if (!isWire(raw)) return null
   const id = str(raw.id)
   const title = str(raw.title)
@@ -76,6 +79,7 @@ export function parseSummary(raw: unknown): MediaItemSummary | null {
     durationMs: int(raw.durationMs),
     playable: raw.playable === true,
     progress: parseProgress(raw.progress),
+    overview: str(raw.overview),
   }
 }
 

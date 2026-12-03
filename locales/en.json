@@ -4808,7 +4808,10 @@
       "title": "Media settings",
       "playback": "Playback",
       "autoplayNext": "Play the next episode automatically",
-      "autoplayNextHint": "When an episode ends, the next one starts after a short countdown."
+      "autoplayNextHint": "When an episode ends, the next one starts after a short countdown.",
+      "audioLanguage": "Preferred audio language",
+      "subtitleLanguage": "Preferred subtitle language",
+      "noPreference": "No preference"
     },
     "home": {
       "loadFailed": "Could not load the media library",
@@ -4860,7 +4863,14 @@
       "pause": "Pause",
       "seek": "Position",
       "next": "Next episode",
-      "nextIn": "Next episode in {{seconds}} s"
+      "nextIn": "Next episode in {{seconds}} s",
+      "tracks": "Audio & subtitles",
+      "audio": "Audio",
+      "subtitles": "Subtitles",
+      "subtitlesOff": "Off",
+      "speed": "Speed",
+      "pip": "Picture in picture",
+      "trackNumber": "Track {{number}}"
     },
     "watch": {
       "markWatched": "Mark watched",

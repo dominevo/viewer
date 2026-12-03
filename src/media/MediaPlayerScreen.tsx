@@ -1,12 +1,13 @@
 /**
  * MediaPlayerScreen — direct play of one episode or movie. It plays the file as
  * the hub serves it (HTTP Range), resumes from the caller's saved position, skips
- * 10 s either way, writes progress while playing (and on pause and exit) and
- * marks the item watched at the end, then offers the next episode.
+ * 10 s either way, offers audio / subtitle tracks and speed, enters picture in
+ * picture, writes progress while playing (and on pause and exit) and marks the
+ * item watched at the end, then offers the next episode.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
-import Video, { type OnLoadData, type OnProgressData, type VideoRef } from 'react-native-video'
+import Video, { type OnLoadData, type OnProgressData, SelectedTrackType, type VideoRef } from 'react-native-video'
 import * as ScreenOrientation from 'expo-screen-orientation'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -15,13 +16,15 @@ import { ErrorState } from '../components/ui/EmptyState.js'
 import { shouldRestorePortraitLock, useScreenMinSide } from '../hooks/use-responsive.js'
 import { hapticTap } from '../lib/haptics.js'
 import { log } from '../lib/logger.js'
-import { ChevronLeft, Pause, Play, RotateCcw, RotateCw, SkipForward } from '../lib/icons.js'
+import { Captions, ChevronLeft, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, SkipForward } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY, withAlpha } from '../theme/tokens.js'
 import { episodeCode, formatClock, isFinished, resumePositionMs, SEEK_STEP_MS, seekTarget } from './media-progress.js'
 import { bindBackgroundFlush } from './media-background-flush.js'
 import { createProgressReporter } from './media-progress-reporter.js'
 import { useMediaPrefsStore } from './media-prefs-store.js'
+import { chooseTracks, DEFAULT_SPEED, type PlayerTrack } from './media-tracks.js'
+import { MediaTrackSheet } from './MediaTrackSheet.js'
 import { playHref } from './media-routes.js'
 import { snapshotPageOrigin } from '../data/snapshot-image-auth.js'
 import { videoPlaybackSupported } from './media-urls.js'
@@ -49,6 +52,8 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
   const next = useNextEpisode(item.data ?? null)
   const autoplayNext = useMediaPrefsStore((s) => s.autoplayNext)
   const hydratePrefs = useMediaPrefsStore((s) => s.hydrate)
+  const preferredAudio = useMediaPrefsStore((s) => s.audioLanguage)
+  const preferredSubtitle = useMediaPrefsStore((s) => s.subtitleLanguage)
   const writer = useMediaProgressWriter()
   const refresh = useRefreshMedia()
 
@@ -59,6 +64,14 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
   const [controls, setControls] = useState(true)
   const [ended, setEnded] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [audioTracks, setAudioTracks] = useState<readonly PlayerTrack[]>([])
+  const [textTracks, setTextTracks] = useState<readonly PlayerTrack[]>([])
+  const [audio, setAudio] = useState<number | null>(null)
+  const [text, setText] = useState<number | null>(null)
+  const [speed, setSpeed] = useState(DEFAULT_SPEED)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  // A pick in the sheet wins over the preferred languages for the rest of this playback.
+  const pickedTracks = useRef(false)
   const loadedFor = useRef<string | null>(null)
   const trackWidth = useRef(0)
   const latest = useRef({ positionMs: 0, durationMs: 0 })
@@ -156,12 +169,21 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
       const duration = Math.round(data.duration * 1000)
       setDurationMs(duration)
       latest.current = { ...latest.current, durationMs: duration }
+      const audioList = data.audioTracks.map((track): PlayerTrack => ({ index: track.index, title: track.title, language: track.language }))
+      const textList = data.textTracks.map((track): PlayerTrack => ({ index: track.index, title: track.title, language: track.language }))
+      setAudioTracks(audioList)
+      setTextTracks(textList)
+      if (!pickedTracks.current) {
+        const choice = chooseTracks({ audioTracks: audioList, textTracks: textList, preferredAudio, preferredSubtitle })
+        setAudio(choice.audio ?? data.audioTracks.find((track) => track.selected === true)?.index ?? null)
+        setText(choice.text)
+      }
       if (loadedFor.current === itemId) return
       loadedFor.current = itemId
       const start = resumePositionMs(saved.data ?? null, duration)
       if (start > 0) seekTo(start)
     },
-    [itemId, saved.data, seekTo],
+    [itemId, saved.data, seekTo, preferredAudio, preferredSubtitle],
   )
 
   const onProgress = useCallback(
@@ -192,6 +214,21 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
     }
     if (!paused) reporter.flush(latest.current.positionMs, latest.current.durationMs)
     setPaused(!paused)
+  }
+
+  const pickAudio = (index: number): void => {
+    pickedTracks.current = true
+    setAudio(index)
+  }
+
+  const pickText = (index: number | null): void => {
+    pickedTracks.current = true
+    setText(index)
+  }
+
+  const enterPip = (): void => {
+    hapticTap()
+    void videoRef.current?.enterPictureInPicture()
   }
 
   const close = (): void => {
@@ -235,6 +272,11 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
           resizeMode="contain"
           controls={false}
           paused={paused || ended}
+          rate={speed}
+          selectedAudioTrack={audio === null ? undefined : { type: SelectedTrackType.INDEX, value: audio }}
+          selectedTextTrack={text === null ? { type: SelectedTrackType.DISABLED } : { type: SelectedTrackType.INDEX, value: text }}
+          allowsExternalPlayback
+          enterPictureInPictureOnLeave={Platform.OS !== 'web' && !paused && !ended}
           progressUpdateInterval={500}
           onLoad={onLoad}
           onProgress={onProgress}
@@ -277,6 +319,14 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
                 {height !== null ? t('media.player.directHeight', { height }) : t('media.player.direct')}
               </Text>
             </View>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('media.player.tracks')} onPress={() => setSheetOpen(true)} style={styles.hit}>
+              <Captions size={22} color={colors.onPicture} />
+            </Pressable>
+            {Platform.OS === 'web' ? null : (
+              <Pressable accessibilityRole="button" accessibilityLabel={t('media.player.pip')} onPress={enterPip} style={styles.hit}>
+                <PictureInPicture2 size={22} color={colors.onPicture} />
+              </Pressable>
+            )}
           </View>
 
           <View style={styles.centre} pointerEvents="box-none">
@@ -350,6 +400,20 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
               : t('media.player.next')}
           </Text>
         </Pressable>
+      ) : null}
+
+      {sheetOpen ? (
+        <MediaTrackSheet
+          audioTracks={audioTracks}
+          textTracks={textTracks}
+          audio={audio}
+          text={text}
+          speed={speed}
+          onAudio={pickAudio}
+          onText={pickText}
+          onSpeed={setSpeed}
+          onClose={() => setSheetOpen(false)}
+        />
       ) : null}
     </View>
   )
