@@ -159,3 +159,26 @@ describe('the app icon (the union the hub sends)', () => {
     expect(parseAppInfos(prod)?.map((a) => a.app.id)).toEqual(['viewer', 'admin', 'homematic-ccu', 'series-scraper'])
   })
 })
+
+describe('the rn-plugin entry (a bundle the hub serves)', () => {
+  const plugin = { kind: 'rn-plugin', native: 'plugin/native.js', web: 'plugin/web.js', hostApi: 1, version: '1.2.3' }
+
+  it('is read field by field', () => {
+    const apps = parseAppInfos([declared('media-plugin', { entry: plugin })])
+    expect(apps?.[0]?.app.entry).toEqual(plugin)
+  })
+  it.each([
+    ['no native bundle', { ...plugin, native: undefined }],
+    ['an empty web bundle', { ...plugin, web: '' }],
+    ['a non-numeric host API', { ...plugin, hostApi: '1' }],
+    ['no version', { ...plugin, version: undefined }],
+  ])('drops the app with %s', (_name, entry) => {
+    expect(parseAppInfos([declared('p', { entry })])).toEqual([])
+  })
+  it('is neither the hosted viewer nor a native route', () => {
+    const apps = parseAppInfos([declared('p', { entry: plugin })])
+    const entry = apps?.[0]?.app.entry
+    expect(entry !== undefined && isHostedEntry(entry)).toBe(false)
+    expect(entry !== undefined ? nativeRouteOf(entry) : 'x').toBeNull()
+  })
+})

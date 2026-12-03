@@ -8,7 +8,7 @@
  * handed over; a viewer that is NOT on the hub's origin cannot frame it (the hub
  * answers `frame-ancestors 'self'`) and opens a tab instead.
  */
-import type { AppEntry } from '@dominevo/types'
+import type { ShellAppEntry } from './app-catalog.js'
 
 import { sameHubOrigin } from '../connection/hub-origin.js'
 
@@ -58,7 +58,7 @@ export interface FrameTarget {
 }
 
 /** The frame an entry is shown in, or `null` for an entry the shell draws itself (`native`). */
-export function frameTargetOf(entry: AppEntry): FrameTarget | null {
+export function frameTargetOf(entry: ShellAppEntry): FrameTarget | null {
   if (entry.kind === 'web') return { path: entry.path, auth: entry.auth, openAfterHandoff: null }
   if (entry.kind === 'addon-page') {
     const path = `${ADDON_PAGE_ALONE_MOUNT}/${encodeURIComponent(entry.pageId)}`

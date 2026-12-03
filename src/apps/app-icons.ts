@@ -69,7 +69,11 @@ export function appIconFor(name: string): LucideIcon {
  * slashes; each segment is encoded. `dark` picks `darkAsset` when the app has one.
  */
 export function appIconImageUrl(serverUrl: string, addonId: string, icon: Extract<AppIcon, { kind: 'image' }>, dark: boolean): string {
-  const asset = dark && icon.darkAsset !== undefined ? icon.darkAsset : icon.asset
+  return addonAssetUrl(serverUrl, addonId, dark && icon.darkAsset !== undefined ? icon.darkAsset : icon.asset)
+}
+
+/** Where the hub serves a file an addon ships (an icon, a plugin bundle). */
+export function addonAssetUrl(serverUrl: string, addonId: string, asset: string): string {
   const path = asset.split('/').map(encodeURIComponent).join('/')
   return `${serverUrl.replace(/\/+$/, '')}/api/addon-assets/${encodeURIComponent(addonId)}/${path}`
 }
@@ -88,7 +92,15 @@ export function appIconRequest(
   dark: boolean,
   token: string | null,
 ): AppIconRequest {
-  const uri = appIconImageUrl(serverUrl, addonId, icon, dark)
+  return assetRequest(platform, appIconImageUrl(serverUrl, addonId, icon, dark), token)
+}
+
+/** The request for an addon asset (a plugin bundle); authenticated exactly as a snapshot is. */
+export function addonAssetRequest(platform: string, serverUrl: string, addonId: string, asset: string, token: string | null): AppIconRequest {
+  return assetRequest(platform, addonAssetUrl(serverUrl, addonId, asset), token)
+}
+
+function assetRequest(platform: string, uri: string, token: string | null): AppIconRequest {
   return shouldAttachSnapshotBearer({ platform, uri, token }) && token !== null ? { uri, headers: { Authorization: `Bearer ${token}` } } : { uri }
 }
 

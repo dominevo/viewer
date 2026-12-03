@@ -24,6 +24,7 @@ import { useAppStore } from './app-store.js'
 import { effectiveAppId, isOnRoute, launchRestoreRoute } from './native-route.js'
 import { EmbeddedApp } from './EmbeddedApp.js'
 import { applyServerChange } from './server-transition.js'
+import { PluginAppFrame } from '../plugins/PluginAppFrame.js'
 import { ServerSwitchLoader } from './ServerSwitchLoader.js'
 
 export function AppHost(): React.JSX.Element {
@@ -101,7 +102,8 @@ export function AppHost(): React.JSX.Element {
   }, [activeId, catalog])
 
   const info = activeId === null ? null : findApp(catalog, activeId)
-  const framed = info !== null && info.app.entry.kind !== 'native' && !isHostedEntry(info.app.entry)
+  const plugin = info !== null && info.app.entry.kind === 'rn-plugin' ? { ...info, app: { ...info.app, entry: info.app.entry } } : null
+  const framed = info !== null && plugin === null && info.app.entry.kind !== 'native' && !isHostedEntry(info.app.entry)
 
   // The wanted native-route app opens its route ONCE, when an ANSWERED list holds it — also when the
   // answer came after the launch cover gave up. A route the user already moved to is never overridden.
@@ -147,6 +149,11 @@ export function AppHost(): React.JSX.Element {
       {framed ? (
         <View style={[styles.overlay, { backgroundColor: colors.background }]} testID="app-host-frame">
           <EmbeddedApp key={info.app.id} info={info} title={t(info.app.label.key, { defaultValue: info.app.label.fallback })} />
+        </View>
+      ) : null}
+      {plugin !== null ? (
+        <View style={[styles.overlay, { backgroundColor: colors.background }]} testID="app-host-plugin">
+          <PluginAppFrame key={plugin.app.id} info={plugin} title={t(plugin.app.label.key, { defaultValue: plugin.app.label.fallback })} />
         </View>
       ) : null}
       <ServerSwitchLoader />

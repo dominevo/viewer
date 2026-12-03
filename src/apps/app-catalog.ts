@@ -26,7 +26,24 @@ export type AppIcon =
 /** The glyph an app gets when its icon cannot be read: an icon never hides an app. */
 export const DEFAULT_APP_ICON: AppIcon = { kind: 'glyph', name: 'layers' }
 
-export type AppDeclaration = Omit<WireAppDeclaration, 'icon' | 'takesSharedSearch'> & { readonly icon: AppIcon }
+/**
+ * An app the shell runs from a React Native bundle the hub serves (`kind: 'rn-plugin'`, issue
+ * planning#908). `native` / `web` are asset paths under `/api/addon-assets/<addonId>/`; `hostApi` is
+ * the host contract the bundle was built for; `version` is the cache key. Defined here until the
+ * published types carry it.
+ */
+export interface RnPluginEntry {
+  readonly kind: 'rn-plugin'
+  readonly native: string
+  readonly web: string
+  readonly hostApi: number
+  readonly version: string
+}
+
+/** What an app's entry can be: the published kinds, and the plugin. */
+export type ShellAppEntry = AppEntry | RnPluginEntry
+
+export type AppDeclaration = Omit<WireAppDeclaration, 'icon' | 'takesSharedSearch' | 'entry'> & { readonly icon: AppIcon; readonly entry: ShellAppEntry }
 export interface AppInfo {
   readonly addonId: string
   readonly app: AppDeclaration
@@ -79,7 +96,7 @@ function parseLabel(raw: unknown): AppLabel | null {
   return key !== null && key !== '' && fallback !== null ? { key, fallback } : null
 }
 
-function parseEntry(raw: unknown): AppEntry | null {
+function parseEntry(raw: unknown): ShellAppEntry | null {
   if (!isRecord(raw)) return null
   if (raw.kind === 'native') {
     const route = str(raw.route)
@@ -93,6 +110,14 @@ function parseEntry(raw: unknown): AppEntry | null {
   if (raw.kind === 'addon-page') {
     const pageId = str(raw.pageId)
     return pageId === null ? null : { kind: 'addon-page', pageId }
+  }
+  if (raw.kind === 'rn-plugin') {
+    const native = str(raw.native)
+    const web = str(raw.web)
+    const version = str(raw.version)
+    const hostApi = typeof raw.hostApi === 'number' && Number.isInteger(raw.hostApi) ? raw.hostApi : null
+    if (native === null || native === '' || web === null || web === '' || version === null || version === '' || hostApi === null) return null
+    return { kind: 'rn-plugin', native, web, hostApi, version }
   }
   return null
 }
@@ -174,12 +199,12 @@ export function parseAppInfos(raw: unknown): readonly AppInfo[] | null {
  * mount, the way the hub declares it. Any native entry is another app with its own route (see
  * {@link nativeRouteOf}).
  */
-export function isHostedEntry(entry: AppEntry): boolean {
+export function isHostedEntry(entry: ShellAppEntry): boolean {
   return entry.kind === 'web' && entry.path.replace(/\/+$/, '') === VIEWER_WEB_MOUNT
 }
 
 /** The viewer route a native app opens on; `null` for any other entry. */
-export function nativeRouteOf(entry: AppEntry): string | null {
+export function nativeRouteOf(entry: ShellAppEntry): string | null {
   return entry.kind === 'native' ? entry.route : null
 }
 
@@ -208,7 +233,7 @@ export function orderApps(apps: readonly AppInfo[]): readonly AppInfo[] {
  */
 export const FEATURE_GATED_ROUTE_FAMILIES: Readonly<Record<string, ViewerFeatureId>> = { '/media': 'media' }
 
-function gatingFeature(entry: AppEntry): ViewerFeatureId | null {
+function gatingFeature(entry: ShellAppEntry): ViewerFeatureId | null {
   if (entry.kind !== 'native') return null
   const route = entry.route.split(/[?#]/, 1)[0] ?? entry.route
   for (const [family, feature] of Object.entries(FEATURE_GATED_ROUTE_FAMILIES)) {

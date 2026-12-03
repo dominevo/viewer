@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest'
+
+import { HOST_API, HOST_MODULE_IDS, createHostRequire } from '../host-registry.js'
+
+describe('host registry', () => {
+  const react = { marker: 'react' }
+  const require = createHostRequire({ react })
+
+  it('is host API 1 and lists the contract ids', () => {
+    expect(HOST_API).toBe(1)
+    expect([...HOST_MODULE_IDS]).toEqual([
+      'react',
+      'react-native',
+      'react-native-video',
+      'expo-image',
+      'react-native-safe-area-context',
+      'expo-linear-gradient',
+      '@tanstack/react-query',
+      '@react-navigation/native',
+      '@react-navigation/native-stack',
+      '@dominevo/viewer-kit',
+    ])
+  })
+
+  it('returns the registered module itself', () => {
+    expect(require('react')).toBe(react)
+  })
+
+  it('refuses an unknown id by name and host API', () => {
+    expect(() => require('lodash')).toThrow('module lodash is not provided by this app (host API 1)')
+  })
+
+  it('does not resolve inherited object keys', () => {
+    expect(() => require('toString')).toThrow('is not provided by this app')
+    expect(() => require('__proto__')).toThrow('is not provided by this app')
+  })
+})
