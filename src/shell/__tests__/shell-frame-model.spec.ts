@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  backTarget,
+  cleanPath,
+  frameBars,
+  isItemRoot,
+  tabPress,
+} from "../shell-frame-model.js";
+import type { AppNavItem, ShellAppNav } from "../shell-frame-types.js";
+
+const item = (id: string, path: string): AppNavItem => ({
+  id,
+  path,
+  icon: id,
+  label: { key: `nav.${id}`, fallback: id },
+});
+
+const OWNERS: ReadonlyArray<readonly [string, string]> = [
+  ["/camera", "cameras"],
+  ["/cameras", "cameras"],
+  ["/settings", "settings"],
+  ["/rule", "settings"],
+  ["/notifications", "notifications"],
+];
+
+/** A tiny declaration, independent of the real nav-items list: the model is generic. */
+const nav: ShellAppNav = {
+  appId: null,
+  sections: [
+    {
+      id: "main",
+      label: null,
+      items: [item("cameras", "/cameras"), item("settings", "/settings")],
+    },
+  ],
+  hiddenRoots: [item("notifications", "/notifications")],
+  ownerOf: (pathname) => {
+    const path = cleanPath(pathname);
+    return (
+      OWNERS.find(
+        ([prefix]) => path === prefix || path.startsWith(`${prefix}/`),
+      )?.[1] ?? null
+    );
+  },
+};
+
+const bars = (
+  pathname: string,
+  over: Partial<Parameters<typeof frameBars>[0]> = {},
+): ReturnType<typeof frameBars> =>
+  frameBars({
+    pathname,
+    nav,
+    active: "viewer",
+    immersive: false,
+    keyboardOpen: false,
+    ...over,
+  });
+
+describe("frameBars", () => {
+  it("a tab root wears the root top bar and the bottom bar", () => {
+    expect(bars("/cameras")).toEqual({ top: "root", bottom: true });
+  });
+  it("a hidden root (the bell page) is a root too", () => {
+    expect(bars("/notifications")).toEqual({ top: "root", bottom: true });
+  });
+  it("a screen below a root wears the inner top bar and the bottom bar", () => {
+    expect(bars("/settings/cameras")).toEqual({ top: "inner", bottom: true });
+    expect(bars("/rule/3")).toEqual({ top: "inner", bottom: true });
+  });
+  it("immersive hides both bars, on any route", () => {
+    expect(bars("/camera/1", { immersive: true })).toEqual({
+      top: "hidden",
+      bottom: false,
+    });
+    expect(bars("/cameras", { immersive: true })).toEqual({
+      top: "hidden",
+      bottom: false,
+    });
+  });
+  it("a web app gets the web top bar and no bottom bar", () => {
+    expect(bars("/anything", { active: "web" })).toEqual({
+      top: "web",
+      bottom: false,
+    });
+  });
+  it("legacy chrome (media, an rn-plugin) draws no frame bars", () => {
+    expect(bars("/media", { active: "legacy" })).toEqual({
+      top: "hidden",
+      bottom: false,
+    });
+  });
+  it("a Viewer route no entry owns is left to itself", () => {
+    expect(bars("/somewhere-new")).toEqual({ top: "hidden", bottom: false });
+  });
+  it("the bottom bar steps aside while the keyboard is open, the top bar stays", () => {
+    expect(bars("/rule/3", { keyboardOpen: true })).toEqual({
+      top: "inner",
+      bottom: false,
+    });
+  });
+});
+
+describe("isItemRoot", () => {
+  it("is exact, tolerant of a query and a trailing slash", () => {
+    expect(isItemRoot(nav, "/settings")).toBe(true);
+    expect(isItemRoot(nav, "/settings/?tab=1")).toBe(true);
+    expect(isItemRoot(nav, "/settings/cameras")).toBe(false);
+    expect(isItemRoot(nav, "/camera/1")).toBe(false);
+  });
+});
+
+describe("tabPress", () => {
+  it("at the entry root does nothing", () => {
+    expect(tabPress(nav, "/settings", "settings")).toBe("noop");
+  });
+  it("deeper inside the entry pops to its root", () => {
+    expect(tabPress(nav, "/rule/3", "settings")).toBe("popToRoot");
+    expect(tabPress(nav, "/camera/1", "cameras")).toBe("popToRoot");
+  });
+  it("from another entry switches", () => {
+    expect(tabPress(nav, "/cameras", "settings")).toBe("switch");
+    expect(tabPress(nav, "/rule/3", "cameras")).toBe("switch");
+  });
+  it("an unknown entry does nothing", () => {
+    expect(tabPress(nav, "/cameras", "nope")).toBe("noop");
+  });
+});
+
+describe("backTarget", () => {
+  it("pops when the stack can", () => {
+    expect(backTarget(nav, "/rule/3", true)).toEqual({ kind: "pop" });
+  });
+  it("a cold deep link replaces with the owning root", () => {
+    expect(backTarget(nav, "/rule/3", false)).toEqual({
+      kind: "replace",
+      href: "/settings",
+    });
+    expect(backTarget(nav, "/camera/1", false)).toEqual({
+      kind: "replace",
+      href: "/cameras",
+    });
+  });
+  it("at a root, or on an unowned route, there is nowhere to go", () => {
+    expect(backTarget(nav, "/settings", false)).toEqual({ kind: "none" });
+    expect(backTarget(nav, "/somewhere-new", false)).toEqual({ kind: "none" });
+  });
+});

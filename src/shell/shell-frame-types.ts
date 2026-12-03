@@ -1,0 +1,64 @@
+/**
+ * The shell frame's vocabulary (planning#915) — types only.
+ *
+ * A navigation declaration is the hub's own `AppNavItem` / `AppNavSection` (what an app
+ * declares in `app-source.cap.ts`), so the Viewer's tabs, a hub app's side list and a
+ * plugin's list are one shape. Nothing here imports React or the router: the model and its
+ * specs read it directly.
+ */
+import type { AppNavItem, AppNavSection } from "@dominevo/types";
+
+import type { HeaderAction } from "../components/ScreenHeader.js";
+
+export type { AppNavItem, AppNavSection };
+
+/** An action the frame's top bar draws — today's `ScreenHeader` action, unchanged. */
+export type ShellActionDecl = HeaderAction;
+
+/** What an app tells the frame about its own screens. */
+export interface ShellAppNav {
+  /** The hub app id; `null` is the Viewer, the app the shell hosts itself. */
+  readonly appId: string | null;
+  /** The bottom bar / side list entries, in order. */
+  readonly sections: readonly AppNavSection[];
+  /** Roots that are not a bar entry (the bell's notifications page). */
+  readonly hiddenRoots: readonly AppNavItem[];
+  /** The id of the entry a path belongs to (a detail belongs to its list); `null` = undeclared. */
+  readonly ownerOf: (pathname: string) => string | null;
+  /** Actions the top bar shows on every root of this app. */
+  readonly rootActions?: readonly ShellActionDecl[];
+}
+
+/** How a screen asks the top bar to back out. */
+export type ShellBack = "auto" | "none" | (() => void);
+
+/** What a screen declares for the top bar. */
+export interface ShellHeaderSpec {
+  readonly title?: string;
+  readonly subtitle?: string;
+  readonly back?: ShellBack;
+  readonly actions?: readonly ShellActionDecl[];
+}
+
+/** The top bar the frame draws: a root list page, an inner screen, a web app, or none. */
+export type TopBarKind = "root" | "inner" | "web" | "hidden";
+
+export interface FrameBars {
+  readonly top: TopBarKind;
+  readonly bottom: boolean;
+}
+
+/**
+ * Who is in the frame: the Viewer (declared screens), a web app, or `legacy` — media, an
+ * rn-plugin, an undeclared route, anything that still draws its own chrome.
+ */
+export type ActiveFrame = "viewer" | "web" | "legacy";
+
+/** What pressing a bar entry means. The model never calls the router. */
+export type TabPressIntent = "noop" | "popToRoot" | "switch";
+
+/** Where back goes. `replace` is the cold deep link: nothing to pop, so land on the owning root. */
+export type BackTarget =
+  | { readonly kind: "pop" }
+  | { readonly kind: "replace"; readonly href: string }
+  | { readonly kind: "none" };
