@@ -24,20 +24,20 @@ describe('where a framed app is sent on ready', () => {
   it('an addon page on the handoff plan: navigates until the page reports being there, again after a reload', () => {
     const h = harness('webview-handoff', page)
     h.ready()
-    h.ready(null, '/addon/homematic-ccu')
-    h.ready(null, '/addon/homematic-ccu')
-    expect(h.sent).toEqual(['/addon/homematic-ccu'])
+    h.ready(null, '/app/homematic-ccu')
+    h.ready(null, '/app/homematic-ccu')
+    expect(h.sent).toEqual(['/app/homematic-ccu'])
     h.reset()
     h.ready()
-    expect(h.sent).toEqual(['/addon/homematic-ccu', '/addon/homematic-ccu'])
+    expect(h.sent).toEqual(['/app/homematic-ccu', '/app/homematic-ccu'])
   })
 
   it('the admin redirecting to its last page after the first ready (the Logs bug) is navigated away from again', () => {
     const h = harness('webview-handoff', page)
     h.ready(null, '/')
     h.ready(null, '/system/logs')
-    h.ready(null, '/addon/homematic-ccu')
-    expect(h.sent).toEqual(['/addon/homematic-ccu', '/addon/homematic-ccu'])
+    h.ready(null, '/app/homematic-ccu')
+    expect(h.sent).toEqual(['/app/homematic-ccu', '/app/homematic-ccu'])
   })
 
   it('stops after MAX_ATTEMPTS when the page keeps redirecting', () => {
@@ -57,28 +57,28 @@ describe('where a framed app is sent on ready', () => {
 
   it('a page that already reports its own path is left alone', () => {
     const h = harness('webview-handoff', page)
-    h.ready(null, '/addon/homematic-ccu')
+    h.ready(null, '/app/homematic-ccu')
     expect(h.sent).toEqual([])
   })
 
   it('a search result path wins and spends the page navigation of that load', () => {
     const h = harness('webview-handoff', page)
-    h.ready('/addon/homematic-ccu/devices')
-    h.ready(null, '/addon/homematic-ccu/devices')
+    h.ready('/app/homematic-ccu/devices')
+    h.ready(null, '/app/homematic-ccu/devices')
     h.ready()
-    expect(h.sent).toEqual(['/addon/homematic-ccu/devices'])
+    expect(h.sent).toEqual(['/app/homematic-ccu/devices'])
   })
 
   it('a redirect after a search-result navigate retries that path, not the page root', () => {
     const h = harness('webview-handoff', page)
-    h.ready('/addon/homematic-ccu/devices', '/')
+    h.ready('/app/homematic-ccu/devices', '/')
     h.ready(null, '/system/logs')
-    expect(h.sent).toEqual(['/addon/homematic-ccu/devices', '/addon/homematic-ccu/devices'])
+    expect(h.sent).toEqual(['/app/homematic-ccu/devices', '/app/homematic-ccu/devices'])
   })
 
   it('after arrival, a ready at a different path (the user navigated away) is left alone', () => {
     const h = harness('webview-handoff', page)
-    h.ready(null, '/addon/homematic-ccu')
+    h.ready(null, '/app/homematic-ccu')
     h.ready(null, '/system/logs')
     expect(h.sent).toEqual([])
   })
