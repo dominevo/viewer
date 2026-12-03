@@ -28,6 +28,9 @@ vi.mock('../../app/ServerProvider.js', async (orig) => ({
   useServer: () => ({ token: 't', server: { id: 'hub-1' } }),
 }))
 
+vi.mock('../../apps/ShellAvatarButton.js', () => ({ ShellAvatarButton: () => null }))
+vi.mock('../../apps/use-shell.js', () => ({ useShellRailShown: () => false }))
+
 import { PluginAppFrame } from '../PluginAppFrame.js'
 
 const info = {
@@ -48,5 +51,17 @@ describe.each(['network', 'eval-error', 'host-mismatch'] as const)('plugin failu
     expect(useAppStore.getState().lastApp).toBeNull()
     fireEvent.click(leave)
     expect(useAppStore.getState().active.appId).toBeNull()
+  })
+})
+
+describe('plugin shell chrome', () => {
+  it('mounts the shell strip with the app name and a reload, under which the plugin fills the area', async () => {
+    load.result = { status: 'network', message: 'x' } as PluginLoad
+    const view = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
+    await waitFor(() => view.getByTestId('plugin-leave'))
+    expect(view.getByTestId('shell-strip')).toBeTruthy()
+    expect(view.getByTestId('app-strip-back')).toBeTruthy()
+    expect(view.getByTestId('app-strip-reload')).toBeTruthy()
+    expect(view.getByText('Media')).toBeTruthy()
   })
 })

@@ -34,8 +34,8 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.37',
     date: '2026-12-03',
     notes: {
-      en: ['The device info on a camera tile is compact again, with coloured icons'],
-      it: ['Le info dispositivo sul riquadro camera sono di nuovo compatte, con icone colorate'],
+      en: ['The device info on a camera tile is compact again, with coloured icons', 'Addon apps now sit under the same top bar as every other app'],
+      it: ['Le info dispositivo sul riquadro camera sono di nuovo compatte, con icone colorate', "Le app degli addon hanno la stessa barra in alto delle altre app"],
     },
   },
   {
