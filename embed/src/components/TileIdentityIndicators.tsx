@@ -440,10 +440,10 @@ const DEVICE_INFO_GLYPHS: Readonly<Record<DeviceInfoGlyph, readonly string[]>> =
   ethernet: ['m15 20 3-3h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2l3 3z', 'M6 8v1', 'M10 8v1', 'M14 8v1', 'M18 8v1'],
 }
 
-function DeviceInfoIcon({ glyph }: { readonly glyph: DeviceInfoGlyph }) {
+function DeviceInfoIcon({ glyph, color }: { readonly glyph: DeviceInfoGlyph; readonly color: string }) {
   return (
     <svg
-      style={{ width: ov(13), height: ov(13), flex: 'none' }}
+      style={{ width: ov(14), height: ov(14), flex: 'none', color }}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -492,14 +492,24 @@ export function TileDeviceInfo({ info, labels }: { readonly info: DeviceInfo | u
         : net.strengthPct !== null && net.strengthPct < WEAK_WIFI_PCT
           ? 'var(--color-warning)'
           : muted
-  const item: CSSProperties = { display: 'flex', alignItems: 'center', gap: ov(4) }
+  // Each metric's glyph wears its own token; the value keeps the muted / state tone.
+  const clockIcon = 'var(--color-primary)'
+  const batteryIcon =
+    info.battery?.charging === true
+      ? 'var(--color-info)'
+      : batteryColor === muted
+        ? 'var(--color-success)'
+        : batteryColor
+  const netIcon = netColor === muted ? 'var(--color-info)' : netColor
+  const item: CSSProperties = { display: 'flex', alignItems: 'center', gap: ov(2) }
   return (
     <div style={ROW} data-testid="tile-device-info">
       <span
         style={{
           ...pillBase,
-          gap: ov(8),
-          padding: `${ov(4)} ${ov(8)}`,
+          gap: ov(4),
+          padding: `${ov(2)} ${ov(4)}`,
+          borderRadius: ov(6),
           fontSize: ov(11),
           fontWeight: 600,
           background: 'var(--color-surface)',
@@ -507,19 +517,23 @@ export function TileDeviceInfo({ info, labels }: { readonly info: DeviceInfo | u
         }}
       >
         <span style={item} data-testid="tile-device-info-clock">
-          <DeviceInfoIcon glyph="clock" />
+          <DeviceInfoIcon glyph="clock" color={clockIcon} />
           {clock}
         </span>
         {info.battery ? (
           <span style={{ ...item, color: batteryColor }} data-testid="tile-device-info-battery">
-            <DeviceInfoIcon glyph={batteryGlyph} />
+            <DeviceInfoIcon glyph={batteryGlyph} color={batteryIcon} />
             {`${String(info.battery.percentage)}%`}
           </span>
         ) : null}
         {net ? (
-          <span style={{ ...item, color: netColor }} data-testid="tile-device-info-network">
-            <DeviceInfoIcon glyph={networkGlyph(net.kind)} />
-            {net.kind === 'offline' ? labels.offline : (net.label ?? net.kind)}
+          <span
+            style={item}
+            role="img"
+            aria-label={net.kind === 'offline' ? labels.offline : (net.label ?? net.kind)}
+            data-testid="tile-device-info-network"
+          >
+            <DeviceInfoIcon glyph={networkGlyph(net.kind)} color={netIcon} />
           </span>
         ) : null}
       </span>

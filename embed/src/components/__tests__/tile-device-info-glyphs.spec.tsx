@@ -45,4 +45,19 @@ describe('TileDeviceInfo glyphs', () => {
     draw({ locale: 'en', battery: null, network: { kind, strengthPct: null, label: 'x' } })
     expect(glyphOf('tile-device-info-network')).toBe(glyph)
   })
+
+  it('the network shows no text, only its glyph, and names itself for screen readers', () => {
+    draw({ locale: 'en', battery: null, network: { kind: 'cellular', strengthPct: null, label: '5G' } })
+    const net = screen.getByTestId('tile-device-info-network')
+    expect(net.textContent).toBe('')
+    expect(net.getAttribute('aria-label')).toBe('5G')
+  })
+
+  it('each metric glyph wears its own token', () => {
+    draw({ locale: 'en', battery: { percentage: 80, charging: false }, network: { kind: 'wifi', strengthPct: 90, label: '90%' } })
+    const color = (id: string) => screen.getByTestId(id).querySelector('svg')?.style.color
+    expect(color('tile-device-info-clock')).toBe('var(--color-primary)')
+    expect(color('tile-device-info-battery')).toBe('var(--color-success)')
+    expect(color('tile-device-info-network')).toBe('var(--color-info)')
+  })
 })
