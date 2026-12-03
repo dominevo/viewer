@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.37',
+    date: '2026-12-03',
+    notes: {
+      en: ['The device info on a camera tile is compact again, with coloured icons'],
+      it: ['Le info dispositivo sul riquadro camera sono di nuovo compatte, con icone colorate'],
+    },
+  },
+  {
     version: '0.1.36',
     date: '2026-12-03',
     notes: {
