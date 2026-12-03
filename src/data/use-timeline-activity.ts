@@ -10,7 +10,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { log } from '../lib/logger.js'
-import { capQuery, isRecord } from './cap-query.js'
+import { isRecord, capQuery, capQueryUntyped } from './cap-query.js'
 import { parseScopeRowHeads, scopeRowsOf, isReadRow } from './scope-rows.js'
 import {
   fetchAvailabilityRows,
@@ -263,7 +263,7 @@ export function useTimelineActivity(
       // and the single-camera one does not have to.
       const [rawDensity, rawAvailability] = await Promise.all([
         multi
-          ? capQuery(client, 'pipelineAnalytics', 'getEventDensityBatch', {
+          ? capQueryUntyped(client, 'pipelineAnalytics', 'getEventDensityBatch', {
               deviceIds: ask.asked,
               since: fromMs,
               until: toMs,

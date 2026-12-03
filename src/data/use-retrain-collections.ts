@@ -13,7 +13,7 @@ import type { TFunction } from 'i18next'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useServer } from '../app/ServerProvider.js'
 import { sessionDiscriminator } from '../app/session-key.js'
-import { capMutateOrThrow, capQuery, isRecord } from './cap-query.js'
+import { isRecord, capQuery, capMutateOrThrow } from './cap-query.js'
 import { useHasFeature } from './use-me.js'
 
 export interface RetrainCollectionRow {

@@ -24,7 +24,7 @@
  */
 import { useQuery } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capQuery, isRecord } from './cap-query.js'
+import { isRecord, capQuery } from './cap-query.js'
 
 /** How often the count is re-read while any overlay is showing it. */
 export const LIVE_VIEWERS_POLL_MS = 10_000

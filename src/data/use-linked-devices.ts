@@ -21,7 +21,7 @@
  */
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capQuery, isRecord } from './cap-query.js'
+import { isRecord, capQuery } from './cap-query.js'
 import { toAccessory, toFeatures, type AccessoryDevice } from './use-accessories.js'
 import { RECONCILE_MS } from './reconcile.js'
 

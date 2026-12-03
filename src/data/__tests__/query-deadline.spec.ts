@@ -18,7 +18,7 @@ import {
   QueryDeadlineError,
   BOOT_QUERY_DEADLINE_MS,
 } from '../query-deadline.js'
-import { capQuery, CAP_QUERY_DEADLINE_MS } from '../cap-query.js'
+import { CAP_QUERY_DEADLINE_MS, capQuery } from '../cap-query.js'
 
 /** A call that never settles — a cap routed at a node that just died. */
 const never = <T,>(): Promise<T> => new Promise<T>(() => {})

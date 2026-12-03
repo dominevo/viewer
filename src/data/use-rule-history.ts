@@ -25,7 +25,7 @@ import { NcHistoryEntrySchema, NcRuleLastRunsSchema } from '@dominevo/types/clie
 import type { NcHistoryEntry, NcRuleLastRuns } from '@dominevo/types'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { log } from '../lib/logger.js'
-import { BULK_QUERY_DEADLINE_MS, capQuery, isRecord } from './cap-query.js'
+import { BULK_QUERY_DEADLINE_MS, isRecord, capQuery } from './cap-query.js'
 import { ncNotConnectedError } from './nc-errors.js'
 import { useAdminVerdict, type AdminVerdict } from './use-me.js'
 import type { RuleLastRunsRead } from '../components/notifications/rule-last-run.js'

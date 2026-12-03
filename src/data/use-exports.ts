@@ -21,7 +21,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutate, capQuery, isRecord } from './cap-query.js'
+import { isRecord, capQuery, capMutate, capMutateUntyped } from './cap-query.js'
 import { log } from '../lib/logger.js'
 
 /** Lifecycle state of an export job / history row. Mirrors `ExportStateSchema`. */
@@ -264,7 +264,7 @@ export function useCreateExport(): UseMutationResult<ExportRecord | null, Error,
     mutationFn: async (input) => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      const raw = await capMutate(
+      const raw = await capMutateUntyped(
         system.trpcClient as Record<string, unknown>,
         'recordingExport',
         'createExport',

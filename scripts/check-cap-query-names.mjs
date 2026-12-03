@@ -129,7 +129,7 @@ const AHEAD_OF_PUBLISHED = new Map([])
  * available" at the operator — a wrong name there is the same defect wearing a
  * different coat, so the guard watches the write path too.
  */
-const CALL = /cap(?:Query|MutateOrThrow|Mutate)\s*\(\s*([\s\S]{0,400}?)\)\s*(?:as|;|,|\n|\.)/g
+const CALL = /cap(?:Query|MutateOrThrow|Mutate)(?:Untyped)?\s*\(\s*([\s\S]{0,400}?)\)\s*(?:as|;|,|\n|\.)/g
 const failures = []
 const unchecked = []
 const knownBroken = new Set()

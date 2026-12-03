@@ -10,7 +10,7 @@
 import { useCallback, useMemo } from 'react'
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutate, capMutateOrThrow, capQuery, BULK_QUERY_DEADLINE_MS, type CapQueryInput } from '../data/cap-query.js'
+import { BULK_QUERY_DEADLINE_MS, type CapQueryInput, capQueryUntyped, capMutate, capMutateOrThrow } from '../data/cap-query.js'
 import {
   parseContinue,
   parseDetail,
@@ -70,7 +70,7 @@ function useClientRef(): { readonly client: () => Client | null; readonly connec
 
 async function read(client: Client | null, method: string, input: CapQueryInput): Promise<unknown> {
   if (client === null) throw new Error('not connected')
-  const raw = await capQuery(client, MEDIA_CAP, method, input, { deadlineMs: BULK_QUERY_DEADLINE_MS, rethrow: true })
+  const raw = await capQueryUntyped(client, MEDIA_CAP, method, input, { deadlineMs: BULK_QUERY_DEADLINE_MS, rethrow: true })
   // `capQuery` answers null for a hub with no such capability: the library is absent, never "empty".
   if (raw === null) throw new Error('media library not available')
   return raw

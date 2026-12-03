@@ -11,7 +11,7 @@
  */
 import { useQuery } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capQuery, isRecord } from './cap-query.js'
+import { isRecord, capQuery } from './cap-query.js'
 
 /** Who provides a device, as the identity row names it. */
 export interface DeviceProviderRef {

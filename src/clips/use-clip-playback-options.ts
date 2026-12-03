@@ -33,7 +33,7 @@ import {
   type ClipControlsView,
 } from './clip-controls.js'
 import {
-  parseClipPlaybackOptions,
+  readClipPlaybackOptions,
   type ClipPlaybackPresence,
 } from './clip-playback-options.js'
 
@@ -93,7 +93,9 @@ export function useClipPlaybackOptions(
     queryFn: async () => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      const raw: unknown = await capQuery(
+      // `enabled: asked` guarantees both; the narrowing is for the types.
+      if (deviceId === null || provider === null) throw new Error('not asked')
+      const wire = await capQuery(
         system.trpcClient as unknown as Record<string, unknown>,
         'videoclips',
         'getPlaybackOptions',
@@ -102,7 +104,7 @@ export function useClipPlaybackOptions(
         // everything else is a failure the caller must be able to tell apart.
         { rethrow: true },
       )
-      return parseClipPlaybackOptions(raw)
+      return readClipPlaybackOptions(wire)
     },
   })
 

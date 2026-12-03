@@ -31,7 +31,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { log } from '../lib/logger.js'
-import { BULK_QUERY_DEADLINE_MS, capQuery, isRecord } from './cap-query.js'
+import { BULK_QUERY_DEADLINE_MS, isRecord, capQuery } from './cap-query.js'
 import { planSnapshotLinkPoll, SNAPSHOT_LINK_POLL_SLICES } from './snapshot-link-slices.js'
 
 /**

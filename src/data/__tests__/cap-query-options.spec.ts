@@ -14,7 +14,7 @@
  * camera for five minutes while the hub held 380 tracks.
  */
 import { describe, it, expect, vi } from 'vitest'
-import { capQuery, CAP_QUERY_DEADLINE_MS, BULK_QUERY_DEADLINE_MS } from '../cap-query.js'
+import { CAP_QUERY_DEADLINE_MS, BULK_QUERY_DEADLINE_MS, capQuery, capQueryUntyped } from '../cap-query.js'
 import { isQueryDeadlineError } from '../query-deadline.js'
 
 vi.mock('../../lib/logger.js', () => ({
@@ -29,11 +29,11 @@ function clientWith(query: () => Promise<unknown>): Record<string, unknown> {
 describe('capQuery — the default contract is unchanged', () => {
   it('still swallows a server error to null when no options are given', async () => {
     const client = clientWith(() => Promise.reject(new Error('boom')))
-    await expect(capQuery(client, 'pipelineAnalytics', 'listTracks', {})).resolves.toBeNull()
+    await expect(capQueryUntyped(client, 'pipelineAnalytics', 'listTracks', {})).resolves.toBeNull()
   })
 
   it('still returns null for a cap this hub does not have', async () => {
-    await expect(capQuery({}, 'pipelineAnalytics', 'listTracks', {})).resolves.toBeNull()
+    await expect(capQueryUntyped({}, 'pipelineAnalytics', 'listTracks', {})).resolves.toBeNull()
   })
 })
 
@@ -41,7 +41,7 @@ describe('capQuery — rethrow separates "no answer" from "no feature"', () => {
   it('propagates a server error so React Query can record a failure', async () => {
     const client = clientWith(() => Promise.reject(new Error('boom')))
     await expect(
-      capQuery(client, 'pipelineAnalytics', 'listTracks', {}, { rethrow: true }),
+      capQueryUntyped(client, 'pipelineAnalytics', 'listTracks', {}, { rethrow: true }),
     ).rejects.toThrow('boom')
   })
 
@@ -49,7 +49,7 @@ describe('capQuery — rethrow separates "no answer" from "no feature"', () => {
     // The distinction matters downstream: "this took too long" and "the server
     // said no" want different words on screen.
     const client = clientWith(() => new Promise(() => { /* never settles */ }))
-    const err = await capQuery(
+    const err = await capQueryUntyped(
       client,
       'pipelineAnalytics',
       'listTracks',
@@ -63,7 +63,7 @@ describe('capQuery — rethrow separates "no answer" from "no feature"', () => {
     // A hub too old to have the procedure is not a failure to reach one, and
     // putting the screen into a permanent error state over it would be wrong.
     await expect(
-      capQuery({}, 'pipelineAnalytics', 'listTracks', {}, { rethrow: true }),
+      capQueryUntyped({}, 'pipelineAnalytics', 'listTracks', {}, { rethrow: true }),
     ).resolves.toBeNull()
   })
 })
@@ -81,7 +81,7 @@ describe('capQuery — a void procedure is called with NO argument', () => {
       return { id: 'u-1', username: 'alice', isAdmin: true }
     })
     const client = { auth: { me: { query } } }
-    await expect(capQuery(client, 'auth', 'me')).resolves.toEqual({
+    await expect(capQueryUntyped(client, 'auth', 'me')).resolves.toEqual({
       id: 'u-1',
       username: 'alice',
       isAdmin: true,
@@ -104,7 +104,7 @@ describe('capQuery — the deadline is the caller\'s to choose', () => {
   it('honours a caller deadline instead of the badge-sized default', async () => {
     const client = clientWith(() => new Promise(() => { /* never settles */ }))
     const t0 = Date.now()
-    await capQuery(client, 'pipelineAnalytics', 'listTracks', {}, { deadlineMs: 10 })
+    await capQueryUntyped(client, 'pipelineAnalytics', 'listTracks', {}, { deadlineMs: 10 })
     // Far below CAP_QUERY_DEADLINE_MS: proof the override is what bounded it.
     expect(Date.now() - t0).toBeLessThan(CAP_QUERY_DEADLINE_MS)
   })

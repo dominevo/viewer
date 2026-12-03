@@ -5,7 +5,7 @@
  */
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capQuery, isRecord } from './cap-query.js'
+import { isRecord, capQuery } from './cap-query.js'
 import { RECONCILE_MS } from './reconcile.js'
 import { toProviderRef, type DeviceProviderRef } from './device-provider-label.js'
 import {

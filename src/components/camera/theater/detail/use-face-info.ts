@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConnection } from '../../../../connection/ConnectionProvider.js'
-import { capQuery, isRecord } from '../../../../data/cap-query.js'
+import { isRecord, capQuery } from '../../../../data/cap-query.js'
 import {
   collectFaceIdsForIdentity,
   FACE_ID_RESOLUTION_QUERY,

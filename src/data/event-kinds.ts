@@ -8,7 +8,7 @@
  * `color` is not the cluster palette (D939), so the stored `color` is always
  * the current palette entry for that kind.
  */
-import { isRecord } from './cap-query.js'
+import { isRecord, capQuery } from './cap-query.js'
 import { paintCurrentKind } from '../../shared/palette.js'
 
 /** Two levels only (v1): macro (timeline lane) → sub (events-page leaf). */

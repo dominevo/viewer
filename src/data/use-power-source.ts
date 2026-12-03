@@ -26,7 +26,7 @@ import {
 } from '@tanstack/react-query'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutateOrThrow, capQuery } from './cap-query.js'
+import { capQuery, capMutateOrThrow } from './cap-query.js'
 import { RECONCILE_MS } from './reconcile.js'
 import {
   parsePowerSourceActionResult,

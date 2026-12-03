@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { DeviceSearchInput, DeviceSearchItem, DeviceSearchResult } from '@dominevo/types'
 
 import { useConnection } from '../../connection/ConnectionProvider.js'
-import { capQuery, isRecord } from '../../data/cap-query.js'
+import { isRecord, capQuery } from '../../data/cap-query.js'
 import { mergePages } from './device-value-picker-model.js'
 
 /** The text the hub is asked about trails the keystrokes by this much. */

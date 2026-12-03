@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutate, capMutateOrThrow, capQuery } from './cap-query.js'
+import { capQuery, capMutate, capMutateOrThrowUntyped } from './cap-query.js'
 import {
   enabledEntries,
   NAVIGATION_VECTORS,
@@ -100,7 +100,7 @@ export function useNavigation(deviceId: number, enabled: boolean): NavigationCon
       const c = client()
       if (!c) return
       setError(null)
-      void capMutateOrThrow(c, 'navigation', method, { deviceId, ...input })
+      void capMutateOrThrowUntyped(c, 'navigation', method, { deviceId, ...input })
         .then(() => {
           void refetchStatus()
         })

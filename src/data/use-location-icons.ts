@@ -30,7 +30,7 @@ import {
   type DrawableLocationIcon,
 } from '../components/cameras/location-icons.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capQuery } from './cap-query.js'
+import { capQueryUntyped } from './cap-query.js'
 import { RECONCILE_MS } from './reconcile.js'
 
 export const LOCATION_ICONS_KEY = 'location-icons'
@@ -69,7 +69,7 @@ export function useLocationIcons(): UseQueryResult<LocationIconMap> {
     queryFn: async () => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      const raw: unknown = await capQuery(
+      const raw: unknown = await capQueryUntyped(
         system.trpcClient as unknown as Record<string, unknown>,
         'deviceManager',
         'listLocationIcons',

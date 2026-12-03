@@ -10,7 +10,7 @@
  * `@dominevo/types/client`, and the retrain Zod schemas are not on that entry
  * yet. Structural checks here keep the same refuse-on-malformed contract.
  */
-import { isRecord } from './cap-query.js'
+import { isRecord, capQuery } from './cap-query.js'
 import type {
   RetrainAnnotation,
   RetrainAnnotationDraft,

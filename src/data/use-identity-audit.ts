@@ -15,7 +15,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutateOrThrow, capQuery, isRecord } from './cap-query.js'
+import { isRecord, capQuery, capMutateOrThrow } from './cap-query.js'
 import { IDENTITIES_KEY } from './face-query-keys.js'
 
 const AUDIT_KEY = 'face-identity-audit'

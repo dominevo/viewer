@@ -25,7 +25,7 @@ import { useCallback, useMemo } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { log } from '../lib/logger.js'
-import { BULK_QUERY_DEADLINE_MS, capQuery, isRecord } from './cap-query.js'
+import { BULK_QUERY_DEADLINE_MS, isRecord, capQueryUntyped } from './cap-query.js'
 import {
   idsFromScopeKey,
   planScopeAsk,
@@ -523,7 +523,7 @@ async function fetchScopedHalf(
 
   while (events.length < TRACKS_MAX_ROWS) {
     pages += 1
-    const raw = await capQuery(
+    const raw = await capQueryUntyped(
       client as Record<string, unknown>,
       'pipelineAnalytics',
       'listRecentTracks',
@@ -679,7 +679,7 @@ export function useDeviceTracks(
       id: (e) => e.id,
       fetchPage: async ({ until, limit }) => {
         pages += 1
-        const raw = await capQuery(
+        const raw = await capQueryUntyped(
           system.trpcClient as Record<string, unknown>,
           'pipelineAnalytics',
           'listTracks',

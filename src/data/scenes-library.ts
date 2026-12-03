@@ -10,7 +10,7 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { BULK_QUERY_DEADLINE_MS, capQuery, isRecord } from './cap-query.js'
+import { BULK_QUERY_DEADLINE_MS, isRecord, capQuery } from './cap-query.js'
 import { useCameras } from './use-cameras.js'
 
 /** The hub's cap bound for one batch (`deviceIds.max(200)`). */

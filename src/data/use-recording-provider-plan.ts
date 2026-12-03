@@ -31,7 +31,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo } from 'react'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { cameraRecordingProvider, useCameraPrefsStore } from '../store/camera-prefs-store.js'
-import { capQuery } from './cap-query.js'
+import { capQuery, capQueryUntyped } from './cap-query.js'
 import {
   RECORDING_SOURCE_DOMINEVO_ADDON,
   parseRecordingSources,
@@ -227,7 +227,7 @@ export async function fetchAvailabilityRows(
   const calls: Promise<unknown>[] = []
   if (plan.ours.length > 1) {
     calls.push(
-      capQuery(
+      capQueryUntyped(
         client,
         'recordingArchive',
         'getAvailabilityBatch',

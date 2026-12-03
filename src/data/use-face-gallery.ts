@@ -17,7 +17,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capQuery, isRecord } from './cap-query.js'
+import { isRecord, capQuery } from './cap-query.js'
 import { toFaceBox, type FaceBox } from './face-full-picture.js'
 import { absoluteMediaPath, buildMediaIdUrl } from './event-media-url.js'
 import { reloadEventsFeedsAfterBurst } from '../events/events-feed-registry.js'

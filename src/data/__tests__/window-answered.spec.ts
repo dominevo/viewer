@@ -48,7 +48,7 @@ vi.mock('../../connection/ConnectionProvider.js', () => ({
 }))
 vi.mock('../cap-query.js', async (importOriginal) => {
   const orig = await importOriginal<typeof import('../cap-query.js')>()
-  return { ...orig, capQuery: () => nextAnswer() }
+  return { ...orig, capQuery: () => nextAnswer(), capQueryUntyped: () => nextAnswer() }
 })
 vi.mock('../use-recording-provider-plan.js', () => ({
   useRecordingProviderPlan: () => ({ ours: [7], pinned: [], unresolved: [], ready: true }),

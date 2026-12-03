@@ -20,7 +20,7 @@ import type { ZoneView } from '../components/cameras/camera-locations.js'
 import type { PickerZonesRead } from '../components/notifications/device-picker-model.js'
 import { drawableIcon, type DrawableLocationIcon } from '../components/cameras/location-icons.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capQuery } from './cap-query.js'
+import { capQuery, capQueryUntyped } from './cap-query.js'
 import { RECONCILE_MS } from './reconcile.js'
 
 export const SITE_ZONES_KEY = 'site-zones'
@@ -64,7 +64,7 @@ export function useSiteZones(): UseQueryResult<readonly SiteZoneView[]> {
     queryFn: async () => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      const raw: unknown = await capQuery(
+      const raw: unknown = await capQueryUntyped(
         system.trpcClient as unknown as Record<string, unknown>,
         'deviceManager',
         'listSiteZones',

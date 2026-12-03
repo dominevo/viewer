@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutateOrThrow, capQuery, isRecord } from './cap-query.js'
+import { isRecord, capQuery, capMutateOrThrowUntyped } from './cap-query.js'
 import {
   parseRemoteCommandList,
   remoteLayoutFromTemplates,
@@ -147,7 +147,7 @@ export function useRemotePress(deviceId: number): RemotePress {
         return false
       }
       try {
-        const raw = await capMutateOrThrow(
+        const raw = await capMutateOrThrowUntyped(
           system.trpcClient as unknown as Record<string, unknown>,
           'remote',
           method,

@@ -17,7 +17,8 @@
 import { useCallback, useState } from 'react'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capQuery, isRecord } from '../data/cap-query.js'
+import { capQuery } from '../data/cap-query.js'
+import type { CapOutput } from '../data/cap-types.js'
 import { clipServedMismatch, type ClipProfile, type ClipServedMismatch } from './clip-quality.js'
 import { noteClipPlayback } from './clip-telemetry.js'
 import { log } from '../lib/logger.js'
@@ -52,14 +53,15 @@ export interface UseClipPlayback {
   readonly close: () => void
 }
 
-function parsePlayback(raw: unknown, asked: ClipProfile | null): ResolvedClipPlayback | null {
-  if (!isRecord(raw)) return null
-  const { playbackUrl, format, served } = raw
-  if (typeof playbackUrl !== 'string' || playbackUrl.length === 0) return null
+type ClipPlaybackWire = CapOutput<'videoclips', 'getClipPlayback'>
+
+/** The answer's own shape is typed; what is left is "an empty address plays nothing" and the `mp4` default. */
+function readPlayback(wire: ClipPlaybackWire | null, asked: ClipProfile | null): ResolvedClipPlayback | null {
+  if (wire === null || wire.playbackUrl.length === 0) return null
   return {
-    playbackUrl,
-    format: typeof format === 'string' && format.length > 0 ? format : 'mp4',
-    mismatch: clipServedMismatch(asked, typeof served === 'string' ? served : null),
+    playbackUrl: wire.playbackUrl,
+    format: wire.format ?? 'mp4',
+    mismatch: clipServedMismatch(asked, wire.served ?? null),
   }
 }
 
@@ -75,14 +77,14 @@ export function useClipPlayback(): UseClipPlayback {
         try {
           const system = controller.getSystem()
           if (!system) throw new Error('not connected')
-          const raw: unknown = await capQuery(
+          const wire = await capQuery(
             system.trpcClient as unknown as Record<string, unknown>,
             'videoclips',
             'getClipPlayback',
             { deviceId, clipId, ...(profile !== null ? { profile } : {}) },
             { rethrow: true },
           )
-          const playback = parsePlayback(raw, profile)
+          const playback = readPlayback(wire, profile)
           if (playback === null) {
             // A mint that ANSWERED with nothing usable is its own outcome, and
             // it used to be the quietest failure here: no log, no counter.

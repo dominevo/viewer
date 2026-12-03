@@ -38,7 +38,7 @@ import {
 } from '@tanstack/react-query'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutateOrThrow, isRecord } from './cap-query.js'
+import { isRecord, capMutateOrThrow } from './cap-query.js'
 import { trackByIdQueryKey } from './use-track-by-id.js'
 import type { TrackSummary } from './track-events.js'
 import { useTrackFlagOverlayStore } from '../store/track-flag-overlay-store.js'

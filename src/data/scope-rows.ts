@@ -14,7 +14,7 @@
  * honest reading of a row we could not understand. Defaulting the other way
  * would let a malformed answer claim "read, and empty".
  */
-import { isRecord } from './cap-query.js'
+import { isRecord, capQuery } from './cap-query.js'
 import type { ScopeReadRow } from '../components/camera/theater/timeline-scope-read.js'
 
 /** The rows of a batch answer, or `[]` when the answer is not an array (an

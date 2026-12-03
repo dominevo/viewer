@@ -37,7 +37,7 @@ import {
 } from '@tanstack/react-query'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutateOrThrow, capQuery } from './cap-query.js'
+import { capQuery, capMutateOrThrowUntyped } from './cap-query.js'
 import { RECONCILE_MS } from './reconcile.js'
 import {
   applySwitchOptimistic,
@@ -118,7 +118,7 @@ export function useSetCameraSwitch(
     mutationFn: async ({ switchId, enabled }) => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      const raw: unknown = await capMutateOrThrow(
+      const raw: unknown = await capMutateOrThrowUntyped(
         system.trpcClient as unknown as Record<string, unknown>,
         'pipelineOrchestrator',
         'setCameraSwitch',

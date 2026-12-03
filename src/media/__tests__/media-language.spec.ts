@@ -19,7 +19,10 @@ vi.mock('../../connection/ConnectionProvider.js', () => ({
 vi.mock('../../data/cap-query.js', () => ({
   BULK_QUERY_DEADLINE_MS: 1,
   capMutate: vi.fn(),
-  capQuery: async (_c: unknown, _cap: string, method: string, input: Record<string, unknown>) => {
+  capMutateUntyped: vi.fn(),
+  capMutateOrThrowUntyped: vi.fn(),
+  capQuery: vi.fn(),
+  capQueryUntyped: async (_c: unknown, _cap: string, method: string, input: Record<string, unknown>) => {
     h.calls.push({ method, input })
     return { items: [], total: 0 }
   },

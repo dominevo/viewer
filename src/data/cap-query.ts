@@ -6,12 +6,20 @@
  * guard would wrongly report a router or method as missing. We instead read the
  * leaf `.query` (the proxy yields a function for any path) and call it; a
  * genuinely-absent server procedure surfaces as a thrown NOT_FOUND, which we
- * swallow to null. No SDK type regen needed.
+ * swallow to null.
+ *
+ * The TYPED entry points ({@link capQueryUntyped}, {@link capMutate},
+ * {@link capMutateOrThrow}) take a router key and a method name and check them,
+ * the input and the answer against the generated cap definitions
+ * ({@link ./cap-types.ts}). The `*Untyped` twins take plain strings and answer
+ * `unknown`: they exist for the call sites not migrated yet, and their number is
+ * ratcheted down by `scripts/check-cap-query-typed.mjs`.
  *
  * Both helpers are used by every data hook that accesses device-scoped caps
  * (recording, pipelineAnalytics, etc.).
  */
 
+import type { CapCallTail, CapInput, CapMethodOf, CapOutput, CapRouterKey } from './cap-types.js'
 import { reportSessionEnded } from '../auth/session-ended.js'
 import { isForbiddenError, signalForbidden } from '../auth/forbidden.js'
 import { log } from '../lib/logger.js'
@@ -63,7 +71,7 @@ export const BULK_QUERY_DEADLINE_MS = BOOT_QUERY_DEADLINE_MS
 /**
  * How a caller wants a cap failure handled.
  *
- * `rethrow` exists because {@link capQuery}'s `null` collapses three different
+ * `rethrow` exists because {@link capQueryUntyped}'s `null` collapses three different
  * events into one: the hub has no such cap, the call failed, and the call never
  * answered. For a badge that is right — all three render as "unknown". For a
  * list that fills a screen it is a lie: React Query records a SUCCESS with an
@@ -101,7 +109,7 @@ export function isCapClient(v: unknown): v is Record<string, unknown> {
 
 /** The `deviceId` a cap input carries, when it carries one — the tag every log
  *  line about a device is required to have. */
-function inputDeviceId(input: CapQueryInput | undefined): unknown {
+function inputDeviceId(input: unknown): unknown {
   return isRecord(input) ? input.deviceId : undefined
 }
 
@@ -118,11 +126,11 @@ function inputDeviceId(input: CapQueryInput | undefined): unknown {
  * @param options - See {@link CapQueryOptions}. Omitted = today's exact
  *                  behaviour (badge deadline, every failure swallowed to null).
  */
-export async function capQuery(
+export async function capQueryUntyped(
   client: Record<string, unknown>,
   cap: string,
   method: string,
-  input?: CapQueryInput,
+  input?: unknown,
   options?: CapQueryOptions,
 ): Promise<unknown> {
   try {
@@ -142,7 +150,7 @@ export async function capQuery(
     const pending =
       input === undefined
         ? (query as () => Promise<unknown>)()
-        : (query as (i: CapQueryInput) => Promise<unknown>)(input)
+        : (query as (i: unknown) => Promise<unknown>)(input)
     return await withQueryDeadline(
       pending,
       `${cap}.${method}`,
@@ -179,15 +187,15 @@ export async function capQuery(
 
 /**
  * Call `<cap>.<method>.mutate(input)` defensively; returns null on any error,
- * missing router, or missing method. Mutation twin of {@link capQuery} — used
+ * missing router, or missing method. Mutation twin of {@link capQueryUntyped} — used
  * for endpoints newer than the pinned SDK router types, whose responses callers
  * validate at the boundary.
  */
-export async function capMutate(
+export async function capMutateUntyped(
   client: Record<string, unknown>,
   cap: string,
   method: string,
-  input: Record<string, unknown>,
+  input: unknown,
 ): Promise<unknown> {
   try {
     const router = (client as Record<string, unknown>)[cap]
@@ -195,7 +203,7 @@ export async function capMutate(
     const fn = (router as Record<string, unknown>)[method]
     const mutate = fn != null ? (fn as { mutate?: unknown }).mutate : undefined
     if (typeof mutate !== 'function') return null
-    return await (mutate as (i: Record<string, unknown>) => Promise<unknown>)(input)
+    return await (mutate as (i: unknown) => Promise<unknown>)(input)
   } catch (e) {
     reportSessionEnded(e)
     log.warn('cap', `"${cap}.${method}" failed`, { error: e instanceof Error ? e.message : String(e) })
@@ -216,11 +224,11 @@ export async function capMutate(
  * Throws with the server's message; a missing router/method throws too, because
  * a hub too old to have the procedure is a real answer and not a silent no-op.
  */
-export async function capMutateOrThrow(
+export async function capMutateOrThrowUntyped(
   client: Record<string, unknown>,
   cap: string,
   method: string,
-  input: Record<string, unknown>,
+  input: unknown,
 ): Promise<unknown> {
   const router = (client as Record<string, unknown>)[cap]
   if (router === undefined || router === null) throw new Error(`${cap} is not available`)
@@ -228,9 +236,85 @@ export async function capMutateOrThrow(
   const mutate = fn != null ? (fn as { mutate?: unknown }).mutate : undefined
   if (typeof mutate !== 'function') throw new Error(`${cap}.${method} is not available`)
   try {
-    return await (mutate as (i: Record<string, unknown>) => Promise<unknown>)(input)
+    return await (mutate as (i: unknown) => Promise<unknown>)(input)
   } catch (e) {
     reportSessionEnded(e)
     throw e
   }
+}
+
+/*
+ * The typed entry points. The cast in each is THE type boundary: the runtime
+ * helper above answers `unknown`, and the generated cap definition is the proof
+ * of what the named method answers — which is exactly what these signatures
+ * assert. Nothing else in the viewer re-asserts it.
+ */
+
+/**
+ * Typed {@link capQueryUntyped}: `cap` is the tRPC ROUTER KEY (`mediaLibrary`, not
+ * `media-library`), `method` one of its methods, `input` its `z.input` (omittable
+ * for a `void` method), the answer its `z.output` — or `null` exactly where the
+ * untyped helper answers `null`.
+ */
+export function capQuery<K extends CapRouterKey, M extends CapMethodOf<K>>(
+  client: Record<string, unknown>,
+  cap: K,
+  method: M,
+  ...tail: CapCallTail<K, M, CapQueryOptions>
+): Promise<CapOutput<K, M> | null>
+/**
+ * Names that are only known as plain `string`s at runtime — the plugin kit
+ * forwarding what a plugin passed. A LITERAL that names nothing does not match
+ * this overload. Counted by `scripts/check-cap-query-typed.mjs` (every call in
+ * `src/plugins/`); everywhere else use {@link capQueryUntyped} or, better, the
+ * typed form above.
+ */
+export function capQuery<C extends string, M extends string>(
+  client: Record<string, unknown>,
+  cap: string extends C ? C : never,
+  method: string extends M ? M : never,
+  input?: CapQueryInput,
+  options?: CapQueryOptions,
+): Promise<unknown>
+export function capQuery(
+  client: Record<string, unknown>,
+  cap: string,
+  method: string,
+  input?: unknown,
+  options?: CapQueryOptions,
+): Promise<unknown> {
+  return capQueryUntyped(client, cap, method, input, options)
+}
+
+/** Typed {@link capMutateUntyped}: same shape as {@link capQuery}, `null` on any failure. */
+export function capMutate<K extends CapRouterKey, M extends CapMethodOf<K>>(
+  client: Record<string, unknown>,
+  cap: K,
+  method: M,
+  input: CapInput<K, M>,
+): Promise<CapOutput<K, M> | null> {
+  return capMutateUntyped(client, cap, method, input) as Promise<CapOutput<K, M> | null>
+}
+
+/** Typed {@link capMutateOrThrowUntyped}: throws with the server's reason, answers the method's `z.output`. */
+export function capMutateOrThrow<K extends CapRouterKey, M extends CapMethodOf<K>>(
+  client: Record<string, unknown>,
+  cap: K,
+  method: M,
+  input: CapInput<K, M>,
+): Promise<CapOutput<K, M>>
+/** Plain-`string` names (the plugin kit's forwarding): see the {@link capQuery} overload. */
+export function capMutateOrThrow<C extends string, M extends string>(
+  client: Record<string, unknown>,
+  cap: string extends C ? C : never,
+  method: string extends M ? M : never,
+  input: Record<string, unknown>,
+): Promise<unknown>
+export function capMutateOrThrow(
+  client: Record<string, unknown>,
+  cap: string,
+  method: string,
+  input: unknown,
+): Promise<unknown> {
+  return capMutateOrThrowUntyped(client, cap, method, input)
 }

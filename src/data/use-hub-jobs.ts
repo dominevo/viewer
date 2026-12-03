@@ -23,7 +23,7 @@ import {
   type HubJobItem,
   type HubJobsSummary,
 } from '../activity/hub-jobs-model.js'
-import { capMutate, capQuery, isCapClient, isRecord } from './cap-query.js'
+import { isCapClient, isRecord, capQuery, capMutate } from './cap-query.js'
 
 const JOBS_KEY = ['v2', 'hub-jobs'] as const
 

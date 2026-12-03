@@ -25,7 +25,7 @@ import { useMemo } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { BULK_QUERY_DEADLINE_MS, capQuery, isRecord } from './cap-query.js'
+import { BULK_QUERY_DEADLINE_MS, isRecord, capQuery } from './cap-query.js'
 import { RECONCILE_MS } from './reconcile.js'
 
 /**

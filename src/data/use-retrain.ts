@@ -15,7 +15,7 @@ import type {
   RetrainTrack,
 } from '@dominevo/types'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { BULK_QUERY_DEADLINE_MS, capMutateOrThrow, capQuery } from './cap-query.js'
+import { BULK_QUERY_DEADLINE_MS, capQuery, capMutateOrThrow } from './cap-query.js'
 import { RETRAIN_CORPUS_QUERY_KEY, withFrameComplete } from './use-retrain-corpus.js'
 import type { RetrainCorpusPageResult } from './retrain-parse.js'
 import {

@@ -12,7 +12,7 @@ import { useConnection } from '../connection/ConnectionProvider.js'
 import { availabilityToCoverage, type AvailabilitySpan } from '../recording/recording-availability.js'
 import type { TimeRange } from '../timeline/coverage.js'
 import { log } from '../lib/logger.js'
-import { capQuery, isRecord } from './cap-query.js'
+import { isRecord, capQuery, capQueryUntyped } from './cap-query.js'
 import { parseScopeRowHeads, isReadRow } from './scope-rows.js'
 import { RECORDING_SOURCE_DOMINEVO_ADDON } from './recording-sources.js'
 import {
@@ -271,7 +271,7 @@ async function fetchScopeDays(
   const calls: Promise<unknown>[] = []
   if (plan.ours.length > 1) {
     calls.push(
-      capQuery(
+      capQueryUntyped(
         client,
         'recordingArchive',
         'getDaysWithRecordingsBatch',

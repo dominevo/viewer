@@ -20,7 +20,7 @@ import { useServer } from '../app/ServerProvider.js'
 import { sessionDiscriminator } from '../app/session-key.js'
 import { parseUserScope, type UserScope } from '../hooks/user-scope.js'
 import { grantedFeatures, holdsFeature, type ViewerFeatureId } from '../hooks/viewer-features.js'
-import { capQuery } from './cap-query.js'
+import { capQueryUntyped } from './cap-query.js'
 
 export interface SessionUser {
   readonly id: string
@@ -84,7 +84,7 @@ export function useMe(): UseQueryResult<SessionUser> {
     queryFn: async () => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      const raw: unknown = await capQuery(
+      const raw: unknown = await capQueryUntyped(
         system.trpcClient as unknown as Record<string, unknown>,
         'auth',
         'me',

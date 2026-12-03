@@ -16,7 +16,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { QueryDeadlineError } from '../query-deadline.js'
-import { BULK_QUERY_DEADLINE_MS } from '../cap-query.js'
+import { BULK_QUERY_DEADLINE_MS, capQuery } from '../cap-query.js'
 import { loadEventKinds } from '../event-kinds-load.js'
 
 vi.mock('../../lib/logger.js', () => ({

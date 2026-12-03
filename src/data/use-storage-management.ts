@@ -17,7 +17,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutate, capQuery, isRecord } from './cap-query.js'
+import { isRecord, capQuery, capMutate, capMutateUntyped } from './cap-query.js'
 import { log } from '../lib/logger.js'
 
 // ── Shared vocab ────────────────────────────────────────────────────────────
@@ -192,7 +192,7 @@ export function usePruneFootage(): UseMutationResult<
       if (!system) throw new Error('not connected')
       const input: Record<string, unknown> = { deviceId }
       if (reason !== undefined) input.reason = reason
-      const raw = await capMutate(
+      const raw = await capMutateUntyped(
         system.trpcClient as Record<string, unknown>,
         'recordingArchive',
         'pruneFootage',
@@ -227,7 +227,7 @@ export function useDeleteFootprint(): UseMutationResult<
       const input: Record<string, unknown> = { deviceId }
       if (fromMs !== undefined) input.fromMs = fromMs
       if (toMs !== undefined) input.toMs = toMs
-      const raw = await capMutate(
+      const raw = await capMutateUntyped(
         system.trpcClient as Record<string, unknown>,
         'recordingArchive',
         'deleteFootprint',
@@ -283,7 +283,7 @@ export function usePruneEvents(): UseMutationResult<
       if (!system) throw new Error('not connected')
       const input: Record<string, unknown> = { olderThanMs }
       if (reason !== undefined) input.reason = reason
-      const raw = await capMutate(
+      const raw = await capMutateUntyped(
         system.trpcClient as Record<string, unknown>,
         'pipelineAnalytics',
         'pruneEvents',
