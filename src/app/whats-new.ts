@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.33',
+    date: '2026-12-03',
+    notes: {
+      en: ['The app can run apps that hub addons provide (preview, admins only)'],
+      it: ["L'app può eseguire le app fornite dagli addon dell'hub (anteprima, solo admin)"],
+    },
+  },
+  {
     version: '0.1.32',
     date: '2026-12-03',
     notes: {
