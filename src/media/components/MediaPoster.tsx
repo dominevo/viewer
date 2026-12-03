@@ -46,17 +46,7 @@ export const MediaPoster = React.memo(function MediaPoster({
 }: MediaPosterProps): React.JSX.Element {
   const { colors } = useTheme()
   return (
-    <View
-      style={[
-        styles.box,
-        {
-          width,
-          height,
-          backgroundColor: colors.surface,
-          borderColor: colors.borderSubtle,
-        },
-      ]}
-    >
+    <View style={[styles.box, { width, height, backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
       {uri !== null ? (
         <Image
           source={headers === undefined ? { uri } : { uri, headers }}
@@ -95,13 +85,7 @@ export const MediaPoster = React.memo(function MediaPoster({
       ) : null}
       {progress !== undefined && progress > 0 ? (
         <View style={[styles.track, { backgroundColor: colors.border }]}>
-          <View
-            style={{
-              height: 4,
-              width: `${Math.round(progress * 100)}%`,
-              backgroundColor: colors.primary,
-            }}
-          />
+          <View style={{ height: 4, width: `${Math.round(progress * 100)}%`, backgroundColor: colors.primary }} />
         </View>
       ) : null}
     </View>
@@ -109,11 +93,7 @@ export const MediaPoster = React.memo(function MediaPoster({
 })
 
 const styles = StyleSheet.create({
-  box: {
-    borderRadius: RADIUS.xl,
-    overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  box: { borderRadius: RADIUS.xl, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
   badge: {
     position: 'absolute',
     top: SPACING.md,
@@ -132,10 +112,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: {
-    fontSize: TYPOGRAPHY.size.xs,
-    fontWeight: TYPOGRAPHY.weight.bold,
-  },
+  badgeText: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.bold },
   caption: {
     position: 'absolute',
     right: SPACING.md,

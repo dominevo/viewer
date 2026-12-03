@@ -73,3 +73,13 @@ export const OVERVIEW_MORE_CHARS = 130
 export function overviewNeedsMore(overview: string | null | undefined): boolean {
   return overview !== null && overview !== undefined && overview.length > OVERVIEW_MORE_CHARS
 }
+
+/**
+ * The scroll offset for one row, or `null` when it is not the row waited for.
+ * The screen calls it from every row's layout, so a season switch scrolls once
+ * the target row exists instead of trying before the rows are mounted.
+ */
+export function scrollOffsetFor(waitingFor: string | null, rowId: string, listTop: number, rowTop: number, margin: number): number | null {
+  if (waitingFor === null || waitingFor !== rowId) return null
+  return Math.max(0, listTop + rowTop - margin)
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { continueTarget, openingSeason, overviewNeedsMore, parseSeasonParam } from '../media-series.js'
+import { continueTarget, openingSeason, overviewNeedsMore, parseSeasonParam, scrollOffsetFor } from '../media-series.js'
 
 const seasons = [
   { seasonNumber: 1, episodeCount: 2, watchedCount: 2 },
@@ -54,5 +54,16 @@ describe('overviewNeedsMore', () => {
     expect(overviewNeedsMore('short')).toBe(false)
     expect(overviewNeedsMore(null)).toBe(false)
     expect(overviewNeedsMore('x'.repeat(200))).toBe(true)
+  })
+})
+
+describe('scrollOffsetFor', () => {
+  it('answers only for the row waited for', () => {
+    expect(scrollOffsetFor(null, 'a', 100, 40, 16)).toBeNull()
+    expect(scrollOffsetFor('b', 'a', 100, 40, 16)).toBeNull()
+    expect(scrollOffsetFor('a', 'a', 100, 40, 16)).toBe(124)
+  })
+  it('never scrolls above the top', () => {
+    expect(scrollOffsetFor('a', 'a', 0, 4, 16)).toBe(0)
   })
 })

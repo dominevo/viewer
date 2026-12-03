@@ -54,7 +54,9 @@ export function singleOutcome(answer: unknown): MarkOutcome {
 }
 
 /** The notice a failed mark shows: nothing when it went through, else the i18n key and its values. */
-export function markFailureNotice(outcome: MarkOutcome): {
+export function markFailureNotice(
+  outcome: MarkOutcome,
+): {
   readonly key: 'media.watch.failed' | 'media.watch.partial'
   readonly values: { readonly failed: number; readonly total: number }
 } | null {
@@ -87,10 +89,7 @@ export async function markSeason(
 
 /** The marks a series offers from its seasons' counts. */
 export function seasonsWatchActions(
-  seasons: readonly {
-    readonly watchedCount: number
-    readonly episodeCount: number
-  }[],
+  seasons: readonly { readonly watchedCount: number; readonly episodeCount: number }[],
 ): readonly WatchAction[] {
   return watchActions(
     seasons.reduce((n, x) => n + x.watchedCount, 0),

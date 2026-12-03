@@ -4901,7 +4901,6 @@
       "markWatched": "Segna come visto",
       "markUnwatched": "Segna come non visto",
       "seriesMenu": "Opzioni visto per questa serie",
-      "seasonMenu": "Opzioni visto per la stagione {{number}}",
       "episodeMenu": "Opzioni visto per questo episodio",
       "failed": "Impossibile segnare come visto o non visto",
       "partial": "{{failed}} su {{total}} non è stato possibile segnarli"
