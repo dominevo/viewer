@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.29',
+    date: '2026-12-03',
+    notes: {
+      en: [
+        'Series: season actions as buttons, bigger episode thumbnails with watched mark.',
+        'Series: a button jumps to the next episode to watch; tap the cover for details.',
+      ],
+      it: [
+        'Serie: azioni stagione come pulsanti, miniature più grandi con segno di visto.',
+        'Serie: un pulsante porta al prossimo episodio da guardare; tocca la copertina.',
+      ],
+    },
+  },
+  {
     version: '0.1.28',
     date: '2026-12-04',
     notes: {
@@ -39,16 +53,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
         'Player: speed, screen lock and subtitle size in a row under the progress bar.',
         'A card offers the next episode in the credits and plays it when this one ends.',
         'Optional "Still watching?" question in the media settings.',
-        'Series: season actions as buttons, bigger episode thumbnails with watched mark.',
-        'Series: a button jumps to the next episode to watch; tap the cover for details.',
       ],
       it: [
         'Player: doppio tocco ai lati per saltare 10 s, scorri su o giù per il volume.',
         'Player: velocità, blocco schermo e dimensione sottotitoli sotto la barra.',
         'Una scheda propone il prossimo episodio nei titoli e lo avvia alla fine.',
         'Domanda facoltativa "Stai ancora guardando?" nelle impostazioni media.',
-        'Serie: azioni stagione come pulsanti, miniature più grandi con segno di visto.',
-        'Serie: un pulsante porta al prossimo episodio da guardare; tocca la copertina.',
       ],
     },
   },
