@@ -4,8 +4,8 @@
  * caller has watched. The main button resumes the episode in progress; with none
  * it plays the first episode not yet watched.
  */
-import React, { useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type LayoutChangeEvent, type ScrollViewInstance, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useRouter } from 'expo-router'
@@ -13,21 +13,23 @@ import { useTranslation } from 'react-i18next'
 import { ErrorState } from '../components/ui/EmptyState.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
 import { hapticTap } from '../lib/haptics.js'
-import { ChevronLeft, Check, MoreHorizontal, Play } from '../lib/icons.js'
+import { ArrowDown, ChevronLeft, MoreHorizontal, Play } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SCREEN_GUTTER, SPACING, TYPOGRAPHY, withAlpha } from '../theme/tokens.js'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MediaPoster } from './components/MediaPoster.js'
 import { episodeCode, formatDuration, progressFraction, remainingMs, selectPlayEntry } from './media-progress.js'
 import { playHref } from './media-routes.js'
-import { openingSeason, resumingEpisode } from './media-series.js'
-import { episodeThumbPath, markSeason, singleOutcome, watchActions } from './media-watched.js'
+import { continueTarget, openingSeason, overviewNeedsMore, resumingEpisode } from './media-series.js'
+import { episodeOverlay, episodeThumbPath, markSeason, singleOutcome, watchActions } from './media-watched.js'
+import { MediaSeriesInfoSheet } from './components/MediaSeriesInfoSheet.js'
 import { useWatchMenu } from './use-watch-menu.js'
 import type { MediaItemSummary, MediaSummaryRow } from './media-model.js'
 import { useContinue, useEpisodes, useItem, useMediaUrls, useSeasons } from './use-media.js'
 
-export const HERO_HEIGHT = 260
-const THUMB = { width: 120, height: 68 } as const
+export const HERO_HEIGHT = 320
+const THUMB = { width: 148, height: 84 } as const
+const FAB_SIZE = 56
 
 export interface MediaSeriesScreenProps {
   readonly seriesId: string
@@ -65,6 +67,41 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
 
   const detail = item.data
   const watchMenu = useWatchMenu()
+  const [infoOpen, setInfoOpen] = useState(false)
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const episodesTop = useRef(0)
+  const rowTops = useRef(new Map<string, number>())
+  const [pendingScroll, setPendingScroll] = useState<string | null>(null)
+  const wantedSeason = useMemo(
+    () => (seasons.data === undefined ? null : (continueTarget(seasons.data, resuming?.item ?? null, () => undefined)?.season ?? null)),
+    [seasons.data, resuming?.item],
+  )
+  const targetEpisodes = useEpisodes(seriesId, wantedSeason)
+  const target = useMemo(
+    () => (seasons.data === undefined ? null : continueTarget(seasons.data, resuming?.item ?? null, () => targetEpisodes.data)),
+    [seasons.data, resuming?.item, targetEpisodes.data],
+  )
+  const scrollToEpisode = useCallback((id: string): boolean => {
+    const top = rowTops.current.get(id)
+    if (top === undefined) return false
+    scrollRef.current?.scrollTo({
+      y: Math.max(0, episodesTop.current + top - SPACING.xl),
+      animated: true,
+    })
+    return true
+  }, [])
+  const goToTarget = (): void => {
+    if (target === null || target.episodeId === null) return
+    hapticTap()
+    if (target.season !== season) {
+      setPicked(target.season)
+      setPendingScroll(target.episodeId)
+    } else scrollToEpisode(target.episodeId)
+  }
+  useEffect(() => {
+    if (pendingScroll === null || episodes.data === undefined || season !== target?.season) return
+    if (scrollToEpisode(pendingScroll)) setPendingScroll(null)
+  }, [pendingScroll, episodes.data, season, target?.season, scrollToEpisode])
   const seasonRow = (seasons.data ?? []).find((s) => s.seasonNumber === season)
   const seriesWatched = (seasons.data ?? []).reduce((n, s) => n + s.watchedCount, 0)
   const seriesTotal = (seasons.data ?? []).reduce((n, s) => n + s.episodeCount, 0)
@@ -74,21 +111,18 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
       actions: watchActions(seriesWatched, seriesTotal),
       run: async (watched) => singleOutcome(await watchMenu.markItem(seriesId, watched)),
     })
-  const openSeasonMenu = (): void => {
-    if (seasonRow === undefined || episodes.data === undefined) return
-    const list = episodes.data
-    watchMenu.open({
-      title: t('media.series.season', { number: seasonRow.seasonNumber }),
-      actions: watchActions(seasonRow.watchedCount, seasonRow.episodeCount),
-      run: (watched) => markSeason(list, watched, watchMenu.markItem),
-    })
-  }
   const openEpisodeMenu = (ep: MediaItemSummary): void =>
     watchMenu.open({
       title: `${episodeCode(ep)} · ${ep.title}`,
       actions: watchActions(ep.progress?.watched === true ? 1 : 0, 1),
       run: async (watched) => singleOutcome(await watchMenu.markItem(ep.id, watched)),
     })
+  const markSeasonNow = (watched: boolean): void => {
+    if (seasonRow === undefined || episodes.data === undefined) return
+    const list = episodes.data
+    watchMenu.apply((w) => markSeason(list, w, watchMenu.markItem), watched)
+  }
+  const seasonActions = seasonRow === undefined ? [] : watchActions(seasonRow.watchedCount, seasonRow.episodeCount)
   const play = (target: MediaItemSummary): void => {
     hapticTap()
     router.push(playHref(target.id))
@@ -111,8 +145,19 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + SPACING['3xl'] }}>
-        <View style={[styles.hero, { backgroundColor: colors.surface }]}>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={{
+          paddingBottom: insets.bottom + SPACING['3xl'],
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('media.series.info')}
+          disabled={detail === undefined || detail === null}
+          onPress={() => setInfoOpen(true)}
+          style={[styles.hero, { backgroundColor: colors.surface }]}
+        >
           {hero !== null ? (
             <Image
               source={urls.headers === undefined ? { uri: hero } : { uri: hero, headers: urls.headers }}
@@ -135,8 +180,16 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
               </Text>
             )}
             {meta.length > 0 ? <Text style={[styles.meta, { color: colors.foregroundMuted }]}>{meta}</Text> : null}
+            {detail?.overview ? (
+              <Text style={[styles.overview, { color: colors.foregroundMuted }]} numberOfLines={3}>
+                {detail.overview}
+                {overviewNeedsMore(detail.overview) ? (
+                  <Text style={{ color: colors.foreground }}>{` ${t('media.series.more')}`}</Text>
+                ) : null}
+              </Text>
+            ) : null}
           </View>
-        </View>
+        </Pressable>
 
         <View style={styles.body}>
           {entry !== null ? (
@@ -156,7 +209,6 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
               </Text>
             </Pressable>
           ) : null}
-          {detail?.overview ? <Text style={[styles.overview, { color: colors.foregroundMuted }]}>{detail.overview}</Text> : null}
 
           {seasonCount > 1 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -173,7 +225,14 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
                       setPicked(s.seasonNumber)
                     }}
                   >
-                    <Text style={[styles.chipText, { color: on ? colors.primaryForeground : colors.foreground }]}>
+                    <Text
+                      style={[
+                        styles.chipText,
+                        {
+                          color: on ? colors.primaryForeground : colors.foreground,
+                        },
+                      ]}
+                    >
                       {t('media.series.season', { number: s.seasonNumber })}
                     </Text>
                   </Pressable>
@@ -183,28 +242,44 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
           ) : null}
         </View>
 
-        <View style={styles.episodes}>
+        <View
+          style={styles.episodes}
+          onLayout={(e: LayoutChangeEvent) => {
+            episodesTop.current = e.nativeEvent.layout.y
+          }}
+        >
           {seasonRow !== undefined ? (
-            <View style={styles.seasonHead}>
-              <Text style={[styles.seasonTitle, { color: colors.foregroundMuted }]}>
-                {t('media.series.seasonWatched', {
-                  number: seasonRow.seasonNumber,
-                  watched: seasonRow.watchedCount,
-                  total: seasonRow.episodeCount,
-                })}
-              </Text>
-              {episodes.data !== undefined ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('media.watch.seasonMenu', { number: seasonRow.seasonNumber })}
-                  hitSlop={SPACING.md}
-                  style={styles.menuButton}
-                  onPress={openSeasonMenu}
-                >
-                  <MoreHorizontal size={20} color={colors.foregroundMuted} />
-                </Pressable>
+            <>
+              <View style={styles.seasonHead}>
+                <Text style={[styles.seasonTitle, { color: colors.foregroundMuted }]}>
+                  {t('media.series.seasonWatched', {
+                    number: seasonRow.seasonNumber,
+                    watched: seasonRow.watchedCount,
+                    total: seasonRow.episodeCount,
+                  })}
+                </Text>
+              </View>
+              {episodes.data !== undefined && seasonActions.length > 0 ? (
+                <View style={styles.pills}>
+                  {seasonActions.map((action) => (
+                    <Pressable
+                      key={action}
+                      accessibilityRole="button"
+                      accessibilityLabel={t(action === 'watched' ? 'media.series.markSeasonWatched' : 'media.series.markSeasonUnwatched')}
+                      style={[styles.pill, { borderColor: colors.border }]}
+                      onPress={() => {
+                        hapticTap()
+                        markSeasonNow(action === 'watched')
+                      }}
+                    >
+                      <Text style={[styles.pillText, { color: colors.foreground }]}>
+                        {t(action === 'watched' ? 'media.series.markSeasonWatched' : 'media.series.markSeasonUnwatched')}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
               ) : null}
-            </View>
+            </>
           ) : null}
           {episodes.isError ? (
             <ErrorState title={t('media.series.episodesFailed')} onRetry={() => void episodes.refetch()} fill={false} />
@@ -217,6 +292,7 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
                 episode={ep}
                 onPlay={play}
                 onMenu={openEpisodeMenu}
+                onTop={(id, y) => rowTops.current.set(id, y)}
                 thumb={urls.resolve(episodeThumbPath(ep, detail))}
                 headers={urls.headers}
               />
@@ -229,10 +305,46 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
         accessibilityRole="button"
         accessibilityLabel={t('media.watch.seriesMenu')}
         onPress={openSeriesMenu}
-        style={[styles.menu, { top: insets.top + SPACING.md, backgroundColor: withAlpha(colors.background, 0.6) }]}
+        style={[
+          styles.menu,
+          {
+            top: insets.top + SPACING.md,
+            backgroundColor: withAlpha(colors.background, 0.6),
+          },
+        ]}
       >
         <MoreHorizontal size={22} color={colors.foreground} />
       </Pressable>
+      {target !== null && target.episodeId !== null ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('media.series.next')}
+          onPress={goToTarget}
+          style={[
+            styles.fab,
+            {
+              bottom: insets.bottom + SPACING.xl,
+              backgroundColor: colors.primary,
+            },
+          ]}
+        >
+          <ArrowDown size={22} color={colors.primaryForeground} />
+        </Pressable>
+      ) : null}
+      <MediaSeriesInfoSheet
+        info={
+          infoOpen && detail !== undefined && detail !== null
+            ? {
+                title: detail.title,
+                meta,
+                overview: detail.overview ?? null,
+                watched: seriesWatched,
+                total: seriesTotal,
+              }
+            : null
+        }
+        onClose={() => setInfoOpen(false)}
+      />
       {watchMenu.sheet}
     </View>
   )
@@ -244,22 +356,31 @@ interface EpisodeRowProps {
   readonly headers: Record<string, string> | undefined
   readonly onPlay: (episode: MediaItemSummary) => void
   readonly onMenu: (episode: MediaItemSummary) => void
+  readonly onTop: (id: string, y: number) => void
 }
 
-function EpisodeRow({ episode, thumb, headers, onPlay, onMenu }: EpisodeRowProps): React.JSX.Element {
+function EpisodeRow({ episode, thumb, headers, onPlay, onMenu, onTop }: EpisodeRowProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const progress = episode.progress
   const watched = progress?.watched === true
   const fraction = progressFraction(progress, episode.durationMs)
+  const overlay = episodeOverlay(episode, fraction)
   const parts: string[] = []
   if (episode.durationMs !== null) parts.push(formatDuration(episode.durationMs))
   if (!episode.playable) parts.push(t('media.series.unavailable'))
   else if (watched) parts.push(t('media.series.watched'))
   else if (progress !== null && fraction > 0)
-    parts.push(t('media.series.left', { time: formatDuration(remainingMs(progress, episode.durationMs)) }))
+    parts.push(
+      t('media.series.left', {
+        time: formatDuration(remainingMs(progress, episode.durationMs)),
+      }),
+    )
   return (
-    <View style={[styles.row, { borderBottomColor: colors.borderSubtle }]}>
+    <View
+      style={[styles.row, { borderBottomColor: colors.borderSubtle }]}
+      onLayout={(e: LayoutChangeEvent) => onTop(episode.id, e.nativeEvent.layout.y)}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ disabled: !episode.playable }}
@@ -268,7 +389,14 @@ function EpisodeRow({ episode, thumb, headers, onPlay, onMenu }: EpisodeRowProps
         onPress={() => onPlay(episode)}
         onLongPress={() => onMenu(episode)}
       >
-        <MediaPoster uri={thumb} headers={headers} width={THUMB.width} height={THUMB.height} progress={fraction} />
+        <MediaPoster
+          uri={thumb}
+          headers={headers}
+          width={THUMB.width}
+          height={THUMB.height}
+          {...(overlay.kind === 'progress' ? { progress: overlay.fraction } : {})}
+          {...(overlay.kind === 'watched' ? { watchedLabel: t('media.series.watched') } : {})}
+        />
         <View style={styles.rowText}>
           <Text style={[styles.rowTitle, { color: colors.foreground }]} numberOfLines={1}>
             {`${episode.episodeNumber ?? ''} · ${episode.title}`}
@@ -282,7 +410,6 @@ function EpisodeRow({ episode, thumb, headers, onPlay, onMenu }: EpisodeRowProps
             </Text>
           ) : null}
         </View>
-        {watched ? <Check size={18} color={colors.success} /> : null}
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -305,7 +432,13 @@ function BackButton({ top, onPress }: { readonly top: number; readonly onPress: 
       accessibilityRole="button"
       accessibilityLabel={t('common.back')}
       onPress={onPress}
-      style={[styles.back, { top: top + SPACING.md, backgroundColor: withAlpha(colors.background, 0.6) }]}
+      style={[
+        styles.back,
+        {
+          top: top + SPACING.md,
+          backgroundColor: withAlpha(colors.background, 0.6),
+        },
+      ]}
     >
       <ChevronLeft size={22} color={colors.foreground} />
     </Pressable>
@@ -315,30 +448,89 @@ function BackButton({ top, onPress }: { readonly top: number; readonly onPress: 
 const styles = StyleSheet.create({
   page: { flex: 1 },
   hero: { height: HERO_HEIGHT, justifyContent: 'flex-end' },
-  heroText: { paddingHorizontal: SCREEN_GUTTER, paddingBottom: SPACING.lg, gap: SPACING.md },
+  heroText: {
+    paddingHorizontal: SCREEN_GUTTER,
+    paddingBottom: SPACING.lg,
+    gap: SPACING.md,
+  },
   title: { fontSize: 26, fontWeight: TYPOGRAPHY.weight.bold },
   titleSkeleton: { height: 30, width: 220 },
   meta: { fontSize: 13 },
-  body: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.lg, gap: SPACING.lg },
-  cta: { height: 48, borderRadius: RADIUS.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACING.md },
+  body: {
+    paddingHorizontal: SCREEN_GUTTER,
+    paddingTop: SPACING.lg,
+    gap: SPACING.lg,
+  },
+  cta: {
+    height: 48,
+    borderRadius: RADIUS.xl,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.md,
+  },
   ctaText: { fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.bold },
   overview: { fontSize: TYPOGRAPHY.size.md, lineHeight: 20 },
+  pills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.md,
+    paddingTop: SPACING.md,
+  },
+  pill: {
+    height: 36,
+    paddingHorizontal: SPACING.xl,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pillText: {
+    fontSize: TYPOGRAPHY.size.md,
+    fontWeight: TYPOGRAPHY.weight.medium,
+  },
+  fab: {
+    position: 'absolute',
+    right: SPACING.xl,
+    width: FAB_SIZE,
+    height: FAB_SIZE,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   rowOverview: { fontSize: TYPOGRAPHY.size.sm },
   chips: { gap: SPACING.md },
-  chip: { height: 36, paddingHorizontal: SPACING.xl, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
-  chipText: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
+  chip: {
+    height: 36,
+    paddingHorizontal: SPACING.xl,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipText: {
+    fontSize: TYPOGRAPHY.size.md,
+    fontWeight: TYPOGRAPHY.weight.medium,
+  },
   episodes: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.lg },
   episodeSkeleton: { height: 68 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.sm,
-    paddingVertical: SPACING.md,
+    paddingVertical: SPACING.xl,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACING.lg },
+  rowMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.lg,
+  },
   rowText: { flex: 1, gap: SPACING.sm },
-  rowTitle: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
+  rowTitle: {
+    fontSize: TYPOGRAPHY.size.md,
+    fontWeight: TYPOGRAPHY.weight.medium,
+  },
   rowMeta: { fontSize: TYPOGRAPHY.size.sm },
   menu: {
     position: 'absolute',
@@ -349,9 +541,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  menuButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  seasonHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  seasonTitle: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
+  menuButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  seasonHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  seasonTitle: {
+    fontSize: TYPOGRAPHY.size.sm,
+    fontWeight: TYPOGRAPHY.weight.medium,
+  },
   back: {
     position: 'absolute',
     left: SPACING.lg,

@@ -4845,7 +4845,14 @@
       "unavailable": "Not available",
       "watched": "Watched",
       "left": "{{time}} left",
-      "seasonWatched": "Season {{number}} · {{watched}} of {{total}} watched"
+      "seasonWatched": "Season {{number}} · {{watched}} of {{total}} watched",
+      "markSeasonWatched": "Mark season watched",
+      "markSeasonUnwatched": "Mark season unwatched",
+      "next": "Go to the next episode to watch",
+      "more": "More",
+      "info": "About this series",
+      "noOverview": "No description available",
+      "episodesWatched": "{{watched}} of {{total}} episodes watched"
     },
     "movie": {
       "loadFailed": "Could not open this movie",

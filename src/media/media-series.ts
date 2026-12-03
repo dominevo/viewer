@@ -42,3 +42,34 @@ export function openingSeason(
   if (requested !== null && seasons.some((s) => s.seasonNumber === requested)) return requested
   return initialSeason(seasons, resuming)
 }
+
+/** Where the series button takes the person: a season and, once its episodes are known, the episode. */
+export interface ContinueTarget {
+  readonly season: number
+  /** `null` while the season's episodes are not loaded yet. */
+  readonly episodeId: string | null
+}
+
+/**
+ * The target of the scroll button: the episode in progress first, else the
+ * first episode not yet watched, in the first season that still has one.
+ * `null` when everything is watched (the button is hidden).
+ */
+export function continueTarget(
+  seasons: readonly MediaSeason[],
+  resuming: Pick<MediaItemSummary, 'id' | 'seasonNumber'> | null,
+  episodesOf: (season: number) => readonly Pick<MediaItemSummary, 'id' | 'playable' | 'progress'>[] | undefined,
+): ContinueTarget | null {
+  if (resuming !== null && resuming.seasonNumber !== null) return { season: resuming.seasonNumber, episodeId: resuming.id }
+  const open = [...seasons].sort((a, b) => a.seasonNumber - b.seasonNumber).find((s) => s.watchedCount < s.episodeCount)
+  if (open === undefined) return null
+  const first = episodesOf(open.seasonNumber)?.find((e) => e.playable && e.progress?.watched !== true)
+  return { season: open.seasonNumber, episodeId: first?.id ?? null }
+}
+
+/** The overview is long enough to be cut at three lines on a phone. */
+export const OVERVIEW_MORE_CHARS = 130
+
+export function overviewNeedsMore(overview: string | null | undefined): boolean {
+  return overview !== null && overview !== undefined && overview.length > OVERVIEW_MORE_CHARS
+}

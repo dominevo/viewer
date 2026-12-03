@@ -6,7 +6,7 @@
 import React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
-import { Play } from '../../lib/icons.js'
+import { Check, Play } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 
@@ -21,6 +21,8 @@ export interface MediaPosterProps {
   readonly badge?: string
   /** A short label in the bottom-right corner ("16m left"). */
   readonly caption?: string
+  /** Accessible name of a check badge over the picture's top-right corner (the item is watched). */
+  readonly watchedLabel?: string
   /** Draws a play button over the picture that calls this (resume). */
   readonly onPlay?: () => void
   /** Accessible name of the play button; required with `onPlay`. */
@@ -28,6 +30,7 @@ export interface MediaPosterProps {
 }
 
 const PLAY_SIZE = 44
+const WATCHED_ICON = 14
 
 export const MediaPoster = React.memo(function MediaPoster({
   uri,
@@ -37,12 +40,23 @@ export const MediaPoster = React.memo(function MediaPoster({
   progress,
   badge,
   caption,
+  watchedLabel,
   onPlay,
   playLabel,
 }: MediaPosterProps): React.JSX.Element {
   const { colors } = useTheme()
   return (
-    <View style={[styles.box, { width, height, backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
+    <View
+      style={[
+        styles.box,
+        {
+          width,
+          height,
+          backgroundColor: colors.surface,
+          borderColor: colors.borderSubtle,
+        },
+      ]}
+    >
       {uri !== null ? (
         <Image
           source={headers === undefined ? { uri } : { uri, headers }}
@@ -56,6 +70,11 @@ export const MediaPoster = React.memo(function MediaPoster({
       {badge !== undefined ? (
         <View style={[styles.badge, { backgroundColor: colors.primary }]}>
           <Text style={[styles.badgeText, { color: colors.primaryForeground }]}>{badge}</Text>
+        </View>
+      ) : null}
+      {watchedLabel !== undefined ? (
+        <View accessible accessibilityLabel={watchedLabel} style={[styles.watched, { backgroundColor: colors.success }]}>
+          <Check size={WATCHED_ICON} color={colors.primaryForeground} />
         </View>
       ) : null}
       {caption !== undefined ? (
@@ -76,7 +95,13 @@ export const MediaPoster = React.memo(function MediaPoster({
       ) : null}
       {progress !== undefined && progress > 0 ? (
         <View style={[styles.track, { backgroundColor: colors.border }]}>
-          <View style={{ height: 4, width: `${Math.round(progress * 100)}%`, backgroundColor: colors.primary }} />
+          <View
+            style={{
+              height: 4,
+              width: `${Math.round(progress * 100)}%`,
+              backgroundColor: colors.primary,
+            }}
+          />
         </View>
       ) : null}
     </View>
@@ -84,7 +109,11 @@ export const MediaPoster = React.memo(function MediaPoster({
 })
 
 const styles = StyleSheet.create({
-  box: { borderRadius: RADIUS.xl, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
+  box: {
+    borderRadius: RADIUS.xl,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   badge: {
     position: 'absolute',
     top: SPACING.md,
@@ -93,7 +122,20 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.xs,
     borderRadius: RADIUS.sm,
   },
-  badgeText: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.bold },
+  watched: {
+    position: 'absolute',
+    top: SPACING.md,
+    right: SPACING.md,
+    width: 22,
+    height: 22,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    fontSize: TYPOGRAPHY.size.xs,
+    fontWeight: TYPOGRAPHY.weight.bold,
+  },
   caption: {
     position: 'absolute',
     right: SPACING.md,

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { MediaContinueEntry, MediaItemSummary } from '../media-model.js'
 import {
+  episodeOverlay,
   dedupeContinue,
   episodeThumbPath,
   markFailureNotice,
@@ -112,5 +113,19 @@ describe('seasonsWatchActions', () => {
       ]),
     ).toEqual(['watched', 'unwatched'])
     expect(seasonsWatchActions([{ watchedCount: 2, episodeCount: 2 }])).toEqual(['unwatched'])
+  })
+})
+
+describe('episodeOverlay', () => {
+  const progress = (watched: boolean) => ({ itemId: 'e', positionMs: 5, durationMs: 10, updatedAt: 1, watched })
+  it('shows a check once watched, whatever the fraction', () => {
+    expect(episodeOverlay({ progress: progress(true) }, 1)).toEqual({ kind: 'watched' })
+  })
+  it('shows the bar while part is seen', () => {
+    expect(episodeOverlay({ progress: progress(false) }, 0.5)).toEqual({ kind: 'progress', fraction: 0.5 })
+  })
+  it('shows nothing for an untouched episode', () => {
+    expect(episodeOverlay({ progress: null }, 0)).toEqual({ kind: 'none' })
+    expect(episodeOverlay({ progress: progress(false) }, 0)).toEqual({ kind: 'none' })
   })
 })

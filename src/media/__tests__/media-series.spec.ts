@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openingSeason, parseSeasonParam } from '../media-series.js'
+import { continueTarget, openingSeason, overviewNeedsMore, parseSeasonParam } from '../media-series.js'
 
 const seasons = [
   { seasonNumber: 1, episodeCount: 2, watchedCount: 2 },
@@ -25,5 +25,34 @@ describe('openingSeason', () => {
   it('an unknown request falls back to the resuming episode, then the usual choice', () => {
     expect(openingSeason(seasons, 9, { seasonNumber: 2 })).toBe(2)
     expect(openingSeason(seasons, null, null)).toBe(2)
+  })
+})
+
+describe('continueTarget', () => {
+  const ep = (id: string, watched: boolean, playable = true) => ({
+    id,
+    playable,
+    progress: watched ? { itemId: id, positionMs: 1, durationMs: 1, updatedAt: 1, watched: true } : null,
+  })
+  it('the episode in progress wins, in its own season', () => {
+    expect(continueTarget(seasons, { id: 'e9', seasonNumber: 3 }, () => undefined)).toEqual({ season: 3, episodeId: 'e9' })
+  })
+  it('else the first unwatched playable episode of the first open season', () => {
+    const episodes = (n: number) => (n === 2 ? [ep('a', true), ep('b', false, false), ep('c', false)] : undefined)
+    expect(continueTarget(seasons, null, episodes)).toEqual({ season: 2, episodeId: 'c' })
+  })
+  it('names the season while its episodes are not loaded', () => {
+    expect(continueTarget(seasons, null, () => undefined)).toEqual({ season: 2, episodeId: null })
+  })
+  it('is null when everything is watched', () => {
+    expect(continueTarget([{ seasonNumber: 1, episodeCount: 2, watchedCount: 2 }], null, () => undefined)).toBeNull()
+  })
+})
+
+describe('overviewNeedsMore', () => {
+  it('offers More only for a long overview', () => {
+    expect(overviewNeedsMore('short')).toBe(false)
+    expect(overviewNeedsMore(null)).toBe(false)
+    expect(overviewNeedsMore('x'.repeat(200))).toBe(true)
   })
 })

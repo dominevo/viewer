@@ -4845,7 +4845,14 @@
       "unavailable": "Non disponibile",
       "watched": "Visto",
       "left": "{{time}} rimasti",
-      "seasonWatched": "Stagione {{number}} · {{watched}} di {{total}} viste"
+      "seasonWatched": "Stagione {{number}} · {{watched}} di {{total}} viste",
+      "markSeasonWatched": "Segna stagione vista",
+      "markSeasonUnwatched": "Segna stagione non vista",
+      "next": "Vai al prossimo episodio da guardare",
+      "more": "Altro",
+      "info": "Info sulla serie",
+      "noOverview": "Nessuna descrizione disponibile",
+      "episodesWatched": "{{watched}} di {{total}} episodi visti"
     },
     "movie": {
       "loadFailed": "Impossibile aprire questo film",

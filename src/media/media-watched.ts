@@ -54,9 +54,7 @@ export function singleOutcome(answer: unknown): MarkOutcome {
 }
 
 /** The notice a failed mark shows: nothing when it went through, else the i18n key and its values. */
-export function markFailureNotice(
-  outcome: MarkOutcome,
-): {
+export function markFailureNotice(outcome: MarkOutcome): {
   readonly key: 'media.watch.failed' | 'media.watch.partial'
   readonly values: { readonly failed: number; readonly total: number }
 } | null {
@@ -89,7 +87,10 @@ export async function markSeason(
 
 /** The marks a series offers from its seasons' counts. */
 export function seasonsWatchActions(
-  seasons: readonly { readonly watchedCount: number; readonly episodeCount: number }[],
+  seasons: readonly {
+    readonly watchedCount: number
+    readonly episodeCount: number
+  }[],
 ): readonly WatchAction[] {
   return watchActions(
     seasons.reduce((n, x) => n + x.watchedCount, 0),
@@ -106,4 +107,17 @@ export function episodeThumbPath(
   series: { readonly posterPath: string | null; readonly fanartPath: string | null } | null | undefined,
 ): string | null {
   return episode.posterPath ?? series?.fanartPath ?? series?.posterPath ?? null
+}
+
+export type EpisodeOverlay =
+  { readonly kind: 'watched' } | { readonly kind: 'progress'; readonly fraction: number } | { readonly kind: 'none' }
+
+/**
+ * What an episode's still shows over it: a check once watched, else a progress
+ * bar while a part is seen, else nothing. `fraction` is the 0..1 seen share.
+ */
+export function episodeOverlay(episode: Pick<MediaItemSummary, 'progress'>, fraction: number): EpisodeOverlay {
+  if (episode.progress?.watched === true) return { kind: 'watched' }
+  if (episode.progress !== null && fraction > 0) return { kind: 'progress', fraction }
+  return { kind: 'none' }
 }

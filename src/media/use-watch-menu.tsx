@@ -22,6 +22,8 @@ export interface WatchMenuRequest {
 
 export interface WatchMenu {
   readonly open: (request: WatchMenuRequest) => void
+  /** Runs one mark straight away (a pill button), with the same failure notice and refresh as the menu. */
+  readonly apply: (run: WatchMenuRequest['run'], watched: boolean) => void
   readonly sheet: React.JSX.Element
   /** Marks one item (an episode, a movie or a whole series) through the hub. */
   readonly markItem: (itemId: string, watched: boolean) => Promise<unknown>
@@ -37,6 +39,18 @@ export function useWatchMenu(): WatchMenu {
   const [target, setTarget] = useState<MediaWatchTarget | null>(null)
   const markItem = writer.markWatched
   const seriesActions = useSeriesWatchActions()
+  const apply = useCallback(
+    (run: WatchMenuRequest['run'], watched: boolean): void => {
+      void run(watched)
+        .catch((): MarkOutcome => ({ failed: 1, total: 1 }))
+        .then((outcome) => {
+          const failure = markFailureNotice(outcome)
+          if (failure !== null) notice({ title: t(failure.key, failure.values) })
+        })
+        .finally(refresh)
+    },
+    [refresh, notice, t],
+  )
   const open = useCallback(
     (request: WatchMenuRequest): void => {
       hapticTap()
@@ -45,23 +59,14 @@ export function useWatchMenu(): WatchMenu {
         setTarget({
           title: request.title,
           actions,
-          onPick: (action) => {
-            void request
-              .run(action === 'watched')
-              .catch((): MarkOutcome => ({ failed: 1, total: 1 }))
-              .then((outcome) => {
-                const failure = markFailureNotice(outcome)
-                if (failure !== null) notice({ title: t(failure.key, failure.values) })
-              })
-              .finally(refresh)
-          },
+          onPick: (action) => apply(request.run, action === 'watched'),
         })
       }
       if (typeof request.actions !== 'function') show(request.actions)
       else void request.actions().then(show, () => show(BOTH))
     },
-    [refresh, notice, t],
+    [apply],
   )
   const sheet = useMemo(() => <MediaWatchSheet target={target} onClose={() => setTarget(null)} />, [target])
-  return { open, sheet, markItem, seriesActions }
+  return { open, apply, sheet, markItem, seriesActions }
 }
