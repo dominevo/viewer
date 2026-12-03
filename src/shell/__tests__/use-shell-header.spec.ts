@@ -1,0 +1,106 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The frame draws the header of the latest FOCUSED owner: a screen covered by a pushed one
+ * stops claiming, an unmount restores the one beneath, and two owners never clear each other.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { act, cleanup, render } from "@testing-library/react";
+import React from "react";
+
+import { resetTestFocus, setTestFocused } from "../../testing/focus-control.js";
+import { topHeader, useShellHeaderStore } from "../shell-header-store.js";
+import { useShellHeader } from "../use-shell-header.js";
+import { viewerApp, viewerOwnerOf } from "../viewer-app.js";
+import { isItemRoot } from "../shell-frame-model.js";
+
+function Probe({ title }: { readonly title: string }): null {
+  useShellHeader({ title });
+  return null;
+}
+const probe = (title: string): React.ReactElement =>
+  React.createElement(Probe, { title });
+
+const shown = (): string | undefined =>
+  topHeader(useShellHeaderStore.getState().owners)?.title;
+const count = (): number => useShellHeaderStore.getState().owners.length;
+
+beforeEach(() => {
+  resetTestFocus();
+  useShellHeaderStore.setState({ owners: [] });
+});
+afterEach(cleanup);
+
+describe("useShellHeader", () => {
+  it("a focused screen claims its header; unmount releases it", () => {
+    const { unmount } = render(probe("Rules"));
+    expect(shown()).toBe("Rules");
+    unmount();
+    expect(count()).toBe(0);
+  });
+  it("a blurred screen does not claim, and re-claims on focus", () => {
+    render(probe("Rules"));
+    act(() => setTestFocused(false));
+    expect(count()).toBe(0);
+    act(() => setTestFocused(true));
+    expect(shown()).toBe("Rules");
+  });
+  it("a changed spec replaces the title in place", () => {
+    const { rerender } = render(probe("A"));
+    rerender(probe("B"));
+    expect(shown()).toBe("B");
+    expect(count()).toBe(1);
+  });
+  it("the latest owner wins and unmounting it restores the one beneath", () => {
+    const first = render(probe("List"));
+    const second = render(probe("Detail"));
+    expect(shown()).toBe("Detail");
+    second.unmount();
+    expect(shown()).toBe("List");
+    first.unmount();
+  });
+  it("two owners never clear each other: releasing the lower leaves the upper", () => {
+    const lower = render(probe("List"));
+    render(probe("Detail"));
+    lower.unmount();
+    expect(shown()).toBe("Detail");
+    expect(count()).toBe(1);
+  });
+});
+
+describe("the Viewer declaration", () => {
+  it("is built from the nav items: the four bar entries, the bell as a hidden root", () => {
+    expect(viewerApp.sections[0]?.items.map((i) => i.id)).toEqual([
+      "cameras",
+      "grids",
+      "events",
+      "settings",
+    ]);
+    expect(viewerApp.hiddenRoots.map((i) => i.id)).toEqual(["notifications"]);
+    expect(isItemRoot(viewerApp, "/notifications")).toBe(true);
+  });
+  it.each([
+    ["/cameras", "cameras"],
+    ["/camera/12", "cameras"],
+    ["/remote/12", "cameras"],
+    ["/grids", "grids"],
+    ["/grid/4", "grids"],
+    ["/grid/4/edit", "grids"],
+    ["/events", "events"],
+    ["/artifacts", "events"],
+    ["/exports", "events"],
+    ["/retrain/9", "events"],
+    ["/settings", "settings"],
+    ["/settings/cameras", "settings"],
+    ["/rule/3/conditions", "settings"],
+    ["/timelapse-rule/new", "settings"],
+    ["/summary-rule/new", "settings"],
+    ["/notifications", "notifications"],
+    ["/notifications/rule/3/history", "settings"],
+  ])("%s belongs to %s", (path, owner) => {
+    expect(viewerOwnerOf(path)).toBe(owner);
+  });
+  it("a route nothing declares has no owner", () => {
+    expect(viewerOwnerOf("/media")).toBeNull();
+  });
+});

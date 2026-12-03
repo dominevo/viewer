@@ -1,0 +1,68 @@
+/**
+ * The Viewer's own navigation declaration, in the shape a hub app declares (planning#915).
+ * Built FROM `navigation/nav-items.ts` — the entry list and the active-route test stay there;
+ * this adds only what the frame also needs: which entry a deeper route belongs to.
+ */
+import type { AppNavItem } from "@dominevo/types";
+
+import {
+  activeNavSegment,
+  navItems,
+  notificationsItem,
+  type NavItem,
+} from "../navigation/nav-items.js";
+import { cleanPath } from "./shell-frame-model.js";
+import type { ShellAppNav } from "./shell-frame-types.js";
+
+function declare(item: NavItem): AppNavItem {
+  return {
+    id: item.name,
+    label: { key: `nav.${item.key}`, fallback: item.key },
+    icon: item.name,
+    path: String(item.href),
+  };
+}
+
+/**
+ * Routes `activeNavSegment` does not light, and the entry each belongs to. A rule or the
+ * notification pages are edited from Settings; the Artifacts gallery and a retrain frame
+ * live in the Library; a remote or a device sheet is opened from a camera.
+ */
+const EXTRA_OWNERS: Readonly<Record<string, string>> = Object.freeze({
+  "/rule": "settings",
+  "/timelapse-rule": "settings",
+  "/summary-rule": "settings",
+  "/artifacts": "events",
+  "/exports": "events",
+  "/retrain": "events",
+  "/remote": "cameras",
+  "/device": "cameras",
+});
+
+function isUnder(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}/`);
+}
+
+const BAR_NAME_BY_SEGMENT: ReadonlyMap<string, string> = new Map(
+  navItems.map((item) => [item.segment, item.name]),
+);
+
+export function viewerOwnerOf(pathname: string): string | null {
+  const path = cleanPath(pathname);
+  // `/notifications` is its own (hidden) root; only what sits BELOW it is Settings.
+  if (path === notificationsItem.segment) return notificationsItem.name;
+  if (path.startsWith(`${notificationsItem.segment}/`)) return "settings";
+  const segment = activeNavSegment(path);
+  if (segment !== null) return BAR_NAME_BY_SEGMENT.get(segment) ?? null;
+  for (const [prefix, owner] of Object.entries(EXTRA_OWNERS)) {
+    if (isUnder(path, prefix)) return owner;
+  }
+  return null;
+}
+
+export const viewerApp: ShellAppNav = {
+  appId: null,
+  sections: [{ id: "main", label: null, items: navItems.map(declare) }],
+  hiddenRoots: [declare(notificationsItem)],
+  ownerOf: viewerOwnerOf,
+};
