@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.30',
+    date: '2026-12-04',
+    notes: {
+      en: ['Media: titles and descriptions now follow the app language.'],
+      it: ['Media: titoli e descrizioni seguono ora la lingua dell\'app.'],
+    },
+  },
+  {
     version: '0.1.29',
     date: '2026-12-03',
     notes: {

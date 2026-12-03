@@ -29,6 +29,8 @@ import { nextUpHeads, selectNextEpisode, stampedWrite } from './media-progress.j
 import { seasonsWatchActions, type WatchAction } from './media-watched.js'
 import type { MediaUrls } from './media-urls.js'
 import { useMediaUrls } from './use-media-urls.js'
+import { useMediaLanguage } from './use-media-language.js'
+import { withMediaLanguage } from './media-language.js'
 
 export const MEDIA_CAP = 'mediaLibrary'
 /** Every method this surface calls; the spec checks each against the capability the hub serves. */
@@ -73,29 +75,32 @@ export { useMediaUrls }
 
 export function useContinue(): UseQueryResult<readonly MediaContinueEntry[]> {
   const { client, connected } = useClientRef()
+  const language = useMediaLanguage()
   return useQuery({
-    queryKey: [...MEDIA_KEY, 'continue'],
+    queryKey: [...MEDIA_KEY, 'continue', language],
     enabled: connected,
-    queryFn: async () => parseContinue(await read(client(), 'listContinue', { limit: HOME_ROW_LIMIT })),
+    queryFn: async () => parseContinue(await read(client(), 'listContinue', withMediaLanguage({ limit: HOME_ROW_LIMIT }, language))),
   })
 }
 
 export function useRecentlyAdded(): UseQueryResult<readonly MediaItemSummary[]> {
   const { client, connected } = useClientRef()
+  const language = useMediaLanguage()
   return useQuery({
-    queryKey: [...MEDIA_KEY, 'recent'],
+    queryKey: [...MEDIA_KEY, 'recent', language],
     enabled: connected,
-    queryFn: async () => parseSummaryList(await read(client(), 'listRecentlyAdded', { limit: HOME_ROW_LIMIT })),
+    queryFn: async () => parseSummaryList(await read(client(), 'listRecentlyAdded', withMediaLanguage({ limit: HOME_ROW_LIMIT }, language))),
   })
 }
 
 export function useBrowse(kind: 'series' | 'movie'): UseQueryResult<MediaItemPage> {
   const { client, connected } = useClientRef()
+  const language = useMediaLanguage()
   return useQuery({
-    queryKey: [...MEDIA_KEY, 'browse', kind],
+    queryKey: [...MEDIA_KEY, 'browse', kind, language],
     enabled: connected,
     queryFn: async () => {
-      const page = parsePage(await read(client(), kind === 'series' ? 'listSeries' : 'listMovies', { limit: BROWSE_PAGE_LIMIT }))
+      const page = parsePage(await read(client(), kind === 'series' ? 'listSeries' : 'listMovies', withMediaLanguage({ limit: BROWSE_PAGE_LIMIT }, language)))
       if (page === null) throw new Error('unreadable page')
       return page
     },
@@ -104,21 +109,23 @@ export function useBrowse(kind: 'series' | 'movie'): UseQueryResult<MediaItemPag
 
 export function useMediaSearch(query: string): UseQueryResult<readonly MediaItemSummary[]> {
   const { client, connected } = useClientRef()
+  const language = useMediaLanguage()
   const trimmed = query.trim()
   return useQuery({
-    queryKey: [...MEDIA_KEY, 'search', trimmed],
+    queryKey: [...MEDIA_KEY, 'search', trimmed, language],
     enabled: connected && trimmed.length > 0,
     placeholderData: keepPreviousData,
-    queryFn: async () => parseSummaryList(await read(client(), 'search', { query: trimmed, limit: 60 })),
+    queryFn: async () => parseSummaryList(await read(client(), 'search', withMediaLanguage({ query: trimmed, limit: 60 }, language))),
   })
 }
 
 export function useItem(itemId: string | null): UseQueryResult<MediaItemDetail | null> {
   const { client, connected } = useClientRef()
+  const language = useMediaLanguage()
   return useQuery({
-    queryKey: [...MEDIA_KEY, 'item', itemId],
+    queryKey: [...MEDIA_KEY, 'item', itemId, language],
     enabled: connected && itemId !== null,
-    queryFn: async () => parseDetail(await read(client(), 'getItem', { itemId })),
+    queryFn: async () => parseDetail(await read(client(), 'getItem', withMediaLanguage({ itemId }, language))),
   })
 }
 
@@ -133,10 +140,11 @@ export function useSeasons(seriesId: string | null): UseQueryResult<readonly Med
 
 export function useEpisodes(seriesId: string | null, seasonNumber: number | null): UseQueryResult<readonly MediaItemSummary[]> {
   const { client, connected } = useClientRef()
+  const language = useMediaLanguage()
   return useQuery({
-    queryKey: [...MEDIA_KEY, 'episodes', seriesId, seasonNumber],
+    queryKey: [...MEDIA_KEY, 'episodes', seriesId, seasonNumber, language],
     enabled: connected && seriesId !== null && seasonNumber !== null,
-    queryFn: async () => parseSummaryList(await read(client(), 'listEpisodes', { seriesId, seasonNumber })),
+    queryFn: async () => parseSummaryList(await read(client(), 'listEpisodes', withMediaLanguage({ seriesId, seasonNumber }, language))),
   })
 }
 
@@ -155,13 +163,14 @@ export function useProgress(itemId: string | null): UseQueryResult<MediaProgress
 /** The series behind a set of episodes (their title and poster), keyed by series id. */
 export function useSeriesMap(ids: readonly (string | null)[]): ReadonlyMap<string, MediaItemDetail> {
   const { client, connected } = useClientRef()
+  const language = useMediaLanguage()
   const unique = useMemo(() => [...new Set(ids.filter((id): id is string => id !== null))], [ids])
   const results = useQueries({
     queries: unique.map((itemId) => ({
       // Same key as `useItem`, so a series page already open answers this from cache.
-      queryKey: [...MEDIA_KEY, 'item', itemId],
+      queryKey: [...MEDIA_KEY, 'item', itemId, language],
       enabled: connected,
-      queryFn: async () => parseDetail(await read(client(), 'getItem', { itemId })),
+      queryFn: async () => parseDetail(await read(client(), 'getItem', withMediaLanguage({ itemId }, language))),
     })),
   })
   return useMemo(() => {
@@ -175,23 +184,24 @@ export function useSeriesMap(ids: readonly (string | null)[]): ReadonlyMap<strin
 type EpisodeRef = Pick<MediaItemSummary, 'id' | 'seriesId' | 'seasonNumber' | 'episodeNumber'>
 
 /** The episode after `current`: the rest of its season, then the next season's first. */
-async function fetchNextEpisode(c: Client | null, current: EpisodeRef): Promise<MediaItemSummary | null> {
+async function fetchNextEpisode(c: Client | null, current: EpisodeRef, language: string): Promise<MediaItemSummary | null> {
   const seriesId = current.seriesId
   const season = current.seasonNumber
   if (seriesId === null || season === null) return null
-  const same = parseSummaryList(await read(c, 'listEpisodes', { seriesId, seasonNumber: season }))
+  const same = parseSummaryList(await read(c, 'listEpisodes', withMediaLanguage({ seriesId, seasonNumber: season }, language)))
   const within = selectNextEpisode(current, same, [])
   if (within !== null) return within
-  const following = parseSummaryList(await read(c, 'listEpisodes', { seriesId, seasonNumber: season + 1 }))
+  const following = parseSummaryList(await read(c, 'listEpisodes', withMediaLanguage({ seriesId, seasonNumber: season + 1 }, language)))
   return selectNextEpisode(current, [], following)
 }
 
 export function useNextEpisode(current: MediaItemDetail | null): UseQueryResult<MediaItemSummary | null> {
   const { client, connected } = useClientRef()
+  const language = useMediaLanguage()
   return useQuery({
-    queryKey: [...MEDIA_KEY, 'next', current?.id ?? null],
+    queryKey: [...MEDIA_KEY, 'next', current?.id ?? null, language],
     enabled: connected && current !== null && current.kind === 'episode',
-    queryFn: async () => (current === null ? null : fetchNextEpisode(client(), current)),
+    queryFn: async () => (current === null ? null : fetchNextEpisode(client(), current, language)),
   })
 }
 
@@ -207,12 +217,13 @@ export function useNextUp(entries: readonly MediaContinueEntry[] | undefined): {
   readonly pending: boolean
 } {
   const { client, connected } = useClientRef()
+  const language = useMediaLanguage()
   const heads = useMemo(() => nextUpHeads(entries ?? [], NEXT_UP_LIMIT), [entries])
   const results = useQueries({
     queries: heads.map((head) => ({
-      queryKey: [...MEDIA_KEY, 'next', head.id],
+      queryKey: [...MEDIA_KEY, 'next', head.id, language],
       enabled: connected,
-      queryFn: async () => fetchNextEpisode(client(), head),
+      queryFn: async () => fetchNextEpisode(client(), head, language),
     })),
   })
   const items: MediaItemSummary[] = []
