@@ -11,20 +11,26 @@
  */
 import type {
   MediaContinueEntry,
+  MediaCastMember,
   MediaItemDetail,
+  MediaItemDetails,
   MediaItemKind,
   MediaItemPage,
   MediaItemSummary,
+  MediaPerson,
   MediaProgress,
   MediaSeason,
 } from '@dominevo/types'
 
 export type {
   MediaContinueEntry,
+  MediaCastMember,
   MediaItemDetail,
+  MediaItemDetails,
   MediaItemKind,
   MediaItemPage,
   MediaItemSummary,
+  MediaPerson,
   MediaProgress,
   MediaSeason,
 }
@@ -80,6 +86,7 @@ export function parseSummary(raw: unknown): MediaSummaryRow | null {
     playable: raw.playable === true,
     progress: parseProgress(raw.progress),
     overview: str(raw.overview),
+    ...(raw.watchlisted === true || raw.watchlisted === false ? { watchlisted: raw.watchlisted } : {}),
   }
 }
 
@@ -171,5 +178,47 @@ function parseFile(raw: unknown): MediaItemDetail['file'] {
         },
       ]
     }),
+  }
+}
+
+function parsePerson(raw: unknown): MediaPerson | null {
+  if (!isWire(raw)) return null
+  const id = int(raw.id)
+  const name = str(raw.name)
+  if (id === null || name === null || name.trim().length === 0) return null
+  return { id, name, photoPath: str(raw.photoPath) }
+}
+
+function parsePeople(raw: unknown): readonly MediaPerson[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((r) => parsePerson(r) ?? [])
+}
+
+function parseCast(raw: unknown): readonly MediaCastMember[] {
+  if (!Array.isArray(raw)) return []
+  const out: MediaCastMember[] = []
+  for (const r of raw) {
+    const person = parsePerson(r)
+    if (person === null || !isWire(r)) continue
+    out.push({ ...person, character: str(r.character), order: int(r.order) ?? 0 })
+  }
+  return out.sort((a, b) => a.order - b.order)
+}
+
+/** The credits and facts of one item; `null` when the hub has none yet or answered something unreadable. */
+export function parseItemDetails(raw: unknown): MediaItemDetails | null {
+  if (!isWire(raw)) return null
+  const itemId = str(raw.itemId)
+  if (itemId === null) return null
+  return {
+    itemId,
+    genres: Array.isArray(raw.genres) ? raw.genres.flatMap((g) => (typeof g === 'string' && g.length > 0 ? [g] : [])) : [],
+    runtimeMinutes: int(raw.runtimeMinutes),
+    certification: str(raw.certification),
+    creators: parsePeople(raw.creators),
+    directors: parsePeople(raw.directors),
+    writers: parsePeople(raw.writers),
+    cast: parseCast(raw.cast),
+    guestStars: parseCast(raw.guestStars),
   }
 }

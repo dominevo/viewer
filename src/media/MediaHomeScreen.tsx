@@ -19,9 +19,10 @@ import { MEDIA_CAPSULE_FOOTPRINT } from './components/MediaCapsule.js'
 import { episodeCode, formatDuration, progressFraction, remainingMs } from './media-progress.js'
 import { openHref, playHref } from './media-routes.js'
 import { dedupeContinue, singleOutcome, watchActions } from './media-watched.js'
+import { watchlistRefFor } from './media-watchlist.js'
 import { useWatchMenu } from './use-watch-menu.js'
 import type { MediaItemSummary } from './media-model.js'
-import { useContinue, useMediaUrls, useNextUp, useRecentlyAdded, useSeriesMap } from './use-media.js'
+import { useContinue, useMediaUrls, useNextUp, useRecentlyAdded, useSeriesMap, useWatchlist } from './use-media.js'
 
 export const CONTINUE_TILE = { width: 240, height: 135 } as const
 export const POSTER_TILE = { width: 110, height: 165 } as const
@@ -36,6 +37,7 @@ export function MediaHomeScreen(): React.JSX.Element {
   const cont = useContinue()
   const recent = useRecentlyAdded()
   const nextUp = useNextUp(cont.data)
+  const watchlist = useWatchlist()
   const seriesIds = React.useMemo(
     () => [...(cont.data ?? []).map((e) => e.item.seriesId), ...nextUp.items.map((i) => i.seriesId)],
     [cont.data, nextUp.items],
@@ -58,6 +60,7 @@ export function MediaHomeScreen(): React.JSX.Element {
       title: seriesTitle(item),
       actions: inSeries ? watchMenu.seriesActions(target) : watchActions(watched ? 1 : 0, 1),
       run: async (mark) => singleOutcome(await watchMenu.markItem(target, mark)),
+      watchlist: watchlistRefFor(item, item.seriesId !== null ? series.get(item.seriesId) : undefined),
     })
   }
   const seriesTitle = (item: MediaItemSummary): string =>
@@ -69,6 +72,8 @@ export function MediaHomeScreen(): React.JSX.Element {
   const pending = cont.isPending || recent.isPending
   const continues = React.useMemo(() => dedupeContinue(cont.data ?? []), [cont.data])
   const recents = recent.data ?? []
+  // A list that did not answer (or is empty) draws no shelf: My list never blocks the home.
+  const listed = watchlist.data?.items ?? []
 
   if (failed) {
     return (
@@ -81,7 +86,7 @@ export function MediaHomeScreen(): React.JSX.Element {
       />
     )
   }
-  if (!pending && continues.length === 0 && recents.length === 0) {
+  if (!pending && continues.length === 0 && recents.length === 0 && listed.length === 0) {
     return <EmptyState icon={Clapperboard} title={t('media.home.empty')} body={t('media.home.emptyBody')} />
   }
 
@@ -128,6 +133,26 @@ export function MediaHomeScreen(): React.JSX.Element {
         </MediaRail>
       ) : null}
 
+      {listed.length > 0 ? (
+        <MediaRail title={t('media.watchlist.home')} testID="media-rail-watchlist">
+          {listed.map((item) => (
+            <Pressable
+              key={item.id}
+              style={styles.posterTile}
+              accessibilityRole="button"
+              accessibilityLabel={item.title}
+              onPress={() => open(item)}
+              onLongPress={() => openWatchMenu(item, item.progress?.watched === true)}
+            >
+              <MediaPoster uri={urls.resolve(item.posterPath)} headers={urls.headers} width={POSTER_TILE.width} height={POSTER_TILE.height} />
+              <Text style={[styles.nameSmall, { color: colors.foreground }]} numberOfLines={1}>
+                {item.title}
+              </Text>
+            </Pressable>
+          ))}
+        </MediaRail>
+      ) : null}
+
       {nextUp.items.length > 0 ? (
         <MediaRail title={t('media.home.nextUp')} testID="media-rail-next">
           {nextUp.items.map((item) => (
@@ -157,6 +182,7 @@ export function MediaHomeScreen(): React.JSX.Element {
               accessibilityRole="button"
               accessibilityLabel={item.title}
               onPress={() => open(item)}
+              onLongPress={() => openWatchMenu(item, item.progress?.watched === true)}
             >
               <MediaPoster
                 uri={urls.resolve(item.posterPath)}

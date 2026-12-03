@@ -8,7 +8,8 @@ import { useNotice } from '../components/ui/confirm.js'
 import { hapticTap } from '../lib/haptics.js'
 import { MediaWatchSheet, type MediaWatchTarget } from './components/MediaWatchSheet.js'
 import { markFailureNotice, type MarkOutcome, type WatchAction } from './media-watched.js'
-import { useMediaProgressWriter, useRefreshMedia, useSeriesWatchActions } from './use-media.js'
+import { watchlistMenuEntry, type WatchlistRef } from './media-watchlist.js'
+import { useMediaProgressWriter, useRefreshMedia, useSeriesWatchActions, useSetWatchlisted } from './use-media.js'
 
 const BOTH: readonly WatchAction[] = ['watched', 'unwatched']
 
@@ -18,6 +19,8 @@ export interface WatchMenuRequest {
   readonly actions: readonly WatchAction[] | (() => Promise<readonly WatchAction[]>)
   /** Runs the mark and says what it did; a failure is shown, and the shelves are refreshed after it settles. */
   readonly run: (watched: boolean) => Promise<MarkOutcome>
+  /** The item whose My list state the menu may flip; an episode (or none) offers no entry. */
+  readonly watchlist?: WatchlistRef | null
 }
 
 export interface WatchMenu {
@@ -39,6 +42,7 @@ export function useWatchMenu(): WatchMenu {
   const [target, setTarget] = useState<MediaWatchTarget | null>(null)
   const markItem = writer.markWatched
   const seriesActions = useSeriesWatchActions()
+  const setWatchlisted = useSetWatchlisted()
   const apply = useCallback(
     (run: WatchMenuRequest['run'], watched: boolean): void => {
       void run(watched)
@@ -54,18 +58,32 @@ export function useWatchMenu(): WatchMenu {
   const open = useCallback(
     (request: WatchMenuRequest): void => {
       hapticTap()
+      const ref = request.watchlist ?? null
+      const entry = ref === null ? null : watchlistMenuEntry(ref)
       const show = (actions: readonly WatchAction[]): void => {
-        if (actions.length === 0) return
+        if (actions.length === 0 && entry === null) return
         setTarget({
           title: request.title,
           actions,
           onPick: (action) => apply(request.run, action === 'watched'),
+          ...(ref !== null && entry !== null
+            ? {
+                watchlist: {
+                  entry,
+                  onPick: () => {
+                    void setWatchlisted(ref.itemId, !ref.on).then((held) => {
+                      if (!held) notice({ title: t('media.watchlist.failed') })
+                    })
+                  },
+                },
+              }
+            : {}),
         })
       }
       if (typeof request.actions !== 'function') show(request.actions)
       else void request.actions().then(show, () => show(BOTH))
     },
-    [apply],
+    [apply, setWatchlisted, notice, t],
   )
   const sheet = useMemo(() => <MediaWatchSheet target={target} onClose={() => setTarget(null)} />, [target])
   return { open, apply, sheet, markItem, seriesActions }

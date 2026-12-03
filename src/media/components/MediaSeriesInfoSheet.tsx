@@ -4,13 +4,14 @@
  * whole overview. Dragging the sheet down closes it.
  */
 import React from 'react'
-import { ScrollView, StyleSheet, Text, useWindowDimensions } from 'react-native'
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SheetHeader } from '../../components/ui/SheetHeader.js'
 import { SheetModal } from '../../components/ui/SheetModal.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import type { DetailFact } from '../media-watchlist.js'
 
 export interface MediaSeriesInfo {
   readonly title: string
@@ -19,15 +20,19 @@ export interface MediaSeriesInfo {
   readonly overview: string | null
   readonly watched: number
   readonly total: number
+  /** Genres, runtime, certification and credits the hub knows; an empty one is absent. */
+  readonly facts?: readonly DetailFact[]
 }
 
 export interface MediaSeriesInfoSheetProps {
   /** `null` closes the sheet. */
   readonly info: MediaSeriesInfo | null
+  /** The sheet's heading; a series by default. */
+  readonly heading?: string
   readonly onClose: () => void
 }
 
-export function MediaSeriesInfoSheet({ info, onClose }: MediaSeriesInfoSheetProps): React.JSX.Element {
+export function MediaSeriesInfoSheet({ info, heading, onClose }: MediaSeriesInfoSheetProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
@@ -46,7 +51,7 @@ export function MediaSeriesInfoSheet({ info, onClose }: MediaSeriesInfoSheetProp
         },
       ]}
     >
-      <SheetHeader title={t('media.series.info')} onClose={onClose} />
+      <SheetHeader title={heading ?? t('media.series.info')} onClose={onClose} />
       <ScrollView contentContainerStyle={styles.body}>
         <Text style={[styles.title, { color: colors.foreground }]} accessibilityRole="header">
           {info?.title ?? ''}
@@ -60,6 +65,12 @@ export function MediaSeriesInfoSheet({ info, onClose }: MediaSeriesInfoSheetProp
             })}
           </Text>
         ) : null}
+        {(info?.facts ?? []).map((fact) => (
+          <View key={fact.key} style={styles.fact} testID={`media-info-${fact.key}`}>
+            <Text style={[styles.factLabel, { color: colors.foregroundMuted }]}>{t(`media.info.${fact.key}`)}</Text>
+            <Text style={[styles.factValue, { color: colors.foreground }]}>{fact.value}</Text>
+          </View>
+        ))}
         <Text
           style={[
             styles.overview,
@@ -85,5 +96,8 @@ const styles = StyleSheet.create({
   body: { gap: SPACING.md, paddingTop: SPACING.lg },
   title: { fontSize: 24, fontWeight: TYPOGRAPHY.weight.bold },
   meta: { fontSize: TYPOGRAPHY.size.md },
+  fact: { gap: SPACING.xs },
+  factLabel: { fontSize: TYPOGRAPHY.size.sm },
+  factValue: { fontSize: TYPOGRAPHY.size.md },
   overview: { fontSize: TYPOGRAPHY.size.md, lineHeight: 22 },
 })

@@ -9,15 +9,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MenuRow } from '../../components/ui/MenuRow.js'
 import { SheetHeader } from '../../components/ui/SheetHeader.js'
 import { SheetModal } from '../../components/ui/SheetModal.js'
-import { Check, EyeOff } from '../../lib/icons.js'
+import { Check, EyeOff, Minus, Plus } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import type { WatchAction } from '../media-watched.js'
+import type { WatchlistMenuEntry } from '../media-watchlist.js'
 
 export interface MediaWatchTarget {
   readonly title: string
   readonly actions: readonly WatchAction[]
   readonly onPick: (action: WatchAction) => void
+  /** The My list entry (series and movies only), after the watched marks. */
+  readonly watchlist?: { readonly entry: WatchlistMenuEntry; readonly onPick: () => void }
 }
 
 export interface MediaWatchSheetProps {
@@ -51,6 +54,17 @@ export function MediaWatchSheet({ target, onClose }: MediaWatchSheetProps): Reac
             }}
           />
         ))}
+        {target?.watchlist !== undefined ? (
+          <MenuRow
+            testID={`media-watchlist-${target.watchlist.entry}`}
+            icon={target.watchlist.entry === 'add' ? Plus : Minus}
+            label={t(target.watchlist.entry === 'add' ? 'media.watchlist.menuAdd' : 'media.watchlist.menuRemove')}
+            onPress={() => {
+              target.watchlist?.onPick()
+              onClose()
+            }}
+          />
+        ) : null}
       </View>
     </SheetModal>
   )

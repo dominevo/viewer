@@ -23,9 +23,12 @@ import { playHref } from './media-routes.js'
 import { continueTarget, openingSeason, overviewNeedsMore, resumingEpisode, scrollOffsetFor } from './media-series.js'
 import { episodeOverlay, episodeThumbPath, markSeason, singleOutcome, watchActions } from './media-watched.js'
 import { MediaSeriesInfoSheet } from './components/MediaSeriesInfoSheet.js'
+import { MediaCastRow } from './components/MediaCastRow.js'
+import { MediaWatchlistButton } from './components/MediaWatchlistButton.js'
+import { detailFacts } from './media-watchlist.js'
 import { useWatchMenu } from './use-watch-menu.js'
 import type { MediaItemSummary, MediaSummaryRow } from './media-model.js'
-import { useContinue, useEpisodes, useItem, useMediaUrls, useSeasons } from './use-media.js'
+import { useContinue, useEpisodes, useItem, useItemDetails, useMediaUrls, useSeasons, useSetWatchlisted } from './use-media.js'
 
 export const HERO_HEIGHT = 320
 const THUMB = { width: 148, height: 84 } as const
@@ -45,6 +48,8 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
   const urls = useMediaUrls()
   const item = useItem(seriesId)
   const seasons = useSeasons(seriesId)
+  const details = useItemDetails(seriesId)
+  const setWatchlisted = useSetWatchlisted()
   const cont = useContinue()
   const resuming = cont.data === undefined ? null : resumingEpisode(cont.data, seriesId)
   const opening = useMemo(
@@ -113,6 +118,7 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
       title: detail?.title ?? '',
       actions: watchActions(seriesWatched, seriesTotal),
       run: async (watched) => singleOutcome(await watchMenu.markItem(seriesId, watched)),
+      watchlist: { itemId: seriesId, kind: 'series', on: detail?.watchlisted === true },
     })
   const openEpisodeMenu = (ep: MediaItemSummary): void =>
     watchMenu.open({
@@ -193,23 +199,29 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
         </Pressable>
 
         <View style={styles.body}>
-          {entry !== null ? (
-            <Pressable
-              accessibilityRole="button"
-              style={[styles.cta, { backgroundColor: colors.primary }]}
-              onPress={() => play(entry.item)}
-            >
-              <Play size={18} color={colors.primaryForeground} />
-              <Text style={[styles.ctaText, { color: colors.primaryForeground }]}>
-                {entry.resume
-                  ? t('media.series.resume', {
-                      code: episodeCode(entry.item),
-                      time: formatDuration(entry.item.progress === null ? 0 : remainingMs(entry.item.progress, entry.item.durationMs)),
-                    })
-                  : t('media.series.play', { code: episodeCode(entry.item) })}
-              </Text>
-            </Pressable>
-          ) : null}
+          <View style={styles.ctaRow}>
+            {entry !== null ? (
+              <Pressable
+                accessibilityRole="button"
+                style={[styles.cta, styles.ctaMain, { backgroundColor: colors.primary }]}
+                onPress={() => play(entry.item)}
+              >
+                <Play size={18} color={colors.primaryForeground} />
+                <Text style={[styles.ctaText, { color: colors.primaryForeground }]}>
+                  {entry.resume
+                    ? t('media.series.resume', {
+                        code: episodeCode(entry.item),
+                        time: formatDuration(entry.item.progress === null ? 0 : remainingMs(entry.item.progress, entry.item.durationMs)),
+                      })
+                    : t('media.series.play', { code: episodeCode(entry.item) })}
+                </Text>
+              </Pressable>
+            ) : null}
+            {detail !== undefined && detail !== null ? (
+              <MediaWatchlistButton on={detail.watchlisted === true} onToggle={(next) => void setWatchlisted(seriesId, next)} />
+            ) : null}
+          </View>
+          <MediaCastRow details={details.data} resolve={urls.resolve} headers={urls.headers} />
 
           {seasonCount > 1 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -339,6 +351,7 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
                 overview: detail.overview ?? null,
                 watched: seriesWatched,
                 total: seriesTotal,
+                facts: detailFacts(details.data),
               }
             : null
         }
@@ -443,6 +456,8 @@ const styles = StyleSheet.create({
   meta: { fontSize: 13 },
   body: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.lg, gap: SPACING.lg },
   cta: { height: 48, borderRadius: RADIUS.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACING.md },
+  ctaRow: { flexDirection: 'row', gap: SPACING.md },
+  ctaMain: { flex: 1 },
   ctaText: { fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.bold },
   overview: { fontSize: TYPOGRAPHY.size.md, lineHeight: 20 },
   pills: {

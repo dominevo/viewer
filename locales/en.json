@@ -4860,7 +4860,8 @@
       "resume": "Resume at {{time}}",
       "unavailable": "Not available",
       "watched": "Watched",
-      "menu": "Watched options for this movie"
+      "menu": "Watched options for this movie",
+      "info": "About this movie"
     },
     "player": {
       "unsupported": "This player cannot open the library from this web address. Use the app or the hub's own web page.",
@@ -4904,6 +4905,27 @@
       "episodeMenu": "Watched options for this episode",
       "failed": "Could not mark as watched or unwatched",
       "partial": "{{failed}} of {{total}} could not be marked"
+    },
+    "watchlist": {
+      "home": "My list",
+      "add": "My list",
+      "in": "In my list",
+      "menuAdd": "Add to My list",
+      "menuRemove": "Remove from My list",
+      "failed": "Could not update My list"
+    },
+    "cast": {
+      "title": "Cast",
+      "all": "Full cast",
+      "guests": "Guest stars"
+    },
+    "info": {
+      "genres": "Genres",
+      "runtime": "Runtime",
+      "certification": "Rated",
+      "creators": "Created by",
+      "directors": "Directed by",
+      "writers": "Written by"
     }
   }
 }

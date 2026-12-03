@@ -33,6 +33,7 @@ export interface DynamicKeyFamily {
 export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "eventKind.*", values: { open: "hub event-kind vocabulary (src/data/event-label-vocabulary.ts: untranslated kinds fall back to their raw label)" } },
   { pattern: "eventKind.audio-*", values: { open: "hub audio event ids, same vocabulary as eventKind.*" } },
+  { pattern: "media.info.*", values: {"file":"src/media/media-watchlist.ts","symbol":"DetailFactKey"} },
   { pattern: "nav.*", values: ["cameras","events","grids","library","list","notifications","settings","videoclips"] },
   { pattern: "v2.accessories.alarmState.*", values: ["arming","pending","triggered"] },
   { pattern: "v2.accessories.armAnywayRejected.*", values: ["expired","unknown-refusal","stale","used"] },

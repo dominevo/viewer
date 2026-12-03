@@ -4860,7 +4860,8 @@
       "resume": "Riprendi da {{time}}",
       "unavailable": "Non disponibile",
       "watched": "Visto",
-      "menu": "Opzioni visto per questo film"
+      "menu": "Opzioni visto per questo film",
+      "info": "Informazioni sul film"
     },
     "player": {
       "unsupported": "Questo player non può aprire la libreria da questo indirizzo web. Usa l'app o la pagina web dell'hub.",
@@ -4904,6 +4905,27 @@
       "episodeMenu": "Opzioni visto per questo episodio",
       "failed": "Impossibile segnare come visto o non visto",
       "partial": "{{failed}} su {{total}} non è stato possibile segnarli"
+    },
+    "watchlist": {
+      "home": "La mia lista",
+      "add": "La mia lista",
+      "in": "Nella mia lista",
+      "menuAdd": "Aggiungi a La mia lista",
+      "menuRemove": "Rimuovi da La mia lista",
+      "failed": "Impossibile aggiornare La mia lista"
+    },
+    "cast": {
+      "title": "Cast",
+      "all": "Cast completo",
+      "guests": "Ospiti"
+    },
+    "info": {
+      "genres": "Generi",
+      "runtime": "Durata",
+      "certification": "Classificazione",
+      "creators": "Creato da",
+      "directors": "Regia di",
+      "writers": "Scritto da"
     }
   }
 }

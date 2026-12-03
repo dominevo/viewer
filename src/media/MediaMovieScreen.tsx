@@ -3,7 +3,7 @@
  * resumes, the overview and how far it was watched. The sibling of the series
  * page, with the same hero, button and watched menu.
  */
-import React from 'react'
+import React, { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { LinearGradient } from 'expo-linear-gradient'
@@ -19,8 +19,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { formatClock, formatDuration, movieEntry, progressFraction } from './media-progress.js'
 import { playHref } from './media-routes.js'
 import { singleOutcome, watchActions } from './media-watched.js'
+import { MediaCastRow } from './components/MediaCastRow.js'
+import { MediaSeriesInfoSheet } from './components/MediaSeriesInfoSheet.js'
+import { MediaWatchlistButton } from './components/MediaWatchlistButton.js'
+import { detailFacts } from './media-watchlist.js'
 import { useWatchMenu } from './use-watch-menu.js'
-import { useItem, useMediaUrls, useProgress } from './use-media.js'
+import { useItem, useItemDetails, useMediaUrls, useProgress, useSetWatchlisted } from './use-media.js'
 
 const HERO_HEIGHT = 260
 
@@ -37,6 +41,9 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
   const item = useItem(movieId)
   const saved = useProgress(movieId)
   const watchMenu = useWatchMenu()
+  const details = useItemDetails(movieId)
+  const setWatchlisted = useSetWatchlisted()
+  const [infoOpen, setInfoOpen] = useState(false)
 
   const detail = item.data
   const progress = saved.data ?? null
@@ -53,6 +60,7 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
       title: detail?.title ?? '',
       actions: watchActions(watched ? 1 : 0, 1),
       run: async (next) => singleOutcome(await watchMenu.markItem(movieId, next)),
+      watchlist: { itemId: movieId, kind: 'movie', on: detail?.watchlisted === true },
     })
 
   if (item.isError || (item.isSuccess && detail === null)) {
@@ -76,7 +84,13 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + SPACING['3xl'] }}>
-        <View style={[styles.hero, { backgroundColor: colors.surface }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('media.movie.info')}
+          disabled={detail === undefined || detail === null}
+          onPress={() => setInfoOpen(true)}
+          style={[styles.hero, { backgroundColor: colors.surface }]}
+        >
           {hero !== null ? (
             <Image
               source={urls.headers === undefined ? { uri: hero } : { uri: hero, headers: urls.headers }}
@@ -100,28 +114,34 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
             )}
             {meta.length > 0 ? <Text style={[styles.meta, { color: colors.foregroundMuted }]}>{meta}</Text> : null}
           </View>
-        </View>
+        </Pressable>
 
         <View style={styles.body}>
-          {detail !== undefined && detail !== null ? (
-            detail.playable && saved.isPending ? null : detail.playable ? (
-              <Pressable accessibilityRole="button" style={[styles.cta, { backgroundColor: colors.primary }]} onPress={play}>
-                <Play size={18} color={colors.primaryForeground} />
-                <Text style={[styles.ctaText, { color: colors.primaryForeground }]}>
-                  {entry.resume ? t('media.movie.resume', { time: formatClock(entry.positionMs) }) : t('media.movie.play')}
-                </Text>
-              </Pressable>
-            ) : (
-              <Text style={[styles.meta, { color: colors.foregroundMuted }]}>{t('media.movie.unavailable')}</Text>
-            )
-          ) : null}
-          {detail === undefined || (detail !== null && saved.isPending) ? <SkeletonBox style={styles.cta} /> : null}
+          <View style={styles.ctaRow}>
+            {detail !== undefined && detail !== null ? (
+              detail.playable && saved.isPending ? null : detail.playable ? (
+                <Pressable accessibilityRole="button" style={[styles.cta, styles.ctaMain, { backgroundColor: colors.primary }]} onPress={play}>
+                  <Play size={18} color={colors.primaryForeground} />
+                  <Text style={[styles.ctaText, { color: colors.primaryForeground }]}>
+                    {entry.resume ? t('media.movie.resume', { time: formatClock(entry.positionMs) }) : t('media.movie.play')}
+                  </Text>
+                </Pressable>
+              ) : (
+                <Text style={[styles.meta, { color: colors.foregroundMuted }]}>{t('media.movie.unavailable')}</Text>
+              )
+            ) : null}
+            {detail === undefined || (detail !== null && saved.isPending) ? <SkeletonBox style={styles.cta} /> : null}
+            {detail !== undefined && detail !== null ? (
+              <MediaWatchlistButton on={detail.watchlisted === true} onToggle={(next) => void setWatchlisted(movieId, next)} />
+            ) : null}
+          </View>
           {fraction > 0 && !watched ? (
             <View style={[styles.track, { backgroundColor: colors.border }]}>
               <View style={[styles.fill, { backgroundColor: colors.primary, width: `${Math.round(fraction * 100)}%` }]} />
             </View>
           ) : null}
           {detail?.overview ? <Text style={[styles.overview, { color: colors.foregroundMuted }]}>{detail.overview}</Text> : null}
+          <MediaCastRow details={details.data} resolve={urls.resolve} headers={urls.headers} />
         </View>
       </ScrollView>
       <BackButton top={insets.top} onPress={() => router.back()} />
@@ -135,6 +155,15 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
           <MoreHorizontal size={22} color={colors.foreground} />
         </Pressable>
       ) : null}
+      <MediaSeriesInfoSheet
+        heading={t('media.movie.info')}
+        info={
+          infoOpen && detail !== undefined && detail !== null
+            ? { title: detail.title, meta, overview: detail.overview ?? null, watched: 0, total: 0, facts: detailFacts(details.data) }
+            : null
+        }
+        onClose={() => setInfoOpen(false)}
+      />
       {watchMenu.sheet}
     </View>
   )
@@ -164,6 +193,8 @@ const styles = StyleSheet.create({
   meta: { fontSize: 13 },
   body: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.lg, gap: SPACING.lg },
   cta: { height: 48, borderRadius: RADIUS.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACING.md },
+  ctaRow: { flexDirection: 'row', gap: SPACING.md },
+  ctaMain: { flex: 1 },
   ctaText: { fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.bold },
   track: { height: 4, borderRadius: RADIUS.pill, overflow: 'hidden' },
   fill: { height: 4 },

@@ -10,16 +10,18 @@
 import { useCallback, useMemo } from 'react'
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutate, capQuery, BULK_QUERY_DEADLINE_MS, type CapQueryInput } from '../data/cap-query.js'
+import { capMutate, capMutateOrThrow, capQuery, BULK_QUERY_DEADLINE_MS, type CapQueryInput } from '../data/cap-query.js'
 import {
   parseContinue,
   parseDetail,
+  parseItemDetails,
   parsePage,
   parseProgress,
   parseSeasons,
   parseSummaryList,
   type MediaContinueEntry,
   type MediaItemDetail,
+  type MediaItemDetails,
   type MediaItemPage,
   type MediaItemSummary,
   type MediaProgress,
@@ -31,6 +33,7 @@ import type { MediaUrls } from './media-urls.js'
 import { useMediaUrls } from './use-media-urls.js'
 import { useMediaLanguage } from './use-media-language.js'
 import { withMediaLanguage } from './media-language.js'
+import { toggleWatchlistOptimistically } from './media-watchlist.js'
 
 export const MEDIA_CAP = 'mediaLibrary'
 /** Every method this surface calls; the spec checks each against the capability the hub serves. */
@@ -46,6 +49,9 @@ export const MEDIA_METHODS = [
   'getProgress',
   'setProgress',
   'markWatched',
+  'listWatchlist',
+  'setWatchlisted',
+  'getItemDetails',
 ] as const
 export const MEDIA_KEY = ['v2', 'media'] as const
 export const HOME_ROW_LIMIT = 20
@@ -300,6 +306,65 @@ export function useSeriesWatchActions(): (seriesId: string) => () => Promise<rea
         queryFn: async () => parseSeasons(await read(client(), 'listSeasons', { seriesId })),
       })
       return seasonsWatchActions(seasons)
+    },
+    [client, queryClient],
+  )
+}
+
+/** The caller's My list, latest added first (the home shelf asks for one row's worth). */
+export function useWatchlist(): UseQueryResult<MediaItemPage> {
+  const { client, connected } = useClientRef()
+  const language = useMediaLanguage()
+  return useQuery({
+    queryKey: [...MEDIA_KEY, 'watchlist', language],
+    enabled: connected,
+    queryFn: async () => {
+      const page = parsePage(await read(client(), 'listWatchlist', withMediaLanguage({ offset: 0, limit: HOME_ROW_LIMIT }, language)))
+      if (page === null) throw new Error('unreadable page')
+      return page
+    },
+  })
+}
+
+/** Genres, runtime, credits and cast of one item; `null` when the hub has none. */
+export function useItemDetails(itemId: string | null): UseQueryResult<MediaItemDetails | null> {
+  const { client, connected } = useClientRef()
+  const language = useMediaLanguage()
+  return useQuery({
+    queryKey: [...MEDIA_KEY, 'details', itemId, language],
+    enabled: connected && itemId !== null,
+    queryFn: async () => parseItemDetails(await read(client(), 'getItemDetails', withMediaLanguage({ itemId }, language))),
+  })
+}
+
+function isWatchlistAnswer(raw: unknown, on: boolean): boolean {
+  return typeof raw === 'object' && raw !== null && 'on' in raw && raw.on === on
+}
+
+/**
+ * Put a series or a movie on My list or take it off. The shelves and buttons
+ * flip at once and are put back when the hub refuses; resolves `true` when
+ * the write held.
+ */
+export function useSetWatchlisted(): (itemId: string, on: boolean) => Promise<boolean> {
+  const { client } = useClientRef()
+  const queryClient = useQueryClient()
+  return useCallback(
+    async (itemId, on) => {
+      const answered = await toggleWatchlistOptimistically(
+        queryClient,
+        { all: MEDIA_KEY, list: [...MEDIA_KEY, 'watchlist'] },
+        itemId,
+        on,
+        async () => {
+          const c = client()
+          if (c === null) throw new Error('not connected')
+          const raw = await capMutateOrThrow(c, MEDIA_CAP, 'setWatchlisted', { itemId, on })
+          if (!isWatchlistAnswer(raw, on)) throw new Error('watchlist write refused')
+          return on
+        },
+      )
+      return answered !== null
     },
     [client, queryClient],
   )
