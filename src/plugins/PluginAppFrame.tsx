@@ -50,7 +50,7 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
     setState({ status: 'loading' })
     void loadPlugin(ref, { fetchText: (uri, headers) => fetchPluginText(uri, entry.version, headers, fetch), cache: pluginCache(), require: hostRequire() }).then((result) => {
       if (!alive) return
-      if (result.status !== 'ok') log.warn('plugin', `${info.app.id} did not load`, { status: result.status })
+      if (result.status !== 'ok') log.warn('plugin', `${info.app.id} did not load`, { status: result.status, ...('message' in result ? { error: result.message } : {}) })
       setState(result)
     })
     return () => {

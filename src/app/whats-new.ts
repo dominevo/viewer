@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.34',
+    date: '2026-12-03',
+    notes: {
+      en: ['When an addon app fails to start, the reason reaches the hub logs'],
+      it: ["Quando un'app di un addon non parte, il motivo arriva nei log dell'hub"],
+    },
+  },
+  {
     version: '0.1.33',
     date: '2026-12-03',
     notes: {

@@ -36,14 +36,16 @@ describe('evaluatePlugin', () => {
   })
   it('reports a throwing bundle as eval-error', () => {
     const r = evaluatePlugin('throw new Error("boom")', deps().require)
-    expect(r).toEqual({ status: 'eval-error', message: 'boom' })
+    expect(r).toEqual({ status: 'eval-error', message: 'Error: boom' })
   })
   it('reports a syntax error as eval-error', () => {
-    expect(evaluatePlugin('var = ;', deps().require).status).toBe('eval-error')
+    const s = evaluatePlugin('var = ;', deps().require)
+    expect(s.status).toBe('eval-error')
+    expect(s.status === 'eval-error' && s.message.startsWith('SyntaxError: ')).toBe(true)
   })
   it('reports an unknown module as eval-error naming it', () => {
     const r = evaluatePlugin("require('lodash')", deps().require)
-    expect(r).toEqual({ status: 'eval-error', message: 'module lodash is not provided by this app (host API 1)' })
+    expect(r).toEqual({ status: 'eval-error', message: 'Error: module lodash is not provided by this app (host API 1)' })
   })
   it('refuses a bundle without a component', () => {
     expect(evaluatePlugin('module.exports.hostApi = 1', deps().require).status).toBe('eval-error')

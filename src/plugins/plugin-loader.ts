@@ -65,7 +65,7 @@ export function evaluatePlugin(source: string, hostRequire: HostRequire): Evalua
     const run = new Function('require', 'module', 'exports', source)
     run(hostRequire, mod, mod.exports)
   } catch (e) {
-    return { status: 'eval-error', message: messageOf(e) }
+    return { status: 'eval-error', message: e instanceof Error ? `${e.name}: ${e.message}` : String(e) }
   }
   const exported = mod.exports
   if (!isRecord(exported)) return { status: 'eval-error', message: 'the bundle did not export an object' } // i18n-ok: logged diagnostic, never drawn
@@ -121,6 +121,10 @@ export async function loadPlugin(ref: PluginRef, deps: PluginLoaderDeps): Promis
     return { status: 'network', message: messageOf(e) }
   }
   const result = evaluatePlugin(source, deps.require)
+  if (result.status === 'eval-error') {
+    // What arrived, so a refusal can be told apart from a body that is not the bundle (an HTML page, an error).
+    log.warn('plugin', 'downloaded bundle did not evaluate', { key: ref.cacheKey, error: result.message, bytes: source.length, head: source.slice(0, 80) })
+  }
   if (result.status !== 'ok') return result
   await store(deps, ref.cacheKey, source)
   await evictOlder(deps, ref)
