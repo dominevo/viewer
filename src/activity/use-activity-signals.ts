@@ -2,8 +2,8 @@
  * use-activity-signals — what the Activity centre has to say, as the few facts every
  * carrier of it draws: the merged progress (device and hub work together), how many
  * run, how many finished and were not opened yet, whether anything is listed, and
- * whether a new activity just started. The Activity button, the avatar and the
- * inner header's menu button all read this one hook, so they never disagree.
+ * whether a new activity just started. The Activity button and the avatar
+ * both read this one hook, so they never disagree.
  */
 import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'

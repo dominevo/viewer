@@ -9,13 +9,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
-import { act, cleanup } from '@testing-library/react'
+import { act, cleanup, fireEvent } from '@testing-library/react'
 
 import { mountScreen } from '../../testing/mount.js'
 import { sheetHasActivity } from '../../apps/shell-model.js'
 import { ShellAvatarButton } from '../../apps/ShellAvatarButton.js'
 import { useActivityStore } from '../activity-instance.js'
-import { queuedJob, startJob } from '../activity-jobs.js'
+import { finishJob, queuedJob, startJob } from '../activity-jobs.js'
 import { ActivitySection, ACTIVITY_SECTION_TEST_ID } from '../ActivitySection.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
@@ -58,6 +58,18 @@ describe('the shell sheet\'s Activity section', () => {
     expect(view.queryByTestId(ACTIVITY_SECTION_TEST_ID)).toBeNull()
     await act(async () => runningJob())
     expect(view.getByTestId(ACTIVITY_SECTION_TEST_ID)).toBeTruthy()
+  })
+
+  it('runs a row action: removing a finished job dismisses it in the store', async () => {
+    const queued = queuedJob({ id: 'job:9', jobKind: 'face-assign', title: 'Export', now: Date.now() })
+    const running = startJob([queued], 'job:9', Date.now())
+    useActivityStore.setState({ items: finishJob(running, 'job:9', { summary: 'ok', error: null }, Date.now()) })
+    const view = mountScreen(React.createElement(ActivitySection))
+    expect(view.getByTestId(ACTIVITY_SECTION_TEST_ID)).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(view.getByLabelText('Remove from list'))
+    })
+    expect(useActivityStore.getState().items.every((item) => item.kind !== 'job' || item.dismissed)).toBe(true)
   })
 
   it('is wired at the top of the sheet, above the apps', () => {

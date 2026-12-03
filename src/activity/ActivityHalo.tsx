@@ -6,7 +6,7 @@
  *   - `ActivityHalo` is the Activity button's own circle (idle: a hairline ring, a
  *     glyph inside as `children`).
  *   - `ActivityHaloOverlay` is the same signals laid around a neighbour that already
- *     has a face — the shell avatar, the inner header's menu button. Idle it draws
+ *     has a face — the shell avatar. Idle it draws
  *     nothing, so the avatar stays the avatar until the Activity centre has something to say.
  */
 import React, { memo, useEffect } from 'react'

@@ -30,7 +30,7 @@ export function TabsNavigator() {
   const railShown = useShellRailShown()
 
   // The list pages wear the home bar (`bar-kind.ts`); on a phone it carries the avatar
-  // (the shell sheet), on a wide window the rail does. Both carry the bell and Activity.
+  // (the shell sheet), on a wide window the rail does (with the Activity button). The bar carries the bell.
   const showHomeBar = barKindForPath(pathname) === 'home'
   const barVariant = homeBarVariant({ railShown })
 

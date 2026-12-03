@@ -2,7 +2,7 @@
  * ActivitySection — the Activity centre inside the phone's shell sheet: the same rows and
  * actions as the rail's popover (`useActivityList` + `ActivityRow`: restart for an update,
  * download, share, open result, remove, clear finished), at the top of the sheet. Not drawn
- * while the centre has nothing to show. It is mounted only while the sheet is open, so
+ * while the centre has nothing to show (a hub that failed to answer is still said). It is mounted only while the sheet is open, so
  * opening the sheet marks everything seen.
  */
 import React from 'react'
@@ -27,7 +27,8 @@ export function ActivitySection(): React.JSX.Element | null {
   const { height } = useViewportSize()
   const { listed, listFailed, canClearFinished, nowMs, clearFinished, clearItem, onDownload, onShare, onOpenResult } =
     useActivityList(true)
-  if (listed.length === 0) return null
+  // Nothing listed and the hub answered: nothing to show. A hub that did not answer is said, not hidden.
+  if (listed.length === 0 && !listFailed) return null
   return (
     <View testID={ACTIVITY_SECTION_TEST_ID} style={[styles.block, { borderBottomColor: colors.borderSubtle }]}>
       <View style={styles.header}>
