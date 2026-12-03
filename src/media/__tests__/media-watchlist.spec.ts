@@ -6,6 +6,8 @@ import {
   castRowVisible,
   detailFacts,
   dropFromWatchlist,
+  episodeSeriesIds,
+  liveWatchlisted,
   stampWatchlisted,
   toggleWatchlistOptimistically,
   watchlistMenuEntry,
@@ -53,8 +55,12 @@ describe('the long-press menu entry', () => {
     expect(watchlistMenuEntry({ kind: 'episode', on: false })).toBeNull()
     expect(watchlistMenuEntry({ kind: 'episode', on: true })).toBeNull()
   })
+  it('an episode whose series state is unknown offers no entry — never a default "Add"', () => {
+    expect(watchlistRefFor(row('e1', 'episode'), undefined)).toBeNull()
+  })
   it('an episode poster toggles its series, using the series state', () => {
     expect(watchlistRefFor(row('e1', 'episode'), { watchlisted: true })).toEqual({ itemId: 's1', kind: 'series', on: true })
+    expect(watchlistRefFor(row('e1', 'episode'), {})).toEqual({ itemId: 's1', kind: 'series', on: false })
     expect(watchlistRefFor(row('m1', 'movie', true), undefined)).toEqual({ itemId: 'm1', kind: 'movie', on: true })
     expect(watchlistRefFor({ ...row('e1', 'episode'), seriesId: null }, undefined)).toBeNull()
   })
@@ -93,7 +99,7 @@ describe('the optimistic toggle', () => {
       seenDuringWrite = qc.getQueryData(['v2', 'media', 'item', 'a', 'en'])
       return true
     })
-    expect(out).toBe(true)
+    expect(out).toBe('held')
     expect(seenDuringWrite).toMatchObject({ watchlisted: true })
   })
   it('puts every answer back when the write fails', async () => {
@@ -102,7 +108,7 @@ describe('the optimistic toggle', () => {
     const out = await toggleWatchlistOptimistically(qc, KEYS, 'a', true, async () => {
       throw new Error('refused')
     })
-    expect(out).toBeNull()
+    expect(out).toBe('failed')
     expect(qc.getQueryData(['v2', 'media', 'item', 'a', 'en'])).toEqual(before)
     expect(qc.getQueryData(['v2', 'media', 'item', 'a', 'en'])).toMatchObject({ watchlisted: false })
   })
@@ -121,6 +127,71 @@ describe('the optimistic toggle', () => {
       return false
     })
     expect(during).toBe(0)
+  })
+})
+
+describe('which series the home asks for', () => {
+  it('includes the series behind episodes of any shelf, never a movie or a series row', () => {
+    expect(episodeSeriesIds([row('e1', 'episode'), row('m1', 'movie'), row('s9', 'series')])).toEqual(['s1'])
+  })
+})
+
+describe('one write per item, and a targeted rollback', () => {
+  const ITEM = ['v2', 'media', 'item', 'a', 'en']
+  const CONT = ['v2', 'media', 'continue', 'en']
+  function seeded(): QueryClient {
+    const qc = new QueryClient()
+    qc.setQueryData(ITEM, row('a', 'series', false))
+    qc.setQueryData(CONT, [{ item: { ...row('b', 'movie'), progress: null }, progress: null }])
+    qc.setQueryData(['v2', 'media', 'watchlist', 'en'], { items: [row('a', 'series', true), row('c', 'movie', true)], total: 2 })
+    return qc
+  }
+  it('a double tap sends one write', async () => {
+    const qc = seeded()
+    let writes = 0
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((r) => {
+      release = r
+    })
+    const write = async (): Promise<boolean> => {
+      writes += 1
+      await gate
+      return true
+    }
+    const first = toggleWatchlistOptimistically(qc, KEYS, 'a', true, write)
+    await Promise.resolve()
+    const second = await toggleWatchlistOptimistically(qc, KEYS, 'a', true, write)
+    release()
+    expect(second).toBe('busy')
+    expect(await first).toBe('held')
+    expect(writes).toBe(1)
+    // the item is free again once the write settled
+    expect(await toggleWatchlistOptimistically(qc, KEYS, 'a', false, async () => false)).toBe('held')
+  })
+  it('a rollback keeps a progress change made while the write was in flight', async () => {
+    const qc = seeded()
+    const out = await toggleWatchlistOptimistically(qc, KEYS, 'a', true, async () => {
+      qc.setQueryData(ITEM, { ...(qc.getQueryData(ITEM) as object), progress: { itemId: 'a', positionMs: 5, durationMs: 9, updatedAt: 1, watched: false } })
+      throw new Error('refused')
+    })
+    expect(out).toBe('failed')
+    expect(qc.getQueryData(ITEM)).toMatchObject({ watchlisted: false, progress: { positionMs: 5 } })
+  })
+  it('a failed removal brings back only that row, at its place, and leaves the others as they changed', async () => {
+    const qc = seeded()
+    await toggleWatchlistOptimistically(qc, KEYS, 'a', false, async () => {
+      qc.setQueryData(['v2', 'media', 'watchlist', 'en'], { items: [row('c', 'movie', true), row('d', 'movie', true)], total: 2 })
+      throw new Error('refused')
+    })
+    const ids = qc.getQueryData<{ items: { id: string }[] }>(['v2', 'media', 'watchlist', 'en'])?.items.map((r) => r.id)
+    expect(ids).toEqual(['a', 'c', 'd'])
+  })
+  it('reads the live flag from the cache, not a captured value', () => {
+    const qc = seeded()
+    expect(liveWatchlisted(qc, KEYS.all, 'a')).toBe(false)
+    qc.setQueryData(ITEM, row('a', 'series', true))
+    expect(liveWatchlisted(qc, KEYS.all, 'a')).toBe(true)
+    expect(liveWatchlisted(qc, KEYS.all, 'zzz')).toBeNull()
   })
 })
 

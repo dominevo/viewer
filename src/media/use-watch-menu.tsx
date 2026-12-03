@@ -9,7 +9,7 @@ import { hapticTap } from '../lib/haptics.js'
 import { MediaWatchSheet, type MediaWatchTarget } from './components/MediaWatchSheet.js'
 import { markFailureNotice, type MarkOutcome, type WatchAction } from './media-watched.js'
 import { watchlistMenuEntry, type WatchlistRef } from './media-watchlist.js'
-import { useMediaProgressWriter, useRefreshMedia, useSeriesWatchActions, useSetWatchlisted } from './use-media.js'
+import { useMediaProgressWriter, useRefreshMedia, useSeriesWatchActions, useToggleWatchlisted } from './use-media.js'
 
 const BOTH: readonly WatchAction[] = ['watched', 'unwatched']
 
@@ -42,7 +42,7 @@ export function useWatchMenu(): WatchMenu {
   const [target, setTarget] = useState<MediaWatchTarget | null>(null)
   const markItem = writer.markWatched
   const seriesActions = useSeriesWatchActions()
-  const setWatchlisted = useSetWatchlisted()
+  const toggleWatchlisted = useToggleWatchlisted()
   const apply = useCallback(
     (run: WatchMenuRequest['run'], watched: boolean): void => {
       void run(watched)
@@ -71,8 +71,8 @@ export function useWatchMenu(): WatchMenu {
                 watchlist: {
                   entry,
                   onPick: () => {
-                    void setWatchlisted(ref.itemId, !ref.on).then((held) => {
-                      if (!held) notice({ title: t('media.watchlist.failed') })
+                    void toggleWatchlisted(ref.itemId, ref.on).then((outcome) => {
+                      if (outcome === 'failed') notice({ title: t('media.watchlist.failed') })
                     })
                   },
                 },
@@ -83,7 +83,7 @@ export function useWatchMenu(): WatchMenu {
       if (typeof request.actions !== 'function') show(request.actions)
       else void request.actions().then(show, () => show(BOTH))
     },
-    [apply, setWatchlisted, notice, t],
+    [apply, toggleWatchlisted, notice, t],
   )
   const sheet = useMemo(() => <MediaWatchSheet target={target} onClose={() => setTarget(null)} />, [target])
   return { open, apply, sheet, markItem, seriesActions }

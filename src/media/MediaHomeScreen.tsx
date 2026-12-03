@@ -19,7 +19,7 @@ import { MEDIA_CAPSULE_FOOTPRINT } from './components/MediaCapsule.js'
 import { episodeCode, formatDuration, progressFraction, remainingMs } from './media-progress.js'
 import { openHref, playHref } from './media-routes.js'
 import { dedupeContinue, singleOutcome, watchActions } from './media-watched.js'
-import { watchlistRefFor } from './media-watchlist.js'
+import { episodeSeriesIds, watchlistRefFor } from './media-watchlist.js'
 import { useWatchMenu } from './use-watch-menu.js'
 import type { MediaItemSummary } from './media-model.js'
 import { useContinue, useMediaUrls, useNextUp, useRecentlyAdded, useSeriesMap, useWatchlist } from './use-media.js'
@@ -39,8 +39,13 @@ export function MediaHomeScreen(): React.JSX.Element {
   const nextUp = useNextUp(cont.data)
   const watchlist = useWatchlist()
   const seriesIds = React.useMemo(
-    () => [...(cont.data ?? []).map((e) => e.item.seriesId), ...nextUp.items.map((i) => i.seriesId)],
-    [cont.data, nextUp.items],
+    () => [
+      ...(cont.data ?? []).map((e) => e.item.seriesId),
+      ...nextUp.items.map((i) => i.seriesId),
+      ...episodeSeriesIds(recent.data ?? []),
+      ...episodeSeriesIds(watchlist.data?.items ?? []),
+    ],
+    [cont.data, nextUp.items, recent.data, watchlist.data],
   )
   const series = useSeriesMap(seriesIds)
 

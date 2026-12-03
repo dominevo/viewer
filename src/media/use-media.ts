@@ -33,7 +33,7 @@ import type { MediaUrls } from './media-urls.js'
 import { useMediaUrls } from './use-media-urls.js'
 import { useMediaLanguage } from './use-media-language.js'
 import { withMediaLanguage } from './media-language.js'
-import { toggleWatchlistOptimistically } from './media-watchlist.js'
+import { liveWatchlisted, toggleWatchlistOptimistically, type WatchlistOutcome } from './media-watchlist.js'
 
 export const MEDIA_CAP = 'mediaLibrary'
 /** Every method this surface calls; the spec checks each against the capability the hub serves. */
@@ -343,29 +343,35 @@ function isWatchlistAnswer(raw: unknown, on: boolean): boolean {
 
 /**
  * Put a series or a movie on My list or take it off. The shelves and buttons
- * flip at once and are put back when the hub refuses; resolves `true` when
- * the write held.
+ * flip at once and are put back when the hub refuses. One write per item at a
+ * time: a tap while one is in flight resolves `busy` and does nothing.
  */
-export function useSetWatchlisted(): (itemId: string, on: boolean) => Promise<boolean> {
+export function useSetWatchlisted(): (itemId: string, on: boolean) => Promise<WatchlistOutcome> {
   const { client } = useClientRef()
   const queryClient = useQueryClient()
   return useCallback(
-    async (itemId, on) => {
-      const answered = await toggleWatchlistOptimistically(
-        queryClient,
-        { all: MEDIA_KEY, list: [...MEDIA_KEY, 'watchlist'] },
-        itemId,
-        on,
-        async () => {
-          const c = client()
-          if (c === null) throw new Error('not connected')
-          const raw = await capMutateOrThrow(c, MEDIA_CAP, 'setWatchlisted', { itemId, on })
-          if (!isWatchlistAnswer(raw, on)) throw new Error('watchlist write refused')
-          return on
-        },
-      )
-      return answered !== null
-    },
+    (itemId, on) =>
+      toggleWatchlistOptimistically(queryClient, { all: MEDIA_KEY, list: [...MEDIA_KEY, 'watchlist'] }, itemId, on, async () => {
+        const c = client()
+        if (c === null) throw new Error('not connected')
+        const raw = await capMutateOrThrow(c, MEDIA_CAP, 'setWatchlisted', { itemId, on })
+        if (!isWatchlistAnswer(raw, on)) throw new Error('watchlist write refused')
+        return on
+      }),
     [client, queryClient],
+  )
+}
+
+/**
+ * Flip an item's list state from what the cache says AT THE TAP — a menu that
+ * opened earlier must not act on the value it captured. `fallbackOn` is used
+ * only when no cached row says.
+ */
+export function useToggleWatchlisted(): (itemId: string, fallbackOn: boolean) => Promise<WatchlistOutcome> {
+  const set = useSetWatchlisted()
+  const queryClient = useQueryClient()
+  return useCallback(
+    (itemId, fallbackOn) => set(itemId, !(liveWatchlisted(queryClient, MEDIA_KEY, itemId) ?? fallbackOn)),
+    [set, queryClient],
   )
 }

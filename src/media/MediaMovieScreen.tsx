@@ -60,7 +60,8 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
       title: detail?.title ?? '',
       actions: watchActions(watched ? 1 : 0, 1),
       run: async (next) => singleOutcome(await watchMenu.markItem(movieId, next)),
-      watchlist: { itemId: movieId, kind: 'movie', on: detail?.watchlisted === true },
+      watchlist:
+        detail === undefined || detail === null ? null : { itemId: movieId, kind: 'movie', on: detail.watchlisted === true },
     })
 
   if (item.isError || (item.isSuccess && detail === null)) {

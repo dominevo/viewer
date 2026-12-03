@@ -118,7 +118,8 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
       title: detail?.title ?? '',
       actions: watchActions(seriesWatched, seriesTotal),
       run: async (watched) => singleOutcome(await watchMenu.markItem(seriesId, watched)),
-      watchlist: { itemId: seriesId, kind: 'series', on: detail?.watchlisted === true },
+      watchlist:
+        detail === undefined || detail === null ? null : { itemId: seriesId, kind: 'series', on: detail.watchlisted === true },
     })
   const openEpisodeMenu = (ep: MediaItemSummary): void =>
     watchMenu.open({
