@@ -3,10 +3,11 @@
  * Notifications, Settings root). Agreed with the operator 2026-11-24 (#691),
  * reshaped with the shell redesign (planning#866).
  *
- *   - `phone` (48 px, no shell rail): the user's avatar (opens the one shell sheet) at the left,
- *     the tab's title centred, bell · Activity at the right. The bottom bar stays.
- *   - `wide` (56 px, h-14 like the admin), beside the shell rail, which carries the avatar:
- *     the section title at the left, then bell · Activity. No search: search is the Admin's.
+ *   - `phone` (48 px, no shell rail): the user's avatar (opens the one shell sheet, and wears the
+ *     Activity centre's state) at the left, the tab's title centred, the bell at the right. The
+ *     bottom bar stays.
+ *   - `wide` (56 px, h-14 like the admin), beside the shell rail, which carries the avatar and the
+ *     Activity button: the section title at the left, then the bell. No search: search is the Admin's.
  *
  * It spends the top safe-area inset once; the screens below read
  * `useScreenTopInset()` and spend none (`TopInsetSpentContext`).
@@ -18,7 +19,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useShellRailShown } from '../apps/use-shell.js'
 import { ShellAvatarButton } from '../apps/ShellAvatarButton.js'
-import { ActivityButton } from '../activity/ActivityButton.js'
 import { hapticTap } from '../lib/haptics.js'
 import { Bell } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -92,7 +92,6 @@ export const HomeBar = memo(function HomeBar({ variant, pathname, wrapBell }: Ho
           </Text>
           <View style={styles.spacer} />
           {bell}
-          <ActivityButton menuAlign="end" />
         </>
       ) : (
         <>
@@ -104,7 +103,6 @@ export const HomeBar = memo(function HomeBar({ variant, pathname, wrapBell }: Ho
           </View>
           <View style={styles.spacer} />
           {bell}
-          <ActivityButton menuAlign="end" />
         </>
       )}
     </View>

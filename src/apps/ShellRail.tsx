@@ -1,6 +1,7 @@
 /**
  * ShellRail — the ONE thin rail (48 px) of a tablet and a desktop window. Apps at the top (the
- * hub's list, the active one lit), General settings and the avatar at the foot. No search, no
+ * hub's list, the active one lit), General settings, the Activity button (while the centre has
+ * something to show) and the avatar at the foot, in every app. No search, no
  * viewer navigation: the Viewer's own tabs are its bottom bar. The app selector is not drawn
  * while a list that answered offers a single app.
  */
@@ -10,6 +11,7 @@ import { usePathname } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { ActivityButton } from '../activity/ActivityButton.js'
 import { hapticTap } from '../lib/haptics.js'
 import { Layers, Settings } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -92,6 +94,7 @@ export function ShellRail(): React.JSX.Element {
         >
           <Settings size={18} color={onGeneral ? colors.primary : colors.foregroundMuted} />
         </Pressable>
+        <ActivityButton menuAlign="start" />
         <ShellAvatarButton kind="account" />
       </View>
     </View>

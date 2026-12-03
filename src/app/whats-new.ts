@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.35',
+    date: '2026-12-03',
+    notes: {
+      en: ['Activity (downloads, updates, exports) is now reachable from every app'],
+      it: ['Attività (download, aggiornamenti, esportazioni) ora in ogni app'],
+    },
+  },
+  {
     version: '0.1.34',
     date: '2026-12-03',
     notes: {

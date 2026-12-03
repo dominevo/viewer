@@ -148,6 +148,11 @@ export function shellRows({ isAdmin, hasAdminApp, framed }: ShellRowsInput): rea
   ]
 }
 
+/** Only the phone's sheet holds the Activity centre: on a wide window it is the rail's own button. */
+export function sheetHasActivity(kind: ShellSheetKind): boolean {
+  return kind === 'full'
+}
+
 /** Only the phone's sheet holds the apps: on a wide window they are in the rail. */
 export function sheetHasApps(kind: ShellSheetKind): boolean {
   return kind === 'full'

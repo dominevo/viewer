@@ -80,9 +80,9 @@ export interface BottomNavBarProps {
    */
   readonly wrapperNavigates?: boolean
   /**
-   * `full` (default): the ☰ at the left and the account cluster at the right —
-   * the camera detail has no top bar. `nav`: the home bar above owns both, so
-   * the capsule is the tabs alone.
+   * `full` (default): the tabs and the Activity button at the right — the camera
+   * detail has no top bar. `nav`: the home bar above carries the Activity state on
+   * the avatar, so the capsule is the tabs alone.
    */
   readonly chrome?: 'full' | 'nav'
 }
@@ -188,9 +188,9 @@ export function BottomNavBar({
         )
       })}
       </View>
-      {/* The Activity centre at the right. It is not a destination — no
-          highlight, no TabTrigger; the one avatar (the shell sheet) is the shell's. */}
-      {chrome === 'full' ? <NavAccountCluster orientation="row" /> : null}
+      {/* The Activity button at the right, where no top bar carries it. It is not a
+          destination — no highlight, no TabTrigger. */}
+      {chrome === 'full' ? <NavAccountCluster /> : null}
       </GlassSurface>
       </GlassGroup>
     </View>

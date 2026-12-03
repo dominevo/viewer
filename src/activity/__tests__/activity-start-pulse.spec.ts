@@ -13,7 +13,8 @@ import { mountScreen } from '../../testing/mount.js'
 import { useActivityStore } from '../activity-instance.js'
 import { snapshotItemFrom, type ActivityItem } from '../activity-model.js'
 import { queuedJob } from '../activity-jobs.js'
-import { ActivityButton, ACTIVITY_START_PULSE_TEST_ID } from '../ActivityButton.js'
+import { ActivityButton } from '../ActivityButton.js'
+import { ACTIVITY_START_PULSE_TEST_ID } from '../ActivityHalo.js'
 import { START_FRESH_MS, START_PULSE_MS, justStartedId } from '../activity-start-pulse.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>

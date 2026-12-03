@@ -1,7 +1,8 @@
 /**
  * ShellSheet — the ONE sheet the shell opens from the avatar. On a phone (`full`) it holds the
- * apps the hub offered (a horizontal band of tiles at the top, `ShellAppBand`), then General settings and the account rows; beside the rail (`account`) it
- * holds the account rows alone, because the apps are in the rail.
+ * Activity centre (only while it has something to show: `ActivitySection`), the apps the hub offered
+ * (a horizontal band of tiles, `ShellAppBand`), then General settings and the account rows; beside the
+ * rail (`account`) it holds the account rows alone, because the apps and the Activity button are in the rail.
  *
  * Rows come from `shellRows` (the rules, pinned by spec): General settings, Account, My access
  * (an admin, when the hub offers the Admin app), Switch server, Open at launch, Reload app (a
@@ -12,6 +13,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { AppLabel } from '@dominevo/types'
 
+import { ActivitySection } from '../activity/ActivitySection.js'
 import { useServer } from '../app/ServerProvider.js'
 import { MenuRow } from '../components/ui/MenuRow.js'
 import { PickerSheet, PickerSheetButton } from '../components/ui/PickerSheet.js'
@@ -28,7 +30,7 @@ import { useAppStore, type ShellSheetKind } from './app-store.js'
 import { frameController } from './frame-controller.js'
 import { LaunchPreferenceSheet } from './LaunchPreferenceSheet.js'
 import { launchValueLabel } from './launch-choices.js'
-import { MY_ACCESS_PATH, adminAppOf, sheetHasApps, shellRows, type ShellRowId } from './shell-model.js'
+import { MY_ACCESS_PATH, adminAppOf, sheetHasActivity, sheetHasApps, shellRows, type ShellRowId } from './shell-model.js'
 import { ShellAppBand } from './ShellAppBand.js'
 import { ServerSwitchSheet } from './ServerSwitchSheet.js'
 import { useShellActions, useShellApps } from './use-shell.js'
@@ -150,6 +152,7 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
             ) : null}
           </View>
         </View>
+        {sheetHasActivity(kind) ? <ActivitySection /> : null}
         {sheetHasApps(kind) && shell.selectorState === 'ready' && shell.apps.length > 1 ? (
           <View testID="shell-sheet-apps" style={[styles.appsBlock, { borderBottomColor: colors.borderSubtle }]}>
             <Text style={[styles.section, { color: colors.foregroundSubtle }]}>{t('v2.apps.apps')}</Text>
