@@ -10,12 +10,18 @@ import React from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
 import { useAppStore } from '../../apps/app-store.js'
+import { frameController } from '../../apps/frame-controller.js'
+import { registerHostBack } from '../host-back.js'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { PluginLoad } from '../plugin-loader.js'
 
-const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad }))
+const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad, calls: 0, rail: false }))
 
 vi.mock('../plugin-loader.js', () => ({
-  loadPlugin: async () => load.result,
+  loadPlugin: async () => {
+    load.calls += 1
+    return load.result
+  },
   fetchPluginText: async () => '',
   pluginRefOf: () => ({}),
 }))
@@ -28,8 +34,8 @@ vi.mock('../../app/ServerProvider.js', async (orig) => ({
   useServer: () => ({ token: 't', server: { id: 'hub-1' } }),
 }))
 
-vi.mock('../../apps/ShellAvatarButton.js', () => ({ ShellAvatarButton: () => null }))
-vi.mock('../../apps/use-shell.js', () => ({ useShellRailShown: () => false }))
+vi.mock('../../apps/ShellAvatarButton.js', () => ({ ShellAvatarButton: () => React.createElement('div', { 'data-testid': 'strip-avatar' }) }))
+vi.mock('../../apps/use-shell.js', () => ({ useShellRailShown: () => load.rail }))
 
 import { PluginAppFrame } from '../PluginAppFrame.js'
 
@@ -39,6 +45,8 @@ const info = {
 } as never
 
 beforeEach(() => {
+  load.calls = 0
+  load.rail = false
   useAppStore.setState({ active: { appId: 'media' }, lastApp: 'media', lastAppByServer: {} })
 })
 afterEach(cleanup)
@@ -63,5 +71,54 @@ describe('plugin shell chrome', () => {
     expect(view.getByTestId('app-strip-back')).toBeTruthy()
     expect(view.getByTestId('app-strip-reload')).toBeTruthy()
     expect(view.getByText('Media')).toBeTruthy()
+  })
+})
+
+describe('plugin shell chrome: rail, reload, insets, back', () => {
+  it('carries no avatar in the strip where the rail already has it (same rule as a framed app)', async () => {
+    load.rail = true
+    load.result = { status: 'network', message: 'x' } as PluginLoad
+    const view = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
+    await waitFor(() => view.getByTestId('plugin-leave'))
+    expect(view.queryByTestId('strip-avatar')).toBeNull()
+    load.rail = false
+    const again = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
+    await waitFor(() => expect(again.getAllByTestId('strip-avatar').length).toBeGreaterThan(0))
+  })
+
+  it('registers a reload that runs the load again', async () => {
+    load.result = { status: 'network', message: 'x' } as PluginLoad
+    const view = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
+    await waitFor(() => view.getByTestId('plugin-leave'))
+    const before = load.calls
+    expect(frameController.reload()).toBe(true)
+    await waitFor(() => expect(load.calls).toBe(before + 1))
+  })
+
+  it('hides the top inset from the plugin while the strip is shown', async () => {
+    let seen: { top: number; bottom: number } | null = null
+    const Root = (): null => {
+      const i = useSafeAreaInsets()
+      seen = { top: i.top, bottom: i.bottom }
+      return null
+    }
+    load.result = { status: 'ok', component: Root } as unknown as PluginLoad
+    mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
+    await waitFor(() => expect(seen).not.toBeNull())
+    expect(seen).toMatchObject({ top: 0 })
+  })
+
+  it('Back asks the plugin first, falls through when it has no history, and detaches on unmount', async () => {
+    load.result = { status: 'network', message: 'x' } as PluginLoad
+    const view = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
+    await waitFor(() => view.getByTestId('plugin-leave'))
+    let inside = true
+    const off = registerHostBack(() => inside)
+    expect(await frameController.back()).toBe(true)
+    inside = false
+    expect(await frameController.back()).toBe(false)
+    off()
+    view.unmount()
+    expect(await frameController.back()).toBe(false)
   })
 })

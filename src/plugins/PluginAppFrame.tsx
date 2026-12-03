@@ -1,11 +1,14 @@
 /**
- * PluginAppFrame — runs an `rn-plugin` app inside the shell: downloads (or reads from the cache) the
- * bundle, under the same shell strip a framed app gets (the plugin fills everything below it), evaluates it against the host registry and mounts its root component in its own navigation
- * tree. A bundle that fails never takes the app down: every outcome has a screen here.
+ * PluginAppFrame — runs an `rn-plugin` app inside the shell. It puts the same shell strip over the
+ * plugin that a framed app gets, and the plugin fills everything below it. The frame downloads (or
+ * reads from the cache) the bundle, evaluates it against the host registry and mounts its root
+ * component in its own navigation tree. A bundle that fails never takes the app down: every outcome
+ * has a screen here.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import { NavigationIndependentTree } from '@react-navigation/native'
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 
 import { useAppStore } from '../apps/app-store.js'
@@ -21,6 +24,7 @@ import { RenderErrorBoundary } from '../components/ui/RenderErrorBoundary.js'
 import { useThumbAuth } from '../data/use-thumb-auth.js'
 import { log } from '../lib/logger.js'
 import { useTheme } from '../theme/theme-provider.js'
+import { runHostBack } from './host-back.js'
 import { hostRequire } from './host-modules.js'
 import { pluginCache } from './plugin-cache.js'
 import { fetchPluginText, loadPlugin, pluginRefOf, type PluginLoad } from './plugin-loader.js'
@@ -68,6 +72,11 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
   const railShown = useShellRailShown()
   const stripHeight = shellStripHeight({ isWeb: Platform.OS === 'web', railShown })
   useEffect(() => frameController.attachReload(retry), [retry])
+  // The strip's Back asks the plugin first; attached for exactly as long as the plugin is mounted, so no stale controller runs.
+  useEffect(() => frameController.attach(async () => runHostBack()), [])
+  // The strip already spends the top inset: the plugin sees none, the other edges unchanged.
+  const insets = useSafeAreaInsets()
+  const pluginInsets = useMemo(() => (stripHeight > 0 ? { ...insets, top: 0 } : insets), [insets, stripHeight])
   // A plugin that failed must not be what "Open at launch: Last used" reopens: file the Viewer as last used.
   const failed = state.status !== 'loading' && state.status !== 'ok'
   const leave = useCallback(() => useAppStore.getState().open({ appId: null }), [])
@@ -82,9 +91,11 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]} testID="plugin-app-frame">
       {stripHeight > 0 ? <ShellStrip title={title} local={null} railShown={railShown} onReload={retry} /> : null}
-      <View style={styles.fill}>
-        <Body state={state} title={title} appId={info.app.id} initialPath={initialPath} onRetry={retry} onLeave={leave} onCrash={onCrash} t={t} />
-      </View>
+      <SafeAreaInsetsContext.Provider value={pluginInsets}>
+        <View style={styles.fill}>
+          <Body state={state} title={title} appId={info.app.id} initialPath={initialPath} onRetry={retry} onLeave={leave} onCrash={onCrash} t={t} />
+        </View>
+      </SafeAreaInsetsContext.Provider>
     </View>
   )
 }

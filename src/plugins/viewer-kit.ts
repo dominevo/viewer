@@ -3,7 +3,7 @@
  * export wraps existing viewer code; the contract (names and signatures) is `docs/plugin-host-api.md`.
  * A change here that is not backwards compatible raises `HOST_API`.
  */
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import { useMutation, useQuery, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -19,6 +19,7 @@ import { shouldAttachSnapshotBearer } from '../data/snapshot-image-auth.js'
 import { useThumbAuth } from '../data/use-thumb-auth.js'
 import { hapticAction, hapticDetent, hapticResult, hapticTap } from '../lib/haptics.js'
 import { log } from '../lib/logger.js'
+import { registerHostBack } from './host-back.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY, type ColorTokens, type ThemeMode } from '../theme/tokens.js'
 import React from 'react'
@@ -147,3 +148,15 @@ export function useT(): (key: string, fallback: string) => string {
 }
 
 export const logger = log
+
+/**
+ * Answer the shell strip's Back while this component is mounted. Return `true` when the plugin went
+ * back inside itself, `false` to let the strip leave the app. Optional: a plugin without it always leaves.
+ */
+export function useHostBack(handler: () => boolean): void {
+  const latest = useRef(handler)
+  useEffect(() => {
+    latest.current = handler
+  })
+  useEffect(() => registerHostBack(() => latest.current()), [])
+}

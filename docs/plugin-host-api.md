@@ -41,8 +41,13 @@ MenuRow(props: { label: string; onPress: () => void; icon?: string; destructive?
 useConfirm(): (o: { title; message?; confirmLabel?; cancelLabel?; destructive? }) => Promise<boolean>
 ScreenHeader(props)                                          // the viewer's own props
 useT(): (key: string, fallback: string) => string
+useHostBack(handler: () => boolean): void                    // optional: answers the shell strip's Back; true = went back inside the plugin, false = leave the app
 logger: { debug | info | warn | error }(scope: string, message: string, data?: unknown)
 ```
+
+The shell draws the strip above the plugin (app name, Back, reload) and removes the top safe-area
+inset from what the plugin sees, so a plugin must not pad the top again. `useHostBack` is an
+addition to host API 1: a bundle that never calls it keeps working and its Back leaves the app.
 
 `icon` on `EmptyState` / `MenuRow` is an app glyph name (the set the app drawer knows); `Icon` takes
 the full catalog. A plugin that needs a native module the binary does not contain cannot be loaded:
