@@ -6,15 +6,18 @@
  * while a tab root is on screen (per-tab state kept), through `dismissTo` from anywhere else.
  */
 import React, { useCallback } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
+import Animated from "react-native-reanimated";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BottomNavBar } from "../navigation/BottomNavBar.js";
+import { bottomNavFootprint } from "../navigation/bottom-nav-metrics.js";
 import { barKindForPath } from "../navigation/bar-kind.js";
 import type { NavItem } from "../navigation/nav-items.js";
 import { isItemRoot, tabPress } from "./shell-frame-model.js";
 import { useTabSwitchStore, type TabSwitcher } from "./tab-switch-store.js";
+import { useBarSlide } from "./bar-slide.js";
 import { viewerApp } from "./viewer-app.js";
 
 export interface TabPressDeps {
@@ -43,10 +46,13 @@ export function pressBarItem(
 
 export interface ShellBottomBarProps {
   readonly pathname: string;
+  /** False while a screen without the bar is on top: the bar slides out, then unmounts. */
+  readonly visible: boolean;
 }
 
 export function ShellBottomBar({
   pathname,
+  visible,
 }: ShellBottomBarProps): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -62,8 +68,16 @@ export function ShellBottomBar({
       }),
     [path, switcher, router],
   );
+  const slide = useBarSlide(
+    visible,
+    bottomNavFootprint({ visible: true, insetBottom: insets.bottom }),
+  );
+  if (!slide.rendered) return <></>;
   return (
-    <View style={styles.floatingBar} pointerEvents="box-none">
+    <Animated.View
+      style={[styles.floatingBar, slide.style]}
+      pointerEvents={visible ? "box-none" : "none"}
+    >
       <BottomNavBar
         pathname={pathname}
         insetBottom={insets.bottom}
@@ -71,7 +85,7 @@ export function ShellBottomBar({
         onItemPress={onItemPress}
         chrome={barKindForPath(pathname) === "home" ? "nav" : "full"}
       />
-    </View>
+    </Animated.View>
   );
 }
 

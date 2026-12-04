@@ -56,7 +56,7 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
         <TopInsetSpentContext.Provider value={showTop}>
           <View style={styles.slot}>{children}</View>
         </TopInsetSpentContext.Provider>
-        {showBottom ? <ShellBottomBar pathname={pathname} /> : null}
+        <ShellBottomBar pathname={pathname} visible={showBottom} />
       </View>
       {/* AFTER the frame, so paint order puts them over the bar as before. */}
       {overlays}

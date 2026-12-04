@@ -66,7 +66,11 @@ export function useAnimatedRef<T>(): React.RefObject<T | null> {
 }
 
 export const useReducedMotion = (): boolean => false
-export const withTiming = <T,>(to: T): T => to
+/** Lands at once; a completion callback runs as if the animation had just finished. */
+export const withTiming = <T,>(to: T, _config?: unknown, done?: (finished?: boolean) => void): T => {
+  done?.(true)
+  return to
+}
 export const withSpring = <T,>(to: T): T => to
 export const withDelay = <T,>(_ms: number, to: T): T => to
 export const withRepeat = <T,>(to: T): T => to

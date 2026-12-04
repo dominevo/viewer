@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import React from "react";
 
+import { setTestPlatform } from "../../testing/platform-control.js";
 import { useAppStore } from "../../apps/app-store.js";
 import { mountScreen } from "../../testing/mount.js";
 import {
@@ -122,6 +123,40 @@ describe("a press on the bar", () => {
     pressGrids(view);
     expect(tabSwitchCalls()).toEqual([]);
   });
+});
+
+describe("an entry is a real link on the web", () => {
+  beforeEach(() => setTestPlatform("web"));
+  afterEach(() => setTestPlatform("ios"));
+  function entryLink(view: ReturnType<typeof mountScreen>): HTMLAnchorElement {
+    const link = within(view.getByTestId("bottom-nav"))
+      .getAllByText("Grids")[0]
+      ?.closest("a");
+    if (link == null) throw new Error("the Grids entry is not an anchor");
+    return link;
+  }
+
+  it("carries the entry's route as its href", () => {
+    expect(entryLink(frame("/cameras")).getAttribute("href")).toBe("/grids");
+  });
+
+  it("a plain click is claimed: in-app switch, default prevented", () => {
+    const view = frame("/cameras");
+    const notPrevented = fireEvent.click(entryLink(view));
+    expect(notPrevented).toBe(false);
+    expect(tabSwitchCalls()).toEqual(["grids"]);
+  });
+
+  it.each([["metaKey"], ["ctrlKey"], ["shiftKey"]])(
+    "a click with %s is left to the browser",
+    (key) => {
+      const view = frame("/cameras");
+      const notPrevented = fireEvent.click(entryLink(view), { [key]: true });
+      expect(notPrevented).toBe(true);
+      expect(tabSwitchCalls()).toEqual([]);
+      expect(routerCalls()).toEqual([]);
+    },
+  );
 });
 
 describe("the press model off a root", () => {
