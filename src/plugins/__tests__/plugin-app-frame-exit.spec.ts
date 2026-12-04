@@ -56,7 +56,8 @@ describe.each(['network', 'eval-error', 'host-mismatch'] as const)('plugin failu
     load.result = status === 'host-mismatch' ? { status, required: 2, host: 1 } : ({ status, message: 'boom' } as PluginLoad)
     const view = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
     const leave = await waitFor(() => view.getByTestId('plugin-leave'))
-    expect(useAppStore.getState().lastApp).toBeNull()
+    // Filed by an effect after the render that shows the way out: wait for it, do not race it.
+    await waitFor(() => expect(useAppStore.getState().lastApp).toBeNull())
     fireEvent.click(leave)
     expect(useAppStore.getState().active.appId).toBeNull()
   })
