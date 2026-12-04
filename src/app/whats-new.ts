@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.44',
+    date: '2026-12-04',
+    notes: {
+      en: [
+        'Every screen, Media included, now shares the same top bar',
+        'Movie and series pages keep their artwork under a see-through bar',
+        'Apps shipped by addons can use more of the Viewer (groundwork for Media)',
+      ],
+      it: [
+        'Ogni schermata, Media compreso, usa ora la stessa barra in alto',
+        'Le pagine di film e serie mostrano la copertina sotto una barra trasparente',
+        'Le app fornite dagli addon usano più parti del Viewer (base per Media)',
+      ],
+    },
+  },
+  {
     version: '0.1.43',
     date: '2026-12-04',
     notes: {
