@@ -80,6 +80,11 @@ export interface BottomNavBarProps {
    */
   readonly wrapperNavigates?: boolean
   /**
+   * Called on every entry press, before the bar's own routing. The shell frame (outside
+   * `<Tabs>`) hands its tab-press executor here instead of a `TabTrigger` wrapper.
+   */
+  readonly onItemPress?: (item: NavItem) => void
+  /**
    * `full` (default): the tabs and the Activity button at the right — the camera
    * detail has no top bar. `nav`: the home bar above carries the Activity state on
    * the avatar, so the capsule is the tabs alone.
@@ -103,6 +108,7 @@ export function BottomNavBar({
   insetBottom,
   wrapItem,
   wrapperNavigates = false,
+  onItemPress,
   chrome = 'full',
 }: BottomNavBarProps): React.JSX.Element {
   const { colors } = useTheme()
@@ -144,6 +150,7 @@ export function BottomNavBar({
           <Wrapper key={key} item={item}>
             <TouchableOpacity
               onPress={() => {
+                onItemPress?.(item)
                 // NOT `isActive`. A camera detail lights the Cameras entry,
                 // so `isActive` was true there and the press was swallowed —
                 // pressing Cameras while looking at a camera did nothing at

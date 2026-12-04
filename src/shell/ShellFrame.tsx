@@ -1,6 +1,6 @@
 /**
  * ShellFrame — the chrome the shell draws around the app's screens (planning#915). Step 3:
- * the top bar of the Viewer's tab roots. The slot (the Stack and its overlays) is always the
+ * the top bar and the bottom bar of the Viewer's tab roots. The slot (the Stack and its overlays) is always the
  * same child of the same parent, so a bar appearing or leaving never remounts a route.
  */
 import React, { useMemo } from "react";
@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 
 import { TopInsetSpentContext } from "../navigation/shell-top-inset.js";
 import { frameBars } from "./shell-frame-model.js";
+import { ShellBottomBar } from "./ShellBottomBar.js";
 import { ShellTopBar } from "./ShellTopBar.js";
 import { viewerApp, viewerRootActions } from "./viewer-app.js";
 
@@ -43,6 +44,9 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
     [t, router, pathname],
   );
   const showTop = bars.top === "root";
+  // Step 4 moves the bar's owner, not its routes: it shows on the tab roots only, as the
+  // tab navigator's bar did (the stacked screens covered it). The inner screens get it in step 5.
+  const showBottom = bars.bottom && showTop;
   return (
     <>
       <View style={styles.frame}>
@@ -52,6 +56,7 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
         <TopInsetSpentContext.Provider value={showTop}>
           <View style={styles.slot}>{children}</View>
         </TopInsetSpentContext.Provider>
+        {showBottom ? <ShellBottomBar pathname={pathname} /> : null}
       </View>
       {/* AFTER the frame, so paint order puts them over the bar as before. */}
       {overlays}
