@@ -51,9 +51,10 @@ vi.mock('react-native-svg', async () => {
 })
 
 // The remote reads need the `device.remote` feature (planning#921): mount holding it.
+const features = vi.hoisted(() => ({ remote: true }))
 vi.mock('../../data/use-me.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../data/use-me.js')>()),
-  useHasFeature: () => true,
+  useHasFeature: () => features.remote,
 }))
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
@@ -207,6 +208,21 @@ describe('RemoteScreen source key', () => {
     fireEvent.click(await screen.findByTestId('remote-key-src'))
     fireEvent.click(await screen.findByTestId('remote-source-console'))
     expect((await screen.findByTestId('remote-failure')).textContent).toContain('A key of this source has no command yet.')
+  })
+})
+
+describe('RemoteScreen without the device.remote feature', () => {
+  afterEach(() => {
+    features.remote = true
+  })
+
+  it('a revoked user is told it is not for the account, never that there is no remote', async () => {
+    features.remote = false
+    mountScreen(screenFor('TV'), {
+      hub: hub({ 'remote.listCommands': { layoutTemplateId: null, power: { mode: 'discrete' }, commands: [] } }),
+    })
+    await screen.findByTestId('remote-no-access')
+    expect(screen.queryByTestId('remote-none')).toBeNull()
   })
 })
 

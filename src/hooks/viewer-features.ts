@@ -36,7 +36,7 @@ const KNOWN_FEATURES: Readonly<Record<ViewerFeatureId, true>> = {
   'analytics.retrain': true,
   'analytics.scenes': true,
   'device.remote': true,
-  'media.library': true
+  'media.library': true,
 }
 
 /**
