@@ -163,6 +163,28 @@ export function publishTrackAnswer(
   }
 }
 
+export type TrackFlagsCall =
+  | { readonly method: 'setTrackFavourite'; readonly input: { readonly deviceId: number; readonly trackId: string; readonly favourited: boolean } }
+  | { readonly method: 'setTrackFlags'; readonly input: SetTrackFlagsInput }
+
+/**
+ * Which hub method carries a patch. The favourite star is open to every user
+ * (`setTrackFavourite`, role device); every other flag is track curation and
+ * stays on the admin-only `setTrackFlags`. A patch carries one key (rule 1).
+ */
+export function trackFlagsCall(input: SetTrackFlagsInput): TrackFlagsCall {
+  const { deviceId, trackId, flags } = input
+  if (
+    flags.favourited !== undefined &&
+    flags.markForTrain === undefined &&
+    flags.debug === undefined &&
+    flags.debugNote === undefined
+  ) {
+    return { method: 'setTrackFavourite', input: { deviceId, trackId, favourited: flags.favourited } }
+  }
+  return { method: 'setTrackFlags', input }
+}
+
 export function useSetTrackFlags(): UseMutationResult<
   TrackFlagsResult,
   Error,
@@ -174,11 +196,12 @@ export function useSetTrackFlags(): UseMutationResult<
     mutationFn: async ({ deviceId, trackId, flags }: SetTrackFlagsInput) => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
+      const call = trackFlagsCall({ deviceId, trackId, flags })
       const raw = await capMutateOrThrow(
         system.trpcClient as unknown as Record<string, unknown>,
         'pipelineAnalytics',
-        'setTrackFlags',
-        { deviceId, trackId, flags },
+        call.method,
+        call.input,
       )
       const next = toTrackFlagsResult(raw)
       if (next === null) throw new Error('track flags unreadable')

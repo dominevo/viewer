@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { toTrackSummary, trackHasOperatorFlag, trackMatchesFlagFilters, visibleFlagFilters } from '../track-events.js'
-import { pendingFlagKey, toTrackFlagsResult } from '../use-track-flags.js'
+import { pendingFlagKey, toTrackFlagsResult, trackFlagsCall } from '../use-track-flags.js'
 
 function row(extra: Record<string, unknown>): Record<string, unknown> {
   return {
@@ -200,5 +200,22 @@ describe('pendingFlagKey — which button wears the spinner', () => {
 
   it('returns null for the (never sent) empty patch', () => {
     expect(pendingFlagKey({})).toBeNull()
+  })
+})
+
+describe('trackFlagsCall — which hub method carries a patch', () => {
+  it('routes a favourite-only patch to setTrackFavourite', () => {
+    expect(trackFlagsCall({ deviceId: 5, trackId: 't1', flags: { favourited: true } })).toEqual({
+      method: 'setTrackFavourite',
+      input: { deviceId: 5, trackId: 't1', favourited: true },
+    })
+  })
+
+  it('keeps every other flag on setTrackFlags', () => {
+    for (const flags of [{ markForTrain: true }, { debug: false }, { debugNote: 'x' }]) {
+      const call = trackFlagsCall({ deviceId: 5, trackId: 't1', flags })
+      expect(call.method).toBe('setTrackFlags')
+      expect(call.input).toEqual({ deviceId: 5, trackId: 't1', flags })
+    }
   })
 })
