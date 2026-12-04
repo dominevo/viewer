@@ -11,9 +11,13 @@ import * as LinearGradient from 'expo-linear-gradient'
 import * as ReactQuery from '@tanstack/react-query'
 import * as ReactNavigation from '@react-navigation/native'
 import * as NativeStack from 'expo-router/native-stack'
+import * as AsyncStorage from '@react-native-async-storage/async-storage'
+import * as ScreenOrientation from 'expo-screen-orientation'
+import * as VolumeManager from 'react-native-volume-manager'
 
 import { createHostRequire, type HostRequire } from './host-registry.js'
 import * as ViewerKit from './viewer-kit.js'
+import { volumeManagerFor } from './volume-manager-stub.js'
 
 let shared: HostRequire | null = null
 
@@ -31,6 +35,9 @@ export function hostRequire(): HostRequire {
       '@react-navigation/native': ReactNavigation,
       '@react-navigation/native-stack': NativeStack,
       '@dominevo/viewer-kit': ViewerKit,
+      '@react-native-async-storage/async-storage': AsyncStorage,
+      'expo-screen-orientation': ScreenOrientation,
+      'react-native-volume-manager': volumeManagerFor(ReactNative.Platform.OS, VolumeManager),
     })
   }
   return shared

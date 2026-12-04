@@ -12,6 +12,7 @@ import { frameController } from "../apps/frame-controller.js";
 import { ShellStrip } from "../apps/ShellStrip.js";
 import { useActiveWebApp, useShellRailShown } from "../apps/use-shell.js";
 import { useWebStripStore } from "../apps/web-strip-store.js";
+import { usePluginChrome } from "../plugins/plugin-chrome.js";
 import { TopInsetSpentContext } from "../navigation/shell-top-inset.js";
 import { backTarget, resolveBack } from "./shell-frame-model.js";
 import { topHeader, useShellHeaderStore } from "./shell-header-store.js";
@@ -57,7 +58,11 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
   const showTop = bars.top === "root" || showInner;
   const showBottom = bars.bottom && showTop;
   // A web app wears the strip instead of a top bar and no bottom bar; it spends the top inset.
-  const showWeb = bars.top === "web" && webApp !== null;
+  // A plugin that declared a header (or asked for the whole window) draws no strip: its own
+  // frame draws the top bar, or nothing.
+  const pluginChrome = usePluginChrome();
+  const pluginOwnsTop = webApp?.plugin === true && pluginChrome.kind !== "strip";
+  const showWeb = bars.top === "web" && webApp !== null && !pluginOwnsTop;
   // A declared overlay bar floats over the page: the page runs under the status bar and
   // spends the inset itself.
   const overlay = showInner && declared?.overlay === true;

@@ -24,6 +24,7 @@ import { type AppId, DEFAULT_APP, LAUNCH_COVER_MAX_MS, launchCoversViewer, launc
 import { useAppStore } from './app-store.js'
 import { effectiveAppId, isOnRoute, launchRestoreRoute } from './native-route.js'
 import { webStripHeight } from './shell-model.js'
+import { usePluginChrome } from '../plugins/plugin-chrome.js'
 import { EmbeddedApp } from './EmbeddedApp.js'
 import { applyServerChange } from './server-transition.js'
 import { ServerSwitchLoader } from './ServerSwitchLoader.js'
@@ -48,6 +49,7 @@ export function AppHost(): React.JSX.Element {
   const preference = useAppStore((s) => s.launchPreference)
   const lastApp = useAppStore((s) => s.lastApp)
   const active = useAppStore((s) => s.active)
+  const entryPath = useAppStore((s) => s.entryPath)
   const carried = useAppStore((s) => s.carried)
   const lastAppByServer = useAppStore((s) => s.lastAppByServer)
 
@@ -110,6 +112,9 @@ export function AppHost(): React.JSX.Element {
   const framed = plugin === null && isWebApp(info)
   // The frame draws the web strip over every web app; the app starts right below it.
   const belowStrip = webStripHeight({ topInset: useSafeAreaInsets().top })
+  // A plugin that declared its own top bar (or the whole window) covers the strip's place: its frame draws that bar.
+  const chrome = usePluginChrome()
+  const pluginTop = chrome.kind === 'strip' ? belowStrip : 0
 
   // The wanted native-route app opens its route ONCE, when an ANSWERED list holds it — also when the
   // answer came after the launch cover gave up. A route the user already moved to is never overridden.
@@ -158,9 +163,9 @@ export function AppHost(): React.JSX.Element {
         </View>
       ) : null}
       {plugin !== null ? (
-        <View style={[styles.overlay, { top: belowStrip, backgroundColor: colors.background }]} testID="app-host-plugin">
+        <View style={[styles.overlay, { top: pluginTop, backgroundColor: colors.background }]} testID="app-host-plugin">
           <Suspense fallback={<ActivityIndicator color={colors.primary} />}>
-            <PluginAppFrame key={plugin.app.id} info={plugin} title={t(plugin.app.label.key, { defaultValue: plugin.app.label.fallback })} />
+            <PluginAppFrame key={plugin.app.id} info={plugin} initialPath={entryPath ?? '/'} title={t(plugin.app.label.key, { defaultValue: plugin.app.label.fallback })} />
           </Suspense>
         </View>
       ) : null}

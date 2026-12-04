@@ -1,6 +1,9 @@
 /**
- * PluginAppFrame — runs an `rn-plugin` app inside the shell. The shell frame draws the same strip over
- * it that a framed app gets, and the plugin fills everything below it. The frame downloads (or
+ * PluginAppFrame — runs an `rn-plugin` app inside the shell. A plugin that declares nothing wears the
+ * same strip a framed app gets (drawn by the shell frame) and fills everything below it; one that
+ * declares a header through the kit (`kit-shell.ts`) gets the normal shell top bar instead, drawn
+ * HERE at the top of the frame (`plugin-chrome.ts` decides), and one that asks for the whole window
+ * gets no bar. The frame downloads (or
  * reads from the cache) the bundle, evaluates it against the host registry and mounts its root
  * component in its own navigation tree. A bundle that fails never takes the app down: every outcome
  * has a screen here.
@@ -21,7 +24,10 @@ import { EmptyState } from '../components/ui/EmptyState.js'
 import { RenderErrorBoundary } from '../components/ui/RenderErrorBoundary.js'
 import { useThumbAuth } from '../data/use-thumb-auth.js'
 import { log } from '../lib/logger.js'
+import { TopInsetSpentContext } from '../navigation/shell-top-inset.js'
+import { ShellTopBar } from '../shell/ShellTopBar.js'
 import { useTheme } from '../theme/theme-provider.js'
+import { chromeSpendsTopInset, usePluginChrome } from './plugin-chrome.js'
 import { runHostBack } from './host-back.js'
 import { hostRequire } from './host-modules.js'
 import { pluginCache } from './plugin-cache.js'
@@ -75,12 +81,17 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
   useEffect(() => frameController.attachReload(retry), [retry])
   // The strip's Back asks the plugin first; attached for exactly as long as the plugin is mounted, so no stale controller runs.
   useEffect(() => frameController.attach(async () => runHostBack()), [])
-  // The frame's strip already spends the top inset: the plugin sees none, the other edges unchanged.
+  // The strip or the bar already spends the top inset: the plugin sees none, the other edges unchanged.
+  // Under an overlay bar or immersive nothing spent it, so the plugin sees the real one.
+  const chrome = usePluginChrome()
+  const spent = chromeSpendsTopInset(chrome)
   const insets = useSafeAreaInsets()
-  const pluginInsets = useMemo(() => ({ ...insets, top: 0 }), [insets])
+  const pluginInsets = useMemo(() => (spent ? { ...insets, top: 0 } : insets), [insets, spent])
   // A plugin that failed must not be what "Open at launch: Last used" reopens: file the Viewer as last used.
   const failed = state.status !== 'loading' && state.status !== 'ok'
   const leave = useCallback(() => useAppStore.getState().open({ appId: null }), [])
+  // The bar's ‹ asks the plugin's own history first, then leaves the app.
+  const innerBack = useMemo(() => ({ onBack: () => void (runHostBack() || leave()) }), [leave])
   // The plugin was filed away as failed: a later successful Retry files it back as last used.
   const demoted = useRef(false)
   // A render crash happens inside the commit of `ok`: its effect must not file the plugin back over it.
@@ -112,14 +123,23 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]} testID="plugin-app-frame">
+      {chrome.kind === 'bar' ? (
+        <View style={chrome.overlay ? styles.overlayBar : undefined} pointerEvents="box-none">
+          <ShellTopBar pathname="" rootActions={NO_ACTIONS} inner={chrome.form === 'inner' ? innerBack : undefined} overlay={chrome.overlay} />
+        </View>
+      ) : null}
+      <TopInsetSpentContext.Provider value={spent}>
       <SafeAreaInsetsContext.Provider value={pluginInsets}>
         <View style={styles.fill}>
           <Body state={state} title={title} appId={info.app.id} initialPath={initialPath} onRetry={retry} onLeave={leave} onCrash={onCrash} t={t} />
         </View>
       </SafeAreaInsetsContext.Provider>
+      </TopInsetSpentContext.Provider>
     </View>
   )
 }
+
+const NO_ACTIONS: readonly never[] = []
 
 interface BodyProps {
   readonly state: State
@@ -169,4 +189,4 @@ function Body({ state, title, appId, initialPath, onRetry, onLeave, onCrash, t }
   }
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 } })
+const styles = StyleSheet.create({ fill: { flex: 1 }, overlayBar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 } })

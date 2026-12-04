@@ -1,11 +1,12 @@
 /**
- * viewer-kit — `@dominevo/viewer-kit` v1, the viewer's own pieces a plugin bundle may use. Every
+ * viewer-kit — `@dominevo/viewer-kit` v2, the viewer's own pieces a plugin bundle may use. Every
  * export wraps existing viewer code; the contract (names and signatures) is `docs/plugin-host-api.md`.
  * A change here that is not backwards compatible raises `HOST_API`.
  */
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Platform } from 'react-native'
-import { useMutation, useQuery, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
+import * as ScreenOrientation from 'expo-screen-orientation'
 import { useTranslation } from 'react-i18next'
 
 import { useServer } from '../app/ServerProvider.js'
@@ -14,6 +15,9 @@ import { appIconFor } from '../apps/app-icons.js'
 import { EmptyState as ViewerEmptyState } from '../components/ui/EmptyState.js'
 import { MenuRow as ViewerMenuRow } from '../components/ui/MenuRow.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { useRoleOrigin } from '../connection/use-role-origin.js'
+import { MEDIA_ROLE_ID } from '../media/media-origin.js'
+import { resolveLanguage, useLanguage } from '../data/use-language.js'
 import { capMutateOrThrowUntyped, capQueryUntyped, isCapClient } from '../data/cap-query.js'
 import { shouldAttachSnapshotBearer } from '../data/snapshot-image-auth.js'
 import { useThumbAuth } from '../data/use-thumb-auth.js'
@@ -30,6 +34,11 @@ export { SheetModal } from '../components/ui/SheetModal.js'
 export { SkeletonBox } from '../components/ui/SkeletonBox.js'
 export { useConfirm } from '../components/ui/confirm.js'
 export { ScreenHeader } from '../components/ScreenHeader.js'
+export { GlassSurface } from '../components/ui/GlassSurface.js'
+export { Section } from '../components/ui/Section.js'
+export { ToggleRow } from '../components/ui/ToggleRow.js'
+export { SelectRow } from '../components/ui/SelectRow.js'
+export { useKitShellHeader, useKitShellImmersive, useKitShellTopInset, type KitHeaderAction, type KitHeaderSpec, type KitIconName } from './kit-shell.js'
 
 export interface KitTheme {
   readonly mode: ThemeMode
@@ -48,36 +57,65 @@ export interface CapQueryOpts {
   readonly enabled?: boolean
   readonly staleTimeMs?: number
   readonly refetchIntervalMs?: number
+  /** Give up on a call the hub never answers after this long (the query errors instead of hanging). */
+  readonly deadlineMs?: number
+  /** Keep the previous answer on screen while the next input loads. */
+  readonly keepPrevious?: boolean
 }
 
 /** A cap read over the hub client. Data is `null` when the hub has no such cap/method; a failed call is the query's error. */
-export function useCapQuery(cap: string, method: string, input?: object, opts?: CapQueryOpts): UseQueryResult<unknown> {
+export function useCapQuery<TOutput = unknown>(cap: string, method: string, input?: object, opts?: CapQueryOpts): UseQueryResult<TOutput> {
   const { controller, state } = useConnection()
-  return useQuery<unknown>({
+  return useQuery<TOutput>({
     queryKey: ['plugin', 'cap', cap, method, input ?? null],
     enabled: state === 'connected' && opts?.enabled !== false,
     ...(opts?.staleTimeMs !== undefined ? { staleTime: opts.staleTimeMs } : {}),
     ...(opts?.refetchIntervalMs !== undefined ? { refetchInterval: opts.refetchIntervalMs } : {}),
+    ...(opts?.keepPrevious === true ? { placeholderData: keepPreviousData } : {}),
     queryFn: async () => {
       const client = controller.getSystem()?.trpcClient
       if (!isCapClient(client)) throw new Error('not connected')
       // untyped: cap, method and input are plain runtime strings (a plugin / addon-declared call) — there is no literal to check.
-      return capQueryUntyped(client, cap, method, input, { rethrow: true })
+      // The answer's shape is the plugin's contract with its own addon (`PluginCaps`); the host cannot see it.
+      return (await capQueryUntyped(client, cap, method, input, { rethrow: true, ...(opts?.deadlineMs !== undefined ? { deadlineMs: opts.deadlineMs } : {}) })) as TOutput // plugin-boundary: the cap's output type is declared by the plugin
     },
   })
 }
 
 /** A cap write; rejects with the hub's message. */
-export function useCapMutation(cap: string, method: string): UseMutationResult<unknown, Error, Record<string, unknown>> {
+export function useCapMutation<TInput extends object = Record<string, unknown>, TOutput = unknown>(cap: string, method: string): UseMutationResult<TOutput, Error, TInput> {
   const { controller } = useConnection()
-  return useMutation<unknown, Error, Record<string, unknown>>({
+  return useMutation<TOutput, Error, TInput>({
     mutationFn: async (input) => {
       const client = controller.getSystem()?.trpcClient
       if (!isCapClient(client)) throw new Error('not connected')
       // untyped: cap, method and input are plain runtime strings (a plugin / addon-declared call) — there is no literal to check.
-      return capMutateOrThrowUntyped(client, cap, method, input)
+      return (await capMutateOrThrowUntyped(client, cap, method, input as Record<string, unknown>)) as TOutput // plugin-boundary: the cap's input/output types are declared by the plugin
     },
   })
+}
+
+export interface KitCapClient {
+  /** A read, like `useCapQuery`'s: `null` when the hub has no such cap/method, a thrown error on failure or deadline. */
+  query: (cap: string, method: string, input?: object, opts?: { readonly deadlineMs?: number }) => Promise<unknown>
+  mutate: (cap: string, method: string, input?: object) => Promise<unknown>
+}
+
+/** The same calls as imperative functions, for `useQueries`, fan-out and writers that are not one hook per call. */
+export function useCapClient(): KitCapClient {
+  const { controller } = useConnection()
+  return useMemo<KitCapClient>(() => {
+    const live = () => {
+      const client = controller.getSystem()?.trpcClient
+      if (!isCapClient(client)) throw new Error('not connected')
+      return client
+    }
+    return {
+      query: async (cap, method, input, opts) =>
+        capQueryUntyped(live(), cap, method, input, { rethrow: true, ...(opts?.deadlineMs !== undefined ? { deadlineMs: opts.deadlineMs } : {}) }),
+      mutate: async (cap, method, input) => capMutateOrThrowUntyped(live(), cap, method, input ?? {}),
+    }
+  }, [controller])
 }
 
 /** `(path) => absolute URL` on the connected hub; an absolute URL passes through. */
@@ -162,3 +200,39 @@ export function useHostBack(handler: () => boolean): void {
   })
   useEffect(() => registerHostBack(() => latest.current()), [])
 }
+
+/** The viewer's language setting: the stored preference (`system` | `en` | `it`) and what it resolves to now. Re-renders on change. */
+export function useKitLanguage(): { preference: string; resolved: string } {
+  const { preference } = useLanguage()
+  return { preference, resolved: resolveLanguage(preference) }
+}
+
+/**
+ * The hub address media bytes should be fetched from: the viewer races the addresses the hub
+ * declares for the media role (and applies the web mixed-content rules), falling back to the
+ * connected hub. `ready` turns true once that election answered; `origin` is `null` until a hub is known.
+ */
+export function useKitMediaOrigin(): { origin: string | null; ready: boolean } {
+  const { origin, settled } = useRoleOrigin(MEDIA_ROLE_ID)
+  return { origin, ready: settled && origin !== null }
+}
+
+/** Screen orientation, guarded: a no-op where the platform cannot lock it (web) or the native side is missing. */
+export const kitOrientation = {
+  async unlock(): Promise<void> {
+    if (Platform.OS === 'web') return
+    try {
+      await ScreenOrientation.unlockAsync()
+    } catch {
+      // not lockable on this device: the page stays as it is
+    }
+  },
+  async lockPortrait(): Promise<void> {
+    if (Platform.OS === 'web') return
+    try {
+      await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP)
+    } catch {
+      // not lockable on this device: the page stays as it is
+    }
+  },
+} as const

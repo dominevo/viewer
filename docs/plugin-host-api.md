@@ -1,7 +1,9 @@
-# Plugin host API (version 1)
+# Plugin host API (version 2)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
+Version 2 is additive over 1: the host accepts bundles declaring `hostApi` 1 or 2 and refuses 3 with the
+"update the app" screen; a bundle declaring 2 on a host that only knows 1 is refused the same way.
 
 ## App entry
 
@@ -13,23 +15,30 @@ fetched once, then read from disk / the Cache API). A `hostApi` above the app's 
 ## Bundle
 
 Plain JS source, evaluated as `new Function('require', 'module', 'exports', source)`. It sets
-`module.exports.default` (the root component) and `module.exports.hostApi` (a number, `<= 1` here).
+`module.exports.default` (the root component) and `module.exports.hostApi` (a number, `<= 2` here).
 Root props: `{ appId: string, initialPath: string }`. The root is mounted inside
 `NavigationIndependentTree`: it brings its own navigator.
 
 `require(id)` returns the host's module, or throws
-`Error("module <id> is not provided by this app (host API 1)")`. Provided ids: `react`,
+`Error("module <id> is not provided by this app (host API 2)")`. Provided ids: `react`,
 `react-native`, `react-native-video`, `expo-image`, `react-native-safe-area-context`,
 `expo-linear-gradient`, `@tanstack/react-query` (the app's own client), `@react-navigation/native`,
-`@react-navigation/native-stack`, `@dominevo/viewer-kit`.
+`@react-navigation/native-stack`, `@dominevo/viewer-kit`, and (API 2, native code already in the binary)
+`@react-native-async-storage/async-storage`, `expo-screen-orientation`, `react-native-volume-manager`
+(on web the volume manager is a no-op stub with the same API). Pure-JS dependencies (zustand, …) are bundled
+by the plugin; `expo-router` is not provided: a plugin navigates with `@react-navigation/native-stack` inside
+its own independent navigation tree. The same ids are `RN_PLUGIN_HOST_MODULES` in `scripts/build-rn-plugin.ts`.
 
-## `@dominevo/viewer-kit` v1
+## `@dominevo/viewer-kit` v2
 
 ```ts
 useKitTheme(): { mode: 'dark' | 'light'; colors: ColorTokens; spacing; radius; typography }
-useCapQuery(cap: string, method: string, input?: object, opts?: { enabled?: boolean; staleTimeMs?: number; refetchIntervalMs?: number }): UseQueryResult<unknown>
-  // data is null when the hub has no such cap/method; a failed call is the query error
-useCapMutation(cap: string, method: string): UseMutationResult<unknown, Error, Record<string, unknown>>
+useCapQuery<T = unknown>(cap: string, method: string, input?: object, opts?: { enabled?: boolean; staleTimeMs?: number; refetchIntervalMs?: number; deadlineMs?: number; keepPrevious?: boolean }): UseQueryResult<T>
+  // data is null when the hub has no such cap/method; a failed call is the query error;
+  // deadlineMs: a call the hub never answers errors after that long; keepPrevious: keep the last answer while the input changes
+useCapMutation<TIn extends object = Record<string, unknown>, TOut = unknown>(cap: string, method: string): UseMutationResult<TOut, Error, TIn>
+  // TIn / TOut are the plugin's own declaration of the cap (PluginCaps in the plugin's types); the host only carries them
+useCapClient(): { query(cap, method, input?, opts?: { deadlineMs?: number }): Promise<unknown>; mutate(cap, method, input?): Promise<unknown> }   // for useQueries / fan-out / writers
 useHubUrl(): (path: string) => string                       // absolute URL on the connected hub
 useAuthHeaders(): (url: string) => Record<string, string> | undefined   // for Image / Video `source.headers`
 Icon(props: { name: string; size?: number; color?: string })   // icon-catalog key, e.g. 'film'
@@ -42,10 +51,43 @@ useConfirm(): (o: { title; message?; confirmLabel?; cancelLabel?; destructive? }
 ScreenHeader(props)                                          // the viewer's own props
 useT(): (key: string, fallback: string) => string
 useHostBack(handler: () => boolean): void                    // optional: answers the shell strip's Back; true = went back inside the plugin, false = leave the app
+GlassSurface(props)  Section(props)  ToggleRow(props)  SelectRow(props)   // the viewer's own props
+useKitLanguage(): { preference: string; resolved: 'en' | 'it' | string }   // the viewer's language setting; re-renders on change
+useKitMediaOrigin(): { origin: string | null; ready: boolean }   // hub address for media bytes: the viewer's raced origin (mixed-content rules on web), the connected hub until it answers
+kitOrientation: { unlock(): Promise<void>; lockPortrait(): Promise<void> }   // guarded: no-ops on web
 logger: { debug | info | warn | error }(scope: string, message: string, data?: unknown)
 ```
 
-The shell draws the strip above the plugin (app name, Back, reload) and removes the top safe-area
+### Shell bar (API 2)
+
+```ts
+type KitHeaderAction = { id: string; icon: KitIconName | LucideIcon; label: string; onPress: () => void; badge?: boolean }
+type KitHeaderSpec = { title?: string; subtitle?: string; actions?: readonly KitHeaderAction[]; overlay?: boolean; form?: 'root' | 'inner' }
+useKitShellHeader(spec: KitHeaderSpec | null): void   // null releases
+useKitShellImmersive(on: boolean): void                // no shell bars / rail while on
+useKitShellTopInset(): number                          // the top inset the page must still spend
+```
+
+A plugin screen that calls `useKitShellHeader` gets the normal shell top bar INSTEAD of the web strip:
+`form: 'root'` is avatar + title + actions (section roots), `form: 'inner'` (default) is ‹ + title + actions,
+`overlay: true` makes it transparent and floating over the page (a hero page; the page then spends the top
+inset itself, see `useKitShellTopInset`). The claim is focus-guarded: it is released when the plugin screen
+blurs or unmounts, and the latest focused claim wins. ‹ calls the handler registered with `useHostBack`; when
+none handles it the host leaves the app. `KitIconName` is a bar glyph name (`search`, `settings`, `filter`,
+`refresh`, `heart`, `star`, `plus`, `pencil`, `share`, `download`, `trash`, `info`, `check`, `close`, `more`)
+or an app glyph name (the set `EmptyState` / `MenuRow` take); an unknown one draws the neutral glyph. A plugin
+that declares nothing keeps the strip described below. `useKitShellImmersive(true)` hides the strip / bar and
+the shell rail. The shell's bottom tab bar is never drawn while a plugin app is open: a plugin draws its own.
+
+### Deep links
+
+`/media/...` links open the Media app when the hub's `media` app is an `rn-plugin`, with `initialPath` =
+the sub-path: `/media` → `/`, `/media/series` → `/series`, `/media/movies` → `/movies`,
+`/media/series/<id>?season=N` → `/series/<id>?season=N`, `/media/movie/<id>` → `/movie/<id>`,
+`/media/play/<id>` → `/play/<id>`, `/media/search` → `/search`, `/media/settings` → `/settings`
+(`src/plugins/media-deep-link.ts`). While the app is still a native route the link renders that route.
+
+A plugin without a header declaration: the shell draws the strip above the plugin (app name, Back, reload) and removes the top safe-area
 inset from what the plugin sees, so a plugin must not pad the top again. `useHostBack` is an
 addition to host API 1: a bundle that never calls it keeps working and its Back leaves the app.
 

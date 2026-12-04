@@ -6,8 +6,8 @@ describe('host registry', () => {
   const react = { marker: 'react' }
   const require = createHostRequire({ react })
 
-  it('is host API 1 and lists the contract ids', () => {
-    expect(HOST_API).toBe(1)
+  it('is host API 2 and lists the contract ids', () => {
+    expect(HOST_API).toBe(2)
     expect([...HOST_MODULE_IDS]).toEqual([
       'react',
       'react-native',
@@ -19,6 +19,9 @@ describe('host registry', () => {
       '@react-navigation/native',
       '@react-navigation/native-stack',
       '@dominevo/viewer-kit',
+      '@react-native-async-storage/async-storage',
+      'expo-screen-orientation',
+      'react-native-volume-manager',
     ])
   })
 
@@ -27,7 +30,7 @@ describe('host registry', () => {
   })
 
   it('refuses an unknown id by name and host API', () => {
-    expect(() => require('lodash')).toThrow('module lodash is not provided by this app (host API 1)')
+    expect(() => require('lodash')).toThrow('module lodash is not provided by this app (host API 2)')
   })
 
   it('does not resolve inherited object keys', () => {

@@ -28,13 +28,13 @@ export function useShellRailShown(): boolean {
  * The web app on screen (a framed page or a plugin) with its translated name, `null` when the
  * Viewer or a native-route app is. The frame asks it to decide whether it draws the web strip.
  */
-export function useActiveWebApp(): { readonly title: string } | null {
+export function useActiveWebApp(): { readonly title: string; readonly plugin: boolean } | null {
   const { t } = useTranslation()
   const { catalog } = useAppCatalog()
   const appId = useAppStore((s) => s.active.appId)
   const info = appId === null ? null : findApp(catalog, appId)
   if (!isWebApp(info)) return null
-  return { title: t(info.app.label.key, { defaultValue: info.app.label.fallback }) }
+  return { title: t(info.app.label.key, { defaultValue: info.app.label.fallback }), plugin: info.app.entry.kind === 'rn-plugin' }
 }
 
 /**

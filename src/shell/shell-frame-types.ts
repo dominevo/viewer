@@ -53,6 +53,12 @@ export interface ShellHeaderSpec {
    * buttons wear a scrim so they stay legible over the picture.
    */
   readonly overlay?: boolean;
+  /**
+   * Which form the bar takes when the declaring screen is an app's own (a plugin, which has no
+   * route the frame can classify): `root` (avatar, title, actions) or `inner` (‹, title, actions).
+   * A Viewer screen leaves it out: its route decides.
+   */
+  readonly form?: "root" | "inner";
   /** Actions drawn at the LEFT, right after Back (a picture's navigation / context). */
   readonly leftActions?: readonly ShellActionDecl[];
   readonly actions?: readonly ShellActionDecl[];

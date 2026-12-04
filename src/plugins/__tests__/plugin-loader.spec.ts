@@ -53,9 +53,16 @@ describe('evaluatePlugin', () => {
   it('refuses a bundle that declares no host API', () => {
     expect(evaluatePlugin('module.exports.default = function R() {}', deps().require).status).toBe('eval-error')
   })
+  it('accepts a bundle built for host API 1 and for 2', () => {
+    for (const api of [1, 2]) {
+      const r = evaluatePlugin(`module.exports.default = function R() {}; module.exports.hostApi = ${api}`, deps().require)
+      expect(r.status).toBe('ok')
+    }
+  })
+
   it('refuses a bundle built for a newer host API', () => {
-    const r = evaluatePlugin('module.exports.default = function R() {}; module.exports.hostApi = 2', deps().require)
-    expect(r).toEqual({ status: 'host-mismatch', required: 2, host: 1 })
+    const r = evaluatePlugin('module.exports.default = function R() {}; module.exports.hostApi = 3', deps().require)
+    expect(r).toEqual({ status: 'host-mismatch', required: 3, host: 2 })
   })
 })
 
@@ -83,8 +90,8 @@ describe('loadPlugin', () => {
   })
   it('refuses a newer declared host API before any request', async () => {
     const d = deps()
-    const r = await loadPlugin({ ...ref, hostApi: 2 }, d)
-    expect(r).toEqual({ status: 'host-mismatch', required: 2, host: 1 })
+    const r = await loadPlugin({ ...ref, hostApi: 3 }, d)
+    expect(r).toEqual({ status: 'host-mismatch', required: 3, host: 2 })
     expect(d.fetchText).not.toHaveBeenCalled()
   })
   it('reports a failed download as network and caches nothing', async () => {
