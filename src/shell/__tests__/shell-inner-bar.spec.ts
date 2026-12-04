@@ -14,6 +14,7 @@ import React from "react";
 
 import { useAppStore } from "../../apps/app-store.js";
 import { ScreenHeader } from "../../components/ScreenHeader.js";
+import { useShellHeader } from "../use-shell-header.js";
 import { Plus } from "../../lib/icons.js";
 import { mountScreen } from "../../testing/mount.js";
 import {
@@ -60,6 +61,34 @@ beforeEach(() => {
   useShellHeaderStore.setState({ owners: [] });
 });
 afterEach(cleanup);
+
+function Titleless(): null {
+  useShellHeader({
+    leftActions: [{ id: "left", icon: Plus, label: "Left", testID: "act-left", caption: "17", onPress: vi.fn() }],
+    actions: [{ id: "right", icon: Plus, label: "Right", testID: "act-right", onPress: vi.fn() }],
+  });
+  return null;
+}
+
+describe("the title-less inner bar", () => {
+  it("draws ‹, the left actions, then the right ones, and no title block", () => {
+    setTestPathname("/camera/4");
+    const view = mountScreen(
+      React.createElement(ShellFrame, null, React.createElement(Titleless)),
+      { pathname: "/camera/4" },
+    );
+    const bar = view.getByTestId("shell-top-bar");
+    expect(bar.querySelector('[role="heading"]')).toBeNull();
+    const back = view.getByTestId("shell-back");
+    const left = view.getByTestId("act-left");
+    const right = view.getByTestId("act-right");
+    expect(left.textContent).toBe("17");
+    const follows = (a: Element, b: Element): boolean =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(back, left)).toBe(true);
+    expect(follows(left, right)).toBe(true);
+  });
+});
 
 describe("an inner screen under the frame", () => {
   it("wears the shell bar: Back, the declared title, no avatar, no bell, no ☰", () => {
@@ -164,8 +193,8 @@ describe("ScreenHeader where the frame does not draw", () => {
     expect(useShellHeaderStore.getState().owners).toHaveLength(0);
   });
 
-  it("keeps drawing on a picture route (camera detail is untouched)", () => {
-    const view = screen("/camera/4", { title: "Front door", onBack: vi.fn() });
+  it("keeps drawing on a picture route (the grid wall is untouched)", () => {
+    const view = screen("/grid/adhoc", { title: "Front door", onBack: vi.fn() });
     expect(view.getByTestId("header-back")).toBeTruthy();
     expect(useShellHeaderStore.getState().owners).toHaveLength(0);
   });

@@ -125,7 +125,7 @@ function appGoes(next: 'active' | 'inactive' | 'background'): void {
  */
 async function enterRecordingAtEvent(): Promise<number> {
   mountScreen(React.createElement(CameraDetailScreen, { deviceId: 1 }), { hub: HUB })
-  await screen.findByTestId('timeline-nav-capsule')
+  await screen.findByTestId('timeline-chrome')
   deliverLayout(document.body, PHONE)
   embedSays({ type: 'state', state: 'playing' })
 

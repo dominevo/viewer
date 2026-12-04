@@ -65,7 +65,7 @@ describe('the portrait toolbar sits above the stream — by hosting, not by a co
     // is now wrapped in a TimelineScaleProvider (the density setting reads
     // nothing else), and the ordering invariant this test protects is
     // unchanged by that.
-    const toolbarAt = timeline.indexOf("shape === 'stack' ? (")
+    const toolbarAt = timeline.indexOf("shape === 'stack' && !barInFrame ? (")
     const slotAt = timeline.indexOf('{props.stream ?? null}')
     const chromeAt = timeline.indexOf("{shape === 'fill' ? (")
     expect(toolbarAt).toBeGreaterThan(-1)

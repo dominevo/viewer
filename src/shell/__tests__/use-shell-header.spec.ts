@@ -159,12 +159,20 @@ describe("the Viewer's frame rules (S5a)", () => {
       }),
     ).toEqual({ top: "inner", bottom: true });
   });
-  it("the frame draws the inner bar on settings pages and rules, never on a picture or media", async () => {
+  it("the frame draws the inner bar on settings pages, rules and the camera detail, never on a grid wall or media", async () => {
     const { frameDrawsInnerBar } = await import("../viewer-app.js");
-    for (const p of ["/settings/cameras", "/account", "/general-settings", "/notifications/rules", "/rule/3", "/grid/7/edit"])
+    for (const p of ["/settings/cameras", "/account", "/general-settings", "/notifications/rules", "/rule/3", "/grid/7/edit", "/camera/4"])
       expect(frameDrawsInnerBar(p), p).toBe(true);
-    for (const p of ["/cameras", "/settings", "/camera/4", "/grid/7", "/grid/adhoc", "/media/search", "/events"])
+    for (const p of ["/cameras", "/settings", "/grid/7", "/grid/adhoc", "/media/search", "/events"])
       expect(frameDrawsInnerBar(p), p).toBe(false);
+  });
+});
+
+describe("the camera detail's frame", () => {
+  it("wears the inner bar and no bottom bar; immersive (fill) wears none", async () => {
+    const { viewerFrameBars } = await import("../viewer-app.js");
+    expect(viewerFrameBars("/camera/4")).toEqual({ top: "inner", bottom: false });
+    expect(viewerFrameBars("/camera/4", { immersive: true })).toEqual({ top: "hidden", bottom: false });
   });
 });
 

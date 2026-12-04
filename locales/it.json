@@ -890,8 +890,6 @@
       "notificationsManage": "Gestisci notifiche",
       "pinchExpandsHeight": "Il pizzico ingrandisce la vista",
       "pinchExpandsHeightHint": "Pizzicando per lo zoom il video cresce in altezza (ritaglia i bordi laterali sulle camere 16:9).",
-      "navBarOnStream": "Barra di navigazione sulla singola camera",
-      "navBarOnStreamHint": "Mantiene visibile la navigazione principale mentre guardi una camera. Sulle finestre larghe la navigazione laterale c'è già.",
       "reopenLastCamera": "Riapri l'ultima camera",
       "reopenLastCameraHint": "All'avvio riapre la camera che stavi guardando. Solo se guardarla è stata l'ultima cosa che hai fatto — cambiare pagina la dimentica.",
       "timeline.gapPercent": "Gap cluster (%)",

@@ -53,18 +53,18 @@ describe('a per-camera control appears only where there IS one camera', () => {
 
   it('and the theater supplies them only for a single camera', () => {
     const THEATER = read('components', 'camera', 'theater', 'TheaterTimeline.tsx')
-    expect(THEATER).toContain('onOpenLinkedDevices={singleCamera ? toggleLinkedDevices : undefined}')
+    expect(THEATER).toContain('onOpenLinkedDevices: singleCamera ? toggleLinkedDevices : undefined')
     // PTZ carries a second gate: the camera must HAVE the feature.
     // ...or a drive: the robot camera has `navigation` and no PTZ, and drew no chip (2026-09-06).
     expect(THEATER).toMatch(
-      /onOpenPtz=\{\s*singleCamera && \(props\.deviceBinding\.hasPtz \|\| props\.deviceBinding\.hasNavigation\)/,
+      /onOpenPtz: \(\s*singleCamera && \(props\.deviceBinding\.hasPtz \|\| props\.deviceBinding\.hasNavigation\)/,
     )
   })
 
   it('their active state is DERIVED from the one panel union, like every other chip', () => {
     const THEATER = read('components', 'camera', 'theater', 'TheaterTimeline.tsx')
-    expect(THEATER).toContain("linkedDevicesOpen={panel?.kind === 'linkedDevices'}")
-    expect(THEATER).toContain("ptzOpen={panel?.kind === 'ptz'}")
+    expect(THEATER).toContain("linkedDevicesOpen: panel?.kind === 'linkedDevices'")
+    expect(THEATER).toContain("ptzOpen: panel?.kind === 'ptz'")
   })
 
   it('the capture menu and the export panel stay gone', () => {

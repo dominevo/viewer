@@ -36,7 +36,7 @@ const HUBS = ['hub-a', 'hub-b'] as const
 
 const LEGACY_SETTINGS = {
   grid: { motionHoldSec: 8 }, // ACCOUNT
-  stream: { audioOnOpen: 'on', toolbarDensity: 'large', navBarOnStream: true }, // mixed
+  stream: { audioOnOpen: 'on', toolbarDensity: 'large', navBarOnStream: true }, // mixed; navBarOnStream is a retired setting
   highlight: { motionColor: '#ABCDEF', thickness: 5 }, // ACCOUNT
   clusters: { gapPercent: 22, cardWidthFraction: 0.72, showClass: false }, // mixed
   events: { reelThumbSize: 'large', reelThumbSizeRev: 2, gridDensity: 'compact', tileLabelMode: 'label', reelChromeRev: 2 },
@@ -88,7 +88,8 @@ describe('planTwoLevelsMigration (pure)', () => {
   it('the settings document keeps only its DEVICE half', () => {
     const device = parsed(plan.set[SETTINGS_STORAGE_KEY])
     expect(device).toEqual({
-      stream: { pinchExpandsHeight: false, navBarOnStream: true, toolbarDensity: 'large', landscapeTimeline: 'off' },
+      // A retired setting a stored document still carries is dropped, not carried forward.
+      stream: { pinchExpandsHeight: false, toolbarDensity: 'large', landscapeTimeline: 'off' },
       clusters: { cardWidthFraction: 0.72 },
       events: { reelThumbSize: 'large', reelThumbSizeRev: 2, gridDensity: 'compact' },
       deviceInfo: 'bottom-right',

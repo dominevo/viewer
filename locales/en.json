@@ -892,8 +892,6 @@
       "notificationsManage": "Manage notifications",
       "pinchExpandsHeight": "Pinch enlarges the view",
       "pinchExpandsHeightHint": "Pinching to zoom also grows the video taller (crops the side edges on 16:9 cameras).",
-      "navBarOnStream": "Navigation bar on a single camera",
-      "navBarOnStreamHint": "Keep the main navigation visible while watching one camera. On wide windows the side navigation is already there.",
       "reopenLastCamera": "Reopen the last camera",
       "reopenLastCameraHint": "Start on the camera you were watching. Only if watching it was the last thing you did — going to another page clears it.",
       "timeline.gapPercent": "Cluster gap (%)",

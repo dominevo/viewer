@@ -40,6 +40,8 @@ export interface HeaderAction {
    */
   readonly badge?: boolean
   readonly badgeTestID?: string
+  /** A short text beside the icon (the date a picker is set to). Drawn by the shell's top bar. */
+  readonly caption?: string
 }
 
 interface ScreenHeaderProps {

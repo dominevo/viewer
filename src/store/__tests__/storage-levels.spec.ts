@@ -148,7 +148,6 @@ describe('settings levels — every field of the settings document has exactly o
         'haptics.person',
         'haptics.uiFeedback',
         'stream.landscapeTimeline',
-        'stream.navBarOnStream',
         'stream.pinchExpandsHeight',
         'stream.toolbarDensity',
       ].sort(),

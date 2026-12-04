@@ -130,15 +130,6 @@ export function ViewingSegment() {
           value={settings.stream.toolbarDensity}
           onChange={(v) => setStreamDefault('toolbarDensity', v)}
         />
-        {/* The camera detail is a stacked route painted OVER the tabs; see
-            `camera-detail/stream-nav-bar.ts`. */}
-        <ToggleRow
-          icon={PanelBottom}
-          label={t('v2.settings.navBarOnStream')}
-          description={t('v2.settings.navBarOnStreamHint')}
-          value={settings.stream.navBarOnStream}
-          onValueChange={(v) => setStreamDefault('navBarOnStream', v)}
-        />
         {/* Remembered only while the single stream is where the operator LEFT
             off — changing page clears it (`navigation/last-camera.ts`). */}
         <ToggleRow

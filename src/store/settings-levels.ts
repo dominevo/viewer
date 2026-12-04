@@ -34,7 +34,6 @@ export const SETTINGS_LEVELS: SettingsLevels = {
     reopenLastCamera: 'account',
     clipLoop: 'account',
     pinchExpandsHeight: 'device',
-    navBarOnStream: 'device',
     toolbarDensity: 'device',
     landscapeTimeline: 'device',
   },

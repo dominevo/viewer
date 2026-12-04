@@ -95,7 +95,7 @@ import type { ServedProfileReport } from '../recording/recording-messages.js'
 import { resolveAutoProfileBadge } from '../components/camera/theater/auto-profile-badge.js'
 import { useStreamDebugStore } from '../store/stream-debug-store.js'
 import { assertionAfterPlayerChange, shouldAssertClip } from '../clips/clip-assert-on-player.js'
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { useClipStage, type ClipStagePorts } from '../clips/use-clip-stage.js'
 import { clipStartOnFrame } from '../clips/clip-on-frame.js'
@@ -118,7 +118,7 @@ import { GlassSurface } from '../components/ui/GlassSurface.js'
 import { useConfirm, useNotice } from '../components/ui/confirm.js'
 import type { LayoutChangeEvent, ViewStyle } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { Stack, usePathname, useRouter } from 'expo-router'
+import { Stack, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
 import { detailStatusBar } from '../app/status-bar-options.js'
@@ -159,8 +159,7 @@ import {
 import { classifyViewportChange, type WindowSize } from './camera-detail/viewport-change.js'
 import { backToCameras } from '../navigation/back-to-cameras.js'
 import { useShellImmersive, useShellRailShown } from '../apps/use-shell.js'
-import { BottomNavBar } from '../navigation/BottomNavBar.js'
-import { bottomNavFootprint } from '../navigation/bottom-nav-metrics.js'
+import { TopInsetSpentContext, useScreenTopInset } from '../navigation/shell-top-inset.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { LiveView, type LiveViewHandle } from '../live/LiveView.js'
 import { deviceInfoEmbedFor, sameReservedSlots, type OverlayBridge, type ReservedSlotsEmbed } from '../live/overlay-bridge.js'
@@ -239,10 +238,7 @@ import {
   resolveCameraSelection,
 } from './camera-detail/camera-selection.js'
 import { useWorkspaceStore } from '../store/workspace-store.js'
-import {
-  shouldShowStreamNavBar,
-  streamColumnHeight,
-} from './camera-detail/stream-nav-bar.js'
+import { detailFrameTop } from './camera-detail/frame-top.js'
 import { GridCellPanelOverlay } from '../components/grid/GridCellPanelOverlay.js'
 import { useLastCameraStore } from '../store/last-camera-store.js'
 import { resolveCellPanel, type GridCellPanel, type GridCellPanelKind } from '../grid/cell-controls.js'
@@ -1762,7 +1758,6 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // Same gate the tab navigator uses, so "wide enough for the rail" has one
   // answer app-wide and the detail cannot disagree with the screen it came from.
   const railShown = useShellRailShown()
-  const pathname = usePathname()
   const layoutInput = {
     width: winWidth,
     height: winHeight,
@@ -1931,23 +1926,14 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     windowWidth: winWidth,
     shellRail,
   })
-  // The main navigation (the bottom bar), kept on screen over the stream when the
-  // operator asks for it, at every width (`camera-detail/stream-nav-bar.ts`).
-  // The shell rail (`ShellLayout`) is outside this route and always there on a wide window.
   useShellImmersive(fill)
-  const showNavBar = shouldShowStreamNavBar({
-    enabled: settings.stream.navBarOnStream,
-    fill,
-  })
-  // What the bar takes out of the window — 0 whenever it is not drawn, which is
-  // every shipped state today. The column below the picture is sized from what
-  // REMAINS rather than from the window, so nothing living under the picture
-  // can be squeezed by an amount nobody subtracted. See `streamColumnHeight`.
-  const navBarFootprint = bottomNavFootprint({
-    visible: showNavBar,
-    insetBottom: insets.bottom,
-  })
-  const columnHeight = streamColumnHeight({ windowHeight: winHeight, navBarFootprint })
+  // The frame's title-less top bar sits above the column (fill is immersive: no bar). The
+  // column below it is sized from what REMAINS of the window, so nothing under the picture is
+  // squeezed by an amount nobody subtracted. See `detailFrameTop`.
+  const barDrawn = useContext(TopInsetSpentContext)
+  const topInset = useScreenTopInset()
+  const frameTop = detailFrameTop({ fill, barDrawn, insetTop: insets.top, railShown })
+  const columnHeight = Math.max(0, winHeight - (isWideDetail ? frameTop : 0))
   const wideSizes = useMemo(
     () => computeWideDetailSizes({ containerWidth, viewportHeight: columnHeight }),
     [containerWidth, columnHeight],
@@ -2109,8 +2095,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // unconditionally so the transition line below can report the number that
   // was actually in force rather than the one a reader would assume.
   const portraitSplit = resolvePortraitColumnSplit({
-    columnHeight,
-    topInset: insets.top,
+    columnHeight: winHeight,
+    topInset: frameTop,
     pictureHeight: defaultHeight,
     wallShowing,
   })
@@ -3283,7 +3269,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const renderTimeline = () => (
     <TheaterTimeline
       ref={timelineRef}
-      navBarVisible={showNavBar}
+      frameHeader
       layoutMode={layoutMode}
       railWidth={wideSizes.railWidth}
       stream={wallStage ?? streamBox}
@@ -3325,7 +3311,6 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
       // The whole view, picture first. With no view this is `[deviceId]` and
       // every read below takes its singular path — camera-detail unchanged.
       scopeIds={onScreenIds}
-      hideBack={isWideDetail}
       drawerExpanded={landscapeDrawerOpen}
       drawerBeside={timelineBeside}
       name={name}
@@ -3470,7 +3455,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
           flex: 1,
           minWidth: 0,
           backgroundColor: colors.background,
-          paddingTop: fill ? 0 : insets.top,
+          paddingTop: fill ? 0 : topInset,
         }}
       >
       {/* Over the black video (fill) the bar text is always light; in portrait it
@@ -3487,13 +3472,6 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
           parent-relative `onLayout` offset). The screen no longer places the
           picture at all. */}
       {renderTimeline()}
-
-      {/* The same bar the tab navigator draws, off the tab tree.
-
-          Inside the COLUMN, not floating over it: a bar that overlapped the
-          picture would be the touch-eating absolute chain this screen has been
-          burned by before. */}
-      {showNavBar ? <BottomNavBar pathname={pathname} insetBottom={insets.bottom} /> : null}
 
       {/* Nothing that belongs to THIS camera floats here. Every panel that used
           to be rendered at this point — PTZ, linked devices, the camera

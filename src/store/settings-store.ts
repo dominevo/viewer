@@ -117,16 +117,6 @@ export interface StreamDefaults {
    *  it grows past 16:9 (no black bars). */
   readonly pinchExpandsHeight: boolean
   /**
-   * Keep the app's main navigation (Cameras / Library / Grids / Notifications / Settings) on
-   * screen while a single camera is open.
-   *
-   * The camera detail is a stacked route painted OVER the tabs, so the bottom
-   * bar is covered. The setting draws it again, at every width. OFF by default,
-   * which is exactly today's behaviour. See `screens/camera-detail/stream-nav-bar.ts` for where
-   * it does and does not apply.
-   */
-  readonly navBarOnStream: boolean
-  /**
    * Reopen the last camera the operator was WATCHING when the app next starts.
    *
    * The remembered camera survives only if the single stream was the last place
@@ -455,7 +445,6 @@ export const DEFAULTS: AppSettings = Object.freeze({
     // (`opensMuted`).
     audioOnOpen: AUDIO_ON_OPEN_DEFAULT,
     pinchExpandsHeight: false,
-    navBarOnStream: false,
     reopenLastCamera: false,
     // Medium, by operator decision (2026-09-04): `small` is the size the
     // toolbar had before the setting existed, and it was chosen as the default
@@ -790,7 +779,6 @@ export function parseSettings(raw: string | null): AppSettings {
       // than being folded onto the new default.
       audioOnOpen: parseAudioOnOpen(stream.audioOnOpen),
       pinchExpandsHeight: bool(stream.pinchExpandsHeight, DEFAULTS.stream.pinchExpandsHeight),
-      navBarOnStream: bool(stream.navBarOnStream, DEFAULTS.stream.navBarOnStream),
       reopenLastCamera: bool(stream.reopenLastCamera, DEFAULTS.stream.reopenLastCamera),
       // A persisted document from before this setting existed, or one carrying
       // a value no longer offered, reads as the DEFAULT rather than as junk —

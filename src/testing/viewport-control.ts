@@ -52,8 +52,7 @@ export const IPAD_PORTRAIT: TestViewport = { width: 834, height: 1194 }
 /** iPhone 15 Pro Max in landscape — the `fill` path, and the surface every
  *  "tablet only" guarantee has to be proved against. */
 export const IPHONE_LANDSCAPE: TestViewport = { width: 932, height: 430 }
-/** The same iPhone upright — the `stack` path, and the ONLY window family that
- *  gets a bottom navigation bar (`stream-nav-bar.ts`). */
+/** The same iPhone upright — the `stack` path. */
 export const IPHONE_PORTRAIT: TestViewport = { width: 430, height: 932 }
 
 function define(target: object, key: string, value: number): void {

@@ -43,9 +43,12 @@ export type ShellBack = "auto" | "none" | (() => void);
 
 /** What a screen declares for the top bar. */
 export interface ShellHeaderSpec {
+  /** Omitted ⟹ the title-less inner bar: no title block, no space held for one. */
   readonly title?: string;
   readonly subtitle?: string;
   readonly back?: ShellBack;
+  /** Actions drawn at the LEFT, right after Back (a picture's navigation / context). */
+  readonly leftActions?: readonly ShellActionDecl[];
   readonly actions?: readonly ShellActionDecl[];
   /** Non-button content after the actions (a text label, a status). */
   readonly right?: ReactNode;

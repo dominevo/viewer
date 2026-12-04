@@ -53,7 +53,7 @@ import {
   injectedWebViewScripts,
   resetWebViewStub,
 } from '../../../testing/webview-control.js'
-import { resetRouterStub, routerCalls } from '../../../testing/native-stubs/expo-router.js'
+import { resetRouterStub, routerCalls, setTestPathname } from '../../../testing/native-stubs/expo-router.js'
 import { useWorkspaceStore } from '../../../store/workspace-store.js'
 import { EMPTY_WORKSPACE, type WorkspaceState } from '../../../store/workspace.js'
 import { CameraDetailScreen, WALL_STAGE_TEST_ID } from '../../CameraDetailScreen.js'
@@ -61,6 +61,7 @@ import { CAMERA_SELECT_CONFIRM_TEST_ID } from '../../../components/camera/Camera
 import { TIMELINE_CHROME_TEST_ID } from '../../../components/camera/theater/TheaterTimeline.js'
 import { detailShapeTestId } from '../detail-layout.js'
 import { resolvePortraitColumnSplit } from '../wall-box.js'
+import { homeBarHeight } from '../../../navigation/bar-kind.js'
 import { TEST_INSETS } from '../../../testing/native-stubs/safe-area-context.js'
 import { WORKSPACE_GRID_TEST_ID } from '../WorkspaceGrid.js'
 import { SHELF_VARIANT_TEST_ID } from '../CameraShelf.js'
@@ -68,6 +69,7 @@ import { SHELF_VARIANT_TEST_ID } from '../CameraShelf.js'
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
 )
+import { inFrame } from '../../../testing/in-frame.js'
 
 const CAMERAS = [
   { id: 1, name: 'Front door', isCamera: true, online: true },
@@ -100,8 +102,9 @@ async function openTheater(
 ): Promise<HTMLElement> {
   setTestViewport(viewport)
   useWorkspaceStore.setState({ workspace: { ...EMPTY_WORKSPACE, ...view } })
-  const { container } = mountScreen(React.createElement(CameraDetailScreen, { deviceId: 1 }), {
+  const { container } = mountScreen(inFrame(React.createElement(CameraDetailScreen, { deviceId: 1 })), {
     hub: HUB,
+    pathname: '/camera/1',
   })
   await act(async () => undefined)
   return container
@@ -418,8 +421,10 @@ describe('a phone in PORTRAIT: the confirm BUILDS the view in place (#700)', () 
   it('BACK collapses the wall first and leaves the camera on the second press', async () => {
     const root = await openTheater(IPHONE_PORTRAIT, { members: [5, 9], primaryId: 5 })
     resetRouterStub()
+    // The reset forgets the route the frame is drawing the bar for.
+    setTestPathname('/camera/1')
     const back = (): Element => {
-      const el = root.querySelector('[aria-label="Back"]')
+      const el = root.querySelector('[data-testid="shell-back"]')
       if (el === null) throw new Error('no back control')
       return el
     }
@@ -562,7 +567,9 @@ describe('in PORTRAIT the wall takes half the timeline', () => {
    * slot's height is the number under test, and it is the one the screen
    * actually drew.
    */
-  const COLUMN = { columnHeight: IPHONE_PORTRAIT.height, topInset: TEST_INSETS.top }
+  // The frame's title-less bar sits above the column: the inset and the phone bar's 48.
+  const FRAME_TOP = TEST_INSETS.top + homeBarHeight('phone')
+  const COLUMN = { columnHeight: IPHONE_PORTRAIT.height, topInset: FRAME_TOP }
   /** The picture's portrait box — 16:9 of the window width, as it ships. */
   const PICTURE = (IPHONE_PORTRAIT.width * 9) / 16
   const single = resolvePortraitColumnSplit({
@@ -589,8 +596,8 @@ describe('in PORTRAIT the wall takes half the timeline', () => {
     const drawn = wallBoxHeight(root)
     expect(drawn).not.toBeNull()
     // Read back off the DRAWN box rather than off the model: what is left below
-    // the slot is the column, less the inset the screen pads by, less this.
-    const timelineDrawn = IPHONE_PORTRAIT.height - TEST_INSETS.top - (drawn ?? 0)
+    // the slot is the column, less the frame's bar and inset, less this.
+    const timelineDrawn = IPHONE_PORTRAIT.height - FRAME_TOP - (drawn ?? 0)
     expect(timelineDrawn).toBe(single.timelineHeight / 2)
     // …and the wall gained precisely that.
     expect((drawn ?? 0) - PICTURE).toBe(single.timelineHeight - timelineDrawn)

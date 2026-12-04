@@ -38,6 +38,7 @@ import { CAMERA_SELECT_CONFIRM_TEST_ID } from '../../../components/camera/Camera
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
 )
+import { inFrame } from '../../../testing/in-frame.js'
 
 const CAMERAS = [
   { id: 1, name: 'Front door', isCamera: true, online: true },
@@ -65,8 +66,9 @@ afterEach(() => {
 })
 
 async function openScreen(): Promise<HTMLElement> {
-  const { container } = mountScreen(React.createElement(CameraDetailScreen, { deviceId: 1 }), {
+  const { container } = mountScreen(inFrame(React.createElement(CameraDetailScreen, { deviceId: 1 })), {
     hub: HUB,
+    pathname: '/camera/1',
   })
   await act(async () => undefined)
   return container

@@ -179,7 +179,7 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
     element: () => h(CameraDetailScreen, { deviceId: 1 }),
     expectKeyContent: async () => {
       // The camera name over the picture is the embed's, not this screen's.
-      await seesTestId('timeline-nav-capsule')
+      await seesTestId('timeline-chrome')
     },
   },
   'CamerasManageScreen.tsx': {

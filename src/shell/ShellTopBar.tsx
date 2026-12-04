@@ -86,6 +86,7 @@ export const RootActionButton = memo(function RootActionButton({
       // Flattened: an `asChild` slot spreads the child's style, and an array becomes `{0:…,1:…}` (#919).
       style={StyleSheet.flatten([
         styles.hit,
+        action.caption !== undefined && styles.hitCaptioned,
         active && styles.hitActive,
         action.disabled === true && styles.hitDisabled,
       ])}
@@ -94,6 +95,14 @@ export const RootActionButton = memo(function RootActionButton({
         size={ICON_SIZE}
         color={active ? colors.primary : colors.foregroundMuted}
       />
+      {action.caption === undefined ? null : (
+        <Text
+          style={[styles.caption, active && styles.captionActive]}
+          numberOfLines={1}
+        >
+          {action.caption}
+        </Text>
+      )}
       {action.badge === true ? (
         <View testID={action.badgeTestID} style={styles.badge} pointerEvents="none" />
       ) : null}
@@ -159,6 +168,14 @@ export const ShellTopBar = memo(function ShellTopBar({
           ...rootActions,
         ]
       : pageActions;
+  // Title-less: a screen that declared no title (a picture) holds no space for one, and its
+  // controls sit close enough for a phone to carry them all.
+  const titleless = declared?.title === undefined && !declared?.subtitle;
+  const leftCluster = (declared?.leftActions ?? []).map((action) => (
+    <View key={action.id} ref={action.anchorRef} collapsable={false}>
+      <RootActionButton action={action} />
+    </View>
+  ));
   const cluster = barActions.map((action) => (
     <View key={action.id} ref={action.anchorRef} collapsable={false}>
       <RootActionButton action={action} />
@@ -174,6 +191,7 @@ export const ShellTopBar = memo(function ShellTopBar({
       testID={SHELL_TOP_BAR_TEST_ID}
       style={[
         styles.bar,
+        inner !== undefined && titleless && styles.barTight,
         {
           height: homeBarHeight(variant) + insets.top,
           paddingTop: insets.top,
@@ -200,16 +218,21 @@ export const ShellTopBar = memo(function ShellTopBar({
               <ChevronLeft size={ICON_SIZE} color={colors.foreground} />
             </Pressable>
           )}
-          <View style={styles.titleBlock}>
-            <Text style={styles.innerTitle} numberOfLines={1} accessibilityRole="header">
-              {title}
-            </Text>
-            {declared?.subtitle ? (
-              <Text style={styles.subtitle} numberOfLines={1}>
-                {declared.subtitle}
+          {leftCluster}
+          {titleless ? (
+            <View style={styles.spacer} />
+          ) : (
+            <View style={styles.titleBlock}>
+              <Text style={styles.innerTitle} numberOfLines={1} accessibilityRole="header">
+                {title}
               </Text>
-            ) : null}
-          </View>
+              {declared?.subtitle ? (
+                <Text style={styles.subtitle} numberOfLines={1}>
+                  {declared.subtitle}
+                </Text>
+              ) : null}
+            </View>
+          )}
           {cluster}
           {declared?.right}
         </>
@@ -259,6 +282,20 @@ const createStyles = (colors: ColorTokens) =>
       justifyContent: "center",
     },
     hitDisabled: { opacity: 0.4 },
+    // An action that carries a caption grows to its text; the height is the same 40.
+    hitCaptioned: {
+      width: "auto",
+      minWidth: HIT,
+      flexDirection: "row",
+      gap: SPACING.sm,
+      paddingHorizontal: SPACING.sm,
+    },
+    caption: {
+      color: colors.foregroundMuted,
+      fontSize: TYPOGRAPHY.size.sm,
+      fontWeight: TYPOGRAPHY.weight.medium,
+    },
+    captionActive: { color: colors.primary },
     badge: {
       position: "absolute",
       top: SPACING.sm,
@@ -268,6 +305,7 @@ const createStyles = (colors: ColorTokens) =>
       borderRadius: RADIUS.pill,
       backgroundColor: colors.primary,
     },
+    barTight: { gap: SPACING.sm },
     hitActive: { backgroundColor: colors.surface, borderRadius: RADIUS.lg },
     spacer: { flex: 1 },
     // The chevron alone, in a 44 pt hit area; the label is for screen readers.

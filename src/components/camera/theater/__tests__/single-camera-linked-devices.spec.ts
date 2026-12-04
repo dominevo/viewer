@@ -86,7 +86,7 @@ describe('the portrait toolbar is inside the scale provider', () => {
     // and `wide` wrapped their toolbar; `stack` — the ordinary portrait player
     // — did not, so choosing medium or large changed nothing on screen.
     const stackBranch = THEATER.slice(
-      THEATER.indexOf("shape === 'stack' ? ("),
+      THEATER.indexOf("shape === 'stack' && !barInFrame ? ("),
       THEATER.indexOf("index 1 — THE STREAM SLOT"),
     )
     // Via `MeasuredTimelineScale`, which provides the scale from the width it

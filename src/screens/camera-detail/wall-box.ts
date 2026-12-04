@@ -84,11 +84,10 @@ import type { DetailLayoutMode } from './detail-layout.js'
 export const PORTRAIT_WALL_TIMELINE_FRACTION = 0.5
 
 export interface PortraitColumnSplitInput {
-  /** `streamColumnHeight(...)` — the window, less anything drawn under the
-   *  camera-detail column (today only the bottom nav bar). */
+  /** The window the column lives in. */
   readonly columnHeight: number
-  /** `useSafeAreaInsets().top`. The screen pads the column by it, so it is not
-   *  the column's to split. */
+  /** `detailFrameTop(...)`: the top bar and the safe-area inset above the column,
+   *  which are not the column's to split. */
   readonly topInset: number
   /** The PICTURE's portrait height — the 16:9 box, `winWidth * 9 / 16`. The
    *  pinch-grown height is deliberately not used: growing the picture is a

@@ -160,9 +160,10 @@ describe('grid defaults merged into highlight appearance', () => {
 describe('the single-stream switches are reachable', () => {
   const block = (): string => sectionBlock(VIEWING(), 'v2.settings.streamDefaults')
 
-  it('the navigation-bar switch is in the Stream defaults section', () => {
-    expect(block()).toContain("setStreamDefault('navBarOnStream'")
-    expect(block()).toContain("t('v2.settings.navBarOnStream')")
+  it('the navigation-bar switch is gone: the frame always draws the camera detail bar', () => {
+    expect(block()).not.toContain('navBarOnStream')
+    expect(read('src/store/settings-store.ts')).not.toContain('navBarOnStream')
+    expect(read('src/store/settings-levels.ts')).not.toContain('navBarOnStream')
   })
 
   it('the reopen-last-camera switch is too', () => {
@@ -170,17 +171,14 @@ describe('the single-stream switches are reachable', () => {
     expect(block()).toContain("t('v2.settings.reopenLastCamera')")
   })
 
-  it('and both ship OFF, so neither changes an existing install', () => {
+  it('and it ships OFF, so it does not change an existing install', () => {
     const store = read('src/store/settings-store.ts')
-    expect(store).toMatch(/navBarOnStream: false/)
     expect(store).toMatch(/reopenLastCamera: false/)
   })
 })
 
 describe('their wording exists in both locales', () => {
   const KEYS = [
-    'navBarOnStream',
-    'navBarOnStreamHint',
     'reopenLastCamera',
     'reopenLastCameraHint',
   ] as const
@@ -188,7 +186,7 @@ describe('their wording exists in both locales', () => {
   for (const key of KEYS) {
     it(`v2.settings.${key} — en and it, and not the same string twice`, () => {
       // i18next renders the dotted KEY when a translation is missing, so the
-      // operator would read `v2.settings.navBarOnStream` on the switch. And an
+      // operator would read `v2.settings.reopenLastCamera` on the switch. And an
       // Italian value identical to the English one is how a locale looks
       // complete while being untranslated.
       const en = enLocale.v2.settings[key]

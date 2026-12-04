@@ -71,15 +71,23 @@ export function viewerOwnerOf(pathname: string): string | null {
   return null;
 }
 
+/** `/camera/<id>`: the single-camera detail. */
+export function isCameraDetailPath(pathname: string): boolean {
+  return isUnder(cleanPath(pathname), "/camera");
+}
+
 export const viewerApp: ShellAppNav = {
   appId: null,
   sections: [{ id: "main", label: null, items: navItems.map(declare) }],
   hiddenRoots: [declare(notificationsItem)],
   ownerOf: viewerOwnerOf,
   // The shell's own pages stand alone: no bottom bar (planning#915 Q4).
-  bottomBarHiddenFor: ["/general-settings", "/account"],
-  // Camera detail and an open grid are pictures: their own chrome, S8.
-  carriesInnerBar: (pathname) => barKindForPath(pathname) === "inner",
+  // A camera is a picture: the bottom bar stays away from it.
+  bottomBarHiddenFor: ["/general-settings", "/account", "/camera"],
+  // Camera detail wears the frame's title-less inner bar; an open grid is still a picture
+  // with its own chrome (S8).
+  carriesInnerBar: (pathname) =>
+    barKindForPath(pathname) === "inner" || isCameraDetailPath(pathname),
 };
 
 export interface ViewerFrameState {

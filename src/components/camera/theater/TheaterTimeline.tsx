@@ -53,7 +53,8 @@ import { floatingToolsBottomInset, floatingToolsTopInset } from './TimelineFloat
 
 import { useReducedMotion } from '../../../theme/motion.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { TimelineToolbarInline } from './TimelineToolbarInline.js'
+import { TimelineToolbarInline, type TimelineToolbarInlineProps } from './TimelineToolbarInline.js'
+import { useCameraFrameHeader } from './use-camera-frame-header.js'
 import { MeasuredTimelineScale } from './MeasuredTimelineScale.js'
 import { TIMELINE_RAIL_WIDTH_NARROW } from '../../../screens/camera-detail/wide-detail-sizes.js'
 import { LandscapeTimelineOverlay } from './LandscapeTimelineOverlay.js'
@@ -270,10 +271,13 @@ export interface TheaterTimelineProps {
   /** Landscape overlay mode: no opaque background (the host wrapper draws a
    *  translucent scrim over the video instead). */
   readonly transparent?: boolean
-  /** The app's bottom navigation bar is drawn right under this column
-   *  (`stream.navBarOnStream`): it already covers the home-indicator inset, so the
-   *  footer adds none of its own. */
-  readonly navBarVisible?: boolean
+  /**
+   * The camera's controls are the shell frame's top bar (title-less), not a row in this column:
+   * the `stack` and `wide` layouts draw no toolbar and declare it there. The landscape drawer
+   * (`fill`) keeps its own toolbar row. Absent = this surface draws the row (the grid wall, the
+   * Library timeline).
+   */
+  readonly frameHeader?: boolean
   readonly deviceId: number
   /**
    * Every camera this timeline aggregates — the workspace's members plus the
@@ -2594,47 +2598,53 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   const { data: battery = null } = useBattery(props.deviceId, props.deviceBinding.hasBattery)
   const { data: networkLink = null } = useNetworkLink(props.deviceId, props.deviceBinding.hasNetworkLink)
 
-  const toolbarEl = (
-      <TimelineToolbarInline
-        onBack={props.onBack}
-        hideBack={props.hideBack}
-        deviceId={props.deviceId}
-        battery={battery}
-        networkLink={networkLink}
-        dateLabel={(format) => dateLabel(dayFrom, nowMs, t, dateLocale, format)}
-        onOpenDatePicker={handleOpenPicker}
-        onPickCamera={canPickCamera ? toggleCamera : undefined}
-        cameraPickerOpen={panel?.kind === 'cameraSwitcher'}
+  const toolbarProps: TimelineToolbarInlineProps = {
+        onBack: props.onBack,
+        deviceId: props.deviceId,
+        battery,
+        networkLink,
+        dateLabel: (format) => dateLabel(dayFrom, nowMs, t, dateLocale, format),
+        onOpenDatePicker: handleOpenPicker,
+        onPickCamera: canPickCamera ? toggleCamera : undefined,
+        cameraPickerOpen: panel?.kind === 'cameraSwitcher',
         // Every active chip is DERIVED from the one panel state. It cannot
         // light up for a panel that is not mounted, which is precisely what a
         // second `activePanel` union on the screen made possible.
-        menuOpen={panel?.kind === 'viewOptions'}
-        onToggleMenu={singleCamera ? toggleViewOptions : undefined}
+        menuOpen: panel?.kind === 'viewOptions',
+        onToggleMenu: singleCamera ? toggleViewOptions : undefined,
         // Same gate, same reason: a bar over a wall has no single camera whose
         // devices these would be, so it supplies nothing and draws nothing.
         // Exactly the menu's shape: this body owns the panel, so the chip's
         // active state is DERIVED from the one panel union like every other
         // chip. Routing it to the wall's host is what left it unable to light.
-        onOpenLinkedDevices={singleCamera ? toggleLinkedDevices : undefined}
-        linkedDevicesOpen={panel?.kind === 'linkedDevices'}
+        onOpenLinkedDevices: singleCamera ? toggleLinkedDevices : undefined,
+        linkedDevicesOpen: panel?.kind === 'linkedDevices',
         // PTZ went with the same 2026-09-02 removal and came back the same
         // way. Drawn only where the camera HAS the feature.
-        onOpenPtz={
+        onOpenPtz: (
           singleCamera && (props.deviceBinding.hasPtz || props.deviceBinding.hasNavigation)
             ? togglePtz
             : undefined
-        }
-        ptzOpen={panel?.kind === 'ptz'}
-        qualityOpen={qualityOpen}
-        onToggleQuality={singleCamera ? toggleQuality : undefined}
-        qualityLabel={
+        ),
+        ptzOpen: panel?.kind === 'ptz',
+        qualityOpen,
+        onToggleQuality: singleCamera ? toggleQuality : undefined,
+        qualityLabel: (
           singleCamera ? t(qualityLabelKey(singleCamera.streamBinding.quality)) : undefined
-        }
-        qualityOptions={qualityOptions}
-        qualityValue={singleCamera?.streamBinding.quality}
-        onSelectQuality={onSelectQuality}
-      />
-  )
+        ),
+        qualityOptions,
+        qualityValue: singleCamera?.streamBinding.quality,
+        onSelectQuality,
+  }
+  // The camera detail's controls live in the frame's bar on `stack` and `wide`; only the
+  // landscape drawer keeps the row (`frameHeader`).
+  const barInFrame = props.frameHeader === true && shape !== 'fill'
+  const frameOverlay = useCameraFrameHeader({
+    ...toolbarProps,
+    enabled: barInFrame,
+    wide: shape === 'wide',
+  })
+  const toolbarEl = barInFrame ? null : <TimelineToolbarInline {...toolbarProps} hideBack={props.hideBack} />
 
   // A panel COVERS the timeline — it never replaces it. The timeline layer is
   // ALWAYS mounted, so the scroller's offset, the zoom, the measured viewport
@@ -2946,7 +2956,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             `wide` both wrapped their toolbar; `stack` — the ordinary portrait
             player, the one an operator actually looks at — did not, so the
             setting moved a number nothing read. */}
-        {shape === 'stack' ? (
+        {shape === 'stack' && !barInFrame ? (
           <MeasuredTimelineScale availableWidth={windowWidth} density={toolbarDensity}>
             {toolbarEl}
           </MeasuredTimelineScale>
@@ -3025,6 +3035,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
           }}
         />
       ) : null}
+      {frameOverlay}
     </View>
   )
 })

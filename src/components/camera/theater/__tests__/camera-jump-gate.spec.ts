@@ -44,6 +44,7 @@ import { CameraDetailScreen } from '../../../../screens/CameraDetailScreen.js'
 vi.mock('../../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../../testing/connection-stub.js')).connectionStubModule(),
 )
+import { inFrame } from '../../../../testing/in-frame.js'
 
 const CAMERAS = [
   { id: 1, name: 'Front door', isCamera: true, online: true },
@@ -73,8 +74,8 @@ afterEach(() => {
 async function openDetail(viewport: TestViewport): Promise<HTMLElement> {
   setTestViewport(viewport)
   const { container } = mountScreen(
-    React.createElement(CameraDetailScreen, { deviceId: 1 }),
-    { hub: { 'deviceManager.listAll': CAMERAS } },
+    inFrame(React.createElement(CameraDetailScreen, { deviceId: 1 })),
+    { hub: { 'deviceManager.listAll': CAMERAS }, pathname: '/camera/1' },
   )
   await act(async () => undefined)
   return container
