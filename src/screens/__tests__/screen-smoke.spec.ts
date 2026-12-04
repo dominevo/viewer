@@ -316,7 +316,9 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
   },
   'scenes/ScenesScreen.tsx': {
     element: () => h(ScenesScreen),
-    expectKeyContent: () => seesTestId('scenes-action-refresh'),
+    // Refresh is a bar action now (declared into the shell bar, see shell-root-actions.spec.ts);
+    // the page itself shows its empty state.
+    expectKeyContent: () => seesTestId('scenes-empty'),
   },
   'account/AccountScreen.tsx': {
     element: () => h(AccountScreen),

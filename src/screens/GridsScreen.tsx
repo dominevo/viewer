@@ -45,6 +45,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBottomNavInset } from '../navigation/bottom-nav-inset.js'
 import { useTranslation } from 'react-i18next'
 import { useRouter } from 'expo-router'
+import { useShellHeader } from '../shell/use-shell-header.js'
 import {
   Plus,
   LayoutGrid,
@@ -184,6 +185,20 @@ export function GridsScreen() {
     return base
   }, [grids, columns])
 
+  // New grid is an action of the page: it lives in the shell's top bar (the empty state keeps
+  // its own call to action).
+  useShellHeader({
+    actions: [
+      {
+        id: 'create-grid',
+        icon: Plus,
+        label: t('v2.grids.createA11y'),
+        onPress: handleCreate,
+        testID: 'grids-create',
+      },
+    ],
+  })
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {grids.length === 0 ? (
@@ -234,7 +249,7 @@ export function GridsScreen() {
           columnWrapperStyle={columns > 1 ? { gap: SPACING.md } : undefined}
           contentContainerStyle={{
             padding: SPACING.md,
-            paddingBottom: navInset + 88,
+            paddingBottom: navInset + SPACING.lg,
             gap: SPACING.md,
           }}
           renderItem={({ item }) =>
@@ -256,25 +271,6 @@ export function GridsScreen() {
           }
         />
       )}
-
-      {/* Floating create action — the same corner idiom as the cameras list. */}
-      <Pressable
-        onPress={handleCreate}
-        accessibilityRole="button"
-        accessibilityLabel={t('v2.grids.createA11y')}
-        style={({ pressed }) => [
-          styles.fab,
-          {
-            bottom: navInset + SPACING.lg,
-            backgroundColor: pressed ? colors.surfaceHover : colors.primary,
-            shadowColor: '#000', // ui-check-ok: drop shadow, black in both themes
-          },
-        ]}
-        hitSlop={8}
-      >
-        <Plus size={26} color={colors.primaryForeground} />
-      </Pressable>
-
 
       <GridShareDialog grid={shareTarget} onClose={() => setShareTarget(null)} />
 
@@ -558,19 +554,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: SPACING['2xl'],
     gap: SPACING.md,
-  },
-  fab: {
-    position: 'absolute',
-    right: SPACING.lg,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 6,
   },
   card: {
     borderWidth: 1,

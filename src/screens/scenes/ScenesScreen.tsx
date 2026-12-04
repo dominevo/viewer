@@ -11,13 +11,14 @@ import React, { useMemo } from 'react'
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
-import { ScreenHeader, type HeaderAction } from '../../components/ScreenHeader.js'
+import type { HeaderAction } from '../../components/ScreenHeader.js'
 import { SkeletonBox } from '../../components/ui/SkeletonBox.js'
 import { useConnection } from '../../connection/ConnectionProvider.js'
 import { useCameras } from '../../data/use-cameras.js'
 import { useScenesLibrary, type CameraScenes } from '../../data/scenes-library.js'
 import { RefreshCw } from '../../lib/icons.js'
 import { useTabScrollPadding } from '../../navigation/bottom-nav-inset.js'
+import { useShellHeader } from '../../shell/use-shell-header.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 
@@ -35,17 +36,20 @@ export function ScenesScreen(): React.JSX.Element {
   const nameById = useMemo(() => new Map((cameras ?? []).map((c) => [c.id, c.name])), [cameras])
   const rows = scenes.data ?? []
 
-  const actions: readonly HeaderAction[] = [
+  const { refetch } = scenes
+  // Refresh is an action of the page: it lives in the shell's top bar, not in a row of the page.
+  const actions = useMemo<readonly HeaderAction[]>(() => [
     {
       id: 'refresh',
       icon: RefreshCw,
       label: t('v2.scenes.refreshButton'),
       onPress: () => {
-        void scenes.refetch()
+        void refetch()
       },
       testID: 'scenes-action-refresh',
     },
-  ]
+  ], [t, refetch])
+  useShellHeader({ actions })
 
   const renderItem = ({ item }: { item: CameraScenes }): React.JSX.Element => {
     const camera = nameById.get(item.deviceId) ?? `#${String(item.deviceId)}`
@@ -90,7 +94,6 @@ export function ScenesScreen(): React.JSX.Element {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScreenHeader inset={false} actions={actions} />
       <FlatList
         data={rows}
         keyExtractor={(item) => String(item.deviceId)}

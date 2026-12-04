@@ -17,11 +17,12 @@
  * spend none (`TopInsetSpentContext`, provided by `ShellFrame`).
  */
 import React, { memo, useMemo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ShellAvatarButton } from "../apps/ShellAvatarButton.js";
+import { useHeaderOverflowMenu } from "../components/ui/HeaderOverflowMenu.js";
 import { useShellRailShown } from "../apps/use-shell.js";
 import { hapticTap } from "../lib/haptics.js";
 import { ChevronLeft } from "../lib/icons.js";
@@ -43,6 +44,21 @@ export const SHELL_BACK_TEST_ID = "shell-back";
 const HIT = 40;
 const BACK_HIT = 44;
 const ICON_SIZE = 22;
+/**
+ * On the phone the title is centred on the bar, so the buttons at the right must leave it room:
+ * past this many page actions the extras move into one `⋯` menu (the page's first action stays
+ * in the bar). The bell is always the last button.
+ */
+const PHONE_INLINE_ACTIONS = 2;
+
+/** The page actions a root bar draws inline, and the ones that go behind `⋯`. */
+export function splitRootActions(
+  actions: readonly ShellActionDecl[],
+  limit: number | null,
+): { readonly inline: readonly ShellActionDecl[]; readonly overflow: readonly ShellActionDecl[] } {
+  if (limit === null || actions.length <= limit) return { inline: actions, overflow: [] };
+  return { inline: actions.slice(0, limit - 1), overflow: actions.slice(limit - 1) };
+}
 
 /** One root action: the 40 px hit target, the icon, a tinted disc while its page is on screen. */
 export const RootActionButton = memo(function RootActionButton({
@@ -111,13 +127,42 @@ export const ShellTopBar = memo(function ShellTopBar({
   const title =
     declared?.title ??
     (section === undefined || inner !== undefined ? "" : t(`nav.${section.key}`));
-  const cluster = (inner === undefined ? rootActions : (declared?.actions ?? [])).map(
-    (action) => (
-      <View key={action.id} ref={action.anchorRef} collapsable={false}>
-        <RootActionButton action={action} />
-      </View>
-    ),
+  const { width: windowWidth } = useWindowDimensions();
+  // A root shows the focused page's declared actions, then the app's root actions (the bell
+  // stays last); an inner screen shows only what it declared.
+  const pageActions = declared?.actions ?? [];
+  const { inline, overflow: overflowActions } = splitRootActions(
+    pageActions,
+    inner === undefined && variant === "phone" ? PHONE_INLINE_ACTIONS : null,
   );
+  const overflow = useHeaderOverflowMenu(
+    overflowActions.map((action) => ({
+      id: action.id,
+      icon: action.icon,
+      label: action.label,
+      onPress: action.onPress,
+      disabled: action.disabled,
+      testID: action.testID,
+    })),
+    "shell-top-bar-overflow",
+  );
+  const barActions: readonly ShellActionDecl[] =
+    inner === undefined
+      ? [
+          ...inline,
+          ...(overflowActions.length > 0 ? [overflow.action] : []),
+          ...rootActions,
+        ]
+      : pageActions;
+  const cluster = barActions.map((action) => (
+    <View key={action.id} ref={action.anchorRef} collapsable={false}>
+      <RootActionButton action={action} />
+    </View>
+  ));
+  // The centred title never runs under the buttons at its right (the widest side).
+  const rightReserve =
+    SPACING.lg + barActions.length * HIT + Math.max(0, barActions.length - 1) * SPACING.md;
+  const centreTitleMaxWidth = Math.max(0, windowWidth - 2 * (rightReserve + SPACING.md));
 
   return (
     <View
@@ -176,7 +221,7 @@ export const ShellTopBar = memo(function ShellTopBar({
           <ShellAvatarButton kind="full" />
           <View style={[styles.centre, { top: insets.top }]} pointerEvents="none">
             <Text
-              style={styles.centreTitle}
+              style={[styles.centreTitle, { maxWidth: centreTitleMaxWidth }]}
               numberOfLines={1}
               accessibilityRole="header"
             >
@@ -187,6 +232,7 @@ export const ShellTopBar = memo(function ShellTopBar({
           {cluster}
         </>
       )}
+      {overflowActions.length > 0 ? overflow.menu : null}
     </View>
   );
 });
