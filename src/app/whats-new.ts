@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.42',
+    date: '2026-12-04',
+    notes: {
+      en: [
+        'Camera detail uses the shared top bar: back, date and camera on the left',
+        'The "nav bar on stream" setting is gone; extra actions fold into ⋯ when tight',
+      ],
+      it: [
+        'Il dettaglio telecamera usa la barra comune: indietro, data e camera a sinistra',
+        'Rimossa l\'opzione "barra sullo stream"; le azioni in più finiscono in ⋯',
+      ],
+    },
+  },
+  {
     version: '0.1.41',
     date: '2026-12-04',
     notes: {
