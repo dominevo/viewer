@@ -93,7 +93,6 @@ export function RemoteScreen({ deviceId, deviceName }: RemoteScreenProps): React
       <ScreenHeader
         title={title}
         subtitle={powerSubtitle(status.data, status.isLoading && status.data == null, t)}
-        bordered
       />
       <ScrollView testID="remote-body" contentContainerStyle={[styles.body, { paddingBottom: fullScreenBottomPad(insets.bottom) }]}>
         {body}

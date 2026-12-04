@@ -42,11 +42,9 @@ describe('the Library shell owns both subsections', () => {
     expect(src).toMatch(/<ArtifactsScreen\s+embedded/)
   })
 
-  it('the Events page is mounted EMBEDDED, so it does not spend the top inset twice', () => {
-    // LibraryScreen already pads the scope bar with insets.top. EventsScreen's
-    // empty ScreenHeader exists only to spend that same inset when standalone.
-    const src = read('src/screens/LibraryScreen.tsx')
-    expect(src).toMatch(/<EventsScreen\s+embedded/)
+  it('the Events page draws no header of its own: the Library scope bar spent the inset', () => {
+    expect(read('src/screens/EventsScreen.tsx')).not.toContain('ScreenHeader')
+    expect(read('src/screens/LibraryScreen.tsx')).toMatch(/<EventsScreen\s*\/>/)
   })
 
   it('follows a track deep link onto the Events section', () => {
@@ -163,14 +161,6 @@ describe('Notifications is a hidden tab route, entered from the HomeBar bell (#8
     const it = JSON.parse(read('locales/it.json')) as { nav: Record<string, string> }
     expect(en.nav.notifications).toBe('Notifications')
     expect(it.nav.notifications).toBe('Notifiche')
-  })
-})
-
-describe('EventsScreen is embeddable', () => {
-  it('takes an `embedded` flag and drops the empty ScreenHeader for it', () => {
-    const src = read('src/screens/EventsScreen.tsx')
-    expect(src).toContain('embedded')
-    expect(src).toMatch(/!embedded\s*\?[\s\S]*?<ScreenHeader/)
   })
 })
 

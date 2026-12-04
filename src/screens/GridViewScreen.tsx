@@ -120,7 +120,7 @@ import { useSettings } from '../data/use-settings.js'
 import { useScreenActive } from '../hooks/use-screen-active.js'
 import { backToCameras } from '../navigation/back-to-cameras.js'
 import { backFromAdhocGrid } from '../navigation/adhoc-back.js'
-import { HeaderBackButton } from '../components/ScreenHeader.js'
+import { ShellBackButton } from '../shell/ShellBackButton.js'
 
 interface GridViewScreenProps {
   /** Persisted grid id, or null for an ad-hoc (on-the-fly, unpersisted) grid. */
@@ -773,17 +773,15 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   )
 }
 
-/** The back button of the non-wall states (no header there): the SAME glass
- *  button and position the header uses, floating over the page. */
+/** The back button of the non-wall states (no bar there): the shell's ‹ chevron, floating over the page. */
 function BackChip({ onPress }: { readonly onPress: () => void }) {
-  const { t } = useTranslation()
   const insets = useSafeAreaInsets()
   return (
     <View
       pointerEvents="box-none"
       style={{ position: 'absolute', top: insets.top + HEADER_PADDING_TOP, left: HEADER_PADDING_X }}
     >
-      <HeaderBackButton onPress={onPress} />
+      <ShellBackButton onPress={onPress} />
     </View>
   )
 }

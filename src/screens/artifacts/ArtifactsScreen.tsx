@@ -523,7 +523,7 @@ export function ArtifactsScreen({ embedded = false }: ArtifactsScreenProps) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }} onLayout={grid.onLayout}>
       {embedded ? null : (
-        <ScreenHeader title={t('v2.artifacts.title')} actions={barActions} bordered />
+        <ScreenHeader title={t('v2.artifacts.title')} actions={barActions} />
       )}
       <LibraryFilterBar
         date={{

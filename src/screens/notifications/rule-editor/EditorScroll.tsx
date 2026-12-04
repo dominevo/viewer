@@ -26,7 +26,7 @@ export function EditorScroll({ title, onBack, children }: EditorScrollProps) {
   const { colors } = useTheme()
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScreenHeader title={title} onBack={onBack} bordered />
+      <ScreenHeader title={title} onBack={onBack} />
       <KeyboardAwareScrollView
         keyboardShouldPersistTaps="handled"
         style={{ flex: 1 }}

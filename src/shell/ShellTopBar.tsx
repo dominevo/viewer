@@ -25,7 +25,6 @@ import { ShellAvatarButton } from "../apps/ShellAvatarButton.js";
 import { useHeaderOverflowMenu } from "../components/ui/HeaderOverflowMenu.js";
 import { useShellRailShown } from "../apps/use-shell.js";
 import { hapticTap } from "../lib/haptics.js";
-import { ChevronLeft } from "../lib/icons.js";
 import { homeBarHeight, homeBarVariant } from "../navigation/bar-kind.js";
 import { isItemActive, routeItems } from "../navigation/nav-items.js";
 import { useTheme } from "../theme/theme-provider.js";
@@ -35,7 +34,8 @@ import {
   TYPOGRAPHY,
   type ColorTokens,
 } from "../theme/tokens.js";
-import { BAR_BACK_HIT, BAR_HIT } from "./bar-fit.js";
+import { BAR_HIT } from "./bar-fit.js";
+import { ShellBackButton } from "./ShellBackButton.js";
 import type { ShellActionDecl } from "./shell-frame-types.js";
 import { topHeader, useShellHeaderStore } from "./shell-header-store.js";
 
@@ -43,7 +43,6 @@ export const SHELL_TOP_BAR_TEST_ID = "shell-top-bar";
 export const SHELL_BACK_TEST_ID = "shell-back";
 
 const HIT = BAR_HIT;
-const BACK_HIT = BAR_BACK_HIT;
 const ICON_SIZE = 22;
 /** The dot a narrowed control carries on its closed button. */
 const BADGE_SIZE = 8;
@@ -208,19 +207,11 @@ export const ShellTopBar = memo(function ShellTopBar({
       {inner !== undefined ? (
         <>
           {inner.onBack === null ? null : (
-            <Pressable
+            <ShellBackButton
               testID={SHELL_BACK_TEST_ID}
-              onPress={() => {
-                hapticTap();
-                inner.onBack?.();
-              }}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel={t("common.back")}
+              onPress={() => inner.onBack?.()}
               style={styles.back}
-            >
-              <ChevronLeft size={ICON_SIZE} color={colors.foreground} />
-            </Pressable>
+            />
           )}
           {leftCluster}
           {titleless ? (
@@ -313,13 +304,7 @@ const createStyles = (colors: ColorTokens) =>
     hitActive: { backgroundColor: colors.surface, borderRadius: RADIUS.lg },
     spacer: { flex: 1 },
     // The chevron alone, in a 44 pt hit area; the label is for screen readers.
-    back: {
-      width: BACK_HIT,
-      height: BACK_HIT,
-      marginLeft: -SPACING.sm,
-      alignItems: "center",
-      justifyContent: "center",
-    },
+    back: { marginLeft: -SPACING.sm },
     titleBlock: { flex: 1, minWidth: 0 },
     innerTitle: {
       color: colors.foreground,

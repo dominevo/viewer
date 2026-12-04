@@ -149,7 +149,6 @@ export function GridBuilderScreen({ gridId, onClose }: GridBuilderScreenProps) {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScreenHeader
         title={t('v2.gridBuilder.title')}
-        bordered
         onBack={handleBack}
         actions={
           memberCameras.length > 0

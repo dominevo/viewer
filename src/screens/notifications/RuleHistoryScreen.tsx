@@ -127,7 +127,7 @@ export function RuleHistoryScreen({ id, name }: RuleHistoryScreenProps) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScreenHeader title={title} onBack={back} bordered />
+      <ScreenHeader title={title} onBack={back} />
       {body}
     </View>
   )

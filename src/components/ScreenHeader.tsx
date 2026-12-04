@@ -2,15 +2,15 @@ import React from 'react'
 import { View, Text, StyleSheet, type ViewInstance } from 'react-native'
 import { BlurView } from 'expo-blur'
 import { usePathname } from 'expo-router'
-import { useTranslation } from 'react-i18next'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
-import { ChevronLeft, type LucideIcon } from '../lib/icons.js'
+import type { LucideIcon } from '../lib/icons.js'
 import { GlassButton } from './ui/GlassButton.js'
 import { GlassGroup } from './ui/GlassSurface.js'
 import { useScreenTopInset } from '../navigation/shell-top-inset.js'
 import { frameDrawsInnerBar } from '../shell/viewer-app.js'
 import { useShellHeader } from '../shell/use-shell-header.js'
+import { ShellBackButton } from '../shell/ShellBackButton.js'
 import {
   HEADER_ACTION_GAP,
   HEADER_BUTTON_SIZE,
@@ -63,17 +63,11 @@ interface ScreenHeaderProps {
   /**
    * Back, when it is NOT just "go back": the shell's frame already draws Back on an inner screen
    * and goes back (or to the owning root from a cold link). On a route the frame does not cover
-   * this renders the glass back button that calls it.
+   * the bar this draws wears the ‹ chevron that calls it.
    */
   readonly onBack?: () => void
-  /** Draw a bottom hairline. Only where the page draws its own header (not under the frame). */
+  /** Draw a bottom hairline. Only where this draws its own bar (not under the frame). */
   readonly bordered?: boolean
-  /**
-   * Spend the top safe-area inset (default). `false` for a header drawn BELOW
-   * something that already spent it (the Library's scope bar), so the notch is
-   * cleared once, not twice. Only where the page draws its own header (not under the frame).
-   */
-  readonly inset?: boolean
 }
 
 /**
@@ -108,29 +102,14 @@ export function HeaderActionCluster({
   )
 }
 
-/** THE back button: the glass chevron at a header's start — the app bar's,
- *  and the floating one over a grid wall. One call so the size and the label
- *  cannot drift between the three places that draw it. */
-export function HeaderBackButton({
-  onPress,
-  testID,
-  size = HEADER_BUTTON_SIZE,
-}: {
-  readonly onPress: () => void
-  readonly testID?: string
-  /** Smaller than a header's button where it sits in a thin strip. */
-  readonly size?: number
-}) {
-  const { t } = useTranslation()
-  return <GlassButton icon={ChevronLeft} label={t('common.back')} onPress={onPress} size={size} testID={testID} />
-}
-
-/** The single place srcV2 applies the top safe-area inset, and THE header of
- *  every screen: a frosted app-bar (iOS/Android real blur, web backdrop-filter)
- *  with a glass back button, one title style and glass action buttons, all
- *  sized by `screen-header-metrics.ts`. Screens compose this instead of reading
- *  insets or drawing their own back/action buttons. */
-export function ScreenHeader({ title, subtitle, actions, right, onBack, bordered = false, inset = true }: ScreenHeaderProps) {
+/**
+ * A screen's header, DECLARED. On a route the shell frame covers (`frameDrawsInnerBar`) this only
+ * claims the title, actions and Back into the frame's one top bar and draws nothing. It draws a
+ * bar of its own only where no frame bar exists: a media page, a modal (the web grid builder),
+ * a plugin inside its strip. Screens compose this instead of reading insets or drawing a
+ * back/action row of their own (`no-screen-drawn-header.spec.ts`).
+ */
+export function ScreenHeader({ title, subtitle, actions, right, onBack, bordered = false }: ScreenHeaderProps) {
   const topInset = useScreenTopInset()
   const pathname = usePathname()
   // Where the frame draws an inner bar (planning#915), this header only DECLARES into it: the
@@ -138,9 +117,8 @@ export function ScreenHeader({ title, subtitle, actions, right, onBack, bordered
   const framed = frameDrawsInnerBar(pathname)
   useShellHeader({ title, subtitle, back: onBack, actions, right }, framed)
   const { colors, mode } = useTheme()
-  const { t } = useTranslation()
   if (framed) return null
-  const leftSlot = onBack ? <HeaderBackButton onPress={onBack} testID="header-back" /> : null
+  const leftSlot = onBack ? <ShellBackButton onPress={onBack} testID="header-back" /> : null
 
   return (
     <BlurView
@@ -157,7 +135,7 @@ export function ScreenHeader({ title, subtitle, actions, right, onBack, bordered
           alignItems: 'center',
           gap: HEADER_SLOT_GAP,
           paddingHorizontal: HEADER_PADDING_X,
-          paddingTop: (inset ? topInset : 0) + HEADER_PADDING_TOP,
+          paddingTop: topInset + HEADER_PADDING_TOP,
           paddingBottom: HEADER_PADDING_BOTTOM,
           // Translucent tint over the blur — frosted look, legible everywhere
           // (incl. web/Android where the blur may render faint).

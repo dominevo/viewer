@@ -46,7 +46,7 @@ export function AccountScreen() {
   return (
     <ReauthProvider>
       <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <ScreenHeader title={t('v2.apps.account')} bordered />
+        <ScreenHeader title={t('v2.apps.account')} />
         <KeyboardAwareScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ padding: SPACING.xl, paddingBottom: SPACING['3xl'], gap: SPACING['2xl'] }}

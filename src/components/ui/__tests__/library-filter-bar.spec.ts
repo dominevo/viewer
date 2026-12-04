@@ -176,7 +176,7 @@ function HeaderWithOverflow({ items }: { readonly items: readonly OverflowMenuIt
   return React.createElement(
     React.Fragment,
     null,
-    React.createElement(ScreenHeader, { inset: false, actions: [overflow.action] }),
+    React.createElement(ScreenHeader, { actions: [overflow.action] }),
     overflow.menu,
   )
 }

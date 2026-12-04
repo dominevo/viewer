@@ -413,7 +413,6 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
             ? t('v2.retrain.editor.frameOf', 'Frame {{n}}/{{total}}', { n: nav.index + 1, total: nav.total })
             : t('v2.retrain.editor.frame', 'Frame')
         }
-        bordered
         actions={[
           {
             id: 'prev',

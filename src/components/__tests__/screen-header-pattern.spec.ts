@@ -72,18 +72,18 @@ describe('one header pattern', () => {
     }
   })
 
-  it('the GridView floating back is the header\'s glass button at the header\'s position', () => {
+  it('the GridView floating back is the shell\'s ‹ chevron at the header\'s position', () => {
     const src = SCREENS.find((s) => s.rel === 'screens/GridViewScreen.tsx')?.src ?? ''
-    // The SAME back button the app bar draws (`HeaderBackButton`), not a copy.
-    expect(src).toContain('<HeaderBackButton')
-    expect(readFileSync(path.join(SRC, 'components/ScreenHeader.tsx'), 'utf8')).toContain('<GlassButton icon={ChevronLeft}')
+    // The SAME back control the frame's bar draws (`ShellBackButton`), not a copy.
+    expect(src).toContain('<ShellBackButton')
     expect(src).toContain('HEADER_PADDING_TOP')
   })
 
-  it('ScreenHeader draws the back and the actions as GlassButtons', () => {
+  it('ScreenHeader draws its actions as GlassButtons and its back as the shell\'s chevron', () => {
     const header = readFileSync(path.join(SRC, 'components/ScreenHeader.tsx'), 'utf8')
-    // Back and the icon action — each a GlassButton.
-    expect(header.match(/<GlassButton/g)?.length).toBe(2)
+    expect(header.match(/<GlassButton/g)?.length).toBe(1)
+    expect(header).toContain('<ShellBackButton')
+    expect(header).not.toContain('HeaderBackButton')
     expect(header).not.toContain('<Pressable')
   })
 })

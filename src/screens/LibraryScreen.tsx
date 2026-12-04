@@ -84,7 +84,7 @@ export function LibraryScreen() {
       <ScopeBar options={sections} value={visibleSection} onChange={setSection} />
 
       {visibleSection === 'events' ? (
-        <EventsScreen embedded />
+        <EventsScreen />
       ) : visibleSection === 'timeline' ? (
         <TimelineLibraryScreen />
       ) : visibleSection === 'review' ? (

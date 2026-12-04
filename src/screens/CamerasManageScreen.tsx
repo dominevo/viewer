@@ -170,7 +170,6 @@ export function CamerasManageScreen() {
         // half-applied would be the abandoned-rearrangement bug by another door.
         onBack={arranging ? cancelArrange : undefined}
         actions={cameras.length > 0 ? headerActions : undefined}
-        bordered
       />
       {isLoading ? (
         <View style={styles.centered}>

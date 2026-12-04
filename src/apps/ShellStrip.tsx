@@ -11,7 +11,6 @@ import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { HeaderBackButton } from '../components/ScreenHeader.js'
 import { Badge } from '../components/ui/Badge.js'
 import { hapticTap } from '../lib/haptics.js'
 import { RotateCw } from '../lib/icons.js'
@@ -21,6 +20,7 @@ import { SPACING } from '../theme/tokens.js'
 import { frameController } from './frame-controller.js'
 import { stripHasAvatar, webStripHeight } from './shell-model.js'
 import { ShellAvatarButton } from './ShellAvatarButton.js'
+import { ShellBackButton } from '../shell/ShellBackButton.js'
 
 export interface ShellStripProps {
   readonly title: string
@@ -57,7 +57,7 @@ export function ShellStrip({ title, local, railShown, onReload }: ShellStripProp
       ]}
     >
       {stripHasAvatar({ railShown }) ? <ShellAvatarButton kind="full" /> : null}
-      <HeaderBackButton size={32} testID="app-strip-back" onPress={onBack} />
+      <ShellBackButton testID="app-strip-back" onPress={onBack} />
       <Text numberOfLines={1} style={[styles.title, { color: colors.foreground }]}>
         {title}
       </Text>

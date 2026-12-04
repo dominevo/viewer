@@ -27,7 +27,6 @@ import { View, Text, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import { useTheme } from '../theme/theme-provider.js'
-import { ScreenHeader } from '../components/ScreenHeader.js'
 import { SPACING } from '../theme/tokens.js'
 import {
   resolveEventsClasses,
@@ -61,18 +60,8 @@ const SPLIT_PANE_WIDTH = 420
 /** Stable empty fallback for the class picker (see `availableClasses`). */
 const EMPTY_CLASSES: readonly string[] = []
 
-interface EventsScreenProps {
-  /**
-   * Rendered inside the Library shell rather than as a standalone tab. The
-   * shell already spent the top safe-area inset on the scope bar; the empty
-   * ScreenHeader here exists only to spend that same inset when this page
-   * is mounted on its own. Do NOT zero insets via context — TrackDetailModal
-   * reads insets.top for its full-screen header.
-   */
-  readonly embedded?: boolean
-}
-
-export function EventsScreen({ embedded = false }: EventsScreenProps) {
+/** The Library's Events section: mounted inside `LibraryScreen`, whose scope bar spent the top inset. */
+export function EventsScreen() {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const router = useRouter()
@@ -310,13 +299,10 @@ export function EventsScreen({ embedded = false }: EventsScreenProps) {
     </View>
   )
 
-  const header = !embedded ? <ScreenHeader /> : null
-
   // ── Split: same chip bar as phone + right detail pane ───────────────────────
   if (layout.mode === 'split') {
     return (
       <View style={{ flex: 1, backgroundColor: colors.background }}>
-        {header}
         <View style={styles.splitRow}>
           {galleryColumn}
           <View style={styles.detailColumn}>
@@ -344,7 +330,6 @@ export function EventsScreen({ embedded = false }: EventsScreenProps) {
   // ── Phone / grid: filter chips + grid + modal detail ────────────────────────
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      {header}
       {galleryColumn}
       <TrackDetailModal
         track={selected}
