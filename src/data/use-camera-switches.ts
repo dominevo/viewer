@@ -118,7 +118,7 @@ export function useSetCameraSwitch(
     mutationFn: async ({ switchId, enabled }) => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      // untyped: the view model carries `switchId` as a plain string; the cap wants its `CameraSwitchId` union, which needs a runtime narrowing first.
+      // untyped ON PURPOSE: the cap wants its switch-id union, but D62 forbids this client from enumerating switch ids (the guard in camera-switches.spec.ts), and a type-only narrowing cannot exist at runtime — a newer hub's switch must still reach the hub.
       const raw: unknown = await capMutateOrThrowUntyped(
         system.trpcClient as unknown as Record<string, unknown>,
         'pipelineOrchestrator',

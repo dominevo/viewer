@@ -21,7 +21,8 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { isRecord, capQuery, capMutate, capMutateUntyped } from './cap-query.js'
+import { isRecord, capQuery, capMutate } from './cap-query.js'
+import type { CapInput } from './cap-types.js'
 import { log } from '../lib/logger.js'
 
 /** Lifecycle state of an export job / history row. Mirrors `ExportStateSchema`. */
@@ -256,6 +257,23 @@ export function useExport(exportId: string | null, enabled = true): UseQueryResu
   })
 }
 
+type CapCreateExportInput = CapInput<'recordingExport', 'createExport'>
+
+/** The profile union the cap accepts for a clip subject (`auto` is not a member). */
+type CapClipProfile = Extract<NonNullable<CapCreateExportInput['subject']>, { kind: 'clip' }>['profile']
+
+function isCapClipProfile(v: string): v is CapClipProfile {
+  return v === 'high' || v === 'mid' || v === 'low'
+}
+
+/** The request as the cap types it: the clip subject's plain-string profile narrowed, the rest verbatim. */
+function toCapCreateExportInput(input: CreateExportInput): CapCreateExportInput {
+  const { subject, ...rest } = input
+  if (subject === undefined) return rest
+  if (!isCapClipProfile(subject.profile)) throw new Error(`unknown export profile: ${subject.profile}`)
+  return { ...rest, subject: { ...subject, profile: subject.profile } }
+}
+
 /** Create an export → returns the queued record. Invalidates the list on success. */
 export function useCreateExport(): UseMutationResult<ExportRecord | null, Error, CreateExportInput> {
   const { controller } = useConnection()
@@ -264,12 +282,11 @@ export function useCreateExport(): UseMutationResult<ExportRecord | null, Error,
     mutationFn: async (input) => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      // untyped: `ExportClipSubject.profile` is a plain string; the cap wants the `high|mid|low` union.
-      const raw = await capMutateUntyped(
+      const raw = await capMutate(
         system.trpcClient as Record<string, unknown>,
         'recordingExport',
         'createExport',
-        { ...input },
+        toCapCreateExportInput(input),
       )
       return toExportRecord(raw)
     },
