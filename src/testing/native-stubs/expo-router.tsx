@@ -127,7 +127,20 @@ export const Redirect = ({ href }: { readonly href: string }): null => {
 const Passthrough = ({ children }: ViewProps): React.ReactElement => <View>{children}</View>
 
 export const Slot = Passthrough
-export const Link = Passthrough
+/** A real anchor, like the web build: `href` rendered, the click handed to `onPress`. */
+export const Link = ({
+  href,
+  onPress,
+  children,
+}: {
+  readonly href: string
+  readonly onPress?: (e: unknown) => void
+  readonly children?: React.ReactNode
+}): React.ReactElement => (
+  <a href={href} onClick={(e) => onPress?.(e)}>
+    {children}
+  </a>
+)
 
 interface NavigatorShell {
   (props: ViewProps): React.ReactElement

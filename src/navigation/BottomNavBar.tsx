@@ -22,7 +22,7 @@
  * repo already learned once with the rail width.
  */
 import React, { useEffect, useMemo, useState } from 'react'
-import { View, Text, StyleSheet, TouchableOpacity, type LayoutChangeEvent } from 'react-native'
+import { View, Text, StyleSheet, type LayoutChangeEvent } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -46,6 +46,7 @@ import {
   bottomNavPaddingBottom,
 } from './bottom-nav-metrics.js'
 import { NavAccountCluster } from './NavAccountCluster.js'
+import { NavItemLink } from './NavItemLink.js'
 
 /** Marker for the bar's root. `testID` reaches the web as `data-testid` and is
  *  inert on a device — the same idiom the shelf uses for its own guarantee. */
@@ -148,7 +149,8 @@ export function BottomNavBar({
         const isActive = active === segment
         return (
           <Wrapper key={key} item={item}>
-            <TouchableOpacity
+            <NavItemLink
+              href={item.href}
               onPress={() => {
                 onItemPress?.(item)
                 // NOT `isActive`. A camera detail lights the Cameras entry,
@@ -183,14 +185,13 @@ export function BottomNavBar({
                 router.dismissTo(item.href)
               }}
               style={styles.bottomNavItem}
-              activeOpacity={0.7}
             >
               {/* The lit entry's pill is the ONE sliding `SlidingGlassPill` behind the
                   row; here only the glyph and label cross-fade between the
                   muted face and `primaryFill`, the token that holds >= 4.5:1
                   on the glass (`primary` itself does not). */}
               <TabFace icon={Icon} label={t(`nav.${key}`)} active={isActive} />
-            </TouchableOpacity>
+            </NavItemLink>
           </Wrapper>
         )
       })}
@@ -218,7 +219,10 @@ const createStyles = (_colors: ColorTokens) =>
       height: BOTTOM_NAV_ROW_HEIGHT,
       padding: SPACING.sm,
     },
+    // `display: 'flex'`: on the web the entry is an anchor (inline by default), and its face
+    // must fill it the way it fills the touchable on a device.
     bottomNavItem: {
+      display: 'flex',
       flex: 1,
       alignSelf: 'stretch',
     },

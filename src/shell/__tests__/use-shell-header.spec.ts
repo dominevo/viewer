@@ -96,7 +96,8 @@ describe("the Viewer declaration", () => {
     ["/timelapse-rule/new", "settings"],
     ["/summary-rule/new", "settings"],
     ["/notifications", "notifications"],
-    ["/notifications/rule/3/history", "settings"],
+    ["/notifications/rule/3/history", "notifications"],
+    ["/notifications/rules", "notifications"],
   ])("%s belongs to %s", (path, owner) => {
     expect(viewerOwnerOf(path)).toBe(owner);
   });

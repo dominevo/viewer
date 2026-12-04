@@ -26,8 +26,8 @@ function declare(item: NavItem): AppNavItem {
 }
 
 /**
- * Routes `activeNavSegment` does not light, and the entry each belongs to. A rule or the
- * notification pages are edited from Settings; the Artifacts gallery and a retrain frame
+ * Routes `activeNavSegment` does not light, and the entry each belongs to. A rule is edited
+ * from Settings (the notification pages belong to the Viewer itself, see below); the Artifacts gallery and a retrain frame
  * live in the Library; a remote or a device sheet is opened from a camera.
  */
 const EXTRA_OWNERS: Readonly<Record<string, string>> = Object.freeze({
@@ -51,9 +51,9 @@ const BAR_NAME_BY_SEGMENT: ReadonlyMap<string, string> = new Map(
 
 export function viewerOwnerOf(pathname: string): string | null {
   const path = cleanPath(pathname);
-  // `/notifications` is its own (hidden) root; only what sits BELOW it is Settings.
-  if (path === notificationsItem.segment) return notificationsItem.name;
-  if (path.startsWith(`${notificationsItem.segment}/`)) return "settings";
+  // `/notifications` and every page below it belong to the Viewer itself: the hidden root
+  // owns them, so no bar entry is lit.
+  if (isUnder(path, notificationsItem.segment)) return notificationsItem.name;
   const segment = activeNavSegment(path);
   if (segment !== null) return BAR_NAME_BY_SEGMENT.get(segment) ?? null;
   for (const [prefix, owner] of Object.entries(EXTRA_OWNERS)) {
