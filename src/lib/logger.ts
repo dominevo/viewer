@@ -127,6 +127,10 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   // decision CHANGE — not per offer, not per tick. See `live/embed-log-level.ts`,
   // which owns the other half of this pairing (the level the bridge forwards at).
   'embed:adaptive',
+  // A highlight trigger rising and what became of its vibration / tone, rate-limited
+  // in the page; the host's own `live:highlight` lines are listed below.
+  'embed:highlight',
+  'live:highlight',
   // Cold-start phase breakdown, once per connect. `LiveViewWebView` has always
   // forwarded this at `info` and it has never been listed here, so it has never
   // shipped — the exact half-wired shape this allowlist exists to prevent, and

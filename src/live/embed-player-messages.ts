@@ -3,7 +3,14 @@
  * `EmbedPlayerPage` contract. `PlayerCommand` = host→embed; `PlayerHostMessage`
  * = embed→host (state / micState). Pure.
  */
-import { HIGHLIGHT_VIBRATION_INTENSITIES, type HighlightVibrationIntensity } from '../../shared/highlight-actions.js'
+import {
+  HIGHLIGHT_SOUND_TONES,
+  HIGHLIGHT_SOUND_VOLUMES,
+  HIGHLIGHT_VIBRATION_INTENSITIES,
+  type HighlightSoundTone,
+  type HighlightSoundVolume,
+  type HighlightVibrationIntensity,
+} from '../../shared/highlight-actions.js'
 import type { WebrtcTarget } from './signaling-types.js'
 import type { GridHighlightEmbedConfig, TileOverlayEmbedConfig } from '../grid-embed/embed-config.js'
 import type { DeviceInfoEmbed, ReservedSlotsEmbed } from './overlay-bridge.js'
@@ -38,6 +45,15 @@ export type PlayerHostMessage =
   | { readonly type: 'micState'; readonly state: MicState }
   /** A highlight trigger fired its vibration action (planning#861); the host plays the haptic. */
   | { readonly type: 'highlightVibrate'; readonly intensity: HighlightVibrationIntensity }
+  /** A highlight trigger fired its sound action (planning#936); the host plays the tone. */
+  | HighlightSoundRequest
+
+export interface HighlightSoundRequest {
+  readonly type: 'highlightSound'
+  readonly deviceId: number
+  readonly tone: HighlightSoundTone
+  readonly volume: HighlightSoundVolume
+}
 
 const PLAYER_STATES: readonly EmbedPlayerState[] = ['connecting', 'playing', 'error']
 const MIC_STATES: readonly MicState[] = ['idle', 'starting', 'talking', 'error']
@@ -57,6 +73,12 @@ export function coercePlayerHostMessage(data: unknown): PlayerHostMessage | null
     const intensity = HIGHLIGHT_VIBRATION_INTENSITIES.find((i) => i === m.intensity)
     return intensity === undefined ? null : { type: 'highlightVibrate', intensity }
   }
+  if (m.type === 'highlightSound') {
+    const tone = HIGHLIGHT_SOUND_TONES.find((i) => i === m.tone)
+    const volume = HIGHLIGHT_SOUND_VOLUMES.find((i) => i === m.volume)
+    if (typeof m.deviceId !== 'number' || tone === undefined || volume === undefined) return null
+    return { type: 'highlightSound', deviceId: m.deviceId, tone, volume }
+  }
   return null
 }
 
@@ -71,4 +93,17 @@ export function parsePlayerVibrate(raw: string): HighlightVibrationIntensity | n
   }
   const msg = coercePlayerHostMessage(data)
   return msg !== null && msg.type === 'highlightVibrate' ? msg.intensity : null
+}
+
+/** The sound request in the native host's JSON string form, else null. */
+export function parsePlayerSound(raw: string): HighlightSoundRequest | null {
+  if (!raw.includes('"highlightSound"')) return null
+  let data: unknown
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  const msg = coercePlayerHostMessage(data)
+  return msg !== null && msg.type === 'highlightSound' ? msg : null
 }

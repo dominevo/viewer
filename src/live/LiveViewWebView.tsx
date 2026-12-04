@@ -85,8 +85,9 @@ import { usePipForeground } from './use-pip-foreground.js'
 import { markBoot } from '../connection/boot-timeline.js'
 import { useNativeEmbedSource } from './use-native-embed-source.js'
 import { embedCallScript } from './overlay-bridge.js'
-import { parsePlayerVibrate } from './embed-player-messages.js'
+import { parsePlayerSound, parsePlayerVibrate } from './embed-player-messages.js'
 import { hapticAlert } from '../lib/haptics.js'
+import { playHighlightSoundOnHost } from './highlight-sound-host.js'
 
 /** Opacity of the dim layer under the error card, over the poster photo. */
 const ERROR_SCRIM_ALPHA = 0.6
@@ -996,6 +997,11 @@ go();})(); true;`
     const vibrate = parsePlayerVibrate(raw)
     if (vibrate !== null) {
       hapticAlert(vibrate)
+      return
+    }
+    const sound = parsePlayerSound(raw)
+    if (sound !== null) {
+      playHighlightSoundOnHost(sound.deviceId, sound.tone, sound.volume)
       return
     }
     const msg = parseEmbedMessage(raw)

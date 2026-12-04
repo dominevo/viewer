@@ -9,7 +9,11 @@
  */
 import type { GridQuality, GridLayout } from '../store/grid-store.js'
 import {
+  HIGHLIGHT_SOUND_TONES,
+  HIGHLIGHT_SOUND_VOLUMES,
   HIGHLIGHT_VIBRATION_INTENSITIES,
+  type HighlightSoundTone,
+  type HighlightSoundVolume,
   type HighlightVibrationIntensity,
 } from '../../shared/highlight-actions.js'
 import type { GridHighlightEmbedConfig, TileOverlayEmbedConfig } from './embed-config.js'
@@ -52,6 +56,13 @@ export type GridHostMessage =
       readonly type: 'highlightVibrate'
       readonly deviceId: number
       readonly intensity: HighlightVibrationIntensity
+    }
+  /** A highlight trigger asked for a sound; the host plays the tone natively. */
+  | {
+      readonly type: 'highlightSound'
+      readonly deviceId: number
+      readonly tone: HighlightSoundTone
+      readonly volume: HighlightSoundVolume
     }
   | { readonly type: 'cellPanelOpen'; readonly deviceId: number; readonly panel: CellPanelRequest }
   /** Take THIS camera off the wall and leave the others. Before it the only
@@ -140,6 +151,13 @@ export function coerceGridHostMessage(data: unknown): GridHostMessage | null {
       const intensity = HIGHLIGHT_VIBRATION_INTENSITIES.find((i) => i === m.intensity)
       if (intensity === undefined) return null
       return { type: 'highlightVibrate', deviceId: m.deviceId, intensity }
+    }
+    case 'highlightSound': {
+      if (typeof m.deviceId !== 'number') return null
+      const tone = HIGHLIGHT_SOUND_TONES.find((i) => i === m.tone)
+      const volume = HIGHLIGHT_SOUND_VOLUMES.find((i) => i === m.volume)
+      if (tone === undefined || volume === undefined) return null
+      return { type: 'highlightSound', deviceId: m.deviceId, tone, volume }
     }
     case 'cellPanelOpen': {
       if (typeof m.deviceId !== 'number' || !isCellPanelRequest(m.panel)) return null

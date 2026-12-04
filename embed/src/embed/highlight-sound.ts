@@ -56,7 +56,6 @@ export interface ToneContext {
 }
 
 let context: ToneContext | null = null
-let warnedBlocked = false
 let unlockArmed = false
 
 function ensureContext(): ToneContext | null {
@@ -73,14 +72,7 @@ function ensureContext(): ToneContext | null {
 /** Test seam: replace (or clear) the shared context and the arm latch. */
 export function resetHighlightSoundForTest(ctx: ToneContext | null): void {
   context = ctx
-  warnedBlocked = false
   unlockArmed = false
-}
-
-function warnBlockedOnce(): void {
-  if (warnedBlocked) return
-  warnedBlocked = true
-  console.warn('[highlight-sound] audio is locked until the first tap on the page; tones are skipped until then')
 }
 
 /** Resume the audio context on the first user gesture. Idempotent. */
@@ -108,14 +100,15 @@ export function armHighlightSoundUnlock(target: Window = window): void {
   for (const e of UNLOCK_EVENTS) target.addEventListener(e, unlock)
 }
 
-/** Play the tone. Fire-and-forget: never throws; a locked context logs once. */
-export function playHighlightTone(tone: HighlightSoundTone, volume: HighlightSoundVolume): void {
+export type ToneResult = 'played' | 'locked' | 'unsupported'
+
+/** Play the tone. Fire-and-forget: never throws; says what happened. */
+export function playHighlightTone(tone: HighlightSoundTone, volume: HighlightSoundVolume): ToneResult {
   const ctx = ensureContext()
-  if (!ctx) return
+  if (!ctx) return 'unsupported'
   if (ctx.state !== 'running') {
     void ctx.resume().catch(() => {})
-    warnBlockedOnce()
-    return
+    return 'locked'
   }
   const start = ctx.currentTime
   const peak = VOLUME_GAIN[volume]
@@ -133,4 +126,5 @@ export function playHighlightTone(tone: HighlightSoundTone, volume: HighlightSou
     osc.start(t0)
     osc.stop(t0 + note.length + 0.02)
   }
+  return 'played'
 }

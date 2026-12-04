@@ -34,6 +34,10 @@ const EMBED_INFO_SCOPES: ReadonlySet<string> = new Set([
   // the join and "the quality always drops to low" cannot be told apart from
   // "the client never sent anything to score". One line per decision CHANGE.
   'adaptive',
+  // A highlight trigger rising, and the tone / vibration it asked for or the
+  // reason it was skipped. Rate-limited in the page; without it "did not fire"
+  // and "fired silently" look the same (planning#936).
+  'highlight',
 ])
 
 /** The level `embed:<scope>` must be logged at by the native host bridge. */

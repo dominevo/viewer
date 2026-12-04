@@ -165,6 +165,8 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
         case 'highlightVibrate':
           hapticAlert(msg.intensity)
           break
+        case 'highlightSound':
+          break // web: the page plays the tone itself
         case 'tileRemove':
           props.onTileRemove?.(msg.deviceId)
           break

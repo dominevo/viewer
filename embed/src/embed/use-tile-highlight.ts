@@ -22,9 +22,9 @@ import type { PipelineAudioInferenceResultPayload } from '@dominevo/types'
 import type { GridHighlightConfig } from './embed-grid-config'
 import { paintKind, type PaletteView } from '../../../shared/palette'
 import { createFeedbackCooldown, normalizeActions } from '../../../shared/highlight-actions'
-import { highlightVibrateMsg, postToHost } from './grid-messages'
 import { createFeedbackTracker, pickBorderTrigger, type ActiveTriggers, type FeedbackTracker } from '../../../shared/highlight-feedback'
-import { armHighlightSoundUnlock, playHighlightTone } from './highlight-sound'
+import { armHighlightSoundUnlock } from './highlight-sound'
+import { emitHighlightFeedback } from './highlight-feedback-out'
 
 export type HighlightType = 'motion' | 'audio' | 'detection' | null
 
@@ -170,8 +170,7 @@ export function useTileHighlight(
   useEffect(() => {
     const { cfg: c, actions: a, active: next } = feedbackRef.current
     const plan = trackerRef.current?.observe(deviceId, next, a, Date.now())
-    if (plan?.vibrate) postToHost(highlightVibrateMsg(deviceId, c?.vibrationIntensity ?? 'medium'))
-    if (plan?.sound) playHighlightTone(c?.soundTone ?? 'beep', c?.soundVolume ?? 'mid')
+    if (plan) emitHighlightFeedback(deviceId, plan, c ?? {})
   })
   useEffect(() => {
     if (cfg?.enabled) armHighlightSoundUnlock()

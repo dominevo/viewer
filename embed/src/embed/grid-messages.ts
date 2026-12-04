@@ -1,5 +1,5 @@
 import { emitHost } from './host-bridge'
-import type { HighlightVibrationIntensity } from '../../../shared/highlight-actions'
+import type { HighlightSoundTone, HighlightSoundVolume, HighlightVibrationIntensity } from '../../../shared/highlight-actions'
 
 /** A tile's pixel rect in the WebView viewport (CSS px). */
 export interface TileRect {
@@ -36,6 +36,14 @@ export type GridHostMessage =
       readonly type: 'highlightVibrate'
       readonly deviceId: number
       readonly intensity: HighlightVibrationIntensity
+    }
+  /** A highlight trigger asked for a sound (planning#936). The WebView's own
+   *  audio context cannot be unlocked inside the app, so the host plays the tone. */
+  | {
+      readonly type: 'highlightSound'
+      readonly deviceId: number
+      readonly tone: HighlightSoundTone
+      readonly volume: HighlightSoundVolume
     }
   | { readonly type: 'cellPanelOpen'; readonly deviceId: number; readonly panel: CellPanelRequest }
   /** Take THIS camera off the wall, leaving the others. The page does not act
@@ -82,6 +90,15 @@ export function highlightVibrateMsg(
   intensity: HighlightVibrationIntensity,
 ): GridHostMessage {
   return { type: 'highlightVibrate', deviceId, intensity }
+}
+
+/** A highlight trigger fired a sound — the host plays the tone. */
+export function highlightSoundMsg(
+  deviceId: number,
+  tone: HighlightSoundTone,
+  volume: HighlightSoundVolume,
+): GridHostMessage {
+  return { type: 'highlightSound', deviceId, tone, volume }
 }
 
 /** The in-tile audio button — asks the host to toggle this camera's audio. The
