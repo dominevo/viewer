@@ -5,8 +5,8 @@
  * rail (`account`) it holds the account rows alone, because the apps and the Activity button are in the rail.
  *
  * Rows come from `shellRows` (the rules, pinned by spec): General settings, Account, My access
- * (an admin, when the hub offers the Admin app), Switch server, Open at launch, Reload app (a
- * framed app is on screen) and Sign out. The user and the server head the sheet.
+ * (an admin, when the hub offers the Admin app), Switch server, Open at launch and Sign out
+ * (Refresh is the web strip's). The user and the server head the sheet.
  */
 import React, { useMemo, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
@@ -22,7 +22,7 @@ import { serverLabelOf } from '../connection/server-name.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { useMe } from '../data/use-me.js'
 import { hapticTap } from '../lib/haptics.js'
-import { KeyRound, LogOut, Play, RotateCw, Server, Settings, User, X } from '../lib/icons.js'
+import { KeyRound, LogOut, Play, Server, Settings, User, X } from '../lib/icons.js'
 import { UserAvatar } from '../navigation/UserAvatar.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
@@ -56,7 +56,7 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
 
   const translate = useMemo(() => (label: AppLabel): string => t(label.key, { defaultValue: label.fallback }), [t])
   const admin = adminAppOf(catalog)
-  const rows = shellRows({ isAdmin: me?.isAdmin === true, hasAdminApp: admin !== null, framed: activeAppId !== null })
+  const rows = shellRows({ isAdmin: me?.isAdmin === true, hasAdminApp: admin !== null })
   const serverName =
     server === null ? '' : server.name !== undefined ? serverLabelOf(server) : server.label !== '' ? server.label : serverDisplayName(server.serverUrl)
   const launchValue = launchValueLabel(launchPreference, catalog, translate) ?? t('v2.apps.launchLast')
@@ -82,10 +82,6 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
         break
       case 'open-at-launch':
         setLaunching(true)
-        break
-      case 'reload-app':
-        closeShellSheet()
-        frameController.reload()
         break
       case 'sign-out':
         closeShellSheet()
@@ -115,8 +111,6 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
             trailing={<Text style={[styles.value, { color: colors.foregroundMuted }]}>{launchValue}</Text>}
           />
         )
-      case 'reload-app':
-        return <MenuRow key={id} testID="shell-row-reload-app" icon={RotateCw} label={t('v2.apps.reloadApp')} onPress={() => press(id)} />
       case 'sign-out':
         return <MenuRow key={id} testID="shell-row-sign-out" icon={LogOut} label={t('v2.userMenu.signOut')} destructive onPress={() => press(id)} />
     }

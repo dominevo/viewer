@@ -123,26 +123,22 @@ export type ShellRowId =
   | 'my-access'
   | 'switch-server'
   | 'open-at-launch'
-  | 'reload-app'
   | 'sign-out'
 
 export interface ShellRowsInput {
   readonly isAdmin: boolean
   /** The hub offers the Admin app: "My access" opens it. */
   readonly hasAdminApp: boolean
-  /** An app is framed on screen: it can be reloaded. */
-  readonly framed: boolean
 }
 
 /** The account rows, top to bottom. The same in the rail's menu and the phone's sheet. */
-export function shellRows({ isAdmin, hasAdminApp, framed }: ShellRowsInput): readonly ShellRowId[] {
+export function shellRows({ isAdmin, hasAdminApp }: ShellRowsInput): readonly ShellRowId[] {
   return [
     'general-settings',
     'account',
     ...(isAdmin && hasAdminApp ? (['my-access'] as const) : []),
     'switch-server',
     'open-at-launch',
-    ...(framed ? (['reload-app'] as const) : []),
     'sign-out',
   ]
 }

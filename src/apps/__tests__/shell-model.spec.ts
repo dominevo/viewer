@@ -101,7 +101,7 @@ describe('the rail and the strip', () => {
 
 describe('the shell rows', () => {
   it('a plain user sees settings, account, server, launch and sign out', () => {
-    expect(shellRows({ isAdmin: false, hasAdminApp: true, framed: false })).toEqual([
+    expect(shellRows({ isAdmin: false, hasAdminApp: true })).toEqual([
       'general-settings',
       'account',
       'switch-server',
@@ -111,18 +111,17 @@ describe('the shell rows', () => {
   })
 
   it('My access is for an admin, and only when the hub offers the Admin app', () => {
-    expect(shellRows({ isAdmin: true, hasAdminApp: true, framed: false })).toContain('my-access')
-    expect(shellRows({ isAdmin: true, hasAdminApp: false, framed: false })).not.toContain('my-access')
-    expect(shellRows({ isAdmin: false, hasAdminApp: true, framed: false })).not.toContain('my-access')
+    expect(shellRows({ isAdmin: true, hasAdminApp: true })).toContain('my-access')
+    expect(shellRows({ isAdmin: true, hasAdminApp: false })).not.toContain('my-access')
+    expect(shellRows({ isAdmin: false, hasAdminApp: true })).not.toContain('my-access')
   })
 
-  it('Reload app appears only over a framed app', () => {
-    expect(shellRows({ isAdmin: false, hasAdminApp: false, framed: true })).toContain('reload-app')
-    expect(shellRows({ isAdmin: false, hasAdminApp: false, framed: false })).not.toContain('reload-app')
+  it('has no Reload row: Refresh is the web strip\'s', () => {
+    expect(shellRows({ isAdmin: true, hasAdminApp: true })).not.toContain('reload-app' as never)
   })
 
   it('sign out is last', () => {
-    const rows = shellRows({ isAdmin: true, hasAdminApp: true, framed: true })
+    const rows = shellRows({ isAdmin: true, hasAdminApp: true })
     expect(rows[rows.length - 1]).toBe('sign-out')
   })
 

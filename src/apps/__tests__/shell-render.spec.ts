@@ -175,7 +175,7 @@ describe('the shell sheet', () => {
     expect(view.queryByTestId('shell-sheet-apps')).toBeNull()
   })
 
-  it('reload is offered only while an app is framed', () => {
+  it('the sheet has no Reload row: the web strip owns Refresh', () => {
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
     expect(view.queryByTestId('shell-row-reload-app')).toBeNull()
   })
