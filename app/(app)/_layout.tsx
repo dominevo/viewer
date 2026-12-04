@@ -178,21 +178,10 @@ export default function AppLayout() {
             can be absolutely placed over whatever route is mounted. One extra
             View above the <Stack>, which re-parents no screen — the thing that matters, since re-parenting a route is what
             remounts the WebRTC sessions inside it. */}
-        <ShellLayout>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              // The stacked routes are presented OVER the tabs (contained
-              // transparent), so the tab screen underneath stays visible.
-              // react-native-screens freezes a blurred screen by default, which
-              // showed the camera list alive and stale behind them.
-              freezeOnBlur: false,
-              // The default bar for every route under the tabs follows the
-              // theme; the wall and the camera fill mode override it.
-              statusBarStyle: themeStatusBarStyle(mode),
-            }}
-          />
-          {/* AFTER the navigator, so paint order puts it over every route —
+        <ShellLayout
+          overlays={
+            <>
+          {/* AFTER the frame, so paint order puts it over every route —
               including the stacked ones, which are presented over the tabs.
               `OnDemandPlayerHost` is `pointerEvents="box-none"`, so the routes
               underneath keep receiving every touch the panel does not take.
@@ -217,6 +206,22 @@ export default function AppLayout() {
           <HubConnectionOverlay />
           <FirstConnectOverlay />
           <PaletteUnknownNote />
+            </>
+          }
+        >
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              // The stacked routes are presented OVER the tabs (contained
+              // transparent), so the tab screen underneath stays visible.
+              // react-native-screens freezes a blurred screen by default, which
+              // showed the camera list alive and stale behind them.
+              freezeOnBlur: false,
+              // The default bar for every route under the tabs follows the
+              // theme; the wall and the camera fill mode override it.
+              statusBarStyle: themeStatusBarStyle(mode),
+            }}
+          />
         </ShellLayout>
       </SnapshotOverviewBridge>
       </DeviceEnrollmentProvider>

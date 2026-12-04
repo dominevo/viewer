@@ -85,6 +85,39 @@ describe("shell top bar", () => {
   });
 });
 
+describe("the overlays", () => {
+  it("render after the top bar, as siblings of the frame, never inside the slot", () => {
+    setTestPathname("/cameras");
+    const view = mountScreen(
+      React.createElement(
+        ShellFrame,
+        {
+          overlays: React.createElement("div", { "data-testid": "overlay" }, "o"),
+          children: React.createElement("div", { "data-testid": "slot" }, "slot"),
+        },
+      ),
+      { pathname: "/cameras" },
+    );
+    const bar = view.getByTestId("shell-top-bar");
+    const slot = view.getByTestId("slot");
+    const overlay = view.getByTestId("overlay");
+    expect(slot.contains(overlay)).toBe(false);
+    expect(overlay.parentElement?.contains(bar)).toBe(true);
+    expect(
+      bar.compareDocumentPosition(overlay) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("the layout hands every overlay host to the shell, not to the navigator's slot", () => {
+    const layout = readFileSync(path.join(SRC, "..", "app/(app)/_layout.tsx"), "utf8");
+    const from = layout.indexOf("overlays={");
+    const overlays = layout.slice(from, layout.indexOf("<Stack", from));
+    for (const host of ["OnDemandPlayerHost", "DeviceCardSheetHost", "AppHost", "HubConnectionOverlay", "FirstConnectOverlay"]) {
+      expect(overlays, host).toContain(`<${host}`);
+    }
+  });
+});
+
 describe("the tab navigator", () => {
   it("no longer imports or draws the home bar", () => {
     const tabs = readFileSync(path.join(SRC, "navigation/TabsNavigator.tsx"), "utf8");

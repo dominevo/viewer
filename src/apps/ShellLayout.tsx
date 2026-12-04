@@ -14,17 +14,20 @@ import { ShellSheet } from './ShellSheet.js'
 import { useShellRailShown } from './use-shell.js'
 
 export interface ShellLayoutProps {
+  /** The navigator. */
   readonly children: React.ReactNode
+  /** Layers over the whole content box (after the frame in paint order). */
+  readonly overlays?: React.ReactNode
 }
 
-export function ShellLayout({ children }: ShellLayoutProps): React.JSX.Element {
+export function ShellLayout({ children, overlays }: ShellLayoutProps): React.JSX.Element {
   const railShown = useShellRailShown()
   const sheet = useAppStore((s) => s.shellSheet)
   return (
     <View style={styles.root}>
       {railShown ? <ShellRail /> : null}
       <View style={styles.content}>
-        <ShellFrame>{children}</ShellFrame>
+        <ShellFrame overlays={overlays}>{children}</ShellFrame>
       </View>
       {sheet !== null ? <ShellSheet kind={sheet} /> : null}
     </View>

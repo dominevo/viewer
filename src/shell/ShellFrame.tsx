@@ -14,10 +14,13 @@ import { ShellTopBar } from "./ShellTopBar.js";
 import { viewerApp, viewerRootActions } from "./viewer-app.js";
 
 export interface ShellFrameProps {
+  /** The slot: the navigator, always the same child of the same parent. */
   readonly children: React.ReactNode;
+  /** Layers over the whole content box, the top bar included (player, sheets, connection state). */
+  readonly overlays?: React.ReactNode;
 }
 
-export function ShellFrame({ children }: ShellFrameProps): React.JSX.Element {
+export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.Element {
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useTranslation();
@@ -40,14 +43,18 @@ export function ShellFrame({ children }: ShellFrameProps): React.JSX.Element {
   );
   const showTop = bars.top === "root";
   return (
-    <View style={styles.frame}>
-      {showTop ? (
-        <ShellTopBar pathname={pathname} rootActions={rootActions} />
-      ) : null}
-      <TopInsetSpentContext.Provider value={showTop}>
-        <View style={styles.slot}>{children}</View>
-      </TopInsetSpentContext.Provider>
-    </View>
+    <>
+      <View style={styles.frame}>
+        {showTop ? (
+          <ShellTopBar pathname={pathname} rootActions={rootActions} />
+        ) : null}
+        <TopInsetSpentContext.Provider value={showTop}>
+          <View style={styles.slot}>{children}</View>
+        </TopInsetSpentContext.Provider>
+      </View>
+      {/* AFTER the frame, so paint order puts them over the bar as before. */}
+      {overlays}
+    </>
   );
 }
 

@@ -15,7 +15,7 @@ describe('the top bar wiring (#691)', () => {
     const frame = read('shell/ShellFrame.tsx')
     expect(frame).toMatch(/<ShellTopBar/)
     expect(frame).toMatch(/TopInsetSpentContext\.Provider value=\{showTop\}/)
-    expect(read('apps/ShellLayout.tsx')).toMatch(/<ShellFrame>/)
+    expect(read('apps/ShellLayout.tsx')).toMatch(/<ShellFrame overlays=\{overlays\}>/)
   })
 
   it('the bottom capsule gives up the Activity centre only while the bar carries it', () => {
