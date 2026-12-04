@@ -53,7 +53,7 @@ useT(): (key: string, fallback: string) => string
 useHostBack(handler: () => boolean): void                    // optional: answers the shell strip's Back; true = went back inside the plugin, false = leave the app
 GlassSurface(props)  Section(props)  ToggleRow(props)  SelectRow(props)   // the viewer's own props
 useKitLanguage(): { preference: string; resolved: 'en' | 'it' | string }   // the viewer's language setting; re-renders on change
-useKitMediaOrigin(): { origin: string | null; ready: boolean }   // hub address for media bytes: the viewer's raced origin (mixed-content rules on web), the connected hub until it answers
+useKitMediaOrigin(): { origin: string | null; ready: boolean; reportFailure(): void }   // hub address for media bytes: the viewer's raced origin (mixed-content rules on web), the connected hub until it answers
 kitOrientation: { unlock(): Promise<void>; lockPortrait(): Promise<void> }   // guarded: no-ops on web
 logger: { debug | info | warn | error }(scope: string, message: string, data?: unknown)
 ```

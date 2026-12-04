@@ -226,9 +226,16 @@ export function useKitLanguage(): { preference: string; resolved: string } {
  * declares for the media role (and applies the web mixed-content rules), falling back to the
  * connected hub. `ready` turns true once that election answered; `origin` is `null` until a hub is known.
  */
-export function useKitMediaOrigin(): { origin: string | null; ready: boolean } {
-  const { origin, settled } = useRoleOrigin(MEDIA_ROLE_ID)
-  return { origin, ready: settled && origin !== null }
+export interface KitMediaOrigin {
+  readonly origin: string | null
+  readonly ready: boolean
+  /** The elected origin failed to serve (a stream or image would not load): fall back to the connected hub and re-elect on the next connection. */
+  readonly reportFailure: () => void
+}
+
+export function useKitMediaOrigin(): KitMediaOrigin {
+  const { origin, settled, reportFailure } = useRoleOrigin(MEDIA_ROLE_ID)
+  return { origin, ready: settled && origin !== null, reportFailure }
 }
 
 type OrientationModule = typeof import('expo-screen-orientation')
