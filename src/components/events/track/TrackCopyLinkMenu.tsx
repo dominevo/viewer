@@ -54,15 +54,17 @@ function OpenMenu({ anchor, onClose, onCopyApp, onCopyPublic }: TrackCopyLinkMen
         label={t('v2.tracks.appLink', 'App link')}
         onPress={onCopyApp}
       />
-      <MenuRow
-        testID={TRACK_COPY_PUBLIC_LINK_TEST_ID}
-        icon={Globe}
-        label={t('v2.tracks.publicLink', 'Public link')}
-        disabled={endpoint.status !== 'present'}
-        onPress={() => {
-          if (endpoint.status === 'present') onCopyPublic(endpoint.url)
-        }}
-      />
+      {endpoint.status === 'unavailable' ? null : (
+        <MenuRow
+          testID={TRACK_COPY_PUBLIC_LINK_TEST_ID}
+          icon={Globe}
+          label={t('v2.tracks.publicLink', 'Public link')}
+          disabled={endpoint.status !== 'present'}
+          onPress={() => {
+            if (endpoint.status === 'present') onCopyPublic(endpoint.url)
+          }}
+        />
+      )}
       {reason !== null ? (
         <Text style={[styles.reason, { color: colors.foregroundSubtle }]}>{reason}</Text>
       ) : null}

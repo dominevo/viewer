@@ -12,10 +12,10 @@ import { hubCalls } from '../../../../testing/hub-stub.js'
 import { mountScreen } from '../../../../testing/mount.js'
 import { MediaPlayerControl } from '../controls-lifecycle.js'
 
-// The remote reads are an admin's (planning#921): mount as one.
+// The remote reads need the `device.remote` feature (planning#921): mount holding it.
 vi.mock('../../../../data/use-me.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../data/use-me.js')>()),
-  useIsAdmin: () => true,
+  useHasFeature: () => true,
 }))
 
 vi.mock('../../../../connection/ConnectionProvider.js', async () =>
@@ -53,7 +53,7 @@ const IR_HUB = {
     power: { mode: 'toggle' },
     commands: [{ role: 'power', custom: false }, { role: 'volume_up', custom: false }],
   },
-  'template.list': [{ id: 'tpl', payload: LAYOUT }],
+  'remote.getLayout': LAYOUT,
   'remote.sendCommand': { status: 'sent', sends: 1 },
 }
 const IR_FEATURES = ['media-player-power', 'media-player-volume-step']

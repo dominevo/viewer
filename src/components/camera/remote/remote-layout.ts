@@ -200,15 +200,6 @@ export function sourceKeyFallbackLabel(locale: VocabLocale): string {
   return SOURCES_LABEL[locale]
 }
 
-/** The payload of the remote template `templateId` out of a `template.list` answer. */
-export function remoteLayoutFromTemplates(raw: unknown, templateId: string): RemoteLayout | null {
-  if (!Array.isArray(raw)) return null
-  for (const entry of raw) {
-    if (isRecord(entry) && entry.id === templateId) return parseRemoteLayout(entry.payload)
-  }
-  return null
-}
-
 /** The vocabulary's locales: the app language as `it` or `en` (anything else is English). */
 export function vocabLocale(language: string | undefined): VocabLocale {
   return appLocaleOf(language) ?? DEFAULT_APP_LOCALE

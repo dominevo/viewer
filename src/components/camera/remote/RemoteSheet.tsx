@@ -39,7 +39,7 @@ export function RemoteSheet({ deviceId, deviceName, onClose }: RemoteSheetProps)
   const { height: windowHeight } = useWindowDimensions()
   const commands = useRemoteCommands(deviceId, true)
   const templateId = commands.data?.layoutTemplateId ?? null
-  const layout = useRemoteLayout(templateId, true)
+  const layout = useRemoteLayout(deviceId, templateId, true)
   const { press, selectSource, failure, detail } = useRemotePress(deviceId)
   const status = useMediaPlayerStatus(deviceId, true)
   const bound = new Set(commands.data?.roles ?? [])

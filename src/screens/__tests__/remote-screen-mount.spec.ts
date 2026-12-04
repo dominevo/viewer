@@ -50,10 +50,10 @@ vi.mock('react-native-svg', async () => {
   }
 })
 
-// The remote reads are an admin's (planning#921): mount as one.
+// The remote reads need the `device.remote` feature (planning#921): mount holding it.
 vi.mock('../../data/use-me.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../data/use-me.js')>()),
-  useIsAdmin: () => true,
+  useHasFeature: () => true,
 }))
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
@@ -106,7 +106,7 @@ function hub(extra: Record<string, unknown> = {}): Record<string, unknown> {
       power: { mode: 'discrete' },
       commands: BOUND.map((role) => ({ role, custom: role.startsWith('custom:') })),
     },
-    'template.list': [{ id: 'tpl', kind: 'remote', name: 'TV', payload: LAYOUT }],
+    'remote.getLayout': LAYOUT,
     'mediaPlayer.getStatus': { state: 'on', assumedFields: [] },
     'remote.sendCommand': { status: 'sent', sends: 1 },
     ...extra,
@@ -171,7 +171,7 @@ function colourHub(): Record<string, unknown> {
       power: { mode: 'discrete' },
       commands: COLOUR_COMMANDS,
     },
-    'template.list': [{ id: 'tpl', kind: 'remote', name: 'TV', payload: COLOUR_LAYOUT }],
+    'remote.getLayout': COLOUR_LAYOUT,
   })
 }
 
@@ -346,7 +346,7 @@ describe.skipIf(SHOTS === undefined)('remote shots', () => {
               sources: SOURCES,
             },
             'mediaPlayer.getStatus': { state: 'on', assumedFields: [], source: 'Rai 2' },
-            'template.list': [{ id: 'tpl', kind: 'remote', name: 'TV', payload: { ...LAYOUT, rows: 10, buttons: [...LAYOUT.buttons, ...colourRow] } }],
+            'remote.getLayout': { ...LAYOUT, rows: 10, buttons: [...LAYOUT.buttons, ...colourRow] },
           }),
         })
         await screen.findByTestId('remote-key-pw')

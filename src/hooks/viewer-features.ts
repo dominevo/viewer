@@ -27,6 +27,7 @@ export type ViewerFeatureId =
   | 'analytics.plates'
   | 'analytics.retrain'
   | 'analytics.scenes'
+  | 'device.remote'
   | 'media.library'
 
 const KNOWN_FEATURES: Readonly<Record<ViewerFeatureId, true>> = {
@@ -34,7 +35,8 @@ const KNOWN_FEATURES: Readonly<Record<ViewerFeatureId, true>> = {
   'analytics.plates': true,
   'analytics.retrain': true,
   'analytics.scenes': true,
-  'media.library': true,
+  'device.remote': true,
+  'media.library': true
 }
 
 /**

@@ -14,7 +14,6 @@ import {
   keyPrintsName,
   parseRemoteCommandList,
   parseRemoteLayout,
-  remoteLayoutFromTemplates,
   rowSpanBox,
   slimRows,
   totalRows,
@@ -100,15 +99,6 @@ describe('colourKeyOf', () => {
     expect(colourKeyOf(key('custom:color_e'))).toBeNull()
     expect(colourKeyOf(key('power', 'Red'))).toBeNull()
     expect(colourKeyOf(key('custom:k', 'AB'))).toBeNull()
-  })
-})
-
-describe('remoteLayoutFromTemplates', () => {
-  it('finds the linked template by id', () => {
-    const list = [{ id: 'a', payload: {} }, { id: 'tpl', payload: layout }]
-    expect(remoteLayoutFromTemplates(list, 'tpl')?.rows).toBe(3)
-    expect(remoteLayoutFromTemplates(list, 'missing')).toBeNull()
-    expect(remoteLayoutFromTemplates(null, 'tpl')).toBeNull()
   })
 })
 

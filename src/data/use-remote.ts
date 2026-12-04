@@ -2,10 +2,10 @@ import { useCallback, useState } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { isRecord, capQuery, capMutateOrThrowUntyped } from './cap-query.js'
-import { useIsAdmin } from './use-me.js'
+import { useHasFeature } from './use-me.js'
 import {
   parseRemoteCommandList,
-  remoteLayoutFromTemplates,
+  parseRemoteLayout,
   type RemoteCommandList,
   type RemoteLayout,
 } from '../components/camera/remote/remote-layout.js'
@@ -13,15 +13,16 @@ import {
 /**
  * The `remote` extension of a media player (an infrared TV): which roles a press
  * can reach, the layout to draw, and the press itself. Reads `remote.listCommands`
- * and `template.list` (both `protected`, so any signed-in viewer user), and sends
- * `remote.sendCommand`. A device with no `remote` answers `null` — the control
+ * and `remote.getLayout` and sends `remote.sendCommand`, all of the `device.remote`
+ * feature (on for every viewer unless revoked; planning#921), each also checked
+ * against the person's devices by the hub. A device with no `remote` answers `null` — the control
  * shows no Remote button, it does not claim the device has none.
  */
 
 const REMOTE_STALE_MS = 60_000
 
 /**
- * The bound commands of a device's remote (an admin read: any other session never asks and sees no remote); `null` while unanswered or when the device has no remote.
+ * The bound commands of a device's remote (asked only by a session holding `device.remote`; any other never asks and sees no remote); `null` while unanswered or when the device has no remote.
  * `rethrow` keeps a failed read as an error (the full-screen route). The sheet and the hero leave it
  * off, so a miss stays `null` and the row simply shows no Remote button.
  */
@@ -31,10 +32,10 @@ export function useRemoteCommands(
   rethrow = false,
 ): UseQueryResult<RemoteCommandList | null> {
   const { controller, state } = useConnection()
-  const isAdmin = useIsAdmin()
+  const hasRemote = useHasFeature('device.remote')
   return useQuery<RemoteCommandList | null>({
     queryKey: rethrow ? ['v2', 'remote-commands', deviceId, 'strict'] : ['v2', 'remote-commands', deviceId],
-    enabled: enabled && isAdmin && state === 'connected',
+    enabled: enabled && hasRemote && state === 'connected',
     staleTime: REMOTE_STALE_MS,
     queryFn: async () => {
       const system = controller.getSystem()
@@ -56,27 +57,28 @@ export function useRemoteCommands(
  * `rethrow` matches {@link useRemoteCommands}.
  */
 export function useRemoteLayout(
+  deviceId: number,
   templateId: string | null,
   enabled: boolean,
   rethrow = false,
 ): UseQueryResult<RemoteLayout | null> {
   const { controller, state } = useConnection()
-  const isAdmin = useIsAdmin()
+  const hasRemote = useHasFeature('device.remote')
   return useQuery<RemoteLayout | null>({
-    queryKey: rethrow ? ['v2', 'remote-layout', templateId, 'strict'] : ['v2', 'remote-layout', templateId],
-    enabled: enabled && isAdmin && templateId !== null && state === 'connected',
+    queryKey: rethrow ? ['v2', 'remote-layout', deviceId, templateId, 'strict'] : ['v2', 'remote-layout', deviceId, templateId],
+    enabled: enabled && hasRemote && templateId !== null && state === 'connected',
     staleTime: REMOTE_STALE_MS,
     queryFn: async () => {
       const system = controller.getSystem()
       if (!system || templateId === null) return null
       const raw = await capQuery(
         system.trpcClient as unknown as Record<string, unknown>,
-        'template',
-        'list',
-        { kind: 'remote' },
+        'remote',
+        'getLayout',
+        { deviceId },
         rethrow ? { rethrow: true } : undefined,
       )
-      return remoteLayoutFromTemplates(raw, templateId)
+      return parseRemoteLayout(raw)
     },
   })
 }

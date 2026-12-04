@@ -45,7 +45,7 @@ export function RemoteScreen({ deviceId, deviceName }: RemoteScreenProps): React
   const canActuate = useCanActuate()
   const commands = useRemoteCommands(deviceId, true, true)
   const templateId = commands.data?.layoutTemplateId ?? null
-  const layout = useRemoteLayout(templateId, true, true)
+  const layout = useRemoteLayout(deviceId, templateId, true, true)
   const status = useMediaPlayerStatus(deviceId, true)
   const { press, selectSource, failure, detail } = useRemotePress(deviceId)
   const bound = new Set(commands.data?.roles ?? [])
