@@ -25,6 +25,14 @@ const INSETS_TOP_ALLOWED: Readonly<Record<string, string>> = {
   "screens/LoginScreen.tsx": "sign-in, before any shell exists",
   "screens/settings/LogsModal.tsx": "a full-screen modal",
   "components/ScreenHeader.tsx": "the unframed bar (via useScreenTopInset)",
+  "media/MediaMovieScreen.tsx": "media page: no frame bar (media is not framed)",
+  "media/MediaSeriesScreen.tsx": "media page: no frame bar (media is not framed)",
+  "media/MediaPlayerScreen.tsx": "player over the picture",
+  "media/components/MediaTopBar.tsx": "the media pages' own bar (media is not framed)",
+  "media/components/MediaCastRow.tsx": "media detail layout under the media top bar",
+  "media/components/MediaSeriesInfoSheet.tsx": "a sheet's own top edge",
+  "apps/ShellRail.tsx": "the shell's own rail",
+  "apps/ShellStrip.tsx": "the shell's own web strip",
   "components/ui/ScopeBar.tsx": "the scope bar (via useScreenTopInset)",
   "components/ui/SheetModal.tsx": "a sheet's own top edge",
   "components/ui/ConnectingIndicator.tsx": "a floating status pill over the page",
@@ -35,6 +43,27 @@ const INSETS_TOP_ALLOWED: Readonly<Record<string, string>> = {
   "components/events/track/TrackDetailModal.tsx": "a full-screen modal",
   "components/media/MediaViewerModal.tsx": "a full-screen modal",
 };
+
+/** Where a ‹ / ← glyph may be a control outside the shell: paging, in-panel back, unframed media. */
+const CHEVRON_ALLOWED: Readonly<Record<string, string>> = {
+  "components/ui/CarouselPager.tsx": "pager: previous page",
+  "components/ui/MonthCalendar.tsx": "calendar: previous month",
+  "components/camera/PtzControls.tsx": "pan left",
+  "components/camera/theater/TimelineToolbarInline.tsx": "timeline toolbar: step back inside the picture's chrome",
+  "components/camera/theater/TimelinePanelHost.tsx": "back inside a timeline panel over the picture",
+  "components/camera/accessory-panel/CameraAccessoryPanel.tsx": "back inside an accessory panel",
+  "components/camera/clips/ClipStageView.tsx": "clip stage: previous clip",
+  "components/device-value-picker/DeviceValueSheet.tsx": "drill-up inside a sheet",
+  "components/events/track/TrackDetailView.tsx": "track detail: previous track inside the modal",
+  "screens/CameraDetailScreen.tsx": "immersive camera: its own chrome over the picture",
+  "screens/retrain/editor/RetrainEditorScreen.tsx": "previous-frame ACTION, not a back",
+  "media/MediaMovieScreen.tsx": "media page: no frame bar (media is not framed)",
+  "media/MediaSeriesScreen.tsx": "media page: no frame bar (media is not framed)",
+  "media/MediaPlayerScreen.tsx": "player over the picture",
+  "media/MediaPlayerBars.tsx": "player chrome over the picture",
+};
+
+const CHEVRON_USE = /<(ChevronLeft|ArrowLeft)\b|\bicon\s*[=:]\s*\{?\s*(ChevronLeft|ArrowLeft)\b/;
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -67,13 +96,13 @@ function findViolations(files: readonly string[], root = SRC): Violation[] {
     if (/\binsets\.top\b/.test(src) && INSETS_TOP_ALLOWED[rel] === undefined)
       out.push({ rel, rule: "insets.top spent for a header outside the allow-list" });
     if (/\bHeaderBackButton\b/.test(src)) out.push({ rel, rule: "HeaderBackButton (Back is the shell's ‹ chevron)" });
-    if (/<GlassButton\b[^>]*icon=\{\s*(ChevronLeft|ArrowLeft)\s*\}/.test(src))
-      out.push({ rel, rule: "a GlassButton ‹ back (use ShellBackButton)" });
+    if (CHEVRON_USE.test(src) && CHEVRON_ALLOWED[rel] === undefined)
+      out.push({ rel, rule: "a ‹ / ← control outside the allow-list (use ShellBackButton)" });
   }
   return out;
 }
 
-const FILES = [...walk(path.join(SRC, "screens")), ...walk(path.join(SRC, "components"))];
+const FILES = ["screens", "components", "media", "apps"].flatMap((d) => walk(path.join(SRC, d)));
 
 describe("no screen draws its own header", () => {
   it("the scan sees the screens and components", () => {
@@ -87,6 +116,8 @@ describe("no screen draws its own header", () => {
   it("every allow-list entry still exists and still needs its entry", () => {
     for (const rel of Object.keys(TOP_INSET_HOOK_ALLOWED))
       expect(/\buseScreenTopInset\s*\(/.test(code(path.join(SRC, rel))), rel).toBe(true);
+    for (const rel of Object.keys(CHEVRON_ALLOWED))
+      expect(CHEVRON_USE.test(code(path.join(SRC, rel))), rel).toBe(true);
     for (const rel of Object.keys(INSETS_TOP_ALLOWED))
       expect(/\binsets\.top\b|\buseScreenTopInset\s*\(/.test(code(path.join(SRC, rel))), rel).toBe(true);
   });

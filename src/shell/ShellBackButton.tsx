@@ -17,10 +17,13 @@ const ICON_SIZE = 22;
 export function ShellBackButton({
   onPress,
   testID,
+  size = BAR_BACK_HIT,
   style,
 }: {
   readonly onPress: () => void;
   readonly testID?: string;
+  /** Hit box side; a host thinner than the bar's 44 (the web strip) passes its own height. */
+  readonly size?: number;
   /** Placement in the host row (an offset, a margin); the hit box is fixed here. */
   readonly style?: StyleProp<ViewStyle>;
 }): React.JSX.Element {
@@ -37,7 +40,7 @@ export function ShellBackButton({
       accessibilityRole="button"
       accessibilityLabel={t("common.back")}
       style={[
-        { width: BAR_BACK_HIT, height: BAR_BACK_HIT, alignItems: "center", justifyContent: "center" },
+        { width: size, height: size, alignItems: "center", justifyContent: "center" },
         style,
       ]}
     >

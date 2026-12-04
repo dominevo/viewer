@@ -15,12 +15,12 @@ import { Badge } from '../components/ui/Badge.js'
 import { hapticTap } from '../lib/haptics.js'
 import { RotateCw } from '../lib/icons.js'
 import { backOrCameras } from '../navigation/back-or-cameras.js'
+import { ShellBackButton } from '../shell/ShellBackButton.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING } from '../theme/tokens.js'
 import { frameController } from './frame-controller.js'
-import { stripHasAvatar, webStripHeight } from './shell-model.js'
+import { SHELL_STRIP_HEIGHT, stripHasAvatar, webStripHeight } from './shell-model.js'
 import { ShellAvatarButton } from './ShellAvatarButton.js'
-import { ShellBackButton } from '../shell/ShellBackButton.js'
 
 export interface ShellStripProps {
   readonly title: string
@@ -57,7 +57,7 @@ export function ShellStrip({ title, local, railShown, onReload }: ShellStripProp
       ]}
     >
       {stripHasAvatar({ railShown }) ? <ShellAvatarButton kind="full" /> : null}
-      <ShellBackButton testID="app-strip-back" onPress={onBack} />
+      <ShellBackButton size={SHELL_STRIP_HEIGHT} testID="app-strip-back" onPress={onBack} />
       <Text numberOfLines={1} style={[styles.title, { color: colors.foreground }]}>
         {title}
       </Text>
