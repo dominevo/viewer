@@ -95,6 +95,8 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   readonly immersiveOwners: readonly string[]
   /** The path the embedded app last reported, to tick its nav item. */
   readonly framePath: string | null
+  /** The app whose failure screen is up; `switchServer` neither files nor carries it. */
+  readonly failedApp: AppId
   hydrate: () => Promise<void>
   /** Show an app; it becomes the one remembered. */
   open: (app: ActiveApp, entryPath?: string) => void
@@ -110,6 +112,8 @@ interface AppSwitcherState extends PersistedAppSwitcher {
    * the old one, carry it to the new one, and let the launch resolution pick.
    */
   switchServer: (toServerId: string) => void
+  /** The app on screen is showing its failure screen (or recovered): a failed app is never filed or carried. */
+  setFailedApp: (appId: AppId | null) => void
   openShellSheet: (kind: ShellSheetKind) => void
   closeShellSheet: () => void
   setServerSwitch: (target: { readonly name: string } | null) => void
@@ -138,6 +142,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   serverSwitch: null,
   immersiveOwners: [],
   framePath: null,
+  failedApp: null,
   hydrate: async () => {
     if (get().hydrated) return
     let raw: string | null = null
@@ -151,7 +156,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   open: (app, entryPath) => {
     const { serverId, lastAppByServer, launchPreference } = get()
     const byServer = serverId === null ? lastAppByServer : { ...lastAppByServer, [serverId]: app.appId }
-    set({ active: app, lastApp: app.appId, lastAppByServer: byServer, shellSheet: null, entryPath: entryPath ?? null, framePath: null })
+    set({ active: app, lastApp: app.appId, lastAppByServer: byServer, failedApp: null, shellSheet: null, entryPath: entryPath ?? null, framePath: null })
     persist({ lastApp: app.appId, launchPreference, lastAppByServer: byServer })
   },
   remember: (appId) => {
@@ -170,13 +175,16 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
     persist({ lastApp: get().lastApp, launchPreference, lastAppByServer: get().lastAppByServer })
   },
   setServerId: (serverId) => set({ serverId }),
+  setFailedApp: (failedApp) => set({ failedApp }),
   switchServer: (toServerId) => {
-    const { serverId, active, lastApp, launchPreference, lastAppByServer } = get()
-    const byServer = serverId === null ? lastAppByServer : { ...lastAppByServer, [serverId]: active.appId }
+    const { serverId, active, lastApp, launchPreference, lastAppByServer, failedApp } = get()
+    const shown = active.appId === failedApp ? null : active.appId
+    const byServer = serverId === null ? lastAppByServer : { ...lastAppByServer, [serverId]: shown }
     set({
       serverId: toServerId,
       lastAppByServer: byServer,
-      carried: { appId: active.appId },
+      failedApp: null,
+      carried: { appId: shown },
       active: { appId: DEFAULT_APP },
       entryPath: null,
       framePath: null,
@@ -194,5 +202,5 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   setFramePath: (framePath) => set({ framePath }),
   clearEntryPath: () => set({ entryPath: null }),
   resetSession: () =>
-    set({ active: { appId: DEFAULT_APP }, entryPath: null, framePath: null, launchSettled: false, carried: null, shellSheet: null }),
+    set({ active: { appId: DEFAULT_APP }, failedApp: null, entryPath: null, framePath: null, launchSettled: false, carried: null, shellSheet: null }),
 }))

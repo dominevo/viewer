@@ -15,7 +15,7 @@ import { registerHostBack } from '../host-back.js'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { PluginLoad } from '../plugin-loader.js'
 
-const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad, calls: 0, rail: false }))
+const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad, calls: 0, rail: false, serverUrl: 'http://hub' as string | null }))
 
 vi.mock('../plugin-loader.js', () => ({
   loadPlugin: async () => {
@@ -28,7 +28,7 @@ vi.mock('../plugin-loader.js', () => ({
 vi.mock('@react-navigation/native', () => ({ NavigationIndependentTree: ({ children }: { children: unknown }) => children }))
 vi.mock('../plugin-cache.js', () => ({ pluginCache: () => ({}) }))
 vi.mock('../host-modules.js', () => ({ hostRequire: () => () => null }))
-vi.mock('../../data/use-thumb-auth.js', () => ({ useThumbAuth: () => ({ serverUrl: 'http://hub' }) }))
+vi.mock('../../data/use-thumb-auth.js', () => ({ useThumbAuth: () => ({ serverUrl: load.serverUrl }) }))
 vi.mock('../../app/ServerProvider.js', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   useServer: () => ({ token: 't', server: { id: 'hub-1' } }),
@@ -47,7 +47,8 @@ const info = {
 beforeEach(() => {
   load.calls = 0
   load.rail = false
-  useAppStore.setState({ active: { appId: 'media' }, lastApp: 'media', lastAppByServer: {} })
+  load.serverUrl = 'http://hub'
+  useAppStore.setState({ active: { appId: 'media' }, lastApp: 'media', lastAppByServer: {}, serverId: null, carried: null, failedApp: null })
 })
 afterEach(cleanup)
 
@@ -121,5 +122,52 @@ describe('plugin shell chrome: rail, reload, insets, back', () => {
     off()
     view.unmount()
     expect(await frameController.back()).toBe(false)
+  })
+})
+
+describe('plugin failure bookkeeping (planning#908)', () => {
+  it('files the plugin as last used again once a Retry succeeds', async () => {
+    load.result = { status: 'network', message: 'x' } as PluginLoad
+    const view = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
+    await waitFor(() => view.getByTestId('plugin-leave'))
+    await waitFor(() => expect(useAppStore.getState().lastApp).toBeNull())
+    load.result = { status: 'ok', component: () => null } as unknown as PluginLoad
+    expect(frameController.reload()).toBe(true)
+    await waitFor(() => expect(view.queryByTestId('plugin-leave')).toBeNull())
+    await waitFor(() => expect(useAppStore.getState().lastApp).toBe('media'))
+  })
+
+  it('a server switch while the error screen is up never files the failed plugin', async () => {
+    useAppStore.getState().setServerId('hub-1')
+    load.result = { status: 'network', message: 'x' } as PluginLoad
+    const view = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
+    await waitFor(() => view.getByTestId('plugin-leave'))
+    await waitFor(() => expect(useAppStore.getState().lastApp).toBeNull())
+    useAppStore.getState().switchServer('hub-2')
+    const s = useAppStore.getState()
+    expect(s.lastAppByServer['hub-1']).toBeNull()
+    expect(s.carried?.appId ?? null).toBeNull()
+    expect(s.lastApp).toBeNull()
+  })
+
+  it('ends in a failure with the way out when there is no plugin reference to load', async () => {
+    load.serverUrl = null
+    const view = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
+    const leave = await waitFor(() => view.getByTestId('plugin-leave'))
+    await waitFor(() => expect(useAppStore.getState().lastApp).toBeNull())
+    fireEvent.click(leave)
+    expect(useAppStore.getState().active.appId).toBeNull()
+  })
+
+  it('a plugin that throws while rendering offers the way out and files the Viewer as last used', async () => {
+    const Crash = (): null => {
+      throw new Error('render boom')
+    }
+    load.result = { status: 'ok', component: Crash } as unknown as PluginLoad
+    const view = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
+    const leave = await waitFor(() => view.getByTestId('plugin-leave'))
+    await waitFor(() => expect(useAppStore.getState().lastApp).toBeNull())
+    fireEvent.click(leave)
+    expect(useAppStore.getState().active.appId).toBeNull()
   })
 })

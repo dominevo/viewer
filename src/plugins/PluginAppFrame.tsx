@@ -5,7 +5,7 @@
  * component in its own navigation tree. A bundle that fails never takes the app down: every outcome
  * has a screen here.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import { NavigationIndependentTree } from '@react-navigation/native'
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -36,7 +36,8 @@ export interface PluginAppFrameProps {
   readonly initialPath?: string
 }
 
-type State = { readonly status: 'loading' } | PluginLoad
+/** `unavailable`: there is nothing to load yet (no server address / hub id), so the frame must not wait forever. */
+type State = { readonly status: 'loading' } | { readonly status: 'unavailable' } | PluginLoad
 
 export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFrameProps): React.JSX.Element {
   const { t } = useTranslation()
@@ -54,7 +55,10 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
   )
 
   useEffect(() => {
-    if (ref === null) return undefined
+    if (ref === null) {
+      setState({ status: 'unavailable' })
+      return undefined
+    }
     let alive = true
     setState({ status: 'loading' })
     void loadPlugin(ref, { fetchText: (uri, headers) => fetchPluginText(uri, entry.version, headers, fetch), cache: pluginCache(), require: hostRequire() }).then((result) => {
@@ -80,13 +84,34 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
   // A plugin that failed must not be what "Open at launch: Last used" reopens: file the Viewer as last used.
   const failed = state.status !== 'loading' && state.status !== 'ok'
   const leave = useCallback(() => useAppStore.getState().open({ appId: null }), [])
+  // The plugin was filed away as failed: a later successful Retry files it back as last used.
+  const demoted = useRef(false)
+  // A render crash happens inside the commit of `ok`: its effect must not file the plugin back over it.
+  const crashed = useRef(false)
+  const appId = info.app.id
   useEffect(() => {
-    if (failed) useAppStore.getState().remember(null)
-  }, [failed])
+    const store = useAppStore.getState()
+    if (failed) {
+      demoted.current = true
+      store.setFailedApp(appId)
+      store.remember(null)
+    } else if (state.status === 'loading') {
+      crashed.current = false
+    } else if (state.status === 'ok' && !crashed.current) {
+      store.setFailedApp(null)
+      if (demoted.current) {
+        demoted.current = false
+        store.remember(appId)
+      }
+    }
+  }, [failed, state.status, appId])
   const onCrash = useCallback((error: Error) => {
-    log.error('plugin', `${info.app.id} crashed while rendering`, { error: error.message })
+    log.error('plugin', `${appId} crashed while rendering`, { error: error.message })
+    demoted.current = true
+    crashed.current = true
+    useAppStore.getState().setFailedApp(appId)
     useAppStore.getState().remember(null)
-  }, [info.app.id])
+  }, [appId])
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]} testID="plugin-app-frame">
@@ -118,6 +143,10 @@ function Body({ state, title, appId, initialPath, onRetry, onLeave, onCrash, t }
   switch (state.status) {
     case 'loading':
       return <ConnectingIndicator visible label={t('v2.apps.opening', { name: title })} dotColor={colors.primary} />
+    case 'unavailable':
+      return (
+        <EmptyState tone="danger" title={t('v2.apps.openFailed', { name: title })} body={t('v2.apps.pluginNetworkBody', { name: title })} action={{ label: t('v2.apps.pluginRetry'), onPress: onRetry }} secondaryAction={leaveAction} />
+      )
     case 'host-mismatch':
       return <EmptyState title={t('v2.apps.pluginUpdateTitle', { name: title })} body={t('v2.apps.pluginUpdateBody', { name: title })} secondaryAction={leaveAction} testID="plugin-host-mismatch" />
     case 'network':
