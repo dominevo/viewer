@@ -46,6 +46,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
         'Le pagine di film e serie mostrano la copertina sotto una barra trasparente',
         'Le app fornite dagli addon usano più parti del Viewer (base per Media)',
         'Le sezioni della Libreria seguono i permessi impostati dall\'admin',
+        'Il telecomando dei dispositivi è disponibile per ogni utente abilitato dall\'admin',
       ],
     },
   },
