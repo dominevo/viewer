@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.45',
+    date: '2026-12-04',
+    notes: {
+      en: ['LOCAL / REMOTE now shows in the account menu, for every app'],
+      it: ['LOCALE / REMOTO ora è nel menu account, per ogni app'],
+    },
+  },
+  {
     version: '0.1.44',
     date: '2026-12-04',
     notes: {

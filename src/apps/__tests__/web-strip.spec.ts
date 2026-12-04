@@ -1,8 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Planning#915 S7: what the web strip shows is published by the host that is mounted — its route
- * badge and whether it can reload — and gone when that host is. The app host starts its overlay
+ * Planning#915 S7: what the web strip shows is published by the host that is mounted — whether it can reload — and gone when that host is. The app host starts its overlay
  * right below the strip the frame draws.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -44,7 +43,7 @@ vi.mock('../../data/use-apps.js', () => ({
   }),
 }))
 
-const IDLE: WebStripState = { local: null, reloadable: false }
+const IDLE: WebStripState = { reloadable: false }
 
 function Host({ strip }: { strip: WebStripState }): null {
   usePublishWebStrip(strip)
@@ -82,49 +81,41 @@ describe('the app host overlay starts below the strip', () => {
 
 describe('usePublishWebStrip', () => {
   it('publishes while mounted and returns the store to idle on unmount', () => {
-    const view = mountScreen(React.createElement(Host, { strip: { local: true, reloadable: true } }))
-    expect(useWebStripStore.getState()).toMatchObject({ local: true, reloadable: true })
+    const view = mountScreen(React.createElement(Host, { strip: { reloadable: true } }))
+    expect(useWebStripStore.getState()).toMatchObject({ reloadable: true })
     view.unmount()
     expect(useWebStripStore.getState()).toMatchObject(IDLE)
   })
 
-  it('switching from app A to app B shows B (no badge, no reload), not A', () => {
+  it('switching from app A to app B shows B (no reload), not A', () => {
     let switchTo: (key: string) => void = () => undefined
     const Switcher = (): React.JSX.Element => {
       const [key, setKey] = React.useState('a')
       switchTo = setKey
-      return React.createElement(Host, { key, strip: key === 'a' ? { local: true, reloadable: true } : IDLE })
+      return React.createElement(Host, { key, strip: key === 'a' ? { reloadable: true } : IDLE })
     }
     const view = frame(React.createElement(Switcher))
-    expect(view.getByText('LOCAL')).toBeTruthy()
     expect(view.getByTestId('app-strip-reload')).toBeTruthy()
     act(() => switchTo('b'))
-    expect(view.queryByText('LOCAL')).toBeNull()
     expect(view.queryByTestId('app-strip-reload')).toBeNull()
   })
 })
 
-describe('the route badge through the frame', () => {
-  it.each([
-    [true, 'LOCAL'],
-    [false, 'REMOTE'],
-    [null, null],
-  ])('local %s', (local, label) => {
-    const view = frame(React.createElement(Host, { strip: { local, reloadable: true } }))
-    for (const text of ['LOCAL', 'REMOTE']) {
-      if (text === label) expect(view.getByText(text)).toBeTruthy()
-      else expect(view.queryByText(text)).toBeNull()
-    }
+describe('the strip no longer carries the route badge', () => {
+  it('draws neither LOCAL nor REMOTE', () => {
+    const view = frame(React.createElement(Host, { strip: { reloadable: true } }))
+    expect(view.queryByText('LOCAL')).toBeNull()
+    expect(view.queryByText('REMOTE')).toBeNull()
   })
 })
 
 describe('EmbeddedApp publishes what its plan allows', () => {
-  it('a new-tab plan is not reloadable and carries the live route', async () => {
+  it('a new-tab plan is not reloadable', async () => {
     vi.doUnmock('../EmbeddedApp.js')
     const { EmbeddedApp: Real } = await vi.importActual<typeof import('../EmbeddedApp.js')>('../EmbeddedApp.js')
     const info = { addonId: 'a', app: { id: 'admin', label: { key: 'apps.admin', fallback: 'Admin' }, entry: { kind: 'web', path: '/admin', auth: 'session-cookie' } } } as never
     mountScreen(React.createElement(Real, { info, title: 'Admin' }), { hub: {} })
-    await vi.waitFor(() => expect(useWebStripStore.getState().local).not.toBeNull())
+    await new Promise((r) => setTimeout(r, 0))
     expect(useWebStripStore.getState().reloadable).toBe(false)
   })
 })

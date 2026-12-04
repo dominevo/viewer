@@ -77,7 +77,7 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   // Same shell chrome as a framed app: the frame draws the strip above, reload = run the load again.
-  usePublishWebStrip({ local: null, reloadable: true })
+  usePublishWebStrip({ reloadable: true })
   useEffect(() => frameController.attachReload(retry), [retry])
   // The strip's Back asks the plugin first; attached for exactly as long as the plugin is mounted, so no stale controller runs.
   useEffect(() => frameController.attach(async () => runHostBack()), [])

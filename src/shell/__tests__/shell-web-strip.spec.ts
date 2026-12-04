@@ -56,7 +56,7 @@ function frame(): ReturnType<typeof mountScreen> {
 beforeEach(() => {
   resetRouterStub();
   env.rail = true;
-  useWebStripStore.setState({ local: true, reloadable: true });
+  useWebStripStore.setState({ reloadable: true });
   useAppStore.setState({ active: { appId: "admin" } });
 });
 afterEach(() => {
@@ -97,7 +97,7 @@ describe("the frame draws the web strip", () => {
     expect(reload).toHaveBeenCalledTimes(1);
     release();
     cleanup();
-    useWebStripStore.setState({ local: null, reloadable: false });
+    useWebStripStore.setState({ reloadable: false });
     expect(frame().queryByTestId("app-strip-reload")).toBeNull();
   });
 

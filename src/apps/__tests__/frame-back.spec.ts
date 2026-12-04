@@ -83,7 +83,7 @@ describe('goBackInFrame', () => {
 describe('the shell strip Back and reload', () => {
   beforeEach(() => resetRouterStub())
   const onReload = vi.fn()
-  const strip = () => mountScreen(React.createElement(ShellStrip, { title: 'Admin', local: true, railShown: false, onReload }))
+  const strip = () => mountScreen(React.createElement(ShellStrip, { title: 'Admin', railShown: false, onReload }))
 
   it('a frame that moved back keeps the shell where it is', async () => {
     const back = vi.fn(() => Promise.resolve(true))
@@ -127,7 +127,7 @@ describe('the shell strip Back and reload', () => {
   })
 
   it('draws no avatar when the shell rail already holds it', () => {
-    const view = mountScreen(React.createElement(ShellStrip, { title: 'Admin', local: true, railShown: true, onReload }))
+    const view = mountScreen(React.createElement(ShellStrip, { title: 'Admin', railShown: true, onReload }))
     expect(view.queryByTestId('shell-avatar-button')).toBeNull()
     expect(view.getByTestId('app-strip-back')).toBeTruthy()
   })

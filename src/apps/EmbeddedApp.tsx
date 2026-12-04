@@ -189,7 +189,6 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
 
   // The shell frame draws the strip above this app; what only this host knows goes to it.
   usePublishWebStrip({
-    local: liveBase === null ? null : loaded.status === 'ready' ? loaded.local : nowLocal,
     reloadable: plan?.kind !== 'new-tab',
   })
 

@@ -52,7 +52,7 @@ function frame(): ReturnType<typeof mountScreen> {
 beforeEach(() => {
   resetRouterStub();
   env.rail = true;
-  useWebStripStore.setState({ local: true, reloadable: true });
+  useWebStripStore.setState({ reloadable: true });
 });
 afterEach(() => {
   cleanup();

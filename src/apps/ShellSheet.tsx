@@ -15,10 +15,12 @@ import type { AppLabel } from '@dominevo/types'
 
 import { ActivitySection } from '../activity/ActivitySection.js'
 import { useServer } from '../app/ServerProvider.js'
+import { Badge } from '../components/ui/Badge.js'
 import { MenuRow } from '../components/ui/MenuRow.js'
 import { PickerSheet, PickerSheetButton } from '../components/ui/PickerSheet.js'
 import { serverDisplayName } from '../connection/hub-origin.js'
 import { serverLabelOf } from '../connection/server-name.js'
+import { useRouteBadge } from './use-route-badge.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { useMe } from '../data/use-me.js'
 import { hapticTap } from '../lib/haptics.js'
@@ -46,6 +48,7 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
   const { data: me } = useMe()
   const { catalog } = useAppCatalog()
   const shell = useShellApps()
+  const local = useRouteBadge()
   const { goApp, goGeneralSettings, goAccount } = useShellActions()
   const launchPreference = useAppStore((s) => s.launchPreference)
   const activeAppId = useAppStore((s) => s.active.appId)
@@ -139,10 +142,17 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
             <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={1}>
               {me == null ? t('v2.settings.accountUnknown') : `${me.username} · ${me.isAdmin ? t('v2.settings.roleAdmin') : t('v2.settings.roleViewer')}`}
             </Text>
-            {serverName !== '' ? (
-              <Text style={[styles.sub, { color: colors.foregroundMuted }]} numberOfLines={1}>
-                {serverName}
-              </Text>
+            {serverName !== '' || local !== null ? (
+              <View style={styles.serverLine}>
+                {serverName !== '' ? (
+                  <Text style={[styles.sub, styles.serverName, { color: colors.foregroundMuted }]} numberOfLines={1}>
+                    {serverName}
+                  </Text>
+                ) : null}
+                {local === null ? null : (
+                  <Badge size="sm" tone={local ? 'success' : 'warning'} label={t(local ? 'v2.apps.routeLocal' : 'v2.apps.routeRemote')} />
+                )}
+              </View>
             ) : null}
           </View>
         </View>
@@ -163,6 +173,8 @@ const styles = StyleSheet.create({
   who: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md },
   whoText: { flex: 1, gap: SPACING.xs },
   name: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.bold },
+  serverLine: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  serverName: { flexShrink: 1 },
   sub: { fontSize: TYPOGRAPHY.size.sm },
   section: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.medium, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm },
   appsBlock: { borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: SPACING.sm, paddingBottom: SPACING.sm },

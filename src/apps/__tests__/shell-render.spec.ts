@@ -14,6 +14,9 @@ import { frameController } from '../frame-controller.js'
 import { ShellRail } from '../ShellRail.js'
 import { ShellSheet } from '../ShellSheet.js'
 
+const route = vi.hoisted(() => ({ base: 'http://hub' as string | null, channel: 'lan' as string }))
+vi.mock('../../connection/use-live-hub-url.js', () => ({ useLiveHubUrl: () => route.base }))
+vi.mock('../../connection/use-route-channel.js', () => ({ useRouteChannel: () => route.channel }))
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )
@@ -40,7 +43,11 @@ const HUB = {
   'apps.listApps': [VIEWER, ADMIN],
 }
 
-beforeEach(() => useAppStore.getState().closeShellSheet())
+beforeEach(() => {
+  route.base = 'http://hub'
+  route.channel = 'lan'
+  useAppStore.getState().closeShellSheet()
+})
 afterEach(cleanup)
 
 describe('the shell rail', () => {
@@ -55,6 +62,26 @@ describe('the shell rail', () => {
     const view = mountScreen(React.createElement(ShellRail), { hub: HUB })
     fireEvent.click(view.getByTestId('shell-avatar-button'))
     expect(useAppStore.getState().shellSheet).toBe('account')
+  })
+})
+
+describe('the route badge lives in the sheet, for every app', () => {
+  it.each(['account', 'full'] as const)('%s sheet: LOCAL on the local network', (kind) => {
+    const view = mountScreen(React.createElement(ShellSheet, { kind }), { hub: HUB })
+    expect(within(view.getByTestId('shell-sheet-who')).getByText('LOCAL')).toBeTruthy()
+  })
+
+  it('REMOTE when the route is remote', () => {
+    route.channel = 'public'
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    expect(within(view.getByTestId('shell-sheet-who')).getByText('REMOTE')).toBeTruthy()
+  })
+
+  it('no badge while the live hub address is unknown', () => {
+    route.base = null
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    expect(view.queryByText('LOCAL')).toBeNull()
+    expect(view.queryByText('REMOTE')).toBeNull()
   })
 })
 

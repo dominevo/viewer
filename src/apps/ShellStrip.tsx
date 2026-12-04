@@ -1,6 +1,6 @@
 /**
  * ShellStrip — the slim strip (40 px plus the top inset) the shell frame draws over a web app, at
- * every width and on every platform: [avatar] [back] app name · route badge · [reload]. The avatar
+ * every width and on every platform: [avatar] [back] app name · [reload]. The avatar
  * is there only where no rail carries it. Back goes back inside the app while the frame really
  * moves back, and at the app's root returns to the previous screen, or to the Cameras tab when
  * there is none. Nothing of the framed app's own navigation is drawn here: the app owns it.
@@ -11,7 +11,6 @@ import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Badge } from '../components/ui/Badge.js'
 import { hapticTap } from '../lib/haptics.js'
 import { RotateCw } from '../lib/icons.js'
 import { backOrCameras } from '../navigation/back-or-cameras.js'
@@ -24,14 +23,12 @@ import { ShellAvatarButton } from './ShellAvatarButton.js'
 
 export interface ShellStripProps {
   readonly title: string
-  /** `null` while the route is not known: no badge rather than a wrong one. */
-  readonly local: boolean | null
   /** The shell rail is drawn: it carries the avatar, the strip does not. */
   readonly railShown: boolean
   readonly onReload?: () => void
 }
 
-export function ShellStrip({ title, local, railShown, onReload }: ShellStripProps): React.JSX.Element {
+export function ShellStrip({ title, railShown, onReload }: ShellStripProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
@@ -61,9 +58,6 @@ export function ShellStrip({ title, local, railShown, onReload }: ShellStripProp
       <Text numberOfLines={1} style={[styles.title, { color: colors.foreground }]}>
         {title}
       </Text>
-      {local === null ? null : (
-        <Badge size="sm" tone={local ? 'success' : 'warning'} label={t(local ? 'v2.apps.routeLocal' : 'v2.apps.routeRemote')} />
-      )}
       <View style={styles.spacer} />
       {onReload !== undefined ? (
         <Pressable

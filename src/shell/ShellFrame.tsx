@@ -101,7 +101,6 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
         {showWeb ? (
           <ShellStrip
             title={webApp.title}
-            local={webStrip.local}
             railShown={railShown}
             onReload={webStrip.reloadable ? () => void frameController.reload() : undefined}
           />
