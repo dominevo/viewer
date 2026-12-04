@@ -133,18 +133,6 @@ export function libraryTileImageState({ hasSource, loading, broken }: LibraryTil
   return 'placeholder'
 }
 
-/** Window width (pt) from which the header's primary "+" also shows its label. */
-export const LIBRARY_LABEL_MIN_WIDTH = 600
-
-/**
- * Whether the Library header's primary action wears its label ("+ New
- * person") or is the bare "+". A phone has no room for it beside the chips,
- * the sort and the `⋯`; a tablet or desktop does.
- */
-export function libraryPrimaryShowsLabel(windowWidth: number): boolean {
-  return Number.isFinite(windowWidth) && windowWidth >= LIBRARY_LABEL_MIN_WIDTH
-}
-
 /**
  * Bottom padding (pt) of a Library grid BEFORE the floating tab bar's inset
  * (`useTabScrollPadding` adds that). `SPACING['2xl']`: the last row ends clear

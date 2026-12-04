@@ -54,7 +54,6 @@ describe('the condition is visible without opening anything', () => {
     // A speed-dial is shut almost all of the time, so the label alone would
     // explain a short strip only to someone already looking for the reason.
     expect(camerasFab).toContain('REEL_FILTER_DOT_TEST_ID')
-    expect(camerasFab).toContain('badge: reelNarrowed')
   })
 
   it('counts the DEFAULT as narrowed on both of those', () => {

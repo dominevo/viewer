@@ -533,8 +533,7 @@ export function ArtifactsScreen({ embedded = false }: ArtifactsScreenProps) {
           testID: 'artifacts-date',
         }}
         filters={libraryFilters}
-        primary={createExport}
-        primaryInShell={{ anchorRef: primaryAnchor, openRef: primaryOpen }}
+        primary={{ ...createExport, inShell: { anchorRef: primaryAnchor, openRef: primaryOpen } }}
         summary={(state !== 'connected' && items.length === 0) || isLoading ? ' ' : t('v2.artifacts.count', { count: items.length })}
         onReset={onClear}
         testID="artifacts-filter-bar"

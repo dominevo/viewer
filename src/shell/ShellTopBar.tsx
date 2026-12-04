@@ -265,7 +265,7 @@ const createStyles = (colors: ColorTokens) =>
       right: SPACING.sm,
       width: BADGE_SIZE,
       height: BADGE_SIZE,
-      borderRadius: RADIUS.sm,
+      borderRadius: RADIUS.pill,
       backgroundColor: colors.primary,
     },
     hitActive: { backgroundColor: colors.surface, borderRadius: RADIUS.lg },

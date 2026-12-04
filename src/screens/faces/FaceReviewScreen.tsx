@@ -548,11 +548,11 @@ export function FaceReviewScreen() {
     subjects: personFacet,
   })
 
-  // Fixed block under the scope bar: ONE row of chips with the eye, the `⋯`
-  // menu (same item ids and meanings as the Plates page) and the primary "+"
-  // at its end, then the count. It sits outside the list, so nothing above the
-  // grid moves when an action runs.
-  // The page's ONE primary action lives in the shell's top bar, not in the filter row.
+  // Fixed block under the scope bar: ONE row of chips with the eye and the `⋯`
+  // menu (same item ids and meanings as the Plates page) at its end, then the
+  // count. It sits outside the list, so nothing above the grid moves when an
+  // action runs. The page's ONE primary action (New person) is not in this row:
+  // it is a button of the shell's top bar, declared here.
   const barActions = useMemo(
     () => [
       {

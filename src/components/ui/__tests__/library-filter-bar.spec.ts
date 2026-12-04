@@ -114,7 +114,6 @@ describe('LibraryFilterBar — the one header row (2026-10-21)', () => {
     testID: 'bar-display',
     sections: [{ title: 'MARK-Sort by', options: [{ key: 'time', label: 'MARK-By time' }], selected: ['time'], onToggle: vi.fn() }],
   }
-  const primary = { id: 'new', label: 'MARK-New person', icon: Plus, onPress: vi.fn(), testID: 'bar-primary' }
   const more: readonly OverflowMenuItem[] = [{ id: 'select', icon: CheckSquare, label: 'MARK-Select', onPress: vi.fn() }]
 
   function mountBar(width: number) {
@@ -124,7 +123,6 @@ describe('LibraryFilterBar — the one header row (2026-10-21)', () => {
         filters: [cameras(0, vi.fn())],
         onReset: vi.fn(),
         tools: [display],
-        primary,
         more,
         moreTestID: 'bar-more',
         summary: 'MARK-14 faces',
@@ -143,11 +141,9 @@ describe('LibraryFilterBar — the one header row (2026-10-21)', () => {
     await waitFor(() => expect(byText(document.body, 'MARK-By time')).toBeDefined())
   })
 
-  it('offers the `⋯` menu and the primary action at the row end, with the count under it', async () => {
+  it('offers the `⋯` menu at the row end, with the count under it', async () => {
     const { getByTestId } = mountBar(390)
     expect(getByTestId('bar-summary').textContent).toBe('MARK-14 faces')
-    fireEvent.click(getByTestId('bar-primary'))
-    expect(primary.onPress).toHaveBeenCalledTimes(1)
     fireEvent.click(getByTestId('bar-more'))
     await waitFor(() => expect(byText(document.body, 'MARK-Select')).toBeDefined())
   })
@@ -173,13 +169,6 @@ describe('LibraryFilterBar — the one header row (2026-10-21)', () => {
     await waitFor(() => expect(byText(document.body, 'MARK-Display body')).toBeDefined())
   })
 
-  it('labels the primary action only where there is room for it', () => {
-    const phone = mountBar(390)
-    expect(byText(phone.container, 'MARK-New person')).toBeUndefined()
-    phone.unmount()
-    const tablet = mountBar(820)
-    expect(byText(tablet.container, 'MARK-New person')).toBeDefined()
-  })
 })
 
 function HeaderWithOverflow({ items }: { readonly items: readonly OverflowMenuItem[] }): React.JSX.Element {

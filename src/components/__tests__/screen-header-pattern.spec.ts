@@ -82,10 +82,8 @@ describe('one header pattern', () => {
 
   it('ScreenHeader draws the back and the actions as GlassButtons', () => {
     const header = readFileSync(path.join(SRC, 'components/ScreenHeader.tsx'), 'utf8')
-    // Back, the icon action, and the labelled (pill) primary action — every
-    // one of them a GlassButton.
-    expect(header.match(/<GlassButton/g)?.length).toBe(3)
-    expect(header).toContain('shape="pill"')
+    // Back and the icon action — each a GlassButton.
+    expect(header.match(/<GlassButton/g)?.length).toBe(2)
     expect(header).not.toContain('<Pressable')
   })
 })

@@ -4,14 +4,15 @@
  * one thing. Layout agreed with the operator on 2026-10-21 (second pass, the
  * same day — a header in ONE row under the scope bar):
  *
- *   [📅 date ▾] [Cameras 3 ▾] [Classes ▾] [Reset ✕] [actions…] →|  (eye) (⋯) (+)
+ *   [📅 date ▾] [Cameras 3 ▾] [Classes ▾] [Reset ✕] [actions…] →|  (eye) (⋯)
  *   200 faces                                                   ← summary
  *
  * The chips scroll; the right end does not. It holds the page's tools (icons
- * that open their menu — the review pages' eye holds the order), its `⋯` menu (`HeaderOverflowMenu`) and its
- * ONE primary action as "+" — labelled only where there is room (tablet and
- * desktop widths). Under the shell's frame the primary is NOT drawn here: the page declares it
- * into the top bar (`useShellHeader`), and a menu-opening primary hands the bar `primaryInShell`. The pages used to spend three rows on this (a header with
+ * that open their menu — the review pages' eye holds the order) and its `⋯` menu
+ * (`HeaderOverflowMenu`). The page's ONE primary action ("+") is NOT in this row (planning#915
+ * S5c): the page declares it into the shell's top bar (`useShellHeader`). A plain press needs
+ * nothing from this bar; a primary that opens a menu (Artifacts' New export) passes `primary` with
+ * its `inShell` handshake, and the bar opens that menu anchored to the bar button. The pages used to spend three rows on this (a header with
  * ⋯ + the labelled action, a lone sort row, the chips) before the first tile.
  *
  * Each page passes a DECLARATIVE list of facets and keeps its filter state
@@ -43,14 +44,12 @@ import type { ViewInstance } from 'react-native'
 import React, { memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { Calendar, Plus, X, type LucideIcon } from '../../lib/icons.js'
+import { Calendar, X, type LucideIcon } from '../../lib/icons.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { useViewportSize } from '../../hooks/use-viewport-size.js'
 import { HeaderActionCluster, type HeaderAction } from '../ScreenHeader.js'
 import { AnchoredMenu } from './AnchoredMenu.js'
 import { useHeaderOverflowMenu, type OverflowMenuItem } from './HeaderOverflowMenu.js'
-import { libraryPrimaryShowsLabel } from './library-grid.js'
 import type { AnchorRect } from './dropdown-placement.js'
 import { MonthCalendar } from './MonthCalendar.js'
 import { libraryDateLabel, startOfLocalDay } from '../../lib/local-day.js'
@@ -126,7 +125,7 @@ export interface LibraryToolDef extends LibraryMenuContent {
   readonly testID?: string
 }
 
-/** The page's ONE primary action: a glass "+" (or its own glyph) at the row's end. */
+/** The page's ONE primary action: its menu content (the button lives in the shell's top bar). */
 export interface LibraryPrimaryDef extends Omit<LibraryActionDef, 'icon'> {
   readonly icon?: LucideIcon
 }
@@ -152,10 +151,9 @@ export interface LibraryDateDef {
 }
 
 /**
- * The page's primary action lives in the shell's top bar (planning#915 S5c): the page declares the
- * button there and hands the bar its anchor and an opener, so the bar's menu (a destination list,
- * as New export's camera picker) still opens, anchored to that button. The bar draws no "+" itself.
- * A primary that is a plain press needs none of this: the page declares it and passes no `primary`.
+ * The handshake for a primary whose button is in the shell's top bar (planning#915 S5c) but whose
+ * menu (a destination list, as New export's camera picker) this bar owns: the page declares the
+ * button there and hands the bar its anchor and an opener.
  */
 export interface LibraryPrimaryInShell {
   /** The bar button's box: a ref on the declared action (`ShellActionDecl.anchorRef`). */
@@ -171,10 +169,8 @@ export interface LibraryFilterBarProps {
   readonly actions?: readonly LibraryActionDef[]
   /** Secondary tools as icon buttons at the right end. */
   readonly tools?: readonly LibraryToolDef[]
-  /** The page's ONE primary action, drawn as "+" at the right end. */
-  readonly primary?: LibraryPrimaryDef
-  /** Set when the primary's button is in the shell's top bar rather than this row. */
-  readonly primaryInShell?: LibraryPrimaryInShell
+  /** The menu of the page's ONE primary action; its button is in the shell's top bar (`inShell`). */
+  readonly primary?: LibraryPrimaryDef & { readonly inShell: LibraryPrimaryInShell }
   /** The page's `⋯` menu items, at the right end (absent / empty ⇒ no `⋯`). */
   readonly more?: readonly OverflowMenuItem[]
   readonly moreTestID?: string
@@ -201,7 +197,6 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
   actions = [],
   tools = [],
   primary,
-  primaryInShell,
   more = [],
   moreTestID,
   summary,
@@ -211,7 +206,6 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
 }: LibraryFilterBarProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const { width } = useViewportSize()
   const overflow = useHeaderOverflowMenu(more, moreTestID)
   const anchors = useRef(new Map<string, React.RefObject<ViewInstance | null>>())
   const [open, setOpen] = useState<OpenMenu | null>(null)
@@ -230,8 +224,8 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
   }
 
   const openMenu = (menu: OpenMenu): void => {
-    const inShell = primaryInShell !== undefined && menu.kind === 'action' && menu.id === primary?.id
-    ;(inShell ? primaryInShell.anchorRef : refFor(`${menu.kind}:${menu.id}`)).current?.measureInWindow((x, y, width, height) => {
+    const inShell = primary !== undefined && menu.kind === 'action' && menu.id === primary.id
+    ;(inShell ? primary.inShell.anchorRef : refFor(`${menu.kind}:${menu.id}`)).current?.measureInWindow((x, y, width, height) => {
       setAnchor({ x, y, width, height })
       setOpen(menu)
     })
@@ -239,8 +233,8 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
   const close = useCallback(() => setOpen(null), [])
   // The shell's button asks this bar to open the primary's menu.
   useLayoutEffect(() => {
-    if (primaryInShell === undefined || primary === undefined) return undefined
-    const { openRef } = primaryInShell
+    if (primary === undefined) return undefined
+    const { openRef } = primary.inShell
     openRef.current = () => openMenu({ kind: 'action', id: primary.id })
     return () => {
       openRef.current = null
@@ -304,7 +298,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
         : [...actions, ...tools, ...(primary !== undefined ? [primary] : [])].find((a) => a.id === open.id)
   const menuKey = open === null ? '' : `${open.kind}:${open.id}`
 
-  // The right end: the tools, `⋯`, then the primary "+" (labelled where there is room).
+  // The right end: the tools, then `⋯`.
   const endActions: HeaderAction[] = []
   for (const tool of tools) {
     endActions.push({
@@ -318,17 +312,6 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
     })
   }
   if (more.length > 0) endActions.push(overflow.action)
-  if (primary !== undefined && primaryInShell === undefined) {
-    endActions.push({
-      id: primary.id,
-      icon: primary.icon ?? Plus,
-      label: primary.label,
-      showLabel: libraryPrimaryShowsLabel(width),
-      anchorRef: refFor(`action:${primary.id}`),
-      onPress: primary.onPress ?? (() => openMenu({ kind: 'action', id: primary.id })),
-      testID: primary.testID,
-    })
-  }
 
   return (
     <View style={styles.wrap} testID={testID}>
@@ -398,7 +381,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
         visible={content !== undefined}
         onRequestClose={close}
         anchor={anchor}
-        align={tools.some((tool) => tool.id === open?.id) || (primaryInShell !== undefined && primary?.id === open?.id) ? 'end' : 'start'}
+        align={tools.some((tool) => tool.id === open?.id) || primary?.id === open?.id ? 'end' : 'start'}
         minWidth={content?.menuWidth ?? 280}
         estimatedHeight={content?.estimatedHeight ?? 420}
       >

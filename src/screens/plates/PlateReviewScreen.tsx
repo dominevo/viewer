@@ -405,13 +405,13 @@ export function PlateReviewScreen(): React.JSX.Element {
     subjects: plateFacet,
   })
 
-  // Fixed block under the scope bar: ONE row — chips, then the eye, the `⋯`
-  // menu (`HeaderOverflowMenu`, the same item ids and meanings as People) and
-  // the primary "+" — and the count. Outside the list, so nothing above the
-  // grid moves when an action runs. There is NO plate recompute on the hub
+  // Fixed block under the scope bar: ONE row — chips, then the eye and the `⋯`
+  // menu (`HeaderOverflowMenu`, the same item ids and meanings as People) — and
+  // the count. Outside the list, so nothing above the grid moves when an action
+  // runs. The page's ONE primary action (New vehicle) is not in this row: it is
+  // a button of the shell's top bar, declared here. There is NO plate recompute on the hub
   // (`plateGallery` has no rescore method), so the menu's last item re-reads
   // the list and is named for exactly that — never "recompute".
-  // The page's ONE primary action lives in the shell's top bar, not in the filter row.
   const barActions = useMemo(
     () => [
       {

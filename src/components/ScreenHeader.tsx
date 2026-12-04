@@ -35,13 +35,6 @@ export interface HeaderAction {
   /** Receives the button's box, for a menu that anchors to it (`measureInWindow`). */
   readonly anchorRef?: React.Ref<ViewInstance>
   /**
-   * Draw the label beside the icon — a glass PILL instead of a disc. For a
-   * page's ONE primary action ("+ Person"); everything else stays an icon,
-   * usually behind the page's `⋯` menu (`HeaderOverflowMenu`). Only where a row draws the
-   * cluster itself (the Library filter bar): the shell's inner bar draws every action as an icon.
-   */
-  readonly showLabel?: boolean
-  /**
    * A small dot on the icon: the control's state is narrowed away from its default (a filter is
    * on) and the closed button must say so. Drawn by the shell's top bar.
    */
@@ -76,14 +69,8 @@ interface ScreenHeaderProps {
   readonly inset?: boolean
 }
 
-const pillStyles = StyleSheet.create({
-  content: { flexDirection: 'row', gap: SPACING.sm, paddingHorizontal: SPACING.lg },
-  label: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
-})
-
 /**
- * The glass action buttons of a header — discs, and a pill for a labelled
- * (`showLabel`) primary action. Exported so a header row that is not a
+ * The glass action buttons of a header — discs. Exported so a header row that is not a
  * `ScreenHeader` (the Library filter bar's right end) draws the SAME buttons
  * rather than a look-alike; `size` is the only thing such a row changes.
  */
@@ -99,23 +86,6 @@ export function HeaderActionCluster({
     <GlassGroup style={{ flexDirection: 'row', alignItems: 'center', gap: HEADER_ACTION_GAP }}>
       {actions.map((a) => (
         <View key={a.id} ref={a.anchorRef} collapsable={false}>
-          {a.showLabel === true ? (
-            <GlassButton
-              label={a.label}
-              onPress={a.onPress}
-              active={a.active}
-              disabled={a.disabled}
-              shape="pill"
-              style={{ height: size }}
-              contentStyle={[pillStyles.content, { height: size }]}
-              testID={a.testID}
-            >
-              <a.icon size={Math.round(size * 0.42)} color={colors.foreground} />
-              <Text style={[pillStyles.label, { color: colors.foreground }]} numberOfLines={1}>
-                {a.label}
-              </Text>
-            </GlassButton>
-          ) : (
             <GlassButton
               icon={a.icon}
               label={a.label}
@@ -125,7 +95,6 @@ export function HeaderActionCluster({
               size={size}
               testID={a.testID}
             />
-          )}
         </View>
       ))}
     </GlassGroup>

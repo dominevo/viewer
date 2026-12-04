@@ -20,7 +20,6 @@ import {
   libraryGridColumns,
   libraryTileLongPress,
   libraryGridColumnsFor,
-  libraryPrimaryShowsLabel,
   libraryTileAspect,
   libraryTileImageState,
   libraryTileWidth,
@@ -108,14 +107,6 @@ describe('libraryTileImageState', () => {
   })
   it('is a skeleton only while the source is still being fetched — unknown is not absent', () => {
     expect(libraryTileImageState({ hasSource: false, loading: true, broken: false })).toBe('loading')
-  })
-})
-
-describe('libraryPrimaryShowsLabel', () => {
-  it('is the bare "+" on a phone and labelled on a tablet or desktop', () => {
-    expect(libraryPrimaryShowsLabel(390)).toBe(false)
-    expect(libraryPrimaryShowsLabel(820)).toBe(true)
-    expect(libraryPrimaryShowsLabel(1440)).toBe(true)
   })
 })
 
