@@ -1,6 +1,6 @@
 /**
- * ShellFrame — the chrome the shell draws around the app's screens (planning#915). Step 3:
- * the top bar and the bottom bar of the Viewer's tab roots. The slot (the Stack and its overlays) is always the
+ * ShellFrame — the chrome the shell draws around the app's screens (planning#915). The top bar (a root's, or an
+ * inner screen's) and the bottom bar of the Viewer. The slot (the Stack and its overlays) is always the
  * same child of the same parent, so a bar appearing or leaving never remounts a route.
  */
 import React, { useMemo } from "react";
@@ -9,10 +9,11 @@ import { usePathname, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 
 import { TopInsetSpentContext } from "../navigation/shell-top-inset.js";
-import { frameBars } from "./shell-frame-model.js";
+import { backTarget, frameBars, resolveBack } from "./shell-frame-model.js";
+import { topHeader, useShellHeaderStore } from "./shell-header-store.js";
 import { ShellBottomBar } from "./ShellBottomBar.js";
 import { ShellTopBar } from "./ShellTopBar.js";
-import { viewerApp, viewerRootActions } from "./viewer-app.js";
+import { frameDrawsInnerBar, viewerApp, viewerRootActions } from "./viewer-app.js";
 
 export interface ShellFrameProps {
   /** The slot: the navigator, always the same child of the same parent. */
@@ -43,15 +44,41 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
       }),
     [t, router, pathname],
   );
-  const showTop = bars.top === "root";
-  // Step 4 moves the bar's owner, not its routes: it shows on the tab roots only, as the
-  // tab navigator's bar did (the stacked screens covered it). The inner screens get it in step 5.
+  const declared = useShellHeaderStore((s) => topHeader(s.owners));
+  // An inner screen wears the bar only where it declared a header AND the route is one the
+  // frame covers (`ScreenHeader` then draws nothing); a screen that draws its own header
+  // without declaring (camera detail, an open grid, the rest of the inventory) is left alone.
+  const showInner =
+    bars.top === "inner" && frameDrawsInnerBar(path) && declared !== null;
+  const showTop = bars.top === "root" || showInner;
   const showBottom = bars.bottom && showTop;
+  // Back is resolved when pressed (the stack may have changed since the render); whether the
+  // bar draws a Back at all is known without it: an inner screen's owner is never "none".
+  const backWanted =
+    resolveBack(declared?.back, backTarget(viewerApp, path, true)).kind !==
+    "none";
+  const inner = {
+    onBack: backWanted
+      ? (): void => {
+          const intent = resolveBack(
+            declared?.back,
+            backTarget(viewerApp, path, router.canGoBack()),
+          );
+          if (intent.kind === "custom") intent.run();
+          else if (intent.kind === "pop") router.back();
+          else if (intent.kind === "replace") router.replace(intent.href);
+        }
+      : null,
+  };
   return (
     <>
       <View style={styles.frame}>
         {showTop ? (
-          <ShellTopBar pathname={pathname} rootActions={rootActions} />
+          <ShellTopBar
+            pathname={pathname}
+            rootActions={rootActions}
+            inner={showInner ? inner : undefined}
+          />
         ) : null}
         <TopInsetSpentContext.Provider value={showTop}>
           <View style={styles.slot}>{children}</View>

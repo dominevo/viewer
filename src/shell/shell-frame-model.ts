@@ -6,7 +6,9 @@
 import type {
   ActiveFrame,
   AppNavItem,
+  BackIntent,
   BackTarget,
+  ShellBack,
   FrameBars,
   ShellAppNav,
   TabPressIntent,
@@ -61,8 +63,28 @@ export function frameBars(input: FrameBarsInput): FrameBars {
     return { top: "hidden", bottom: false };
   return {
     top: isItemRoot(nav, pathname) ? "root" : "inner",
-    bottom: !keyboardOpen,
+    bottom: !keyboardOpen && !hidesBottomBar(nav, pathname),
   };
+}
+
+function hidesBottomBar(nav: ShellAppNav, pathname: string): boolean {
+  const path = cleanPath(pathname);
+  return (nav.bottomBarHiddenFor ?? []).some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+  );
+}
+
+/**
+ * What the inner bar's Back does. A screen's own handler wins, `none` draws no Back, and
+ * `auto` (or nothing declared) is the model's `backTarget`.
+ */
+export function resolveBack(
+  back: ShellBack | undefined,
+  target: BackTarget,
+): BackIntent {
+  if (typeof back === "function") return { kind: "custom", run: back };
+  if (back === "none") return { kind: "none" };
+  return target;
 }
 
 /**

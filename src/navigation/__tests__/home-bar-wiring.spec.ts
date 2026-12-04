@@ -37,10 +37,11 @@ describe('the top bar wiring (#691)', () => {
     }
   })
 
-  it('the inner bar is the screen header with a ☰, and only where the route map says inner', () => {
+  it('the inner bar is the frame\'s: ScreenHeader declares into it only where the route map says inner, and carries no ☰', () => {
     const header = read('components/ScreenHeader.tsx')
-    expect(header).toMatch(/barKindForPath\(pathname\) === 'inner'/)
-    expect(header).toMatch(/<HeaderMenuButton \/>/)
+    expect(header).toMatch(/frameDrawsInnerBar\(pathname\)/)
+    expect(header).not.toMatch(/HeaderMenuButton/)
+    expect(read('shell/viewer-app.ts')).toMatch(/barKindForPath\(pathname\) === "inner"/)
   })
 
   it('the camera screen stays bar-less: no home bar, no header menu in it', () => {

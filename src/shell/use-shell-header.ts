@@ -1,6 +1,6 @@
 /**
  * A screen declares what the frame's top bar shows (planning#915). Claimed in a layout
- * effect while the screen is FOCUSED, so the first painted frame already has the title; a
+ * effect while the screen is FOCUSED, so the first painted frame already has the title (`enabled: false` claims nothing: a screen whose route the frame does not cover); a
  * stack screen stays mounted under the one pushed over it, so it releases on blur and
  * re-claims on focus. The latest focused owner wins. The spec carries live closures
  * (`actions`, `back`), so a changed spec re-claims in place.
@@ -17,11 +17,12 @@ export function sameSpec(a: ShellHeaderSpec, b: ShellHeaderSpec): boolean {
     a.title === b.title &&
     a.subtitle === b.subtitle &&
     a.back === b.back &&
-    a.actions === b.actions
+    a.actions === b.actions &&
+    a.right === b.right
   );
 }
 
-export function useShellHeader(next: ShellHeaderSpec): void {
+export function useShellHeader(next: ShellHeaderSpec, enabled = true): void {
   const kept = useRef(next);
   if (!sameSpec(kept.current, next)) kept.current = next;
   const spec = kept.current;
@@ -30,10 +31,10 @@ export function useShellHeader(next: ShellHeaderSpec): void {
   const claim = useShellHeaderStore((s) => s.claim);
   const release = useShellHeaderStore((s) => s.release);
   useLayoutEffect(() => {
-    if (focused) claim(owner, spec);
-  }, [focused, owner, spec, claim]);
+    if (focused && enabled) claim(owner, spec);
+  }, [focused, enabled, owner, spec, claim]);
   useLayoutEffect(() => {
-    if (!focused) return undefined;
+    if (!focused || !enabled) return undefined;
     return () => release(owner);
-  }, [focused, owner, release]);
+  }, [focused, enabled, owner, release]);
 }

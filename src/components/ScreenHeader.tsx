@@ -8,9 +8,9 @@ import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { ChevronLeft, type LucideIcon } from '../lib/icons.js'
 import { GlassButton } from './ui/GlassButton.js'
 import { GlassGroup } from './ui/GlassSurface.js'
-import { barKindForPath } from '../navigation/bar-kind.js'
-import { HeaderMenuButton } from '../navigation/HeaderMenuButton.js'
 import { useScreenTopInset } from '../navigation/shell-top-inset.js'
+import { frameDrawsInnerBar } from '../shell/viewer-app.js'
+import { useShellHeader } from '../shell/use-shell-header.js'
 import {
   HEADER_ACTION_GAP,
   HEADER_BUTTON_SIZE,
@@ -65,12 +65,6 @@ interface ScreenHeaderProps {
    * cleared once, not twice.
    */
   readonly inset?: boolean
-  /**
-   * The ☰ that opens the app drawer, at the far right. Default: shown on an
-   * inner screen (a header with a back button on a detail route, see
-   * `navigation/bar-kind.ts`), never on a picture or a list page.
-   */
-  readonly menu?: boolean
 }
 
 const pillStyles = StyleSheet.create({
@@ -151,12 +145,16 @@ export function HeaderBackButton({
  *  with a glass back button, one title style and glass action buttons, all
  *  sized by `screen-header-metrics.ts`. Screens compose this instead of reading
  *  insets or drawing their own back/action buttons. */
-export function ScreenHeader({ title, subtitle, left, actions, right, onBack, bordered = false, inset = true, menu }: ScreenHeaderProps) {
+export function ScreenHeader({ title, subtitle, left, actions, right, onBack, bordered = false, inset = true }: ScreenHeaderProps) {
   const topInset = useScreenTopInset()
   const pathname = usePathname()
-  const showMenu = menu ?? (onBack !== undefined && barKindForPath(pathname) === 'inner')
+  // Where the frame draws an inner bar (planning#915), this header only DECLARES into it: the
+  // frame owns the chrome and the Back. Elsewhere (a picture, media, a plugin) it draws as ever.
+  const framed = frameDrawsInnerBar(pathname)
+  useShellHeader({ title, subtitle, back: onBack, actions, right }, framed)
   const { colors, mode } = useTheme()
   const { t } = useTranslation()
+  if (framed) return null
   const leftSlot = onBack ? (
     <HeaderBackButton onPress={onBack} testID="header-back" />
   ) : (
@@ -205,7 +203,6 @@ export function ScreenHeader({ title, subtitle, left, actions, right, onBack, bo
         )}
         {actions && actions.length > 0 ? <HeaderActionCluster actions={actions} /> : null}
         {right}
-        {showMenu ? <HeaderMenuButton /> : null}
       </View>
     </BlurView>
   )

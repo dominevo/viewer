@@ -5,6 +5,7 @@
  */
 import type { AppNavItem } from "@dominevo/types";
 
+import { barKindForPath } from "../navigation/bar-kind.js";
 import {
   activeNavSegment,
   isNotificationsActive,
@@ -39,6 +40,9 @@ const EXTRA_OWNERS: Readonly<Record<string, string>> = Object.freeze({
   "/retrain": "events",
   "/remote": "cameras",
   "/device": "cameras",
+  // The shell's own pages, opened from the avatar sheet: they hang off the Viewer's home.
+  "/general-settings": "cameras",
+  "/account": "cameras",
 });
 
 function isUnder(path: string, prefix: string): boolean {
@@ -67,7 +71,18 @@ export const viewerApp: ShellAppNav = {
   sections: [{ id: "main", label: null, items: navItems.map(declare) }],
   hiddenRoots: [declare(notificationsItem)],
   ownerOf: viewerOwnerOf,
+  // The shell's own pages stand alone: no bottom bar (planning#915 Q4).
+  bottomBarHiddenFor: ["/general-settings", "/account"],
 };
+
+/**
+ * Does the frame draw the inner top bar here? The route is one the route map calls inner
+ * and an entry owns. Camera detail and an open grid are pictures (`none`), media and the
+ * plugins are no entry's: they keep their own header, and `ScreenHeader` keeps drawing there.
+ */
+export function frameDrawsInnerBar(pathname: string): boolean {
+  return barKindForPath(pathname) === "inner" && viewerOwnerOf(pathname) !== null;
+}
 
 export const NOTIFICATIONS_ACTION_TEST_ID = "shell-top-bar-bell";
 

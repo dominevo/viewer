@@ -7,6 +7,7 @@
  * specs read it directly.
  */
 import type { AppNavItem, AppNavSection } from "@dominevo/types";
+import type { ReactNode } from "react";
 
 import type { HeaderAction } from "../components/ScreenHeader.js";
 
@@ -27,6 +28,8 @@ export interface ShellAppNav {
   readonly ownerOf: (pathname: string) => string | null;
   /** Actions the top bar shows on every root of this app. */
   readonly rootActions?: readonly ShellActionDecl[];
+  /** Path prefixes whose screens carry no bottom bar (a prefix matches itself and what is under it). */
+  readonly bottomBarHiddenFor?: readonly string[];
 }
 
 /** How a screen asks the top bar to back out. */
@@ -38,6 +41,8 @@ export interface ShellHeaderSpec {
   readonly subtitle?: string;
   readonly back?: ShellBack;
   readonly actions?: readonly ShellActionDecl[];
+  /** Non-button content after the actions (a text label, a status). */
+  readonly right?: ReactNode;
 }
 
 /** The top bar the frame draws: a root list page, an inner screen, a web app, or none. */
@@ -62,3 +67,8 @@ export type BackTarget =
   | { readonly kind: "pop" }
   | { readonly kind: "replace"; readonly href: string }
   | { readonly kind: "none" };
+
+/** What pressing the inner bar's Back does: the screen's own handler, or the model's answer. */
+export type BackIntent =
+  | { readonly kind: "custom"; readonly run: () => void }
+  | BackTarget;

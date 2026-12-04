@@ -9,6 +9,10 @@
  *   - `wide` (56 px, beside the shell rail, which carries the avatar and the Activity button):
  *     the section title at the left, then the root actions.
  *
+ * An inner screen wears the same solid bar in its inner form: ‹ Back, the title the screen
+ * declared (`useShellHeader`), then its actions — no avatar, no ☰, no bell (the bell is the
+ * Viewer's root action). The frame decides what Back does.
+ *
  * It spends the top safe-area inset once; the screens below read `useScreenTopInset()` and
  * spend none (`TopInsetSpentContext`, provided by `ShellFrame`).
  */
@@ -20,6 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShellAvatarButton } from "../apps/ShellAvatarButton.js";
 import { useShellRailShown } from "../apps/use-shell.js";
 import { hapticTap } from "../lib/haptics.js";
+import { ChevronLeft } from "../lib/icons.js";
 import { homeBarHeight, homeBarVariant } from "../navigation/bar-kind.js";
 import { isItemActive, routeItems } from "../navigation/nav-items.js";
 import { useTheme } from "../theme/theme-provider.js";
@@ -33,6 +38,7 @@ import type { ShellActionDecl } from "./shell-frame-types.js";
 import { topHeader, useShellHeaderStore } from "./shell-header-store.js";
 
 export const SHELL_TOP_BAR_TEST_ID = "shell-top-bar";
+export const SHELL_BACK_TEST_ID = "shell-back";
 
 const HIT = 40;
 const ICON_SIZE = 22;
@@ -56,9 +62,14 @@ export const RootActionButton = memo(function RootActionButton({
       hitSlop={6}
       accessibilityRole="button"
       accessibilityLabel={action.label}
-      accessibilityState={{ selected: active }}
+      disabled={action.disabled === true}
+      accessibilityState={{ selected: active, disabled: action.disabled === true }}
       // Flattened: an `asChild` slot spreads the child's style, and an array becomes `{0:…,1:…}` (#919).
-      style={StyleSheet.flatten([styles.hit, active && styles.hitActive])}
+      style={StyleSheet.flatten([
+        styles.hit,
+        active && styles.hitActive,
+        action.disabled === true && styles.hitDisabled,
+      ])}
     >
       <action.icon
         size={ICON_SIZE}
@@ -73,11 +84,17 @@ export interface ShellTopBarProps {
   readonly pathname: string;
   /** The app's root actions (the Viewer's bell), already bound to the router. */
   readonly rootActions: readonly ShellActionDecl[];
+  /**
+   * The inner form: present on an inner screen. `onBack` is what Back does, `null` when the
+   * screen declared no Back. Absent = the root form.
+   */
+  readonly inner?: { readonly onBack: (() => void) | null };
 }
 
 export const ShellTopBar = memo(function ShellTopBar({
   pathname,
   rootActions,
+  inner,
 }: ShellTopBarProps): React.JSX.Element {
   const { colors } = useTheme();
   const { t } = useTranslation();
@@ -91,10 +108,15 @@ export const ShellTopBar = memo(function ShellTopBar({
     isItemActive(pathname === "/" ? "/cameras" : pathname, tab.segment),
   );
   const title =
-    declared?.title ?? (section === undefined ? "" : t(`nav.${section.key}`));
-  const cluster = rootActions.map((action) => (
-    <RootActionButton key={action.id} action={action} />
-  ));
+    declared?.title ??
+    (section === undefined || inner !== undefined ? "" : t(`nav.${section.key}`));
+  const cluster = (inner === undefined ? rootActions : (declared?.actions ?? [])).map(
+    (action) => (
+      <View key={action.id} ref={action.anchorRef} collapsable={false}>
+        <RootActionButton action={action} />
+      </View>
+    ),
+  );
 
   return (
     <View
@@ -110,7 +132,38 @@ export const ShellTopBar = memo(function ShellTopBar({
         },
       ]}
     >
-      {variant === "wide" ? (
+      {inner !== undefined ? (
+        <>
+          {inner.onBack === null ? null : (
+            <Pressable
+              testID={SHELL_BACK_TEST_ID}
+              onPress={() => {
+                hapticTap();
+                inner.onBack?.();
+              }}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={t("common.back")}
+              style={styles.back}
+            >
+              <ChevronLeft size={ICON_SIZE} color={colors.foreground} />
+              <Text style={styles.backLabel}>{t("common.back")}</Text>
+            </Pressable>
+          )}
+          <View style={styles.titleBlock}>
+            <Text style={styles.innerTitle} numberOfLines={1} accessibilityRole="header">
+              {title}
+            </Text>
+            {declared?.subtitle ? (
+              <Text style={styles.subtitle} numberOfLines={1}>
+                {declared.subtitle}
+              </Text>
+            ) : null}
+          </View>
+          {cluster}
+          {declared?.right}
+        </>
+      ) : variant === "wide" ? (
         <>
           <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
             {title}
@@ -154,8 +207,30 @@ const createStyles = (colors: ColorTokens) =>
       alignItems: "center",
       justifyContent: "center",
     },
+    hitDisabled: { opacity: 0.4 },
     hitActive: { backgroundColor: colors.surface, borderRadius: RADIUS.lg },
     spacer: { flex: 1 },
+    back: {
+      flexDirection: "row",
+      alignItems: "center",
+      height: HIT,
+      marginLeft: -SPACING.xs,
+      paddingRight: SPACING.sm,
+    },
+    backLabel: {
+      color: colors.foreground,
+      fontSize: TYPOGRAPHY.size.md,
+    },
+    titleBlock: { flex: 1, minWidth: 0 },
+    innerTitle: {
+      color: colors.foreground,
+      fontSize: TYPOGRAPHY.size.lg,
+      fontWeight: TYPOGRAPHY.weight.bold,
+    },
+    subtitle: {
+      color: colors.foregroundSubtle,
+      fontSize: TYPOGRAPHY.size.sm,
+    },
     // The tab's title, centred on the BAR, not on the room left between the buttons.
     centre: {
       position: "absolute",

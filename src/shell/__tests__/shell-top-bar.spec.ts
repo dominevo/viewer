@@ -86,7 +86,7 @@ describe("shell top bar", () => {
     expect(off.getByTestId("shell-top-bar-bell").style.backgroundColor).toBe("");
   });
 
-  it("draws no bar below a root (an inner page keeps its own header)", () => {
+  it("draws no bar below a root for a screen that declares no header (it keeps its own)", () => {
     expect(frame("/settings/cameras").queryByTestId("shell-top-bar")).toBeNull();
   });
 });

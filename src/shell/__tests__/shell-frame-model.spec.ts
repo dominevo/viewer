@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   backTarget,
+  resolveBack,
   cleanPath,
   frameBars,
   isItemRoot,
@@ -99,6 +100,50 @@ describe("frameBars", () => {
       top: "inner",
       bottom: false,
     });
+  });
+});
+
+describe("frameBars — screens that carry no bottom bar", () => {
+  const hidden: ShellAppNav = {
+    ...nav,
+    bottomBarHiddenFor: ["/rule"],
+  };
+  it("an inner route under a declared prefix keeps the inner top bar and loses the bottom bar", () => {
+    expect(bars("/rule/3", { nav: hidden })).toEqual({
+      top: "inner",
+      bottom: false,
+    });
+    expect(bars("/rule", { nav: hidden })).toEqual({
+      top: "inner",
+      bottom: false,
+    });
+  });
+  it("a sibling that merely starts with the prefix keeps its bottom bar", () => {
+    const other: ShellAppNav = { ...hidden, bottomBarHiddenFor: ["/sett"] };
+    expect(bars("/settings/cameras", { nav: other }).bottom).toBe(true);
+  });
+  it("other routes are unaffected", () => {
+    expect(bars("/settings/cameras", { nav: hidden })).toEqual({
+      top: "inner",
+      bottom: true,
+    });
+  });
+});
+
+describe("resolveBack", () => {
+  it("a screen's own back wins over the model", () => {
+    const run = (): void => undefined;
+    expect(resolveBack(run, { kind: "pop" })).toEqual({ kind: "custom", run });
+  });
+  it("auto (or nothing declared) follows the model", () => {
+    expect(resolveBack("auto", { kind: "pop" })).toEqual({ kind: "pop" });
+    expect(resolveBack(undefined, { kind: "replace", href: "/x" })).toEqual({
+      kind: "replace",
+      href: "/x",
+    });
+  });
+  it("none draws no back, whatever the model says", () => {
+    expect(resolveBack("none", { kind: "pop" })).toEqual({ kind: "none" });
   });
 });
 
