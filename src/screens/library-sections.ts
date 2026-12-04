@@ -62,10 +62,10 @@ export const LIBRARY_SECTION_LABEL_KEYS: Readonly<Record<LibrarySectionKey, stri
 
 /** The feature each gated section needs, in the order the sections follow the base ones. */
 const FEATURE_SECTIONS: readonly { readonly section: LibrarySectionKey; readonly feature: ViewerFeatureId }[] = [
-  { section: 'review', feature: 'face-assignment' },
-  { section: 'plates', feature: 'plate-assignment' },
-  { section: 'scenes', feature: 'scenes' },
-  { section: 'retrain', feature: 'retrain' },
+  { section: 'review', feature: 'analytics.faces' },
+  { section: 'plates', feature: 'analytics.plates' },
+  { section: 'scenes', feature: 'analytics.scenes' },
+  { section: 'retrain', feature: 'analytics.retrain' },
 ]
 
 /**
@@ -90,7 +90,7 @@ export function librarySectionsFor(
  * (`ScenesScreen`) carries no access rule.
  */
 export function scenesSectionOffered(granted: readonly ViewerFeatureId[], flags: FeatureFlags = FEATURE_FLAGS): boolean {
-  return flags.scenesLibrary && granted.includes('scenes')
+  return flags.scenesLibrary && granted.includes('analytics.scenes')
 }
 
 /** Build the segmented-control options (labels resolved via the passed `t`).

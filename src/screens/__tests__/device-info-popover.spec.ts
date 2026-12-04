@@ -19,6 +19,12 @@ vi.mock('react-native-webview', async () => {
   return { __esModule: true, WebView, default: WebView }
 })
 
+// The read behind this screen is an admin's (planning#921): mount as one.
+vi.mock('../../data/use-me.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../data/use-me.js')>()),
+  useIsAdmin: () => true,
+}))
+
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )

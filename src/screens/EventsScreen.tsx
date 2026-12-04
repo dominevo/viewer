@@ -72,7 +72,7 @@ export function EventsScreen() {
   const reviewedTrackIds = useDebugStatusStore((s) => s.reviewedIds)
   const filter = useEventsFilterStore((s) => s.filter)
   const isAdmin = useIsAdmin()
-  const canAssignFaces = useHasFeature('face-assignment')
+  const canAssignFaces = useHasFeature('analytics.faces')
 
   const { settings } = useSettings()
   const density = settings.events.gridDensity

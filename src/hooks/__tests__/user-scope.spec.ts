@@ -272,16 +272,37 @@ describe('allowsGrade', () => {
   })
 })
 
-describe('parseUserScope — role and features (D921)', () => {
-  it('reads a viewer row and its known features, dropping ids this build does not know', () => {
-    const parsed = parseUserScope(wire({ role: 'viewer', features: ['retrain', 'teleport', 'retrain', 'scenes'] }))
-    expect(parsed?.role).toBe('viewer')
-    expect(parsed?.features).toEqual(['retrain', 'scenes'])
+describe('parseUserScope — role and features (planning#921)', () => {
+  it('reads a grants person and its effective feature ids, dropping app roots and ids this build does not know', () => {
+    const parsed = parseUserScope(
+      wire({ role: 'grants', features: ['analytics.retrain', 'app:viewer', 'teleport', 'analytics.retrain', 'analytics.scenes'] }),
+    )
+    expect(parsed?.role).toBe('grants')
+    expect(parsed?.features).toEqual(['analytics.retrain', 'analytics.scenes'])
   })
 
-  it('gives every non-viewer role no features, whatever the wire says', () => {
-    expect(parseUserScope(wire({ role: 'scoped', features: ['retrain'] }))?.features).toEqual([])
-    expect(parseUserScope(wire({ isAdmin: true, role: 'admin', features: ['retrain'] }))?.features).toEqual([])
+  it('an OLD hub payload (role viewer, old feature ids) still gates, mapped to the new ids', () => {
+    const parsed = parseUserScope(
+      wire({ role: 'viewer', features: ['face-assignment', 'plate-assignment', 'retrain', 'scenes', 'media', 'teleport'] }),
+    )
+    expect(parsed?.role).toBe('viewer')
+    expect(parsed?.features).toEqual([
+      'analytics.faces',
+      'analytics.plates',
+      'analytics.retrain',
+      'analytics.scenes',
+      'media.library',
+    ])
+  })
+
+  it('grants no features without a features list (an old build contract: fail closed)', () => {
+    expect(parseUserScope(wire({ role: 'grants' }))?.features).toEqual([])
+    expect(parseUserScope(wire({ role: 'viewer' }))?.features).toEqual([])
+  })
+
+  it('gives every other role no features, whatever the wire says', () => {
+    expect(parseUserScope(wire({ role: 'scoped', features: ['analytics.retrain'] }))?.features).toEqual([])
+    expect(parseUserScope(wire({ isAdmin: true, role: 'admin', features: ['analytics.retrain'] }))?.features).toEqual([])
   })
 
   it('derives the role from isAdmin on a hub older than roles', () => {

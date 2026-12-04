@@ -17,9 +17,9 @@ describe('progress writer stamping', () => {
 })
 
 describe('the /media layout gate', () => {
-  it('wraps the whole route group in FeatureRouteGate feature="media"', () => {
+  it('wraps the whole route group in FeatureRouteGate feature="media.library"', () => {
     const src = readFileSync(new URL('../../../app/(app)/media/_layout.tsx', import.meta.url), 'utf8')
-    expect(src).toMatch(/<FeatureRouteGate feature="media">[\s\S]*<Stack[\s\S]*<\/FeatureRouteGate>/)
+    expect(src).toMatch(/<FeatureRouteGate feature="media.library">[\s\S]*<Stack[\s\S]*<\/FeatureRouteGate>/)
   })
 })
 
@@ -32,10 +32,10 @@ describe('the shell drawer hides a feature-gated native app', () => {
   const ids = (c: AppCatalog): string[] => (c.status === 'answered' ? c.apps.map((a) => a.app.id) : [])
 
   it('without the feature the media app is dropped, the others stay', () => {
-    expect(ids(filterAppsByFeature(catalog, ['scenes']))).toEqual(['viewer', 'x'])
+    expect(ids(filterAppsByFeature(catalog, ['analytics.scenes']))).toEqual(['viewer', 'x'])
   })
   it('with the feature it is listed', () => {
-    expect(ids(filterAppsByFeature(catalog, ['media']))).toEqual(['media', 'viewer', 'x'])
+    expect(ids(filterAppsByFeature(catalog, ['media.library']))).toEqual(['media', 'viewer', 'x'])
   })
   it('an unanswered catalog is passed through untouched', () => {
     expect(filterAppsByFeature({ status: 'pending' }, [])).toEqual({ status: 'pending' })

@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery } from './cap-query.js'
+import { useIsAdmin } from './use-me.js'
 
 /** `pending` = not answered yet (never read as "not configured"); `absent` = the
- *  hub answered and no address is flagged / resolved as public. */
+ *  hub answered and no address is flagged / resolved as public; `unavailable` =
+ *  this session may not read the hub's addresses (an admin read), so nothing was asked. */
 export type HubPublicEndpoint =
   | { readonly status: 'pending' }
+  | { readonly status: 'unavailable' }
   | { readonly status: 'absent' }
   | { readonly status: 'present'; readonly url: string }
 
@@ -25,9 +28,10 @@ export function publicEndpointOf(raw: unknown): string | null {
  *  flagged public on the Network page) — never config or env. */
 export function useHubPublicEndpoint(enabled: boolean): HubPublicEndpoint {
   const { controller, state } = useConnection()
+  const isAdmin = useIsAdmin()
   const query = useQuery<string | null>({
     queryKey: ['v2', 'hub-public-endpoint'],
-    enabled: enabled && state === 'connected',
+    enabled: enabled && isAdmin && state === 'connected',
     staleTime: 60_000,
     queryFn: async () => {
       const system = controller.getSystem()
@@ -43,6 +47,7 @@ export function useHubPublicEndpoint(enabled: boolean): HubPublicEndpoint {
       return publicEndpointOf(raw)
     },
   })
+  if (!isAdmin) return { status: 'unavailable' }
   if (query.status === 'success') {
     return query.data === null ? { status: 'absent' } : { status: 'present', url: query.data }
   }

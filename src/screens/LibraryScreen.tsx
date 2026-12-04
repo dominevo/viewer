@@ -7,8 +7,8 @@
  *                 produced AND the operator's own recording exports, merged into
  *                 one list on 2026-09-13.
  *   • Review, Plates, Scenes, Retrain — each offered only to a session
- *                 holding its feature (`face-assignment`, `plate-assignment`,
- *                 `scenes`, `retrain`; an admin holds all). Gated by
+ *                 holding its feature (`analytics.faces`, `analytics.plates`,
+ *                 `analytics.scenes`, `analytics.retrain`; an admin holds all). Gated by
  *                 `useGrantedFeatures()`, the same fail-closed hub confirmation
  *                 `useIsAdmin()` is — hidden entirely for a session without the
  *                 feature or an unanswered one rather than shown disabled, and

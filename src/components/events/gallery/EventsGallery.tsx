@@ -75,7 +75,7 @@ export interface EventsGalleryProps {
   readonly showAdminFlags: boolean
   readonly labelMode: TileLabelMode
   readonly details: TileDetails
-  /** Whether the session holds `face-assignment`: without it the "?" chip (an
+  /** Whether the session holds `analytics.faces`: without it the "?" chip (an
    *  assignment shortcut) is not drawn. Names on the tiles are shown either way. */
   readonly canAssignFaces: boolean
   /** `intent` says WHY — the "?" chip asks for the assignment, a tap for the detail. */

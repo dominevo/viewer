@@ -21,6 +21,12 @@ import {
 } from '../../../components/notifications/rule-action-form.js'
 import type { NcRuleDraft } from '../../../store/nc-rule-draft-store.js'
 
+// The read behind this screen is an admin's (planning#921): mount as one.
+vi.mock('../../../data/use-me.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../data/use-me.js')>()),
+  useIsAdmin: () => true,
+}))
+
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
 )

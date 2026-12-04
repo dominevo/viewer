@@ -14,7 +14,7 @@ export default function RetrainFrameRoute() {
   }>();
   const scope = parseRetrainScope(params);
   return (
-    <FeatureRouteGate feature="retrain">
+    <FeatureRouteGate feature="analytics.retrain">
       <RetrainEditorScreen
         frameId={params.frameId}
         deviceId={scope.deviceId}

@@ -128,7 +128,7 @@ export function retrainCollectionsQueryKey(
 
 /** Only with the `retrain` feature (an admin holds it); disabled (and empty) for everyone else. */
 export function useRetrainCollections() {
-  const canRetrain = useHasFeature('retrain')
+  const canRetrain = useHasFeature('analytics.retrain')
   const { controller, state } = useConnection()
   const { server, sessionToken } = useServer()
   return useQuery({

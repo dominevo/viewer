@@ -328,7 +328,8 @@ function pinnedByComment(sf, node, lines) {
  * @returns {{ strings: Array<{file:string,line:number,where:string,text:string}>, keys: Array<{file:string,line:number,key:string}>, patterns: Array<{file:string,line:number,pattern:string}>, indirect: Array<{file:string,line:number,text:string}> }}
  */
 /** `v2.token`: two segments under `v2` is a persisted-storage key, never a translation (they are all `v2.<section>.<key>`). */
-const isStorageKey = (text) => /^v2\.[\w-]+$/.test(text)
+// A hub feature id (`media.library`) is data the hub sends, not a locale key.
+const isStorageKey = (text) => /^v2\.[\w-]+$/.test(text) || text === 'media.library'
 
 export function scanSource(rel, src, opts = {}) {
   const keyLike = opts.roots ?? KEY_LIKE

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { isRecord, capQuery, capMutateOrThrowUntyped } from './cap-query.js'
+import { useIsAdmin } from './use-me.js'
 import {
   parseRemoteCommandList,
   remoteLayoutFromTemplates,
@@ -20,7 +21,7 @@ import {
 const REMOTE_STALE_MS = 60_000
 
 /**
- * The bound commands of a device's remote; `null` while unanswered or when the device has no remote.
+ * The bound commands of a device's remote (an admin read: any other session never asks and sees no remote); `null` while unanswered or when the device has no remote.
  * `rethrow` keeps a failed read as an error (the full-screen route). The sheet and the hero leave it
  * off, so a miss stays `null` and the row simply shows no Remote button.
  */
@@ -30,9 +31,10 @@ export function useRemoteCommands(
   rethrow = false,
 ): UseQueryResult<RemoteCommandList | null> {
   const { controller, state } = useConnection()
+  const isAdmin = useIsAdmin()
   return useQuery<RemoteCommandList | null>({
     queryKey: rethrow ? ['v2', 'remote-commands', deviceId, 'strict'] : ['v2', 'remote-commands', deviceId],
-    enabled: enabled && state === 'connected',
+    enabled: enabled && isAdmin && state === 'connected',
     staleTime: REMOTE_STALE_MS,
     queryFn: async () => {
       const system = controller.getSystem()
@@ -59,9 +61,10 @@ export function useRemoteLayout(
   rethrow = false,
 ): UseQueryResult<RemoteLayout | null> {
   const { controller, state } = useConnection()
+  const isAdmin = useIsAdmin()
   return useQuery<RemoteLayout | null>({
     queryKey: rethrow ? ['v2', 'remote-layout', templateId, 'strict'] : ['v2', 'remote-layout', templateId],
-    enabled: enabled && templateId !== null && state === 'connected',
+    enabled: enabled && isAdmin && templateId !== null && state === 'connected',
     staleTime: REMOTE_STALE_MS,
     queryFn: async () => {
       const system = controller.getSystem()

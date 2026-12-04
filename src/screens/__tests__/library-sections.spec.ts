@@ -103,18 +103,18 @@ describe('the feature sections — each one needs its feature (D921)', () => {
   })
 
   it.each([
-    ['face-assignment', 'review'],
-    ['plate-assignment', 'plates'],
-    ['retrain', 'retrain'],
+    ['analytics.faces', 'review'],
+    ['analytics.plates', 'plates'],
+    ['analytics.retrain', 'retrain'],
   ] as const)('a viewer with only %s sees exactly the %s section', (feature, section) => {
     expect(librarySectionsFor([feature])).toEqual(['events', 'timeline', 'artifacts', section])
     expect(librarySectionFromParam(section, [feature])).toBe(section)
   })
 
   it.each([
-    ['face-assignment', 'review'],
-    ['plate-assignment', 'plates'],
-    ['retrain', 'retrain'],
+    ['analytics.faces', 'review'],
+    ['analytics.plates', 'plates'],
+    ['analytics.retrain', 'retrain'],
   ] as const)('a viewer WITHOUT %s has ?section=%s clamped to Events', (feature, section) => {
     const others = ALL_VIEWER_FEATURES.filter((f) => f !== feature)
     expect(librarySectionsFor(others)).not.toContain(section)
@@ -130,7 +130,7 @@ describe('the feature sections — each one needs its feature (D921)', () => {
   })
 
   it('keeps the catalog order whatever order the hub lists the features in', () => {
-    expect(librarySectionsFor(['retrain', 'face-assignment'])).toEqual(['events', 'timeline', 'artifacts', 'review', 'retrain'])
+    expect(librarySectionsFor(['analytics.retrain', 'analytics.faces'])).toEqual(['events', 'timeline', 'artifacts', 'review', 'retrain'])
   })
 
   it('resolves every feature section label in both locales', () => {
@@ -162,10 +162,10 @@ describe('Scenes — prepared, behind a flag that is OFF, and the scenes feature
   })
 
   it('flag on: a viewer sees it with the scenes feature and not without', () => {
-    expect(librarySectionsFor(['scenes'], ON)).toEqual(['events', 'timeline', 'artifacts', 'scenes'])
-    expect(scenesSectionOffered(['scenes'], ON)).toBe(true)
-    expect(scenesSectionOffered(['face-assignment', 'plate-assignment', 'retrain'], ON)).toBe(false)
-    expect(librarySectionsFor(['face-assignment'], ON)).not.toContain('scenes')
+    expect(librarySectionsFor(['analytics.scenes'], ON)).toEqual(['events', 'timeline', 'artifacts', 'scenes'])
+    expect(scenesSectionOffered(['analytics.scenes'], ON)).toBe(true)
+    expect(scenesSectionOffered(['analytics.faces', 'analytics.plates', 'analytics.retrain'], ON)).toBe(false)
+    expect(librarySectionsFor(['analytics.faces'], ON)).not.toContain('scenes')
   })
 
   it('has its label in both locales', () => {

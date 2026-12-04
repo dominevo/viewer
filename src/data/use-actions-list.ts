@@ -1,6 +1,7 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery } from './cap-query.js'
+import { useIsAdmin } from './use-me.js'
 import { parseListedActions, type NcListedAction } from './listed-actions.js'
 
 const ACTIONS_STALE_MS = 30_000
@@ -15,9 +16,10 @@ const ACTIONS_STALE_MS = 30_000
  */
 export function useActionsList(enabled = true): UseQueryResult<readonly NcListedAction[]> {
   const { controller, state } = useConnection()
+  const isAdmin = useIsAdmin()
   return useQuery<readonly NcListedAction[]>({
     queryKey: ['v2', 'actions-list'],
-    enabled: enabled && state === 'connected',
+    enabled: enabled && isAdmin && state === 'connected',
     staleTime: ACTIONS_STALE_MS,
     queryFn: async () => {
       const system = controller.getSystem()

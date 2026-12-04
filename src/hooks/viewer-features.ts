@@ -3,7 +3,7 @@
  *
  * A person on the hub is an admin or a viewer. A viewer reaches its devices
  * and, on top, the features an admin switched on for it one at a time
- * (`auth.me.scope.features`): face assignment, plate assignment, retrain,
+ * (`auth.me.scope.features`, the hub's effective feature ids): face assignment, plate assignment, retrain,
  * scenes, media. An admin holds every feature. A session the hub calls `scoped` is a
  * person not yet converted to a role; it holds none, which is exactly what it
  * had before features existed (those surfaces were admin-only).
@@ -15,51 +15,86 @@
  * Pure — no React, no I/O. The React binding is `useGrantedFeatures` /
  * `useHasFeature` in `data/use-me.ts`.
  */
-import type { ViewerFeatureId } from '@dominevo/types'
-
-export type { ViewerFeatureId }
 
 /**
- * Every feature this build knows. A `Record` over the type, so a feature the
- * types package adds fails to compile here until it is listed — and an id a
- * newer hub sends that this build does not know is dropped by
- * {@link isViewerFeatureId} instead of being trusted.
+ * The feature ids this build gates on — the hub's catalog ids (planning#921).
+ * A `Record` below keeps the list and the type in step, and an id a newer hub
+ * sends that this build does not know is dropped by {@link isViewerFeatureId}
+ * instead of being trusted.
  */
+export type ViewerFeatureId =
+  | 'analytics.faces'
+  | 'analytics.plates'
+  | 'analytics.retrain'
+  | 'analytics.scenes'
+  | 'media.library'
+
 const KNOWN_FEATURES: Readonly<Record<ViewerFeatureId, true>> = {
-  'face-assignment': true,
-  'plate-assignment': true,
-  retrain: true,
-  scenes: true,
-  media: true,
+  'analytics.faces': true,
+  'analytics.plates': true,
+  'analytics.retrain': true,
+  'analytics.scenes': true,
+  'media.library': true,
+}
+
+/**
+ * The ids a hub from before feature permissions sends (`role: 'viewer'` plus
+ * a `features` list of these). Mapped, not dropped, so a rollout where the
+ * viewer updates first keeps gating correctly.
+ */
+const LEGACY_FEATURE_IDS: Readonly<Record<string, ViewerFeatureId>> = {
+  'face-assignment': 'analytics.faces',
+  'plate-assignment': 'analytics.plates',
+  retrain: 'analytics.retrain',
+  scenes: 'analytics.scenes',
+  media: 'media.library',
 }
 
 export function isViewerFeatureId(value: unknown): value is ViewerFeatureId {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(KNOWN_FEATURES, value)
 }
 
+function legacyFeatureId(value: unknown): ViewerFeatureId | null {
+  if (typeof value !== 'string' || !Object.prototype.hasOwnProperty.call(LEGACY_FEATURE_IDS, value)) return null
+  return LEGACY_FEATURE_IDS[value] ?? null
+}
+
 /** Every feature, in catalog order — what an admin holds. */
 export const ALL_VIEWER_FEATURES: readonly ViewerFeatureId[] = Object.keys(KNOWN_FEATURES).filter(isViewerFeatureId)
 
-/** No feature — an unknown session, a legacy `scoped` user, a viewer granted none. */
+/** No feature — an unknown session, a token session, a person granted none. */
 export const NO_VIEWER_FEATURES: readonly ViewerFeatureId[] = []
 
-/** The session's role as the hub states it (`auth.me.scope.role`). */
-export type SessionRole = 'admin' | 'viewer' | 'scoped'
+/**
+ * The session's role as the hub states it (`auth.me.scope.role`): `grants` is
+ * a person on the hub with feature permissions, `viewer` the same person on a
+ * hub from before them.
+ */
+export type SessionRole = 'admin' | 'grants' | 'viewer' | 'scoped'
 
 export function isSessionRole(value: unknown): value is SessionRole {
-  return value === 'admin' || value === 'viewer' || value === 'scoped'
+  return value === 'admin' || value === 'grants' || value === 'viewer' || value === 'scoped'
 }
 
-/** Keep the known feature ids of a wire list, in their wire order, once each. */
+/** Whether the role's row carries a `features` list. */
+export function roleCarriesFeatures(role: SessionRole): boolean {
+  return role === 'grants' || role === 'viewer'
+}
+
+/**
+ * Keep the known feature ids of a wire list (an old hub's ids mapped to the
+ * new ones), in their wire order, once each. App roots (`app:<id>`) and ids
+ * this build does not know are dropped.
+ */
 export function parseViewerFeatures(raw: unknown): readonly ViewerFeatureId[] {
   if (!Array.isArray(raw)) return NO_VIEWER_FEATURES
   const out: ViewerFeatureId[] = []
   for (const entry of raw) {
-    if (isViewerFeatureId(entry) && !out.includes(entry)) out.push(entry)
+    const id = isViewerFeatureId(entry) ? entry : legacyFeatureId(entry)
+    if (id !== null && !out.includes(id)) out.push(id)
   }
   return out
 }
-
 /** The two fields of the session the feature answer is read from. */
 export interface FeatureSessionInput {
   /** `auth.me.isAdmin`, present on every hub. */
@@ -77,7 +112,7 @@ export interface FeatureSessionInput {
 export function grantedFeatures(session: FeatureSessionInput | null | undefined): readonly ViewerFeatureId[] {
   if (session === null || session === undefined) return NO_VIEWER_FEATURES
   if (session.isAdmin || session.scope?.role === 'admin') return ALL_VIEWER_FEATURES
-  if (session.scope?.role === 'viewer') return session.scope.features
+  if (session.scope !== null && roleCarriesFeatures(session.scope.role)) return session.scope.features
   return NO_VIEWER_FEATURES
 }
 

@@ -20,7 +20,7 @@ function routeFiles(dir: string): string[] {
 
 /** Every route that mounts a feature screen, and the feature it needs. */
 const FEATURE_ROUTES: Readonly<Record<string, string>> = {
-  'app/(app)/retrain/[frameId].tsx': 'retrain',
+  'app/(app)/retrain/[frameId].tsx': 'analytics.retrain',
 }
 
 /** Screens that belong to a feature section and must never be mounted by a route ungated. */
@@ -54,7 +54,7 @@ describe('featureRouteDecision', () => {
 describe('the retrain editor route (/retrain/[frameId])', () => {
   it('mounts the editor only inside a retrain FeatureRouteGate', () => {
     const src = read('app/(app)/retrain/[frameId].tsx')
-    expect(src).toContain('<FeatureRouteGate feature="retrain">')
+    expect(src).toContain('<FeatureRouteGate feature="analytics.retrain">')
     expect(src.indexOf('<FeatureRouteGate')).toBeLessThan(src.indexOf('<RetrainEditorScreen'))
   })
 })

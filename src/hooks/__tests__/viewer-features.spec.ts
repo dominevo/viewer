@@ -15,7 +15,7 @@ import {
 
 const viewer = (features: readonly ViewerFeatureId[]): FeatureSessionInput => ({
   isAdmin: false,
-  scope: { role: 'viewer', features },
+  scope: { role: 'grants', features },
 })
 
 describe('grantedFeatures', () => {
@@ -32,7 +32,7 @@ describe('grantedFeatures', () => {
 
   it('a viewer holds exactly the features its row lists', () => {
     expect(grantedFeatures(viewer([]))).toEqual([])
-    expect(grantedFeatures(viewer(['plate-assignment']))).toEqual(['plate-assignment'])
+    expect(grantedFeatures(viewer(['analytics.plates']))).toEqual(['analytics.plates'])
   })
 
   it('a legacy scoped user, and a non-admin on a hub with no scope, hold none', () => {
@@ -48,29 +48,41 @@ describe('grantedFeatures', () => {
 
 describe('the catalog', () => {
   it('knows the five seeded features in catalog order', () => {
-    expect(ALL_VIEWER_FEATURES).toEqual(['face-assignment', 'plate-assignment', 'retrain', 'scenes', 'media'])
+    expect(ALL_VIEWER_FEATURES).toEqual(['analytics.faces', 'analytics.plates', 'analytics.retrain', 'analytics.scenes', 'media.library'])
   })
 
   it('refuses ids it does not know, and anything that is not a string', () => {
-    expect(isViewerFeatureId('retrain')).toBe(true)
+    expect(isViewerFeatureId('analytics.retrain')).toBe(true)
     expect(isViewerFeatureId('toString')).toBe(false)
     expect(isViewerFeatureId(3)).toBe(false)
-    expect(parseViewerFeatures('retrain')).toEqual([])
-    expect(parseViewerFeatures(['scenes', 'scenes', 7, 'x'])).toEqual(['scenes'])
+    expect(parseViewerFeatures('analytics.retrain')).toEqual([])
+    expect(parseViewerFeatures(['analytics.scenes', 'analytics.scenes', 7, 'x'])).toEqual(['analytics.scenes'])
   })
 })
 
 describe('the media feature (planning#863)', () => {
   it('is a known feature: parsed from the wire and held by an admin', () => {
-    expect(isViewerFeatureId('media')).toBe(true)
-    expect(parseViewerFeatures(['media', 'nonsense'])).toEqual(['media'])
-    expect(ALL_VIEWER_FEATURES).toContain('media')
+    expect(isViewerFeatureId('media.library')).toBe(true)
+    expect(parseViewerFeatures(['media.library', 'nonsense'])).toEqual(['media.library'])
+    expect(ALL_VIEWER_FEATURES).toContain('media.library')
   })
 
   it('a viewer holds it only when its row lists it', () => {
-    expect(holdsFeature(grantedFeatures(viewer(['scenes'])), 'media')).toBe(false)
-    expect(holdsFeature(grantedFeatures(viewer(['media'])), 'media')).toBe(true)
-    expect(holdsFeature(grantedFeatures({ isAdmin: true, scope: null }), 'media')).toBe(true)
-    expect(holdsFeature(grantedFeatures(undefined), 'media')).toBe(false)
+    expect(holdsFeature(grantedFeatures(viewer(['analytics.scenes'])), 'media.library')).toBe(false)
+    expect(holdsFeature(grantedFeatures(viewer(['media.library'])), 'media.library')).toBe(true)
+    expect(holdsFeature(grantedFeatures({ isAdmin: true, scope: null }), 'media.library')).toBe(true)
+    expect(holdsFeature(grantedFeatures(undefined), 'media.library')).toBe(false)
+  })
+})
+
+describe('the roles', () => {
+  it('a grants person and an old-hub viewer both hold what their row lists', () => {
+    expect(grantedFeatures({ isAdmin: false, scope: { role: 'grants', features: ['analytics.faces'] } })).toEqual(['analytics.faces'])
+    expect(grantedFeatures({ isAdmin: false, scope: { role: 'viewer', features: ['analytics.faces'] } })).toEqual(['analytics.faces'])
+  })
+
+  it('maps the old ids and drops unknown ones', () => {
+    expect(parseViewerFeatures(['face-assignment', 'analytics.faces', 'media'])).toEqual(['analytics.faces', 'media.library'])
+    expect(isViewerFeatureId('face-assignment')).toBe(false)
   })
 })

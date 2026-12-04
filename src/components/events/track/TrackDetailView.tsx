@@ -282,10 +282,10 @@ export const TrackDetailView = memo(function TrackDetailView({
    * through it looks like.
    */
   const [assignOpen, setAssignOpen] = useState(openIntent === 'assign-face')
-  // Assigning a face to a person is the `face-assignment` feature; the NAME is
+  // Assigning a face to a person is the `analytics.faces` feature; the NAME is
   // shown to everyone who sees the track. Where the track was inferred is
   // diagnostic and shown to an admin only.
-  const canAssignFaces = useHasFeature('face-assignment')
+  const canAssignFaces = useHasFeature('analytics.faces')
   const isAdmin = useIsAdmin()
   /**
    * Honour the opening intent ONCE per track.

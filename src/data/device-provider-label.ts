@@ -7,11 +7,14 @@
  * line says the same thing.
  *
  * A label is a hint, never a gate: an addon the hub does not name, or a read
- * that fails, draws no chip rather than a guess.
+ * that fails, draws no chip rather than a guess. `addons.list` and
+ * `integrations.get` are admin reads, so a person who is not an admin never
+ * asks (the hub would refuse) and gets no chip.
  */
 import { useQuery } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { isRecord, capQuery } from './cap-query.js'
+import { useIsAdmin } from './use-me.js'
 
 /** Who provides a device, as the identity row names it. */
 export interface DeviceProviderRef {
@@ -65,9 +68,10 @@ const PROVIDER_LABEL_STALE_MS = 5 * 60_000
 /** The provider label of a device, `null` while unanswered or when the hub names no addon. */
 export function useDeviceProviderLabel(ref: DeviceProviderRef | null): string | null {
   const { controller, state } = useConnection()
+  const isAdmin = useIsAdmin()
   const query = useQuery<string | null>({
     queryKey: ['v2', 'device-provider-label', ref?.addonId ?? null, ref?.integrationId ?? null],
-    enabled: state === 'connected' && ref !== null,
+    enabled: isAdmin && state === 'connected' && ref !== null,
     staleTime: PROVIDER_LABEL_STALE_MS,
     queryFn: async () => {
       const system = controller.getSystem()

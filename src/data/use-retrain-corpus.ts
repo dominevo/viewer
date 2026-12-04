@@ -162,7 +162,7 @@ export interface RetrainCorpusGrid {
  * every page so prev/next can name a frame that is not on page one.
  */
 export function useRetrainCorpusPages(filter: CorpusFilter, enabled: boolean): RetrainCorpusGrid {
-  const canRetrain = useHasFeature('retrain')
+  const canRetrain = useHasFeature('analytics.retrain')
   const { controller, state } = useConnection()
   const deviceKey = filter.deviceIds?.join(',') ?? ''
   const collectionKey = filter.collectionIds?.join(',') ?? ''
@@ -203,7 +203,7 @@ export function useRetrainCorpusPages(filter: CorpusFilter, enabled: boolean): R
 }
 
 export function useRetrainCorpusFrames(filter: CorpusFilter, enabled: boolean) {
-  const canRetrain = useHasFeature('retrain')
+  const canRetrain = useHasFeature('analytics.retrain')
   const { controller, state } = useConnection()
   const deviceKey = filter.deviceIds?.join(',') ?? ''
   const collectionKey = filter.collectionIds?.join(',') ?? ''

@@ -54,7 +54,7 @@ export function SendFrameToTrainingControl({
   epochMs,
   appearance = 'strip',
 }: SendFrameToTrainingControlProps): React.JSX.Element | null {
-  const canRetrain = useHasFeature('retrain')
+  const canRetrain = useHasFeature('analytics.retrain')
   const { t } = useTranslation()
   const { colors } = useTheme()
   const ui = useTimelineScale()

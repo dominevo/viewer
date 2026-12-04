@@ -18,7 +18,7 @@ describe('the track detail — names for all, assignment for face-assignment', (
   const src = read('src/components/events/track/TrackDetailView.tsx')
 
   it('reads the feature from the hub-confirmed session', () => {
-    expect(src).toContain("const canAssignFaces = useHasFeature('face-assignment')")
+    expect(src).toContain("const canAssignFaces = useHasFeature('analytics.faces')")
   })
 
   it('always renders the person name, outside any gate', () => {
@@ -43,7 +43,7 @@ describe('the track detail — names for all, assignment for face-assignment', (
 describe('the events gallery — the "?" assignment chip is face-assignment only', () => {
   it('EventsScreen passes the feature and never opens the sheet without it', () => {
     const src = read('src/screens/EventsScreen.tsx')
-    expect(src).toContain("const canAssignFaces = useHasFeature('face-assignment')")
+    expect(src).toContain("const canAssignFaces = useHasFeature('analytics.faces')")
     expect(src).toContain('canAssignFaces={canAssignFaces}')
     expect(src).toContain("if (intent === 'assign-face' && canAssignFaces) setAssignRow(row)")
   })
@@ -61,7 +61,7 @@ describe('retrain staging — retrain only', () => {
     'src/components/camera/theater/SendFrameToTrainingControl.tsx',
   ])('%s gates on the retrain feature, not on admin', (file) => {
     const src = read(file)
-    expect(src).toContain("const canRetrain = useHasFeature('retrain')")
+    expect(src).toContain("const canRetrain = useHasFeature('analytics.retrain')")
     expect(src).not.toContain('useIsAdmin')
   })
 })

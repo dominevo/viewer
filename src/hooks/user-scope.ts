@@ -45,6 +45,7 @@
 import {
   isSessionRole,
   parseViewerFeatures,
+  roleCarriesFeatures,
   type SessionRole,
   type ViewerFeatureId,
 } from './viewer-features.js'
@@ -70,12 +71,12 @@ export interface DeviceReach {
 export interface UserScope {
   readonly isAdmin: boolean
   /**
-   * `admin`, `viewer`, or `scoped` (a person not yet converted to a role). A
+   * `admin`, `grants` (a person; `viewer` on a hub from before feature permissions), or `scoped` (a token's rows). A
    * hub older than roles sends none: the role is then derived from `isAdmin`
    * — `admin`, else `scoped`, which holds no feature, as before.
    */
   readonly role: SessionRole
-  /** The named features a viewer holds; empty for every other role. */
+  /** The effective features a person holds; empty for every other role. */
   readonly features: readonly ViewerFeatureId[]
   readonly allDevicesViewable: boolean
   readonly viewableDeviceCount: number
@@ -222,7 +223,7 @@ export function parseUserScope(raw: unknown): UserScope | null {
   return {
     isAdmin,
     role,
-    features: role === 'viewer' ? parseViewerFeatures(Reflect.get(source, 'features')) : [],
+    features: roleCarriesFeatures(role) ? parseViewerFeatures(Reflect.get(source, 'features')) : [],
     allDevicesViewable,
     viewableDeviceCount,
     device: { view, create, delete: remove },
