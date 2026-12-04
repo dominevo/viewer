@@ -39,6 +39,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
         'Movie and series pages keep their artwork under a see-through bar',
         'Apps shipped by addons can use more of the Viewer (groundwork for Media)',
         'Library sections follow the permissions the admin set for you',
+        'The device remote is available to every user the admin allows',
       ],
       it: [
         'Ogni schermata, Media compreso, usa ora la stessa barra in alto',
