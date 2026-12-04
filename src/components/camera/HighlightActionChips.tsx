@@ -4,7 +4,7 @@
  * last chip standing cannot be unticked (`toggleAction`), so a trigger never ends
  * up reacting with nothing.
  *
- * Vibration is a native feature (the haptic engine); on the web build its chip is
+ * Vibration needs a haptic engine: on the web build and on an iPad its chip is
  * disabled and a one-line note says why.
  */
 import React from 'react'
@@ -14,6 +14,7 @@ import { Vibrate, Volume2, Square } from '../../lib/icons.js'
 import { FilterChip } from '../ui/FilterChip.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { hapticsAvailable } from '../../lib/haptics-support.js'
 import { toggleAction, type HighlightAction } from '../../../shared/highlight-actions.js'
 
 export interface HighlightActionChipsProps {
@@ -24,7 +25,7 @@ export interface HighlightActionChipsProps {
 export function HighlightActionChips({ actions, onChange }: HighlightActionChipsProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const vibrationAvailable = Platform.OS !== 'web'
+  const vibrationAvailable = hapticsAvailable()
   const chip = (action: HighlightAction, label: string, icon: typeof Square): React.JSX.Element => (
     <FilterChip
       label={label}
@@ -46,7 +47,7 @@ export function HighlightActionChips({ actions, onChange }: HighlightActionChips
       </View>
       {vibrationAvailable ? null : (
         <Text style={[styles.note, { color: colors.foregroundSubtle }]}>
-          {t('v2.gridBuilder.highlightVibrationWebNote')}
+          {t(Platform.OS === 'web' ? 'v2.gridBuilder.highlightVibrationWebNote' : 'v2.gridBuilder.highlightVibrationNoHapticsNote')}
         </Text>
       )}
     </View>

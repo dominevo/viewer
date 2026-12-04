@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.48',
+    date: '2026-12-05',
+    notes: {
+      en: ['Highlight sound plays on iPad; the Vibration chip is disabled where there is no haptic'],
+      it: ['Il suono dell\'highlight si sente su iPad; la vibrazione è disattivata dove non c\'è'],
+    },
+  },
+  {
     version: '0.1.47',
     date: '2026-12-04',
     notes: {

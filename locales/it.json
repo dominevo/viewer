@@ -608,6 +608,7 @@
       "highlightActionVibration": "Vibrazione",
       "highlightActionSound": "Suono",
       "highlightVibrationWebNote": "La vibrazione funziona solo nell'app.",
+      "highlightVibrationNoHapticsNote": "Questo dispositivo non ha la vibrazione.",
       "highlightFeedbackRow": "Vibrazione e suono",
       "highlightFeedbackHint": "Ogni camera vibra o suona al massimo una volta ogni 30 secondi.",
       "highlightFeedbackClose": "Chiudi",
