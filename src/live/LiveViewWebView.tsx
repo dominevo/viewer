@@ -86,7 +86,7 @@ import { markBoot } from '../connection/boot-timeline.js'
 import { useNativeEmbedSource } from './use-native-embed-source.js'
 import { embedCallScript } from './overlay-bridge.js'
 import { parsePlayerSound, parsePlayerVibrate } from './embed-player-messages.js'
-import { muteInjectScript } from './mute-inject.js'
+import { controlsReadyAnswer, muteInjectScript } from './mute-inject.js'
 import { hapticAlert } from '../lib/haptics.js'
 import { playHighlightSoundOnHost } from './highlight-sound-host.js'
 
@@ -1049,11 +1049,10 @@ go();})(); true;`
       // The embed's control surface now exists: whatever mute we injected
       // before it was dropped, so hand over the CURRENT value (planning#937).
       if (rec && rec.type === 'controlsReady') {
-        const current = mutedRef.current
-        webViewRef.current?.injectJavaScript(muteInjectScript(current))
+        webViewRef.current?.injectJavaScript(controlsReadyAnswer(mutedRef.current).script)
         log.info('live:mute', 'mute sent to embed (controls ready)', {
           tags: { deviceId },
-          muted: current,
+          muted: mutedRef.current,
         })
         return
       }

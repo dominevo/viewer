@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { muteInjectScript } from '../mute-inject.js'
+import { controlsReadyAnswer, muteInjectScript } from '../mute-inject.js'
 import { parseRecordingHostMessage } from '../../recording/recording-messages.js'
 
 /**
@@ -26,16 +26,18 @@ describe('mute handoff on controlsReady', () => {
     expect(muteInjectScript(true)).toContain('setMuted(true)')
   })
 
-  it('the native host answers controlsReady with the current mute and logs it with the device', () => {
-    const src = read('live/LiveViewWebView.tsx')
-    expect(src).toContain("rec.type === 'controlsReady'")
-    expect(src).toContain('muteInjectScript(current)')
-    expect(src).toContain("'mute sent to embed (controls ready)'")
+  it.each([true, false])('the answer carries the CURRENT mute (muted=%s), native and web', (muted) => {
+    const answer = controlsReadyAnswer(muted)
+    expect(answer.script).toBe(muteInjectScript(muted))
+    expect(answer.script).toContain(`setMuted(${muted})`)
+    expect(answer.command).toEqual({ kind: 'setMuted', value: muted })
   })
 
-  it('the web host answers it too', () => {
-    const src = read('live/LiveView.web.tsx')
-    expect(src).toContain("rec.type === 'controlsReady'")
-    expect(src).toContain("{ kind: 'setMuted', value: mutedRef.current }")
+  it('both hosts route controlsReady through that answer with their live mute ref', () => {
+    // The viewer cannot mount components; the value logic is the function above,
+    // this pins that each host feeds it its CURRENT ref and nothing else.
+    expect(read('live/LiveViewWebView.tsx')).toContain('controlsReadyAnswer(mutedRef.current)')
+    expect(read('live/LiveViewWebView.tsx')).toContain('controlsReadyAnswer(mutedRef.current).script')
+    expect(read('live/LiveView.web.tsx')).toContain('controlsReadyAnswer(mutedRef.current).command')
   })
 })

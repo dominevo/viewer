@@ -26,6 +26,7 @@ import { hapticAlert } from '../lib/haptics.js'
 import { coercePlayerHostMessage, type PlayerCommand } from './embed-player-messages.js'
 import { coerceRecordingHostMessage } from '../recording/recording-messages.js'
 import { log } from '../lib/logger.js'
+import { controlsReadyAnswer } from './mute-inject.js'
 import { createEmbedChannel, registerEmbedChannel } from './embed-channel.js'
 import { useEmbedIframe } from './use-embed-iframe.js'
 import { useScreenWakeLock } from './use-screen-wake-lock.js'
@@ -224,7 +225,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     }
     if (rec.type === 'controlsReady') {
       // planning#937: a mute posted before the page mounted was dropped.
-      sendRef.current({ kind: 'setMuted', value: mutedRef.current })
+      sendRef.current(controlsReadyAnswer(mutedRef.current).command)
       log.info('live:mute', 'mute sent to embed (controls ready)', { tags: { deviceId }, muted: mutedRef.current })
     } else if (rec.type === 'servedProfile') {
       onServedProfile?.({ profile: rec.profile, requested: rec.requested })

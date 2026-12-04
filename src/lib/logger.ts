@@ -98,6 +98,8 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   // `live:pip`: system PiP is anchored to the WKWebView this line reports the
   // release of, so "did the unmount kill the window" is answered by the two
   // timestamps and by nothing else. One line per player.
+  // The host→embed mute handoff (planning#937): one line per open.
+  'live:mute',
   'live:lifecycle',
   'live:warmup',
   'media:snapshot',
