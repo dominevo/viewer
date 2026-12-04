@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.43',
+    date: '2026-12-04',
+    notes: {
+      en: [
+        'Apps opened from the Viewer show Back, name and Refresh on every screen size',
+        'Reload app moved from the account menu to the app bar',
+      ],
+      it: [
+        'Le app aperte dal Viewer mostrano Indietro, nome e Ricarica su ogni schermo',
+        'Ricarica app si è spostato dal menu account alla barra dell\'app',
+      ],
+    },
+  },
+  {
     version: '0.1.42',
     date: '2026-12-04',
     notes: {
