@@ -17,7 +17,7 @@ import { backTarget, resolveBack } from "./shell-frame-model.js";
 import { topHeader, useShellHeaderStore } from "./shell-header-store.js";
 import { ShellBottomBar } from "./ShellBottomBar.js";
 import { ShellTopBar } from "./ShellTopBar.js";
-import { viewerApp, viewerFrameBars, viewerRootActions } from "./viewer-app.js";
+import { isMediaPath, viewerApp, viewerFrameBars, viewerRootActions } from "./viewer-app.js";
 
 export interface ShellFrameProps {
   /** The slot: the navigator, always the same child of the same parent. */
@@ -36,14 +36,18 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
   const railShown = useShellRailShown();
   const webStrip = useWebStripStore();
   const bars = viewerFrameBars(path, { active: webApp === null ? "viewer" : "web" });
+  // The bell is the Viewer's own root action; the media surface's roots declare theirs.
+  const inMedia = isMediaPath(path);
   const rootActions = useMemo(
     () =>
-      viewerRootActions({
-        label: t("nav.notifications"),
-        pathname,
-        open: (href) => router.navigate(href),
-      }),
-    [t, router, pathname],
+      inMedia
+        ? []
+        : viewerRootActions({
+            label: t("nav.notifications"),
+            pathname,
+            open: (href) => router.navigate(href),
+          }),
+    [t, router, pathname, inMedia],
   );
   const declared = useShellHeaderStore((s) => topHeader(s.owners));
   // An inner screen wears the bar only where it declared a header AND the route is one the

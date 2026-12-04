@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { ErrorState } from '../components/ui/EmptyState.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
 import { hapticTap } from '../lib/haptics.js'
-import { ArrowDown, ChevronLeft, MoreHorizontal, Play } from '../lib/icons.js'
+import { ArrowDown, MoreHorizontal, Play } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SCREEN_GUTTER, SPACING, TYPOGRAPHY, withAlpha } from '../theme/tokens.js'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -26,6 +26,7 @@ import { MediaSeriesInfoSheet } from './components/MediaSeriesInfoSheet.js'
 import { MediaCastRow } from './components/MediaCastRow.js'
 import { MediaWatchlistButton } from './components/MediaWatchlistButton.js'
 import { detailFacts } from './media-watchlist.js'
+import { useShellHeader } from '../shell/use-shell-header.js'
 import { useWatchMenu } from './use-watch-menu.js'
 import type { MediaItemSummary, MediaSummaryRow } from './media-model.js'
 import { useContinue, useEpisodes, useItem, useItemDetails, useMediaUrls, useSeasons, useSetWatchlisted } from './use-media.js'
@@ -138,10 +139,17 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
     router.push(playHref(target.id))
   }
 
+  // The shell's inner bar draws Back and the menu; the hero already carries the title, so the bar is title-less.
+  useShellHeader({
+    actions:
+      detail === null
+        ? []
+        : [{ id: 'media-series-menu', icon: MoreHorizontal, label: t('media.watch.seriesMenu'), onPress: openSeriesMenu }],
+  })
+
   if (item.isError || (item.isSuccess && detail === null)) {
     return (
       <View style={[styles.page, { backgroundColor: colors.background }]}>
-        <BackButton top={insets.top} onPress={() => router.back()} />
         <ErrorState title={t('media.series.loadFailed')} onRetry={() => void item.refetch()} />
       </View>
     )
@@ -318,15 +326,6 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
           )}
         </View>
       </ScrollView>
-      <BackButton top={insets.top} onPress={() => router.back()} />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('media.watch.seriesMenu')}
-        onPress={openSeriesMenu}
-        style={[styles.menu, { top: insets.top + SPACING.md, backgroundColor: withAlpha(colors.background, 0.6) }]}
-      >
-        <MoreHorizontal size={22} color={colors.foreground} />
-      </Pressable>
       {target !== null && target.episodeId !== null ? (
         <Pressable
           accessibilityRole="button"
@@ -430,21 +429,6 @@ function EpisodeRow({ episode, thumb, headers, onPlay, onMenu, onTop }: EpisodeR
         <MoreHorizontal size={20} color={colors.foregroundMuted} />
       </Pressable>
     </View>
-  )
-}
-
-function BackButton({ top, onPress }: { readonly top: number; readonly onPress: () => void }): React.JSX.Element {
-  const { t } = useTranslation()
-  const { colors } = useTheme()
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t('common.back')}
-      onPress={onPress}
-      style={[styles.back, { top: top + SPACING.md, backgroundColor: withAlpha(colors.background, 0.6) }]}
-    >
-      <ChevronLeft size={22} color={colors.foreground} />
-    </Pressable>
   )
 }
 

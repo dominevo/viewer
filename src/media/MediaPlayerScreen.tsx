@@ -24,6 +24,7 @@ import { useConfirm } from '../components/ui/confirm.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY, withAlpha } from '../theme/tokens.js'
 import { episodeCode, isFinished, resumePositionMs, SEEK_STEP_MS, seekTarget } from './media-progress.js'
+import { useShellImmersive } from '../apps/use-shell.js'
 import { bindBackgroundFlush } from './media-background-flush.js'
 import { createProgressReporter } from './media-progress-reporter.js'
 import { useMediaPrefsStore } from './media-prefs-store.js'
@@ -54,6 +55,8 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
   const { colors } = useTheme()
   const router = useRouter()
   const insets = useSafeAreaInsets()
+  // The picture owns the window: no shell bars, its own controls.
+  useShellImmersive(true)
   const urls = useMediaUrls()
   const item = useItem(itemId)
   const saved = useProgress(itemId)

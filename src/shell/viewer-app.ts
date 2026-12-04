@@ -15,6 +15,7 @@ import {
 } from "../navigation/nav-items.js";
 import { cleanPath, frameBars } from "./shell-frame-model.js";
 import { Bell } from "../lib/icons.js";
+import { MEDIA_SECTIONS } from "../media/media-routes.js";
 import type {
   ActiveFrame,
   FrameBars,
@@ -54,6 +55,27 @@ function isUnder(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);
 }
 
+/** The media surface (`/media/**`): the shell frames it, its own capsule is its bottom bar. */
+export const MEDIA_OWNER = "media";
+
+/** `/media` and everything under it, the player included. */
+export function isMediaPath(pathname: string): boolean {
+  return isUnder(cleanPath(pathname), "/media");
+}
+
+/** `/media/play/<id>`: the player, a picture that owns the window. */
+export function isMediaPlayerPath(pathname: string): boolean {
+  return isUnder(cleanPath(pathname), "/media/play");
+}
+
+/** The three media section roots (Home, Series, Movies): the root form of the top bar. */
+const mediaRoots: readonly AppNavItem[] = MEDIA_SECTIONS.map((section) => ({
+  id: section.id === "home" ? MEDIA_OWNER : `${MEDIA_OWNER}-${section.id}`,
+  label: { key: section.labelKey, fallback: section.id },
+  icon: MEDIA_OWNER,
+  path: section.path,
+}));
+
 const BAR_NAME_BY_SEGMENT: ReadonlyMap<string, string> = new Map(
   navItems.map((item) => [item.segment, item.name]),
 );
@@ -63,6 +85,7 @@ export function viewerOwnerOf(pathname: string): string | null {
   // `/notifications` and every page below it belong to the Viewer itself: the hidden root
   // owns them, so no bar entry is lit.
   if (isUnder(path, notificationsItem.segment)) return notificationsItem.name;
+  if (isMediaPath(path)) return MEDIA_OWNER;
   const segment = activeNavSegment(path);
   if (segment !== null) return BAR_NAME_BY_SEGMENT.get(segment) ?? null;
   for (const [prefix, owner] of Object.entries(EXTRA_OWNERS)) {
@@ -79,15 +102,18 @@ export function isCameraDetailPath(pathname: string): boolean {
 export const viewerApp: ShellAppNav = {
   appId: null,
   sections: [{ id: "main", label: null, items: navItems.map(declare) }],
-  hiddenRoots: [declare(notificationsItem)],
+  hiddenRoots: [declare(notificationsItem), ...mediaRoots],
   ownerOf: viewerOwnerOf,
   // The shell's own pages stand alone: no bottom bar (planning#915 Q4).
   // A camera is a picture: the bottom bar stays away from it.
-  bottomBarHiddenFor: ["/general-settings", "/account", "/camera"],
+  // Media draws its own Home / Series / Movies capsule, so the main tab bar stays away.
+  bottomBarHiddenFor: ["/general-settings", "/account", "/camera", "/media"],
   // Camera detail wears the frame's title-less inner bar; an open grid is still a picture
   // with its own chrome (S8).
   carriesInnerBar: (pathname) =>
-    barKindForPath(pathname) === "inner" || isCameraDetailPath(pathname),
+    barKindForPath(pathname) === "inner" ||
+    isCameraDetailPath(pathname) ||
+    isMediaPath(pathname),
 };
 
 export interface ViewerFrameState {

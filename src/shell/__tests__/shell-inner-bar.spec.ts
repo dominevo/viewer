@@ -186,7 +186,7 @@ describe("an inner screen under the frame", () => {
 
 describe("ScreenHeader where the frame does not draw", () => {
   it("keeps drawing its own bar on a legacy route and claims nothing", () => {
-    const view = screen("/media/search", { title: "Search", onBack: vi.fn() });
+    const view = screen("/plugin/page", { title: "Search", onBack: vi.fn() });
     expect(view.queryByTestId("shell-top-bar")).toBeNull();
     expect(view.getByTestId("header-back")).toBeTruthy();
     expect(view.queryByTestId("header-menu-button")).toBeNull();

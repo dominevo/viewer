@@ -76,7 +76,12 @@ describe("the Viewer declaration", () => {
       "events",
       "settings",
     ]);
-    expect(viewerApp.hiddenRoots.map((i) => i.id)).toEqual(["notifications"]);
+    expect(viewerApp.hiddenRoots.map((i) => i.id)).toEqual([
+      "notifications",
+      "media",
+      "media-series",
+      "media-movies",
+    ]);
     expect(isItemRoot(viewerApp, "/notifications")).toBe(true);
   });
   it.each([
@@ -102,8 +107,14 @@ describe("the Viewer declaration", () => {
     expect(viewerOwnerOf(path)).toBe(owner);
   });
   it("a route nothing declares has no owner", () => {
-    expect(viewerOwnerOf("/media")).toBeNull();
+    expect(viewerOwnerOf("/plugin/page")).toBeNull();
   });
+  it.each(["/media", "/media/series", "/media/movies", "/media/series/s1", "/media/movie/m1", "/media/search", "/media/settings", "/media/play/e1"])(
+    "%s belongs to the media surface",
+    (path) => {
+      expect(viewerOwnerOf(path)).toBe("media");
+    },
+  );
 });
 
 describe("an inline spec", () => {
@@ -159,12 +170,29 @@ describe("the Viewer's frame rules (S5a)", () => {
       }),
     ).toEqual({ top: "inner", bottom: true });
   });
-  it("the frame draws the inner bar on settings pages, rules and the camera detail, never on a grid wall or media", async () => {
+  it("the frame draws the inner bar on settings pages, rules and the camera detail, never on a grid wall or a media section root", async () => {
     const { frameDrawsInnerBar } = await import("../viewer-app.js");
-    for (const p of ["/settings/cameras", "/account", "/general-settings", "/notifications/rules", "/rule/3", "/grid/7/edit", "/camera/4"])
+    for (const p of ["/settings/cameras", "/account", "/general-settings", "/notifications/rules", "/rule/3", "/grid/7/edit", "/camera/4", "/media/search", "/media/settings", "/media/movie/m1", "/media/series/s1"])
       expect(frameDrawsInnerBar(p), p).toBe(true);
-    for (const p of ["/cameras", "/settings", "/grid/7", "/grid/adhoc", "/media/search", "/events"])
+    for (const p of ["/cameras", "/settings", "/grid/7", "/grid/adhoc", "/media", "/media/series", "/media/movies", "/events"])
       expect(frameDrawsInnerBar(p), p).toBe(false);
+  });
+});
+
+describe("the media surface's frame", () => {
+  it("wears the root bar on the three section roots and no main bottom bar (media draws its own capsule)", async () => {
+    const { viewerFrameBars } = await import("../viewer-app.js");
+    for (const p of ["/media", "/media/series", "/media/movies"])
+      expect(viewerFrameBars(p), p).toEqual({ top: "root", bottom: false });
+  });
+  it("wears the inner bar on every page below a root, still without the main bottom bar", async () => {
+    const { viewerFrameBars } = await import("../viewer-app.js");
+    for (const p of ["/media/search", "/media/settings", "/media/movie/m1", "/media/series/s1"])
+      expect(viewerFrameBars(p), p).toEqual({ top: "inner", bottom: false });
+  });
+  it("the player is immersive: no shell bars", async () => {
+    const { viewerFrameBars } = await import("../viewer-app.js");
+    expect(viewerFrameBars("/media/play/e1", { immersive: true })).toEqual({ top: "hidden", bottom: false });
   });
 });
 

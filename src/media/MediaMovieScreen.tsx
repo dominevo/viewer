@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { ErrorState } from '../components/ui/EmptyState.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
 import { hapticTap } from '../lib/haptics.js'
-import { ChevronLeft, MoreHorizontal, Play } from '../lib/icons.js'
+import { MoreHorizontal, Play } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SCREEN_GUTTER, SPACING, TYPOGRAPHY, withAlpha } from '../theme/tokens.js'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -23,6 +23,7 @@ import { MediaCastRow } from './components/MediaCastRow.js'
 import { MediaSeriesInfoSheet } from './components/MediaSeriesInfoSheet.js'
 import { MediaWatchlistButton } from './components/MediaWatchlistButton.js'
 import { detailFacts } from './media-watchlist.js'
+import { useShellHeader } from '../shell/use-shell-header.js'
 import { useWatchMenu } from './use-watch-menu.js'
 import { useItem, useItemDetails, useMediaUrls, useProgress, useSetWatchlisted } from './use-media.js'
 
@@ -64,10 +65,17 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
         detail === undefined || detail === null ? null : { itemId: movieId, kind: 'movie', on: detail.watchlisted === true },
     })
 
+  // The shell's inner bar draws Back and the menu; the hero already carries the title, so the bar is title-less.
+  useShellHeader({
+    actions:
+      detail === undefined || detail === null
+        ? []
+        : [{ id: 'media-movie-menu', icon: MoreHorizontal, label: t('media.movie.menu'), onPress: openMenu }],
+  })
+
   if (item.isError || (item.isSuccess && detail === null)) {
     return (
       <View style={[styles.page, { backgroundColor: colors.background }]}>
-        <BackButton top={insets.top} onPress={() => router.back()} />
         <ErrorState title={t('media.movie.loadFailed')} onRetry={() => void item.refetch()} />
       </View>
     )
@@ -145,17 +153,6 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
           <MediaCastRow details={details.data} resolve={urls.resolve} headers={urls.headers} />
         </View>
       </ScrollView>
-      <BackButton top={insets.top} onPress={() => router.back()} />
-      {detail !== undefined && detail !== null ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('media.movie.menu')}
-          onPress={openMenu}
-          style={[styles.menu, { top: insets.top + SPACING.md, backgroundColor: withAlpha(colors.background, 0.6) }]}
-        >
-          <MoreHorizontal size={22} color={colors.foreground} />
-        </Pressable>
-      ) : null}
       <MediaSeriesInfoSheet
         heading={t('media.movie.info')}
         info={
@@ -167,21 +164,6 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
       />
       {watchMenu.sheet}
     </View>
-  )
-}
-
-function BackButton({ top, onPress }: { readonly top: number; readonly onPress: () => void }): React.JSX.Element {
-  const { t } = useTranslation()
-  const { colors } = useTheme()
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t('common.back')}
-      onPress={onPress}
-      style={[styles.back, { top: top + SPACING.md, backgroundColor: withAlpha(colors.background, 0.6) }]}
-    >
-      <ChevronLeft size={22} color={colors.foreground} />
-    </Pressable>
   )
 }
 
@@ -200,22 +182,4 @@ const styles = StyleSheet.create({
   track: { height: 4, borderRadius: RADIUS.pill, overflow: 'hidden' },
   fill: { height: 4 },
   overview: { fontSize: TYPOGRAPHY.size.md, lineHeight: 20 },
-  menu: {
-    position: 'absolute',
-    right: SPACING.lg,
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  back: {
-    position: 'absolute',
-    left: SPACING.lg,
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 })

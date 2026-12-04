@@ -13,7 +13,7 @@ const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..
 
 /** Where `useScreenTopInset` may be read: only a bar that sits where the frame draws none. */
 const TOP_INSET_HOOK_ALLOWED: Readonly<Record<string, string>> = {
-  "components/ScreenHeader.tsx": "draws its own bar only where no frame bar exists (media pages, a modal, a plugin)",
+  "components/ScreenHeader.tsx": "draws its own bar only where no frame bar exists (a modal, a plugin)",
   "components/ui/ScopeBar.tsx": "the scope bar under the frame's bar; clears the notch only when embedded",
   "screens/CameraDetailScreen.tsx": "fill mode: a picture that owns the window",
 };
@@ -25,11 +25,8 @@ const INSETS_TOP_ALLOWED: Readonly<Record<string, string>> = {
   "screens/LoginScreen.tsx": "sign-in, before any shell exists",
   "screens/settings/LogsModal.tsx": "a full-screen modal",
   "components/ScreenHeader.tsx": "the unframed bar (via useScreenTopInset)",
-  "media/MediaMovieScreen.tsx": "media page: no frame bar (media is not framed)",
-  "media/MediaSeriesScreen.tsx": "media page: no frame bar (media is not framed)",
   "media/MediaPlayerScreen.tsx": "player over the picture",
-  "media/components/MediaTopBar.tsx": "the media pages' own bar (media is not framed)",
-  "media/components/MediaCastRow.tsx": "media detail layout under the media top bar",
+  "media/components/MediaCastRow.tsx": "media detail layout under the shell bar",
   "media/components/MediaSeriesInfoSheet.tsx": "a sheet's own top edge",
   "apps/ShellRail.tsx": "the shell's own rail",
   "apps/ShellStrip.tsx": "the shell's own web strip",
@@ -44,7 +41,7 @@ const INSETS_TOP_ALLOWED: Readonly<Record<string, string>> = {
   "components/media/MediaViewerModal.tsx": "a full-screen modal",
 };
 
-/** Where a ‹ / ← glyph may be a control outside the shell: paging, in-panel back, unframed media. */
+/** Where a ‹ / ← glyph may be a control outside the shell: paging, in-panel back, the player. */
 const CHEVRON_ALLOWED: Readonly<Record<string, string>> = {
   "components/ui/CarouselPager.tsx": "pager: previous page",
   "components/ui/MonthCalendar.tsx": "calendar: previous month",
@@ -57,8 +54,6 @@ const CHEVRON_ALLOWED: Readonly<Record<string, string>> = {
   "components/events/track/TrackDetailView.tsx": "track detail: previous track inside the modal",
   "screens/CameraDetailScreen.tsx": "immersive camera: its own chrome over the picture",
   "screens/retrain/editor/RetrainEditorScreen.tsx": "previous-frame ACTION, not a back",
-  "media/MediaMovieScreen.tsx": "media page: no frame bar (media is not framed)",
-  "media/MediaSeriesScreen.tsx": "media page: no frame bar (media is not framed)",
   "media/MediaPlayerScreen.tsx": "player over the picture",
   "media/MediaPlayerBars.tsx": "player chrome over the picture",
 };
