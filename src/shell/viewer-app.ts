@@ -13,9 +13,14 @@ import {
   notificationsItem,
   type NavItem,
 } from "../navigation/nav-items.js";
-import { cleanPath } from "./shell-frame-model.js";
+import { cleanPath, frameBars } from "./shell-frame-model.js";
 import { Bell } from "../lib/icons.js";
-import type { ShellActionDecl, ShellAppNav } from "./shell-frame-types.js";
+import type {
+  ActiveFrame,
+  FrameBars,
+  ShellActionDecl,
+  ShellAppNav,
+} from "./shell-frame-types.js";
 
 function declare(item: NavItem): AppNavItem {
   return {
@@ -73,15 +78,39 @@ export const viewerApp: ShellAppNav = {
   ownerOf: viewerOwnerOf,
   // The shell's own pages stand alone: no bottom bar (planning#915 Q4).
   bottomBarHiddenFor: ["/general-settings", "/account"],
+  // Camera detail and an open grid are pictures: their own chrome, S8.
+  carriesInnerBar: (pathname) => barKindForPath(pathname) === "inner",
 };
 
+export interface ViewerFrameState {
+  readonly immersive?: boolean;
+  readonly active?: ActiveFrame;
+}
+
+/** The Viewer's bars for a route: the frame and `ScreenHeader` both ask THIS. */
+export function viewerFrameBars(
+  pathname: string,
+  state: ViewerFrameState = {},
+): FrameBars {
+  return frameBars({
+    pathname: pathname === "/" ? "/cameras" : pathname,
+    nav: viewerApp,
+    active: state.active ?? "viewer",
+    immersive: state.immersive ?? false,
+    keyboardOpen: false,
+  });
+}
+
 /**
- * Does the frame draw the inner top bar here? The route is one the route map calls inner
- * and an entry owns. Camera detail and an open grid are pictures (`none`), media and the
- * plugins are no entry's: they keep their own header, and `ScreenHeader` keeps drawing there.
+ * Does the frame draw the inner top bar here? Exactly when `frameBars` says `inner`: an owned
+ * route below a root that is no picture, outside immersive and legacy chrome. `ScreenHeader`
+ * draws its own bar everywhere this is false.
  */
-export function frameDrawsInnerBar(pathname: string): boolean {
-  return barKindForPath(pathname) === "inner" && viewerOwnerOf(pathname) !== null;
+export function frameDrawsInnerBar(
+  pathname: string,
+  state: ViewerFrameState = {},
+): boolean {
+  return viewerFrameBars(pathname, state).top === "inner";
 }
 
 export const NOTIFICATIONS_ACTION_TEST_ID = "shell-top-bar-bell";

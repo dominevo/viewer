@@ -28,7 +28,7 @@ export function KindPickerScreen() {
   const verdict = useAdminVerdict()
 
   return (
-    <EditorScroll title={t('v2.nc.rules.kindPicker.title')} onBack={() => router.back()}>
+    <EditorScroll title={t('v2.nc.rules.kindPicker.title')}>
       <Text style={{ color: colors.foregroundSubtle, fontSize: 14, paddingHorizontal: SPACING.xs }}>
         {t('v2.nc.rules.kindPicker.subtitle')}
       </Text>

@@ -8,7 +8,6 @@
  */
 import React from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScreenHeader } from '../components/ScreenHeader.js'
@@ -42,7 +41,6 @@ function powerSubtitle(
 export function RemoteScreen({ deviceId, deviceName }: RemoteScreenProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const router = useRouter()
   const insets = useSafeAreaInsets()
   const canActuate = useCanActuate()
   const commands = useRemoteCommands(deviceId, true, true)
@@ -95,7 +93,6 @@ export function RemoteScreen({ deviceId, deviceName }: RemoteScreenProps): React
       <ScreenHeader
         title={title}
         subtitle={powerSubtitle(status.data, status.isLoading && status.data == null, t)}
-        onBack={() => router.back()}
         bordered
       />
       <ScrollView testID="remote-body" contentContainerStyle={[styles.body, { paddingBottom: fullScreenBottomPad(insets.bottom) }]}>

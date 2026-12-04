@@ -53,13 +53,16 @@ export interface FrameBarsInput {
  * Which bars the frame draws. Immersive wins, then the app kind: a web app has its own top
  * bar and no bottom bar; legacy and undeclared routes keep their own chrome. The Viewer's
  * declared routes wear `root` on an entry's root and `inner` below it, plus the bottom bar
- * (hidden while the keyboard is open). The bottom bar is drawn at every width.
+ * (hidden while the keyboard is open). A route the nav says carries no inner bar (a picture)
+ * wears none: the frame is the ONE place that decides, and `ScreenHeader` reads it too. The bottom bar is drawn at every width.
  */
 export function frameBars(input: FrameBarsInput): FrameBars {
   const { pathname, nav, active, immersive, keyboardOpen } = input;
   if (immersive) return { top: "hidden", bottom: false };
   if (active === "web") return { top: "web", bottom: false };
   if (active === "legacy" || nav.ownerOf(cleanPath(pathname)) === null)
+    return { top: "hidden", bottom: false };
+  if (!isItemRoot(nav, pathname) && nav.carriesInnerBar?.(cleanPath(pathname)) === false)
     return { top: "hidden", bottom: false };
   return {
     top: isItemRoot(nav, pathname) ? "root" : "inner",

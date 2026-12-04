@@ -23,7 +23,6 @@
 import React from 'react'
 import { View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { router } from 'expo-router'
 import { ScreenHeader } from '../../components/ScreenHeader.js'
 import { KeyboardAwareScrollView } from '../../components/ui/KeyboardInset.js'
 import { useTheme } from '../../theme/theme-provider.js'
@@ -47,7 +46,7 @@ export function AccountScreen() {
   return (
     <ReauthProvider>
       <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <ScreenHeader title={t('v2.apps.account')} onBack={() => router.back()} bordered />
+        <ScreenHeader title={t('v2.apps.account')} bordered />
         <KeyboardAwareScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ padding: SPACING.xl, paddingBottom: SPACING['3xl'], gap: SPACING['2xl'] }}

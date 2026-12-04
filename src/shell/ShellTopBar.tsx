@@ -9,7 +9,7 @@
  *   - `wide` (56 px, beside the shell rail, which carries the avatar and the Activity button):
  *     the section title at the left, then the root actions.
  *
- * An inner screen wears the same solid bar in its inner form: ‹ Back, the title the screen
+ * An inner screen wears the same solid bar in its inner form: ‹ (the chevron, no text), the title the screen
  * declared (`useShellHeader`), then its actions — no avatar, no ☰, no bell (the bell is the
  * Viewer's root action). The frame decides what Back does.
  *
@@ -41,6 +41,7 @@ export const SHELL_TOP_BAR_TEST_ID = "shell-top-bar";
 export const SHELL_BACK_TEST_ID = "shell-back";
 
 const HIT = 40;
+const BACK_HIT = 44;
 const ICON_SIZE = 22;
 
 /** One root action: the 40 px hit target, the icon, a tinted disc while its page is on screen. */
@@ -147,7 +148,6 @@ export const ShellTopBar = memo(function ShellTopBar({
               style={styles.back}
             >
               <ChevronLeft size={ICON_SIZE} color={colors.foreground} />
-              <Text style={styles.backLabel}>{t("common.back")}</Text>
             </Pressable>
           )}
           <View style={styles.titleBlock}>
@@ -210,16 +210,13 @@ const createStyles = (colors: ColorTokens) =>
     hitDisabled: { opacity: 0.4 },
     hitActive: { backgroundColor: colors.surface, borderRadius: RADIUS.lg },
     spacer: { flex: 1 },
+    // The chevron alone, in a 44 pt hit area; the label is for screen readers.
     back: {
-      flexDirection: "row",
+      width: BACK_HIT,
+      height: BACK_HIT,
+      marginLeft: -SPACING.sm,
       alignItems: "center",
-      height: HIT,
-      marginLeft: -SPACING.xs,
-      paddingRight: SPACING.sm,
-    },
-    backLabel: {
-      color: colors.foreground,
-      fontSize: TYPOGRAPHY.size.md,
+      justifyContent: "center",
     },
     titleBlock: { flex: 1, minWidth: 0 },
     innerTitle: {

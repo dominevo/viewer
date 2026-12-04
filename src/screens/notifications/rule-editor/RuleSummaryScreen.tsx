@@ -124,11 +124,10 @@ export function RuleSummaryScreen({ id, kind: kindParam }: RuleSummaryScreenProp
   }
 
   const title = rule ? rule.name : t('v2.nc.rules.kindPicker.title')
-  const back = (): void => router.back()
 
   if (editor.status !== 'ready' || draft === undefined || kind === undefined || verdict === 'pending') {
     return (
-      <EditorScroll title={title} onBack={back}>
+      <EditorScroll title={title}>
         <EditorNotice
           message={
             editor.status === 'missing'
@@ -152,7 +151,7 @@ export function RuleSummaryScreen({ id, kind: kindParam }: RuleSummaryScreenProp
   const saveDisabled = editor.saving || editor.saveBlock !== undefined
 
   return (
-    <EditorScroll title={form.name.trim().length > 0 ? form.name : title} onBack={back}>
+    <EditorScroll title={form.name.trim().length > 0 ? form.name : title}>
       <View
         style={{
           alignSelf: 'flex-start',
@@ -271,7 +270,7 @@ export function RuleSummaryScreen({ id, kind: kindParam }: RuleSummaryScreenProp
 
       <ConfirmFooter
         cancelLabel={readOnly ? t('v2.common.back') : t('v2.nc.rules.cancel')}
-        onCancel={back}
+        onCancel={() => router.back()}
         {...(readOnly
           ? {}
           : {

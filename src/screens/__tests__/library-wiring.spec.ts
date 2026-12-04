@@ -371,8 +371,8 @@ describe('ArtifactsScreen is embeddable', () => {
   it('takes an `embedded` flag and drops the stacked-page header for it', () => {
     const src = read('src/screens/artifacts/ArtifactsScreen.tsx')
     expect(src).toContain('embedded')
-    // The back button exists only on the stacked route.
-    expect(src).toMatch(/embedded\s*\?[\s\S]*?onBack=\{\(\) => router\.back\(\)\}/)
+    // The header (and the frame's Back) exists only on the stacked route.
+    expect(src).toMatch(/embedded\s*\?\s*null\s*:\s*\(?\s*<ScreenHeader/)
   })
 
   it('keeps the filter affordance reachable when embedded', () => {

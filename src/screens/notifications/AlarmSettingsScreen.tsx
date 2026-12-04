@@ -111,9 +111,8 @@ function readStateOf(query: QueryStateSource): AlarmReadState {
 export function AlarmSettingsScreen() {
   const { t } = useTranslation()
   const router = useRouter()
-  const onBack = (): void => router.back()
   return (
-    <EditorScroll title={t('v2.nc.alarm.title')} onBack={onBack}>
+    <EditorScroll title={t('v2.nc.alarm.title')}>
       <AlarmSettingsSection />
     </EditorScroll>
   )

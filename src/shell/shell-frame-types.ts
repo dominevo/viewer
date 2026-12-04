@@ -29,6 +29,12 @@ export interface ShellAppNav {
   /** Actions the top bar shows on every root of this app. */
   readonly rootActions?: readonly ShellActionDecl[];
   /** Path prefixes whose screens carry no bottom bar (a prefix matches itself and what is under it). */
+  /**
+   * Does the frame draw the inner top bar on this route? Absent = on every owned route below a
+   * root. A route that is a picture (camera detail, an open grid) answers no and keeps its own chrome.
+   */
+  readonly carriesInnerBar?: (pathname: string) => boolean;
+  /** Path prefixes whose screens carry no bottom bar (a prefix matches itself and what is under it). */
   readonly bottomBarHiddenFor?: readonly string[];
 }
 

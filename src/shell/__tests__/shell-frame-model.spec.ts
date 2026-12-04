@@ -130,6 +130,27 @@ describe("frameBars — screens that carry no bottom bar", () => {
   });
 });
 
+describe("frameBars — one decision for the inner bar", () => {
+  const pictures: ShellAppNav = {
+    ...nav,
+    carriesInnerBar: (p) => !cleanPath(p).startsWith("/camera"),
+  };
+  it("a picture route wears no bar at all, top or bottom", () => {
+    expect(bars("/camera/1", { nav: pictures })).toEqual({
+      top: "hidden",
+      bottom: false,
+    });
+  });
+  it("a route the nav lets carry the bar is still inner, and a root is unaffected", () => {
+    expect(bars("/rule/3", { nav: pictures }).top).toBe("inner");
+    expect(bars("/cameras", { nav: pictures }).top).toBe("root");
+  });
+  it("immersive and legacy chrome win over a route that would carry the bar", () => {
+    expect(bars("/rule/3", { nav: pictures, immersive: true }).top).toBe("hidden");
+    expect(bars("/rule/3", { nav: pictures, active: "legacy" }).top).toBe("hidden");
+  });
+});
+
 describe("resolveBack", () => {
   it("a screen's own back wins over the model", () => {
     const run = (): void => undefined;

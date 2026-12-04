@@ -12,7 +12,6 @@
  */
 import React, { useState } from 'react'
 import { View } from 'react-native'
-import { router } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 
 import { ScreenHeader } from '../components/ScreenHeader.js'
@@ -41,7 +40,7 @@ export function GeneralSettingsScreen(): React.JSX.Element {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScreenHeader title={t('v2.apps.generalSettings')} onBack={() => router.back()} bordered />
+      <ScreenHeader title={t('v2.apps.generalSettings')} bordered />
       <ScopeBar options={buildSettingsSegments(t)} value={segment} onChange={setSegment} />
       {SETTINGS_SEGMENT_ORDER.filter((key) => visited.has(key) || key === segment).map((key) => (
         <View key={key} testID={`settings-segment-${key}`} style={{ flex: 1, display: key === segment ? 'flex' : 'none' }}>

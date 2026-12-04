@@ -7,6 +7,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent } from "@testing-library/react";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import React from "react";
 
 import { useAppStore } from "../../apps/app-store.js";
@@ -21,6 +24,15 @@ import {
 } from "../../testing/native-stubs/expo-router.js";
 import { ShellFrame } from "../ShellFrame.js";
 import { useShellHeaderStore } from "../shell-header-store.js";
+
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = path.join(dir, name);
+    if (name === "__tests__") return [];
+    return statSync(full).isDirectory() ? walk(full) : full.endsWith(".tsx") ? [full] : [];
+  });
+}
 
 vi.mock("../../connection/ConnectionProvider.js", async () =>
   (await import("../../testing/connection-stub.js")).connectionStubModule(),
@@ -60,6 +72,14 @@ describe("an inner screen under the frame", () => {
     expect(view.queryByTestId("header-menu-button")).toBeNull();
   });
 
+  it("Back is the chevron alone: no visible Back text, but a Back accessible name", () => {
+    const view = screen("/settings/cameras", { title: "Manage cameras", onBack: vi.fn() });
+    const back = view.getByTestId("shell-back");
+    expect(back.textContent).toBe("");
+    expect(back.getAttribute("aria-label")).toBe("Back");
+    expect(view.getByTestId("shell-top-bar").textContent).toBe("Manage cameras");
+  });
+
   it("ScreenHeader itself draws nothing there: one bar, not two", () => {
     const view = screen("/settings/cameras", { title: "Manage cameras", onBack: vi.fn() });
     expect(view.queryByTestId("header-back")).toBeNull();
@@ -84,6 +104,22 @@ describe("an inner screen under the frame", () => {
     setTestCanGoBack(false);
     fireEvent.click(cold.getByTestId("shell-back"));
     expect(routerCalls()).toContainEqual({ kind: "replace", target: "/settings" });
+  });
+
+  it("a cold deep link to /account (no history): Back replaces to the owner root", () => {
+    const view = screen("/account", { title: "Account" });
+    setTestCanGoBack(false);
+    fireEvent.click(view.getByTestId("shell-back"));
+    expect(routerCalls()).toEqual([{ kind: "replace", target: "/cameras" }]);
+  });
+
+  it("no inner screen overrides Back with a plain router.back() (it would beat the cold-link landing)", () => {
+    const offenders = walk(path.join(SRC, "screens")).filter((f) =>
+      /ScreenHeader[^\n]*onBack=\{\(\) => router\.back\(\)\}|<EditorScroll[^\n]*onBack=\{\(\) => router\.back\(\)\}/.test(
+        readFileSync(f, "utf8"),
+      ),
+    );
+    expect(offenders.map((f) => path.relative(SRC, f))).toEqual([]);
   });
 
   it("maps the screen's actions and right into the bar", () => {

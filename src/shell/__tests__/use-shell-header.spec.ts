@@ -167,3 +167,13 @@ describe("the Viewer's frame rules (S5a)", () => {
       expect(frameDrawsInnerBar(p), p).toBe(false);
   });
 });
+
+describe("one decision for the inner bar", () => {
+  it("frameDrawsInnerBar IS frameBars' answer: immersive or legacy chrome on a covered route draws no frame bar, so ScreenHeader keeps its own", async () => {
+    const { frameDrawsInnerBar, viewerFrameBars } = await import("../viewer-app.js");
+    expect(frameDrawsInnerBar("/grid/7/edit")).toBe(true);
+    expect(frameDrawsInnerBar("/grid/7/edit", { immersive: true })).toBe(false);
+    expect(frameDrawsInnerBar("/grid/7/edit", { active: "legacy" })).toBe(false);
+    expect(viewerFrameBars("/grid/7/edit", { immersive: true }).top).toBe("hidden");
+  });
+});

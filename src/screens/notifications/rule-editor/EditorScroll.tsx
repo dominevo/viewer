@@ -17,7 +17,8 @@ import { SPACING } from '../../../theme/tokens.js'
 
 export interface EditorScrollProps {
   readonly title: string
-  readonly onBack: () => void
+  /** Only a screen whose Back is not the frame's own (a draft to keep, a different landing). */
+  readonly onBack?: () => void
   readonly children: React.ReactNode
 }
 

@@ -26,7 +26,6 @@
 import React, { useState } from 'react'
 import { View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { useRouter } from 'expo-router'
 import { useTheme } from '../../theme/theme-provider.js'
 import { ScreenHeader } from '../../components/ScreenHeader.js'
 import { ScopeBar } from '../../components/ui/ScopeBar.js'
@@ -53,7 +52,6 @@ interface NotificationCenterScreenProps {
 
 export function NotificationCenterScreen({ embedded = false }: NotificationCenterScreenProps) {
   const { t } = useTranslation()
-  const router = useRouter()
   const { colors } = useTheme()
   const bottomPadding = useTabScrollPadding(SPACING['3xl'])
   const verdict = useAdminVerdict()
@@ -68,7 +66,7 @@ export function NotificationCenterScreen({ embedded = false }: NotificationCente
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      {embedded ? null : <ScreenHeader title={t('v2.nc.title')} onBack={() => router.back()} />}
+      {embedded ? null : <ScreenHeader title={t('v2.nc.title')} />}
       <ScopeBar options={buildNcTabs(t, verdict)} value={tab} onChange={setSelected} safeArea={embedded} />
 
       {ncTabsFor(verdict)

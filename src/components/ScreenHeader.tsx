@@ -37,7 +37,8 @@ export interface HeaderAction {
   /**
    * Draw the label beside the icon — a glass PILL instead of a disc. For a
    * page's ONE primary action ("+ Person"); everything else stays an icon,
-   * usually behind the page's `⋯` menu (`HeaderOverflowMenu`).
+   * usually behind the page's `⋯` menu (`HeaderOverflowMenu`). Only where a row draws the
+   * cluster itself (the Library filter bar): the shell's inner bar draws every action as an icon.
    */
   readonly showLabel?: boolean
 }
@@ -49,20 +50,22 @@ interface ScreenHeaderProps {
   readonly title?: string
   /** A second, quieter line under the title (a count, a camera name). */
   readonly subtitle?: string
-  /** Optional element before the title. Ignored if `onBack` is set. */
-  readonly left?: React.ReactNode
   /** Glass action buttons after the title — the ONLY way a screen adds buttons here. */
   readonly actions?: readonly HeaderAction[]
   /** Non-button content after the actions (a text label, a status). */
   readonly right?: React.ReactNode
-  /** When set, renders a glass back button on the left that calls this. */
+  /**
+   * Back, when it is NOT just "go back": the shell's frame already draws Back on an inner screen
+   * and goes back (or to the owning root from a cold link). On a route the frame does not cover
+   * this renders the glass back button that calls it.
+   */
   readonly onBack?: () => void
-  /** Draw a bottom hairline. */
+  /** Draw a bottom hairline. Only where the page draws its own header (not under the frame). */
   readonly bordered?: boolean
   /**
    * Spend the top safe-area inset (default). `false` for a header drawn BELOW
    * something that already spent it (the Library's scope bar), so the notch is
-   * cleared once, not twice.
+   * cleared once, not twice. Only where the page draws its own header (not under the frame).
    */
   readonly inset?: boolean
 }
@@ -145,7 +148,7 @@ export function HeaderBackButton({
  *  with a glass back button, one title style and glass action buttons, all
  *  sized by `screen-header-metrics.ts`. Screens compose this instead of reading
  *  insets or drawing their own back/action buttons. */
-export function ScreenHeader({ title, subtitle, left, actions, right, onBack, bordered = false, inset = true }: ScreenHeaderProps) {
+export function ScreenHeader({ title, subtitle, actions, right, onBack, bordered = false, inset = true }: ScreenHeaderProps) {
   const topInset = useScreenTopInset()
   const pathname = usePathname()
   // Where the frame draws an inner bar (planning#915), this header only DECLARES into it: the
@@ -155,11 +158,7 @@ export function ScreenHeader({ title, subtitle, left, actions, right, onBack, bo
   const { colors, mode } = useTheme()
   const { t } = useTranslation()
   if (framed) return null
-  const leftSlot = onBack ? (
-    <HeaderBackButton onPress={onBack} testID="header-back" />
-  ) : (
-    left
-  )
+  const leftSlot = onBack ? <HeaderBackButton onPress={onBack} testID="header-back" /> : null
 
   return (
     <BlurView

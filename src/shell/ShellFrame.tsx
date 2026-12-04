@@ -9,11 +9,11 @@ import { usePathname, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 
 import { TopInsetSpentContext } from "../navigation/shell-top-inset.js";
-import { backTarget, frameBars, resolveBack } from "./shell-frame-model.js";
+import { backTarget, resolveBack } from "./shell-frame-model.js";
 import { topHeader, useShellHeaderStore } from "./shell-header-store.js";
 import { ShellBottomBar } from "./ShellBottomBar.js";
 import { ShellTopBar } from "./ShellTopBar.js";
-import { frameDrawsInnerBar, viewerApp, viewerRootActions } from "./viewer-app.js";
+import { viewerApp, viewerFrameBars, viewerRootActions } from "./viewer-app.js";
 
 export interface ShellFrameProps {
   /** The slot: the navigator, always the same child of the same parent. */
@@ -28,13 +28,7 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
   const { t } = useTranslation();
   // The index route lands on the Cameras tab.
   const path = pathname === "/" ? "/cameras" : pathname;
-  const bars = frameBars({
-    pathname: path,
-    nav: viewerApp,
-    active: "viewer",
-    immersive: false,
-    keyboardOpen: false,
-  });
+  const bars = viewerFrameBars(path);
   const rootActions = useMemo(
     () =>
       viewerRootActions({
@@ -48,8 +42,7 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
   // An inner screen wears the bar only where it declared a header AND the route is one the
   // frame covers (`ScreenHeader` then draws nothing); a screen that draws its own header
   // without declaring (camera detail, an open grid, the rest of the inventory) is left alone.
-  const showInner =
-    bars.top === "inner" && frameDrawsInnerBar(path) && declared !== null;
+  const showInner = bars.top === "inner" && declared !== null;
   const showTop = bars.top === "root" || showInner;
   const showBottom = bars.bottom && showTop;
   // Back is resolved when pressed (the stack may have changed since the render); whether the

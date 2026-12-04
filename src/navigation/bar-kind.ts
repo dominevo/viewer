@@ -6,7 +6,9 @@
  *             root): avatar · title · bell · Activity on a phone (48 px), the
  *             56 px top bar (title · bell · Activity) beside the shell rail.
  *   - `inner` a detail page that is read or edited (a settings sub-page, a rule,
- *             a device): ← title ☰, drawn by the page's own `ScreenHeader`.
+ *             a device): the shell frame's inner top bar — ‹ Back · title · actions
+ *             (`shell/ShellTopBar.tsx`) — which the page fills through `ScreenHeader`
+ *             (it declares, the frame draws). No ☰, no avatar, no bell.
  *   - `none`  a picture (the live camera, a grid wall) or anything not listed:
  *             full height, with its own overlay controls. An unknown route is
  *             `none` on purpose — a new screen never grows a bar by accident.

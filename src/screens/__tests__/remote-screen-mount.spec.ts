@@ -276,7 +276,7 @@ describe('RemoteScreen', () => {
     // The test safe area is 47 pt on top and 34 pt below.
     const body = screen.getByTestId('remote-body').firstElementChild as HTMLElement
     expect(parseFloat(getComputedStyle(body).paddingBottom)).toBeGreaterThanOrEqual(34)
-    let node: HTMLElement | null = screen.getByTestId('header-back')
+    let node: HTMLElement | null = screen.getByTestId('stub-BlurView').firstElementChild as HTMLElement
     let top = 0
     while (node !== null && top < 47) {
       top = parseFloat(getComputedStyle(node).paddingTop) || 0

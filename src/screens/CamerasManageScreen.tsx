@@ -44,7 +44,6 @@ import {
   Platform,
 } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { useRouter } from 'expo-router'
 import DraggableFlatList, {
   ScaleDecorator,
   type RenderItemParams,
@@ -75,7 +74,6 @@ import {
 export function CamerasManageScreen() {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const router = useRouter()
   const insets = useSafeAreaInsets()
   // Inline rename: the keyboard must not cover a focused row near the bottom.
   const listRef = useRef<unknown>(null)
@@ -170,7 +168,7 @@ export function CamerasManageScreen() {
         title={t('v2.cameras.manage')}
         // While arranging, back IS cancel: leaving the screen with a draft
         // half-applied would be the abandoned-rearrangement bug by another door.
-        onBack={arranging ? cancelArrange : () => router.back()}
+        onBack={arranging ? cancelArrange : undefined}
         actions={cameras.length > 0 ? headerActions : undefined}
         bordered
       />
