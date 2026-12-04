@@ -8,7 +8,7 @@ import {
   isShellRailShown,
   sheetHasApps,
   shellRows,
-  shellStripHeight,
+  webStripHeight,
   showsAppSelector,
   stripHasAvatar,
 } from '../shell-model.js'
@@ -87,11 +87,9 @@ describe('the rail and the strip', () => {
     expect(isShellRailShown({ fits: false, immersive: false })).toBe(false)
   })
 
-  it('the strip is 40 px everywhere except a desktop web window, which has none', () => {
-    expect(shellStripHeight({ isWeb: false, railShown: false })).toBe(SHELL_STRIP_HEIGHT)
-    expect(shellStripHeight({ isWeb: false, railShown: true })).toBe(SHELL_STRIP_HEIGHT)
-    expect(shellStripHeight({ isWeb: true, railShown: false })).toBe(SHELL_STRIP_HEIGHT)
-    expect(shellStripHeight({ isWeb: true, railShown: true })).toBe(0)
+  it('the web strip is 40 px plus the top inset, at every width and platform', () => {
+    expect(webStripHeight({ topInset: 0 })).toBe(SHELL_STRIP_HEIGHT)
+    expect(webStripHeight({ topInset: 47 })).toBe(SHELL_STRIP_HEIGHT + 47)
     expect(SHELL_STRIP_HEIGHT).toBe(40)
   })
 

@@ -40,9 +40,7 @@ import {
 import type { AppInfo } from './app-catalog.js'
 
 import { AppFrame } from './AppFrame.js'
-import { ShellStrip } from './ShellStrip.js'
-import { shellStripHeight } from './shell-model.js'
-import { useShellRailShown } from './use-shell.js'
+import { usePublishWebStrip } from './web-strip-store.js'
 import { BRIDGE_FORWARDER_SCRIPT } from './app-frame-types.js'
 import { useAppStore } from './app-store.js'
 import { createReadyNavigator } from './ready-navigation.js'
@@ -76,8 +74,6 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
   const liveBase = useLiveHubUrl()
   const channel = useRouteChannel()
   const nowLocal = isLocalRouteChannel(channel)
-  const railShown = useShellRailShown()
-  const stripHeight = shellStripHeight({ isWeb: Platform.OS === 'web', railShown })
   const [reloadKey, setReloadKey] = useState(0)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'minting' })
   const [note, setNote] = useState<string | null>(null)
@@ -191,18 +187,16 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
     [hello, refetchApps, plan, entry, readyNavigator],
   )
 
+  // The shell frame draws the strip above this app; what only this host knows goes to it.
+  usePublishWebStrip({
+    local: liveBase === null ? null : loaded.status === 'ready' ? loaded.local : nowLocal,
+    reloadable: plan?.kind !== 'new-tab',
+  })
+
   const offer = loaded.status === 'ready' && liveBase !== null && shouldOfferLocalSwitch(loaded.local, nowLocal, loaded.base, liveBase)
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]} testID="embedded-app">
-      {stripHeight > 0 ? (
-        <ShellStrip
-          title={title}
-          local={liveBase === null ? null : loaded.status === 'ready' ? loaded.local : nowLocal}
-          railShown={railShown}
-          onReload={plan?.kind === 'new-tab' ? undefined : reload}
-        />
-      ) : null}
       {offer && liveBase !== null ? (
         <Pressable
           testID="embedded-switch-local"

@@ -1,6 +1,6 @@
 /**
- * PluginAppFrame — runs an `rn-plugin` app inside the shell. It puts the same shell strip over the
- * plugin that a framed app gets, and the plugin fills everything below it. The frame downloads (or
+ * PluginAppFrame — runs an `rn-plugin` app inside the shell. The shell frame draws the same strip over
+ * it that a framed app gets, and the plugin fills everything below it. The frame downloads (or
  * reads from the cache) the bundle, evaluates it against the host registry and mounts its root
  * component in its own navigation tree. A bundle that fails never takes the app down: every outcome
  * has a screen here.
@@ -14,10 +14,8 @@ import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../apps/app-store.js'
 import { useServer } from '../app/ServerProvider.js'
 import type { AppInfo, RnPluginEntry } from '../apps/app-catalog.js'
-import { ShellStrip } from '../apps/ShellStrip.js'
 import { frameController } from '../apps/frame-controller.js'
-import { shellStripHeight } from '../apps/shell-model.js'
-import { useShellRailShown } from '../apps/use-shell.js'
+import { usePublishWebStrip } from '../apps/web-strip-store.js'
 import { ConnectingIndicator } from '../components/ui/ConnectingIndicator.js'
 import { EmptyState } from '../components/ui/EmptyState.js'
 import { RenderErrorBoundary } from '../components/ui/RenderErrorBoundary.js'
@@ -72,15 +70,14 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
   }, [ref, entry.version, attempt, info.app.id])
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
-  // Same shell chrome as a framed app: the strip where no rail is the shell, reload = run the load again.
-  const railShown = useShellRailShown()
-  const stripHeight = shellStripHeight({ isWeb: Platform.OS === 'web', railShown })
+  // Same shell chrome as a framed app: the frame draws the strip above, reload = run the load again.
+  usePublishWebStrip({ local: null, reloadable: true })
   useEffect(() => frameController.attachReload(retry), [retry])
   // The strip's Back asks the plugin first; attached for exactly as long as the plugin is mounted, so no stale controller runs.
   useEffect(() => frameController.attach(async () => runHostBack()), [])
-  // The strip already spends the top inset: the plugin sees none, the other edges unchanged.
+  // The frame's strip already spends the top inset: the plugin sees none, the other edges unchanged.
   const insets = useSafeAreaInsets()
-  const pluginInsets = useMemo(() => (stripHeight > 0 ? { ...insets, top: 0 } : insets), [insets, stripHeight])
+  const pluginInsets = useMemo(() => ({ ...insets, top: 0 }), [insets])
   // A plugin that failed must not be what "Open at launch: Last used" reopens: file the Viewer as last used.
   const failed = state.status !== 'loading' && state.status !== 'ok'
   const leave = useCallback(() => useAppStore.getState().open({ appId: null }), [])
@@ -115,7 +112,6 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]} testID="plugin-app-frame">
-      {stripHeight > 0 ? <ShellStrip title={title} local={null} railShown={railShown} onReload={retry} /> : null}
       <SafeAreaInsetsContext.Provider value={pluginInsets}>
         <View style={styles.fill}>
           <Body state={state} title={title} appId={info.app.id} initialPath={initialPath} onRetry={retry} onLeave={leave} onCrash={onCrash} t={t} />

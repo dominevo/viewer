@@ -15,7 +15,7 @@ import { registerHostBack } from '../host-back.js'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { PluginLoad } from '../plugin-loader.js'
 
-const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad, calls: 0, rail: false, serverUrl: 'http://hub' as string | null }))
+const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad, calls: 0, serverUrl: 'http://hub' as string | null }))
 
 vi.mock('../plugin-loader.js', () => ({
   loadPlugin: async () => {
@@ -34,8 +34,6 @@ vi.mock('../../app/ServerProvider.js', async (orig) => ({
   useServer: () => ({ token: 't', server: { id: 'hub-1' } }),
 }))
 
-vi.mock('../../apps/ShellAvatarButton.js', () => ({ ShellAvatarButton: () => React.createElement('div', { 'data-testid': 'strip-avatar' }) }))
-vi.mock('../../apps/use-shell.js', () => ({ useShellRailShown: () => load.rail }))
 
 import { PluginAppFrame } from '../PluginAppFrame.js'
 
@@ -46,7 +44,6 @@ const info = {
 
 beforeEach(() => {
   load.calls = 0
-  load.rail = false
   load.serverUrl = 'http://hub'
   useAppStore.setState({ active: { appId: 'media' }, lastApp: 'media', lastAppByServer: {}, serverId: null, carried: null, failedApp: null })
 })
@@ -65,29 +62,16 @@ describe.each(['network', 'eval-error', 'host-mismatch'] as const)('plugin failu
 })
 
 describe('plugin shell chrome', () => {
-  it('mounts the shell strip with the app name and a reload, under which the plugin fills the area', async () => {
+  it('draws no strip of its own: the shell frame owns it, and the plugin hosts only the area below', async () => {
     load.result = { status: 'network', message: 'x' } as PluginLoad
     const view = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
     await waitFor(() => view.getByTestId('plugin-leave'))
-    expect(view.getByTestId('shell-strip')).toBeTruthy()
-    expect(view.getByTestId('app-strip-back')).toBeTruthy()
-    expect(view.getByTestId('app-strip-reload')).toBeTruthy()
-    expect(view.getByText('Media')).toBeTruthy()
+    expect(view.queryByTestId('shell-strip')).toBeNull()
+    expect(view.queryByTestId('app-strip-back')).toBeNull()
   })
 })
 
-describe('plugin shell chrome: rail, reload, insets, back', () => {
-  it('carries no avatar in the strip where the rail already has it (same rule as a framed app)', async () => {
-    load.rail = true
-    load.result = { status: 'network', message: 'x' } as PluginLoad
-    const view = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
-    await waitFor(() => view.getByTestId('plugin-leave'))
-    expect(view.queryByTestId('strip-avatar')).toBeNull()
-    load.rail = false
-    const again = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
-    await waitFor(() => expect(again.getAllByTestId('strip-avatar').length).toBeGreaterThan(0))
-  })
-
+describe('plugin shell chrome: reload, insets, back', () => {
   it('registers a reload that runs the load again', async () => {
     load.result = { status: 'network', message: 'x' } as PluginLoad
     const view = mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
@@ -97,7 +81,7 @@ describe('plugin shell chrome: rail, reload, insets, back', () => {
     await waitFor(() => expect(load.calls).toBe(before + 1))
   })
 
-  it('hides the top inset from the plugin while the strip is shown', async () => {
+  it('hides the top inset from the plugin: the frame strip spends it', async () => {
     let seen: { top: number; bottom: number } | null = null
     const Root = (): null => {
       const i = useSafeAreaInsets()

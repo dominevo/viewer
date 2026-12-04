@@ -11,6 +11,7 @@
 import React, { lazy, Suspense, useEffect, useRef } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { usePathname, useRouter } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 
 import { useServer } from '../app/ServerProvider.js'
@@ -18,10 +19,11 @@ import { useConnection } from '../connection/ConnectionProvider.js'
 import { log } from '../lib/logger.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { findApp, isHostedEntry, nativeRouteOf } from './app-catalog.js'
+import { findApp, isWebApp, nativeRouteOf } from './app-catalog.js'
 import { type AppId, DEFAULT_APP, LAUNCH_COVER_MAX_MS, launchCoversViewer, launchResolvable, offeredLaunchPreferences, resolveLaunchApp, resolveSwitchApp, switchResolvable } from './app-launch.js'
 import { useAppStore } from './app-store.js'
 import { effectiveAppId, isOnRoute, launchRestoreRoute } from './native-route.js'
+import { webStripHeight } from './shell-model.js'
 import { EmbeddedApp } from './EmbeddedApp.js'
 import { applyServerChange } from './server-transition.js'
 import { ServerSwitchLoader } from './ServerSwitchLoader.js'
@@ -105,7 +107,9 @@ export function AppHost(): React.JSX.Element {
 
   const info = activeId === null ? null : findApp(catalog, activeId)
   const plugin = info !== null && info.app.entry.kind === 'rn-plugin' ? { ...info, app: { ...info.app, entry: info.app.entry } } : null
-  const framed = info !== null && plugin === null && info.app.entry.kind !== 'native' && !isHostedEntry(info.app.entry)
+  const framed = plugin === null && isWebApp(info)
+  // The frame draws the web strip over every web app; the app starts right below it.
+  const belowStrip = webStripHeight({ topInset: useSafeAreaInsets().top })
 
   // The wanted native-route app opens its route ONCE, when an ANSWERED list holds it — also when the
   // answer came after the launch cover gave up. A route the user already moved to is never overridden.
@@ -149,12 +153,12 @@ export function AppHost(): React.JSX.Element {
         </View>
       ) : null}
       {framed ? (
-        <View style={[styles.overlay, { backgroundColor: colors.background }]} testID="app-host-frame">
+        <View style={[styles.overlay, { top: belowStrip, backgroundColor: colors.background }]} testID="app-host-frame">
           <EmbeddedApp key={info.app.id} info={info} title={t(info.app.label.key, { defaultValue: info.app.label.fallback })} />
         </View>
       ) : null}
       {plugin !== null ? (
-        <View style={[styles.overlay, { backgroundColor: colors.background }]} testID="app-host-plugin">
+        <View style={[styles.overlay, { top: belowStrip, backgroundColor: colors.background }]} testID="app-host-plugin">
           <Suspense fallback={<ActivityIndicator color={colors.primary} />}>
             <PluginAppFrame key={plugin.app.id} info={plugin} title={t(plugin.app.label.key, { defaultValue: plugin.app.label.fallback })} />
           </Suspense>

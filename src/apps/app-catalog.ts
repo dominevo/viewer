@@ -203,6 +203,14 @@ export function isHostedEntry(entry: ShellAppEntry): boolean {
   return entry.kind === 'web' && entry.path.replace(/\/+$/, '') === VIEWER_WEB_MOUNT
 }
 
+/**
+ * A web app: one the shell draws a frame around (a framed page or a plugin), as opposed to a
+ * native-route app and the hosted Viewer itself. The shell's web strip is drawn exactly for these.
+ */
+export function isWebApp(info: AppInfo | null): info is AppInfo {
+  return info !== null && info.app.entry.kind !== 'native' && !isHostedEntry(info.app.entry)
+}
+
 /** The viewer route a native app opens on; `null` for any other entry. */
 export function nativeRouteOf(entry: ShellAppEntry): string | null {
   return entry.kind === 'native' ? entry.route : null

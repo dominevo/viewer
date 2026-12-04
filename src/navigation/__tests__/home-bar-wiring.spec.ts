@@ -13,7 +13,7 @@ describe('the top bar wiring (#691)', () => {
     expect(tabs).not.toMatch(/HomeBar/)
     const frame = read('shell/ShellFrame.tsx')
     expect(frame).toMatch(/<ShellTopBar/)
-    expect(frame).toMatch(/TopInsetSpentContext\.Provider value=\{showTop\}/)
+    expect(frame).toMatch(/TopInsetSpentContext\.Provider value=\{insetSpent\}/)
     expect(read('apps/ShellLayout.tsx')).toMatch(/<ShellFrame overlays=\{overlays\}>/)
   })
 

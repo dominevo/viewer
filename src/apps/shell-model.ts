@@ -22,7 +22,7 @@ export const GENERAL_SETTINGS_PATH = '/general-settings'
 /** The Admin page where a user manages their own access (tokens, sessions, passkeys). */
 export const MY_ACCESS_PATH = '/system/my-access'
 
-/** The height of the shell strip over a framed app on a phone or a native tablet. */
+/** The height of the shell strip over a web app, below the top inset. */
 export const SHELL_STRIP_HEIGHT = 40
 
 export interface ShellApp {
@@ -105,12 +105,11 @@ export function isShellRailShown({ fits, immersive }: { readonly fits: boolean; 
 }
 
 /**
- * The strip over a framed app. A phone and a native tablet get it (they have no
- * back key and no browser chrome); a desktop web window does not: the rail is
- * the shell there, back is the browser's, reload lives in the account menu.
+ * The web strip's full height, top inset included: the frame draws it at every width and on
+ * every platform, and the app host starts its overlay right below it.
  */
-export function shellStripHeight({ isWeb, railShown }: { readonly isWeb: boolean; readonly railShown: boolean }): number {
-  return isWeb && railShown ? 0 : SHELL_STRIP_HEIGHT
+export function webStripHeight({ topInset }: { readonly topInset: number }): number {
+  return SHELL_STRIP_HEIGHT + topInset
 }
 
 /** The avatar is in the strip only where the rail does not already carry it. */

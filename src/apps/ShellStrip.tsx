@@ -1,11 +1,9 @@
 /**
- * ShellStrip — the slim strip (40 px) over a framed app on a phone and on a native tablet:
- * [avatar] [back] app name · route badge · [reload]. The avatar is there only where no rail
- * carries it. Back goes back inside the app while the frame really moves back, and at the app's
- * root returns to the previous screen, or to the Cameras tab when there is none. Nothing of the
- * framed app's own navigation is drawn here: the app owns it.
- *
- * A desktop web window has no strip (the rail is the shell there); the caller does not mount it.
+ * ShellStrip — the slim strip (40 px plus the top inset) the shell frame draws over a web app, at
+ * every width and on every platform: [avatar] [back] app name · route badge · [reload]. The avatar
+ * is there only where no rail carries it. Back goes back inside the app while the frame really
+ * moves back, and at the app's root returns to the previous screen, or to the Cameras tab when
+ * there is none. Nothing of the framed app's own navigation is drawn here: the app owns it.
  */
 import React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
@@ -21,7 +19,7 @@ import { backOrCameras } from '../navigation/back-or-cameras.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING } from '../theme/tokens.js'
 import { frameController } from './frame-controller.js'
-import { SHELL_STRIP_HEIGHT, stripHasAvatar } from './shell-model.js'
+import { stripHasAvatar, webStripHeight } from './shell-model.js'
 import { ShellAvatarButton } from './ShellAvatarButton.js'
 
 export interface ShellStripProps {
@@ -50,7 +48,7 @@ export function ShellStrip({ title, local, railShown, onReload }: ShellStripProp
         styles.strip,
         {
           paddingTop: insets.top,
-          height: SHELL_STRIP_HEIGHT + insets.top,
+          height: webStripHeight({ topInset: insets.top }),
           paddingLeft: SPACING.lg + (railShown ? 0 : insets.left),
           paddingRight: SPACING.lg + insets.right,
           backgroundColor: colors.backgroundElevated,
