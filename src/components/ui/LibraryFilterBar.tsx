@@ -10,7 +10,8 @@
  * The chips scroll; the right end does not. It holds the page's tools (icons
  * that open their menu — the review pages' eye holds the order), its `⋯` menu (`HeaderOverflowMenu`) and its
  * ONE primary action as "+" — labelled only where there is room (tablet and
- * desktop widths). The pages used to spend three rows on this (a header with
+ * desktop widths). Under the shell's frame the primary is NOT drawn here: the page declares it
+ * into the top bar (`useShellHeader`), and a menu-opening primary hands the bar `primaryInShell`. The pages used to spend three rows on this (a header with
  * ⋯ + the labelled action, a lone sort row, the chips) before the first tile.
  *
  * Each page passes a DECLARATIVE list of facets and keeps its filter state
@@ -39,7 +40,7 @@
  * same idiom.
  */
 import type { ViewInstance } from 'react-native'
-import React, { memo, useCallback, useRef, useState, type ReactNode } from 'react'
+import React, { memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { Calendar, Plus, X, type LucideIcon } from '../../lib/icons.js'
@@ -150,6 +151,19 @@ export interface LibraryDateDef {
   readonly testID?: string
 }
 
+/**
+ * The page's primary action lives in the shell's top bar (planning#915 S5c): the page declares the
+ * button there and hands the bar its anchor and an opener, so the bar's menu (a destination list,
+ * as New export's camera picker) still opens, anchored to that button. The bar draws no "+" itself.
+ * A primary that is a plain press needs none of this: the page declares it and passes no `primary`.
+ */
+export interface LibraryPrimaryInShell {
+  /** The bar button's box: a ref on the declared action (`ShellActionDecl.anchorRef`). */
+  readonly anchorRef: React.RefObject<ViewInstance | null>
+  /** Filled by the bar with a function that opens the primary's menu; the page calls it on press. */
+  readonly openRef: React.MutableRefObject<(() => void) | null>
+}
+
 export interface LibraryFilterBarProps {
   /** The date chip, first in the row. */
   readonly date?: LibraryDateDef
@@ -159,6 +173,8 @@ export interface LibraryFilterBarProps {
   readonly tools?: readonly LibraryToolDef[]
   /** The page's ONE primary action, drawn as "+" at the right end. */
   readonly primary?: LibraryPrimaryDef
+  /** Set when the primary's button is in the shell's top bar rather than this row. */
+  readonly primaryInShell?: LibraryPrimaryInShell
   /** The page's `⋯` menu items, at the right end (absent / empty ⇒ no `⋯`). */
   readonly more?: readonly OverflowMenuItem[]
   readonly moreTestID?: string
@@ -185,6 +201,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
   actions = [],
   tools = [],
   primary,
+  primaryInShell,
   more = [],
   moreTestID,
   summary,
@@ -213,12 +230,22 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
   }
 
   const openMenu = (menu: OpenMenu): void => {
-    refFor(`${menu.kind}:${menu.id}`).current?.measureInWindow((x, y, width, height) => {
+    const inShell = primaryInShell !== undefined && menu.kind === 'action' && menu.id === primary?.id
+    ;(inShell ? primaryInShell.anchorRef : refFor(`${menu.kind}:${menu.id}`)).current?.measureInWindow((x, y, width, height) => {
       setAnchor({ x, y, width, height })
       setOpen(menu)
     })
   }
   const close = useCallback(() => setOpen(null), [])
+  // The shell's button asks this bar to open the primary's menu.
+  useLayoutEffect(() => {
+    if (primaryInShell === undefined || primary === undefined) return undefined
+    const { openRef } = primaryInShell
+    openRef.current = () => openMenu({ kind: 'action', id: primary.id })
+    return () => {
+      openRef.current = null
+    }
+  })
 
   const typed = Object.values(queries).some((q) => q.trim().length > 0)
   const isActive = (f: LibraryFilterDef): boolean => f.active ?? f.count > 0
@@ -291,7 +318,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
     })
   }
   if (more.length > 0) endActions.push(overflow.action)
-  if (primary !== undefined) {
+  if (primary !== undefined && primaryInShell === undefined) {
     endActions.push({
       id: primary.id,
       icon: primary.icon ?? Plus,
@@ -371,7 +398,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
         visible={content !== undefined}
         onRequestClose={close}
         anchor={anchor}
-        align={tools.some((tool) => tool.id === open?.id) ? 'end' : 'start'}
+        align={tools.some((tool) => tool.id === open?.id) || (primaryInShell !== undefined && primary?.id === open?.id) ? 'end' : 'start'}
         minWidth={content?.menuWidth ?? 280}
         estimatedHeight={content?.estimatedHeight ?? 420}
       >

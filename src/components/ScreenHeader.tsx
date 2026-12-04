@@ -41,6 +41,12 @@ export interface HeaderAction {
    * cluster itself (the Library filter bar): the shell's inner bar draws every action as an icon.
    */
   readonly showLabel?: boolean
+  /**
+   * A small dot on the icon: the control's state is narrowed away from its default (a filter is
+   * on) and the closed button must say so. Drawn by the shell's top bar.
+   */
+  readonly badge?: boolean
+  readonly badgeTestID?: string
 }
 
 interface ScreenHeaderProps {

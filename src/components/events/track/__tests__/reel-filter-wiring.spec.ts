@@ -17,7 +17,7 @@ const read = (rel: string): string => readFileSync(join(SRC, rel), 'utf8')
 const reelEmbed = read('components/events/track/TrackReel.tsx')
 const reelBlock = read('components/events/track/RecentReelBlock.tsx')
 const sheet = read('components/events/track/ReelFilterSheet.tsx')
-const camerasFab = read('components/cameras/CamerasFab.tsx')
+const camerasFab = read('components/cameras/useCamerasListMenu.tsx')
 const eventsStore = read('store/events-filter-store.ts')
 const reelStore = read('store/reel-filter-store.ts')
 
@@ -50,11 +50,11 @@ describe('the condition is visible without opening anything', () => {
     expect(camerasFab).not.toContain('reelFilter ·')
   })
 
-  it('is a dot on the COLLAPSED button, which is all the operator normally sees', () => {
+  it('is a dot on the CLOSED top-bar button, which is all the operator normally sees', () => {
     // A speed-dial is shut almost all of the time, so the label alone would
     // explain a short strip only to someone already looking for the reason.
     expect(camerasFab).toContain('REEL_FILTER_DOT_TEST_ID')
-    expect(camerasFab).toContain('!open && reelNarrowed')
+    expect(camerasFab).toContain('badge: reelNarrowed')
   })
 
   it('counts the DEFAULT as narrowed on both of those', () => {

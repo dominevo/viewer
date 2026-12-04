@@ -44,6 +44,8 @@ export const SHELL_BACK_TEST_ID = "shell-back";
 const HIT = 40;
 const BACK_HIT = 44;
 const ICON_SIZE = 22;
+/** The dot a narrowed control carries on its closed button. */
+const BADGE_SIZE = 8;
 /**
  * On the phone the title is centred on the bar, so the buttons at the right must leave it room:
  * past this many page actions the extras move into one `⋯` menu (the page's first action stays
@@ -92,6 +94,9 @@ export const RootActionButton = memo(function RootActionButton({
         size={ICON_SIZE}
         color={active ? colors.primary : colors.foregroundMuted}
       />
+      {action.badge === true ? (
+        <View testID={action.badgeTestID} style={styles.badge} pointerEvents="none" />
+      ) : null}
     </Pressable>
   );
 });
@@ -254,6 +259,15 @@ const createStyles = (colors: ColorTokens) =>
       justifyContent: "center",
     },
     hitDisabled: { opacity: 0.4 },
+    badge: {
+      position: "absolute",
+      top: SPACING.sm,
+      right: SPACING.sm,
+      width: BADGE_SIZE,
+      height: BADGE_SIZE,
+      borderRadius: RADIUS.sm,
+      backgroundColor: colors.primary,
+    },
     hitActive: { backgroundColor: colors.surface, borderRadius: RADIUS.lg },
     spacer: { flex: 1 },
     // The chevron alone, in a 44 pt hit area; the label is for screen readers.

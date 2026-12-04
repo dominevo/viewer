@@ -35,7 +35,8 @@ import { useSiteZones } from '../data/use-site-zones.js'
 import { useMotionRecency } from '../data/use-motion-recency.js'
 import { orderByMotionRecency } from '../data/motion-recency.js'
 import { useCameraFavouritesStore } from '../store/camera-favourites-store.js'
-import { CamerasFab } from '../components/cameras/CamerasFab.js'
+import { useCamerasListMenu } from '../components/cameras/useCamerasListMenu.js'
+import { useShellHeader } from '../shell/use-shell-header.js'
 import { CAMERAS_LIST_TEST_ID } from './cameras-reel-placement.js'
 import { useCameras, type CameraInfo } from '../data/use-cameras.js'
 import { isQueryDeadlineError } from '../data/query-deadline.js'
@@ -121,8 +122,7 @@ export function CamerasScreen() {
     setPulling(true)
     void refetch().finally(() => setPulling(false))
   }, [bumpSnapshots, refetch])
-  // The floating tab bar covers the window's bottom edge; the list scrolls under
-  // it and the FAB sits above it.
+  // The floating tab bar covers the window's bottom edge; the list scrolls under it.
   const navInset = useBottomNavInset()
   const reelCardWidth = reelThumbSizePx(settings.events.reelThumbSize)
   const [displayOpen, setDisplayOpen] = useState(false)
@@ -130,10 +130,17 @@ export function CamerasScreen() {
   // The reel's OWN filter, so the fan action can say what it is doing
   // before it is opened. A closed control cannot explain a short strip.
   const reelCondition = reelFilterCondition(useReelFilterStore((st) => st.filter))
-  // Corner FAB speed-dial replaces the old header settings button: it expands to
-  // two actions — appearance (reel/tile presentation) + edit list (reorder /
-  // rename via the cameras-management screen). Keeps the header uncluttered.
-  const [fabOpen, setFabOpen] = useState(false)
+  // The list's options (appearance, reel filter, edit list) are ONE action of the shell's top
+  // bar, with a dot while the reel filter is narrowed; only while connected (they act on the
+  // live camera list).
+  const listMenu = useCamerasListMenu({
+    reelCondition,
+    onAppearance: () => setDisplayOpen(true),
+    onReelFilter: () => setReelFilterOpen(true),
+    onEditList: () => router.push('/settings/cameras'),
+  })
+  const listActions = useMemo(() => [listMenu.action], [listMenu.action])
+  useShellHeader({ actions: listActions }, state === 'connected')
 
   // Which camera's controls sheet is open, or none. ONE overlay instance for
   // the whole screen (mounted below) rather than one per card — see
@@ -380,8 +387,7 @@ export function CamerasScreen() {
               colors={[colors.primary]}
             />
           }
-          // Extra bottom padding so the corner FAB never covers the last row.
-          contentContainerStyle={{ padding: SPACING.md, paddingBottom: SPACING.md + 88 + navInset, gap: SPACING.md }}
+          contentContainerStyle={{ padding: SPACING.md, paddingBottom: SPACING.lg + navInset, gap: SPACING.md }}
           columnWrapperStyle={numColumns > 1 ? { gap: SPACING.md } : undefined}
           renderItem={({ item }) => (
             <View style={{ flex: 1 / numColumns }}>
@@ -455,28 +461,7 @@ export function CamerasScreen() {
         </Centered>
       )}
 
-      {/* Corner FAB speed-dial — appearance + edit-list actions. Only while
-          connected (the actions act on the live camera list). */}
-      {state === 'connected' ? (
-        <CamerasFab
-          open={fabOpen}
-          onToggle={() => setFabOpen((o) => !o)}
-          onClose={() => setFabOpen(false)}
-          onAppearance={() => {
-            setFabOpen(false)
-            setDisplayOpen(true)
-          }}
-          onEditList={() => {
-            setFabOpen(false)
-            router.push('/settings/cameras')
-          }}
-          reelCondition={reelCondition}
-          onReelFilter={() => {
-            setFabOpen(false)
-            setReelFilterOpen(true)
-          }}
-        />
-      ) : null}
+      {state === 'connected' ? listMenu.menu : null}
     </View>
     </CameraBadgesProvider>
   )

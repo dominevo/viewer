@@ -60,6 +60,7 @@ import { SPACING } from '../../theme/tokens.js'
 import { useTabScrollPadding } from '../../navigation/bottom-nav-inset.js'
 import { Sparkles, RefreshCw, CheckSquare, UserRoundPlus, ScanFace, SearchX } from '../../lib/icons.js'
 import { LibraryFilterBar } from '../../components/ui/LibraryFilterBar.js'
+import { useShellHeader } from '../../shell/use-shell-header.js'
 import type { OverflowMenuItem } from '../../components/ui/HeaderOverflowMenu.js'
 import { libraryGridRows, type LibraryGridRow } from '../../components/ui/library-grid-rows.js'
 import { useLibraryGrid } from '../../components/ui/use-library-grid.js'
@@ -551,6 +552,22 @@ export function FaceReviewScreen() {
   // menu (same item ids and meanings as the Plates page) and the primary "+"
   // at its end, then the count. It sits outside the list, so nothing above the
   // grid moves when an action runs.
+  // The page's ONE primary action lives in the shell's top bar, not in the filter row.
+  const barActions = useMemo(
+    () => [
+      {
+        id: 'new-person',
+        icon: UserRoundPlus,
+        label: t('v2.faceReview.newPersonButton'),
+        onPress: () => {
+          void onCreatePerson()
+        },
+        testID: 'face-review-action-new-person',
+      },
+    ],
+    [t, onCreatePerson],
+  )
+  useShellHeader({ actions: barActions })
   const top = (
     <View>
       <LibraryFilterBar
@@ -560,15 +577,6 @@ export function FaceReviewScreen() {
         onReset={filterBar.onReset}
         more={overflowItems}
         moreTestID="face-review-action-more"
-        primary={{
-          id: 'new-person',
-          icon: UserRoundPlus,
-          label: t('v2.faceReview.newPersonButton'),
-          onPress: () => {
-            void onCreatePerson()
-          },
-          testID: 'face-review-action-new-person',
-        }}
         summary={isLoading || (!enabled && visibleRows.length === 0) ? ' ' : t('v2.faceReview.visibleCount', { count: visibleRows.length })}
         summaryTestID="face-review-count"
         testID="face-review-filter-bar"

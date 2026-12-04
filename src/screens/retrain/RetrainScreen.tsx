@@ -21,6 +21,7 @@ import { FlashList } from '@shopify/flash-list'
 import { useTranslation } from 'react-i18next'
 import type { RetrainFrame } from '@dominevo/types'
 import { LibraryFilterBar, type LibraryFilterDef } from '../../components/ui/LibraryFilterBar.js'
+import { useShellHeader } from '../../shell/use-shell-header.js'
 import type { OverflowMenuItem } from '../../components/ui/HeaderOverflowMenu.js'
 import { libraryGridRows } from '../../components/ui/library-grid-rows.js'
 import { useLibraryGrid } from '../../components/ui/use-library-grid.js'
@@ -280,6 +281,21 @@ export function RetrainScreen() {
         ]
       : []
 
+  // The page's ONE primary action lives in the shell's top bar, not in the filter row.
+  const barActions = useMemo(
+    () => [
+      {
+        id: 'new-collection',
+        icon: Plus,
+        label: t('v2.retrain.collections.create'),
+        onPress: () => void onCreateCollection(),
+        testID: 'retrain-action-new-collection',
+      },
+    ],
+    [t, onCreateCollection],
+  )
+  useShellHeader({ actions: barActions })
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]} onLayout={grid.onLayout}>
       <LibraryFilterBar
@@ -287,13 +303,6 @@ export function RetrainScreen() {
         onReset={onResetFilters}
         more={moreItems}
         moreTestID="retrain-action-more"
-        primary={{
-          id: 'new-collection',
-          icon: Plus,
-          label: t('v2.retrain.collections.create'),
-          onPress: () => void onCreateCollection(),
-          testID: 'retrain-action-new-collection',
-        }}
         summary={
           pending || failed
             ? ' '

@@ -32,6 +32,7 @@ import { ReviewTile } from '../../components/review/ReviewTile.js'
 import { plateReviewTileContent } from '../../components/review/review-tile.js'
 import { useReviewTileDisplay } from '../../components/review/use-review-tile-display.js'
 import { LibraryFilterBar } from '../../components/ui/LibraryFilterBar.js'
+import { useShellHeader } from '../../shell/use-shell-header.js'
 import type { OverflowMenuItem } from '../../components/ui/HeaderOverflowMenu.js'
 import { libraryGridRows, type LibraryGridRow } from '../../components/ui/library-grid-rows.js'
 import { useLibraryGrid } from '../../components/ui/use-library-grid.js'
@@ -410,6 +411,22 @@ export function PlateReviewScreen(): React.JSX.Element {
   // grid moves when an action runs. There is NO plate recompute on the hub
   // (`plateGallery` has no rescore method), so the menu's last item re-reads
   // the list and is named for exactly that — never "recompute".
+  // The page's ONE primary action lives in the shell's top bar, not in the filter row.
+  const barActions = useMemo(
+    () => [
+      {
+        id: 'new-vehicle',
+        icon: Car,
+        label: t('v2.plateReview.newVehicleButton'),
+        onPress: () => {
+          void onCreateVehicle()
+        },
+        testID: 'plate-review-action-new-vehicle',
+      },
+    ],
+    [t, onCreateVehicle],
+  )
+  useShellHeader({ actions: barActions })
   const top = (
     <View>
       <LibraryFilterBar
@@ -419,15 +436,6 @@ export function PlateReviewScreen(): React.JSX.Element {
         onReset={filterBar.onReset}
         more={overflowItems}
         moreTestID="plate-review-action-more"
-        primary={{
-          id: 'new-vehicle',
-          icon: Car,
-          label: t('v2.plateReview.newVehicleButton'),
-          onPress: () => {
-            void onCreateVehicle()
-          },
-          testID: 'plate-review-action-new-vehicle',
-        }}
         summary={isLoading || (!enabled && visibleRows.length === 0) ? ' ' : t('v2.plateReview.visibleCount', { count: visibleRows.length })}
         summaryTestID="plate-review-count"
         testID="plate-review-filter-bar"

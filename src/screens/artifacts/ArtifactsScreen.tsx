@@ -25,7 +25,8 @@
  * Poster kinds are never listed — a timelapse/gif/mp4 tile shows its still as
  * the thumbnail.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import type { ViewInstance } from 'react-native'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { hapticTap } from '../../lib/haptics.js'
 import { useTranslation } from 'react-i18next'
@@ -42,7 +43,8 @@ import {
   LIBRARY_GRID_PADDING,
 } from '../../components/ui/library-grid.js'
 import { useConnection } from '../../connection/ConnectionProvider.js'
-import { ScreenHeader } from '../../components/ScreenHeader.js'
+import { ScreenHeader, type HeaderAction } from '../../components/ScreenHeader.js'
+import { useShellHeader } from '../../shell/use-shell-header.js'
 import { useConfirm, useNotice } from '../../components/ui/confirm.js'
 import { useCameras } from '../../data/use-cameras.js'
 import { useArtifactMedia, useDeleteNcArtifact, useNcArtifacts } from '../../data/use-nc-artifacts.js'
@@ -112,6 +114,8 @@ export function ArtifactsScreen({ embedded = false }: ArtifactsScreenProps) {
   const { t } = useTranslation()
   const listPadBottom = useTabScrollPadding(LIBRARY_GRID_BOTTOM_PADDING)
   const grid = useLibraryGrid()
+  const primaryAnchor = useRef<ViewInstance>(null)
+  const primaryOpen = useRef<(() => void) | null>(null)
   const router = useRouter()
   const { colors } = useTheme()
   const { state } = useConnection()
@@ -498,10 +502,28 @@ export function ArtifactsScreen({ embedded = false }: ArtifactsScreenProps) {
     ],
   }
 
+  // New export is the page's ONE primary action: a button of the shell's top bar (the stacked
+  // page declares it through its `ScreenHeader`, the Library tab straight to the bar) that opens
+  // the filter bar's camera menu, anchored to it.
+  const barActions = useMemo<readonly HeaderAction[]>(
+    () => [
+      {
+        id: createExport.id,
+        icon: Plus,
+        label: createExport.label,
+        anchorRef: primaryAnchor,
+        onPress: () => primaryOpen.current?.(),
+        testID: createExport.testID,
+      },
+    ],
+    [createExport.id, createExport.label, createExport.testID],
+  )
+  useShellHeader({ actions: barActions }, embedded)
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }} onLayout={grid.onLayout}>
       {embedded ? null : (
-        <ScreenHeader title={t('v2.artifacts.title')} bordered />
+        <ScreenHeader title={t('v2.artifacts.title')} actions={barActions} bordered />
       )}
       <LibraryFilterBar
         date={{
@@ -512,6 +534,7 @@ export function ArtifactsScreen({ embedded = false }: ArtifactsScreenProps) {
         }}
         filters={libraryFilters}
         primary={createExport}
+        primaryInShell={{ anchorRef: primaryAnchor, openRef: primaryOpen }}
         summary={(state !== 'connected' && items.length === 0) || isLoading ? ' ' : t('v2.artifacts.count', { count: items.length })}
         onReset={onClear}
         testID="artifacts-filter-bar"

@@ -30,6 +30,15 @@ export interface OverflowMenuItem {
   readonly testID?: string
 }
 
+/** The button's own face, for a menu that is not a plain `⋯` (the Cameras list options). */
+export interface OverflowButtonFace {
+  readonly icon?: LucideIcon
+  readonly label?: string
+  /** A dot on the closed button (see `HeaderAction.badge`). */
+  readonly badge?: boolean
+  readonly badgeTestID?: string
+}
+
 export interface HeaderOverflowMenu {
   readonly action: HeaderAction
   readonly menu: React.JSX.Element
@@ -41,6 +50,7 @@ const ROW_ESTIMATE = 48
 export function useHeaderOverflowMenu(
   items: readonly OverflowMenuItem[],
   testID = 'header-overflow',
+  face: OverflowButtonFace = {},
 ): HeaderOverflowMenu {
   const { t } = useTranslation()
   const ref = useRef<ViewInstance>(null)
@@ -51,11 +61,12 @@ export function useHeaderOverflowMenu(
   const action = useMemo<HeaderAction>(
     () => ({
       id: 'overflow',
-      icon: MoreHorizontal,
-      label: t('v2.library.moreActions'),
+      icon: face.icon ?? MoreHorizontal,
+      label: face.label ?? t('v2.library.moreActions'),
       anchorRef: ref,
       active: open,
       testID,
+      ...(face.badge === true ? { badge: true, badgeTestID: face.badgeTestID } : {}),
       onPress: () => {
         ref.current?.measureInWindow((x, y, width, height) => {
           setAnchor({ x, y, width, height })
@@ -63,7 +74,7 @@ export function useHeaderOverflowMenu(
         })
       },
     }),
-    [t, open, testID],
+    [t, open, testID, face.icon, face.label, face.badge, face.badgeTestID],
   )
 
   const menu = (
