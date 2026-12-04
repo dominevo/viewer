@@ -65,6 +65,26 @@ describe('the shell rail', () => {
   })
 })
 
+describe('the rail avatar carries the route dot', () => {
+  const dot = (view: ReturnType<typeof mountScreen>): HTMLElement | null => view.queryByTestId('shell-avatar-route-dot')
+
+  it('LOCAL on the local network', () => {
+    const view = mountScreen(React.createElement(ShellRail), { hub: HUB })
+    expect(dot(view)?.getAttribute('aria-label')).toBe('LOCAL')
+  })
+
+  it('REMOTE when the route is remote', () => {
+    route.channel = 'public'
+    const view = mountScreen(React.createElement(ShellRail), { hub: HUB })
+    expect(dot(view)?.getAttribute('aria-label')).toBe('REMOTE')
+  })
+
+  it('no dot while the live hub address is unknown', () => {
+    route.base = null
+    expect(dot(mountScreen(React.createElement(ShellRail), { hub: HUB }))).toBeNull()
+  })
+})
+
 describe('the route badge lives in the sheet, for every app', () => {
   it.each(['account', 'full'] as const)('%s sheet: LOCAL on the local network', (kind) => {
     const view = mountScreen(React.createElement(ShellSheet, { kind }), { hub: HUB })

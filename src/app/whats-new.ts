@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.46',
+    date: '2026-12-04',
+    notes: {
+      en: ['A dot on the side-rail avatar shows LOCAL or REMOTE'],
+      it: ["Un pallino sull'avatar della barra laterale indica LOCALE o REMOTO"],
+    },
+  },
+  {
     version: '0.1.45',
     date: '2026-12-04',
     notes: {
