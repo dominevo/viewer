@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.39',
+    date: '2026-12-04',
+    notes: {
+      en: [
+        'One top bar on every main screen: avatar, title and the bell',
+        'The tab bar stays put; tapping the active tab goes back to its start',
+      ],
+      it: [
+        'Una sola barra in alto su ogni schermata principale: avatar, titolo e campanella',
+        'La barra delle schede resta fissa; toccare la scheda attiva torna all’inizio',
+      ],
+    },
+  },
+  {
     version: '0.1.38',
     date: '2026-12-04',
     notes: {
