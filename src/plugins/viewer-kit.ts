@@ -63,6 +63,18 @@ export interface CapQueryOpts {
   readonly keepPrevious?: boolean
 }
 
+type PluginCapClientArg = Parameters<typeof capQueryUntyped>[0]
+
+// The kit's only two untyped hub calls: cap, method and input are plain runtime strings (a plugin /
+// addon-declared call) — there is no literal to check. Every kit read and write goes through these.
+function pluginCapQuery(client: PluginCapClientArg, cap: string, method: string, input: object | undefined, deadlineMs: number | undefined): Promise<unknown> {
+  return capQueryUntyped(client, cap, method, input, { rethrow: true, ...(deadlineMs !== undefined ? { deadlineMs } : {}) })
+}
+
+function pluginCapMutate(client: PluginCapClientArg, cap: string, method: string, input: object): Promise<unknown> {
+  return capMutateOrThrowUntyped(client, cap, method, input)
+}
+
 /** A cap read over the hub client. Data is `null` when the hub has no such cap/method; a failed call is the query's error. */
 export function useCapQuery<TOutput = unknown>(cap: string, method: string, input?: object, opts?: CapQueryOpts): UseQueryResult<TOutput> {
   const { controller, state } = useConnection()
@@ -75,9 +87,8 @@ export function useCapQuery<TOutput = unknown>(cap: string, method: string, inpu
     queryFn: async () => {
       const client = controller.getSystem()?.trpcClient
       if (!isCapClient(client)) throw new Error('not connected')
-      // untyped: cap, method and input are plain runtime strings (a plugin / addon-declared call) — there is no literal to check.
       // The answer's shape is the plugin's contract with its own addon (`PluginCaps`); the host cannot see it.
-      return (await capQueryUntyped(client, cap, method, input, { rethrow: true, ...(opts?.deadlineMs !== undefined ? { deadlineMs: opts.deadlineMs } : {}) })) as TOutput // plugin-boundary: the cap's output type is declared by the plugin
+      return (await pluginCapQuery(client, cap, method, input, opts?.deadlineMs)) as TOutput // plugin-boundary: the cap's output type is declared by the plugin
     },
   })
 }
@@ -89,8 +100,7 @@ export function useCapMutation<TInput extends object = Record<string, unknown>, 
     mutationFn: async (input) => {
       const client = controller.getSystem()?.trpcClient
       if (!isCapClient(client)) throw new Error('not connected')
-      // untyped: cap, method and input are plain runtime strings (a plugin / addon-declared call) — there is no literal to check.
-      return (await capMutateOrThrowUntyped(client, cap, method, input)) as TOutput // plugin-boundary: the cap's input/output types are declared by the plugin
+      return (await pluginCapMutate(client, cap, method, input)) as TOutput // plugin-boundary: the cap's input/output types are declared by the plugin
     },
   })
 }
@@ -111,9 +121,8 @@ export function useCapClient(): KitCapClient {
       return client
     }
     return {
-      query: async (cap, method, input, opts) =>
-        capQueryUntyped(live(), cap, method, input, { rethrow: true, ...(opts?.deadlineMs !== undefined ? { deadlineMs: opts.deadlineMs } : {}) }),
-      mutate: async (cap, method, input) => capMutateOrThrowUntyped(live(), cap, method, input ?? {}),
+      query: async (cap, method, input, opts) => pluginCapQuery(live(), cap, method, input, opts?.deadlineMs),
+      mutate: async (cap, method, input) => pluginCapMutate(live(), cap, method, input ?? {}),
     }
   }, [controller])
 }
