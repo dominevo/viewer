@@ -48,6 +48,7 @@ SkeletonBox(props: { style? })
 SheetModal(props)  SheetHeader(props)  PickerSheet(props)   // the viewer's own props
 MenuRow(props: { label: string; onPress: () => void; icon?: string; destructive?; selected?; disabled?; leading?: ReactNode; trailing?: ReactNode; testID?: string })
 useConfirm(): (o: { title; message?; confirmLabel?; cancelLabel?; destructive? }) => Promise<boolean>
+useNotice(): (o: { title; message?; dismissLabel? }) => void   // one OK button
 ScreenHeader(props)                                          // the viewer's own props
 useT(): (key: string, fallback: string) => string
 useHostBack(handler: () => boolean): void                    // optional: answers the shell strip's Back; true = went back inside the plugin, false = leave the app

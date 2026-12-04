@@ -24,6 +24,8 @@ describe('viewer-kit contract', () => {
       expect(kit).toMatch(new RegExp(`export \\{[^}]*\\b${name}\\b`))
       expect(doc).toContain(name)
     }
+    expect(kit).toMatch(/export \{[^}]*\buseNotice\b[^}]*\} from '..\/components\/ui\/confirm.js'/)
+    expect(doc).toContain('useNotice()')
     for (const name of ['GlassSurface', 'Section', 'ToggleRow', 'SelectRow']) {
       expect(kit).toContain(`export { ${name} }`)
       expect(doc).toContain(name)
