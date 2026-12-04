@@ -34,8 +34,8 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.46',
     date: '2026-12-04',
     notes: {
-      en: ['A dot on the side-rail avatar shows LOCAL or REMOTE'],
-      it: ["Un pallino sull'avatar della barra laterale indica LOCALE o REMOTO"],
+      en: ['A dot on the side-rail avatar shows LOCAL or REMOTE', 'Media opens again on the phone'],
+      it: ["Un pallino sull'avatar della barra laterale indica LOCALE o REMOTO", 'Media si apre di nuovo sul telefono'],
     },
   },
   {

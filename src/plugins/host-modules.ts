@@ -10,7 +10,9 @@ import * as SafeAreaContext from 'react-native-safe-area-context'
 import * as LinearGradient from 'expo-linear-gradient'
 import * as ReactQuery from '@tanstack/react-query'
 import * as ReactNavigation from '@react-navigation/native'
-import * as NativeStack from 'expo-router/native-stack'
+// The standalone stack: it must come from the same package as the plugin's NavigationContainer and the
+// frame's NavigationIndependentTree. The router's own copy registers with the shell's screen instead.
+import * as NativeStack from '@react-navigation/native-stack'
 
 import { log } from '../lib/logger.js'
 import { createHostRequire, type HostRequire, type LazyHostModules } from './host-registry.js'
