@@ -10,7 +10,7 @@
  * The shell and the page talk over the `app-bridge` envelope (`bridge-host.ts`):
  * the shell says `hello` when the page loads (and again when it says `ready`, so
  * an app that mounted late still hears it), replays the path a deep link
- * asked for ("My access"), and forwards navigation. An unknown or malformed
+ * asked for, and forwards navigation. An unknown or malformed
  * message is ignored. The app draws its own navigation; the shell draws only its strip
  * (phone, native tablet) or nothing (a desktop web window, where the rail is the shell).
  */
@@ -141,8 +141,6 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
     reloadRef.current = reload
   })
   useEffect(() => frameController.attachReload(() => reloadRef.current()), [])
-  // An app already on screen sends no `ready`, so a menu row that targets one of its pages navigates it directly.
-  useEffect(() => frameController.attachNavigate((path) => bridgeChannel.send(navigateMessage(path))), [])
 
   // The bridge: hello on load and on `ready`, the entry path a search result asked for, the app's nav events.
   const hello = useCallback((): void => {

@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.49',
+    date: '2026-12-05',
+    notes: {
+      en: [
+        'Zigbee and Homematic apps list devices with search, filters, sort and pictures',
+        'Password, passkeys and sessions live in Account only; "My access" is gone from the menu',
+      ],
+      it: [
+        'Le app Zigbee e Homematic elencano i dispositivi con ricerca, filtri, ordine e foto',
+        'Password, passkey e sessioni sono solo in Account; "Il mio accesso" non è più nel menu',
+      ],
+    },
+  },
+  {
     version: '0.1.48',
     date: '2026-12-05',
     notes: {

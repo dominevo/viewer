@@ -4,8 +4,7 @@
  * (a horizontal band of tiles, `ShellAppBand`), then General settings and the account rows; beside the
  * rail (`account`) it holds the account rows alone, because the apps and the Activity button are in the rail.
  *
- * Rows come from `shellRows` (the rules, pinned by spec): General settings, Account, My access
- * (an admin, when the hub offers the Admin app), Switch server, Open at launch and Sign out
+ * Rows come from `shellRows` (the rules, pinned by spec): General settings, Account, Switch server, Open at launch and Sign out
  * (Refresh is the web strip's). The user and the server head the sheet.
  */
 import React, { useMemo, useState } from 'react'
@@ -24,15 +23,14 @@ import { useRouteBadge } from './use-route-badge.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { useMe } from '../data/use-me.js'
 import { hapticTap } from '../lib/haptics.js'
-import { KeyRound, LogOut, Play, Server, Settings, User, X } from '../lib/icons.js'
+import { LogOut, Play, Server, Settings, User, X } from '../lib/icons.js'
 import { UserAvatar } from '../navigation/UserAvatar.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { useAppStore, type ShellSheetKind } from './app-store.js'
-import { frameController } from './frame-controller.js'
 import { LaunchPreferenceSheet } from './LaunchPreferenceSheet.js'
 import { launchValueLabel } from './launch-choices.js'
-import { MY_ACCESS_PATH, adminAppOf, sheetHasActivity, sheetHasApps, shellRows, type ShellRowId } from './shell-model.js'
+import { sheetHasActivity, sheetHasApps, shellRows, type ShellRowId } from './shell-model.js'
 import { ShellAppBand } from './ShellAppBand.js'
 import { ServerSwitchSheet } from './ServerSwitchSheet.js'
 import { useShellActions, useShellApps } from './use-shell.js'
@@ -51,15 +49,12 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
   const local = useRouteBadge()
   const { goApp, goGeneralSettings, goAccount } = useShellActions()
   const launchPreference = useAppStore((s) => s.launchPreference)
-  const activeAppId = useAppStore((s) => s.active.appId)
-  const openApp = useAppStore((s) => s.open)
   const closeShellSheet = useAppStore((s) => s.closeShellSheet)
   const [switching, setSwitching] = useState(false)
   const [launching, setLaunching] = useState(false)
 
   const translate = useMemo(() => (label: AppLabel): string => t(label.key, { defaultValue: label.fallback }), [t])
-  const admin = adminAppOf(catalog)
-  const rows = shellRows({ isAdmin: me?.isAdmin === true, hasAdminApp: admin !== null })
+  const rows = shellRows()
   const serverName =
     server === null ? '' : server.name !== undefined ? serverLabelOf(server) : server.label !== '' ? server.label : serverDisplayName(server.serverUrl)
   const launchValue = launchValueLabel(launchPreference, catalog, translate) ?? t('v2.apps.launchLast')
@@ -72,13 +67,6 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
         break
       case 'account':
         goAccount()
-        break
-      case 'my-access':
-        closeShellSheet()
-        if (admin === null) break
-        // Admin already framed: it sends no `ready`, so the entry path would never be spent. Navigate it.
-        if (activeAppId === admin.app.id && frameController.navigate(MY_ACCESS_PATH)) break
-        openApp({ appId: admin.app.id }, MY_ACCESS_PATH)
         break
       case 'switch-server':
         setSwitching(true)
@@ -99,8 +87,6 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
         return <MenuRow key={id} testID="shell-row-general-settings" icon={Settings} label={t('v2.apps.generalSettings')} onPress={() => press(id)} />
       case 'account':
         return <MenuRow key={id} testID="shell-row-account" icon={User} label={t('v2.apps.account')} onPress={() => press(id)} />
-      case 'my-access':
-        return <MenuRow key={id} testID="shell-row-my-access" icon={KeyRound} label={t('v2.apps.myAccess')} onPress={() => press(id)} />
       case 'switch-server':
         return <MenuRow key={id} testID="shell-row-switch-server" icon={Server} label={t('v2.userMenu.servers')} onPress={() => press(id)} />
       case 'open-at-launch':

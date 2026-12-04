@@ -13,12 +13,9 @@ export interface BackContext {
 }
 type GoBack = (context: BackContext) => Promise<boolean>
 type Reload = () => void
-/** Whether a live frame took the navigate message. */
-type Navigate = (path: string) => boolean
 
 let current: GoBack | null = null
 let currentReload: Reload | null = null
-let currentNavigate: Navigate | null = null
 let navigations = 0
 
 export const frameController = {
@@ -36,18 +33,6 @@ export const frameController = {
     return () => {
       if (currentReload === reload) currentReload = null
     }
-  },
-  /** Register how the frame is told to go to a path (the bridge's navigate); the returned function detaches it. */
-  attachNavigate(navigate: Navigate): () => void {
-    currentNavigate = navigate
-    return () => {
-      if (currentNavigate === navigate) currentNavigate = null
-    }
-  },
-  /** Send the already-loaded framed app to `path`; `false` when no frame took the message (none framed, or its bridge is detached). */
-  navigate(path: string): boolean {
-    if (currentNavigate === null) return false
-    return currentNavigate(path)
   },
   /** Reload the framed app; `false` when no app is framed. */
   reload(): boolean {

@@ -20,7 +20,6 @@ export type Translate = (label: AppLabel) => string
 export const GENERAL_SETTINGS_PATH = '/general-settings'
 
 /** The Admin page where a user manages their own access (tokens, sessions, passkeys). */
-export const MY_ACCESS_PATH = '/system/my-access'
 
 /** The height of the shell strip over a web app, below the top inset. */
 export const SHELL_STRIP_HEIGHT = 40
@@ -88,17 +87,6 @@ export function showsAppSelector(shell: ShellApps): boolean {
   return shell.selectorState !== 'ready' || shell.apps.length > 1
 }
 
-/**
- * The Admin app, found by WHERE it is served (the hub root), not by an id: it is
- * the one framed web app at `/`. `null` while the list has not answered or holds none.
- */
-export function adminAppOf(catalog: AppCatalog): AppInfo | null {
-  if (catalog.status !== 'answered') return null
-  return (
-    catalog.apps.find((info) => info.app.entry.kind === 'web' && info.app.entry.path.replace(/\/+$/, '') === '') ?? null
-  )
-}
-
 /** Is the shell rail drawn? It fits the window and no screen owns the whole of it. */
 export function isShellRailShown({ fits, immersive }: { readonly fits: boolean; readonly immersive: boolean }): boolean {
   return fits && !immersive
@@ -120,23 +108,15 @@ export function stripHasAvatar({ railShown }: { readonly railShown: boolean }): 
 export type ShellRowId =
   | 'general-settings'
   | 'account'
-  | 'my-access'
   | 'switch-server'
   | 'open-at-launch'
   | 'sign-out'
 
-export interface ShellRowsInput {
-  readonly isAdmin: boolean
-  /** The hub offers the Admin app: "My access" opens it. */
-  readonly hasAdminApp: boolean
-}
-
 /** The account rows, top to bottom. The same in the rail's menu and the phone's sheet. */
-export function shellRows({ isAdmin, hasAdminApp }: ShellRowsInput): readonly ShellRowId[] {
+export function shellRows(): readonly ShellRowId[] {
   return [
     'general-settings',
     'account',
-    ...(isAdmin && hasAdminApp ? (['my-access'] as const) : []),
     'switch-server',
     'open-at-launch',
     'sign-out',

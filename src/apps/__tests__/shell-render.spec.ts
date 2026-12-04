@@ -10,7 +10,6 @@ import React from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
 import { useAppStore } from '../app-store.js'
-import { frameController } from '../frame-controller.js'
 import { ShellRail } from '../ShellRail.js'
 import { ShellSheet } from '../ShellSheet.js'
 
@@ -109,7 +108,7 @@ describe('the shell sheet', () => {
   it('the account sheet has the account rows and no apps section', async () => {
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
     expect(view.getByTestId('shell-row-general-settings')).toBeTruthy()
-    await vi.waitFor(() => expect(view.getByTestId('shell-row-my-access')).toBeTruthy())
+    expect(view.queryByTestId('shell-row-my-access')).toBeNull()
     expect(view.getByTestId('shell-row-switch-server')).toBeTruthy()
     expect(view.getByTestId('shell-row-sign-out')).toBeTruthy()
     expect(view.queryByTestId('shell-sheet-apps')).toBeNull()
@@ -157,38 +156,10 @@ describe('the shell sheet', () => {
     expect(again.queryByTestId('shell-sheet')).toBeNull()
   })
 
-  it('My access with admin already framed navigates the frame instead of only setting an unspent entry path', async () => {
-    const sent: string[] = []
-    const detach = frameController.attachNavigate((p) => sent.push(p) > 0)
-    useAppStore.setState({ active: { appId: 'admin' } })
+  it('the sheet has no separate My access row, for an admin either', async () => {
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
-    fireEvent.click(await vi.waitFor(() => view.getByTestId('shell-row-my-access')))
-    detach()
-    useAppStore.setState({ active: { appId: null } })
-    expect(sent).toEqual(['/system/my-access'])
-  })
-
-  it('navigate answers false when no frame is attached', () => {
-    expect(frameController.navigate('/x')).toBe(false)
-  })
-
-  it('My access opens Admin on the access page when another app is active', async () => {
-    useAppStore.setState({ active: { appId: null }, entryPath: null })
-    const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
-    fireEvent.click(await vi.waitFor(() => view.getByTestId('shell-row-my-access')))
-    expect(useAppStore.getState().active.appId).toBe('admin')
-    expect(useAppStore.getState().entryPath).toBe('/system/my-access')
-    useAppStore.setState({ active: { appId: null }, entryPath: null })
-  })
-
-  it('My access falls back to openApp when admin is active but the frame did not take the message', async () => {
-    const detach = frameController.attachNavigate(() => false)
-    useAppStore.setState({ active: { appId: 'admin' }, entryPath: null })
-    const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
-    fireEvent.click(await vi.waitFor(() => view.getByTestId('shell-row-my-access')))
-    detach()
-    expect(useAppStore.getState().entryPath).toBe('/system/my-access')
-    useAppStore.setState({ active: { appId: null }, entryPath: null })
+    await vi.waitFor(() => expect(view.getByTestId('shell-row-account')).toBeTruthy())
+    expect(view.queryByTestId('shell-row-my-access')).toBeNull()
   })
 
   it('closing a sub-sheet returns to the menu and keeps the shell sheet open', () => {

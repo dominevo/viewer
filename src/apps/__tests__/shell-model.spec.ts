@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { parseAppInfos, type AppCatalog } from '../app-catalog.js'
 import {
   SHELL_STRIP_HEIGHT,
-  adminAppOf,
   buildShellApps,
   isShellRailShown,
   sheetHasApps,
@@ -73,20 +72,6 @@ describe('the shell app list', () => {
     expect(showsAppSelector(shell)).toBe(true)
   })
 
-  it('finds the Admin by where it is served, not by an id', () => {
-    expect(adminAppOf(answered(hosted, admin, other))?.app.id).toBe('admin')
-    expect(adminAppOf(answered(hosted, other))).toBeNull()
-    expect(adminAppOf({ status: 'pending' })).toBeNull()
-  })
-})
-
-describe('the rail and the strip', () => {
-  it('the rail is drawn when the window fits it and no screen owns the whole window', () => {
-    expect(isShellRailShown({ fits: true, immersive: false })).toBe(true)
-    expect(isShellRailShown({ fits: true, immersive: true })).toBe(false)
-    expect(isShellRailShown({ fits: false, immersive: false })).toBe(false)
-  })
-
   it('the web strip is 40 px plus the top inset, at every width and platform', () => {
     expect(webStripHeight({ topInset: 0 })).toBe(SHELL_STRIP_HEIGHT)
     expect(webStripHeight({ topInset: 47 })).toBe(SHELL_STRIP_HEIGHT + 47)
@@ -100,8 +85,8 @@ describe('the rail and the strip', () => {
 })
 
 describe('the shell rows', () => {
-  it('a plain user sees settings, account, server, launch and sign out', () => {
-    expect(shellRows({ isAdmin: false, hasAdminApp: true })).toEqual([
+  it('every user sees settings, account, server, launch and sign out', () => {
+    expect(shellRows()).toEqual([
       'general-settings',
       'account',
       'switch-server',
@@ -110,18 +95,16 @@ describe('the shell rows', () => {
     ])
   })
 
-  it('My access is for an admin, and only when the hub offers the Admin app', () => {
-    expect(shellRows({ isAdmin: true, hasAdminApp: true })).toContain('my-access')
-    expect(shellRows({ isAdmin: true, hasAdminApp: false })).not.toContain('my-access')
-    expect(shellRows({ isAdmin: false, hasAdminApp: true })).not.toContain('my-access')
+  it('has no separate My access row: it is a section of Account', () => {
+    expect(shellRows()).not.toContain('my-access' as never)
   })
 
   it('has no Reload row: Refresh is the web strip\'s', () => {
-    expect(shellRows({ isAdmin: true, hasAdminApp: true })).not.toContain('reload-app' as never)
+    expect(shellRows()).not.toContain('reload-app' as never)
   })
 
   it('sign out is last', () => {
-    const rows = shellRows({ isAdmin: true, hasAdminApp: true })
+    const rows = shellRows()
     expect(rows[rows.length - 1]).toBe('sign-out')
   })
 
