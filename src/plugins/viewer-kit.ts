@@ -184,6 +184,11 @@ export interface KitMenuRowProps {
   readonly destructive?: boolean
   readonly selected?: boolean
   readonly disabled?: boolean
+  /** Drawn in place of `icon` (the caller sizes it). */
+  readonly leading?: React.ReactNode
+  /** After the label: a value, a check, a chevron. */
+  readonly trailing?: React.ReactNode
+  readonly testID?: string
 }
 
 export function MenuRow({ icon, ...rest }: KitMenuRowProps): React.JSX.Element {
