@@ -86,6 +86,7 @@ import { markBoot } from '../connection/boot-timeline.js'
 import { useNativeEmbedSource } from './use-native-embed-source.js'
 import { embedCallScript } from './overlay-bridge.js'
 import { parsePlayerSound, parsePlayerVibrate } from './embed-player-messages.js'
+import { muteInjectScript } from './mute-inject.js'
 import { hapticAlert } from '../lib/haptics.js'
 import { playHighlightSoundOnHost } from './highlight-sound-host.js'
 
@@ -275,6 +276,9 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   const shownDeviceRef = useRef(deviceId)
 
   const bootLoggedRef = useRef(false)
+  // The mute the embed is handed when it announces its control surface.
+  const mutedRef = useRef(muted)
+  mutedRef.current = muted
   // The embed's `{type:'log'}` messages — the SAME router the web host uses.
   const logRouter = useMemo(
     () =>
@@ -827,12 +831,7 @@ go();})(); true;`
   // the DOM write as the whole fix. It is not: see below for the path a DOM
   // write can never reach.
   useEffect(() => {
-    const m = muted ? 'true' : 'false'
-    webViewRef.current?.injectJavaScript(
-      `(function(){var v=document.querySelector('video');if(v){v.muted=${m};v.defaultMuted=${m};` +
-        `if(!${m}){v.volume=1;try{var p=v.play&&v.play();if(p&&p.catch)p.catch(function(){});}catch(e){}}}` +
-        `window.__dominevoEmbed&&window.__dominevoEmbed.setMuted&&window.__dominevoEmbed.setMuted(${m});})(); true;`,
-    )
+    webViewRef.current?.injectJavaScript(muteInjectScript(muted))
   }, [muted, target, state])
 
   // ^ `target` and `state` are in the deps ON PURPOSE: imperative state written
@@ -1045,6 +1044,17 @@ go();})(); true;`
       // routed by the one router both hosts share (`embed-log-route.ts`).
       if (rec && rec.type === 'log') {
         logRouter.route(rec)
+        return
+      }
+      // The embed's control surface now exists: whatever mute we injected
+      // before it was dropped, so hand over the CURRENT value (planning#937).
+      if (rec && rec.type === 'controlsReady') {
+        const current = mutedRef.current
+        webViewRef.current?.injectJavaScript(muteInjectScript(current))
+        log.info('live:mute', 'mute sent to embed (controls ready)', {
+          tags: { deviceId },
+          muted: current,
+        })
         return
       }
       if (rec && rec.type === 'position') {

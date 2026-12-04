@@ -41,11 +41,13 @@ describe('mute reaches every audio surface (iOS/native WebView player)', () => {
   const src = read('live/LiveViewWebView.tsx')
 
   it('the injected script writes the live element directly AND hands mute to the embed owner', () => {
+    expect(src).toContain('muteInjectScript(muted)')
+    const inject = read('live/mute-inject.ts')
     // Direct write: silences the CURRENT <video> immediately.
-    expect(src).toContain('v.muted=${m}')
+    expect(inject).toContain('v.muted=${m}')
     // Handoff: the ONLY route to replacement elements, the embed enforcer, and
     // recorded (AudioContext) audio. Dropping it re-opens the playback leak.
-    expect(src).toContain('window.__dominevoEmbed.setMuted&&window.__dominevoEmbed.setMuted(${m})')
+    expect(inject).toContain('window.__dominevoEmbed.setMuted&&window.__dominevoEmbed.setMuted(${m})')
   })
 
   it('the mute effect re-asserts on element replacement, not only on the muted value', () => {

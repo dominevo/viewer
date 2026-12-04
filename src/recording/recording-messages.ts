@@ -18,6 +18,8 @@ export type RecordingHostMessage =
   // First pushed scrub frame rendered on the WebRTC track. The host hides its
   // instant sprite placeholder once the requested footage is visible.
   | { readonly type: 'scrubDrawn' }
+  /** The player exposed its control surface; commands injected earlier were dropped (planning#937). */
+  | { readonly type: 'controlsReady' }
   /** A tap on an indicator the page draws: the client owns what it opens (the
    *  audio meter's placement picker). Named by indicator, so a client can ignore
    *  one it does not know. */
@@ -178,6 +180,9 @@ export function coerceRecordingHostMessage(data: unknown): RecordingHostMessage 
   if (m.type === 'log') {
     if (typeof m.scope !== 'string' || typeof m.msg !== 'string') return null
     return { type: 'log', scope: m.scope, msg: m.msg, data: m.data }
+  }
+  if (m.type === 'controlsReady') {
+    return { type: 'controlsReady' }
   }
   if (m.type === 'scrubDrawn') {
     return { type: 'scrubDrawn' }

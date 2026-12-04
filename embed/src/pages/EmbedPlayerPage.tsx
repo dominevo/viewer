@@ -756,7 +756,17 @@ function EmbedPlayer({
       getVideo: () => videoElRef.current,
     })
     window.__dominevoEmbed = {
-      setMuted: (next) => setMuted(next),
+      setMuted: (next) => {
+        setMuted(next)
+        // The acknowledgement half of the handoff (planning#937): the host logs
+        // what it sent, this line says it ARRIVED and what the owner now holds.
+        emitHost({
+          type: 'log',
+          scope: 'live-audio',
+          msg: 'host mute applied',
+          data: { muted: next },
+        })
+      },
       setTarget: (next) => {
         const parsed = embedTargetSchema.safeParse(next)
         if (parsed.success) setTarget(parsed.data)
@@ -924,6 +934,9 @@ function EmbedPlayer({
       stopLiveCapture: () => capture.stop(),
       snapshot: (id) => takeSnapshot({ emit: emitHost, getVideo: () => videoElRef.current }, id),
     }
+    // Any mute the host injected BEFORE this point hit a missing surface and
+    // was dropped (planning#937); the host re-sends its current value on this.
+    emitHost({ type: 'controlsReady' })
     return () => {
       capture.abort()
       if (window.__dominevoEmbed) delete window.__dominevoEmbed

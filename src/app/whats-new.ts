@@ -34,8 +34,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.48',
     date: '2026-12-05',
     notes: {
-      en: ['Highlight sound plays on iPad; the Vibration chip is disabled where there is no haptic'],
-      it: ['Il suono dell\'highlight si sente su iPad; la vibrazione è disattivata dove non c\'è'],
+      en: [
+        'Highlight sound plays on iPad; the Vibration chip is disabled where there is no haptic',
+        'A camera left with sound reopens with sound',
+      ],
+      it: [
+        'Il suono dell\'highlight si sente su iPad; la vibrazione è disattivata dove non c\'è',
+        'Una telecamera lasciata con audio si riapre con audio',
+      ],
     },
   },
   {

@@ -120,6 +120,8 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   // otherwise use-intercom.web's subscription would bind to a discarded channel.
   const sendRef = useRef<(command: PlayerCommand) => void>(() => {})
   sendRef.current = (command: PlayerCommand) => postCommand(command)
+  const mutedRef = useRef(muted)
+  mutedRef.current = muted
   const captureAssemblerRef = useRef(new LiveCaptureAssembler())
   const snapshotBrokerRef = useRef(new SnapshotBroker())
   const captureWaiterRef = useRef<{
@@ -220,7 +222,11 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       logRouter.route(rec)
       return
     }
-    if (rec.type === 'servedProfile') {
+    if (rec.type === 'controlsReady') {
+      // planning#937: a mute posted before the page mounted was dropped.
+      sendRef.current({ kind: 'setMuted', value: mutedRef.current })
+      log.info('live:mute', 'mute sent to embed (controls ready)', { tags: { deviceId }, muted: mutedRef.current })
+    } else if (rec.type === 'servedProfile') {
       onServedProfile?.({ profile: rec.profile, requested: rec.requested })
     } else if (rec.type === 'clipDuration') {
       onClipDuration?.({ clipId: rec.clipId, durationMs: rec.durationMs })
