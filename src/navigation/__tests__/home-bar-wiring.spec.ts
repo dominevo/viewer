@@ -9,14 +9,17 @@ const read = (rel: string): string => readFileSync(path.join(SRC, rel), 'utf8')
 describe('the top bar wiring (#691)', () => {
   const tabs = read('navigation/TabsNavigator.tsx')
 
-  it('the tab navigator mounts the home bar only for a home route and tells the screens the inset is spent', () => {
+  it('the frame, not the tab navigator, draws the root bar and tells the screens the inset is spent', () => {
     expect(tabs).toMatch(/barKindForPath\(pathname\) === 'home'/)
-    expect(tabs).toMatch(/<HomeBar/)
-    expect(tabs).toMatch(/TopInsetSpentContext\.Provider value=\{showHomeBar\}/)
+    expect(tabs).not.toMatch(/HomeBar/)
+    const frame = read('shell/ShellFrame.tsx')
+    expect(frame).toMatch(/<ShellTopBar/)
+    expect(frame).toMatch(/TopInsetSpentContext\.Provider value=\{showTop\}/)
+    expect(read('apps/ShellLayout.tsx')).toMatch(/<ShellFrame>/)
   })
 
   it('the bottom capsule gives up the Activity centre only while the bar carries it', () => {
-    expect(tabs.match(/chrome=\{showHomeBar \? 'nav' : 'full'\}/g)).toHaveLength(1)
+    expect(tabs.match(/chrome=\{showRootBar \? 'nav' : 'full'\}/g)).toHaveLength(1)
     expect(read('navigation/BottomNavBar.tsx')).toMatch(/chrome = 'full'/)
   })
 
@@ -42,11 +45,11 @@ describe('the top bar wiring (#691)', () => {
 
   it('the camera screen stays bar-less: no home bar, no header menu in it', () => {
     const camera = read('screens/CameraDetailScreen.tsx')
-    expect(camera).not.toMatch(/HomeBar|HeaderMenuButton/)
+    expect(camera).not.toMatch(/HomeBar|ShellTopBar|HeaderMenuButton/)
   })
 
   it('the shell has no search: neither the bar nor the store carries one', () => {
-    const bar = read('navigation/HomeBar.tsx')
+    const bar = read('shell/ShellTopBar.tsx')
     expect(bar).not.toMatch(/Search/)
     expect(read('apps/app-store.ts')).not.toMatch(/SearchFocus|openDrawerSearch/)
   })

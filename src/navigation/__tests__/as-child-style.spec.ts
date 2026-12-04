@@ -13,7 +13,8 @@ import { Slot } from '@radix-ui/react-slot'
 import React from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
-import { HomeBar } from '../HomeBar.js'
+import { RootActionButton } from '../../shell/ShellTopBar.js'
+import { viewerRootActions } from '../../shell/viewer-app.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
@@ -24,9 +25,10 @@ afterEach(cleanup)
 const slotWrap = (children: React.ReactElement): React.JSX.Element =>
   React.createElement(Slot, { style: { flexShrink: 0 } } as React.ComponentProps<typeof Slot>, children)
 
-describe('an asChild slot over the home bar bell (#919)', () => {
+describe('an asChild slot over a root action (#919)', () => {
   it.each(['/cameras', '/notifications'])('renders without throwing on %s', (pathname) => {
-    const view = mountScreen(React.createElement(HomeBar, { variant: 'phone', pathname, wrapBell: slotWrap }))
-    expect(view.getByTestId('home-bar-bell')).toBeTruthy()
+    const [bell] = viewerRootActions({ label: 'Notifications', open: () => undefined })
+    const view = mountScreen(slotWrap(React.createElement(RootActionButton, { action: { ...bell, active: pathname === '/notifications' } })))
+    expect(view.getByTestId('shell-top-bar-bell')).toBeTruthy()
   })
 })

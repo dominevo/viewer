@@ -104,3 +104,27 @@ describe("the Viewer declaration", () => {
     expect(viewerOwnerOf("/media")).toBeNull();
   });
 });
+
+describe("an inline spec", () => {
+  it("is one spec while its fields are the same: the store is not re-claimed", async () => {
+    const { sameSpec } = await import("../use-shell-header.js");
+    const actions = [] as const;
+    expect(sameSpec({ title: "A", actions }, { title: "A", actions })).toBe(true);
+    expect(sameSpec({ title: "A" }, { title: "B" })).toBe(false);
+  });
+
+  it("re-rendering with an equal inline spec does not touch the store", () => {
+    const seen: unknown[] = [];
+    const unsub = useShellHeaderStore.subscribe((s) => seen.push(s.owners));
+    function Inline(): null {
+      useShellHeader({ title: "Rules" });
+      return null;
+    }
+    const { rerender } = render(React.createElement(Inline));
+    const afterMount = seen.length;
+    rerender(React.createElement(Inline));
+    rerender(React.createElement(Inline));
+    unsub();
+    expect(seen.length).toBe(afterMount);
+  });
+});

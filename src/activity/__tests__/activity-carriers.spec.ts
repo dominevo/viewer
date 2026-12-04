@@ -80,11 +80,11 @@ describe('the shell sheet\'s Activity section', () => {
 })
 
 describe('the wiring', () => {
-  it('the rail carries the Activity button above the avatar; the home bar no longer carries one', () => {
+  it('the rail carries the Activity button above the avatar; the top bar no longer carries one', () => {
     const rail = read('apps/ShellRail.tsx')
     expect(rail.indexOf('<ActivityButton')).toBeGreaterThan(-1)
     expect(rail.indexOf('<ActivityButton')).toBeLessThan(rail.indexOf('<ShellAvatarButton'))
-    expect(read('navigation/HomeBar.tsx')).not.toContain('ActivityButton')
+    expect(read('shell/ShellTopBar.tsx')).not.toContain('ActivityButton')
   })
 
   it('the ring, badge and dot are drawn once, in ActivityHalo', () => {

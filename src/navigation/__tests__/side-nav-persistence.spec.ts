@@ -41,8 +41,8 @@ describe('the shell rail has ONE definition', () => {
     expect(src).toContain('useShellImmersive(fill)')
   })
 
-  it('the wide home bar does not add the left inset a second time next to the rail', () => {
-    expect(read('src/navigation/HomeBar.tsx')).toContain('railShown ? 0 : insets.left')
+  it('the wide top bar does not add the left inset a second time next to the rail', () => {
+    expect(read('src/shell/ShellTopBar.tsx')).toContain('railShown ? 0 : insets.left')
   })
 
   it('the rail is hidden while a screen is immersive', () => {

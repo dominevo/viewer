@@ -11,28 +11,23 @@ import { View, StyleSheet } from 'react-native'
 import { Tabs, TabList, TabTrigger, TabSlot } from 'expo-router/ui'
 import { usePathname } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useShellRailShown } from '../apps/use-shell.js'
 import { useTheme } from '../theme/theme-provider.js'
 import type { ColorTokens } from '../theme/tokens.js'
 import { routeItems } from './nav-items.js'
 import { BottomNavBar, type NavItemWrapperProps } from './BottomNavBar.js'
 import { BottomNavInsetProvider } from './bottom-nav-inset.js'
 import { bottomNavFootprint } from './bottom-nav-metrics.js'
-import { barKindForPath, homeBarVariant } from './bar-kind.js'
-import { HomeBar } from './HomeBar.js'
-import { TopInsetSpentContext } from './shell-top-inset.js'
+import { barKindForPath } from './bar-kind.js'
 
 export function TabsNavigator() {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
   const insets = useSafeAreaInsets()
   const pathname = usePathname()
-  const railShown = useShellRailShown()
 
-  // The list pages wear the home bar (`bar-kind.ts`); on a phone it carries the avatar
-  // (the shell sheet), on a wide window the rail does (with the Activity button). The bar carries the bell.
-  const showHomeBar = barKindForPath(pathname) === 'home'
-  const barVariant = homeBarVariant({ railShown })
+  // The list pages wear the shell frame's top bar (`shell/ShellTopBar.tsx`), which carries the
+  // avatar and the Activity state; the bottom capsule then gives up its Activity centre.
+  const showRootBar = barKindForPath(pathname) === 'home'
 
   return (
     <Tabs style={[styles.container, { backgroundColor: colors.background }]}>
@@ -46,20 +41,7 @@ export function TabsNavigator() {
       <View style={styles.mainRow}>
         <BottomNavInsetProvider inset={bottomNavFootprint({ visible: true, insetBottom: insets.bottom })}>
           <View style={styles.column}>
-            {showHomeBar ? (
-              <HomeBar
-                variant={barVariant}
-                pathname={pathname}
-                wrapBell={(children) => (
-                  <TabTrigger name="notifications" asChild>
-                    {children}
-                  </TabTrigger>
-                )}
-              />
-            ) : null}
-            <TopInsetSpentContext.Provider value={showHomeBar}>
-              <TabSlot style={styles.content} />
-            </TopInsetSpentContext.Provider>
+            <TabSlot style={styles.content} />
           </View>
         </BottomNavInsetProvider>
       </View>
@@ -75,7 +57,7 @@ export function TabsNavigator() {
           pathname={pathname}
           insetBottom={insets.bottom}
           wrapperNavigates
-          chrome={showHomeBar ? 'nav' : 'full'}
+          chrome={showRootBar ? 'nav' : 'full'}
           wrapItem={({ item, children }: NavItemWrapperProps) => (
             <TabTrigger name={item.name} asChild>
               {children}

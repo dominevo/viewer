@@ -5,13 +5,26 @@
  * re-claims on focus. The latest focused owner wins. The spec carries live closures
  * (`actions`, `back`), so a changed spec re-claims in place.
  */
-import { useId, useLayoutEffect } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { useIsFocused } from "expo-router";
 
 import { useShellHeaderStore } from "./shell-header-store.js";
 import type { ShellHeaderSpec } from "./shell-frame-types.js";
 
-export function useShellHeader(spec: ShellHeaderSpec): void {
+/** Same fields, same references: a screen that builds its spec inline every render is one spec. */
+export function sameSpec(a: ShellHeaderSpec, b: ShellHeaderSpec): boolean {
+  return (
+    a.title === b.title &&
+    a.subtitle === b.subtitle &&
+    a.back === b.back &&
+    a.actions === b.actions
+  );
+}
+
+export function useShellHeader(next: ShellHeaderSpec): void {
+  const kept = useRef(next);
+  if (!sameSpec(kept.current, next)) kept.current = next;
+  const spec = kept.current;
   const owner = useId();
   const focused = useIsFocused();
   const claim = useShellHeaderStore((s) => s.claim);

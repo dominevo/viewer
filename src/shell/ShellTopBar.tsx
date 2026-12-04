@@ -1,0 +1,189 @@
+/**
+ * ShellTopBar — the frame's top bar of the Viewer's tab roots (Cameras, Library, Grids,
+ * Notifications, Settings), planning#915. It is the bar the list pages have always worn
+ * (planning#866, #691), drawn by the frame instead of by the tab navigator:
+ *
+ *   - `phone` (48 px, no shell rail): the user's avatar (opens the one shell sheet, and wears the
+ *     Activity centre's state) at the left, the tab's title centred, the app's root actions
+ *     (the bell) at the right.
+ *   - `wide` (56 px, beside the shell rail, which carries the avatar and the Activity button):
+ *     the section title at the left, then the root actions.
+ *
+ * It spends the top safe-area inset once; the screens below read `useScreenTopInset()` and
+ * spend none (`TopInsetSpentContext`, provided by `ShellFrame`).
+ */
+import React, { memo, useMemo } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useTranslation } from "react-i18next";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { ShellAvatarButton } from "../apps/ShellAvatarButton.js";
+import { useShellRailShown } from "../apps/use-shell.js";
+import { hapticTap } from "../lib/haptics.js";
+import { homeBarHeight, homeBarVariant } from "../navigation/bar-kind.js";
+import {
+  isItemActive,
+  isNotificationsActive,
+  routeItems,
+} from "../navigation/nav-items.js";
+import { useTheme } from "../theme/theme-provider.js";
+import {
+  RADIUS,
+  SPACING,
+  TYPOGRAPHY,
+  type ColorTokens,
+} from "../theme/tokens.js";
+import type { ShellActionDecl } from "./shell-frame-types.js";
+import { topHeader, useShellHeaderStore } from "./shell-header-store.js";
+
+export const SHELL_TOP_BAR_TEST_ID = "shell-top-bar";
+
+const HIT = 40;
+const ICON_SIZE = 22;
+
+/** One root action: the 40 px hit target, the icon, a tinted disc while its page is on screen. */
+export const RootActionButton = memo(function RootActionButton({
+  action,
+}: {
+  readonly action: ShellActionDecl;
+}): React.JSX.Element {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const active = action.active === true;
+  return (
+    <Pressable
+      testID={action.testID}
+      onPress={() => {
+        hapticTap();
+        action.onPress();
+      }}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
+      accessibilityState={{ selected: active }}
+      // Flattened: an `asChild` slot spreads the child's style, and an array becomes `{0:…,1:…}` (#919).
+      style={StyleSheet.flatten([styles.hit, active && styles.hitActive])}
+    >
+      <action.icon
+        size={ICON_SIZE}
+        color={active ? colors.primary : colors.foregroundMuted}
+      />
+    </Pressable>
+  );
+});
+
+export interface ShellTopBarProps {
+  /** Current route path, for the title and the active root action. */
+  readonly pathname: string;
+  /** The app's root actions (the Viewer's bell), already bound to the router. */
+  readonly rootActions: readonly ShellActionDecl[];
+}
+
+export const ShellTopBar = memo(function ShellTopBar({
+  pathname,
+  rootActions,
+}: ShellTopBarProps): React.JSX.Element {
+  const { colors } = useTheme();
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const railShown = useShellRailShown();
+  const declared = useShellHeaderStore((s) => topHeader(s.owners));
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const variant = homeBarVariant({ railShown });
+  // `/` is the app's index and lands on the Cameras tab; it has no segment of its own.
+  const section = routeItems.find((tab) =>
+    isItemActive(pathname === "/" ? "/cameras" : pathname, tab.segment),
+  );
+  const title =
+    declared?.title ?? (section === undefined ? "" : t(`nav.${section.key}`));
+  const actions = rootActions.map((action) =>
+    action.id === "notifications"
+      ? { ...action, active: isNotificationsActive(pathname) }
+      : action,
+  );
+  const cluster = actions.map((action) => (
+    <RootActionButton key={action.id} action={action} />
+  ));
+
+  return (
+    <View
+      testID={SHELL_TOP_BAR_TEST_ID}
+      style={[
+        styles.bar,
+        {
+          height: homeBarHeight(variant) + insets.top,
+          paddingTop: insets.top,
+          // A notch in landscape sits at the side: keep the bar's content clear of it.
+          paddingLeft: SPACING.lg + (railShown ? 0 : insets.left),
+          paddingRight: SPACING.lg + insets.right,
+        },
+      ]}
+    >
+      {variant === "wide" ? (
+        <>
+          <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+            {title}
+          </Text>
+          <View style={styles.spacer} />
+          {cluster}
+        </>
+      ) : (
+        <>
+          <ShellAvatarButton kind="full" />
+          <View style={[styles.centre, { top: insets.top }]} pointerEvents="none">
+            <Text
+              style={styles.centreTitle}
+              numberOfLines={1}
+              accessibilityRole="header"
+            >
+              {title}
+            </Text>
+          </View>
+          <View style={styles.spacer} />
+          {cluster}
+        </>
+      )}
+    </View>
+  );
+});
+
+const createStyles = (colors: ColorTokens) =>
+  StyleSheet.create({
+    bar: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: SPACING.md,
+      backgroundColor: colors.background,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    hit: {
+      width: HIT,
+      height: HIT,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    hitActive: { backgroundColor: colors.surface, borderRadius: RADIUS.lg },
+    spacer: { flex: 1 },
+    // The tab's title, centred on the BAR, not on the room left between the buttons.
+    centre: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      bottom: 0,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    centreTitle: {
+      maxWidth: "50%",
+      color: colors.foreground,
+      fontSize: TYPOGRAPHY.size.lg,
+      fontWeight: TYPOGRAPHY.weight.bold,
+    },
+    title: {
+      color: colors.foreground,
+      fontSize: TYPOGRAPHY.size.lg,
+      fontWeight: TYPOGRAPHY.weight.bold,
+      marginRight: SPACING.lg,
+    },
+  });

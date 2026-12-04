@@ -8,6 +8,7 @@ import React from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import { useAppStore } from './app-store.js'
+import { ShellFrame } from '../shell/ShellFrame.js'
 import { ShellRail } from './ShellRail.js'
 import { ShellSheet } from './ShellSheet.js'
 import { useShellRailShown } from './use-shell.js'
@@ -22,7 +23,9 @@ export function ShellLayout({ children }: ShellLayoutProps): React.JSX.Element {
   return (
     <View style={styles.root}>
       {railShown ? <ShellRail /> : null}
-      <View style={styles.content}>{children}</View>
+      <View style={styles.content}>
+        <ShellFrame>{children}</ShellFrame>
+      </View>
       {sheet !== null ? <ShellSheet kind={sheet} /> : null}
     </View>
   )

@@ -12,7 +12,8 @@ import {
   type NavItem,
 } from "../navigation/nav-items.js";
 import { cleanPath } from "./shell-frame-model.js";
-import type { ShellAppNav } from "./shell-frame-types.js";
+import { Bell } from "../lib/icons.js";
+import type { ShellActionDecl, ShellAppNav } from "./shell-frame-types.js";
 
 function declare(item: NavItem): AppNavItem {
   return {
@@ -66,3 +67,24 @@ export const viewerApp: ShellAppNav = {
   hiddenRoots: [declare(notificationsItem)],
   ownerOf: viewerOwnerOf,
 };
+
+export const NOTIFICATIONS_ACTION_TEST_ID = "shell-top-bar-bell";
+
+/**
+ * The Viewer's root action: the bell, shown on every root and opening the (hidden)
+ * notifications root. Bound to the frame's router by the caller, which also gives the label.
+ */
+export function viewerRootActions(deps: {
+  readonly label: string;
+  readonly open: (href: AppNavItem["path"]) => void;
+}): readonly ShellActionDecl[] {
+  return [
+    {
+      id: notificationsItem.name,
+      icon: Bell,
+      label: deps.label,
+      testID: NOTIFICATIONS_ACTION_TEST_ID,
+      onPress: () => deps.open(String(notificationsItem.href)),
+    },
+  ];
+}
