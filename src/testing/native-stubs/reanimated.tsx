@@ -66,9 +66,24 @@ export function useAnimatedRef<T>(): React.RefObject<T | null> {
 }
 
 export const useReducedMotion = (): boolean => false
-/** Lands at once; a completion callback runs as if the animation had just finished. */
+let deferTiming = false
+let heldTiming: Array<() => void> = []
+/** Hold `withTiming` completion callbacks until `flushTimingCallbacks`, like a real animation's end. */
+export function deferTimingCallbacks(on: boolean): void {
+  deferTiming = on
+  heldTiming = []
+}
+export function flushTimingCallbacks(): void {
+  const held = heldTiming
+  heldTiming = []
+  for (const run of held) run()
+}
+/** Lands at once; the completion callback runs at once too, or when flushed if deferred. */
 export const withTiming = <T,>(to: T, _config?: unknown, done?: (finished?: boolean) => void): T => {
-  done?.(true)
+  if (done !== undefined) {
+    if (deferTiming) heldTiming.push(() => done(true))
+    else done(true)
+  }
   return to
 }
 export const withSpring = <T,>(to: T): T => to

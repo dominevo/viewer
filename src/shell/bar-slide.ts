@@ -3,7 +3,7 @@
  * up when it is popped. The bar stays mounted for the way out so the exit is seen, and stays
  * a sibling of the navigator — it never re-parents a route.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
 import { MOTION, MOTION_EASE, useReducedMotion } from '../theme/motion.js'
@@ -29,8 +29,14 @@ export interface BarSlide {
 export function useBarSlide(visible: boolean, offset: number): BarSlide {
   const reduced = useReducedMotion()
   const [rendered, setRendered] = useState(visible)
+  // The slide-out's completion lands later, on the JS thread: by then the bar may be wanted again.
+  const wanted = useRef(visible)
   const y = useSharedValue<number>(visible ? 0 : offset)
+  const unmountIfHidden = (): void => {
+    if (!wanted.current) setRendered(false)
+  }
   useEffect(() => {
+    wanted.current = visible
     const plan = planBarSlide(visible, reduced)
     const target = plan.to === 'shown' ? 0 : offset
     if (plan.to === 'shown') setRendered(true)
@@ -41,7 +47,7 @@ export function useBarSlide(visible: boolean, offset: number): BarSlide {
     }
     y.set(
       withTiming(target, { duration: MOTION.sheet.ms, easing: MOTION_EASE }, (finished) => {
-        if (finished === true && plan.to === 'hidden') runOnJS(setRendered)(false)
+        if (finished === true && plan.to === 'hidden') runOnJS(unmountIfHidden)()
       }),
     )
   }, [visible, reduced, offset, y])
