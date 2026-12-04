@@ -143,7 +143,39 @@ export function parseDetail(raw: unknown): MediaItemDetail | null {
     fanartPath: str(raw.fanartPath),
     playPath: str(raw.playPath),
     file: parseFile(raw.file),
+    chapters: parseChapters(raw.chapters),
+    externalSubtitles: parseExternalSubtitles(raw.externalSubtitles),
+    trickplay: parseTrickplay(raw.trickplay),
   }
+}
+
+function parseChapters(raw: unknown): MediaItemDetail['chapters'] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((c) => {
+    if (!isWire(c) || typeof c.startSec !== 'number' || typeof c.endSec !== 'number') return []
+    return [{ startSec: c.startSec, endSec: c.endSec, title: str(c.title) }]
+  })
+}
+
+function parseExternalSubtitles(raw: unknown): MediaItemDetail['externalSubtitles'] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((e) => {
+    if (!isWire(e)) return []
+    const id = str(e.id)
+    const label = str(e.label)
+    const path = str(e.path)
+    const format = e.format
+    if (id === null || label === null || path === null) return []
+    if (format !== 'ass' && format !== 'srt' && format !== 'ssa' && format !== 'vtt') return []
+    return [{ id, language: str(e.language), forced: e.forced === true, format, label, path }]
+  })
+}
+
+function parseTrickplay(raw: unknown): MediaItemDetail['trickplay'] {
+  if (!isWire(raw)) return null
+  const status = raw.status
+  if (status !== 'disabled' && status !== 'failed' && status !== 'pending' && status !== 'ready' && status !== 'skipped') return null
+  return { status, path: str(raw.path) }
 }
 
 function parseFile(raw: unknown): MediaItemDetail['file'] {
