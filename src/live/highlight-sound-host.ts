@@ -25,7 +25,9 @@ export interface HighlightToneRequest {
 interface HighlightToneState {
   readonly request: HighlightToneRequest | null
   readonly play: (tone: HighlightSoundTone, volume: HighlightSoundVolume) => void
-  readonly clear: () => void
+  /** Clears the request — or, given `seq`, only that request: a finished old
+   *  tone must not wipe a newer one. */
+  readonly clear: (seq?: number) => void
 }
 
 let seq = 0
@@ -33,7 +35,8 @@ let seq = 0
 export const useHighlightToneStore = create<HighlightToneState>((set) => ({
   request: null,
   play: (tone, volume) => set({ request: { seq: ++seq, tone, volume } }),
-  clear: () => set({ request: null }),
+  clear: (only) =>
+    set((s) => (only === undefined || s.request?.seq === only ? { request: null } : s)),
 }))
 
 /** Play the tone a page asked for. Never throws. */

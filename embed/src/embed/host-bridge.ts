@@ -51,12 +51,24 @@ function withLogDeviceTag(msg: unknown): unknown {
   return { ...o, data: { deviceId: logDeviceId, ...data } }
 }
 
+interface NativeHost {
+  readonly postMessage: (s: string) => void
+}
+
+/** The React Native WebView bridge, when this page runs inside the app. */
+export function nativeHost(): NativeHost | null {
+  const host: unknown = Reflect.get(window, 'ReactNativeWebView')
+  if (typeof host !== 'object' || host === null) return null
+  const post: unknown = Reflect.get(host, 'postMessage')
+  if (typeof post !== 'function') return null
+  return { postMessage: (s) => void Reflect.apply(post, host, [s]) }
+}
+
 /** Emit a host-bound message. RN WebView → `ReactNativeWebView.postMessage`;
  *  browser iframe → `parent.postMessage`. No-op outside both. */
 export function emitHost(rawMsg: unknown): void {
   const msg = withLogDeviceTag(rawMsg)
-  const rn = (window as unknown as { ReactNativeWebView?: { postMessage: (s: string) => void } })
-    .ReactNativeWebView
+  const rn = nativeHost()
   if (rn) {
     rn.postMessage(JSON.stringify(msg))
     return

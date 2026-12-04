@@ -20,7 +20,7 @@ import type {
   HighlightSoundVolume,
   HighlightVibrationIntensity,
 } from '../../../shared/highlight-actions'
-import { emitHost } from './host-bridge'
+import { emitHost, nativeHost } from './host-bridge'
 import { highlightSoundMsg, highlightVibrateMsg, postToHost, type GridHostMessage } from './grid-messages'
 import { playHighlightTone, type ToneResult } from './highlight-sound'
 
@@ -61,12 +61,8 @@ export function createHighlightLog(
   }
 }
 
-function hostPresent(): boolean {
-  return (window as unknown as { ReactNativeWebView?: unknown }).ReactNativeWebView !== undefined
-}
-
 const defaultDeps: FeedbackOutDeps = {
-  hasNativeHost: hostPresent,
+  hasNativeHost: () => nativeHost() !== null,
   post: postToHost,
   playLocal: playHighlightTone,
   log: createHighlightLog(

@@ -2,9 +2,15 @@
  * HighlightTonePlayer — plays the tone `playHighlightSoundOnHost` queued
  * (planning#936). Mounted once, at the app root; renders nothing visible.
  *
- * One short bundled asset per tone, the volume is the player's `volume`. The
- * audio session is left as the Playback setup made it, and `mixWithOthers`
- * keeps a live stream's own audio running underneath the tone.
+ * One short bundled asset per tone, the volume is the player's `volume`.
+ *
+ * react-native-video's iOS `AudioSessionManager` rewrites the shared audio
+ * category and deactivates the session when a view unmounts, which would cut a
+ * live stream's audio on every tone. `disableAudioSessionManagement` opts this
+ * view out: no category write or activation when it registers or its player
+ * changes (`registerView`, `playerPropertiesChanged`), and `unregisterView`
+ * returns before `deactivateAudioSession`. The tone plays on whatever session
+ * the live view already holds. An old tone ending clears only its own request.
  */
 import React from 'react'
 import { Platform } from 'react-native'
@@ -39,11 +45,11 @@ export function HighlightTonePlayer(): React.JSX.Element | null {
       paused={false}
       repeat={false}
       playInBackground={false}
-      mixWithOthers="mix"
-      onEnd={clear}
+      disableAudioSessionManagement
+      onEnd={() => clear(request.seq)}
       onError={(e) => {
         log.warn('live:highlight', 'tone playback failed', { error: JSON.stringify(e.error) })
-        clear()
+        clear(request.seq)
       }}
       style={{ width: 0, height: 0 }}
     />

@@ -102,3 +102,18 @@ describe('playHighlightTone result', () => {
     expect(playHighlightTone('beep', 'mid')).toBe('locked')
   })
 })
+
+describe('nativeHost', () => {
+  it('is null on the plain web build and the bridge inside the app', async () => {
+    const { nativeHost } = await import('../host-bridge')
+    expect(nativeHost()).toBeNull()
+    const posted: string[] = []
+    Reflect.set(window, 'ReactNativeWebView', { postMessage: (s: string) => posted.push(s) })
+    try {
+      nativeHost()?.postMessage('x')
+      expect(posted).toEqual(['x'])
+    } finally {
+      Reflect.deleteProperty(window, 'ReactNativeWebView')
+    }
+  })
+})

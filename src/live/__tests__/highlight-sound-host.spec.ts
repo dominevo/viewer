@@ -13,7 +13,7 @@ beforeEach(() => {
 })
 
 describe('highlightSound (single-camera host)', () => {
-  const msg = { type: 'highlightSound', deviceId: 592, tone: 'chime', volume: 'high' }
+  const msg = { type: 'highlightSound', deviceId: 101, tone: 'chime', volume: 'high' }
   it('is coerced', () => {
     expect(coercePlayerHostMessage(msg)).toEqual(msg)
   })
@@ -38,10 +38,10 @@ describe('highlightSound (grid host)', () => {
 
 describe('the host plays the tone natively', () => {
   it('queues a playback request and logs it with the deviceId', () => {
-    playHighlightSoundOnHost(592, 'alert', 'mid')
+    playHighlightSoundOnHost(101, 'alert', 'mid')
     const req = useHighlightToneStore.getState().request
     expect(req).toMatchObject({ tone: 'alert', volume: 'mid' })
-    expect(info).toHaveBeenCalledWith('live:highlight', 'tone playing on host', expect.objectContaining({ tags: { deviceId: 592 } }))
+    expect(info).toHaveBeenCalledWith('live:highlight', 'tone playing on host', expect.objectContaining({ tags: { deviceId: 101 } }))
   })
   it('gives every request a new sequence number so the player restarts', () => {
     playHighlightSoundOnHost(1, 'beep', 'low')
