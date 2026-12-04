@@ -27,8 +27,8 @@ const slotWrap = (children: React.ReactElement): React.JSX.Element =>
 
 describe('an asChild slot over a root action (#919)', () => {
   it.each(['/cameras', '/notifications'])('renders without throwing on %s', (pathname) => {
-    const [bell] = viewerRootActions({ label: 'Notifications', open: () => undefined })
-    const view = mountScreen(slotWrap(React.createElement(RootActionButton, { action: { ...bell, active: pathname === '/notifications' } })))
+    const [bell] = viewerRootActions({ label: 'Notifications', pathname, open: () => undefined })
+    const view = mountScreen(slotWrap(React.createElement(RootActionButton, { action: bell })))
     expect(view.getByTestId('shell-top-bar-bell')).toBeTruthy()
   })
 })

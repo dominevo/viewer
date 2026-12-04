@@ -7,6 +7,7 @@ import type { AppNavItem } from "@dominevo/types";
 
 import {
   activeNavSegment,
+  isNotificationsActive,
   navItems,
   notificationsItem,
   type NavItem,
@@ -72,19 +73,26 @@ export const NOTIFICATIONS_ACTION_TEST_ID = "shell-top-bar-bell";
 
 /**
  * The Viewer's root action: the bell, shown on every root and opening the (hidden)
- * notifications root. Bound to the frame's router by the caller, which also gives the label.
+ * notifications root. Bound to the frame's router by the caller, which also gives the
+ * label and the current path. The bell declares its own active state, and a tap while
+ * it is active does nothing — the tab button it replaces never dispatched on a focused tab.
  */
 export function viewerRootActions(deps: {
   readonly label: string;
+  readonly pathname: string;
   readonly open: (href: AppNavItem["path"]) => void;
 }): readonly ShellActionDecl[] {
+  const active = isNotificationsActive(deps.pathname);
   return [
     {
       id: notificationsItem.name,
       icon: Bell,
       label: deps.label,
       testID: NOTIFICATIONS_ACTION_TEST_ID,
-      onPress: () => deps.open(String(notificationsItem.href)),
+      active,
+      onPress: () => {
+        if (!active) deps.open(String(notificationsItem.href));
+      },
     },
   ];
 }

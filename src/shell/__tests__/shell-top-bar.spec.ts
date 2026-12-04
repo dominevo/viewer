@@ -72,6 +72,12 @@ describe("shell top bar", () => {
     expect(routerCalls()).toContainEqual({ kind: "navigate", target: "/notifications" });
   });
 
+  it("a tap on the bell while on /notifications navigates nowhere (no duplicate)", () => {
+    const view = frame("/notifications");
+    fireEvent.click(view.getByTestId("shell-top-bar-bell"));
+    expect(routerCalls()).not.toContainEqual({ kind: "navigate", target: "/notifications" });
+  });
+
   it("at /notifications the bell is active, elsewhere it is not", () => {
     const on = frame("/notifications");
     expect(on.getByTestId("shell-top-bar-bell").style.backgroundColor).not.toBe("");

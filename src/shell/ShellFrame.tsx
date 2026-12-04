@@ -37,9 +37,10 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
     () =>
       viewerRootActions({
         label: t("nav.notifications"),
+        pathname,
         open: (href) => router.navigate(href),
       }),
-    [t, router],
+    [t, router, pathname],
   );
   const showTop = bars.top === "root";
   return (

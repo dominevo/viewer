@@ -21,11 +21,7 @@ import { ShellAvatarButton } from "../apps/ShellAvatarButton.js";
 import { useShellRailShown } from "../apps/use-shell.js";
 import { hapticTap } from "../lib/haptics.js";
 import { homeBarHeight, homeBarVariant } from "../navigation/bar-kind.js";
-import {
-  isItemActive,
-  isNotificationsActive,
-  routeItems,
-} from "../navigation/nav-items.js";
+import { isItemActive, routeItems } from "../navigation/nav-items.js";
 import { useTheme } from "../theme/theme-provider.js";
 import {
   RADIUS,
@@ -96,12 +92,7 @@ export const ShellTopBar = memo(function ShellTopBar({
   );
   const title =
     declared?.title ?? (section === undefined ? "" : t(`nav.${section.key}`));
-  const actions = rootActions.map((action) =>
-    action.id === "notifications"
-      ? { ...action, active: isNotificationsActive(pathname) }
-      : action,
-  );
-  const cluster = actions.map((action) => (
+  const cluster = rootActions.map((action) => (
     <RootActionButton key={action.id} action={action} />
   ));
 
