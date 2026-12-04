@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.47',
+    date: '2026-12-04',
+    notes: {
+      en: ['People with shared cameras can star tracks; only admins can edit other track flags'],
+      it: ['Chi ha telecamere condivise può mettere la stella alle tracce; gli altri flag solo gli admin'],
+    },
+  },
+  {
     version: '0.1.46',
     date: '2026-12-04',
     notes: {
