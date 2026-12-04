@@ -36,9 +36,20 @@ export type MediaDeepLinkDecision =
   | { readonly kind: 'native' }
   | { readonly kind: 'plugin'; readonly appId: string; readonly initialPath: string }
 
-/** What a media link does: wait for the catalog, render the native route, or open the plugin. */
-export function mediaDeepLinkDecision(catalog: AppCatalog, pathname: string, season?: string | null): MediaDeepLinkDecision {
-  if (catalog.status === 'pending') return { kind: 'wait' }
+export interface MediaDeepLinkContext {
+  /** The hub connection is up: a pending catalog is then about to answer, otherwise it never will. */
+  readonly connected: boolean
+  /** The bounded wait for that answer is over. */
+  readonly waitedOut: boolean
+}
+
+/**
+ * What a media link does: wait for the catalog, render the native route, or open the plugin. A
+ * catalog that is not coming (offline, or still silent after the bounded wait) renders the native
+ * route as it always did: a link must never land on a blank page with nothing to tap.
+ */
+export function mediaDeepLinkDecision(catalog: AppCatalog, pathname: string, season: string | null | undefined, context: MediaDeepLinkContext): MediaDeepLinkDecision {
+  if (catalog.status === 'pending') return context.connected && !context.waitedOut ? { kind: 'wait' } : { kind: 'native' }
   if (catalog.status === 'unknown') return { kind: 'native' }
   const media = catalog.apps.find((info) => info.app.id === MEDIA_APP_ID)
   if (media === undefined || media.app.entry.kind !== 'rn-plugin') return { kind: 'native' }

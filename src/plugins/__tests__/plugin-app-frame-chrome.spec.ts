@@ -13,7 +13,7 @@ import { useAppStore } from '../../apps/app-store.js'
 import { useShellHeaderStore } from '../../shell/shell-header-store.js'
 import { registerHostBack } from '../host-back.js'
 import { useKitShellHeader, useKitShellImmersive, useKitShellTopInset, type KitHeaderSpec } from '../kit-shell.js'
-import type { PluginLoad } from '../plugin-loader.js'
+import type { PluginLoad, PluginRootProps } from '../plugin-loader.js'
 
 const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad }))
 
@@ -34,14 +34,15 @@ vi.mock('../../apps/ShellAvatarButton.js', () => ({ ShellAvatarButton: () => Rea
 
 import { PluginAppFrame } from '../PluginAppFrame.js'
 
+// `as never`: the frame reads only id / label / entry; a full catalog declaration is noise here.
 const info = {
   addonId: 'addon-media',
   app: { id: 'media', label: { key: 'apps.media', fallback: 'Media' }, entry: { kind: 'rn-plugin', version: '1' } },
 } as never
 
 const insetSeen: { top: number | null } = { top: null }
-function screenWith(spec: KitHeaderSpec | null, immersive = false): React.ComponentType {
-  return function Root(): null {
+function screenWith(spec: KitHeaderSpec | null, immersive = false): React.ComponentType<PluginRootProps> {
+  return function Root(_props: PluginRootProps): null {
     useKitShellHeader(spec)
     useKitShellImmersive(immersive)
     insetSeen.top = useKitShellTopInset()
@@ -50,7 +51,7 @@ function screenWith(spec: KitHeaderSpec | null, immersive = false): React.Compon
 }
 
 function mount(spec: KitHeaderSpec | null, immersive = false): ReturnType<typeof mountScreen> {
-  load.result = { status: 'ok', component: screenWith(spec, immersive) } as unknown as PluginLoad
+  load.result = { status: 'ok', component: screenWith(spec, immersive), from: 'network' }
   return mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
 }
 

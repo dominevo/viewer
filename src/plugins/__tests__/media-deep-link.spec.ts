@@ -23,20 +23,27 @@ describe('mediaPluginPath: /media/... → the path inside the plugin', () => {
   })
 })
 
+// `as never`: the decision reads only id and entry kind; a full catalog declaration is noise here.
 const apps = (entry: unknown): AppCatalog =>
   ({ status: 'answered', apps: [{ addonId: 'addon-media', app: { id: 'media', label: { key: 'k', fallback: 'Media' }, entry } }] }) as never
 
+const live = { connected: true, waitedOut: false }
+
 describe('mediaDeepLinkDecision', () => {
-  it('waits for the catalog, never guesses from a pending one', () => {
-    expect(mediaDeepLinkDecision({ status: 'pending' }, '/media')).toEqual({ kind: 'wait' })
+  it('waits for the catalog while connected, never guesses from a pending one', () => {
+    expect(mediaDeepLinkDecision({ status: 'pending' }, '/media', undefined, live)).toEqual({ kind: 'wait' })
+  })
+  it('renders the native route when the catalog is not coming: offline, or silent past the bounded wait', () => {
+    expect(mediaDeepLinkDecision({ status: 'pending' }, '/media', undefined, { connected: false, waitedOut: false })).toEqual({ kind: 'native' })
+    expect(mediaDeepLinkDecision({ status: 'pending' }, '/media', undefined, { connected: true, waitedOut: true })).toEqual({ kind: 'native' })
   })
   it('keeps the native route while Media is a native entry, and when the catalog failed', () => {
-    expect(mediaDeepLinkDecision(apps({ kind: 'native', route: '/media' }), '/media/movie/1')).toEqual({ kind: 'native' })
-    expect(mediaDeepLinkDecision({ status: 'unknown' }, '/media')).toEqual({ kind: 'native' })
-    expect(mediaDeepLinkDecision({ status: 'answered', apps: [] }, '/media')).toEqual({ kind: 'native' })
+    expect(mediaDeepLinkDecision(apps({ kind: 'native', route: '/media' }), '/media/movie/1', undefined, live)).toEqual({ kind: 'native' })
+    expect(mediaDeepLinkDecision({ status: 'unknown' }, '/media', undefined, live)).toEqual({ kind: 'native' })
+    expect(mediaDeepLinkDecision({ status: 'answered', apps: [] }, '/media', undefined, live)).toEqual({ kind: 'native' })
   })
   it('opens the plugin app on the mapped path when Media is an rn-plugin', () => {
-    expect(mediaDeepLinkDecision(apps({ kind: 'rn-plugin', native: 'n', web: 'w', hostApi: 2, version: '1' }), '/media/series/s1', '2')).toEqual({
+    expect(mediaDeepLinkDecision(apps({ kind: 'rn-plugin', native: 'n', web: 'w', hostApi: 2, version: '1' }), '/media/series/s1', '2', live)).toEqual({
       kind: 'plugin',
       appId: 'media',
       initialPath: '/series/s1?season=2',

@@ -3,12 +3,14 @@
  * a link into `/media/...` opens the plugin app on the mapped sub-path and leaves the viewer on its
  * home; otherwise (native route, catalog unknown) the route renders as it always did.
  */
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router'
 
 import { useAppStore } from '../apps/app-store.js'
+import { LAUNCH_COVER_MAX_MS } from '../apps/app-launch.js'
 import { VIEWER_HOME_ROUTE } from '../apps/native-route.js'
+import { useConnection } from '../connection/ConnectionProvider.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { mediaDeepLinkDecision } from './media-deep-link.js'
@@ -19,7 +21,17 @@ export function MediaPluginGate({ children }: { readonly children: React.ReactNo
   const { season } = useGlobalSearchParams<{ season?: string }>()
   const router = useRouter()
   const { colors } = useTheme()
-  const decision = mediaDeepLinkDecision(catalog, pathname, season)
+  const { state } = useConnection()
+  const connected = state === 'connected'
+  // The catalog answers only over a live connection; give it the launch cover's bounded wait, then render the native route.
+  const [waitedOut, setWaitedOut] = useState(false)
+  const pending = catalog.status === 'pending'
+  useEffect(() => {
+    if (!pending || !connected) return undefined
+    const timer = setTimeout(() => setWaitedOut(true), LAUNCH_COVER_MAX_MS)
+    return () => clearTimeout(timer)
+  }, [pending, connected])
+  const decision = mediaDeepLinkDecision(catalog, pathname, season, { connected, waitedOut })
   const opened = useRef(false)
   useEffect(() => {
     if (decision.kind !== 'plugin' || opened.current) return

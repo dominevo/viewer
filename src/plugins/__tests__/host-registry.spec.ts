@@ -38,3 +38,30 @@ describe('host registry', () => {
     expect(() => require('__proto__')).toThrow('is not provided by this app')
   })
 })
+
+describe('lazy native modules', () => {
+  it('a module the binary lacks fails only the plugin that requires it, and is logged', () => {
+    const errors: string[] = []
+    const require = createHostRequire(
+      { react: { ok: true } },
+      {
+        'expo-screen-orientation': () => {
+          throw new Error('native module missing')
+        },
+        'react-native-volume-manager': () => ({ loaded: true }),
+      },
+      (id) => errors.push(id),
+    )
+    expect(require('react')).toEqual({ ok: true })
+    expect(() => require('expo-screen-orientation')).toThrow('module expo-screen-orientation is not available in this build of the app')
+    expect(errors).toEqual(['expo-screen-orientation'])
+    expect(require('react-native-volume-manager')).toEqual({ loaded: true })
+  })
+
+  it('loads a lazy module once', () => {
+    let loads = 0
+    const require = createHostRequire({}, { 'react-native-volume-manager': () => ({ n: (loads += 1) }) })
+    expect(require('react-native-volume-manager')).toBe(require('react-native-volume-manager'))
+    expect(loads).toBe(1)
+  })
+})

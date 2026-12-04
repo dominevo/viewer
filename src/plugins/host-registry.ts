@@ -34,9 +34,26 @@ export type HostModules = Readonly<Partial<Record<HostModuleId, unknown>>>
 
 export type HostRequire = (id: string) => unknown
 
-export function createHostRequire(modules: HostModules): HostRequire {
+/** Modules loaded on first `require`: the native ones a binary may lack, so one missing never breaks the others. */
+export type LazyHostModules = Readonly<Partial<Record<HostModuleId, () => unknown>>>
+
+export function createHostRequire(modules: HostModules, lazy: LazyHostModules = {}, onLoadError: (id: string, error: unknown) => void = () => undefined): HostRequire {
+  const loaded = new Map<string, unknown>()
   return (id: string): unknown => {
     if (Object.prototype.hasOwnProperty.call(modules, id)) return (modules as Readonly<Record<string, unknown>>)[id]
+    if (Object.prototype.hasOwnProperty.call(lazy, id)) {
+      if (loaded.has(id)) return loaded.get(id)
+      const load = (lazy as Readonly<Record<string, () => unknown>>)[id]
+      if (load === undefined) throw new Error(`module ${id} is not provided by this app (host API ${HOST_API})`)
+      try {
+        const module = load()
+        loaded.set(id, module)
+        return module
+      } catch (error) {
+        onLoadError(id, error)
+        throw new Error(`module ${id} is not available in this build of the app (host API ${HOST_API})`)
+      }
+    }
     throw new Error(`module ${id} is not provided by this app (host API ${HOST_API})`)
   }
 }

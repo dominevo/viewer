@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Platform } from 'react-native'
 import { keepPreviousData, useMutation, useQuery, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
-import * as ScreenOrientation from 'expo-screen-orientation'
+import { optionalModule } from '../device-cert/optional-module.js'
 import { useTranslation } from 'react-i18next'
 
 import { useServer } from '../app/ServerProvider.js'
@@ -90,7 +90,7 @@ export function useCapMutation<TInput extends object = Record<string, unknown>, 
       const client = controller.getSystem()?.trpcClient
       if (!isCapClient(client)) throw new Error('not connected')
       // untyped: cap, method and input are plain runtime strings (a plugin / addon-declared call) — there is no literal to check.
-      return (await capMutateOrThrowUntyped(client, cap, method, input as Record<string, unknown>)) as TOutput // plugin-boundary: the cap's input/output types are declared by the plugin
+      return (await capMutateOrThrowUntyped(client, cap, method, input)) as TOutput // plugin-boundary: the cap's input/output types are declared by the plugin
     },
   })
 }
@@ -217,12 +217,14 @@ export function useKitMediaOrigin(): { origin: string | null; ready: boolean } {
   return { origin, ready: settled && origin !== null }
 }
 
-/** Screen orientation, guarded: a no-op where the platform cannot lock it (web) or the native side is missing. */
+type OrientationModule = typeof import('expo-screen-orientation')
+
+/** Screen orientation, guarded: a no-op where the platform cannot lock it (web) or the native side is missing from the binary. */
 export const kitOrientation = {
   async unlock(): Promise<void> {
     if (Platform.OS === 'web') return
     try {
-      await ScreenOrientation.unlockAsync()
+      await optionalModule<OrientationModule>(() => require('expo-screen-orientation'))?.unlockAsync()
     } catch {
       // not lockable on this device: the page stays as it is
     }
@@ -230,7 +232,8 @@ export const kitOrientation = {
   async lockPortrait(): Promise<void> {
     if (Platform.OS === 'web') return
     try {
-      await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP)
+      const orientation = optionalModule<OrientationModule>(() => require('expo-screen-orientation'))
+      await orientation?.lockAsync(orientation.OrientationLock.PORTRAIT_UP)
     } catch {
       // not lockable on this device: the page stays as it is
     }

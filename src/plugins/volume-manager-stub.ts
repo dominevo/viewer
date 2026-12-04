@@ -14,6 +14,6 @@ export const volumeManagerStub: VolumeManagerApi = {
 }
 
 /** The real module off the web, the stub on it (the web build has no system volume to move). */
-export function volumeManagerFor(platform: string, real: object): object {
-  return platform === 'web' ? volumeManagerStub : real
+export function volumeManagerFor(platform: string, real: () => object): object {
+  return platform === 'web' ? volumeManagerStub : real()
 }
