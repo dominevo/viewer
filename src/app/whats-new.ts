@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.40',
+    date: '2026-12-04',
+    notes: {
+      en: [
+        'Inner screens share the same top bar: back arrow, title, actions',
+        'No more ☰ on inner screens; General settings and Account are full screen',
+        'On the web the tab bar links open in a new tab; the bar slides in and out',
+        'A plugin that fails to load always offers the way back to the Viewer',
+      ],
+      it: [
+        'Le schermate interne hanno la stessa barra in alto: freccia, titolo, azioni',
+        'Niente più ☰ nelle schermate interne; Impostazioni e Account a schermo pieno',
+        'Sul web le schede si aprono in una nuova scheda; la barra scorre dentro e fuori',
+        'Un plugin che non si carica offre sempre il ritorno al Viewer',
+      ],
+    },
+  },
+  {
     version: '0.1.39',
     date: '2026-12-04',
     notes: {
