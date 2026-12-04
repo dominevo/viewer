@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.41',
+    date: '2026-12-04',
+    notes: {
+      en: [
+        'Page actions sit in the top bar: Grids +, Scenes refresh, Library +',
+        'Cameras list options open from one top-bar icon; a dot shows an active filter',
+      ],
+      it: [
+        'Le azioni delle pagine stanno nella barra in alto: + Griglie, Scene, Libreria',
+        'Le opzioni della lista telecamere da un\'icona in alto; un punto se c\'è un filtro',
+      ],
+    },
+  },
+  {
     version: '0.1.40',
     date: '2026-12-04',
     notes: {
