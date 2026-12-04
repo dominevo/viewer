@@ -63,11 +63,6 @@ export function isMediaPath(pathname: string): boolean {
   return isUnder(cleanPath(pathname), "/media");
 }
 
-/** `/media/play/<id>`: the player, a picture that owns the window. */
-export function isMediaPlayerPath(pathname: string): boolean {
-  return isUnder(cleanPath(pathname), "/media/play");
-}
-
 /** The three media section roots (Home, Series, Movies): the root form of the top bar. */
 const mediaRoots: readonly AppNavItem[] = MEDIA_SECTIONS.map((section) => ({
   id: section.id === "home" ? MEDIA_OWNER : `${MEDIA_OWNER}-${section.id}`,

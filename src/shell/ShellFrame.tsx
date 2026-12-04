@@ -58,7 +58,10 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
   const showBottom = bars.bottom && showTop;
   // A web app wears the strip instead of a top bar and no bottom bar; it spends the top inset.
   const showWeb = bars.top === "web" && webApp !== null;
-  const insetSpent = showTop || showWeb;
+  // A declared overlay bar floats over the page: the page runs under the status bar and
+  // spends the inset itself.
+  const overlay = showInner && declared?.overlay === true;
+  const insetSpent = (showTop && !overlay) || showWeb;
   // Back is resolved when pressed (the stack may have changed since the render); whether the
   // bar draws a Back at all is known without it: an inner screen's owner is never "none".
   const backWanted =
@@ -81,11 +84,14 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
     <>
       <View style={styles.frame}>
         {showTop ? (
-          <ShellTopBar
-            pathname={pathname}
-            rootActions={rootActions}
-            inner={showInner ? inner : undefined}
-          />
+          <View style={overlay ? styles.overlayBar : undefined} pointerEvents="box-none">
+            <ShellTopBar
+              pathname={pathname}
+              rootActions={rootActions}
+              inner={showInner ? inner : undefined}
+              overlay={overlay}
+            />
+          </View>
         ) : null}
         {showWeb ? (
           <ShellStrip
@@ -109,4 +115,5 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
 const styles = StyleSheet.create({
   frame: { flex: 1, minWidth: 0, minHeight: 0 },
   slot: { flex: 1, minWidth: 0, minHeight: 0 },
+  overlayBar: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 1 },
 });

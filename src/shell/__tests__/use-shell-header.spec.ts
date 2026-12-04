@@ -190,10 +190,6 @@ describe("the media surface's frame", () => {
     for (const p of ["/media/search", "/media/settings", "/media/movie/m1", "/media/series/s1"])
       expect(viewerFrameBars(p), p).toEqual({ top: "inner", bottom: false });
   });
-  it("the player is immersive: no shell bars", async () => {
-    const { viewerFrameBars } = await import("../viewer-app.js");
-    expect(viewerFrameBars("/media/play/e1", { immersive: true })).toEqual({ top: "hidden", bottom: false });
-  });
 });
 
 describe("the camera detail's frame", () => {

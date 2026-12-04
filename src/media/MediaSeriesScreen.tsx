@@ -139,8 +139,9 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
     router.push(playHref(target.id))
   }
 
-  // The shell's inner bar draws Back and the menu; the hero already carries the title, so the bar is title-less.
+  // The shell's inner bar draws Back and the menu; the hero already carries the title, so the bar is title-less and floats over the hero.
   useShellHeader({
+    overlay: true,
     actions:
       detail === null
         ? []
@@ -489,25 +490,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: SPACING.sm },
   rowTitle: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
   rowMeta: { fontSize: TYPOGRAPHY.size.sm },
-  menu: {
-    position: 'absolute',
-    right: SPACING.lg,
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   menuButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   seasonHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   seasonTitle: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
-  back: {
-    position: 'absolute',
-    left: SPACING.lg,
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 })

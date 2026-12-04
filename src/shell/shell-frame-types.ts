@@ -47,6 +47,12 @@ export interface ShellHeaderSpec {
   readonly title?: string;
   readonly subtitle?: string;
   readonly back?: ShellBack;
+  /**
+   * Inner form only: the bar is transparent and floats over the page, which runs edge to edge
+   * under the status bar (a hero backdrop). The frame does not push the page down, and the bar's
+   * buttons wear a scrim so they stay legible over the picture.
+   */
+  readonly overlay?: boolean;
   /** Actions drawn at the LEFT, right after Back (a picture's navigation / context). */
   readonly leftActions?: readonly ShellActionDecl[];
   readonly actions?: readonly ShellActionDecl[];

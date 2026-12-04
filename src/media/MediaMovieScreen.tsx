@@ -65,8 +65,9 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
         detail === undefined || detail === null ? null : { itemId: movieId, kind: 'movie', on: detail.watchlisted === true },
     })
 
-  // The shell's inner bar draws Back and the menu; the hero already carries the title, so the bar is title-less.
+  // The shell's inner bar draws Back and the menu; the hero already carries the title, so the bar is title-less and floats over the hero.
   useShellHeader({
+    overlay: true,
     actions:
       detail === undefined || detail === null
         ? []

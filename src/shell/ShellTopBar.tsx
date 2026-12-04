@@ -29,6 +29,7 @@ import { homeBarHeight, homeBarVariant } from "../navigation/bar-kind.js";
 import { isItemActive, routeItems } from "../navigation/nav-items.js";
 import { useTheme } from "../theme/theme-provider.js";
 import {
+  mediaScrim,
   RADIUS,
   SPACING,
   TYPOGRAPHY,
@@ -65,8 +66,11 @@ export function splitRootActions(
 /** One root action: the 40 px hit target, the icon, a tinted disc while its page is on screen. */
 export const RootActionButton = memo(function RootActionButton({
   action,
+  scrim = false,
 }: {
   readonly action: ShellActionDecl;
+  /** Over a picture (an overlay bar): the button wears the media scrim to stay legible. */
+  readonly scrim?: boolean;
 }): React.JSX.Element {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -88,6 +92,7 @@ export const RootActionButton = memo(function RootActionButton({
         styles.hit,
         action.caption !== undefined && styles.hitCaptioned,
         active && styles.hitActive,
+        scrim && { backgroundColor: mediaScrim(colors), borderRadius: RADIUS.pill },
         action.disabled === true && styles.hitDisabled,
       ])}
     >
@@ -120,12 +125,15 @@ export interface ShellTopBarProps {
    * screen declared no Back. Absent = the root form.
    */
   readonly inner?: { readonly onBack: (() => void) | null };
+  /** The declared overlay form: transparent, no hairline, buttons on a scrim (inner form only). */
+  readonly overlay?: boolean;
 }
 
 export const ShellTopBar = memo(function ShellTopBar({
   pathname,
   rootActions,
   inner,
+  overlay = false,
 }: ShellTopBarProps): React.JSX.Element {
   const { colors } = useTheme();
   const { t } = useTranslation();
@@ -176,12 +184,12 @@ export const ShellTopBar = memo(function ShellTopBar({
   const titleless = declared?.title === undefined && !declared?.subtitle;
   const leftCluster = (declared?.leftActions ?? []).map((action) => (
     <View key={action.id} ref={action.anchorRef} collapsable={false}>
-      <RootActionButton action={action} />
+      <RootActionButton action={action} scrim={overlay} />
     </View>
   ));
   const cluster = barActions.map((action) => (
     <View key={action.id} ref={action.anchorRef} collapsable={false}>
-      <RootActionButton action={action} />
+      <RootActionButton action={action} scrim={overlay} />
     </View>
   ));
   // The centred title never runs under the buttons at its right (the widest side).
@@ -195,6 +203,7 @@ export const ShellTopBar = memo(function ShellTopBar({
       style={[
         styles.bar,
         inner !== undefined && titleless && styles.barTight,
+        overlay && styles.barOverlay,
         {
           height: homeBarHeight(variant) + insets.top,
           paddingTop: insets.top,
@@ -210,7 +219,7 @@ export const ShellTopBar = memo(function ShellTopBar({
             <ShellBackButton
               testID={SHELL_BACK_TEST_ID}
               onPress={() => inner.onBack?.()}
-              style={styles.back}
+              style={[styles.back, overlay && { backgroundColor: mediaScrim(colors), borderRadius: RADIUS.pill }]}
             />
           )}
           {leftCluster}
@@ -301,6 +310,8 @@ const createStyles = (colors: ColorTokens) =>
       backgroundColor: colors.primary,
     },
     barTight: { gap: SPACING.sm },
+    // Floats over the page's picture: no fill, no hairline.
+    barOverlay: { backgroundColor: "transparent", borderBottomWidth: 0 },
     hitActive: { backgroundColor: colors.surface, borderRadius: RADIUS.lg },
     spacer: { flex: 1 },
     // The chevron alone, in a 44 pt hit area; the label is for screen readers.

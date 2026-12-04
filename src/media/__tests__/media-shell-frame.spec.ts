@@ -10,10 +10,13 @@ import { cleanup, fireEvent } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import React from 'react'
+import React, { useContext } from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
 import { resetRouterStub, routerCalls, setTestPathname } from '../../testing/native-stubs/expo-router.js'
+import { useShellImmersive, useShellRailShown } from '../../apps/use-shell.js'
+import { TopInsetSpentContext } from '../../navigation/shell-top-inset.js'
+import { useShellHeader } from '../../shell/use-shell-header.js'
 import { ShellFrame } from '../../shell/ShellFrame.js'
 import { useShellHeaderStore } from '../../shell/shell-header-store.js'
 import { MediaBrowseLayout } from '../MediaBrowseLayout.js'
@@ -63,6 +66,43 @@ describe('media in the shell frame', () => {
     expect(view.getByTestId('shell-back')).toBeTruthy()
     expect(view.getByTestId('shell-top-bar').textContent).toContain('Media settings')
     expect(view.queryByTestId('bottom-nav')).toBeNull()
+  })
+})
+
+function Page({ overlay }: { readonly overlay?: boolean }): React.JSX.Element {
+  useShellHeader({ overlay, actions: [] })
+  const spent = useContext(TopInsetSpentContext)
+  return React.createElement('div', { 'data-testid': 'page', 'data-inset-spent': String(spent) })
+}
+
+describe('the overlay bar', () => {
+  it('declared: transparent bar, the page keeps the top inset for itself', () => {
+    const view = frame('/media/movie/m1', React.createElement(Page, { overlay: true }))
+    expect(view.getByTestId('page').getAttribute('data-inset-spent')).toBe('false')
+    expect(getComputedStyle(view.getByTestId('shell-top-bar')).backgroundColor).toMatch(/transparent|rgba\(0, 0, 0, 0\)/)
+    expect(view.getByTestId('shell-back')).toBeTruthy()
+  })
+
+  it('not declared: the solid bar spends the inset as before', () => {
+    const view = frame('/media/search', React.createElement(Page))
+    expect(view.getByTestId('page').getAttribute('data-inset-spent')).toBe('true')
+    expect(getComputedStyle(view.getByTestId('shell-top-bar')).backgroundColor).not.toMatch(/transparent|rgba\(0, 0, 0, 0\)/)
+  })
+})
+
+function Player(): React.JSX.Element {
+  useShellImmersive(true)
+  const rail = useShellRailShown()
+  return React.createElement('div', { 'data-testid': 'rail', 'data-shown': String(rail) })
+}
+
+describe('the player', () => {
+  it('claims immersive as production does: no top bar, no bottom bar, no rail', () => {
+    useShellHeaderStore.setState({ owners: [] })
+    const view = frame('/media/play/e1', React.createElement(Player))
+    expect(view.queryByTestId('shell-top-bar')).toBeNull()
+    expect(view.queryByTestId('bottom-nav')).toBeNull()
+    expect(view.getByTestId('rail').getAttribute('data-shown')).toBe('false')
   })
 })
 
