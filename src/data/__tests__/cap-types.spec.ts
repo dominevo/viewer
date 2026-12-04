@@ -42,6 +42,18 @@ function compileTimeOnly(): void {
   void wrong
   const input: CapInput<'mediaLibrary', 'getItem'> = { itemId: 'x' }
   void input
+
+  // The migrated hooks: a view model's `readonly` ids are accepted.
+  const ids: readonly number[] = [1, 2]
+  void capQuery(client, 'recordingArchive', 'getAvailabilityBatch', { deviceIds: ids, fromMs: 0, toMs: 1 })
+  // A `void` method takes no input: the old `{}` is now a compile error.
+  void capQuery(client, 'deviceManager', 'listSiteZones')
+  // @ts-expect-error listSiteZones is `void`: `{}` would fail its input validation
+  void capQuery(client, 'deviceManager', 'listSiteZones', {})
+  // @ts-expect-error a mis-spelt method on a migrated cap
+  void capQuery(client, 'pipelineAnalytics', 'getTrackMedias', { deviceId: 1, trackId: 't' })
+  // @ts-expect-error a wrong input field on a migrated write
+  void capMutate(client, 'recordingArchive', 'pruneFootage', { deviceId: 1, reason: 'because' })
 }
 
 describe('hub calls are typed from the generated cap definitions', () => {

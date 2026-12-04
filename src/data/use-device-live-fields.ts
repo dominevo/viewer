@@ -80,6 +80,7 @@ export function useDeviceLiveFields(
       if (!system) return []
       const client = system.trpcClient as unknown as Record<string, unknown>
       return fetchDeviceLiveFields(
+        // untyped: cap, method and input are plain runtime strings (a plugin / addon-declared call) — there is no literal to check.
         (router, method, input) => capQueryUntyped(client, router, method, input),
         deviceId,
         // A device that DECLARES sensor caps but answered no status would

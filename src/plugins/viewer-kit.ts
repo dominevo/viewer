@@ -61,6 +61,7 @@ export function useCapQuery(cap: string, method: string, input?: object, opts?: 
     queryFn: async () => {
       const client = controller.getSystem()?.trpcClient
       if (!isCapClient(client)) throw new Error('not connected')
+      // untyped: cap, method and input are plain runtime strings (a plugin / addon-declared call) — there is no literal to check.
       return capQueryUntyped(client, cap, method, input, { rethrow: true })
     },
   })
@@ -73,6 +74,7 @@ export function useCapMutation(cap: string, method: string): UseMutationResult<u
     mutationFn: async (input) => {
       const client = controller.getSystem()?.trpcClient
       if (!isCapClient(client)) throw new Error('not connected')
+      // untyped: cap, method and input are plain runtime strings (a plugin / addon-declared call) — there is no literal to check.
       return capMutateOrThrowUntyped(client, cap, method, input)
     },
   })

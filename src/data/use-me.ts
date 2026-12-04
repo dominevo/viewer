@@ -84,6 +84,7 @@ export function useMe(): UseQueryResult<SessionUser> {
     queryFn: async () => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
+      // untyped: `auth` is a core router, not a cap — no generated definition to type it against.
       const raw: unknown = await capQueryUntyped(
         system.trpcClient as unknown as Record<string, unknown>,
         'auth',

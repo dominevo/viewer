@@ -110,6 +110,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
         if (system === null) throw new Error('not connected')
         const client: unknown = system.trpcClient
         if (!isCapClient(client)) throw new Error('not connected')
+        // untyped: `auth` is a core router, not a cap — no generated definition to type it against.
         const raw = await capMutateOrThrowUntyped(client, 'auth', 'createBrowserHandoff', { destination: HANDOFF_LANDING })
         const path = parseHandoffPath(raw)
         if (path === null) throw new Error('no handoff path')

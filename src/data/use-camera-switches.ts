@@ -118,6 +118,7 @@ export function useSetCameraSwitch(
     mutationFn: async ({ switchId, enabled }) => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
+      // untyped: the view model carries `switchId` as a plain string; the cap wants its `CameraSwitchId` union, which needs a runtime narrowing first.
       const raw: unknown = await capMutateOrThrowUntyped(
         system.trpcClient as unknown as Record<string, unknown>,
         'pipelineOrchestrator',

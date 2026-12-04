@@ -33,13 +33,14 @@
 import { useCallback, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { BULK_QUERY_DEADLINE_MS, capQueryUntyped } from './cap-query.js'
+import { BULK_QUERY_DEADLINE_MS, capQuery } from './cap-query.js'
 import { parseMediaFiles, type MediaFileLite } from './track-events.js'
 import {
   resolveTrackMediaEntryState,
   restrictKindsToEntry,
   trackMediaEntryNeedsFetch,
   isTrackMediaByteKind,
+  type TrackMediaByteKind,
   type TrackMediaEntryState,
 } from './track-media-entry.js'
 
@@ -54,7 +55,7 @@ export interface TrackMediaEntryResult {
 interface TrackMediaBytesInput {
   readonly deviceId: number
   readonly trackId: string
-  readonly kinds: readonly string[]
+  readonly kinds: readonly TrackMediaByteKind[]
 }
 
 /**
@@ -90,7 +91,7 @@ export function useTrackMediaEntry(
         trackId,
         kinds: restrictKindsToEntry(kind),
       }
-      const raw = await capQueryUntyped(
+      const raw = await capQuery(
         system.trpcClient as Record<string, unknown>,
         'pipelineAnalytics',
         'getTrackMedia',

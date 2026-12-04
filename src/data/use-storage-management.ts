@@ -17,7 +17,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { isRecord, capQuery, capMutate, capMutateUntyped } from './cap-query.js'
+import { isRecord, capQuery, capMutate } from './cap-query.js'
 import { log } from '../lib/logger.js'
 
 // ── Shared vocab ────────────────────────────────────────────────────────────
@@ -190,9 +190,8 @@ export function usePruneFootage(): UseMutationResult<
     mutationFn: async ({ deviceId, reason }) => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      const input: Record<string, unknown> = { deviceId }
-      if (reason !== undefined) input.reason = reason
-      const raw = await capMutateUntyped(
+      const input = { deviceId, ...(reason !== undefined ? { reason } : {}) }
+      const raw = await capMutate(
         system.trpcClient as Record<string, unknown>,
         'recordingArchive',
         'pruneFootage',
@@ -224,10 +223,12 @@ export function useDeleteFootprint(): UseMutationResult<
     mutationFn: async ({ deviceId, fromMs, toMs }) => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      const input: Record<string, unknown> = { deviceId }
-      if (fromMs !== undefined) input.fromMs = fromMs
-      if (toMs !== undefined) input.toMs = toMs
-      const raw = await capMutateUntyped(
+      const input = {
+        deviceId,
+        ...(fromMs !== undefined ? { fromMs } : {}),
+        ...(toMs !== undefined ? { toMs } : {}),
+      }
+      const raw = await capMutate(
         system.trpcClient as Record<string, unknown>,
         'recordingArchive',
         'deleteFootprint',
@@ -281,9 +282,8 @@ export function usePruneEvents(): UseMutationResult<
     mutationFn: async ({ olderThanMs, reason }) => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
-      const input: Record<string, unknown> = { olderThanMs }
-      if (reason !== undefined) input.reason = reason
-      const raw = await capMutateUntyped(
+      const input = { olderThanMs, ...(reason !== undefined ? { reason } : {}) }
+      const raw = await capMutate(
         system.trpcClient as Record<string, unknown>,
         'pipelineAnalytics',
         'pruneEvents',

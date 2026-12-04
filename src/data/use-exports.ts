@@ -264,6 +264,7 @@ export function useCreateExport(): UseMutationResult<ExportRecord | null, Error,
     mutationFn: async (input) => {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
+      // untyped: `ExportClipSubject.profile` is a plain string; the cap wants the `high|mid|low` union.
       const raw = await capMutateUntyped(
         system.trpcClient as Record<string, unknown>,
         'recordingExport',

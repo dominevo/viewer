@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import type { HeroAction, HeroCall, HeroModel, HeroRowModel } from '@dominevo/types'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capQuery, capQueryUntyped } from '../data/cap-query.js'
+import { capQuery } from '../data/cap-query.js'
 import { useCapMutator } from '../data/use-accessory-controls.js'
 import { log } from '../lib/logger.js'
 import { RECONCILE_MS } from '../data/reconcile.js'
@@ -54,7 +54,7 @@ export function useHeroRowModels(
     queryFn: async () => {
       const system = controller.getSystem()
       if (!system) return EMPTY_ROWS
-      const raw = await capQueryUntyped(
+      const raw = await capQuery(
         system.trpcClient as Record<string, unknown>,
         HERO_CAP_KEY,
         'getRowModels',

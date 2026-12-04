@@ -35,9 +35,20 @@ export type CapMethodOf<K extends CapRouterKey> = keyof CapMethods<K> & string
 
 type MethodSchema<K extends CapRouterKey, M extends CapMethodOf<K>> = CapMethods<K>[M]
 
-/** What the caller passes: the method's `z.input`. */
+/**
+ * A call input is only READ by the helper, so a `readonly` array (the
+ * viewer's own view models are `readonly` throughout) is as good as a mutable
+ * one: Zod's `z.input` spells `number[]`, which would refuse it.
+ */
+type DeepReadonly<T> = T extends readonly (infer E)[]
+  ? readonly DeepReadonly<E>[]
+  : T extends object
+    ? { readonly [P in keyof T]: DeepReadonly<T[P]> }
+    : T
+
+/** What the caller passes: the method's `z.input`, read-only. */
 export type CapInput<K extends CapRouterKey, M extends CapMethodOf<K>> =
-  MethodSchema<K, M> extends { readonly input: infer I extends z.ZodType } ? z.input<I> : never
+  MethodSchema<K, M> extends { readonly input: infer I extends z.ZodType } ? DeepReadonly<z.input<I>> : never
 
 /** What the hub answers: the method's `z.output`. */
 export type CapOutput<K extends CapRouterKey, M extends CapMethodOf<K>> =

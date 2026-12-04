@@ -147,6 +147,7 @@ export function useRemotePress(deviceId: number): RemotePress {
         return false
       }
       try {
+        // untyped: `method` is a runtime union of two procedures and `input` a free record; the cap inputs are a discriminated union.
         const raw = await capMutateOrThrowUntyped(
           system.trpcClient as unknown as Record<string, unknown>,
           'remote',

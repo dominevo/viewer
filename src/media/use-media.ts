@@ -70,6 +70,7 @@ function useClientRef(): { readonly client: () => Client | null; readonly connec
 
 async function read(client: Client | null, method: string, input: CapQueryInput): Promise<unknown> {
   if (client === null) throw new Error('not connected')
+  // untyped: `method` is a runtime string over the whole media-library surface.
   const raw = await capQueryUntyped(client, MEDIA_CAP, method, input, { deadlineMs: BULK_QUERY_DEADLINE_MS, rethrow: true })
   // `capQuery` answers null for a hub with no such capability: the library is absent, never "empty".
   if (raw === null) throw new Error('media library not available')

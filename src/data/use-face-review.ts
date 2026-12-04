@@ -20,7 +20,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { BULK_QUERY_DEADLINE_MS, capQuery, capQueryUntyped } from './cap-query.js'
+import { BULK_QUERY_DEADLINE_MS, capQuery } from './cap-query.js'
 import { toFaceInfo, useIdentities, type TrackFace, type PersonIdentity } from './use-face-gallery.js'
 import { toFaceClusters, buildFaceReviewRows, type FaceCluster, type FaceReviewRow } from './face-cluster-review.js'
 import { useCameras } from './use-cameras.js'
@@ -112,7 +112,7 @@ async function fetchFaces(
   trpcClient: Record<string, unknown>,
   input: FetchFacesInput,
 ): Promise<TrackFace[]> {
-  const raw = await capQueryUntyped(trpcClient, 'faceGallery', 'listRecentFaces', input, {
+  const raw = await capQuery(trpcClient, 'faceGallery', 'listRecentFaces', input, {
     deadlineMs: BULK_QUERY_DEADLINE_MS,
   })
   if (!Array.isArray(raw)) return []

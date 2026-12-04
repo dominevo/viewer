@@ -100,6 +100,7 @@ export function useNavigation(deviceId: number, enabled: boolean): NavigationCon
       const c = client()
       if (!c) return
       setError(null)
+      // untyped: `method` arrives as a runtime string from the caller's controls.
       void capMutateOrThrowUntyped(c, 'navigation', method, { deviceId, ...input })
         .then(() => {
           void refetchStatus()
