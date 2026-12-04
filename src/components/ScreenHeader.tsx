@@ -42,6 +42,11 @@ export interface HeaderAction {
   readonly badgeTestID?: string
   /** A short text beside the icon (the date a picker is set to). Drawn by the shell's top bar. */
   readonly caption?: string
+  /**
+   * Which action stays in a bar that runs out of room (higher stays; default 0). The ones that
+   * do not fit go behind `⋯` (`shell/bar-fit.ts`).
+   */
+  readonly priority?: number
 }
 
 interface ScreenHeaderProps {

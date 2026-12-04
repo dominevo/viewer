@@ -7,9 +7,10 @@
  * and on a wide window; fill mode (the landscape drawer) stays immersive and keeps its row.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup } from '@testing-library/react'
+import { act, cleanup, fireEvent } from '@testing-library/react'
 import React from 'react'
 
+import { resetRouterStub, routerCalls, setTestPathname } from '../../../testing/native-stubs/expo-router.js'
 import { mountScreen } from '../../../testing/mount.js'
 import { inFrame } from '../../../testing/in-frame.js'
 import { setTestPlatform } from '../../../testing/platform-control.js'
@@ -46,13 +47,23 @@ afterEach(() => {
   setTestPlatform('ios')
 })
 
-async function open(): Promise<HTMLElement> {
+async function open(
+  cameras: readonly object[] = CAMERAS,
+  extraHub: Record<string, unknown> = {},
+): Promise<HTMLElement> {
   const { container } = mountScreen(inFrame(React.createElement(CameraDetailScreen, { deviceId: 1 })), {
-    hub: { 'deviceManager.listAll': CAMERAS },
+    hub: { 'deviceManager.listAll': cameras, ...extraHub },
     pathname: '/camera/1',
   })
   await act(async () => undefined)
   return container
+}
+
+/** Let the queries the screen asks (battery, link) answer. */
+async function settle(): Promise<void> {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 80))
+  })
 }
 
 const byId = (root: HTMLElement, id: string): Element | null => root.querySelector(`[data-testid="${id}"]`)
@@ -117,5 +128,147 @@ describe('fill mode', () => {
 describe('the navigation-bar-on-stream setting is gone', () => {
   it('is not in the settings document', () => {
     expect('navBarOnStream' in DEFAULTS.stream).toBe(false)
+  })
+})
+
+/** A battery camera with PTZ, a Wi-Fi link and every status badge (the worst case for room). */
+const BUSY_CAMERA = [
+  { ...CAMERAS[0], features: ['pan-tilt-zoom', 'battery-operated'] },
+  CAMERAS[1],
+]
+const BUSY_HUB = {
+  'battery.getStatus': { percentage: 64, charging: 'none' },
+  'deviceManager.getBindings': { entries: [{ capName: 'network-link' }] },
+  'networkLink.getStatus': { type: 'wifi', signal: 70 },
+}
+
+describe('each control keeps its gate', () => {
+  it('the camera switch is absent where the app does not offer it (a tablet)', async () => {
+    setTestViewport(IPAD_LANDSCAPE)
+    expect(byId(await open(), 'timeline-nav-camera')).toBeNull()
+  })
+
+  it('PTZ is absent for a camera without it, and drawn for one that has it', async () => {
+    setTestViewport(IPHONE_PORTRAIT)
+    expect(byId(await open(), 'timeline-action-ptz')).toBeNull()
+    cleanup()
+    expect(byId(await open(BUSY_CAMERA, BUSY_HUB), 'timeline-action-ptz')).not.toBeNull()
+  })
+
+  it('Back leaves the camera', async () => {
+    setTestViewport(IPHONE_PORTRAIT)
+    const root = await open()
+    resetRouterStub()
+    setTestPathname('/camera/1')
+    const back = byId(root, 'shell-back')
+    expect(back).not.toBeNull()
+    act(() => {
+      fireEvent.click(back as Element)
+    })
+    expect(routerCalls().map((c) => c.kind)).toContain('dismissTo')
+  })
+})
+
+describe('the quality menu', () => {
+  it('opens from the bar button, picking a tier is applied, and the menu closes', async () => {
+    setTestViewport(IPHONE_PORTRAIT)
+    const root = await open()
+    const button = (): Element => {
+      const el = byId(root, 'timeline-action-quality')
+      if (el === null) throw new Error('no quality button')
+      return el
+    }
+    const before = button().getAttribute('aria-label')
+    expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(0)
+    act(() => {
+      fireEvent.click(button())
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 60))
+    })
+    // The menu lists every tier.
+    const rows = (): Element[] => [...document.querySelectorAll('[role="menuitem"]')]
+    expect(rows().map((el) => el.textContent)).toEqual(['Auto', 'High', 'Medium', 'Low'])
+    const row = rows().find((el) => el.textContent === 'Low')
+    expect(row, 'the Low row').toBeDefined()
+    act(() => {
+      fireEvent.click(row as Element)
+    })
+    await act(async () => undefined)
+    expect(button().getAttribute('aria-label')).not.toBe(before)
+    expect(button().getAttribute('aria-label')).toContain('Low')
+    expect(rows()).toHaveLength(0)
+  })
+})
+
+describe('the status card', () => {
+  it('opens from a badge in the bar', async () => {
+    setTestViewport(IPHONE_PORTRAIT)
+    const root = await open(BUSY_CAMERA, BUSY_HUB)
+    await settle()
+    const badge = [...(byId(root, 'shell-top-bar')?.querySelectorAll('[role="button"]') ?? [])].find((el) =>
+      /battery/i.test(el.getAttribute('aria-label') ?? ''),
+    )
+    expect(badge, 'the battery badge').toBeDefined()
+    expect(root.querySelector('[data-testid="status-detail-card"]')).toBeNull()
+    act(() => {
+      fireEvent.click(badge as Element)
+    })
+    expect(root.querySelector('[data-testid="status-detail-card"]')).not.toBeNull()
+  })
+})
+
+describe('room in the bar', () => {
+  const PHONE_390 = { width: 390, height: 844 }
+  const bar = (root: HTMLElement): Element => {
+    const el = byId(root, 'shell-top-bar')
+    if (el === null) throw new Error('no bar')
+    return el
+  }
+  const has = (root: HTMLElement, id: string): boolean => bar(root).querySelector(`[data-testid="${id}"]`) !== null
+
+  it('the quality button wears its tier word when there is room', async () => {
+    setTestViewport(IPHONE_PORTRAIT)
+    const root = await open()
+    expect(byId(root, 'timeline-action-quality')?.textContent).toMatch(/^(Auto|High|Medium|Low)$/)
+    expect(byId(root, 'shell-top-bar-overflow')).toBeNull()
+  })
+
+  it('the worst case at 390 pt (PTZ, battery, link) fits on one line without ⋯', async () => {
+    setTestViewport(PHONE_390)
+    const root = await open(BUSY_CAMERA, BUSY_HUB)
+    await settle()
+    // The tier word gave way before any control did.
+    expect(byId(root, 'timeline-action-quality')?.textContent).toBe('')
+    for (const id of ['timeline-date-pill', 'timeline-nav-camera', ...RIGHT, 'timeline-action-ptz']) {
+      expect(has(root, id), id).toBe(true)
+    }
+    expect(has(root, 'shell-top-bar-overflow')).toBe(false)
+    const labels = [...bar(root).querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? '')
+    expect(labels.some((l) => /^Battery/.test(l))).toBe(true)
+    expect(labels.some((l) => /^Connection/.test(l))).toBe(true)
+  })
+
+  it('a narrower phone keeps the badges and quality and puts the rest behind ⋯', async () => {
+    setTestViewport({ width: 340, height: 700 })
+    const root = await open(BUSY_CAMERA, BUSY_HUB)
+    await settle()
+    const labels = [...bar(root).querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? '')
+    expect(labels.some((l) => /^Battery/.test(l))).toBe(true)
+    expect(labels.some((l) => /^Connection/.test(l))).toBe(true)
+    expect(has(root, 'timeline-action-quality')).toBe(true)
+    expect(has(root, 'shell-top-bar-overflow')).toBe(true)
+    expect(has(root, 'timeline-action-linked')).toBe(false)
+    expect(has(root, 'timeline-action-settings')).toBe(false)
+    // Behind ⋯ the control still works: the menu lists it.
+    act(() => {
+      fireEvent.click(byId(root, 'shell-top-bar-overflow') as Element)
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 60))
+    })
+    const rows = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)
+    expect(rows).toContain('Linked devices')
+    expect(rows).toContain('View options')
   })
 })

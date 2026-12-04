@@ -13,7 +13,8 @@
  * status card and the quality menu.
  */
 import React, { useCallback, useMemo, useRef, useState } from 'react'
-import { StyleSheet, View, type ViewInstance } from 'react-native'
+import { StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 
 import { BatteryBadge } from '../BatteryBadge.js'
@@ -31,6 +32,8 @@ import { MenuRow } from '../../ui/MenuRow.js'
 import { Calendar, Check, Gauge, Lightbulb, Move, Settings, Video } from '../../../lib/icons.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import type { DateLabelFormat } from '../../../recording/day-nav.js'
+import { useShellRailShown } from '../../../apps/use-shell.js'
+import { fitBarActions, type BarFit } from '../../../shell/bar-fit.js'
 import type { ShellActionDecl } from '../../../shell/shell-frame-types.js'
 import { useShellHeader } from '../../../shell/use-shell-header.js'
 import { useTheme } from '../../../theme/theme-provider.js'
@@ -45,6 +48,13 @@ export const CAMERA_BAR_TEST_IDS = {
   settings: 'timeline-action-settings',
   quality: 'timeline-action-quality',
 } as const
+
+/**
+ * Which controls stay in the bar when a phone runs out of room (higher stays; the rest go behind
+ * `⋯`, `shell/bar-fit.ts`): quality is never moved (its menu anchors to its own button), then
+ * PTZ (it drives the camera now), the view options, and the linked devices last.
+ */
+const PRIORITY = { quality: 4, ptz: 3, settings: 2, linked: 1 } as const
 
 /** The status glyphs' size in the bar. */
 const BADGE_ICON = 18
@@ -144,6 +154,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
         label: t('v2.linkedDevices.title', 'Linked devices'),
         active: linkedDevicesOpen === true,
         testID: CAMERA_BAR_TEST_IDS.linked,
+        priority: PRIORITY.linked,
         onPress: onOpenLinkedDevices,
       })
     }
@@ -154,6 +165,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
         label: t('v2.ptz.title', 'PTZ'),
         active: ptzOpen === true,
         testID: CAMERA_BAR_TEST_IDS.ptz,
+        priority: PRIORITY.ptz,
         onPress: onOpenPtz,
       })
     }
@@ -164,6 +176,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
         label: t('v2.cameraMenu.title'),
         active: menuOpen === true,
         testID: CAMERA_BAR_TEST_IDS.settings,
+        priority: PRIORITY.settings,
         onPress: onToggleMenu,
       })
     }
@@ -174,6 +187,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
         label: `${t('v2.theater.quality', 'Quality')}: ${qualityLabel}`,
         active: qualityOpen === true,
         testID: CAMERA_BAR_TEST_IDS.quality,
+        priority: PRIORITY.quality,
         anchorRef: qualityRef,
         onPress: onQualityPress ?? noop,
       })
@@ -221,7 +235,28 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
     [batteryShown, linkShown, streamShown, battery, networkLink, colors, status],
   )
 
-  useShellHeader({ back: onBack, leftActions, actions, right }, enabled)
+  const { width: windowWidth } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
+  const phone = !useShellRailShown()
+  const badgeCount = [batteryShown, linkShown, streamShown].filter(Boolean).length
+  const rightWidth = badgeCount === 0 ? 0 : badgeCount * BADGE_ICON + (badgeCount - 1) * SPACING.md
+  const available = windowWidth - 2 * SPACING.lg - insets.left - insets.right
+  // The tier word sits beside the gauge while there is room for it; on a phone that has to give
+  // up controls it goes first, then the lowest-priority controls move behind `⋯` (never the badges).
+  const fit = useMemo((): BarFit => {
+    const captioned = actions.map((a) =>
+      a.id === 'quality' && qualityLabel !== undefined ? { ...a, caption: qualityLabel } : a,
+    )
+    if (!phone) return { inline: captioned, overflow: [], used: 0 }
+    const withCaption = fitBarActions({ available, left: leftActions, actions: captioned, rightWidth })
+    if (withCaption.overflow.length === 0) return withCaption
+    return fitBarActions({ available, left: leftActions, actions, rightWidth })
+  }, [actions, qualityLabel, phone, available, leftActions, rightWidth])
+
+  useShellHeader(
+    { back: onBack, leftActions, actions: fit.inline, overflowActions: fit.overflow, right },
+    enabled,
+  )
 
   const closeQuality = useCallback((): void => {
     onToggleQuality?.()

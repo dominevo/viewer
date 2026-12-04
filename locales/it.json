@@ -914,7 +914,7 @@
       "listOccupancy": "Posizione occupazione",
       "useNativeRenderer": "Usa il renderer integrato",
       "useNativeRendererHint": "Disegna Recenti ed Eventi dentro l’app invece di caricare l’embed ospitato dall’hub.",
-      "toolbarDensity": "Altezza barra strumenti",
+      "toolbarDensity": "Altezza barra strumenti a schermo intero",
       "toolbarDensity.small": "Piccola",
       "toolbarDensity.medium": "Media",
       "toolbarDensity.large": "Grande",

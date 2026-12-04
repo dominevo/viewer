@@ -50,6 +50,8 @@ export interface ShellHeaderSpec {
   /** Actions drawn at the LEFT, right after Back (a picture's navigation / context). */
   readonly leftActions?: readonly ShellActionDecl[];
   readonly actions?: readonly ShellActionDecl[];
+  /** Actions that did not fit the bar: drawn behind its `⋯` menu, after `actions`. */
+  readonly overflowActions?: readonly ShellActionDecl[];
   /** Non-button content after the actions (a text label, a status). */
   readonly right?: ReactNode;
 }

@@ -916,7 +916,7 @@
       "listOccupancy": "Occupancy position",
       "useNativeRenderer": "Use the built-in renderer",
       "useNativeRendererHint": "Render Recent and Events inside the app instead of loading the hub-hosted embed.",
-      "toolbarDensity": "Toolbar height",
+      "toolbarDensity": "Full-screen toolbar height",
       "toolbarDensity.small": "Small",
       "toolbarDensity.medium": "Medium",
       "toolbarDensity.large": "Large",

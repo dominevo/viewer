@@ -121,8 +121,8 @@ export function ViewingSegment() {
           value={settings.stream.pinchExpandsHeight}
           onValueChange={(v) => setStreamDefault('pinchExpandsHeight', v)}
         />
-        {/* Multiplies the width-derived scale that already sizes every element
-            of the single-camera bar, so the controls grow with it. */}
+        {/* Multiplies the width-derived scale that sizes the full-screen
+            toolbar row (the landscape drawer); the shell's top bar has its own size. */}
         <SelectRow
           icon={PanelBottom}
           label={t('v2.settings.toolbarDensity')}

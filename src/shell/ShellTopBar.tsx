@@ -35,14 +35,15 @@ import {
   TYPOGRAPHY,
   type ColorTokens,
 } from "../theme/tokens.js";
+import { BAR_BACK_HIT, BAR_HIT } from "./bar-fit.js";
 import type { ShellActionDecl } from "./shell-frame-types.js";
 import { topHeader, useShellHeaderStore } from "./shell-header-store.js";
 
 export const SHELL_TOP_BAR_TEST_ID = "shell-top-bar";
 export const SHELL_BACK_TEST_ID = "shell-back";
 
-const HIT = 40;
-const BACK_HIT = 44;
+const HIT = BAR_HIT;
+const BACK_HIT = BAR_BACK_HIT;
 const ICON_SIZE = 22;
 /** The dot a narrowed control carries on its closed button. */
 const BADGE_SIZE = 8;
@@ -145,10 +146,13 @@ export const ShellTopBar = memo(function ShellTopBar({
   // A root shows the focused page's declared actions, then the app's root actions (the bell
   // stays last); an inner screen shows only what it declared.
   const pageActions = declared?.actions ?? [];
-  const { inline, overflow: overflowActions } = splitRootActions(
+  const { inline, overflow: rootOverflow } = splitRootActions(
     pageActions,
     inner === undefined && variant === "phone" ? PHONE_INLINE_ACTIONS : null,
   );
+  // An inner screen that found its bar too narrow hands the actions that did not fit
+  // (`bar-fit.ts`); a root splits by count.
+  const overflowActions = inner === undefined ? rootOverflow : (declared?.overflowActions ?? []);
   const overflow = useHeaderOverflowMenu(
     overflowActions.map((action) => ({
       id: action.id,
@@ -167,7 +171,7 @@ export const ShellTopBar = memo(function ShellTopBar({
           ...(overflowActions.length > 0 ? [overflow.action] : []),
           ...rootActions,
         ]
-      : pageActions;
+      : [...pageActions, ...(overflowActions.length > 0 ? [overflow.action] : [])];
   // Title-less: a screen that declared no title (a picture) holds no space for one, and its
   // controls sit close enough for a phone to carry them all.
   const titleless = declared?.title === undefined && !declared?.subtitle;
