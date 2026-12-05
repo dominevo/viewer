@@ -37,10 +37,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       en: [
         'Zigbee and Homematic apps list devices with search, filters, sort and pictures',
         'Password, passkeys and sessions live in Account only; "My access" is gone from the menu',
+        'Zigbee and Homematic: name new devices on pairing; device detail with state and events',
       ],
       it: [
         'Le app Zigbee e Homematic elencano i dispositivi con ricerca, filtri, ordine e foto',
         'Password, passkey e sessioni sono solo in Account; "Il mio accesso" non è più nel menu',
+        'Zigbee e Homematic: nomina i nuovi dispositivi; dettaglio con stato ed eventi',
       ],
     },
   },
