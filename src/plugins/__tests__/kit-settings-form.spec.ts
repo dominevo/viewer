@@ -82,7 +82,7 @@ describe('SettingsSchemaForm', () => {
     expect(button('Replace')).toBeTruthy()
   })
 
-  it('saves only the changed keys, and a cleared optional number as null', async () => {
+  it('saves only the changed keys; an emptied optional number is absent from the patch, never null', async () => {
     mount()
     await ready()
     type('Name', 'beta')
@@ -94,7 +94,7 @@ describe('SettingsSchemaForm', () => {
       addonId: 'media-library',
       cap: 'media-library',
       scope: 'cluster',
-      patch: { name: 'beta', retries: null },
+      patch: { name: 'beta' },
     })
   })
 

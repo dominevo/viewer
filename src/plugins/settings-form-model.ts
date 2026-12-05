@@ -295,6 +295,8 @@ export function buildPatch(schema: SettingsSchema, initial: SettingsValues, draf
         else if (isSecretClear(next)) patch[field.key] = SECRET_CLEAR
         continue
       }
+      // An emptied optional number means "no change", as in the admin UI: `null` would be stored literally.
+      if (field.kind === 'number' && (next === null || next === undefined)) continue
       if (!sameValue(next, initial[field.key])) patch[field.key] = next
     }
   }
@@ -318,7 +320,7 @@ export interface NumberBounds {
   readonly min?: number
   readonly max?: number
   readonly step?: number
-  /** A required number cannot be emptied; an optional one can, and is then cleared (`null`). */
+  /** A required number cannot be emptied; an optional one can, and is then left out of the patch (no change). */
   readonly required?: boolean
 }
 
