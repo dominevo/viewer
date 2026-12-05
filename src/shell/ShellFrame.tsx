@@ -18,7 +18,7 @@ import { TopInsetSpentContext } from "../navigation/shell-top-inset.js";
 import { isItemActive, routeItems } from "../navigation/nav-items.js";
 import { useToolbarBack } from "./use-toolbar-back.js";
 import { ScreenToolbar } from "../components/ui/ScreenToolbar.js";
-import { topHeader, useShellHeaderStore } from "./shell-header-store.js";
+import { headerFor, useShellHeaderStore } from "./shell-header-store.js";
 import { ShellBottomBar } from "./ShellBottomBar.js";
 import { ShellTopBar } from "./ShellTopBar.js";
 import { isMediaPath, viewerFrameBars, viewerRootActions } from "./viewer-app.js";
@@ -70,7 +70,7 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
   const insetSpent = showTop || showWeb;
   // Transitional: screens not yet moved to their own `ScreenToolbar` still declare a header;
   // the frame draws it as that toolbar under the bar (`no-screen-drawn-header.spec.ts` lists them).
-  const declared = useShellHeaderStore((s) => topHeader(s.owners));
+  const declared = useShellHeaderStore((s) => headerFor(s.owners, webApp !== null));
   const declaredToolbar = showTop || showWeb ? declared : null;
   const setToolbarHeight = useShellHeaderStore((s) => s.setToolbarHeight);
   const onToolbarLayout = useCallback((e: LayoutChangeEvent) => setToolbarHeight(e.nativeEvent.layout.height), [setToolbarHeight]);

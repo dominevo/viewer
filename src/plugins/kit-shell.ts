@@ -5,13 +5,14 @@
  * kit's `ScreenToolbar` (`kit-toolbar.tsx`); `useKitShellHeader` stays only as a deprecated bridge. The immersive claim is focus-guarded: released when
  * the plugin screen blurs or unmounts.
  */
-import { useId, useLayoutEffect, useMemo } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo } from 'react'
 import { useIsFocused } from 'expo-router'
 
 import { appIconFor } from '../apps/app-icons.js'
 import { useAppStore } from '../apps/app-store.js'
 import { useScreenTopInset } from '../navigation/shell-top-inset.js'
 import { useShellHeader } from '../shell/use-shell-header.js'
+import { PLUGIN_HEADER_PREFIX } from '../shell/shell-header-store.js'
 import type { ShellActionDecl } from '../shell/shell-frame-types.js'
 import {
   MoreHorizontal,
@@ -32,6 +33,7 @@ import {
   type LucideIcon,
 } from '../lib/icons.js'
 import { PLUGIN_IMMERSIVE_PREFIX } from './plugin-chrome.js'
+import { runHostBack } from './host-back.js'
 
 /** A header icon by name: the glyphs a bar action needs, then the app glyph set (`appIconFor`). */
 export type KitIconName = string
@@ -85,6 +87,11 @@ export function useKitShellHeader(spec: (KitHeaderSpec & { readonly overlay?: bo
   const title = spec?.title
   const subtitle = spec?.subtitle
   const actions = spec?.actions
+  const inner = spec?.form !== 'root'
+  // Back inside a plugin app: the app's own navigation first, then out to the Viewer (as the old inner bar did).
+  const leaveBack = useCallback((): void => {
+    if (!runHostBack()) useAppStore.getState().open({ appId: null })
+  }, [])
   const shellSpec = useMemo(() => {
     const resolved: readonly ShellActionDecl[] | undefined = actions?.map((a) => ({
       id: a.id,
@@ -94,12 +101,13 @@ export function useKitShellHeader(spec: (KitHeaderSpec & { readonly overlay?: bo
       ...(a.badge === true ? { badge: true } : {}),
     }))
     return {
+      ...(inner ? { back: leaveBack } : {}),
       ...(title !== undefined ? { title } : {}),
       ...(subtitle !== undefined ? { subtitle } : {}),
       ...(resolved !== undefined ? { actions: resolved } : {}),
     }
-  }, [title, subtitle, actions])
-  useShellHeader(shellSpec, present)
+  }, [title, subtitle, actions, inner, leaveBack])
+  useShellHeader(shellSpec, present, PLUGIN_HEADER_PREFIX)
 }
 
 /** No shell bars / rail while `on` (a player, a full-bleed page). Focus-guarded like the header. */

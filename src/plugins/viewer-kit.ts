@@ -34,6 +34,8 @@ export { SheetHeader } from '../components/ui/SheetHeader.js'
 export { SheetModal } from '../components/ui/SheetModal.js'
 export { SkeletonBox } from '../components/ui/SkeletonBox.js'
 export { useConfirm, useNotice } from '../components/ui/confirm.js'
+/** @deprecated Kept so a deployed bundle that imports it still gets a component; a plugin draws `ScreenToolbar`. */
+export { ScreenHeader } from '../components/ScreenHeader.js'
 export { ScreenToolbar, type KitToolbarProps } from './kit-toolbar.js'
 export { GlassSurface } from '../components/ui/GlassSurface.js'
 export { Section } from '../components/ui/Section.js'

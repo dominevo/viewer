@@ -26,11 +26,12 @@ export function sameSpec(a: ShellHeaderSpec, b: ShellHeaderSpec): boolean {
   );
 }
 
-export function useShellHeader(next: ShellHeaderSpec, enabled = true): void {
+export function useShellHeader(next: ShellHeaderSpec, enabled = true, ownerPrefix = ""): void {
   const kept = useRef(next);
   if (!sameSpec(kept.current, next)) kept.current = next;
   const spec = kept.current;
-  const owner = useId();
+  const id = useId();
+  const owner = `${ownerPrefix}${id}`;
   const focused = useIsFocused();
   const claim = useShellHeaderStore((s) => s.claim);
   const release = useShellHeaderStore((s) => s.release);

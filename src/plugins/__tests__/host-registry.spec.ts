@@ -6,8 +6,8 @@ describe('host registry', () => {
   const react = { marker: 'react' }
   const require = createHostRequire({ react })
 
-  it('is host API 2 and lists the contract ids', () => {
-    expect(HOST_API).toBe(2)
+  it('is host API 3 and lists the contract ids', () => {
+    expect(HOST_API).toBe(3)
     expect([...HOST_MODULE_IDS]).toEqual([
       'react',
       'react-native',
@@ -30,7 +30,7 @@ describe('host registry', () => {
   })
 
   it('refuses an unknown id by name and host API', () => {
-    expect(() => require('lodash')).toThrow('module lodash is not provided by this app (host API 2)')
+    expect(() => require('lodash')).toThrow('module lodash is not provided by this app (host API 3)')
   })
 
   it('does not resolve inherited object keys', () => {

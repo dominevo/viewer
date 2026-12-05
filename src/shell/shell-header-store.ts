@@ -47,3 +47,20 @@ export function topHeader(
 ): ShellHeaderSpec | null {
   return owners.length === 0 ? null : (owners[owners.length - 1]?.spec ?? null);
 }
+
+/** Owner-id prefix of a header a plugin app declares through the kit bridge. */
+export const PLUGIN_HEADER_PREFIX = "plugin:";
+
+/**
+ * The header the frame draws for the surface on screen: a plugin app's own claims while a plugin is
+ * open, the Viewer screens' claims otherwise. A Viewer screen stays mounted under a plugin overlay
+ * and must never lend it a toolbar (or the other way round).
+ */
+export function headerFor(
+  owners: readonly ShellHeaderOwner[],
+  pluginOpen: boolean,
+): ShellHeaderSpec | null {
+  return topHeader(
+    owners.filter((o) => o.owner.startsWith(PLUGIN_HEADER_PREFIX) === pluginOpen),
+  );
+}

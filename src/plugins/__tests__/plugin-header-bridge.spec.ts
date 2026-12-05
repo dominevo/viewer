@@ -11,6 +11,8 @@ import { mountScreen } from '../../testing/mount.js'
 import { useAppStore } from '../../apps/app-store.js'
 import { setTestPathname } from '../../testing/native-stubs/expo-router.js'
 import { useKitShellHeader } from '../kit-shell.js'
+import { registerHostBack } from '../host-back.js'
+import { fireEvent } from '@testing-library/react'
 import type { PluginLoad, PluginRootProps } from '../plugin-loader.js'
 const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad }))
 vi.mock('../plugin-loader.js', () => ({ loadPlugin: async () => load.result, fetchPluginText: async () => '', pluginRefOf: () => ({}) }))
@@ -38,3 +40,32 @@ describe('a deployed plugin declaring through useKitShellHeader', () => { it('is
   expect(v.getByText('Home')).toBeTruthy()
   expect(v.queryByLabelText('Search')).not.toBeNull()
 }) })
+
+function Inner(_p: PluginRootProps): null { useKitShellHeader({ title: 'Settings', form: 'inner' }); return null }
+describe('an inner plugin page declaring through useKitShellHeader', () => {
+  async function mountInner() {
+    load.result = { status: 'ok', component: Inner, from: 'network' }
+    useAppStore.setState({ active: { appId: 'media' }, immersiveOwners: [] })
+    setTestPathname('/media')
+    const v = mountScreen(React.createElement(ShellFrame, null, React.createElement(PluginAppFrame, { info, title: 'Media' })), { hub: {}, pathname: '/media' })
+    await waitFor(() => v.getByTestId('plugin-app-frame'))
+    await new Promise((r) => setTimeout(r, 50))
+    return v
+  }
+  it('Back runs the plugin handler first', async () => {
+    const handler = vi.fn(() => true)
+    const off = registerHostBack(handler)
+    const v = await mountInner()
+    fireEvent.click(v.getByTestId('toolbar-back'))
+    off()
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(useAppStore.getState().active.appId).toBe('media')
+  })
+  it('and leaves the app when the plugin has nothing to go back to', async () => {
+    const off = registerHostBack(() => false)
+    const v = await mountInner()
+    fireEvent.click(v.getByTestId('toolbar-back'))
+    off()
+    expect(useAppStore.getState().active.appId).toBeNull()
+  })
+})

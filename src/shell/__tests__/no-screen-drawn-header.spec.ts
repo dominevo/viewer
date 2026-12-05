@@ -147,7 +147,7 @@ describe("no screen draws its own header", () => {
       expect(/\binsets\.top\b|\buseScreenTopInset\s*\(/.test(code(path.join(SRC, rel))), rel).toBe(true);
   });
 
-  it("no screen writes into the shell bar: the ratchet list only shrinks", () => {
+  it("no NEW screen writes into the shell bar: the pending writers are a ratchet that only shrinks", () => {
     const writers = FILES.filter((f) => SHELL_WRITE.test(code(f))).map((f) => path.relative(SRC, f));
     const unexpected = writers.filter((rel) => SHELL_HEADER_WRITERS_PENDING[rel] === undefined);
     expect(unexpected).toEqual([]);

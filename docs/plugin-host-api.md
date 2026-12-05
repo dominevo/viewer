@@ -20,7 +20,7 @@ Root props: `{ appId: string, initialPath: string }`. The root is mounted inside
 `NavigationIndependentTree`: it brings its own navigator.
 
 `require(id)` returns the host's module, or throws
-`Error("module <id> is not provided by this app (host API 2)")`. Provided ids: `react`,
+`Error("module <id> is not provided by this app (host API 3)")`. Provided ids: `react`,
 `react-native`, `react-native-video`, `expo-image`, `react-native-safe-area-context`,
 `expo-linear-gradient`, `@tanstack/react-query` (the app's own client), `@react-navigation/native`,
 `@react-navigation/native-stack`, `@dominevo/viewer-kit`, and (API 2, native code already in the binary)
@@ -65,7 +65,7 @@ kitOrientation: { unlock(): Promise<void>; lockPortrait(): Promise<void> }   // 
 logger: { debug | info | warn | error }(scope: string, message: string, data?: unknown)
 ```
 
-### Shell bar and section toolbar (API 2)
+### Shell bar and section toolbar (API 3)
 
 ```ts
 type KitHeaderAction = { id: string; icon: KitIconName | LucideIcon; label: string; onPress: () => void; badge?: boolean }
@@ -160,3 +160,8 @@ const table = useDataTable(definition, rows)
 `success | warning | danger | info | neutral`; `statusGlyph` / `thumbnail.glyph` are icon-catalog keys.
 Added to host API 2 without a bump (additive, like `useNotice`): a plugin that needs it declares
 `hostApi` 2 and must treat a missing export as "update the app" via its own guard.
+
+
+## Host API 3
+
+API 3 raises the floor for an app that draws its section title with the kit's `ScreenToolbar`: an older viewer has no such export, so such an app declares `hostApi: 3` and an older viewer refuses it with the "update the app" screen instead of crashing at render. The ids a plugin may require are unchanged.
