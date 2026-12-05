@@ -3,8 +3,8 @@
  * inner screen's) and the bottom bar of the Viewer, or the web strip over a framed web app. The slot (the Stack and its overlays) is always the
  * same child of the same parent, so a bar appearing or leaving never remounts a route.
  */
-import React, { useMemo } from "react";
-import { StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useMemo } from "react";
+import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 
@@ -72,6 +72,12 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
   // the frame draws it as that toolbar under the bar (`no-screen-drawn-header.spec.ts` lists them).
   const declared = useShellHeaderStore((s) => topHeader(s.owners));
   const declaredToolbar = showTop || showWeb ? declared : null;
+  const setToolbarHeight = useShellHeaderStore((s) => s.setToolbarHeight);
+  const onToolbarLayout = useCallback((e: LayoutChangeEvent) => setToolbarHeight(e.nativeEvent.layout.height), [setToolbarHeight]);
+  const noToolbar = declaredToolbar === null;
+  useEffect(() => {
+    if (noToolbar) setToolbarHeight(0);
+  }, [noToolbar, setToolbarHeight]);
   const toolbarBack = useToolbarBack(declaredToolbar?.back);
   // A root with no declared title wears its tab's name.
   const section = routeItems.find((tab) => isItemActive(path, tab.segment));
@@ -90,6 +96,7 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
           />
         ) : null}
         {declaredToolbar === null ? null : (
+          <View onLayout={onToolbarLayout}>
           <ScreenToolbar
             title={declaredTitle}
             subtitle={declaredToolbar.subtitle}
@@ -99,6 +106,7 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
             overflowActions={declaredToolbar.overflowActions}
             right={declaredToolbar.right}
           />
+          </View>
         )}
         <TopInsetSpentContext.Provider value={insetSpent}>
           <View style={styles.slot}>{children}</View>
