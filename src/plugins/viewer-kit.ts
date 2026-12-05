@@ -14,6 +14,7 @@ import { CatalogIcon } from '../components/CatalogIcon.js'
 import { appIconFor } from '../apps/app-icons.js'
 import { EmptyState as ViewerEmptyState } from '../components/ui/EmptyState.js'
 import { MenuRow as ViewerMenuRow } from '../components/ui/MenuRow.js'
+import { useIsAdmin } from '../data/use-me.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useRoleOrigin } from '../connection/use-role-origin.js'
 import { MEDIA_ROLE_ID } from '../media/media-origin.js'
@@ -42,6 +43,7 @@ export { DataListRow, type DataListRowProps, type DataListThumbnail, type DataLi
 export type { KitTableController, KitTableFilter, KitTableFilterOption, KitTableSort, KitTableSortColumn } from '../components/ui/data-list-model.js'
 export { SelectRow } from '../components/ui/SelectRow.js'
 export { DeviceControls, DeviceEvents, type DeviceControlsProps, type DeviceEventsProps } from './kit-device.js'
+export { SettingsSchemaForm, type SettingsSchemaFormProps, type SettingsScope } from './kit-settings-form.js'
 export { useKitShellHeader, useKitShellImmersive, useKitShellTopInset, type KitHeaderAction, type KitHeaderSpec, type KitIconName } from './kit-shell.js'
 
 export interface KitTheme {
@@ -223,6 +225,14 @@ export function useHostBack(handler: () => boolean): void {
 export function useKitLanguage(): { preference: string; resolved: string } {
   const { preference } = useLanguage()
   return { preference, resolved: resolveLanguage(preference) }
+}
+
+/**
+ * Whether the hub has confirmed the signed-in user is an admin (`auth.me`, the role the hub enforces
+ * itself). `false` while unanswered or on a hub that cannot say: an admin-only surface stays hidden.
+ */
+export function useKitIsAdmin(): boolean {
+  return useIsAdmin()
 }
 
 /**

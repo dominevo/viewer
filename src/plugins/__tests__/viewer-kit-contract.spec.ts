@@ -52,6 +52,25 @@ describe('viewer-kit contract', () => {
     expect(read('../host-registry.ts')).toContain('export const HOST_API = 2')
   })
 
+  it('exports useKitIsAdmin over the hub-confirmed role and SettingsSchemaForm, and the doc names both (host API stays 2)', () => {
+    const kit = read('../viewer-kit.ts')
+    const doc = read('../../../docs/plugin-host-api.md')
+    expect(kit).toMatch(/export function useKitIsAdmin\(\): boolean \{\s*return useIsAdmin\(\)/)
+    expect(kit).toContain("export { SettingsSchemaForm,")
+    expect(doc).toContain('useKitIsAdmin(): boolean')
+    expect(doc).toContain('SettingsSchemaForm(props: { addonId: string; cap: string; scope?')
+    expect(read('../host-registry.ts')).toContain('export const HOST_API = 2')
+  })
+
+  it('the settings form writes only through Save: no write from a field handler', () => {
+    const form = read('../kit-settings-form.tsx')
+    const fields = read('../kit-settings-fields.tsx')
+    expect(form).toContain("'updateScopedSettings'")
+    expect(form.match(/capMutateOrThrow\(/g)).toHaveLength(1)
+    expect(fields).not.toContain('updateScopedSettings')
+    expect(fields).not.toMatch(/useMutation|capMutate/)
+  })
+
   it('the host exposes the kit under its real module id', () => {
     expect(read('../host-modules.ts')).toContain("'@dominevo/viewer-kit': ViewerKit")
   })

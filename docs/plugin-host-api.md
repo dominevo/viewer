@@ -57,6 +57,8 @@ DataList<Row>(props: DataListProps<Row>)                       // compact list o
 DataListRow(props: DataListRowProps)                          // the row to render inside it
 DeviceControls(props: { deviceId: number })                    // the device's state and controls: the accessory panel's own row for that device id
 DeviceEvents(props: { deviceId: number; limit?: number })      // the device's recent events (commands sent to it, changes it made), newest first; limit defaults to 20, at most 100
+useKitIsAdmin(): boolean                                       // the hub's own answer (auth.me) that the signed-in user is an admin; false while unanswered or on a hub that cannot say
+SettingsSchemaForm(props: { addonId: string; cap: string; scope?: 'cluster' | 'device-defaults' | 'node'; nodeId?: string; sectionIds?: string[] })   // an addon's settings drawn from the schema the hub serves for them
 useKitLanguage(): { preference: string; resolved: 'en' | 'it' | string }   // the viewer's language setting; re-renders on change
 useKitMediaOrigin(): { origin: string | null; ready: boolean; reportFailure(): void }   // hub address for media bytes: the viewer's raced origin (mixed-content rules on web), the connected hub until it answers
 kitOrientation: { unlock(): Promise<void>; lockPortrait(): Promise<void> }   // guarded: no-ops on web
@@ -106,6 +108,25 @@ value and control; the registry control when the hub has no model), `DeviceEvent
 transitions (who commanded the device and what it changed by itself). Also added to host API 2 without a bump:
 a plugin guards them like `DataList` (`typeof kit.DeviceControls === 'function'`) and on an older app keeps its
 own content.
+
+`useKitIsAdmin` and `SettingsSchemaForm` (planning#945) let an addon app carry an administration section
+that is NOT a hand-written form. `SettingsSchemaForm` reads `addonSettings.getScopedSettings({ addonId,
+cap, scope })` — the schema the admin UI derives the same addon's settings form from — and draws it with
+the viewer's own rows; one definition, two renderers. Field types drawn: `text`, `textarea`, `number`
+(min / max, typed text validated), `boolean`, `select`, `multiselect` (`creatable` adds typed values),
+`password`, `info` (HTML read as plain text), `editable-array` (rows of the scalar field types above,
+`reorderable`, `fixedRows`, `rowTitleTemplate`, `minRows` / `maxRows`), `group` and `sub-tabs` flattened;
+`showWhen` conditions hide a field by a sibling's value. Any other type (an action button, a colour, a
+device picker) is a read-only "Edit in the admin UI" row, never a crash. Edits stay in a local draft;
+the Save bar appears with the number of changes and sends ONE `updateScopedSettings` patch of the keys
+that differ (Discard restores the served values; Save is blocked while a typed number is invalid). A
+`password` field is write-only: the hub sends a view (`{ $secret, v, set }`) or `null`, the form shows
+"Set" / "Not set", and offers set, replace and remove (`{ $secretClear: true }`); a stored secret is never
+shown, and an emptied box means keep. The hub refuses the write to a non-admin whatever the app draws:
+`useKitIsAdmin()` only decides whether the section is shown. Added to host API 2 without a bump; a plugin
+guards both like `DeviceControls` (`typeof kit.SettingsSchemaForm === 'function' && typeof
+kit.useKitIsAdmin === 'function'`, evaluated once at module level so the hook is never called when absent)
+and on an older app hides the section.
 
 ## Trust
 

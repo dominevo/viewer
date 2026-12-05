@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.50',
+    date: '2026-12-05',
+    notes: {
+      en: ['Media app: administrators get the library settings in the app'],
+      it: ['App Media: gli amministratori trovano le impostazioni della libreria nell\'app'],
+    },
+  },
+  {
     version: '0.1.49',
     date: '2026-12-05',
     notes: {
