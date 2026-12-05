@@ -20,7 +20,12 @@ describe('viewer-kit contract', () => {
       expect(doc).toContain(name)
     }
     expect(kit).toContain('export const kitOrientation')
-    for (const name of ['useKitShellHeader', 'useKitShellImmersive', 'useKitShellTopInset']) {
+    expect(kit).toMatch(/export \{[^}]*\bScreenToolbar\b[^}]*\} from '.\/kit-toolbar.js'/)
+    expect(doc).toContain('ScreenToolbar(')
+    // The old header hook survives only as a deprecated bridge, and the doc says so.
+    expect(kit).toMatch(/export \{[^}]*\buseKitShellHeader\b/)
+    expect(doc).toMatch(/useKitShellHeader[^\n]*deprecated|deprecated[^\n]*useKitShellHeader/i)
+    for (const name of ['useKitShellImmersive', 'useKitShellTopInset']) {
       expect(kit).toMatch(new RegExp(`export \\{[^}]*\\b${name}\\b`))
       expect(doc).toContain(name)
     }

@@ -36,7 +36,7 @@ import { useMotionRecency } from '../data/use-motion-recency.js'
 import { orderByMotionRecency } from '../data/motion-recency.js'
 import { useCameraFavouritesStore } from '../store/camera-favourites-store.js'
 import { useCamerasListMenu } from '../components/cameras/useCamerasListMenu.js'
-import { useShellHeader } from '../shell/use-shell-header.js'
+import { ScreenToolbar } from '../components/ui/ScreenToolbar.js'
 import { CAMERAS_LIST_TEST_ID } from './cameras-reel-placement.js'
 import { useCameras, type CameraInfo } from '../data/use-cameras.js'
 import { isQueryDeadlineError } from '../data/query-deadline.js'
@@ -130,8 +130,7 @@ export function CamerasScreen() {
   // The reel's OWN filter, so the fan action can say what it is doing
   // before it is opened. A closed control cannot explain a short strip.
   const reelCondition = reelFilterCondition(useReelFilterStore((st) => st.filter))
-  // The list's options (appearance, reel filter, edit list) are ONE action of the shell's top
-  // bar, with a dot while the reel filter is narrowed; only while connected (they act on the
+  // The list's options (appearance, reel filter, edit list) are ONE action of the section's toolbar, with a dot while the reel filter is narrowed; only while connected (they act on the
   // live camera list).
   const listMenu = useCamerasListMenu({
     reelCondition,
@@ -139,8 +138,7 @@ export function CamerasScreen() {
     onReelFilter: () => setReelFilterOpen(true),
     onEditList: () => router.push('/settings/cameras'),
   })
-  const listActions = useMemo(() => [listMenu.action], [listMenu.action])
-  useShellHeader({ actions: listActions }, state === 'connected')
+  const listActions = useMemo(() => (state === 'connected' ? [listMenu.action] : []), [listMenu.action, state])
 
   // Which camera's controls sheet is open, or none. ONE overlay instance for
   // the whole screen (mounted below) rather than one per card — see
@@ -303,6 +301,7 @@ export function CamerasScreen() {
   return (
     <CameraBadgesProvider deviceIds={badgeIds} enabled={screenActive}>
     <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScreenToolbar title={t('nav.cameras')} actions={listActions} />
       <CamerasDisplaySheet visible={displayOpen} onClose={() => setDisplayOpen(false)} />
       <ReelFilterSheet visible={reelFilterOpen} onClose={() => setReelFilterOpen(false)} />
       {/* PTZ / linked devices / function switches for ONE camera at a time —

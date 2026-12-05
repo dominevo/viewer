@@ -1,26 +1,12 @@
 import React from 'react'
-import { View, Text, StyleSheet, type ViewInstance } from 'react-native'
-import { BlurView } from 'expo-blur'
-import { usePathname } from 'expo-router'
+import { View, type ViewInstance } from 'react-native'
 import { useTheme } from '../theme/theme-provider.js'
-import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import type { LucideIcon } from '../lib/icons.js'
 import { GlassButton } from './ui/GlassButton.js'
 import { GlassGroup } from './ui/GlassSurface.js'
-import { useScreenTopInset } from '../navigation/shell-top-inset.js'
-import { frameDrawsInnerBar } from '../shell/viewer-app.js'
-import { useShellHeader } from '../shell/use-shell-header.js'
-import { ShellBackButton } from '../shell/ShellBackButton.js'
-import {
-  HEADER_ACTION_GAP,
-  HEADER_BUTTON_SIZE,
-  HEADER_PADDING_BOTTOM,
-  HEADER_PADDING_TOP,
-  HEADER_PADDING_X,
-  HEADER_SLOT_GAP,
-  HEADER_SUBTITLE,
-  HEADER_TITLE,
-} from './screen-header-metrics.js'
+import { useToolbarBack } from '../shell/use-toolbar-back.js'
+import { ScreenToolbar } from './ui/ScreenToolbar.js'
+import { HEADER_ACTION_GAP, HEADER_BUTTON_SIZE } from './screen-header-metrics.js'
 
 /** One glass action button on the right of the header. */
 export interface HeaderAction {
@@ -36,11 +22,11 @@ export interface HeaderAction {
   readonly anchorRef?: React.Ref<ViewInstance>
   /**
    * A small dot on the icon: the control's state is narrowed away from its default (a filter is
-   * on) and the closed button must say so. Drawn by the shell's top bar.
+   * on) and the closed button must say so. Drawn by the toolbar.
    */
   readonly badge?: boolean
   readonly badgeTestID?: string
-  /** A short text beside the icon (the date a picker is set to). Drawn by the shell's top bar. */
+  /** A short text beside the icon (the date a picker is set to). Drawn by the toolbar. */
   readonly caption?: string
   /**
    * Which action stays in a bar that runs out of room (higher stays; default 0). The ones that
@@ -61,13 +47,10 @@ interface ScreenHeaderProps {
   /** Non-button content after the actions (a text label, a status). */
   readonly right?: React.ReactNode
   /**
-   * Back, when it is NOT just "go back": the shell's frame already draws Back on an inner screen
-   * and goes back (or to the owning root from a cold link). On a route the frame does not cover
-   * the bar this draws wears the ‹ chevron that calls it.
+   * Back, when it is NOT just "go back": by default the toolbar's ‹ goes back (or to the owning
+   * root from a cold link) on any screen below an app's root; this replaces what it does.
    */
   readonly onBack?: () => void
-  /** Draw a bottom hairline. Only where this draws its own bar (not under the frame). */
-  readonly bordered?: boolean
 }
 
 /**
@@ -103,66 +86,14 @@ export function HeaderActionCluster({
 }
 
 /**
- * A screen's header, DECLARED. On a route the shell frame covers (`frameDrawsInnerBar`) this only
- * claims the title, actions and Back into the frame's one top bar and draws nothing. It draws a
- * bar of its own only where no frame bar exists: a media page, a modal (the web grid builder),
- * a plugin inside its strip. Screens compose this instead of reading insets or drawing a
- * back/action row of their own (`no-screen-drawn-header.spec.ts`).
+ * A screen's section toolbar (planning#956): Back (the model's, or `onBack`), the title and the
+ * actions, drawn at the top of the page by the shared `ScreenToolbar`. It writes NOTHING into the
+ * shell's bar, which is constant and names the app. Screens compose this instead of reading
+ * insets or drawing a back/action row of their own (`no-screen-drawn-header.spec.ts`).
  */
-export function ScreenHeader({ title, subtitle, actions, right, onBack, bordered = false }: ScreenHeaderProps) {
-  const topInset = useScreenTopInset()
-  const pathname = usePathname()
-  // Where the frame draws an inner bar (planning#915), this header only DECLARES into it: the
-  // frame owns the chrome and the Back. Elsewhere (a picture, media, a plugin) it draws as ever.
-  const framed = frameDrawsInnerBar(pathname)
-  useShellHeader({ title, subtitle, back: onBack, actions, right }, framed)
-  const { colors, mode } = useTheme()
-  if (framed) return null
-  const leftSlot = onBack ? <ShellBackButton onPress={onBack} testID="header-back" /> : null
-
-  return (
-    <BlurView
-      tint={mode === 'dark' ? 'dark' : 'light'}
-      intensity={50}
-      style={{
-        borderBottomWidth: bordered ? StyleSheet.hairlineWidth : 0,
-        borderBottomColor: colors.border,
-      }}
-    >
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: HEADER_SLOT_GAP,
-          paddingHorizontal: HEADER_PADDING_X,
-          paddingTop: topInset + HEADER_PADDING_TOP,
-          paddingBottom: HEADER_PADDING_BOTTOM,
-          // Translucent tint over the blur — frosted look, legible everywhere
-          // (incl. web/Android where the blur may render faint).
-          backgroundColor: colors.background + 'a6',
-        }}
-      >
-        {leftSlot}
-        {/* Render the title line ONLY when there's a title — an empty <Text>
-            still reserves a ~24px line, which read as extra/"double" space on
-            the title-less list screens. A flex spacer keeps `right` aligned. */}
-        {title ? (
-          <View style={{ flex: 1 }}>
-            <Text style={[HEADER_TITLE, { color: colors.foreground }]} numberOfLines={1}>
-              {title}
-            </Text>
-            {subtitle ? (
-              <Text style={[HEADER_SUBTITLE, { color: colors.foregroundSubtle }]} numberOfLines={1}>
-                {subtitle}
-              </Text>
-            ) : null}
-          </View>
-        ) : (
-          <View style={{ flex: 1 }} />
-        )}
-        {actions && actions.length > 0 ? <HeaderActionCluster actions={actions} /> : null}
-        {right}
-      </View>
-    </BlurView>
-  )
+export function ScreenHeader({ title, subtitle, actions, right, onBack }: ScreenHeaderProps) {
+  const back = useToolbarBack(onBack)
+  // A screen's title, Back and actions are the SECTION toolbar's, drawn in the page (planning#956):
+  // nothing is written into the shell's bar, which stays the app's.
+  return <ScreenToolbar title={title} subtitle={subtitle} onBack={back} actions={actions} right={right} />
 }

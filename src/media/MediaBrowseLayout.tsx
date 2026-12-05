@@ -1,6 +1,6 @@
 /**
  * MediaBrowseLayout — the frame of the three media sections: the page under the shell's top
- * bar (which this DECLARES — title, Search, Settings), the floating capsule over its foot.
+ * toolbar (title, Search, Settings), the floating capsule over its foot.
  */
 import React, { useMemo } from 'react'
 import { StyleSheet, View } from 'react-native'
@@ -8,7 +8,7 @@ import { Slot, useRouter, usePathname } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { hapticTap } from '../lib/haptics.js'
 import { Search, Settings } from '../lib/icons.js'
-import { useShellHeader } from '../shell/use-shell-header.js'
+import { ScreenToolbar } from '../components/ui/ScreenToolbar.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { MediaCapsule } from './components/MediaCapsule.js'
 import { mediaRootActions } from './media-header.js'
@@ -37,9 +37,9 @@ export function MediaBrowseLayout(): React.JSX.Element {
       }),
     [searchLabel, settingsLabel, router],
   )
-  useShellHeader({ title, actions })
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
+      <ScreenToolbar title={title} actions={actions} />
       <View style={styles.body}>
         <Slot />
       </View>

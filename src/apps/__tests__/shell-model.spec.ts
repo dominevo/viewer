@@ -1,8 +1,8 @@
+import { PHONE_BAR_HEIGHT, WIDE_BAR_HEIGHT } from '../../navigation/bar-kind.js'
 import { describe, expect, it } from 'vitest'
 
 import { parseAppInfos, type AppCatalog } from '../app-catalog.js'
 import {
-  SHELL_STRIP_HEIGHT,
   buildShellApps,
   isShellRailShown,
   sheetHasApps,
@@ -72,10 +72,10 @@ describe('the shell app list', () => {
     expect(showsAppSelector(shell)).toBe(true)
   })
 
-  it('the web strip is 40 px plus the top inset, at every width and platform', () => {
-    expect(webStripHeight({ topInset: 0 })).toBe(SHELL_STRIP_HEIGHT)
-    expect(webStripHeight({ topInset: 47 })).toBe(SHELL_STRIP_HEIGHT + 47)
-    expect(SHELL_STRIP_HEIGHT).toBe(40)
+  it('the web strip is the shell bar: 48 px (56 beside the rail) plus the top inset', () => {
+    expect(webStripHeight({ topInset: 0, railShown: false })).toBe(PHONE_BAR_HEIGHT)
+    expect(webStripHeight({ topInset: 47, railShown: false })).toBe(PHONE_BAR_HEIGHT + 47)
+    expect(webStripHeight({ topInset: 0, railShown: true })).toBe(WIDE_BAR_HEIGHT)
   })
 
   it('the strip carries the avatar only where there is no rail', () => {

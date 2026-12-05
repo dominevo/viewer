@@ -1,9 +1,10 @@
 /**
  * @vitest-environment jsdom
  *
- * The frame's top bar of a tab root (planning#915, step 3): the title of the tab, the avatar
- * and the bell; the bell is the Viewer's root action, lit on /notifications; the tab navigator
- * no longer draws a bar of its own.
+ * The shell's top bar (planning#915, planning#956): ONE constant bar that names the current app,
+ * with the avatar and the bell, on every route the frame covers. A screen never retitles it; the
+ * section's own title is the page's toolbar. The bell is the Viewer's root action, lit on
+ * /notifications; the tab navigator no longer draws a bar of its own.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent } from "@testing-library/react";
@@ -25,6 +26,18 @@ import { useShellHeaderStore } from "../shell-header-store.js";
 vi.mock("../../connection/ConnectionProvider.js", async () =>
   (await import("../../testing/connection-stub.js")).connectionStubModule(),
 );
+vi.mock("../../data/use-apps.js", () => ({
+  useAppCatalog: () => ({
+    refetch: () => undefined,
+    catalog: {
+      status: "answered",
+      apps: [
+        { addonId: "addon-viewer", app: { id: "viewer", label: { key: "apps.viewer", fallback: "Dominevo" }, entry: { kind: "web", path: "/viewer/dominevo" } } },
+        { addonId: "addon-media", app: { id: "media", label: { key: "apps.media", fallback: "Media" }, entry: { kind: "native", route: "/media" } } },
+      ],
+    },
+  }),
+}));
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -48,16 +61,30 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("shell top bar", () => {
-  it("at /grids it names the tab and carries the avatar and the bell", () => {
+  it("at /grids it names the APP (not the tab) and carries the avatar and the bell", () => {
     const view = frame("/grids");
-    expect(view.getByTestId("shell-top-bar").textContent).toContain("Grids");
+    expect(view.getByTestId("shell-top-bar").textContent).toContain("Dominevo");
+    expect(view.getByTestId("shell-top-bar").textContent).not.toContain("Grids");
     expect(view.getByTestId("shell-avatar-button")).toBeTruthy();
     expect(view.getByTestId("shell-top-bar-bell")).toBeTruthy();
     expect(view.getByTestId("slot")).toBeTruthy();
   });
 
-  it("names the index route after Cameras", () => {
-    expect(frame("/").getByTestId("shell-top-bar").textContent).toContain("Cameras");
+  it("the same bar, with the same name, on a root and on an inner screen", () => {
+    expect(frame("/").getByTestId("shell-top-bar").textContent).toContain("Dominevo");
+    cleanup();
+    expect(frame("/settings/cameras").getByTestId("shell-top-bar").textContent).toContain("Dominevo");
+  });
+
+  it("a screen declaring a header does not retitle it, and the title is the page's toolbar", () => {
+    useShellHeaderStore.getState().claim("x", { title: "Custom title" });
+    const view = frame("/settings/cameras");
+    expect(view.getByTestId("shell-top-bar").textContent).not.toContain("Custom title");
+    expect(view.getByTestId("screen-toolbar").textContent).toContain("Custom title");
+  });
+
+  it("the Media app wears the same bar under its own name", () => {
+    expect(frame("/media").getByTestId("shell-top-bar").textContent).toContain("Media");
   });
 
   it("the avatar opens the shell sheet", () => {
@@ -86,8 +113,8 @@ describe("shell top bar", () => {
     expect(off.getByTestId("shell-top-bar-bell").style.backgroundColor).toBe("");
   });
 
-  it("draws no bar below a root for a screen that declares no header (it keeps its own)", () => {
-    expect(frame("/settings/cameras").queryByTestId("shell-top-bar")).toBeNull();
+  it("is drawn below a root too, even for a screen that declares nothing", () => {
+    expect(frame("/settings/cameras").getByTestId("shell-top-bar")).toBeTruthy();
   });
 });
 

@@ -13,6 +13,7 @@ import type { AppLabel } from '@dominevo/types'
 import { hostedAppOf, orderApps, type AppCatalog, type AppIcon, type AppInfo } from './app-catalog.js'
 import type { AppId } from './app-launch.js'
 import type { ShellSheetKind } from './app-store.js'
+import { homeBarHeight, homeBarVariant } from '../navigation/bar-kind.js'
 
 export type Translate = (label: AppLabel) => string
 
@@ -20,9 +21,6 @@ export type Translate = (label: AppLabel) => string
 export const GENERAL_SETTINGS_PATH = '/general-settings'
 
 /** The Admin page where a user manages their own access (tokens, sessions, passkeys). */
-
-/** The height of the shell strip over a web app, below the top inset. */
-export const SHELL_STRIP_HEIGHT = 40
 
 export interface ShellApp {
   readonly id: string
@@ -93,11 +91,18 @@ export function isShellRailShown({ fits, immersive }: { readonly fits: boolean; 
 }
 
 /**
- * The web strip's full height, top inset included: the frame draws it at every width and on
- * every platform, and the app host starts its overlay right below it.
+ * The web strip's full height, top inset included: it is the shell bar (planning#956), so the
+ * height is the bar's. The frame draws it at every width and on every platform, and the app host
+ * starts its overlay right below it.
  */
-export function webStripHeight({ topInset }: { readonly topInset: number }): number {
-  return SHELL_STRIP_HEIGHT + topInset
+export function webStripHeight({
+  topInset,
+  railShown,
+}: {
+  readonly topInset: number
+  readonly railShown: boolean
+}): number {
+  return homeBarHeight(homeBarVariant({ railShown })) + topInset
 }
 
 /** The avatar is in the strip only where the rail does not already carry it. */

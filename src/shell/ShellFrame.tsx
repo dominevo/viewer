@@ -10,15 +10,18 @@ import { useTranslation } from "react-i18next";
 
 import { frameController } from "../apps/frame-controller.js";
 import { ShellStrip } from "../apps/ShellStrip.js";
+import { useAppStore } from "../apps/app-store.js";
 import { useActiveWebApp, useShellRailShown } from "../apps/use-shell.js";
 import { useWebStripStore } from "../apps/web-strip-store.js";
 import { usePluginChrome } from "../plugins/plugin-chrome.js";
 import { TopInsetSpentContext } from "../navigation/shell-top-inset.js";
-import { backTarget, resolveBack } from "./shell-frame-model.js";
+import { isItemActive, routeItems } from "../navigation/nav-items.js";
+import { useToolbarBack } from "./use-toolbar-back.js";
+import { ScreenToolbar } from "../components/ui/ScreenToolbar.js";
 import { topHeader, useShellHeaderStore } from "./shell-header-store.js";
 import { ShellBottomBar } from "./ShellBottomBar.js";
 import { ShellTopBar } from "./ShellTopBar.js";
-import { isMediaPath, viewerApp, viewerFrameBars, viewerRootActions } from "./viewer-app.js";
+import { isMediaPath, viewerFrameBars, viewerRootActions } from "./viewer-app.js";
 
 export interface ShellFrameProps {
   /** The slot: the navigator, always the same child of the same parent. */
@@ -36,7 +39,13 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
   const webApp = useActiveWebApp();
   const railShown = useShellRailShown();
   const webStrip = useWebStripStore();
-  const bars = viewerFrameBars(path, { active: webApp === null ? "viewer" : "web" });
+  // The user's own fullscreen (a camera turned to landscape, the grid wall) is the only thing
+  // that takes the bar away; no screen can hide or retitle it (planning#956).
+  const immersive = useAppStore((s) => s.immersiveOwners.length > 0);
+  const bars = viewerFrameBars(path, {
+    active: webApp === null ? "viewer" : "web",
+    immersive: webApp === null && immersive,
+  });
   // The bell is the Viewer's own root action; the media surface's roots declare theirs.
   const inMedia = isMediaPath(path);
   const rootActions = useMemo(
@@ -50,61 +59,47 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
           }),
     [t, router, pathname, inMedia],
   );
-  const declared = useShellHeaderStore((s) => topHeader(s.owners));
-  // An inner screen wears the bar only where it declared a header AND the route is one the
-  // frame covers (`ScreenHeader` then draws nothing); a screen that draws its own header
-  // without declaring (camera detail, an open grid, the rest of the inventory) is left alone.
-  const showInner = bars.top === "inner" && declared !== null;
-  const showTop = bars.top === "root" || showInner;
+  // The shell's bar is constant: it is drawn on every route the frame covers (roots and inner
+  // screens alike) and by every web app, whatever a screen declares (planning#956).
+  const showTop = bars.top === "root" || bars.top === "inner";
   const showBottom = bars.bottom && showTop;
-  // A web app wears the strip instead of a top bar and no bottom bar; it spends the top inset.
-  // A plugin that declared a header (or asked for the whole window) draws no strip: its own
-  // frame draws the top bar, or nothing.
+  // A web app wears the same bar as its strip, and no bottom bar. A plugin that asked for the
+  // whole window (a user's fullscreen) draws none.
   const pluginChrome = usePluginChrome();
-  const pluginOwnsTop = webApp?.plugin === true && pluginChrome.kind !== "strip";
-  const showWeb = bars.top === "web" && webApp !== null && !pluginOwnsTop;
-  // A declared overlay bar floats over the page: the page runs under the status bar and
-  // spends the inset itself.
-  const overlay = showInner && declared?.overlay === true;
-  const insetSpent = (showTop && !overlay) || showWeb;
-  // Back is resolved when pressed (the stack may have changed since the render); whether the
-  // bar draws a Back at all is known without it: an inner screen's owner is never "none".
-  const backWanted =
-    resolveBack(declared?.back, backTarget(viewerApp, path, true)).kind !==
-    "none";
-  const inner = {
-    onBack: backWanted
-      ? (): void => {
-          const intent = resolveBack(
-            declared?.back,
-            backTarget(viewerApp, path, router.canGoBack()),
-          );
-          if (intent.kind === "custom") intent.run();
-          else if (intent.kind === "pop") router.back();
-          else if (intent.kind === "replace") router.replace(intent.href);
-        }
-      : null,
-  };
+  const showWeb = bars.top === "web" && webApp !== null && pluginChrome.kind !== "none";
+  const insetSpent = showTop || showWeb;
+  // Transitional: screens not yet moved to their own `ScreenToolbar` still declare a header;
+  // the frame draws it as that toolbar under the bar (`no-screen-drawn-header.spec.ts` lists them).
+  const declared = useShellHeaderStore((s) => topHeader(s.owners));
+  const declaredToolbar = showTop || showWeb ? declared : null;
+  const toolbarBack = useToolbarBack(declaredToolbar?.back);
+  // A root with no declared title wears its tab's name.
+  const section = routeItems.find((tab) => isItemActive(path, tab.segment));
+  const declaredTitle =
+    declaredToolbar?.title ?? (bars.top === "root" && section !== undefined ? t(`nav.${section.key}`) : undefined);
   return (
     <>
       <View style={styles.frame}>
-        {showTop ? (
-          <View style={overlay ? styles.overlayBar : undefined} pointerEvents="box-none">
-            <ShellTopBar
-              pathname={pathname}
-              rootActions={rootActions}
-              inner={showInner ? inner : undefined}
-              overlay={overlay}
-            />
-          </View>
-        ) : null}
+        {showTop ? <ShellTopBar rootActions={rootActions} /> : null}
         {showWeb ? (
           <ShellStrip
             title={webApp.title}
             railShown={railShown}
+            back={!webApp.plugin}
             onReload={webStrip.reloadable ? () => void frameController.reload() : undefined}
           />
         ) : null}
+        {declaredToolbar === null ? null : (
+          <ScreenToolbar
+            title={declaredTitle}
+            subtitle={declaredToolbar.subtitle}
+            onBack={toolbarBack}
+            leftActions={declaredToolbar.leftActions}
+            actions={declaredToolbar.actions}
+            overflowActions={declaredToolbar.overflowActions}
+            right={declaredToolbar.right}
+          />
+        )}
         <TopInsetSpentContext.Provider value={insetSpent}>
           <View style={styles.slot}>{children}</View>
         </TopInsetSpentContext.Provider>
@@ -119,5 +114,4 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
 const styles = StyleSheet.create({
   frame: { flex: 1, minWidth: 0, minHeight: 0 },
   slot: { flex: 1, minWidth: 0, minHeight: 0 },
-  overlayBar: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 1 },
 });

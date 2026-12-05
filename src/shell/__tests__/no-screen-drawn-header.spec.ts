@@ -1,8 +1,13 @@
 /**
- * The shell frame draws the ONE top bar (planning#915); a screen only declares into it through
- * `ScreenHeader` / `useShellHeader`. This guard keeps a screen from drawing its own top chrome
- * again: spending the top safe-area inset for a header of its own, or drawing its own Back.
- * An entry in an allow-list below is a place that really has no frame bar, with its reason.
+ * The shell's top bar is ONE constant bar (`ShellBar`, planning#956): it names the current app,
+ * and no screen writes a title, Back or action into it. A screen's own title, Back and actions are
+ * `ScreenToolbar` / `ScreenHeader`, in the page. This guard keeps it that way:
+ *   - no screen spends the top safe-area inset for a header of its own, or draws its own Back;
+ *   - no screen writes into the shell bar (`useShellHeader`) — the ratchet list below is the
+ *     screens still to move to a `ScreenToolbar`, and it only shrinks;
+ *   - no second bar style: the bar's height lives in `ShellBar` alone, and neither the bar nor the
+ *     toolbar centres a title.
+ * An entry in an allow-list below is a place that really has no shell bar, with its reason.
  */
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -13,7 +18,7 @@ const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..
 
 /** Where `useScreenTopInset` may be read: only a bar that sits where the frame draws none. */
 const TOP_INSET_HOOK_ALLOWED: Readonly<Record<string, string>> = {
-  "components/ScreenHeader.tsx": "draws its own bar only where no frame bar exists (a modal, a plugin)",
+  "media/MediaPlayerScreen.tsx": "the picture's own controls sit under the shell bar, which spent the inset",
   "components/ui/ScopeBar.tsx": "the scope bar under the frame's bar; clears the notch only when embedded",
   "screens/CameraDetailScreen.tsx": "fill mode: a picture that owns the window",
 };
@@ -24,12 +29,10 @@ const INSETS_TOP_ALLOWED: Readonly<Record<string, string>> = {
   "screens/GridViewScreen.tsx": "immersive grid wall and its floating back over the non-wall states",
   "screens/LoginScreen.tsx": "sign-in, before any shell exists",
   "screens/settings/LogsModal.tsx": "a full-screen modal",
-  "components/ScreenHeader.tsx": "the unframed bar (via useScreenTopInset)",
   "media/MediaPlayerScreen.tsx": "player over the picture",
   "media/components/MediaCastRow.tsx": "media detail layout under the shell bar",
   "media/components/MediaSeriesInfoSheet.tsx": "a sheet's own top edge",
   "apps/ShellRail.tsx": "the shell's own rail",
-  "apps/ShellStrip.tsx": "the shell's own web strip",
   "components/ui/ScopeBar.tsx": "the scope bar (via useScreenTopInset)",
   "components/ui/SheetModal.tsx": "a sheet's own top edge",
   "components/ui/ConnectingIndicator.tsx": "a floating status pill over the page",
@@ -56,6 +59,30 @@ const CHEVRON_ALLOWED: Readonly<Record<string, string>> = {
   "screens/retrain/editor/RetrainEditorScreen.tsx": "previous-frame ACTION, not a back",
   "media/MediaPlayerScreen.tsx": "player over the picture",
   "media/MediaPlayerBars.tsx": "player chrome over the picture",
+};
+
+/**
+ * Screens that still declare a title, Back or actions INTO the shell (`useShellHeader`), drawn by
+ * the frame as a transitional toolbar under the bar. Each moves to a `ScreenToolbar` in its page
+ * and leaves this list; nothing joins it.
+ */
+const SHELL_HEADER_WRITERS_PENDING: Readonly<Record<string, string>> = {
+  "screens/GridsScreen.tsx": "create action",
+  "screens/artifacts/ArtifactsScreen.tsx": "bar actions",
+  "screens/scenes/ScenesScreen.tsx": "bar actions",
+  "screens/retrain/RetrainScreen.tsx": "bar actions",
+  "screens/plates/PlateReviewScreen.tsx": "bar actions",
+  "screens/faces/FaceReviewScreen.tsx": "bar actions",
+  "components/camera/theater/use-camera-frame-header.tsx": "the single camera's header (picture screen)",
+};
+
+/** The only places that may know the bar's height: the bar itself, its model, the web strip's offset. */
+const BAR_HEIGHT_ALLOWED: Readonly<Record<string, string>> = {
+  "shell/ShellBar.tsx": "the one bar",
+  "navigation/bar-kind.ts": "the bar's metrics",
+  "apps/shell-model.ts": "the web strip's offset below the bar",
+  "screens/camera-detail/frame-top.ts": "camera detail geometry under the bar (moves with the camera header)",
+  "live/ondemand-insets.ts": "on-demand player geometry under the bar (moves with the camera header)",
 };
 
 const CHEVRON_USE = /<(ChevronLeft|ArrowLeft)\b|\bicon\s*[=:]\s*\{?\s*(ChevronLeft|ArrowLeft)\b/;
@@ -98,6 +125,9 @@ function findViolations(files: readonly string[], root = SRC): Violation[] {
 }
 
 const FILES = ["screens", "components", "media", "apps"].flatMap((d) => walk(path.join(SRC, d)));
+const ALL_FILES = walk(SRC);
+
+const SHELL_WRITE = /\b(useShellHeader|useKitShellHeader)\s*\(|shell-header-store/;
 
 describe("no screen draws its own header", () => {
   it("the scan sees the screens and components", () => {
@@ -117,8 +147,37 @@ describe("no screen draws its own header", () => {
       expect(/\binsets\.top\b|\buseScreenTopInset\s*\(/.test(code(path.join(SRC, rel))), rel).toBe(true);
   });
 
-  it("the shell's Back is the one chevron: ShellStrip and the grid chip draw ShellBackButton", () => {
+  it("no screen writes into the shell bar: the ratchet list only shrinks", () => {
+    const writers = FILES.filter((f) => SHELL_WRITE.test(code(f))).map((f) => path.relative(SRC, f));
+    const unexpected = writers.filter((rel) => SHELL_HEADER_WRITERS_PENDING[rel] === undefined);
+    expect(unexpected).toEqual([]);
+    for (const rel of Object.keys(SHELL_HEADER_WRITERS_PENDING))
+      expect(writers, `${rel} no longer writes: drop it from the list`).toContain(rel);
+  });
+
+  it("ScreenHeader and the media screens never write into the shell bar", () => {
+    for (const rel of ["components/ScreenHeader.tsx", "media/MediaMovieScreen.tsx", "media/MediaSeriesScreen.tsx", "media/MediaBrowseLayout.tsx", "screens/CamerasScreen.tsx"])
+      expect(SHELL_WRITE.test(code(path.join(SRC, rel))), rel).toBe(false);
+  });
+
+  it("one bar style: the bar's height is read only by ShellBar and its model", () => {
+    const readers = ALL_FILES.filter((f) => /\b(homeBarHeight|PHONE_BAR_HEIGHT|WIDE_BAR_HEIGHT)\b/.test(code(f))).map((f) => path.relative(SRC, f));
+    expect(readers.filter((rel) => BAR_HEIGHT_ALLOWED[rel] === undefined && !rel.includes("__tests__"))).toEqual([]);
+  });
+
+  it("every bar renders through ShellBar, and neither bar nor toolbar centres a title", () => {
+    for (const rel of ["shell/ShellTopBar.tsx", "apps/ShellStrip.tsx"])
+      expect(readFileSync(path.join(SRC, rel), "utf8"), rel).toContain("<ShellBar");
+    for (const rel of ["shell/ShellBar.tsx", "components/ui/ScreenToolbar.tsx"]) {
+      const src = code(path.join(SRC, rel));
+      expect(src, rel).not.toMatch(/textAlign:\s*["']center|justifyContent:\s*["']center[^}]*\btitle|centreTitle|position:\s*["']absolute,[^}]*title/i);
+      expect(src, rel).toMatch(/title[A-Za-z]*:\s*\{[^}]*flex:\s*1/);
+    }
+  });
+
+  it("the shell's Back is the one chevron: the toolbar, the strip and the grid chip draw ShellBackButton", () => {
     expect(readFileSync(path.join(SRC, "apps/ShellStrip.tsx"), "utf8")).toContain("<ShellBackButton");
+    expect(readFileSync(path.join(SRC, "components/ui/ScreenToolbar.tsx"), "utf8")).toContain("<ShellBackButton");
     expect(readFileSync(path.join(SRC, "screens/GridViewScreen.tsx"), "utf8")).toContain("<ShellBackButton");
   });
 });

@@ -1,9 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * The frame's top bar of an inner screen (planning#915, step 5a): ‹ Back · title · actions,
- * the same solid bar as a root's, with no avatar, no ☰ and no bell. The screen declares
- * through `ScreenHeader` (which then draws nothing); the frame decides what Back does.
+ * An inner screen under the frame (planning#956): the shell bar stays the same constant bar; the
+ * screen's ‹ Back · title · actions are ITS OWN toolbar (`ScreenHeader` draws `ScreenToolbar`
+ * in the page). Back is the model's: a pop, or the owning root from a cold deep link.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent } from "@testing-library/react";
@@ -14,7 +14,6 @@ import React from "react";
 
 import { useAppStore } from "../../apps/app-store.js";
 import { ScreenHeader } from "../../components/ScreenHeader.js";
-import { useShellHeader } from "../use-shell-header.js";
 import { Plus } from "../../lib/icons.js";
 import { mountScreen } from "../../testing/mount.js";
 import {
@@ -62,83 +61,58 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function Titleless(): null {
-  useShellHeader({
-    leftActions: [{ id: "left", icon: Plus, label: "Left", testID: "act-left", caption: "17", onPress: vi.fn() }],
-    actions: [{ id: "right", icon: Plus, label: "Right", testID: "act-right", onPress: vi.fn() }],
-  });
-  return null;
-}
-
-describe("the title-less inner bar", () => {
-  it("draws ‹, the left actions, then the right ones, and no title block", () => {
-    setTestPathname("/camera/4");
-    const view = mountScreen(
-      React.createElement(ShellFrame, null, React.createElement(Titleless)),
-      { pathname: "/camera/4" },
-    );
-    const bar = view.getByTestId("shell-top-bar");
-    expect(bar.querySelector('[role="heading"]')).toBeNull();
-    const back = view.getByTestId("shell-back");
-    const left = view.getByTestId("act-left");
-    const right = view.getByTestId("act-right");
-    expect(left.textContent).toBe("17");
-    const follows = (a: Element, b: Element): boolean =>
-      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-    expect(follows(back, left)).toBe(true);
-    expect(follows(left, right)).toBe(true);
-  });
-});
-
 describe("an inner screen under the frame", () => {
-  it("wears the shell bar: Back, the declared title, no avatar, no bell, no ☰", () => {
+  it("keeps the constant shell bar and draws Back, the title and no avatar in the page toolbar", () => {
     const view = screen("/settings/cameras", { title: "Manage cameras", onBack: vi.fn() });
-    const bar = view.getByTestId("shell-top-bar");
+    expect(view.getByTestId("shell-top-bar").textContent).not.toContain("Manage cameras");
+    const bar = view.getByTestId("screen-toolbar");
     expect(bar.textContent).toContain("Manage cameras");
-    expect(view.getByTestId("shell-back")).toBeTruthy();
-    expect(view.queryByTestId("shell-avatar-button")).toBeNull();
-    expect(view.queryByTestId("shell-top-bar-bell")).toBeNull();
+    expect(view.getByTestId("toolbar-back")).toBeTruthy();
+    expect(bar.querySelector('[data-testid="shell-avatar-button"]')).toBeNull();
     expect(view.queryByTestId("header-menu-button")).toBeNull();
   });
 
   it("Back is the chevron alone: no visible Back text, but a Back accessible name", () => {
     const view = screen("/settings/cameras", { title: "Manage cameras", onBack: vi.fn() });
-    const back = view.getByTestId("shell-back");
+    const back = view.getByTestId("toolbar-back");
     expect(back.textContent).toBe("");
     expect(back.getAttribute("aria-label")).toBe("Back");
-    expect(view.getByTestId("shell-top-bar").textContent).toBe("Manage cameras");
+    expect(view.getByTestId("screen-toolbar").textContent).toBe("Manage cameras");
   });
 
-  it("ScreenHeader itself draws nothing there: one bar, not two", () => {
+  it("the title is drawn once: in the toolbar, not in the shell bar", () => {
     const view = screen("/settings/cameras", { title: "Manage cameras", onBack: vi.fn() });
-    expect(view.queryByTestId("header-back")).toBeNull();
     expect(view.getAllByText("Manage cameras")).toHaveLength(1);
+  });
+
+  it("claims nothing in the shell bar", () => {
+    screen("/settings/cameras", { title: "Manage cameras", onBack: vi.fn() });
+    expect(useShellHeaderStore.getState().owners).toHaveLength(0);
   });
 
   it("Back honours the screen's own onBack", () => {
     const onBack = vi.fn();
     const view = screen("/settings/cameras", { title: "T", onBack });
-    fireEvent.click(view.getByTestId("shell-back"));
+    fireEvent.click(view.getByTestId("toolbar-back"));
     expect(onBack).toHaveBeenCalledTimes(1);
     expect(routerCalls()).toEqual([]);
   });
 
   it("without an onBack, Back pops, or lands on the owning root from a cold deep link", () => {
     const warm = screen("/settings/cameras", { title: "T" });
-    fireEvent.click(warm.getByTestId("shell-back"));
+    fireEvent.click(warm.getByTestId("toolbar-back"));
     expect(routerCalls().map((c) => c.kind)).toEqual(["back"]);
     cleanup();
-    useShellHeaderStore.setState({ owners: [] });
     const cold = screen("/settings/cameras", { title: "T" });
     setTestCanGoBack(false);
-    fireEvent.click(cold.getByTestId("shell-back"));
+    fireEvent.click(cold.getByTestId("toolbar-back"));
     expect(routerCalls()).toContainEqual({ kind: "replace", target: "/settings" });
   });
 
   it("a cold deep link to /account (no history): Back replaces to the owner root", () => {
     const view = screen("/account", { title: "Account" });
     setTestCanGoBack(false);
-    fireEvent.click(view.getByTestId("shell-back"));
+    fireEvent.click(view.getByTestId("toolbar-back"));
     expect(routerCalls()).toEqual([{ kind: "replace", target: "/cameras" }]);
   });
 
@@ -151,7 +125,7 @@ describe("an inner screen under the frame", () => {
     expect(offenders.map((f) => path.relative(SRC, f))).toEqual([]);
   });
 
-  it("maps the screen's actions and right into the bar", () => {
+  it("maps the screen's actions and right into the toolbar", () => {
     const onPress = vi.fn();
     const view = screen("/settings/cameras", {
       title: "T",
@@ -160,16 +134,17 @@ describe("an inner screen under the frame", () => {
     });
     fireEvent.click(view.getByTestId("act-add"));
     expect(onPress).toHaveBeenCalledTimes(1);
-    expect(view.getByTestId("shell-top-bar").contains(view.getByTestId("right-bit"))).toBe(true);
+    expect(view.getByTestId("screen-toolbar").contains(view.getByTestId("right-bit"))).toBe(true);
   });
 
-  it("an inner screen that declares nothing gets no frame bar (it keeps its own header)", () => {
+  it("the shell bar is drawn on an inner screen that declares nothing", () => {
     setTestPathname("/settings/cameras");
     const view = mountScreen(
       React.createElement(ShellFrame, null, React.createElement("div", null, "x")),
       { pathname: "/settings/cameras" },
     );
-    expect(view.queryByTestId("shell-top-bar")).toBeNull();
+    expect(view.getByTestId("shell-top-bar")).toBeTruthy();
+    expect(view.queryByTestId("screen-toolbar")).toBeNull();
   });
 
   it("General settings and Account carry no bottom bar; another inner screen does", () => {
@@ -184,18 +159,16 @@ describe("an inner screen under the frame", () => {
   });
 });
 
-describe("ScreenHeader where the frame does not draw", () => {
-  it("keeps drawing its own bar on a legacy route and claims nothing", () => {
+describe("ScreenHeader off the frame's routes", () => {
+  it("draws the same toolbar on a legacy route and claims nothing", () => {
     const view = screen("/plugin/page", { title: "Search", onBack: vi.fn() });
-    expect(view.queryByTestId("shell-top-bar")).toBeNull();
-    expect(view.getByTestId("header-back")).toBeTruthy();
-    expect(view.queryByTestId("header-menu-button")).toBeNull();
+    expect(view.getByTestId("toolbar-back")).toBeTruthy();
     expect(useShellHeaderStore.getState().owners).toHaveLength(0);
   });
 
-  it("keeps drawing on a picture route (the grid wall is untouched)", () => {
+  it("draws it on a picture route too", () => {
     const view = screen("/grid/adhoc", { title: "Front door", onBack: vi.fn() });
-    expect(view.getByTestId("header-back")).toBeTruthy();
+    expect(view.getByTestId("toolbar-back")).toBeTruthy();
     expect(useShellHeaderStore.getState().owners).toHaveLength(0);
   });
 });

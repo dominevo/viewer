@@ -25,7 +25,6 @@ import { RenderErrorBoundary } from '../components/ui/RenderErrorBoundary.js'
 import { useThumbAuth } from '../data/use-thumb-auth.js'
 import { log } from '../lib/logger.js'
 import { TopInsetSpentContext } from '../navigation/shell-top-inset.js'
-import { ShellTopBar } from '../shell/ShellTopBar.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { chromeSpendsTopInset, usePluginChrome } from './plugin-chrome.js'
 import { runHostBack } from './host-back.js'
@@ -79,7 +78,7 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
   // Same shell chrome as a framed app: the frame draws the strip above, reload = run the load again.
   usePublishWebStrip({ reloadable: true })
   useEffect(() => frameController.attachReload(retry), [retry])
-  // The strip's Back asks the plugin first; attached for exactly as long as the plugin is mounted, so no stale controller runs.
+  // The plugin's own Back asks the plugin first; attached for exactly as long as the plugin is mounted, so no stale controller runs.
   useEffect(() => frameController.attach(async () => runHostBack()), [])
   // The strip or the bar already spends the top inset: the plugin sees none, the other edges unchanged.
   // Under an overlay bar or immersive nothing spent it, so the plugin sees the real one.
@@ -90,8 +89,6 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
   // A plugin that failed must not be what "Open at launch: Last used" reopens: file the Viewer as last used.
   const failed = state.status !== 'loading' && state.status !== 'ok'
   const leave = useCallback(() => useAppStore.getState().open({ appId: null }), [])
-  // The bar's ‹ asks the plugin's own history first, then leaves the app.
-  const innerBack = useMemo(() => ({ onBack: () => void (runHostBack() || leave()) }), [leave])
   // The plugin was filed away as failed: a later successful Retry files it back as last used.
   const demoted = useRef(false)
   // A render crash happens inside the commit of `ok`: its effect must not file the plugin back over it.
@@ -123,11 +120,6 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]} testID="plugin-app-frame">
-      {chrome.kind === 'bar' ? (
-        <View style={chrome.overlay ? styles.overlayBar : undefined} pointerEvents="box-none">
-          <ShellTopBar pathname="" rootActions={NO_ACTIONS} inner={chrome.form === 'inner' ? innerBack : undefined} overlay={chrome.overlay} />
-        </View>
-      ) : null}
       <TopInsetSpentContext.Provider value={spent}>
       <SafeAreaInsetsContext.Provider value={pluginInsets}>
         <View style={styles.fill}>
@@ -138,8 +130,6 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
     </View>
   )
 }
-
-const NO_ACTIONS: readonly never[] = []
 
 interface BodyProps {
   readonly state: State
@@ -189,4 +179,4 @@ function Body({ state, title, appId, initialPath, onRetry, onLeave, onCrash, t }
   }
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 }, overlayBar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 } })
+const styles = StyleSheet.create({ fill: { flex: 1 } })

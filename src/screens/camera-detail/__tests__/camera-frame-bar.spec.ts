@@ -1,9 +1,10 @@
 /**
  * @vitest-environment jsdom
  *
- * The camera detail wears the shell frame's top bar (planning#915 S8), in its title-less form:
- * ‹, the picture's navigation and context at the left, the controls that act on the camera at
- * the right, and NO title. The timeline column carries no toolbar row of its own, on a phone
+ * The camera detail puts its controls in the page toolbar under the one shell bar (planning#915
+ * S8, planning#956), in its title-less form: ‹, the picture's navigation and context at the
+ * left, the controls that act on the camera at the right, and NO title. (Still declared through
+ * the frame's transitional bridge; the toolbar it draws is the shared `ScreenToolbar`.) The timeline column carries no toolbar row of its own, on a phone
  * and on a wide window; fill mode (the landscape drawer) stays immersive and keeps its row.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -78,9 +79,9 @@ describe('a phone in portrait', () => {
   it('draws the frame bar: ‹, the left actions, then the right ones', async () => {
     setTestViewport(IPHONE_PORTRAIT)
     const root = await open()
-    const bar = byId(root, 'shell-top-bar')
+    const bar = byId(root, 'screen-toolbar')
     expect(bar).not.toBeNull()
-    const back = byId(root, 'shell-back')
+    const back = byId(root, 'toolbar-back')
     expect(back).not.toBeNull()
     for (const id of [...LEFT, ...RIGHT]) expect(bar?.querySelector(`[data-testid="${id}"]`), id).not.toBeNull()
     expect(before(back, byId(root, LEFT[0]))).toBe(true)
@@ -89,7 +90,7 @@ describe('a phone in portrait', () => {
 
   it('has no title: the camera name is not in the bar and no heading is drawn', async () => {
     setTestViewport(IPHONE_PORTRAIT)
-    const bar = byId(await open(), 'shell-top-bar')
+    const bar = byId(await open(), 'screen-toolbar')
     expect(bar?.textContent ?? '').not.toContain('Front door')
     expect(bar?.querySelector('[role="heading"]')).toBeNull()
   })
@@ -108,8 +109,9 @@ describe('a wide window', () => {
     setTestViewport(IPAD_LANDSCAPE)
     const root = await open()
     expect(byId(root, detailShapeTestId('wide'))).not.toBeNull()
+    expect(root.querySelectorAll('[data-testid="screen-toolbar"]')).toHaveLength(1)
     expect(root.querySelectorAll('[data-testid="shell-top-bar"]')).toHaveLength(1)
-    const bar = byId(root, 'shell-top-bar')
+    const bar = byId(root, 'screen-toolbar')
     for (const id of [...LEFT.slice(0, 1), ...RIGHT]) expect(bar?.querySelector(`[data-testid="${id}"]`), id).not.toBeNull()
     expect(byId(root, 'timeline-nav-capsule')).toBeNull()
     expect(byId(root, 'timeline-actions-capsule')).toBeNull()
@@ -121,6 +123,7 @@ describe('fill mode', () => {
     setTestViewport(IPHONE_LANDSCAPE)
     const root = await open()
     expect(byId(root, 'shell-top-bar')).toBeNull()
+    expect(byId(root, 'screen-toolbar')).toBeNull()
     expect(byId(root, 'timeline-nav-capsule')).not.toBeNull()
   })
 })
@@ -160,7 +163,7 @@ describe('each control keeps its gate', () => {
     const root = await open()
     resetRouterStub()
     setTestPathname('/camera/1')
-    const back = byId(root, 'shell-back')
+    const back = byId(root, 'toolbar-back')
     expect(back).not.toBeNull()
     act(() => {
       fireEvent.click(back as Element)
@@ -206,7 +209,7 @@ describe('the status card', () => {
     setTestViewport(IPHONE_PORTRAIT)
     const root = await open(BUSY_CAMERA, BUSY_HUB)
     await settle()
-    const badge = [...(byId(root, 'shell-top-bar')?.querySelectorAll('[role="button"]') ?? [])].find((el) =>
+    const badge = [...(byId(root, 'screen-toolbar')?.querySelectorAll('[role="button"]') ?? [])].find((el) =>
       /battery/i.test(el.getAttribute('aria-label') ?? ''),
     )
     expect(badge, 'the battery badge').toBeDefined()
@@ -221,7 +224,7 @@ describe('the status card', () => {
 describe('room in the bar', () => {
   const PHONE_390 = { width: 390, height: 844 }
   const bar = (root: HTMLElement): Element => {
-    const el = byId(root, 'shell-top-bar')
+    const el = byId(root, 'screen-toolbar')
     if (el === null) throw new Error('no bar')
     return el
   }
@@ -231,7 +234,7 @@ describe('room in the bar', () => {
     setTestViewport(IPHONE_PORTRAIT)
     const root = await open()
     expect(byId(root, 'timeline-action-quality')?.textContent).toMatch(/^(Auto|High|Medium|Low)$/)
-    expect(byId(root, 'shell-top-bar-overflow')).toBeNull()
+    expect(byId(root, 'screen-toolbar-overflow')).toBeNull()
   })
 
   it('the worst case at 390 pt (PTZ, battery, link) fits on one line without ⋯', async () => {
@@ -243,7 +246,7 @@ describe('room in the bar', () => {
     for (const id of ['timeline-date-pill', 'timeline-nav-camera', ...RIGHT, 'timeline-action-ptz']) {
       expect(has(root, id), id).toBe(true)
     }
-    expect(has(root, 'shell-top-bar-overflow')).toBe(false)
+    expect(has(root, 'screen-toolbar-overflow')).toBe(false)
     const labels = [...bar(root).querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? '')
     expect(labels.some((l) => /^Battery/.test(l))).toBe(true)
     expect(labels.some((l) => /^Connection/.test(l))).toBe(true)
@@ -257,12 +260,12 @@ describe('room in the bar', () => {
     expect(labels.some((l) => /^Battery/.test(l))).toBe(true)
     expect(labels.some((l) => /^Connection/.test(l))).toBe(true)
     expect(has(root, 'timeline-action-quality')).toBe(true)
-    expect(has(root, 'shell-top-bar-overflow')).toBe(true)
+    expect(has(root, 'screen-toolbar-overflow')).toBe(true)
     expect(has(root, 'timeline-action-linked')).toBe(false)
     expect(has(root, 'timeline-action-settings')).toBe(false)
     // Behind ⋯ the control still works: the menu lists it.
     act(() => {
-      fireEvent.click(byId(root, 'shell-top-bar-overflow') as Element)
+      fireEvent.click(byId(root, 'screen-toolbar-overflow') as Element)
     })
     await act(async () => {
       await new Promise((r) => setTimeout(r, 60))

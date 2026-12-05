@@ -12,7 +12,8 @@ import { mountScreen } from '../../testing/mount.js'
 import { resetRouterStub, setTestPathname } from '../../testing/native-stubs/expo-router.js'
 import { ShellFrame } from '../../shell/ShellFrame.js'
 import { useAppStore } from '../app-store.js'
-import { SHELL_STRIP_HEIGHT, webStripHeight } from '../shell-model.js'
+import { PHONE_BAR_HEIGHT, WIDE_BAR_HEIGHT } from '../../navigation/bar-kind.js'
+import { webStripHeight } from '../shell-model.js'
 import { useWebStripStore, usePublishWebStrip, type WebStripState } from '../web-strip-store.js'
 import { AppHost } from '../AppHost.js'
 
@@ -74,8 +75,10 @@ describe('the app host overlay starts below the strip', () => {
     useAppStore.setState({ active: { appId } })
     const view = mountScreen(React.createElement(AppHost))
     const overlay = await view.findByTestId(testId)
-    expect(overlay.style.top).toBe(`${webStripHeight({ topInset: TOP })}px`)
-    expect(webStripHeight({ topInset: TOP })).toBe(SHELL_STRIP_HEIGHT + TOP)
+    // The rail is shown in this suite (`env.rail = true`): the wide bar.
+    expect(overlay.style.top).toBe(`${webStripHeight({ topInset: TOP, railShown: true })}px`)
+    expect(webStripHeight({ topInset: TOP, railShown: true })).toBe(WIDE_BAR_HEIGHT + TOP)
+    expect(webStripHeight({ topInset: TOP, railShown: false })).toBe(PHONE_BAR_HEIGHT + TOP)
   })
 })
 

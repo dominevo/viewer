@@ -138,7 +138,7 @@ export function GridBuilderScreen({ gridId, onClose }: GridBuilderScreenProps) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScreenHeader title={t('v2.gridBuilder.title')} bordered onBack={handleBack} />
+      <ScreenHeader title={t('v2.gridBuilder.title')} onBack={handleBack} />
       {/* Not connected: just the header below. The hub-status overlay at the
           app root conveys the state once, never duplicated by a central
           "connecting/offline" line. (FIX 5) */}

@@ -26,7 +26,8 @@ import { MediaSeriesInfoSheet } from './components/MediaSeriesInfoSheet.js'
 import { MediaCastRow } from './components/MediaCastRow.js'
 import { MediaWatchlistButton } from './components/MediaWatchlistButton.js'
 import { detailFacts } from './media-watchlist.js'
-import { useShellHeader } from '../shell/use-shell-header.js'
+import { ScreenToolbar } from '../components/ui/ScreenToolbar.js'
+import { useToolbarBack } from '../shell/use-toolbar-back.js'
 import { useWatchMenu } from './use-watch-menu.js'
 import type { MediaItemSummary, MediaSummaryRow } from './media-model.js'
 import { useContinue, useEpisodes, useItem, useItemDetails, useMediaUrls, useSeasons, useSetWatchlisted } from './use-media.js'
@@ -139,18 +140,18 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
     router.push(playHref(target.id))
   }
 
-  // The shell's inner bar draws Back and the menu; the hero already carries the title, so the bar is title-less and floats over the hero.
-  useShellHeader({
-    overlay: true,
-    actions:
-      detail === null
-        ? []
-        : [{ id: 'media-series-menu', icon: MoreHorizontal, label: t('media.watch.seriesMenu'), onPress: openSeriesMenu }],
-  })
+  // The section toolbar draws Back and the menu; the hero is page content below it and carries
+  // the title, so the toolbar is title-less (the shell bar above stays the app's).
+  const back = useToolbarBack()
+  const toolbarActions =
+    detail === null
+      ? []
+      : [{ id: 'media-series-menu', icon: MoreHorizontal, label: t('media.watch.seriesMenu'), onPress: openSeriesMenu }]
 
   if (item.isError || (item.isSuccess && detail === null)) {
     return (
       <View style={[styles.page, { backgroundColor: colors.background }]}>
+        <ScreenToolbar onBack={back} />
         <ErrorState title={t('media.series.loadFailed')} onRetry={() => void item.refetch()} />
       </View>
     )
@@ -164,6 +165,7 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
+      <ScreenToolbar onBack={back} actions={toolbarActions} />
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={{ paddingBottom: insets.bottom + SPACING['3xl'] }}

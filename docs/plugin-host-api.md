@@ -49,9 +49,9 @@ SheetModal(props)  SheetHeader(props)  PickerSheet(props)   // the viewer's own 
 MenuRow(props: { label: string; onPress: () => void; icon?: string; destructive?; selected?; disabled?; leading?: ReactNode; trailing?: ReactNode; testID?: string })
 useConfirm(): (o: { title; message?; confirmLabel?; cancelLabel?; destructive? }) => Promise<boolean>
 useNotice(): (o: { title; message?; dismissLabel? }) => void   // one OK button
-ScreenHeader(props)                                          // the viewer's own props
+ScreenToolbar(props: { title?; subtitle?; onBack?: () => void; actions?: readonly KitHeaderAction[] })   // the section toolbar at the top of the plugin's content
 useT(): (key: string, fallback: string) => string
-useHostBack(handler: () => boolean): void                    // optional: answers the shell strip's Back; true = went back inside the plugin, false = leave the app
+useHostBack(handler: () => boolean): void                    // optional: answers a Back forwarded to the host; true = went back inside the plugin, false = leave the app
 GlassSurface(props)  Section(props)  ToggleRow(props)  SelectRow(props)   // the viewer's own props
 DataList<Row>(props: DataListProps<Row>)                       // compact list over a headless table model (see below)
 DataListRow(props: DataListRowProps)                          // the row to render inside it
@@ -65,26 +65,28 @@ kitOrientation: { unlock(): Promise<void>; lockPortrait(): Promise<void> }   // 
 logger: { debug | info | warn | error }(scope: string, message: string, data?: unknown)
 ```
 
-### Shell bar (API 2)
+### Shell bar and section toolbar (API 2)
 
 ```ts
 type KitHeaderAction = { id: string; icon: KitIconName | LucideIcon; label: string; onPress: () => void; badge?: boolean }
-type KitHeaderSpec = { title?: string; subtitle?: string; actions?: readonly KitHeaderAction[]; overlay?: boolean; form?: 'root' | 'inner' }
-useKitShellHeader(spec: KitHeaderSpec | null): void   // null releases
+ScreenToolbar(props: { title?: string; subtitle?: string; onBack?: () => void; actions?: readonly KitHeaderAction[] })
+useKitShellHeader(spec: { title?; subtitle?; actions? } | null): void   // deprecated: drawn as a ScreenToolbar under the bar
 useKitShellImmersive(on: boolean): void                // no shell bars / rail while on
 useKitShellTopInset(): number                          // the top inset the page must still spend
 ```
 
-A plugin screen that calls `useKitShellHeader` gets the normal shell top bar INSTEAD of the web strip:
-`form: 'root'` is avatar + title + actions (section roots), `form: 'inner'` (default) is ‹ + title + actions,
-`overlay: true` makes it transparent and floating over the page (a hero page; the page then spends the top
-inset itself, see `useKitShellTopInset`). The claim is focus-guarded: it is released when the plugin screen
-blurs or unmounts, and the latest focused claim wins. ‹ calls the handler registered with `useHostBack`; when
-none handles it the host leaves the app. `KitIconName` is a bar glyph name (`search`, `settings`, `filter`,
+`useKitShellHeader` is deprecated: it stays so a plugin published before the constant bar keeps working (the frame draws what it declares as a toolbar under the bar, never into it); new code uses `ScreenToolbar`.
+
+The shell's top bar is CONSTANT: over a plugin app it is the strip (avatar where no rail carries it, the
+app's name from its `app-source` label, reload), and a plugin can neither retitle it, hide it nor draw
+over it. A section's title, its Back inside the app and its actions are the plugin's own `ScreenToolbar`,
+drawn at the top of its content: the SAME component the Viewer's native screens draw, left-aligned, above
+the scrolling content (so it stays in view). `KitIconName` is a glyph name (`search`, `settings`, `filter`,
 `refresh`, `heart`, `star`, `plus`, `pencil`, `share`, `download`, `trash`, `info`, `check`, `close`, `more`)
-or an app glyph name (the set `EmptyState` / `MenuRow` take); an unknown one draws the neutral glyph. A plugin
-that declares nothing keeps the strip described below. `useKitShellImmersive(true)` hides the strip / bar and
-the shell rail. The shell's bottom tab bar is never drawn while a plugin app is open: a plugin draws its own.
+or an app glyph name (the set `EmptyState` / `MenuRow` take); an unknown one draws the neutral glyph. The
+actions that do not fit the width go behind `⋯`. `useKitShellImmersive(true)` is for a USER's fullscreen
+(a player) and hides the strip and the shell rail. The shell's bottom tab bar is never drawn while a plugin
+app is open: a plugin draws its own.
 
 ### Deep links
 
@@ -94,9 +96,9 @@ the sub-path: `/media` → `/`, `/media/series` → `/series`, `/media/movies` �
 `/media/play/<id>` → `/play/<id>`, `/media/search` → `/search`, `/media/settings` → `/settings`
 (`src/plugins/media-deep-link.ts`). While the app is still a native route the link renders that route.
 
-A plugin without a header declaration: the shell draws the strip above the plugin (app name, Back, reload) and removes the top safe-area
+The shell draws the strip above every plugin (app name, reload) and removes the top safe-area
 inset from what the plugin sees, so a plugin must not pad the top again. `useHostBack` is an
-addition to host API 1: a bundle that never calls it keeps working and its Back leaves the app.
+addition to host API 1: it answers a Back the plugin's own toolbar forwards to the host.
 
 `icon` on `EmptyState` / `MenuRow` is an app glyph name (the set the app drawer knows); `Icon` takes
 the full catalog. A plugin that needs a native module the binary does not contain cannot be loaded:

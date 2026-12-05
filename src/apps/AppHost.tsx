@@ -24,6 +24,7 @@ import { type AppId, DEFAULT_APP, LAUNCH_COVER_MAX_MS, launchCoversViewer, launc
 import { useAppStore } from './app-store.js'
 import { effectiveAppId, isOnRoute, launchRestoreRoute } from './native-route.js'
 import { webStripHeight } from './shell-model.js'
+import { useShellRailShown } from './use-shell.js'
 import { usePluginChrome } from '../plugins/plugin-chrome.js'
 import { EmbeddedApp } from './EmbeddedApp.js'
 import { applyServerChange } from './server-transition.js'
@@ -111,8 +112,9 @@ export function AppHost(): React.JSX.Element {
   const plugin = info !== null && info.app.entry.kind === 'rn-plugin' ? { ...info, app: { ...info.app, entry: info.app.entry } } : null
   const framed = plugin === null && isWebApp(info)
   // The frame draws the web strip over every web app; the app starts right below it.
-  const belowStrip = webStripHeight({ topInset: useSafeAreaInsets().top })
-  // A plugin that declared its own top bar (or the whole window) covers the strip's place: its frame draws that bar.
+  const railShown = useShellRailShown()
+  const belowStrip = webStripHeight({ topInset: useSafeAreaInsets().top, railShown })
+  // A plugin that asked for the whole window (a user's fullscreen) covers the strip's place.
   const chrome = usePluginChrome()
   const pluginTop = chrome.kind === 'strip' ? belowStrip : 0
 

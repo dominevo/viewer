@@ -48,7 +48,10 @@ function frame(pathname: string): ReturnType<typeof mountScreen> {
   );
 }
 
-/** The tab navigator's bar was visible exactly while a tab root was on screen. */
+/**
+ * Where the bottom bar shows: the tab roots, and (planning#956) every inner screen the shell bar
+ * covers, since that bar is now constant and no screen has to declare one first.
+ */
 const OLD_PREDICATE: Readonly<Record<string, boolean>> = {
   "/": true,
   "/cameras": true,
@@ -56,8 +59,8 @@ const OLD_PREDICATE: Readonly<Record<string, boolean>> = {
   "/grids": true,
   "/notifications": true,
   "/settings": true,
-  "/settings/cameras": false,
-  "/rule/new": false,
+  "/settings/cameras": true,
+  "/rule/new": true,
   "/camera/1": false,
   "/grid/1": false,
   "/media": false,

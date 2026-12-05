@@ -1,8 +1,9 @@
 /**
- * kit-shell — the shell-bar side of `@dominevo/viewer-kit` v2: a plugin screen declares the top
- * bar, asks for the whole window, and reads the inset it must still spend. Same semantics as the
- * viewer's own `useShellHeader` / `useShellImmersive` (focus-guarded: the claim is released when
- * the plugin screen blurs or unmounts); the plugin frame draws what is claimed (`plugin-chrome.ts`).
+ * kit-shell — the shell side of `@dominevo/viewer-kit`: a plugin screen asks for the whole window
+ * (a user's fullscreen) and reads the inset it must still spend. The shell's top bar is constant
+ * and a plugin never declares into it (planning#956): its section title, Back and actions are the
+ * kit's `ScreenToolbar` (`kit-toolbar.tsx`); `useKitShellHeader` stays only as a deprecated bridge. The immersive claim is focus-guarded: released when
+ * the plugin screen blurs or unmounts.
  */
 import { useId, useLayoutEffect, useMemo } from 'react'
 import { useIsFocused } from 'expo-router'
@@ -11,7 +12,7 @@ import { appIconFor } from '../apps/app-icons.js'
 import { useAppStore } from '../apps/app-store.js'
 import { useScreenTopInset } from '../navigation/shell-top-inset.js'
 import { useShellHeader } from '../shell/use-shell-header.js'
-import type { ShellActionDecl, ShellHeaderSpec } from '../shell/shell-frame-types.js'
+import type { ShellActionDecl } from '../shell/shell-frame-types.js'
 import {
   MoreHorizontal,
   Search,
@@ -71,43 +72,33 @@ export interface KitHeaderSpec {
   readonly title?: string
   readonly subtitle?: string
   readonly actions?: readonly KitHeaderAction[]
-  /** A transparent bar floating over the content (hero pages). */
-  readonly overlay?: boolean
-  /** `root` = avatar + title + actions (section roots); `inner` = ‹ + title + actions. Default `inner`. */
-  readonly form?: 'root' | 'inner'
 }
 
-/** The kit's spec as the shell's: icons resolved, `form` always set (it is what marks a plugin's claim). */
-export function toShellSpec(spec: KitHeaderSpec): ShellHeaderSpec {
-  const actions: readonly ShellActionDecl[] | undefined = spec.actions?.map((a) => ({
-    id: a.id,
-    icon: kitIconFor(a.icon),
-    label: a.label,
-    onPress: a.onPress,
-    ...(a.badge === true ? { badge: true } : {}),
-  }))
-  return {
-    form: spec.form ?? 'inner',
-    ...(spec.title !== undefined ? { title: spec.title } : {}),
-    ...(spec.subtitle !== undefined ? { subtitle: spec.subtitle } : {}),
-    ...(spec.overlay === true ? { overlay: true } : {}),
-    ...(actions !== undefined ? { actions } : {}),
-  }
-}
-
-/** Declare the shell top bar for this plugin screen while it is focused; `null` releases it. */
-export function useKitShellHeader(spec: KitHeaderSpec | null): void {
-  // Keyed on the spec's fields, so a plugin that builds its spec inline each render is one claim.
+/**
+ * @deprecated Use the kit's `ScreenToolbar` (planning#956). Kept so a plugin published before the
+ * constant shell bar keeps working: what it declares is drawn as a section toolbar under the
+ * shell bar (never into it), with Back where the shell knows one. Same spec as before, minus
+ * `overlay` / `form`, which no longer change anything.
+ */
+export function useKitShellHeader(spec: (KitHeaderSpec & { readonly overlay?: boolean; readonly form?: 'root' | 'inner' }) | null): void {
   const present = spec !== null
   const title = spec?.title
   const subtitle = spec?.subtitle
-  const overlay = spec?.overlay
-  const form = spec?.form
   const actions = spec?.actions
-  const shellSpec = useMemo(
-    () => toShellSpec({ ...(title !== undefined ? { title } : {}), ...(subtitle !== undefined ? { subtitle } : {}), ...(overlay !== undefined ? { overlay } : {}), ...(form !== undefined ? { form } : {}), ...(actions !== undefined ? { actions } : {}) }),
-    [title, subtitle, overlay, form, actions],
-  )
+  const shellSpec = useMemo(() => {
+    const resolved: readonly ShellActionDecl[] | undefined = actions?.map((a) => ({
+      id: a.id,
+      icon: kitIconFor(a.icon),
+      label: a.label,
+      onPress: a.onPress,
+      ...(a.badge === true ? { badge: true } : {}),
+    }))
+    return {
+      ...(title !== undefined ? { title } : {}),
+      ...(subtitle !== undefined ? { subtitle } : {}),
+      ...(resolved !== undefined ? { actions: resolved } : {}),
+    }
+  }, [title, subtitle, actions])
   useShellHeader(shellSpec, present)
 }
 

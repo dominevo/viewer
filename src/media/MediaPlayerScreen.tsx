@@ -24,7 +24,7 @@ import { useConfirm } from '../components/ui/confirm.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY, withAlpha } from '../theme/tokens.js'
 import { episodeCode, isFinished, resumePositionMs, SEEK_STEP_MS, seekTarget } from './media-progress.js'
-import { useShellImmersive } from '../apps/use-shell.js'
+import { useScreenTopInset } from '../navigation/shell-top-inset.js'
 import { bindBackgroundFlush } from './media-background-flush.js'
 import { createProgressReporter } from './media-progress-reporter.js'
 import { useMediaPrefsStore } from './media-prefs-store.js'
@@ -55,8 +55,8 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
   const { colors } = useTheme()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  // The picture owns the window: no shell bars, its own controls.
-  useShellImmersive(true)
+  // The shell's bar stays over the player (it already spent the top inset); the controls below are the picture's own.
+  const topInset = useScreenTopInset()
   const urls = useMediaUrls()
   const item = useItem(itemId)
   const saved = useProgress(itemId)
@@ -312,7 +312,7 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
             void item.refetch()
           }}
         />
-        <CloseButton top={insets.top} onPress={close} />
+        <CloseButton top={topInset} onPress={close} />
       </View>
     )
   }
@@ -368,12 +368,12 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
       <SeekHint hint={gestures.seekHint} />
       <VolumeHint level={gestures.volume} />
 
-      {locked ? <UnlockLayer top={insets.top + SPACING.md} onUnlock={() => setLocked(false)} /> : null}
+      {locked ? <UnlockLayer top={topInset + SPACING.md} onUnlock={() => setLocked(false)} /> : null}
 
       {controls && !locked ? (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(colors.mediaBlack, 0.45) }]} pointerEvents="box-none">
           <PlayerTopBar
-            paddingTop={insets.top + SPACING.md}
+            paddingTop={topInset + SPACING.md}
             paddingHorizontal={Math.max(insets.left, SPACING.xl)}
             title={detail?.kind === 'episode' ? (parent.data?.title ?? detail.title) : (detail?.title ?? '')}
             subtitle={subtitle}

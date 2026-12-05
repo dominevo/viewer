@@ -79,11 +79,19 @@ describe('one header pattern', () => {
     expect(src).toContain('HEADER_PADDING_TOP')
   })
 
-  it('ScreenHeader draws its actions as GlassButtons and its back as the shell\'s chevron', () => {
+  it('ScreenHeader is the ONE section toolbar and draws nothing of its own (planning#956)', () => {
     const header = readFileSync(path.join(SRC, 'components/ScreenHeader.tsx'), 'utf8')
-    expect(header.match(/<GlassButton/g)?.length).toBe(1)
-    expect(header).toContain('<ShellBackButton')
-    expect(header).not.toContain('HeaderBackButton')
+    expect(header).toContain('<ScreenToolbar')
+    // No bar of its own: no blur panel, no back glyph, no Pressable, nothing written into the shell.
+    expect(header).not.toContain('BlurView')
+    expect(header).not.toContain('<ShellBackButton')
     expect(header).not.toContain('<Pressable')
+    expect(header).not.toContain('useShellHeader')
+  })
+
+  it('the toolbar is left-aligned: the title block follows Back and takes the row, never centred', () => {
+    const toolbar = readFileSync(path.join(SRC, 'components/ui/ScreenToolbar.tsx'), 'utf8')
+    expect(toolbar).toMatch(/titleBlock:\s*\{\s*flex:\s*1/)
+    expect(toolbar).not.toMatch(/textAlign:\s*['"]center|justifyContent:\s*['"]center|position:\s*['"]absolute/)
   })
 })

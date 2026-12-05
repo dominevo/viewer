@@ -1,8 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * Planning#908 kit 2: a plugin app that declares a header (or the whole window) is not given the
- * web strip by the frame; one that declares nothing keeps it. The bottom tab bar stays away.
+ * Planning#908 kit 2 / planning#956: a plugin app always wears the one shell bar (the frame's
+ * strip); only a plugin that asked for the whole window goes without. A header claim never
+ * changes it. The bottom tab bar stays away.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent } from "@testing-library/react";
@@ -76,10 +77,10 @@ describe("a plugin app in the shell frame", () => {
     ["root", false],
     ["inner", false],
     ["inner", true],
-  ] as const)("that declared a %s header (overlay %s) gets no strip from the frame", (form, overlay) => {
+  ] as const)("a claimed %s header (overlay %s) does not take the strip away", (form, overlay) => {
     useShellHeaderStore.getState().claim("plugin", { form, title: "Movie", overlay });
     const view = frame();
-    expect(view.queryByTestId("shell-strip")).toBeNull();
+    expect(view.getAllByTestId("shell-strip")).toHaveLength(1);
     expect(view.queryByTestId("bottom-nav")).toBeNull();
   });
 

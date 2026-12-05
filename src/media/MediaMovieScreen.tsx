@@ -23,7 +23,8 @@ import { MediaCastRow } from './components/MediaCastRow.js'
 import { MediaSeriesInfoSheet } from './components/MediaSeriesInfoSheet.js'
 import { MediaWatchlistButton } from './components/MediaWatchlistButton.js'
 import { detailFacts } from './media-watchlist.js'
-import { useShellHeader } from '../shell/use-shell-header.js'
+import { ScreenToolbar } from '../components/ui/ScreenToolbar.js'
+import { useToolbarBack } from '../shell/use-toolbar-back.js'
 import { useWatchMenu } from './use-watch-menu.js'
 import { useItem, useItemDetails, useMediaUrls, useProgress, useSetWatchlisted } from './use-media.js'
 
@@ -65,18 +66,18 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
         detail === undefined || detail === null ? null : { itemId: movieId, kind: 'movie', on: detail.watchlisted === true },
     })
 
-  // The shell's inner bar draws Back and the menu; the hero already carries the title, so the bar is title-less and floats over the hero.
-  useShellHeader({
-    overlay: true,
-    actions:
-      detail === undefined || detail === null
-        ? []
-        : [{ id: 'media-movie-menu', icon: MoreHorizontal, label: t('media.movie.menu'), onPress: openMenu }],
-  })
+  // The section toolbar draws Back and the menu; the hero is page content below it and carries
+  // the title, so the toolbar is title-less (the shell bar above stays the app's).
+  const back = useToolbarBack()
+  const toolbarActions =
+    detail === undefined || detail === null
+      ? []
+      : [{ id: 'media-movie-menu', icon: MoreHorizontal, label: t('media.movie.menu'), onPress: openMenu }]
 
   if (item.isError || (item.isSuccess && detail === null)) {
     return (
       <View style={[styles.page, { backgroundColor: colors.background }]}>
+        <ScreenToolbar onBack={back} />
         <ErrorState title={t('media.movie.loadFailed')} onRetry={() => void item.refetch()} />
       </View>
     )
@@ -93,6 +94,7 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
+      <ScreenToolbar onBack={back} actions={toolbarActions} />
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + SPACING['3xl'] }}>
         <Pressable
           accessibilityRole="button"

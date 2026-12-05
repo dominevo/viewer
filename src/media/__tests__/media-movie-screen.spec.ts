@@ -12,7 +12,7 @@ import { mountScreen } from '../../testing/mount.js'
 import { routerCalls } from '../../testing/native-stubs/expo-router.js'
 import { MediaMovieScreen } from '../MediaMovieScreen.js'
 import { formatClock, resumePositionMs } from '../media-progress.js'
-import { topHeader, useShellHeaderStore } from '../../shell/shell-header-store.js'
+import { useShellHeaderStore } from '../../shell/shell-header-store.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
@@ -23,11 +23,9 @@ afterEach(() => {
   useShellHeaderStore.setState({ owners: [] })
 })
 
-/** The watched menu now lives in the shell's bar: the screen declares it, the test presses the declaration. */
-function pressDeclaredMenu(): void {
-  const action = topHeader(useShellHeaderStore.getState().owners)?.actions?.find((a) => a.id === 'media-movie-menu')
-  if (action === undefined) throw new Error('the movie page declared no menu action')
-  action.onPress()
+/** The watched menu is the page toolbar's `⋯`-less action: press it by its accessible name. */
+function pressMenu(view: ReturnType<typeof mountScreen>): void {
+  fireEvent.click(view.getByLabelText('Watched options for this movie'))
 }
 
 const movie = {
@@ -103,8 +101,7 @@ describe('MediaMovieScreen', () => {
       hub: { 'mediaLibrary.getItem': movie, 'mediaLibrary.getProgress': null },
     })
     await unwatched.findByText('Play')
-    await waitFor(() => expect(topHeader(useShellHeaderStore.getState().owners)?.actions).toHaveLength(1))
-    pressDeclaredMenu()
+    pressMenu(unwatched)
     await unwatched.findByTestId('media-watch-watched')
     expect(unwatched.queryByTestId('media-watch-unwatched')).toBeNull()
     cleanup()
@@ -113,22 +110,19 @@ describe('MediaMovieScreen', () => {
       hub: { 'mediaLibrary.getItem': movie, 'mediaLibrary.getProgress': done },
     })
     await watched.findByText('Play')
-    await waitFor(() => expect(topHeader(useShellHeaderStore.getState().owners)?.actions).toHaveLength(1))
-    pressDeclaredMenu()
+    pressMenu(watched)
     await watched.findByTestId('media-watch-unwatched')
     expect(watched.queryByTestId('media-watch-watched')).toBeNull()
   })
 
-  it('declares its header into the shell frame and draws no bar or back of its own', async () => {
+  it('draws its Back and menu in its own toolbar and claims nothing in the shell bar', async () => {
     const view = mountScreen(React.createElement(MediaMovieScreen, { movieId: 'm1' }), {
       hub: { 'mediaLibrary.getItem': movie, 'mediaLibrary.getProgress': null },
     })
     await view.findByText('Play')
-    const declared = topHeader(useShellHeaderStore.getState().owners)
-    expect(declared?.title).toBeUndefined()
-    expect(declared?.actions?.map((a) => a.id)).toEqual(['media-movie-menu'])
-    expect(view.queryByLabelText('Back')).toBeNull()
-    expect(view.queryByLabelText('Watched options for this movie')).toBeNull()
+    expect(useShellHeaderStore.getState().owners).toHaveLength(0)
+    expect(view.getByTestId('screen-toolbar')).toBeTruthy()
+    expect(view.getByLabelText('Watched options for this movie')).toBeTruthy()
   })
 
   it('says it could not open a movie the hub does not know', async () => {

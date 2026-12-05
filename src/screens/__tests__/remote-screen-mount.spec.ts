@@ -292,19 +292,14 @@ describe('RemoteScreen', () => {
     await waitFor(() => expect(screen.getByText('State unknown')).toBeTruthy())
   })
 
-  it('keeps clear of the notch and the home indicator, and never names a guessed state', async () => {
+  it('keeps clear of the home indicator, and never names a guessed state', async () => {
     mountScreen(screenFor('TV'), { hub: hub() })
     await screen.findByTestId('remote-key-pw')
     // The test safe area is 47 pt on top and 34 pt below.
     const body = screen.getByTestId('remote-body').firstElementChild as HTMLElement
     expect(parseFloat(getComputedStyle(body).paddingBottom)).toBeGreaterThanOrEqual(34)
-    let node: HTMLElement | null = screen.getByTestId('stub-BlurView').firstElementChild as HTMLElement
-    let top = 0
-    while (node !== null && top < 47) {
-      top = parseFloat(getComputedStyle(node).paddingTop) || 0
-      node = node.parentElement
-    }
-    expect(top).toBeGreaterThanOrEqual(47)
+    // The top inset is the shell bar's (planning#956): the screen draws only its toolbar.
+    expect(screen.getByTestId('screen-toolbar')).toBeTruthy()
     await waitFor(() => expect(screen.getByText('On')).toBeTruthy())
     expect(screen.queryByText(/assumed/i)).toBeNull()
   })

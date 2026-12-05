@@ -1,91 +1,61 @@
 /**
- * ShellStrip — the slim strip (40 px plus the top inset) the shell frame draws over a web app, at
- * every width and on every platform: [avatar] [back] app name · [reload]. The avatar
- * is there only where no rail carries it. Back goes back inside the app while the frame really
- * moves back, and at the app's root returns to the previous screen, or to the Cameras tab when
- * there is none. Nothing of the framed app's own navigation is drawn here: the app owns it.
+ * ShellStrip — the shell bar over a web app (and over a plugin app), at every width and on every
+ * platform: [avatar] [back] app name · [reload]. It IS the shell bar (`ShellBar`, planning#956):
+ * the same height, colours and buttons as the Viewer's own top bar. The avatar is there only where
+ * no rail carries it. A framed web page has no toolbar of its own, so Back stays here for it: it
+ * goes back inside the app while the frame really moves back, and at the app's root returns to
+ * the previous screen, or to the Cameras tab when there is none. A plugin app draws its own
+ * toolbar with its Back, so it passes `back={false}`.
  */
-import React from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import React, { useMemo } from 'react'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { hapticTap } from '../lib/haptics.js'
 import { RotateCw } from '../lib/icons.js'
 import { backOrCameras } from '../navigation/back-or-cameras.js'
+import { BAR_BACK_STYLE, ShellBar } from '../shell/ShellBar.js'
 import { ShellBackButton } from '../shell/ShellBackButton.js'
-import { useTheme } from '../theme/theme-provider.js'
-import { SPACING } from '../theme/tokens.js'
+import type { ShellActionDecl } from '../shell/shell-frame-types.js'
 import { frameController } from './frame-controller.js'
-import { SHELL_STRIP_HEIGHT, stripHasAvatar, webStripHeight } from './shell-model.js'
+import { stripHasAvatar } from './shell-model.js'
 import { ShellAvatarButton } from './ShellAvatarButton.js'
 
 export interface ShellStripProps {
   readonly title: string
   /** The shell rail is drawn: it carries the avatar, the strip does not. */
   readonly railShown: boolean
+  /** Draw the ‹ (a framed web page); a plugin app's own toolbar carries its Back. Default true. */
+  readonly back?: boolean
   readonly onReload?: () => void
 }
 
-export function ShellStrip({ title, railShown, onReload }: ShellStripProps): React.JSX.Element {
+export function ShellStrip({ title, railShown, back = true, onReload }: ShellStripProps): React.JSX.Element {
   const { t } = useTranslation()
-  const { colors } = useTheme()
-  const insets = useSafeAreaInsets()
   const router = useRouter()
   const onBack = (): void => {
     void frameController.back().then((moved) => {
       if (!moved) backOrCameras(router)
     })
   }
+  const actions = useMemo<readonly ShellActionDecl[]>(
+    () =>
+      onReload === undefined
+        ? []
+        : [{ id: 'reload', icon: RotateCw, label: t('v2.apps.reload'), onPress: onReload, testID: 'app-strip-reload' }],
+    [onReload, t],
+  )
   return (
-    <View
+    <ShellBar
       testID="shell-strip"
-      style={[
-        styles.strip,
-        {
-          paddingTop: insets.top,
-          height: webStripHeight({ topInset: insets.top }),
-          paddingLeft: SPACING.lg + (railShown ? 0 : insets.left),
-          paddingRight: SPACING.lg + insets.right,
-          backgroundColor: colors.backgroundElevated,
-          borderBottomColor: colors.border,
-        },
-      ]}
-    >
-      {stripHasAvatar({ railShown }) ? <ShellAvatarButton kind="full" /> : null}
-      <ShellBackButton size={SHELL_STRIP_HEIGHT} testID="app-strip-back" onPress={onBack} />
-      <Text numberOfLines={1} style={[styles.title, { color: colors.foreground }]}>
-        {title}
-      </Text>
-      <View style={styles.spacer} />
-      {onReload !== undefined ? (
-        <Pressable
-          testID="app-strip-reload"
-          onPress={() => {
-            hapticTap()
-            onReload()
-          }}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={t('v2.apps.reload')}
-          style={styles.icon}
-        >
-          <RotateCw size={18} color={colors.foregroundMuted} />
-        </Pressable>
-      ) : null}
-    </View>
+      railShown={railShown}
+      leading={
+        <>
+          {stripHasAvatar({ railShown }) ? <ShellAvatarButton kind="full" /> : null}
+          {back ? <ShellBackButton testID="app-strip-back" onPress={onBack} style={BAR_BACK_STYLE} /> : null}
+        </>
+      }
+      appName={title}
+      actions={actions}
+    />
   )
 }
-
-const styles = StyleSheet.create({
-  strip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  icon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 15, fontWeight: '700', flexShrink: 1 },
-  spacer: { flex: 1 },
-})

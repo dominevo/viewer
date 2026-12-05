@@ -42,7 +42,7 @@ describe('the shell rail has ONE definition', () => {
   })
 
   it('the wide top bar does not add the left inset a second time next to the rail', () => {
-    expect(read('src/shell/ShellTopBar.tsx')).toContain('railShown ? 0 : insets.left')
+    expect(read('src/shell/ShellBar.tsx')).toContain('railShown ? 0 : insets.left')
   })
 
   it('the rail is hidden while a screen is immersive', () => {

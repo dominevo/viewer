@@ -53,9 +53,9 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Cameras: the list options are one bar action", () => {
-  it("the bar has the menu action; pressing it shows the items; no speed-dial remains", async () => {
+  it("the toolbar has the menu action; pressing it shows the items; no speed-dial remains", async () => {
     const view = mountRoot("/cameras", React.createElement(CamerasScreen));
-    const bar = view.getByTestId("shell-top-bar");
+    const bar = view.getByTestId("screen-toolbar");
     const action = view.getByTestId("cameras-list-menu");
     expect(bar.contains(action)).toBe(true);
     expect(action.getAttribute("aria-label")).toBe("Camera list options");
@@ -80,11 +80,11 @@ describe("Cameras: the list options are one bar action", () => {
 });
 
 describe("Library: the primary '+' is in the bar once, not in the filter row", () => {
-  it("Faces: new person is in shell-top-bar exactly once", () => {
+  it("Faces: new person is in screen-toolbar exactly once", () => {
     const view = mountRoot("/events", React.createElement(FaceReviewScreen));
     const all = view.getAllByTestId("face-review-action-new-person");
     expect(all).toHaveLength(1);
-    expect(view.getByTestId("shell-top-bar").contains(all[0] as HTMLElement)).toBe(true);
+    expect(view.getByTestId("screen-toolbar").contains(all[0] as HTMLElement)).toBe(true);
     expect(view.getByTestId("face-review-filter-bar").contains(all[0] as HTMLElement)).toBe(false);
   });
 
@@ -98,10 +98,10 @@ describe("Library: the primary '+' is in the bar once, not in the filter row", (
       const all = view.getAllByTestId("artifacts-action-create-export");
       expect(all).toHaveLength(1);
       const plus = all[0] as HTMLElement;
-      expect(view.getByTestId("shell-top-bar").contains(plus)).toBe(true);
+      expect(view.getByTestId("screen-toolbar").contains(plus)).toBe(true);
       expect(view.getByTestId("artifacts-filter-bar").contains(plus)).toBe(false);
       if (pathname === "/artifacts") {
-        expect(view.getByTestId("shell-top-bar").textContent).toContain("Media");
+        expect(view.getByTestId("screen-toolbar").textContent).toContain("Media");
       }
       expect(view.queryByText("Garden")).toBeNull();
       fireEvent.click(plus);

@@ -1,9 +1,10 @@
 /**
  * @vitest-environment jsdom
  *
- * A root page's actions live in the frame's top bar (planning#915, step 5b): the page declares
- * them through `useShellHeader`, the root bar draws them before the bell, and the page itself no
- * longer draws a row or a floating button for them.
+ * A root page's actions (planning#915 step 5b, planning#956): a page not yet moved to its own
+ * `ScreenToolbar` still declares them through `useShellHeader`; the frame draws them in a toolbar
+ * UNDER the one shell bar (the bell stays in the bar), and the page itself draws no row or
+ * floating button for them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent } from "@testing-library/react";
@@ -21,7 +22,6 @@ import { resetRouterStub, setTestPathname } from "../../testing/native-stubs/exp
 import { ShellFrame } from "../ShellFrame.js";
 import { useShellHeaderStore } from "../shell-header-store.js";
 import type { ShellActionDecl } from "../shell-frame-types.js";
-import { splitRootActions } from "../ShellTopBar.js";
 import { useShellHeader } from "../use-shell-header.js";
 
 vi.mock("../../connection/ConnectionProvider.js", async () =>
@@ -65,14 +65,13 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("the root bar draws the focused page's declared actions", () => {
-  it("a declared action sits in the bar BEFORE the bell, and presses through", () => {
+describe("a root page's declared actions are drawn in a toolbar under the shell bar", () => {
+  it("a declared action sits in the toolbar, the bell in the bar, and presses through", () => {
     const view = mountRoot("/cameras", React.createElement(Declares, { actions: [ACTION] }));
-    const bar = view.getByTestId("shell-top-bar");
     const action = view.getByTestId("demo-action");
-    const bell = view.getByTestId("shell-top-bar-bell");
-    expect(bar.contains(action)).toBe(true);
-    expect(action.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(view.getByTestId("screen-toolbar").contains(action)).toBe(true);
+    expect(view.getByTestId("shell-top-bar").contains(action)).toBe(false);
+    expect(view.getByTestId("shell-top-bar").contains(view.getByTestId("shell-top-bar-bell"))).toBe(true);
     expect(action.getAttribute("aria-label")).toBe("Demo action");
     fireEvent.click(action);
     expect(onPress).toHaveBeenCalledTimes(1);
@@ -83,30 +82,21 @@ describe("the root bar draws the focused page's declared actions", () => {
     expect(view.getByTestId("shell-top-bar-bell")).toBeTruthy();
     expect(view.queryByTestId("demo-action")).toBeNull();
   });
-
-  it("past two page actions the extras move behind one overflow, the first stays", () => {
-    const more: ShellActionDecl[] = ["a", "b", "c"].map((id) => ({ ...ACTION, id, testID: id }));
-    const split = splitRootActions(more, 2);
-    expect(split.inline.map((a) => a.id)).toEqual(["a"]);
-    expect(split.overflow.map((a) => a.id)).toEqual(["b", "c"]);
-    expect(splitRootActions(more.slice(0, 2), 2).overflow).toEqual([]);
-    expect(splitRootActions(more, null).inline).toHaveLength(3);
-  });
 });
 
 describe("a root page no longer draws the buttons it declared", () => {
-  it("Grids: the create '+' is in the bar (grids-create) and not in the page", () => {
+  it("Grids: the create '+' is in the toolbar (grids-create) and not in the page", () => {
     useGridStore.setState({
       grids: [{ id: "g1", name: "Wall", serverId: TEST_SERVER_ID, cameraIds: [1] } satisfies Grid],
       hydrated: true,
     });
     const view = mountRoot("/grids", React.createElement(GridsScreen));
     const create = view.getByTestId("grids-create");
-    expect(view.getByTestId("shell-top-bar").contains(create)).toBe(true);
+    expect(view.getByTestId("screen-toolbar").contains(create)).toBe(true);
     expect(view.getAllByTestId("grids-create")).toHaveLength(1);
   });
 
-  it("Scenes: refresh is declared into the bar, with no ScreenHeader of its own", () => {
+  it("Scenes: refresh is declared into the toolbar, with no ScreenHeader of its own", () => {
     const src = readFileSync(path.join(SRC, "screens/scenes/ScenesScreen.tsx"), "utf8");
     expect(src).toContain("useShellHeader({ actions })");
     expect(src).not.toMatch(/<ScreenHeader/);
