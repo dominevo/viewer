@@ -53,6 +53,8 @@ ScreenHeader(props)                                          // the viewer's own
 useT(): (key: string, fallback: string) => string
 useHostBack(handler: () => boolean): void                    // optional: answers the shell strip's Back; true = went back inside the plugin, false = leave the app
 GlassSurface(props)  Section(props)  ToggleRow(props)  SelectRow(props)   // the viewer's own props
+DataList<Row>(props: DataListProps<Row>)                       // compact list over a headless table model (see below)
+DataListRow(props: DataListRowProps)                          // the row to render inside it
 useKitLanguage(): { preference: string; resolved: 'en' | 'it' | string }   // the viewer's language setting; re-renders on change
 useKitMediaOrigin(): { origin: string | null; ready: boolean; reportFailure(): void }   // hub address for media bytes: the viewer's raced origin (mixed-content rules on web), the connected hub until it answers
 kitOrientation: { unlock(): Promise<void>; lockPortrait(): Promise<void> }   // guarded: no-ops on web
@@ -100,3 +102,29 @@ the registry is the whole surface.
 
 A plugin runs with the app's full privileges. Only first-party or signed addons may ship one, and the
 hub admin installs it.
+
+## DataList — a headless table, drawn compact
+
+The table logic is `useDataTable(definition, rows)` from `@dominevo/ui-library/headless` (bundled
+in the plugin, not a host module). `DataList` is the viewer's presentation of what it returns: a sticky
+header with a search field and a sort button (a sheet of the sortable columns; the current column flips
+direction), a scrolling row of multi-select filter chips with counts and a Clear chip (a filter with more
+than six options is one chip that opens a sheet), then the rows and "N of M · sorted by X".
+
+```tsx
+const table = useDataTable(definition, rows)
+<DataList
+  table={table}
+  sortColumns={definition.columns.filter((c) => c.sortable).map((c) => ({ id: c.id, label: c.label }))}
+  keyExtractor={(row) => row.id}
+  renderRow={(row) => <DataListRow title={row.name} subtitle={row.room} thumbnail={{ uri: row.image, glyph: 'thermometer' }}
+                                   values={[row.value]} status="warning" statusLabel="Low battery" onPress={() => open(row)} />}
+/>
+```
+
+`table` is the controller as returned (the kit reads `rows`, `totalCount`, `filteredCount`, `filters`,
+`filtersActive`, `search`, `sort`, `setSearch`, `toggleFilter`, `clearFilters`, `setSort`). Optional:
+`searchPlaceholder`, `optionLabel(filterId, value)`, `emptyText`. The row's `status` is
+`success | warning | danger | info | neutral`; `statusGlyph` / `thumbnail.glyph` are icon-catalog keys.
+Added to host API 2 without a bump (additive, like `useNotice`): a plugin that needs it declares
+`hostApi` 2 and must treat a missing export as "update the app" via its own guard.

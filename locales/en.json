@@ -4707,6 +4707,21 @@
       "failed": "The search could not run. Check that Dominevo is allowed to use the local network.",
       "searchAgain": "Search again",
       "use": "Use {{name}}"
+    },
+    "dataList": {
+      "searchPlaceholder": "Search",
+      "sortButton": "Sort",
+      "sortTitle": "Sort by",
+      "noSort": "No sort",
+      "negated": "Not {{label}}",
+      "clear": "Clear",
+      "clearAll": "Clear filters",
+      "footer": "{{shown}} of {{total}} · sorted by {{sort}}",
+      "footerUnsorted": "{{shown}} of {{total}}",
+      "emptyTitle": "No results",
+      "emptyBody": "Nothing matches the search and filters.",
+      "noRows": "Nothing to show yet.",
+      "thumbnail": "Preview unavailable"
     }
   },
   "prototype": {

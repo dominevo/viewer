@@ -4707,6 +4707,21 @@
       "failed": "La ricerca non è partita. Controlla che Dominevo possa usare la rete locale.",
       "searchAgain": "Cerca di nuovo",
       "use": "Usa {{name}}"
+    },
+    "dataList": {
+      "searchPlaceholder": "Cerca",
+      "sortButton": "Ordina",
+      "sortTitle": "Ordina per",
+      "noSort": "Nessun ordine",
+      "negated": "Non {{label}}",
+      "clear": "Azzera",
+      "clearAll": "Azzera filtri",
+      "footer": "{{shown}} di {{total}} · ordinati per {{sort}}",
+      "footerUnsorted": "{{shown}} di {{total}}",
+      "emptyTitle": "Nessun risultato",
+      "emptyBody": "Niente corrisponde a ricerca e filtri.",
+      "noRows": "Ancora niente da mostrare.",
+      "thumbnail": "Anteprima non disponibile"
     }
   },
   "prototype": {

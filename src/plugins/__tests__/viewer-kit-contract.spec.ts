@@ -34,6 +34,15 @@ describe('viewer-kit contract', () => {
     expect(doc).toContain('deadlineMs')
   })
 
+  it('exports DataList and DataListRow and the doc names them', () => {
+    const kit = read('../viewer-kit.ts')
+    const doc = read('../../../docs/plugin-host-api.md')
+    expect(kit).toContain("export { DataList, type DataListProps }")
+    expect(kit).toContain("export { DataListRow,")
+    expect(doc).toContain('DataList<Row>(props')
+    expect(doc).toContain('DataListRow(props')
+  })
+
   it('the host exposes the kit under its real module id', () => {
     expect(read('../host-modules.ts')).toContain("'@dominevo/viewer-kit': ViewerKit")
   })
