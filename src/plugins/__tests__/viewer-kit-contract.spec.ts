@@ -48,23 +48,23 @@ describe('viewer-kit contract', () => {
     expect(doc).toContain('DataListRow(props')
   })
 
-  it('exports DeviceControls and DeviceEvents additively (host API stays 2) and the doc names them', () => {
+  it('exports DeviceControls and DeviceEvents additively (host API is 3, raised only by the section toolbar) and the doc names them', () => {
     const kit = read('../viewer-kit.ts')
     const doc = read('../../../docs/plugin-host-api.md')
     expect(kit).toContain("export { DeviceControls, DeviceEvents,")
     expect(doc).toContain('DeviceControls(props: { deviceId: number })')
     expect(doc).toContain('DeviceEvents(props: { deviceId: number; limit?: number })')
-    expect(read('../host-registry.ts')).toContain('export const HOST_API = 2')
+    expect(read('../host-registry.ts')).toContain('export const HOST_API = 3')
   })
 
-  it('exports useKitIsAdmin over the hub-confirmed role and SettingsSchemaForm, and the doc names both (host API stays 2)', () => {
+  it('exports useKitIsAdmin over the hub-confirmed role and SettingsSchemaForm, and the doc names both (host API is 3, raised only by the section toolbar)', () => {
     const kit = read('../viewer-kit.ts')
     const doc = read('../../../docs/plugin-host-api.md')
     expect(kit).toMatch(/export function useKitIsAdmin\(\): boolean \{\s*return useIsAdmin\(\)/)
     expect(kit).toContain("export { SettingsSchemaForm,")
     expect(doc).toContain('useKitIsAdmin(): boolean')
     expect(doc).toContain('SettingsSchemaForm(props: { addonId: string; cap: string; scope?')
-    expect(read('../host-registry.ts')).toContain('export const HOST_API = 2')
+    expect(read('../host-registry.ts')).toContain('export const HOST_API = 3')
   })
 
   it('the settings form writes only through Save: no write from a field handler', () => {
