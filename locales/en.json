@@ -4721,6 +4721,22 @@
       "emptyBody": "Nothing matches the search and filters.",
       "noRows": "Nothing to show yet.",
       "thumbnail": "Preview unavailable"
+    },
+    "kitDevice": {
+      "controlsUnavailable": "This device could not be read.",
+      "eventsUnavailable": "Events could not be loaded.",
+      "eventsEmpty": "No events yet.",
+      "toneFailed": "Command failed",
+      "toneDone": "Command sent",
+      "toneChange": "Changed by the device",
+      "actorUser": "By {{name}}",
+      "actorAddon": "By {{name}}",
+      "actorAction": "Automation action {{name}}",
+      "actorScheduler": "Schedule {{name}}",
+      "actorComposition": "By a composed device",
+      "actorNode": "By another node",
+      "actorDevice": "The device itself",
+      "actorUnknown": "Unknown source"
     }
   },
   "prototype": {

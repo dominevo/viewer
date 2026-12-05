@@ -4721,6 +4721,22 @@
       "emptyBody": "Niente corrisponde a ricerca e filtri.",
       "noRows": "Ancora niente da mostrare.",
       "thumbnail": "Anteprima non disponibile"
+    },
+    "kitDevice": {
+      "controlsUnavailable": "Impossibile leggere il dispositivo.",
+      "eventsUnavailable": "Impossibile caricare gli eventi.",
+      "eventsEmpty": "Nessun evento per ora.",
+      "toneFailed": "Comando non riuscito",
+      "toneDone": "Comando inviato",
+      "toneChange": "Cambiato dal dispositivo",
+      "actorUser": "Da {{name}}",
+      "actorAddon": "Da {{name}}",
+      "actorAction": "Azione di automazione {{name}}",
+      "actorScheduler": "Pianificazione {{name}}",
+      "actorComposition": "Da un dispositivo composto",
+      "actorNode": "Da un altro nodo",
+      "actorDevice": "Il dispositivo stesso",
+      "actorUnknown": "Origine sconosciuta"
     }
   },
   "prototype": {

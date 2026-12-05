@@ -55,6 +55,8 @@ useHostBack(handler: () => boolean): void                    // optional: answer
 GlassSurface(props)  Section(props)  ToggleRow(props)  SelectRow(props)   // the viewer's own props
 DataList<Row>(props: DataListProps<Row>)                       // compact list over a headless table model (see below)
 DataListRow(props: DataListRowProps)                          // the row to render inside it
+DeviceControls(props: { deviceId: number })                    // the device's state and controls: the accessory panel's own row for that device id
+DeviceEvents(props: { deviceId: number; limit?: number })      // the device's recent events (commands sent to it, changes it made), newest first; limit defaults to 20, at most 100
 useKitLanguage(): { preference: string; resolved: 'en' | 'it' | string }   // the viewer's language setting; re-renders on change
 useKitMediaOrigin(): { origin: string | null; ready: boolean; reportFailure(): void }   // hub address for media bytes: the viewer's raced origin (mixed-content rules on web), the connected hub until it answers
 kitOrientation: { unlock(): Promise<void>; lockPortrait(): Promise<void> }   // guarded: no-ops on web
@@ -97,6 +99,13 @@ addition to host API 1: a bundle that never calls it keeps working and its Back 
 `icon` on `EmptyState` / `MenuRow` is an app glyph name (the set the app drawer knows); `Icon` takes
 the full catalog. A plugin that needs a native module the binary does not contain cannot be loaded:
 the registry is the whole surface.
+
+`DeviceControls` and `DeviceEvents` (planning#949) are the device detail a plugin's own sheet shows for a
+device id: `DeviceControls` is the same row the camera accessory panel draws (the hub's row model with its
+value and control; the registry control when the hub has no model), `DeviceEvents` reads the hub's device
+transitions (who commanded the device and what it changed by itself). Also added to host API 2 without a bump:
+a plugin guards them like `DataList` (`typeof kit.DeviceControls === 'function'`) and on an older app keeps its
+own content.
 
 ## Trust
 

@@ -41,6 +41,7 @@ export { DataList, type DataListProps } from '../components/ui/DataList.js'
 export { DataListRow, type DataListRowProps, type DataListThumbnail, type DataListStatusTone } from '../components/ui/DataListRow.js'
 export type { KitTableController, KitTableFilter, KitTableFilterOption, KitTableSort, KitTableSortColumn } from '../components/ui/data-list-model.js'
 export { SelectRow } from '../components/ui/SelectRow.js'
+export { DeviceControls, DeviceEvents, type DeviceControlsProps, type DeviceEventsProps } from './kit-device.js'
 export { useKitShellHeader, useKitShellImmersive, useKitShellTopInset, type KitHeaderAction, type KitHeaderSpec, type KitIconName } from './kit-shell.js'
 
 export interface KitTheme {

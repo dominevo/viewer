@@ -43,6 +43,15 @@ describe('viewer-kit contract', () => {
     expect(doc).toContain('DataListRow(props')
   })
 
+  it('exports DeviceControls and DeviceEvents additively (host API stays 2) and the doc names them', () => {
+    const kit = read('../viewer-kit.ts')
+    const doc = read('../../../docs/plugin-host-api.md')
+    expect(kit).toContain("export { DeviceControls, DeviceEvents,")
+    expect(doc).toContain('DeviceControls(props: { deviceId: number })')
+    expect(doc).toContain('DeviceEvents(props: { deviceId: number; limit?: number })')
+    expect(read('../host-registry.ts')).toContain('export const HOST_API = 2')
+  })
+
   it('the host exposes the kit under its real module id', () => {
     expect(read('../host-modules.ts')).toContain("'@dominevo/viewer-kit': ViewerKit")
   })
