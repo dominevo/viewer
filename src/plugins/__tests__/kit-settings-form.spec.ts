@@ -1,0 +1,108 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * SettingsSchemaForm over the real tree and the wire stub: Discard and Save put every cell back on the
+ * served values (a cell keeps typed text of its own), an invalid number blocks Save, and a Save sends
+ * only the keys that changed.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import React from 'react'
+
+import { hubCalls } from '../../testing/hub-stub.js'
+import { resetStubConnection } from '../../testing/connection-stub.js'
+import { mountScreen } from '../../testing/mount.js'
+import { SettingsSchemaForm } from '../kit-settings-form.js'
+
+vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
+
+const VIEW = { $secret: 'secret://media/cluster/token', v: 1, set: true }
+const SCHEMA = {
+  sections: [
+    {
+      id: 'main',
+      title: 'Main',
+      fields: [
+        { type: 'text', key: 'name', label: 'Name', value: 'alpha' },
+        { type: 'number', key: 'rescan', label: 'Rescan', value: 60, min: 0, required: true },
+        { type: 'number', key: 'retries', label: 'Retries', value: 3, min: 0 },
+        { type: 'password', key: 'token', label: 'Token', value: VIEW },
+      ],
+    },
+  ],
+}
+
+function mount(): void {
+  mountScreen(React.createElement(SettingsSchemaForm, { addonId: 'media-library', cap: 'media-library' }), {
+    hub: { 'addonSettings.getScopedSettings': SCHEMA, 'addonSettings.updateScopedSettings': { success: true } },
+  })
+}
+const input = (label: string): HTMLInputElement => screen.getByLabelText(label) as HTMLInputElement
+const type = (label: string, value: string): void => {
+  fireEvent.change(input(label), { target: { value } })
+}
+const ready = async (): Promise<void> => {
+  await screen.findByLabelText('Rescan')
+}
+const button = (label: string): HTMLElement => screen.getByRole('button', { name: label })
+
+beforeEach(resetStubConnection)
+afterEach(cleanup)
+
+describe('SettingsSchemaForm', () => {
+  it('shows the served value again after Discard, with no invalid message left', async () => {
+    mount()
+    await ready()
+    type('Rescan', '-5')
+    expect(screen.getAllByText('Enter a valid number').length).toBeGreaterThan(0)
+    fireEvent.click(button('Discard'))
+    await waitFor(() => expect(input('Rescan').value).toBe('60'))
+    expect(screen.queryByText('Enter a valid number')).toBeNull()
+  })
+
+  it('blocks Save while a number is invalid', async () => {
+    mount()
+    await ready()
+    type('Name', 'beta')
+    type('Rescan', 'abc')
+    expect(button('Save').getAttribute('aria-disabled')).toBe('true')
+    type('Rescan', '90')
+    expect(button('Save').getAttribute('aria-disabled')).not.toBe('true')
+  })
+
+  it('closes the secret box and says Set again after Discard', async () => {
+    mount()
+    await ready()
+    fireEvent.click(button('Replace'))
+    type('Token — New value', 'hunter2')
+    expect(screen.getByText('Replaced on save')).toBeTruthy()
+    fireEvent.click(button('Discard'))
+    await waitFor(() => expect(screen.queryByLabelText('Token — New value')).toBeNull())
+    expect(screen.getByText('Set')).toBeTruthy()
+    expect(button('Replace')).toBeTruthy()
+  })
+
+  it('saves only the changed keys, and a cleared optional number as null', async () => {
+    mount()
+    await ready()
+    type('Name', 'beta')
+    type('Retries', '')
+    fireEvent.click(button('Save'))
+    await waitFor(() => expect(hubCalls().some((c) => c.kind === 'mutate')).toBe(true))
+    const call = hubCalls().find((c) => c.kind === 'mutate')
+    expect(call?.input).toEqual({
+      addonId: 'media-library',
+      cap: 'media-library',
+      scope: 'cluster',
+      patch: { name: 'beta', retries: null },
+    })
+  })
+
+  it('refuses to empty a required number', async () => {
+    mount()
+    await ready()
+    type('Rescan', '')
+    expect(screen.getAllByText('Enter a valid number').length).toBeGreaterThan(0)
+    expect(button('Save').getAttribute('aria-disabled')).toBe('true')
+  })
+})

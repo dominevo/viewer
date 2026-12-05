@@ -36,7 +36,7 @@ export interface CellProps {
   readonly field: SettingsField
   /** The draft value. */
   readonly value: unknown
-  /** What the hub served: a secret reverts to it, a number's text re-reads it. */
+  /** What the hub served: a secret reverts to it. A cell holds typed text, so the form remounts it on Discard and Save. */
   readonly original: unknown
   readonly onChange: (value: unknown) => void
   /** A cell whose typed text is not a valid value says so; the form then blocks Save. */
@@ -83,7 +83,7 @@ function NumberCell({ field, value, onChange, onValidity, id, last }: CellProps 
   const { colors } = useTheme()
   const [textValue, setTextValue] = useState<string | null>(null)
   const shown = textValue ?? (typeof value === 'number' ? String(value) : '')
-  const bounds = { ...(field.min !== undefined ? { min: field.min } : {}), ...(field.max !== undefined ? { max: field.max } : {}) }
+  const bounds = { required: field.required, ...(field.min !== undefined ? { min: field.min } : {}), ...(field.max !== undefined ? { max: field.max } : {}), ...(field.step !== undefined ? { step: field.step } : {}) }
   const parsed = parseNumberInput(shown, bounds)
   const invalid = textValue !== null && !parsed.ok
   return (
@@ -187,7 +187,7 @@ function ArrayCell({ field, value, original, onChange, onValidity, id, last }: C
         return (
           <View key={`${String(row[field.itemIdKey] ?? '')}:${index}`} style={[styles.rowCard, { borderColor: colors.border, backgroundColor: colors.background }]}>
             <View style={styles.rowHead}>
-              <Text style={[styles.rowTitle, { color: colors.foreground }]} numberOfLines={1}>{rowTitle(row, index, field.rowTitleTemplate)}</Text>
+              <Text style={[styles.rowTitle, { color: colors.foreground }]} numberOfLines={1}>{rowTitle(row, index, field.rowTitleTemplate, { row: (position) => t('v2.kitSettings.rowN', { count: position }), missing: t('v2.kitSettings.rowMissing') })}</Text>
               {field.reorderable ? (
                 <>
                   <IconButton label={t('v2.kitSettings.moveUp')} onPress={() => set(moveRow(rows, index, -1))}><ChevronUp size={ICON.lg} color={index === 0 ? colors.foregroundDisabled : colors.foregroundMuted} /></IconButton>

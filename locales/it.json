@@ -4764,7 +4764,9 @@
       "noRows": "Nessuna voce",
       "none": "Nessuno",
       "addValue": "Aggiungi un valore",
-      "addValueTitle": "Aggiungi un valore"
+      "addValueTitle": "Aggiungi un valore",
+      "rowN": "Riga {{count}}",
+      "rowMissing": "—"
     }
   },
   "prototype": {

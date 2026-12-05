@@ -43,7 +43,7 @@ export interface ArrayRowRules {
 export type SettingsField =
   | (FieldBase & { readonly kind: 'text' })
   | (FieldBase & { readonly kind: 'textarea' })
-  | (FieldBase & { readonly kind: 'number'; readonly min?: number; readonly max?: number; readonly unit?: string })
+  | (FieldBase & { readonly kind: 'number'; readonly min?: number; readonly max?: number; readonly step?: number; readonly required: boolean; readonly unit?: string })
   | (FieldBase & { readonly kind: 'boolean' })
   | (FieldBase & { readonly kind: 'select'; readonly options: readonly SettingsOption[] })
   | (FieldBase & { readonly kind: 'multiselect'; readonly options: readonly SettingsOption[]; readonly creatable: boolean })
@@ -163,13 +163,16 @@ function parseField(raw: unknown): SettingsField | null {
     case 'number': {
       const min = numberOf(raw['min'])
       const max = numberOf(raw['max'])
+      const step = numberOf(raw['step'])
       const unit = text(raw['unit'])
       return {
         ...base,
         kind: 'number',
         initial: initialOf(raw, null),
+        required: raw['required'] === true,
         ...(min !== undefined ? { min } : {}),
         ...(max !== undefined ? { max } : {}),
+        ...(step !== undefined ? { step } : {}),
         ...(unit !== undefined ? { unit } : {}),
       }
     }
@@ -314,17 +317,25 @@ export function secretState(initial: unknown, draft: unknown): SecretState {
 export interface NumberBounds {
   readonly min?: number
   readonly max?: number
+  readonly step?: number
+  /** A required number cannot be emptied; an optional one can, and is then cleared (`null`). */
+  readonly required?: boolean
 }
 
-export type NumberInput = { readonly ok: true; readonly value: number } | { readonly ok: false }
+export type NumberInput = { readonly ok: true; readonly value: number | null } | { readonly ok: false }
 
+/** Same rules as the admin UI's number field: min, max and step bound the value, `required` forbids empty. */
 export function parseNumberInput(raw: string, bounds: NumberBounds): NumberInput {
   const trimmed = raw.trim()
-  if (trimmed === '') return { ok: false }
+  if (trimmed === '') return bounds.required === true ? { ok: false } : { ok: true, value: null }
   const value = Number(trimmed)
   if (!Number.isFinite(value)) return { ok: false }
   if (bounds.min !== undefined && value < bounds.min) return { ok: false }
   if (bounds.max !== undefined && value > bounds.max) return { ok: false }
+  if (bounds.step !== undefined && bounds.step > 0) {
+    const steps = (value - (bounds.min ?? 0)) / bounds.step
+    if (Math.abs(steps - Math.round(steps)) > 1e-9) return { ok: false }
+  }
   return { ok: true, value }
 }
 
@@ -366,12 +377,19 @@ export function replaceRow(rows: readonly SettingsRow[], index: number, row: Set
   return rows.map((current, at) => (at === index ? row : current))
 }
 
-/** A row's heading: the template resolved against the row, an em dash for what is missing, else `Row N`. */
-export function rowTitle(row: SettingsRow, index: number, template: string | undefined): string {
-  if (template === undefined) return `Row ${index + 1}`
+export interface RowTitleLabels {
+  /** The heading of a row with no template, from its 1-based position. */
+  readonly row: (position: number) => string
+  /** What stands in for a template key the row has no value for. */
+  readonly missing: string
+}
+
+/** A row's heading: the template resolved against the row, `labels.missing` for what is absent, else `labels.row(N)`. */
+export function rowTitle(row: SettingsRow, index: number, template: string | undefined, labels: RowTitleLabels): string {
+  if (template === undefined) return labels.row(index + 1)
   return template.replace(/\{(\w+)\}/g, (_, key: string) => {
     const value = row[key]
-    return typeof value === 'string' && value !== '' ? value : typeof value === 'number' ? String(value) : '—'
+    return typeof value === 'string' && value !== '' ? value : typeof value === 'number' ? String(value) : labels.missing
   })
 }
 

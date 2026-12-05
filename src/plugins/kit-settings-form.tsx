@@ -65,6 +65,8 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
   })
 
   const [draft, setDraft] = useState<SettingsValues>({})
+  /** Bumped on Discard and Save: a cell keeps typed text of its own, so every cell is remounted from the values. */
+  const [epoch, setEpoch] = useState(0)
   const [invalid, setInvalid] = useState<ReadonlySet<string>>(new Set())
   const schema = served.data ?? null
   const initial = useMemo(() => (schema === null ? {} : initialValues(schema)), [schema])
@@ -81,6 +83,7 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
     onSuccess: async () => {
       setDraft({})
       setInvalid(new Set())
+      setEpoch((n) => n + 1)
       await queryClient.invalidateQueries({ queryKey })
     },
     onError: (error: Error) => {
@@ -102,6 +105,7 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
   const discard = (): void => {
     setDraft({})
     setInvalid(new Set())
+    setEpoch((n) => n + 1)
   }
 
   if (served.isError) return <Note tone="danger" text={t('v2.kitSettings.unavailable')} />
@@ -119,7 +123,7 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
             {section.description !== undefined ? <Note text={section.description} /> : null}
             {visible.map((field, index) => (
               <FieldCell
-                key={field.key}
+                key={`${epoch}:${field.key}`}
                 id={field.key}
                 field={field}
                 value={values[field.key]}
@@ -132,9 +136,9 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
           </Section>
         )
       })}
-      {pending > 0 ? (
+      {pending > 0 || invalid.size > 0 ? (
         <View style={[styles.bar, { backgroundColor: colors.backgroundElevated, borderColor: colors.border }]}>
-          <Text style={[styles.count, { color: colors.foregroundMuted }]}>{t('v2.kitSettings.pending', { count: pending })}</Text>
+          <Text style={[styles.count, { color: colors.foregroundMuted }]}>{pending > 0 ? t('v2.kitSettings.pending', { count: pending }) : t('v2.kitSettings.invalidNumber')}</Text>
           <Button label={t('v2.kitSettings.discard')} kind="secondary" onPress={discard} disabled={save.isPending} />
           <Button label={t('v2.kitSettings.save')} onPress={() => save.mutate()} busy={save.isPending} disabled={invalid.size > 0} />
         </View>

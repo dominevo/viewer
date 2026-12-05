@@ -4764,7 +4764,9 @@
       "noRows": "No entries",
       "none": "None",
       "addValue": "Add a value",
-      "addValueTitle": "Add a value"
+      "addValueTitle": "Add a value",
+      "rowN": "Row {{count}}",
+      "rowMissing": "—"
     }
   },
   "prototype": {

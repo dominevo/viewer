@@ -201,7 +201,11 @@ describe('numbers', () => {
   it('parses a typed number and refuses text, empties and out-of-range', () => {
     expect(parseNumberInput('15', { min: 0 })).toEqual({ ok: true, value: 15 })
     expect(parseNumberInput('abc', {})).toEqual({ ok: false })
-    expect(parseNumberInput('', {})).toEqual({ ok: false })
+    expect(parseNumberInput('', { required: true })).toEqual({ ok: false })
+    expect(parseNumberInput('', {})).toEqual({ ok: true, value: null })
+    expect(parseNumberInput('7', { min: 1, step: 2 })).toEqual({ ok: true, value: 7 })
+    expect(parseNumberInput('8', { min: 1, step: 2 })).toEqual({ ok: false })
+    expect(parseNumberInput('0.3', { step: 0.1 })).toEqual({ ok: true, value: 0.3 })
     expect(parseNumberInput('-1', { min: 0 })).toEqual({ ok: false })
     expect(parseNumberInput('9', { max: 5 })).toEqual({ ok: false })
   })
@@ -228,9 +232,10 @@ describe('array rows', () => {
     expect(removeRow(rows, 0, 3)).toHaveLength(3)
   })
   it('titles a row from the template, an em dash for a missing key, Row N without one', () => {
-    expect(rowTitle(rows[0]!, 0, '{name}')).toBe('A')
-    expect(rowTitle({ name: '' }, 0, '{host}:{name}')).toBe('—:—')
-    expect(rowTitle({}, 1, undefined)).toBe('Row 2')
+    const labels = { row: (n: number) => `Riga ${n}`, missing: '?' }
+    expect(rowTitle(rows[0]!, 0, '{name}', labels)).toBe('A')
+    expect(rowTitle({ name: '' }, 0, '{host}:{name}', labels)).toBe('?:?')
+    expect(rowTitle({}, 1, undefined, labels)).toBe('Riga 2')
   })
 })
 
