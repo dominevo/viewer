@@ -8,9 +8,9 @@
  */
 
 /** The contract version this build of the viewer implements. A bundle built for a newer one is refused. */
-export const HOST_API = 3
+export const HOST_API = 4
 
-/** The ids a plugin may require at host API 2 and 3 (API 1 bundles use the first ten; API 3 adds no id, only the kit's `ScreenToolbar`). */
+/** The ids a plugin may require at host API 2, 3 and 4 (API 1 bundles use the first ten; API 3 and 4 add no id, only kit exports). */
 export const HOST_MODULE_IDS = [
   'react',
   'react-native',

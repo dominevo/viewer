@@ -229,7 +229,7 @@ const createStyles = (_colors: ColorTokens) =>
   })
 
 /** Glyph + label drawn twice, muted under lit, and the lit one's opacity is the cross-fade. */
-function TabFace({
+export function TabFace({
   icon: Icon,
   label,
   active,

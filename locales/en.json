@@ -4720,7 +4720,12 @@
       "emptyTitle": "No results",
       "emptyBody": "Nothing matches the search and filters.",
       "noRows": "Nothing to show yet.",
-      "thumbnail": "Preview unavailable"
+      "thumbnail": "Preview unavailable",
+      "errorTitle": "Could not load",
+      "retry": "Try again",
+      "loadingMore": "Loading more",
+      "sortBy": "Sort by {{label}}",
+      "rowMenu": "More actions"
     },
     "kitDevice": {
       "controlsUnavailable": "This device could not be read.",
@@ -4767,6 +4772,9 @@
       "addValueTitle": "Add a value",
       "rowN": "Row {{count}}",
       "rowMissing": "—"
+    },
+    "appSections": {
+      "settings": "Settings"
     }
   },
   "prototype": {

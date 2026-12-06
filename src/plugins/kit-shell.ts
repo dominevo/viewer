@@ -68,6 +68,8 @@ export interface KitHeaderAction {
   readonly label: string
   readonly onPress: () => void
   readonly badge?: boolean
+  /** Host API 4: always behind the toolbar's `⋯`, whatever the room. */
+  readonly overflow?: boolean
 }
 
 export interface KitHeaderSpec {

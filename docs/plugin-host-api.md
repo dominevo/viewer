@@ -1,9 +1,10 @@
-# Plugin host API (version 2)
+# Plugin host API (version 4)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Version 2 is additive over 1: the host accepts bundles declaring `hostApi` 1 or 2 and refuses 3 with the
-"update the app" screen; a bundle declaring 2 on a host that only knows 1 is refused the same way.
+Versions 2, 3 and 4 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 4 and refuses 5 with
+the "update the app" screen; a bundle declaring 4 on a host that only knows 3 is refused the same way. An app
+built for 3 keeps loading on a host at 4. API 4 adds kit exports only (below), no module id.
 
 ## App entry
 
@@ -15,12 +16,12 @@ fetched once, then read from disk / the Cache API). A `hostApi` above the app's 
 ## Bundle
 
 Plain JS source, evaluated as `new Function('require', 'module', 'exports', source)`. It sets
-`module.exports.default` (the root component) and `module.exports.hostApi` (a number, `<= 2` here).
+`module.exports.default` (the root component) and `module.exports.hostApi` (a number, `<= 4` here).
 Root props: `{ appId: string, initialPath: string }`. The root is mounted inside
 `NavigationIndependentTree`: it brings its own navigator.
 
 `require(id)` returns the host's module, or throws
-`Error("module <id> is not provided by this app (host API 3)")`. Provided ids: `react`,
+`Error("module <id> is not provided by this app (host API 4)")`. Provided ids: `react`,
 `react-native`, `react-native-video`, `expo-image`, `react-native-safe-area-context`,
 `expo-linear-gradient`, `@tanstack/react-query` (the app's own client), `@react-navigation/native`,
 `@react-navigation/native-stack`, `@dominevo/viewer-kit`, and (API 2, native code already in the binary)
@@ -87,6 +88,68 @@ or an app glyph name (the set `EmptyState` / `MenuRow` take); an unknown one dra
 actions that do not fit the width go behind `⋯`. `useKitShellImmersive(true)` is for a USER's fullscreen
 (a player) and hides the strip and the shell rail. The shell's bottom tab bar is never drawn while a plugin
 app is open: a plugin draws its own.
+
+### Sections, toolbar and tables (API 4)
+
+Added by planning#960; a plugin that needs them declares `hostApi: 4` and guards with `typeof kit.AppSections === 'function'` only
+if it also wants to run on an older host. The shell standard they implement is `docs/design/2026-12-06-shell-app-standard.md`
+in the server repository.
+
+```ts
+AppSections(props: {
+  sections: readonly { id: string; label: string; icon: KitIconName; badge?: boolean | number; render: () => ReactElement }[]   // 1..4, bar order
+  initial?: string
+  settings?: { schema?: { addonId: string; cap: string; sectionIds?: string[] }; render?: () => ReactElement }
+  onChange?: (id: string) => void
+  stateKey?: string          // where the active section is kept between mounts; default 'app'
+})
+useAppSectionsHidden(hidden: boolean): void          // a pushed screen hides the selector while mounted
+useAppSectionsSettingsAction(): KitHeaderAction | null   // one-section apps: Settings as a toolbar action
+```
+
+`AppSections` draws the viewer's own bottom bar (same glass capsule, sliding pill and glyph faces as the viewer's tabs)
+under 720 px and a side list from 720 px, and reserves the bar's footprint so content is never under it. More than 4
+sections, a missing icon, a duplicate id or the id `settings` throws in development and is logged and dropped in
+production. The Settings entry is appended and drawn by the kit ONLY when the app has something for the user: its
+`settings.render`, or the schema form for an admin (`useKitIsAdmin()`); otherwise there is no entry. One section draws
+no bar; Settings is then the toolbar action `useAppSectionsSettingsAction()` returns, and opens as a pushed screen
+whose Back returns to the section. A pushed screen (editor, detail) calls `useAppSectionsHidden(true)` and answers
+the host Back itself with `useHostBack`: handlers run most recent first, so Back pops the pushed screen before it leaves
+the app. The active section is kept per `stateKey` for the life of the host process (a remount or a deep link returns to
+it); it is not written to disk.
+
+`ScreenToolbar` (API 4): at most two actions are drawn, the `plus` create action always the last of them; every other
+action, and any with `overflow: true`, sits behind the `⋯` menu. Actions are icons with a spoken `label`, never text buttons.
+`KitHeaderAction` gains `overflow?: boolean`.
+
+`DataList` (API 4) keeps its API and adds:
+
+```ts
+DataList<Row>(props: DataListProps<Row> & {
+  mode?: 'auto' | 'rows' | 'columns'         // default 'auto': rows under 720 px, real columns from 720 px (the 720 content cap is lifted)
+  columns?: readonly KitColumn<Row>[]        // the phone roles; draws the pinned column header (tap: asc, desc, default)
+  state?: 'loading' | 'error' | 'ready'      // skeleton rows of the final shape / the retry state
+  error?: { message: string; onRetry?: () => void }
+  empty?: { icon: string; title: string; body?: string; action?: { label: string; onPress: () => void } }
+  onEndReached?: () => void; loadingMore?: boolean
+  groupBy?: { key: (row) => string; label: (key: string) => string }
+  defaultOrder?: (row: Row) => string        // with no sort picked: this name ascending, ties broken by keyExtractor
+  onRowPress?: (row: Row) => void            // columns mode
+  renderRow: (row: Row, fold: { detail: string }) => ReactElement   // fold.detail: the muted second line the detail columns make
+})
+KitColumn<Row> = { id: string; label: string; mobile: 'primary' | 'keep' | 'detail' | 'sheet' | 'hidden'; width?: number | 'flex';
+                   align?: 'start' | 'end'; headerIcon?: KitIconName; value?: (row) => unknown; text?: (row) => string | null; cell?: (row) => ReactElement }
+```
+
+Roles are the admin table's (D862 / D1091): exactly one `primary`, at most two `keep` beside it, `detail` columns fold into one
+muted line (` · `-joined, column order), `hidden` and `sheet` are not drawn on the phone. A table with no or two primaries, or
+more than two `keep` columns, throws in development. Rows keep the position they had at the last sort, filter or search change:
+a row flipped by its own switch does not jump; a different set of rows takes a new snapshot. The headless `TableColumn.mobile`
+and its stable tie-break belong to `@dominevo/ui-library`; until it carries them the roles are declared on `KitColumn`.
+
+`DataListRow` (API 4) adds `titleLines?: 1 | 2`, `control?: { kind: 'switch'; value; label; disabled?; onChange }` (one instant
+control, 44 px target, its press never reaches `onPress`), `badges?` (`{ label; tone?; icon?; muted? }`, at most three then `+N`),
+`menu?` (`{ id; label; icon?; destructive?; onPress }`, the `⋯`: an anchored menu from 720 px, a sheet on the phone) and `dimmed?`.
 
 ### Deep links
 
@@ -164,4 +227,4 @@ Added to host API 2 without a bump (additive, like `useNotice`): a plugin that n
 
 ## Host API 3
 
-API 3 raises the floor for an app that draws its section title with the kit's `ScreenToolbar`: an older viewer has no such export, so such an app declares `hostApi: 3` and an older viewer refuses it with the "update the app" screen instead of crashing at render. The ids a plugin may require are unchanged.
+API 3 raises the floor for an app that draws its section title with the kit's `ScreenToolbar`: an older viewer has no such export, so such an app declares `hostApi: 3` and an older viewer refuses it with the "update the app" screen instead of crashing at render. The ids a plugin may require are unchanged. API 4 does the same for an app that uses `AppSections`, the toolbar's two-action rule or the new `DataList` / `DataListRow` props: it declares `hostApi: 4`.

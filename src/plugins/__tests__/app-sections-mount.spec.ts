@@ -1,0 +1,119 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * `AppSections` in the tree (host API 4): the bar for 2..4 sections, none for one, the Settings
+ * entry only when the user has something in it, the side list from 720 px, the selector hidden
+ * while a pushed screen is mounted, and the active section returning after a remount.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import React from 'react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { Text } from 'react-native'
+
+import { ThemeProvider } from '../../theme/theme-provider.js'
+import '../../app/i18n.js'
+import { setTestViewport } from '../../testing/viewport-control.js'
+import { forgetActiveSections } from '../app-sections-model.js'
+import { runHostBack } from '../host-back.js'
+
+vi.stubGlobal('__DEV__', true)
+let admin = false
+vi.mock('../../data/use-me.js', () => ({ useIsAdmin: () => admin }))
+vi.mock('../kit-settings-form.js', async () => {
+  const { createElement } = await import('react')
+  const { Text: T } = await import('react-native')
+  return { SettingsSchemaForm: () => createElement(T, null, 'schema-form') }
+})
+vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
+
+import { AppSections, useAppSectionsHidden, useAppSectionsSettingsAction, type KitAppSection } from '../AppSections.js'
+
+const text = (s: string): React.ReactElement => React.createElement(Text, null, s)
+const sec = (id: string): KitAppSection => ({ id, label: id.toUpperCase(), icon: 'film', render: () => text(`body-${id}`) })
+const sections = (props: React.ComponentProps<typeof AppSections>) => render(React.createElement(ThemeProvider, null, React.createElement(AppSections, props)))
+
+beforeEach(() => {
+  admin = false
+  forgetActiveSections()
+  setTestViewport({ width: 390, height: 844 })
+})
+afterEach(cleanup)
+
+describe('AppSections', () => {
+  it('draws the bottom bar for two sections and switches the body on a press', () => {
+    sections({ sections: [sec('a'), sec('b')] })
+    expect(screen.getByTestId('app-sections-bar')).toBeTruthy()
+    expect(screen.getByText('body-a')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('app-section-b'))
+    expect(screen.getByText('body-b')).toBeTruthy()
+  })
+
+  it('draws no selector for one section', () => {
+    sections({ sections: [sec('a')] })
+    expect(screen.queryByTestId('app-sections-bar')).toBeNull()
+    expect(screen.getByText('body-a')).toBeTruthy()
+  })
+
+  it('refuses five sections in development', () => {
+    expect(() => sections({ sections: ['a', 'b', 'c', 'd', 'e'].map(sec) })).toThrow(/at most 4/)
+  })
+
+  it('has no Settings entry when the app has nothing for this user', () => {
+    sections({ sections: [sec('a'), sec('b')], settings: { schema: { addonId: 'x', cap: 'y' } } })
+    expect(screen.queryByTestId('app-section-settings')).toBeNull()
+  })
+
+  it('shows Settings last for a non-admin when the app renders rows, and the schema form for an admin', () => {
+    const view = sections({ sections: [sec('a'), sec('b')], settings: { render: () => text('app-rows'), schema: { addonId: 'x', cap: 'y' } } })
+    fireEvent.click(screen.getByTestId('app-section-settings'))
+    expect(screen.getByText('app-rows')).toBeTruthy()
+    expect(screen.queryByText('schema-form')).toBeNull()
+    view.unmount()
+    admin = true
+    sections({ sections: [sec('a'), sec('b')], settings: { schema: { addonId: 'x', cap: 'y' } } })
+    fireEvent.click(screen.getByTestId('app-section-settings'))
+    expect(screen.getByText('schema-form')).toBeTruthy()
+  })
+
+  it('draws the side list from 720 px and no bottom bar', () => {
+    setTestViewport({ width: 1024, height: 768 })
+    sections({ sections: [sec('a'), sec('b')] })
+    expect(screen.getByTestId('app-sections-side')).toBeTruthy()
+    expect(screen.queryByTestId('app-sections-bar')).toBeNull()
+  })
+
+  it('hides the selector while a pushed screen is mounted', () => {
+    const Pushed = (): null => {
+      useAppSectionsHidden(true)
+      return null
+    }
+    sections({ sections: [sec('a'), { ...sec('b'), render: () => React.createElement(Pushed) }] })
+    expect(screen.getByTestId('app-sections-bar')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('app-section-b'))
+    expect(screen.queryByTestId('app-sections-bar')).toBeNull()
+  })
+
+  it('restores the active section after a remount', () => {
+    const first = sections({ sections: [sec('a'), sec('b')] })
+    fireEvent.click(screen.getByTestId('app-section-b'))
+    first.unmount()
+    sections({ sections: [sec('a'), sec('b')] })
+    expect(screen.getByText('body-b')).toBeTruthy()
+  })
+
+  it('a one-section app reaches Settings through a toolbar action, and Back returns to the section', () => {
+    const Root = (): React.ReactElement => {
+      const action = useAppSectionsSettingsAction()
+      return React.createElement('button', { 'data-testid': 'open-settings', onClick: action?.onPress }, action === null ? 'no-action' : action.label)
+    }
+    sections({ sections: [{ ...sec('a'), render: () => React.createElement(Root) }], settings: { render: () => text('app-rows') } })
+    fireEvent.click(screen.getByTestId('open-settings'))
+    expect(screen.getByText('app-rows')).toBeTruthy()
+    let went = false
+    act(() => {
+      went = runHostBack()
+    })
+    expect(went).toBe(true)
+    expect(screen.getByTestId('open-settings')).toBeTruthy()
+  })
+})

@@ -10,6 +10,7 @@ import React, { useMemo } from 'react'
 import { ScreenToolbar as Toolbar } from '../components/ui/ScreenToolbar.js'
 import type { ShellActionDecl } from '../shell/shell-frame-types.js'
 import { kitIconFor, type KitHeaderAction } from './kit-shell.js'
+import { splitToolbarActions } from './kit-toolbar-model.js'
 
 export interface KitToolbarProps {
   readonly title?: string
@@ -17,20 +18,21 @@ export interface KitToolbarProps {
   readonly subtitle?: string
   /** Back within the app; absent = no Back (a section root). */
   readonly onBack?: () => void
+  /** At most two are drawn (the `plus` create action last of them); the rest sit behind `⋯` (API 4). */
   readonly actions?: readonly KitHeaderAction[]
 }
 
 export function ScreenToolbar({ title, subtitle, onBack, actions }: KitToolbarProps): React.JSX.Element {
-  const resolved = useMemo<readonly ShellActionDecl[]>(
-    () =>
-      (actions ?? []).map((a) => ({
-        id: a.id,
-        icon: kitIconFor(a.icon),
-        label: a.label,
-        onPress: a.onPress,
-        ...(a.badge === true ? { badge: true } : {}),
-      })),
-    [actions],
-  )
-  return <Toolbar title={title} subtitle={subtitle} onBack={onBack} actions={resolved} />
+  const { visible, overflow } = useMemo(() => {
+    const decl = (a: KitHeaderAction): ShellActionDecl => ({
+      id: a.id,
+      icon: kitIconFor(a.icon),
+      label: a.label,
+      onPress: a.onPress,
+      ...(a.badge === true ? { badge: true } : {}),
+    })
+    const split = splitToolbarActions(actions ?? [])
+    return { visible: split.visible.map(decl), overflow: split.overflow.map(decl) }
+  }, [actions])
+  return <Toolbar title={title} subtitle={subtitle} onBack={onBack} actions={visible} overflowActions={overflow} />
 }

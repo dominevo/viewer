@@ -4720,7 +4720,12 @@
       "emptyTitle": "Nessun risultato",
       "emptyBody": "Niente corrisponde a ricerca e filtri.",
       "noRows": "Ancora niente da mostrare.",
-      "thumbnail": "Anteprima non disponibile"
+      "thumbnail": "Anteprima non disponibile",
+      "errorTitle": "Impossibile caricare",
+      "retry": "Riprova",
+      "loadingMore": "Caricamento in corso",
+      "sortBy": "Ordina per {{label}}",
+      "rowMenu": "Altre azioni"
     },
     "kitDevice": {
       "controlsUnavailable": "Impossibile leggere il dispositivo.",
@@ -4767,6 +4772,9 @@
       "addValueTitle": "Aggiungi un valore",
       "rowN": "Riga {{count}}",
       "rowMissing": "—"
+    },
+    "appSections": {
+      "settings": "Impostazioni"
     }
   },
   "prototype": {
