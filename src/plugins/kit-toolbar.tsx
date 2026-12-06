@@ -18,7 +18,7 @@ export interface KitToolbarProps {
   readonly subtitle?: string
   /** Back within the app; absent = no Back (a section root). */
   readonly onBack?: () => void
-  /** At most two are drawn (the `plus` create action last of them); the rest sit behind `⋯` (API 4). */
+  /** Declared order, fitted to the width. An action with `overflow: true` (API 4) switches to the two-visible rule: `plus` last of them, the rest behind `⋯`. */
   readonly actions?: readonly KitHeaderAction[]
 }
 
@@ -31,7 +31,11 @@ export function ScreenToolbar({ title, subtitle, onBack, actions }: KitToolbarPr
       onPress: a.onPress,
       ...(a.badge === true ? { badge: true } : {}),
     })
-    const split = splitToolbarActions(actions ?? [])
+    const list = actions ?? []
+    // The old path (declared order, fitted to the width by the base toolbar) stays for every app that
+    // marks no action `overflow` — hostApi 1-3 apps and API 4 apps alike.
+    if (!list.some((a) => a.overflow === true)) return { visible: list.map(decl), overflow: undefined }
+    const split = splitToolbarActions(list)
     return { visible: split.visible.map(decl), overflow: split.overflow.map(decl) }
   }, [actions])
   return <Toolbar title={title} subtitle={subtitle} onBack={onBack} actions={visible} overflowActions={overflow} />

@@ -172,3 +172,26 @@ describe('DataListRow additions', () => {
     expect(screen.queryByTestId('r-menu')).toBeNull()
   })
 })
+
+describe('DataList legacy callers', () => {
+  it('a bare list (no columns, no defaultOrder) renders table.rows as given and follows a source reorder', () => {
+    const view = list()
+    const order = (): (string | null)[] => screen.getAllByTestId(/^row-/).map((el) => el.getAttribute('data-testid'))
+    expect(order()).toEqual(['row-2', 'row-3', 'row-1'])
+    const reordered = [rows[2]!, rows[0]!, rows[1]!]
+    view.rerender(
+      React.createElement(
+        ThemeProvider,
+        null,
+        React.createElement(DataList<R>, {
+          table: controller({ rows: reordered }),
+          sortColumns: [{ id: 'name', label: 'Name' }],
+          keyExtractor: (r) => r.id,
+          renderRow: (r, fold) => React.createElement(DataListRow, { title: r.name, subtitle: fold.detail, testID: `row-${r.id}` }),
+          testID: 'list',
+        }),
+      ),
+    )
+    expect(order()).toEqual(['row-1', 'row-2', 'row-3'])
+  })
+})

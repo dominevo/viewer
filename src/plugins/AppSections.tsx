@@ -3,7 +3,7 @@
  * lists 1..4 sections; the kit draws the viewer's own bottom bar (same glass capsule, pill and
  * glyph faces as `BottomNavBar`) under 720 px and a side list from 720 px, appends a Settings entry
  * only when the app has something to show for this user, hides the selector while a pushed screen
- * is mounted (`useAppSectionsHidden`) and keeps the active section so a remount returns to it.
+ * is mounted (`useAppSectionsHidden`) and keeps the active section in memory per `stateKey` so a remount returns to it (lost on app restart; never written to disk).
  */
 import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'

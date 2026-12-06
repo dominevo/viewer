@@ -4,7 +4,7 @@
  * dot or glyph. Presentational: the plugin decides what each slot says.
  */
 import React, { memo, useState } from 'react'
-// ui-check-ok: the row's one instant control is the bare switch beside the title (ToggleRow is a whole row)
+// ui-check-ok: the row's one instant control is the bare switch beside the title (ToggleRow is a whole row); the 44 px hit area is the wrapping Pressable (minWidth and height ROW_CONTROL_HIT), not the 31 px native switch
 import { Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
 
 import { CatalogIcon } from '../CatalogIcon.js'

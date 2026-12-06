@@ -115,8 +115,8 @@ production. The Settings entry is appended and drawn by the kit ONLY when the ap
 no bar; Settings is then the toolbar action `useAppSectionsSettingsAction()` returns, and opens as a pushed screen
 whose Back returns to the section. A pushed screen (editor, detail) calls `useAppSectionsHidden(true)` and answers
 the host Back itself with `useHostBack`: handlers run most recent first, so Back pops the pushed screen before it leaves
-the app. The active section is kept per `stateKey` for the life of the host process (a remount or a deep link returns to
-it); it is not written to disk.
+the app. The active section is kept per `stateKey` in memory for the life of the host process (a remount or a deep link returns to
+it); it is lost on app restart and never written to disk.
 
 `ScreenToolbar` (API 4): at most two actions are drawn, the `plus` create action always the last of them; every other
 action, and any with `overflow: true`, sits behind the `⋯` menu. Actions are icons with a spoken `label`, never text buttons.
@@ -142,7 +142,7 @@ KitColumn<Row> = { id: string; label: string; mobile: 'primary' | 'keep' | 'deta
 ```
 
 Roles are the admin table's (D862 / D1091): exactly one `primary`, at most two `keep` beside it, `detail` columns fold into one
-muted line (` · `-joined, column order), `hidden` and `sheet` are not drawn on the phone. A table with no or two primaries, or
+muted line (` · `-joined, column order), `hidden` and `sheet` are not drawn on the phone. A `sheet` column is not reachable on a phone yet (there is no sheet UI): that is a follow-up, so declare only data the phone can do without. A table with no or two primaries, or
 more than two `keep` columns, throws in development. Rows keep the position they had at the last sort, filter or search change:
 a row flipped by its own switch does not jump; a different set of rows takes a new snapshot. The headless `TableColumn.mobile`
 and its stable tie-break belong to `@dominevo/ui-library`; until it carries them the roles are declared on `KitColumn`.

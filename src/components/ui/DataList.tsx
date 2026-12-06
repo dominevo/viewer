@@ -119,11 +119,13 @@ export function DataList<Row>({
   const snapshot = useRef<OrderSnapshot | null>(null)
   const signature = JSON.stringify([table.sort, table.search, table.filters.map((f) => [f.id, f.options.filter((o) => o.selected).map((o) => o.value)])])
   const ordered = useMemo(() => {
+    // Legacy callers (no `columns`, no `defaultOrder`) render `table.rows` exactly as before.
+    if (columns === undefined && defaultOrder === undefined) return table.rows
     const base = table.sort === null && defaultOrder !== undefined ? orderByNameThenKey(table.rows, defaultOrder, keyExtractor) : table.rows
     const held = applySnapshotOrder(snapshot.current, base, keyExtractor, signature)
     snapshot.current = held.snapshot
     return held.rows
-  }, [table.rows, table.sort, defaultOrder, keyExtractor, signature])
+  }, [table.rows, table.sort, columns, defaultOrder, keyExtractor, signature])
   const items = useMemo(() => groupRows(ordered, groupBy), [ordered, groupBy])
   const [sortOpen, setSortOpen] = useState(false)
   const [menuFilterId, setMenuFilterId] = useState<string | null>(null)
