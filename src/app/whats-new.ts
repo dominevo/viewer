@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.51',
+    date: '2026-12-06',
+    notes: {
+      en: ['Apps: the page title now sits in the same place on every screen'],
+      it: ['App: il titolo della pagina ora è nello stesso punto su ogni schermata'],
+    },
+  },
+  {
     version: '0.1.50',
     date: '2026-12-05',
     notes: {
