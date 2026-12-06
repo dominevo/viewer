@@ -97,15 +97,17 @@ describe('the retired wrappers are gone, not merely unused', () => {
   it('and nothing imports them', () => {
     const names = ['FloatingPanel', 'QualityPicker', 'CameraMenuPanel', 'StorageManagementModal', 'EventsManagementModal']
     for (const file of POLICED_SOURCES) {
+      // One read per file: ten per file timed this scan out on a loaded machine.
+      const source = read(file)
       for (const name of names) {
         // The import specifier and the JSX use — never the prose. Two of the
         // panels' docblocks explain what the float they replaced did wrong, and
         // a guard that forbade saying the word would only teach the next person
         // to delete the explanation.
-        expect(read(file), `${file} imports ${name}`).not.toMatch(
+        expect(source, `${file} imports ${name}`).not.toMatch(
           new RegExp(`from '[^']*/${name}\\.js'`),
         )
-        expect(read(file), `${file} renders ${name}`).not.toContain(`<${name}`)
+        expect(source, `${file} renders ${name}`).not.toContain(`<${name}`)
       }
     }
   })
