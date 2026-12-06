@@ -28,6 +28,7 @@ import { X } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { log } from '../../lib/logger.js'
+import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
 
 /** What the stage should draw. */
 export type ViewerMedia =
@@ -66,7 +67,7 @@ export interface MediaViewerModalProps {
 
 export const MediaViewerModal = memo(function MediaViewerModal(props: MediaViewerModalProps) {
   return (
-    <Modal visible={props.visible} animationType="slide" transparent onRequestClose={props.onClose}>
+    <Modal visible={props.visible} animationType="slide" transparent supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={props.onClose}>
       {props.visible ? <MediaViewerBody {...props} /> : null}
     </Modal>
   )

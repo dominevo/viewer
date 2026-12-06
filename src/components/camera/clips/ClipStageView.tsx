@@ -56,6 +56,7 @@ import { log } from '../../../lib/logger.js'
 import type { ClipStage } from '../../../clips/clip-stage.js'
 import { clipSheetShows } from '../../../clips/clip-stage.js'
 import type { ClipPlaybackState } from '../../../clips/use-clip-playback.js'
+import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
 
 export interface ClipStageViewProps {
   readonly stage: ClipStage
@@ -124,7 +125,7 @@ export function ClipStageView({
           : null
 
   return (
-    <Modal visible animationType="slide" transparent={false} onRequestClose={onClose}>
+    <Modal visible animationType="slide" transparent={false} supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
       <View
         testID={CLIP_STAGE_TEST_ID}
         style={[StyleSheet.absoluteFill, styles.stage, { backgroundColor: colors.background }]}

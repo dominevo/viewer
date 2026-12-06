@@ -30,6 +30,7 @@ import {
   type PopoverSize,
   type WindowRect,
 } from './popover-placement.js'
+import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
 
 export interface PlaybackBarPopoverProps {
   readonly open: boolean
@@ -84,7 +85,7 @@ function PortalledMenu({ onClose, anchorRef, children }: PlaybackBarPopoverProps
   const direction: PopoverDirection = placement?.direction ?? 'up'
 
   return (
-    <Modal transparent visible animationType="none" onRequestClose={onClose}>
+    <Modal transparent visible animationType="none" supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
       <View style={StyleSheet.absoluteFill} onLayout={onPortalLayout}>
         <Pressable
           style={StyleSheet.absoluteFill}

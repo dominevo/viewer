@@ -52,6 +52,7 @@ import { ImageOff, Trash2 } from '../../lib/icons.js'
 import { useConfirm } from '../ui/confirm.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, withAlpha } from '../../theme/tokens.js'
+import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
 
 export interface IdentityAuditModalProps {
   /** Null = closed. The person to analyse when open. */
@@ -214,6 +215,7 @@ export function IdentityAuditModal({
       visible={identityId !== null}
       transparent
       animationType="fade"
+      supportedOrientations={MODAL_ORIENTATIONS}
       onRequestClose={onClose}
     >
       <View style={[styles.backdrop, { backgroundColor: withAlpha(colors.background, 0.5) }]}>

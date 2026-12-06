@@ -23,6 +23,7 @@ import { SPACING, RADIUS } from '../../theme/tokens.js'
 import { useCameras } from '../../data/use-cameras.js'
 import { CustomZoneDrawOverlay } from '../camera/CustomZoneDrawOverlay.js'
 import type { NcMaskPolygonShape } from '../../data/notification-center.js'
+import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
 
 interface CustomZoneFieldProps {
   readonly value: readonly NcMaskPolygonShape[]
@@ -166,6 +167,7 @@ export function CustomZoneField({ value, onChange }: CustomZoneFieldProps) {
         visible={drawing && effectiveId !== null}
         animationType="fade"
         transparent
+        supportedOrientations={MODAL_ORIENTATIONS}
         onRequestClose={() => setDrawing(false)}
       >
         {drawing && effectiveId !== null ? (

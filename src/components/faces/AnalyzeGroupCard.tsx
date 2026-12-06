@@ -70,6 +70,7 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { mediaImageSource } from '../../data/track-media-uri.js'
 import { includedGroupFaceIds, type AnalyzeGroupMember, type AnalyzeGroupRow } from '../../data/face-cluster-review.js'
+import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
 
 /**
  * The `accessibilityActions` name for "open this crop large".
@@ -220,6 +221,7 @@ export const AnalyzeGroupCard = memo(function AnalyzeGroupCard({
         visible={detailMember !== undefined}
         transparent
         animationType="fade"
+        supportedOrientations={MODAL_ORIENTATIONS}
         onRequestClose={closeDetail}
       >
         <View style={styles.detailBackdrop}>
