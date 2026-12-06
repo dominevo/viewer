@@ -1,8 +1,7 @@
 /**
  * plugin-chrome — which shell chrome a plugin app wears, as pure rules plus the one hook that feeds
- * them (planning#956). The shell's bar is constant: a plugin app always wears the strip (the shell
- * bar with the app's name) and draws its own section toolbar in its content (`ScreenToolbar`, from
- * the kit). The one exception is a plugin that asks for the whole window as a USER action
+ * them (planning#956). There is ONE bar: a plugin app always wears the strip (the shell
+ * bar), and the kit's `ScreenToolbar` declares its title, Back and actions into it (no second row). The one exception is a plugin that asks for the whole window as a USER action
  * (`useKitShellImmersive`: a player's fullscreen), which draws no bar. The frame, the app host and
  * the plugin frame all ask THIS, so none of them can disagree about who draws the top edge.
  */

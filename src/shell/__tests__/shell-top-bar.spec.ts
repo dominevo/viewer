@@ -1,10 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * The shell's top bar (planning#915, planning#956): ONE constant bar that names the current app,
- * with the avatar and the bell, on every route the frame covers. A screen never retitles it; the
- * section's own title is the page's toolbar. The bell is the Viewer's root action, lit on
- * /notifications; the tab navigator no longer draws a bar of its own.
+ * The shell's top bar (planning#915, planning#956): ONE bar per screen, [avatar | ‹] Title … [actions],
+ * on every route the frame covers. The screen declares the title and actions into it; there is
+ * no second toolbar row and no bell. The tab navigator draws no bar of its own.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent } from "@testing-library/react";

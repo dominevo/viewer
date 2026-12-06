@@ -9,11 +9,13 @@
  * Back and actions replace the app name; one bar, no second row), so it passes `back={false}`.
  */
 import React, { useMemo } from 'react'
+import { useWindowDimensions } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 
 import { RotateCw } from '../lib/icons.js'
 import { backOrCameras } from '../navigation/back-or-cameras.js'
+import { inlineActionCount } from '../shell/bar-fit.js'
 import { BAR_BACK_STYLE, ShellBar } from '../shell/ShellBar.js'
 import { ShellBackButton } from '../shell/ShellBackButton.js'
 import type { ShellActionDecl, ShellHeaderSpec } from '../shell/shell-frame-types.js'
@@ -45,31 +47,40 @@ export function ShellStrip({ title, railShown, back = true, onReload, header = n
       if (!moved) backOrCameras(router)
     })
   }
+  const { width } = useWindowDimensions()
   const declaredActions = header?.actions
-  const actions = useMemo<readonly ShellActionDecl[]>(
-    () => [
+  const declaredOverflow = header?.overflowActions
+  const hasLeading = stripHasAvatar({ railShown }) || back || onHeaderBack !== undefined
+  // The reload button takes part in the fit like any action: it is last, so it goes behind ⋯ first
+  // and the title never loses its room. The plugin's own pre-fitted ⋯ entries stay behind ⋯ too.
+  const { inline, moved } = useMemo(() => {
+    const all: readonly ShellActionDecl[] = [
       ...(declaredActions ?? []),
       ...(onReload === undefined
         ? []
         : [{ id: 'reload', icon: RotateCw, label: t('v2.apps.reload'), onPress: onReload, testID: 'app-strip-reload' }]),
-    ],
-    [declaredActions, onReload, t],
-  )
+    ]
+    const extra = declaredOverflow ?? []
+    const count = inlineActionCount({ width, actions: all.length + (extra.length > 0 ? 1 : 0), hasBack: hasLeading, hasLeft: 0 })
+    return { inline: all.slice(0, count), moved: [...all.slice(count), ...extra] }
+  }, [declaredActions, declaredOverflow, onReload, t, width, hasLeading])
   return (
     <ShellBar
       testID="shell-strip"
       railShown={railShown}
       leading={
-        <>
-          {stripHasAvatar({ railShown }) ? <ShellAvatarButton kind="full" /> : null}
-          {back ? <ShellBackButton testID="app-strip-back" onPress={onBack} style={BAR_BACK_STYLE} /> : null}
-          {onHeaderBack === undefined ? null : <ShellBackButton testID="toolbar-back" onPress={onHeaderBack} style={BAR_BACK_STYLE} />}
-        </>
+        hasLeading ? (
+          <>
+            {stripHasAvatar({ railShown }) ? <ShellAvatarButton kind="full" /> : null}
+            {back ? <ShellBackButton testID="app-strip-back" onPress={onBack} style={BAR_BACK_STYLE} /> : null}
+            {onHeaderBack === undefined ? null : <ShellBackButton testID="toolbar-back" onPress={onHeaderBack} style={BAR_BACK_STYLE} />}
+          </>
+        ) : null
       }
       title={header?.title ?? title}
       subtitle={header?.subtitle}
-      actions={actions}
-      overflowActions={header?.overflowActions}
+      actions={inline}
+      overflowActions={moved}
     />
   )
 }

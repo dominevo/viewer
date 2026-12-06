@@ -37,9 +37,9 @@ export const navItems: readonly NavItem[] = [
 ] as const
 
 /**
- * Notifications has ONE entry: the HomeBar bell. The route stays registered on the
- * hidden TabList (so the bell's trigger and deep links resolve) but is not a
- * bottom-bar item. planning#883.
+ * Notifications is a standalone app with no bar entry and no bell. The route stays
+ * registered on the hidden TabList so the app's launch and deep links resolve, but it
+ * is not a bottom-bar item. planning#883, planning#964.
  */
 export const notificationsItem: NavItem = {
   name: 'notifications',
@@ -51,11 +51,6 @@ export const notificationsItem: NavItem = {
 
 /** Every route the tab navigator registers: the bar's items plus the hidden ones. */
 export const routeItems: readonly NavItem[] = [...navItems, notificationsItem]
-
-/** The bell's active state: the notifications route is on screen. */
-export function isNotificationsActive(pathname: string): boolean {
-  return isItemActive(pathname, notificationsItem.segment)
-}
 
 /** Active when the current path is exactly the segment or nested under it. */
 export function isItemActive(pathname: string, segment: string): boolean {

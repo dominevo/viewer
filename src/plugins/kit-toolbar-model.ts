@@ -1,5 +1,5 @@
 /**
- * kit-toolbar-model — which of a section toolbar's actions are drawn and which sit behind `⋯`
+ * kit-toolbar-model — which of a plugin toolbar's actions are drawn and which sit behind `⋯`
  * (host API 4, planning#960 §3.1): at most two visible icon actions, the primary create action
  * (`plus`) the last of them, everything else in the menu.
  */
