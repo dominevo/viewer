@@ -79,14 +79,14 @@ describe('one header pattern', () => {
     expect(src).toContain('HEADER_PADDING_TOP')
   })
 
-  it('ScreenHeader is the ONE section toolbar and draws nothing of its own (planning#956)', () => {
+  it('ScreenHeader declares into the ONE shell bar and draws a row only where no bar exists (planning#964)', () => {
     const header = readFileSync(path.join(SRC, 'components/ScreenHeader.tsx'), 'utf8')
+    expect(header).toContain('useShellHeader(')
     expect(header).toContain('<ScreenToolbar')
-    // No bar of its own: no blur panel, no back glyph, no Pressable, nothing written into the shell.
+    // No bar of its own: no blur panel, no back glyph, no Pressable.
     expect(header).not.toContain('BlurView')
     expect(header).not.toContain('<ShellBackButton')
     expect(header).not.toContain('<Pressable')
-    expect(header).not.toContain('useShellHeader')
   })
 
   it('the toolbar is left-aligned: the title block follows Back and takes the row, never centred', () => {

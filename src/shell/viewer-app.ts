@@ -8,18 +8,15 @@ import type { AppNavItem } from "@dominevo/types";
 import { barKindForPath } from "../navigation/bar-kind.js";
 import {
   activeNavSegment,
-  isNotificationsActive,
   navItems,
   notificationsItem,
   type NavItem,
 } from "../navigation/nav-items.js";
 import { cleanPath, frameBars } from "./shell-frame-model.js";
-import { Bell } from "../lib/icons.js";
 import { MEDIA_SECTIONS } from "../media/media-routes.js";
 import type {
   ActiveFrame,
   FrameBars,
-  ShellActionDecl,
   ShellAppNav,
 } from "./shell-frame-types.js";
 
@@ -140,32 +137,4 @@ export function frameDrawsInnerBar(
   state: ViewerFrameState = {},
 ): boolean {
   return viewerFrameBars(pathname, state).top === "inner";
-}
-
-export const NOTIFICATIONS_ACTION_TEST_ID = "shell-top-bar-bell";
-
-/**
- * The Viewer's root action: the bell, shown on every root and opening the (hidden)
- * notifications root. Bound to the frame's router by the caller, which also gives the
- * label and the current path. The bell declares its own active state, and a tap while
- * it is active does nothing — the tab button it replaces never dispatched on a focused tab.
- */
-export function viewerRootActions(deps: {
-  readonly label: string;
-  readonly pathname: string;
-  readonly open: (href: AppNavItem["path"]) => void;
-}): readonly ShellActionDecl[] {
-  const active = isNotificationsActive(deps.pathname);
-  return [
-    {
-      id: notificationsItem.name,
-      icon: Bell,
-      label: deps.label,
-      testID: NOTIFICATIONS_ACTION_TEST_ID,
-      active,
-      onPress: () => {
-        if (!active) deps.open(String(notificationsItem.href));
-      },
-    },
-  ];
 }

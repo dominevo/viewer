@@ -1,10 +1,10 @@
 /**
  * @vitest-environment jsdom
  *
- * The media surface inside the shell frame (planning#915, planning#956): the frame draws ONE
- * constant bar that names the app; each media screen draws its own section toolbar in the page
- * (title + Search / Settings on a section root, Back on a page below it). No screen retitles the
- * bar, overlays it or hides it; the player is the same bar too (video fullscreen is the user's).
+ * The media surface inside the shell frame (planning#915, planning#964): the frame draws ONE bar
+ * per screen; each media screen declares its title and actions into it (title + Search / Settings
+ * on a section root, Back on a page below it), with no second row. The player is the same bar
+ * too (video fullscreen is the user's).
  * The main bottom bar stays away; media keeps its own capsule.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,13 +58,11 @@ afterEach(() => {
 })
 
 describe('media in the shell frame', () => {
-  it('a section root wears the constant bar (the app name) and its own toolbar: title, Search, Settings', () => {
+  it('a section root wears ONE bar: its title, Search, Settings, no Back and no second row', () => {
     const view = frame('/media/series', React.createElement(MediaBrowseLayout))
-    expect(view.getByTestId('shell-top-bar').textContent).toContain('Media')
-    expect(view.getByTestId('shell-top-bar').textContent).not.toContain('Series')
-    const toolbar = view.getByTestId('screen-toolbar')
-    expect(toolbar.textContent).toContain('Series')
-    expect(view.queryByTestId('toolbar-back')).toBeNull()
+    expect(view.getByTestId('shell-top-bar').textContent).toContain('Series')
+    expect(view.queryByTestId('screen-toolbar')).toBeNull()
+    expect(view.queryByTestId('shell-back')).toBeNull()
     expect(view.queryByTestId('shell-top-bar-bell')).toBeNull()
     expect(view.queryByTestId('bottom-nav')).toBeNull()
     expect(view.getByLabelText('Search')).toBeTruthy()
@@ -79,17 +77,18 @@ describe('media in the shell frame', () => {
     expect(routerCalls().map((c) => c.target)).toContain('/media/search')
   })
 
-  it('an inner page keeps the same bar and has Back and its title in the toolbar, no capsule', () => {
+  it('an inner page has Back and its title in the same one bar, no capsule', () => {
     const view = frame('/media/settings', React.createElement(MediaSettingsScreen))
-    expect(view.getByTestId('shell-top-bar').textContent).toContain('Media')
-    expect(view.getByTestId('toolbar-back')).toBeTruthy()
-    expect(view.getByTestId('screen-toolbar').textContent).toContain('Media settings')
+    expect(view.getByTestId('shell-back')).toBeTruthy()
+    expect(view.getByTestId('shell-top-bar').textContent).toContain('Media settings')
+    expect(view.queryByTestId('screen-toolbar')).toBeNull()
     expect(view.queryByTestId('bottom-nav')).toBeNull()
   })
 
   it('the player wears the same bar as everything else', () => {
     const view = frame('/media/play/e1', React.createElement('div', null, 'player'))
-    expect(view.getByTestId('shell-top-bar').textContent).toContain('Media')
+    expect(view.getByTestId('shell-top-bar')).toBeTruthy()
+    expect(view.queryByTestId('screen-toolbar')).toBeNull()
   })
 })
 
@@ -110,10 +109,10 @@ describe('media screens never write into the shell bar', () => {
     expect(read('media/MediaPlayerScreen.tsx')).not.toMatch(/useShellHeader\(|MediaTopBar/)
   })
 
-  it('the section layout and the detail pages draw the shared toolbar; the player holds no immersive claim', () => {
-    expect(read('media/MediaBrowseLayout.tsx')).toContain('<ScreenToolbar')
-    expect(read('media/MediaMovieScreen.tsx')).toContain('<ScreenToolbar')
-    expect(read('media/MediaSeriesScreen.tsx')).toContain('<ScreenToolbar')
+  it('the section layout and the detail pages declare the shared header; the player holds no immersive claim', () => {
+    expect(read('media/MediaBrowseLayout.tsx')).toContain('<ScreenHeader')
+    expect(read('media/MediaMovieScreen.tsx')).toContain('<ScreenHeader')
+    expect(read('media/MediaSeriesScreen.tsx')).toContain('<ScreenHeader')
     expect(read('media/MediaPlayerScreen.tsx')).not.toContain('useShellImmersive')
   })
 })

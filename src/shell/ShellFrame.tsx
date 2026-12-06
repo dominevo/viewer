@@ -3,10 +3,9 @@
  * inner screen's) and the bottom bar of the Viewer, or the web strip over a framed web app. The slot (the Stack and its overlays) is always the
  * same child of the same parent, so a bar appearing or leaving never remounts a route.
  */
-import React, { useCallback, useEffect, useMemo } from "react";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import { usePathname, useRouter } from "expo-router";
-import { useTranslation } from "react-i18next";
+import React from "react";
+import { StyleSheet, View } from "react-native";
+import { usePathname } from "expo-router";
 
 import { frameController } from "../apps/frame-controller.js";
 import { ShellStrip } from "../apps/ShellStrip.js";
@@ -15,13 +14,10 @@ import { useActiveWebApp, useShellRailShown } from "../apps/use-shell.js";
 import { useWebStripStore } from "../apps/web-strip-store.js";
 import { usePluginChrome } from "../plugins/plugin-chrome.js";
 import { TopInsetSpentContext } from "../navigation/shell-top-inset.js";
-import { isItemActive, routeItems } from "../navigation/nav-items.js";
-import { useToolbarBack } from "./use-toolbar-back.js";
-import { ScreenToolbar } from "../components/ui/ScreenToolbar.js";
 import { headerFor, useShellHeaderStore } from "./shell-header-store.js";
 import { ShellBottomBar } from "./ShellBottomBar.js";
 import { ShellTopBar } from "./ShellTopBar.js";
-import { isMediaPath, viewerFrameBars, viewerRootActions } from "./viewer-app.js";
+import { viewerFrameBars } from "./viewer-app.js";
 
 export interface ShellFrameProps {
   /** The slot: the navigator, always the same child of the same parent. */
@@ -32,8 +28,6 @@ export interface ShellFrameProps {
 
 export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.Element {
   const pathname = usePathname();
-  const router = useRouter();
-  const { t } = useTranslation();
   // The index route lands on the Cameras tab.
   const path = pathname === "/" ? "/cameras" : pathname;
   const webApp = useActiveWebApp();
@@ -46,19 +40,6 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
     active: webApp === null ? "viewer" : "web",
     immersive: webApp === null && immersive,
   });
-  // The bell is the Viewer's own root action; the media surface's roots declare theirs.
-  const inMedia = isMediaPath(path);
-  const rootActions = useMemo(
-    () =>
-      inMedia
-        ? []
-        : viewerRootActions({
-            label: t("nav.notifications"),
-            pathname,
-            open: (href) => router.navigate(href),
-          }),
-    [t, router, pathname, inMedia],
-  );
   // The shell's bar is constant: it is drawn on every route the frame covers (roots and inner
   // screens alike) and by every web app, whatever a screen declares (planning#956).
   const showTop = bars.top === "root" || bars.top === "inner";
@@ -68,46 +49,24 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
   const pluginChrome = usePluginChrome();
   const showWeb = bars.top === "web" && webApp !== null && pluginChrome.kind !== "none";
   const insetSpent = showTop || showWeb;
-  // Transitional: screens not yet moved to their own `ScreenToolbar` still declare a header;
-  // the frame draws it as that toolbar under the bar (`no-screen-drawn-header.spec.ts` lists them).
+  // The one bar draws what the focused screen declared; a plugin app's claims go into the strip.
   const declared = useShellHeaderStore((s) => headerFor(s.owners, webApp !== null));
-  const declaredToolbar = showTop || showWeb ? declared : null;
-  const setToolbarHeight = useShellHeaderStore((s) => s.setToolbarHeight);
-  const onToolbarLayout = useCallback((e: LayoutChangeEvent) => setToolbarHeight(e.nativeEvent.layout.height), [setToolbarHeight]);
-  const noToolbar = declaredToolbar === null;
-  useEffect(() => {
-    if (noToolbar) setToolbarHeight(0);
-  }, [noToolbar, setToolbarHeight]);
-  const toolbarBack = useToolbarBack(declaredToolbar?.back);
-  // A root with no declared title wears its tab's name.
-  const section = routeItems.find((tab) => isItemActive(path, tab.segment));
-  const declaredTitle =
-    declaredToolbar?.title ?? (bars.top === "root" && section !== undefined ? t(`nav.${section.key}`) : undefined);
+  // A plugin's Back is its own handler (it has no route the model could resolve).
+  const pluginBack = webApp !== null && typeof declared?.back === "function" ? declared.back : undefined;
   return (
     <>
       <View style={styles.frame}>
-        {showTop ? <ShellTopBar rootActions={rootActions} /> : null}
+        {showTop ? <ShellTopBar pathname={path} form={bars.top === "root" ? "root" : "inner"} /> : null}
         {showWeb ? (
           <ShellStrip
             title={webApp.title}
             railShown={railShown}
             back={!webApp.plugin}
             onReload={webStrip.reloadable ? () => void frameController.reload() : undefined}
+            header={webApp.plugin ? declared : null}
+            onHeaderBack={pluginBack}
           />
         ) : null}
-        {declaredToolbar === null ? null : (
-          <View onLayout={onToolbarLayout}>
-          <ScreenToolbar
-            title={declaredTitle}
-            subtitle={declaredToolbar.subtitle}
-            onBack={toolbarBack}
-            leftActions={declaredToolbar.leftActions}
-            actions={declaredToolbar.actions}
-            overflowActions={declaredToolbar.overflowActions}
-            right={declaredToolbar.right}
-          />
-          </View>
-        )}
         <TopInsetSpentContext.Provider value={insetSpent}>
           <View style={styles.slot}>{children}</View>
         </TopInsetSpentContext.Provider>

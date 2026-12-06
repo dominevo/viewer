@@ -8,7 +8,7 @@ import { Slot, useRouter, usePathname } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { hapticTap } from '../lib/haptics.js'
 import { Search, Settings } from '../lib/icons.js'
-import { ScreenToolbar } from '../components/ui/ScreenToolbar.js'
+import { ScreenHeader } from '../components/ScreenHeader.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { MediaCapsule } from './components/MediaCapsule.js'
 import { mediaRootActions } from './media-header.js'
@@ -39,7 +39,7 @@ export function MediaBrowseLayout(): React.JSX.Element {
   )
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
-      <ScreenToolbar title={title} actions={actions} />
+      <ScreenHeader title={title} actions={actions} />
       <View style={styles.body}>
         <Slot />
       </View>

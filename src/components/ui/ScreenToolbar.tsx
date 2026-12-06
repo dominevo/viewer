@@ -1,29 +1,24 @@
 /**
- * ScreenToolbar — a section's own toolbar, drawn at the top of an app's content (planning#956).
- * The shell's top bar is constant and names the app; THIS is where a screen puts what is its own:
- * Back within the app, the section's title (and a quieter line under it), the section's actions
- * and the actions that did not fit behind `⋯`. One component for the Viewer's native screens and
- * for plugin apps (exported through the viewer kit), so the toolbar looks the same everywhere:
- * left-aligned, one height, one set of buttons.
- *
- * It sits ABOVE the scrolling content (a sibling of the list, not a row of it), so it is sticky
- * by construction; it spends no top inset — the shell bar already did.
+ * ScreenToolbar — a section's toolbar drawn as a ROW at the top of the content, for the places
+ * where the shell draws no bar of its own (a modal, a route the frame does not cover; planning#964).
+ * Under the shell bar a screen never draws this: `ScreenHeader` / `useShellHeader` write the title,
+ * Back and actions into the one bar instead. Back within the app, the title (and a quieter line
+ * under it), the actions and the ones that did not fit behind `⋯`, laid out exactly as the bar.
  */
 import React, { useMemo } from 'react'
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 
-import { BAR_BACK_HIT, BAR_HIT } from '../../shell/bar-fit.js'
+import { BAR_BACK_HIT, inlineActionCount } from '../../shell/bar-fit.js'
 import { BAR_BACK_STYLE, RootActionButton } from '../../shell/ShellBar.js'
 import { ShellBackButton } from '../../shell/ShellBackButton.js'
 import type { ShellActionDecl } from '../../shell/shell-frame-types.js'
+import { useScreenTopInset } from '../../navigation/shell-top-inset.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
 import { useHeaderOverflowMenu } from './HeaderOverflowMenu.js'
 
 export const SCREEN_TOOLBAR_TEST_ID = 'screen-toolbar'
 export const TOOLBAR_BACK_TEST_ID = 'toolbar-back'
-/** The title keeps at least this much room before an action moves behind `⋯`. */
-const TITLE_MIN_WIDTH = 96
 
 export interface ScreenToolbarProps {
   readonly title?: string
@@ -44,23 +39,6 @@ export interface ScreenToolbarProps {
   readonly leftActions?: readonly ShellActionDecl[]
 }
 
-/** How many of `actions` stay in a row `width` wide; the rest are the `⋯` menu's. */
-export function inlineActionCount(input: {
-  readonly width: number
-  readonly actions: number
-  readonly hasBack: boolean
-  readonly hasLeft: number
-}): number {
-  const room =
-    input.width -
-    2 * SPACING.lg -
-    (input.hasBack ? BAR_BACK_HIT : 0) -
-    input.hasLeft * (BAR_HIT + SPACING.md) -
-    TITLE_MIN_WIDTH
-  const fit = Math.max(1, Math.floor((room + SPACING.md) / (BAR_HIT + SPACING.md)))
-  return input.actions <= fit ? input.actions : Math.max(0, fit - 1)
-}
-
 export function ScreenToolbar({
   title,
   subtitle,
@@ -73,6 +51,8 @@ export function ScreenToolbar({
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
   const { width } = useWindowDimensions()
+  // Under the shell bar the inset is spent already; a row drawn where no bar is spends it itself.
+  const topInset = useScreenTopInset()
   const inlineCount = inlineActionCount({
     width,
     actions: actions.length,
@@ -89,7 +69,7 @@ export function ScreenToolbar({
   const shown = moved.length > 0 ? [...inline, overflow.action] : inline
   const hasTitle = (title !== undefined && title !== '') || subtitle !== undefined
   return (
-    <View testID={SCREEN_TOOLBAR_TEST_ID} style={styles.bar}>
+    <View testID={SCREEN_TOOLBAR_TEST_ID} style={[styles.bar, { paddingTop: topInset }]}>
       {onBack === undefined ? null : (
         <ShellBackButton testID={TOOLBAR_BACK_TEST_ID} onPress={onBack} style={BAR_BACK_STYLE} />
       )}

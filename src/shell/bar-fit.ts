@@ -90,3 +90,24 @@ export function fitBarActions(input: BarFitInput): BarFit {
   const overflow = actions.filter((a) => !inline.includes(a));
   return { inline, overflow, used: barWidth(left, inline, overflow.length > 0, rightWidth) };
 }
+
+/** The title keeps at least this much room before an action moves behind `⋯`. */
+const TITLE_MIN_WIDTH = 96;
+
+/** How many of `actions` stay in a row `width` wide; the rest are the `⋯` menu's. */
+export function inlineActionCount(input: {
+  readonly width: number
+  readonly actions: number
+  readonly hasBack: boolean
+  readonly hasLeft: number
+}): number {
+  const room =
+    input.width -
+    2 * SPACING.lg -
+    (input.hasBack ? BAR_BACK_HIT : 0) -
+    input.hasLeft * (BAR_HIT + SPACING.md) -
+    TITLE_MIN_WIDTH
+  const fit = Math.max(1, Math.floor((room + SPACING.md) / (BAR_HIT + SPACING.md)))
+  return input.actions <= fit ? input.actions : Math.max(0, fit - 1)
+}
+

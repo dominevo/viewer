@@ -16,7 +16,6 @@ import { PHONE_BAR_HEIGHT, WIDE_BAR_HEIGHT } from '../../navigation/bar-kind.js'
 import { webStripHeight } from '../shell-model.js'
 import { useWebStripStore, usePublishWebStrip, type WebStripState } from '../web-strip-store.js'
 import { AppHost } from '../AppHost.js'
-import { useShellHeaderStore } from '../../shell/shell-header-store.js'
 
 const TOP = 47
 const env = vi.hoisted(() => ({ rail: true }))
@@ -82,13 +81,11 @@ describe('the app host overlay starts below the strip', () => {
     expect(webStripHeight({ topInset: TOP, railShown: false })).toBe(PHONE_BAR_HEIGHT + TOP)
   })
 
-  it('a plugin starts below the toolbar the frame draws under the strip, not under it', async () => {
+  it('a plugin starts right below the strip: its toolbar is IN the strip, no row under it (planning#964)', async () => {
     useAppStore.setState({ active: { appId: 'media' } })
-    useShellHeaderStore.getState().setToolbarHeight(48)
     const view = mountScreen(React.createElement(AppHost))
     const overlay = await view.findByTestId('app-host-plugin')
-    expect(overlay.style.top).toBe(`${webStripHeight({ topInset: TOP, railShown: true }) + 48}px`)
-    useShellHeaderStore.getState().setToolbarHeight(0)
+    expect(overlay.style.top).toBe(`${webStripHeight({ topInset: TOP, railShown: true })}px`)
   })
 })
 

@@ -71,18 +71,19 @@ logger: { debug | info | warn | error }(scope: string, message: string, data?: u
 ```ts
 type KitHeaderAction = { id: string; icon: KitIconName | LucideIcon; label: string; onPress: () => void; badge?: boolean }
 ScreenToolbar(props: { title?: string; subtitle?: string; onBack?: () => void; actions?: readonly KitHeaderAction[] })
-useKitShellHeader(spec: { title?; subtitle?; actions? } | null): void   // deprecated: drawn as a ScreenToolbar under the bar
+useKitShellHeader(spec: { title?; subtitle?; actions? } | null): void   // deprecated: declared into the bar, like ScreenToolbar
 useKitShellImmersive(on: boolean): void                // no shell bars / rail while on
 useKitShellTopInset(): number                          // the top inset the page must still spend
 ```
 
-`useKitShellHeader` is deprecated: it stays so a plugin published before the constant bar keeps working (the frame draws what it declares as a toolbar under the bar, never into it); new code uses `ScreenToolbar`.
+`useKitShellHeader` is deprecated: it stays so a plugin published before the constant bar keeps working (what it declares goes into the one shell bar); new code uses `ScreenToolbar`.
 
-The shell's top bar is CONSTANT: over a plugin app it is the strip (avatar where no rail carries it, the
-app's name from its `app-source` label, reload), and a plugin can neither retitle it, hide it nor draw
-over it. A section's title, its Back inside the app and its actions are the plugin's own `ScreenToolbar`,
-drawn at the top of its content: the SAME component the Viewer's native screens draw, left-aligned, above
-the scrolling content (so it stays in view). `KitIconName` is a glyph name (`search`, `settings`, `filter`,
+There is ONE bar over a plugin app (the strip: avatar where no rail carries it, the app's name from its
+`app-source` label, reload). A section's title, subtitle, its Back inside the app and its actions are the
+plugin's `ScreenToolbar`, which DECLARES them into that bar: the title replaces the app's name, Back sits
+after the avatar, the actions come before reload. The toolbar draws no second row (a plugin that took the
+whole window with `useKitShellImmersive` has no bar, and then the toolbar draws as a row at the top of its
+content). The component and its props are unchanged, so no plugin changes. `KitIconName` is a glyph name (`search`, `settings`, `filter`,
 `refresh`, `heart`, `star`, `plus`, `pencil`, `share`, `download`, `trash`, `info`, `check`, `close`, `more`)
 or an app glyph name (the set `EmptyState` / `MenuRow` take); an unknown one draws the neutral glyph. The
 actions that do not fit the width go behind `⋯`. `useKitShellImmersive(true)` is for a USER's fullscreen

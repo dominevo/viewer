@@ -25,7 +25,6 @@ import { useAppStore } from './app-store.js'
 import { effectiveAppId, isOnRoute, launchRestoreRoute } from './native-route.js'
 import { webStripHeight } from './shell-model.js'
 import { useShellRailShown } from './use-shell.js'
-import { useToolbarHeight } from '../shell/use-toolbar-height.js'
 import { usePluginChrome } from '../plugins/plugin-chrome.js'
 import { EmbeddedApp } from './EmbeddedApp.js'
 import { applyServerChange } from './server-transition.js'
@@ -117,9 +116,8 @@ export function AppHost(): React.JSX.Element {
   const belowStrip = webStripHeight({ topInset: useSafeAreaInsets().top, railShown })
   // A plugin that asked for the whole window (a user's fullscreen) covers the strip's place.
   const chrome = usePluginChrome()
-  // ...and below the section toolbar the plugin declared, which the frame draws under the strip.
-  const toolbarHeight = useToolbarHeight()
-  const pluginTop = chrome.kind === 'strip' ? belowStrip + toolbarHeight : 0
+  // A plugin's own title, Back and actions are IN the strip (planning#964): nothing sits below it.
+  const pluginTop = chrome.kind === 'strip' ? belowStrip : 0
 
   // The wanted native-route app opens its route ONCE, when an ANSWERED list holds it — also when the
   // answer came after the launch cover gave up. A route the user already moved to is never overridden.

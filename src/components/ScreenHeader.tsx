@@ -1,9 +1,11 @@
-import React from 'react'
+import React, { useContext } from 'react'
 import { View, type ViewInstance } from 'react-native'
 import { useTheme } from '../theme/theme-provider.js'
 import type { LucideIcon } from '../lib/icons.js'
 import { GlassButton } from './ui/GlassButton.js'
 import { GlassGroup } from './ui/GlassSurface.js'
+import { TopInsetSpentContext } from '../navigation/shell-top-inset.js'
+import { useShellHeader } from '../shell/use-shell-header.js'
 import { useToolbarBack } from '../shell/use-toolbar-back.js'
 import { ScreenToolbar } from './ui/ScreenToolbar.js'
 import { HEADER_ACTION_GAP, HEADER_BUTTON_SIZE } from './screen-header-metrics.js'
@@ -86,14 +88,16 @@ export function HeaderActionCluster({
 }
 
 /**
- * A screen's section toolbar (planning#956): Back (the model's, or `onBack`), the title and the
- * actions, drawn at the top of the page by the shared `ScreenToolbar`. It writes NOTHING into the
- * shell's bar, which is constant and names the app. Screens compose this instead of reading
- * insets or drawing a back/action row of their own (`no-screen-drawn-header.spec.ts`).
+ * A screen's header, DECLARED (planning#964). Under the shell frame's bar it writes the title,
+ * Back and actions into that ONE bar and draws nothing — no second row. Only where the frame
+ * draws no bar (a modal, the web grid builder, a route the frame does not cover) it draws the
+ * same content as a `ScreenToolbar` row at the top of the page. Screens compose this instead of
+ * reading insets or drawing a back/action row of their own (`no-screen-drawn-header.spec.ts`).
  */
 export function ScreenHeader({ title, subtitle, actions, right, onBack }: ScreenHeaderProps) {
   const back = useToolbarBack(onBack)
-  // A screen's title, Back and actions are the SECTION toolbar's, drawn in the page (planning#956):
-  // nothing is written into the shell's bar, which stays the app's.
+  const barDrawn = useContext(TopInsetSpentContext)
+  useShellHeader({ title, subtitle, back: onBack, actions, right }, barDrawn)
+  if (barDrawn) return null
   return <ScreenToolbar title={title} subtitle={subtitle} onBack={back} actions={actions} right={right} />
 }

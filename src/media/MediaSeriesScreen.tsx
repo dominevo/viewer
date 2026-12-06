@@ -26,7 +26,7 @@ import { MediaSeriesInfoSheet } from './components/MediaSeriesInfoSheet.js'
 import { MediaCastRow } from './components/MediaCastRow.js'
 import { MediaWatchlistButton } from './components/MediaWatchlistButton.js'
 import { detailFacts } from './media-watchlist.js'
-import { ScreenToolbar } from '../components/ui/ScreenToolbar.js'
+import { ScreenHeader } from '../components/ScreenHeader.js'
 import { useToolbarBack } from '../shell/use-toolbar-back.js'
 import { useWatchMenu } from './use-watch-menu.js'
 import type { MediaItemSummary, MediaSummaryRow } from './media-model.js'
@@ -151,7 +151,7 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
   if (item.isError || (item.isSuccess && detail === null)) {
     return (
       <View style={[styles.page, { backgroundColor: colors.background }]}>
-        <ScreenToolbar onBack={back} />
+        <ScreenHeader onBack={back} />
         <ErrorState title={t('media.series.loadFailed')} onRetry={() => void item.refetch()} />
       </View>
     )
@@ -165,7 +165,7 @@ export function MediaSeriesScreen({ seriesId, season: requestedSeason = null }: 
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
-      <ScreenToolbar onBack={back} actions={toolbarActions} />
+      <ScreenHeader onBack={back} actions={toolbarActions} />
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={{ paddingBottom: insets.bottom + SPACING['3xl'] }}

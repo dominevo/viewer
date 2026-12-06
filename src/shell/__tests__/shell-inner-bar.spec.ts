@@ -1,9 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * An inner screen under the frame (planning#956): the shell bar stays the same constant bar; the
- * screen's ‹ Back · title · actions are ITS OWN toolbar (`ScreenHeader` draws `ScreenToolbar`
- * in the page). Back is the model's: a pop, or the owning root from a cold deep link.
+ * An inner screen under the frame (planning#964): ONE bar. The screen's ‹ Back · title · actions
+ * are declared by `ScreenHeader` into the shell bar, and no second row is drawn. Back is the
+ * model's: a pop, or the owning root from a cold deep link.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent } from "@testing-library/react";
@@ -62,57 +62,57 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("an inner screen under the frame", () => {
-  it("keeps the constant shell bar and draws Back, the title and no avatar in the page toolbar", () => {
+  it("draws Back, the title and no avatar in the one bar, and no toolbar row", () => {
     const view = screen("/settings/cameras", { title: "Manage cameras", onBack: vi.fn() });
-    expect(view.getByTestId("shell-top-bar").textContent).not.toContain("Manage cameras");
-    const bar = view.getByTestId("screen-toolbar");
+    expect(view.queryByTestId("screen-toolbar")).toBeNull();
+    const bar = view.getByTestId("shell-top-bar");
     expect(bar.textContent).toContain("Manage cameras");
-    expect(view.getByTestId("toolbar-back")).toBeTruthy();
+    expect(view.getByTestId("shell-back")).toBeTruthy();
     expect(bar.querySelector('[data-testid="shell-avatar-button"]')).toBeNull();
     expect(view.queryByTestId("header-menu-button")).toBeNull();
   });
 
   it("Back is the chevron alone: no visible Back text, but a Back accessible name", () => {
     const view = screen("/settings/cameras", { title: "Manage cameras", onBack: vi.fn() });
-    const back = view.getByTestId("toolbar-back");
+    const back = view.getByTestId("shell-back");
     expect(back.textContent).toBe("");
     expect(back.getAttribute("aria-label")).toBe("Back");
-    expect(view.getByTestId("screen-toolbar").textContent).toBe("Manage cameras");
+    expect(view.getByTestId("shell-top-bar").textContent).toBe("Manage cameras");
   });
 
-  it("the title is drawn once: in the toolbar, not in the shell bar", () => {
+  it("the title is drawn once, in the bar", () => {
     const view = screen("/settings/cameras", { title: "Manage cameras", onBack: vi.fn() });
     expect(view.getAllByText("Manage cameras")).toHaveLength(1);
   });
 
-  it("claims nothing in the shell bar", () => {
+  it("declares its header into the shell bar", () => {
     screen("/settings/cameras", { title: "Manage cameras", onBack: vi.fn() });
-    expect(useShellHeaderStore.getState().owners).toHaveLength(0);
+    expect(useShellHeaderStore.getState().owners).toHaveLength(1);
   });
 
   it("Back honours the screen's own onBack", () => {
     const onBack = vi.fn();
     const view = screen("/settings/cameras", { title: "T", onBack });
-    fireEvent.click(view.getByTestId("toolbar-back"));
+    fireEvent.click(view.getByTestId("shell-back"));
     expect(onBack).toHaveBeenCalledTimes(1);
     expect(routerCalls()).toEqual([]);
   });
 
   it("without an onBack, Back pops, or lands on the owning root from a cold deep link", () => {
     const warm = screen("/settings/cameras", { title: "T" });
-    fireEvent.click(warm.getByTestId("toolbar-back"));
+    fireEvent.click(warm.getByTestId("shell-back"));
     expect(routerCalls().map((c) => c.kind)).toEqual(["back"]);
     cleanup();
     const cold = screen("/settings/cameras", { title: "T" });
     setTestCanGoBack(false);
-    fireEvent.click(cold.getByTestId("toolbar-back"));
+    fireEvent.click(cold.getByTestId("shell-back"));
     expect(routerCalls()).toContainEqual({ kind: "replace", target: "/settings" });
   });
 
   it("a cold deep link to /account (no history): Back replaces to the owner root", () => {
     const view = screen("/account", { title: "Account" });
     setTestCanGoBack(false);
-    fireEvent.click(view.getByTestId("toolbar-back"));
+    fireEvent.click(view.getByTestId("shell-back"));
     expect(routerCalls()).toEqual([{ kind: "replace", target: "/cameras" }]);
   });
 
@@ -125,7 +125,7 @@ describe("an inner screen under the frame", () => {
     expect(offenders.map((f) => path.relative(SRC, f))).toEqual([]);
   });
 
-  it("maps the screen's actions and right into the toolbar", () => {
+  it("maps the screen's actions and right into the bar", () => {
     const onPress = vi.fn();
     const view = screen("/settings/cameras", {
       title: "T",
@@ -134,7 +134,7 @@ describe("an inner screen under the frame", () => {
     });
     fireEvent.click(view.getByTestId("act-add"));
     expect(onPress).toHaveBeenCalledTimes(1);
-    expect(view.getByTestId("screen-toolbar").contains(view.getByTestId("right-bit"))).toBe(true);
+    expect(view.getByTestId("shell-top-bar").contains(view.getByTestId("right-bit"))).toBe(true);
   });
 
   it("the shell bar is drawn on an inner screen that declares nothing", () => {
@@ -160,9 +160,10 @@ describe("an inner screen under the frame", () => {
 });
 
 describe("ScreenHeader off the frame's routes", () => {
-  it("draws the same toolbar on a legacy route and claims nothing", () => {
+  it("draws the same content as a row on a legacy route (no bar there) and claims nothing", () => {
     const view = screen("/plugin/page", { title: "Search", onBack: vi.fn() });
     expect(view.getByTestId("toolbar-back")).toBeTruthy();
+    expect(view.getByTestId("screen-toolbar").textContent).toContain("Search");
     expect(useShellHeaderStore.getState().owners).toHaveLength(0);
   });
 

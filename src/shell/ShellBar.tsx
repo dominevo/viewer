@@ -1,20 +1,23 @@
 /**
- * ShellBar — the shell's ONE top bar (planning#956). It is constant: the same height, colours and
- * buttons in every app and on every screen, showing the CURRENT APP's name at the left after the
- * avatar and the shell's own buttons (the bell, a web app's reload) at the right. No screen and no
- * app retitles it, hides it or draws over it: a section's title, back and actions live in the
- * page's own `ScreenToolbar`. `ShellTopBar` (the Viewer and native apps) and `ShellStrip` (web
- * apps and plugins) both render through it.
+ * ShellBar — the shell's ONE top bar (planning#956, planning#964). One bar per screen, the same
+ * height, colours and buttons everywhere: [avatar | ‹] Title … [actions]. A section root wears the
+ * avatar (where no rail carries it), a pushed page wears Back; the title, Back and actions are
+ * the screen's own (`ScreenHeader` / `useShellHeader` declare them, the frame hands them in), and
+ * the bar names the app only where the screen declared nothing (a web app's strip). There is no
+ * second toolbar row under it, and no bell: notifications are a standalone app.
+ * `ShellTopBar` (the Viewer and native apps) and `ShellStrip` (web apps and plugins) both render
+ * through it.
  */
 import React, { memo, useMemo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { hapticTap } from "../lib/haptics.js";
 import { homeBarHeight, homeBarVariant } from "../navigation/bar-kind.js";
 import { useTheme } from "../theme/theme-provider.js";
 import { mediaScrim, RADIUS, SPACING, TYPOGRAPHY, type ColorTokens } from "../theme/tokens.js";
-import { BAR_HIT } from "./bar-fit.js";
+import { BAR_HIT, inlineActionCount } from "./bar-fit.js";
+import { useHeaderOverflowMenu } from "../components/ui/HeaderOverflowMenu.js";
 import type { ShellActionDecl } from "./shell-frame-types.js";
 
 const HIT = BAR_HIT;
@@ -78,12 +81,23 @@ export interface ShellBarProps {
   readonly testID: string;
   /** The shell rail is drawn: the bar is the wide one and leaves the side inset to the rail. */
   readonly railShown: boolean;
-  /** Leading shell controls, in order: the avatar (where no rail carries it), the web app's ‹. */
+  /** Leading controls, in order: the avatar (a root, where no rail carries it) or Back. */
   readonly leading?: React.ReactNode;
-  /** The current app's name: the one title the shell bar ever shows. */
-  readonly appName: string;
-  /** The shell's own buttons at the right: the bell, the web app's reload. */
+  /** The title; absent = title-less (a picture's bar holds no room for one). */
+  readonly title?: string;
+  /** A second, quieter line under the title. */
+  readonly subtitle?: string;
+  /** Actions right after Back (a picture's navigation / context). */
+  readonly leftActions?: readonly ShellActionDecl[];
+  /** The screen's actions, at the right. */
   readonly actions: readonly ShellActionDecl[];
+  /**
+   * Actions the screen already fitted behind `⋯` (`bar-fit.ts`). Absent = the bar fits `actions`
+   * to the width itself, the rest go behind `⋯`.
+   */
+  readonly overflowActions?: readonly ShellActionDecl[];
+  /** Non-button content after the actions (status badges). */
+  readonly right?: React.ReactNode;
   /** Menus the bar hosts. */
   readonly trailing?: React.ReactNode;
 }
@@ -95,13 +109,33 @@ export const ShellBar = memo(function ShellBar({
   testID,
   railShown,
   leading,
-  appName,
+  title,
+  subtitle,
+  leftActions = [],
   actions,
+  overflowActions,
+  right,
   trailing,
 }: ShellBarProps): React.JSX.Element {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const fitted = overflowActions !== undefined;
+  const inlineCount = inlineActionCount({
+    width,
+    actions: actions.length,
+    hasBack: leading !== undefined && leading !== null,
+    hasLeft: leftActions.length,
+  });
+  const inline = fitted ? actions : actions.slice(0, inlineCount);
+  const moved = fitted ? overflowActions : actions.slice(inlineCount);
+  const overflow = useHeaderOverflowMenu(
+    moved.map((a) => ({ id: a.id, icon: a.icon, label: a.label, onPress: a.onPress, disabled: a.disabled, testID: a.testID })),
+    `${testID}-overflow`,
+  );
+  const shown = moved.length > 0 ? [...inline, overflow.action] : inline;
+  const hasTitle = (title !== undefined && title !== "") || subtitle !== undefined;
   return (
     <View
       testID={testID}
@@ -117,14 +151,32 @@ export const ShellBar = memo(function ShellBar({
       ]}
     >
       {leading}
-      <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
-        {appName}
-      </Text>
-      {actions.map((action) => (
+      {leftActions.map((action) => (
         <View key={action.id} ref={action.anchorRef} collapsable={false}>
           <RootActionButton action={action} />
         </View>
       ))}
+      {hasTitle ? (
+        <View style={styles.titleBlock}>
+          <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text style={styles.subtitle} numberOfLines={1}>
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+      ) : (
+        <View style={styles.spacer} />
+      )}
+      {shown.map((action) => (
+        <View key={action.id} ref={action.anchorRef} collapsable={false}>
+          <RootActionButton action={action} />
+        </View>
+      ))}
+      {right}
+      {moved.length > 0 ? overflow.menu : null}
       {trailing}
     </View>
   );
@@ -171,11 +223,12 @@ const createStyles = (colors: ColorTokens) =>
       backgroundColor: colors.primary,
     },
     hitActive: { backgroundColor: colors.surface, borderRadius: RADIUS.lg },
+    spacer: { flex: 1 },
+    titleBlock: { flex: 1, minWidth: 0 },
     title: {
-      flex: 1,
-      minWidth: 0,
       color: colors.foreground,
       fontSize: TYPOGRAPHY.size.lg,
       fontWeight: TYPOGRAPHY.weight.bold,
     },
+    subtitle: { color: colors.foregroundSubtle, fontSize: TYPOGRAPHY.size.sm },
   });

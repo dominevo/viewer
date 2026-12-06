@@ -1,8 +1,8 @@
 /**
  * kit-shell — the shell side of `@dominevo/viewer-kit`: a plugin screen asks for the whole window
- * (a user's fullscreen) and reads the inset it must still spend. The shell's top bar is constant
- * and a plugin never declares into it (planning#956): its section title, Back and actions are the
- * kit's `ScreenToolbar` (`kit-toolbar.tsx`); `useKitShellHeader` stays only as a deprecated bridge. The immersive claim is focus-guarded: released when
+ * (a user's fullscreen) and reads the inset it must still spend. There is one shell bar
+ * over a plugin (planning#964): its section title, Back and actions are the kit's `ScreenToolbar`
+ * (`kit-toolbar.tsx`), which declares into that bar; `useKitShellHeader` stays as a deprecated bridge. The immersive claim is focus-guarded: released when
  * the plugin screen blurs or unmounts.
  */
 import { useCallback, useId, useLayoutEffect, useMemo } from 'react'
@@ -80,8 +80,8 @@ export interface KitHeaderSpec {
 
 /**
  * @deprecated Use the kit's `ScreenToolbar` (planning#956). Kept so a plugin published before the
- * constant shell bar keeps working: what it declares is drawn as a section toolbar under the
- * shell bar (never into it), with Back where the shell knows one. Same spec as before, minus
+ * constant shell bar keeps working: what it declares goes into the one shell bar, with Back where
+ * the shell knows one. Same spec as before, minus
  * `overlay` / `form`, which no longer change anything.
  */
 export function useKitShellHeader(spec: (KitHeaderSpec & { readonly overlay?: boolean; readonly form?: 'root' | 'inner' }) | null): void {

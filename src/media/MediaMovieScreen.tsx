@@ -23,7 +23,7 @@ import { MediaCastRow } from './components/MediaCastRow.js'
 import { MediaSeriesInfoSheet } from './components/MediaSeriesInfoSheet.js'
 import { MediaWatchlistButton } from './components/MediaWatchlistButton.js'
 import { detailFacts } from './media-watchlist.js'
-import { ScreenToolbar } from '../components/ui/ScreenToolbar.js'
+import { ScreenHeader } from '../components/ScreenHeader.js'
 import { useToolbarBack } from '../shell/use-toolbar-back.js'
 import { useWatchMenu } from './use-watch-menu.js'
 import { useItem, useItemDetails, useMediaUrls, useProgress, useSetWatchlisted } from './use-media.js'
@@ -77,7 +77,7 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
   if (item.isError || (item.isSuccess && detail === null)) {
     return (
       <View style={[styles.page, { backgroundColor: colors.background }]}>
-        <ScreenToolbar onBack={back} />
+        <ScreenHeader onBack={back} />
         <ErrorState title={t('media.movie.loadFailed')} onRetry={() => void item.refetch()} />
       </View>
     )
@@ -94,7 +94,7 @@ export function MediaMovieScreen({ movieId }: MediaMovieScreenProps): React.JSX.
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
-      <ScreenToolbar onBack={back} actions={toolbarActions} />
+      <ScreenHeader onBack={back} actions={toolbarActions} />
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + SPACING['3xl'] }}>
         <Pressable
           accessibilityRole="button"

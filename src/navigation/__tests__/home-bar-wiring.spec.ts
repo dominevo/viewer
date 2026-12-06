@@ -27,22 +27,22 @@ describe('the top bar wiring (#691)', () => {
     const scope = read('components/ui/ScopeBar.tsx')
     expect(scope).toMatch(/useScreenTopInset\(\)/)
     expect(scope).not.toMatch(/insets\.top/)
-    // The section toolbar sits UNDER the one shell bar, which spent the inset: it never reads it.
+    // The row fallback reads the shared inset (0 under the bar); no header reads insets.top itself.
     for (const rel of ['components/ScreenHeader.tsx', 'components/ui/ScreenToolbar.tsx']) {
       expect(read(rel), rel).not.toMatch(/insets\.top/)
     }
   })
 
-  it('a tab page draws no header of its own under the home bar (#707)', () => {
+  it('a tab page draws no row of its own under the home bar (#707, #964): it declares into the bar', () => {
     for (const rel of ['screens/CamerasScreen.tsx', 'screens/GridsScreen.tsx']) {
-      expect(read(rel), rel).not.toMatch(/<ScreenHeader/)
+      expect(read(rel), rel).not.toMatch(/<ScreenToolbar/)
     }
   })
 
-  it('ScreenHeader is the page toolbar, writes nothing into the bar and carries no ☰', () => {
+  it('ScreenHeader declares into the bar and carries no ☰', () => {
     const header = read('components/ScreenHeader.tsx')
-    expect(header).toMatch(/<ScreenToolbar/)
-    expect(header).not.toMatch(/useShellHeader|HeaderMenuButton/)
+    expect(header).toMatch(/useShellHeader\(/)
+    expect(header).not.toMatch(/HeaderMenuButton/)
     expect(read('shell/viewer-app.ts')).toMatch(/barKindForPath\(pathname\) === "inner"/)
   })
 

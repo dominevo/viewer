@@ -2,12 +2,13 @@
  * @vitest-environment jsdom
  *
  * The plugin path end to end: ShellFrame > PluginAppFrame > a plugin root that declares through the
- * kit bridge (the way a deployed plugin does). The declaration must reach the frame's toolbar.
+ * kit bridge (the way a deployed plugin does). The declaration must reach the ONE bar over the plugin (planning#964).
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, waitFor } from '@testing-library/react'
 import React from 'react'
 import { mountScreen } from '../../testing/mount.js'
+import { IPHONE_PORTRAIT, setTestViewport } from '../../testing/viewport-control.js'
 import { useAppStore } from '../../apps/app-store.js'
 import { setTestPathname } from '../../testing/native-stubs/expo-router.js'
 import { useKitShellHeader } from '../kit-shell.js'
@@ -28,16 +29,17 @@ import { PluginAppFrame } from '../PluginAppFrame.js'
 import { ShellFrame } from '../../shell/ShellFrame.js'
 const info = { addonId: 'addon-media', app: { id: 'media', label: { key: 'apps.media', fallback: 'Media' }, entry: { kind: 'rn-plugin', version: '1' } } } as never
 function Root(_p: PluginRootProps): null { useKitShellHeader({ title: 'Home', form: 'root', actions: [{ id: 's', icon: 'search', label: 'Search', onPress: () => undefined }] }); return null }
+beforeEach(() => setTestViewport(IPHONE_PORTRAIT))
 afterEach(cleanup)
-describe('a deployed plugin declaring through useKitShellHeader', () => { it('is drawn as the toolbar under the constant bar', async () => {
+describe('a deployed plugin declaring through useKitShellHeader', () => { it('is drawn IN the one shell bar, with no toolbar row under it', async () => {
   load.result = { status: 'ok', component: Root, from: 'network' }
   useAppStore.setState({ active: { appId: 'media' }, immersiveOwners: [] })
   setTestPathname('/media')
   const v = mountScreen(React.createElement(ShellFrame, null, React.createElement(PluginAppFrame, { info, title: 'Media' })), { hub: {}, pathname: '/media' })
   await waitFor(() => v.getByTestId('plugin-app-frame'))
   await new Promise((r) => setTimeout(r, 50))
-  expect(v.queryByTestId('screen-toolbar')).not.toBeNull()
-  expect(v.getByText('Home')).toBeTruthy()
+  expect(v.queryByTestId('screen-toolbar')).toBeNull()
+  expect(v.getByTestId('shell-strip').textContent).toContain('Home')
   expect(v.queryByLabelText('Search')).not.toBeNull()
 }) })
 

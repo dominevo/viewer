@@ -60,57 +60,52 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("shell top bar", () => {
-  it("at /grids it names the APP (not the tab) and carries the avatar and the bell", () => {
+describe("shell top bar: ONE bar per screen (planning#964)", () => {
+  it("a section root: [avatar] Title, one heading, no second toolbar row", () => {
     const view = frame("/grids");
-    expect(view.getByTestId("shell-top-bar").textContent).toContain("Dominevo");
-    expect(view.getByTestId("shell-top-bar").textContent).not.toContain("Grids");
-    expect(view.getByTestId("shell-avatar-button")).toBeTruthy();
-    expect(view.getByTestId("shell-top-bar-bell")).toBeTruthy();
+    const bar = view.getByTestId("shell-top-bar");
+    expect(bar.textContent).toContain("Grids");
+    expect(bar.textContent).not.toContain("Dominevo");
+    expect(bar.contains(view.getByTestId("shell-avatar-button"))).toBe(true);
+    expect(view.queryByTestId("screen-toolbar")).toBeNull();
+    expect(view.container.querySelectorAll('[role="heading"]')).toHaveLength(1);
     expect(view.getByTestId("slot")).toBeTruthy();
   });
 
-  it("the same bar, with the same name, on a root and on an inner screen", () => {
-    expect(frame("/").getByTestId("shell-top-bar").textContent).toContain("Dominevo");
-    cleanup();
-    expect(frame("/settings/cameras").getByTestId("shell-top-bar").textContent).toContain("Dominevo");
+  it("there is no bell anywhere: not on a root, not on /notifications, not in media", () => {
+    for (const p of ["/cameras", "/grids", "/notifications", "/media", "/settings/cameras"]) {
+      const view = frame(p);
+      expect(view.queryByTestId("shell-top-bar-bell"), p).toBeNull();
+      expect(view.container.querySelector('[aria-label="Notifications"]'), p).toBeNull();
+      cleanup();
+    }
   });
 
-  it("a screen declaring a header does not retitle it, and the title is the page's toolbar", () => {
+  it("a screen's declared title, Back and actions land in the bar, and no toolbar row is drawn", () => {
     useShellHeaderStore.getState().claim("x", { title: "Custom title" });
     const view = frame("/settings/cameras");
-    expect(view.getByTestId("shell-top-bar").textContent).not.toContain("Custom title");
-    expect(view.getByTestId("screen-toolbar").textContent).toContain("Custom title");
+    const bar = view.getByTestId("shell-top-bar");
+    expect(bar.textContent).toContain("Custom title");
+    expect(bar.contains(view.getByTestId("shell-back"))).toBe(true);
+    expect(view.queryByTestId("screen-toolbar")).toBeNull();
+    expect(bar.querySelector('[data-testid="shell-avatar-button"]')).toBeNull();
   });
 
-  it("the Media app wears the same bar under its own name", () => {
-    expect(frame("/media").getByTestId("shell-top-bar").textContent).toContain("Media");
+  it("an inner screen with no declared title is title-less: no heading", () => {
+    const view = frame("/settings/cameras");
+    expect(view.getByTestId("shell-top-bar").querySelector('[role="heading"]')).toBeNull();
+  });
+
+  it("the Media app's root is the same one bar, titled by the section", () => {
+    const view = frame("/media");
+    expect(view.getByTestId("shell-top-bar")).toBeTruthy();
+    expect(view.queryByTestId("screen-toolbar")).toBeNull();
   });
 
   it("the avatar opens the shell sheet", () => {
     const view = frame("/cameras");
     fireEvent.click(view.getByTestId("shell-avatar-button"));
     expect(useAppStore.getState().shellSheet).toBe("full");
-  });
-
-  it("the bell opens the notifications root", () => {
-    const view = frame("/cameras");
-    fireEvent.click(view.getByTestId("shell-top-bar-bell"));
-    expect(routerCalls()).toContainEqual({ kind: "navigate", target: "/notifications" });
-  });
-
-  it("a tap on the bell while on /notifications navigates nowhere (no duplicate)", () => {
-    const view = frame("/notifications");
-    fireEvent.click(view.getByTestId("shell-top-bar-bell"));
-    expect(routerCalls()).not.toContainEqual({ kind: "navigate", target: "/notifications" });
-  });
-
-  it("at /notifications the bell is active, elsewhere it is not", () => {
-    const on = frame("/notifications");
-    expect(on.getByTestId("shell-top-bar-bell").style.backgroundColor).not.toBe("");
-    cleanup();
-    const off = frame("/cameras");
-    expect(off.getByTestId("shell-top-bar-bell").style.backgroundColor).toBe("");
   });
 
   it("is drawn below a root too, even for a screen that declares nothing", () => {

@@ -1,10 +1,11 @@
 /**
- * The shell's top bar is ONE constant bar (`ShellBar`, planning#956): it names the current app,
- * and no screen writes a title, Back or action into it. A screen's own title, Back and actions are
- * `ScreenToolbar` / `ScreenHeader`, in the page. This guard keeps it that way:
+ * The shell's top bar is ONE bar per screen (`ShellBar`, planning#956, planning#964): the screen's
+ * title, Back and actions are DECLARED into it (`ScreenHeader`, `useShellHeader`, the camera's
+ * `useCameraFrameHeader`) and the frame draws them; there is no second toolbar row under it and no
+ * bell (notifications are a standalone app). This guard keeps it that way:
  *   - no screen spends the top safe-area inset for a header of its own, or draws its own Back;
- *   - no screen writes into the shell bar (`useShellHeader`) — the ratchet list below is the
- *     screens still to move to a `ScreenToolbar`, and it only shrinks;
+ *   - no screen draws the `ScreenToolbar` ROW itself: it is the fallback `ScreenHeader` and the
+ *     kit's toolbar draw only where the shell draws no bar;
  *   - no second bar style: the bar's height lives in `ShellBar` alone, and neither the bar nor the
  *     toolbar centres a title.
  * An entry in an allow-list below is a place that really has no shell bar, with its reason.
@@ -21,6 +22,7 @@ const TOP_INSET_HOOK_ALLOWED: Readonly<Record<string, string>> = {
   "media/MediaPlayerScreen.tsx": "the picture's own controls sit under the shell bar, which spent the inset",
   "components/ui/ScopeBar.tsx": "the scope bar under the frame's bar; clears the notch only when embedded",
   "screens/CameraDetailScreen.tsx": "fill mode: a picture that owns the window",
+  "components/ui/ScreenToolbar.tsx": "the row fallback where no shell bar is drawn (0 under a bar)",
 };
 
 /** Where `insets.top` may be spent in a screen or component: no frame bar there. */
@@ -61,19 +63,11 @@ const CHEVRON_ALLOWED: Readonly<Record<string, string>> = {
   "media/MediaPlayerBars.tsx": "player chrome over the picture",
 };
 
-/**
- * Screens that still declare a title, Back or actions INTO the shell (`useShellHeader`), drawn by
- * the frame as a transitional toolbar under the bar. Each moves to a `ScreenToolbar` in its page
- * and leaves this list; nothing joins it.
- */
-const SHELL_HEADER_WRITERS_PENDING: Readonly<Record<string, string>> = {
-  "screens/GridsScreen.tsx": "create action",
-  "screens/artifacts/ArtifactsScreen.tsx": "bar actions",
-  "screens/scenes/ScenesScreen.tsx": "bar actions",
-  "screens/retrain/RetrainScreen.tsx": "bar actions",
-  "screens/plates/PlateReviewScreen.tsx": "bar actions",
-  "screens/faces/FaceReviewScreen.tsx": "bar actions",
-  "components/camera/theater/use-camera-frame-header.tsx": "the single camera's header (picture screen)",
+/** The only files that may draw the `ScreenToolbar` row: the fallback where no shell bar exists. */
+const TOOLBAR_ROW_ALLOWED: Readonly<Record<string, string>> = {
+  "components/ScreenHeader.tsx": "draws the row only where the frame draws no bar",
+  "plugins/AppSections.tsx": "draws the KIT toolbar (it declares into the bar), not the row",
+  "plugins/kit-toolbar.tsx": "the plugin kit's toolbar: declares into the bar, a row only where no bar is drawn",
 };
 
 /** The only places that may know the bar's height: the bar itself, its model, the web strip's offset. */
@@ -81,7 +75,7 @@ const BAR_HEIGHT_ALLOWED: Readonly<Record<string, string>> = {
   "shell/ShellBar.tsx": "the one bar",
   "navigation/bar-kind.ts": "the bar's metrics",
   "apps/shell-model.ts": "the web strip's offset below the bar",
-  "screens/camera-detail/frame-top.ts": "camera detail geometry under the bar (moves with the camera header)",
+  "screens/camera-detail/frame-top.ts": "camera detail geometry under the bar: the page draws no header row of its own",
   "live/ondemand-insets.ts": "on-demand player geometry under the bar (moves with the camera header)",
 };
 
@@ -127,7 +121,7 @@ function findViolations(files: readonly string[], root = SRC): Violation[] {
 const FILES = ["screens", "components", "media", "apps"].flatMap((d) => walk(path.join(SRC, d)));
 const ALL_FILES = walk(SRC);
 
-const SHELL_WRITE = /\b(useShellHeader|useKitShellHeader)\s*\(|shell-header-store/;
+const TOOLBAR_ROW_USE = /<ScreenToolbar\b/;
 
 describe("no screen draws its own header", () => {
   it("the scan sees the screens and components", () => {
@@ -147,17 +141,19 @@ describe("no screen draws its own header", () => {
       expect(/\binsets\.top\b|\buseScreenTopInset\s*\(/.test(code(path.join(SRC, rel))), rel).toBe(true);
   });
 
-  it("no NEW screen writes into the shell bar: the pending writers are a ratchet that only shrinks", () => {
-    const writers = FILES.filter((f) => SHELL_WRITE.test(code(f))).map((f) => path.relative(SRC, f));
-    const unexpected = writers.filter((rel) => SHELL_HEADER_WRITERS_PENDING[rel] === undefined);
-    expect(unexpected).toEqual([]);
-    for (const rel of Object.keys(SHELL_HEADER_WRITERS_PENDING))
-      expect(writers, `${rel} no longer writes: drop it from the list`).toContain(rel);
+  it("no screen draws the toolbar row itself: it declares into the one bar", () => {
+    const drawers = ALL_FILES.filter((f) => TOOLBAR_ROW_USE.test(code(f))).map((f) => path.relative(SRC, f));
+    expect(drawers.filter((rel) => TOOLBAR_ROW_ALLOWED[rel] === undefined && rel !== "components/ui/ScreenToolbar.tsx")).toEqual([]);
   });
 
-  it("ScreenHeader and the media screens never write into the shell bar", () => {
-    for (const rel of ["components/ScreenHeader.tsx", "media/MediaMovieScreen.tsx", "media/MediaSeriesScreen.tsx", "media/MediaBrowseLayout.tsx", "screens/CamerasScreen.tsx"])
-      expect(SHELL_WRITE.test(code(path.join(SRC, rel))), rel).toBe(false);
+  it("ScreenHeader, the kit toolbar and the camera header all declare into the bar", () => {
+    for (const rel of ["components/ScreenHeader.tsx", "plugins/kit-toolbar.tsx", "components/camera/theater/use-camera-frame-header.tsx"])
+      expect(/\buseShellHeader\s*\(/.test(code(path.join(SRC, rel))), rel).toBe(true);
+  });
+
+  it("the frame draws no toolbar row under the bar, and nothing draws a bell", () => {
+    expect(code(path.join(SRC, "shell/ShellFrame.tsx"))).not.toMatch(/ScreenToolbar/);
+    for (const f of ALL_FILES) expect(code(f), path.relative(SRC, f)).not.toMatch(/shell-top-bar-bell|viewerRootActions/);
   });
 
   it("one bar style: the bar's height is read only by ShellBar and its model", () => {

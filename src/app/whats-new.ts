@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.52',
+    date: '2026-12-06',
+    notes: {
+      en: ['One top bar per screen, with the title and actions; the bell is gone'],
+      it: ['Una sola barra in alto per schermata, con titolo e azioni; via la campanella'],
+    },
+  },
+  {
     version: '0.1.51',
     date: '2026-12-06',
     notes: {

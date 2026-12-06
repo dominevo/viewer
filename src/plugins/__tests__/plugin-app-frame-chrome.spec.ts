@@ -1,8 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * Planning#908 kit 2 / planning#956: the plugin frame draws NO bar of its own (the shell frame's
- * one bar names the app); a plugin screen draws its section toolbar with the kit's `ScreenToolbar`;
+ * Planning#908 kit 2 / planning#964: the plugin frame draws NO bar of its own; a plugin screen's
+ * kit `ScreenToolbar` declares its title, subtitle, Back and actions into the shell frame's ONE
+ * bar over the plugin (no second row; the bar names the app where the plugin declared nothing);
  * its immersive request is still honoured (the whole window) and `useKitShellTopInset` is 0
  * (the shell bar already spent the inset).
  */
@@ -11,8 +12,10 @@ import { cleanup, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
+import { IPHONE_PORTRAIT, setTestViewport } from '../../testing/viewport-control.js'
 import { useAppStore } from '../../apps/app-store.js'
-import { useShellHeaderStore } from '../../shell/shell-header-store.js'
+import { setTestPathname } from '../../testing/native-stubs/expo-router.js'
+import { ShellFrame } from '../../shell/ShellFrame.js'
 import { useKitShellImmersive, useKitShellTopInset } from '../kit-shell.js'
 import { ScreenToolbar } from '../kit-toolbar.js'
 import type { PluginLoad, PluginRootProps } from '../plugin-loader.js'
@@ -32,6 +35,8 @@ vi.mock('../../app/ServerProvider.js', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   useServer: () => ({ token: 't', server: { id: 'hub-1' } }),
 }))
+vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
+vi.mock('../../data/use-apps.js', () => ({ useAppCatalog: () => ({ refetch: () => undefined, catalog: { status: 'answered', apps: [{ addonId: 'addon-media', app: { id: 'media', label: { key: 'apps.media', fallback: 'Media' }, entry: { kind: 'rn-plugin', version: '1' } } }] } }) }))
 vi.mock('../../apps/ShellAvatarButton.js', () => ({ ShellAvatarButton: () => React.createElement('div', { 'data-testid': 'shell-avatar-button' }) }))
 
 import { PluginAppFrame } from '../PluginAppFrame.js'
@@ -60,39 +65,48 @@ const moreSpy = vi.fn()
 
 function mount(toolbar: { title: string; back: boolean } | null, immersive = false): ReturnType<typeof mountScreen> {
   load.result = { status: 'ok', component: screenWith(toolbar, immersive), from: 'network' }
-  return mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media' }), { hub: {} })
+  setTestPathname('/media')
+  return mountScreen(React.createElement(ShellFrame, null, React.createElement(PluginAppFrame, { info, title: 'Media' })), { hub: {}, pathname: '/media' })
 }
 
 beforeEach(() => {
+  setTestViewport(IPHONE_PORTRAIT)
   insetSeen.top = null
   moreSpy.mockClear()
-  useShellHeaderStore.setState({ owners: [] })
   useAppStore.setState({ active: { appId: 'media' }, lastApp: 'media', lastAppByServer: {}, serverId: null, carried: null, failedApp: null, immersiveOwners: [] })
 })
 afterEach(cleanup)
 
-describe('plugin frame: one bar, the section toolbar in the page', () => {
-  it('draws no shell bar of its own, whatever the plugin shows', async () => {
+const bar = (v: ReturnType<typeof mountScreen>): HTMLElement => v.getByTestId('shell-strip')
+
+describe('plugin frame: one bar, the toolbar declared into it', () => {
+  it('draws no second row: the title, subtitle and actions are in the strip', async () => {
     const view = mount({ title: 'Movie', back: true })
-    await waitFor(() => view.getByTestId('screen-toolbar'))
+    await waitFor(() => expect(bar(view).textContent).toContain('Movie'))
+    expect(view.queryByTestId('screen-toolbar')).toBeNull()
     expect(view.queryByTestId('shell-top-bar')).toBeNull()
-    expect(view.queryByTestId('shell-avatar-button')).toBeNull()
+    expect(bar(view).textContent).toContain('Sub')
+    expect(bar(view).querySelector('[aria-label="More"]')).not.toBeNull()
   })
 
-  it('the toolbar carries ‹, the title, its subtitle and the actions', async () => {
+  it('the bar carries ‹ and the actions, and an action presses through', async () => {
     const view = mount({ title: 'Movie', back: true })
-    await waitFor(() => view.getByTestId('screen-toolbar'))
-    expect(view.getByText('Movie')).toBeTruthy()
-    expect(view.getByText('Sub')).toBeTruthy()
-    expect(view.getByTestId('toolbar-back')).toBeTruthy()
+    await waitFor(() => view.getByTestId('toolbar-back'))
+    expect(bar(view).contains(view.getByTestId('toolbar-back'))).toBe(true)
     fireEvent.click(view.getByLabelText('More'))
     expect(moreSpy).toHaveBeenCalledTimes(1)
   })
 
-  it('a section root has no ‹', async () => {
+  it('a section root has no ‹ and keeps the avatar', async () => {
     const view = mount({ title: 'Home', back: false })
-    await waitFor(() => view.getByTestId('screen-toolbar'))
+    await waitFor(() => expect(bar(view).textContent).toContain('Home'))
     expect(view.queryByTestId('toolbar-back')).toBeNull()
+  })
+
+  it('a plugin that declares nothing keeps the app name in the bar', async () => {
+    const view = mount(null)
+    await waitFor(() => view.getByTestId('shell-strip'))
+    expect(bar(view).textContent).toContain('Media')
   })
 
   it('the shell bar spent the inset: the kit reports 0', async () => {
@@ -104,11 +118,5 @@ describe('plugin frame: one bar, the section toolbar in the page', () => {
   it('immersive is still the whole window', async () => {
     mount(null, true)
     await waitFor(() => expect(useAppStore.getState().immersiveOwners.length).toBe(1))
-  })
-
-  it('claims nothing in the shell bar', async () => {
-    const view = mount({ title: 'Movie', back: true })
-    await waitFor(() => view.getByTestId('screen-toolbar'))
-    expect(useShellHeaderStore.getState().owners).toHaveLength(0)
   })
 })

@@ -1,13 +1,17 @@
 /**
- * kit-toolbar — `ScreenToolbar` as the viewer kit hands it to a plugin app (planning#956). It is
- * the SAME component the Viewer's native screens draw (`components/ui/ScreenToolbar`); the only
- * difference is that a plugin names an action's icon by a string (`KitIconName`) because it cannot
- * import the viewer's icon set. The shell bar above a plugin app is constant and shows the app's
- * name: a plugin app puts its section title, Back and actions HERE, at the top of its content.
+ * kit-toolbar — `ScreenToolbar` as the viewer kit hands it to a plugin app (planning#956, #964).
+ * A plugin names an action's icon by a string (`KitIconName`) because it cannot import the
+ * viewer's icon set. Under the shell's bar the toolbar draws NOTHING of its own: its title,
+ * subtitle, Back and actions are declared into the ONE shell bar over the plugin (one bar, no
+ * second row). Only where no bar is drawn (a plugin that took the whole window) it draws the same
+ * content as a row (`components/ui/ScreenToolbar`).
  */
-import React, { useMemo } from 'react'
+import React, { useContext, useMemo } from 'react'
 
 import { ScreenToolbar as Toolbar } from '../components/ui/ScreenToolbar.js'
+import { TopInsetSpentContext } from '../navigation/shell-top-inset.js'
+import { PLUGIN_HEADER_PREFIX } from '../shell/shell-header-store.js'
+import { useShellHeader } from '../shell/use-shell-header.js'
 import type { ShellActionDecl } from '../shell/shell-frame-types.js'
 import { kitIconFor, type KitHeaderAction } from './kit-shell.js'
 import { splitToolbarActions } from './kit-toolbar-model.js'
@@ -22,7 +26,7 @@ export interface KitToolbarProps {
   readonly actions?: readonly KitHeaderAction[]
 }
 
-export function ScreenToolbar({ title, subtitle, onBack, actions }: KitToolbarProps): React.JSX.Element {
+export function ScreenToolbar({ title, subtitle, onBack, actions }: KitToolbarProps): React.JSX.Element | null {
   const { visible, overflow } = useMemo(() => {
     const decl = (a: KitHeaderAction): ShellActionDecl => ({
       id: a.id,
@@ -38,5 +42,19 @@ export function ScreenToolbar({ title, subtitle, onBack, actions }: KitToolbarPr
     const split = splitToolbarActions(list)
     return { visible: split.visible.map(decl), overflow: split.overflow.map(decl) }
   }, [actions])
+  const barDrawn = useContext(TopInsetSpentContext)
+  // The bar's Back is the plugin's handler; none declared = no Back (a section root).
+  const spec = useMemo(
+    () => ({
+      back: onBack ?? ('none' as const),
+      ...(title !== undefined ? { title } : {}),
+      ...(subtitle !== undefined ? { subtitle } : {}),
+      actions: visible,
+      ...(overflow !== undefined ? { overflowActions: overflow } : {}),
+    }),
+    [title, subtitle, onBack, visible, overflow],
+  )
+  useShellHeader(spec, barDrawn, PLUGIN_HEADER_PREFIX)
+  if (barDrawn) return null
   return <Toolbar title={title} subtitle={subtitle} onBack={onBack} actions={visible} overflowActions={overflow} />
 }

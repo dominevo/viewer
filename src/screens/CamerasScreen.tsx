@@ -36,7 +36,7 @@ import { useMotionRecency } from '../data/use-motion-recency.js'
 import { orderByMotionRecency } from '../data/motion-recency.js'
 import { useCameraFavouritesStore } from '../store/camera-favourites-store.js'
 import { useCamerasListMenu } from '../components/cameras/useCamerasListMenu.js'
-import { ScreenToolbar } from '../components/ui/ScreenToolbar.js'
+import { ScreenHeader } from '../components/ScreenHeader.js'
 import { CAMERAS_LIST_TEST_ID } from './cameras-reel-placement.js'
 import { useCameras, type CameraInfo } from '../data/use-cameras.js'
 import { isQueryDeadlineError } from '../data/query-deadline.js'
@@ -301,7 +301,7 @@ export function CamerasScreen() {
   return (
     <CameraBadgesProvider deviceIds={badgeIds} enabled={screenActive}>
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScreenToolbar title={t('nav.cameras')} actions={listActions} />
+      <ScreenHeader title={t('nav.cameras')} actions={listActions} />
       <CamerasDisplaySheet visible={displayOpen} onClose={() => setDisplayOpen(false)} />
       <ReelFilterSheet visible={reelFilterOpen} onClose={() => setReelFilterOpen(false)} />
       {/* PTZ / linked devices / function switches for ONE camera at a time —

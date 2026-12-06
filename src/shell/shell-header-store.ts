@@ -18,15 +18,10 @@ export interface ShellHeaderState {
   /** Register or replace an owner's spec. A re-claim keeps the owner's place in the stack. */
   readonly claim: (owner: string, spec: ShellHeaderSpec) => void;
   readonly release: (owner: string) => void;
-  /** The painted height of the toolbar under the strip (0 when none): an overlay app starts below it. */
-  readonly toolbarHeight: number;
-  readonly setToolbarHeight: (height: number) => void;
 }
 
 export const useShellHeaderStore = create<ShellHeaderState>((set) => ({
   owners: [],
-  toolbarHeight: 0,
-  setToolbarHeight: (toolbarHeight) => set((s) => (s.toolbarHeight === toolbarHeight ? s : { toolbarHeight })),
   claim: (owner, spec) =>
     set((s) =>
       s.owners.some((o) => o.owner === owner)

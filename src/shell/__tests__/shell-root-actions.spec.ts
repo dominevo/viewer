@@ -1,10 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * A root page's actions (planning#915 step 5b, planning#956): a page not yet moved to its own
- * `ScreenToolbar` still declares them through `useShellHeader`; the frame draws them in a toolbar
- * UNDER the one shell bar (the bell stays in the bar), and the page itself draws no row or
- * floating button for them.
+ * A root page's actions (planning#915 step 5b, planning#964): a page declares them through
+ * `useShellHeader` / `ScreenHeader`; the frame draws them in the ONE shell bar (no toolbar row,
+ * no bell), and the page itself draws no row or floating button for them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent } from "@testing-library/react";
@@ -65,34 +64,33 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("a root page's declared actions are drawn in a toolbar under the shell bar", () => {
-  it("a declared action sits in the toolbar, the bell in the bar, and presses through", () => {
+describe("a root page's declared actions are drawn in the one shell bar", () => {
+  it("a declared action sits in the bar, with no toolbar row, and presses through", () => {
     const view = mountRoot("/cameras", React.createElement(Declares, { actions: [ACTION] }));
     const action = view.getByTestId("demo-action");
-    expect(view.getByTestId("screen-toolbar").contains(action)).toBe(true);
-    expect(view.getByTestId("shell-top-bar").contains(action)).toBe(false);
-    expect(view.getByTestId("shell-top-bar").contains(view.getByTestId("shell-top-bar-bell"))).toBe(true);
+    expect(view.getByTestId("shell-top-bar").contains(action)).toBe(true);
+    expect(view.queryByTestId("screen-toolbar")).toBeNull();
     expect(action.getAttribute("aria-label")).toBe("Demo action");
     fireEvent.click(action);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it("nothing declared: the bar has the bell and no page action", () => {
+  it("nothing declared: the bar has no page action and no bell", () => {
     const view = mountRoot("/cameras", React.createElement("span"));
-    expect(view.getByTestId("shell-top-bar-bell")).toBeTruthy();
+    expect(view.queryByTestId("shell-top-bar-bell")).toBeNull();
     expect(view.queryByTestId("demo-action")).toBeNull();
   });
 });
 
 describe("a root page no longer draws the buttons it declared", () => {
-  it("Grids: the create '+' is in the toolbar (grids-create) and not in the page", () => {
+  it("Grids: the create '+' is in the bar (grids-create) and not in the page", () => {
     useGridStore.setState({
       grids: [{ id: "g1", name: "Wall", serverId: TEST_SERVER_ID, cameraIds: [1] } satisfies Grid],
       hydrated: true,
     });
     const view = mountRoot("/grids", React.createElement(GridsScreen));
     const create = view.getByTestId("grids-create");
-    expect(view.getByTestId("screen-toolbar").contains(create)).toBe(true);
+    expect(view.getByTestId("shell-top-bar").contains(create)).toBe(true);
     expect(view.getAllByTestId("grids-create")).toHaveLength(1);
   });
 

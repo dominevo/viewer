@@ -424,7 +424,7 @@ describe('a phone in PORTRAIT: the confirm BUILDS the view in place (#700)', () 
     // The reset forgets the route the frame is drawing the bar for.
     setTestPathname('/camera/1')
     const back = (): Element => {
-      const el = root.querySelector('[data-testid="toolbar-back"]')
+      const el = root.querySelector('[data-testid="shell-back"]')
       if (el === null) throw new Error('no back control')
       return el
     }
