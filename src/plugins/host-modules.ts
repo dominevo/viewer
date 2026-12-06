@@ -17,6 +17,7 @@ import * as NativeStack from '@react-navigation/native-stack'
 import { log } from '../lib/logger.js'
 import { createHostRequire, type HostRequire, type LazyHostModules } from './host-registry.js'
 import * as ViewerKit from './viewer-kit.js'
+import { RememberingNavigationContainer } from './remembering-navigation.js'
 import { volumeManagerFor } from './volume-manager-stub.js'
 
 // Native modules a binary may lack: loaded on the first require of a plugin that asks for them, so a
@@ -40,7 +41,8 @@ export function hostRequire(): HostRequire {
       'react-native-safe-area-context': SafeAreaContext,
       'expo-linear-gradient': LinearGradient,
       '@tanstack/react-query': ReactQuery,
-      '@react-navigation/native': ReactNavigation,
+      // The plugin's NavigationContainer remembers where the operator was (plugin-nav-memory.ts).
+      '@react-navigation/native': { ...ReactNavigation, NavigationContainer: RememberingNavigationContainer },
       '@react-navigation/native-stack': NativeStack,
       '@dominevo/viewer-kit': ViewerKit,
     }, LAZY, (id, error) => log.error('plugin', `host module ${id} could not be loaded`, { error: error instanceof Error ? error.message : String(error) }))

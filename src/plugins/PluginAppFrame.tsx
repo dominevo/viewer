@@ -30,6 +30,8 @@ import { chromeSpendsTopInset, usePluginChrome } from './plugin-chrome.js'
 import { runHostBack } from './host-back.js'
 import { hostRequire } from './host-modules.js'
 import { pluginCache } from './plugin-cache.js'
+import { PluginNavMemoryContext } from './remembering-navigation.js'
+import { pluginNavKey } from './plugin-nav-memory.js'
 import { fetchPluginText, loadPlugin, pluginRefOf, type PluginLoad } from './plugin-loader.js'
 
 export interface PluginAppFrameProps {
@@ -73,6 +75,8 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
       alive = false
     }
   }, [ref, entry.version, attempt, info.app.id])
+
+  const navMemory = useMemo(() => ({ key: pluginNavKey(hubId ?? '', info.app.id), restore: initialPath === '/' }), [hubId, info.app.id, initialPath])
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   // Same shell chrome as a framed app: the frame draws the strip above, reload = run the load again.
@@ -123,7 +127,9 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
       <TopInsetSpentContext.Provider value={spent}>
       <SafeAreaInsetsContext.Provider value={pluginInsets}>
         <View style={styles.fill}>
+          <PluginNavMemoryContext.Provider value={navMemory}>
           <Body state={state} title={title} appId={info.app.id} initialPath={initialPath} onRetry={retry} onLeave={leave} onCrash={onCrash} t={t} />
+          </PluginNavMemoryContext.Provider>
         </View>
       </SafeAreaInsetsContext.Provider>
       </TopInsetSpentContext.Provider>
