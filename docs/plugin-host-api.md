@@ -53,6 +53,7 @@ useNotice(): (o: { title; message?; dismissLabel? }) => void   // one OK button
 ScreenToolbar(props: { title?; subtitle?; onBack?: () => void; actions?: readonly KitHeaderAction[] })   // the section toolbar at the top of the plugin's content
 useT(): (key: string, fallback: string) => string
 useHostBack(handler: () => boolean): void                    // optional: answers a Back forwarded to the host; true = went back inside the plugin, false = leave the app
+useNonRestorableRoute(): void                                 // optional: call from a screen that must not reopen by itself; when the app is reopened after an app switch that route is left out (a screen that mounts a `react-native-video` Video is marked automatically)
 GlassSurface(props)  Section(props)  ToggleRow(props)  SelectRow(props)   // the viewer's own props
 DataList<Row>(props: DataListProps<Row>)                       // compact list over a headless table model (see below)
 DataListRow(props: DataListRowProps)                          // the row to render inside it

@@ -11,6 +11,11 @@ describe('viewer-kit contract', () => {
     expect(doc).toContain('useHostBack(handler: () => boolean)')
   })
 
+  it('exports useNonRestorableRoute and the doc names it', () => {
+    expect(read('../viewer-kit.ts')).toMatch(/export \{ useNonRestorableRoute \} from/)
+    expect(read('../../../docs/plugin-host-api.md')).toContain('useNonRestorableRoute()')
+  })
+
   it('exports every kit 2 name the contract lists, and the doc names each', () => {
     const kit = read('../viewer-kit.ts')
     const doc = read('../../../docs/plugin-host-api.md')

@@ -76,7 +76,11 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
     }
   }, [ref, entry.version, attempt, info.app.id])
 
-  const navMemory = useMemo(() => ({ key: pluginNavKey(hubId ?? '', info.app.id), restore: initialPath === '/' }), [hubId, info.app.id, initialPath])
+  // Without a hub there is nothing to key the memory on: nothing is recorded or restored.
+  const navMemory = useMemo(
+    () => (hubId === null ? null : { key: pluginNavKey(hubId, info.addonId, info.app.id, entry.version), restore: initialPath === '/' }),
+    [hubId, info.addonId, info.app.id, entry.version, initialPath],
+  )
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   // Same shell chrome as a framed app: the frame draws the strip above, reload = run the load again.

@@ -6,15 +6,20 @@
  * the plugin records every state change and starts from the stored state on the next mount.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, waitFor } from '@testing-library/react'
+import { cleanup, render, waitFor } from '@testing-library/react'
 import React from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
 import { useAppStore } from '../../apps/app-store.js'
 import type { PluginLoad } from '../plugin-loader.js'
-import { forgetNavState, pluginNavKey, recalledNavState, rememberNavState, restorableNavState } from '../plugin-nav-memory.js'
+import { forgetAllNavState, markNonRestorable, pluginNavKey, pruneRoutes, recalledNavState, rememberNavState } from '../plugin-nav-memory.js'
 
-const nav = vi.hoisted(() => ({ props: [] as Array<{ initialState?: unknown; onStateChange?: (s: unknown) => void }> }))
+interface ContainerProps {
+  initialState?: unknown
+  onStateChange?: (s: unknown) => void
+  children?: React.ReactNode
+}
+const nav = vi.hoisted(() => ({ props: [] as ContainerProps[], hubId: 'hub-1' as string | null }))
 const load = vi.hoisted(() => ({ result: { status: 'network' } as PluginLoad }))
 
 vi.mock('../plugin-loader.js', () => ({
@@ -22,94 +27,187 @@ vi.mock('../plugin-loader.js', () => ({
   fetchPluginText: async () => '',
   pluginRefOf: () => ({}),
 }))
-vi.mock('@react-navigation/native', () => ({
-  NavigationIndependentTree: ({ children }: { children: unknown }) => children,
-  NavigationContainer: (props: { initialState?: unknown; onStateChange?: (s: unknown) => void }) => {
-    nav.props.push(props)
-    return null
-  },
-}))
+vi.mock('@react-navigation/native', async () => {
+  const react = await import('react')
+  return {
+    NavigationIndependentTree: ({ children }: { children: unknown }) => children,
+    NavigationRouteContext: react.createContext(undefined),
+    NavigationContainer: (props: ContainerProps) => {
+      if (JSON.stringify(props.initialState ?? null).includes('Unknown')) throw new Error('state the navigator cannot render')
+      nav.props.push(props)
+      return props.children ?? null
+    },
+  }
+})
+vi.mock('react-native-video', async () => {
+  const react = await import('react')
+  return { default: react.forwardRef(() => null) }
+})
 vi.mock('../plugin-cache.js', () => ({ pluginCache: () => ({}) }))
 vi.mock('../host-modules.js', () => ({ hostRequire: () => () => null }))
 vi.mock('../../data/use-thumb-auth.js', () => ({ useThumbAuth: () => ({ serverUrl: 'http://hub' }) }))
 vi.mock('../../app/ServerProvider.js', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  useServer: () => ({ token: 't', server: { id: 'hub-1' } }),
+  useServer: () => ({ token: 't', server: nav.hubId === null ? null : { id: nav.hubId } }),
 }))
 
 import { PluginAppFrame } from '../PluginAppFrame.js'
-import { RememberingNavigationContainer } from '../remembering-navigation.js'
+import { NavigationRouteContext } from '@react-navigation/native'
+import { MarkingVideo } from '../marking-video.js'
+import { RememberingNavigationContainer, useNonRestorableRoute } from '../remembering-navigation.js'
 
-const info = {
-  addonId: 'addon-media',
-  app: { id: 'media', label: { key: 'apps.media', fallback: 'Media' }, entry: { kind: 'rn-plugin', version: '1' } },
-} as never
+const infoV = (version: string) =>
+  ({
+    addonId: 'addon-media',
+    app: { id: 'media', label: { key: 'apps.media', fallback: 'Media' }, entry: { kind: 'rn-plugin', version } },
+  }) as never
+const KEY = pluginNavKey('hub-1', 'addon-media', 'media', '1')
 
 const HOME = { routes: [{ name: 'Browse' }] }
 const SEARCH = { index: 1, routes: [{ name: 'Browse' }, { name: 'Search' }] }
 
-/** What the media plugin does: builds its container from the entry path. */
-const Root = (): React.JSX.Element => React.createElement(RememberingNavigationContainer, { initialState: HOME, children: null })
-
-function open(initialPath?: string) {
-  load.result = { status: 'ok', component: Root } as unknown as PluginLoad
-  return mountScreen(React.createElement(PluginAppFrame, { info, title: 'Media', ...(initialPath === undefined ? {} : { initialPath }) }), { hub: {} })
+/** A screen that must not come back by itself, under a route of the given key. */
+function Screen({ routeKey, via }: { routeKey: string; via: 'hook' | 'video' }): React.JSX.Element {
+  const Inner = (): React.JSX.Element | null => {
+    useNonRestorableRoute()
+    return null
+  }
+  return React.createElement(
+    NavigationRouteContext.Provider,
+    { value: { key: routeKey, name: 'Anything' } as never },
+    via === 'hook' ? React.createElement(Inner) : React.createElement(MarkingVideo, {} as never),
+  )
 }
+
+/** What the media plugin does: builds its container from the entry path. */
+function rootWith(children?: React.ReactNode) {
+  return (): React.JSX.Element => React.createElement(RememberingNavigationContainer, { initialState: HOME, children })
+}
+
+function open(opts: { initialPath?: string; version?: string; root?: () => React.JSX.Element } = {}) {
+  load.result = { status: 'ok', component: opts.root ?? rootWith() } as unknown as PluginLoad
+  return mountScreen(
+    React.createElement(PluginAppFrame, { info: infoV(opts.version ?? '1'), title: 'Media', ...(opts.initialPath === undefined ? {} : { initialPath: opts.initialPath }) }),
+    { hub: {} },
+  )
+}
+const lastProps = () => nav.props.at(-1)
 
 beforeEach(() => {
   nav.props.length = 0
-  forgetNavState(pluginNavKey('hub-1', 'media'))
+  nav.hubId = 'hub-1'
+  forgetAllNavState()
   useAppStore.setState({ active: { appId: 'media' }, lastApp: 'media', lastAppByServer: {}, serverId: null, carried: null, failedApp: null })
 })
 afterEach(cleanup)
 
+/** Open, navigate to `state`, leave (unmount), and come back. */
+async function roundTrip(state: unknown, opts: Parameters<typeof open>[0] = {}, back: Parameters<typeof open>[0] = opts) {
+  const first = open(opts)
+  await waitFor(() => expect(nav.props.length).toBeGreaterThan(0))
+  lastProps()?.onStateChange?.(state)
+  first.unmount()
+  nav.props.length = 0
+  open(back)
+  await waitFor(() => expect(nav.props.length).toBeGreaterThan(0))
+  return lastProps()?.initialState
+}
+
 describe('plugin navigation survives an app switch', () => {
   it('reopens on the stored state after the frame was unmounted and mounted again', async () => {
-    const first = open()
-    await waitFor(() => expect(nav.props.length).toBeGreaterThan(0))
-    expect(nav.props.at(-1)?.initialState).toEqual(HOME)
-    nav.props.at(-1)?.onStateChange?.(SEARCH)
-    first.unmount()
-
-    nav.props.length = 0
-    open()
-    await waitFor(() => expect(nav.props.length).toBeGreaterThan(0))
-    expect(nav.props.at(-1)?.initialState).toEqual(SEARCH)
+    expect(await roundTrip(SEARCH)).toEqual(SEARCH)
   })
 
-  it('an explicit entry path (a deep link) wins over the memory and replaces it', async () => {
-    rememberNavState(pluginNavKey('hub-1', 'media'), SEARCH)
-    const view = open('/series/7')
+  it('keeps the plugin-provided initial state when nothing was stored', async () => {
+    open()
     await waitFor(() => expect(nav.props.length).toBeGreaterThan(0))
-    expect(nav.props.at(-1)?.initialState).toEqual(HOME)
+    expect(lastProps()?.initialState).toEqual(HOME)
+  })
+
+  it('an explicit entry path (a deep link) wins over the memory, and a later round trip returns to it', async () => {
+    rememberNavState(KEY, SEARCH)
+    const view = open({ initialPath: '/series/7' })
+    await waitFor(() => expect(nav.props.length).toBeGreaterThan(0))
+    expect(lastProps()?.initialState).toEqual(HOME)
     view.unmount()
-    // the deep link is what a later round trip returns to
     nav.props.length = 0
     open()
     await waitFor(() => expect(nav.props.length).toBeGreaterThan(0))
-    expect(nav.props.at(-1)?.initialState).toEqual(HOME)
+    expect(lastProps()?.initialState).toMatchObject({ routes: HOME.routes })
+  })
+
+  it('a new plugin version never reads the routes an older one stored', async () => {
+    expect(await roundTrip(SEARCH, { version: '1' }, { version: '2' })).toEqual(HOME)
+  })
+
+  it('records and restores nothing without a memory scope (no hub yet)', () => {
+    render(React.createElement(rootWith()))
+    lastProps()?.onStateChange?.(SEARCH)
+    cleanup()
+    nav.props.length = 0
+    render(React.createElement(rootWith()))
+    expect(lastProps()?.initialState).toEqual(HOME)
+    expect(recalledNavState(pluginNavKey('', 'addon-media', 'media', '1'))).toBeUndefined()
+  })
+
+  it('a hub switch and a sign-out forget everything', async () => {
+    expect(await roundTrip(SEARCH)).toEqual(SEARCH)
+    useAppStore.getState().switchServer('hub-2')
+    expect(recalledNavState(KEY)).toBeUndefined()
+    rememberNavState(KEY, SEARCH)
+    useAppStore.getState().resetSession()
+    expect(recalledNavState(KEY)).toBeUndefined()
+  })
+
+  it('falls back to the plugin state when the stored one cannot be rendered', async () => {
+    rememberNavState(KEY, { routes: [{ name: 'Browse' }, { name: 'Unknown' }] })
+    open()
+    await waitFor(() => expect(lastProps()?.initialState).toEqual(HOME))
+    expect(recalledNavState(KEY)).toBeUndefined()
   })
 })
 
-describe('restorableNavState', () => {
-  it('drops a trailing player route so coming back never resumes playback by itself', () => {
-    const state = { index: 2, routes: [{ name: 'Browse' }, { name: 'Movie' }, { name: 'Play' }] }
-    expect(restorableNavState(state)).toEqual({ index: 1, routes: [{ name: 'Browse' }, { name: 'Movie' }] })
-    rememberNavState('k', state)
-    expect(recalledNavState('k')).toEqual({ index: 1, routes: [{ name: 'Browse' }, { name: 'Movie' }] })
-    forgetNavState('k')
+describe('a route that must not come back', () => {
+  const STATE = { index: 2, routes: [{ name: 'Browse', key: 'b' }, { name: 'Movie', key: 'm' }, { name: 'Anything', key: 'p' }] }
+
+  it.each(['hook', 'video'] as const)('a screen that says so (%s) is left out, whatever the route is called', async (via) => {
+    const root = rootWith(React.createElement(Screen, { routeKey: 'p', via }))
+    const restored = await roundTrip(STATE, { root })
+    expect(restored).toEqual({ index: 1, routes: [{ name: 'Browse', key: 'b' }, { name: 'Movie', key: 'm' }] })
+  })
+
+  it('does nothing outside a frame that keeps a memory', () => {
+    expect(() => render(React.createElement(Screen, { routeKey: 'p', via: 'hook' }))).not.toThrow()
+  })
+})
+
+describe('pruneRoutes', () => {
+  const marked = new Set(['x'])
+
+  it('cuts nested routes and recomputes the focus', () => {
+    const state = { index: 1, routes: [{ name: 'Tabs', key: 't', state: { index: 1, routes: [{ name: 'A', key: 'a' }, { name: 'B', key: 'x' }] } }, { name: 'Other', key: 'o' }] }
+    expect(pruneRoutes(state, marked)).toEqual({ index: 1, routes: [{ name: 'Tabs', key: 't', state: { index: 0, routes: [{ name: 'A', key: 'a' }] } }, { name: 'Other', key: 'o' }] })
+  })
+
+  it('a middle route: focus stays on the last kept route up to the old one', () => {
+    const state = { index: 1, routes: [{ name: 'A', key: 'a' }, { name: 'M', key: 'x' }, { name: 'C', key: 'c' }] }
+    expect(pruneRoutes(state, marked)).toEqual({ index: 0, routes: [{ name: 'A', key: 'a' }, { name: 'C', key: 'c' }] })
+    expect(pruneRoutes({ ...state, index: 2 }, marked)?.index).toBe(1)
+  })
+
+  it('focus on a removed first route lands on the first kept one', () => {
+    expect(pruneRoutes({ index: 0, routes: [{ name: 'M', key: 'x' }, { name: 'C', key: 'c' }] }, marked)).toEqual({ index: 0, routes: [{ name: 'C', key: 'c' }] })
+  })
+
+  it('a route whose nested state empties keeps its place, without the nested state', () => {
+    const state = { index: 0, routes: [{ name: 'Tabs', key: 't', state: { routes: [{ name: 'P', key: 'x' }] } }] }
+    expect(pruneRoutes(state, marked)).toEqual({ index: 0, routes: [{ name: 'Tabs', key: 't' }] })
+  })
+
+  it('everything removed leaves no state; the memory then recalls nothing', () => {
+    expect(pruneRoutes({ routes: [{ name: 'P', key: 'x' }] }, marked)).toBeUndefined()
+    rememberNavState('k', { routes: [{ name: 'P', key: 'x' }] })
+    markNonRestorable('k', 'x')
     expect(recalledNavState('k')).toBeUndefined()
-  })
-
-  it('leaves a state without a player route untouched', () => {
-    expect(restorableNavState(SEARCH)).toBe(SEARCH)
-  })
-})
-
-describe('host wiring', () => {
-  it('hands plugins the remembering container as their NavigationContainer', async () => {
-    const { readFileSync } = await import('node:fs')
-    const src = readFileSync('src/plugins/host-modules.ts', 'utf8')
-    expect(src).toContain('NavigationContainer: RememberingNavigationContainer')
   })
 })

@@ -6,6 +6,7 @@
  * this install's habits, not the account), written under one key. What is on
  * screen right now lives in memory only.
  */
+import { forgetAllNavState } from '../plugins/plugin-nav-memory.js'
 import { create } from 'zustand'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { log } from '../lib/logger.js'
@@ -177,6 +178,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   setServerId: (serverId) => set({ serverId }),
   setFailedApp: (failedApp) => set({ failedApp }),
   switchServer: (toServerId) => {
+    forgetAllNavState()
     const { serverId, active, lastApp, launchPreference, lastAppByServer, failedApp } = get()
     const shown = active.appId === failedApp ? null : active.appId
     const byServer = serverId === null ? lastAppByServer : { ...lastAppByServer, [serverId]: shown }
@@ -201,6 +203,8 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   releaseImmersive: (owner) => set((s) => ({ immersiveOwners: s.immersiveOwners.filter((o) => o !== owner) })),
   setFramePath: (framePath) => set({ framePath }),
   clearEntryPath: () => set({ entryPath: null }),
-  resetSession: () =>
-    set({ active: { appId: DEFAULT_APP }, failedApp: null, entryPath: null, framePath: null, launchSettled: false, carried: null, shellSheet: null }),
+  resetSession: () => {
+    forgetAllNavState()
+    set({ active: { appId: DEFAULT_APP }, failedApp: null, entryPath: null, framePath: null, launchSettled: false, carried: null, shellSheet: null })
+  },
 }))

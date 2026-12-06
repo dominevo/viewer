@@ -17,6 +17,7 @@ import * as NativeStack from '@react-navigation/native-stack'
 import { log } from '../lib/logger.js'
 import { createHostRequire, type HostRequire, type LazyHostModules } from './host-registry.js'
 import * as ViewerKit from './viewer-kit.js'
+import { MarkingVideo } from './marking-video.js'
 import { RememberingNavigationContainer } from './remembering-navigation.js'
 import { volumeManagerFor } from './volume-manager-stub.js'
 
@@ -36,7 +37,8 @@ export function hostRequire(): HostRequire {
     shared = createHostRequire({
       react: React,
       'react-native': ReactNative,
-      'react-native-video': ReactNativeVideo,
+      // A mounted Video marks its route non-restorable (marking-video.ts): returning never restarts playback.
+      'react-native-video': { ...ReactNativeVideo, default: MarkingVideo },
       'expo-image': ExpoImage,
       'react-native-safe-area-context': SafeAreaContext,
       'expo-linear-gradient': LinearGradient,

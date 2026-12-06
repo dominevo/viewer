@@ -226,6 +226,8 @@ export function useHostBack(handler: () => boolean): void {
   useEffect(() => registerHostBack(() => latest.current()), [])
 }
 
+export { useNonRestorableRoute } from './remembering-navigation.js'
+
 /** The viewer's language setting: the stored preference (`system` | `en` | `it`) and what it resolves to now. Re-renders on change. */
 export function useKitLanguage(): { preference: string; resolved: string } {
   const { preference } = useLanguage()
