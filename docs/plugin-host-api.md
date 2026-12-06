@@ -118,8 +118,9 @@ the host Back itself with `useHostBack`: handlers run most recent first, so Back
 the app. The active section is kept per `stateKey` in memory for the life of the host process (a remount or a deep link returns to
 it); it is lost on app restart and never written to disk.
 
-`ScreenToolbar` (API 4): at most two actions are drawn, the `plus` create action always the last of them; every other
-action, and any with `overflow: true`, sits behind the `⋯` menu. Actions are icons with a spoken `label`, never text buttons.
+`ScreenToolbar` (API 4): without any `overflow: true` action the toolbar behaves as before (declared order, actions
+fitted to the width, the rest behind `⋯`). When an action sets `overflow: true`, the standard rule applies: at most two
+actions are drawn, the `plus` create action always the last of them, and every other action sits behind the `⋯` menu. Actions are icons with a spoken `label`, never text buttons.
 `KitHeaderAction` gains `overflow?: boolean`.
 
 `DataList` (API 4) keeps its API and adds:
