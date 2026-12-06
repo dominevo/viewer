@@ -8,6 +8,7 @@
 import React, { createContext, forwardRef, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavigationContainer, NavigationRouteContext } from '@react-navigation/native'
 
+import { log } from '../lib/logger.js'
 import { forgetNavState, markNonRestorable, recalledNavState, rememberNavState, toStoredState } from './plugin-nav-memory.js'
 
 export interface PluginNavMemoryScope {
@@ -38,7 +39,7 @@ type ContainerRef = React.ComponentRef<typeof NavigationContainer>
 
 interface GuardProps {
   readonly restored: boolean
-  readonly onRestoreFailed: () => void
+  readonly onRestoreFailed: (error: Error) => void
   readonly children: ReactNode
 }
 
@@ -50,9 +51,9 @@ class RestoreGuard extends React.Component<GuardProps, { error: Error | null }> 
     return { error }
   }
 
-  override componentDidCatch(): void {
+  override componentDidCatch(error: Error): void {
     if (!this.props.restored) return
-    this.props.onRestoreFailed()
+    this.props.onRestoreFailed(error)
     this.setState({ error: null })
   }
 
@@ -85,7 +86,12 @@ export const RememberingNavigationContainer = forwardRef<ContainerRef, Container
     if (scope !== null && state !== undefined) rememberNavState(scope.key, toStoredState(state))
     onStateChange?.(state)
   }
-  const dropMemory = (): void => {
+  const dropMemory = (error: Error): void => {
+    // A silent reset would read as "the app forgot where I was"; say why the memory was dropped.
+    log.warn('plugin', 'remembered navigation state failed to render; dropped, starting fresh', {
+      key: scope?.key ?? null,
+      error: error.message,
+    })
     if (scope !== null) forgetNavState(scope.key)
     setFailed(true)
   }
