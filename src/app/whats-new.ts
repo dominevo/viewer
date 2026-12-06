@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.53',
+    date: '2026-12-06',
+    notes: {
+      en: ['Player menus no longer rotate the app to portrait', 'Switching app and back reopens the Media app where you left it'],
+      it: ['I menu del player non ruotano più l\'app in verticale', 'Cambiando app e tornando, Media si riapre dove eri'],
+    },
+  },
+  {
     version: '0.1.52',
     date: '2026-12-06',
     notes: {
