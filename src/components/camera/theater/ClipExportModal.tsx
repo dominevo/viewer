@@ -48,6 +48,7 @@ import { ProgressStrip } from '../../ui/ProgressStrip.js'
 import type { ClipProfile } from '../../../clips/clip-quality.js'
 import type { ClipQualityOption } from '../../../clips/clip-export-quality.js'
 import type { ClipExportPhase } from '../../../clips/clip-export-progress.js'
+import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
 
 export const CLIP_EXPORT_OPTION_TEST_ID = 'clip-export-option'
 export const CLIP_EXPORT_PROGRESS_TEST_ID = 'clip-export-progress'
@@ -78,7 +79,7 @@ export const ClipExportModal = memo(function ClipExportModal({
   const picking = phase.kind === 'idle'
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={styles.scrim} onPress={onClose} />
         <View style={[styles.sheet, { backgroundColor: colors.backgroundElevated }]}>

@@ -66,6 +66,7 @@ import {
   isSheetDragTouch,
   shouldCloseOnRelease,
 } from './sheet-drag.js'
+import { MODAL_ORIENTATIONS } from './modal-orientations.js'
 
 /** How a sheet is presented on a platform. */
 export type SheetPresentation = 'sheet' | 'dialog'
@@ -352,6 +353,7 @@ export function SheetModal({
       visible={isDialog ? visible : mounted}
       animationType={sheetAnimation(presentation)}
       transparent
+      supportedOrientations={MODAL_ORIENTATIONS}
       onRequestClose={onClose}
     >
       {/* A Modal is a separate native window outside the app's gesture root. */}

@@ -70,6 +70,7 @@ import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { KeyboardInsetView } from './KeyboardInset.js'
 import { presetSelected, togglePreset } from './prompt-presets.js'
 import { systemConfirm, systemNotice } from './system-alert.js'
+import { MODAL_ORIENTATIONS } from './modal-orientations.js'
 
 /** Ties the multiline field to its UIKit keyboard bar (iOS only). */
 const KEYBOARD_ACCESSORY_ID = 'dominevo-prompt-keyboard'
@@ -320,6 +321,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }): Re
           visible
           transparent
           animationType="fade"
+          supportedOrientations={MODAL_ORIENTATIONS}
           onRequestClose={() => settle(head, false)}
         >
           <KeyboardInsetView

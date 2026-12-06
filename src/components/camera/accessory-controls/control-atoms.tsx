@@ -27,6 +27,7 @@ import { MOTION_EASE } from '../../../theme/motion.js'
 import { ICON_SEGMENT_SIZE, useInIconGroup } from '../../ui/IconButtonGroup.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING, withAlpha } from '../../../theme/tokens.js'
+import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
 
 /** `Pressable` that accepts an animated style — RN does not export one. */
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
@@ -137,7 +138,7 @@ export function OptionPicker({
         disabled={disabled || options.length === 0}
         onPress={() => setOpen(true)}
       />
-      <Modal transparent visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
+      <Modal transparent visible={open} animationType="fade" supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={() => setOpen(false)}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={label}

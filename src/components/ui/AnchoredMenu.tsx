@@ -34,6 +34,7 @@ import {
   type DropdownPlacement,
 } from './dropdown-placement.js'
 import { KeyboardAwareScrollView } from './KeyboardInset.js'
+import { MODAL_ORIENTATIONS } from './modal-orientations.js'
 
 export interface AnchoredMenuProps {
   readonly visible: boolean
@@ -130,7 +131,7 @@ export function AnchoredMenu({
       transparent
       animationType="none"
       // Without this iOS forces the app to portrait while the menu is open.
-      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
+      supportedOrientations={MODAL_ORIENTATIONS}
       onRequestClose={onRequestClose}
     >
       <Pressable style={styles.scrim} onPress={onRequestClose}>
