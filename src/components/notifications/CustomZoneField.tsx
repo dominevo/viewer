@@ -13,6 +13,7 @@
  * `formToInput` → `conditions.customZones` serialize path (already end-to-end).
  */
 import React, { useMemo, useState } from 'react'
+// ui-check-ok: full-screen zone drawing surface; SheetModal is a layout change (pre-existing)
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { Plus, Trash2 } from '../../lib/icons.js'

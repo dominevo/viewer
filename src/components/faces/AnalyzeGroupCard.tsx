@@ -55,6 +55,7 @@
  * path, three ways in.
  */
 import React, { memo, useCallback, useState } from 'react'
+// ui-check-ok: member detail dialog; SheetModal is a layout change (pre-existing)
 import {
   View,
   Text,

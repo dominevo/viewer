@@ -20,6 +20,7 @@
  * component invents no URL and no auth scheme of its own.
  */
 import React, { memo, type ReactNode } from 'react'
+// ui-check-ok: full-screen media viewer; SheetModal is a layout change (pre-existing)
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import Video from 'react-native-video'
