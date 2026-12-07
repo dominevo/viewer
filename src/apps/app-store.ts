@@ -9,6 +9,7 @@
 import { forgetAllNavState } from '../plugins/plugin-nav-memory.js'
 import { create } from 'zustand'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { framedAppAfterIncomingLink, opensViewerRoute } from './incoming-link.js'
 import { log } from '../lib/logger.js'
 import {
   DEFAULT_APP,
@@ -105,6 +106,8 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   remember: (appId: AppId) => void
   /** Spend the launch resolution once (does not touch the remembered app). */
   settleLaunch: (app: AppId) => void
+  /** A link opened the app at `path`: a Viewer route takes the screen from a framed app (and from the launch restore). */
+  applyIncomingLink: (path: string) => void
   setLaunchPreference: (preference: LaunchPreference) => void
   /** The session's server became known (first connect). Not a switch. */
   setServerId: (serverId: string | null) => void
@@ -170,6 +173,12 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   settleLaunch: (app) => {
     if (get().launchSettled) return
     set({ active: { appId: app }, launchSettled: true, carried: null })
+  },
+  applyIncomingLink: (path) => {
+    if (!opensViewerRoute(path)) return
+    const { launchSettled, active, open } = get()
+    if (!launchSettled) get().settleLaunch(null)
+    else if (framedAppAfterIncomingLink({ storeAppId: active.appId, path }) !== active.appId) open({ appId: null })
   },
   setLaunchPreference: (launchPreference) => {
     set({ launchPreference })

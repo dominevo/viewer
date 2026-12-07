@@ -131,4 +131,22 @@ describe('the app switcher store', () => {
     useAppStore.getState().settleLaunch('x')
     expect(useAppStore.getState().carried).toBeNull()
   })
+
+  describe('applyIncomingLink', () => {
+    it('clears a framed app when a camera link arrives', () => {
+      useAppStore.setState({ launchSettled: true, active: { appId: 'esphome-builder' } })
+      useAppStore.getState().applyIncomingLink('/camera/12?at=1')
+      expect(useAppStore.getState().active.appId).toBe(null)
+    })
+    it('leaves a framed app for a path that is not a Viewer route', () => {
+      useAppStore.setState({ launchSettled: true, active: { appId: 'admin' } })
+      useAppStore.getState().applyIncomingLink('/connect?hub=x')
+      expect(useAppStore.getState().active.appId).toBe('admin')
+    })
+    it('on a cold start the launch settles on the Viewer instead of restoring the last app', () => {
+      useAppStore.getState().applyIncomingLink('/camera/12')
+      expect(useAppStore.getState().launchSettled).toBe(true)
+      expect(useAppStore.getState().active.appId).toBe(null)
+    })
+  })
 })

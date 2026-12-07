@@ -34,8 +34,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.54',
     date: '2026-12-07',
     notes: {
-      en: ['Web apps that need the hub session (ESPHome Builder) now open inside the app'],
-      it: ['Le app web che usano la sessione dell\'hub (ESPHome Builder) si aprono nell\'app'],
+      en: [
+        'Web apps that need the hub session (ESPHome Builder) now open inside the app',
+        'Tapping a notification opens the camera even if another app was open',
+      ],
+      it: [
+        'Le app web che usano la sessione dell\'hub (ESPHome Builder) si aprono nell\'app',
+        'Toccando una notifica si apre la telecamera anche se era aperta un\'altra app',
+      ],
     },
   },
   {
