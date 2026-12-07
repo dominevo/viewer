@@ -23,7 +23,7 @@ import { stepScale } from '../../../src/components/camera/overlay/overlay-size'
 import type { PlaybackOverlayFrame } from '../../../src/playback-overlay/playback-overlay-source'
 import { buildTileStacks, type TileIndicatorId } from '../embed/tile-stack'
 import { useVirtualOsd } from '../embed/use-virtual-osd'
-import { virtualItemId } from '../embed/virtual-osd'
+import { virtualItemId, type VirtualOsdLine } from '../embed/virtual-osd'
 import type { OverlayAnchor } from '../embed/tile-overlays'
 import {
   TileCameraName,
@@ -41,6 +41,8 @@ import {
   TileStats,
   TileViewers,
 } from './TileIndicators'
+
+const NO_VIRTUAL_LINES: readonly VirtualOsdLine[] = []
 
 export interface TileOverlayStacksProps {
   readonly system: System
@@ -95,7 +97,10 @@ export function TileOverlayStacks({
   const hasDoorbell = hasDoorbellFeature(identity)
   // The hub's own lines need no overlay config: a camera with only virtual
   // layers still draws them.
-  const virtualLines = useVirtualOsd(system, deviceId)
+  // Hub lines are not controls: the hub burns the same text into the stream, so
+  // they stay visible when the controls fade (unlike the old readouts).
+  // `null` = not answered yet; nothing is drawn until the hub says what it has.
+  const virtualLines = useVirtualOsd(system, deviceId) ?? NO_VIRTUAL_LINES
   const stacks = useMemo(() => {
     const view = {
       controlsVisible,

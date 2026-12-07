@@ -9,6 +9,35 @@
 import type { StackItem } from '../../../src/components/camera/overlay/overlay-stack'
 import type { OverlayAnchor } from './tile-overlays'
 import { isOverlayAnchor } from './tile-overlays'
+import { emitDeviceLog } from './device-log'
+
+const LOG_SCOPE = 'virtual-osd'
+
+/** The hub's anchor names (`OsdVirtualAnchorEnum`) and the tile's. The hub
+ *  speaks a 3x3 grid (`middle-*`), the tile has eight anchors. The tile has no
+ *  centre-centre stack: that cell is the play / loading UI, so a line there
+ *  would sit on top of it. `middle-center` therefore falls back to
+ *  `top-center` and is logged, never dropped. */
+const HUB_ANCHOR_TO_TILE: Readonly<Record<string, OverlayAnchor>> = {
+  'top-left': 'top-left',
+  'top-center': 'top-center',
+  'top-right': 'top-right',
+  'middle-left': 'left-center',
+  'middle-center': 'top-center',
+  'middle-right': 'right-center',
+  'bottom-left': 'bottom-left',
+  'bottom-center': 'bottom-center',
+  'bottom-right': 'bottom-right',
+}
+
+/** The tile anchor of a hub anchor, or null when the hub sent a name it does
+ *  not know. */
+export function tileAnchorOf(hubAnchor: unknown): OverlayAnchor | null {
+  if (typeof hubAnchor !== 'string') return null
+  const mapped = HUB_ANCHOR_TO_TILE[hubAnchor]
+  if (mapped !== undefined) return mapped
+  return isOverlayAnchor(hubAnchor) ? hubAnchor : null
+}
 
 /** The event the OSD manager emits when a camera's lines change. Telemetry: it
  *  may be dropped, which is why the hook also polls. */
@@ -38,18 +67,40 @@ function isRecord(v: unknown): v is Record<string, unknown> {
  * repeated id is dropped on its own and the rest survives; an answer that is
  * not `{ lines: [...] }` is `null` (unknown), never an empty list.
  */
-export function parseVirtualLines(raw: unknown): readonly VirtualOsdLine[] | null {
+export function parseVirtualLines(raw: unknown, deviceId: number): readonly VirtualOsdLine[] | null {
   if (!isRecord(raw) || !Array.isArray(raw.lines)) return null
+  const drop = (why: string, extra: Readonly<Record<string, unknown>> = {}): void =>
+    emitDeviceLog(LOG_SCOPE, `virtual line dropped: ${why}`, deviceId, extra)
   const seen = new Set<string>()
   const out: VirtualOsdLine[] = []
   for (const entry of raw.lines) {
-    if (!isRecord(entry)) continue
+    if (!isRecord(entry)) {
+      drop('not an object')
+      continue
+    }
     const { id, text, position } = entry
-    if (typeof id !== 'string' || id.length === 0 || seen.has(id)) continue
-    if (typeof text !== 'string' || text.length === 0) continue
-    if (!isOverlayAnchor(position)) continue
+    if (typeof id !== 'string' || id.length === 0) {
+      drop('no id')
+      continue
+    }
+    if (seen.has(id)) {
+      drop('duplicate id', { id })
+      continue
+    }
+    if (typeof text !== 'string' || text.length === 0) {
+      drop('no text', { id })
+      continue
+    }
+    const anchor = tileAnchorOf(position)
+    if (anchor === null) {
+      drop('unknown anchor', { id, position: String(position) })
+      continue
+    }
+    if (position === 'middle-center') {
+      emitDeviceLog(LOG_SCOPE, 'virtual line moved: middle-center has no tile anchor, drawn at top-center', deviceId, { id })
+    }
     seen.add(id)
-    out.push({ id, text, position })
+    out.push({ id, text, position: anchor })
   }
   return out
 }

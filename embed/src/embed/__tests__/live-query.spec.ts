@@ -19,6 +19,15 @@ describe('the live read', () => {
     expect(await liveQueryOf(systemWith({}))('x', 'y', { deviceId: 1 })).toBeNull()
   })
 
+  it('a hub that lacks the procedure is reported once per system, not per read', async () => {
+    const read = liveQueryOf(systemWith({}))
+    await read('x', 'y', { deviceId: 1 })
+    await read('x', 'y', { deviceId: 1 })
+    await read('x', 'y', { deviceId: 2 })
+    expect(emitted).toHaveLength(1)
+    expect(emitted[0]).toEqual(expect.objectContaining({ data: expect.objectContaining({ deviceId: 1 }) }))
+  })
+
   it('a failed read answers null AND logs it with the device', async () => {
     const query = vi.fn(async () => { throw new Error('boom') })
     const read = liveQueryOf(systemWith({ r: { m: { query } } }))

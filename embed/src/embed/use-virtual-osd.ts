@@ -10,7 +10,7 @@
  * newer than the published `@dominevo/sdk` typings, so the answer is `unknown`
  * and `parseVirtualLines` is what makes it lines.
  */
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLiveEvent } from '@dominevo/ui-library'
 import type { System } from '@dominevo/sdk'
 import { liveQueryOf } from './live-query'
@@ -27,31 +27,37 @@ export async function readVirtualOsd(
   system: System,
   deviceId: number,
 ): Promise<readonly VirtualOsdLine[] | null> {
-  return parseVirtualLines(await liveQueryOf(system)('osdManager', 'getVirtualOsd', { deviceId }))
+  return parseVirtualLines(await liveQueryOf(system)('osdManager', 'getVirtualOsd', { deviceId }), deviceId)
 }
 
-export function useVirtualOsd(system: System, deviceId: number): readonly VirtualOsdLine[] {
-  const [lines, setLines] = useState<readonly VirtualOsdLine[]>([])
+/**
+ * The camera's lines. `null` = the hub has not answered yet (D315: not known
+ * is not "no lines"); an answered empty list is `[]`. Every read, from the
+ * mount, the timer or the event, carries a sequence number and only the newest
+ * may write, so a slow answer for a camera we left (or an older overlapping
+ * read) never overwrites the current one.
+ */
+export function useVirtualOsd(system: System, deviceId: number): readonly VirtualOsdLine[] | null {
+  const [lines, setLines] = useState<readonly VirtualOsdLine[] | null>(null)
+  const latest = useRef(0)
+  const read = useCallback((): void => {
+    const mine = ++latest.current
+    void readVirtualOsd(system, deviceId).then((next) => {
+      if (latest.current === mine && next !== null) setLines(next)
+    })
+  }, [system, deviceId])
   useEffect(() => {
-    let cancelled = false
-    const read = (): void => {
-      void readVirtualOsd(system, deviceId).then((next) => {
-        if (!cancelled && next !== null) setLines(next)
-      })
-    }
-    setLines([])
+    setLines(null)
     read()
     const timer = setInterval(read, VIRTUAL_OSD_REFRESH_MS)
     return () => {
-      cancelled = true
+      latest.current += 1
       clearInterval(timer)
     }
-  }, [system, deviceId])
+  }, [read])
   useLiveEvent<{ deviceId?: number }>(VIRTUAL_OSD_CHANGED_EVENT, (evt) => {
     if (evt.data?.deviceId !== deviceId) return
-    void readVirtualOsd(system, deviceId).then((next) => {
-      if (next !== null) setLines(next)
-    })
+    read()
   })
   return lines
 }
