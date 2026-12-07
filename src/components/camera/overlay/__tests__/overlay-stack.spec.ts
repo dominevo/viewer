@@ -59,9 +59,9 @@ describe('order inside one corner', () => {
     expect([...orderStack(['stats'], ['viewers', 'stats'])]).toEqual(['stats'])
   })
 
-  it('pinned readouts follow the named overlays, in the order given', () => {
-    const ids: OverlayItemId[] = ['readout:b', 'stats', 'readout:a']
-    expect([...orderStack(ids, [])]).toEqual(['stats', 'readout:b', 'readout:a'])
+  it('hub lines follow the named overlays, in the order given', () => {
+    const ids: OverlayItemId[] = ['virtual:b', 'stats', 'virtual:a']
+    expect([...orderStack(ids, [])]).toEqual(['stats', 'virtual:b', 'virtual:a'])
   })
 
   it('placing an overlay later puts it after the ones placed before it', () => {

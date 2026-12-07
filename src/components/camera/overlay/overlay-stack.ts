@@ -12,7 +12,7 @@
  *    overlays in a corner can never overlap.
  * 3. **Order inside a stack:** the operator's order first (the order they were
  *    placed in — `OverlayConfig.order`), then the default order
- *    ({@link DEFAULT_STACK_ORDER}), then pinned readouts in their own order.
+ *    ({@link DEFAULT_STACK_ORDER}), then hub lines in their own order.
  *    The FIRST item is the one nearest the corner.
  * 4. **Direction:** the top anchors and the side midpoints flow DOWN from the
  *    edge, the bottom anchors flow UP from it (`column-reverse`), so the item
@@ -41,7 +41,7 @@ export interface StackItem {
 
 /** Default order inside a stack, first = nearest the corner. The controls come
  *  before the badges so that in a bottom corner they sit on the edge and the
- *  badges stack above them. Pinned readouts follow, in their own order. */
+ *  badges stack above them. Hub lines (`virtual:<id>`) follow, in their own order. */
 export const DEFAULT_STACK_ORDER: readonly OverlayItemId[] = Object.freeze([
   'cameraName',
   'controlsLeft',
@@ -84,17 +84,13 @@ export function stackItems(config: OverlayConfig, ctx: StackContext): readonly S
     ...placed(config.viewers, 'viewers'),
     ...placed(ctx.deviceInfo, 'deviceInfo'),
   ]
-  const readouts: readonly StackItem[] = config.readouts.map((r) => ({
-    id: `readout:${r.id}` as const,
-    anchor: r.corner,
-  }))
-  return [...named, ...readouts]
+  return named
 }
 
 /**
  * Order the ids of ONE stack: the operator's order first, then the default.
  * An id the operator's list does not mention keeps its place in
- * {@link DEFAULT_STACK_ORDER}; pinned readouts (not in it) follow, as given.
+ * {@link DEFAULT_STACK_ORDER}; hub lines (not in it) follow, as given.
  */
 export function orderStack(
   ids: readonly OverlayItemId[],

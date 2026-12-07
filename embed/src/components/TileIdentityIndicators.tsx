@@ -1,6 +1,6 @@
 /**
  * TileIdentityIndicators — the indicators that say WHICH camera this is and
- * what is pinned to it: the name pill, the doorbell, the operator's readouts,
+ * what is shown with it: the name pill, the doorbell, the hub's virtual lines,
  * and (single view only) the viewing device's pill. Rows of the same stacks as
  * `TileIndicators`, drawn by `TileOverlayStacks` — the app no longer draws them
  * itself, so the single view and a wall tile show one look.
@@ -14,14 +14,11 @@ import { useLiveEvent } from '@dominevo/ui-library'
 import type { System } from '@dominevo/sdk'
 import { EventCategory } from '@dominevo/types/enums'
 import { ov } from '../embed/overlay-size'
-import type { TileReadoutConfig } from '../embed/embed-grid-config'
-import { readoutDeviceId, readoutText } from '../embed/readout-values'
 import {
   LOW_BATTERY_PCT,
   WEAK_WIFI_PCT,
   type DeviceInfo,
 } from '../embed/device-info'
-import { fetchDeviceLiveFields, type DeviceLiveField, type LiveQuery } from '../../../src/data/live-fields'
 import {
   RING_WINDOW_MS,
   formatRingAgo,
@@ -30,7 +27,8 @@ import {
 } from '../../../src/data/doorbell-status'
 import { formatClock, msToNextMinute } from '../../../src/data/host-clock'
 import type { RecordingMode } from '../../../src/data/use-recording'
-import { emitHost } from '../embed/host-bridge'
+import { liveQueryOf } from '../embed/live-query'
+import type { VirtualOsdLine } from '../embed/virtual-osd'
 import { fillLabel, type TileLabels } from '../embed/tile-labels'
 import { cameraStatusKind, statusDotColor } from '../embed/status-dot'
 
@@ -293,95 +291,12 @@ export function TileDoorbell({
   )
 }
 
-// ── Readouts ─────────────────────────────────────────────────────────────────
+// ── The hub's virtual lines ──────────────────────────────────────────────────
 
-const inFlight = new Map<string, Promise<readonly DeviceLiveField[]>>()
-
-function isObjectLike(v: unknown): v is Record<string, unknown> {
-  return (typeof v === 'object' || typeof v === 'function') && v !== null
-}
-
-/** The SDK client is a proxy over every router, and the router a field lives
- *  under is data (the cap's own name), so a procedure is found by name and
- *  narrowed step by step — no cast. A failed read is logged with the device
- *  and answers null (unknown), never an empty list. */
-export function liveQueryOf(system: System): LiveQuery {
-  return async (router, method, input) => {
-    const client: unknown = system.trpcClient
-    const routerNode = isObjectLike(client) ? client[router] : undefined
-    const procedure = isObjectLike(routerNode) ? routerNode[method] : undefined
-    const query = isObjectLike(procedure) ? procedure.query : undefined
-    if (typeof query !== 'function') return null
-    try {
-      return await Reflect.apply(query, procedure, [input])
-    } catch (error) {
-      emitHost({
-        type: 'log',
-        scope: 'readouts',
-        msg: `live field read failed: ${router}.${method}`,
-        data: { deviceId: input.deviceId, error: error instanceof Error ? error.message : String(error) },
-      })
-      return null
-    }
-  }
-}
-
-/** One device's live rows, shared by every chip that reads from it: a second
- *  chip asking inside a second joins the read already in flight. */
-function readDeviceFields(system: System, deviceId: number): Promise<readonly DeviceLiveField[]> {
-  const key = String(deviceId)
-  const pending = inFlight.get(key)
-  if (pending !== undefined) return pending
-  const read = fetchDeviceLiveFields(liveQueryOf(system), deviceId).finally(() => {
-    setTimeout(() => inFlight.delete(key), 1000)
-  })
-  inFlight.set(key, read)
-  return read
-}
-
-function useDeviceFields(system: System, deviceId: number): readonly DeviceLiveField[] {
-  const [fields, setFields] = useState<readonly DeviceLiveField[]>([])
-  useEffect(() => {
-    let cancelled = false
-    const read = (): void => {
-      void readDeviceFields(system, deviceId).then((rows) => {
-        if (!cancelled) setFields(rows)
-      })
-    }
-    read()
-    const timer = setInterval(read, FIELDS_REFRESH_MS)
-    return () => {
-      cancelled = true
-      clearInterval(timer)
-    }
-  }, [system, deviceId])
-  // A sensor's slice write is announced as `device.state-changed`: re-read then.
-  const source = deviceId
-  useLiveEvent<{ deviceId?: number }>(EventCategory.DeviceStateChanged, (evt) => {
-    if (evt.data?.deviceId !== source) return
-    void readDeviceFields(system, deviceId).then(setFields)
-  })
-  return fields
-}
-
-export function TileReadout({
-  system,
-  deviceId,
-  readout,
-  labels,
-}: {
-  readonly system: System
-  readonly deviceId: number
-  readonly readout: TileReadoutConfig
-  readonly labels: TileLabels
-}) {
-  const fields = useDeviceFields(system, readoutDeviceId(readout, deviceId))
-  const text = useMemo(
-    () => readoutText(readout, fields, { on: labels.on, off: labels.off }),
-    [readout, fields, labels.on, labels.off],
-  )
+/** One virtual OSD line: the text the hub composed, in a chip. */
+export function TileVirtualLine({ line }: { readonly line: VirtualOsdLine }) {
   return (
-    <div style={ROW} data-testid={`tile-readout-${readout.id}`}>
+    <div style={ROW} data-testid={`tile-virtual-${line.id}`}>
       <span
         style={{
           ...pillBase,
@@ -393,12 +308,7 @@ export function TileReadout({
           color: 'var(--color-foreground)',
         }}
       >
-        {readout.showLabel === false ? null : (
-          <span style={{ fontSize: ov(10), fontWeight: 600, color: 'var(--color-foreground-muted)' }}>
-            {readout.label}
-          </span>
-        )}
-        <span style={{ fontSize: ov(12), fontWeight: 700 }}>{text}</span>
+        <span style={{ fontSize: ov(12), fontWeight: 700 }}>{line.text}</span>
       </span>
     </div>
   )

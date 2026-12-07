@@ -43,7 +43,7 @@ const ALWAYS = new Set<string>(['cameraName', 'stats', 'deviceInfo'])
  * gates, in one place. The live feeds describe what the camera sees NOW, so a
  * held live stream shows none of them; recorded playback draws what the hub
  * stored (motion, occupancy, the audio level) and only when that range is
- * known, and has no doorbell, viewers or readouts (they are live facts).
+ * known, and has no doorbell, viewers or hub lines (they are live facts).
  */
 export function isGatedOut(id: string, gate: OverlayGate): boolean {
   if (ALWAYS.has(id)) return false

@@ -58,9 +58,6 @@ export const VIEW_OPTION_ROWS = [
    *  from — ours, or the camera's own. Separate axis from `clipSource`: a
    *  camera whose clips come from the card may still be recorded by us. */
   'recordingSource',
-  /** The pinned sensor readouts — this camera's live fields, or a linked
-   *  device's. The open-ended, genuinely per-camera set. */
-  'readouts',
   /** The per-camera function switches (D62). */
   'switches',
   /** The storage / event-store entries. */
@@ -80,8 +77,6 @@ export const VIEW_OPTION_GROUPS = [
   'detection',
   /** Live read-outs of the stream itself: audio level, occupancy, stats. */
   'liveIndicators',
-  /** Device values pinned to a corner — this camera's or a linked device's. */
-  'sensors',
   /** Timeline chrome (cluster card labels). */
   'timeline',
   /** The per-camera function switches (D62). */
@@ -105,7 +100,6 @@ export const ROW_GROUP = {
   clusterLabel: 'timeline',
   clipSource: 'timeline',
   recordingSource: 'timeline',
-  readouts: 'sensors',
   switches: 'functions',
   management: 'management',
 } as const satisfies Readonly<Record<ViewOptionRow, ViewOptionGroup>>
@@ -118,7 +112,6 @@ export const ROW_GROUP = {
 export const GROUP_HEADER_KEY = {
   detection: 'v2.viewOptions.groupDetection',
   liveIndicators: 'v2.overlay.liveSection',
-  sensors: 'v2.overlay.readoutsSection',
   timeline: 'v2.cameraMenu.timelineSection',
   functions: null,
   management: 'v2.cameraMenu.managementTitle',
@@ -140,8 +133,7 @@ export type ViewOptionsContext = 'single' | 'grid'
  *
  * The grid takes the single view's overlay set and draws it on every tile, so
  * the menu is that set — not a second list. A row is `false` only where a wall
- * has no counterpart: the per-camera sources (clips, recording), the pinned
- * sensor readouts (they are scoped to one camera), the function switches and the
+ * has no counterpart: the per-camera sources (clips, recording), the function switches and the
  * storage entries are about ONE camera, and the camera detail keeps them.
  */
 export const GRID_ROW_OFFERED = {
@@ -158,7 +150,6 @@ export const GRID_ROW_OFFERED = {
   clusterLabel: true,
   clipSource: false,
   recordingSource: false,
-  readouts: false,
   switches: false,
   management: false,
 } as const satisfies Readonly<Record<ViewOptionRow, boolean>>

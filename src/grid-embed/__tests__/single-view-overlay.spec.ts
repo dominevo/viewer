@@ -2,11 +2,9 @@ import { describe, it, expect } from 'vitest'
 import { buildTileOverlayMap, singleViewOverlayFor, tileOverlayFor } from '../embed-config.js'
 import {
   OVERLAY_DEFAULTS,
-  readoutId,
   setFade,
   setSizeStep,
   type OverlayConfig,
-  type OverlayReadout,
 } from '../../components/camera/overlay/overlay-config.js'
 
 /**
@@ -16,24 +14,21 @@ import {
  * what this pair of functions agrees on is what the two surfaces agree on.
  */
 const bare: OverlayConfig = { ...OVERLAY_DEFAULTS, audioMeter: 'off', cameraName: 'off', layers: [] }
-const source = { kind: 'deviceField', deviceId: 9, sectionId: 's', fieldKey: 'k' } as const
-const pinned: OverlayReadout = { id: readoutId(source), source, label: 'Temp', corner: 'top-right', unit: '°C' }
 const placed: OverlayConfig = {
   ...bare,
   cameraName: 'top-left',
   doorbell: true,
   doorbellAnchor: 'top-center',
-  readouts: [pinned],
 }
 
 describe('the single view and a tile with the same config', () => {
-  it('carry the same doorbell and the same pinned readouts', () => {
-    const tile = tileOverlayFor(placed, undefined, 1)
+  it('carry the same doorbell', () => {
+    const tile = tileOverlayFor(placed)
     const single = singleViewOverlayFor(placed, 1, 'medium', 'off')
     expect(tile?.doorbell).toBe('top-center')
     expect(single?.doorbell).toBe(tile?.doorbell)
-    expect(single?.readouts).toEqual(tile?.readouts)
-    expect(single?.readouts?.map((r) => r.id)).toEqual([pinned.id])
+    expect(tile).not.toHaveProperty('readouts')
+    expect(single).not.toHaveProperty('readouts')
   })
 
   it('both carry the camera name, its fade flag and its size step', () => {
@@ -57,11 +52,6 @@ describe('the single view and a tile with the same config', () => {
     expect(tile).not.toHaveProperty('layers')
   })
 
-  it('a readout scoped to another camera is not drawn on this one', () => {
-    const other: OverlayConfig = { ...placed, readouts: [{ ...pinned, scope: 2 }] }
-    expect(singleViewOverlayFor(other, 1, 'medium', 'off')?.readouts).toBeUndefined()
-    expect(singleViewOverlayFor(other, 2, 'medium', 'off')?.readouts).toHaveLength(1)
-  })
 })
 
 describe('singleViewOverlayFor', () => {
@@ -69,11 +59,10 @@ describe('singleViewOverlayFor', () => {
     expect(singleViewOverlayFor(bare, 1, 'large', 'off')).toBeNull()
   })
 
-  it('lists the faded overlays, readouts included, so the page follows the auto-hiding controls', () => {
+  it('lists the faded overlays so the page follows the auto-hiding controls', () => {
     const faded = setFade(setFade(placed, 'doorbell', true), 'cameraName', true)
-    const withFadedReadout: OverlayConfig = { ...faded, readouts: [{ ...pinned, fade: true }] }
-    const fade = singleViewOverlayFor(withFadedReadout, 1, 'medium', 'off')?.fade ?? []
-    expect([...fade].sort()).toEqual(['cameraName', 'doorbell', `readout:${pinned.id}`].sort())
+    const fade = singleViewOverlayFor(faded, 1, 'medium', 'off')?.fade ?? []
+    expect([...fade].sort()).toEqual(['cameraName', 'doorbell'].sort())
   })
 
   it('carries the device pill position when the operator placed it', () => {

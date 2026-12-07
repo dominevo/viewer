@@ -63,9 +63,9 @@ export interface TileLabels {
    *  ("Camera 5"). A word, not a template: the page appends the id, so no
    *  interpolation engine has to cross the bridge. */
   readonly camera: string
-  /** A pinned on/off readout in the "on" state. */
+  /** The word for an "on" state. */
   readonly on: string
-  /** A pinned on/off readout in the "off" state. */
+  /** The word for an "off" state. */
   readonly off: string
   /** The doorbell indicator while the bell is ringing. */
   readonly ringing: string

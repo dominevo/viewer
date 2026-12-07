@@ -28,7 +28,6 @@ describe('the overlay panel controls adopt the tokens', () => {
     'components/ui/ColorPickerRow.tsx',
     'components/ui/StepperRow.tsx',
     'components/camera/overlay/OverlayPositionPicker.tsx',
-    'components/camera/theater/TimelineOverlayPanel.tsx',
   ])('%s lifts its hit area', (file) => {
     expect(src(file)).toContain('controlHitSlop(CONTROL.md)')
   })

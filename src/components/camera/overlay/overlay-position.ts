@@ -3,7 +3,7 @@
  *
  * One nine-value space: the eight anchor points of a 3×3 grid (four corners +
  * four edge midpoints) plus `off` at the centre. Every overlay that sits
- * SOMEWHERE — the audio meter, the occupancy strip, a pinned readout — reads
+ * SOMEWHERE — the audio meter, the occupancy strip — reads
  * and writes this vocabulary and is edited by ONE picker
  * (`OverlayPositionPicker`).
  *
@@ -20,7 +20,7 @@
  * ## Legacy migration
  *
  * Cameras persisted before the merge hold camelCase corners (`bottomLeft`) in
- * `occupancy` and in each readout's `corner`. {@link normalisePosition} accepts
+ * `occupancy`. {@link normalisePosition} accepts
  * BOTH forms so a stored document never silently resets to the default — the
  * exact failure a lossy vocabulary change would cause. Unit-tested with the
  * legacy values in `overlay-config.spec.ts`.
@@ -41,8 +41,8 @@ export const OVERLAY_ANCHORS = [
   'bottom-right',
 ] as const
 
-/** A place ON the picture (never hidden). Readouts use this: a pinned value
- *  always sits somewhere — removing the chip is how it goes away. */
+/** A place ON the picture (never hidden). A hub line uses this: it always
+ *  sits somewhere. */
 export type OverlayAnchor = (typeof OVERLAY_ANCHORS)[number]
 
 /** An anchor, or hidden. Overlays with their own on/off (the meter, the
@@ -70,7 +70,7 @@ const LEGACY_CORNERS: Readonly<Record<string, OverlayAnchor>> = {
  * Narrow a stored value into the canonical vocabulary, migrating the legacy
  * camelCase corner spelling. Returns null for anything else — the CALLER owns
  * the fallback, because "unknown position" defaults differently per field
- * (a readout re-anchors to `top-right`, occupancy to its own default).
+ * (occupancy has its own default).
  */
 export function normalisePosition(v: unknown): OverlayPosition | null {
   if (isOverlayPosition(v)) return v

@@ -9,7 +9,6 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TileCameraName, TileDeviceInfo, hasDoorbellFeature, type DeviceIdentity } from '../TileIdentityIndicators'
 import { DEFAULT_TILE_LABELS, resolveTileLabels } from '../../embed/tile-labels'
-import { readoutText } from '../../embed/readout-values'
 import { parseDeviceInfo } from '../../embed/device-info'
 import { statusDotColor } from '../../embed/status-dot'
 
@@ -81,16 +80,6 @@ describe('the doorbell gate', () => {
 })
 
 describe('the words come from the labels', () => {
-  const field = { kind: 'cameraField', sectionId: 's', fieldKey: 'k' } as const
-  const readout = { id: 'r', source: field, label: 'L', corner: 'top-left' } as const
-  const fields = [{ sectionId: 's', key: 'k', value: true, label: 'L' }] as never
-
-  it('an on/off readout writes the injected words', () => {
-    const it = resolveTileLabels({ on: 'Acceso', off: 'Spento' })
-    expect(readoutText(readout, fields, { on: it.on, off: it.off })).toBe('Acceso')
-    expect(readoutText(readout, fields)).toBe('On')
-  })
-
   it('the offline device pill is the injected word', () => {
     const info = parseDeviceInfo({
       locale: 'it',

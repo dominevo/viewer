@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { System } from '@dominevo/sdk'
-import { liveQueryOf } from '../TileIdentityIndicators'
+import { liveQueryOf } from '../live-query'
 
 const emitted: unknown[] = []
-vi.mock('../../embed/host-bridge', () => ({ emitHost: (m: unknown) => emitted.push(m) }))
+vi.mock('../host-bridge', () => ({ emitHost: (m: unknown) => emitted.push(m) }))
 afterEach(() => { emitted.length = 0 })
 
 const systemWith = (trpcClient: object): System => Object.assign(Object.create(null), { trpcClient })
 
-describe('the live field read', () => {
+describe('the live read', () => {
   it('finds a procedure by router and method name and passes the input', async () => {
     const query = vi.fn(async (i: unknown) => ({ got: i }))
     const read = liveQueryOf(systemWith({ deviceManager: { getBindings: { query } } }))

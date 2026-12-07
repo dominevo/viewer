@@ -68,7 +68,6 @@ describe('one menu per overlay', () => {
     const sections = code(SECTIONS)
     expect(sections).toContain('GROUP_HEADER_KEY.detection')
     expect(sections).toContain('GROUP_HEADER_KEY.liveIndicators')
-    expect(sections).toContain('GROUP_HEADER_KEY.sensors')
     expect(code(SURFACE)).toContain('GROUP_HEADER_KEY.timeline')
     expect(code(SURFACE)).toContain('GROUP_HEADER_KEY.management')
   })
@@ -97,7 +96,7 @@ describe('what the cell menu offers, the TILE draws', () => {
     expect(stacks).toContain('<TileStats')
     expect(tile).toContain('wall={{ showBoxes, showMotion }}')
     // Placement is the single view's stacking, not a private corner per indicator.
-    expect(stacks).toContain('buildTileStacks(overlay, reserved, view)')
+    expect(stacks).toContain('buildTileStacks(overlay, reserved, { ...view, virtualLines })')
     expect(code(join(process.cwd(), 'embed', 'src', 'embed', 'tile-stack.ts'))).toContain('buildStacks(items, userOrder)')
   })
 

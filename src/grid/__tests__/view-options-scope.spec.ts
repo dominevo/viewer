@@ -55,7 +55,6 @@ describe('groups are the same everywhere', () => {
       'liveViewers',
       'deviceInfo',
     ])
-    expect(rowsInGroup('sensors')).toEqual(['readouts'])
   })
 
   it('names a header for every group, or says the component draws its own', () => {
@@ -83,7 +82,7 @@ describe('the grid\'s one Overlay menu offers the single view\'s picture rows', 
 
   it('leaves out what is about ONE camera', () => {
     expect([...hiddenRows('grid')].sort()).toEqual(
-      ['clipSource', 'management', 'readouts', 'recordingSource', 'switches'],
+      ['clipSource', 'management', 'recordingSource', 'switches'],
     )
   })
 })

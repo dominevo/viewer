@@ -88,33 +88,6 @@ export const overlayPositionSchema = z.enum([
  * nothing simply has no entry, and an older host that sends none keeps the
  * wall exactly as it was.
  */
-/**
- * One pinned readout (`OverlayReadout`, scoped to this camera by the host): a
- * live field of a device with its label, unit and corner. The page reads the
- * value from the hub itself — the host says WHICH field and WHERE.
- */
-export const tileReadoutSchema = z.object({
-  id: z.string().min(1),
-  source: z.union([
-    z.object({ kind: z.literal('cameraField'), sectionId: z.string(), fieldKey: z.string() }),
-    z.object({
-      kind: z.literal('deviceField'),
-      deviceId: z.number().int().nonnegative(),
-      sectionId: z.string(),
-      fieldKey: z.string(),
-    }),
-  ]),
-  label: z.string(),
-  unit: z.string().optional(),
-  precision: z.number().optional(),
-  corner: overlayPositionSchema.exclude(['off']),
-  /** Hide with the auto-hiding controls. */
-  fade: z.boolean().optional(),
-  /** Absent = the label is written; `false` draws the value alone. */
-  showLabel: z.boolean().optional(),
-})
-export type TileReadoutConfig = z.infer<typeof tileReadoutSchema>
-
 export const tileOverlaySchema = z.object({
   /** The picture layers that are on (`motion`, `objects`, `stationary`,
    *  `discarded` — `overlay-config`'s names; one this build does not know is
@@ -150,9 +123,7 @@ export const tileOverlaySchema = z.object({
   /** The VIEWING device's pill (battery, clock, signal). The single view only —
    *  a wall carries ONE pill of its own. */
   deviceInfo: overlayPositionSchema.optional(),
-  /** The operator's pinned readouts for this camera. */
-  readouts: z.array(tileReadoutSchema).optional(),
-  /** Indicator ids (`audioMeter`, `readout:<id>`, …) that hide with the host's
+  /** Indicator ids (`audioMeter`, `motionBadge`, …) that hide with the host's
    *  auto-hiding controls (`setControlsVisible`). */
   fade: z.array(z.string()).optional(),
   /** Per-indicator size step (`OverlayConfig.sizeStep`), keyed by indicator id:

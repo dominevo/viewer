@@ -27,6 +27,7 @@ import { isOverlayAnchor } from './tile-overlays'
 import type { TileOverlayConfig } from './embed-grid-config'
 import type { ReservedSlots } from './overlay-contract'
 import { NO_INSETS, type Insets } from './overlay-view'
+import { virtualStackItems, type VirtualOsdLine } from './virtual-osd'
 
 /** The indicators a tile can draw, as the ids the single view's stack uses. */
 export type TileIndicatorId = Extract<
@@ -39,7 +40,7 @@ export type TileIndicatorId = Extract<
   | 'occupancy'
   | 'viewers'
   | 'deviceInfo'
-  | `readout:${string}`
+  | `virtual:${string}`
 >
 
 /** Where the read-out sits when a page built before `statsAt` sent only `stats`. */
@@ -53,7 +54,7 @@ export interface TileStack {
 }
 
 function isItemId(id: string): id is OverlayItemId {
-  return (DEFAULT_STACK_ORDER as readonly string[]).includes(id) || id.startsWith('readout:')
+  return (DEFAULT_STACK_ORDER as readonly string[]).includes(id) || id.startsWith('virtual:')
 }
 
 function isTileIndicator(id: OverlayItemId): id is TileIndicatorId {
@@ -61,7 +62,7 @@ function isTileIndicator(id: OverlayItemId): id is TileIndicatorId {
     id === 'cameraName' ||
     id === 'doorbell' ||
     id === 'deviceInfo' ||
-    id.startsWith('readout:') ||
+    id.startsWith('virtual:') ||
     id === 'motionBadge' ||
     id === 'stats' ||
     id === 'audioMeter' ||
@@ -78,6 +79,9 @@ export interface TileStackView {
   /** True = this indicator does not draw now (and reserves no room). */
   readonly gatedOut?: (id: string) => boolean
   readonly insets?: Insets
+  /** The hub's virtual OSD lines for this camera: one chip each, at the
+   *  line's own anchor. They exist without any overlay config. */
+  readonly virtualLines?: readonly VirtualOsdLine[]
 }
 
 /** The placed indicators of one tile, in default order (the stack orders them). */
@@ -86,23 +90,24 @@ export function tileStackItems(
   view: TileStackView = {},
 ): readonly StackItem[] {
   const controlsVisible = view.controlsVisible ?? true
-  if (overlay === undefined) return []
   const items: StackItem[] = []
   const add = (id: TileIndicatorId, at: unknown): void => {
     if (isOverlayAnchor(at)) items.push({ id, anchor: at })
   }
-  add('cameraName', overlay.cameraName)
-  add('doorbell', overlay.doorbell)
-  add('motionBadge', overlay.motionBadge)
-  if (overlay.stats === true) add('stats', overlay.statsAt ?? STATS_DEFAULT_ANCHOR)
-  add('audioMeter', overlay.audioMeter)
-  add('occupancy', overlay.occupancy)
-  add('viewers', overlay.viewers)
-  add('deviceInfo', overlay.deviceInfo)
-  for (const r of overlay.readouts ?? []) items.push({ id: `readout:${r.id}`, anchor: r.corner })
+  if (overlay !== undefined) {
+    add('cameraName', overlay.cameraName)
+    add('doorbell', overlay.doorbell)
+    add('motionBadge', overlay.motionBadge)
+    if (overlay.stats === true) add('stats', overlay.statsAt ?? STATS_DEFAULT_ANCHOR)
+    add('audioMeter', overlay.audioMeter)
+    add('occupancy', overlay.occupancy)
+    add('viewers', overlay.viewers)
+    add('deviceInfo', overlay.deviceInfo)
+  }
+  items.push(...virtualStackItems(view.virtualLines ?? []))
   // The auto-hiding controls are away: what is flagged `fade` goes with them
   // (and stops reserving room), exactly as the single view's `isOverlayShown`.
-  const fade = new Set(overlay.fade ?? [])
+  const fade = new Set(overlay?.fade ?? [])
   const gatedOut = view.gatedOut
   const live = gatedOut === undefined ? items : items.filter((i) => !gatedOut(i.id))
   return controlsVisible ? live : live.filter((i) => !fade.has(i.id))

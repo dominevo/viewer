@@ -16,8 +16,8 @@
  *    native) occupies. The embed's stack at that anchor starts after it, so
  *    nothing overlaps. Sent when the client's layout changes, never per frame.
  * 3. CONTROLS VISIBLE — `setControlsVisible(boolean)`: the client's auto-hiding
- *    controls are showing. The indicators the config flags `fade` (and the
- *    readouts flagged `fade`) go away with them.
+ *    controls are showing. The indicators the config flags `fade`
+ *    go away with them.
  * 4. DEVICE INFO — `setDeviceInfo` ({@link DeviceInfo}): the VIEWING device's
  *    battery and link, which only the client can know. Drawn at
  *    `overlay.deviceInfo`, in the single view only (a wall carries one pill of

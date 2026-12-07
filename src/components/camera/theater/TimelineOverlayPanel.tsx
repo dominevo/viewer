@@ -46,21 +46,9 @@
  * from `grid/view-options-scope` — the ONE list that says which rows the grid
  * owns. A section header disappears with its last row: a header over nothing is
  * how a menu ends up looking broken.
- *
- * ## Readouts
- *
- * The bottom section is the open-ended half. Any live value the device
- * publishes — the camera's own, or one of its linked devices' — can be pinned
- * to a corner. The catalogue (`useDeviceLiveFields`) merges the device-manager
- * live aggregate with the sensor caps' status slices; see that module for the
- * live-hub evidence of why both sources are needed.
- *
- * The live dBFS is offered as a fixed first entry because it is not a device
- * field — it arrives on the audio-inference event stream, per second, not
- * through a poll.
  */
-import React, { useCallback, useState } from 'react'
-import { View, Text, Pressable, StyleSheet } from 'react-native'
+import React, { useCallback } from 'react'
+import { View, Text, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import {
   Activity,
@@ -69,8 +57,6 @@ import {
   AudioLines,
   BatteryFull,
   Users,
-  Plus,
-  X,
   EyeOff,
   Tag,
   Gamepad2,
@@ -82,7 +68,7 @@ import { CheckboxRow } from '../../ui/CheckboxRow.js'
 import { OVERLAY_STEP_MAX, OVERLAY_STEP_MIN } from '../overlay/overlay-size.js'
 
 import { useTheme } from '../../../theme/theme-provider.js'
-import { CONTROL, ICON, SPACING, TYPOGRAPHY, controlHitSlop } from '../../../theme/tokens.js'
+import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { HighlightTriggerRows } from '../HighlightTriggerRows.js'
 import { ActivationRow } from '../ActivationRow.js'
 import { OverlayPositionPicker } from '../overlay/OverlayPositionPicker.js'
@@ -98,24 +84,17 @@ import {
   type ViewOptionsContext,
 } from '../../../grid/view-options-scope.js'
 import { OverlayLayersRow } from '../overlay/OverlayLayersRow.js'
-import { useLinkedDevices } from '../../../data/use-linked-devices.js'
-import { ReadoutPickerSheet } from '../overlay/ReadoutPickerSheet.js'
 import {
-  addReadout,
   defaultAnchorFor,
   patchOverlay,
-  patchReadout,
   placeOverlay,
   setFade,
   setSizeStep,
   type FadeableOverlay,
   type SizedOverlay,
   type OverlayItemId,
-  readoutId,
-  removeReadout,
   toggleLayer,
   type OverlayConfig,
-  type OverlayReadoutSource,
 } from '../overlay/overlay-config.js'
 import { type OverlayAnchor, type OverlayPosition } from '../overlay/overlay-position.js'
 
@@ -144,7 +123,7 @@ export interface OverlaySettingsSectionsProps {
   readonly onChangeDeviceInfo?: (next: OverlayPosition) => void
 }
 
-/** Everything drawn ON the picture — the two groups above the readouts. Derived
+/** Everything drawn ON the picture — the two groups. Derived
  *  from the shared groups, so a row added to either one joins the live-only
  *  preamble without a second edit here. */
 const PICTURE_ROWS: readonly ViewOptionRow[] = [
@@ -401,122 +380,6 @@ export function OverlaySettingsSections({
         </>
       ) : null}
 
-      {/* ── GROUP: sensors & values — the open-ended per-camera set. A grid has
-          no counterpart: a pinned value is scoped to ONE camera's stream. */}
-      {shows('readouts') && deviceId !== undefined ? (
-        <ReadoutsSection deviceId={deviceId} config={config} onChange={onChange} context={context} />
-      ) : null}
-    </>
-  )
-}
-
-interface ReadoutsSectionProps {
-  readonly deviceId: number
-  readonly config: OverlayConfig
-  readonly onChange: (next: OverlayConfig) => void
-  readonly context: ViewOptionsContext
-}
-
-/** The pinned sensor values — per camera, so only the single view draws it. */
-function ReadoutsSection({ deviceId, config, onChange, context }: ReadoutsSectionProps): React.JSX.Element {
-  const { t } = useTranslation()
-  const { colors } = useTheme()
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const { data: linked } = useLinkedDevices(deviceId)
-  const pin = useCallback(
-    (source: OverlayReadoutSource, label: string, unit?: string, precision?: number) => {
-      const readout: {
-        id: string
-        source: OverlayReadoutSource
-        label: string
-        unit?: string
-        precision?: number
-        corner: OverlayAnchor
-        scope?: number
-      } = { id: readoutId(source), source, label, corner: 'top-right' }
-      // A field of another device is pinned ON this camera: it shows here only.
-      if (source.kind === 'deviceField') readout.scope = deviceId
-      if (unit !== undefined) readout.unit = unit
-      if (precision !== undefined) readout.precision = precision
-      onChange(addReadout(config, readout))
-      setPickerOpen(false)
-    },
-    [config, deviceId, onChange],
-  )
-  return (
-    <>
-      <Text style={[styles.section, { color: colors.foregroundMuted }]}>
-        {t(GROUP_HEADER_KEY.sensors)}
-      </Text>
-      {config.readouts.length === 0 ? (
-        <Text style={[styles.hint, { color: colors.foregroundSubtle }]}>
-          {t('v2.overlay.readoutsHint')}
-        </Text>
-      ) : null}
-      {config.readouts.map((r) => (
-        <React.Fragment key={r.id}>
-          <View style={styles.readoutRow}>
-            <Text style={[styles.readoutLabel, { color: colors.foreground }]} numberOfLines={1}>
-              {r.label}
-            </Text>
-            <OverlayPositionPicker
-              value={r.corner}
-              onChange={(position) => {
-                if (position === 'off') return
-                onChange(patchReadout(config, r.id, { corner: position }))
-              }}
-            />
-            {context === 'single' ? (
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityState={{ checked: r.fade === true }}
-                accessibilityLabel={t('v2.overlay.fadeReadout')}
-                onPress={() => onChange(patchReadout(config, r.id, { fade: r.fade !== true }))}
-                hitSlop={controlHitSlop(CONTROL.md)}
-              style={styles.removeBtn}
-              >
-                {r.fade === true ? (
-                  <EyeOff size={ICON.md} color={colors.primary} />
-                ) : (
-                  <Eye size={ICON.md} color={colors.foregroundMuted} />
-                )}
-              </Pressable>
-            ) : null}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('v2.overlay.removeReadout')}
-              onPress={() => onChange(removeReadout(config, r.id))}
-              hitSlop={controlHitSlop(CONTROL.md)}
-              style={styles.removeBtn}
-            >
-              <X size={ICON.md} color={colors.foregroundMuted} />
-            </Pressable>
-          </View>
-          <CheckboxRow
-            label={t('v2.overlay.showReadoutLabel')}
-            value={r.showLabel !== false}
-            onValueChange={(v) => onChange(patchReadout(config, r.id, { showLabel: v }))}
-          />
-        </React.Fragment>
-      ))}
-
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setPickerOpen(true)}
-        style={styles.addRow}
-      >
-        <Plus size={ICON.md} color={colors.primary} />
-        <Text style={[styles.addLabel, { color: colors.primary }]}>
-          {t('v2.overlay.addReadout')}
-        </Text>
-      </Pressable>
-      <ReadoutPickerSheet
-        visible={pickerOpen}
-        cameraDeviceId={deviceId}
-        linkedDevices={linked?.devices ?? []}
-        onPin={pin}
-        onClose={() => setPickerOpen(false)}
-      />
     </>
   )
 }
@@ -604,9 +467,4 @@ const styles = StyleSheet.create({
   // Content-sized (flexShrink, not flex:1): the position picker stretches into
   // the leftover width and MEASURES it to choose grid vs drop-down.
   placementLabel: { flexShrink: 1, fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.regular },
-  readoutRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, minHeight: CONTROL.lg },
-  readoutLabel: { flexShrink: 1, fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.regular },
-  removeBtn: { width: CONTROL.md, height: CONTROL.md, alignItems: 'center', justifyContent: 'center' },
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, minHeight: CONTROL.lg },
-  addLabel: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
 })

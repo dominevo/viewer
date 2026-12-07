@@ -29,15 +29,12 @@
  * This is that answer. One per-camera document, persisted with the rest of the
  * camera prefs, read by the panel that edits it and by the layer that draws it.
  *
- * ## Readouts
+ * ## Hub lines
  *
- * The fixed overlays above are a closed set. `readouts` is the open one: a
- * numeric value pinned to a corner with a label and a unit — the current dBFS,
- * or ANY live field of the camera or of a device linked to it (a thermometer, a
- * lock's battery, a sensor's lux). They come from the device-manager's live-info
- * aggregate, which is the same source the admin UI renders, so the label,
- * the unit and the precision are the ones the operator already knows rather
- * than a second vocabulary invented here.
+ * Text a camera shows that the HUB composes (a sensor value, a clock) is not part
+ * of this document: the OSD manager's virtual layers render it and the tile
+ * draws it at the layer's own anchor. A stored `readouts` field from before
+ * that is dropped on read.
  *
  * ## Every function below is pure
  *
@@ -51,52 +48,6 @@ import {
   type OverlayPosition,
 } from './overlay-position.js'
 import { clampSizeStep, parseSizeStep } from './overlay-size.js'
-
-/**
- * Where a readout's number comes from — a live field of a device. (The audio
- * level is not a readout: it is the audio meter's number, drawn above its bars.)
- */
-export type OverlayReadoutSource =
-  | {
-      /** A live field of the camera the overlay is DRAWN ON. The document is
-       *  global, so "this camera" cannot be a device id: it is whichever stream
-       *  the chip lands on. */
-      readonly kind: 'cameraField'
-      readonly sectionId: string
-      readonly fieldKey: string
-    }
-  | {
-      readonly kind: 'deviceField'
-      /** The device that owns the field — a device linked to the camera. */
-      readonly deviceId: number
-      /** Section id within that device's live-info aggregate. */
-      readonly sectionId: string
-      /** Field key within the section. */
-      readonly fieldKey: string
-    }
-
-export interface OverlayReadout {
-  /** Stable id — the key the list renders by and the patch addresses. */
-  readonly id: string
-  readonly source: OverlayReadoutSource
-  /** What to write next to the value. Seeded from the field's own label. */
-  readonly label: string
-  /** Appended to the value verbatim (`°C`, `%`, `dB`). Absent = no unit. */
-  readonly unit?: string
-  /** Decimal places. Absent = show the value as the server formatted it. */
-  readonly precision?: number
-  /** Where the chip sits — always somewhere: removing the chip is how a
-   *  readout goes away, so its position space has no `off`. */
-  readonly corner: OverlayAnchor
-  /** Hide with the auto-hiding controls. Absent = false. */
-  readonly fade?: boolean
-  /** Write the sensor's name next to the value. Absent = true; `false` draws
-   *  the value alone (planning#751). */
-  readonly showLabel?: boolean
-  /** The camera a `deviceField` readout was pinned on: it shows only on that
-   *  camera's stream. Absent = every stream (audio level, `cameraField`). */
-  readonly scope?: number
-}
 
 /**
  * ONE layer the box overlay can draw. Four INDEPENDENT booleans, not an ordered
@@ -199,8 +150,8 @@ export const FADEABLE_OVERLAYS: readonly FadeableOverlay[] = Object.freeze([
   'viewers',
 ]) as readonly FadeableOverlay[]
 
-/** The identity of one thing drawn in a corner stack: a named overlay, the
- *  device-info pill, or one pinned readout (`readout:<id>`). */
+/** The identity of one thing drawn in a corner stack: a named overlay or the
+ *  device-info pill. */
 export type OverlayItemId =
   | 'cameraName'
   | 'controlsLeft'
@@ -212,7 +163,7 @@ export type OverlayItemId =
   | 'occupancy'
   | 'viewers'
   | 'deviceInfo'
-  | `readout:${string}`
+  | `virtual:${string}`
 
 /** The global overlay document — what every live stream draws over its picture. */
 export interface OverlayConfig {
@@ -280,7 +231,6 @@ export interface OverlayConfig {
    * unknown ids are dropped on read.
    */
   readonly order: readonly OverlayItemId[]
-  readonly readouts: readonly OverlayReadout[]
 }
 
 /** The corner the doorbell badge sits in until the operator moves it. */
@@ -325,7 +275,6 @@ export const OVERLAY_DEFAULTS: OverlayConfig = Object.freeze({
   controlsRight: 'bottom-right',
   fade: FADE_DEFAULTS,
   order: Object.freeze([]) as readonly OverlayItemId[],
-  readouts: Object.freeze([]) as readonly OverlayReadout[],
 }) as OverlayConfig
 
 // ── Pure reducers ────────────────────────────────────────────────────────────
@@ -354,73 +303,6 @@ export function toggleLayer(
     ? config.layers.filter((l) => l !== layer)
     : [...config.layers, layer]
   return { ...config, layers: canonicalLayers(next) }
-}
-
-/**
- * Add a readout, or REPLACE the existing one with the same source.
- *
- * Replacing rather than appending is the whole point: the picker lists fields,
- * and tapping the same field twice must not stack two identical chips in the
- * same corner where they would draw on top of each other and only one could be
- * removed by tapping.
- */
-export function addReadout(
-  config: OverlayConfig,
-  readout: OverlayReadout,
-): OverlayConfig {
-  const without = config.readouts.filter((r) => !sameSource(r.source, readout.source))
-  return { ...config, readouts: [...without, readout] }
-}
-
-export function removeReadout(config: OverlayConfig, id: string): OverlayConfig {
-  return { ...config, readouts: config.readouts.filter((r) => r.id !== id) }
-}
-
-export function patchReadout(
-  config: OverlayConfig,
-  id: string,
-  patch: Partial<Omit<OverlayReadout, 'id' | 'source'>>,
-): OverlayConfig {
-  return {
-    ...config,
-    readouts: config.readouts.map((r) => (r.id === id ? { ...r, ...patch } : r)),
-  }
-}
-
-export function sameSource(a: OverlayReadoutSource, b: OverlayReadoutSource): boolean {
-  if (a.kind === 'cameraField') {
-    return b.kind === 'cameraField' && a.sectionId === b.sectionId && a.fieldKey === b.fieldKey
-  }
-  return (
-    b.kind === 'deviceField' &&
-    a.deviceId === b.deviceId &&
-    a.sectionId === b.sectionId &&
-    a.fieldKey === b.fieldKey
-  )
-}
-
-/** A deterministic id for a source — so the same field always maps to the same
- *  readout, and a config round-tripped through storage keeps its identity. */
-export function readoutId(source: OverlayReadoutSource): string {
-  if (source.kind === 'cameraField') return `cam:${source.sectionId}:${source.fieldKey}`
-  return `dev:${source.deviceId}:${source.sectionId}:${source.fieldKey}`
-}
-
-/** The readouts assigned to one corner, in insertion order. */
-/** The readouts this camera's stream shows: the unscoped ones plus those
- *  pinned on this very camera. */
-export function readoutsForCamera(
-  readouts: readonly OverlayReadout[],
-  cameraId: number,
-): readonly OverlayReadout[] {
-  return readouts.filter((r) => r.scope === undefined || r.scope === cameraId)
-}
-
-export function readoutsAt(
-  config: OverlayConfig,
-  corner: OverlayAnchor,
-): readonly OverlayReadout[] {
-  return config.readouts.filter((r) => r.corner === corner)
 }
 
 // ── Storage normalisation ────────────────────────────────────────────────────
@@ -497,67 +379,6 @@ export function canonicalLayers(raw: unknown): readonly OverlayLayer[] {
   return OVERLAY_LAYERS.filter((layer) => raw.includes(layer))
 }
 
-function normaliseSource(raw: unknown): OverlayReadoutSource | null {
-  if (!isRecord(raw)) return null
-  if (
-    raw.kind === 'cameraField' &&
-    typeof raw.sectionId === 'string' &&
-    typeof raw.fieldKey === 'string'
-  ) {
-    return { kind: 'cameraField', sectionId: raw.sectionId, fieldKey: raw.fieldKey }
-  }
-  if (
-    raw.kind === 'deviceField' &&
-    typeof raw.deviceId === 'number' &&
-    typeof raw.sectionId === 'string' &&
-    typeof raw.fieldKey === 'string'
-  ) {
-    return {
-      kind: 'deviceField',
-      deviceId: raw.deviceId,
-      sectionId: raw.sectionId,
-      fieldKey: raw.fieldKey,
-    }
-  }
-  return null
-}
-
-function normaliseReadout(raw: unknown): OverlayReadout | null {
-  if (!isRecord(raw)) return null
-  const source = normaliseSource(raw.source)
-  if (source === null) return null
-  if (typeof raw.label !== 'string') return null
-  // `normaliseAnchor` also migrates the pre-merge camelCase spelling
-  // (`bottomLeft`) — a stored chip must keep its corner, not reset.
-  const corner = normaliseAnchor(raw.corner) ?? 'top-right'
-  const readout: {
-    id: string
-    source: OverlayReadoutSource
-    label: string
-    unit?: string
-    precision?: number
-    corner: OverlayAnchor
-    fade?: boolean
-    showLabel?: boolean
-    scope?: number
-  } = {
-    id: typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : readoutId(source),
-    source,
-    label: raw.label,
-    corner,
-  }
-  if (typeof raw.unit === 'string' && raw.unit.length > 0) readout.unit = raw.unit
-  if (raw.fade === true) readout.fade = true
-  if (raw.showLabel === false) readout.showLabel = false
-  if (source.kind === 'deviceField' && typeof raw.scope === 'number' && Number.isFinite(raw.scope)) {
-    readout.scope = raw.scope
-  }
-  if (typeof raw.precision === 'number' && Number.isFinite(raw.precision)) {
-    readout.precision = Math.max(0, Math.min(6, Math.trunc(raw.precision)))
-  }
-  return readout
-}
-
 const OVERLAY_ITEM_NAMES: ReadonlySet<string> = new Set([
   'cameraName',
   'controlsLeft',
@@ -572,7 +393,7 @@ const OVERLAY_ITEM_NAMES: ReadonlySet<string> = new Set([
 ])
 
 function isOverlayItemId(v: unknown): v is OverlayItemId {
-  return typeof v === 'string' && (OVERLAY_ITEM_NAMES.has(v) || v.startsWith('readout:'))
+  return typeof v === 'string' && (OVERLAY_ITEM_NAMES.has(v) || v.startsWith('virtual:'))
 }
 
 function parseSizeSteps(raw: unknown): Readonly<Record<SizedOverlay, number>> {
@@ -594,8 +415,8 @@ function parseFade(raw: unknown): Readonly<Record<FadeableOverlay, boolean>> {
 /**
  * Narrow whatever storage (or the account) returned into the overlay document,
  * field by field. Never throws and never rejects a document wholesale: an
- * unknown value falls back to ITS default, a readout that cannot be read is
- * dropped on its own, and the rest survives.
+ * unknown value falls back to ITS default, a stored `readouts` field (a removed
+ * feature) is ignored, and the rest survives.
  */
 export function parseOverlayConfig(raw: unknown): OverlayConfig {
   if (!isRecord(raw)) return OVERLAY_DEFAULTS
@@ -603,9 +424,6 @@ export function parseOverlayConfig(raw: unknown): OverlayConfig {
     normalisePosition(v) ?? fallback
   const anchor = (v: unknown, fallback: OverlayAnchor): OverlayAnchor =>
     normaliseAnchor(v) ?? fallback
-  const readouts = Array.isArray(raw.readouts)
-    ? raw.readouts.map(normaliseReadout).filter((r): r is OverlayReadout => r !== null)
-    : OVERLAY_DEFAULTS.readouts
   // The audio readout was retired into the audio meter (planning#745): a
   // stored one is dropped here, and a user who had it on gets the meter on.
   const retiredAudio = Array.isArray(raw.readouts)
@@ -649,7 +467,6 @@ export function parseOverlayConfig(raw: unknown): OverlayConfig {
     controlsRight: anchor(raw.controlsRight, OVERLAY_DEFAULTS.controlsRight),
     fade: migratedFade,
     order,
-    readouts,
   }
 }
 
@@ -742,10 +559,6 @@ export function isOverlayShown(
   controlsVisible: boolean,
 ): boolean {
   if (id === 'controlsLeft' || id === 'controlsRight' || id === 'deviceInfo') return true
-  if (id.startsWith('readout:')) {
-    const readout = config.readouts.find((r) => `readout:${r.id}` === id)
-    return readout?.fade === true ? controlsVisible : true
-  }
   return isFadeable(id) && config.fade[id] ? controlsVisible : true
 }
 
@@ -774,7 +587,6 @@ export function isDefaultOverlay(config: OverlayConfig): boolean {
     config.controlsLeft === OVERLAY_DEFAULTS.controlsLeft &&
     config.controlsRight === OVERLAY_DEFAULTS.controlsRight &&
     FADEABLE_OVERLAYS.every((k) => config.fade[k] === FADE_DEFAULTS[k]) &&
-    config.order.length === 0 &&
-    config.readouts.length === 0
+    config.order.length === 0
   )
 }

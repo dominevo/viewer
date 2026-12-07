@@ -10,12 +10,10 @@ import type { HighlightAppearance } from '../store/settings-store.js'
 import { DEFAULT_OVERLAY_SIZE, type OverlaySize } from '../components/camera/overlay/overlay-size.js'
 import {
   SIZED_OVERLAYS,
-  readoutsForCamera,
   sizeStepOf,
   type FadeableOverlay,
   type OverlayConfig,
   type OverlayLayer,
-  type OverlayReadout,
 } from '../components/camera/overlay/overlay-config.js'
 import type { OverlayAnchor, OverlayPosition } from '../components/camera/overlay/overlay-position.js'
 import { highlightBorderEnabled } from '../components/camera/overlay/highlight-border.js'
@@ -64,19 +62,6 @@ export function buildHighlightEmbedConfig(
   }
 }
 
-/** One pinned readout as it travels: which field, and where. The page reads the
- *  value from the hub. Mirrors the page's `tileReadoutSchema`. */
-export interface TileReadoutEmbedConfig {
-  readonly id: string
-  readonly source: OverlayReadout['source']
-  readonly label: string
-  readonly unit?: string
-  readonly precision?: number
-  readonly corner: OverlayAnchor
-  readonly fade?: boolean
-  readonly showLabel?: boolean
-}
-
 /**
  * ONE camera's indicators as they travel to the embed. Mirrors the page's
  * `tileOverlaySchema` (`embed/src/embed/embed-grid-config.ts`).
@@ -111,8 +96,6 @@ export interface TileOverlayEmbedConfig {
   readonly doorbell?: OverlayPosition
   /** The VIEWING device's pill — the single view's (a wall has one of its own). */
   readonly deviceInfo?: OverlayPosition
-  /** The operator's pinned readouts for THIS camera. */
-  readonly readouts?: readonly TileReadoutEmbedConfig[]
   /** Indicator ids that hide with the host's auto-hiding controls. */
   readonly fade?: readonly string[]
   /** The device's overlay size. Absent = `medium`, so a wall that never touched
@@ -142,10 +125,7 @@ export interface TileOverlayEmbedConfig {
 export function tileOverlayFor(
   overlay: OverlayConfig,
   size: OverlaySize = DEFAULT_OVERLAY_SIZE,
-  deviceId?: number,
 ): TileOverlayEmbedConfig | null {
-  const readouts =
-    deviceId === undefined ? [] : readoutsForCamera(overlay.readouts, deviceId).map(readoutForEmbed)
   const config: TileOverlayEmbedConfig = {
     ...(overlay.motionBadge !== 'off' ? { motionBadge: overlay.motionBadge } : {}),
     ...(overlay.audioMeter !== 'off' ? { audioMeter: overlay.audioMeter } : {}),
@@ -153,7 +133,6 @@ export function tileOverlayFor(
     ...(overlay.stats !== 'off' ? { stats: true, statsAt: overlay.stats } : {}),
     ...(overlay.viewers !== 'off' ? { viewers: overlay.viewers } : {}),
     ...(overlay.doorbell ? { doorbell: overlay.doorbellAnchor } : {}),
-    ...(readouts.length > 0 ? { readouts } : {}),
   }
   if (Object.keys(config).length === 0) return null
   // The size rides only on a camera that draws something — it describes how
@@ -163,23 +142,9 @@ export function tileOverlayFor(
   return size === DEFAULT_OVERLAY_SIZE ? ordered : { ...ordered, size }
 }
 
-function readoutForEmbed(r: OverlayReadout): TileReadoutEmbedConfig {
-  return {
-    id: r.id,
-    source: r.source,
-    label: r.label,
-    corner: r.corner,
-    ...(r.unit !== undefined ? { unit: r.unit } : {}),
-    ...(r.precision !== undefined ? { precision: r.precision } : {}),
-    ...(r.fade === true ? { fade: true } : {}),
-    ...(r.showLabel === false ? { showLabel: false } : {}),
-  }
-}
-
-/** The overlay ids the operator flagged `fade`, readouts included. */
-function fadedIds(overlay: OverlayConfig, readouts: readonly TileReadoutEmbedConfig[]): readonly string[] {
-  const named = (Object.keys(overlay.fade) as FadeableOverlay[]).filter((id) => overlay.fade[id])
-  return [...named, ...readouts.filter((r) => r.fade === true).map((r) => `readout:${r.id}`)]
+/** The overlay ids the operator flagged `fade`. */
+function fadedIds(overlay: OverlayConfig): readonly string[] {
+  return (Object.keys(overlay.fade) as FadeableOverlay[]).filter((id) => overlay.fade[id])
 }
 
 /**
@@ -205,7 +170,7 @@ export function cameraOverlayFor(
   scope: CameraOverlayScope,
   extras: SingleViewExtras = {},
 ): TileOverlayEmbedConfig | null {
-  const rows = tileOverlayFor(overlay, size, deviceId) ?? (size === DEFAULT_OVERLAY_SIZE ? {} : { size })
+  const rows = tileOverlayFor(overlay, size) ?? (size === DEFAULT_OVERLAY_SIZE ? {} : { size })
   const config: TileOverlayEmbedConfig = {
     ...rows,
     ...(overlay.cameraName !== 'off' ? { cameraName: overlay.cameraName } : {}),
@@ -216,7 +181,7 @@ export function cameraOverlayFor(
   // camera that placed no indicator but switched a layer on still has one.
   const layers = scope.layers && overlay.layers.length > 0 ? { layers: overlay.layers } : {}
   if (placed.length === 0 && Object.keys(layers).length === 0) return null
-  const fade = fadedIds(overlay, rows.readouts ?? [])
+  const fade = fadedIds(overlay)
   const steps: Record<string, number> = {}
   for (const id of SIZED_OVERLAYS) {
     const step = sizeStepOf(overlay, id)

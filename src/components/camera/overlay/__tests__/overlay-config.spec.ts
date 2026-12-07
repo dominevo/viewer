@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  addReadout,
   FADE_DEFAULTS,
   FADEABLE_OVERLAYS,
   isDefaultOverlay,
@@ -11,24 +10,13 @@ import {
   OVERLAY_DEFAULTS_REV,
   parseOverlayConfig,
   patchOverlay,
-  patchReadout,
   placeOverlay,
-  readoutId,
-  readoutsAt,
-  readoutsForCamera,
-  removeReadout,
   setFade,
   setSizeStep,
   sizeStepOf,
   defaultAnchorFor,
-  type OverlayReadout,
 } from '../overlay-config.js'
 import { parseLiveFields, formatLiveValue } from '../../../../data/live-fields.js'
-
-function readout(over: Partial<OverlayReadout> = {}): OverlayReadout {
-  const source = over.source ?? { kind: 'cameraField' as const, sectionId: 'sensors', fieldKey: 'temp' }
-  return { id: readoutId(source), source, label: 'Audio', corner: 'top-right', ...over }
-}
 
 describe('the defaults of the one global overlay document', () => {
   it('the camera name is an overlay, on at the top-left, and it fades with the controls', () => {
@@ -66,7 +54,6 @@ describe('the audio readout is retired into the audio meter (planning#745)', () 
   it('a user who had the readout on and the meter off gets the meter on, at the readout corner', () => {
     const config = parseOverlayConfig(stored)
     expect(config.audioMeter).toBe('bottom-left')
-    expect(config.readouts.map((r) => r.id)).toEqual(['cam:s:f'])
   })
 
   it('a meter the user had placed stays where it was', () => {
@@ -161,47 +148,6 @@ describe('fade: an overlay hides with the auto-hiding controls', () => {
     expect(isOverlayShown(OVERLAY_DEFAULTS, 'controlsLeft', false)).toBe(true)
     expect(isOverlayShown(OVERLAY_DEFAULTS, 'deviceInfo', false)).toBe(true)
   })
-
-  it('a readout follows its OWN flag', () => {
-    const r = readout({ fade: true })
-    const c = addReadout(OVERLAY_DEFAULTS, r)
-    expect(isOverlayShown(c, `readout:${r.id}`, false)).toBe(false)
-    expect(isOverlayShown(c, `readout:${r.id}`, true)).toBe(true)
-    const kept = patchReadout(c, r.id, { fade: false })
-    expect(isOverlayShown(kept, `readout:${r.id}`, false)).toBe(true)
-  })
-})
-
-describe('overlay config', () => {
-  it('pinning the same source twice replaces rather than stacks', () => {
-    // Two identical chips would draw on top of each other in one corner and
-    // only the top one could be removed.
-    const one = addReadout(OVERLAY_DEFAULTS, readout({ corner: 'top-left' }))
-    const two = addReadout(one, readout({ corner: 'bottom-right' }))
-    expect(two.readouts).toHaveLength(1)
-    expect(two.readouts[0]?.corner).toBe('bottom-right')
-  })
-
-  it('two different device fields coexist', () => {
-    const a = readout({
-      source: { kind: 'deviceField', deviceId: 7, sectionId: 's', fieldKey: 'temp' },
-      label: 'Temp',
-    })
-    const b = readout({
-      source: { kind: 'deviceField', deviceId: 7, sectionId: 's', fieldKey: 'hum' },
-      label: 'Humidity',
-    })
-    const config = addReadout(addReadout(OVERLAY_DEFAULTS, a), b)
-    expect(config.readouts).toHaveLength(2)
-    expect(readoutsAt(config, 'top-right')).toHaveLength(2)
-    expect(removeReadout(config, a.id).readouts).toHaveLength(1)
-  })
-
-  it('a field of THIS camera is a different readout from the same field of device 7', () => {
-    const own = readoutId({ kind: 'cameraField', sectionId: 's', fieldKey: 'temp' })
-    const other = readoutId({ kind: 'deviceField', deviceId: 7, sectionId: 's', fieldKey: 'temp' })
-    expect(own).not.toBe(other)
-  })
 })
 
 describe('the global config read (parseOverlayConfig)', () => {
@@ -215,20 +161,26 @@ describe('the global config read (parseOverlayConfig)', () => {
     expect(isDefaultOverlay(parseOverlayConfig({}))).toBe(true)
   })
 
-  it('drops a single broken readout and keeps the rest of the overlay', () => {
+  it('drops a stored readouts field (a removed feature) and keeps the rest of the overlay', () => {
     const raw = {
       layers: ['motion'],
       audioMeter: 'bottom-left',
       readouts: [
         { id: 'x', source: { kind: 'deviceField', deviceId: 'not-a-number' }, label: 'Broken' },
-        { id: 'y', source: { kind: 'cameraField', sectionId: 's', fieldKey: 'f' }, label: 'Audio', corner: 'top-left' },
+        { id: 'y', source: { kind: 'cameraField', sectionId: 's', fieldKey: 'f' }, label: 'Temp', corner: 'top-left' },
       ],
     }
     const config = parseOverlayConfig(raw)
     expect([...config.layers]).toEqual(['motion'])
     expect(config.audioMeter).toBe('bottom-left')
-    expect(config.readouts).toHaveLength(1)
-    expect(config.readouts[0]?.label).toBe('Audio')
+    expect(config).not.toHaveProperty('readouts')
+    expect(isDefaultOverlay(parseOverlayConfig({ readouts: raw.readouts }))).toBe(true)
+  })
+
+  it('a malformed readouts field does not crash the read', () => {
+    for (const readouts of ['nope', 7, null, [null, 3, 'x']]) {
+      expect(() => parseOverlayConfig({ readouts })).not.toThrow()
+    }
   })
 
   it('rejects an unknown position instead of persisting it', () => {
@@ -338,27 +290,6 @@ describe('the doorbell badge is an opt-in overlay', () => {
   })
 })
 
-describe('readout scope', () => {
-  const field = (deviceId: number, scope?: number): OverlayReadout => {
-    const source = { kind: 'deviceField', deviceId, sectionId: 's', fieldKey: 'k' } as const
-    return { id: readoutId(source), source, label: 'T', corner: 'top-right', ...(scope === undefined ? {} : { scope }) }
-  }
-
-  it('a device field pinned on one camera shows only there; unscoped readouts show everywhere', () => {
-    const pinned = field(9, 1)
-    const audio = readout()
-    expect(readoutsForCamera([pinned, audio], 1)).toEqual([pinned, audio])
-    expect(readoutsForCamera([pinned, audio], 2)).toEqual([audio])
-  })
-
-  it('the scope survives a parse, and a cameraField never carries one', () => {
-    const parsed = parseOverlayConfig({ readouts: [field(9, 4)] })
-    expect(parsed.readouts[0]?.scope).toBe(4)
-    const cam = { id: 'c', source: { kind: 'cameraField', sectionId: 's', fieldKey: 'k' }, label: 'x', corner: 'top-left', scope: 4 }
-    expect(parseOverlayConfig({ readouts: [cam] }).readouts[0]?.scope).toBeUndefined()
-  })
-})
-
 describe('per-overlay size step (planning#749)', () => {
   it('defaults to 0 (Auto) and unknown values read as 0', () => {
     expect(OVERLAY_DEFAULTS.sizeStep.audioMeter).toBe(0)
@@ -380,7 +311,7 @@ describe('per-overlay size step (planning#749)', () => {
     expect(OVERLAY_DEFAULTS.sizeStep.stats).toBe(0)
     expect(sizeStepOf(next, 'stats')).toBe(3)
     expect(sizeStepOf(next, 'controlsLeft')).toBe(0)
-    expect(sizeStepOf(next, 'readout:x')).toBe(0)
+    expect(sizeStepOf(next, 'virtual:x')).toBe(0)
   })
   it('a non-default step makes the document non-default', () => {
     expect(isDefaultOverlay(setSizeStep(OVERLAY_DEFAULTS, 'cameraName', -1))).toBe(false)

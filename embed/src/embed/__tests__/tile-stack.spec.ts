@@ -30,7 +30,7 @@ describe('buildTileStacks', () => {
       order: ['viewers' as const, 'stats' as const],
     }
     const single = buildStacks(
-      stackItems({ ...doc, readouts: [] }, { hasDoorbell: false, deviceInfo: 'off' }).filter(
+      stackItems(doc, { hasDoorbell: false, deviceInfo: 'off' }).filter(
         (i) => i.id !== 'controlsLeft' && i.id !== 'controlsRight',
       ),
       doc.order,

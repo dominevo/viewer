@@ -13,8 +13,8 @@
  * It renders as a compact label + chevron that opens the option list — the
  * same shape as the playback-speed control. The 3×3 grid it used to default to
  * showed the spatial metaphor nicely but cost three rows of height in every
- * settings list it appeared in, and with a badge, a meter, an occupancy strip
- * and N readouts each owning one, the panel became mostly grid. Operator,
+ * settings list it appeared in, and with a badge, a meter, and an occupancy strip
+ * each owning one, the panel became mostly grid. Operator,
  * 2026-08-02: "il selettore di posizione deve essere un componente usuale con
  * drop-down, quello attuale utilizza troppo spazio".
  *

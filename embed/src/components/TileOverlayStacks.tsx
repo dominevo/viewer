@@ -22,12 +22,14 @@ import { scaleVarStyle } from '../embed/overlay-size'
 import { stepScale } from '../../../src/components/camera/overlay/overlay-size'
 import type { PlaybackOverlayFrame } from '../../../src/playback-overlay/playback-overlay-source'
 import { buildTileStacks, type TileIndicatorId } from '../embed/tile-stack'
+import { useVirtualOsd } from '../embed/use-virtual-osd'
+import { virtualItemId } from '../embed/virtual-osd'
 import type { OverlayAnchor } from '../embed/tile-overlays'
 import {
   TileCameraName,
   TileDeviceInfo,
   TileDoorbell,
-  TileReadout,
+  TileVirtualLine,
   hasDoorbellFeature,
   useDeviceIdentity,
 } from './TileIdentityIndicators'
@@ -91,6 +93,9 @@ export function TileOverlayStacks({
   const needsIdentity = overlay?.cameraName !== undefined || overlay?.doorbell !== undefined
   const identity = useDeviceIdentity(system, deviceId, needsIdentity)
   const hasDoorbell = hasDoorbellFeature(identity)
+  // The hub's own lines need no overlay config: a camera with only virtual
+  // layers still draws them.
+  const virtualLines = useVirtualOsd(system, deviceId)
   const stacks = useMemo(() => {
     const view = {
       controlsVisible,
@@ -99,8 +104,8 @@ export function TileOverlayStacks({
       // drawn (nor given room) until the hub has answered which it is.
       gatedOut: (id: string): boolean => (id === 'doorbell' && hasDoorbell !== true) || isGatedOut(id, { livePaused, playback }),
     }
-    return buildTileStacks(overlay, reserved, view)
-  }, [overlay, reserved, controlsVisible, insets, livePaused, playback, hasDoorbell])
+    return buildTileStacks(overlay, reserved, { ...view, virtualLines })
+  }, [overlay, reserved, controlsVisible, insets, livePaused, playback, hasDoorbell, virtualLines])
   const stepped = (id: string, node: ReactElement): ReactElement => {
     const step = overlay?.sizeSteps?.[id] ?? 0
     // Keyed by indicator id in both branches: a row that leaves its stack (a
@@ -114,11 +119,9 @@ export function TileOverlayStacks({
     )
   }
   const draw = (id: TileIndicatorId, anchor: OverlayAnchor): ReactElement | null => {
-    if (id.startsWith('readout:')) {
-      const readout = overlay?.readouts?.find((r) => `readout:${r.id}` === id)
-      return readout === undefined ? null : (
-        <TileReadout system={system} deviceId={deviceId} readout={readout} labels={labels} />
-      )
+    if (id.startsWith('virtual:')) {
+      const line = virtualLines.find((l) => virtualItemId(l) === id)
+      return line === undefined ? null : <TileVirtualLine line={line} />
     }
     switch (id) {
       case 'cameraName':

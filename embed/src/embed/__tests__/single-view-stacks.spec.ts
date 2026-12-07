@@ -11,24 +11,21 @@ import { tileOverlaySchema } from '../embed-grid-config'
 const wire = {
   cameraName: 'top-left',
   doorbell: 'top-left',
-  readouts: [
-    {
-      id: 'dev9.k',
-      source: { kind: 'deviceField', deviceId: 9, sectionId: 's', fieldKey: 'k' },
-      label: 'Temp',
-      corner: 'top-left',
-    },
-  ],
 }
+const lines = [{ id: 'dev9.k', text: '21.4 °C', position: 'top-left' as const }]
 const overlay = tileOverlaySchema.parse(wire)
 
 describe('the single view and a tile with the same config', () => {
-  it('stack the name, the doorbell and the pinned readouts identically', () => {
-    const single = buildTileStacks(overlay, {}, { controlsVisible: true })
-    const tile = buildTileStacks(tileOverlaySchema.parse(JSON.parse(JSON.stringify(wire))), {}, { controlsVisible: true })
+  it('stack the name, the doorbell and the hub lines identically', () => {
+    const single = buildTileStacks(overlay, {}, { controlsVisible: true, virtualLines: lines })
+    const tile = buildTileStacks(
+      tileOverlaySchema.parse(JSON.parse(JSON.stringify(wire))),
+      {},
+      { controlsVisible: true, virtualLines: lines },
+    )
     expect(tile).toEqual(single)
     const ids = single.flatMap((s) => s.ids)
-    expect(ids).toEqual(expect.arrayContaining(['cameraName', 'doorbell', 'readout:dev9.k']))
+    expect(ids).toEqual(expect.arrayContaining(['cameraName', 'doorbell', 'virtual:dev9.k']))
   })
 
   it('the name comes before the doorbell, as the host layer ordered them', () => {

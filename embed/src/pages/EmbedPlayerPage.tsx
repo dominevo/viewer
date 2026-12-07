@@ -1335,32 +1335,30 @@ function EmbedPlayer({
       {/* The indicators: the SAME component a wall tile mounts, over the whole
           picture frame, laid out by the shared stacking. The client's native
           chrome is reserved per anchor (`setReservedSlots`). */}
-      {overlayConfig ? (
-        <div
-          ref={overlayFrameRef}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            pointerEvents: 'none',
-            ...scaleVarStyle(overlayScale(box.w, overlayConfig.size ?? DEFAULT_OVERLAY_SIZE)),
-          }}
-        >
-          <TileOverlayStacks
-            system={system}
-            deviceId={deviceId}
-            overlay={overlayConfig}
-            reserved={reservedSlots}
-            playback={overlayPlayback.frame}
-            controlsVisible={controlsVisible}
-            insets={insets}
-            livePaused={livePaused}
-            scale={overlayScale(box.w, overlayConfig.size ?? DEFAULT_OVERLAY_SIZE)}
-            onPressAudioMeter={() => emitHost({ type: 'overlayPress', id: 'audioMeter' })}
-            deviceInfo={deviceInfo}
-            containerRef={surfaceRef}
-          />
-        </div>
-      ) : null}
+      <div
+        ref={overlayFrameRef}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          ...scaleVarStyle(overlayScale(box.w, overlayConfig?.size ?? DEFAULT_OVERLAY_SIZE)),
+        }}
+      >
+        <TileOverlayStacks
+          system={system}
+          deviceId={deviceId}
+          overlay={overlayConfig}
+          reserved={reservedSlots}
+          playback={overlayPlayback.frame}
+          controlsVisible={controlsVisible}
+          insets={insets}
+          livePaused={livePaused}
+          scale={overlayScale(box.w, overlayConfig?.size ?? DEFAULT_OVERLAY_SIZE)}
+          onPressAudioMeter={() => emitHost({ type: 'overlayPress', id: 'audioMeter' })}
+          deviceInfo={deviceInfo}
+          containerRef={surfaceRef}
+        />
+      </div>
 
       <TileHighlightBorder type={highlightType} highlight={highlight} />
     </div>

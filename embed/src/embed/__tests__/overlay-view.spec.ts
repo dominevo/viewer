@@ -42,14 +42,14 @@ describe('what the transport hides', () => {
   const unknownRange = { livePaused: false, playback: { availability: 'unknown' } as PlaybackOverlayFrame }
 
   it('a live stream draws everything', () => {
-    for (const id of ['cameraName', 'doorbell', 'motionBadge', 'audioMeter', 'occupancy', 'viewers', 'readout:a']) {
+    for (const id of ['cameraName', 'doorbell', 'motionBadge', 'audioMeter', 'occupancy', 'viewers', 'virtual:a']) {
       expect(isGatedOut(id, live), id).toBe(false)
     }
   })
 
   it('a held live stream keeps the name, the stats and the device pill only', () => {
     for (const id of ['cameraName', 'stats', 'deviceInfo']) expect(isGatedOut(id, held), id).toBe(false)
-    for (const id of ['doorbell', 'motionBadge', 'audioMeter', 'occupancy', 'viewers', 'readout:a']) {
+    for (const id of ['doorbell', 'motionBadge', 'audioMeter', 'occupancy', 'viewers', 'virtual:a']) {
       expect(isGatedOut(id, held), id).toBe(true)
     }
   })
@@ -58,7 +58,7 @@ describe('what the transport hides', () => {
     expect(isGatedOut('motionBadge', recorded)).toBe(false)
     expect(isGatedOut('occupancy', recorded)).toBe(false)
     expect(isGatedOut('audioMeter', recorded)).toBe(false)
-    for (const id of ['doorbell', 'viewers', 'readout:a']) expect(isGatedOut(id, recorded), id).toBe(true)
+    for (const id of ['doorbell', 'viewers', 'virtual:a']) expect(isGatedOut(id, recorded), id).toBe(true)
   })
 
   it('a range the hub no longer holds is unknown: nothing stored is drawn', () => {
