@@ -55,14 +55,20 @@ export interface FrameTarget {
   readonly auth: 'handoff' | 'session-cookie'
   /** A handoff lands on the admin root: the page the frame must be sent to once it says `ready`. */
   readonly openAfterHandoff: string | null
+  /**
+   * A `session-cookie` page is not an admin-SPA route: after the handoff signed the
+   * frame in (the landing mirrors the token into the httpOnly cookie) the frame does a
+   * FULL PAGE LOAD of this hub-relative path, never a bridge `navigate`.
+   */
+  readonly loadAfterHandoff: string | null
 }
 
 /** The frame an entry is shown in, or `null` for an entry the shell draws itself (`native`). */
 export function frameTargetOf(entry: ShellAppEntry): FrameTarget | null {
-  if (entry.kind === 'web') return { path: entry.path, auth: entry.auth, openAfterHandoff: null }
+  if (entry.kind === 'web') return { path: entry.path, auth: entry.auth, openAfterHandoff: null, loadAfterHandoff: entry.auth === 'session-cookie' ? entry.path : null }
   if (entry.kind === 'addon-page') {
     const path = `${ADDON_PAGE_ALONE_MOUNT}/${encodeURIComponent(entry.pageId)}`
-    return { path, auth: 'handoff', openAfterHandoff: path }
+    return { path, auth: 'handoff', openAfterHandoff: path, loadAfterHandoff: null }
   }
   return null
 }
@@ -70,8 +76,9 @@ export function frameTargetOf(entry: ShellAppEntry): FrameTarget | null {
 export function planAdminFrame(input: AdminFrameInput): AdminFramePlan {
   const href = appUrl(input.baseUrl, input.path ?? '/')
   if (input.os !== 'web') {
-    // A webview carries no browser session: only a handoff can sign it in.
-    return input.auth === 'session-cookie' ? { kind: 'new-tab', href } : { kind: 'webview-handoff' }
+    // A webview carries no browser session: the handoff signs it in (and mirrors the cookie a
+    // `session-cookie` page needs); the frame then loads the entry path (`loadAfterHandoff`).
+    return { kind: 'webview-handoff' }
   }
   if (input.pageOrigin !== null && sameHubOrigin(input.baseUrl, input.pageOrigin)) {
     return { kind: 'iframe', src: href }

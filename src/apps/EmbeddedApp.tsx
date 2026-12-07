@@ -34,6 +34,7 @@ import {
   frameTargetOf,
   handoffUrl,
   parseHandoffPath,
+  appUrl,
   planAdminFrame,
   shouldOfferLocalSwitch,
 } from './admin-frame.js'
@@ -43,7 +44,7 @@ import { AppFrame } from './AppFrame.js'
 import { usePublishWebStrip } from './web-strip-store.js'
 import { BRIDGE_FORWARDER_SCRIPT } from './app-frame-types.js'
 import { useAppStore } from './app-store.js'
-import { createReadyNavigator } from './ready-navigation.js'
+import { createPageLoadSwitch, createReadyNavigator } from './ready-navigation.js'
 import { bridgeChannel } from './bridge-channel.js'
 import { frameController } from './frame-controller.js'
 import { helloMessage, interpretAppMessage, navigateMessage, themeMessage } from './bridge-host.js'
@@ -79,6 +80,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
   const [note, setNote] = useState<string | null>(null)
   const generation = useRef(0)
   const readyNavigator = useRef(createReadyNavigator()).current
+  const pageLoadSwitch = useRef(createPageLoadSwitch()).current
 
   const frameInput = useCallback(
     (base: string): Parameters<typeof planAdminFrame>[0] => ({
@@ -95,6 +97,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
     async (base: string, local: boolean): Promise<void> => {
       const mine = ++generation.current
       readyNavigator.reset()
+      pageLoadSwitch.reset()
       setLoaded({ status: 'minting' })
       const framePlan = planAdminFrame(frameInput(base))
       if (framePlan.kind !== 'webview-handoff') {
@@ -115,7 +118,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
         if (mine === generation.current) setLoaded({ status: 'failed' })
       }
     },
-    [controller, frameInput, readyNavigator],
+    [controller, frameInput, readyNavigator, pageLoadSwitch],
   )
 
   // First load, once the race has named a base. A later route change does NOT reload.
@@ -154,6 +157,15 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
       const store = useAppStore.getState()
       switch (event.kind) {
         case 'ready': {
+          const pagePath = pageLoadSwitch.onReady({ planKind: plan?.kind ?? null, target: entry, reportedPath: event.path })
+          if (pagePath !== null) {
+            // Signed in: a full page load (same base the handoff used) so the cookie jar carries the session.
+            // The page speaks no bridge, so the frame is marked loaded here and nothing waits for a `ready`.
+            setLoaded((prev) => (prev.status === 'ready' ? { ...prev, uri: appUrl(prev.base, pagePath) } : prev))
+            frameController.markLoaded()
+            store.clearEntryPath()
+            break
+          }
           hello()
           const wanted = readyNavigator.onReady({
             planKind: plan?.kind ?? null,
@@ -182,7 +194,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
           break
       }
     },
-    [hello, refetchApps, plan, entry, readyNavigator],
+    [hello, refetchApps, plan, entry, readyNavigator, pageLoadSwitch],
   )
 
   // The shell frame draws the strip above this app; what only this host knows goes to it.

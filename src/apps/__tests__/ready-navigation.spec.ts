@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { frameTargetOf } from '../admin-frame.js'
-import { MAX_ATTEMPTS, createReadyNavigator } from '../ready-navigation.js'
+import { MAX_ATTEMPTS, createReadyNavigator, createPageLoadSwitch } from '../ready-navigation.js'
 
 const page = frameTargetOf({ kind: 'addon-page', pageId: 'homematic-ccu' })
 const web = frameTargetOf({ kind: 'web', path: '/x', auth: 'handoff' })
@@ -81,5 +81,37 @@ describe('where a framed app is sent on ready', () => {
     h.ready(null, '/app/homematic-ccu')
     h.ready(null, '/system/logs')
     expect(h.sent).toEqual([])
+  })
+})
+
+describe('the one-shot page load after a session-cookie handoff', () => {
+  const builder = frameTargetOf({ kind: 'web', path: '/addon/provider-esphome/builder/', auth: 'session-cookie' })
+  const input = (reportedPath: string) => ({ planKind: 'webview-handoff' as const, target: builder, reportedPath })
+
+  it('loads the entry path on the first ready that is signed in, never twice', () => {
+    const sw = createPageLoadSwitch()
+    expect(sw.onReady(input('/'))).toBe('/addon/provider-esphome/builder/')
+    expect(sw.onReady(input('/'))).toBeNull()
+  })
+
+  it('waits while the admin shows the login page', () => {
+    const sw = createPageLoadSwitch()
+    expect(sw.onReady(input('/login'))).toBeNull()
+    expect(sw.onReady(input('/login?next=%2F'))).toBeNull()
+    expect(sw.onReady(input('/system'))).toBe('/addon/provider-esphome/builder/')
+  })
+
+  it('a reload (reset) arms it again', () => {
+    const sw = createPageLoadSwitch()
+    sw.onReady(input('/'))
+    sw.reset()
+    expect(sw.onReady(input('/'))).toBe('/addon/provider-esphome/builder/')
+  })
+
+  it('does nothing for the Admin, an addon page, or a non-handoff plan', () => {
+    const sw = createPageLoadSwitch()
+    expect(sw.onReady({ planKind: 'webview-handoff', target: web, reportedPath: '/' })).toBeNull()
+    expect(sw.onReady({ planKind: 'webview-handoff', target: page, reportedPath: '/' })).toBeNull()
+    expect(sw.onReady({ planKind: 'iframe', target: builder, reportedPath: '/' })).toBeNull()
   })
 })

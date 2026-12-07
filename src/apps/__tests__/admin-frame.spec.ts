@@ -38,11 +38,20 @@ describe('an app served at its own path', () => {
     })
   })
 
-  it('native: a session-cookie app cannot sign a webview in, so it opens in the browser', () => {
+  it('native: a session-cookie app is signed in by the handoff, then loaded at its own path', () => {
     expect(planAdminFrame({ os: 'ios', baseUrl: 'https://hub.example', pageOrigin: null, path: '/tools', auth: 'session-cookie' })).toEqual({
-      kind: 'new-tab',
-      href: 'https://hub.example/tools',
+      kind: 'webview-handoff',
     })
+  })
+
+  it('native: the Admin (handoff, root) is unchanged', () => {
+    expect(planAdminFrame({ os: 'android', baseUrl: 'https://hub.example', pageOrigin: null, path: '/', auth: 'handoff' })).toEqual({ kind: 'webview-handoff' })
+  })
+
+  it('web on the hub origin stays an iframe; on a foreign origin it stays a new tab', () => {
+    const input = { os: 'web', baseUrl: 'https://hub.example', path: '/tools', auth: 'session-cookie' } as const
+    expect(planAdminFrame({ ...input, pageOrigin: 'https://hub.example' })).toEqual({ kind: 'iframe', src: 'https://hub.example/tools' })
+    expect(planAdminFrame({ ...input, pageOrigin: 'https://other.example' })).toEqual({ kind: 'new-tab', href: 'https://hub.example/tools' })
   })
 })
 
@@ -80,7 +89,7 @@ describe('offering the faster route', () => {
 describe('an addon-page app entry', () => {
   it('is framed at the admin SPA page-alone route (no chrome), signed in by a handoff', () => {
     const target = frameTargetOf({ kind: 'addon-page', pageId: 'homematic-ccu' })
-    expect(target).toEqual({ path: '/app/homematic-ccu', auth: 'handoff', openAfterHandoff: '/app/homematic-ccu' })
+    expect(target).toEqual({ path: '/app/homematic-ccu', auth: 'handoff', openAfterHandoff: '/app/homematic-ccu', loadAfterHandoff: null })
     if (target === null) throw new Error('no target')
     expect(planAdminFrame({ os: 'ios', baseUrl: 'http://hub', pageOrigin: null, path: target.path, auth: target.auth })).toEqual({
       kind: 'webview-handoff',
@@ -92,7 +101,13 @@ describe('an addon-page app entry', () => {
   })
 
   it('a web entry keeps its own path; a native entry is not framed', () => {
-    expect(frameTargetOf({ kind: 'web', path: '/x', auth: 'session-cookie' })).toEqual({ path: '/x', auth: 'session-cookie', openAfterHandoff: null })
+    expect(frameTargetOf({ kind: 'web', path: '/x', auth: 'session-cookie' })).toEqual({
+      path: '/x',
+      auth: 'session-cookie',
+      openAfterHandoff: null,
+      loadAfterHandoff: '/x',
+    })
+    expect(frameTargetOf({ kind: 'web', path: '/', auth: 'handoff' })?.loadAfterHandoff).toBeNull()
     expect(frameTargetOf({ kind: 'native', route: '/media' })).toBeNull()
   })
 })

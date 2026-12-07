@@ -58,3 +58,42 @@ export function createReadyNavigator(): ReadyNavigator {
     },
   }
 }
+
+export interface PageLoadInput {
+  readonly planKind: AdminFramePlan['kind'] | null
+  readonly target: FrameTarget | null
+  /** The path the admin reported with `ready`. */
+  readonly reportedPath: string
+}
+
+export interface PageLoadSwitch {
+  /** A new load of the frame: the switch is armed again. */
+  readonly reset: () => void
+  /** The hub-relative path to load as a full page now, or `null`. */
+  readonly onReady: (input: PageLoadInput) => string | null
+}
+
+function isLoginPath(path: string): boolean {
+  return path === '/login' || path.startsWith('/login/') || path.startsWith('/login?')
+}
+
+/**
+ * A `session-cookie` web app on a handoff frame: once the admin landing is really signed in
+ * (its path is not the login page) the frame is sent to the app's own path with a page load,
+ * once per load. A page load carries the cookie jar the landing filled; the app speaks no bridge.
+ */
+export function createPageLoadSwitch(): PageLoadSwitch {
+  let done = false
+  return {
+    reset: () => {
+      done = false
+    },
+    onReady: ({ planKind, target, reportedPath }) => {
+      if (done || planKind !== 'webview-handoff') return null
+      const path = target?.loadAfterHandoff ?? null
+      if (path === null || isLoginPath(reportedPath)) return null
+      done = true
+      return path
+    },
+  }
+}

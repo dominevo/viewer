@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.54',
+    date: '2026-12-07',
+    notes: {
+      en: ['Web apps that need the hub session (ESPHome Builder) now open inside the app'],
+      it: ['Le app web che usano la sessione dell\'hub (ESPHome Builder) si aprono nell\'app'],
+    },
+  },
+  {
     version: '0.1.53',
     date: '2026-12-06',
     notes: {

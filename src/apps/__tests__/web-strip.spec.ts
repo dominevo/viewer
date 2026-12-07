@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup } from '@testing-library/react'
 import React from 'react'
+import { Platform } from 'react-native'
 
 import { mountScreen } from '../../testing/mount.js'
 import { resetRouterStub, setTestPathname } from '../../testing/native-stubs/expo-router.js'
@@ -119,8 +120,13 @@ describe('the strip no longer carries the route badge', () => {
   })
 })
 
+let afterEachRestore: () => void = () => undefined
 describe('EmbeddedApp publishes what its plan allows', () => {
+  afterEach(() => afterEachRestore())
   it('a new-tab plan is not reloadable', async () => {
+    // A web viewer on another origin than the hub: the hub refuses to be framed, so the app opens in a tab.
+    const spy = vi.spyOn(Platform, 'OS', 'get').mockReturnValue('web')
+    afterEachRestore = () => spy.mockRestore()
     vi.doUnmock('../EmbeddedApp.js')
     const { EmbeddedApp: Real } = await vi.importActual<typeof import('../EmbeddedApp.js')>('../EmbeddedApp.js')
     const info = { addonId: 'a', app: { id: 'admin', label: { key: 'apps.admin', fallback: 'Admin' }, entry: { kind: 'web', path: '/admin', auth: 'session-cookie' } } } as never
