@@ -1,0 +1,122 @@
+/**
+ * Sign-in inside the desktop shell (the Electron app that bundles this web build).
+ *
+ * The page is served from the shell's own origin, so the web popup handoff
+ * (src/auth/web-handoff.ts) cannot work and the hub refuses a web redirect
+ * (`bad-redirect`). The shell exposes a bridge instead: `prepareHub` makes the
+ * hub reachable, `openAuthSession` runs the hub's app flow in a shell window
+ * until it returns to the app callback — the same PKCE-bound flow the native
+ * app runs, redeemed the same way. Pure decisions live here, the screen wires them.
+ */
+import { VIEWER_BRIDGE_GLOBAL, type DesktopViewerBridge } from '@dominevo/types/client'
+import { APP_SCHEME, HANDOFF_CALLBACK_PATH } from './handoff.js'
+import {
+  appFlowErrorCode,
+  parseHandoffCallback,
+  type AppFlowErrorCode,
+  type AppLang,
+} from '../device-cert/app-login-handoff.js'
+import { createPkcePair, type PkcePrimitives } from '../device-cert/pkce.js'
+
+/** The callback the hub's app flow allowlists (`APP_AUTH_CALLBACK_URLS`); never the viewer's own scheme. */
+export const DESKTOP_AUTH_CALLBACK = `${APP_SCHEME}://${HANDOFF_CALLBACK_PATH}`
+
+/** The hub's dedicated app sign-in page. */
+export const DESKTOP_SIGNIN_PATH = '/auth/app/signin'
+
+export interface DesktopSigninLog {
+  info(scope: string, message: string, data?: Record<string, unknown>): void
+  warn(scope: string, message: string, data?: Record<string, unknown>): void
+}
+
+/** True for a value that carries the two bridge methods the sign-in needs. */
+function isDesktopBridge(value: unknown): value is DesktopViewerBridge {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'prepareHub' in value &&
+    typeof value.prepareHub === 'function' &&
+    'openAuthSession' in value &&
+    typeof value.openAuthSession === 'function'
+  )
+}
+
+/** The desktop shell's bridge on `host` (the window), or null in a plain browser. */
+export function findDesktopBridge(host: object | undefined): DesktopViewerBridge | null {
+  if (host === undefined || !(VIEWER_BRIDGE_GLOBAL in host)) return null
+  const candidate: unknown = Reflect.get(host, VIEWER_BRIDGE_GLOBAL)
+  return isDesktopBridge(candidate) ? candidate : null
+}
+
+/** The start URL the shell window opens: the hub's app sign-in bound to this run by PKCE S256 and `state`. */
+export function buildDesktopSigninUrl(input: {
+  readonly hubUrl: string
+  readonly codeChallenge: string
+  readonly state: string
+  readonly lang?: AppLang
+}): string {
+  const query = new URLSearchParams({
+    code_challenge: input.codeChallenge,
+    code_challenge_method: 'S256',
+    state: input.state,
+    purpose: 'new-session',
+    redirect: DESKTOP_AUTH_CALLBACK,
+  })
+  if (input.lang !== undefined) query.set('lang', input.lang)
+  return `${input.hubUrl.replace(/\/+$/, '')}${DESKTOP_SIGNIN_PATH}?${query.toString()}`
+}
+
+export type DesktopSigninOutcome =
+  | { readonly status: 'code'; readonly code: string; readonly codeVerifier: string; readonly state: string }
+  | { readonly status: 'cancelled' }
+  | { readonly status: 'error'; readonly code: AppFlowErrorCode }
+  | { readonly status: 'failed'; readonly reason: string }
+
+export interface DesktopSigninDeps {
+  readonly bridge: DesktopViewerBridge
+  readonly pkce: PkcePrimitives
+  readonly log: DesktopSigninLog
+  readonly lang?: AppLang
+}
+
+/**
+ * One desktop sign-in leg: prepare the hub, open the auth session, check the callback.
+ * Returns the code and the verifier it must be redeemed with; redeeming is the caller's.
+ */
+export async function runDesktopSignin(deps: DesktopSigninDeps, hubUrl: string): Promise<DesktopSigninOutcome> {
+  const { bridge, log } = deps
+  const prepared = await bridge.prepareHub(hubUrl)
+  if (prepared.status !== 'ready') {
+    log.warn('login', 'Desktop sign-in: hub not ready', { status: prepared.status })
+    return { status: 'failed', reason: `hub-${prepared.status}` }
+  }
+  const pkce = await createPkcePair(deps.pkce)
+  const startUrl = buildDesktopSigninUrl({
+    // The shell prepared this origin; the session opens on exactly it.
+    hubUrl: prepared.origin,
+    codeChallenge: pkce.codeChallenge,
+    state: pkce.state,
+    ...(deps.lang === undefined ? {} : { lang: deps.lang }),
+  })
+  const result = await bridge.openAuthSession(startUrl)
+  if (result.status === 'cancelled') {
+    log.info('login', 'Desktop sign-in cancelled')
+    return { status: 'cancelled' }
+  }
+  if (result.status === 'failed') {
+    log.warn('login', 'Desktop sign-in window failed', { reason: result.reason })
+    return { status: 'failed', reason: result.reason }
+  }
+  const parsed = parseHandoffCallback(result.callbackUrl, DESKTOP_AUTH_CALLBACK, pkce.state)
+  if (parsed.status === 'cancelled') return { status: 'cancelled' }
+  if (parsed.status === 'error') {
+    log.warn('login', 'Desktop sign-in refused by hub', { code: appFlowErrorCode(parsed.code) })
+    return { status: 'error', code: parsed.code }
+  }
+  if (parsed.status === 'refused') {
+    log.warn('login', 'Desktop sign-in callback refused', { reason: parsed.reason })
+    return { status: 'failed', reason: parsed.reason }
+  }
+  log.info('login', 'Desktop sign-in completed')
+  return { status: 'code', code: parsed.code, codeVerifier: pkce.codeVerifier, state: pkce.state }
+}

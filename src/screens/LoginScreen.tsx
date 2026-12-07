@@ -27,6 +27,8 @@ import { runAppLoginHandoff } from '../device-cert/run-app-login-handoff.js'
 import { isForeignOrigin, webHandoffErrorKey } from '../auth/web-handoff.js'
 import { startWebSignin, type WebSigninRun } from '../auth/web-signin-flow.js'
 import { handoffLang } from '../device-cert/app-login-handoff.js'
+import { findDesktopBridge, runDesktopSignin } from '../auth/desktop-signin.js'
+import { expoPkcePrimitives } from '../device-cert/pkce-expo.js'
 import i18n from '../app/i18n.js'
 import { log } from '../lib/logger.js'
 import { HubSuggestions } from '../components/HubSuggestions.js'
@@ -439,7 +441,51 @@ export function LoginScreen({
   // The run waiting on the hub's window, if any. A click while one waits REPLACES it (the escape for a
   // window the person closed): the old run is cancelled and clears its own listener and pending entry.
   const webRun = useRef<WebSigninRun | null>(null)
+  /** The desktop shell's sign-in: its bridge runs the hub's app flow in a shell window (src/auth/desktop-signin.ts). */
+  const handleDesktopSignIn = async (bridge: NonNullable<ReturnType<typeof findDesktopBridge>>): Promise<void> => {
+    if (submitting) return
+    if (!isValidServerUrl(trimmedUrl)) {
+      setError(t('v2.login.invalidServerUrl'))
+      return
+    }
+    void rememberServerUrl(trimmedUrl)
+    setError('')
+    setSubmitting(true)
+    try {
+      const leg = await runDesktopSignin(
+        { bridge, pkce: expoPkcePrimitives, log, lang: handoffLang(i18n.resolvedLanguage) },
+        trimmedUrl,
+      )
+      if (leg.status === 'cancelled') return
+      if (leg.status === 'error') {
+        setError(t(appFlowErrorKey(leg.code)))
+        return
+      }
+      if (leg.status === 'failed') {
+        setError(t('v2.login.handoffFailed'))
+        return
+      }
+      const outcome = await redeemBoundHandoffCode(trimmedUrl, leg)
+      if (outcome.status !== 'ok') {
+        log.warn('login', 'Desktop handoff code redeem failed', { status: outcome.status })
+        setError(t('v2.login.handoffFailed'))
+        return
+      }
+      await persist({ token: outcome.token, refreshToken: outcome.refreshToken })
+    } catch (err) {
+      log.warn('login', 'Desktop sign-in failed', { message: err instanceof Error ? err.message : String(err) })
+      setError(getErrorMessage(err, t('v2.login.handoffFailed')))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   const handleWebHubSignIn = (): void => {
+    const desktopBridge = findDesktopBridge(typeof window === 'undefined' ? undefined : window)
+    if (desktopBridge !== null) {
+      void handleDesktopSignIn(desktopBridge)
+      return
+    }
     if (submitting && webRun.current === null) return
     // Everything up to the popup is synchronous: a window opened after an await is blocked.
     if (!isValidServerUrl(trimmedUrl)) {
