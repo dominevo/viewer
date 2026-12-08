@@ -7,10 +7,24 @@ import os
 /// they were already redacted here.
 public struct PushKitLog: Sendable {
   private let logger: Logger
+  private let category: String
+  private let source: String
+  /// Each line is also kept here (redacted) so the app can ship what the extensions logged.
+  private let store: PushKitLogStore?
 
-  public init(subsystem: String, category: String = "push-kit") {
+  /// `source` is the process: `app`, `nse` or `nce`.
+  public init(
+    subsystem: String, category: String = "push-kit", source: String,
+    store: PushKitLogStore? = PushKitLogStore.shared()
+  ) {
     logger = Logger(subsystem: subsystem, category: category)
+    self.category = category
+    self.source = source
+    self.store = store
   }
+
+  /// Writes the buffered lines to disk now; the extensions call it before they return.
+  public func flush() { store?.flush() }
 
   public static func format(_ message: String, _ metadata: [String: Any] = [:]) -> String {
     let safe = LogRedaction.redact(metadata: metadata)
@@ -22,15 +36,18 @@ public struct PushKitLog: Sendable {
   public func info(_ message: String, _ metadata: [String: Any] = [:]) {
     let line = PushKitLog.format(message, metadata)
     logger.info("\(line, privacy: .public)")
+    store?.log(level: "info", tag: category, message: message, metadata: metadata, source: source)
   }
 
   public func warning(_ message: String, _ metadata: [String: Any] = [:]) {
     let line = PushKitLog.format(message, metadata)
     logger.warning("\(line, privacy: .public)")
+    store?.log(level: "warn", tag: category, message: message, metadata: metadata, source: source)
   }
 
   public func error(_ message: String, _ metadata: [String: Any] = [:]) {
     let line = PushKitLog.format(message, metadata)
     logger.error("\(line, privacy: .public)")
+    store?.log(level: "error", tag: category, message: message, metadata: metadata, source: source)
   }
 }

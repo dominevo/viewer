@@ -58,6 +58,8 @@ const SHIP_REQUEUE_CAP = 400
  * from. Anything noisier belongs at `debug`, behind the debug-mode switch.
  */
 const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
+  // Native notification code (extensions, delegate) has no JS of its own; its redacted lines are fed here.
+  'push-kit',
   'boot',
   'cold-query',
   'conn',

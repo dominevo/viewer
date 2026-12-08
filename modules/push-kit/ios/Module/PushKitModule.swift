@@ -43,6 +43,19 @@ public final class PushKitModule: Module {
       return result
     }
 
+    // What the app, the service extension and the content extension logged, newer than `tsFrom`.
+    AsyncFunction("readLogs") { (tsFrom: Double, source: String?, limit: Int?) throws -> [[String: Any]] in
+      guard let store = PushKitLogStore.shared() else { return [] }
+      return store.readLogs(tsFrom: Int64(tsFrom), source: source, limit: limit).map { entry in
+        var item: [String: Any] = [
+          "id": entry.id, "ts": Double(entry.ts), "level": entry.level, "tag": entry.tag,
+          "message": entry.message, "source": entry.source,
+        ]
+        if let metadata = entry.metadata { item["metadata"] = metadata }
+        return item
+      }
+    }
+
     AsyncFunction("writeRegistration") { (record: RegistrationRecord) throws in
       let config = try Self.config()
       try RegistrationStore(config: config).write(

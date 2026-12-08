@@ -38,7 +38,24 @@ export interface PendingIntent {
   readonly at: number
 }
 
+export type NativeLogLevel = 'info' | 'warn' | 'error'
+export type NativeLogSource = 'app' | 'nse' | 'nce'
+
+/** One already-redacted line the app, the service extension or the content extension logged natively. */
+export interface NativeLogEntry {
+  readonly id: string
+  /** Epoch milliseconds. */
+  readonly ts: number
+  readonly level: NativeLogLevel
+  readonly tag: string
+  readonly message: string
+  readonly metadata?: Readonly<Record<string, string>>
+  readonly source: NativeLogSource
+}
+
 interface PushKitNative {
+  /** Absent on a binary built before the native log store existed. */
+  readLogs?(tsFrom: number, source: NativeLogSource | null, limit: number | null): Promise<NativeLogEntry[]>
   /** Absent on a binary built before the intent store existed. */
   consumePendingIntent?(): Promise<PendingIntent | null>
   writeRegistration(registration: PushRegistration): Promise<void>
@@ -74,4 +91,13 @@ export async function readDecryptionFailure(): Promise<DecryptionFailure | null>
 export async function consumePendingIntent(): Promise<PendingIntent | null> {
   if (native === null || typeof native.consumePendingIntent !== 'function') return null
   return (await native.consumePendingIntent()) ?? null
+}
+
+/**
+ * Native log entries strictly newer than `tsFrom`, oldest first (at most `limit`).
+ * Reading does not remove them: the caller keeps its own cursor. Empty without the module.
+ */
+export async function readLogs(tsFrom: number, source?: NativeLogSource, limit?: number): Promise<NativeLogEntry[]> {
+  if (native === null || typeof native.readLogs !== 'function') return []
+  return (await native.readLogs(tsFrom, source ?? null, limit ?? null)) ?? []
 }

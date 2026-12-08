@@ -8,6 +8,7 @@ import { log } from '../lib/logger.js'
 import { disableNotifications, enableNotifications, type EnableOutcome } from './enable-flow.js'
 import { readNotificationPermission, type NotificationPermission } from './permission.js'
 import { getNotificationsEnabled } from './push-token.js'
+import { syncPushRegistration } from './registration/runtime.js'
 
 interface NotificationsState {
   readonly permission: NotificationPermission
@@ -34,10 +35,12 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
   enable: async () => {
     const outcome = await enableNotifications()
     await get().refresh()
+    if (outcome === 'enabled') await syncPushRegistration()
     return outcome
   },
   disable: async () => {
     await disableNotifications()
     await get().refresh()
+    await syncPushRegistration()
   },
 }))

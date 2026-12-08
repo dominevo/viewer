@@ -15,6 +15,8 @@ import { useAppForeground } from '../../hooks/use-screen-active.js'
 import { notificationsSupported } from '../../notifications/native-support.js'
 import { notificationsRowState, NOTIFICATIONS_ROW_SUBTITLE_KEYS } from '../../notifications/notifications-row.js'
 import { useNotificationsStore } from '../../notifications/notifications-store.js'
+import { registrationStatusKey } from '../../notifications/registration/status-line.js'
+import { syncPushRegistration, useRegistrationStatus } from '../../notifications/registration/runtime.js'
 
 export const NOTIFICATIONS_PERMISSION_ROUTE = '/notifications-permission'
 
@@ -35,17 +37,23 @@ function NotificationsRow(): React.JSX.Element {
   // Re-read on mount and whenever the app comes back: the permission may have
   // been changed in the phone's Settings in between.
   useEffect(() => {
-    if (foreground) void refresh()
+    if (foreground) void refresh().then(() => syncPushRegistration())
   }, [foreground, refresh])
+  const registration = useRegistrationStatus((s) => s.state)
 
   const state = notificationsRowState(permission, enabled)
+  const status = registrationStatusKey(registration)
+  const description =
+    state === 'on'
+      ? `${t(NOTIFICATIONS_ROW_SUBTITLE_KEYS[state])} · ${t(status.key, { reason: status.reason ? t(`v2.notifications.regReason_${status.reason}`) : '' })}`
+      : t(NOTIFICATIONS_ROW_SUBTITLE_KEYS[state])
 
   return (
     <Section title={t('v2.notifications.section')}>
       <ToggleRow
         icon={Bell}
         label={t('v2.notifications.rowLabel')}
-        description={t(NOTIFICATIONS_ROW_SUBTITLE_KEYS[state])}
+        description={description}
         value={state === 'on'}
         onValueChange={(next) => {
           if (next) router.push(NOTIFICATIONS_PERMISSION_ROUTE)

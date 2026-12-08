@@ -25,7 +25,7 @@ final class PushKitNotificationDelegate: NotificationDelegate {
 
   init(config: PushKitConfig) {
     self.config = config
-    self.log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit")
+    self.log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", source: "app")
     self.executor = ActionExecutor.live(config: config, log: log)
   }
 

@@ -60,6 +60,7 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.login.webError.*", values: ["failed","expired","cancelled","bad-redirect","wrong-verifier","state-mismatch","too-many-attempts","unreachable"] },
   { pattern: "v2.notifications.pointBody_*", values: {"file":"src/notifications/notifications-row.ts","symbol":"NOTIFICATION_POINT_KEYS"} },
   { pattern: "v2.notifications.pointTitle_*", values: {"file":"src/notifications/notifications-row.ts","symbol":"NOTIFICATION_POINT_KEYS"} },
+  { pattern: "v2.notifications.regReason_*", values: ["unreachable","rejected","unauthorized","unsupported","storage"] },
   { pattern: "v2.navigation.mode.*", values: { open: "hub navigation mode identifier, shown raw when untranslated" } },
   { pattern: "v2.nc.alarm.skipReason.*", values: ["detection-off","muted","offline"] },
   { pattern: "v2.nc.alarm.stateWord.*", values: {"file":"src/data/use-accessory-controls.ts","symbol":"AlarmState","fold":{"prefix":"armed_","to":"armed"}} },

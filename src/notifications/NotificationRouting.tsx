@@ -5,6 +5,8 @@ import { useAppStore } from '../apps/app-store.js'
 import { useServer } from '../app/ServerProvider.js'
 import { sameHubOrigin } from '../connection/hub-origin.js'
 import { log } from '../lib/logger.js'
+import { useAppForeground } from '../hooks/use-screen-active.js'
+import { forwardNativeLogs } from './native-log-forward.js'
 import { installNotificationResponseRouting } from './response-routing.js'
 
 /**
@@ -13,6 +15,11 @@ import { installNotificationResponseRouting } from './response-routing.js'
  */
 export function NotificationRouting(): null {
   const navigationKey = useRootNavigationState()?.key
+  const foreground = useAppForeground()
+  // On start and on every return to the foreground: what the extensions logged meanwhile.
+  useEffect(() => {
+    if (foreground) void forwardNativeLogs()
+  }, [foreground])
   const { servers } = useServer()
   // Read at tap time, so a server list that loads after install is honoured.
   const serversRef = useRef(servers)

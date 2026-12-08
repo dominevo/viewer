@@ -7,7 +7,7 @@ import UserNotificationsUI
 /// content is hidden (Info.plist), so everything shown is drawn here. System
 /// colours and the black media stage are the original's.
 final class NotificationViewController: UIViewController, UNNotificationContentExtension {
-  private let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit")
+  private let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", source: "nce")
   private lazy var executor: ActionExecutor? = {
     do { return ActionExecutor.live(config: try PushKitConfig.load(), log: log) } catch {
       log.error("configuration is incomplete; buttons do nothing", ["error": "\(error)"])
@@ -23,6 +23,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var mediaHeight: NSLayoutConstraint?
   private var scopedURL: URL?
   private var pin = NotificationPin()
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    log.flush()
+  }
 
   override func viewDidLoad() {
     super.viewDidLoad()

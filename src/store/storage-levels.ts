@@ -68,6 +68,8 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'dominevo.v2.native-release.prompted', match: 'exact', level: 'device', what: 'native release prompt seen' },
   { key: 'dominevo.v2.notification-push-token', match: 'exact', level: 'device', what: 'native APNs device token' },
   { key: 'dominevo.v2.notifications-enabled', match: 'exact', level: 'device', what: 'receive notifications on this device' },
+  { key: 'dominevo.v2.push-registration', match: 'exact', level: 'device', what: 'which device id and APNs token the push registration was made for (no secret)' },
+  { key: 'dominevo.v2.push-kit-log-cursor', match: 'exact', level: 'device', what: 'timestamp of the last native push log line forwarded' },
   { key: 'dominevo.v2.debug-status', match: 'exact', level: 'device', what: 'debug status read-outs' },
   { key: '@dominevo/v2/face-suggestion-dismissed', match: 'exact', level: 'device', what: 'dismissed face suggestions' },
   { key: 'v2.theme', match: 'exact', level: 'device', what: 'theme' },

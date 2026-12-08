@@ -10,7 +10,7 @@ final class NotificationService: UNNotificationServiceExtension {
   private var bestAttempt: UNMutableNotificationContent?
   private var work: Task<Void, Never>?
   private let delivery = SingleDelivery()
-  private let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit")
+  private let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", source: "nse")
 
   override func didReceive(
     _ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
@@ -32,6 +32,8 @@ final class NotificationService: UNNotificationServiceExtension {
 
   private func deliver(_ content: UNNotificationContent) {
     guard delivery.claim(), let handler = contentHandler else { return }
+    // The process may be suspended the moment the handler runs: write the log first.
+    log.flush()
     handler(content)
   }
 
