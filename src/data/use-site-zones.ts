@@ -13,11 +13,9 @@
  * the intended degradation, not a swallowed fault: there is nothing to report
  * to an operator whose hub simply has no zones yet.
  */
-import { useMemo } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 
 import type { ZoneView } from '../components/cameras/camera-locations.js'
-import type { PickerZonesRead } from '../components/notifications/device-picker-model.js'
 import { drawableIcon, type DrawableLocationIcon } from '../components/cameras/location-icons.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { capQuery } from './cap-query.js'
@@ -72,51 +70,4 @@ export function useSiteZones(): UseQueryResult<readonly SiteZoneView[]> {
       return parseSiteZones(raw)
     },
   })
-}
-
-/**
- * The zones as the device picker's "Group by: Zone" reads them — only while
- * its sheet is open (`enabled`), and with a failure KEPT as a failure.
- *
- * {@link useSiteZones} folds every failure into an empty list, which is right
- * for the camera strip (no zones = the strip it drew before) and wrong here:
- * an empty list would put every device under "No zone", a claim of absence
- * from a read that never answered (D315). So this asks with `rethrow`, under
- * its own key, and the picker groups by location while it is pending or
- * failed.
- */
-export function usePickerSiteZones(enabled: boolean): UseQueryResult<readonly SiteZoneView[]> {
-  const { controller, state } = useConnection()
-  return useQuery<readonly SiteZoneView[]>({
-    queryKey: ['v2', SITE_ZONES_KEY, 'answered-only'],
-    enabled: enabled && state === 'connected',
-    staleTime: RECONCILE_MS,
-    queryFn: async () => {
-      const system = controller.getSystem()
-      if (!system) throw new Error('not connected')
-      // Documented boundary: the tRPC proxy is walked by path (see cap-query.ts).
-      const raw: unknown = await capQuery(
-        system.trpcClient as unknown as Record<string, unknown>,
-        'deviceManager',
-        'listSiteZones',
-        // `z.void()`: called with NO argument — a `{}` fails its validation.
-        undefined,
-        { rethrow: true },
-      )
-      if (!Array.isArray(raw)) throw new Error('listSiteZones answered without a list')
-      return parseSiteZones(raw)
-    },
-  })
-}
-
-/**
- * The zones read as the pickers judge it (`PickerZonesRead`): answered, failed
- * or still pending - a failure is kept as a failure, never an empty list (D315).
- */
-export function usePickerZonesRead(enabled: boolean): PickerZonesRead {
-  const read = usePickerSiteZones(enabled)
-  return useMemo((): PickerZonesRead => {
-    if (read.data !== undefined) return { state: 'answered', zones: read.data }
-    return read.isError ? { state: 'failed' } : { state: 'pending' }
-  }, [read.data, read.isError])
 }

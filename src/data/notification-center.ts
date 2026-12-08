@@ -141,6 +141,8 @@ export const NcSystemEventKindSchema = z.enum([
   // D1022: a vocabulary command somebody gave a device, and how it settled.
   // A device's own change is never this kind.
   'device-command',
+  // A window or door open while the climate it shares a room with runs.
+  'climate-window-open',
   // Recording that should be writing and is not (stall / restart storm), plus
   // recovery. Split kinds so a "stall only" rule does not announce cameras
   // that came back. Missing here, a rule carrying one vanishes on the phone.

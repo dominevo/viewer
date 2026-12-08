@@ -17,6 +17,7 @@ import type {
   MediaItemKind,
   MediaItemPage,
   MediaItemSummary,
+  MediaMarkers,
   MediaPerson,
   MediaProgress,
   MediaSeason,
@@ -43,6 +44,10 @@ function isWire(v: unknown): v is Wire {
 
 function int(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : null
+}
+
+function num(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
 }
 
 function str(v: unknown): string | null {
@@ -115,7 +120,7 @@ export function parseSeasons(raw: unknown): readonly MediaSeason[] {
     const seasonNumber = int(row.seasonNumber)
     const episodeCount = int(row.episodeCount)
     if (seasonNumber === null || episodeCount === null) continue
-    out.push({ seasonNumber, episodeCount, watchedCount: int(row.watchedCount) ?? 0 })
+    out.push({ seasonNumber, episodeCount, watchedCount: int(row.watchedCount) ?? 0, posterUrl: str(row.posterUrl) })
   }
   return out
 }
@@ -127,9 +132,24 @@ export function parseContinue(raw: unknown): readonly MediaContinueEntry[] {
     if (!isWire(row)) continue
     const item = parseSummary(row.item)
     const progress = parseProgress(row.progress)
-    if (item !== null && progress !== null) out.push({ item, progress })
+    if (item !== null && progress !== null) out.push({ item, progress, upNext: row.upNext === true })
   }
   return out
+}
+
+/** Where "skip intro" and "next episode" may be offered; a null field means no button. */
+export function parseMarkers(raw: unknown): MediaMarkers {
+  const none: MediaMarkers = { intro: null, credits: null }
+  if (!isWire(raw)) return none
+  const intro = isWire(raw.intro) ? raw.intro : null
+  const credits = isWire(raw.credits) ? raw.credits : null
+  const introStart = intro === null ? null : num(intro.startSec)
+  const introEnd = intro === null ? null : num(intro.endSec)
+  const creditsStart = credits === null ? null : num(credits.startSec)
+  return {
+    intro: introStart !== null && introEnd !== null ? { startSec: introStart, endSec: introEnd } : null,
+    credits: creditsStart !== null ? { startSec: creditsStart } : null,
+  }
 }
 
 export function parseDetail(raw: unknown): MediaItemDetail | null {
@@ -146,6 +166,7 @@ export function parseDetail(raw: unknown): MediaItemDetail | null {
     chapters: parseChapters(raw.chapters),
     externalSubtitles: parseExternalSubtitles(raw.externalSubtitles),
     trickplay: parseTrickplay(raw.trickplay),
+    markers: parseMarkers(raw.markers),
   }
 }
 

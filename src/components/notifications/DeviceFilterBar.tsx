@@ -1,21 +1,21 @@
 /**
  * DeviceFilterBar — the controls above a picker sheet's list (D697): the
- * search field, the Type / Zone / Location chips and "Reset filters".
+ * search field, the Type / Area / Location chips and "Reset filters".
  *
  * It owns no filter state: the sheet holds `PickerFilters` and applies them
  * (`applyPickerFilters`); this only draws the controls and reports changes.
  * The search box keeps its own text so typing is instant and tells the sheet
  * `PICKER_SEARCH_DEBOUNCE_MS` after the last keystroke. The decisions — which
- * chip is drawn, when the zone filter is paused, what Reset clears — are
+ * chip is drawn, when the area filter is paused, what Reset clears — are
  * `device-picker-model.ts`, shared with the admin UI.
  *
- * The Zone and Location chips are provisional (operator answer Q1): to drop
+ * The Area and Location chips are provisional (operator answer Q1): to drop
  * them, delete the two chip uses below and their option props.
  *
- *  - D315: a zones read that has not answered draws the Zone chip DISABLED
- *    ("Loading zones…" / "Zones unavailable"), never empty, and a chosen zone
+ *  - D315: an areas read that has not answered draws the Area chip DISABLED
+ *    ("Loading areas…" / "Areas unavailable"), never empty, and a chosen area
  *    is reported as paused, not as matching nothing.
- *  - "Reset filters" clears search, Type, Zone and Location.
+ *  - "Reset filters" clears search, Type, Area and Location.
  */
 import type { ViewInstance } from 'react-native'
 import React, { useEffect, useRef, useState } from 'react'
@@ -33,13 +33,13 @@ import {
   PICKER_SEARCH_DEBOUNCE_MS,
   pickerFacetFilterShown,
   pickerFiltersActive,
-  pickerZoneFilterSuspended,
+  pickerAreaFilterSuspended,
   resetPickerFilters,
   togglePickerKey,
   type PickerFacet,
   type PickerFacetOption,
   type PickerFilters,
-  type PickerZonesRead,
+  type PickerAreasRead,
 } from './device-picker-model.js'
 import { deviceTypeLabel, deviceTypeLabelKey } from './rule-editor.js'
 
@@ -49,10 +49,10 @@ export interface DeviceFilterBarProps {
   readonly filters: PickerFilters
   readonly onFiltersChange: (next: PickerFilters) => void
   readonly typeOptions: readonly PickerFacetOption[]
-  readonly zoneOptions: readonly PickerFacetOption[]
+  readonly areaOptions: readonly PickerFacetOption[]
   readonly locationOptions: readonly PickerFacetOption[]
-  /** The zones read — decides whether the Zone chip is enabled and what it says. */
-  readonly zones: PickerZonesRead
+  /** The areas read — decides whether the Area chip is enabled and what it says. */
+  readonly areas: PickerAreasRead
   readonly searchPlaceholder: string
   readonly disabled?: boolean
 }
@@ -61,24 +61,24 @@ type Translate = ReturnType<typeof useTranslation>['t']
 
 function optionLabel(facet: PickerFacet, option: PickerFacetOption, t: Translate): string {
   if (option.key === PICKER_NONE_KEY || option.label === null) {
-    return t(`${UI}.filter.${facet === 'type' ? 'noType' : facet === 'zone' ? 'noZone' : 'noLocation'}`)
+    return t(`${UI}.filter.${facet === 'type' ? 'noType' : facet === 'area' ? 'noArea' : 'noLocation'}`)
   }
   return facet === 'type'
     ? t(deviceTypeLabelKey(option.label), { defaultValue: deviceTypeLabel(option.label) })
     : option.label
 }
 
-/** What the Zone chip says while the read has not answered, or null once it has. */
-function zoneUnavailable(zones: PickerZonesRead, t: Translate): string | null {
-  if (zones.state === 'pending') return t(`${UI}.filter.zonesLoading`)
-  if (zones.state === 'failed') return t(`${UI}.filter.zonesUnavailable`)
+/** What the Area chip says while the read has not answered, or null once it has. */
+function areaUnavailable(areas: PickerAreasRead, t: Translate): string | null {
+  if (areas.state === 'pending') return t(`${UI}.filter.areasLoading`)
+  if (areas.state === 'failed') return t(`${UI}.filter.areasUnavailable`)
   return null
 }
 
 interface FacetChipProps {
   readonly facet: PickerFacet
   readonly chosen: readonly string[]
-  /** Why the chip cannot be used (the zones read), shown as its value. */
+  /** Why the chip cannot be used (the areas read), shown as its value. */
   readonly unavailable: string | null
   readonly disabled: boolean
   readonly onOpen: (facet: PickerFacet, ref: React.RefObject<ViewInstance | null>) => void
@@ -157,9 +157,9 @@ export function DeviceFilterBar({
   filters,
   onFiltersChange,
   typeOptions,
-  zoneOptions,
+  areaOptions,
   locationOptions,
-  zones,
+  areas,
   searchPlaceholder,
   disabled = false,
 }: DeviceFilterBarProps): React.JSX.Element {
@@ -190,8 +190,8 @@ export function DeviceFilterBar({
     })
   }
 
-  const unavailable = zoneUnavailable(zones, t)
-  const zoneShown = unavailable !== null || pickerFacetFilterShown(zoneOptions, filters.zones)
+  const unavailable = areaUnavailable(areas, t)
+  const areaShown = unavailable !== null || pickerFacetFilterShown(areaOptions, filters.areas)
   const active = pickerFiltersActive(filters) || text.trim() !== ''
 
   return (
@@ -218,10 +218,10 @@ export function DeviceFilterBar({
             onOpen={openMenu}
           />
         ) : null}
-        {zoneShown ? (
+        {areaShown ? (
           <FacetChip
-            facet="zone"
-            chosen={filters.zones}
+            facet="area"
+            chosen={filters.areas}
             unavailable={unavailable}
             disabled={disabled}
             onOpen={openMenu}
@@ -250,9 +250,9 @@ export function DeviceFilterBar({
           </View>
         ) : null}
       </View>
-      {pickerZoneFilterSuspended(filters, zones) ? (
-        <Text style={[styles.note, { color: colors.foregroundSubtle }]} testID="picker-zone-filter-paused">
-          {t(`${UI}.filter.zonePaused`)}
+      {pickerAreaFilterSuspended(filters, areas) ? (
+        <Text style={[styles.note, { color: colors.foregroundSubtle }]} testID="picker-area-filter-paused">
+          {t(`${UI}.filter.areaPaused`)}
         </Text>
       ) : null}
       <AnchoredMenu
@@ -270,12 +270,12 @@ export function DeviceFilterBar({
             onChange={(types) => onFiltersChange({ ...filters, types })}
           />
         ) : null}
-        {menu === 'zone' ? (
+        {menu === 'area' ? (
           <FacetMenuRows
-            facet="zone"
-            options={zoneOptions}
-            chosen={filters.zones}
-            onChange={(next) => onFiltersChange({ ...filters, zones: next })}
+            facet="area"
+            options={areaOptions}
+            chosen={filters.areas}
+            onChange={(next) => onFiltersChange({ ...filters, areas: next })}
           />
         ) : null}
         {menu === 'location' ? (

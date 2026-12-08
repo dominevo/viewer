@@ -1172,6 +1172,7 @@
             "device-attention-required": "Dispositivo richiede intervento",
             "device-attention-resolved": "Intervento sul dispositivo risolto",
             "device-command": "Comando dato a un dispositivo",
+            "climate-window-open": "Finestra aperta con il clima acceso",
             "addon-crash-loop": "Crash loop addon (runner arreso)",
             "alarm-arm-refused": "Inserimento allarme rifiutato",
             "alarm-arming": "Allarme in inserimento",
@@ -1247,6 +1248,7 @@
           },
           "systemGroups": {
             "device-state": "Stato dei dispositivi",
+            "climate-window": "Finestra aperta, clima acceso",
             "streams": "Stream",
             "battery": "Batteria",
             "consumables": "Consumabili",
@@ -2346,7 +2348,8 @@
         "energy-system": "Impianto energetico",
         "weather-station": "Stazione meteo",
         "workload": "Carico di lavoro",
-        "vehicle": "Veicolo"
+        "vehicle": "Veicolo",
+        "personal-device": "Dispositivo personale"
       },
       "prune": {
         "device": "Disattivata il {{date}}: il suo ultimo dispositivo (#{{id}}) è stato eliminato.",
@@ -2490,21 +2493,21 @@
         "none": "Nessuno selezionato",
         "remove": "Rimuovi {{name}}",
         "groupBy": {
-          "noZone": "Senza zona",
+          "noArea": "Senza area",
           "noLocation": "Senza luogo"
         },
         "filter": {
           "type": "Tipo",
-          "zone": "Zona",
+          "area": "Area",
           "location": "Luogo",
           "all": "Tutti",
           "selected": "{{count}} selezionati",
           "noType": "Nessun tipo",
           "noLocation": "Senza luogo",
-          "noZone": "Senza zona",
-          "zonesLoading": "Caricamento zone…",
-          "zonesUnavailable": "Zone non disponibili",
-          "zonePaused": "Filtro zona in pausa — zone non caricate"
+          "noArea": "Senza area",
+          "areasLoading": "Caricamento aree…",
+          "areasUnavailable": "Aree non disponibili",
+          "areaPaused": "Filtro area in pausa — aree non caricate"
         },
         "resetFilters": "Azzera filtri",
         "hiddenSelected": "{{count}} selezionati nascosti dai filtri",

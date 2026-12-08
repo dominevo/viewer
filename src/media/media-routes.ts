@@ -6,6 +6,7 @@
  * a series page and the player are full screens above them.
  */
 import type { Href } from 'expo-router'
+import type { MediaItemKind } from './media-model.js'
 
 export const MEDIA_HOME: Href = '/media'
 export const MEDIA_SEARCH: Href = '/media/search'
@@ -49,7 +50,7 @@ export function playHref(itemId: string): Href {
 }
 
 /** Where a tapped item goes: an episode plays, a series and a movie open their page. */
-export function itemHref(item: { readonly id: string; readonly kind: 'series' | 'movie' | 'episode' }): Href {
+export function itemHref(item: { readonly id: string; readonly kind: MediaItemKind }): Href {
   if (item.kind === 'series') return seriesHref(item.id)
   if (item.kind === 'movie') return movieHref(item.id)
   return playHref(item.id)
@@ -62,7 +63,7 @@ export function itemHref(item: { readonly id: string; readonly kind: 'series' | 
  */
 export function openHref(item: {
   readonly id: string
-  readonly kind: 'series' | 'movie' | 'episode'
+  readonly kind: MediaItemKind
   readonly seriesId?: string | null
   readonly seasonNumber?: number | null
 }): Href {

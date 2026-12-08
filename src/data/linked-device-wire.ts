@@ -42,6 +42,7 @@ export function parsePickerCandidates(raw: unknown): readonly PickerCandidate[] 
       type,
       location: text(row.location),
       parentDeviceId: typeof row.parentDeviceId === 'number' ? row.parentDeviceId : null,
+      areaId: typeof row.areaId === 'string' && row.areaId.length > 0 ? row.areaId : null,
       features: toFeatures(row.features),
     })
   }

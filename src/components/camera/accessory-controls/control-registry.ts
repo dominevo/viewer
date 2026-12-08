@@ -228,6 +228,9 @@ const CONTROL_BY_DEVICE_TYPE = {
   // switch its power hint registers, and the hub's row model draws it (gated
   // per session); there is no viewer workload control to fall back on.
   [DeviceType.Workload]: 'none',
+  // A person's phone, tablet or tracker (the `presence` cap): it reports where
+  // someone is, it has nothing to operate - its battery draws as a sensor child.
+  [DeviceType.PersonalDevice]: 'none',
 } as const satisfies Record<DeviceType, AccessoryControlKind>
 
 /** Appliance types whose on/off is the plain `switch` cap they bind. A plug-in

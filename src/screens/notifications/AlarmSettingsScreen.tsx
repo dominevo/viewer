@@ -46,7 +46,7 @@ import {
 } from '../../data/use-nc-alarm.js'
 import { NC_ALARM_FAST_POLL_MS, ncAlarmPollMs } from '../../data/nc-alarm.js'
 import { useHouseholdOpenings } from '../../data/use-alarm-setup.js'
-import { usePickerZonesRead } from '../../data/use-site-zones.js'
+import { usePickerAreasRead } from '../../data/use-picker-areas.js'
 import type { PickerDevice } from '../../components/notifications/device-picker-model.js'
 import {
   alarmSensorRows,
@@ -276,7 +276,7 @@ function AlarmSettingsForm({ config, panelId, guardLeave }: AlarmSettingsFormPro
     void household.ids.refetch()
   }
   const names = useDevicesByIds(referenced)
-  const zones = usePickerZonesRead(true)
+  const areas = usePickerAreasRead(true)
   const focused = useIsFocused()
 
   const nameOf = useMemo<AlarmNameOf>(() => {
@@ -353,7 +353,9 @@ function AlarmSettingsForm({ config, panelId, guardLeave }: AlarmSettingsFormPro
         return {
           id,
           name: candidateName(id),
-          ...(facts !== undefined ? { type: facts.type, location: facts.location } : {}),
+          ...(facts !== undefined
+            ? { type: facts.type, location: facts.location, areaId: facts.areaId ?? null }
+            : {}),
         }
       }),
       removedIds: new Set(ids.filter((id) => nameOf(id).kind === 'removed')),
@@ -474,7 +476,7 @@ function AlarmSettingsForm({ config, panelId, guardLeave }: AlarmSettingsFormPro
         rows={rowsFor(activeRow.mode, activeRow)}
         inFlight={alarmSwitch.inFlight}
         onSwitch={(r, kind, next) => alarmSwitch.press(activeRow.mode, r, kind, next)}
-        zones={zones}
+        areas={areas}
         delays={{
           exitDelaySec: modeDelayView(latest, edits, activeRow.mode, 'exitDelaySec'),
           entryDelaySec: modeDelayView(latest, edits, activeRow.mode, 'entryDelaySec'),

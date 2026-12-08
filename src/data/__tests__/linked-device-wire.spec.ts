@@ -17,6 +17,7 @@ describe('parsePickerCandidates', () => {
         type: 'switch',
         location: 'Hall',
         parentDeviceId: 3513,
+        areaId: 'ground-floor',
         features: ['switch', 'motion-trigger'],
       },
       { id: 1, name: 'No parent', type: 'switch' },
@@ -30,9 +31,10 @@ describe('parsePickerCandidates', () => {
         type: 'switch',
         location: 'Hall',
         parentDeviceId: 3513,
+        areaId: 'ground-floor',
         features: ['switch', 'motion-trigger'],
       },
-      { id: 1, name: 'No parent', type: 'switch', location: null, parentDeviceId: null, features: [] },
+      { id: 1, name: 'No parent', type: 'switch', location: null, parentDeviceId: null, areaId: null, features: [] },
     ])
   })
 

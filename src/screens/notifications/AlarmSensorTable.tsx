@@ -18,8 +18,8 @@
  *    one is in flight (said by name), so this table never builds a list.
  *  - D315: a state cell says "Checking…" until the sensors read ANSWERED; a
  *    failed read says so (once above the rows, with a retry unless the hub is
- *    too old to have the read); "closed" is only ever a reading. The zone is
- *    named only from an ANSWERED zones read — never "No zone".
+ *    too old to have the read); "closed" is only ever a reading. The area is
+ *    named only from an ANSWERED areas read — never "No area".
  *  - Q2 (operator, 2026-10-02): a sensor no rule of the mode covers is not a row
  *    (the model drops it). The exception is an uncovered sensor the mode's
  *    non-blocking list still holds: drawn muted and labelled, its switch usable,
@@ -48,12 +48,11 @@ import {
   groupPickerDevicesBy,
   pageRows,
   pickerFacetOptions,
-  pickerLocationKey,
   PICKER_NO_FILTERS,
   PICKER_PAGE_SIZE,
   type PickerFilters,
   type PickerGroupHeading,
-  type PickerZonesRead,
+  type PickerAreasRead,
 } from '../../components/notifications/device-picker-model.js'
 import { deviceTypeLabel, deviceTypeLabelKey } from '../../components/notifications/rule-editor.js'
 
@@ -71,26 +70,26 @@ export interface AlarmSensorTableProps {
     kind: 'blocks' | 'secureOnArm',
     nextValue: boolean,
   ) => void
-  readonly zones: PickerZonesRead
+  readonly areas: PickerAreasRead
   readonly disabled: boolean
 }
 
 /**
- * "Zona giorno · Sala" — the zone only from an ANSWERED zones read (D315); the
- * location alone otherwise; null for a device with no location.
+ * "Piano terra · Sala" — the area only from an ANSWERED areas read (D315); the
+ * location alone otherwise; null for a device with neither.
  */
-export function zoneLocationLabel(
-  location: string | null | undefined,
-  zones: PickerZonesRead,
+export function areaLocationLabel(
+  device: { readonly location?: string | null; readonly areaId?: string | null },
+  areas: PickerAreasRead,
 ): string | null {
-  const place = location?.trim() ?? ''
-  if (place === '') return null
-  if (zones.state === 'answered') {
-    const key = pickerLocationKey(place)
-    const zone = zones.zones.find((z) => z.locationKeys.includes(key))
-    if (zone !== undefined) return `${zone.label} · ${place}`
+  const place = device.location?.trim() ?? ''
+  if (areas.state === 'answered' && device.areaId != null) {
+    const own = areas.path(device.areaId).at(-1)
+    if (own !== undefined && own.name !== place) {
+      return place === '' ? own.name : `${own.name} · ${place}`
+    }
   }
-  return place
+  return place === '' ? null : place
 }
 
 function sensorWords(cell: AlarmSensorCell, t: Translate): string {
@@ -137,11 +136,11 @@ function coverageCellWords(cell: AlarmCoverageCell, t: Translate): string {
 
 function headingTitle(heading: PickerGroupHeading, t: Translate): string {
   switch (heading.kind) {
-    case 'zone':
+    case 'area':
     case 'location':
       return heading.label
-    case 'no-zone':
-      return t('v2.nc.devicePicker.groupBy.noZone')
+    case 'no-area':
+      return t('v2.nc.devicePicker.groupBy.noArea')
     case 'no-location':
       return t('v2.nc.devicePicker.groupBy.noLocation')
   }
@@ -173,7 +172,7 @@ function stateTone(cell: AlarmSensorCell): 'warning' | 'muted' {
 function SensorRowView({ props, row, last }: SensorRowViewProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const { mode, inFlight, onSwitch, zones, disabled } = props
+  const { mode, inFlight, onSwitch, areas, disabled } = props
   const id = row.device.id
   const muted = row.listedUncovered
   const blocksBusy =
@@ -189,7 +188,7 @@ function SensorRowView({ props, row, last }: SensorRowViewProps) {
   const waiting = inFlight !== null && !blocksBusy && !secureBusy
   const type = row.device.type
   const place = [
-    zoneLocationLabel(row.device.location, zones),
+    areaLocationLabel(row.device, areas),
     type !== undefined && type !== '' ? t(deviceTypeLabelKey(type), { defaultValue: deviceTypeLabel(type) }) : null,
   ]
     .filter((part): part is string => part !== null)
@@ -249,27 +248,27 @@ function SensorRowView({ props, row, last }: SensorRowViewProps) {
 export function AlarmSensorTable(props: AlarmSensorTableProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const { mode, rows, zones, disabled } = props
+  const { mode, rows, areas, disabled } = props
   const [filters, setFilters] = useState<PickerFilters>(PICKER_NO_FILTERS)
   const [shown, setShown] = useState(PICKER_PAGE_SIZE)
   const devices = useMemo(() => rows.map((r) => r.device), [rows])
-  const matches = useMemo(() => applyPickerFilters(devices, filters, zones), [devices, filters, zones])
-  // One list sorted by name — never split by zone or room (operator, 2026-10-02).
-  const grouped = useMemo(() => groupPickerDevicesBy(matches, [], 'none', zones), [matches, zones])
+  const matches = useMemo(() => applyPickerFilters(devices, filters, areas), [devices, filters, areas])
+  // One list sorted by name — never split by area or room (operator, 2026-10-02).
+  const grouped = useMemo(() => groupPickerDevicesBy(matches, [], 'none', areas), [matches, areas])
   // Every group open: a table is read whole, not folded.
   const flat = useMemo(() => flattenPickerGrouping(grouped, [], new Map(), true), [grouped])
   const rowById = useMemo(() => new Map(rows.map((r) => [r.device.id, r])), [rows])
   const typeOptions = useMemo(
-    () => pickerFacetOptions(devices, 'type', filters.types, zones),
-    [devices, filters.types, zones],
+    () => pickerFacetOptions(devices, 'type', filters.types, areas),
+    [devices, filters.types, areas],
   )
-  const zoneOptions = useMemo(
-    () => pickerFacetOptions(devices, 'zone', filters.zones, zones),
-    [devices, filters.zones, zones],
+  const areaOptions = useMemo(
+    () => pickerFacetOptions(devices, 'area', filters.areas, areas),
+    [devices, filters.areas, areas],
   )
   const locationOptions = useMemo(
-    () => pickerFacetOptions(devices, 'location', filters.locations, zones),
-    [devices, filters.locations, zones],
+    () => pickerFacetOptions(devices, 'location', filters.locations, areas),
+    [devices, filters.locations, areas],
   )
   const page = pageRows(flat, shown)
   const hidden = rows.length - matches.length
@@ -286,9 +285,9 @@ export function AlarmSensorTable(props: AlarmSensorTableProps) {
             setShown(PICKER_PAGE_SIZE)
           }}
           typeOptions={typeOptions}
-          zoneOptions={zoneOptions}
+          areaOptions={areaOptions}
           locationOptions={locationOptions}
-          zones={zones}
+          areas={areas}
           searchPlaceholder={t(`${UI}.searchPlaceholder`)}
           disabled={disabled}
         />

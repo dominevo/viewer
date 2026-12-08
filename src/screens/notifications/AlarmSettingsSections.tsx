@@ -18,7 +18,7 @@ import {
   type AlarmSensorRow,
   type AlarmSwitchWrite,
 } from '../../components/notifications/alarm-sensor-table-model.js'
-import type { PickerZonesRead } from '../../components/notifications/device-picker-model.js'
+import type { PickerAreasRead } from '../../components/notifications/device-picker-model.js'
 import type { NcAlarmLive } from '../../data/nc-alarm.js'
 import {
   ALARM_DELAY_MAX,
@@ -218,7 +218,7 @@ interface ModeCardProps {
     kind: 'blocks' | 'secureOnArm',
     nextValue: boolean,
   ) => void
-  readonly zones: PickerZonesRead
+  readonly areas: PickerAreasRead
   /** This mode's three delays as the draft shows them. */
   readonly delays: Readonly<Record<AlarmDelayField, AlarmModeDelayView>>
   readonly onDelayType: (field: AlarmDelayField, raw: string) => void
@@ -281,7 +281,7 @@ export function ModeCard(props: ModeCardProps) {
           rows={props.rows}
           inFlight={props.inFlight}
           onSwitch={props.onSwitch}
-          zones={props.zones}
+          areas={props.areas}
           disabled={disabled}
         />
       ) : null}

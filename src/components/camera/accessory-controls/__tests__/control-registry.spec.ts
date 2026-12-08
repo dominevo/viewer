@@ -117,6 +117,8 @@ describe('DeviceType parity', () => {
     'heat-pump',
     // A vehicle too: its lock and cabin climate are the children that operate.
     'vehicle',
+    // A person's phone or tracker reports where they are; nothing to operate.
+    'personal-device',
   ]
   // Controllable, but the viewer has no row for it yet (its page is the hub's).
   const NO_VIEWER_CONTROL_YET: readonly string[] = ['dishwasher', 'washer', 'dryer', 'pet-fountain', 'energy-system', 'weather-station']

@@ -150,8 +150,8 @@ interface HubOptions {
   readonly holdWrites?: boolean
   /** The household scan (`listDeviceIdsByCaps`) never answers. */
   readonly scanHold?: boolean
-  /** The site zones read: answered with the zones, or failing. */
-  readonly zones?: 'answered' | 'fails'
+  /** The areas read: answered with the areas, or failing. */
+  readonly areas?: 'answered' | 'fails'
   /** Adds SHUTTER — a cover the away rules name — to the household. */
   readonly withShutter?: boolean
 }
@@ -180,15 +180,18 @@ function hub(options: HubOptions = {}): Readonly<Record<string, unknown>> {
     'alarmPanel.getStatus': { state: 'disarmed', availableModes: ['home', 'away', 'night'], codeRequired: false, lastChangedAt: 1 },
     'deviceManager.listAll': [
       { id: CAMERA, name: 'Garden cam', type: 'camera' },
-      { id: CONTACT, name: 'Back door', type: 'sensor', location: 'Sala' },
+      { id: CONTACT, name: 'Back door', type: 'sensor', location: 'Sala', areaId: 'casa-terra' },
       // Nameless: the wire names it by id, as the phone would.
       { id: UNREADABLE, name: '', type: 'cover' },
       { id: STUDY, name: 'Finestra studio', type: 'sensor', location: 'Studio' },
       ...shutter,
     ],
-    'deviceManager.listSiteZones': (): unknown => {
-      if (options.zones === 'fails') throw new Error('zones unreachable')
-      return [{ zoneKey: 'zona-giorno', label: 'Zona giorno', locationKeys: ['sala'] }]
+    'deviceManager.listAreas': (): unknown => {
+      if (options.areas === 'fails') throw new Error('areas unreachable')
+      return [
+        { id: 'casa', name: 'Casa', parentId: null },
+        { id: 'casa-terra', name: 'Piano terra', parentId: 'casa' },
+      ]
     },
     // The ONE targeted read (D636): the ids bound to an opening cap. The
     // camera is not among them — it carries no contact, cover or lock.
@@ -577,21 +580,21 @@ describe('the sensor table replaces the non-blocking picker', () => {
     expect(customCalls('nc.getAlarmSensors')).toHaveLength(1)
   })
 
-  it('names the zone only once the zones read ANSWERED', async () => {
+  it('names the area only once the areas read ANSWERED', async () => {
     mountScreen(React.createElement(AlarmSettingsScreen), { hub: hub() })
-    await vi.waitFor(() => expect(awayCell('place', CONTACT)).toContain('Zona giorno · Sala'))
-    // A location no zone holds is the location alone - never "No zone".
+    await vi.waitFor(() => expect(awayCell('place', CONTACT)).toContain('Piano terra · Sala'))
+    // A device in no area shows the location alone - never "No area".
     await vi.waitFor(() => expect(awayCell('place', STUDY)).toContain('Studio'))
-    expect(awayCell('place', STUDY)).not.toContain('No zone')
+    expect(awayCell('place', STUDY)).not.toContain('No area')
   })
 
-  it('a zones read that failed shows the location alone - never "No zone"', async () => {
-    mountScreen(React.createElement(AlarmSettingsScreen), { hub: hub({ zones: 'fails' }) })
+  it('an areas read that failed shows the location alone - never "No area"', async () => {
+    mountScreen(React.createElement(AlarmSettingsScreen), { hub: hub({ areas: 'fails' }) })
     await dom.findByTestId(`alarm-row-away-${String(CONTACT)}`)
-    await vi.waitFor(() => expect(hubCalls().some((c) => c.path === 'deviceManager.listSiteZones')).toBe(true))
+    await vi.waitFor(() => expect(hubCalls().some((c) => c.path === 'deviceManager.listAreas')).toBe(true))
     expect(awayCell('place', CONTACT)).toContain('Sala')
-    expect(awayCell('place', CONTACT)).not.toContain('Zona giorno')
-    expect(awayRow(CONTACT).textContent).not.toContain('No zone')
+    expect(awayCell('place', CONTACT)).not.toContain('Piano terra')
+    expect(awayRow(CONTACT).textContent).not.toContain('No area')
   })
 
   it('an older hub without the targeted read says it could not check, and offers a retry', async () => {

@@ -24,6 +24,11 @@ function bridge(open: DesktopViewerBridge['openAuthSession'], prepare?: DesktopV
     openAuthSession: open,
     migratedHubUrls: async () => [],
     ackMigratedHubUrls: async () => undefined,
+    // The embedded-app view (bridge API 2) is not part of sign-in.
+    openAppView: vi.fn<DesktopViewerBridge['openAppView']>(),
+    setAppViewBounds: vi.fn<DesktopViewerBridge['setAppViewBounds']>(),
+    closeAppView: vi.fn<DesktopViewerBridge['closeAppView']>(),
+    onAppViewState: vi.fn<DesktopViewerBridge['onAppViewState']>(),
   }
 }
 const deps = (b: DesktopViewerBridge): DesktopSigninDeps => ({ bridge: b, pkce, log, lang: 'it' })

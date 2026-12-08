@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { continueTarget, openingSeason, overviewNeedsMore, parseSeasonParam, scrollOffsetFor } from '../media-series.js'
 
 const seasons = [
-  { seasonNumber: 1, episodeCount: 2, watchedCount: 2 },
-  { seasonNumber: 2, episodeCount: 2, watchedCount: 0 },
-  { seasonNumber: 3, episodeCount: 2, watchedCount: 0 },
+  { seasonNumber: 1, episodeCount: 2, watchedCount: 2, posterUrl: null },
+  { seasonNumber: 2, episodeCount: 2, watchedCount: 0, posterUrl: null },
+  { seasonNumber: 3, episodeCount: 2, watchedCount: 0, posterUrl: null },
 ]
 
 describe('parseSeasonParam', () => {
@@ -45,7 +45,7 @@ describe('continueTarget', () => {
     expect(continueTarget(seasons, null, () => undefined)).toEqual({ season: 2, episodeId: null })
   })
   it('is null when everything is watched', () => {
-    expect(continueTarget([{ seasonNumber: 1, episodeCount: 2, watchedCount: 2 }], null, () => undefined)).toBeNull()
+    expect(continueTarget([{ seasonNumber: 1, episodeCount: 2, watchedCount: 2, posterUrl: null }], null, () => undefined)).toBeNull()
   })
 })
 

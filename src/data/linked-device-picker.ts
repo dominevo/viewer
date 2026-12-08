@@ -54,6 +54,8 @@ export interface PickerCandidate {
   readonly type: string
   readonly location: string | null
   readonly parentDeviceId: number | null
+  /** The area the device sits in (planning#961); absent or null: in no area. */
+  readonly areaId?: string | null
   /** Capability names, for the caller that must know whether the panel would
    *  draw a control for it. Optional: the ordering here never reads it. */
   readonly features?: readonly string[]

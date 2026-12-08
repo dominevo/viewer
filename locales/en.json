@@ -1172,6 +1172,7 @@
             "device-attention-required": "Device needs attention",
             "device-attention-resolved": "Device attention resolved",
             "device-command": "Command given to a device",
+            "climate-window-open": "Window open while the climate runs",
             "addon-crash-loop": "Addon crash loop (runner gave up)",
             "alarm-arm-refused": "Alarm arming refused",
             "alarm-arming": "Alarm arming",
@@ -1247,6 +1248,7 @@
           },
           "systemGroups": {
             "device-state": "Device state",
+            "climate-window": "Window open, climate running",
             "streams": "Streams",
             "battery": "Battery",
             "consumables": "Consumables",
@@ -2346,7 +2348,8 @@
         "energy-system": "Energy system",
         "weather-station": "Weather station",
         "workload": "Workload",
-        "vehicle": "Vehicle"
+        "vehicle": "Vehicle",
+        "personal-device": "Personal device"
       },
       "prune": {
         "device": "Disabled on {{date}}: its last device (#{{id}}) was deleted.",
@@ -2490,21 +2493,21 @@
         "none": "None selected",
         "remove": "Remove {{name}}",
         "groupBy": {
-          "noZone": "No zone",
+          "noArea": "No area",
           "noLocation": "No location"
         },
         "filter": {
           "type": "Type",
-          "zone": "Zone",
+          "area": "Area",
           "location": "Location",
           "all": "All",
           "selected": "{{count}} selected",
           "noType": "No type",
           "noLocation": "No location",
-          "noZone": "No zone",
-          "zonesLoading": "Loading zones…",
-          "zonesUnavailable": "Zones unavailable",
-          "zonePaused": "Zone filter paused — zones not loaded"
+          "noArea": "No area",
+          "areasLoading": "Loading areas…",
+          "areasUnavailable": "Areas unavailable",
+          "areaPaused": "Area filter paused — areas not loaded"
         },
         "resetFilters": "Reset filters",
         "hiddenSelected": "{{count}} selected hidden by filters",

@@ -72,7 +72,7 @@ function count(values: readonly string[]): { value: string; count: number }[] {
 
 export function deviceSearchAnswer(fleet: readonly FleetDevice[], raw: unknown): DeviceSearchResult {
   const ask: SearchAsk = isAsk(raw) ? raw : {}
-  const empty = { locations: [], integrations: [], types: [] }
+  const empty = { areas: [], locations: [], integrations: [], types: [] }
   if (ask.ids !== undefined) {
     const found = ask.ids.flatMap((id) => fleet.filter((d) => d.id === id))
     return {
@@ -108,6 +108,7 @@ export function deviceSearchAnswer(fleet: readonly FleetDevice[], raw: unknown):
     fleetTotal: fleet.length,
     hiddenIncompatible: narrowed.length - ok.length,
     facets: {
+      areas: [],
       locations: count(compatibleFleet.flatMap((d) => (d.location ? [d.location] : []))),
       integrations: count(compatibleFleet.flatMap((d) => (d.integrationId ? [d.integrationId] : []))).map(
         (c) => ({ id: c.value, label: c.value, count: c.count }),
