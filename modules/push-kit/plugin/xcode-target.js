@@ -1,0 +1,93 @@
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+
+/** Quotes a value the way the pbxproj writer expects it. */
+const q = (value) => `"${value}"`;
+
+function listSwift(dir) {
+  return fs
+    .readdirSync(dir)
+    .filter((file) => file.endsWith(".swift"))
+    .sort();
+}
+
+/**
+ * Adds the extension target to an `xcode` project object. Idempotent: a second
+ * run on a project that already has the target does nothing, so
+ * `prebuild` without `--clean` stays safe.
+ */
+function addExtensionTarget(project, { options, iosRoot, kitIosDir, version, buildNumber }) {
+  const name = options.extensionName;
+  if (project.pbxTargetByName(name)) return;
+
+  const objects = project.hash.project.objects;
+  // `addTarget` writes the embed phase and the app dependency; it needs these
+  // two sections to exist, and a fresh Expo project has neither.
+  objects.PBXTargetDependency = objects.PBXTargetDependency || {};
+  objects.PBXContainerItemProxy = objects.PBXContainerItemProxy || {};
+
+  const bundleId = `${options.bundleIdentifier}.${options.extensionBundleSuffix}`;
+  const target = project.addTarget(name, "app_extension", name, bundleId);
+  project.addBuildPhase([], "PBXSourcesBuildPhase", "Sources", target.uuid);
+  project.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", target.uuid);
+  project.addBuildPhase([], "PBXFrameworksBuildPhase", "Frameworks", target.uuid);
+
+  // Group of the generated files (Info.plist, entitlements) under ios/<name>.
+  const generatedGroup = project.pbxCreateGroup(name, name);
+  project.addFile("Info.plist", generatedGroup);
+  project.addFile(`${name}.entitlements`, generatedGroup);
+  attachToMainGroup(project, generatedGroup, name);
+
+  // One group per source folder, pointing OUT of ios/ at the kit: the files
+  // are compiled where they live.
+  const relativeKit = path.relative(iosRoot, kitIosDir).split(path.sep).join("/");
+  for (const folder of ["Core", "ServiceExtension"]) {
+    const group = project.pbxCreateGroup(`PushKit${folder}`, q(`${relativeKit}/${folder}`));
+    for (const file of listSwift(path.join(kitIosDir, folder))) {
+      project.addSourceFile(file, { target: target.uuid }, group);
+    }
+    attachToMainGroup(project, group, `PushKit${folder}`);
+  }
+
+  const common = {
+    CLANG_ENABLE_MODULES: "YES",
+    CODE_SIGN_ENTITLEMENTS: q(`${name}/${name}.entitlements`),
+    CODE_SIGN_STYLE: "Automatic",
+    CURRENT_PROJECT_VERSION: q(buildNumber),
+    DEVELOPMENT_TEAM: options.teamId,
+    GENERATE_INFOPLIST_FILE: "NO",
+    INFOPLIST_FILE: q(`${name}/Info.plist`),
+    IPHONEOS_DEPLOYMENT_TARGET: options.deploymentTarget,
+    MARKETING_VERSION: q(version || "1.0.0"),
+    PRODUCT_BUNDLE_IDENTIFIER: q(bundleId),
+    SKIP_INSTALL: "YES",
+    SWIFT_VERSION: "5.0",
+    TARGETED_DEVICE_FAMILY: q("1,2"),
+    APPLICATION_EXTENSION_API_ONLY: "YES",
+  };
+  const configurations = project.pbxXCBuildConfigurationSection();
+  for (const key of Object.keys(configurations)) {
+    const entry = configurations[key];
+    if (typeof entry !== "object" || !entry.buildSettings) continue;
+    if (entry.buildSettings.PRODUCT_NAME !== q(name)) continue;
+    Object.assign(entry.buildSettings, common);
+    if (entry.name === "Debug") {
+      entry.buildSettings.SWIFT_ACTIVE_COMPILATION_CONDITIONS = q("DEBUG $(inherited)");
+      entry.buildSettings.SWIFT_OPTIMIZATION_LEVEL = q("-Onone");
+    }
+  }
+
+  project.addTargetAttribute("DevelopmentTeam", options.teamId, target);
+}
+
+function attachToMainGroup(project, groupKey, comment) {
+  const mainGroupId = project.getFirstProject().firstProject.mainGroup;
+  const main = project.getPBXGroupByKey(mainGroupId);
+  if (main && !main.children.some((child) => child.value === groupKey)) {
+    main.children.push({ value: groupKey, comment });
+  }
+}
+
+module.exports = { addExtensionTarget };

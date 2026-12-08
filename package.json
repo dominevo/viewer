@@ -84,6 +84,7 @@
     "buffer": "^6.0.3",
     "date-fns": "^4.4.0",
     "dominevo-device-key": "file:./modules/dominevo-device-key",
+    "dominevo-push-kit": "file:./modules/push-kit",
     "dominevo-webrtc-audio": "file:./modules/dominevo-webrtc-audio",
     "events": "^3.3.0",
     "expo": "~58.1.0",

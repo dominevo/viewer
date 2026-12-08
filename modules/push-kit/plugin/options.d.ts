@@ -1,0 +1,47 @@
+export interface PushKitPluginProps {
+  /** Defaults to the team in `ios.appleTeamId`. */
+  teamId?: string
+  extensionName?: string
+  extensionBundleSuffix?: string
+  /** Defaults to `group.<bundle id>`. */
+  appGroup?: string
+  /** Without the team prefix, never a wildcard. Defaults to `<bundle id>.pushkit`. */
+  keychainGroup?: string
+  servicePrefix?: string
+  /** Relative to the app group container. */
+  databasePath?: string
+  darwinNotificationName?: string
+  categoryId?: string
+  /** Communication-notification style (entitlement + intent type). Default true. */
+  communication?: boolean
+  deploymentTarget?: string
+}
+
+export interface PushKitOptions {
+  bundleIdentifier: string
+  teamId: string
+  extensionName: string
+  extensionBundleSuffix: string
+  appGroup: string
+  keychainGroup: string
+  servicePrefix: string
+  databasePath: string
+  darwinNotificationName: string
+  categoryId: string
+  communication: boolean
+  deploymentTarget: string
+}
+
+export type Entitlements = Record<string, unknown>
+
+export function resolveOptions(
+  expoConfig: { ios?: { bundleIdentifier?: string; appleTeamId?: string } },
+  props?: PushKitPluginProps,
+): PushKitOptions
+export function infoPlistKeys(options: PushKitOptions): Record<string, string>
+export function appEntitlements(existing: Entitlements, options: PushKitOptions): Entitlements
+export function extensionEntitlements(options: PushKitOptions): Entitlements
+export function extensionInfoPlist(options: PushKitOptions): Record<string, unknown>
+export const INTENT_ACTIVITY: string
+export const COMMUNICATION_ENTITLEMENT: string
+export function unique<T>(list: T[]): T[]

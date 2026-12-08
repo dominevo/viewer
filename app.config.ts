@@ -166,6 +166,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-web-browser",
     "./plugins/withAudioSessionControl",
     "./plugins/withNativeLogCapture",
+    // Notification service extension + the shared App Group / keychain group
+    // (planning#957). Per variant: `group.<bundle id>` and `<bundle id>.pushkit`.
+    [
+      "./modules/push-kit/plugin",
+      {
+        appGroup: `group.${bundleIdentifier}`,
+        keychainGroup: `${bundleIdentifier}.pushkit`,
+        servicePrefix: "dominevo-push",
+        databasePath: "push-kit/notifications.db",
+        darwinNotificationName: `${bundleIdentifier}.push-kit.saved`,
+        categoryId: "dominevo-dynamic",
+      },
+    ],
     // LAN HTTP. Not `android.usesCleartextTraffic` — that key is not on
     // ExpoConfig.Android and fails `tsc --noEmit` (viewer CI typecheck).
     "./plugins/withCleartextTraffic",

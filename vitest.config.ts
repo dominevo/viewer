@@ -61,7 +61,7 @@ export default defineConfig({
   resolve: { alias: nativeAliases },
   test: {
     environment: 'node',
-    include: ['src/**/__tests__/**/*.spec.ts', 'shared/**/__tests__/**/*.spec.ts', 'web-server/__tests__/**/*.spec.ts', 'scripts/**/__tests__/**/*.spec.ts'],
+    include: ['src/**/__tests__/**/*.spec.ts', 'shared/**/__tests__/**/*.spec.ts', 'web-server/__tests__/**/*.spec.ts', 'scripts/**/__tests__/**/*.spec.ts', 'modules/push-kit/plugin/__tests__/**/*.spec.ts'],
     /**
      * Runs before a spec's own imports — the only point early enough to catch a
      * module-evaluation throw. Self-limits to jsdom (the mount specs); the node
