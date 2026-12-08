@@ -11,10 +11,13 @@ import {
 import { useAppStore } from "../src/apps/app-store";
 import { useServer } from "../src/app/ServerProvider";
 import { useTheme } from "../src/theme/theme-provider";
+import { isAdminFrame } from "../src/shell/admin-frame";
 import { LoginScreen } from "../src/screens/LoginScreen";
 import {
   HubSessionBootstrap,
+  SessionExpired,
   canReuseHubSession,
+  unauthenticatedGate,
 } from "../src/auth/HubSessionBootstrap";
 
 /**
@@ -53,9 +56,13 @@ export default function Index() {
     // (httpOnly cookie → auth.exchangeSession) instead of asking the
     // operator to log in twice. Falls back to the login screen when the
     // exchange definitively fails.
-    if (canReuseHubSession(false)) {
+    const gate = unauthenticatedGate({ adminFrame: isAdminFrame(), canReuse: canReuseHubSession(false) });
+    if (gate === "bootstrap") {
       return <HubSessionBootstrap fallback={<LoginScreen />} />;
     }
+    // Framed by the admin UI (also after the renewer signed the session out): never the login or
+    // hub picker, a clear "session expired" state (planning#1055).
+    if (gate === "expired") return <SessionExpired />;
     // A cold-start link that named its hub (`?hub=`) prefills the login with
     // it — a suggestion in an editable field, never a saved server.
     const linkHub = peekPendingDeepLinkHub();

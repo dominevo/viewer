@@ -12,7 +12,7 @@ import { ADMIN_FRAME_STORAGE_KEY } from "../../shell/admin-frame.js";
 import { setTestPlatform } from "../../testing/platform-control.js";
 import { mountScreen } from "../../testing/mount.js";
 import { hubExchangeFailureAction } from "../hub-session-exchange.js";
-import { HubSessionBootstrap } from "../HubSessionBootstrap.js";
+import { HubSessionBootstrap, unauthenticatedGate } from "../HubSessionBootstrap.js";
 
 const exchange = vi.hoisted(() => vi.fn());
 vi.mock("../hub-session-exchange.js", async (orig) => ({
@@ -90,5 +90,33 @@ describe("HubSessionBootstrap in the admin frame", () => {
   it("outside the frame the same 401 still bounces to the hub login", async () => {
     boot();
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("unauthenticatedGate (also reached when the renewer signed the session out)", () => {
+  it("the exchange when the origin can serve it, in or out of the frame", () => {
+    expect(unauthenticatedGate({ adminFrame: true, canReuse: true })).toBe("bootstrap");
+    expect(unauthenticatedGate({ adminFrame: false, canReuse: true })).toBe("bootstrap");
+  });
+  it("in the frame, never the login: session expired", () => {
+    expect(unauthenticatedGate({ adminFrame: true, canReuse: false })).toBe("expired");
+  });
+  it("outside the frame the login stays", () => {
+    expect(unauthenticatedGate({ adminFrame: false, canReuse: false })).toBe("login");
+  });
+});
+
+describe("the root gate", () => {
+  it("renders SessionExpired in the frame when no hub-served session can be exchanged", async () => {
+    window.sessionStorage.setItem(ADMIN_FRAME_STORAGE_KEY, "1");
+    // An origin that is not a hub's viewer mount: the exchange cannot run.
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { origin: "https://other.test", pathname: "/", search: "", assign, reload },
+    });
+    const { default: Index } = await import("../../../app/index.js");
+    const view = mountScreen(React.createElement(Index));
+    await waitFor(() => expect(view.getByTestId("admin-frame-session-expired")).toBeTruthy());
+    expect(exchange).not.toHaveBeenCalled();
   });
 });

@@ -144,6 +144,22 @@ export function SessionExpired(): React.JSX.Element {
   )
 }
 
+export type UnauthenticatedGate = 'bootstrap' | 'expired' | 'login'
+
+/**
+ * What the root gate shows when no server or token is stored — at boot, or after the session
+ * renewer signed the session out (the `(app)` layout redirects here). Framed by the admin UI it is
+ * never the login or the hub picker: the exchange when the origin can serve it, else "session
+ * expired" (planning#1055).
+ */
+export function unauthenticatedGate(env: {
+  readonly adminFrame: boolean
+  readonly canReuse: boolean
+}): UnauthenticatedGate {
+  if (env.canReuse) return 'bootstrap'
+  return env.adminFrame ? 'expired' : 'login'
+}
+
 export interface HubSessionBootstrapProps {
   /** Rendered when the exchange definitively fails (manual login). */
   readonly fallback: React.ReactElement
