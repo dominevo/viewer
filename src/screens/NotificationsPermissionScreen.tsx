@@ -7,19 +7,25 @@
  */
 import React, { useEffect, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
-import { useRouter } from 'expo-router'
+import { Redirect, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { ScreenHeader } from '../components/ScreenHeader.js'
 import { Button } from '../components/ui/Button.js'
 import { KeyboardAwareScrollView } from '../components/ui/KeyboardInset.js'
 import { useAppForeground } from '../hooks/use-screen-active.js'
 import { TriangleAlert } from '../lib/icons.js'
+import { notificationsSupported } from '../notifications/native-support.js'
 import { NOTIFICATION_POINT_KEYS } from '../notifications/notifications-row.js'
 import { useNotificationsStore } from '../notifications/notifications-store.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 
+/** A deep link to this route on web, Android or an old binary goes home: there is nothing to ask. */
 export function NotificationsPermissionScreen(): React.JSX.Element {
+  return notificationsSupported() ? <PermissionBody /> : <Redirect href="/" />
+}
+
+function PermissionBody(): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const router = useRouter()

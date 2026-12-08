@@ -4,6 +4,9 @@ const getPermissionsAsync = vi.fn()
 const requestPermissionsAsync = vi.fn()
 vi.mock('expo-notifications', () => ({ getPermissionsAsync, requestPermissionsAsync }))
 
+vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => ({}) }))
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
+
 const { mapPermission, readNotificationPermission, requestNotificationPermission } = await import('../permission.js')
 
 beforeEach(() => {

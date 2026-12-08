@@ -145,8 +145,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-font",
     "expo-image",
     "expo-localization",
-    // Push entitlement (`aps-environment`); EAS re-signs it per profile. No
-    // `remote-notification` background mode: this step shows notifications only.
+    // Push entitlement (`aps-environment`). It only signs when the App ID has the
+    // Push Notifications capability enabled. No `remote-notification` background
+    // mode: this step shows notifications only.
     "expo-notifications",
     "expo-secure-store",
     // QR scanner for the device-enrollment code (D855); no microphone.

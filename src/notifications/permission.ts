@@ -5,7 +5,7 @@
  * over three words. `denied` is the one a button cannot fix: iOS asks once, so
  * after a refusal only the phone's Settings can change the answer.
  */
-import * as Notifications from 'expo-notifications'
+import { loadNotifications } from './native-support.js'
 
 export type NotificationPermission = 'undetermined' | 'granted' | 'denied'
 
@@ -21,11 +21,14 @@ export function mapPermission(reading: PermissionReading): NotificationPermissio
   return 'undetermined'
 }
 
+/** A binary without the native module cannot be asked: it reads as `undetermined`. */
 export async function readNotificationPermission(): Promise<NotificationPermission> {
-  return mapPermission(await Notifications.getPermissionsAsync())
+  const notifications = await loadNotifications()
+  return notifications === null ? 'undetermined' : mapPermission(await notifications.getPermissionsAsync())
 }
 
 /** Shows the system dialog the first time; afterwards iOS answers without asking. */
 export async function requestNotificationPermission(): Promise<NotificationPermission> {
-  return mapPermission(await Notifications.requestPermissionsAsync())
+  const notifications = await loadNotifications()
+  return notifications === null ? 'undetermined' : mapPermission(await notifications.requestPermissionsAsync())
 }

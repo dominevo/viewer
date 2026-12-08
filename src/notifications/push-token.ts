@@ -6,7 +6,7 @@
  * Both values are per device, not per hub, so the keys are not server-scoped.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import * as Notifications from 'expo-notifications'
+import { loadNotifications } from './native-support.js'
 
 export const PUSH_TOKEN_STORAGE_KEY = 'dominevo.v2.notification-push-token'
 export const NOTIFICATIONS_ENABLED_STORAGE_KEY = 'dominevo.v2.notifications-enabled'
@@ -34,7 +34,9 @@ export async function getPushToken(): Promise<string | null> {
  * not a string, so a bad answer never lands in storage.
  */
 export async function fetchAndStorePushToken(): Promise<string | null> {
-  const token = await Notifications.getDevicePushTokenAsync()
+  const notifications = await loadNotifications()
+  if (notifications === null) return null
+  const token = await notifications.getDevicePushTokenAsync()
   if (typeof token.data !== 'string' || token.data === '') return null
   await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, token.data)
   return token.data

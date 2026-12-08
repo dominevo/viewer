@@ -63,6 +63,7 @@ import { ScenesScreen } from '../scenes/ScenesScreen.js'
 import { AccountScreen } from '../account/AccountScreen.js'
 import { SettingsScreen } from '../SettingsScreen.js'
 import { GeneralSettingsScreen } from '../GeneralSettingsScreen.js'
+import { redirectTargets } from '../../testing/native-stubs/expo-router.js'
 import { NotificationsPermissionScreen } from '../NotificationsPermissionScreen.js'
 import { TimelineLibraryScreen } from '../TimelineLibraryScreen.js'
 
@@ -341,8 +342,9 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
   },
   'NotificationsPermissionScreen.tsx': {
     element: () => h(NotificationsPermissionScreen),
+    // The harness binary has no notifications native module, so the screen sends the operator home.
     expectKeyContent: async () => {
-      await seesText(t('v2.notifications.enable'))
+      expect(redirectTargets()).toContain('/')
     },
   },
   'TimelineLibraryScreen.tsx': {

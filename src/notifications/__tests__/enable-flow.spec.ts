@@ -8,6 +8,9 @@ vi.mock('expo-notifications', () => ({
   getDevicePushTokenAsync,
 }))
 
+vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => ({}) }))
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
+
 const { enableNotifications, disableNotifications } = await import('../enable-flow.js')
 const { getNotificationsEnabled, getPushToken } = await import('../push-token.js')
 

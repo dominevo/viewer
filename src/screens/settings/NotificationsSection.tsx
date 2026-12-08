@@ -12,12 +12,18 @@ import { Bell } from '../../lib/icons.js'
 import { ToggleRow } from '../../components/ui/ToggleRow.js'
 import { Section } from '../../components/ui/Section.js'
 import { useAppForeground } from '../../hooks/use-screen-active.js'
+import { notificationsSupported } from '../../notifications/native-support.js'
 import { notificationsRowState, NOTIFICATIONS_ROW_SUBTITLE_KEYS } from '../../notifications/notifications-row.js'
 import { useNotificationsStore } from '../../notifications/notifications-store.js'
 
 export const NOTIFICATIONS_PERMISSION_ROUTE = '/notifications-permission'
 
-export function NotificationsSection(): React.JSX.Element {
+/** Renders only where notifications can work: iOS with the native module in the binary. */
+export function NotificationsSection(): React.JSX.Element | null {
+  return notificationsSupported() ? <NotificationsRow /> : null
+}
+
+function NotificationsRow(): React.JSX.Element {
   const { t } = useTranslation()
   const router = useRouter()
   const foreground = useAppForeground()
