@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createHubPushApi, hubFailureReason } from '../hub-push-api.js'
+import { createHubPushApi, hubFailureReason } from '../hub-push-calls.js'
 
 function client(methods: Record<string, (input: unknown) => Promise<unknown>>, verb: 'query' | 'mutate' = 'mutate') {
   const router: Record<string, unknown> = {}
@@ -34,6 +34,13 @@ describe('hub push api', () => {
       ),
     )
     expect(await missing.getPushRelayInfo()).toEqual({ ok: false, reason: 'unsupported' })
+  })
+
+  it('a hub without the mutation is unsupported too', async () => {
+    const api = createHubPushApi({})
+    const device = { installationId: 'i', name: 'n', kind: 'phone', model: '', osName: '', osVersion: '', appVersion: '' } as const
+    expect(await api.ensureDevice(device)).toEqual({ ok: false, reason: 'unsupported' })
+    expect(await api.unregisterPush(3)).toEqual({ ok: false, reason: 'unsupported' })
   })
 
   it('registers a device and keeps only a positive integer id', async () => {

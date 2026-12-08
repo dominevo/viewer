@@ -17,7 +17,7 @@ import {
   type RegistrationState,
 } from './coordinator.js'
 import { createPersonalDeviceIdentity } from './device-identity.js'
-import { createHubPushApi } from './hub-push-api.js'
+import { createHubPushApi } from './hub-push-calls.js'
 import { createHubRelayProvider } from './hub-relay-provider.js'
 import type { PushRegistrationProvider, PushRegistrationRef } from './provider.js'
 import { selectRegistrationProvider } from './provider-selection.js'

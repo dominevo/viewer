@@ -28,8 +28,6 @@ export interface PushRegistration {
   /** The device at the relay and the App Attest key it is bound to; opaque to the coordinator, handed back on updates. */
   readonly relayDeviceId?: string
   readonly appAttestKeyId?: string
-  /** Drain attempts that came back unauthorized (relay-only entries); no secret. */
-  readonly attempts?: number
 }
 
 /** What a later call needs to name a registration: the ids a provider returned, nothing secret. */
@@ -37,6 +35,8 @@ export interface PushRegistrationRef {
   readonly deviceId: string
   readonly relayDeviceId?: string
   readonly appAttestKeyId?: string
+  /** Drain attempts that came back unauthorized (relay-only entries); no secret. */
+  readonly attempts?: number
 }
 
 export type PushRegistrationFailureReason = 'unreachable' | 'rejected' | 'unauthorized' | 'unsupported'

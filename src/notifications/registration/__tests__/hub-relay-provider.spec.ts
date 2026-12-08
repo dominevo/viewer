@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { HubPushApi, HubPushResult } from '../hub-push-api.js'
+import type { HubPushApi, HubPushResult } from '../hub-push-calls.js'
 import { createHubRelayProvider } from '../hub-relay-provider.js'
 import type { RelayAttestPort, RelayFetch, RelayFetchInit } from '../relay-client.js'
 

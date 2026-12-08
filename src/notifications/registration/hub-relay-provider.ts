@@ -6,7 +6,7 @@
  * it lives in a local of `register` only. When the hub step fails, the relay device just created is revoked with
  * that same credential, so a failed registration leaves nothing sending to this phone.
  */
-import type { HubDeviceDescription, HubPushApi } from './hub-push-api.js'
+import type { HubDeviceDescription, HubPushApi } from './hub-push-calls.js'
 import type {
   PushRegisterResult,
   PushRegistrationFailure,
