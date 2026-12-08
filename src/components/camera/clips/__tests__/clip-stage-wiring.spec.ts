@@ -67,6 +67,10 @@ describe('the clip player is a SHEET, and it holds no opinion about the machine'
     // machine": the word does not appear in it. `go-live-terminator.spec.ts`
     // holds the behavioural half.
     const src = code(MACHINE)
+    // The file read IS the machine: were it moved into another chunk, the
+    // absence checks below would pass on a file that no longer holds it.
+    expect(src).toContain('usePlaybackMachine')
+    expect(src).toContain('makePlaybackBridge')
     expect(src).not.toContain('CLIP_')
     expect(src).not.toContain("'clip'")
     expect(src).not.toContain('attachClip')
