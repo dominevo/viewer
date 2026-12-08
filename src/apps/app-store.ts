@@ -108,6 +108,10 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   settleLaunch: (app: AppId) => void
   /** A link opened the app at `path`: a Viewer route takes the screen from a framed app (and from the launch restore). */
   applyIncomingLink: (path: string) => void
+  /** The Viewer route a replayed (stashed) link opened; the next session reset keeps the launch settled on it. */
+  readonly replayedLink: string | null
+  /** The auth gate replayed a stashed link after sign-in: apply it now AND across the first-connect reset. */
+  replayIncomingLink: (path: string) => void
   setLaunchPreference: (preference: LaunchPreference) => void
   /** The session's server became known (first connect). Not a switch. */
   setServerId: (serverId: string | null) => void
@@ -180,6 +184,11 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
     if (!launchSettled) get().settleLaunch(null)
     else if (framedAppAfterIncomingLink({ storeAppId: active.appId, path }) !== active.appId) open({ appId: null })
   },
+  replayedLink: null,
+  replayIncomingLink: (path) => {
+    get().applyIncomingLink(path)
+    if (opensViewerRoute(path)) set({ replayedLink: path })
+  },
   setLaunchPreference: (launchPreference) => {
     set({ launchPreference })
     persist({ lastApp: get().lastApp, launchPreference, lastAppByServer: get().lastAppByServer })
@@ -214,6 +223,17 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   clearEntryPath: () => set({ entryPath: null }),
   resetSession: () => {
     forgetAllNavState()
-    set({ active: { appId: DEFAULT_APP }, failedApp: null, entryPath: null, framePath: null, launchSettled: false, carried: null, shellSheet: null })
+    // A link replayed after sign-in is the launch's answer: the Viewer, not the last framed app.
+    const replayed = get().replayedLink !== null
+    set({
+      active: { appId: replayed ? null : DEFAULT_APP },
+      failedApp: null,
+      entryPath: null,
+      framePath: null,
+      launchSettled: replayed,
+      carried: null,
+      shellSheet: null,
+      replayedLink: null,
+    })
   },
 }))

@@ -1,12 +1,14 @@
 // Auth gate. Branches on the persisted active-server state: loading spinner →
 // login → redirect into the bottom-tab navigator. Relative imports (the `@v2/*`
 // tsconfig alias is type-only; Metro resolves paths at runtime).
+import { useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { Redirect, type Href } from "expo-router";
 import {
   peekPendingDeepLinkHub,
   takePendingDeepLink,
 } from "../src/navigation/pending-deep-link";
+import { useAppStore } from "../src/apps/app-store";
 import { useServer } from "../src/app/ServerProvider";
 import { useTheme } from "../src/theme/theme-provider";
 import { LoginScreen } from "../src/screens/LoginScreen";
@@ -14,6 +16,18 @@ import {
   HubSessionBootstrap,
   canReuseHubSession,
 } from "../src/auth/HubSessionBootstrap";
+
+/**
+ * Replays the stashed link into the app store once the gate has redirected to it, so a framed
+ * app restored by the launch cannot hide the route (planning#1013). An effect: no store write
+ * during another component's render.
+ */
+function ReplayedLink({ href }: { readonly href: string }) {
+  useEffect(() => {
+    useAppStore.getState().replayIncomingLink(href);
+  }, [href]);
+  return null;
+}
 
 export default function Index() {
   const { loading, server, token } = useServer();
@@ -56,6 +70,13 @@ export default function Index() {
   // expo-router's Href is a template-literal union no runtime string can
   // satisfy structurally.
   const pending = takePendingDeepLink();
-  if (pending !== null) return <Redirect href={pending as Href} />;
+  if (pending !== null) {
+    return (
+      <>
+        <ReplayedLink href={pending} />
+        <Redirect href={pending as Href} />
+      </>
+    );
+  }
   return <Redirect href="/cameras" />;
 }
