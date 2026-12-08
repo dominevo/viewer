@@ -548,7 +548,9 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       (urls) => {
         if (!cancelled) setMigratedHubUrls(urls)
       },
-      () => undefined,
+      (e: unknown) => {
+        log.warn('login', 'Could not read the migrated hub addresses', { error: e instanceof Error ? e.message : String(e) })
+      },
     )
     return () => {
       cancelled = true
