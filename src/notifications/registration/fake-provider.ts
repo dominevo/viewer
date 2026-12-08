@@ -2,38 +2,62 @@ import type {
   PushRegisterResult,
   PushRegistrationFailure,
   PushRegistrationProvider,
+  PushRegistrationRef,
   PushRegistrationRequest,
   PushUnregisterResult,
 } from './provider.js'
 
+export type FakeProviderCall = 'register' | 'updateToken' | 'rotateKey' | 'unregister'
+
 /** Deterministic provider for specs and the dev-only switch. It never leaves the process. */
 export class FakeRegistrationProvider implements PushRegistrationProvider {
   readonly registered: PushRegistrationRequest[] = []
-  readonly unregistered: string[] = []
+  readonly tokenUpdates: Array<{ ref: PushRegistrationRef; apnsToken: string }> = []
+  readonly keyRotations: Array<{ ref: PushRegistrationRef; publicKeyJwk: string; keyFingerprint: string }> = []
+  readonly unregistered: PushRegistrationRef[] = []
   private failure: PushRegistrationFailure | null = null
+  private failing: ReadonlySet<FakeProviderCall> | null = null
   private counter = 0
 
-  failNextWith(failure: PushRegistrationFailure | null): void {
+  /** Fails every call, or only the named ones; `null` clears it. */
+  failNextWith(failure: PushRegistrationFailure | null, only?: readonly FakeProviderCall[]): void {
     this.failure = failure
+    this.failing = only === undefined ? null : new Set(only)
+  }
+
+  private failureFor(call: FakeProviderCall): PushRegistrationFailure | null {
+    if (this.failure === null) return null
+    return this.failing === null || this.failing.has(call) ? this.failure : null
   }
 
   async register(request: PushRegistrationRequest): Promise<PushRegisterResult> {
     this.registered.push(request)
-    if (this.failure !== null) return this.failure
+    const failure = this.failureFor('register')
+    if (failure !== null) return failure
     this.counter += 1
     return {
       ok: true,
       registration: {
         deviceId: `fake-device-${this.counter}`,
-        privateKey: `fake-private-key-${this.counter}`,
-        apiBaseUrl: 'https://fake.invalid',
-        accessToken: `fake-token-${this.counter}`,
+        keyFingerprint: request.keyFingerprint,
+        relayDeviceId: `fake-relay-${this.counter}`,
+        appAttestKeyId: `fake-attest-${this.counter}`,
       },
     }
   }
 
-  async unregister(deviceId: string): Promise<PushUnregisterResult> {
-    this.unregistered.push(deviceId)
-    return this.failure ?? { ok: true }
+  async updateToken(ref: PushRegistrationRef, apnsToken: string): Promise<PushUnregisterResult> {
+    this.tokenUpdates.push({ ref, apnsToken })
+    return this.failureFor('updateToken') ?? { ok: true }
+  }
+
+  async rotateKey(ref: PushRegistrationRef, publicKeyJwk: string, keyFingerprint: string): Promise<PushUnregisterResult> {
+    this.keyRotations.push({ ref, publicKeyJwk, keyFingerprint })
+    return this.failureFor('rotateKey') ?? { ok: true }
+  }
+
+  async unregister(ref: PushRegistrationRef): Promise<PushUnregisterResult> {
+    this.unregistered.push(ref)
+    return this.failureFor('unregister') ?? { ok: true }
   }
 }

@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest'
+import { createHubPushApi, hubFailureReason } from '../hub-push-api.js'
+
+function client(methods: Record<string, (input: unknown) => Promise<unknown>>, verb: 'query' | 'mutate' = 'mutate') {
+  const router: Record<string, unknown> = {}
+  for (const [name, fn] of Object.entries(methods)) router[name] = { [verb]: fn }
+  return { personalDeviceApp: router }
+}
+
+function trpcError(code: string, message: string): Error {
+  return Object.assign(new Error(message), { data: { code } })
+}
+
+describe('hub push api', () => {
+  it('reads the relay info and refuses an answer without both fields', async () => {
+    const good = createHubPushApi(
+      client({ getPushRelayInfo: async () => ({ relayBaseUrl: 'https://r.example', hubId: 'h' }) }, 'query'),
+    )
+    expect(await good.getPushRelayInfo()).toEqual({ ok: true, value: { relayBaseUrl: 'https://r.example', hubId: 'h' } })
+    const odd = createHubPushApi(client({ getPushRelayInfo: async () => ({ relayBaseUrl: 'https://r.example' }) }, 'query'))
+    expect(await odd.getPushRelayInfo()).toEqual({ ok: false, reason: 'rejected' })
+  })
+
+  it('a hub without the method is unsupported, however the client answers for it', async () => {
+    expect(await createHubPushApi({}).getPushRelayInfo()).toEqual({ ok: false, reason: 'unsupported' })
+    const missing = createHubPushApi(
+      client(
+        {
+          getPushRelayInfo: async () => {
+            throw trpcError('NOT_FOUND', 'No procedure found on path "personalDeviceApp.getPushRelayInfo"')
+          },
+        },
+        'query',
+      ),
+    )
+    expect(await missing.getPushRelayInfo()).toEqual({ ok: false, reason: 'unsupported' })
+  })
+
+  it('registers a device and keeps only a positive integer id', async () => {
+    const api = createHubPushApi(client({ register: async () => ({ deviceId: 7 }) }))
+    expect(await api.ensureDevice({ installationId: 'i', name: 'n', kind: 'phone', model: '', osName: '', osVersion: '', appVersion: '' })).toEqual({
+      ok: true,
+      value: 7,
+    })
+    const bad = createHubPushApi(client({ register: async () => ({ deviceId: '7' }) }))
+    expect((await bad.ensureDevice({ installationId: 'i', name: 'n', kind: 'phone', model: '', osName: '', osVersion: '', appVersion: '' })).ok).toBe(false)
+  })
+
+  it('unregistering a phone the hub no longer knows is already done', async () => {
+    const gone = createHubPushApi(
+      client({
+        unregisterPush: async () => {
+          throw trpcError('NOT_FOUND', 'personal-device.push-not-registered')
+        },
+      }),
+    )
+    expect(await gone.unregisterPush(3)).toEqual({ ok: true, value: true })
+    const down = createHubPushApi(
+      client({
+        unregisterPush: async () => {
+          throw new TypeError('Network request failed')
+        },
+      }),
+    )
+    expect(await down.unregisterPush(3)).toEqual({ ok: false, reason: 'unreachable' })
+  })
+
+  it('classifies failures: no answer is unreachable, a refusal rejected, a session problem unauthorized', () => {
+    expect(hubFailureReason(new TypeError('Network request failed'))).toBe('unreachable')
+    expect(hubFailureReason(trpcError('BAD_REQUEST', 'invalid'))).toBe('rejected')
+    expect(hubFailureReason(trpcError('UNAUTHORIZED', 'x'))).toBe('unauthorized')
+    expect(hubFailureReason(trpcError('FORBIDDEN', 'x'))).toBe('unauthorized')
+  })
+})

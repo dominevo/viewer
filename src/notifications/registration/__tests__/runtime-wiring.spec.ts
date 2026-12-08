@@ -18,26 +18,26 @@ afterEach(() => {
 })
 
 describe('registration provider wiring (runtime.ts)', () => {
-  it('a release build never gets the fake, even with the flag set', () => {
+  it('a release build never gets the fake, even with the flag set', async () => {
     globals.__DEV__ = false
     vi.stubEnv('EXPO_PUBLIC_PUSH_FAKE_REGISTRATION', '1')
-    expect(resolveRegistrationProvider()).toBeNull()
+    expect(await resolveRegistrationProvider()).toBeNull()
   })
 
-  it('a development build without the flag has no provider', () => {
+  it('a development build without the flag has no provider', async () => {
     globals.__DEV__ = true
     vi.stubEnv('EXPO_PUBLIC_PUSH_FAKE_REGISTRATION', '')
-    expect(resolveRegistrationProvider()).toBeNull()
+    expect(await resolveRegistrationProvider()).toBeNull()
   })
 
-  it('without __DEV__ defined at all there is no provider', () => {
+  it('without __DEV__ defined at all there is no provider', async () => {
     vi.stubEnv('EXPO_PUBLIC_PUSH_FAKE_REGISTRATION', '1')
-    expect(resolveRegistrationProvider()).toBeNull()
+    expect(await resolveRegistrationProvider()).toBeNull()
   })
 
-  it('only a development build with the flag selects the fake', () => {
+  it('only a development build with the flag selects the fake', async () => {
     globals.__DEV__ = true
     vi.stubEnv('EXPO_PUBLIC_PUSH_FAKE_REGISTRATION', '1')
-    expect(resolveRegistrationProvider()).toBeInstanceOf(FakeRegistrationProvider)
+    expect(await resolveRegistrationProvider()).toBeInstanceOf(FakeRegistrationProvider)
   })
 })

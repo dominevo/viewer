@@ -1,40 +1,67 @@
 /**
- * Keeps the phone's push registration in line with the notifications switch
- * and the APNs token (planning#957 P4).
+ * Keeps the phone's push registration in line with the notifications switch, the APNs token and the on-device
+ * key (planning#957).
  *
- * `sync()` is idempotent and is called on every state change and every app
- * foreground. It never retries by itself: a failure becomes `failed` and the
- * next `sync()` (the next foreground) tries again. Concurrent calls share one
- * run. The private key is handed to the native module (shared keychain group)
- * and is never stored anywhere in JS.
+ * `sync()` is idempotent and is called on every state change and every app foreground. It never retries by
+ * itself: a failure becomes `failed` and the next `sync()` (the next foreground) tries again. Concurrent calls
+ * share one run.
+ *
+ * The private key is made by the native module and never reaches JS; the hub holds the public half. A staged key
+ * becomes the one the extension opens pushes with (`commitKey`) only after the hub acknowledged it.
+ *
+ * A registration that could not be revoked is not forgotten: it goes on a persisted to-revoke list, drained on
+ * every sync, so an orphaned device at the hub (and the relay behind it) is retried until it is gone.
  */
-import type { PushRegistrationFailureReason, PushRegistrationProvider } from './provider.js'
+import type {
+  PushRegistrationFailureReason,
+  PushRegistrationProvider,
+  PushRegistrationRef,
+  PushUnregisterResult,
+} from './provider.js'
 
 export type RegistrationState =
   | { readonly kind: 'not-registered' }
   | { readonly kind: 'registered'; readonly deviceId: string }
   | { readonly kind: 'failed'; readonly reason: PushRegistrationFailureReason | 'storage' }
 
-/** What survives a restart: no secret, only enough to know what is registered. */
+/** What survives a restart: no secret, only enough to know what is registered and with which key. */
 export interface RegistrationMeta {
   readonly deviceId: string
   readonly apnsToken: string
+  /** The key the hub holds; compared with the key the native module has. */
+  readonly keyFingerprint: string
+  readonly relayDeviceId?: string
+  readonly appAttestKeyId?: string
+}
+
+export interface PushKeyMaterial {
+  readonly publicKeyJwk: string
+  readonly keyFingerprint: string
 }
 
 export interface NativeRegistrationSink {
   isAvailable(): Promise<boolean>
-  write(registration: { privateKeyPem: string; apiEndpoint: string; accessToken?: string }): Promise<void>
+  write(registration: { apiEndpoint: string; accessToken?: string }): Promise<void>
   clear(): Promise<void>
+  /** The key to hand the hub; `rotate` stages a new one. The private half stays native. */
+  ensureKey(rotate: boolean): Promise<PushKeyMaterial>
+  /** The hub holds the staged key: make it current. */
+  commitKey(keyFingerprint: string): Promise<void>
+  /** The fingerprint of the key in use, or null when there is none. */
+  currentFingerprint(): Promise<string | null>
 }
 
 export interface RegistrationMetaStore {
   load(): Promise<RegistrationMeta | null>
   save(meta: RegistrationMeta): Promise<void>
   remove(): Promise<void>
+  loadToRevoke(): Promise<readonly PushRegistrationRef[]>
+  saveToRevoke(entries: readonly PushRegistrationRef[]): Promise<void>
 }
 
 export interface CoordinatorDeps {
-  readonly provider: PushRegistrationProvider | null
+  /** Asked on every run: the provider depends on what the hub offers right now. */
+  readonly resolveProvider: () => Promise<PushRegistrationProvider | null>
   readonly native: NativeRegistrationSink
   readonly meta: RegistrationMetaStore
   readonly isEnabled: () => Promise<boolean>
@@ -52,55 +79,136 @@ export interface RegistrationCoordinator {
 
 const NOT_REGISTERED: RegistrationState = { kind: 'not-registered' }
 
+function refOf(meta: RegistrationMeta): PushRegistrationRef {
+  return { deviceId: meta.deviceId, relayDeviceId: meta.relayDeviceId, appAttestKeyId: meta.appAttestKeyId }
+}
+
 export function createRegistrationCoordinator(deps: CoordinatorDeps): RegistrationCoordinator {
   let inFlight: Promise<RegistrationState> | null = null
 
-  async function wipe(meta: RegistrationMeta | null): Promise<void> {
-    await deps.native.clear()
-    if (meta !== null) {
-      await deps.meta.remove()
-      if (deps.provider !== null) {
-        const result = await deps.provider.unregister(meta.deviceId)
-        if (!result.ok) deps.onError('unregister failed', result.reason)
-      }
+  async function enqueue(ref: PushRegistrationRef): Promise<void> {
+    const queued = await deps.meta.loadToRevoke()
+    if (queued.some((entry) => entry.deviceId === ref.deviceId)) return
+    await deps.meta.saveToRevoke([...queued, ref])
+  }
+
+  /** Revokes what is queued. Unreachable and unauthorized stay for the next sync; a refusal is final and dropped. */
+  async function drain(provider: PushRegistrationProvider): Promise<void> {
+    const queued = await deps.meta.loadToRevoke()
+    if (queued.length === 0) return
+    const kept: PushRegistrationRef[] = []
+    for (const ref of queued) {
+      const result: PushUnregisterResult = await provider.unregister(ref)
+      if (result.ok) continue
+      if (result.reason === 'rejected') deps.onError('to-revoke entry refused, dropped', result.reason)
+      else kept.push(ref)
     }
+    if (kept.length !== queued.length) await deps.meta.saveToRevoke(kept)
+  }
+
+  async function wipe(meta: RegistrationMeta | null, provider: PushRegistrationProvider | null): Promise<void> {
+    // Queue first: whatever happens next, the revoke is not lost.
+    if (meta !== null) await enqueue(refOf(meta))
+    if (meta !== null) await deps.meta.remove()
+    await deps.native.clear()
+    if (provider !== null) await drain(provider)
+  }
+
+  async function register(
+    provider: PushRegistrationProvider,
+    token: string,
+    previous: RegistrationMeta | null,
+  ): Promise<RegistrationState> {
+    let key: PushKeyMaterial
+    try {
+      key = await deps.native.ensureKey(false)
+    } catch (e: unknown) {
+      deps.onError('push key could not be made', e)
+      return { kind: 'failed', reason: 'storage' }
+    }
+    const result = await provider.register({
+      apnsToken: token,
+      appId: deps.appId,
+      deviceName: deps.deviceName(),
+      publicKeyJwk: key.publicKeyJwk,
+      keyFingerprint: key.keyFingerprint,
+    })
+    if (!result.ok) return { kind: 'failed', reason: result.reason }
+    const { registration } = result
+    const next: RegistrationMeta = {
+      deviceId: registration.deviceId,
+      apnsToken: token,
+      keyFingerprint: registration.keyFingerprint,
+      relayDeviceId: registration.relayDeviceId,
+      appAttestKeyId: registration.appAttestKeyId,
+    }
+    try {
+      if (registration.apiBaseUrl !== undefined) {
+        await deps.native.write({ apiEndpoint: registration.apiBaseUrl, accessToken: registration.accessToken })
+      }
+      if ((await deps.native.currentFingerprint()) !== registration.keyFingerprint) {
+        await deps.native.commitKey(registration.keyFingerprint)
+      }
+      await deps.meta.save(next)
+    } catch (e: unknown) {
+      deps.onError('registration could not be stored', e)
+      await deps.native.clear().catch(() => undefined)
+      // The hub holds a registration the phone cannot name any more: revoke it later.
+      await enqueue(refOf(next)).catch(() => undefined)
+      return { kind: 'failed', reason: 'storage' }
+    }
+    if (previous !== null && previous.deviceId !== registration.deviceId) await enqueue(refOf(previous))
+    await drain(provider)
+    return { kind: 'registered', deviceId: registration.deviceId }
+  }
+
+  async function rotate(provider: PushRegistrationProvider, meta: RegistrationMeta): Promise<RegistrationState> {
+    let key: PushKeyMaterial
+    try {
+      key = await deps.native.ensureKey(true)
+    } catch (e: unknown) {
+      deps.onError('push key could not be made', e)
+      return { kind: 'failed', reason: 'storage' }
+    }
+    const result = await provider.rotateKey(refOf(meta), key.publicKeyJwk, key.keyFingerprint)
+    if (!result.ok) return { kind: 'failed', reason: result.reason }
+    try {
+      await deps.native.commitKey(key.keyFingerprint)
+      await deps.meta.save({ ...meta, keyFingerprint: key.keyFingerprint })
+    } catch (e: unknown) {
+      deps.onError('rotated key could not be stored', e)
+      return { kind: 'failed', reason: 'storage' }
+    }
+    return { kind: 'registered', deviceId: meta.deviceId }
   }
 
   async function run(): Promise<RegistrationState> {
     if (!(await deps.native.isAvailable())) return NOT_REGISTERED
     const meta = await deps.meta.load()
+    const provider = await deps.resolveProvider()
     if (!(await deps.isEnabled())) {
-      await wipe(meta)
+      await wipe(meta, provider)
       return NOT_REGISTERED
     }
-    if (deps.provider === null) return NOT_REGISTERED
+    if (provider === null) return NOT_REGISTERED
+    await drain(provider)
     const token = await deps.readToken()
     if (token === null) return NOT_REGISTERED
-    if (meta !== null && meta.apnsToken === token) return { kind: 'registered', deviceId: meta.deviceId }
+    if (meta === null) return register(provider, token, null)
 
-    const result = await deps.provider.register({ apnsToken: token, appId: deps.appId, deviceName: deps.deviceName() })
-    if (!result.ok) return { kind: 'failed', reason: result.reason }
-    const { registration } = result
-    try {
-      await deps.native.write({
-        privateKeyPem: registration.privateKey,
-        apiEndpoint: registration.apiBaseUrl,
-        accessToken: registration.accessToken,
-      })
-      await deps.meta.save({ deviceId: registration.deviceId, apnsToken: token })
-    } catch (e: unknown) {
-      deps.onError('registration could not be stored', e)
-      await deps.native.clear().catch(() => undefined)
-      return { kind: 'failed', reason: 'storage' }
+    let current = meta
+    if (meta.apnsToken !== token) {
+      const updated = await provider.updateToken(refOf(meta), token)
+      if (!updated.ok) {
+        // The registration is gone at the other end: make a new one, and queue the old for good measure.
+        if (updated.reason === 'rejected') return register(provider, token, meta)
+        return { kind: 'failed', reason: updated.reason }
+      }
+      current = { ...meta, apnsToken: token }
+      await deps.meta.save(current)
     }
-    if (meta !== null && meta.deviceId !== registration.deviceId) {
-      // TODO(planning#957): when this unregister fails the old server-side device is orphaned and
-      // nothing retries it (the meta that named it is already replaced). Harmless while the provider
-      // is a stub; the real provider needs a persisted "to unregister" list drained on foreground.
-      const old = await deps.provider.unregister(meta.deviceId)
-      if (!old.ok) deps.onError('previous device could not be unregistered', old.reason)
-    }
-    return { kind: 'registered', deviceId: registration.deviceId }
+    if ((await deps.native.currentFingerprint()) !== current.keyFingerprint) return rotate(provider, current)
+    return { kind: 'registered', deviceId: current.deviceId }
   }
 
   return {

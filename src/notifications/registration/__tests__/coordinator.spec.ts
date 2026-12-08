@@ -6,28 +6,49 @@ import {
   type RegistrationState,
 } from '../coordinator.js'
 import { FakeRegistrationProvider } from '../fake-provider.js'
-import { selectRegistrationProvider } from '../provider-selection.js'
+import type { PushRegistrationRef } from '../provider.js'
 import { registrationStatusKey } from '../status-line.js'
 
+/** The native module as the coordinator sees it: the private halves exist only in `keys`, never in a return value. */
 function setup(overrides: Partial<CoordinatorDeps> = {}) {
   const provider = new FakeRegistrationProvider()
   let enabled = true
+  let hidden = false
   let token: string | null = 'apns-1'
   let meta: RegistrationMeta | null = null
-  const keychain: { current: { privateKeyPem: string; apiEndpoint: string; accessToken?: string } | null } = {
+  let toRevoke: readonly PushRegistrationRef[] = []
+  const keys: { current: string | null; staged: string | null; counter: number } = {
     current: null,
+    staged: null,
+    counter: 0,
   }
+  const written: Array<{ apiEndpoint: string; accessToken?: string }> = []
   const states: RegistrationState[] = []
   const deps: CoordinatorDeps = {
-    provider,
+    resolveProvider: async () => (hidden ? null : provider),
     native: {
       isAvailable: async () => true,
       write: async (r) => {
-        keychain.current = r
+        written.push(r)
       },
       clear: async () => {
-        keychain.current = null
+        keys.current = null
+        keys.staged = null
       },
+      ensureKey: async (rotate) => {
+        if (rotate || (keys.staged === null && keys.current === null)) {
+          keys.counter += 1
+          keys.staged = `fp-${keys.counter}`
+        }
+        const fp = keys.staged ?? keys.current ?? ''
+        return { publicKeyJwk: `jwk-of-${fp}`, keyFingerprint: fp }
+      },
+      commitKey: async (fp) => {
+        if (keys.staged !== fp) throw new Error('no staged key')
+        keys.current = fp
+        keys.staged = null
+      },
+      currentFingerprint: async () => keys.current,
     },
     meta: {
       load: async () => meta,
@@ -36,6 +57,10 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
       },
       remove: async () => {
         meta = null
+      },
+      loadToRevoke: async () => toRevoke,
+      saveToRevoke: async (entries) => {
+        toRevoke = entries
       },
     },
     isEnabled: async () => enabled,
@@ -48,29 +73,129 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
   }
   return {
     provider,
-    keychain,
+    keys,
+    written,
     states,
     coordinator: createRegistrationCoordinator(deps),
     setEnabled: (v: boolean) => (enabled = v),
+    hideProvider: (v: boolean) => (hidden = v),
     setToken: (v: string | null) => (token = v),
     getMeta: () => meta,
+    getToRevoke: () => toRevoke,
+    loseKey: () => {
+      keys.current = null
+    },
   }
 }
 
 describe('registration coordinator', () => {
-  it('registers once and the private key lands only in the keychain sink', async () => {
+  it('registers once with the public key, commits it after the hub acknowledged, and stores no secret', async () => {
     const t = setup()
     const state = await t.coordinator.sync()
     expect(state).toEqual({ kind: 'registered', deviceId: 'fake-device-1' })
-    expect(t.keychain.current).toEqual({
-      privateKeyPem: 'fake-private-key-1',
-      apiEndpoint: 'https://fake.invalid',
-      accessToken: 'fake-token-1',
+    expect(t.provider.registered).toEqual([
+      { apnsToken: 'apns-1', appId: 'app.test', deviceName: 'Test phone', publicKeyJwk: 'jwk-of-fp-1', keyFingerprint: 'fp-1' },
+    ])
+    expect(t.keys.current).toBe('fp-1')
+    expect(t.keys.staged).toBeNull()
+    expect(t.getMeta()).toEqual({
+      deviceId: 'fake-device-1',
+      apnsToken: 'apns-1',
+      keyFingerprint: 'fp-1',
+      relayDeviceId: 'fake-relay-1',
+      appAttestKeyId: 'fake-attest-1',
     })
-    expect(t.provider.registered).toEqual([{ apnsToken: 'apns-1', appId: 'app.test', deviceName: 'Test phone' }])
-    expect(JSON.stringify(t.getMeta())).not.toContain('private')
+    // the hub hands no endpoint or token: nothing is written to the extension's registration
+    expect(t.written).toEqual([])
     await t.coordinator.sync()
     expect(t.provider.registered).toHaveLength(1)
+    expect(t.provider.tokenUpdates).toHaveLength(0)
+    expect(t.provider.keyRotations).toHaveLength(0)
+  })
+
+  it('does not commit a key the hub did not take', async () => {
+    const t = setup()
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' })
+    expect(await t.coordinator.sync()).toEqual({ kind: 'failed', reason: 'unreachable' })
+    expect(t.keys.current).toBeNull()
+    expect(t.keys.staged).toBe('fp-1')
+    expect(t.getMeta()).toBeNull()
+    // the next foreground offers the SAME staged key, not a new one
+    t.provider.failNextWith(null)
+    expect((await t.coordinator.sync()).kind).toBe('registered')
+    expect(t.provider.registered.map((r) => r.keyFingerprint)).toEqual(['fp-1', 'fp-1'])
+    expect(t.keys.current).toBe('fp-1')
+  })
+
+  it('a changed token updates the registration instead of making a new one', async () => {
+    const t = setup()
+    await t.coordinator.sync()
+    t.setToken('apns-2')
+    const state = await t.coordinator.sync()
+    await t.coordinator.sync()
+    expect(state).toEqual({ kind: 'registered', deviceId: 'fake-device-1' })
+    expect(t.provider.registered).toHaveLength(1)
+    expect(t.provider.tokenUpdates).toEqual([
+      {
+        ref: { deviceId: 'fake-device-1', relayDeviceId: 'fake-relay-1', appAttestKeyId: 'fake-attest-1' },
+        apnsToken: 'apns-2',
+      },
+    ])
+    expect(t.getMeta()?.apnsToken).toBe('apns-2')
+    expect(t.provider.unregistered).toHaveLength(0)
+  })
+
+  it('a token update that fails keeps the old token so the next sync tries again', async () => {
+    const t = setup()
+    await t.coordinator.sync()
+    t.setToken('apns-2')
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' }, ['updateToken'])
+    expect(await t.coordinator.sync()).toEqual({ kind: 'failed', reason: 'unreachable' })
+    expect(t.getMeta()?.apnsToken).toBe('apns-1')
+    t.provider.failNextWith(null)
+    expect((await t.coordinator.sync()).kind).toBe('registered')
+    expect(t.getMeta()?.apnsToken).toBe('apns-2')
+  })
+
+  it('a token update the relay rejects (device gone) registers anew and revokes the old one', async () => {
+    const t = setup()
+    await t.coordinator.sync()
+    t.setToken('apns-2')
+    t.provider.failNextWith({ ok: false, reason: 'rejected' }, ['updateToken'])
+    const state = await t.coordinator.sync()
+    expect(state).toEqual({ kind: 'registered', deviceId: 'fake-device-2' })
+    expect(t.provider.unregistered.map((r) => r.deviceId)).toEqual(['fake-device-1'])
+    expect(t.getToRevoke()).toEqual([])
+  })
+
+  it('a lost key makes a new one, tells the hub, and commits only after it answered', async () => {
+    const t = setup()
+    await t.coordinator.sync()
+    t.loseKey()
+    const state = await t.coordinator.sync()
+    expect(state).toEqual({ kind: 'registered', deviceId: 'fake-device-1' })
+    expect(t.provider.registered).toHaveLength(1)
+    expect(t.provider.keyRotations).toEqual([
+      {
+        ref: { deviceId: 'fake-device-1', relayDeviceId: 'fake-relay-1', appAttestKeyId: 'fake-attest-1' },
+        publicKeyJwk: 'jwk-of-fp-2',
+        keyFingerprint: 'fp-2',
+      },
+    ])
+    expect(t.keys.current).toBe('fp-2')
+    expect(t.getMeta()?.keyFingerprint).toBe('fp-2')
+    await t.coordinator.sync()
+    expect(t.provider.keyRotations).toHaveLength(1)
+  })
+
+  it('a rotation the hub refuses leaves the old key current and the meta untouched', async () => {
+    const t = setup()
+    await t.coordinator.sync()
+    t.keys.current = 'fp-other'
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' }, ['rotateKey'])
+    expect(await t.coordinator.sync()).toEqual({ kind: 'failed', reason: 'unreachable' })
+    expect(t.keys.current).toBe('fp-other')
+    expect(t.getMeta()?.keyFingerprint).toBe('fp-1')
   })
 
   it('wipes the keychain entry and unregisters when the switch goes off', async () => {
@@ -78,21 +203,39 @@ describe('registration coordinator', () => {
     await t.coordinator.sync()
     t.setEnabled(false)
     expect(await t.coordinator.sync()).toEqual({ kind: 'not-registered' })
-    expect(t.keychain.current).toBeNull()
-    expect(t.provider.unregistered).toEqual(['fake-device-1'])
+    expect(t.keys.current).toBeNull()
+    expect(t.provider.unregistered.map((r) => r.deviceId)).toEqual(['fake-device-1'])
     expect(t.getMeta()).toBeNull()
+    expect(t.getToRevoke()).toEqual([])
   })
 
-  it('a rotated token registers again exactly once and drops the old device', async () => {
+  it('a revoke that fails is kept and drained on the next foreground, once the hub answers', async () => {
     const t = setup()
     await t.coordinator.sync()
-    t.setToken('apns-2')
-    const state = await t.coordinator.sync()
+    t.setEnabled(false)
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' })
     await t.coordinator.sync()
-    expect(state).toEqual({ kind: 'registered', deviceId: 'fake-device-2' })
-    expect(t.provider.registered.map((r) => r.apnsToken)).toEqual(['apns-1', 'apns-2'])
-    expect(t.provider.unregistered).toEqual(['fake-device-1'])
-    expect(t.keychain.current?.privateKeyPem).toBe('fake-private-key-2')
+    expect(t.getMeta()).toBeNull()
+    expect(t.getToRevoke().map((r) => r.deviceId)).toEqual(['fake-device-1'])
+    // still down: still queued, and not duplicated
+    await t.coordinator.sync()
+    expect(t.getToRevoke()).toHaveLength(1)
+    t.provider.failNextWith(null)
+    await t.coordinator.sync()
+    expect(t.getToRevoke()).toEqual([])
+    expect(t.provider.unregistered.at(-1)?.deviceId).toBe('fake-device-1')
+  })
+
+  it('drains the queue before registering again, and drops an entry the hub refuses for good', async () => {
+    const t = setup()
+    await t.coordinator.sync()
+    t.setEnabled(false)
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' })
+    await t.coordinator.sync()
+    t.provider.failNextWith({ ok: false, reason: 'rejected' }, ['unregister'])
+    t.setEnabled(true)
+    expect((await t.coordinator.sync()).kind).toBe('registered')
+    expect(t.getToRevoke()).toEqual([])
   })
 
   it('a failure is reported with its reason, writes nothing and does not loop', async () => {
@@ -100,9 +243,7 @@ describe('registration coordinator', () => {
     t.provider.failNextWith({ ok: false, reason: 'unreachable' })
     expect(await t.coordinator.sync()).toEqual({ kind: 'failed', reason: 'unreachable' })
     expect(t.provider.registered).toHaveLength(1)
-    expect(t.keychain.current).toBeNull()
     expect(t.getMeta()).toBeNull()
-    // the next foreground tries again, and only then
     t.provider.failNextWith(null)
     expect((await t.coordinator.sync()).kind).toBe('registered')
     expect(t.provider.registered).toHaveLength(2)
@@ -114,17 +255,23 @@ describe('registration coordinator', () => {
     expect(t.provider.registered).toHaveLength(1)
   })
 
-  it('a failed keychain write is a storage failure and leaves nothing behind', async () => {
-    const t = setup({
+  it('a failed key commit is a storage failure, leaves no meta and queues the hub registration for revoke', async () => {
+    const t = setup()
+    const failing = setup({
       native: {
         isAvailable: async () => true,
-        write: async () => {
+        write: async () => undefined,
+        clear: async () => undefined,
+        ensureKey: async () => ({ publicKeyJwk: 'j', keyFingerprint: 'f' }),
+        commitKey: async () => {
           throw new Error('keychain denied')
         },
-        clear: async () => undefined,
+        currentFingerprint: async () => null,
       },
     })
-    expect(await t.coordinator.sync()).toEqual({ kind: 'failed', reason: 'storage' })
+    expect(await failing.coordinator.sync()).toEqual({ kind: 'failed', reason: 'storage' })
+    expect(failing.getMeta()).toBeNull()
+    expect(failing.getToRevoke().map((r) => r.deviceId)).toEqual(['fake-device-1'])
     expect(t.getMeta()).toBeNull()
   })
 
@@ -136,36 +283,43 @@ describe('registration coordinator', () => {
   })
 
   it('on a binary without the native module nothing is called', async () => {
-    const write = vi.fn()
-    const clear = vi.fn()
-    const t = setup({ native: { isAvailable: async () => false, write, clear } })
+    const noop = vi.fn()
+    const t = setup({
+      native: {
+        isAvailable: async () => false,
+        write: noop,
+        clear: noop,
+        ensureKey: noop,
+        commitKey: noop,
+        currentFingerprint: noop,
+      },
+    })
     expect(await t.coordinator.sync()).toEqual({ kind: 'not-registered' })
     t.setEnabled(false)
     await t.coordinator.sync()
     expect(t.provider.registered).toHaveLength(0)
     expect(t.provider.unregistered).toHaveLength(0)
-    expect(write).not.toHaveBeenCalled()
-    expect(clear).not.toHaveBeenCalled()
+    expect(noop).not.toHaveBeenCalled()
   })
 
-  it('without a provider (authority undecided) the switch off still wipes the keychain', async () => {
-    const clear = vi.fn(async () => undefined)
-    const t = setup({ provider: null, native: { isAvailable: async () => true, write: vi.fn(), clear } })
-    t.setEnabled(false)
+  it('without a provider the switch off still wipes the keychain and keeps the revoke queued for later', async () => {
+    const t = setup()
     await t.coordinator.sync()
-    expect(clear).toHaveBeenCalledTimes(1)
-    t.setEnabled(true)
+    t.hideProvider(true)
+    t.setEnabled(false)
     expect(await t.coordinator.sync()).toEqual({ kind: 'not-registered' })
+    expect(t.keys.current).toBeNull()
+    expect(t.getMeta()).toBeNull()
+    expect(t.provider.unregistered).toHaveLength(0)
+    expect(t.getToRevoke().map((r) => r.deviceId)).toEqual(['fake-device-1'])
+    t.hideProvider(false)
+    await t.coordinator.sync()
+    expect(t.provider.unregistered.map((r) => r.deviceId)).toEqual(['fake-device-1'])
+    expect(t.getToRevoke()).toEqual([])
   })
 })
 
-describe('provider selection and status line', () => {
-  it('only a development build with the flag gets the fake', () => {
-    expect(selectRegistrationProvider({ dev: true, fakeFlag: '1' })).toBeInstanceOf(FakeRegistrationProvider)
-    expect(selectRegistrationProvider({ dev: false, fakeFlag: '1' })).toBeNull()
-    expect(selectRegistrationProvider({ dev: true, fakeFlag: undefined })).toBeNull()
-  })
-
+describe('status line', () => {
   it('maps each state to one status key', () => {
     expect(registrationStatusKey({ kind: 'registered', deviceId: 'd' }).key).toBe('v2.notifications.regOk')
     expect(registrationStatusKey({ kind: 'not-registered' }).key).toBe('v2.notifications.regNone')

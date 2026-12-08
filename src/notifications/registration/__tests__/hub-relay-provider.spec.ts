@@ -1,0 +1,139 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { HubPushApi, HubPushResult } from '../hub-push-api.js'
+import { createHubRelayProvider } from '../hub-relay-provider.js'
+import type { RelayAttestPort, RelayFetch, RelayFetchInit } from '../relay-client.js'
+
+const CHALLENGE = 'B'.repeat(43)
+const RELAY_ID = '22222222-2222-4222-8222-222222222222'
+const CREDENTIAL = 'rdc_thisisthesecretcredential01'
+const REQUEST = {
+  apnsToken: 'ab12',
+  appId: 'app.test',
+  deviceName: 'Test phone',
+  publicKeyJwk: '{"kty":"RSA"}',
+  keyFingerprint: 'fp-one',
+}
+
+function ok<T>(value: T): HubPushResult<T> {
+  return { ok: true, value }
+}
+
+function setup(options: { hubRegisterPush?: HubPushResult<true>; relayStatus?: number } = {}) {
+  const hubCalls: Array<[string, unknown]> = []
+  const hub: HubPushApi = {
+    getPushRelayInfo: async () => ok({ relayBaseUrl: 'https://relay.example.test', hubId: 'hub-0001-aaaa' }),
+    ensureDevice: async (input) => {
+      hubCalls.push(['ensureDevice', input])
+      return ok(42)
+    },
+    registerPush: async (input) => {
+      hubCalls.push(['registerPush', input])
+      return options.hubRegisterPush ?? ok(true)
+    },
+    updatePush: async (input) => {
+      hubCalls.push(['updatePush', input])
+      return ok(true)
+    },
+    unregisterPush: async (id) => {
+      hubCalls.push(['unregisterPush', id])
+      return ok(true)
+    },
+  }
+  const relayCalls: Array<{ url: string; init: RelayFetchInit }> = []
+  const fetch: RelayFetch = async (url, init) => {
+    relayCalls.push({ url, init })
+    if (url.endsWith('/challenge')) return { status: 200, json: async () => ({ challenge: CHALLENGE }) }
+    if (init.method === 'POST') {
+      return { status: options.relayStatus ?? 201, json: async () => ({ relayDeviceId: RELAY_ID, sendCredential: CREDENTIAL }) }
+    }
+    return { status: 200, json: async () => ({ status: 'ok' }) }
+  }
+  const attest: RelayAttestPort = { keyId: async () => 'attest-key', attest: async () => 'att', assert: async () => 'asr' }
+  const onError = vi.fn()
+  const provider = createHubRelayProvider({
+    hub,
+    attest,
+    fetch,
+    identity: {
+      installationId: async () => 'install-1',
+      describe: () => ({ kind: 'phone', model: 'iPhone', osName: 'iOS', osVersion: '19', appVersion: '1.0' }),
+    },
+    onError,
+  })
+  return { provider, hubCalls, relayCalls, onError }
+}
+
+describe('hub relay provider', () => {
+  it('registers at the relay, then at the hub with the credential, and returns no secret', async () => {
+    const t = setup()
+    const result = await t.provider.register(REQUEST)
+
+    expect(t.hubCalls.map(([name]) => name)).toEqual(['ensureDevice', 'registerPush'])
+    expect(t.hubCalls[1]?.[1]).toEqual({
+      deviceId: 42,
+      installationId: 'install-1',
+      platform: 'ios',
+      appId: 'app.test',
+      environment: 'production',
+      apnsToken: 'ab12',
+      publicKeyJwk: '{"kty":"RSA"}',
+      keyFingerprint: 'fp-one',
+      relay: { relayDeviceId: RELAY_ID, sendCredential: CREDENTIAL },
+    })
+    // the relay saw the hub's anonymous id in the attested registration
+    expect(JSON.parse(t.relayCalls[1]?.init.body ?? '')).toMatchObject({ hubId: 'hub-0001-aaaa', appId: 'app.test' })
+    expect(result).toEqual({
+      ok: true,
+      registration: { deviceId: '42', keyFingerprint: 'fp-one', relayDeviceId: RELAY_ID, appAttestKeyId: 'attest-key' },
+    })
+    expect(JSON.stringify(result)).not.toContain(CREDENTIAL)
+    expect(t.onError).not.toHaveBeenCalled()
+  })
+
+  it('when the hub refuses, the relay device just created is revoked with its own credential', async () => {
+    const t = setup({ hubRegisterPush: { ok: false, reason: 'unreachable' } })
+    const result = await t.provider.register(REQUEST)
+    expect(result).toEqual({ ok: false, reason: 'unreachable' })
+    const revoke = t.relayCalls.find((c) => c.init.method === 'DELETE')
+    expect(revoke?.url).toBe(`https://relay.example.test/api/v1/relay/devices/${RELAY_ID}`)
+    expect(revoke?.init.headers.authorization).toBe(`Bearer ${CREDENTIAL}`)
+  })
+
+  it('a relay that refuses never reaches the hub registration', async () => {
+    const t = setup({ relayStatus: 409 })
+    expect(await t.provider.register(REQUEST)).toEqual({ ok: false, reason: 'rejected' })
+    expect(t.hubCalls.map(([name]) => name)).toEqual(['ensureDevice'])
+  })
+
+  it('a token change asserts at the relay and then tells the hub', async () => {
+    const t = setup()
+    const ref = { deviceId: '42', relayDeviceId: RELAY_ID, appAttestKeyId: 'attest-key' }
+    expect(await t.provider.updateToken(ref, 'cd34')).toEqual({ ok: true })
+    expect(t.relayCalls.at(-1)?.init.method).toBe('PATCH')
+    expect(t.relayCalls.at(-1)?.url).toBe(`https://relay.example.test/api/v1/relay/devices/${RELAY_ID}`)
+    expect(t.hubCalls).toEqual([['updatePush', { deviceId: 42, installationId: 'install-1', apnsToken: 'cd34' }]])
+  })
+
+  it('a registration without relay ids cannot be updated and is rejected, so the phone registers again', async () => {
+    const t = setup()
+    expect(await t.provider.updateToken({ deviceId: '42' }, 'cd34')).toEqual({ ok: false, reason: 'rejected' })
+    expect(t.hubCalls).toEqual([])
+  })
+
+  it('a new key goes to the hub only', async () => {
+    const t = setup()
+    await t.provider.rotateKey({ deviceId: '42' }, 'jwk-2', 'fp-two')
+    expect(t.relayCalls).toEqual([])
+    expect(t.hubCalls).toEqual([
+      ['updatePush', { deviceId: 42, installationId: 'install-1', publicKeyJwk: 'jwk-2', keyFingerprint: 'fp-two' }],
+    ])
+  })
+
+  it('unregister asks the hub, which revokes the relay device with the credential it holds', async () => {
+    const t = setup()
+    expect(await t.provider.unregister({ deviceId: '42' })).toEqual({ ok: true })
+    expect(t.hubCalls).toEqual([['unregisterPush', 42]])
+    expect(t.relayCalls).toEqual([])
+    expect(await t.provider.unregister({ deviceId: 'not-a-number' })).toEqual({ ok: true })
+  })
+})

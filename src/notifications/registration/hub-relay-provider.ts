@@ -1,0 +1,141 @@
+/**
+ * The real registration provider (planning#957 5.2): register at the push relay with App Attest, then at the hub,
+ * then forget the relay credential.
+ *
+ * The credential the relay shows once travels phone -> hub in one call and is never stored, logged or returned:
+ * it lives in a local of `register` only. When the hub step fails, the relay device just created is revoked with
+ * that same credential, so a failed registration leaves nothing sending to this phone.
+ */
+import type { HubDeviceDescription, HubPushApi } from './hub-push-api.js'
+import type {
+  PushRegisterResult,
+  PushRegistrationFailure,
+  PushRegistrationProvider,
+  PushRegistrationRef,
+  PushRegistrationRequest,
+  PushUnregisterResult,
+} from './provider.js'
+import { createRelayClient, type RelayAttestPort, type RelayClient, type RelayFetch } from './relay-client.js'
+
+export interface PersonalDeviceIdentity {
+  /** Random, made at install and kept; a reinstall makes a new one. */
+  installationId(): Promise<string>
+  /** What the hub shows for the device besides its name. */
+  describe(): HubDeviceDescription
+}
+
+export interface HubRelayProviderDeps {
+  readonly hub: HubPushApi
+  readonly attest: RelayAttestPort
+  readonly fetch: RelayFetch
+  readonly identity: PersonalDeviceIdentity
+  readonly onError: (message: string, error: unknown) => void
+}
+
+function parseDeviceId(ref: PushRegistrationRef): number | null {
+  const id = Number(ref.deviceId)
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistrationProvider {
+  async function relayFor(): Promise<{ ok: true; relay: RelayClient; hubId: string } | PushRegistrationFailure> {
+    const info = await deps.hub.getPushRelayInfo()
+    if (!info.ok) return info
+    return {
+      ok: true,
+      hubId: info.value.hubId,
+      relay: createRelayClient({ fetch: deps.fetch, baseUrl: info.value.relayBaseUrl, attest: deps.attest }),
+    }
+  }
+
+  return {
+    async register(request: PushRegistrationRequest): Promise<PushRegisterResult> {
+      const relay = await relayFor()
+      if (!relay.ok) return relay
+      const installationId = await deps.identity.installationId()
+      const device = await deps.hub.ensureDevice({
+        installationId,
+        ...deps.identity.describe(),
+        name: request.deviceName,
+      })
+      if (!device.ok) return device
+
+      const registered = await relay.relay.register({
+        appId: request.appId,
+        apnsToken: request.apnsToken,
+        hubId: relay.hubId,
+      })
+      if (!registered.ok) return registered
+      const { relayDeviceId, sendCredential, appAttestKeyId } = registered.value
+
+      const stored = await deps.hub.registerPush({
+        deviceId: device.value,
+        installationId,
+        platform: 'ios',
+        appId: request.appId,
+        environment: 'production',
+        apnsToken: request.apnsToken,
+        publicKeyJwk: request.publicKeyJwk,
+        keyFingerprint: request.keyFingerprint,
+        relay: { relayDeviceId, sendCredential },
+      })
+      if (!stored.ok) {
+        // The hub does not hold the credential: revoke the device just made, with the credential only we have.
+        const revoked = await relay.relay.revoke({ relayDeviceId, credential: sendCredential })
+        if (!revoked.ok) deps.onError('relay device could not be revoked after the hub refused it', revoked.reason)
+        return stored
+      }
+      return {
+        ok: true,
+        registration: {
+          deviceId: String(device.value),
+          keyFingerprint: request.keyFingerprint,
+          relayDeviceId,
+          appAttestKeyId,
+        },
+      }
+    },
+
+    async updateToken(ref: PushRegistrationRef, apnsToken: string): Promise<PushUnregisterResult> {
+      const deviceId = parseDeviceId(ref)
+      // No relay ids: nothing to update, and the phone must register again.
+      if (deviceId === null || ref.relayDeviceId === undefined || ref.appAttestKeyId === undefined) {
+        return { ok: false, reason: 'rejected' }
+      }
+      const relay = await relayFor()
+      if (!relay.ok) return relay
+      const moved = await relay.relay.updateToken({
+        relayDeviceId: ref.relayDeviceId,
+        appAttestKeyId: ref.appAttestKeyId,
+        apnsToken,
+      })
+      if (!moved.ok) return moved
+      const updated = await deps.hub.updatePush({
+        deviceId,
+        installationId: await deps.identity.installationId(),
+        apnsToken,
+      })
+      return updated.ok ? { ok: true } : updated
+    },
+
+    async rotateKey(ref, publicKeyJwk, keyFingerprint): Promise<PushUnregisterResult> {
+      const deviceId = parseDeviceId(ref)
+      if (deviceId === null) return { ok: false, reason: 'rejected' }
+      const updated = await deps.hub.updatePush({
+        deviceId,
+        installationId: await deps.identity.installationId(),
+        publicKeyJwk,
+        keyFingerprint,
+      })
+      return updated.ok ? { ok: true } : updated
+    },
+
+    async unregister(ref): Promise<PushUnregisterResult> {
+      const deviceId = parseDeviceId(ref)
+      // An id the hub never issued cannot be revoked: nothing to retry.
+      if (deviceId === null) return { ok: true }
+      const result = await deps.hub.unregisterPush(deviceId)
+      return result.ok ? { ok: true } : result
+    },
+  }
+}

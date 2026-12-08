@@ -1,22 +1,40 @@
 /**
- * How the phone gets a push identity (planning#957 P4). WHICH service issues it
- * is not decided: this is only the seam the coordinator talks to. No provider
- * ships; a real one is added behind this interface once the authority is chosen.
+ * How the phone gets a push identity (planning#957). The provider is the seam the coordinator talks to: the
+ * hub-and-relay one (`hub-relay-provider.ts`) registers at the push relay and then at the hub; the fake only
+ * exists for specs and the dev switch.
+ *
+ * The phone makes its own key pair (the private half stays in the native module, `ensurePushKey`): a provider
+ * receives only the public half, and nothing it returns carries a secret.
  */
 
 export interface PushRegistrationRequest {
   readonly apnsToken: string
   readonly appId: string
   readonly deviceName: string
+  /** The public key the hub seals pushes with (JWK text). */
+  readonly publicKeyJwk: string
+  /** `base64url(SHA256(n || e))` of that key. */
+  readonly keyFingerprint: string
 }
 
 export interface PushRegistration {
+  /** The hub's personal-device id. */
   readonly deviceId: string
-  readonly publicKey?: string
-  /** Returned ONCE: it goes to the shared keychain group and nowhere else. */
-  readonly privateKey: string
-  readonly apiBaseUrl: string
+  /** The key the hub now holds. */
+  readonly keyFingerprint: string
+  /** Where an extension may call the notification API; absent when the hub hands out none. */
+  readonly apiBaseUrl?: string
   readonly accessToken?: string
+  /** The device at the relay and the App Attest key it is bound to; opaque to the coordinator, handed back on updates. */
+  readonly relayDeviceId?: string
+  readonly appAttestKeyId?: string
+}
+
+/** What a later call needs to name a registration: the ids a provider returned, nothing secret. */
+export interface PushRegistrationRef {
+  readonly deviceId: string
+  readonly relayDeviceId?: string
+  readonly appAttestKeyId?: string
 }
 
 export type PushRegistrationFailureReason = 'unreachable' | 'rejected' | 'unauthorized' | 'unsupported'
@@ -31,5 +49,10 @@ export type PushUnregisterResult = { readonly ok: true } | PushRegistrationFailu
 
 export interface PushRegistrationProvider {
   register(request: PushRegistrationRequest): Promise<PushRegisterResult>
-  unregister(deviceId: string): Promise<PushUnregisterResult>
+  /** The APNs token changed. `rejected` means the registration is gone and the phone must register again. */
+  updateToken(ref: PushRegistrationRef, apnsToken: string): Promise<PushUnregisterResult>
+  /** The phone made a new key (the old one was lost, or a rotation). */
+  rotateKey(ref: PushRegistrationRef, publicKeyJwk: string, keyFingerprint: string): Promise<PushUnregisterResult>
+  /** Stops pushing to this phone. Idempotent: a registration that is already gone is `ok`. */
+  unregister(ref: PushRegistrationRef): Promise<PushUnregisterResult>
 }

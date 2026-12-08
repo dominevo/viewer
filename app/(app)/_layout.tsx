@@ -32,6 +32,7 @@ import { AppHost } from '../../src/apps/AppHost';
 import { ShellLayout } from '../../src/apps/ShellLayout';
 import { LiveLogShipping } from '../../src/app/LiveLogShipping';
 import { DeviceEnrollmentProvider } from '../../src/device-cert/DeviceEnrollmentProvider';
+import { PushHubClientBridge } from "../../src/notifications/registration/PushHubClientBridge";
 import { useActivityHost } from '../../src/activity/use-activity-host';
 
 /**
@@ -160,6 +161,7 @@ export default function AppLayout() {
       <LiveInvalidationBridge />
       <ResumeReconcileBridge />
       <ActivityHostBridge />
+      <PushHubClientBridge />
       {/* "Reopen the last camera": one bridge maintains the memory as the
           operator navigates, the other spends it once at launch. Mounted here
           because both must exist exactly once and the reopen needs the camera
