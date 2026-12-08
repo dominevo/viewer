@@ -39,7 +39,10 @@ final class PushKitNotificationDelegate: NotificationDelegate {
     task = application.beginBackgroundTask(withName: "push-kit-action") {
       application.endBackgroundTask(task)
     }
-    executor.respond(actionIdentifier: response.actionIdentifier, userInfo: content.userInfo) { [log] outcome in
+    executor.respond(
+      actionIdentifier: response.actionIdentifier, userInfo: content.userInfo,
+      requestIdentifier: response.notification.request.identifier
+    ) { [log] outcome in
       log.info("action handled in the app", ["outcome": "\(outcome)"])
       DispatchQueue.main.async { application.endBackgroundTask(task) }
     }

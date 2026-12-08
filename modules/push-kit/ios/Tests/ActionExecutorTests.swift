@@ -167,6 +167,16 @@ final class ActionExecutorTests: XCTestCase {
     XCTAssertEqual(intents.consume()?.url, "dominevo://camera/9")
   }
 
+  func testTheIntentCarriesTheRequestIdentifierOfItsNotification() {
+    let log = EventLog()
+    let executor = ActionExecutor(intents: intents, http: FakeHTTP(log: log), credentials: nil)
+    let info = userInfo([ActionModel(type: .navigate, value: "dominevo://camera/3", title: "Open")])
+    let done = expectation(description: "respond")
+    executor.respond(actionIdentifier: "pk.0", userInfo: info, requestIdentifier: "req-A") { _ in done.fulfill() }
+    wait(for: [done], timeout: 2)
+    XCTAssertEqual(intents.consume()?.requestIdentifier, "req-A")
+  }
+
   func testAStaleIntentIsDroppedNotActedOn() {
     let past = Date(timeIntervalSinceNow: -(PendingIntentStore.timeToLive + 5))
     intents.write(PendingIntent(url: "dominevo://camera/1", notificationId: nil, at: past))

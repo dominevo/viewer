@@ -5,7 +5,7 @@ let listener: ((response: unknown) => void) | null = null
 let last: unknown = null
 let nativePresent = true
 let os = 'ios'
-let intent: { url?: string } | null = null
+let intent: { url?: string; requestIdentifier?: string } | null = null
 const remove = vi.fn()
 const consumePendingIntent = vi.fn(async () => intent)
 
@@ -42,9 +42,9 @@ beforeEach(() => {
 
 describe('classifyNotificationUrl', () => {
   it('own universal link and own scheme are in-app, as a router path', () => {
-    expect(routing.classifyNotificationUrl('https://viewer.dominevo.app/camera/7?at=1&hub=h')).toEqual({
+    expect(routing.classifyNotificationUrl('https://viewer.dominevo.app/camera/7?at=1')).toEqual({
       kind: 'in-app',
-      path: '/camera/7?at=1&hub=h',
+      path: '/camera/7?at=1',
     })
     expect(routing.classifyNotificationUrl('dominevo://camera/7')).toEqual({ kind: 'in-app', path: '/camera/7' })
     expect(routing.classifyNotificationUrl('dominevo.dev://camera/7')).toEqual({ kind: 'in-app', path: '/camera/7' })
@@ -58,6 +58,31 @@ describe('classifyNotificationUrl', () => {
       'http://viewer.dominevo.app/camera/7',
     ]) {
       expect(routing.classifyNotificationUrl(url).kind, url).toBe('external')
+    }
+  })
+
+  it('a protocol-relative or non-path link of our own is ignored, not routed', () => {
+    for (const url of ['https://viewer.dominevo.app//evil.test/camera/1', 'dominevo://', 'https://viewer.dominevo.app']) {
+      expect(routing.classifyNotificationUrl(url).kind, url).toBe('ignore')
+    }
+  })
+
+  it('only read-only families are reachable: pairing, add-server, enrolment, auth, settings are ignored', () => {
+    for (const url of [
+      'dominevo://connect?hub=https://evil.test',
+      'dominevo://add-server',
+      'dominevo://enroll',
+      'dominevo://auth/login',
+      'dominevo://account',
+      'dominevo://settings/notifications',
+      'https://viewer.dominevo.app/connect?hub=https://evil.test',
+      'https://viewer.dominevo.app/camera/7?hub=https://evil.test',
+      'https://viewer.dominevo.app/cameras',
+    ]) {
+      expect(routing.classifyNotificationUrl(url).kind, url).toBe('ignore')
+    }
+    for (const url of ['dominevo://events', 'dominevo://media/5', 'dominevo://grid/2', 'dominevo://camera/7']) {
+      expect(routing.classifyNotificationUrl(url).kind, url).toBe('in-app')
     }
   })
 
@@ -92,7 +117,7 @@ describe('installNotificationResponseRouting', () => {
   })
 
   it('prefers the pending intent a button stored and consumes it', async () => {
-    intent = { url: 'dominevo://camera/9' }
+    intent = { url: 'dominevo://camera/9', requestIdentifier: 'req-1' }
     const d = deps()
     routing.installNotificationResponseRouting(d)
     await flush()
@@ -123,12 +148,29 @@ describe('installNotificationResponseRouting', () => {
     expect(d.navigate).toHaveBeenCalledTimes(1)
   })
 
-  it('cold start with only a stored intent (no response) still routes it', async () => {
-    intent = { url: 'https://viewer.dominevo.app/camera/3' }
+  it('an intent written for another notification is discarded, never applied', async () => {
+    intent = { url: 'dominevo://camera/9', requestIdentifier: 'req-OLD' }
     const d = deps()
     routing.installNotificationResponseRouting(d)
     await flush()
-    expect(d.navigate).toHaveBeenCalledWith('/camera/3')
+    listener?.(response('pk.0', {}, 'req-NEW'))
+    await flush()
+    expect(consumePendingIntent).toHaveBeenCalled()
+    expect(d.navigate).not.toHaveBeenCalled()
+    expect(d.applyIncomingLink).not.toHaveBeenCalled()
+  })
+
+  it('an intent with no response to match, or no identifier, is consumed and dropped', async () => {
+    intent = { url: 'https://viewer.dominevo.app/camera/3', requestIdentifier: 'req-1' }
+    const d = deps()
+    routing.installNotificationResponseRouting(d)
+    await flush()
+    expect(consumePendingIntent).toHaveBeenCalled()
+    expect(d.navigate).not.toHaveBeenCalled()
+    intent = { url: 'dominevo://camera/4' }
+    listener?.(response('pk.0', {}, 'req-2'))
+    await flush()
+    expect(d.navigate).not.toHaveBeenCalled()
   })
 
   it('a binary without the native module does nothing and does not throw', async () => {

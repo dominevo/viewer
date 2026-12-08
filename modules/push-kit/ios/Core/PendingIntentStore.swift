@@ -7,11 +7,15 @@ public struct PendingIntent: Equatable {
   /// Where to go; nil means "just open the app".
   public let url: String?
   public let notificationId: String?
+  /// The system request identifier of the notification that produced it; the JS side
+  /// applies the intent only to the response of that same notification.
+  public let requestIdentifier: String?
   public let at: Date
 
-  public init(url: String?, notificationId: String?, at: Date) {
+  public init(url: String?, notificationId: String?, requestIdentifier: String? = nil, at: Date) {
     self.url = url
     self.notificationId = notificationId
+    self.requestIdentifier = requestIdentifier
     self.at = at
   }
 }
@@ -38,6 +42,7 @@ public struct PendingIntentStore {
     var entry: [String: Any] = ["at": intent.at.timeIntervalSince1970]
     if let url = intent.url { entry["url"] = url }
     if let id = intent.notificationId { entry["nid"] = id }
+    if let rid = intent.requestIdentifier { entry["rid"] = rid }
     defaults.set(entry, forKey: key)
   }
 
@@ -47,6 +52,7 @@ public struct PendingIntentStore {
     guard let raw = defaults.dictionary(forKey: key), let at = raw["at"] as? Double else { return nil }
     let written = Date(timeIntervalSince1970: at)
     guard now.timeIntervalSince(written) <= PendingIntentStore.timeToLive else { return nil }
-    return PendingIntent(url: raw["url"] as? String, notificationId: raw["nid"] as? String, at: written)
+    return PendingIntent(url: raw["url"] as? String, notificationId: raw["nid"] as? String,
+                         requestIdentifier: raw["rid"] as? String, at: written)
   }
 }

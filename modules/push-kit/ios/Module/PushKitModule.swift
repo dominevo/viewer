@@ -39,6 +39,7 @@ public final class PushKitModule: Module {
       var result: [String: Any] = ["at": intent.at.timeIntervalSince1970 * 1000]
       if let url = intent.url { result["url"] = url }
       if let id = intent.notificationId { result["notificationId"] = id }
+      if let rid = intent.requestIdentifier { result["requestIdentifier"] = rid }
       return result
     }
 

@@ -22,6 +22,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private let mediaView = MediaView()
   private var mediaHeight: NSLayoutConstraint?
   private var scopedURL: URL?
+  private var pin = NotificationPin()
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -76,6 +77,14 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   // MARK: UNNotificationContentExtension
 
   func didReceive(_ notification: UNNotification) {
+    // iOS calls this again for every newer notification of the same thread while this one is
+    // shown. The first stays: its buttons must act on it, not on whatever arrived since.
+    guard pin.offer(identifier: notification.request.identifier, userInfo: notification.request.content.userInfo)
+      != .ignoreNewer
+    else {
+      log.info("a newer notification of the thread was ignored", ["id": notification.request.identifier])
+      return
+    }
     let content = notification.request.content
     titleLabel.text = content.title
     subtitleLabel.text = content.subtitle
@@ -94,7 +103,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     guard let executor = executor else { return completion(.dismiss) }
     // The system closes this extension the moment `completion` runs, so it
     // runs when the work is finished, never before.
-    executor.respond(actionIdentifier: response.actionIdentifier, userInfo: response.notification.request.content.userInfo) {
+    let source = pin.actionSource(
+      responseIdentifier: response.notification.request.identifier,
+      responseUserInfo: response.notification.request.content.userInfo)
+    executor.respond(
+      actionIdentifier: response.actionIdentifier, userInfo: source.userInfo, requestIdentifier: source.identifier
+    ) {
       outcome in
       DispatchQueue.main.async {
         completion(outcome.forwardsToApp ? .dismissAndForwardAction : .dismiss)

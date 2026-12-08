@@ -32,6 +32,8 @@ export interface PendingIntent {
   /** Where to go; absent means "just open the app". */
   readonly url?: string
   readonly notificationId?: string
+  /** The system request identifier of the notification that wrote it. */
+  readonly requestIdentifier?: string
   /** Epoch milliseconds the intent was written. */
   readonly at: number
 }

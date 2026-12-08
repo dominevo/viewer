@@ -22,6 +22,23 @@ export const OWN_LINK_HOSTS: readonly string[] = ['viewer.dominevo.app']
 /** The app's own URL schemes (`config-shared.js`: production and the `.dev` variant). */
 export const OWN_SCHEMES: readonly string[] = ['dominevo', 'dominevo.dev']
 
+/**
+ * Route families a notification-originated link may open. Read-only views only: a payload
+ * must never reach pairing, add-server, enrolment, sign-in, account or settings, nor name a
+ * hub (`?hub=` offers a sign-in prefilled), because a notification is not where credentials
+ * or the hub list may be steered from.
+ */
+export const NOTIFICATION_ROUTE_FAMILIES: readonly string[] = ['/camera', '/events', '/media', '/grid', '/grids']
+
+/** `^/[^/]` (so `//host` is not a path) and a whole-segment allow-listed family, no `hub` parameter. */
+export function isAllowedNotificationPath(path: string): boolean {
+  if (!/^\/[^/]/.test(path)) return false
+  const [pathname = '', query = ''] = path.split('?', 2) as [string, string?]
+  const bare = pathname.split('#', 1)[0] ?? ''
+  if (/(^|[&?])hub=/i.test(query)) return false
+  return NOTIFICATION_ROUTE_FAMILIES.some((family) => bare === family || bare.startsWith(`${family}/`))
+}
+
 export type LinkDecision =
   | { readonly kind: 'in-app'; readonly path: string }
   | { readonly kind: 'external'; readonly url: string }
@@ -34,8 +51,11 @@ export function classifyNotificationUrl(raw: string): LinkDecision {
   if (match === null) return { kind: 'ignore' }
   const scheme = (match[1] ?? '').toLowerCase()
   const host = (match[2] ?? '').toLowerCase().replace(/:\d+$/, '')
-  if (scheme === 'https' && OWN_LINK_HOSTS.includes(host)) return { kind: 'in-app', path: incomingLinkPath(text) }
-  if (OWN_SCHEMES.includes(scheme)) return { kind: 'in-app', path: incomingLinkPath(text) }
+  const own = (scheme === 'https' && OWN_LINK_HOSTS.includes(host)) || OWN_SCHEMES.includes(scheme)
+  if (own) {
+    const path = incomingLinkPath(text)
+    return isAllowedNotificationPath(path) ? { kind: 'in-app', path } : { kind: 'ignore' }
+  }
   if (scheme === 'https' || scheme === 'http') return { kind: 'external', url: text }
   return { kind: 'ignore' }
 }
@@ -68,10 +88,18 @@ interface ResponseLike {
 
 const TAP_URL_KEY = 'pushKitTapURL'
 
-async function nativeIntentUrl(): Promise<string | null> {
+/**
+ * The intent is consumed either way; it is returned only for the notification that wrote it.
+ * One that belongs to another notification (or to none) is stale: discarded, never applied.
+ */
+async function nativeIntentUrl(requestIdentifier: string | null): Promise<string | null> {
   try {
     const kit = await import('dominevo-push-kit')
-    return (await kit.consumePendingIntent())?.url ?? null
+    const intent = await kit.consumePendingIntent()
+    if (intent === null || intent.requestIdentifier === undefined || intent.requestIdentifier !== requestIdentifier) {
+      return null
+    }
+    return intent.url ?? null
   } catch (e) {
     log.warn('notifications', 'pending intent read failed', { error: e instanceof Error ? e.message : String(e) })
     return null
@@ -101,7 +129,7 @@ export function installNotificationResponseRouting(deps: RoutingDeps): () => voi
     const fromData =
       response?.actionIdentifier === defaultActionId ? response.notification.request.content.data?.[TAP_URL_KEY] : undefined
     // The intent is read even when the data carries a URL: it must be consumed, or it would fire at the next launch.
-    const fromIntent = await nativeIntentUrl()
+    const fromIntent = await nativeIntentUrl(response?.notification.request.identifier ?? null)
     const url = fromIntent ?? (typeof fromData === 'string' ? fromData : null)
     if (url !== null) routeNotificationUrl(url, deps)
   }

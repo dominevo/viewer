@@ -86,37 +86,39 @@ public final class ActionExecutor {
   }
 
   public func respond(
-    actionIdentifier: String, userInfo: [AnyHashable: Any], completion: @escaping (ActionOutcome) -> Void
+    actionIdentifier: String, userInfo: [AnyHashable: Any], requestIdentifier: String? = nil,
+    completion: @escaping (ActionOutcome) -> Void
   ) {
     Task {
-      let outcome = await self.outcome(actionIdentifier: actionIdentifier, userInfo: userInfo)
+      let outcome = await self.outcome(
+        actionIdentifier: actionIdentifier, userInfo: userInfo, requestIdentifier: requestIdentifier)
       completion(outcome)
     }
   }
 
-  public func outcome(actionIdentifier: String, userInfo: [AnyHashable: Any]) async -> ActionOutcome {
+  public func outcome(actionIdentifier: String, userInfo: [AnyHashable: Any], requestIdentifier: String? = nil) async -> ActionOutcome {
     let notificationId = Self.notificationId(userInfo)
     let tapURL = userInfo[PushKitUserInfo.tapURL] as? String
     switch actionIdentifier {
     case UNNotificationDismissActionIdentifier:
       return .ignored("dismissed")
     case UNNotificationDefaultActionIdentifier:
-      return open(url: tapURL, notificationId: notificationId)
+      return open(url: tapURL, notificationId: notificationId, requestIdentifier: requestIdentifier)
     default:
       guard let button = ButtonRecord.find(identifier: actionIdentifier, in: userInfo) else {
         log?.warning("a tapped button is not in the notification", ["id": actionIdentifier])
         return .ignored("unknown-button")
       }
-      return await execute(button.action, notificationId: notificationId, tapURL: tapURL)
+      return await execute(button.action, notificationId: notificationId, tapURL: tapURL, requestIdentifier: requestIdentifier)
     }
   }
 
-  public func execute(_ action: ActionModel, notificationId: String?, tapURL: String?) async -> ActionOutcome {
+  public func execute(_ action: ActionModel, notificationId: String?, tapURL: String?, requestIdentifier: String? = nil) async -> ActionOutcome {
     switch action.resolve(hasToken: credentials != nil) {
     case .open(let id):
-      return open(url: tapURL, notificationId: id)
+      return open(url: tapURL, notificationId: id, requestIdentifier: requestIdentifier)
     case .navigate(let destination):
-      return open(url: destination, notificationId: notificationId)
+      return open(url: destination, notificationId: notificationId, requestIdentifier: requestIdentifier)
     case .backgroundCall(let call):
       var request = URLRequest(url: call.url)
       request.httpMethod = call.method
@@ -134,9 +136,9 @@ public final class ActionExecutor {
     }
   }
 
-  private func open(url: String?, notificationId: String?) -> ActionOutcome {
+  private func open(url: String?, notificationId: String?, requestIdentifier: String?) -> ActionOutcome {
     guard let intents = intents else { return .failed("no-shared-store") }
-    intents.write(PendingIntent(url: url, notificationId: notificationId, at: now()))
+    intents.write(PendingIntent(url: url, notificationId: notificationId, requestIdentifier: requestIdentifier, at: now()))
     return .openApp
   }
 
