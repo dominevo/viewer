@@ -4337,7 +4337,17 @@
       "unavailable": "Le app non sono disponibili al momento.",
       "loading": "Caricamento app…",
       "generalSettings": "Impostazioni generali",
-      "shellTitle": "Menu"
+      "shellTitle": "Menu",
+      "desktopView": {
+        "failed": "L’app non si è caricata.",
+        "closed": "La finestra dell’app è stata chiusa.",
+        "refused": {
+          "originNotPrepared": "Questo hub non è ancora considerato attendibile dall’app desktop. Accedi di nuovo dalla schermata di login.",
+          "viewLimit": "Ci sono troppe finestre app aperte. Chiudine una e riprova.",
+          "noWindow": "La finestra desktop non è disponibile.",
+          "generic": "L’app desktop non è riuscita a mostrare questa app."
+        }
+      }
     },
     "recordMenu": {
       "open": "Azioni di registrazione",

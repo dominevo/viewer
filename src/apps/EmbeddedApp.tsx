@@ -18,6 +18,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
+import { desktopAppViewApi, platformCapabilities } from '../platform/capabilities.js'
 import { ConnectingIndicator } from '../components/ui/ConnectingIndicator.js'
 import { EmptyState } from '../components/ui/EmptyState.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
@@ -41,6 +42,7 @@ import {
 import type { AppInfo } from './app-catalog.js'
 
 import { AppFrame } from './AppFrame.js'
+import { DesktopAppView } from './DesktopAppView.js'
 import { usePublishWebStrip } from './web-strip-store.js'
 import { BRIDGE_FORWARDER_SCRIPT, pathOnly } from './app-frame-types.js'
 import { useAppStore } from './app-store.js'
@@ -89,10 +91,12 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
       os: Platform.OS,
       baseUrl: base,
       pageOrigin: pageOrigin(),
+      appFrame: platformCapabilities().appFrame,
       ...(entry !== null ? { path: entry.path, auth: entry.auth } : {}),
     }),
     [entry],
   )
+  const desktopApi = useMemo(() => desktopAppViewApi(), [])
   const plan = liveBase === null || entry === null ? null : planAdminFrame(frameInput(liveBase))
 
   const load = useCallback(
@@ -103,7 +107,8 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
       setLoaded({ status: 'minting' })
       const framePlan = planAdminFrame(frameInput(base))
       log.info('apps', 'embedded app load', { appId, planKind: framePlan.kind })
-      if (framePlan.kind !== 'webview-handoff') {
+      // A WebView and the desktop shell's view both carry no browser session: the handoff signs them in.
+      if (framePlan.kind !== 'webview-handoff' && framePlan.kind !== 'desktop-view') {
         setLoaded({ status: 'ready', uri: framePlan.kind === 'iframe' ? framePlan.src : framePlan.href, base, local })
         return
       }
@@ -257,6 +262,19 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
             body={t('v2.apps.newTabBody')}
             action={{ label: t('v2.apps.openInBrowser'), onPress: () => void Linking.openURL(loaded.uri) }}
           />
+        ) : plan.kind === 'desktop-view' ? (
+          desktopApi === null ? (
+            <EmptyState tone="danger" title={t('v2.apps.openFailed', { name: title })} action={{ label: t('v2.apps.reload'), onPress: reload }} />
+          ) : (
+            <DesktopAppView
+              key={reloadKey}
+              api={desktopApi}
+              request={{ hubOrigin: new URL(loaded.base).origin, handoffUrl: loaded.uri, loadAfter: entry.openAfterHandoff ?? entry.loadAfterHandoff }}
+              title={title}
+              onRetry={reload}
+              onLoaded={() => frameController.markLoaded()}
+            />
+          )
         ) : (
           <AppFrame
             uri={loaded.uri}

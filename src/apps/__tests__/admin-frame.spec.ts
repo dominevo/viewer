@@ -111,3 +111,27 @@ describe('an addon-page app entry', () => {
     expect(frameTargetOf({ kind: 'native', route: '/media' })).toBeNull()
   })
 })
+
+describe('the desktop shell frames a hub app in its own view', () => {
+  const web = { os: 'web' as const, baseUrl: 'https://hub.example', pageOrigin: 'dominevo-viewer://app' }
+
+  it('a shell that offers app views gets the desktop-view plan', () => {
+    expect(planAdminFrame({ ...web, appFrame: 'present' })).toEqual({ kind: 'desktop-view' })
+  })
+
+  it('a shell without them (older bridge) still opens a new tab', () => {
+    expect(planAdminFrame({ ...web, appFrame: 'absent' })).toEqual({ kind: 'new-tab', href: 'https://hub.example/' })
+    expect(planAdminFrame(web)).toEqual({ kind: 'new-tab', href: 'https://hub.example/' })
+  })
+
+  it('a plain browser on the hub origin keeps its iframe', () => {
+    expect(planAdminFrame({ os: 'web', baseUrl: 'https://hub.example', pageOrigin: 'https://hub.example', appFrame: 'absent' })).toEqual({
+      kind: 'iframe',
+      src: 'https://hub.example/',
+    })
+  })
+
+  it('native is unchanged whatever the capability says', () => {
+    expect(planAdminFrame({ os: 'ios', baseUrl: 'https://hub.example', pageOrigin: null, appFrame: 'present' })).toEqual({ kind: 'webview-handoff' })
+  })
+})

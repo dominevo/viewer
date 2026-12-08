@@ -182,3 +182,110 @@ export function forgetNoticeKey(result: ShellForgetResult): string | null {
       return 'v2.login.desktopCert.failed'
   }
 }
+
+// ---------------------------------------------------------------------------
+// App views (bridge API 3): a hub app framed by the shell in a hub-session view.
+// Mirrored here for the same reason as the updater shapes above: the installed
+// `@dominevo/types` predates them. Every method is feature-detected and every
+// answer that crosses the bridge is narrowed, never cast.
+// ---------------------------------------------------------------------------
+
+/** A rectangle in the viewer window's content area, device-independent pixels from its top-left. */
+export interface ShellAppViewBounds {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+/** The shell's own wording for why it refused; a reason this viewer does not know maps to `unknown`. */
+export type ShellAppViewRefusal =
+  | 'invalid-request'
+  | 'origin-not-prepared'
+  | 'handoff-outside-origin'
+  | 'invalid-bounds'
+  | 'view-limit'
+  | 'no-window'
+  | 'unknown-view'
+  | 'unknown'
+
+export interface ShellOpenAppViewRequest {
+  readonly hubOrigin: string
+  /** The hub's one-time sign-in landing on `hubOrigin`; the view signs itself in, the renderer never holds a session. */
+  readonly handoffUrl: string
+  /** The hub path shown once the handoff landed, or null to stay on the landing. */
+  readonly loadAfter: string | null
+  readonly bounds: ShellAppViewBounds
+}
+
+export type ShellOpenAppViewResult =
+  | { readonly status: 'open'; readonly viewId: string }
+  | { readonly status: 'refused'; readonly reason: ShellAppViewRefusal }
+
+export interface ShellAppViewState {
+  readonly kind: 'loaded' | 'failed' | 'closed'
+  readonly reason?: string
+}
+
+/** The four view methods, present together or not at all. */
+export interface ShellAppViewApi {
+  readonly openAppView: (request: ShellOpenAppViewRequest) => Promise<unknown>
+  readonly setAppViewBounds: (viewId: string, bounds: ShellAppViewBounds) => Promise<unknown>
+  readonly closeAppView: (viewId: string) => Promise<unknown>
+  readonly onAppViewState: (listener: (viewId: unknown, state: unknown) => void) => unknown
+  /** Makes an origin reachable from the shell's session; the view needs an origin it answered `ready` for. */
+  readonly prepareHub?: (url: string) => Promise<unknown>
+}
+
+/** The view API of THIS shell, or null when it lacks any of the four methods (bridge API below 3). */
+export function appViewApi(bridge: object): ShellAppViewApi | null {
+  const openAppView = method<[ShellOpenAppViewRequest], Promise<unknown>>(bridge, 'openAppView')
+  const setAppViewBounds = method<[string, ShellAppViewBounds], Promise<unknown>>(bridge, 'setAppViewBounds')
+  const closeAppView = method<[string], Promise<unknown>>(bridge, 'closeAppView')
+  const onAppViewState = method<[(viewId: unknown, state: unknown) => void], unknown>(bridge, 'onAppViewState')
+  if (openAppView === undefined || setAppViewBounds === undefined || closeAppView === undefined || onAppViewState === undefined) return null
+  const prepareHub = method<[string], Promise<unknown>>(bridge, 'prepareHub')
+  return { openAppView, setAppViewBounds, closeAppView, onAppViewState, ...(prepareHub === undefined ? {} : { prepareHub }) }
+}
+
+const KNOWN_REFUSALS: readonly ShellAppViewRefusal[] = [
+  'invalid-request',
+  'origin-not-prepared',
+  'handoff-outside-origin',
+  'invalid-bounds',
+  'view-limit',
+  'no-window',
+  'unknown-view',
+]
+
+export function parseAppViewRefusal(value: unknown): ShellAppViewRefusal {
+  return KNOWN_REFUSALS.find((known) => known === value) ?? 'unknown'
+}
+
+export function parseOpenAppViewResult(value: unknown): ShellOpenAppViewResult {
+  if (isRecord(value)) {
+    if (value['status'] === 'open' && typeof value['viewId'] === 'string' && value['viewId'].length > 0) {
+      return { status: 'open', viewId: value['viewId'] }
+    }
+    if (value['status'] === 'refused') return { status: 'refused', reason: parseAppViewRefusal(value['reason']) }
+  }
+  return { status: 'refused', reason: 'unknown' }
+}
+
+/** `setAppViewBounds` resolves with a refusal reason or null; anything unreadable is a refusal, never a silent pass. */
+export function parseBoundsAnswer(value: unknown): ShellAppViewRefusal | null {
+  return value === null || value === undefined ? null : parseAppViewRefusal(value)
+}
+
+export function parseAppViewState(value: unknown): ShellAppViewState | null {
+  if (!isRecord(value)) return null
+  const kind = value['kind']
+  if (kind !== 'loaded' && kind !== 'failed' && kind !== 'closed') return null
+  const reason = value['reason']
+  return typeof reason === 'string' ? { kind, reason } : { kind }
+}
+
+/** Whether `prepareHub` answered that the origin may be framed. */
+export function isPreparedReady(value: unknown): boolean {
+  return isRecord(value) && value['status'] === 'ready'
+}

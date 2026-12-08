@@ -4337,7 +4337,17 @@
       "unavailable": "Apps are unavailable right now.",
       "loading": "Loading apps…",
       "generalSettings": "General settings",
-      "shellTitle": "Menu"
+      "shellTitle": "Menu",
+      "desktopView": {
+        "failed": "The app did not load.",
+        "closed": "The app window was closed.",
+        "refused": {
+          "originNotPrepared": "This hub is not trusted by the desktop app yet. Sign in again from the login screen.",
+          "viewLimit": "Too many app windows are open. Close one and try again.",
+          "noWindow": "The desktop window is not available.",
+          "generic": "The desktop app could not show this app."
+        }
+      }
     },
     "recordMenu": {
       "open": "Recording actions",

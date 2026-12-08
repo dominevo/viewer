@@ -1,10 +1,14 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
+  appViewApi,
   canInstall,
   forgetNoticeKey,
   hasUpdateLine,
   installNoticeKey,
   parseAppVersion,
+  parseAppViewState,
+  parseBoundsAnswer,
+  parseOpenAppViewResult,
   parseForgetResult,
   parseInstallResult,
   parseUpdateStatus,
@@ -104,5 +108,27 @@ describe('certificate reset outcomes', () => {
     expect(forgetNoticeKey({ status: 'forgotten' })).toBeNull()
     expect(forgetNoticeKey({ status: 'not-pinned' })).toBe('v2.login.desktopCert.notPinned')
     expect(forgetNoticeKey({ status: 'failed', reason: 'x' })).toBe('v2.login.desktopCert.failed')
+  })
+})
+
+describe('app view bridge (API 3)', () => {
+  const full = { openAppView: () => 1, setAppViewBounds: () => 1, closeAppView: () => 1, onAppViewState: () => 1 }
+  it('needs all four methods', () => {
+    expect(appViewApi(full)).not.toBeNull()
+    expect(appViewApi({ ...full, closeAppView: undefined })).toBeNull()
+    expect(appViewApi({})).toBeNull()
+  })
+  it('narrows the open result and an unknown refusal', () => {
+    expect(parseOpenAppViewResult({ status: 'open', viewId: 'a' })).toEqual({ status: 'open', viewId: 'a' })
+    expect(parseOpenAppViewResult({ status: 'refused', reason: 'view-limit' })).toEqual({ status: 'refused', reason: 'view-limit' })
+    expect(parseOpenAppViewResult({ status: 'refused', reason: 'new-thing' })).toEqual({ status: 'refused', reason: 'unknown' })
+    expect(parseOpenAppViewResult({ status: 'open', viewId: '' })).toEqual({ status: 'refused', reason: 'unknown' })
+    expect(parseOpenAppViewResult(null)).toEqual({ status: 'refused', reason: 'unknown' })
+  })
+  it('reads the bounds answer and view state', () => {
+    expect(parseBoundsAnswer(null)).toBeNull()
+    expect(parseBoundsAnswer('invalid-bounds')).toBe('invalid-bounds')
+    expect(parseAppViewState({ kind: 'failed', reason: 'x' })).toEqual({ kind: 'failed', reason: 'x' })
+    expect(parseAppViewState({ kind: 'nope' })).toBeNull()
   })
 })

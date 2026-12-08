@@ -11,6 +11,7 @@
 import type { ShellAppEntry } from './app-catalog.js'
 
 import { sameHubOrigin } from '../connection/hub-origin.js'
+import type { CapabilityState } from '../platform/capabilities.js'
 
 /** What the Admin app renders as. */
 export type AdminFramePlan =
@@ -20,6 +21,8 @@ export type AdminFramePlan =
   | { readonly kind: 'iframe'; readonly src: string }
   /** Web, viewer elsewhere: the hub refuses to be framed — open a new tab. */
   | { readonly kind: 'new-tab'; readonly href: string }
+  /** Web inside the desktop shell: the shell frames the app in a hub-session view over a placeholder. */
+  | { readonly kind: 'desktop-view' }
 
 export interface AdminFrameInput {
   readonly os: 'ios' | 'android' | 'web' | 'windows' | 'macos'
@@ -31,6 +34,8 @@ export interface AdminFrameInput {
   readonly path?: string
   /** How the app signs in: a one-time handoff (native) or the browser's own session cookie. Defaults to `handoff`. */
   readonly auth?: 'handoff' | 'session-cookie'
+  /** `platformCapabilities().appFrame`: on the web, `present` means the desktop shell can frame a foreign-origin app. */
+  readonly appFrame?: CapabilityState
 }
 
 /** The URL of an embedded app: the base the race won plus the app's own path. */
@@ -80,6 +85,8 @@ export function planAdminFrame(input: AdminFrameInput): AdminFramePlan {
     // `session-cookie` page needs); the frame then loads the entry path (`loadAfterHandoff`).
     return { kind: 'webview-handoff' }
   }
+  // The desktop shell's origin is never the hub's: its own view signs in by handoff, like a WebView.
+  if (input.appFrame === 'present') return { kind: 'desktop-view' }
   if (input.pageOrigin !== null && sameHubOrigin(input.baseUrl, input.pageOrigin)) {
     return { kind: 'iframe', src: href }
   }
