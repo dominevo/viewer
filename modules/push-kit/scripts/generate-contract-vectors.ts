@@ -13,6 +13,10 @@
  *
  * Output: modules/push-kit/ios/Tests/Fixtures/*.json. The keys written there
  * are TEST-ONLY throwaways; never register one with a real device.
+ *
+ * The other mode, `generate-phone-style-vectors.ts` (phone-style key, sealed
+ * by the hub's own encryptor), owns the `*phone*` files; this one leaves them
+ * in place.
  */
 import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
@@ -160,7 +164,7 @@ function nodeDecrypt(encoded: string, privateKeyPem: string): string {
 async function main() {
   fs.mkdirSync(outDir, { recursive: true })
   for (const old of fs.readdirSync(outDir)) {
-    if (old.endsWith('.json')) fs.unlinkSync(path.join(outDir, old))
+    if (old.endsWith('.json') && !old.includes('phone')) fs.unlinkSync(path.join(outDir, old))
   }
 
   const keys: Record<string, { publicKey: string; privateKey: string }> = {

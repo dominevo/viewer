@@ -95,6 +95,10 @@ public struct PushKitConfig: Equatable {
   public var keychainAccessGroup: String { "\(teamId).\(keychainGroup)" }
 
   public var privateKeyService: String { "\(servicePrefix)-private-key" }
+  /// A rotated key waits here until the hub acknowledged it.
+  public var privateKeyNextService: String { "\(servicePrefix)-private-key-next" }
+  /// The key a rotation replaced, kept for in-flight pushes sealed for it.
+  public var privateKeyPrevService: String { "\(servicePrefix)-private-key-prev" }
   public var authService: String { "\(servicePrefix)-auth" }
   public var apiEndpointService: String { "\(servicePrefix)-api-endpoint" }
 }

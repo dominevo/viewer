@@ -1,0 +1,36 @@
+{
+  "name": "phone-hub-sealed",
+  "key": "TEST-ONLY-keypair-phone.json",
+  "sealedForOtherKey": false,
+  "userInfo": {
+    "aps": {
+      "alert": {
+        "title": "Encrypted Notification"
+      },
+      "mutable-content": 1
+    },
+    "n": "3f2b8c1e-5d4a-4e7b-9a10-0c6d2e8f1a42",
+    "b": "a1b2c3d4-0000-4000-8000-00000000b001",
+    "m": "c9d8e7f6-1111-4222-8333-00000000a001",
+    "e": "eyJrIjoibFQ2b2hBaTlyVGxYYzJNajJjcUZWeTc2Q25QQ3YzTjFiQ3paSXVDOW9HUkZmMkNuWlRVTGlwUHoyYXZoS3gzK2dZbHdIZnFTaXY5U2R4Z0hmeFNJcmoyTXdpTlJWMkE2TmhkRTR0Y0FPMGZZVTdoWkJRTnNWV1BWQmM2cVdBWEJjN1JFU0Roc0hxbFdFVGZPZ09MUTdTTmM4NEwrcDFoaUdOMEtpbnBEMXJMQ2xabUsxbXlieDF0RWxnTVJvNkFSQ2hjZ09VTjlxYVhXcTYzYTM2Wjd3MUFTbUhoWU9xeENtdU9ZZjdHOVFQbUJTRXNmZERRbkdRdVNva3N1Um43b3VIZzJhRmROMHZEeFBCaFlGWktRd2RReUtreDNCUCtJR3czdUhPcHdYN1pUYVEvYWx1bEdpeFV6WDJSeEJHN1g5aDlQZFFEVlRQSDVLbmdoVG9SWmNBPT0iLCJpIjoiS0M5QVRpZmdvczNsemxKUiIsInAiOiJGMkJYV09CTDJGelEyRWppRzQ1eGVoMUthSGJFR2NjSkNVQWVCTFVhK2RsSnFvdGVsd3JOY0I5cUx3RmdqVmNKMkM3bzhkdXVpTmczWUdWWDhGWUZpWWxiRFcwWUc4WW5aYUVFS3FiWTA4SXc5WStVSitFMW5HbEFORllJemsrZWZlQXZSTHc2UEcwODQ2QzZ1Y1VhQmtPeVNST0JOelVmVVJENEJ3c1dFNzBIVnM4WEZvVXlaOEw5bFpubHNHbE1mbjBTSDljY00rK0tpbmVCemgycEVPMU5GdFpwaHp2M0owVDJkYitMMmJrTE1LaHBHMDJlVVRSRk1xRU10Q1AxKyttelM5b1dCWlNVUVFZUkNNN1BiTzE3WlJCRmd2QTgzMHlqYUxqSzFzZUhoS1g5TEpyb1RQT1dxd3F4WHZ6SklMVHdXWmErSUhvK2d2dnZxY0Y3Zmx1QnQ4QlJoV2UwNE4yYVZoRXJUUGQvWHMzTURwMnJTcHhDM0ZMcFU1KzVnNjdsMWNXR3h4eHdkb1Q4TzREWEFXdUl1TG1zSWc9PSIsInQiOiJyOENmcVFIdlMxT0ZaTm1vdUxjL1RBPT0ifQ=="
+  },
+  "plaintext": {
+    "tit": "Front door",
+    "bdy": "Person detected",
+    "stl": "Camera 1",
+    "att": [
+      "IMAGE:https://hub.example.test/media/snap.jpg?sig=SIGNATURE-VALUE-1"
+    ],
+    "tp": {
+      "t": 4,
+      "v": "https://viewer.example.test/camera/12?at=1&hub=h"
+    },
+    "a": [
+      {
+        "title": "Acknowledge",
+        "t": 5,
+        "v": "POST::https://hub.example.test/api/ack?sig=SIGNATURE-VALUE-2"
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "phone-hub-sealed-unicode",
+  "key": "TEST-ONLY-keypair-phone.json",
+  "sealedForOtherKey": false,
+  "userInfo": {
+    "aps": {
+      "alert": {
+        "title": "Encrypted Notification"
+      },
+      "mutable-content": 1
+    },
+    "n": "3f2b8c1e-5d4a-4e7b-9a10-0c6d2e8f1a42",
+    "b": "a1b2c3d4-0000-4000-8000-00000000b001",
+    "m": "c9d8e7f6-1111-4222-8333-00000000a001",
+    "e": "eyJrIjoib0QrQnhsSUl0MkNqSkNrYmVpbW5HeGJQOUFDVjNGNWhadlFUOW5Xd05peitreFNtSVZtWTZscnBaUDZnbU1LOC8vNTJzUndaY2VvVGowc0xDUTgyRUk3OHQvVXhFeE0yWng1cmVpclhFMjlpMUZoSkV6M3B3aENKUXo5ZWgzdTA0M2MrekFCa0VCNFhwUXFvL3Q3SGhjZUdzZkpDYm8veFBTV21BYXpUdEFkbGFqWXlaMnU4c3dLSnd2OGpaeHhHdXJRMndXdDM4VEUxZXFzUldYSkYyd0xpdVowUFl5bEh0VjZBSnFrSVAzNStNdWc2VjR5dmY5QWVhV00yeHVoMlBMbm5tRFh4ZEsvOUdxQWRqUEZCU2gyOERDUGI0SGtxTlJ6dCtPVjNMeVF4S0s0Zk9CNmFkdTZzVzI2MjVwb1k0OEhZekRLdm4yTG5wRnRqOFNGWVFBPT0iLCJpIjoiWVZPc2l5NXFzRFlhRkxaKyIsInAiOiIrVlMzSWhjQ0J0MHJzYXZ5WlprMzlNb3B3ZlA2b2hNQzhySFFtUzRReGRTeTUzdHI1L05qOU96RTBoQ1UwL3dZVFIrWktxRHBXclpuSHlkWlhrL3Fzb0VCLzdXMWtBPT0iLCJ0Ijoib1dBYTdwVFBHeFBmMWREUDZpWStLdz09In0="
+  },
+  "plaintext": {
+    "tit": "Cancello — città",
+    "bdy": "Movimento rilevato 🚪 “OK”"
+  }
+}

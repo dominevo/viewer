@@ -29,6 +29,7 @@ public struct RegistrationStore {
   }
 
   public func privateKeyPem() throws -> String? { try string(config.privateKeyService) }
+  public func previousPrivateKeyPem() throws -> String? { try string(config.privateKeyPrevService) }
   public func accessToken() throws -> String? { try string(config.authService) }
   public func apiEndpoint() throws -> String? { try string(config.apiEndpointService) }
 
@@ -42,7 +43,10 @@ public struct RegistrationStore {
   }
 
   public func clear() throws {
-    for service in [config.privateKeyService, config.authService, config.apiEndpointService] {
+    for service in [
+      config.privateKeyService, config.privateKeyNextService, config.privateKeyPrevService,
+      config.authService, config.apiEndpointService,
+    ] {
       try store.remove(service: service)
     }
   }

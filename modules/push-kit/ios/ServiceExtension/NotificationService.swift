@@ -53,20 +53,19 @@ final class NotificationService: UNNotificationServiceExtension {
     let registration = RegistrationStore(config: config)
     let failureFlag = DecryptionFailureFlag(config: config)
 
-    let privateKeyPem = loadPrivateKey(registration: registration)
+    let privateKeyPems = loadPrivateKeys(registration: registration)
     let hasSealedPart = Self.hasSealedPart(request.content.userInfo)
-    let decryptor = privateKeyPem.flatMap { try? EnvelopeDecryptor(privateKeyPEM: $0) }
+    let decryptor = FallbackEnvelopeDecryptor(privateKeyPEMs: privateKeyPems)
 
-    if hasSealedPart && decryptor == nil {
-      let reason: DecryptionFailureFlag.Reason = privateKeyPem == nil ? .missingKey : .decryptFailed
+    if hasSealedPart && decryptor.isEmpty {
+      let reason: DecryptionFailureFlag.Reason = privateKeyPems.isEmpty ? .missingKey : .decryptFailed
       return fallback(content, reason: reason, flag: failureFlag)
     }
 
     let payload: PushPayload
     do {
       payload = try PushPayload.parse(userInfo: request.content.userInfo) { sealed in
-        guard let decryptor = decryptor else { throw EnvelopeError.keyUnwrapFailed }
-        return try decryptor.decrypt(sealed)
+        try decryptor.decrypt(sealed)
       }
     } catch {
       log.error("payload could not be opened", ["error": "\(error)"])
@@ -91,17 +90,22 @@ final class NotificationService: UNNotificationServiceExtension {
     ["enc", "e"].contains { (userInfo[$0] as? String)?.isEmpty == false }
   }
 
-  private func loadPrivateKey(registration: RegistrationStore) -> String? {
+  /// The current key first, then the one a rotation replaced (a push sealed
+  /// before the hub switched). An absent key is skipped.
+  private func loadPrivateKeys(registration: RegistrationStore) -> [String] {
+    var pems: [String] = []
     do {
-      if let pem = try registration.privateKeyPem() { return pem }
+      if let pem = try registration.privateKeyPem() { pems.append(pem) }
+      if let previous = try registration.previousPrivateKeyPem() { pems.append(previous) }
     } catch {
       log.error("keychain read failed", ["error": "\(error)"])
     }
     #if DEBUG && targetEnvironment(simulator)
-      return DebugFixtureKey.read(appGroup: (try? PushKitConfig.load())?.appGroup, log: log)
-    #else
-      return nil
+      if pems.isEmpty, let fixture = DebugFixtureKey.read(appGroup: (try? PushKitConfig.load())?.appGroup, log: log) {
+        pems.append(fixture)
+      }
     #endif
+    return pems
   }
 
   private func fallback(

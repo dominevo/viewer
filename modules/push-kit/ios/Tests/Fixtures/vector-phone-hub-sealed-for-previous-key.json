@@ -1,0 +1,21 @@
+{
+  "name": "phone-hub-sealed-for-previous-key",
+  "key": "TEST-ONLY-keypair-phone-prev.json",
+  "sealedForOtherKey": false,
+  "userInfo": {
+    "aps": {
+      "alert": {
+        "title": "Encrypted Notification"
+      },
+      "mutable-content": 1
+    },
+    "n": "3f2b8c1e-5d4a-4e7b-9a10-0c6d2e8f1a42",
+    "b": "a1b2c3d4-0000-4000-8000-00000000b001",
+    "m": "c9d8e7f6-1111-4222-8333-00000000a001",
+    "e": "eyJrIjoiRmxCNDBtSFM1TnEyVW50VGNvN3d2K2g3bERxSXdnSEE5cGNGb0VKYmRaVVg0MnhFY2hTdGZ3WFJndmR6YUN2YTNvOEl5V2RYOTdJK2VyRC9UVHZMZzFZYVNFUStoekJ6RlJZVGpZU2s2eGZHOUcwVlhPbmV4TXl3bzZ0VUFUK3ZpMUFkUzN1bUtielJOektGMCtPT3ljMmZiSzhrMHlxZ3lpaHcvTGZyQXpMeDV2RUhNT0dVZzczL1g1cmZGek9HTjEvWjdwS2k2OUZBVTRRbVJMZlFUUXdDMnJCUkFlM1VLeVhsTVMyUUwwMFRlcU0zMVZWMlZkSlFMMXpwWjFKZ3YwYzREYXFhZjA2dWx1cW1ST2todmFYTW5MT3IrRFJYbkpyVDNMR0tZN2c5dUZ4Y2M3eGtDV2dYaWRKZEdpaEczU3l5VFovT0lrWm9tUkc3Z29SQlh3PT0iLCJpIjoiTWxqODFsRnV6OEU4anpMbyIsInAiOiJ0RFZIS1c5OHRTbG1YTStwdmh6V1plb0Noc1cyZ3E3TEVYbjN4cU5QaGtRdXZQWmFvNjcwRzdjVzRCRXU5bnIrSnAxTkh2bjgxU0oyUnhhZ2dkdkNreXFqTndmZnhKT05POWF0eEJzPSIsInQiOiJxdUlrd2dGM3dEazI0V1NRbjg2WFN3PT0ifQ=="
+  },
+  "plaintext": {
+    "tit": "Sealed before the rotation",
+    "bdy": "Opens with the previous key only"
+  }
+}
