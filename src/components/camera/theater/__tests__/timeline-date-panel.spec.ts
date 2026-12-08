@@ -97,7 +97,13 @@ beforeEach(() => {
   asked.length = 0
   answers.clear()
 })
-afterEach(cleanup)
+afterEach(async () => {
+  cleanup()
+  // react-native-web reports scroll END from a 100 ms timer that unmounting does not
+  // clear: let it run while the DOM still exists, or it fires after the environment
+  // is torn down and throws `window is not defined`.
+  await new Promise((r) => setTimeout(r, 150))
+})
 
 describe('a read that has not answered', () => {
   it('loading: the spinner shows, no month is dimmed, nothing is said to have failed', () => {
