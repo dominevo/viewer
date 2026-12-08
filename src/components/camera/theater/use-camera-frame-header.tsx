@@ -57,6 +57,8 @@ const PRIORITY = { quality: 4, ptz: 3, settings: 2, linked: 1 } as const
 
 /** The status glyphs' size in the bar. */
 const BADGE_ICON = 18
+/** Windows at least this wide keep the date's caption; narrower ones show the day number. */
+const DATE_CAPTION_MIN_WIDTH = 390
 /** Height of one `MenuRow`, for placing the quality menu before it is measured. */
 const MENU_ROW_ESTIMATE = 48
 
@@ -238,8 +240,9 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
   const rightWidth = badgeCount === 0 ? 0 : badgeCount * BADGE_ICON + (badgeCount - 1) * SPACING.md
   const available = windowWidth - 2 * SPACING.lg - insets.left - insets.right
   // The tier word sits beside the gauge while there is room for it; on a phone that has to give
-  // up room it goes first, then the date's caption shrinks to the day number, and only then do the
-  // lowest-priority controls move behind `⋯` (never the badges).
+  // up room it goes first, then the lowest-priority controls move behind `⋯` (never the badges).
+  // The date keeps its caption ("Today", "3 Dec") down to a 390 pt phone; only a window narrower
+  // than that trades it for the bare day number, before any control moves.
   const { fit, left } = useMemo((): { readonly fit: BarFit; readonly left: readonly ShellActionDecl[] } => {
     const captioned = actions.map((a) =>
       a.id === 'quality' && qualityLabel !== undefined ? { ...a, caption: qualityLabel } : a,
@@ -247,22 +250,13 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
     if (!phone) return { fit: { inline: captioned, overflow: [], used: 0 }, left: leftActions }
     const compactCaption = dateCompactLabel?.()
     const compactLeft =
-      compactCaption === undefined
+      compactCaption === undefined || windowWidth >= DATE_CAPTION_MIN_WIDTH
         ? leftActions
         : leftActions.map((a) => (a.id === 'date' ? { ...a, caption: compactCaption } : a))
-    const attempts: readonly { readonly left: readonly ShellActionDecl[]; readonly actions: readonly ShellActionDecl[] }[] = [
-      { left: leftActions, actions: captioned },
-      { left: leftActions, actions },
-      { left: compactLeft, actions },
-    ]
-    let last = { fit: fitBarActions({ available, left: compactLeft, actions, rightWidth }), left: compactLeft }
-    for (const attempt of attempts) {
-      const fitted = fitBarActions({ available, left: attempt.left, actions: attempt.actions, rightWidth })
-      last = { fit: fitted, left: attempt.left }
-      if (fitted.overflow.length === 0) break
-    }
-    return last
-  }, [actions, qualityLabel, phone, available, leftActions, rightWidth, dateCompactLabel])
+    const withTier = fitBarActions({ available, left: compactLeft, actions: captioned, rightWidth })
+    if (withTier.overflow.length === 0) return { fit: withTier, left: compactLeft }
+    return { fit: fitBarActions({ available, left: compactLeft, actions, rightWidth }), left: compactLeft }
+  }, [actions, qualityLabel, phone, available, leftActions, rightWidth, dateCompactLabel, windowWidth])
 
   useShellHeader(
     { back: onBack, leftActions: left, actions: fit.inline, overflowActions: fit.overflow, right },

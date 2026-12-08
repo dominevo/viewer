@@ -244,16 +244,19 @@ describe('room in the bar', () => {
     expect(byId(root, 'shell-top-bar-overflow')).toBeNull()
   })
 
-  it('the worst case at 390 pt (PTZ, battery, link) fits on one line without ⋯', async () => {
+  it('the worst case at 390 pt keeps the date CAPTION, loses the tier word, then spills controls into ⋯', async () => {
     setTestViewport(PHONE_390)
     const root = await open(BUSY_CAMERA, BUSY_HUB)
     await settle()
-    // The tier word gave way before any control did.
+    // The tier word gave way first.
     expect(byId(root, 'timeline-action-quality')?.textContent).toBe('')
-    for (const id of ['timeline-date-pill', 'timeline-nav-camera', ...RIGHT, 'timeline-action-ptz']) {
+    // The date reads "Today" (the camera opens on today), never the bare day number.
+    const pill = byId(root, 'timeline-date-pill')?.textContent ?? ''
+    expect(pill).toMatch(/^[A-Za-z]/)
+    expect(pill).not.toMatch(/^\d+$/)
+    for (const id of ['timeline-date-pill', 'timeline-nav-camera']) {
       expect(has(root, id), id).toBe(true)
     }
-    expect(has(root, 'shell-top-bar-overflow')).toBe(false)
     const labels = [...bar(root).querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? '')
     expect(labels.some((l) => /^Battery/.test(l))).toBe(true)
     expect(labels.some((l) => /^Connection/.test(l))).toBe(true)
@@ -270,6 +273,8 @@ describe('room in the bar', () => {
     expect(has(root, 'shell-top-bar-overflow')).toBe(true)
     expect(has(root, 'timeline-action-linked')).toBe(false)
     expect(has(root, 'timeline-action-settings')).toBe(false)
+    // Only below 390 pt does the date trade its caption for the day number.
+    expect(byId(root, 'timeline-date-pill')?.textContent ?? '').toMatch(/^\d{1,2}$/)
     // Behind ⋯ the control still works: the menu lists it.
     act(() => {
       fireEvent.click(byId(root, 'shell-top-bar-overflow') as Element)
