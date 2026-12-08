@@ -24,9 +24,9 @@ afterEach(() => {
   notice.mockReset()
 })
 
-function mount(bridge: object) {
+function mount(bridge: object, submitting = false) {
   return render(
-    React.createElement(ThemeProvider, null, React.createElement(DesktopUpdateLine, { bridge })),
+    React.createElement(ThemeProvider, null, React.createElement(DesktopUpdateLine, { bridge, submitting })),
   )
 }
 const flush = async (): Promise<void> => {
@@ -90,5 +90,15 @@ describe('DesktopUpdateLine', () => {
       fireEvent.click(screen.getByRole('button'))
     })
     expect(notice).not.toHaveBeenCalled()
+  })
+
+  it('does not install while a sign-in is in flight', async () => {
+    const installUpdate = vi.fn(async () => ({ status: 'installing' }))
+    mount({ updateStatus: async () => ({ state: 'ready', version: '2.0.0' }), installUpdate }, true)
+    await flush()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button'))
+    })
+    expect(installUpdate).not.toHaveBeenCalled()
   })
 })

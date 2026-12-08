@@ -29,6 +29,7 @@ import { startWebSignin, type WebSigninRun } from '../auth/web-signin-flow.js'
 import { handoffLang } from '../device-cert/app-login-handoff.js'
 import { findDesktopBridge, runDesktopSignin } from '../auth/desktop-signin.js'
 import { forgetNoticeKey, parseForgetResult, shellExtras } from '../auth/desktop-shell.js'
+import { Button } from '../components/ui/Button.js'
 import { DesktopUpdateLine } from '../components/DesktopUpdateLine.js'
 import { useConfirm, useNotice } from '../components/ui/confirm.js'
 import { expoPkcePrimitives } from '../device-cert/pkce-expo.js'
@@ -697,14 +698,12 @@ export function LoginScreen({
             {disconnectedNotice && <ErrorAlert colors={colors} message={t('v2.device.disconnectedNotice')} />}
             {error.length > 0 && <ErrorAlert colors={colors} message={error} />}
             {resettableOrigin !== null && desktopBridgeNow !== null && (
-              <Pressable
-                accessibilityRole="button"
+              <Button
+                label={t('v2.login.desktopCert.forget')}
+                kind="secondary"
                 disabled={submitting}
                 onPress={() => void handleForgetCertificate(desktopBridgeNow, resettableOrigin)}
-                style={{ alignItems: 'center' }}
-              >
-                <Text style={{ color: colors.primary, fontSize: 14 }}>{t('v2.login.desktopCert.forget')}</Text>
-              </Pressable>
+              />
             )}
             {slowHost !== null && (
               <Text
@@ -772,7 +771,7 @@ export function LoginScreen({
             )}
           </View>
 
-          {desktopBridgeNow !== null && <DesktopUpdateLine bridge={desktopBridgeNow} />}
+          {desktopBridgeNow !== null && <DesktopUpdateLine bridge={desktopBridgeNow} submitting={submitting} />}
 
           {Platform.OS !== 'web' && deviceCertificatesSupported() && (
             <Pressable

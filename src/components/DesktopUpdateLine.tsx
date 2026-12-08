@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../theme/theme-provider.js'
-import { SPACING } from '../theme/tokens.js'
+import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
+import { Button } from './ui/Button.js'
 import { useNotice } from './ui/confirm.js'
 import { log } from '../lib/logger.js'
 import {
@@ -20,7 +21,14 @@ import {
  * "v<version> · Update and restart" under the login form, inside the desktop shell only.
  * The version shows when the shell reports one; the button only for an installable update.
  */
-export function DesktopUpdateLine({ bridge }: { readonly bridge: object }): React.ReactElement | null {
+export function DesktopUpdateLine({
+  bridge,
+  submitting = false,
+}: {
+  readonly bridge: object
+  /** A sign-in is in flight: installing would drop it, so the button waits. */
+  readonly submitting?: boolean
+}): React.ReactElement | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const notice = useNotice()
@@ -69,14 +77,20 @@ export function DesktopUpdateLine({ bridge }: { readonly bridge: object }): Reac
 
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: SPACING.md }}>
-      {version !== null && <Text style={{ color: colors.foregroundSubtle, fontSize: 13 }}>{versionLabel}</Text>}
-      {version !== null && showButton && <Text style={{ color: colors.foregroundSubtle, fontSize: 13 }}>·</Text>}
+      {version !== null && (
+        <Text style={{ color: colors.foregroundSubtle, fontSize: TYPOGRAPHY.size.sm }}>{versionLabel}</Text>
+      )}
+      {version !== null && showButton && (
+        <Text style={{ color: colors.foregroundSubtle, fontSize: TYPOGRAPHY.size.sm }}>·</Text>
+      )}
       {showButton && (
-        <Pressable accessibilityRole="button" disabled={installing} onPress={() => void install()}>
-          <Text style={{ color: colors.primary, fontSize: 13, opacity: installing ? 0.5 : 1 }}>
-            {t('v2.login.desktopUpdate.install')}
-          </Text>
-        </Pressable>
+        <Button
+          label={t('v2.login.desktopUpdate.install')}
+          kind="secondary"
+          disabled={submitting}
+          busy={installing}
+          onPress={() => void install()}
+        />
       )}
     </View>
   )
