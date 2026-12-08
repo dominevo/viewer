@@ -42,6 +42,8 @@ export type PushRegistrationFailureReason = 'unreachable' | 'rejected' | 'unauth
 export interface PushRegistrationFailure {
   readonly ok: false
   readonly reason: PushRegistrationFailureReason
+  /** A relay device made and not revoked (the revoke failed): the coordinator queues it, no secret inside. */
+  readonly revokeLater?: PushRegistrationRef
 }
 
 export type PushRegisterResult = { readonly ok: true; readonly registration: PushRegistration } | PushRegistrationFailure
@@ -56,3 +58,6 @@ export interface PushRegistrationProvider {
   /** Stops pushing to this phone. Idempotent: a registration that is already gone is `ok`. */
   unregister(ref: PushRegistrationRef): Promise<PushUnregisterResult>
 }
+
+/** A queued entry for a relay device the hub never learned of; `unregister` revokes it at the relay by assertion. */
+export const RELAY_ONLY_PREFIX = 'relay-only:'

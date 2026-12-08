@@ -18,7 +18,7 @@ function ok<T>(value: T): HubPushResult<T> {
   return { ok: true, value }
 }
 
-function setup(options: { hubRegisterPush?: HubPushResult<true>; relayStatus?: number } = {}) {
+function setup(options: { hubRegisterPush?: HubPushResult<true>; relayStatus?: number; challengeStatus?: number; deleteStatus?: number } = {}) {
   const hubCalls: Array<[string, unknown]> = []
   const hub: HubPushApi = {
     getPushRelayInfo: async () => ok({ relayBaseUrl: 'https://relay.example.test', hubId: 'hub-0001-aaaa' }),
@@ -42,10 +42,11 @@ function setup(options: { hubRegisterPush?: HubPushResult<true>; relayStatus?: n
   const relayCalls: Array<{ url: string; init: RelayFetchInit }> = []
   const fetch: RelayFetch = async (url, init) => {
     relayCalls.push({ url, init })
-    if (url.endsWith('/challenge')) return { status: 200, json: async () => ({ challenge: CHALLENGE }) }
+    if (url.endsWith('/challenge')) return { status: options.challengeStatus ?? 200, json: async () => ({ challenge: CHALLENGE }) }
     if (init.method === 'POST') {
       return { status: options.relayStatus ?? 201, json: async () => ({ relayDeviceId: RELAY_ID, sendCredential: CREDENTIAL }) }
     }
+    if (init.method === 'DELETE' && init.headers.authorization !== undefined && options.deleteStatus !== undefined) return { status: options.deleteStatus, json: async () => ({}) }
     return { status: 200, json: async () => ({ status: 'ok' }) }
   }
   const attest: RelayAttestPort = { keyId: async () => 'attest-key', attest: async () => 'att', assert: async () => 'asr' }
@@ -99,10 +100,33 @@ describe('hub relay provider', () => {
     expect(revoke?.init.headers.authorization).toBe(`Bearer ${CREDENTIAL}`)
   })
 
+  it('a revoke that fails is handed to the coordinator by assertion, with no secret in it', async () => {
+    const t = setup({ hubRegisterPush: { ok: false, reason: 'unreachable' }, deleteStatus: 503 })
+    const result = await t.provider.register(REQUEST)
+    expect(result).toEqual({
+      ok: false,
+      reason: 'unreachable',
+      revokeLater: { deviceId: `relay-only:${RELAY_ID}`, relayDeviceId: RELAY_ID, appAttestKeyId: 'attest-key' },
+    })
+    expect(JSON.stringify(result)).not.toContain(CREDENTIAL)
+    // later: the queued entry is revoked at the relay with an assertion, without touching the hub
+    const calls = t.relayCalls.length
+    expect(await t.provider.unregister({ deviceId: `relay-only:${RELAY_ID}`, relayDeviceId: RELAY_ID, appAttestKeyId: 'attest-key' })).toEqual({ ok: true })
+    const del = t.relayCalls.slice(calls).find((c) => c.init.method === 'DELETE')
+    expect(del?.init.headers['x-relay-assertion']).toBe('asr')
+    expect(del?.init.headers.authorization).toBeUndefined()
+  })
+
   it('a relay that refuses never reaches the hub registration', async () => {
     const t = setup({ relayStatus: 409 })
     expect(await t.provider.register(REQUEST)).toEqual({ ok: false, reason: 'rejected' })
-    expect(t.hubCalls.map(([name]) => name)).toEqual(['ensureDevice'])
+    expect(t.hubCalls).toEqual([])
+  })
+
+  it('a relay that is switched off (404) makes no hub call at all', async () => {
+    const t = setup({ relayStatus: 404, challengeStatus: 404 })
+    expect(await t.provider.register(REQUEST)).toEqual({ ok: false, reason: 'unsupported' })
+    expect(t.hubCalls).toEqual([])
   })
 
   it('a token change asserts at the relay and then tells the hub', async () => {

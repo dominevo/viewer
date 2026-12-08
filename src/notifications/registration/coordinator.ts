@@ -71,6 +71,7 @@ export interface CoordinatorDeps {
   readonly deviceName: () => string
   readonly onState: (state: RegistrationState) => void
   readonly onError: (message: string, error: unknown) => void
+  readonly onInfo?: (message: string, detail: unknown) => void
 }
 
 export interface RegistrationCoordinator {
@@ -90,6 +91,12 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const queued = await deps.meta.loadToRevoke()
     if (queued.some((entry) => entry.deviceId === ref.deviceId)) return
     await deps.meta.saveToRevoke([...queued, ref])
+  }
+
+  async function dropQueued(deviceId: string): Promise<void> {
+    const queued = await deps.meta.loadToRevoke()
+    const kept = queued.filter((entry) => entry.deviceId !== deviceId)
+    if (kept.length !== queued.length) await deps.meta.saveToRevoke(kept)
   }
 
   /** Revokes what is queued. Unreachable and unauthorized stay for the next sync; a refusal is final and dropped. */
@@ -133,8 +140,19 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       publicKeyJwk: key.publicKeyJwk,
       keyFingerprint: key.keyFingerprint,
     })
-    if (!result.ok) return { kind: 'failed', reason: result.reason }
+    if (!result.ok) {
+      if (result.revokeLater !== undefined) await enqueue(result.revokeLater).catch(() => undefined)
+      // A relay that is not switched on is no failure: nothing was made, and the next foreground asks again.
+      if (result.reason === 'unsupported') {
+        deps.onInfo?.('push relay is not available, not registering', result.reason)
+        return NOT_REGISTERED
+      }
+      return { kind: 'failed', reason: result.reason }
+    }
     const { registration } = result
+    // The hub may hand back the id of a registration still queued for revoke: that entry would now unregister
+    // the fresh one, so it goes.
+    await dropQueued(registration.deviceId).catch(() => undefined)
     const next: RegistrationMeta = {
       deviceId: registration.deviceId,
       apnsToken: token,

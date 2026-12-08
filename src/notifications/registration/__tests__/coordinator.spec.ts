@@ -238,6 +238,33 @@ describe('registration coordinator', () => {
     expect(t.getToRevoke()).toEqual([])
   })
 
+  it('a queued revoke of a hub id the new registration got again never unregisters the fresh one', async () => {
+    const t = setup()
+    t.provider.fixedDeviceId = 'fake-device-1'
+    await t.coordinator.sync()
+    t.setEnabled(false)
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' })
+    await t.coordinator.sync()
+    expect(t.getToRevoke().map((r) => r.deviceId)).toEqual(['fake-device-1'])
+    // back on while the hub still cannot revoke: the registration answers with the same hub id
+    t.setEnabled(true)
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' }, ['unregister'])
+    expect((await t.coordinator.sync()).kind).toBe('registered')
+    expect(t.getToRevoke()).toEqual([])
+    t.provider.failNextWith(null)
+    const calls = t.provider.unregistered.length
+    await t.coordinator.sync()
+    expect(t.provider.unregistered).toHaveLength(calls)
+  })
+
+  it('a relay that is not switched on is the quiet not-registered state, not a failure', async () => {
+    const t = setup()
+    t.provider.failNextWith({ ok: false, reason: 'unsupported' })
+    expect(await t.coordinator.sync()).toEqual({ kind: 'not-registered' })
+    expect(t.getMeta()).toBeNull()
+    expect(t.keys.current).toBeNull()
+  })
+
   it('a failure is reported with its reason, writes nothing and does not loop', async () => {
     const t = setup()
     t.provider.failNextWith({ ok: false, reason: 'unreachable' })

@@ -15,6 +15,7 @@ import type {
   PushRegistrationRequest,
   PushUnregisterResult,
 } from './provider.js'
+import { RELAY_ONLY_PREFIX } from './provider.js'
 import { createRelayClient, type RelayAttestPort, type RelayClient, type RelayFetch } from './relay-client.js'
 
 export interface PersonalDeviceIdentity {
@@ -52,14 +53,7 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
     async register(request: PushRegistrationRequest): Promise<PushRegisterResult> {
       const relay = await relayFor()
       if (!relay.ok) return relay
-      const installationId = await deps.identity.installationId()
-      const device = await deps.hub.ensureDevice({
-        installationId,
-        ...deps.identity.describe(),
-        name: request.deviceName,
-      })
-      if (!device.ok) return device
-
+      // The relay first: a relay that is not switched on (404) must leave no trace on the hub.
       const registered = await relay.relay.register({
         appId: request.appId,
         apnsToken: request.apnsToken,
@@ -68,6 +62,26 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
       if (!registered.ok) return registered
       const { relayDeviceId, sendCredential, appAttestKeyId } = registered.value
 
+      // The hub does not hold the credential until it accepts it: on any hub failure the relay device just made is
+      // revoked with the credential only we have; if that fails too it is queued by assertion (no secret kept).
+      const undo = async (failure: PushRegistrationFailure): Promise<PushRegistrationFailure> => {
+        const revoked = await relay.relay.revoke({ relayDeviceId, credential: sendCredential })
+        if (revoked.ok) return failure
+        deps.onError('relay device could not be revoked after the hub refused it', revoked.reason)
+        return {
+          ok: false,
+          reason: failure.reason,
+          revokeLater: { deviceId: `${RELAY_ONLY_PREFIX}${relayDeviceId}`, relayDeviceId, appAttestKeyId },
+        }
+      }
+
+      const installationId = await deps.identity.installationId()
+      const device = await deps.hub.ensureDevice({
+        installationId,
+        ...deps.identity.describe(),
+        name: request.deviceName,
+      })
+      if (!device.ok) return undo(device)
       const stored = await deps.hub.registerPush({
         deviceId: device.value,
         installationId,
@@ -79,12 +93,7 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
         keyFingerprint: request.keyFingerprint,
         relay: { relayDeviceId, sendCredential },
       })
-      if (!stored.ok) {
-        // The hub does not hold the credential: revoke the device just made, with the credential only we have.
-        const revoked = await relay.relay.revoke({ relayDeviceId, credential: sendCredential })
-        if (!revoked.ok) deps.onError('relay device could not be revoked after the hub refused it', revoked.reason)
-        return stored
-      }
+      if (!stored.ok) return undo(stored)
       return {
         ok: true,
         registration: {
@@ -131,6 +140,16 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
     },
 
     async unregister(ref): Promise<PushUnregisterResult> {
+      if (ref.deviceId.startsWith(RELAY_ONLY_PREFIX)) {
+        if (ref.relayDeviceId === undefined || ref.appAttestKeyId === undefined) return { ok: true }
+        const relay = await relayFor()
+        if (!relay.ok) return relay
+        const revoked = await relay.relay.revokeByAssertion({
+          relayDeviceId: ref.relayDeviceId,
+          appAttestKeyId: ref.appAttestKeyId,
+        })
+        return revoked.ok ? { ok: true } : revoked
+      }
       const deviceId = parseDeviceId(ref)
       // An id the hub never issued cannot be revoked: nothing to retry.
       if (deviceId === null) return { ok: true }

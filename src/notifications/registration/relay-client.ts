@@ -56,6 +56,8 @@ export interface RelayClient {
   register(input: { appId: string; apnsToken: string; hubId: string | null }): Promise<RelayResult<RelayRegistered>>
   updateToken(input: { relayDeviceId: string; appAttestKeyId: string; apnsToken: string }): Promise<RelayResult<void>>
   revoke(input: { relayDeviceId: string; credential: string }): Promise<RelayResult<void>>
+  /** Revoke with an App Attest assertion (no body), for a device whose credential was never kept. */
+  revokeByAssertion(input: { relayDeviceId: string; appAttestKeyId: string }): Promise<RelayResult<void>>
 }
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
@@ -176,6 +178,27 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
       if (answer === null) return { ok: false, reason: 'unreachable' }
       // A revoked device answers 403 {status:'revoked'}: not an authorization problem, the device must be made again.
       if (answer.status === 403 && stringField(answer.body, 'status') === 'revoked') return { ok: false, reason: 'rejected' }
+      if (answer.status < 200 || answer.status >= 300) return { ok: false, reason: failureOf(answer.status) }
+      return { ok: true, value: undefined }
+    },
+
+    async revokeByAssertion({ relayDeviceId, appAttestKeyId }) {
+      const issued = await challenge()
+      if (!issued.ok) return issued
+      const path = `${API_PREFIX}/devices/${relayDeviceId}`
+      let assertion: string
+      try {
+        const canonical = ['v1', 'assert', 'DELETE', path, issued.value, toHex(sha256(encode('')))].join('|')
+        assertion = await deps.attest.assert(appAttestKeyId, clientDataHash(canonical))
+      } catch {
+        return { ok: false, reason: 'rejected' }
+      }
+      const answer = await send(path, {
+        method: 'DELETE',
+        headers: { 'x-relay-challenge': issued.value, 'x-relay-assertion': assertion },
+      })
+      if (answer === null) return { ok: false, reason: 'unreachable' }
+      if (answer.status === 404) return { ok: true, value: undefined }
       if (answer.status < 200 || answer.status >= 300) return { ok: false, reason: failureOf(answer.status) }
       return { ok: true, value: undefined }
     },

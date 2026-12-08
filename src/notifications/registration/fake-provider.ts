@@ -18,6 +18,8 @@ export class FakeRegistrationProvider implements PushRegistrationProvider {
   private failure: PushRegistrationFailure | null = null
   private failing: ReadonlySet<FakeProviderCall> | null = null
   private counter = 0
+  /** When set, every registration gets this hub id (the hub hands the same personal device back). */
+  fixedDeviceId: string | null = null
 
   /** Fails every call, or only the named ones; `null` clears it. */
   failNextWith(failure: PushRegistrationFailure | null, only?: readonly FakeProviderCall[]): void {
@@ -38,7 +40,7 @@ export class FakeRegistrationProvider implements PushRegistrationProvider {
     return {
       ok: true,
       registration: {
-        deviceId: `fake-device-${this.counter}`,
+        deviceId: this.fixedDeviceId ?? `fake-device-${this.counter}`,
         keyFingerprint: request.keyFingerprint,
         relayDeviceId: `fake-relay-${this.counter}`,
         appAttestKeyId: `fake-attest-${this.counter}`,
