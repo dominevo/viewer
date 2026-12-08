@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest'
 import {
   dayBounds,
   dayStartForOffset,
-  libraryDateLabel,
   localDayBounds,
   localDayOffset,
   shiftLocalDay,
@@ -105,24 +104,5 @@ describe('shiftLocalDay — calendar ±1, same wall clock', () => {
     const fwd = new Date(shiftLocalDay(noon, 1))
     expect([back.getFullYear(), back.getMonth(), back.getDate(), back.getHours()]).toEqual([2026, 2, 28, 12])
     expect([fwd.getFullYear(), fwd.getMonth(), fwd.getDate(), fwd.getHours()]).toEqual([2026, 2, 30, 12])
-  })
-})
-
-describe('libraryDateLabel — the chip\'s words', () => {
-  it('Today, Yesterday, then the short date with its weekday', () => {
-    expect(libraryDateLabel(startOfLocalDay(NOW), NOW, 'en-GB', LABELS)).toBe('MARK-Today')
-    expect(libraryDateLabel(dayStartForOffset(1, NOW), NOW, 'en-GB', LABELS)).toBe('MARK-Yesterday')
-    const label = libraryDateLabel(dayStartForOffset(3, NOW), NOW, 'en-GB', LABELS)
-    expect(label).toContain('20')
-    expect(label).toContain('Oct')
-    expect(label).not.toContain('2026')
-  })
-
-  it('names the year only when it is not this one', () => {
-    expect(libraryDateLabel(new Date(2025, 11, 31).getTime(), NOW, 'en-GB', LABELS)).toContain('2025')
-  })
-
-  it('no day picked reads "All dates"', () => {
-    expect(libraryDateLabel(null, NOW, 'en-GB', LABELS)).toBe('MARK-All dates')
   })
 })

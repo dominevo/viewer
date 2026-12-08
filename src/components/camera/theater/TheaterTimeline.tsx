@@ -107,7 +107,7 @@ import {
   type TapPlacement,
 } from './timeline-card-centering.js'
 import { clipExitResumeMs } from '../../../clips/clip-exit-resume.js'
-import { useRecordingMode, useRecordingAvailability, useDaysWithRecordings } from '../../../data/use-recording.js'
+import { useRecordingMode, useRecordingAvailability } from '../../../data/use-recording.js'
 import { useTimelineScrub } from './use-timeline-scrub.js'
 import { useTabletViewport } from '../../../hooks/use-responsive.js'
 import { useTimelineDeferral } from './use-timeline-deferral.js'
@@ -146,9 +146,8 @@ import { composeHeatmapBins, filterDetectionsByKind } from './event-highlights.j
 import { usePaletteView } from '../../../../shared/palette.js'
 import { filterEventsByZone, resolveFrameSize, zonePillAction } from './zone-filter.js'
 import { collapseToMacro, expandSelectionToServerClasses } from '../../../data/event-kinds.js'
-import { monthBoundsForMs } from '../../ui/calendar-grid.js'
 import { shiftLocalDay } from '../../../lib/local-day.js'
-import { dayAtSameTime, dateLabel } from '../../../recording/day-nav.js'
+import { dateLabel } from '../../../recording/day-nav.js'
 import { useDateLocale } from '../../../lib/date-locale.js'
 import { useSettings } from '../../../data/use-settings.js'
 import { useDeviceTracks } from '../../../data/use-device-tracks.js'
@@ -188,7 +187,6 @@ import {
   type FaultSource,
   type TimelineFaultSignals,
 } from './timeline-faults.js'
-import { resolveRecordingDaysStatus } from './recording-days-status.js'
 import { useTimelineActivity } from '../../../data/use-timeline-activity.js'
 import { clusterCardHeight } from './cluster-frame-box.js'
 import { memberSeekMs } from './cluster-members.js'
@@ -1139,47 +1137,16 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     if (props.mode !== 'seeking') settledDayFromRef.current = dayFrom
   }, [dayFrom, props.mode, clipsMode])
 
-  // Date panel: the anchored month. The hook fetches the recording-day dots only
-  // while that panel owns the body.
-  const [pickerAnchorMs, setPickerAnchorMs] = useState(dayFrom)
-  const { fromMs: pickerMonthFrom, toMs: pickerMonthTo } = useMemo(
-    () => monthBoundsForMs(pickerAnchorMs),
-    [pickerAnchorMs],
-  )
-  const recordingDaysQuery = useDaysWithRecordings(
-    scopeIds,
-    pickerMonthFrom,
-    pickerMonthTo,
-    panel?.kind === 'date',
-  )
-  const recordingDays = recordingDaysQuery.data?.days
-
   const onSeek = props.onSeek
-  const handleOpenPicker = useCallback(() => {
-    setPickerAnchorMs(dayFrom)
-    togglePanel('date')
-  }, [dayFrom, togglePanel])
-  const handlePickDay = useCallback(
-    (dayEpoch: number) => {
-      closePanel()
-      onSeek(dayAtSameTime(viewedEpoch, dayEpoch, nowMs), 'timeline')
-    },
-    [closePanel, onSeek, viewedEpoch, nowMs],
-  )
-  // The date panel's hour cells: an exact epoch, no same-time mapping.
-  const handlePickTime = useCallback(
+  const handleOpenPicker = useCallback(() => togglePanel('date'), [togglePanel])
+  // The picker's one button: an exact instant (its "Same time" is resolved there).
+  const handleCommitDate = useCallback(
     (epochMs: number) => {
       closePanel()
       onSeek(epochMs, 'timeline')
     },
     [closePanel, onSeek],
   )
-  const handleChangeMonth = useCallback((delta: number) => {
-    setPickerAnchorMs((prev) => {
-      const d = new Date(prev)
-      return new Date(d.getFullYear(), d.getMonth() + delta, 1, 0, 0, 0, 0).getTime()
-    })
-  }, [])
 
   const activeEpoch = props.activeEpoch
 
@@ -1826,18 +1793,6 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     [connectionState, faultSignals, dismissedFaults],
   )
 
-  // The date picker's own fault, kept OUT of the notice above on purpose: that
-  // notice is docked under the playback bar, and while the date panel owns the
-  // body the operator is looking at the calendar. A report about the calendar
-  // belongs in the calendar. Same rule, one screen further in.
-  const recordingDaysStatus = resolveRecordingDaysStatus({
-    connected: connectionState === 'connected',
-    failed: recordingDaysQuery.isError,
-    fetching: recordingDaysQuery.isFetching,
-    // The multi-camera month: the call worked, some cameras did not answer, and
-    // the dots below are the union of the ones that did.
-    unknownCameras: recordingDaysQuery.data?.unknownIds.length ?? 0,
-  })
   const retryFault = useCallback(
     (source: FaultSource): void => {
       if (source === 'stream') {
@@ -2606,7 +2561,8 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
         deviceId: props.deviceId,
         battery,
         networkLink,
-        dateLabel: (format) => dateLabel(dayFrom, nowMs, t, dateLocale, format),
+        dateLabel: () => dateLabel(dayFrom, nowMs, t, dateLocale),
+        dateCompactLabel: () => String(new Date(dayFrom).getDate()),
         onOpenDatePicker: handleOpenPicker,
         onPickCamera: canPickCamera ? toggleCamera : undefined,
         cameraPickerOpen: panel?.kind === 'cameraSwitcher',
@@ -2645,7 +2601,6 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   const frameOverlay = useCameraFrameHeader({
     ...toolbarProps,
     enabled: barInFrame,
-    wide: shape === 'wide',
   })
   const toolbarEl = barInFrame ? null : <TimelineToolbarInline {...toolbarProps} hideBack={props.hideBack} />
 
@@ -2891,14 +2846,11 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             eventKinds: activityFilter.eventKinds,
           }}
           dateBinding={{
-            monthAnchorMs: pickerAnchorMs,
+            scope: scopeIds,
             selectedDayMs: dayFrom,
-            daysSet: recordingDays ?? EMPTY_DAYS,
-            daysStatus: recordingDaysStatus,
+            referenceMs: viewedEpoch,
             nowMs,
-            onChangeMonth: handleChangeMonth,
-            onPick: handlePickDay,
-            onPickTime: handlePickTime,
+            onCommit: handleCommitDate,
           }}
           clusterBinding={{
             onSeek: onDetailSeek,
@@ -3068,9 +3020,6 @@ const EMPTY_COVERAGE: readonly TimeRange[] = []
 
 /** Stable empty list — a fresh literal would remint `scopeGaps` every render. */
 const EMPTY_IDS: readonly number[] = []
-
-/** Stable empty set, so the date binding does not remint one every render. */
-const EMPTY_DAYS: ReadonlySet<number> = new Set<number>()
 
 const styles = StyleSheet.create({
   container: {

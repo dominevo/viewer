@@ -1,4 +1,4 @@
-import { dayBounds, shiftLocalDay } from '../lib/local-day.js'
+import { friendlyDateLabel } from '../lib/friendly-date.js'
 
 /** Day-navigation helpers for the theater date selector. */
 
@@ -15,13 +15,9 @@ export function dayAtSameTime(currentEpoch: number, targetDayMidnightEpoch: numb
   return t > nowMs ? nowMs : t
 }
 
-/** How much of the date the pill draws: the full label, a short one, or the day number. */
-export type DateLabelFormat = 'full' | 'short' | 'day'
-
 /**
- * "Oggi" / "Ieri" / a localized "Mar 17 Giu"-style date for the date pill.
- * `short` drops the weekday ("17 giu"; today and yesterday keep their word),
- * `day` is the day number alone.
+ * The date chip's caption: the one app-wide rule (`friendlyDateLabel`) with the
+ * camera page's own words for today and yesterday.
  */
 export function dateLabel(
   dayFromMs: number,
@@ -29,16 +25,9 @@ export function dateLabel(
   t: (key: string) => string,
   /** The app's language (`useDateLocale()`), never the runtime's. */
   locale: string,
-  format: DateLabelFormat = 'full',
 ): string {
-  if (format === 'day') return String(new Date(dayFromMs).getDate())
-  const dayStart = dayBounds(dayFromMs).startMs
-  const todayStart = dayBounds(nowMs).startMs
-  if (dayStart === todayStart) return t('v2.theater.today')
-  if (dayStart === shiftLocalDay(todayStart, -1)) return t('v2.theater.yesterday')
-  return new Date(dayFromMs).toLocaleDateString(locale, {
-    ...(format === 'full' ? { weekday: 'short' as const } : {}),
-    day: 'numeric',
-    month: 'short',
+  return friendlyDateLabel(dayFromMs, nowMs, locale, {
+    today: t('v2.theater.today'),
+    yesterday: t('v2.theater.yesterday'),
   })
 }

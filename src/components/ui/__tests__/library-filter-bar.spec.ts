@@ -203,43 +203,46 @@ describe('HeaderOverflowMenu', () => {
   })
 })
 
-// The timeline's date control without the time (operator, 2026-10-23): a
-// calendar chip whose menu is the kit `MonthCalendar`; a pick applies and closes.
+// The timeline's "go to" without the time (operator, 2026-10-23, planning#965): a
+// calendar chip that opens the kit `DateTimePicker` (`mode="date"`); its one
+// button applies and closes.
 describe('LibraryFilterBar — the date chip', () => {
   const NOW = new Date(2026, 9, 23, 16, 20).getTime()
   const today = new Date(2026, 9, 23).getTime()
-  const calendarOpen = (): boolean => document.querySelector('[data-testid="library-date-calendar"]') !== null
+  const pickerOpen = (): boolean => document.querySelector('[data-testid="library-date-picker"]') !== null
+  const dayPills = (): HTMLElement[] =>
+    [...document.querySelectorAll<HTMLElement>('[data-testid="library-date-picker"] [role="radio"]')]
+  const commit = (): HTMLElement | null => document.querySelector('[data-testid="datetime-commit"]')
 
-  it('reads Today, opens the month calendar and picks a day as its local midnight, then closes', async () => {
+  it('reads Today, opens the picker and commits a day as its local midnight, then closes', async () => {
     const onPick = vi.fn()
     mountScreen(
       React.createElement(LibraryFilterBar, { date: { dayMs: today, nowMs: NOW, onPick }, filters: [], onReset: vi.fn() }),
     )
     pressText(i18n.t('v2.calendar.today'))
-    await waitFor(() => expect(calendarOpen()).toBe(true))
+    await waitFor(() => expect(pickerOpen()).toBe(true))
     // A day of the shown month, by its number — the 20th.
-    const cell = [...document.querySelectorAll('[data-testid="library-date-calendar"] [role="button"]')].find(
-      (el) => el.textContent === '20',
-    )
+    const cell = dayPills().find((el) => el.textContent?.endsWith('20') === true)
     expect(cell).toBeDefined()
     if (cell) fireEvent.click(cell)
+    // Nothing is applied until the one button.
+    expect(onPick).not.toHaveBeenCalled()
+    const go = commit()
+    expect(go).not.toBeNull()
+    if (go) fireEvent.click(go)
     expect(onPick).toHaveBeenCalledWith(new Date(2026, 9, 20).getTime())
-    await waitFor(() => expect(calendarOpen()).toBe(false))
+    await waitFor(() => expect(pickerOpen()).toBe(false))
   })
 
-  it('a future day cannot be picked', async () => {
-    const onPick = vi.fn()
+  it('a future day is not offered', async () => {
     mountScreen(
-      React.createElement(LibraryFilterBar, { date: { dayMs: today, nowMs: NOW, onPick }, filters: [], onReset: vi.fn() }),
+      React.createElement(LibraryFilterBar, { date: { dayMs: today, nowMs: NOW, onPick: vi.fn() }, filters: [], onReset: vi.fn() }),
     )
     pressText(i18n.t('v2.calendar.today'))
-    await waitFor(() => expect(calendarOpen()).toBe(true))
-    // The LAST "28": the grid opens on the end of September (a past day).
-    const future = [...document.querySelectorAll('[data-testid="library-date-calendar"] [role="button"]')]
-      .filter((el) => el.textContent === '28')
-      .at(-1)
-    if (future) fireEvent.click(future)
-    expect(onPick).not.toHaveBeenCalled()
+    await waitFor(() => expect(pickerOpen()).toBe(true))
+    // The 28th of the current month is after "today" (the 23rd).
+    expect(dayPills().some((el) => el.textContent?.endsWith('28') === true && el.getAttribute('aria-label')?.includes('october') === true)).toBe(false)
+    expect(dayPills().some((el) => el.textContent?.endsWith('23') === true)).toBe(true)
   })
 
   it('as navigation (Events, Media): no "All dates", and a past day is not a narrowing', async () => {
@@ -255,19 +258,17 @@ describe('LibraryFilterBar — the date chip', () => {
     expect(chip).toBeUndefined()
   })
 
-  it('as a filter (People, Plates): "All dates" in the menu, a picked day offers Reset', async () => {
+  it('as a filter (People, Plates): "All dates" in the picker, a picked day offers Reset', async () => {
     const onPick = vi.fn()
     mountScreen(
       React.createElement(LibraryFilterBar, { date: { dayMs: null, nowMs: NOW, onPick, allowAll: true }, filters: [], onReset: vi.fn() }),
     )
     expect(byText(document.body, i18n.t('common.reset'))).toBeUndefined()
     pressText(i18n.t('v2.library.allDates'))
-    await waitFor(() => expect(calendarOpen()).toBe(true))
-    const inMenu = [...document.querySelectorAll('[data-testid="library-date-calendar"] [role="button"]')].find(
-      (el) => el.textContent === i18n.t('v2.library.allDates'),
-    )
-    expect(inMenu).toBeDefined()
-    if (inMenu) fireEvent.click(inMenu)
+    await waitFor(() => expect(pickerOpen()).toBe(true))
+    expect(document.querySelector('[data-testid="datetime-all-dates"]')).not.toBeNull()
+    const go = commit()
+    if (go) fireEvent.click(go)
     expect(onPick).toHaveBeenCalledWith(null)
     cleanup()
     mountScreen(

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { monthBounds, monthBoundsForMs, buildMonthGrid, buildHourGrid } from '../calendar-grid.js'
+import { monthBounds, monthBoundsForMs, buildHourGrid } from '../calendar-grid.js'
 
 describe('monthBounds', () => {
   it('returns local first-of-month → first-of-next-month', () => {
@@ -18,33 +18,8 @@ describe('monthBoundsForMs', () => {
   })
 })
 
-describe('buildMonthGrid', () => {
-  const now = new Date(2026, 5, 17, 12, 0, 0).getTime() // 2026-06-17 noon
-
-  it('returns 42 cells starting on a Monday', () => {
-    const cells = buildMonthGrid(2026, 5, now)
-    expect(cells).toHaveLength(42)
-    // June 1 2026 is a Monday → no leading days; first cell IS June 1.
-    expect(cells[0].epoch).toBe(new Date(2026, 5, 1, 0, 0, 0, 0).getTime())
-    expect(cells[0].inMonth).toBe(true)
-  })
-
-  it('flags inMonth correctly (June has 30 days)', () => {
-    const cells = buildMonthGrid(2026, 5, now)
-    expect(cells.filter((c) => c.inMonth)).toHaveLength(30)
-  })
-
-  it('flags future cells relative to today-midnight', () => {
-    const cells = buildMonthGrid(2026, 5, now)
-    const d18 = cells.find((c) => c.epoch === new Date(2026, 5, 18, 0, 0, 0, 0).getTime())
-    const d17 = cells.find((c) => c.epoch === new Date(2026, 5, 17, 0, 0, 0, 0).getTime())
-    expect(d18?.isFuture).toBe(true)
-    expect(d17?.isFuture).toBe(false) // today is not "future"
-  })
-})
-
 describe('buildHourGrid', () => {
-  // 2026-06-17 14:30 local — the "now" the month-grid suite already uses.
+  // 2026-06-17 14:30 local local.
   const now = new Date(2026, 5, 17, 14, 30, 0, 0).getTime()
   const day = new Date(2026, 5, 17, 0, 0, 0, 0).getTime()
 

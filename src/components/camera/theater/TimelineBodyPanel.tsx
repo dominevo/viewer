@@ -19,7 +19,7 @@ import { TimelinePtzPanel } from './TimelinePtzPanel.js'
 import type { ActivityFilter, TimelineBarKind } from './mock-data.js'
 import type { PositionedCluster } from './event-cluster.js'
 import type { TimelinePanel } from './timeline-layout.js'
-import type { RecordingDaysStatus } from './recording-days-status.js'
+import type { TimelineScope } from './timeline-scope-read.js'
 import type { OverlayConfig } from '../overlay/overlay-config.js'
 import type { GridHighlightSettings } from '../../../store/grid-store.js'
 import type { StreamQuality } from '../../../store/settings-store.js'
@@ -47,19 +47,15 @@ export interface TimelineFilterBinding {
   readonly eventKinds?: readonly EventKindDescriptor[]
 }
 
-/** The month calendar's state + reducers. */
+/** What the "go to" panel needs: the scope it reads footage for, and where it lands. */
 export interface TimelineDateBinding {
-  readonly monthAnchorMs: number
+  readonly scope: TimelineScope
   readonly selectedDayMs: number
-  readonly daysSet: ReadonlySet<number>
-  /** Whether those days were actually READ — see `recording-days-status`. */
-  readonly daysStatus: RecordingDaysStatus
+  /** The playhead: the picker's "Same time" is its time of day. */
+  readonly referenceMs: number
   readonly nowMs: number
-  readonly onChangeMonth: (deltaMonths: number) => void
-  /** Jump to a day at the SAME time of day as the playhead (`dayAtSameTime`). */
-  readonly onPick: (dayEpoch: number) => void
-  /** Jump to an exact epoch — the panel's day-at-hour selection. */
-  readonly onPickTime: (epochMs: number) => void
+  /** Go to this exact instant (the picker's one button). */
+  readonly onCommit: (epochMs: number) => void
 }
 
 /** The cluster detail's seek, and whether the moment has footage at all. */
@@ -303,14 +299,11 @@ export function TimelineBodyPanel({
     case 'date':
       return (
         <TimelineDatePanel
-          monthAnchorMs={dateBinding.monthAnchorMs}
+          scope={dateBinding.scope}
           selectedDayMs={dateBinding.selectedDayMs}
-          daysSet={dateBinding.daysSet}
-          daysStatus={dateBinding.daysStatus}
+          referenceMs={dateBinding.referenceMs}
           nowMs={dateBinding.nowMs}
-          onChangeMonth={dateBinding.onChangeMonth}
-          onPick={dateBinding.onPick}
-          onPickTime={dateBinding.onPickTime}
+          onCommit={dateBinding.onCommit}
           onClose={onClose}
         />
       )

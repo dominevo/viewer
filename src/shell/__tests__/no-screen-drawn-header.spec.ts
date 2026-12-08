@@ -49,7 +49,6 @@ const INSETS_TOP_ALLOWED: Readonly<Record<string, string>> = {
 /** Where a ‹ / ← glyph may be a control outside the shell: paging, in-panel back, the player. */
 const CHEVRON_ALLOWED: Readonly<Record<string, string>> = {
   "components/ui/CarouselPager.tsx": "pager: previous page",
-  "components/ui/MonthCalendar.tsx": "calendar: previous month",
   "components/camera/PtzControls.tsx": "pan left",
   "components/camera/theater/TimelineToolbarInline.tsx": "timeline toolbar: step back inside the picture's chrome",
   "components/camera/theater/TimelinePanelHost.tsx": "back inside a timeline panel over the picture",

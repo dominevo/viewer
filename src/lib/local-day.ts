@@ -74,33 +74,3 @@ export function dayStartForOffset(dayOffset: number, nowMs: number): number {
   const today = new Date(startOfLocalDay(nowMs))
   return new Date(today.getFullYear(), today.getMonth(), today.getDate() - Math.max(0, dayOffset), 0, 0, 0, 0).getTime()
 }
-
-export interface LibraryDateLabels {
-  readonly today: string
-  readonly yesterday: string
-  /** What the chip reads when no day is picked (a page that allows "every day"). */
-  readonly allDates: string
-}
-
-/**
- * The chip's words: "Today", "Yesterday", else the short locale date with its
- * weekday ("Mon 20 Oct"); `allDates` when no day is picked.
- */
-export function libraryDateLabel(
-  dayMs: number | null,
-  nowMs: number,
-  locale: string,
-  labels: LibraryDateLabels,
-): string {
-  if (dayMs === null) return labels.allDates
-  const offset = localDayOffset(dayMs, nowMs)
-  if (offset === 0) return labels.today
-  if (offset === 1) return labels.yesterday
-  const sameYear = new Date(dayMs).getFullYear() === new Date(nowMs).getFullYear()
-  return new Date(dayMs).toLocaleDateString(locale, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  })
-}

@@ -43,7 +43,6 @@ import type { NetworkLinkStatus } from '../../../data/use-network-link.js'
 import { GlassSurface } from '../../ui/GlassSurface.js'
 import { GlassPressable } from '../../ui/GlassButton.js'
 import { hapticTap } from '../../../lib/haptics.js'
-import type { DateLabelFormat } from '../../../recording/day-nav.js'
 import { fitToolbar, type ToolbarActionId } from './timeline-toolbar-fit.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
@@ -57,7 +56,9 @@ export interface TimelineToolbarInlineProps {
    *  sidebar, which already provides navigation. Default false (mobile). */
   readonly hideBack?: boolean
   /** Date pill label in the requested format (full / short / day number). */
-  readonly dateLabel: (format: DateLabelFormat) => string
+  readonly dateLabel: () => string
+  /** The date's caption when the bar is short of room: the bare day number. */
+  readonly dateCompactLabel?: () => string
   /** The camera this toolbar belongs to — the status card shows its stream. */
   readonly deviceId?: number
   readonly battery?: BatteryStatus | null
@@ -208,7 +209,7 @@ export const TimelineToolbarInline = memo(function TimelineToolbarInline(
               style={[styles.dateText, { color: colors.foreground }]}
               numberOfLines={1}
             >
-              {props.dateLabel(fit.dateFormat)}
+              {fit.dateFormat === 'day' && props.dateCompactLabel !== undefined ? props.dateCompactLabel() : props.dateLabel()}
             </Text>
             <ChevronDown size={Math.round(ICON * 0.75)} color={colors.foreground} />
           </GlassPressable>

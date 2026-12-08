@@ -101,36 +101,29 @@ describe('a query whose EMPTY answer is a claim must reject when it fails', () =
 
 describe('the failure reaches a surface that says something honest', () => {
   it('the calendar consults the status rule instead of the raw Set', () => {
-    const theater = read('components', 'camera', 'theater', 'TheaterTimeline.tsx')
-    expect(theater).toContain('resolveRecordingDaysStatus({')
-    expect(theater).toContain('failed: recordingDaysQuery.isError')
-    expect(theater).toContain('fetching: recordingDaysQuery.isFetching')
-    expect(theater).toContain('daysStatus: recordingDaysStatus')
+    const panel = read('components', 'camera', 'theater', 'TimelineDatePanel.tsx')
+    expect(panel).toContain('resolveRecordingDaysStatus({')
+    expect(panel).toContain('failed: days.isError')
+    expect(panel).toContain('fetching: days.isFetching')
   })
 
   it('the panel suppresses the dots AND says why — one without the other is the bug', () => {
     const panel = read('components', 'camera', 'theater', 'TimelineDatePanel.tsx')
-    // A dot is drawn only from a status that ANSWERED. `partial` joined
-    // `ready` on 2026-09-02, when the month became the whole view's: those dots
-    // came from cameras that did answer, and suppressing them to avoid
-    // over-claiming about the ones that did not would hide real footage. The
-    // incompleteness is said out loud instead, one line above the grid.
-    expect(panel).toContain(
-      "props.daysStatus === 'ready' || props.daysStatus === 'partial'",
+    // A dot is drawn only from a status that ANSWERED. `partial` joins `ready`:
+    // those dots came from cameras that did answer, and suppressing them to
+    // avoid over-claiming about the ones that did not would hide real footage.
+    // The incompleteness is said out loud instead, above the strips.
+    expect(panel).toContain("status === 'ready' || status === 'partial'")
+    expect(panel).toContain('footageDays = answered && days.data !== undefined')
+    // …and the picker dots a day only from a set it was GIVEN: `null`
+    // (unanswered) dots and dims nothing.
+    expect(read('components', 'ui', 'date-time-picker-model.ts')).toContain(
+      'input.footageDays?.has(dayMs) === true',
     )
-    expect(panel).toContain('markedDays={answered ? props.daysSet : null}')
-    // …and the kit calendar dots a day only from a set it was GIVEN: `null`
-    // (unanswered) dots nothing.
-    expect(read('components', 'ui', 'MonthCalendar.tsx')).toContain(
-      'const marked = markedDays !== null && markedDays.has(c.epoch)',
-    )
-    expect(panel).toContain("props.daysStatus === 'failed'")
+    expect(panel).toContain("status === 'failed'")
     expect(panel).toContain("t('v2.theater.recordingDaysFailed')")
-    expect(panel).toContain("props.daysStatus === 'partial'")
+    expect(panel).toContain("status === 'partial'")
     expect(panel).toContain("t('v2.theater.recordingDaysPartial')")
-    // The old boolean must be gone: two knobs for one fact is how a surface
-    // ends up rendering the stale one.
-    expect(panel).not.toContain('props.loading')
   })
 
   it('every new string exists in BOTH locales', () => {

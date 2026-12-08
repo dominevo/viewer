@@ -31,7 +31,6 @@ import type { AnchorRect } from '../../ui/dropdown-placement.js'
 import { MenuRow } from '../../ui/MenuRow.js'
 import { Calendar, Check, Gauge, Lightbulb, Move, Settings, Video } from '../../../lib/icons.js'
 import { hapticTap } from '../../../lib/haptics.js'
-import type { DateLabelFormat } from '../../../recording/day-nav.js'
 import { useShellRailShown } from '../../../apps/use-shell.js'
 import { fitBarActions, type BarFit } from '../../../shell/bar-fit.js'
 import type { ShellActionDecl } from '../../../shell/shell-frame-types.js'
@@ -64,8 +63,6 @@ const MENU_ROW_ESTIMATE = 48
 export interface CameraFrameHeaderProps extends TimelineToolbarInlineProps {
   /** Claim the frame's bar. `false` = a layout that keeps the toolbar row (the landscape drawer). */
   readonly enabled: boolean
-  /** A wide window has room for the whole date; a phone shows the day number. */
-  readonly wide: boolean
 }
 
 export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.Element | null {
@@ -78,6 +75,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
   const {
     onBack,
     dateLabel,
+    dateCompactLabel,
     onOpenDatePicker,
     onPickCamera,
     cameraPickerOpen,
@@ -97,11 +95,9 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
     networkLink,
     deviceId,
     enabled,
-    wide,
   } = props
 
-  const dateFormat: DateLabelFormat = wide ? 'full' : 'day'
-  const dateCaption = dateLabel(dateFormat)
+  const dateCaption = dateLabel()
 
   const onQualityPress = useMemo(
     () =>
@@ -242,19 +238,34 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
   const rightWidth = badgeCount === 0 ? 0 : badgeCount * BADGE_ICON + (badgeCount - 1) * SPACING.md
   const available = windowWidth - 2 * SPACING.lg - insets.left - insets.right
   // The tier word sits beside the gauge while there is room for it; on a phone that has to give
-  // up controls it goes first, then the lowest-priority controls move behind `⋯` (never the badges).
-  const fit = useMemo((): BarFit => {
+  // up room it goes first, then the date's caption shrinks to the day number, and only then do the
+  // lowest-priority controls move behind `⋯` (never the badges).
+  const { fit, left } = useMemo((): { readonly fit: BarFit; readonly left: readonly ShellActionDecl[] } => {
     const captioned = actions.map((a) =>
       a.id === 'quality' && qualityLabel !== undefined ? { ...a, caption: qualityLabel } : a,
     )
-    if (!phone) return { inline: captioned, overflow: [], used: 0 }
-    const withCaption = fitBarActions({ available, left: leftActions, actions: captioned, rightWidth })
-    if (withCaption.overflow.length === 0) return withCaption
-    return fitBarActions({ available, left: leftActions, actions, rightWidth })
-  }, [actions, qualityLabel, phone, available, leftActions, rightWidth])
+    if (!phone) return { fit: { inline: captioned, overflow: [], used: 0 }, left: leftActions }
+    const compactCaption = dateCompactLabel?.()
+    const compactLeft =
+      compactCaption === undefined
+        ? leftActions
+        : leftActions.map((a) => (a.id === 'date' ? { ...a, caption: compactCaption } : a))
+    const attempts: readonly { readonly left: readonly ShellActionDecl[]; readonly actions: readonly ShellActionDecl[] }[] = [
+      { left: leftActions, actions: captioned },
+      { left: leftActions, actions },
+      { left: compactLeft, actions },
+    ]
+    let last = { fit: fitBarActions({ available, left: compactLeft, actions, rightWidth }), left: compactLeft }
+    for (const attempt of attempts) {
+      const fitted = fitBarActions({ available, left: attempt.left, actions: attempt.actions, rightWidth })
+      last = { fit: fitted, left: attempt.left }
+      if (fitted.overflow.length === 0) break
+    }
+    return last
+  }, [actions, qualityLabel, phone, available, leftActions, rightWidth, dateCompactLabel])
 
   useShellHeader(
-    { back: onBack, leftActions, actions: fit.inline, overflowActions: fit.overflow, right },
+    { back: onBack, leftActions: left, actions: fit.inline, overflowActions: fit.overflow, right },
     enabled,
   )
 

@@ -4531,7 +4531,17 @@
       "today": "Oggi",
       "yesterday": "Ieri",
       "prevMonth": "Mese precedente",
-      "nextMonth": "Mese successivo"
+      "nextMonth": "Mese successivo",
+      "month": "Mese",
+      "day": "Giorno",
+      "time": "Ora",
+      "sameTime": "Stessa ora",
+      "chooseTime": "Scegli",
+      "hour": "Ora del giorno",
+      "earlierBy": "{{minutes}} minuti prima",
+      "laterBy": "{{minutes}} minuti dopo",
+      "goTo": "Vai a",
+      "pickerTitle": "Vai a"
     },
     "access": {
       "notForYourAccount": "Non disponibile per il tuo account"

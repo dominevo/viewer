@@ -24,7 +24,7 @@
  *
  * The date chip (`date`) is the timeline's date control without the time
  * (operator, 2026-10-23): a calendar chip that opens the kit's
- * {@link MonthCalendar} in the same anchored menu; a pick applies and closes.
+ * {@link DateTimePickerSheet} (`mode="date"`); its one button applies and closes.
  * On Events and Media it is navigation (the day the feed starts from) and
  * never counts towards Reset; on People and Plates it is a filter with an
  * "All dates" answer, and Reset clears it.
@@ -51,8 +51,9 @@ import { HeaderActionCluster, type HeaderAction } from '../ScreenHeader.js'
 import { AnchoredMenu } from './AnchoredMenu.js'
 import { useHeaderOverflowMenu, type OverflowMenuItem } from './HeaderOverflowMenu.js'
 import type { AnchorRect } from './dropdown-placement.js'
-import { MonthCalendar } from './MonthCalendar.js'
-import { libraryDateLabel, startOfLocalDay } from '../../lib/local-day.js'
+import { DateTimePickerSheet } from './DateTimePicker.js'
+import { libraryDateLabel } from '../../lib/friendly-date.js'
+import { startOfLocalDay } from '../../lib/local-day.js'
 import { useDateLocale } from '../../lib/date-locale.js'
 import { FilterChip, type FilterChipIcon } from './FilterChip.js'
 import { SectionMultiselect } from '../events/EventKindTree.js'
@@ -131,8 +132,8 @@ export interface LibraryPrimaryDef extends Omit<LibraryActionDef, 'icon'> {
 }
 
 /**
- * The page's date: a chip with the picked day that opens a month calendar
- * (`MonthCalendar`, the timeline's, without the time).
+ * The page's date: a chip with the picked day that opens the kit's
+ * `DateTimePicker` (the timeline's "go to", without the time).
  */
 export interface LibraryDateDef {
   /** The picked day (a local midnight), or `null` for every day (`allowAll`). */
@@ -182,11 +183,10 @@ export interface LibraryFilterBarProps {
   readonly testID?: string
 }
 
-type OpenMenu = { readonly kind: 'filter' | 'action' | 'date'; readonly id: string }
+type OpenMenu = { readonly kind: 'filter' | 'action'; readonly id: string }
 
-/** The date menu: the calendar's 7 columns at a comfortable tap size. */
-const DATE_MENU_WIDTH = 300
-const DATE_MENU_HEIGHT = 330
+/** A Library page may hold a day further back than the camera page's year. */
+const DATE_MONTHS_BACK = 36
 
 /** The right-end glass buttons: a size between the chips' and the app bar's. */
 const END_BUTTON_SIZE = 34
@@ -211,8 +211,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
   const [open, setOpen] = useState<OpenMenu | null>(null)
   const [anchor, setAnchor] = useState<AnchorRect | null>(null)
   const [queries, setQueries] = useState<Readonly<Record<string, string>>>({})
-  // The month the date menu shows: set to the picked day's month on open.
-  const [monthMs, setMonthMs] = useState(0)
+  const [dateOpen, setDateOpen] = useState(false)
   const dateLocale = useDateLocale()
 
   const refFor = (key: string): React.RefObject<ViewInstance | null> => {
@@ -250,50 +249,15 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
     setQueries({})
   }, [onReset])
 
-  const openDate = (): void => {
-    if (date === undefined) return
-    setMonthMs(date.dayMs ?? date.nowMs)
-    openMenu({ kind: 'date', id: 'date' })
+  const pickDate = (epochMs: number | null): void => {
+    setDateOpen(false)
+    date?.onPick(epochMs === null ? null : startOfLocalDay(epochMs))
   }
-  const pickDate = (dayMs: number | null): void => {
-    close()
-    date?.onPick(dayMs === null ? null : startOfLocalDay(dayMs))
-  }
-  const changeMonth = (delta: number): void => {
-    setMonthMs((prev) => {
-      const d = new Date(prev)
-      return new Date(d.getFullYear(), d.getMonth() + delta, 1, 0, 0, 0, 0).getTime()
-    })
-  }
-  const dateMenu: LibraryMenuContent | undefined =
-    date === undefined
-      ? undefined
-      : {
-          menuWidth: DATE_MENU_WIDTH,
-          estimatedHeight: DATE_MENU_HEIGHT,
-          render: () => (
-            <View style={styles.dateMenu}>
-              <MonthCalendar
-                monthAnchorMs={monthMs}
-                onChangeMonth={changeMonth}
-                selectedDayMs={date.dayMs}
-                nowMs={date.nowMs}
-                onSelectDay={pickDate}
-                {...(date.allowAll === true
-                  ? { allDates: { label: t('v2.library.allDates'), onSelect: () => pickDate(null) } }
-                  : {})}
-                testID="library-date-calendar"
-              />
-            </View>
-          ),
-        }
 
   const content: LibraryMenuContent | undefined =
     open === null
       ? undefined
-      : open.kind === 'date'
-        ? dateMenu
-        : open.kind === 'filter'
+      : open.kind === 'filter'
         ? filters.find((f) => f.id === open.id)
         : [...actions, ...tools, ...(primary !== undefined ? [primary] : [])].find((a) => a.id === open.id)
   const menuKey = open === null ? '' : `${open.kind}:${open.id}`
@@ -335,7 +299,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
                 icon={Calendar}
                 menu
                 active={dateNarrows}
-                onPress={openDate}
+                onPress={() => setDateOpen(true)}
               />
             </View>
           ) : null}
@@ -375,6 +339,23 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
         <Text style={[styles.summary, { color: colors.foregroundMuted }]} numberOfLines={1} testID={summaryTestID}>
           {summary}
         </Text>
+      ) : null}
+
+      {date !== undefined && dateOpen ? (
+        <DateTimePickerSheet
+          visible
+          title={t('v2.calendar.pickerTitle')}
+          onClose={() => setDateOpen(false)}
+          mode="date"
+          dayMs={date.dayMs}
+          referenceMs={date.nowMs}
+          nowMs={date.nowMs}
+          footageDays={null}
+          monthsBack={DATE_MONTHS_BACK}
+          {...(date.allowAll === true ? { allDates: { label: t('v2.library.allDates') } } : {})}
+          onCommit={pickDate}
+          testID="library-date-picker"
+        />
       ) : null}
 
       <AnchoredMenu
@@ -438,5 +419,4 @@ const styles = StyleSheet.create({
   // wider than the card was cut at the card's right edge (the review eye, 240).
   menuBody: { paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm },
   hint: { fontSize: 11, lineHeight: 16, paddingTop: SPACING.sm },
-  dateMenu: { paddingTop: SPACING.sm },
 })

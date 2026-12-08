@@ -145,17 +145,17 @@ describe('panels opened FROM a panel offer a way back; toolbar panels do not', (
   })
 })
 
-describe('the date panel picks a time within the staged day', () => {
-  it('day cells stage; the jump goes through onPick / onPickTime', () => {
+describe('the date panel is the kit DateTimePicker and seeks one exact instant', () => {
+  it('the panel hosts the picker in datetime mode and hands back its one commit', () => {
     const src = read('components/camera/theater/TimelineDatePanel.tsx')
-    expect(src).toContain('onSelectDay={setStagedDayMs}')
-    expect(src).toContain('props.onPickTime(h.epoch)')
-    expect(src).toContain('props.onPick(effectiveDayMs)')
+    expect(src).toContain('mode="datetime"')
+    expect(src).toContain('props.onCommit(epoch)')
   })
 
-  it('the timeline seeks the exact epoch for a picked time', () => {
+  it('the timeline seeks the exact epoch the picker commits', () => {
     const src = read('components/camera/theater/TheaterTimeline.tsx')
-    expect(src).toContain('onPickTime: handlePickTime')
+    expect(src).toContain('onCommit: handleCommitDate')
+    expect(src).toContain("onSeek(epochMs, 'timeline')")
   })
 })
 
