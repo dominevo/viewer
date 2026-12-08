@@ -28,7 +28,7 @@ async function readCursors(): Promise<Cursors> {
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null) return empty
     const value = (key: Source): number => {
-      const n: unknown = (parsed as Record<string, unknown>)[key]
+      const n: unknown = key in parsed ? Reflect.get(parsed, key) : undefined
       return typeof n === 'number' && Number.isFinite(n) ? n : 0
     }
     return { app: value('app'), nse: value('nse'), nce: value('nce') }
