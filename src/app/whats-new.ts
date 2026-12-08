@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.57',
+    date: '2026-12-08',
+    notes: {
+      en: [
+        'Viewer inside the Admin, without menu or sign-in',
+        'New date and time picker for the camera timeline and the Library',
+        'Web apps like the ESPHome Builder open on their own page',
+      ],
+      it: [
+        "Viewer dentro l'Admin, senza menu né accesso",
+        'Nuovo selettore di data e ora per la timeline e la Libreria',
+        'Le app web come ESPHome Builder si aprono sulla loro pagina',
+      ],
+    },
+  },
+  {
     version: '0.1.56',
     date: '2026-12-08',
     notes: {
