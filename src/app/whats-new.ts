@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.56',
+    date: '2026-12-08',
+    notes: {
+      en: [
+        'Notifications can be turned on in Settings',
+        'Rich notifications with images and action buttons',
+      ],
+      it: [
+        'Le notifiche si attivano dalle Impostazioni',
+        'Notifiche ricche con immagini e pulsanti di azione',
+      ],
+    },
+  },
+  {
     version: '0.1.55',
     date: '2026-12-07',
     notes: {
