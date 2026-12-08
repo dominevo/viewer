@@ -470,11 +470,15 @@ export function LoginScreen({
       )
       if (leg.status === 'cancelled') return
       if (leg.status === 'hub-declined') {
-        // A shell without the reset keeps today's generic message.
+        setError(t('v2.login.desktopCert.notTrusted'))
+        return
+      }
+      if (leg.status === 'pin-mismatch') {
+        // Only a shell that can forget the pin is offered the reset; any other keeps the plain message.
         if (shellExtras(bridge).forgetHubCertificate === undefined) {
-          setError(t('v2.login.handoffFailed'))
+          setError(t('v2.login.desktopCert.notTrusted'))
         } else {
-          setError(t('v2.login.desktopCert.declined'))
+          setError(t('v2.login.desktopCert.changed'))
           setResettableOrigin(leg.origin)
         }
         return

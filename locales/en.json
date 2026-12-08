@@ -2618,7 +2618,8 @@
       "desktopCert": {
         "title": "Forget this hub's certificate",
         "forget": "Forget this hub's certificate",
-        "declined": "The hub's certificate was not trusted. If the hub was reinstalled, forget the saved certificate and sign in again.",
+        "changed": "The hub's certificate was not trusted. If the hub was reinstalled, forget the saved certificate and sign in again.",
+        "notTrusted": "The hub's certificate was not trusted.",
         "confirmMessage": "The app will stop trusting the certificate saved for this hub. You will be asked to trust the hub again on the next sign-in.",
         "confirm": "Forget",
         "notPinned": "No certificate is saved for this hub.",

@@ -4,6 +4,7 @@ import {
   DESKTOP_AUTH_CALLBACK,
   buildDesktopSigninUrl,
   findDesktopBridge,
+  pinMismatchOrigin,
   runDesktopSignin,
   type DesktopSigninDeps,
 } from '../desktop-signin.js'
@@ -93,5 +94,28 @@ describe('desktop sign-in', () => {
     )
     expect(out).toEqual({ status: 'hub-declined', origin: 'https://hub.example' })
     expect(open).not.toHaveBeenCalled()
+  })
+
+  it('a held pin that no longer matches is its own outcome, not a declined dialog', async () => {
+    const open = vi.fn<DesktopViewerBridge['openAuthSession']>()
+    const mismatch = async () => ({ status: 'pin-mismatch', origin: 'https://hub.example' })
+    // @ts-expect-error the installed bridge types predate `pin-mismatch`; the shell answers it
+    const out = await runDesktopSignin(deps(bridge(open, mismatch)), 'https://hub.example')
+    expect(out).toEqual({ status: 'pin-mismatch', origin: 'https://hub.example' })
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('reads pin-mismatch from untrusted data only when well formed', () => {
+    expect(pinMismatchOrigin({ status: 'pin-mismatch', origin: 'https://h' })).toBe('https://h')
+    expect(pinMismatchOrigin({ status: 'pin-mismatch' })).toBeNull()
+    expect(pinMismatchOrigin({ status: 'declined', origin: 'https://h' })).toBeNull()
+    expect(pinMismatchOrigin(null)).toBeNull()
+  })
+
+  it('an unknown status stays a generic failure', async () => {
+    const odd = async () => ({ status: 'brand-new', origin: 'https://hub.example' })
+    // @ts-expect-error a status the bridge types do not know
+    const out = await runDesktopSignin(deps(bridge(vi.fn(), odd)), 'https://hub.example')
+    expect(out).toEqual({ status: 'failed', reason: 'hub-brand-new' })
   })
 })

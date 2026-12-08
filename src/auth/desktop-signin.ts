@@ -71,11 +71,10 @@ export type DesktopSigninOutcome =
   | { readonly status: 'cancelled' }
   | { readonly status: 'error'; readonly code: AppFlowErrorCode }
   | { readonly status: 'failed'; readonly reason: string }
-  /**
-   * The shell refused the hub's certificate: either a pin it already holds no longer matches (a reinstalled
-   * hub) or the person closed its trust dialog. The bridge answers `declined` for both, so they cannot be told apart yet.
-   */
+  /** The person closed or refused the shell's trust dialog for the hub's certificate. */
   | { readonly status: 'hub-declined'; readonly origin: string }
+  /** A certificate pin the shell holds no longer matches the hub (a reinstalled hub): only forgetting it can recover. */
+  | { readonly status: 'pin-mismatch'; readonly origin: string }
 
 export interface DesktopSigninDeps {
   readonly bridge: DesktopViewerBridge
@@ -85,12 +84,28 @@ export interface DesktopSigninDeps {
 }
 
 /**
+ * The origin of a `pin-mismatch` answer, else null. The status is newer than the installed bridge
+ * types, so the answer is read as untrusted data rather than through the typed union.
+ */
+export function pinMismatchOrigin(prepared: unknown): string | null {
+  if (typeof prepared !== 'object' || prepared === null) return null
+  if (Reflect.get(prepared, 'status') !== 'pin-mismatch') return null
+  const origin: unknown = Reflect.get(prepared, 'origin')
+  return typeof origin === 'string' ? origin : null
+}
+
+/**
  * One desktop sign-in leg: prepare the hub, open the auth session, check the callback.
  * Returns the code and the verifier it must be redeemed with; redeeming is the caller's.
  */
 export async function runDesktopSignin(deps: DesktopSigninDeps, hubUrl: string): Promise<DesktopSigninOutcome> {
   const { bridge, log } = deps
   const prepared = await bridge.prepareHub(hubUrl)
+  const mismatchOrigin = pinMismatchOrigin(prepared)
+  if (mismatchOrigin !== null) {
+    log.warn('login', 'Desktop sign-in: hub certificate pin mismatch', { origin: mismatchOrigin })
+    return { status: 'pin-mismatch', origin: mismatchOrigin }
+  }
   if (prepared.status === 'declined') {
     log.warn('login', 'Desktop sign-in: hub certificate declined', { origin: prepared.origin })
     return { status: 'hub-declined', origin: prepared.origin }

@@ -2618,7 +2618,8 @@
       "desktopCert": {
         "title": "Dimentica il certificato di questo hub",
         "forget": "Dimentica il certificato di questo hub",
-        "declined": "Il certificato dell'hub non è stato considerato attendibile. Se l'hub è stato reinstallato, dimentica il certificato salvato e accedi di nuovo.",
+        "changed": "Il certificato dell'hub non è stato considerato attendibile. Se l'hub è stato reinstallato, dimentica il certificato salvato e accedi di nuovo.",
+        "notTrusted": "Il certificato dell'hub non è stato considerato attendibile.",
         "confirmMessage": "L'app smetterà di fidarsi del certificato salvato per questo hub. Al prossimo accesso ti verrà chiesto di fidarti di nuovo dell'hub.",
         "confirm": "Dimentica",
         "notPinned": "Nessun certificato salvato per questo hub.",
