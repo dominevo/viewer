@@ -16,11 +16,11 @@ import { WebView, type WebViewNavigation } from 'react-native-webview'
 
 import { log } from '../lib/logger.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { deliverToPageScript, frameOriginOf, navigationDecision, originGuardedScript, type AppFrameProps } from './app-frame-types.js'
+import { deliverToPageScript, frameOriginOf, navigationDecision, originGuardedScript, pathOnly, type AppFrameProps } from './app-frame-types.js'
 import { bridgeChannel } from './bridge-channel.js'
 import { frameController } from './frame-controller.js'
 
-export function AppFrame({ uri, injectedBefore, reloadKey, testID, onUnhandled, onAppMessage, onFrameLoad }: AppFrameProps): React.JSX.Element {
+export function AppFrame({ uri, appId, injectedBefore, reloadKey, testID, onUnhandled, onAppMessage, onFrameLoad }: AppFrameProps): React.JSX.Element {
   const { colors } = useTheme()
   const ref = useRef<React.ComponentRef<typeof WebView>>(null)
   const canGoBack = useRef(false)
@@ -84,13 +84,17 @@ export function AppFrame({ uri, injectedBefore, reloadKey, testID, onUnhandled, 
         onShouldStartLoadWithRequest={(request) => {
           const decision = navigationDecision(request.url, frameOrigin)
           if (decision === 'stay') return true
+          log.info('apps', 'app frame navigation request', { appId, path: pathOnly(request.url), decision })
           if (decision === 'external') external(request.url, 'external')
           return false
         }}
         onMessage={(e) => onAppMessage?.(e.nativeEvent.data)}
-        onLoadEnd={() => onFrameLoad?.()}
+        onLoadEnd={(e) => {
+          log.info('apps', 'app frame load ended', { appId, path: pathOnly(e.nativeEvent.url) })
+          onFrameLoad?.()
+        }}
         onFileDownload={({ nativeEvent }) => external(nativeEvent.downloadUrl, 'download')}
-        onError={(e) => log.warn('apps', 'app frame failed to load', { description: e.nativeEvent.description })}
+        onError={(e) => log.warn('apps', 'app frame failed to load', { appId, description: e.nativeEvent.description })}
       />
     </View>
   )

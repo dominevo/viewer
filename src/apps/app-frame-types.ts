@@ -7,6 +7,8 @@ export interface AppFrameProps {
   /** Changing it reloads the frame from scratch. */
   readonly reloadKey: number
   readonly testID?: string
+  /** The hub app's id, carried on the frame's log lines only. */
+  readonly appId?: string
   /** The page asked for something a frame cannot do (a download, an upload): the caller says so. */
   readonly onUnhandled?: (what: 'download' | 'external') => void
   /** The page posted a message to the shell (JSON text on a native webview, an object on the web). The caller filters it (`interpretAppMessage`). */
@@ -71,4 +73,16 @@ export const BRIDGE_FORWARDER_SCRIPT =
 /** The script a native frame runs to hand one shell message to the page. */
 export function deliverToPageScript(message: unknown): string {
   return `window.dispatchEvent(new MessageEvent('message', { data: ${JSON.stringify(message)} })); true;`
+}
+
+/**
+ * The path of a URL without its query or fragment, for log lines: a handoff URL carries a
+ * one-time code in its query, which must never be logged. An unparseable value gives `unparsed`.
+ */
+export function pathOnly(url: string): string {
+  try {
+    return new URL(url).pathname
+  } catch {
+    return 'unparsed'
+  }
 }

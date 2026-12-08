@@ -97,3 +97,11 @@ export function createPageLoadSwitch(): PageLoadSwitch {
     },
   }
 }
+
+/** Why `PageLoadSwitch.onReady` answered `null` (a log aid; the switch itself decides alone). */
+export function pageLoadSkipReason(input: PageLoadInput): string {
+  if (input.planKind !== 'webview-handoff') return 'not webview-handoff'
+  if ((input.target?.loadAfterHandoff ?? null) === null) return 'no loadAfterHandoff'
+  if (isLoginPath(input.reportedPath)) return 'login path'
+  return 'already done'
+}

@@ -115,3 +115,20 @@ describe('the one-shot page load after a session-cookie handoff', () => {
     expect(sw.onReady({ planKind: 'iframe', target: builder, reportedPath: '/' })).toBeNull()
   })
 })
+
+describe('log helpers (planning#954)', () => {
+  it('pathOnly never carries a query (the handoff code)', async () => {
+    const { pathOnly } = await import('../app-frame-types.js')
+    expect(pathOnly('https://hub.example/api/auth/browser-handoff?code=secret&to=/x')).toBe('/api/auth/browser-handoff')
+    expect(pathOnly('not a url')).toBe('unparsed')
+  })
+
+  it('names why the page-load switch did not fire', async () => {
+    const { pageLoadSkipReason } = await import('../ready-navigation.js')
+    const target = { path: '/a/', auth: 'session-cookie' as const, openAfterHandoff: null, loadAfterHandoff: '/a/' }
+    expect(pageLoadSkipReason({ planKind: 'iframe', target, reportedPath: '/' })).toBe('not webview-handoff')
+    expect(pageLoadSkipReason({ planKind: 'webview-handoff', target: { ...target, loadAfterHandoff: null }, reportedPath: '/' })).toBe('no loadAfterHandoff')
+    expect(pageLoadSkipReason({ planKind: 'webview-handoff', target, reportedPath: '/login' })).toBe('login path')
+    expect(pageLoadSkipReason({ planKind: 'webview-handoff', target, reportedPath: '/' })).toBe('already done')
+  })
+})

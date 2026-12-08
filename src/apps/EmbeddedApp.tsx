@@ -42,9 +42,10 @@ import type { AppInfo } from './app-catalog.js'
 
 import { AppFrame } from './AppFrame.js'
 import { usePublishWebStrip } from './web-strip-store.js'
-import { BRIDGE_FORWARDER_SCRIPT } from './app-frame-types.js'
+import { BRIDGE_FORWARDER_SCRIPT, pathOnly } from './app-frame-types.js'
 import { useAppStore } from './app-store.js'
-import { createPageLoadSwitch, createReadyNavigator } from './ready-navigation.js'
+import { log } from '../lib/logger.js'
+import { createPageLoadSwitch, createReadyNavigator, pageLoadSkipReason } from './ready-navigation.js'
 import { bridgeChannel } from './bridge-channel.js'
 import { frameController } from './frame-controller.js'
 import { helloMessage, interpretAppMessage, navigateMessage, themeMessage } from './bridge-host.js'
@@ -78,6 +79,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
   const [reloadKey, setReloadKey] = useState(0)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'minting' })
   const [note, setNote] = useState<string | null>(null)
+  const appId = info.app.id
   const generation = useRef(0)
   const readyNavigator = useRef(createReadyNavigator()).current
   const pageLoadSwitch = useRef(createPageLoadSwitch()).current
@@ -100,6 +102,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
       pageLoadSwitch.reset()
       setLoaded({ status: 'minting' })
       const framePlan = planAdminFrame(frameInput(base))
+      log.info('apps', 'embedded app load', { appId, planKind: framePlan.kind })
       if (framePlan.kind !== 'webview-handoff') {
         setLoaded({ status: 'ready', uri: framePlan.kind === 'iframe' ? framePlan.src : framePlan.href, base, local })
         return
@@ -113,12 +116,14 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
         const raw = await capMutateOrThrowUntyped(client, 'auth', 'createBrowserHandoff', { destination: HANDOFF_LANDING })
         const path = parseHandoffPath(raw)
         if (path === null) throw new Error('no handoff path')
+        log.info('apps', 'embedded app handoff minted', { appId, minted: true })
         if (mine === generation.current) setLoaded({ status: 'ready', uri: handoffUrl(base, path), base, local })
-      } catch {
+      } catch (e) {
+        log.info('apps', 'embedded app handoff failed', { appId, minted: false, error: e instanceof Error ? e.message : String(e) })
         if (mine === generation.current) setLoaded({ status: 'failed' })
       }
     },
-    [controller, frameInput, readyNavigator, pageLoadSwitch],
+    [controller, frameInput, readyNavigator, pageLoadSwitch, appId],
   )
 
   // First load, once the race has named a base. A later route change does NOT reload.
@@ -154,11 +159,21 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
     (data: unknown): void => {
       const event = interpretAppMessage(data)
       if (event === null) return
+      log.info('apps', 'embedded app message', { appId, kind: event.kind, ...('path' in event ? { path: event.path } : {}) })
       const store = useAppStore.getState()
       switch (event.kind) {
         case 'ready': {
-          const pagePath = pageLoadSwitch.onReady({ planKind: plan?.kind ?? null, target: entry, reportedPath: event.path })
+          const switchInput = { planKind: plan?.kind ?? null, target: entry, reportedPath: event.path }
+          const pagePath = pageLoadSwitch.onReady(switchInput)
+          log.info('apps', 'embedded app ready', {
+            appId,
+            planKind: switchInput.planKind,
+            auth: entry?.auth ?? null,
+            loadAfterHandoff: entry?.loadAfterHandoff ?? null,
+            pageLoadSwitch: pagePath ?? `null: ${pageLoadSkipReason(switchInput)}`,
+          })
           if (pagePath !== null) {
+            log.info('apps', 'embedded app switches page', { appId, path: pathOnly(appUrl(loaded.status === 'ready' ? loaded.base : '', pagePath)) })
             // Signed in: a full page load (same base the handoff used) so the cookie jar carries the session.
             // The page speaks no bridge, so the frame is marked loaded here and nothing waits for a `ready`.
             setLoaded((prev) => (prev.status === 'ready' ? { ...prev, uri: appUrl(prev.base, pagePath) } : prev))
@@ -194,7 +209,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
           break
       }
     },
-    [hello, refetchApps, plan, entry, readyNavigator, pageLoadSwitch],
+    [hello, refetchApps, plan, entry, readyNavigator, pageLoadSwitch, appId, loaded],
   )
 
   // The shell frame draws the strip above this app; what only this host knows goes to it.
@@ -245,6 +260,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
         ) : (
           <AppFrame
             uri={loaded.uri}
+            appId={appId}
             reloadKey={reloadKey}
             injectedBefore={FRAME_SCRIPT}
             onAppMessage={onAppMessage}
