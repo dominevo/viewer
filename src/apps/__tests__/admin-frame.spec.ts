@@ -4,7 +4,9 @@ import {
   EMBEDDED_BY_VIEWER_SCRIPT,
   desktopLoadAfter,
   frameTargetOf,
+  handoffRequestFor,
   handoffUrl,
+  isSameOriginNext,
   parseHandoffPath,
   planAdminFrame,
   shouldOfferLocalSwitch,
@@ -155,4 +157,28 @@ describe('where the desktop view lands after the handoff', () => {
     expect(desktopLoadAfter({ ...base, path: '/tools' }, '//evil.example/x')).toBe('/tools')
     expect(desktopLoadAfter(base, 'https://evil.example')).toBeNull()
   })
+})
+
+describe('the handoff request (planning#954)', () => {
+  const builder = frameTargetOf({ kind: 'web', path: '/addon/provider-esphome/builder/', auth: 'session-cookie' })
+
+  it('a session-cookie page is minted WITH next = its path', () => {
+    expect(handoffRequestFor('webview-handoff', builder)).toEqual({ destination: 'admin', next: '/addon/provider-esphome/builder/' })
+  })
+
+  it('the Admin and an addon page carry no next', () => {
+    const admin = frameTargetOf({ kind: 'web', path: '/', auth: 'handoff' })
+    expect(handoffRequestFor('webview-handoff', admin)).toEqual({ destination: 'admin' })
+    expect(handoffRequestFor('webview-handoff', frameTargetOf({ kind: 'addon-page', pageId: 'x' }))).toEqual({ destination: 'admin' })
+    expect(handoffRequestFor('desktop-view', builder)).toEqual({ destination: 'admin' })
+  })
+
+  it.each(['https://evil.example/x', '//evil.example/x', 'javascript:alert(1)', '/a/../b', '/a\\b', '/login', '/x\n', ''])(
+    'never sends a cross-origin or malformed next: %s',
+    (bad) => {
+      expect(isSameOriginNext(bad)).toBe(false)
+      const target = { path: bad, auth: 'session-cookie' as const, openAfterHandoff: null, loadAfterHandoff: bad }
+      expect(handoffRequestFor('webview-handoff', target)).toEqual({ destination: 'admin' })
+    },
+  )
 })

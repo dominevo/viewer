@@ -116,6 +116,37 @@ export function planAdminFrame(input: AdminFrameInput): AdminFramePlan {
  */
 export const HANDOFF_LANDING = 'admin'
 
+/** What `auth.createBrowserHandoff` is asked for. `next` is a hub-relative path the landing opens itself. */
+export interface HandoffRequest {
+  readonly destination: typeof HANDOFF_LANDING
+  readonly next?: string
+}
+
+const NEXT_MAX_LENGTH = 2048
+const ENCODED_TRICKS = /%5c|%2e%2e|%2e\.|\.%2e/i
+
+/** The hub's same-origin rule for a handoff `next` (mirror of its shared check): one path, never absolute or protocol-relative. */
+export function isSameOriginNext(raw: string): boolean {
+  if (raw.length === 0 || raw.length > NEXT_MAX_LENGTH) return false
+  if (!raw.startsWith('/') || raw.startsWith('//')) return false
+  if (raw.includes('\\') || raw.includes('://') || raw.includes('..') || ENCODED_TRICKS.test(raw)) return false
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return false
+  }
+  return !(raw === '/login' || raw.startsWith('/login?') || raw.startsWith('/login/'))
+}
+
+/**
+ * The handoff to mint for a frame. A `session-cookie` web app on a WebView names its page as `next`: the
+ * landing signs in and navigates there itself, so the app never swaps the page after `ready`.
+ */
+export function handoffRequestFor(planKind: AdminFramePlan['kind'], target: FrameTarget | null): HandoffRequest {
+  const next = target?.loadAfterHandoff ?? null
+  if (planKind !== 'webview-handoff' || next === null || !isSameOriginNext(next)) return { destination: HANDOFF_LANDING }
+  return { destination: HANDOFF_LANDING, next }
+}
+
 /** The hub path a handoff mint must answer with; anything else is not trusted. */
 export const HANDOFF_PATH_PREFIX = '/api/auth/browser-handoff?'
 

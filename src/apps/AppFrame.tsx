@@ -80,10 +80,15 @@ export function AppFrame({ uri, appId, injectedBefore, reloadKey, testID, onUnha
         setSupportMultipleWindows={false}
         onNavigationStateChange={(nav: WebViewNavigation) => {
           canGoBack.current = nav.canGoBack
+          // Path only: a handoff URL carries a one-time code in its query.
+          log.info('apps', 'app frame navigation', { appId, path: pathOnly(nav.url), loading: nav.loading })
         }}
         onShouldStartLoadWithRequest={(request) => {
           const decision = navigationDecision(request.url, frameOrigin)
-          if (decision === 'stay') return true
+          if (decision === 'stay') {
+            log.info('apps', 'app frame navigation request', { appId, path: pathOnly(request.url), decision })
+            return true
+          }
           log.info('apps', 'app frame navigation request', { appId, path: pathOnly(request.url), decision })
           if (decision === 'external') external(request.url, 'external')
           return false

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { frameTargetOf } from '../admin-frame.js'
-import { MAX_ATTEMPTS, createReadyNavigator, createPageLoadSwitch } from '../ready-navigation.js'
+import { MAX_ATTEMPTS, createReadyNavigator, landingNavigatesItself } from '../ready-navigation.js'
 
 const page = frameTargetOf({ kind: 'addon-page', pageId: 'homematic-ccu' })
 const web = frameTargetOf({ kind: 'web', path: '/x', auth: 'handoff' })
@@ -84,35 +84,22 @@ describe('where a framed app is sent on ready', () => {
   })
 })
 
-describe('the one-shot page load after a session-cookie handoff', () => {
+describe('a session-cookie page after a handoff (planning#954)', () => {
   const builder = frameTargetOf({ kind: 'web', path: '/addon/provider-esphome/builder/', auth: 'session-cookie' })
-  const input = (reportedPath: string) => ({ planKind: 'webview-handoff' as const, target: builder, reportedPath })
 
-  it('loads the entry path on the first ready that is signed in, never twice', () => {
-    const sw = createPageLoadSwitch()
-    expect(sw.onReady(input('/'))).toBe('/addon/provider-esphome/builder/')
-    expect(sw.onReady(input('/'))).toBeNull()
+  it('the landing navigates itself: no second navigation is issued after ready', () => {
+    expect(landingNavigatesItself('webview-handoff', builder)).toBe(true)
   })
 
-  it('waits while the admin shows the login page', () => {
-    const sw = createPageLoadSwitch()
-    expect(sw.onReady(input('/login'))).toBeNull()
-    expect(sw.onReady(input('/login?next=%2F'))).toBeNull()
-    expect(sw.onReady(input('/system'))).toBe('/addon/provider-esphome/builder/')
+  it('the Admin, an addon page and a non-handoff plan are untouched', () => {
+    expect(landingNavigatesItself('webview-handoff', web)).toBe(false)
+    expect(landingNavigatesItself('webview-handoff', page)).toBe(false)
+    expect(landingNavigatesItself('iframe', builder)).toBe(false)
   })
 
-  it('a reload (reset) arms it again', () => {
-    const sw = createPageLoadSwitch()
-    sw.onReady(input('/'))
-    sw.reset()
-    expect(sw.onReady(input('/'))).toBe('/addon/provider-esphome/builder/')
-  })
-
-  it('does nothing for the Admin, an addon page, or a non-handoff plan', () => {
-    const sw = createPageLoadSwitch()
-    expect(sw.onReady({ planKind: 'webview-handoff', target: web, reportedPath: '/' })).toBeNull()
-    expect(sw.onReady({ planKind: 'webview-handoff', target: page, reportedPath: '/' })).toBeNull()
-    expect(sw.onReady({ planKind: 'iframe', target: builder, reportedPath: '/' })).toBeNull()
+  it('the app-driven page switch is gone', async () => {
+    const mod: Record<string, unknown> = await import('../ready-navigation.js')
+    expect(mod['createPageLoadSwitch']).toBeUndefined()
   })
 })
 
@@ -121,14 +108,5 @@ describe('log helpers (planning#954)', () => {
     const { pathOnly } = await import('../app-frame-types.js')
     expect(pathOnly('https://hub.example/api/auth/browser-handoff?code=secret&to=/x')).toBe('/api/auth/browser-handoff')
     expect(pathOnly('not a url')).toBe('unparsed')
-  })
-
-  it('names why the page-load switch did not fire', async () => {
-    const { pageLoadSkipReason } = await import('../ready-navigation.js')
-    const target = { path: '/a/', auth: 'session-cookie' as const, openAfterHandoff: null, loadAfterHandoff: '/a/' }
-    expect(pageLoadSkipReason({ planKind: 'iframe', target, reportedPath: '/' })).toBe('not webview-handoff')
-    expect(pageLoadSkipReason({ planKind: 'webview-handoff', target: { ...target, loadAfterHandoff: null }, reportedPath: '/' })).toBe('no loadAfterHandoff')
-    expect(pageLoadSkipReason({ planKind: 'webview-handoff', target, reportedPath: '/login' })).toBe('login path')
-    expect(pageLoadSkipReason({ planKind: 'webview-handoff', target, reportedPath: '/' })).toBe('already done')
   })
 })
