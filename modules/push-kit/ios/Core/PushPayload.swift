@@ -33,6 +33,9 @@ public struct PushPayload: Equatable {
   /// Sealed actions first, then the ones that travel in the clear.
   public let actions: [ActionModel]
   public let tags: [String]
+  /// Actions on the wire that did not parse (an unknown type); the extension
+  /// logs the count so a button that never appears is not a silent loss.
+  public let droppedActionCount: Int
 
   /// `decrypt` receives the sealed string and returns the plaintext JSON bytes.
   /// A payload with a sealed part that cannot be opened throws: the caller
@@ -63,6 +66,7 @@ public struct PushPayload: Equatable {
     var actionDictionaries = actionList(sensitive)
     if wasEncrypted { actionDictionaries += publicActions }
 
+    let parsedActions = actionDictionaries.compactMap { ActionModel(raw: $0, notificationId: notificationId) }
     let tap = (sensitive["tap"] as? [String: Any]) ?? (sensitive["tp"] as? [String: Any])
     return PushPayload(
       notificationId: notificationId,
@@ -79,8 +83,9 @@ public struct PushPayload: Equatable {
       subtitle: string(sensitive, "stl"),
       attachments: attachments(sensitive["att"]),
       tapAction: tap.flatMap { ActionModel(raw: $0, notificationId: notificationId) },
-      actions: actionDictionaries.compactMap { ActionModel(raw: $0, notificationId: notificationId) },
-      tags: (sensitive["tg"] as? [String]) ?? [])
+      actions: parsedActions,
+      tags: (sensitive["tg"] as? [String]) ?? [],
+      droppedActionCount: actionDictionaries.count - parsedActions.count)
   }
 
   private static func string(_ dictionary: [String: Any], _ keys: String...) -> String? {

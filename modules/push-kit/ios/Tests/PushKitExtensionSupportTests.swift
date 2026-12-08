@@ -1,0 +1,156 @@
+import UserNotifications
+import XCTest
+
+@testable import PushKitCore
+
+final class InMemorySecretStore: SecretStore {
+  var items: [String: Data] = [:]
+  func read(service: String) throws -> Data? { items[service] }
+  func write(_ data: Data, service: String) throws { items[service] = data }
+  func remove(service: String) throws { items[service] = nil }
+}
+
+final class PushKitExtensionSupportTests: XCTestCase {
+  private let config = PushKitConfig(
+    appGroup: "group.test", keychainGroup: "test.pushkit", servicePrefix: "pk-test", databasePath: "x/y.db",
+    darwinNotificationName: "test.saved", categoryId: "DYNAMIC", teamId: "TEAM123456")
+
+  // MARK: registration
+
+  func testRegistrationWriteReadAndClear() throws {
+    let store = RegistrationStore(config: config, store: InMemorySecretStore())
+    try store.write(Registration(privateKeyPem: "PEM", apiEndpoint: "https://api.example.test", accessToken: "tok"))
+    XCTAssertEqual(try store.privateKeyPem(), "PEM")
+    XCTAssertEqual(try store.apiEndpoint(), "https://api.example.test")
+    XCTAssertEqual(try store.accessToken(), "tok")
+    try store.clear()
+    XCTAssertNil(try store.privateKeyPem())
+    XCTAssertNil(try store.accessToken())
+  }
+
+  func testRewriteWithoutTokenRemovesTheOldToken() throws {
+    let store = RegistrationStore(config: config, store: InMemorySecretStore())
+    try store.write(Registration(privateKeyPem: "A", apiEndpoint: "https://a.example.test", accessToken: "old"))
+    try store.write(Registration(privateKeyPem: "B"))
+    XCTAssertEqual(try store.privateKeyPem(), "B")
+    XCTAssertNil(try store.accessToken())
+    XCTAssertNil(try store.apiEndpoint())
+  }
+
+  func testEmptyPrivateKeyIsRefused() {
+    let store = RegistrationStore(config: config, store: InMemorySecretStore())
+    XCTAssertThrowsError(try store.write(Registration(privateKeyPem: ""))) {
+      XCTAssertEqual($0 as? RegistrationError, .emptyPrivateKey)
+    }
+  }
+
+  // MARK: failure flag
+
+  func testFailureFlagRoundTrip() throws {
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: "pushkit-tests-\(UUID().uuidString)"))
+    let flag = DecryptionFailureFlag(defaults: defaults, servicePrefix: "pk-test")
+    XCTAssertNil(flag.read())
+    let when = Date(timeIntervalSince1970: 1_800_000_000)
+    flag.set(.missingKey, at: when)
+    XCTAssertEqual(flag.read(), .init(reason: .missingKey, at: when))
+    flag.clear()
+    XCTAssertNil(flag.read())
+  }
+
+  // MARK: log and fallback text
+
+  func testLogLineCarriesNoContent() {
+    let line = PushKitLog.format(
+      "fetch failed for https://hub.example.test/x?sig=SECRET",
+      ["title": "Front door", "host": "hub.example.test", "count": 2, "url": "https://hub.example.test/a?sig=1"])
+    XCTAssertFalse(line.contains("SECRET"))
+    XCTAssertFalse(line.contains("Front door"))
+    XCTAssertTrue(line.contains("count=2"))
+    XCTAssertTrue(line.contains("title=<redacted>"))
+  }
+
+  func testFallbackFollowsTheDeviceLanguage() {
+    XCTAssertEqual(FallbackText.make(preferredLanguages: ["it-IT", "en"]).title, "Nuova notifica")
+    XCTAssertEqual(FallbackText.make(preferredLanguages: ["en-US"]).title, "New notification")
+    XCTAssertEqual(FallbackText.make(preferredLanguages: []).title, "New notification")
+  }
+
+  // MARK: attachments
+
+  func testAttachmentCapsAndTypes() {
+    XCTAssertEqual(AttachmentPolicy.byteCap(mediaType: "image"), AttachmentPolicy.imageCap)
+    XCTAssertNil(AttachmentPolicy.byteCap(mediaType: "ICON"))
+    XCTAssertTrue(AttachmentPolicy.isDownloadable(URL(string: "https://hub.example.test/a.jpg")!))
+    XCTAssertFalse(AttachmentPolicy.isDownloadable(URL(string: "file:///etc/passwd")!))
+    XCTAssertFalse(AttachmentPolicy.isDownloadable(URL(string: "data:text/plain,hi")!))
+  }
+
+  func testFileExtensionComesFromAnAllowList() {
+    XCTAssertEqual(AttachmentPolicy.fileExtension(mediaType: "IMAGE", urlPath: "/m/snap.PNG", mimeType: nil), "png")
+    XCTAssertEqual(
+      AttachmentPolicy.fileExtension(mediaType: "IMAGE", urlPath: "/m/snap", mimeType: "image/png; charset=x"), "png")
+    // A path extension of another kind is not trusted.
+    XCTAssertEqual(AttachmentPolicy.fileExtension(mediaType: "IMAGE", urlPath: "/m/x.mp4", mimeType: nil), "jpg")
+    XCTAssertEqual(AttachmentPolicy.fileExtension(mediaType: "VIDEO", urlPath: "/m/x", mimeType: nil), "mp4")
+    XCTAssertNil(AttachmentPolicy.fileExtension(mediaType: "ICON", urlPath: "/m/x.png", mimeType: nil))
+  }
+
+  // MARK: categories
+
+  func testBuilderMapsActionsAndReportsWhatItDrops() {
+    let actions = [
+      ActionModel(type: .navigate, value: "viewer://camera/1", title: "Open camera"),
+      ActionModel(type: .backgroundCall, value: "POST::https://hub.example.test/a?sig=1", title: "Arm", destructive: true, authenticationRequired: true),
+      ActionModel(type: .markAsRead, value: "mark_as_read_notification", title: "Read"),
+      ActionModel(type: .backgroundCall, value: "nonsense", title: "Broken"),
+      ActionModel(type: .openNotification, value: "id", title: nil),
+    ]
+    let built = ActionCategoryBuilder.build(categoryId: "DYNAMIC", actions: actions, hasToken: false)
+    XCTAssertEqual(built.buttons.map(\.identifier), ["pk.0", "pk.1"])
+    XCTAssertEqual(
+      built.dropped,
+      [
+        DroppedAction(type: .markAsRead, reason: "token-required"),
+        DroppedAction(type: .backgroundCall, reason: "malformed-value"),
+        DroppedAction(type: .openNotification, reason: "missing-title"),
+      ])
+    let category = built.category
+    XCTAssertEqual(category?.identifier, "DYNAMIC")
+    XCTAssertTrue(category?.actions[0].options.contains(.foreground) ?? false)
+    XCTAssertTrue(category?.actions[1].options.contains(.authenticationRequired) ?? false)
+    XCTAssertTrue(category?.actions[1].options.contains(.destructive) ?? false)
+    XCTAssertFalse(category?.actions[1].options.contains(.foreground) ?? true)
+  }
+
+  func testTokenUnlocksApiActions() {
+    let built = ActionCategoryBuilder.build(
+      categoryId: "DYNAMIC", actions: [ActionModel(type: .markAsRead, value: "x", title: "Read")], hasToken: true)
+    XCTAssertEqual(built.buttons.count, 1)
+    XCTAssertTrue(built.dropped.isEmpty)
+  }
+
+  func testNoButtonsMeansNoCategory() {
+    let built = ActionCategoryBuilder.build(categoryId: "DYNAMIC", actions: [], hasToken: false)
+    XCTAssertNil(built.category)
+  }
+
+  func testMergeKeepsOtherCategoriesAndReplacesTheSameId() {
+    let other = UNNotificationCategory(identifier: "OTHER", actions: [], intentIdentifiers: [], options: [])
+    let stale = UNNotificationCategory(
+      identifier: "DYNAMIC", actions: [UNNotificationAction(identifier: "old", title: "Old", options: [])],
+      intentIdentifiers: [], options: [])
+    let fresh = UNNotificationCategory(
+      identifier: "DYNAMIC", actions: [UNNotificationAction(identifier: "pk.0", title: "New", options: [])],
+      intentIdentifiers: [], options: [])
+    let merged = CategoryMerge.merge(existing: [other, stale], adding: fresh)
+    XCTAssertEqual(Set(merged.map(\.identifier)), ["OTHER", "DYNAMIC"])
+    XCTAssertEqual(merged.first { $0.identifier == "DYNAMIC" }?.actions.first?.identifier, "pk.0")
+  }
+
+  func testDroppedActionCountSeesUnknownTypes() throws {
+    let payload = try PushPayload.parse(
+      userInfo: ["a": [["t": 3, "title": "Open"], ["t": 99, "title": "Future"]]], decrypt: { _ in Data() })
+    XCTAssertEqual(payload.actions.count, 1)
+    XCTAssertEqual(payload.droppedActionCount, 1)
+  }
+}
