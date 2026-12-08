@@ -20,7 +20,7 @@ import type { WebrtcTarget } from './signaling-types.js'
 import type { PipStartResult } from './pip-request.js'
 import type { GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
 import type { OverlayBridge } from './overlay-bridge.js'
-import type { PlaybackMode } from '../recording/playback-status.js'
+import type { PlaybackMode } from '@dominevo/ui-library/playback'
 
 /** The player's connection lifecycle, as the embed reports it. */
 export type PlayerConnectionState = 'connecting' | 'playing' | 'error'
@@ -220,12 +220,12 @@ export interface LiveViewHandle {
   /** Seek recorded playback to `epochMs`. */
   seek(epochMs: number): void
   /** Begin a scrub drag (suspend background loading until the scrub settles).
-   *  `dragId` names the gesture (`scrub-drag-id.ts`) — carried through to its
+   *  `dragId` names the gesture (`ui-library/playback/scrub-drag-id`) — carried through to its
    *  commit so the hub and the app's own logs can be joined without depending
    *  on either clock. Optional: the hub behaves identically without it. */
   scrubStart(dragId?: string): void
   /** Preview a coarse keyframe at `epochMs` during an in-flight scrub.
-   *  `m`/`v` = the px→time mapping hint (`drag-mapping.ts`): mode + velocity,
+   *  `m`/`v` = the px→time mapping hint (`ui-library/playback/drag-mapping`): mode + velocity,
    *  both or neither — instrumentation the hub aggregates per drag. */
   scrubTo(epochMs: number, m?: 'fine' | 'coarse', v?: number): void
   /** End a scrub drag, settling on a coarse keyframe at `epochMs`. */

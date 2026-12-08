@@ -5,7 +5,7 @@
  *
  * The rectangle on camera-detail has always had exactly one occupant and never
  * a name for it. Live and recorded are not two occupants: they are one embed
- * session reached two ways, and `playback-machine.ts` is their single owner. A
+ * session reached two ways, and `ui-library/playback/playback-machine` is their single owner. A
  * clip is a THIRD thing — a finished MP4 behind a Range route, with its own
  * duration, seekable inside itself, reachable by no epoch the hub holds — and
  * until 1.0.511 it avoided the question by opening in a modal ON TOP of the
@@ -28,7 +28,7 @@
  *
  *    Two earlier attempts are worth naming, because both read as verification
  *    and neither was. This paragraph used to claim the enforcement lived in
- *    `playback-machine.ts`, "by a `clip` MODE whose reducer answers NOTHING" —
+ *    `ui-library/playback/playback-machine`, "by a `clip` MODE whose reducer answers NOTHING" —
  *    that file does not contain the word `clip`. Then a second gate was added
  *    in the screen, deciding the same question separately, while
  *    `resolveClipsSurface` was computed and read for ONE of its five fields.

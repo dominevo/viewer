@@ -15,7 +15,17 @@ const SRC = join(process.cwd(), 'src')
 const TIMELINE = join(SRC, 'components', 'camera', 'theater', 'TheaterTimeline.tsx')
 const SCREEN = join(SRC, 'screens', 'CameraDetailScreen.tsx')
 const STAGE = join(SRC, 'components', 'camera', 'clips', 'ClipStageView.tsx')
-const MACHINE = join(SRC, 'recording', 'playback-machine.ts')
+// The machine ships in `@dominevo/ui-library/playback`; its built source.
+const MACHINE = join(
+  SRC,
+  '..',
+  'node_modules',
+  '@dominevo',
+  'ui-library',
+  'dist',
+  'playback',
+  'index.js',
+)
 
 function code(file: string): string {
   return readFileSync(file, 'utf8')

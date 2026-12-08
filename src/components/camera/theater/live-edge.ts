@@ -10,7 +10,7 @@
  * bounce) means at/above the live edge.
  *
  * The live/scrub DECISION and its gating no longer live here. The single owner
- * of "am I live?" is the playback machine (`playback-machine.ts`); whether a
+ * of "am I live?" is the playback machine (`ui-library/playback/playback-machine`); whether a
  * scroll frame is a user scrub vs our own auto-follow is decided by the
  * programmatic-scroll flag in `TheaterTimeline`. This module is just the math.
  */

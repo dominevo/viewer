@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { requestSystemPip, type PipRequestPorts } from '../pip-handoff.js'
 import type { PipStartResult } from '../../../live/pip-request.js'
-import type { PlaybackMode } from '../../../recording/playback-machine.js'
+import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 
 /**
  * The disc hands the SESSION over to system PiP — and stays.
@@ -32,7 +32,7 @@ interface Recorder {
   resolvePip: (result: PipStartResult) => void
 }
 
-function recorder(mode: PlaybackMode): Recorder {
+function recorder(mode: PlaybackMachineMode): Recorder {
   const calls: string[] = []
   let liveResolver: ((o: 'live' | 'failed') => void) | null = null
   let pipResolver: ((r: PipStartResult) => void) | null = null

@@ -19,7 +19,7 @@
  * There is no third state and no picker. The mode already says which flow is
  * possible, so asking would be asking a question with one answer.
  */
-import type { PlaybackMode } from './playback-machine.js'
+import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import type { ExportSelectionRange, ExportSelectionView, SelectionCoverage } from './export-selection.js'
 import { resolveRecordMenu, type RecordMenuAction } from './record-menu.js'
 import type { SelectionKind } from './selection-commit.js'
@@ -112,7 +112,7 @@ export interface RecordExtras {
  * actions are routed here, once, instead of by the button.
  */
 export function resolveRecordControl(
-  mode: PlaybackMode,
+  mode: PlaybackMachineMode,
   live: LiveCaptureFlow | undefined,
   selection: ExportSelectionFlow | undefined,
   /** The selection as `export-selection.ts` derived it — the range, its

@@ -160,7 +160,7 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   // sits still. See `screens/camera-detail/layout-trace.ts`.
   'theater:layout',
   // The playback machine's own `commitScrub` line — the app-side half of the
-  // dragId join (`scrub-drag-id.ts` / C1 in the 2026-08-26 scrub-debug plan).
+  // dragId join (`ui-library/playback/scrub-drag-id` / C1 in the 2026-08-26 scrub-debug plan).
   // The hub's `scrub-feeder:*`/`recorded:seek-*` lines carry the hub's clock;
   // this carries the phone's; a debug-gated line would leave no trail in any
   // report filed with debug mode off — the exact gap C1 exists to close. One

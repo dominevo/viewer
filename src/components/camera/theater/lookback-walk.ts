@@ -189,7 +189,7 @@ export function markLookbackRequested(state: LookbackWalkState): LookbackWalkSta
  *
  * This is a DIFFERENT bug from the one the latch above fixes, at the SAME
  * seam: `dayFrom` is derived from `selectActiveEpoch(machine)`
- * (playback-machine.ts), which is the DRAG'S `seekTarget` — a per-FRAME
+ * (ui-library/playback/playback-machine), which is the DRAG'S `seekTarget` — a per-FRAME
  * preview — while `mode === 'seeking'`. Dragging the list backward across a
  * midnight boundary therefore flips `dayFrom` back and forth for every frame
  * straddling it, and the naive effect (`useEffect(() => setLookbackDays(1),

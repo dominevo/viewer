@@ -22,7 +22,7 @@
  * page applies to every tile) or for exactly one (a native tile registering its
  * own `LiveViewHandle`) — the bus does not care, which is the point.
  *
- * The sink shape is `recording/playback-machine.ts`'s `PlaybackControlSink`
+ * The sink shape is `ui-library/playback/playback-machine`'s `PlaybackControlSink`
  * plus a transport rate, so a native tile can register its `LiveViewHandle`
  * essentially as-is and the seek path is the SAME one the single-camera
  * timeline already drives — no second seeking implementation.

@@ -28,7 +28,7 @@
  * Pure: no React, no DOM, no network.
  */
 
-import type { PlaybackMode } from '../recording/playback-status.js'
+import type { PlaybackMode } from '@dominevo/ui-library/playback'
 
 const KNOWN: readonly PlaybackMode[] = [
   'live',

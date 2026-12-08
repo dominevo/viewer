@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
 
 import { resolveRecordMenu, trainingCollectVisible, type RecordMenuInput } from '../record-menu.js'
-import type { PlaybackMode } from '../playback-machine.js'
+import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 
-const RECORDED: readonly PlaybackMode[] = ['seeking', 'playback', 'gap', 'error']
+const RECORDED: readonly PlaybackMachineMode[] = ['seeking', 'playback', 'gap', 'error']
 
 function input(over: Partial<RecordMenuInput>): RecordMenuInput {
   return {

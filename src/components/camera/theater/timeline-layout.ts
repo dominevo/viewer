@@ -39,7 +39,7 @@
  *     is ALWAYS present; only its contents vary with the playback mode.
  */
 
-import type { PlaybackMode } from '../../../recording/playback-machine.js'
+import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import type { PositionedCluster } from './event-cluster.js'
 import { shouldShowStepControls } from '../recorded-transport.js'
 
@@ -212,7 +212,7 @@ export interface PlaybackBarLayout {
  * footage and jogging out of it is exactly what they need.
  */
 export function playbackBarLayout(
-  mode: PlaybackMode,
+  mode: PlaybackMachineMode,
   paused: boolean,
   /** The lock's state, or `null` when this surface has NO lock to offer.
    *  `null` is a third answer and not a shade of `false`: the on-demand overlay

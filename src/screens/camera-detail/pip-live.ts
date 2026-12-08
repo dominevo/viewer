@@ -3,11 +3,11 @@
  * act on the same <LiveView> that also plays recorded footage, so a request
  * made while scrubbing would otherwise picture-in-picture the playhead.
  */
-import type { PlaybackMode } from '../../recording/playback-machine.js'
+import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import type { PlayerConnectionState } from '../../live/live-view-types.js'
 
 /** True when PiP must first return the player to the live edge. */
-export function shouldGoLiveBeforePip(mode: PlaybackMode): boolean {
+export function shouldGoLiveBeforePip(mode: PlaybackMachineMode): boolean {
   return mode !== 'live'
 }
 
@@ -18,7 +18,7 @@ export function shouldGoLiveBeforePip(mode: PlaybackMode): boolean {
  */
 export function pipReadyAfterGoLive(args: {
   readonly pending: boolean
-  readonly mode: PlaybackMode
+  readonly mode: PlaybackMachineMode
   readonly playerState: PlayerConnectionState
 }): boolean {
   return args.pending && args.mode === 'live' && args.playerState === 'playing'

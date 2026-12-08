@@ -59,7 +59,7 @@
  * Pure: no React, no i18n, no network, no timers.
  */
 
-import type { PlaybackMode as EmbedPlaybackMode } from '../recording/playback-status.js'
+import type { PlaybackMode as EmbedPlaybackMode } from '@dominevo/ui-library/playback'
 
 /**
  * The clip whose end the loop has already answered, or `null`.

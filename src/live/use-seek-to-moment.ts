@@ -27,7 +27,7 @@ import { useViewportSize } from '../hooks/use-viewport-size.js'
 import { useScreenMinSide } from '../hooks/use-responsive.js'
 import { resolveSeekRoute } from './ondemand-player.js'
 import { openOnDemandPlayer } from '../store/ondemand-player-store.js'
-import { eventMomentSeekMs } from '../recording/playback-status.js'
+import { eventMomentSeekMs } from '@dominevo/ui-library/playback'
 
 /** `(deviceId, epochMs) => void` — open the on-demand player, or navigate. */
 export type SeekToMoment = (deviceId: number, epochMs: number) => void

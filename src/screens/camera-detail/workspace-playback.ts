@@ -24,7 +24,7 @@
  * Pure — the bus is injected, so the fan-out is asserted by value.
  */
 import type { GridPlaybackSink } from '../../live/playback-bus.js'
-import type { ScrubSource } from '../../recording/playback-machine.js'
+import type { ScrubSource } from '@dominevo/ui-library/playback'
 
 /** Apply `fn` to every registered player surface; returns how many it reached. */
 export type PlaybackBroadcast = (fn: (sink: GridPlaybackSink) => void) => number

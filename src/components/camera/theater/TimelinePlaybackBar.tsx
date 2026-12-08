@@ -82,10 +82,12 @@ import { TransportSpinnerRing } from './TransportSpinnerRing.js'
 import { ClipProgressBar } from './ClipProgressBar.js'
 import type { ClipProgressBinding } from '../../../clips/clip-progress.js'
 import type { ClipLoopBinding } from '../../../clips/clip-loop.js'
-import type { PlaybackMode } from '../../../recording/playback-machine.js'
+import {
+  type PlaybackMachineMode,
+  type ScrubDirection,
+} from '@dominevo/ui-library/playback'
 import type { RecordMenuAction } from '../../../recording/record-menu.js'
 import type { RecordControlBinding } from '../../../recording/record-control.js'
-import type { ScrubDirection } from '../../../recording/scrub-direction.js'
 import { playbackRateMenuOrder, formatRateLabel } from '../recorded-transport.js'
 import {
   clipControlDisabled,
@@ -99,7 +101,7 @@ import {
 
 export interface TimelinePlaybackBarProps {
   /** Machine mode — decides which controls the band carries. */
-  readonly mode: PlaybackMode
+  readonly mode: PlaybackMachineMode
   /**
    * The selected play rate (never 0 — pause is a separate control).
    *

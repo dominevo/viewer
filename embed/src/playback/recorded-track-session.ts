@@ -34,11 +34,11 @@
  */
 
 import { startInboundVideoSampler, type StatsProvider } from './inbound-video-sampler.js'
-import { anchorFromPosition, presentedEpoch, type PresentedAnchor } from './presented-clock.js'
+import { anchorFromPosition, presentedEpoch, type PresentedAnchor } from '@dominevo/ui-library/playback'
 
 /**
  * The client mapping decision carried alongside a `scrubTo`, in the shape
- * `drag-mapping.ts` produces. Structural on purpose — the viewer app ports the
+ * `ui-library/playback/drag-mapping` produces. Structural on purpose — the viewer app ports the
  * mapping module verbatim and sends the same two values.
  */
 export interface ScrubMapHintWire {
@@ -1032,7 +1032,7 @@ export class RecordedTrackSession {
    * Enter the server's scrub sub-mode for a new drag. False when the channel
    * is not open — the caller reports that no scrub surface is available.
    *
-   * `dragId` is the client's id for this gesture (`scrub-drag-id.ts` on the
+   * `dragId` is the client's id for this gesture (`ui-library/playback/scrub-drag-id` on the
    * host) — optional, and carried on the wire message so the hub's
    * `scrub-feeder:*` lines can be joined to this session's own.
    */
@@ -1068,7 +1068,7 @@ export class RecordedTrackSession {
    * guards identically, so a stray move can never start a session).
    *
    * `hint` is the px→time mapping decision that produced this target
-   * (`drag-mapping.ts`: `fine` jog dial vs `coarse` absolute zoom, and the
+   * (`ui-library/playback/drag-mapping`: `fine` jog dial vs `coarse` absolute zoom, and the
    * velocity that decided it). It is INSTRUMENTATION — the server pushes the
    * same frames without it — but it is the only way the mapping phase reaches
    * the hub logs, and the hub is the only place Loki reads. A caller that

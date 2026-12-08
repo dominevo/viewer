@@ -137,15 +137,17 @@ import { useSnapshotCapture } from '../hooks/use-snapshot-capture.js'
 import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
 import { useTheaterOrientation } from '../hooks/use-theater-orientation.js'
 import {
-  usePlaybackMachine,
+  jogBaseFor,
+  jogTarget,
+  resolveInitialSeekAction,
   selectActiveEpoch,
   selectPlaybackStatus,
   selectScrubDirection,
+  usePlaybackMachine,
   type PlaybackControlSink,
   type ScrubSource,
-} from '../recording/playback-machine.js'
+} from '@dominevo/ui-library/playback'
 import { evaluateDivergence } from '../recording/position-divergence.js'
-import { jogBaseFor, jogTarget, resolveInitialSeekAction } from '../recording/playback-status.js'
 import { log } from '../lib/logger.js'
 import { useSystemPip } from '../live/use-system-pip.js'
 import { shouldShowOverlayPlayPause } from './camera-detail/overlay-play-pause.js'
@@ -297,6 +299,7 @@ import { buildHighlightEmbedConfig, type GridHighlightEmbedConfig } from '../gri
 import { qualityToTargetForRoute } from '../live/quality-target.js'
 import { useRouteChannel } from '../connection/use-route-channel.js'
 import type { StreamQuality } from '../store/settings-store.js'
+import { VIEWER_PLAYBACK_TELEMETRY } from '../recording/playback-telemetry.js'
 
 interface CameraDetailScreenProps {
   readonly deviceId: number
@@ -758,7 +761,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     }),
     [],
   )
-  const playback = usePlaybackMachine(sink)
+  const playback = usePlaybackMachine(sink, undefined, VIEWER_PLAYBACK_TELEMETRY)
 
   // ── The clip surface (D570, revised) ──────────────────────────────────
   //

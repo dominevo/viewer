@@ -13,8 +13,12 @@
  */
 import { useCallback, useState } from 'react'
 
-import { jogTarget, resolveJogBase } from './playback-status.js'
-import { selectActiveEpoch, type PlaybackMachine } from './playback-machine.js'
+import {
+  jogTarget,
+  resolveJogBase,
+  selectActiveEpoch,
+  type PlaybackMachine,
+} from '@dominevo/ui-library/playback'
 
 export interface WallTransport {
   readonly rate: number

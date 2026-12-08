@@ -29,7 +29,7 @@ import {
 } from '../../components/camera/theater/TimelinePlaybackBar.js'
 import { resolveRecordControl } from '../record-control.js'
 import { describeExportSelection } from '../export-selection.js'
-import { usePlaybackMachine, selectActiveEpoch, type PlaybackMachine } from '../playback-machine.js'
+import { usePlaybackMachine, selectActiveEpoch, type PlaybackMachine } from '@dominevo/ui-library/playback'
 import { useExportSelection } from '../use-export-selection.js'
 import { useIsAdmin } from '../../data/use-me.js'
 import { useActivityStore } from '../../activity/activity-instance.js'

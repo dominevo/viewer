@@ -111,9 +111,12 @@ import { useRecordingMode, useRecordingAvailability, useDaysWithRecordings } fro
 import { useTimelineScrub } from './use-timeline-scrub.js'
 import { useTabletViewport } from '../../../hooks/use-responsive.js'
 import { useTimelineDeferral } from './use-timeline-deferral.js'
-import type { PlaybackMode, ScrubSource } from '../../../recording/playback-machine.js'
-import { eventMomentSeekMs } from '../../../recording/playback-status.js'
-import type { ScrubDirection } from '../../../recording/scrub-direction.js'
+import {
+  eventMomentSeekMs,
+  type PlaybackMachineMode,
+  type ScrubDirection,
+  type ScrubSource,
+} from '@dominevo/ui-library/playback'
 import { hapticDetent, hapticTap } from '../../../lib/haptics.js'
 import {
   DETENT_INITIAL,
@@ -422,7 +425,7 @@ export interface TheaterTimelineProps {
   // ── Playback machine surface (the single owner of playhead + live/mode) ──
   /** Current machine mode — drives the LIVE pill + indicator color. `live` ⟺
    *  the live edge; every other mode renders the recorded/red indicator. */
-  readonly mode: PlaybackMode
+  readonly mode: PlaybackMachineMode
   /** The epoch to render the cursor/indicator at: the seek preview while
    *  seeking, else the playhead. `null` ⟺ live → falls back to wall-clock now. */
   readonly activeEpoch: number | null

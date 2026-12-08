@@ -7,9 +7,9 @@ import {
   makePlaybackBridge,
   playbackReducer,
   type PlaybackControlSink,
-  type PlaybackMode,
+  type PlaybackMachineMode,
   type PlaybackState,
-} from '../playback-machine.js'
+} from '@dominevo/ui-library/playback'
 
 /**
  * The GO-LIVE ECHO has exactly one terminator, and this file is what stops the
@@ -48,20 +48,31 @@ import {
  * would have to exempt.
  */
 
-const EVERY_MODE: readonly PlaybackMode[] = ['live', 'seeking', 'playback', 'gap', 'error']
+const EVERY_MODE: readonly PlaybackMachineMode[] = ['live', 'seeking', 'playback', 'gap', 'error']
 
-function inMode(mode: PlaybackMode): PlaybackState {
+function inMode(mode: PlaybackMachineMode): PlaybackState {
   return { ...initialPlaybackState, mode, playhead: mode === 'live' ? null : 1_789_900_000_000 }
 }
 
+const PLAYBACK_DECLARATIONS = join(
+  process.cwd(),
+  'node_modules',
+  '@dominevo',
+  'ui-library',
+  'dist',
+  'playback',
+  'playback-machine.d.ts',
+)
+
 describe('every mode this machine can be in is leavable by GO_LIVE', () => {
   it('knows every mode the union declares — a new one cannot skip this file', () => {
-    // Read off the SOURCE, not off a hand-kept list: the failure this guards
-    // is someone adding a mode and not proving it leavable, and a hand-kept
-    // list is exactly what such a person would also forget to update.
-    const src = readFileSync(join(process.cwd(), 'src', 'recording', 'playback-machine.ts'), 'utf8')
+    // Read off the shared package's declaration, not off a hand-kept list: the
+    // failure this guards is someone adding a mode and not proving it leavable,
+    // and a hand-kept list is exactly what such a person would also forget to
+    // update.
+    const src = readFileSync(PLAYBACK_DECLARATIONS, 'utf8')
     const line = /export type PlaybackMode =([^\n]*)/.exec(src)?.[1] ?? ''
-    const declared = [...line.matchAll(/'([a-z]+)'/g)].map((m) => m[1]).sort()
+    const declared = [...line.matchAll(/["']([a-z]+)["']/g)].map((m) => m[1]).sort()
     expect(declared).toEqual([...EVERY_MODE].sort())
   })
 

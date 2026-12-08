@@ -23,7 +23,7 @@ import {
   PLAYER_SCRUB_EMIT_MS,
   TIMELINE_SCRUB_EMIT_MS,
   shouldEmitScrubSample,
-} from '../../../../lib/scrub-throttle.js'
+} from '@dominevo/ui-library/playback'
 import {
   DETENT_INITIAL,
   DETENT_MIN_INTERVAL_MS,

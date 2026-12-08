@@ -26,7 +26,7 @@ import {
 import { heatmapBinLayers } from './event-highlights.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { log } from '../../../lib/logger.js'
-import { HEATMAP_SCRUB_EMIT_MS, shouldEmitScrubSample } from '../../../lib/scrub-throttle.js'
+import { HEATMAP_SCRUB_EMIT_MS, shouldEmitScrubSample } from '@dominevo/ui-library/playback'
 
 /** Finger travel (px) below which a touch is a tap (seek), not a drag (scrub). */
 const TAP_SLOP_PX = 8
@@ -228,7 +228,7 @@ export const HeatmapBar = memo(function HeatmapBar({
     // pointer move, ~60 a second, while the finger is down.
     //
     // `HEATMAP_SCRUB_EMIT_MS` (33 ms, ~30/s) is the tightest of the three
-    // intervals in `scrub-throttle.ts`: this one also drives the visible
+    // intervals in `ui-library/playback/scrub-throttle`: this one also drives the visible
     // cursor, and halving the rate keeps it smooth where quartering it would
     // not. The release is
     // never throttled, so the committed position is always the exact one the

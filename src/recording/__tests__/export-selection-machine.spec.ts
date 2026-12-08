@@ -21,7 +21,7 @@ import {
   selectActiveEpoch,
   selectExportSelectionAnchor,
   type PlaybackState,
-} from '../playback-machine.js'
+} from '@dominevo/ui-library/playback'
 
 const newSink = () => ({
   scrubStart: vi.fn(),

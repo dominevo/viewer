@@ -35,7 +35,7 @@ import {
   RECORD_DISCARD_TEST_ID,
 } from '../TimelinePlaybackBar.js'
 import type { RecordControlBinding } from '../../../../recording/record-control.js'
-import type { PlaybackMode } from '../../../../recording/playback-machine.js'
+import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 
 afterEach(cleanup)
 
@@ -213,7 +213,7 @@ describe('the armed bar gives back the width it no longer uses', () => {
   })
 
   it('a live capture keeps the live bar as it was: those controls were never there', () => {
-    const modes: readonly PlaybackMode[] = ['live']
+    const modes: readonly PlaybackMachineMode[] = ['live']
     for (const mode of modes) {
       const root = mountBar(binding({ active: true, canAccept: true, durationLabel: '2:00' }), {
         mode,

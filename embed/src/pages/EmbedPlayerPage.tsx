@@ -207,7 +207,7 @@ declare global {
       // `scrubCommit` for the hub's `scrub-feeder:*` lines to do the same.
       scrubCommit: (epochMs: number, dragId?: string) => void
       scrubStart: (dragId?: string) => void
-      // `m`/`v` = the host's px→time mapping hint (drag-mapping.ts): mode and
+      // `m`/`v` = the host's px→time mapping hint (ui-library/playback/drag-mapping): mode and
       // velocity. Optional — a host without the mapping sends the bare epoch,
       // and the hub aggregate reports its ticks as `mapUnknown`.
       scrubTo: (epochMs: number, m?: 'fine' | 'coarse', v?: number) => void

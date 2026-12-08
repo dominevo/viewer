@@ -16,7 +16,7 @@ import {
   playbackReducer,
   selectActiveEpoch,
   type PlaybackState,
-} from '../playback-machine.js'
+} from '@dominevo/ui-library/playback'
 
 const T = 1_699_999_000_000
 const OTHER = 1_699_000_000_000

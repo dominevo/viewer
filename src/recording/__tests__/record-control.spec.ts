@@ -14,7 +14,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { resolveRecordControl, type ExportSelectionFlow, type LiveCaptureFlow } from '../record-control.js'
 import { describeExportSelection, type ExportSelectionView } from '../export-selection.js'
-import type { PlaybackMode } from '../playback-machine.js'
+import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 
 const T = (s: string): number => Date.parse(`2026-09-07T${s}Z`)
 const DAY_FROM = T('00:00:00')
@@ -22,7 +22,7 @@ const DAY_TO = T('23:59:59')
 const NOW = T('23:00:00')
 const FOOTAGE = [{ startMs: DAY_FROM, endMs: DAY_TO }]
 
-const RECORDED_MODES: readonly PlaybackMode[] = ['seeking', 'playback', 'gap', 'error']
+const RECORDED_MODES: readonly PlaybackMachineMode[] = ['seeking', 'playback', 'gap', 'error']
 
 function view(anchor: number | null, current: number | null): ExportSelectionView {
   return describeExportSelection(anchor, current, FOOTAGE, DAY_FROM, DAY_TO, NOW)

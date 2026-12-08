@@ -33,7 +33,7 @@ import {
   selectScrubDirection,
   usePlaybackMachine,
   type PlaybackControlSink,
-} from '../recording/playback-machine.js'
+} from '@dominevo/ui-library/playback'
 import { useWallTransport } from '../recording/use-wall-transport.js'
 import { useScopeExportSelection } from '../recording/use-export-selection.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -56,6 +56,7 @@ import {
   type TimelineRemembered,
 } from '../store/library-filters.js'
 import { useSettledInstant } from './timeline-library/use-settled-instant.js'
+import { VIEWER_PLAYBACK_TELEMETRY } from '../recording/playback-telemetry.js'
 
 /** The filter's key. The activity filter is kept per camera id; the Library's
  *  belongs to no camera, so it gets one that no camera can have. */
@@ -98,7 +99,7 @@ export function TimelineLibraryScreen(): React.JSX.Element {
     [known, remember],
   )
 
-  const playback = usePlaybackMachine(NO_PLAYER_SINK)
+  const playback = usePlaybackMachine(NO_PLAYER_SINK, undefined, VIEWER_PLAYBACK_TELEMETRY)
   const transport = useWallTransport(playback, setNoRate)
   const activeEpoch = selectActiveEpoch(playback.state)
 

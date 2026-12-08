@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { PipStartResult } from './pip-request.js'
 import type { PlayerConnectionState } from './live-view-types.js'
-import type { PlaybackMode } from '../recording/playback-machine.js'
+import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import {
   requestSystemPip,
   type GoLiveOutcome,
@@ -31,7 +31,7 @@ import { pipReadyAfterGoLive, goLiveFailedBeforePip } from '../screens/camera-de
 
 export interface SystemPipSource {
   /** The playback machine's mode — PiP must picture LIVE, never the playhead. */
-  readonly mode: PlaybackMode
+  readonly mode: PlaybackMachineMode
   /** The player's connection state; the go-live leg is answered from it. */
   readonly playerState: PlayerConnectionState
   /** Leave recorded playback. Remounts the embed — the caller's own remount. */

@@ -140,7 +140,11 @@ describe('the scrub direction reaches the play button', () => {
   it('the direction is derived from the retarget, not from a second reading', () => {
     // A parallel signal fed from the scroll offset can disagree with the target
     // the indicator, the cursor and the `scrubTo` emit all read.
-    const src = read('recording', 'playback-machine.ts')
+    // The machine ships in `@dominevo/ui-library/playback`: read its built source.
+    const src = readFileSync(
+      join(ROOT, 'node_modules', '@dominevo', 'ui-library', 'dist', 'playback', 'index.js'),
+      'utf8',
+    )
     expect(src).toContain('resolveScrubDirection(')
     expect(src).toContain('state.seekTarget ?? state.playhead')
     const scrub = read('components', 'camera', 'theater', 'use-timeline-scrub.ts')

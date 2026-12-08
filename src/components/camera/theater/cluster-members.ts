@@ -4,7 +4,7 @@
  * WHERE a tap on a member seeks ({@link memberSeekMs}) lives here and nowhere
  * else. Playback never lights or scrolls a member.
  */
-import { eventMomentSeekMs } from '../../../recording/playback-status.js'
+import { eventMomentSeekMs } from '@dominevo/ui-library/playback'
 import type { ObjectEvent } from './event-cluster.js'
 
 /** A tap on a member lands this far BEFORE its event starts, so the operator

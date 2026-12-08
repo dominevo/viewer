@@ -33,8 +33,10 @@
  * Pure: no React, no i18n, no network.
  */
 
-import type { PlaybackMode } from '../recording/playback-machine.js'
-import type { PlaybackMode as EmbedPlaybackMode } from '../recording/playback-status.js'
+import {
+  type PlaybackMachineMode,
+  type PlaybackMode as EmbedPlaybackMode,
+} from '@dominevo/ui-library/playback'
 
 /**
  * Which state answers "is the picture paused", and which verb a press runs.
@@ -45,7 +47,7 @@ import type { PlaybackMode as EmbedPlaybackMode } from '../recording/playback-st
 export type PauseAuthority = 'rate' | 'live-hold'
 
 export interface PauseAuthorityInput {
-  readonly mode: PlaybackMode
+  readonly mode: PlaybackMachineMode
   /** A clip holds the camera's frame (`stageHoldsClip`). */
   readonly clipHeld: boolean
 }

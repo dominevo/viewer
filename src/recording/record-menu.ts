@@ -12,12 +12,12 @@
  *
  * Pure, so "a non-admin never sees Delete" is asserted, not read off JSX.
  */
-import type { PlaybackMode } from './playback-machine.js'
+import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 
 export type RecordMenuAction = 'snapshot' | 'selectExport' | 'deleteRecording' | 'recordLive'
 
 export interface RecordMenuInput {
-  readonly mode: PlaybackMode
+  readonly mode: PlaybackMachineMode
   /** The hub has CONFIRMED an admin (`useIsAdmin`): unknown is false. */
   readonly isAdmin: boolean
   /** The player can hand over its current frame. */

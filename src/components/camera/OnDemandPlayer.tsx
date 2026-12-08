@@ -92,7 +92,7 @@ import {
   selectActiveEpoch,
   selectScrubDirection,
   type PlaybackControlSink,
-} from '../../recording/playback-machine.js'
+} from '@dominevo/ui-library/playback'
 import { HeatmapBar } from './theater/HeatmapBar.js'
 import { TimelinePlaybackBar } from './theater/TimelinePlaybackBar.js'
 import { TimelineScaleProvider } from './theater/TimelineScaleProvider.js'
@@ -131,6 +131,7 @@ import { muteDisc, talkDisc, systemPipDisc, systemPipSupported } from './stream-
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, withAlpha, type ColorTokens } from '../../theme/tokens.js'
 import { ExternalLink, Move, MoveDiagonal2, X } from '../../lib/icons.js'
+import { VIEWER_PLAYBACK_TELEMETRY } from '../../recording/playback-telemetry.js'
 
 /**
  * Disc diameter for this window's control cluster.
@@ -258,7 +259,7 @@ export function OnDemandPlayer({
     }),
     [goLiveNow],
   )
-  const playback = usePlaybackMachine(sink)
+  const playback = usePlaybackMachine(sink, undefined, VIEWER_PLAYBACK_TELEMETRY)
   const { state } = playback
   const playbackMode = state.mode
   const { goLive } = playback

@@ -41,7 +41,7 @@ import {
   type ExportSelectionRange,
   type SelectionCoverage,
 } from './export-selection.js'
-import { selectActiveEpoch, type PlaybackMachine } from './playback-machine.js'
+import { selectActiveEpoch, type PlaybackMachine } from '@dominevo/ui-library/playback'
 import {
   planScopeSelectionCommit,
   type SelectionCommit,

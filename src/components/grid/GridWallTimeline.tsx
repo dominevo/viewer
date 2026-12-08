@@ -53,12 +53,13 @@ import {
   selectActiveEpoch,
   selectScrubDirection,
   type PlaybackControlSink,
-} from '../../recording/playback-machine.js'
+} from '@dominevo/ui-library/playback'
 import { useWallTransport } from '../../recording/use-wall-transport.js'
 import type { DetailLayoutMode } from '../../screens/camera-detail/detail-layout.js'
 import { GRID_WALL_SLOT_TEST_ID, gridWallSlotStyle } from '../../grid/grid-timeline-surface.js'
 import { View } from 'react-native'
 import { log } from '../../lib/logger.js'
+import { VIEWER_PLAYBACK_TELEMETRY } from '../../recording/playback-telemetry.js'
 
 export interface GridWallTimelineProps {
   /**
@@ -123,7 +124,7 @@ export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Elemen
     }),
     [],
   )
-  const playback = usePlaybackMachine(sink)
+  const playback = usePlaybackMachine(sink, undefined, VIEWER_PLAYBACK_TELEMETRY)
 
   // Transport state the machine does not own: the wall has no rate of its own,
   // so the bar's rate and its pause are held by `useWallTransport` and pushed

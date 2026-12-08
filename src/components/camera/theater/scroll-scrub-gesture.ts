@@ -31,7 +31,7 @@ export interface ScrubGestureState {
 export const idleScrubGesture: ScrubGestureState = { active: false, lastEpoch: null }
 
 /** The px→time mapping decision that produced a frame's epoch (see
- *  `utils/drag-mapping.ts`). Pass-through payload: the reducer never reads it. */
+ *  `ui-library/playback/drag-mapping`). Pass-through payload: the reducer never reads it. */
 export interface ScrubFrameHint {
   readonly mode: 'fine' | 'coarse'
   readonly velocityPxPerS: number

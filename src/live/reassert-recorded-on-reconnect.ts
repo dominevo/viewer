@@ -6,7 +6,7 @@
  * picture falls back to live while the host machine still says playback.
  */
 import { resolvePlaybackEntryProfile, type EmbedPlaybackTarget } from '../../embed/src/playback/playback-profile.js'
-import type { PlaybackMode as MachinePlaybackMode } from '../recording/playback-machine.js'
+import type { PlaybackMachineMode as MachinePlaybackMode } from '@dominevo/ui-library/playback'
 import type { WebrtcTarget } from './signaling-types.js'
 
 export interface ReassertRecordedOnReconnectInput {

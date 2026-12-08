@@ -37,7 +37,7 @@
  * site that forgot it, so it cannot be optional.
  */
 import { shouldUseWideDetail, type ViewportInput } from '../hooks/sidebar-rules.js'
-import type { PlaybackMode } from '../recording/playback-machine.js'
+import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import type { PlayerConnectionState } from './live-view-types.js'
 import { viewedInstant } from '../recording/viewed-instant.js'
 
@@ -191,7 +191,7 @@ export function onDemandStartsLoading(request: OnDemandRequest): boolean {
  */
 export function liveLoadingAfterPlayerState(
   loading: boolean,
-  mode: PlaybackMode,
+  mode: PlaybackMachineMode,
   playerState: PlayerConnectionState,
 ): boolean {
   return mode === 'live' && playerState === 'playing' ? false : loading

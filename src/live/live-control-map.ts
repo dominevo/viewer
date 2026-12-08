@@ -20,7 +20,7 @@ export type PlaybackCommand =
       profile?: string
     }
   | { kind: 'seek'; epochMs: number }
-  // `dragId` names the scrub gesture (`scrub-drag-id.ts`) — optional, carried
+  // `dragId` names the scrub gesture (`ui-library/playback/scrub-drag-id`) — optional, carried
   // through to its commit so the hub and the app's own logs join without
   // depending on either clock.
   | { kind: 'scrubStart'; dragId?: string }

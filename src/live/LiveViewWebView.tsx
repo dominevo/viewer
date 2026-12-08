@@ -74,7 +74,7 @@ import {
 import { parseRecordingHostMessage } from '../recording/recording-messages.js'
 import { LiveCaptureAssembler, parseLiveCapturePayload } from './live-capture-protocol.js'
 import { SnapshotBroker, parseSnapshotPayload } from './frame-snapshot-protocol.js'
-import type { PlaybackMode } from '../recording/playback-status.js'
+import type { PlaybackMode } from '@dominevo/ui-library/playback'
 // ONE mapper for both hosts — and the one place `ended` stops being an error.
 import { mapRecState } from './rec-state.js'
 import { useSnapshotLink } from '../data/SnapshotOverviewProvider.js'

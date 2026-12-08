@@ -1,7 +1,7 @@
 /**
  * auto-zoom-map — velocity → timeline zoomIndex while Auto is engaged.
  *
- * Companion to `drag-mapping.ts`. That module owns px → cursor epoch (fine vs
+ * Companion to `ui-library/playback/drag-mapping`. That module owns px → cursor epoch (fine vs
  * coarse). This one owns velocity → how much wall-clock the column shows.
  * Same stream (`velocityPxPerS` from use-timeline-scrub); no second meter.
  *

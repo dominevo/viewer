@@ -36,7 +36,14 @@ import {
   type ScrubGestureInput,
   type ScrubFrameHint,
 } from './scroll-scrub-gesture.js'
-import { beginDrag, mapDragSample, type DragMapState } from '../../../utils/drag-mapping.js'
+import {
+  beginDrag,
+  mapDragSample,
+  shouldEmitScrubSample,
+  TIMELINE_SCRUB_EMIT_MS,
+  type DragMapState,
+  type ScrubSource,
+} from '@dominevo/ui-library/playback'
 import {
   armLookbackWalk,
   idleLookbackWalk,
@@ -47,9 +54,7 @@ import {
   type LookbackWalkState,
 } from './lookback-walk.js'
 import type { TimelineScrollHandle } from './TimelineScroller.js'
-import type { ScrubSource } from '../../../recording/playback-machine.js'
 import { log } from '../../../lib/logger.js'
-import { TIMELINE_SCRUB_EMIT_MS, shouldEmitScrubSample } from '../../../lib/scrub-throttle.js'
 
 /**
  * How close (in TIME) the scrubbed position must be to the live edge before the
@@ -156,7 +161,7 @@ export function useTimelineScrub(options: TimelineScrubOptions): TimelineScrub {
   const scrollerRef = useRef<TimelineScrollHandle>(null)
   const lastScrollEvalRef = useRef(0)
   const scrubGestureRef = useRef<ScrubGestureState>(idleScrubGesture)
-  // ── Velocity-adaptive px→time mapping (the jog dial, `drag-mapping.ts`) ────
+  // ── Velocity-adaptive px→time mapping (the jog dial, `ui-library/playback/drag-mapping`) ────
   // At the default zoom one px is ~8.8 s of media while the feeder's sweep
   // window is 4 s: a careful drag mapped absolutely NEVER sweeps (48 h hub
   // census: 282 jumps vs 3 sweeps, mapUnknown on every tick). The mapping

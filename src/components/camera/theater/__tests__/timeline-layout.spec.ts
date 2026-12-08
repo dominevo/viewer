@@ -15,7 +15,7 @@ import {
   playbackBarLayout,
   type TimelinePanel,
 } from '../timeline-layout.js'
-import type { PlaybackMode } from '../../../../recording/playback-machine.js'
+import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import { clusterByZoom } from '../event-cluster.js'
 
 /** A REAL cluster (no cast): the detail panel is the only one with a payload. */
@@ -31,7 +31,7 @@ const PANELS: readonly TimelinePanel[] = [
   { kind: 'cameraSwitcher' },
   { kind: 'clusterDetail', cluster: CLUSTER },
 ]
-const RECORDED_MODES: readonly PlaybackMode[] = ['seeking', 'playback', 'gap', 'error']
+const RECORDED_MODES: readonly PlaybackMachineMode[] = ['seeking', 'playback', 'gap', 'error']
 
 describe('timeline body', () => {
   it('is the timeline when no panel is open', () => {
@@ -120,7 +120,7 @@ describe('playback bar controls', () => {
  * and the lock is gone.
  */
 describe('the live lock folds into the leading control', () => {
-  const ALL_MODES: readonly PlaybackMode[] = ['live', ...RECORDED_MODES]
+  const ALL_MODES: readonly PlaybackMachineMode[] = ['live', ...RECORDED_MODES]
 
   it('is UNLOCKED at the live edge unless the caller says otherwise', () => {
     expect(playbackBarLayout('live', false).liveLock).toBe('unlocked')

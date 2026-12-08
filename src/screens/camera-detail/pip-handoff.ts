@@ -77,7 +77,7 @@
  * screen supplies the effects, this file owns the order.
  */
 import type { PipStartResult } from '../../live/pip-request.js'
-import type { PlaybackMode } from '../../recording/playback-machine.js'
+import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import { shouldGoLiveBeforePip } from './pip-live.js'
 
 /** How the go-live leg ended. `failed` = the player reported an error; there
@@ -87,7 +87,7 @@ export type GoLiveOutcome = 'live' | 'failed'
 /** The effects the sequence drives, as the screen implements them. */
 export interface PipRequestPorts {
   /** The playback machine's mode AT THE MOMENT OF THE REQUEST. */
-  readonly mode: PlaybackMode
+  readonly mode: PlaybackMachineMode
   /** Leave recorded playback (remounts the embed). */
   readonly goLive: () => void
   /** Resolves when the remounted player is live AND playing, or failed.

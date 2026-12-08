@@ -45,12 +45,15 @@ import {
 import { noteClipOpenStep, noteTimelineInputIgnored } from './clip-telemetry.js'
 import { reduceClipLoading, type ClipLoading } from './clip-transport.js'
 import { reduceClipLoop, type ClipLoopMemo } from './clip-loop.js'
-import type { PlaybackMode as EmbedPlaybackMode } from '../recording/playback-status.js'
+import {
+  generateDragId,
+  PLAYER_SCRUB_EMIT_MS,
+  shouldEmitScrubSample,
+  type PlaybackMode as EmbedPlaybackMode,
+} from '@dominevo/ui-library/playback'
 import { useClipPlayback, type ClipPlaybackState } from './use-clip-playback.js'
-import { generateDragId } from '../recording/scrub-drag-id.js'
 import { clipSeekAllowed, type ClipControlsView } from './clip-controls.js'
 import { useClipPlaybackOptions } from './use-clip-playback-options.js'
-import { PLAYER_SCRUB_EMIT_MS, shouldEmitScrubSample } from '../lib/scrub-throttle.js'
 import type {
   ClipAudioReport,
   ClipDurationReport,
