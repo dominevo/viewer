@@ -46,6 +46,10 @@ describe('classifyNotificationUrl', () => {
       kind: 'in-app',
       path: '/camera/7?at=1',
     })
+    expect(routing.classifyNotificationUrl('https://viewer.dominevo.app/notifications')).toEqual({
+      kind: 'in-app',
+      path: '/notifications',
+    })
     expect(routing.classifyNotificationUrl('dominevo://camera/7')).toEqual({ kind: 'in-app', path: '/camera/7' })
     expect(routing.classifyNotificationUrl('dominevo.dev://camera/7')).toEqual({ kind: 'in-app', path: '/camera/7' })
   })
@@ -76,13 +80,49 @@ describe('classifyNotificationUrl', () => {
       'dominevo://account',
       'dominevo://settings/notifications',
       'https://viewer.dominevo.app/connect?hub=https://evil.test',
-      'https://viewer.dominevo.app/camera/7?hub=https://evil.test',
       'https://viewer.dominevo.app/cameras',
     ]) {
       expect(routing.classifyNotificationUrl(url).kind, url).toBe('ignore')
     }
     for (const url of ['dominevo://events', 'dominevo://media/5', 'dominevo://grid/2', 'dominevo://camera/7']) {
       expect(routing.classifyNotificationUrl(url).kind, url).toBe('in-app')
+    }
+  })
+
+  it('the hub default link shape: a saved hub stays on the link, an unknown one is dropped', () => {
+    const known = (origin: string): boolean => origin === 'https://hub.example'
+    const hubLink = 'https://viewer.dominevo.app/camera/7?at=1&hub=https://hub.example'
+    expect(routing.classifyNotificationUrl(hubLink, known)).toEqual({
+      kind: 'in-app',
+      path: '/camera/7?at=1&hub=https://hub.example',
+    })
+    expect(routing.classifyNotificationUrl(hubLink.replace('hub.example', 'evil.test'), known)).toEqual({
+      kind: 'in-app',
+      path: '/camera/7?at=1',
+    })
+    expect(routing.classifyNotificationUrl(hubLink)).toEqual({ kind: 'in-app', path: '/camera/7?at=1' })
+    // encoded key and encoded value of an unknown hub: still dropped
+    expect(routing.classifyNotificationUrl('dominevo://events?%68ub=https%3A%2F%2Fevil.test&x=1', known)).toEqual({
+      kind: 'in-app',
+      path: '/events?x=1',
+    })
+    expect(routing.classifyNotificationUrl('dominevo://events?HUB=https://evil.test', known)).toEqual({
+      kind: 'in-app',
+      path: '/events',
+    })
+  })
+
+  it('traversal and smuggled separators in the path are ignored', () => {
+    for (const url of [
+      'dominevo://camera/../connect',
+      'https://viewer.dominevo.app/camera/%2e%2e/connect',
+      'https://viewer.dominevo.app/camera/%2E%2E/connect',
+      'https://viewer.dominevo.app/camera%2fx',
+      'https://viewer.dominevo.app/camera%2Fx',
+      'https://viewer.dominevo.app/camera/%5cadd-server',
+      'https://viewer.dominevo.app/camera/\\add-server',
+    ]) {
+      expect(routing.classifyNotificationUrl(url).kind, url).toBe('ignore')
     }
   })
 

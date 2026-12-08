@@ -177,6 +177,38 @@ final class ActionExecutorTests: XCTestCase {
     XCTAssertEqual(intents.consume()?.requestIdentifier, "req-A")
   }
 
+  func testTheAppDoesNotOverwriteWhatTheExtensionAlreadyHandled() {
+    let log = EventLog()
+    let executor = ActionExecutor(intents: intents, http: FakeHTTP(log: log), credentials: nil)
+    let mine = userInfo([ActionModel(type: .navigate, value: "dominevo://camera/1", title: "Open")])
+    let newer = userInfo([ActionModel(type: .navigate, value: "dominevo://camera/2", title: "Open")])
+    // The extension runs the pinned notification's action, then forwards the response to the app.
+    let done = expectation(description: "extension")
+    executor.respond(actionIdentifier: "pk.0", userInfo: mine, requestIdentifier: "req-A") { _ in done.fulfill() }
+    wait(for: [done], timeout: 2)
+    // The app's copy of the same response carries another payload.
+    let again = expectation(description: "app")
+    executor.respond(actionIdentifier: "pk.0", userInfo: newer, requestIdentifier: "req-A") { outcome in
+      XCTAssertEqual(outcome, .openApp)
+      again.fulfill()
+    }
+    wait(for: [again], timeout: 2)
+    XCTAssertEqual(intents.consume()?.url, "dominevo://camera/1", "the extension's decision stands")
+  }
+
+  func testADifferentActionOrRequestIsStillWritten() {
+    let log = EventLog()
+    let executor = ActionExecutor(intents: intents, http: FakeHTTP(log: log), credentials: nil)
+    let first = userInfo([ActionModel(type: .navigate, value: "dominevo://camera/1", title: "Open")])
+    let second = userInfo([ActionModel(type: .navigate, value: "dominevo://camera/2", title: "Open")])
+    for (info, rid) in [(first, "req-A"), (second, "req-B")] {
+      let done = expectation(description: rid)
+      executor.respond(actionIdentifier: "pk.0", userInfo: info, requestIdentifier: rid) { _ in done.fulfill() }
+      wait(for: [done], timeout: 2)
+    }
+    XCTAssertEqual(intents.consume()?.url, "dominevo://camera/2")
+  }
+
   func testAStaleIntentIsDroppedNotActedOn() {
     let past = Date(timeIntervalSinceNow: -(PendingIntentStore.timeToLive + 5))
     intents.write(PendingIntent(url: "dominevo://camera/1", notificationId: nil, at: past))

@@ -28,7 +28,10 @@ public struct NotificationPin {
       self.userInfo = userInfo
       return .show
     }
-    return pinned == identifier ? .refresh : .ignoreNewer
+    guard pinned == identifier else { return .ignoreNewer }
+    // The same request again carries its current content (an update in place).
+    self.userInfo = userInfo
+    return .refresh
   }
 
   /// What an action runs from: the pinned notification when there is one, else

@@ -10,12 +10,16 @@ public struct PendingIntent: Equatable {
   /// The system request identifier of the notification that produced it; the JS side
   /// applies the intent only to the response of that same notification.
   public let requestIdentifier: String?
+  /// The action that wrote it. Whoever sees the same action for the same request again
+  /// (the app, after the extension forwarded it) finds it handled and does not write twice.
+  public let handledAction: String?
   public let at: Date
 
-  public init(url: String?, notificationId: String?, requestIdentifier: String? = nil, at: Date) {
+  public init(url: String?, notificationId: String?, requestIdentifier: String? = nil, handledAction: String? = nil, at: Date) {
     self.url = url
     self.notificationId = notificationId
     self.requestIdentifier = requestIdentifier
+    self.handledAction = handledAction
     self.at = at
   }
 }
@@ -43,7 +47,18 @@ public struct PendingIntentStore {
     if let url = intent.url { entry["url"] = url }
     if let id = intent.notificationId { entry["nid"] = id }
     if let rid = intent.requestIdentifier { entry["rid"] = rid }
+    if let action = intent.handledAction { entry["act"] = action }
     defaults.set(entry, forKey: key)
+  }
+
+  /// Reads without removing; a stale or unreadable entry is none.
+  public func peek(now: Date = Date()) -> PendingIntent? {
+    guard let raw = defaults.dictionary(forKey: key), let at = raw["at"] as? Double else { return nil }
+    let written = Date(timeIntervalSince1970: at)
+    guard now.timeIntervalSince(written) <= PendingIntentStore.timeToLive else { return nil }
+    return PendingIntent(
+      url: raw["url"] as? String, notificationId: raw["nid"] as? String, requestIdentifier: raw["rid"] as? String,
+      handledAction: raw["act"] as? String, at: written)
   }
 
   /// Reads AND removes. A stale or unreadable entry is removed and reported as none.
@@ -52,7 +67,8 @@ public struct PendingIntentStore {
     guard let raw = defaults.dictionary(forKey: key), let at = raw["at"] as? Double else { return nil }
     let written = Date(timeIntervalSince1970: at)
     guard now.timeIntervalSince(written) <= PendingIntentStore.timeToLive else { return nil }
-    return PendingIntent(url: raw["url"] as? String, notificationId: raw["nid"] as? String,
-                         requestIdentifier: raw["rid"] as? String, at: written)
+    return PendingIntent(
+      url: raw["url"] as? String, notificationId: raw["nid"] as? String, requestIdentifier: raw["rid"] as? String,
+      handledAction: raw["act"] as? String, at: written)
   }
 }

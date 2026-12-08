@@ -107,7 +107,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       responseIdentifier: response.notification.request.identifier,
       responseUserInfo: response.notification.request.content.userInfo)
     executor.respond(
-      actionIdentifier: response.actionIdentifier, userInfo: source.userInfo, requestIdentifier: source.identifier
+      actionIdentifier: response.actionIdentifier, userInfo: source.userInfo,
+      // What iOS delivers to the app for this response, so the app finds the action already handled.
+      requestIdentifier: response.notification.request.identifier
     ) {
       outcome in
       DispatchQueue.main.async {

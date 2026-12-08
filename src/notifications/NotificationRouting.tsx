@@ -1,7 +1,9 @@
 import { router, useRootNavigationState } from 'expo-router'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Linking } from 'react-native'
 import { useAppStore } from '../apps/app-store.js'
+import { useServer } from '../app/ServerProvider.js'
+import { sameHubOrigin } from '../connection/hub-origin.js'
 import { log } from '../lib/logger.js'
 import { installNotificationResponseRouting } from './response-routing.js'
 
@@ -11,11 +13,16 @@ import { installNotificationResponseRouting } from './response-routing.js'
  */
 export function NotificationRouting(): null {
   const navigationKey = useRootNavigationState()?.key
+  const { servers } = useServer()
+  // Read at tap time, so a server list that loads after install is honoured.
+  const serversRef = useRef(servers)
+  serversRef.current = servers
   useEffect(() => {
     if (!navigationKey) return undefined
     return installNotificationResponseRouting({
       applyIncomingLink: (path) => useAppStore.getState().applyIncomingLink(path),
       navigate: (path) => router.navigate(path as Parameters<typeof router.navigate>[0]),
+      isKnownHub: (origin) => serversRef.current.some((s) => sameHubOrigin(s.serverUrl, origin)),
       openExternal: (url) => {
         Linking.openURL(url).catch((e: unknown) => {
           log.warn('notifications', 'external link did not open', { error: e instanceof Error ? e.message : String(e) })

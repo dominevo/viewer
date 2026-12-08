@@ -97,28 +97,37 @@ public final class ActionExecutor {
   }
 
   public func outcome(actionIdentifier: String, userInfo: [AnyHashable: Any], requestIdentifier: String? = nil) async -> ActionOutcome {
+    if let handled = alreadyHandled(actionIdentifier: actionIdentifier, requestIdentifier: requestIdentifier) {
+      log?.info("an action the extension already handled is not run again", ["id": actionIdentifier])
+      return handled
+    }
     let notificationId = Self.notificationId(userInfo)
     let tapURL = userInfo[PushKitUserInfo.tapURL] as? String
     switch actionIdentifier {
     case UNNotificationDismissActionIdentifier:
       return .ignored("dismissed")
     case UNNotificationDefaultActionIdentifier:
-      return open(url: tapURL, notificationId: notificationId, requestIdentifier: requestIdentifier)
+      return open(url: tapURL, notificationId: notificationId, requestIdentifier: requestIdentifier, action: actionIdentifier)
     default:
       guard let button = ButtonRecord.find(identifier: actionIdentifier, in: userInfo) else {
         log?.warning("a tapped button is not in the notification", ["id": actionIdentifier])
         return .ignored("unknown-button")
       }
-      return await execute(button.action, notificationId: notificationId, tapURL: tapURL, requestIdentifier: requestIdentifier)
+      return await execute(
+        button.action, notificationId: notificationId, tapURL: tapURL, requestIdentifier: requestIdentifier,
+        actionIdentifier: actionIdentifier)
     }
   }
 
-  public func execute(_ action: ActionModel, notificationId: String?, tapURL: String?, requestIdentifier: String? = nil) async -> ActionOutcome {
+  public func execute(_ action: ActionModel, notificationId: String?, tapURL: String?, requestIdentifier: String? = nil,
+    actionIdentifier: String? = nil
+  ) async -> ActionOutcome {
     switch action.resolve(hasToken: credentials != nil) {
     case .open(let id):
-      return open(url: tapURL, notificationId: id, requestIdentifier: requestIdentifier)
+      return open(url: tapURL, notificationId: id, requestIdentifier: requestIdentifier, action: actionIdentifier)
     case .navigate(let destination):
-      return open(url: destination, notificationId: notificationId, requestIdentifier: requestIdentifier)
+      return open(
+        url: destination, notificationId: notificationId, requestIdentifier: requestIdentifier, action: actionIdentifier)
     case .backgroundCall(let call):
       var request = URLRequest(url: call.url)
       request.httpMethod = call.method
@@ -136,9 +145,19 @@ public final class ActionExecutor {
     }
   }
 
-  private func open(url: String?, notificationId: String?, requestIdentifier: String?) -> ActionOutcome {
+  /// A response the other process (the extension, before it forwarded the action to the app)
+  /// already turned into an intent: the same action on the same request, fresh. Writing again
+  /// from the app's copy of the notification would overwrite the extension's decision.
+  private func alreadyHandled(actionIdentifier: String, requestIdentifier: String?) -> ActionOutcome? {
+    guard let rid = requestIdentifier, let existing = intents?.peek(now: now()) else { return nil }
+    return existing.requestIdentifier == rid && existing.handledAction == actionIdentifier ? .openApp : nil
+  }
+
+  private func open(url: String?, notificationId: String?, requestIdentifier: String?, action: String?) -> ActionOutcome {
     guard let intents = intents else { return .failed("no-shared-store") }
-    intents.write(PendingIntent(url: url, notificationId: notificationId, requestIdentifier: requestIdentifier, at: now()))
+    intents.write(PendingIntent(
+        url: url, notificationId: notificationId, requestIdentifier: requestIdentifier, handledAction: action,
+        at: now()))
     return .openApp
   }
 
