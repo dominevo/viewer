@@ -1,5 +1,5 @@
 import type { TextInputInstance } from 'react-native'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Platform,
@@ -28,12 +28,16 @@ import { isForeignOrigin, webHandoffErrorKey } from '../auth/web-handoff.js'
 import { startWebSignin, type WebSigninRun } from '../auth/web-signin-flow.js'
 import { handoffLang } from '../device-cert/app-login-handoff.js'
 import { findDesktopBridge, runDesktopSignin } from '../auth/desktop-signin.js'
+import { forgetNoticeKey, parseForgetResult, shellExtras } from '../auth/desktop-shell.js'
+import { DesktopUpdateLine } from '../components/DesktopUpdateLine.js'
+import { useConfirm, useNotice } from '../components/ui/confirm.js'
 import { expoPkcePrimitives } from '../device-cert/pkce-expo.js'
 import i18n from '../app/i18n.js'
 import { log } from '../lib/logger.js'
 import { HubSuggestions } from '../components/HubSuggestions.js'
 import { announcedHttpTwin, chooseHubUrl } from '../connection/hub-reach.js'
 import type { CandidateProbeDeps } from '../connection/candidate-probe.js'
+import { desktopHubBrowserFactory } from '../connection/desktop-hub-browser.js'
 import { useHubDiscovery, type UseHubDiscoveryOptions } from '../connection/use-hub-discovery.js'
 import {
   HubUnreachableError,
@@ -183,8 +187,11 @@ export function LoginScreen({
   // username (what Enter in the URL field does on a phone).
   const [pickedUrl, setPickedUrl] = useState<string | null>(null)
   const [focusUsernameTick, setFocusUsernameTick] = useState(0)
+  // The desktop shell browses the LAN for the page (no mDNS in a browser); anywhere else this is null.
+  const desktopBrowser = useMemo(() => desktopHubBrowserFactory(findDesktopBridge(typeof window === 'undefined' ? undefined : window)), [])
   const hubSearch = useHubDiscovery({
     enabled: (initialServerUrl === undefined || initialServerUrl === 'https://') && phase === 'credentials',
+    ...(desktopBrowser === null ? {} : { createBrowser: desktopBrowser }),
     ...discovery,
   })
   // Prefill the last-used server URL (persisted on every sign-in ATTEMPT,
@@ -205,6 +212,10 @@ export function LoginScreen({
   const [factors, setFactors] = useState<readonly SecondFactor[]>([])
   const [totpCode, setTotpCode] = useState('')
   const [error, setError] = useState('')
+  /** The hub origin whose certificate the desktop shell refused, while a reset can be offered. */
+  const [resettableOrigin, setResettableOrigin] = useState<string | null>(null)
+  const confirm = useConfirm()
+  const notice = useNotice()
   const [submitting, setSubmitting] = useState(false)
   // The host a credentials / TOTP request is waiting on. Only those legs: the
   // native hub sign-in also sets `submitting`, but there the wait is the
@@ -450,6 +461,7 @@ export function LoginScreen({
     }
     void rememberServerUrl(trimmedUrl)
     setError('')
+    setResettableOrigin(null)
     setSubmitting(true)
     try {
       const leg = await runDesktopSignin(
@@ -457,6 +469,16 @@ export function LoginScreen({
         trimmedUrl,
       )
       if (leg.status === 'cancelled') return
+      if (leg.status === 'hub-declined') {
+        // A shell without the reset keeps today's generic message.
+        if (shellExtras(bridge).forgetHubCertificate === undefined) {
+          setError(t('v2.login.handoffFailed'))
+        } else {
+          setError(t('v2.login.desktopCert.declined'))
+          setResettableOrigin(leg.origin)
+        }
+        return
+      }
       if (leg.status === 'error') {
         setError(t(appFlowErrorKey(leg.code)))
         return
@@ -478,6 +500,34 @@ export function LoginScreen({
     } finally {
       setSubmitting(false)
     }
+  }
+
+  /** Forget the certificate the shell holds for the hub (after a confirm), then sign in again: the shell asks for trust afresh. */
+  const handleForgetCertificate = async (bridge: NonNullable<ReturnType<typeof findDesktopBridge>>, origin: string): Promise<void> => {
+    const forget = shellExtras(bridge).forgetHubCertificate
+    if (forget === undefined) return
+    const ok = await confirm({
+      title: t('v2.login.desktopCert.title'),
+      message: t('v2.login.desktopCert.confirmMessage'),
+      confirmLabel: t('v2.login.desktopCert.confirm'),
+      destructive: true,
+    })
+    if (!ok) return
+    let result: ReturnType<typeof parseForgetResult>
+    try {
+      result = parseForgetResult(await forget(origin))
+    } catch (err) {
+      log.warn('login', 'Desktop certificate reset threw', { message: err instanceof Error ? err.message : String(err) })
+      result = { status: 'failed', reason: 'threw' }
+    }
+    log.info('login', 'Desktop certificate reset', { status: result.status })
+    const key = forgetNoticeKey(result)
+    if (key !== null) {
+      notice({ title: t('v2.login.desktopCert.title'), message: t(key) })
+      return
+    }
+    setResettableOrigin(null)
+    await handleDesktopSignIn(bridge)
   }
 
   const handleWebHubSignIn = (): void => {
@@ -596,6 +646,8 @@ export function LoginScreen({
     setError('')
   }
 
+  const desktopBridgeNow = findDesktopBridge(typeof window === 'undefined' ? undefined : window)
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <KeyboardAwareScrollView
@@ -640,6 +692,16 @@ export function LoginScreen({
             {endedServer !== null && <ErrorAlert colors={colors} message={t('v2.login.signedOutOf', { server: endedServer })} />}
             {disconnectedNotice && <ErrorAlert colors={colors} message={t('v2.device.disconnectedNotice')} />}
             {error.length > 0 && <ErrorAlert colors={colors} message={error} />}
+            {resettableOrigin !== null && desktopBridgeNow !== null && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={submitting}
+                onPress={() => void handleForgetCertificate(desktopBridgeNow, resettableOrigin)}
+                style={{ alignItems: 'center' }}
+              >
+                <Text style={{ color: colors.primary, fontSize: 14 }}>{t('v2.login.desktopCert.forget')}</Text>
+              </Pressable>
+            )}
             {slowHost !== null && (
               <Text
                 accessibilityLiveRegion="polite"
@@ -705,6 +767,8 @@ export function LoginScreen({
               />
             )}
           </View>
+
+          {desktopBridgeNow !== null && <DesktopUpdateLine bridge={desktopBridgeNow} />}
 
           {Platform.OS !== 'web' && deviceCertificatesSupported() && (
             <Pressable

@@ -71,6 +71,11 @@ export type DesktopSigninOutcome =
   | { readonly status: 'cancelled' }
   | { readonly status: 'error'; readonly code: AppFlowErrorCode }
   | { readonly status: 'failed'; readonly reason: string }
+  /**
+   * The shell refused the hub's certificate: either a pin it already holds no longer matches (a reinstalled
+   * hub) or the person closed its trust dialog. The bridge answers `declined` for both, so they cannot be told apart yet.
+   */
+  | { readonly status: 'hub-declined'; readonly origin: string }
 
 export interface DesktopSigninDeps {
   readonly bridge: DesktopViewerBridge
@@ -86,6 +91,10 @@ export interface DesktopSigninDeps {
 export async function runDesktopSignin(deps: DesktopSigninDeps, hubUrl: string): Promise<DesktopSigninOutcome> {
   const { bridge, log } = deps
   const prepared = await bridge.prepareHub(hubUrl)
+  if (prepared.status === 'declined') {
+    log.warn('login', 'Desktop sign-in: hub certificate declined', { origin: prepared.origin })
+    return { status: 'hub-declined', origin: prepared.origin }
+  }
   if (prepared.status !== 'ready') {
     log.warn('login', 'Desktop sign-in: hub not ready', { status: prepared.status })
     return { status: 'failed', reason: `hub-${prepared.status}` }

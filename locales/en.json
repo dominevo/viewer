@@ -2607,6 +2607,22 @@
         "too-many-attempts": "Too many attempts. Wait a minute and try again.",
         "unreachable": "Can't reach your hub to finish the sign-in. Check the address and try again.",
         "failed": "Sign-in failed. Try again."
+      },
+      "desktopUpdate": {
+        "title": "Update",
+        "install": "Update and restart",
+        "noUpdate": "There is no update to install.",
+        "notStaged": "The update is not ready to install yet. Try again in a moment.",
+        "failed": "The update could not be installed."
+      },
+      "desktopCert": {
+        "title": "Forget this hub's certificate",
+        "forget": "Forget this hub's certificate",
+        "declined": "The hub's certificate was not trusted. If the hub was reinstalled, forget the saved certificate and sign in again.",
+        "confirmMessage": "The app will stop trusting the certificate saved for this hub. You will be asked to trust the hub again on the next sign-in.",
+        "confirm": "Forget",
+        "notPinned": "No certificate is saved for this hub.",
+        "failed": "The certificate could not be forgotten."
       }
     },
     "live": {

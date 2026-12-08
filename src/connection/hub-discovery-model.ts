@@ -78,6 +78,8 @@ export interface HubBrowser {
   readonly start: (handlers: {
     readonly onService: (service: MdnsService) => void
     readonly onError: (error: Error) => void
+    /** A browse that ends by itself (a one-shot answer) says so; a streaming browse leaves it to the timeout. */
+    readonly onDone?: () => void
   }) => void
   readonly stop: () => void
 }

@@ -66,6 +66,7 @@ export function useHubDiscovery({
           if (!ended) setState((s) => withService(s, service))
         },
         onError: () => end('failed'),
+        onDone: () => end('done'),
       })
     } catch {
       end('failed')

@@ -91,7 +91,7 @@ describe('desktop sign-in', () => {
       deps(bridge(open, async () => ({ status: 'declined', origin: 'https://hub.example' }))),
       'https://hub.example',
     )
-    expect(out).toEqual({ status: 'failed', reason: 'hub-declined' })
+    expect(out).toEqual({ status: 'hub-declined', origin: 'https://hub.example' })
     expect(open).not.toHaveBeenCalled()
   })
 })

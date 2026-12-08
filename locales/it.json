@@ -2607,6 +2607,22 @@
         "too-many-attempts": "Troppi tentativi. Attendi un minuto e riprova.",
         "unreachable": "Impossibile raggiungere l'hub per completare l'accesso. Controlla l'indirizzo e riprova.",
         "failed": "Accesso non riuscito. Riprova."
+      },
+      "desktopUpdate": {
+        "title": "Aggiornamento",
+        "install": "Aggiorna e riavvia",
+        "noUpdate": "Non ci sono aggiornamenti da installare.",
+        "notStaged": "L'aggiornamento non è ancora pronto da installare. Riprova tra poco.",
+        "failed": "Impossibile installare l'aggiornamento."
+      },
+      "desktopCert": {
+        "title": "Dimentica il certificato di questo hub",
+        "forget": "Dimentica il certificato di questo hub",
+        "declined": "Il certificato dell'hub non è stato considerato attendibile. Se l'hub è stato reinstallato, dimentica il certificato salvato e accedi di nuovo.",
+        "confirmMessage": "L'app smetterà di fidarsi del certificato salvato per questo hub. Al prossimo accesso ti verrà chiesto di fidarti di nuovo dell'hub.",
+        "confirm": "Dimentica",
+        "notPinned": "Nessun certificato salvato per questo hub.",
+        "failed": "Impossibile dimenticare il certificato."
       }
     },
     "live": {
