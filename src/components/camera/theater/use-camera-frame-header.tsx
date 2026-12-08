@@ -32,7 +32,8 @@ import { MenuRow } from '../../ui/MenuRow.js'
 import { Calendar, Check, Gauge, Lightbulb, Move, Settings, Video } from '../../../lib/icons.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { useShellRailShown } from '../../../apps/use-shell.js'
-import { fitBarActions, type BarFit } from '../../../shell/bar-fit.js'
+import type { BarFit } from '../../../shell/bar-fit.js'
+import { fitCameraBar } from './camera-bar-fit.js'
 import type { ShellActionDecl } from '../../../shell/shell-frame-types.js'
 import { useShellHeader } from '../../../shell/use-shell-header.js'
 import { useTheme } from '../../../theme/theme-provider.js'
@@ -57,8 +58,6 @@ const PRIORITY = { quality: 4, ptz: 3, settings: 2, linked: 1 } as const
 
 /** The status glyphs' size in the bar. */
 const BADGE_ICON = 18
-/** Windows at least this wide keep the date's caption; narrower ones show the day number. */
-const DATE_CAPTION_MIN_WIDTH = 390
 /** Height of one `MenuRow`, for placing the quality menu before it is measured. */
 const MENU_ROW_ESTIMATE = 48
 
@@ -78,6 +77,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
     onBack,
     dateLabel,
     dateCompactLabel,
+    dateDayLabel,
     onOpenDatePicker,
     onPickCamera,
     cameraPickerOpen,
@@ -239,24 +239,28 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
   const badgeCount = [batteryShown, linkShown, streamShown].filter(Boolean).length
   const rightWidth = badgeCount === 0 ? 0 : badgeCount * BADGE_ICON + (badgeCount - 1) * SPACING.md
   const available = windowWidth - 2 * SPACING.lg - insets.left - insets.right
-  // The tier word sits beside the gauge while there is room for it; on a phone that has to give
-  // up room it goes first, then the lowest-priority controls move behind `⋯` (never the badges).
-  // The date keeps its caption ("Today", "3 Dec") down to a 390 pt phone; only a window narrower
-  // than that trades it for the bare day number, before any control moves.
+  // The date chip wears its compact caption only where that moves no control behind `⋯` that the
+  // bare day number kept in the bar (`fitCameraBar`); the tier word and the caption give way, the
+  // controls and the badges do not.
   const { fit, left } = useMemo((): { readonly fit: BarFit; readonly left: readonly ShellActionDecl[] } => {
-    const captioned = actions.map((a) =>
-      a.id === 'quality' && qualityLabel !== undefined ? { ...a, caption: qualityLabel } : a,
-    )
-    if (!phone) return { fit: { inline: captioned, overflow: [], used: 0 }, left: leftActions }
-    const compactCaption = dateCompactLabel?.()
-    const compactLeft =
-      compactCaption === undefined || windowWidth >= DATE_CAPTION_MIN_WIDTH
-        ? leftActions
-        : leftActions.map((a) => (a.id === 'date' ? { ...a, caption: compactCaption } : a))
-    const withTier = fitBarActions({ available, left: compactLeft, actions: captioned, rightWidth })
-    if (withTier.overflow.length === 0) return { fit: withTier, left: compactLeft }
-    return { fit: fitBarActions({ available, left: compactLeft, actions, rightWidth }), left: compactLeft }
-  }, [actions, qualityLabel, phone, available, leftActions, rightWidth, dateCompactLabel, windowWidth])
+    if (!phone) {
+      const captioned = actions.map((a) =>
+        a.id === 'quality' && qualityLabel !== undefined ? { ...a, caption: qualityLabel } : a,
+      )
+      return { fit: { inline: captioned, overflow: [], used: 0 }, left: leftActions }
+    }
+    const dayCaption = dateDayLabel?.() ?? dateCaption
+    const layout = fitCameraBar({
+      available,
+      left: leftActions,
+      actions,
+      qualityLabel,
+      rightWidth,
+      compactCaption: dateCompactLabel?.() ?? dayCaption,
+      dayCaption,
+    })
+    return { fit: layout.fit, left: layout.left }
+  }, [actions, qualityLabel, phone, available, leftActions, rightWidth, dateCompactLabel, dateDayLabel, dateCaption])
 
   useShellHeader(
     { back: onBack, leftActions: left, actions: fit.inline, overflowActions: fit.overflow, right },

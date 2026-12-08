@@ -42,6 +42,33 @@ export function friendlyDateLabel(
   })
 }
 
+export interface CompactDateLabels {
+  readonly today: string
+  /** "Yday" in English; a word of at most five characters. */
+  readonly yesterday: string
+}
+
+/**
+ * The same rule in the room a bar chip has (`friendlyDateLabel` is for a sheet or a pill with
+ * space): "Today" / "Yday", a three-letter weekday up to 6 days back, "3 Dec" beyond, and
+ * "Dec 25" (short month + two-digit year) when the year differs from the current one.
+ */
+export function compactDateLabel(
+  dayMs: number,
+  nowMs: number,
+  locale: string,
+  labels: CompactDateLabels,
+): string {
+  const offset = localDayOffset(dayMs, nowMs)
+  if (offset === 0) return labels.today
+  if (offset === 1) return labels.yesterday
+  if (offset <= WEEKDAY_WINDOW_DAYS) return shortWeekday(dayMs, locale).slice(0, 3)
+  const day = new Date(dayMs)
+  const month = day.toLocaleDateString(locale, { month: 'short' }).replace('.', '')
+  if (day.getFullYear() === new Date(nowMs).getFullYear()) return `${day.getDate()} ${month}`
+  return `${month} ${String(day.getFullYear() % 100).padStart(2, '0')}`
+}
+
 export interface LibraryDateLabels {
   readonly today: string
   readonly yesterday: string

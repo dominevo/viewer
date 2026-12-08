@@ -14,7 +14,7 @@
  * Nothing seeks until the picker's one button: the parent maps the instant it
  * hands back (`onCommit`) to a seek.
  */
-import React, { memo, useMemo, useState } from 'react'
+import React, { memo, useCallback, useMemo, useState } from 'react'
 import { StyleSheet, Text } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useConnection } from '../../../connection/ConnectionProvider.js'
@@ -24,9 +24,9 @@ import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
 import type { TimelineScope } from './timeline-scope-read.js'
 import { DateTimePicker } from '../../ui/DateTimePicker.js'
-import { DEFAULT_MONTHS_BACK } from '../../ui/date-time-picker-model.js'
 import { resolveRecordingDaysStatus } from './recording-days-status.js'
 import { TimelinePanelHost } from './TimelinePanelHost.js'
+import { MONTHS_CHUNK, monthsBackCovering, olderChunkEmpty, rangeStartMs } from './timeline-date-range.js'
 
 /** The "this month is incomplete" line. Its own testID because RNW hides style
  *  in class names: a muted notice and a danger one are not distinguishable from
@@ -46,12 +46,6 @@ export interface TimelineDatePanelProps {
   readonly onClose: () => void
 }
 
-/** First of the month `monthsBack` months before `nowMs`: the strip's far edge. */
-function stripStartMs(nowMs: number): number {
-  const d = new Date(nowMs)
-  return new Date(d.getFullYear(), d.getMonth() - DEFAULT_MONTHS_BACK, 1, 0, 0, 0, 0).getTime()
-}
-
 export const TimelineDatePanel = memo(function TimelineDatePanel(props: TimelineDatePanelProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
@@ -59,7 +53,11 @@ export const TimelineDatePanel = memo(function TimelineDatePanel(props: Timeline
   const { scope, nowMs } = props
 
   const today = startOfLocalDay(nowMs)
-  const stripFrom = useMemo(() => stripStartMs(today), [today])
+  // One year of footage up front, a year further each time the strip is scrolled to its end; a
+  // day older than that (`?at=`) asks for its own year at once.
+  const [wantBack, setWantBack] = useState(MONTHS_CHUNK)
+  const monthsBack = Math.max(wantBack, monthsBackCovering(today, props.selectedDayMs))
+  const stripFrom = useMemo(() => rangeStartMs(today, monthsBack), [today, monthsBack])
   const stripTo = useMemo(() => startOfNextLocalDay(today), [today])
   const days = useDaysWithRecordings(scope, stripFrom, stripTo, true)
 
@@ -77,7 +75,23 @@ export const TimelineDatePanel = memo(function TimelineDatePanel(props: Timeline
   // absent then, and a set inferred from nothing is the false claim. `partial`
   // keeps them — they came from cameras that ANSWERED.
   const answered = status === 'ready' || status === 'partial'
-  const footageDays = answered && days.data !== undefined ? new Set(days.data.days) : null
+  const answeredDays = useMemo(
+    () => (answered && days.data !== undefined ? new Set(days.data.days) : null),
+    [answered, days.data],
+  )
+  // While a wider read is in flight the strip keeps the range that was answered: months beyond it
+  // are not drawn (and so not dimmed) until the hub has said what they hold.
+  const [settled, setSettled] = useState<{ readonly back: number; readonly days: ReadonlySet<number> } | null>(null)
+  if (answeredDays !== null && (settled === null || settled.days !== answeredDays || settled.back !== monthsBack)) {
+    setSettled({ back: monthsBack, days: answeredDays })
+  }
+  const shown = answeredDays !== null ? { back: monthsBack, days: answeredDays } : settled
+  const footageDays = shown?.days ?? null
+  const exhausted = shown !== null && olderChunkEmpty(shown.days, today, shown.back)
+  const reachOldest = useCallback((): void => {
+    if (shown === null || exhausted) return
+    setWantBack(shown.back + MONTHS_CHUNK)
+  }, [shown, exhausted])
 
   return (
     <TimelinePanelHost title={t('v2.theater.selectDate')} onClose={props.onClose} sheetSurface>
@@ -87,6 +101,8 @@ export const TimelineDatePanel = memo(function TimelineDatePanel(props: Timeline
         referenceMs={props.referenceMs}
         nowMs={nowMs}
         footageDays={footageDays}
+        monthsBack={shown?.back ?? monthsBack}
+        onReachOldest={reachOldest}
         coverage={coverage.data?.ranges ?? null}
         onStageDay={setStagedDayMs}
         loading={status === 'loading'}

@@ -1,0 +1,118 @@
+/**
+ * The camera bar with a captioned date chip (planning#965). The caption may not cost a control its
+ * place: whatever the bar laid out with the bare day number (the chip it was approved with) is
+ * what it lays out with the caption, or the chip falls back to the number.
+ */
+import { describe, expect, it } from 'vitest'
+
+import { fitBarActions } from '../../../../shell/bar-fit.js'
+import type { ShellActionDecl } from '../../../../shell/shell-frame-types.js'
+import { Calendar } from '../../../../lib/icons.js'
+import { SPACING } from '../../../../theme/tokens.js'
+import { compactDateLabel } from '../../../../lib/friendly-date.js'
+import { fitCameraBar } from '../camera-bar-fit.js'
+
+const BADGE_ICON = 18
+const WIDTH_390 = 390 - 2 * SPACING.lg
+
+const decl = (id: string, priority?: number): ShellActionDecl => ({
+  id,
+  icon: Calendar,
+  label: id,
+  onPress: () => undefined,
+  ...(priority === undefined ? {} : { priority }),
+})
+const LEFT = [decl('date'), decl('camera')]
+const ACTIONS = [decl('linked', 1), decl('ptz', 3), decl('settings', 2), decl('quality', 4)]
+const rightWidthOf = (badges: number): number =>
+  badges === 0 ? 0 : badges * BADGE_ICON + (badges - 1) * SPACING.md
+
+const NOW = new Date(2026, 11, 8, 14, 32).getTime()
+const day = (y: number, m: number, d: number): number => new Date(y, m, d).getTime()
+const EN = { today: 'Today', yesterday: 'Yday' }
+const IT = { today: 'Oggi', yesterday: 'Ieri' }
+
+/** The old chip: the bar the day number was laid out with. */
+function baseline(available: number, dayCaption: string, badges: number): readonly string[] {
+  const left = LEFT.map((a) => (a.id === 'date' ? { ...a, caption: dayCaption } : a))
+  const withTier = fitBarActions({
+    available,
+    left,
+    actions: ACTIONS.map((a) => (a.id === 'quality' ? { ...a, caption: 'Auto' } : a)),
+    rightWidth: rightWidthOf(badges),
+  })
+  const fit =
+    withTier.overflow.length === 0
+      ? withTier
+      : fitBarActions({ available, left, actions: ACTIONS, rightWidth: rightWidthOf(badges) })
+  return fit.overflow.map((a) => a.id)
+}
+
+const CASES: readonly (readonly [string, number, string, typeof EN])[] = [
+  ['en today', day(2026, 11, 8), 'en', EN],
+  ['en yesterday', day(2026, 11, 7), 'en', EN],
+  ['en weekday', day(2026, 11, 2), 'en', EN],
+  ['en older, same year', day(2026, 2, 23), 'en', EN],
+  ['en previous year', day(2025, 8, 30), 'en', EN],
+  ['it today', day(2026, 11, 8), 'it', IT],
+  ['it yesterday', day(2026, 11, 7), 'it', IT],
+  ['it weekday', day(2026, 11, 2), 'it', IT],
+  ['it older, same year', day(2026, 2, 23), 'it', IT],
+  ['it previous year', day(2025, 8, 30), 'it', IT],
+]
+
+describe('the date caption never moves a control behind the menu', () => {
+  for (const [name, dayMs, locale, labels] of CASES) {
+    for (const badges of [0, 1, 3]) {
+      for (const available of [WIDTH_390, WIDTH_390 - 30, WIDTH_390 - 90]) {
+        it(`${name}, ${badges} badge(s), ${available} pt`, () => {
+          const dayCaption = String(new Date(dayMs).getDate())
+          const layout = fitCameraBar({
+            available,
+            left: LEFT,
+            actions: ACTIONS,
+            qualityLabel: 'Auto',
+            rightWidth: rightWidthOf(badges),
+            compactCaption: compactDateLabel(dayMs, NOW, locale, labels),
+            dayCaption,
+          })
+          expect(layout.fit.overflow.map((a) => a.id)).toEqual(baseline(available, dayCaption, badges))
+        })
+      }
+    }
+  }
+
+  it('the caption shows whenever it fits (room to spare: the worst phone case with no badge)', () => {
+    const layout = fitCameraBar({
+      available: WIDTH_390,
+      left: LEFT,
+      actions: ACTIONS,
+      qualityLabel: 'Auto',
+      rightWidth: 0,
+      compactCaption: 'Yday',
+      dayCaption: '7',
+    })
+    expect(layout.dateCaption).toBe('Yday')
+  })
+
+  it('falls back to the day number when the caption would push a control out', () => {
+    // Find a width where the number keeps a control that the caption would not.
+    let found = false
+    for (let available = 200; available < 420 && !found; available += 1) {
+      const compact = fitCameraBar({
+        available,
+        left: LEFT,
+        actions: ACTIONS,
+        qualityLabel: 'Auto',
+        rightWidth: rightWidthOf(3),
+        compactCaption: '30 Sep',
+        dayCaption: '30',
+      })
+      if (compact.dateCaption === '30') {
+        found = true
+        expect(compact.fit.overflow.map((a) => a.id)).toEqual(baseline(available, '30', 3))
+      }
+    }
+    expect(found).toBe(true)
+  })
+})

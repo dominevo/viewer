@@ -2722,6 +2722,7 @@
       "back": "Back",
       "today": "Today",
       "yesterday": "Yesterday",
+      "yesterdayShort": "Yday",
       "prevDay": "Previous day",
       "nextDay": "Next day",
       "selectDate": "Pick a date",

@@ -3,7 +3,7 @@
  * Tuesday 2026-12-08 so "up to 6 days back" and the year boundary are exact.
  */
 import { describe, expect, it } from 'vitest'
-import { friendlyDateLabel, libraryDateLabel } from '../friendly-date.js'
+import { compactDateLabel, friendlyDateLabel, libraryDateLabel } from '../friendly-date.js'
 
 const NOW = new Date(2026, 11, 8, 14, 32).getTime()
 const day = (y: number, m: number, d: number): number => new Date(y, m, d).getTime()
@@ -51,5 +51,32 @@ describe('libraryDateLabel', () => {
   })
   it('no day picked reads "All dates"', () => {
     expect(libraryDateLabel(null, NOW, 'en', LABELS)).toBe('All dates')
+  })
+})
+
+describe('compactDateLabel (the bar chip)', () => {
+  const IT_SHORT = { today: 'Oggi', yesterday: 'Ieri' }
+  const EN_SHORT = { today: 'Today', yesterday: 'Yday' }
+
+  it.each([
+    ['today', day(2026, 11, 8), 'it', IT_SHORT, 'Oggi'],
+    ['yesterday', day(2026, 11, 7), 'it', IT_SHORT, 'Ieri'],
+    ['yesterday in English is short', day(2026, 11, 7), 'en', EN_SHORT, 'Yday'],
+    ['a weekday is three letters', day(2026, 11, 2), 'it', IT_SHORT, 'mer'],
+    ['7 days back is day + month', day(2026, 11, 1), 'it', IT_SHORT, '1 dic'],
+    ['the previous year is month + two-digit year', day(2025, 11, 31), 'it', IT_SHORT, 'dic 25'],
+    ['the previous year in English', day(2025, 8, 30), 'en', EN_SHORT, 'Sep 25'],
+    ['the year boundary: Jan 1 of this year has no year', day(2026, 0, 1), 'it', IT_SHORT, '1 gen'],
+  ])('%s', (_name, dayMs, locale, labels, expected) => {
+    expect(compactDateLabel(dayMs, NOW, locale, labels)).toBe(expected)
+  })
+
+  it('never exceeds six characters', () => {
+    for (let back = 0; back < 800; back += 7) {
+      const d = new Date(NOW - back * 86_400_000)
+      for (const [locale, labels] of [['it', IT_SHORT], ['en', EN_SHORT]] as const) {
+        expect(compactDateLabel(d.getTime(), NOW, locale, labels).length).toBeLessThanOrEqual(6)
+      }
+    }
   })
 })

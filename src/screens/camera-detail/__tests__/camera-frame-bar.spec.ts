@@ -244,22 +244,29 @@ describe('room in the bar', () => {
     expect(byId(root, 'shell-top-bar-overflow')).toBeNull()
   })
 
-  it('the worst case at 390 pt keeps the date CAPTION, loses the tier word, then spills controls into ⋯', async () => {
+  it('the worst case at 390 pt lays out as it did with the day number: the caption yields, no control moves', async () => {
     setTestViewport(PHONE_390)
     const root = await open(BUSY_CAMERA, BUSY_HUB)
     await settle()
-    // The tier word gave way first.
+    // Date + camera at the left, all four controls and three badges: the compact caption does not
+    // fit here, so the chip keeps the day number and every control the number kept stays.
+    expect(byId(root, 'timeline-date-pill')?.textContent ?? '').toMatch(/^\d{1,2}$/)
     expect(byId(root, 'timeline-action-quality')?.textContent).toBe('')
-    // The date reads "Today" (the camera opens on today), never the bare day number.
-    const pill = byId(root, 'timeline-date-pill')?.textContent ?? ''
-    expect(pill).toMatch(/^[A-Za-z]/)
-    expect(pill).not.toMatch(/^\d+$/)
-    for (const id of ['timeline-date-pill', 'timeline-nav-camera']) {
+    for (const id of ['timeline-date-pill', 'timeline-nav-camera', 'timeline-action-quality']) {
       expect(has(root, id), id).toBe(true)
     }
     const labels = [...bar(root).querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? '')
     expect(labels.some((l) => /^Battery/.test(l))).toBe(true)
     expect(labels.some((l) => /^Connection/.test(l))).toBe(true)
+  })
+
+  it('a phone with room to spare wears the compact caption, and moves nothing for it', async () => {
+    setTestViewport(PHONE_390)
+    const root = await open()
+    await settle()
+    expect(byId(root, 'timeline-date-pill')?.textContent).toBe('Today')
+    expect(byId(root, 'shell-top-bar-overflow')).toBeNull()
+    for (const id of [...LEFT, ...RIGHT]) expect(has(root, id), id).toBe(true)
   })
 
   it('a narrower phone keeps the badges and quality and puts the rest behind ⋯', async () => {
@@ -273,7 +280,7 @@ describe('room in the bar', () => {
     expect(has(root, 'shell-top-bar-overflow')).toBe(true)
     expect(has(root, 'timeline-action-linked')).toBe(false)
     expect(has(root, 'timeline-action-settings')).toBe(false)
-    // Only below 390 pt does the date trade its caption for the day number.
+    // Short of room the chip is the day number.
     expect(byId(root, 'timeline-date-pill')?.textContent ?? '').toMatch(/^\d{1,2}$/)
     // Behind ⋯ the control still works: the menu lists it.
     act(() => {

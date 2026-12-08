@@ -114,7 +114,7 @@ describe('the failure reaches a surface that says something honest', () => {
     // avoid over-claiming about the ones that did not would hide real footage.
     // The incompleteness is said out loud instead, above the strips.
     expect(panel).toContain("status === 'ready' || status === 'partial'")
-    expect(panel).toContain('footageDays = answered && days.data !== undefined')
+    expect(panel).toContain('answered && days.data !== undefined ? new Set(days.data.days) : null')
     // …and the picker dots a day only from a set it was GIVEN: `null`
     // (unanswered) dots and dims nothing.
     expect(read('components', 'ui', 'date-time-picker-model.ts')).toContain(

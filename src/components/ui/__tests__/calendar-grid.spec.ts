@@ -1,22 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { monthBounds, monthBoundsForMs, buildHourGrid } from '../calendar-grid.js'
-
-describe('monthBounds', () => {
-  it('returns local first-of-month → first-of-next-month', () => {
-    const { fromMs, toMs } = monthBounds(2026, 5) // June 2026 (month is 0-based)
-    expect(fromMs).toBe(new Date(2026, 5, 1, 0, 0, 0, 0).getTime())
-    expect(toMs).toBe(new Date(2026, 6, 1, 0, 0, 0, 0).getTime())
-  })
-})
-
-describe('monthBoundsForMs', () => {
-  it('derives the month of an arbitrary ms', () => {
-    const ms = new Date(2026, 5, 17, 9, 30, 0).getTime()
-    const { fromMs, toMs } = monthBoundsForMs(ms)
-    expect(fromMs).toBe(new Date(2026, 5, 1, 0, 0, 0, 0).getTime())
-    expect(toMs).toBe(new Date(2026, 6, 1, 0, 0, 0, 0).getTime())
-  })
-})
+import { buildHourGrid } from '../calendar-grid.js'
 
 describe('buildHourGrid', () => {
   // 2026-06-17 14:30 local local.

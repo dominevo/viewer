@@ -57,8 +57,10 @@ export interface TimelineToolbarInlineProps {
   readonly hideBack?: boolean
   /** Date pill label in the requested format (full / short / day number). */
   readonly dateLabel: () => string
-  /** The date's caption when the bar is short of room: the bare day number. */
+  /** The date's caption in the room a bar chip has ("Yday", "3 Dec"). */
   readonly dateCompactLabel?: () => string
+  /** The bare day number: the chip when even the compact caption does not fit. */
+  readonly dateDayLabel?: () => string
   /** The camera this toolbar belongs to — the status card shows its stream. */
   readonly deviceId?: number
   readonly battery?: BatteryStatus | null
@@ -209,7 +211,7 @@ export const TimelineToolbarInline = memo(function TimelineToolbarInline(
               style={[styles.dateText, { color: colors.foreground }]}
               numberOfLines={1}
             >
-              {fit.dateFormat === 'day' && props.dateCompactLabel !== undefined ? props.dateCompactLabel() : props.dateLabel()}
+              {fit.dateFormat === 'day' && props.dateDayLabel !== undefined ? props.dateDayLabel() : props.dateLabel()}
             </Text>
             <ChevronDown size={Math.round(ICON * 0.75)} color={colors.foreground} />
           </GlassPressable>

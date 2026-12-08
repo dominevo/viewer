@@ -19,6 +19,14 @@ export const DEFAULT_MONTHS_BACK = 12
 /** The ± stepper's step. */
 export const STEP_MINUTES = 5
 
+/** How close to the strip's far end counts as "reached it", in px. */
+export const STRIP_END_THRESHOLD = 48
+
+/** A horizontal strip scrolled to (within a thumb of) its far end. */
+export function reachedStripEnd(offset: number, viewport: number, content: number): boolean {
+  return content > 0 && offset + viewport >= content - STRIP_END_THRESHOLD
+}
+
 export interface MonthItem {
   /** Local first-of-month midnight. */
   readonly monthStartMs: number

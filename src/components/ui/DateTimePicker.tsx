@@ -41,6 +41,7 @@ import {
   formatClock,
   maxMinutesFor,
   minutesOf,
+  reachedStripEnd,
   resolveCommitEpoch,
   type TimeChoice,
 } from './date-time-picker-model.js'
@@ -61,6 +62,8 @@ export interface DateTimePickerProps {
   readonly onStageDay?: (dayMs: number) => void
   /** How far the month strip reaches (default 12). */
   readonly monthsBack?: number
+  /** The month strip was scrolled to its oldest month: the host may read further back. */
+  readonly onReachOldest?: () => void
   /** A spinner over the strips while the footage answer loads. */
   readonly loading?: boolean
   /** A line above the strips (a failed or partial footage read). */
@@ -184,7 +187,19 @@ export const DateTimePicker = memo(function DateTimePicker(props: DateTimePicker
 
       <View style={styles.block}>
         <SectionLabel inset>{t('v2.calendar.month')}</SectionLabel>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.strip}
+          scrollEventThrottle={64}
+          onScroll={(e) => {
+            const n = e.nativeEvent
+            if (reachedStripEnd(n.contentOffset.x, n.layoutMeasurement.width, n.contentSize.width)) {
+              props.onReachOldest?.()
+            }
+          }}
+          testID="datetime-month-strip"
+        >
           {months.map((m) => {
             const on = dayMs !== null && m.monthStartMs === monthStartMs
             return (

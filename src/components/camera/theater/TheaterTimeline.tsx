@@ -147,7 +147,7 @@ import { usePaletteView } from '../../../../shared/palette.js'
 import { filterEventsByZone, resolveFrameSize, zonePillAction } from './zone-filter.js'
 import { collapseToMacro, expandSelectionToServerClasses } from '../../../data/event-kinds.js'
 import { shiftLocalDay } from '../../../lib/local-day.js'
-import { dateLabel } from '../../../recording/day-nav.js'
+import { dateCompactCaption, dateLabel } from '../../../recording/day-nav.js'
 import { useDateLocale } from '../../../lib/date-locale.js'
 import { useSettings } from '../../../data/use-settings.js'
 import { useDeviceTracks } from '../../../data/use-device-tracks.js'
@@ -2562,7 +2562,8 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
         battery,
         networkLink,
         dateLabel: () => dateLabel(dayFrom, nowMs, t, dateLocale),
-        dateCompactLabel: () => String(new Date(dayFrom).getDate()),
+        dateCompactLabel: () => dateCompactCaption(dayFrom, nowMs, t, dateLocale),
+        dateDayLabel: () => String(new Date(dayFrom).getDate()),
         onOpenDatePicker: handleOpenPicker,
         onPickCamera: canPickCamera ? toggleCamera : undefined,
         cameraPickerOpen: panel?.kind === 'cameraSwitcher',

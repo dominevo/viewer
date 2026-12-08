@@ -1,4 +1,4 @@
-import { friendlyDateLabel } from '../lib/friendly-date.js'
+import { compactDateLabel, friendlyDateLabel } from '../lib/friendly-date.js'
 
 /** Day-navigation helpers for the theater date selector. */
 
@@ -29,5 +29,18 @@ export function dateLabel(
   return friendlyDateLabel(dayFromMs, nowMs, locale, {
     today: t('v2.theater.today'),
     yesterday: t('v2.theater.yesterday'),
+  })
+}
+
+/** The date chip's caption on a bar that has little room (`compactDateLabel`). */
+export function dateCompactCaption(
+  dayFromMs: number,
+  nowMs: number,
+  t: (key: string) => string,
+  locale: string,
+): string {
+  return compactDateLabel(dayFromMs, nowMs, locale, {
+    today: t('v2.theater.today'),
+    yesterday: t('v2.theater.yesterdayShort'),
   })
 }

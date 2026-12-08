@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildDayStrip,
+  reachedStripEnd,
   buildHourItems,
   buildMonthStrip,
   clampMinutes,
@@ -117,5 +118,16 @@ describe('the commit', () => {
       'Ieri 09:05',
     )
     expect(commitSummary({ ...base, mode: 'date', dayMs: day(2026, 11, 7), time: { kind: 'same' } })).toBe('Ieri')
+  })
+})
+
+describe('reachedStripEnd', () => {
+  it('is true within a thumb of the far end, false before it', () => {
+    expect(reachedStripEnd(1000, 100, 1100)).toBe(true)
+    expect(reachedStripEnd(960, 100, 1100)).toBe(true)
+    expect(reachedStripEnd(500, 100, 1100)).toBe(false)
+  })
+  it('is false for a strip that has not been measured yet', () => {
+    expect(reachedStripEnd(0, 0, 0)).toBe(false)
   })
 })
