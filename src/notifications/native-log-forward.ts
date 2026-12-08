@@ -14,33 +14,58 @@ export const PUSH_KIT_LOG_SCOPE = 'push-kit'
 export const NATIVE_LOG_CURSOR_KEY = 'dominevo.v2.push-kit-log-cursor'
 const BATCH = 500
 
+const SOURCES = ['app', 'nse', 'nce'] as const
+type Source = (typeof SOURCES)[number]
+type Cursors = Readonly<Record<Source, number>>
+
 let running: Promise<number> | null = null
 
-async function readCursor(): Promise<number> {
+async function readCursors(): Promise<Cursors> {
+  const empty: Cursors = { app: 0, nse: 0, nce: 0 }
   const raw = await AsyncStorage.getItem(NATIVE_LOG_CURSOR_KEY)
-  const value = raw === null ? 0 : Number(raw)
-  return Number.isFinite(value) ? value : 0
+  if (raw === null) return empty
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (typeof parsed !== 'object' || parsed === null) return empty
+    const value = (key: Source): number => {
+      const n: unknown = (parsed as Record<string, unknown>)[key]
+      return typeof n === 'number' && Number.isFinite(n) ? n : 0
+    }
+    return { app: value('app'), nse: value('nse'), nce: value('nce') }
+  } catch {
+    return empty
+  }
+}
+
+/** One source: hand its new lines over, then (only then) move ITS cursor. */
+async function forwardSource(kit: typeof import('dominevo-push-kit'), source: Source, cursors: Cursors): Promise<number> {
+  const entries = await kit.readLogs(source, cursors[source], BATCH)
+  if (entries.length === 0) return 0
+  for (const e of entries) {
+    log[e.level](PUSH_KIT_LOG_SCOPE, `[${e.source}:${e.tag}] ${e.message}`, {
+      at: e.ts,
+      ...(e.metadata !== undefined ? { metadata: e.metadata } : {}),
+    })
+  }
+  const last = entries[entries.length - 1]
+  if (last === undefined) return 0
+  // Re-read before writing: the other sources advance independently.
+  const latest = await readCursors()
+  await AsyncStorage.setItem(NATIVE_LOG_CURSOR_KEY, JSON.stringify({ ...latest, [source]: last.seq }))
+  return entries.length
 }
 
 async function forwardOnce(): Promise<number> {
+  let total = 0
   try {
     const kit = await import('dominevo-push-kit')
     if (!kit.isPushKitAvailable) return 0
-    const entries = await kit.readLogs(await readCursor(), undefined, BATCH)
-    if (entries.length === 0) return 0
-    for (const e of entries) {
-      log[e.level](PUSH_KIT_LOG_SCOPE, `[${e.source}:${e.tag}] ${e.message}`, {
-        at: e.ts,
-        ...(e.metadata !== undefined ? { metadata: e.metadata } : {}),
-      })
-    }
-    const last = entries[entries.length - 1]
-    if (last !== undefined) await AsyncStorage.setItem(NATIVE_LOG_CURSOR_KEY, String(last.ts))
-    return entries.length
+    const cursors = await readCursors()
+    for (const source of SOURCES) total += await forwardSource(kit, source, cursors)
   } catch (e: unknown) {
     log.warn(PUSH_KIT_LOG_SCOPE, 'native log forward failed', { error: e instanceof Error ? e.message : String(e) })
-    return 0
   }
+  return total
 }
 
 /** Forwards the native lines written since the last call. Concurrent calls share one run. */

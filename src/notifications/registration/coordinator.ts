@@ -94,6 +94,9 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       return { kind: 'failed', reason: 'storage' }
     }
     if (meta !== null && meta.deviceId !== registration.deviceId) {
+      // TODO(planning#957): when this unregister fails the old server-side device is orphaned and
+      // nothing retries it (the meta that named it is already replaced). Harmless while the provider
+      // is a stub; the real provider needs a persisted "to unregister" list drained on foreground.
       const old = await deps.provider.unregister(meta.deviceId)
       if (!old.ok) deps.onError('previous device could not be unregistered', old.reason)
     }

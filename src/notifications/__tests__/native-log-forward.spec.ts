@@ -16,14 +16,24 @@ vi.mock('../../lib/logger.js', () => ({
 const { forwardNativeLogs, NATIVE_LOG_CURSOR_KEY } = await import('../native-log-forward.js')
 const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
 
-const entry = (ts: number, level = 'info') => ({
-  id: `id${ts}`,
+const entry = (seq: number, source = 'nse', level = 'info', ts = seq) => ({
+  id: `id${source}${seq}`,
+  seq,
   ts,
   level,
-  tag: 'nse',
-  message: `m${ts}`,
-  source: 'nse',
+  tag: 't',
+  message: `m${seq}`,
+  source,
 })
+
+/** A fake store: per source, the entries it holds. */
+function serve(store: Record<string, ReturnType<typeof entry>[]>): void {
+  readLogs.mockImplementation(async (source: string, after: number, limit: number) =>
+    (store[source] ?? []).filter((e) => e.seq > after).slice(0, limit),
+  )
+}
+
+const cursors = async () => JSON.parse((await AsyncStorage.getItem(NATIVE_LOG_CURSOR_KEY)) ?? '{}')
 
 beforeEach(async () => {
   readLogs.mockReset()
@@ -34,25 +44,43 @@ beforeEach(async () => {
 
 describe('forwardNativeLogs', () => {
   it('feeds each entry at its level, scope push-kit, with source and tag in the line', async () => {
-    readLogs.mockResolvedValue([entry(10), entry(20, 'error')])
+    serve({ nse: [entry(10), entry(20, 'nse', 'error')] })
     expect(await forwardNativeLogs()).toBe(2)
     expect(calls).toEqual([
-      ['info', 'push-kit', '[nse:nse] m10', { at: 10 }],
-      ['error', 'push-kit', '[nse:nse] m20', { at: 20 }],
+      ['info', 'push-kit', '[nse:t] m10', { at: 10 }],
+      ['error', 'push-kit', '[nse:t] m20', { at: 20 }],
     ])
   })
 
-  it('asks only for what is newer than the last forwarded ts, so nothing is forwarded twice', async () => {
-    readLogs.mockResolvedValueOnce([entry(10), entry(20)]).mockResolvedValueOnce([])
+  it('asks per source only for what is after that source cursor: nothing is forwarded twice', async () => {
+    serve({ nse: [entry(10), entry(20)] })
     await forwardNativeLogs()
+    readLogs.mockClear()
     await forwardNativeLogs()
-    expect(readLogs.mock.calls.map((c) => c[0])).toEqual([0, 20])
-    expect(await AsyncStorage.getItem(NATIVE_LOG_CURSOR_KEY)).toBe('20')
+    expect(readLogs.mock.calls.filter((c) => c[0] === 'nse').map((c) => c[1])).toEqual([20])
+    expect((await cursors()).nse).toBe(20)
   })
 
-  it('does not advance the cursor when the batch could not be handed over', async () => {
-    readLogs.mockResolvedValue([entry(10)])
-    calls.length = 0
+  it('a late line from another source with an OLDER timestamp is still forwarded', async () => {
+    const store: Record<string, ReturnType<typeof entry>[]> = { app: [entry(500, 'app', 'info', 5000)] }
+    serve(store)
+    await forwardNativeLogs()
+    store.nse = [entry(7, 'nse', 'info', 100)] // flushed later, ts far older than the app line
+    expect(await forwardNativeLogs()).toBe(1)
+    expect(calls.at(-1)?.[2]).toBe('[nse:t] m7')
+  })
+
+  it('lines sharing one timestamp across a batch boundary are neither lost nor repeated', async () => {
+    const same = Array.from({ length: 700 }, (_, i) => entry(i + 1, 'nse', 'info', 42))
+    serve({ nse: same })
+    expect(await forwardNativeLogs()).toBe(500)
+    expect(await forwardNativeLogs()).toBe(200)
+    expect(await forwardNativeLogs()).toBe(0)
+    expect(calls.map((c) => c[2])).toEqual(same.map((e) => `[nse:t] ${e.message}`))
+  })
+
+  it('does not advance a cursor when the batch could not be handed over', async () => {
+    serve({ nse: [entry(10)] })
     const original = calls.push.bind(calls)
     calls.push = (...items) => {
       if (items[0]?.[0] === 'info') throw new Error('logger down')
@@ -62,10 +90,10 @@ describe('forwardNativeLogs', () => {
     expect(await AsyncStorage.getItem(NATIVE_LOG_CURSOR_KEY)).toBeNull()
   })
 
-  it('concurrent calls share one read', async () => {
-    readLogs.mockResolvedValue([entry(5)])
+  it('concurrent calls share one run', async () => {
+    serve({ nse: [entry(5)] })
     await Promise.all([forwardNativeLogs(), forwardNativeLogs()])
-    expect(readLogs).toHaveBeenCalledTimes(1)
+    expect(readLogs.mock.calls.filter((c) => c[0] === 'nse')).toHaveLength(1)
   })
 
   it('is a no-op without the native module', async () => {

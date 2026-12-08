@@ -21,6 +21,8 @@ final class NotificationService: UNNotificationServiceExtension {
     work = Task { [self] in
       let final = await process(request: request, content: content)
       deliver(final)
+      // Lines logged after a late delivery (the extension already expired) still reach the disk.
+      log.flush()
     }
   }
 
@@ -28,6 +30,7 @@ final class NotificationService: UNNotificationServiceExtension {
     log.warning("extension time expired; delivering what is ready")
     work?.cancel()
     if let best = bestAttempt { deliver(best) }
+    log.flush()
   }
 
   private func deliver(_ content: UNNotificationContent) {

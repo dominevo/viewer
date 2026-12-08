@@ -16,6 +16,7 @@ import {
   type RegistrationMetaStore,
   type RegistrationState,
 } from './coordinator.js'
+import type { PushRegistrationProvider } from './provider.js'
 import { selectRegistrationProvider } from './provider-selection.js'
 
 export const REGISTRATION_META_STORAGE_KEY = 'dominevo.v2.push-registration'
@@ -63,11 +64,19 @@ function lazyPushKitSink(): NativeRegistrationSink {
   }
 }
 
+/** The provider this build uses: read from the build flag and the environment, at call time. */
+export function resolveRegistrationProvider(): PushRegistrationProvider | null {
+  return selectRegistrationProvider({
+    dev: typeof __DEV__ !== 'undefined' && __DEV__,
+    fakeFlag: process.env.EXPO_PUBLIC_PUSH_FAKE_REGISTRATION,
+  })
+}
+
 let coordinator: RegistrationCoordinator | null = null
 
 function getCoordinator(): RegistrationCoordinator {
   coordinator ??= createRegistrationCoordinator({
-    provider: selectRegistrationProvider({ dev: typeof __DEV__ !== 'undefined' && __DEV__, fakeFlag: process.env.EXPO_PUBLIC_PUSH_FAKE_REGISTRATION }),
+    provider: resolveRegistrationProvider(),
     native: lazyPushKitSink(),
     meta: metaStore,
     isEnabled: getNotificationsEnabled,

@@ -82,6 +82,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   // MARK: UNNotificationContentExtension
 
   func didReceive(_ notification: UNNotification) {
+    // The extension may be torn down without a disappear callback: the log is written on the way out.
+    defer { log.flush() }
     // iOS calls this again for every newer notification of the same thread while this one is
     // shown. The first stays: its buttons must act on it, not on whatever arrived since.
     guard pin.offer(identifier: notification.request.identifier, userInfo: notification.request.content.userInfo)

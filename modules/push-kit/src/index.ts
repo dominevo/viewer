@@ -44,6 +44,8 @@ export type NativeLogSource = 'app' | 'nse' | 'nce'
 /** One already-redacted line the app, the service extension or the content extension logged natively. */
 export interface NativeLogEntry {
   readonly id: string
+  /** Order within its source; a reader's cursor. Never reused. */
+  readonly seq: number
   /** Epoch milliseconds. */
   readonly ts: number
   readonly level: NativeLogLevel
@@ -55,7 +57,7 @@ export interface NativeLogEntry {
 
 interface PushKitNative {
   /** Absent on a binary built before the native log store existed. */
-  readLogs?(tsFrom: number, source: NativeLogSource | null, limit: number | null): Promise<NativeLogEntry[]>
+  readLogs?(source: NativeLogSource, afterSeq: number, limit: number | null): Promise<NativeLogEntry[]>
   /** Absent on a binary built before the intent store existed. */
   consumePendingIntent?(): Promise<PendingIntent | null>
   writeRegistration(registration: PushRegistration): Promise<void>
@@ -94,10 +96,10 @@ export async function consumePendingIntent(): Promise<PendingIntent | null> {
 }
 
 /**
- * Native log entries strictly newer than `tsFrom`, oldest first (at most `limit`).
- * Reading does not remove them: the caller keeps its own cursor. Empty without the module.
+ * One source's native log entries with `seq` greater than `afterSeq`, in order (at most `limit`).
+ * Reading does not remove them: the caller keeps one cursor per source. Empty without the module.
  */
-export async function readLogs(tsFrom: number, source?: NativeLogSource, limit?: number): Promise<NativeLogEntry[]> {
+export async function readLogs(source: NativeLogSource, afterSeq: number, limit?: number): Promise<NativeLogEntry[]> {
   if (native === null || typeof native.readLogs !== 'function') return []
-  return (await native.readLogs(tsFrom, source ?? null, limit ?? null)) ?? []
+  return (await native.readLogs(source, afterSeq, limit ?? null)) ?? []
 }
