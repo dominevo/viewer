@@ -76,6 +76,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'v2.servers', match: 'exact', level: 'device', what: 'saved servers' },
   { key: 'v2.activeServerId', match: 'exact', level: 'device', what: 'active server' },
   { key: 'v2.lastServerUrl', match: 'exact', level: 'device', what: 'last attempted server URL' },
+  { key: 'v2.migratedHubUrls', match: 'exact', level: 'device', what: 'hub addresses carried over from the old desktop viewer' },
   { key: 'v2.endpoints.', match: 'prefix', level: 'device', what: 'per-server endpoint cache' },
   { key: 'v2.pinnedRoute.', match: 'prefix', level: 'device', what: 'per-server pinned route' },
   { key: 'v2.token.', match: 'prefix', level: 'device', what: 'per-server session token (secure store)' },

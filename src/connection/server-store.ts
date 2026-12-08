@@ -1,3 +1,4 @@
+import { mergeMigratedHubUrls, narrowMigratedHubUrls } from '../auth/migrated-hubs.js'
 import type { DiscoveredEndpoint } from './endpoint-discovery.js'
 import { sameHubOrigin } from './hub-origin.js'
 import type { ProfileAddressVerdict } from './profile-address.js'
@@ -38,6 +39,8 @@ const K_LEGACY_TOKEN = 'v2.token'
 /** Last URL the operator ATTEMPTED (written on sign-in taps, before any
  *  redirect/outcome) — so an aborted hub sign-in still prefills next time. */
 const K_LAST_URL = 'v2.lastServerUrl'
+/** Hub addresses the desktop shell carried over from the old desktop viewer (bounded list, JSON). */
+const K_MIGRATED_HUBS = 'v2.migratedHubUrls'
 /** Per-server cache of the hub's last-known connection endpoints (LAN-first
  *  candidates). Keyed by server id so each hub keeps its own. */
 // i18n-ok: a persisted-storage key, never a translation key
@@ -247,6 +250,24 @@ export class ServerStore {
     const servers = await this.getServers()
     const last = servers[servers.length - 1]
     return last?.serverUrl ?? null
+  }
+
+  /** The hub addresses carried over from the old desktop viewer; [] when none or unreadable. */
+  async getMigratedHubUrls(): Promise<readonly string[]> {
+    const raw = await this.kv.getItem(K_MIGRATED_HUBS)
+    if (!raw) return []
+    try {
+      return narrowMigratedHubUrls(JSON.parse(raw))
+    } catch {
+      return []
+    }
+  }
+
+  /** Adds carried-over addresses to the stored list (bounded, deduped) and returns the list now held. */
+  async addMigratedHubUrls(urls: readonly string[]): Promise<readonly string[]> {
+    const next = mergeMigratedHubUrls(await this.getMigratedHubUrls(), urls)
+    await this.kv.setItem(K_MIGRATED_HUBS, JSON.stringify(next))
+    return next
   }
 
   async getToken(serverId: string): Promise<string | null> {

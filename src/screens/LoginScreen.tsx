@@ -35,6 +35,7 @@ import { useConfirm, useNotice } from '../components/ui/confirm.js'
 import { expoPkcePrimitives } from '../device-cert/pkce-expo.js'
 import i18n from '../app/i18n.js'
 import { log } from '../lib/logger.js'
+import { importMigratedHubs, migratedHubSuggestions, prefillUrl } from '../auth/migrated-hubs.js'
 import { HubSuggestions } from '../components/HubSuggestions.js'
 import { announcedHttpTwin, chooseHubUrl } from '../connection/hub-reach.js'
 import type { CandidateProbeDeps } from '../connection/candidate-probe.js'
@@ -173,7 +174,16 @@ export function LoginScreen({
   discovery,
 }: LoginScreenProps = {}) {
   const { t } = useTranslation()
-  const { save, lastServerUrl, rememberServerUrl, servers, server: activeServer, switchServer } = useServer()
+  const {
+    save,
+    lastServerUrl,
+    rememberServerUrl,
+    servers,
+    server: activeServer,
+    switchServer,
+    migratedHubUrls,
+    rememberMigratedHubUrls,
+  } = useServer()
   const { colors } = useTheme()
   // The keyboard shrinks the scroll area; without the insets the centred
   // content slides under the status bar (no header above this screen).
@@ -206,6 +216,17 @@ export function LoginScreen({
       setServerUrl(lastServerUrl)
     }
   }
+  // Inside the desktop shell: addresses the old desktop viewer left behind are stored here, then
+  // the shell is told to forget them. They prefill an empty field and join the suggestions.
+  useEffect(() => {
+    if (initialServerUrl !== undefined && initialServerUrl !== 'https://') return
+    const bridge = findDesktopBridge(typeof window === 'undefined' ? undefined : window)
+    if (bridge === null) return
+    void importMigratedHubs(bridge, { persist: rememberMigratedHubUrls, log }).then((urls) => {
+      setServerUrl((current) => prefillUrl(current, lastServerUrl, urls) ?? current)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the login screen mounts
+  }, [])
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -717,7 +738,7 @@ export function LoginScreen({
             {phase === 'credentials' && (
               <HubSuggestions
                 status={hubSearch.status}
-                hubs={hubSearch.hubs}
+                hubs={[...hubSearch.hubs, ...migratedHubSuggestions(migratedHubUrls, hubSearch.hubs)]}
                 onPick={(hub) => {
                   setUrlSeeded(true)
                   // The https LAN address first, the announced http twin when the

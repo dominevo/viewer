@@ -114,6 +114,10 @@ export interface ServerContextValue {
   readonly lastServerUrl: string | null
   /** Remember a sign-in ATTEMPT's URL (call on tap, before any redirect). */
   rememberServerUrl: (url: string) => Promise<void>
+  /** Hub addresses carried over from the old desktop viewer, offered by the login screen. */
+  readonly migratedHubUrls: readonly string[]
+  /** Persist carried-over addresses; rejects when they could not be stored. */
+  rememberMigratedHubUrls: (urls: readonly string[]) => Promise<void>
 }
 
 const ServerContext = createContext<ServerContextValue | null>(null)
@@ -145,6 +149,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
   // Last URL the operator typed/used — prefills the login screen, survives
   // sign-out AND aborted sign-in attempts (written on tap via rememberServerUrl).
   const [lastServerUrl, setLastServerUrl] = useState<string | null>(null)
+  const [migratedHubUrls, setMigratedHubUrls] = useState<readonly string[]>([])
   // Probed endpoints for display, and the session-stable seed candidates.
   const [endpoints, setEndpoints] = useState<readonly DiscoveredEndpoint[]>([])
   const [initialCandidates, setInitialCandidates] = useState<readonly string[]>([])
@@ -530,6 +535,26 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     [store],
   )
 
+  const rememberMigratedHubUrls = useCallback(
+    async (urls: readonly string[]) => {
+      setMigratedHubUrls(await store.addMigratedHubUrls(urls))
+    },
+    [store],
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    void store.getMigratedHubUrls().then(
+      (urls) => {
+        if (!cancelled) setMigratedHubUrls(urls)
+      },
+      () => undefined,
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [store])
+
   const value = useMemo<ServerContextValue>(
     () => ({
       loading,
@@ -554,6 +579,8 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       refreshCredential,
       lastServerUrl,
       rememberServerUrl,
+      migratedHubUrls,
+      rememberMigratedHubUrls,
     }),
     [
       loading,
@@ -578,6 +605,8 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       refreshCredential,
       lastServerUrl,
       rememberServerUrl,
+      migratedHubUrls,
+      rememberMigratedHubUrls,
     ],
   )
 
