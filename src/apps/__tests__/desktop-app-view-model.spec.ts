@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { ShellAppViewApi } from '../../auth/desktop-shell.js'
-import { boundsFromMeasure, createAppViewSession, phaseForState, refusalMessageKey, type AppViewPhase } from '../desktop-app-view-model.js'
+import { boundsFromMeasure, createAppViewSession, createPlacementDriver, phaseForState, refusalMessageKey, type AppViewPhase } from '../desktop-app-view-model.js'
 
 const B1 = { x: 10, y: 20, width: 300, height: 200 }
 const B2 = { x: 10, y: 20, width: 400, height: 250 }
@@ -111,5 +111,34 @@ describe('the app view session', () => {
     await flush()
     expect(api.openAppView).not.toHaveBeenCalled()
     expect(phases).toEqual([{ phase: 'failed', messageKey: 'v2.apps.desktopView.refused.originNotPrepared' }])
+  })
+})
+
+describe('the placement driver', () => {
+  const { handoffUrl, hubOrigin, loadAfter } = request
+  const req = () => ({ handoffUrl, hubOrigin, loadAfter })
+  const fakeSession = () => ({ start: vi.fn(), setBounds: vi.fn(), dispose: vi.fn() })
+
+  it('the first measurement starts the session, later ones move the view', () => {
+    const session = fakeSession()
+    const driver = createPlacementDriver(() => session, req)
+    driver.measured(B1)
+    driver.measured(B2)
+    expect(session.start).toHaveBeenCalledTimes(1)
+    expect(session.setBounds).toHaveBeenCalledWith(B2)
+  })
+  it('a measurement answering after unmount starts nothing', () => {
+    const make = vi.fn(fakeSession)
+    const driver = createPlacementDriver(make, req)
+    driver.dispose()
+    driver.measured(B1)
+    expect(make).not.toHaveBeenCalled()
+  })
+  it('dispose closes a started session', () => {
+    const session = fakeSession()
+    const driver = createPlacementDriver(() => session, req)
+    driver.measured(B1)
+    driver.dispose()
+    expect(session.dispose).toHaveBeenCalled()
   })
 })

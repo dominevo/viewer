@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   EMBEDDED_BY_VIEWER_SCRIPT,
+  desktopLoadAfter,
   frameTargetOf,
   handoffUrl,
   parseHandoffPath,
@@ -133,5 +134,25 @@ describe('the desktop shell frames a hub app in its own view', () => {
 
   it('native is unchanged whatever the capability says', () => {
     expect(planAdminFrame({ os: 'ios', baseUrl: 'https://hub.example', pageOrigin: null, appFrame: 'present' })).toEqual({ kind: 'webview-handoff' })
+  })
+})
+
+describe('where the desktop view lands after the handoff', () => {
+  const base = { path: '/', auth: 'handoff' as const, openAfterHandoff: null, loadAfterHandoff: null }
+
+  it('the admin root stays on the landing', () => {
+    expect(desktopLoadAfter(base, null)).toBeNull()
+  })
+  it('a handoff web entry below the root goes to its own path', () => {
+    expect(desktopLoadAfter({ ...base, path: '/tools' }, null)).toBe('/tools')
+  })
+  it('an addon page and a session-cookie page keep their landing', () => {
+    expect(desktopLoadAfter({ ...base, path: '/app/p', openAfterHandoff: '/app/p' }, null)).toBe('/app/p')
+    expect(desktopLoadAfter({ ...base, path: '/x', auth: 'session-cookie', loadAfterHandoff: '/x' }, null)).toBe('/x')
+  })
+  it('a deep link from a search wins; a foreign form is ignored', () => {
+    expect(desktopLoadAfter({ ...base, path: '/tools' }, '/tools/deep')).toBe('/tools/deep')
+    expect(desktopLoadAfter({ ...base, path: '/tools' }, '//evil.example/x')).toBe('/tools')
+    expect(desktopLoadAfter(base, 'https://evil.example')).toBeNull()
   })
 })

@@ -36,6 +36,7 @@ import {
   handoffUrl,
   parseHandoffPath,
   appUrl,
+  desktopLoadAfter,
   planAdminFrame,
   shouldOfferLocalSwitch,
 } from './admin-frame.js'
@@ -96,6 +97,7 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
     }),
     [entry],
   )
+  const deepLinkPath = useAppStore((state) => state.entryPath)
   const desktopApi = useMemo(() => desktopAppViewApi(), [])
   const plan = liveBase === null || entry === null ? null : planAdminFrame(frameInput(liveBase))
 
@@ -269,10 +271,14 @@ export function EmbeddedApp({ info, title }: EmbeddedAppProps): React.JSX.Elemen
             <DesktopAppView
               key={reloadKey}
               api={desktopApi}
-              request={{ hubOrigin: new URL(loaded.base).origin, handoffUrl: loaded.uri, loadAfter: entry.openAfterHandoff ?? entry.loadAfterHandoff }}
+              request={{ hubOrigin: new URL(loaded.base).origin, handoffUrl: loaded.uri, loadAfter: desktopLoadAfter(entry, deepLinkPath) }}
               title={title}
               onRetry={reload}
-              onLoaded={() => frameController.markLoaded()}
+              onLoaded={() => {
+                frameController.markLoaded()
+                // The deep link is spent: the view opened on it.
+                useAppStore.getState().clearEntryPath()
+              }}
             />
           )
         ) : (

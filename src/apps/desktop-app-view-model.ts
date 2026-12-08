@@ -176,3 +176,34 @@ export function createAppViewSession(api: ShellAppViewApi, onPhase: (phase: AppV
     },
   }
 }
+
+export interface PlacementDriver {
+  /** The placeholder was measured: the first usable rectangle opens the session, later ones move the view. */
+  measured(bounds: ShellAppViewBounds): void
+  /** The component is gone: closes the session, and a measurement still in flight does nothing. */
+  dispose(): void
+}
+
+/** The measure-to-session step of the component, kept apart from React so a late measurement can be specified. */
+export function createPlacementDriver(
+  makeSession: () => AppViewSession,
+  request: () => Omit<ShellOpenAppViewRequest, 'bounds'>,
+): PlacementDriver {
+  let session: AppViewSession | null = null
+  let disposed = false
+  return {
+    measured(bounds) {
+      if (disposed) return
+      if (session === null) {
+        session = makeSession()
+        session.start({ ...request(), bounds })
+        return
+      }
+      session.setBounds(bounds)
+    },
+    dispose() {
+      disposed = true
+      session?.dispose()
+    },
+  }
+}

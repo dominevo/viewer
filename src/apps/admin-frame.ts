@@ -78,6 +78,22 @@ export function frameTargetOf(entry: ShellAppEntry): FrameTarget | null {
   return null
 }
 
+/** A hub-relative path the shell may be asked to show: one slash first, never a protocol-relative or backslash form. */
+function isHubPath(path: string): boolean {
+  return path.startsWith('/') && !path.startsWith('//') && !path.includes('\\')
+}
+
+/**
+ * The hub path the desktop view shows once the handoff landed. The view has no bridge to navigate with,
+ * so everything the page must open is decided here: a deep link a search result asked for, else the
+ * entry's own landing, else the entry's path when it is not the admin root (the handoff lands there).
+ */
+export function desktopLoadAfter(target: FrameTarget, entryPath: string | null): string | null {
+  if (entryPath !== null && isHubPath(entryPath)) return entryPath
+  const own = target.openAfterHandoff ?? target.loadAfterHandoff ?? (target.path !== '/' ? target.path : null)
+  return own !== null && isHubPath(own) ? own : null
+}
+
 export function planAdminFrame(input: AdminFrameInput): AdminFramePlan {
   const href = appUrl(input.baseUrl, input.path ?? '/')
   if (input.os !== 'web') {

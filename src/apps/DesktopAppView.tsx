@@ -7,7 +7,7 @@
  * view on mount, moves it on every layout or window resize, and closes it on unmount. The view is a
  * native layer above the page, so a failure closes it and draws the message here instead.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View, type ViewInstance } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
@@ -16,7 +16,7 @@ import { ConnectingIndicator } from '../components/ui/ConnectingIndicator.js'
 import { EmptyState } from '../components/ui/EmptyState.js'
 import { log } from '../lib/logger.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { boundsFromMeasure, createAppViewSession, OPENING, type AppViewPhase, type AppViewSession } from './desktop-app-view-model.js'
+import { boundsFromMeasure, createAppViewSession, createPlacementDriver, OPENING, type AppViewPhase } from './desktop-app-view-model.js'
 
 export interface DesktopAppViewProps {
   readonly api: ShellAppViewApi
@@ -33,7 +33,6 @@ export function DesktopAppView({ api, request, title, onRetry, onLoaded }: Deskt
   const { t } = useTranslation()
   const { colors } = useTheme()
   const placeholder = useRef<ViewInstance>(null)
-  const session = useRef<AppViewSession | null>(null)
   const requestRef = useRef(request)
   requestRef.current = request
   const [phase, setPhase] = useState<AppViewPhase>(OPENING)
@@ -42,36 +41,39 @@ export function DesktopAppView({ api, request, title, onRetry, onLoaded }: Deskt
   const failedRef = useRef(failed)
   failedRef.current = failed
 
+  // One driver per mount; a measurement that answers after unmount reaches a disposed driver and does nothing.
+  const driver = useMemo(
+    () =>
+      createPlacementDriver(
+        () => createAppViewSession(api, setPhase, { info: (message, data) => log.info('apps', message, data) }),
+        () => requestRef.current,
+      ),
+    [api],
+  )
+
   const measure = useCallback((): void => {
     const node = placeholder.current
     if (node === null || failedRef.current) return
     node.measureInWindow((x, y, width, height) => {
       const bounds = boundsFromMeasure(x, y, width, height)
-      if (bounds === null) return
-      if (session.current === null) {
-        const created = createAppViewSession(api, setPhase, { info: (message, data) => log.info('apps', message, data) })
-        session.current = created
-        created.start({ ...requestRef.current, bounds })
-        return
-      }
-      session.current.setBounds(bounds)
+      if (bounds !== null) driver.measured(bounds)
     })
-  }, [api])
+  }, [driver])
 
-  // The view follows the window as well as the placeholder: a resize can move it without a layout of ours.
+  // The view follows the window and the page body as well as the placeholder: a sibling resizing can move it
+  // without a layout of ours.
   useEffect(() => {
     if (typeof window === 'undefined') return undefined
     window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(document.body)
+    return () => {
+      window.removeEventListener('resize', measure)
+      observer?.disconnect()
+    }
   }, [measure])
 
-  useEffect(
-    () => () => {
-      session.current?.dispose()
-      session.current = null
-    },
-    [],
-  )
+  useEffect(() => () => driver.dispose(), [driver])
 
   const onLoadedRef = useRef(onLoaded)
   onLoadedRef.current = onLoaded
@@ -82,9 +84,8 @@ export function DesktopAppView({ api, request, title, onRetry, onLoaded }: Deskt
 
   // A failed view is closed so the message is not hidden under it.
   useEffect(() => {
-    if (!failed) return
-    session.current?.dispose()
-  }, [failed])
+    if (failed) driver.dispose()
+  }, [failed, driver])
 
   if (phase.phase === 'failed') {
     return (
