@@ -18,6 +18,7 @@ import type {
   PushRegistrationRef,
   PushUnregisterResult,
 } from './provider.js'
+import { RELAY_ONLY_PREFIX } from './provider.js'
 
 export type RegistrationState =
   | { readonly kind: 'not-registered' }
@@ -78,6 +79,9 @@ export interface RegistrationCoordinator {
   sync(): Promise<RegistrationState>
 }
 
+/** How many unauthorized answers a relay-only to-revoke entry gets before it is dropped. */
+const MAX_UNAUTHORIZED_ATTEMPTS = 5
+
 const NOT_REGISTERED: RegistrationState = { kind: 'not-registered' }
 
 function refOf(meta: RegistrationMeta): PushRegistrationRef {
@@ -104,13 +108,22 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const queued = await deps.meta.loadToRevoke()
     if (queued.length === 0) return
     const kept: PushRegistrationRef[] = []
+    let counted = false
     for (const ref of queued) {
       const result: PushUnregisterResult = await provider.unregister(ref)
       if (result.ok) continue
       if (result.reason === 'rejected') deps.onError('to-revoke entry refused, dropped', result.reason)
-      else kept.push(ref)
+      else if (ref.deviceId.startsWith(RELAY_ONLY_PREFIX) && result.reason === 'unauthorized') {
+        // A relay-only entry the relay keeps refusing for authorization will never be revoked by retrying.
+        const attempts = (ref.attempts ?? 0) + 1
+        if (attempts >= MAX_UNAUTHORIZED_ATTEMPTS) deps.onError('relay-only revoke unauthorized too often, dropped', attempts)
+        else {
+          kept.push({ ...ref, attempts })
+          counted = true
+        }
+      } else kept.push(ref)
     }
-    if (kept.length !== queued.length) await deps.meta.saveToRevoke(kept)
+    if (counted || kept.length !== queued.length) await deps.meta.saveToRevoke(kept)
   }
 
   async function wipe(meta: RegistrationMeta | null, provider: PushRegistrationProvider | null): Promise<void> {

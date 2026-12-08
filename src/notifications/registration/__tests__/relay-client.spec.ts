@@ -174,6 +174,29 @@ describe('relay client: token update', () => {
   })
 })
 
+describe('relay client: revoke by assertion', () => {
+  it('asserts the canonical DELETE over an empty body, with no credential', async () => {
+    const t = setup([
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 200, body: { status: 'revoked' } },
+    ])
+    const id = REGISTERED.relayDeviceId
+    const result = await t.client.revokeByAssertion({ relayDeviceId: id, appAttestKeyId: 'KEY-ID+/=' })
+
+    const sent = t.calls[1]
+    expect(sent?.url).toBe(`${BASE}/api/v1/relay/devices/${id}`)
+    expect(sent?.init.method).toBe('DELETE')
+    expect(sent?.init.body).toBeUndefined()
+    expect(sent?.init.headers['x-relay-challenge']).toBe(CHALLENGE)
+    expect(sent?.init.headers['x-relay-assertion']).toBe('ASSERTION==')
+    expect(sent?.init.headers).not.toHaveProperty('authorization')
+    const EMPTY_SHA = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+    const literal = `v1|assert|DELETE|/api/v1/relay/devices/${id}|${CHALLENGE}|${EMPTY_SHA}`
+    expect(t.hashes.assert).toEqual([['KEY-ID+/=', b64Sha(literal)]])
+    expect(result).toEqual({ ok: true, value: undefined })
+  })
+})
+
 describe('relay client: revoke with the credential', () => {
   it('sends DELETE with the bearer credential and no assertion', async () => {
     const t = setup([{ status: 200, body: { status: 'revoked' } }])

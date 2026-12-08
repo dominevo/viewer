@@ -82,6 +82,9 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
     setToken: (v: string | null) => (token = v),
     getMeta: () => meta,
     getToRevoke: () => toRevoke,
+    seedToRevoke: (entries: readonly PushRegistrationRef[]) => {
+      toRevoke = entries
+    },
     loseKey: () => {
       keys.current = null
     },
@@ -263,6 +266,31 @@ describe('registration coordinator', () => {
     expect(await t.coordinator.sync()).toEqual({ kind: 'not-registered' })
     expect(t.getMeta()).toBeNull()
     expect(t.keys.current).toBeNull()
+  })
+
+  it('a relay-only entry that stays unauthorized is dropped after 5 attempts, with a log', async () => {
+    const onError = vi.fn()
+    const t = setup({ onError })
+    await t.coordinator.sync()
+    t.seedToRevoke([{ deviceId: 'relay-only:r1', relayDeviceId: 'r1', appAttestKeyId: 'k1' }])
+    t.provider.failNextWith({ ok: false, reason: 'unauthorized' }, ['unregister'])
+    for (let i = 1; i <= 4; i += 1) {
+      await t.coordinator.sync()
+      expect(t.getToRevoke().map((r) => r.attempts)).toEqual([i])
+    }
+    expect(onError).not.toHaveBeenCalled()
+    await t.coordinator.sync()
+    expect(t.getToRevoke()).toEqual([])
+    expect(onError).toHaveBeenCalledWith('relay-only revoke unauthorized too often, dropped', 5)
+  })
+
+  it('an unauthorized hub entry is never counted or dropped', async () => {
+    const t = setup()
+    await t.coordinator.sync()
+    t.seedToRevoke([{ deviceId: '42' }])
+    t.provider.failNextWith({ ok: false, reason: 'unauthorized' }, ['unregister'])
+    for (let i = 0; i < 6; i += 1) await t.coordinator.sync()
+    expect(t.getToRevoke()).toEqual([{ deviceId: '42' }])
   })
 
   it('a failure is reported with its reason, writes nothing and does not loop', async () => {
