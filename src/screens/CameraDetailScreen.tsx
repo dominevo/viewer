@@ -1430,8 +1430,9 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   )
 
   /**
-   * The manual toggle — and the ONLY writer of this camera's remembered audio
-   * choice. Every automatic mute (opening, a camera swap) is deliberately
+   * The manual toggle of THIS view. Manual toggles in a grid / wall also write
+   * the remembered choice (`live/manual-audio-memory`); this is the only writer
+   * inside this screen. Every automatic mute (opening, a camera swap) is deliberately
    * silent here: remembering those would make the memory a copy of the last
    * RESOLUTION instead of the last decision, and `last-selected` would
    * eventually just mean "muted".

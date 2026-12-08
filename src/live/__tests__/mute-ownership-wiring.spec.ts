@@ -103,7 +103,7 @@ describe('the screen owns ONE muted state for both live and recorded', () => {
     expect(src).not.toContain('setServedTier(null)\n    setMuted(true)')
   })
 
-  it('ONLY the manual toggle writes the remembered choice', () => {
+  it('ONLY the manual toggle writes (within this screen) the remembered choice', () => {
     // Remembering an automatic mute would make the memory a copy of the last
     // RESOLUTION rather than the last decision, and `last-selected` would
     // decay into "muted".
