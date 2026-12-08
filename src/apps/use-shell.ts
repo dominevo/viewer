@@ -8,6 +8,7 @@ import { useIsFocused, usePathname, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import type { AppLabel } from '@dominevo/types'
 
+import { isAdminFrame } from '../shell/admin-frame.js'
 import { effectiveAppId, planGoApp } from './native-route.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { hapticTap } from '../lib/haptics.js'
@@ -21,7 +22,8 @@ import { GENERAL_SETTINGS_PATH, buildShellApps, isShellRailShown, type ShellApps
 export function useShellRailShown(): boolean {
   const fits = useShellRail()
   const immersive = useAppStore((s) => s.immersiveOwners.length > 0)
-  return isShellRailShown({ fits, immersive })
+  // The admin UI frames the viewer alone: no rail (planning#1055).
+  return !isAdminFrame() && isShellRailShown({ fits, immersive })
 }
 
 /**
@@ -32,6 +34,8 @@ export function useActiveWebApp(): { readonly title: string; readonly plugin: bo
   const { t } = useTranslation()
   const { catalog } = useAppCatalog()
   const appId = useAppStore((s) => s.active.appId)
+  // The admin UI frames the viewer alone: no web-app strip (planning#1055).
+  if (isAdminFrame()) return null
   const info = appId === null ? null : findApp(catalog, appId)
   if (!isWebApp(info)) return null
   return { title: t(info.app.label.key, { defaultValue: info.app.label.fallback }), plugin: info.app.entry.kind === 'rn-plugin' }

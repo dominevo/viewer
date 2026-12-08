@@ -13,21 +13,27 @@
  * read `useScreenTopInset()` and spend none (`TopInsetSpentContext`, provided by `ShellFrame`).
  */
 import React, { memo } from "react";
+import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 
 import { ShellAvatarButton } from "../apps/ShellAvatarButton.js";
+import { GENERAL_SETTINGS_PATH } from "../apps/shell-model.js";
 import { useShellRailShown } from "../apps/use-shell.js";
 import { homeBarVariant } from "../navigation/bar-kind.js";
+import { Settings } from "../lib/icons.js";
 import { isItemActive, routeItems } from "../navigation/nav-items.js";
 import { BAR_BACK_STYLE, RootActionButton, ShellBar } from "./ShellBar.js";
 import { ShellBackButton } from "./ShellBackButton.js";
+import { isAdminFrame } from "./admin-frame.js";
 import { headerFor, useShellHeaderStore } from "./shell-header-store.js";
+import type { ShellActionDecl } from "./shell-frame-types.js";
 import { useToolbarBack } from "./use-toolbar-back.js";
 
 export { RootActionButton };
 
 export const SHELL_TOP_BAR_TEST_ID = "shell-top-bar";
 export const SHELL_BACK_TEST_ID = "shell-back";
+export const SHELL_ADMIN_SETTINGS_TEST_ID = "shell-admin-settings";
 
 export interface ShellTopBarProps {
   /** Current route path, for a root's own title. */
@@ -41,6 +47,8 @@ export const ShellTopBar = memo(function ShellTopBar({
   form,
 }: ShellTopBarProps): React.JSX.Element {
   const { t } = useTranslation();
+  const router = useRouter();
+  const adminFrame = isAdminFrame();
   const railShown = useShellRailShown();
   const declared = useShellHeaderStore((s) => headerFor(s.owners, false));
   const onBack = useToolbarBack(declared?.back);
@@ -53,9 +61,22 @@ export const ShellTopBar = memo(function ShellTopBar({
       onBack === undefined ? null : (
         <ShellBackButton testID={SHELL_BACK_TEST_ID} onPress={onBack} style={BAR_BACK_STYLE} />
       )
-    ) : homeBarVariant({ railShown }) === "phone" ? (
+    ) : adminFrame ? null : homeBarVariant({ railShown }) === "phone" ? (
       <ShellAvatarButton kind="full" />
     ) : null;
+  // Framed by the admin UI there is no avatar sheet: a gear on the roots opens the shell's settings (planning#1055).
+  const gear: readonly ShellActionDecl[] =
+    adminFrame && form === "root"
+      ? [
+          {
+            id: "admin-frame-settings",
+            icon: Settings,
+            label: t("v2.adminFrame.settings"),
+            testID: SHELL_ADMIN_SETTINGS_TEST_ID,
+            onPress: () => router.push(GENERAL_SETTINGS_PATH),
+          },
+        ]
+      : [];
   return (
     <ShellBar
       testID={SHELL_TOP_BAR_TEST_ID}
@@ -64,7 +85,7 @@ export const ShellTopBar = memo(function ShellTopBar({
       title={title}
       subtitle={declared?.subtitle}
       leftActions={declared?.leftActions}
-      actions={declared?.actions ?? []}
+      actions={[...(declared?.actions ?? []), ...gear]}
       overflowActions={declared?.overflowActions}
       right={declared?.right}
     />

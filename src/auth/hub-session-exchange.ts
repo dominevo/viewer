@@ -72,6 +72,32 @@ export function shouldBounceToHubLogin(env: HubBounceEnv): boolean {
   return !env.standalone
 }
 
+export interface HubExchangeFailureEnv {
+  /** The exchange outcome's status (anything but `ok`). */
+  readonly status: string
+  readonly standalone: boolean
+  /** The one-bounce-per-session guard has already fired. */
+  readonly bounced: boolean
+  /** The viewer is framed by the admin UI (`?frame=admin`, planning#1055). */
+  readonly adminFrame: boolean
+}
+
+export type HubExchangeFailureAction = 'bounce' | 'expired' | 'manual'
+
+/**
+ * What the boot gate does when the exchange did not provision a session. Framed by the admin UI
+ * the admin owns the session: the page never bounces to /login (it would load the login inside the
+ * frame) and never shows the manual login or hub picker — it says the session expired, whatever
+ * the failure was.
+ */
+export function hubExchangeFailureAction(env: HubExchangeFailureEnv): HubExchangeFailureAction {
+  if (env.adminFrame) return 'expired'
+  if (env.status === 'unauthorized' && shouldBounceToHubLogin({ standalone: env.standalone }) && !env.bounced) {
+    return 'bounce'
+  }
+  return 'manual'
+}
+
 /**
  * Call `auth.exchangeSession` against the serving origin. The browser
  * attaches the httpOnly `dominevo_session` cookie; the custom header is

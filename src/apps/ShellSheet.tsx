@@ -31,6 +31,7 @@ import { useAppStore, type ShellSheetKind } from './app-store.js'
 import { LaunchPreferenceSheet } from './LaunchPreferenceSheet.js'
 import { launchValueLabel } from './launch-choices.js'
 import { sheetHasActivity, sheetHasApps, shellRows, type ShellRowId } from './shell-model.js'
+import { isAdminFrame } from '../shell/admin-frame.js'
 import { ShellAppBand } from './ShellAppBand.js'
 import { ServerSwitchSheet } from './ServerSwitchSheet.js'
 import { useShellActions, useShellApps } from './use-shell.js'
@@ -54,7 +55,7 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
   const [launching, setLaunching] = useState(false)
 
   const translate = useMemo(() => (label: AppLabel): string => t(label.key, { defaultValue: label.fallback }), [t])
-  const rows = shellRows()
+  const rows = shellRows({ adminFrame: isAdminFrame() })
   const serverName =
     server === null ? '' : server.name !== undefined ? serverLabelOf(server) : server.label !== '' ? server.label : serverDisplayName(server.serverUrl)
   const launchValue = launchValueLabel(launchPreference, catalog, translate) ?? t('v2.apps.launchLast')

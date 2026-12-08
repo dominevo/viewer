@@ -21,6 +21,7 @@ import { useAppCatalog } from '../data/use-apps.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { findApp, isWebApp, nativeRouteOf } from './app-catalog.js'
 import { type AppId, DEFAULT_APP, LAUNCH_COVER_MAX_MS, launchCoversViewer, launchResolvable, offeredLaunchPreferences, resolveLaunchApp, resolveSwitchApp, switchResolvable } from './app-launch.js'
+import { isAdminFrame } from '../shell/admin-frame.js'
 import { useAppStore } from './app-store.js'
 import { effectiveAppId, isOnRoute, launchRestoreRoute } from './native-route.js'
 import { webStripHeight } from './shell-model.js'
@@ -77,7 +78,9 @@ export function AppHost(): React.JSX.Element {
     if (!hydrated || settled) return
     const fallback = resolveLaunchApp(preference, lastApp, catalog)
     // A native-route app is on screen by its ROUTE: the store holds only a framed app (or the Viewer).
-    const settle = (app: AppId): void => {
+    const settle = (launched: AppId): void => {
+      // The admin UI frames the Viewer alone: whatever was used last or preferred, no other app (planning#1055).
+      const app = isAdminFrame() ? null : launched
       const entry = app === null ? undefined : findApp(catalog, app)?.app.entry
       const native = entry !== undefined && nativeRouteOf(entry) !== null
       wantedNative.current = native ? app : null
@@ -124,7 +127,9 @@ export function AppHost(): React.JSX.Element {
   useEffect(() => {
     if (!hydrated || !settled || catalog.status !== 'answered' || restoreChecked.current) return
     restoreChecked.current = true
-    const wanted = wantedNative.current ?? (carried === null ? resolveLaunchApp(preference, lastApp, catalog) : null)
+    const wanted = isAdminFrame()
+      ? null
+      : (wantedNative.current ?? (carried === null ? resolveLaunchApp(preference, lastApp, catalog) : null))
     const route = launchRestoreRoute({ catalog, wanted, pathname, initialPathname: initialPathname.current })
     if (route === null) return
     pendingRoute.current = route

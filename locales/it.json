@@ -4841,6 +4841,12 @@
       "deniedTitle": "Notifiche bloccate",
       "deniedBody": "Il telefono non mostrerà le notifiche di Dominevo. Consentile nelle impostazioni del telefono, poi torna qui.",
       "openSettings": "Apri le impostazioni del telefono"
+    },
+    "adminFrame": {
+      "expiredTitle": "Sessione scaduta",
+      "expiredBody": "Sessione scaduta — ricarica la pagina per accedere di nuovo.",
+      "reload": "Ricarica la pagina",
+      "settings": "Impostazioni"
     }
   },
   "prototype": {

@@ -14,18 +14,23 @@
  *                          user comes back still unauthenticated —
  *                          never from an INSTALLED web app, whose own
  *                          cookie jar the admin login cannot fill;
- *   • anything else      → fall back to the manual login screen.
+ *   • anything else      → fall back to the manual login screen;
+ *   • framed by the admin UI (`?frame=admin`) → NEVER a bounce, never the manual login: a
+ *                          "session expired — reload the page" state (planning#1055).
  */
 import React, { useEffect, useState } from 'react'
-import { ActivityIndicator, Platform, View } from 'react-native'
+import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
 import { useServer } from '../app/ServerProvider.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { log } from '../lib/logger.js'
+import { isAdminFrame } from '../shell/admin-frame.js'
+import { RADIUS, SPACING } from '../theme/tokens.js'
 import {
   buildHubLoginUrl,
   exchangeHubSession,
+  hubExchangeFailureAction,
   shouldAttemptHubSessionExchange,
-  shouldBounceToHubLogin,
 } from './hub-session-exchange.js'
 
 /** Session-scoped "we already bounced to login once" guard. */
@@ -89,6 +94,56 @@ export function canReuseHubSession(hasServerConfigured: boolean): boolean {
   })
 }
 
+/** Reload the admin page that frames this viewer; the page itself when the top window is not reachable. */
+export function reloadTopWindow(): void {
+  try {
+    const top = window.top
+    if (top !== null) {
+      top.location.reload()
+      return
+    }
+  } catch {
+    /* a cross-origin top window refuses — reload this page */
+  }
+  window.location.reload()
+}
+
+/** The admin frame's session ended: the admin owns the session, so the only way out is to reload it. */
+export function SessionExpired(): React.JSX.Element {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  return (
+    <View
+      testID="admin-frame-session-expired"
+      style={{
+        flex: 1,
+        backgroundColor: colors.background,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: SPACING.lg,
+        padding: SPACING.xl,
+      }}
+    >
+      <Text style={{ color: colors.foreground, fontSize: 16, textAlign: 'center' }}>
+        {t('v2.adminFrame.expiredBody')}
+      </Text>
+      <Pressable
+        testID="admin-frame-reload"
+        accessibilityRole="button"
+        onPress={reloadTopWindow}
+        style={{
+          backgroundColor: colors.primary,
+          borderRadius: RADIUS.md,
+          paddingHorizontal: SPACING.xl,
+          paddingVertical: SPACING.md,
+        }}
+      >
+        <Text style={{ color: colors.primaryForeground, fontWeight: '600' }}>{t('v2.adminFrame.reload')}</Text>
+      </Pressable>
+    </View>
+  )
+}
+
 export interface HubSessionBootstrapProps {
   /** Rendered when the exchange definitively fails (manual login). */
   readonly fallback: React.ReactElement
@@ -98,6 +153,7 @@ export function HubSessionBootstrap({ fallback }: HubSessionBootstrapProps) {
   const { save } = useServer()
   const { colors } = useTheme()
   const [failed, setFailed] = useState(false)
+  const [expired, setExpired] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -116,11 +172,20 @@ export function HubSessionBootstrap({ fallback }: HubSessionBootstrapProps) {
         return
       }
       const standalone = readStandalone()
-      if (
-        outcome.status === 'unauthorized' &&
-        shouldBounceToHubLogin({ standalone }) &&
-        !hasBounced()
-      ) {
+      const action = hubExchangeFailureAction({
+        status: outcome.status,
+        standalone,
+        bounced: hasBounced(),
+        adminFrame: isAdminFrame(),
+      })
+      if (action === 'expired') {
+        log.warn('hub-session', 'Hub session exchange failed in the admin frame — session expired', {
+          status: outcome.status,
+        })
+        setExpired(true)
+        return
+      }
+      if (action === 'bounce') {
         // Not logged into the hub — bounce through the admin-ui login,
         // which returns here via its `redirect` param. One attempt per
         // browser session so a still-unauthenticated return doesn't loop.
@@ -142,6 +207,7 @@ export function HubSessionBootstrap({ fallback }: HubSessionBootstrapProps) {
     }
   }, [save])
 
+  if (expired) return <SessionExpired />
   if (failed) return fallback
 
   return (

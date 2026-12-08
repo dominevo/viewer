@@ -4841,6 +4841,12 @@
       "deniedTitle": "Notifications are blocked",
       "deniedBody": "The phone will not show notifications from Dominevo. Allow them in the phone's settings, then come back here.",
       "openSettings": "Open the phone's settings"
+    },
+    "adminFrame": {
+      "expiredTitle": "Session expired",
+      "expiredBody": "Session expired — reload the page to sign in again.",
+      "reload": "Reload page",
+      "settings": "Settings"
     }
   },
   "prototype": {

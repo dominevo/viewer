@@ -32,12 +32,15 @@ describe('HubSessionBootstrap — standalone never bounces to the hub login', ()
   })
 
   it('consults the gate on the unauthorized branch, before the redirect', () => {
-    const branch = bootstrap.indexOf("outcome.status === 'unauthorized'")
-    const gate = bootstrap.indexOf('shouldBounceToHubLogin(', branch)
+    const branch = bootstrap.indexOf('hubExchangeFailureAction({')
     const assign = bootstrap.indexOf('window.location.assign(', branch)
     expect(branch).toBeGreaterThan(-1)
-    expect(gate).toBeGreaterThan(branch)
-    expect(assign).toBeGreaterThan(gate)
+    expect(assign).toBeGreaterThan(branch)
+    // the decision is the pure function, and it asks the standalone gate before any bounce
+    const exchange = readFileSync(join(SRC, 'auth', 'hub-session-exchange.ts'), 'utf8')
+    const decide = exchange.indexOf('export function hubExchangeFailureAction')
+    expect(decide).toBeGreaterThan(-1)
+    expect(exchange.indexOf('shouldBounceToHubLogin(', decide)).toBeGreaterThan(decide)
   })
 
   it('the boot env carries the reading', () => {

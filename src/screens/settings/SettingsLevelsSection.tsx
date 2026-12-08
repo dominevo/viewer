@@ -16,6 +16,7 @@ import { useConfirm } from '../../components/ui/confirm.js'
 import { useServer } from '../../app/ServerProvider.js'
 import { serverLabelOf } from '../../connection/server-name.js'
 import { useAccountSyncStore } from '../../account/account-sync-store.js'
+import { isAdminFrame } from '../../shell/admin-frame.js'
 import { copySourceHubs, syncStatusLine } from './settings-levels-model.js'
 
 /** The muted explanation at the top of a section card (the same block the
@@ -41,7 +42,8 @@ export function SettingsLevelsSection(): React.JSX.Element {
   const status = useAccountSyncStore((s) => s.status)
   const sync = useAccountSyncStore((s) => s.sync)
   const hubName = server === null ? '' : serverLabelOf(server)
-  const sources = copySourceHubs(servers, server?.id ?? null)
+  // Other hubs are the admin's to switch between: framed by it, the copy-from-hub rows are not offered (planning#1055).
+  const sources = isAdminFrame() ? [] : copySourceHubs(servers, server?.id ?? null)
   const line = syncStatusLine(status, Date.now())
 
   const handleCopy = (sourceId: string, sourceName: string): void => {
