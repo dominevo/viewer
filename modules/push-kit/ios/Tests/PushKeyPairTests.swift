@@ -193,7 +193,7 @@ final class PushKeyPairTests: XCTestCase {
     let key = try pair.ensure()
     try pair.commit(fingerprint: key.fingerprint)
     let registrations = RegistrationStore(config: config, store: store)
-    try registrations.write(Registration(privateKeyPem: "legacy", apiEndpoint: nil, accessToken: nil))
+    try registrations.write(Registration(apiEndpoint: nil, accessToken: nil))
     XCTAssertEqual(try registrations.previousPrivateKeyPem(), nil)
     XCTAssertNotNil(store.items[config.privateKeyService])
   }

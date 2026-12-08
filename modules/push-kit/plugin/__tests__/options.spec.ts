@@ -52,6 +52,26 @@ describe('push kit plugin options', () => {
     expect(next['aps-environment']).toBe('development')
   })
 
+  it('adds the App Attest environment, production unless a variant says otherwise', () => {
+    const production = appEntitlements({}, resolveOptions({ ios }))
+    expect(production['com.apple.developer.devicecheck.appattest-environment']).toBe('production')
+    const development = appEntitlements({}, resolveOptions({ ios }, { appAttestEnvironment: 'development' }))
+    expect(development['com.apple.developer.devicecheck.appattest-environment']).toBe('development')
+  })
+
+  it('can leave App Attest out, and refuses an unknown environment', () => {
+    const none = appEntitlements({}, resolveOptions({ ios }, { appAttestEnvironment: 'none' }))
+    expect(none).not.toHaveProperty('com.apple.developer.devicecheck.appattest-environment')
+    // @ts-expect-error an environment the type forbids: the plugin still refuses it at build time
+    expect(() => resolveOptions({ ios }, { appAttestEnvironment: 'staging' })).toThrow(/appAttestEnvironment/)
+  })
+
+  it('never gives an extension the App Attest entitlement', () => {
+    expect(extensionEntitlements(resolveOptions({ ios }))).not.toHaveProperty(
+      'com.apple.developer.devicecheck.appattest-environment',
+    )
+  })
+
   it('is idempotent on entitlements already written', () => {
     const options = resolveOptions({ ios })
     const once = appEntitlements({}, options)

@@ -2,8 +2,15 @@ import ExpoModulesCore
 import ExpoNotifications
 import Foundation
 
+struct RotateOptions: Record {
+  @Field var rotate: Bool?
+}
+
+struct ResetOptions: Record {
+  @Field var reset: Bool?
+}
+
 struct RegistrationRecord: Record {
-  @Field var privateKeyPem: String
   @Field var apiEndpoint: String?
   @Field var accessToken: String?
 }
@@ -59,10 +66,41 @@ public final class PushKitModule: Module {
     AsyncFunction("writeRegistration") { (record: RegistrationRecord) throws in
       let config = try Self.config()
       try RegistrationStore(config: config).write(
-        Registration(
-          privateKeyPem: record.privateKeyPem, apiEndpoint: record.apiEndpoint, accessToken: record.accessToken))
+        Registration(apiEndpoint: record.apiEndpoint, accessToken: record.accessToken))
+    }
+
+    // The private key is made here and never leaves: only the public JWK and its fingerprint come back.
+    AsyncFunction("ensurePushKey") { (options: RotateOptions?) throws -> [String: String] in
+      let key = try Self.keyPair().ensure(rotate: options?.rotate ?? false)
+      return ["publicKeyJwk": key.jwk, "keyFingerprint": key.fingerprint]
+    }
+
+    // The hub holds the staged key: make it the one the extension opens pushes with.
+    AsyncFunction("commitPushKey") { (fingerprint: String) throws in
+      let config = try Self.config()
+      try Self.keyPair().commit(fingerprint: fingerprint)
       // A fresh key answers the question the flag was asking.
       DecryptionFailureFlag(config: config)?.clear()
+    }
+
+    AsyncFunction("currentKeyFingerprint") { () throws -> String? in
+      try Self.keyPair().currentFingerprint()
+    }
+
+    AsyncFunction("appAttestSupported") { () throws -> Bool in
+      try Self.attest().isSupported
+    }
+
+    AsyncFunction("appAttestKeyId") { (options: ResetOptions?) async throws -> String in
+      try await Self.attestCall { try await Self.attest().keyId(reset: options?.reset ?? false) }
+    }
+
+    AsyncFunction("appAttestAttest") { (keyId: String, clientDataHash: String) async throws -> String in
+      try await Self.attestCall { try await Self.attest().attest(keyId: keyId, clientDataHashBase64: clientDataHash) }
+    }
+
+    AsyncFunction("appAttestAssert") { (keyId: String, clientDataHash: String) async throws -> String in
+      try await Self.attestCall { try await Self.attest().assert(keyId: keyId, clientDataHashBase64: clientDataHash) }
     }
 
     AsyncFunction("clearRegistration") { () throws in
@@ -75,6 +113,27 @@ public final class PushKitModule: Module {
       let config = try Self.config()
       guard let record = DecryptionFailureFlag(config: config)?.read() else { return nil }
       return ["reason": record.reason.rawValue, "at": record.at.timeIntervalSince1970 * 1000]
+    }
+  }
+
+  private static func keyPair() throws -> PushKeyPair { PushKeyPair(config: try config()) }
+
+  /// The key id lives in the app's own keychain group (nil access group), never the shared one.
+  private static func attest() throws -> AppAttestSession {
+    AppAttestSession(
+      config: try config(), store: KeychainSecretStore(accessGroup: nil), backend: DeviceCheckAppAttest())
+  }
+
+  /// A typed refusal the JS side matches by its name.
+  private static func attestCall<T>(_ call: () async throws -> T) async throws -> T {
+    do { return try await call() } catch let error as AppAttestError {
+      switch error {
+      case .invalidKey: throw Exception(name: "ERR_APP_ATTEST_INVALID_KEY", description: "App Attest key is invalid")
+      case .unsupported: throw Exception(name: "ERR_APP_ATTEST_UNSUPPORTED", description: "App Attest is unsupported")
+      case .invalidClientDataHash:
+        throw Exception(name: "ERR_APP_ATTEST_HASH", description: "clientDataHash must be 32 bytes, base64")
+      case .failed(let detail): throw Exception(name: "ERR_APP_ATTEST_FAILED", description: detail)
+      }
     }
   }
 

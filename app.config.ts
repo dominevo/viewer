@@ -177,6 +177,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         databasePath: "push-kit/notifications.db",
         darwinNotificationName: `${bundleIdentifier}.push-kit.saved`,
         categoryId: "dominevo-dynamic",
+        // The relay accepts TestFlight / store attestations only (planning#957).
+        appAttestEnvironment: "production",
       },
     ],
     // LAN HTTP. Not `android.usesCleartextTraffic` — that key is not on

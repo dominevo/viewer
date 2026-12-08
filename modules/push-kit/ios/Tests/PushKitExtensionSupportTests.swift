@@ -19,29 +19,31 @@ final class PushKitExtensionSupportTests: XCTestCase {
 
   func testRegistrationWriteReadAndClear() throws {
     let store = RegistrationStore(config: config, store: InMemorySecretStore())
-    try store.write(Registration(privateKeyPem: "PEM", apiEndpoint: "https://api.example.test", accessToken: "tok"))
-    XCTAssertEqual(try store.privateKeyPem(), "PEM")
+    try store.write(Registration(apiEndpoint: "https://api.example.test", accessToken: "tok"))
     XCTAssertEqual(try store.apiEndpoint(), "https://api.example.test")
     XCTAssertEqual(try store.accessToken(), "tok")
     try store.clear()
-    XCTAssertNil(try store.privateKeyPem())
+    XCTAssertNil(try store.apiEndpoint())
     XCTAssertNil(try store.accessToken())
   }
 
   func testRewriteWithoutTokenRemovesTheOldToken() throws {
     let store = RegistrationStore(config: config, store: InMemorySecretStore())
-    try store.write(Registration(privateKeyPem: "A", apiEndpoint: "https://a.example.test", accessToken: "old"))
-    try store.write(Registration(privateKeyPem: "B"))
-    XCTAssertEqual(try store.privateKeyPem(), "B")
+    try store.write(Registration(apiEndpoint: "https://a.example.test", accessToken: "old"))
+    try store.write(Registration())
     XCTAssertNil(try store.accessToken())
     XCTAssertNil(try store.apiEndpoint())
   }
 
-  func testEmptyPrivateKeyIsRefused() {
-    let store = RegistrationStore(config: config, store: InMemorySecretStore())
-    XCTAssertThrowsError(try store.write(Registration(privateKeyPem: ""))) {
-      XCTAssertEqual($0 as? RegistrationError, .emptyPrivateKey)
-    }
+  /// The key is generated on the phone and committed separately: a registration write never carries or removes it.
+  func testWriteNeverTouchesTheKeyItems() throws {
+    let backing = InMemorySecretStore()
+    try backing.write(Data("PEM".utf8), service: config.privateKeyService)
+    let store = RegistrationStore(config: config, store: backing)
+    try store.write(Registration(apiEndpoint: "https://a.example.test"))
+    XCTAssertEqual(try store.privateKeyPem(), "PEM")
+    try store.write(Registration())
+    XCTAssertEqual(try store.privateKeyPem(), "PEM")
   }
 
   // MARK: failure flag

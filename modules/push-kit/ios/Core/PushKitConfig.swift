@@ -99,6 +99,8 @@ public struct PushKitConfig: Equatable {
   public var privateKeyNextService: String { "\(servicePrefix)-private-key-next" }
   /// The key a rotation replaced, kept for in-flight pushes sealed for it.
   public var privateKeyPrevService: String { "\(servicePrefix)-private-key-prev" }
+  /// The App Attest key id. Read only through the app's own keychain group (never the shared one).
+  public var appAttestKeyService: String { "\(servicePrefix)-appattest-key-id" }
   public var authService: String { "\(servicePrefix)-auth" }
   public var apiEndpointService: String { "\(servicePrefix)-api-endpoint" }
 }

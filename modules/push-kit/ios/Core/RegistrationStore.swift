@@ -1,13 +1,13 @@
 import Foundation
 
-/// What the JS side hands over after a device registered with the hub.
+/// What the JS side hands over after a device registered with the hub. The
+/// private key is not part of it: the phone generates it (`PushKeyPair`) and
+/// it never crosses the bridge.
 public struct Registration: Equatable {
-  public let privateKeyPem: String
   public let apiEndpoint: String?
   public let accessToken: String?
 
-  public init(privateKeyPem: String, apiEndpoint: String? = nil, accessToken: String? = nil) {
-    self.privateKeyPem = privateKeyPem
+  public init(apiEndpoint: String? = nil, accessToken: String? = nil) {
     self.apiEndpoint = apiEndpoint
     self.accessToken = accessToken
   }
@@ -33,11 +33,10 @@ public struct RegistrationStore {
   public func accessToken() throws -> String? { try string(config.authService) }
   public func apiEndpoint() throws -> String? { try string(config.apiEndpointService) }
 
-  /// Replaces the whole registration: an absent optional removes its item, so
-  /// a token from a previous account cannot outlive a new key.
+  /// Replaces the endpoint and the token: an absent optional removes its item,
+  /// so a token from a previous account cannot outlive a new registration.
+  /// Never touches the key items.
   public func write(_ registration: Registration) throws {
-    guard !registration.privateKeyPem.isEmpty else { throw RegistrationError.emptyPrivateKey }
-    try put(registration.privateKeyPem, service: config.privateKeyService)
     try put(registration.apiEndpoint, service: config.apiEndpointService)
     try put(registration.accessToken, service: config.authService)
   }
@@ -60,8 +59,4 @@ public struct RegistrationStore {
     guard let value = value, !value.isEmpty else { return try store.remove(service: service) }
     try store.write(Data(value.utf8), service: service)
   }
-}
-
-public enum RegistrationError: Error, Equatable {
-  case emptyPrivateKey
 }

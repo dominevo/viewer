@@ -26,7 +26,13 @@ function resolveOptions(expoConfig, props = {}) {
     categoryId: props.categoryId || "push-kit-dynamic",
     communication: props.communication !== false,
     deploymentTarget: props.deploymentTarget || "15.1",
+    // The push relay accepts production attestations only (TestFlight / store builds, planning#957 Q2).
+    appAttestEnvironment: props.appAttestEnvironment || "production",
   };
+
+  if (!["production", "development", "none"].includes(options.appAttestEnvironment)) {
+    throw new Error("push-kit: appAttestEnvironment must be `production`, `development` or `none`");
+  }
 
   if (!options.appGroup.startsWith("group.")) throw new Error("push-kit: appGroup must start with `group.`");
   if (options.keychainGroup.includes("*")) throw new Error("push-kit: a wildcard keychain group is refused");
@@ -61,6 +67,7 @@ function infoPlistKeys(options) {
 }
 
 const COMMUNICATION_ENTITLEMENT = "com.apple.developer.usernotifications.communication";
+const APP_ATTEST_ENTITLEMENT = "com.apple.developer.devicecheck.appattest-environment";
 const INTENT_ACTIVITY = "INSendMessageIntent";
 
 /**
@@ -80,6 +87,8 @@ function appEntitlements(existing, options) {
     `$(AppIdentifierPrefix)${options.keychainGroup}`,
   ]);
   if (options.communication) next[COMMUNICATION_ENTITLEMENT] = true;
+  // App only: an extension never attests.
+  if (options.appAttestEnvironment !== "none") next[APP_ATTEST_ENTITLEMENT] = options.appAttestEnvironment;
   return next;
 }
 
@@ -174,5 +183,6 @@ module.exports = {
   extensionSpecs,
   INTENT_ACTIVITY,
   COMMUNICATION_ENTITLEMENT,
+  APP_ATTEST_ENTITLEMENT,
   unique,
 };

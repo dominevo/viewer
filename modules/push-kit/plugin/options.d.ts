@@ -17,6 +17,8 @@ export interface PushKitPluginProps {
   /** Communication-notification style (entitlement + intent type). Default true. */
   communication?: boolean
   deploymentTarget?: string
+  /** `com.apple.developer.devicecheck.appattest-environment`. Default `production`; `none` leaves it out. */
+  appAttestEnvironment?: 'production' | 'development' | 'none'
 }
 
 export interface PushKitOptions {
@@ -34,6 +36,7 @@ export interface PushKitOptions {
   categoryId: string
   communication: boolean
   deploymentTarget: string
+  appAttestEnvironment: 'production' | 'development' | 'none'
 }
 
 export type Entitlements = Record<string, unknown>

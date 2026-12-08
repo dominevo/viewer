@@ -12,13 +12,22 @@
 import { requireOptionalNativeModule } from 'expo'
 
 export interface PushRegistration {
-  /** The device private key, exactly as the hub returned it. */
-  readonly privateKeyPem: string
   /** Where an extension may call the notification API (only with a token). */
   readonly apiEndpoint?: string
   /** Bearer token for the API actions. Absent: those buttons are not shown. */
   readonly accessToken?: string
 }
+
+/** The public half of the on-device push key; the private half never leaves the native module. */
+export interface PushPublicKey {
+  /** JWK text the hub imports to seal pushes. */
+  readonly publicKeyJwk: string
+  /** `base64url(SHA256(n || e))`: which key is current. */
+  readonly keyFingerprint: string
+}
+
+/** The native refusal names the App Attest provider acts on; matched on `code`. */
+export const APP_ATTEST_INVALID_KEY = 'ERR_APP_ATTEST_INVALID_KEY'
 
 export type DecryptionFailureReason = 'missing-key' | 'decrypt-failed'
 
@@ -62,6 +71,14 @@ interface PushKitNative {
   consumePendingIntent?(): Promise<PendingIntent | null>
   writeRegistration(registration: PushRegistration): Promise<void>
   clearRegistration(): Promise<void>
+  /** Absent on a binary built before the on-device key existed. */
+  ensurePushKey?(options: { rotate: boolean }): Promise<PushPublicKey>
+  commitPushKey?(fingerprint: string): Promise<void>
+  currentKeyFingerprint?(): Promise<string | null>
+  appAttestSupported?(): Promise<boolean>
+  appAttestKeyId?(options: { reset: boolean }): Promise<string>
+  appAttestAttest?(keyId: string, clientDataHash: string): Promise<string>
+  appAttestAssert?(keyId: string, clientDataHash: string): Promise<string>
   readDecryptionFailure(): Promise<DecryptionFailure | null>
 }
 
@@ -70,7 +87,7 @@ const native = requireOptionalNativeModule<PushKitNative>('PushKit')
 /** True when this binary carries the module. */
 export const isPushKitAvailable = native !== null
 
-/** Replaces the whole registration; an omitted optional removes its old value. */
+/** Replaces the endpoint and token; an omitted optional removes its old value. Never touches the key. */
 export async function writeRegistration(registration: PushRegistration): Promise<void> {
   await native?.writeRegistration(registration)
 }
@@ -102,4 +119,49 @@ export async function consumePendingIntent(): Promise<PendingIntent | null> {
 export async function readLogs(source: NativeLogSource, afterSeq: number, limit?: number): Promise<NativeLogEntry[]> {
   if (native === null || typeof native.readLogs !== 'function') return []
   return (await native.readLogs(source, afterSeq, limit ?? null)) ?? []
+}
+
+/**
+ * The device key pair is made by the native module and the private half stays there. `rotate` stages a new key;
+ * without it the staged or current one is returned. Throws on a binary without the module.
+ */
+export async function ensurePushKey(rotate = false): Promise<PushPublicKey> {
+  if (native === null || typeof native.ensurePushKey !== 'function') throw new Error('push key unavailable')
+  return native.ensurePushKey({ rotate })
+}
+
+/** The hub holds the staged key (matched by fingerprint): it becomes the key the extension opens pushes with. */
+export async function commitPushKey(fingerprint: string): Promise<void> {
+  if (native === null || typeof native.commitPushKey !== 'function') throw new Error('push key unavailable')
+  await native.commitPushKey(fingerprint)
+}
+
+/** The fingerprint of the key in use, or null when there is none (and on a binary without the module). */
+export async function currentKeyFingerprint(): Promise<string | null> {
+  if (native === null || typeof native.currentKeyFingerprint !== 'function') return null
+  return (await native.currentKeyFingerprint()) ?? null
+}
+
+/** True only on a real device whose binary carries the module and the App Attest capability. */
+export async function appAttestSupported(): Promise<boolean> {
+  if (native === null || typeof native.appAttestSupported !== 'function') return false
+  return (await native.appAttestSupported()) === true
+}
+
+/** The App Attest key id of this installation; `reset` makes a new one (the relay takes a key once). */
+export async function appAttestKeyId(reset = false): Promise<string> {
+  if (native === null || typeof native.appAttestKeyId !== 'function') throw new Error('app attest unavailable')
+  return native.appAttestKeyId({ reset })
+}
+
+/** Base64 attestation object; `clientDataHash` is base64 of the 32 hash bytes. */
+export async function appAttestAttest(keyId: string, clientDataHash: string): Promise<string> {
+  if (native === null || typeof native.appAttestAttest !== 'function') throw new Error('app attest unavailable')
+  return native.appAttestAttest(keyId, clientDataHash)
+}
+
+/** Base64 assertion; `clientDataHash` is base64 of the 32 hash bytes. */
+export async function appAttestAssert(keyId: string, clientDataHash: string): Promise<string> {
+  if (native === null || typeof native.appAttestAssert !== 'function') throw new Error('app attest unavailable')
+  return native.appAttestAssert(keyId, clientDataHash)
 }
