@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import React from "react";
 
-import { ADMIN_FRAME_STORAGE_KEY } from "../../shell/admin-frame.js";
+import { setAdminFrameForTest } from "../../shell/admin-frame.js";
 import { setTestPlatform } from "../../testing/platform-control.js";
 import { mountScreen } from "../../testing/mount.js";
 import { hubExchangeFailureAction } from "../hub-session-exchange.js";
@@ -25,6 +25,7 @@ const reload = vi.fn();
 
 beforeEach(() => {
   window.sessionStorage.clear();
+  setAdminFrameForTest(false);
   setTestPlatform("web");
   exchange.mockReset();
   exchange.mockResolvedValue({ status: "unauthorized" });
@@ -35,7 +36,10 @@ beforeEach(() => {
     value: { origin: "https://hub.test", pathname: "/viewer/dominevo/cameras", search: "", assign, reload },
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setAdminFrameForTest(null);
+});
 
 function boot(): ReturnType<typeof mountScreen> {
   return mountScreen(
@@ -57,7 +61,7 @@ describe("hubExchangeFailureAction", () => {
 
 describe("HubSessionBootstrap in the admin frame", () => {
   it("a 401 renders the expired state and never bounces", async () => {
-    window.sessionStorage.setItem(ADMIN_FRAME_STORAGE_KEY, "1");
+    setAdminFrameForTest(true);
     const view = boot();
     await waitFor(() => expect(view.getByTestId("admin-frame-session-expired")).toBeTruthy());
     expect(view.queryByTestId("manual-login")).toBeNull();
@@ -66,7 +70,7 @@ describe("HubSessionBootstrap in the admin frame", () => {
   });
 
   it("the button reloads the top window, falling back to this page", async () => {
-    window.sessionStorage.setItem(ADMIN_FRAME_STORAGE_KEY, "1");
+    setAdminFrameForTest(true);
     const topReload = vi.fn();
     Object.defineProperty(window, "top", { configurable: true, value: { location: { reload: topReload } } });
     const view = boot();
@@ -108,7 +112,7 @@ describe("unauthenticatedGate (also reached when the renewer signed the session 
 
 describe("the root gate", () => {
   it("renders SessionExpired in the frame when no hub-served session can be exchanged", async () => {
-    window.sessionStorage.setItem(ADMIN_FRAME_STORAGE_KEY, "1");
+    setAdminFrameForTest(true);
     // An origin that is not a hub's viewer mount: the exchange cannot run.
     Object.defineProperty(window, "location", {
       configurable: true,

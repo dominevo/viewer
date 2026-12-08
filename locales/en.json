@@ -4843,7 +4843,6 @@
       "openSettings": "Open the phone's settings"
     },
     "adminFrame": {
-      "expiredTitle": "Session expired",
       "expiredBody": "Session expired — reload the page to sign in again.",
       "reload": "Reload page",
       "settings": "Settings"

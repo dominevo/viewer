@@ -19,6 +19,7 @@ import { useConfirm, useNotice } from '../../../components/ui/confirm.js'
 import { useDateLocale } from '../../../lib/date-locale.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
+import { isAdminFrame } from '../../../shell/admin-frame.js'
 import { useServer } from '../../../app/ServerProvider.js'
 import { useOwnSessions, useRevokeSession } from '../../../data/use-sign-in-methods.js'
 import { describeClient, type LoginSession } from '../../../data/login-sessions.js'
@@ -67,7 +68,10 @@ export function ActiveSessionsSection({ collapsible }: ActiveSessionsSectionProp
           {list.map((session) => (
             <SessionRow key={session.id} session={session} />
           ))}
-          <Row icon={LogOut} label={t('v2.signIn.sessions.everywhere')} danger onPress={handleEverywhere} last />
+          {/* Framed by the admin UI the admin owns the session: no sign-out everywhere (planning#1055). */}
+          {isAdminFrame() ? null : (
+            <Row icon={LogOut} label={t('v2.signIn.sessions.everywhere')} danger onPress={handleEverywhere} last />
+          )}
         </>
       )}
     </Section>

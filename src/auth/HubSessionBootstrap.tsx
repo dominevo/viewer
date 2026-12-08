@@ -25,7 +25,7 @@ import { useServer } from '../app/ServerProvider.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { log } from '../lib/logger.js'
 import { isAdminFrame } from '../shell/admin-frame.js'
-import { RADIUS, SPACING } from '../theme/tokens.js'
+import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import {
   buildHubLoginUrl,
   exchangeHubSession,
@@ -124,7 +124,7 @@ export function SessionExpired(): React.JSX.Element {
         padding: SPACING.xl,
       }}
     >
-      <Text style={{ color: colors.foreground, fontSize: 16, textAlign: 'center' }}>
+      <Text style={{ color: colors.foreground, fontSize: TYPOGRAPHY.size.lg, textAlign: 'center' }}>
         {t('v2.adminFrame.expiredBody')}
       </Text>
       <Pressable
@@ -138,7 +138,7 @@ export function SessionExpired(): React.JSX.Element {
           paddingVertical: SPACING.md,
         }}
       >
-        <Text style={{ color: colors.primaryForeground, fontWeight: '600' }}>{t('v2.adminFrame.reload')}</Text>
+        <Text style={{ color: colors.primaryForeground, fontWeight: TYPOGRAPHY.weight.medium }}>{t('v2.adminFrame.reload')}</Text>
       </Pressable>
     </View>
   )

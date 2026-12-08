@@ -81,7 +81,6 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'v2.token.', match: 'prefix', level: 'device', what: 'per-server session token (secure store)' },
   { key: 'v2.refresh.', match: 'prefix', level: 'device', what: 'per-server refresh token (secure store)' },
   { key: 'v2.hubLoginBounced', match: 'exact', level: 'device', what: 'hub login bounce flag (web session)' },
-  { key: 'v2.adminFrame', match: 'exact', level: 'device', what: 'viewer framed by the admin UI (web session)' },
   { key: 'dominevo.runtime.exit-marker.v1', match: 'exact', level: 'device', what: 'last runtime exit' },
   { key: 'dominevo.activity.v1.', match: 'prefix', level: 'device', what: 'per-server activity list' },
   { key: 'dominevo.activity.hub-ack.v1.', match: 'prefix', level: 'device', what: 'per-server: the hub finished jobs already looked at' },

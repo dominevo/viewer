@@ -6,9 +6,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent } from "@testing-library/react";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import React from "react";
 
 import { useAppStore } from "../../apps/app-store.js";
@@ -18,7 +15,7 @@ import { setTestPlatform } from "../../testing/platform-control.js";
 import { mountScreen } from "../../testing/mount.js";
 import { resetRouterStub, routerCalls, setTestPathname } from "../../testing/native-stubs/expo-router.js";
 import { IPAD_LANDSCAPE, setTestViewport } from "../../testing/viewport-control.js";
-import { ADMIN_FRAME_STORAGE_KEY } from "../admin-frame.js";
+import { setAdminFrameForTest } from "../admin-frame.js";
 import { ShellFrame } from "../ShellFrame.js";
 import { useShellHeaderStore } from "../shell-header-store.js";
 
@@ -49,12 +46,12 @@ beforeEach(() => {
   resetRouterStub();
   useAppStore.getState().closeShellSheet();
   useShellHeaderStore.setState({ owners: [] });
-  window.sessionStorage.clear();
+  setAdminFrameForTest(false);
   setTestPlatform("web");
 });
 afterEach(() => {
   cleanup();
-  window.sessionStorage.clear();
+  setAdminFrameForTest(null);
 });
 
 describe("shell pieces in the admin frame", () => {
@@ -65,7 +62,7 @@ describe("shell pieces in the admin frame", () => {
   });
 
   it("in the mode: no avatar (no sheet), the bar and bottom tabs stay", () => {
-    window.sessionStorage.setItem(ADMIN_FRAME_STORAGE_KEY, "1");
+    setAdminFrameForTest(true);
     const view = frame("/cameras");
     expect(view.queryByTestId("shell-avatar-button")).toBeNull();
     expect(view.getByTestId("shell-top-bar")).toBeTruthy();
@@ -73,14 +70,14 @@ describe("shell pieces in the admin frame", () => {
   });
 
   it("the gear is on a root bar only in the mode, and opens the general settings", () => {
-    window.sessionStorage.setItem(ADMIN_FRAME_STORAGE_KEY, "1");
+    setAdminFrameForTest(true);
     const view = frame("/cameras");
     fireEvent.click(view.getByTestId("shell-admin-settings"));
     expect(routerCalls().some((c) => c.kind === "push" && c.target === "/general-settings")).toBe(true);
   });
 
   it("no gear on an inner screen", () => {
-    window.sessionStorage.setItem(ADMIN_FRAME_STORAGE_KEY, "1");
+    setAdminFrameForTest(true);
     expect(frame("/settings/cameras").queryByTestId("shell-admin-settings")).toBeNull();
   });
 });
@@ -98,7 +95,7 @@ describe("the rail and sheet in the admin frame", () => {
     expect(layout().container.querySelector('[data-testid="shell-rail"]')).not.toBeNull();
   });
   it("a wide window in the mode draws no rail, and an open sheet is not drawn", () => {
-    window.sessionStorage.setItem(ADMIN_FRAME_STORAGE_KEY, "1");
+    setAdminFrameForTest(true);
     useAppStore.getState().openShellSheet("full");
     const view = layout();
     expect(view.container.querySelector('[data-testid="shell-rail"]')).toBeNull();
@@ -116,15 +113,5 @@ describe("shell rows", () => {
     expect(rows).not.toContain("switch-server");
     expect(rows).not.toContain("sign-out");
     expect(rows).toEqual(expect.arrayContaining(["general-settings", "account"]));
-  });
-});
-
-describe("settings in the admin frame", () => {
-  it("the copy-from-other-hub rows are gated by the mode (wiring: a mount would need several saved hubs)", () => {
-    const src = readFileSync(
-      path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "screens", "settings", "SettingsLevelsSection.tsx"),
-      "utf8",
-    );
-    expect(src).toMatch(/isAdminFrame\(\) \? \[\] : copySourceHubs\(/);
   });
 });

@@ -3,61 +3,48 @@
  * viewer, same origin, at `/viewer/dominevo/cameras?frame=admin` and wants ONLY the camera viewer:
  * no drawer, no app rail, no web-app strip, no hub switch, no sign-out (the admin owns the session).
  *
- * The flag is read from the URL once and kept in `sessionStorage`, so in-app navigation (which drops
- * the query) keeps the mode. Any value other than `admin` is ignored — it neither sets nor clears
- * the flag. Native never frames: always false.
+ * The mode holds only while the page is actually FRAMED and was opened with `?frame=admin`. It is
+ * decided once at boot and kept in memory (in-app navigation is client-side, so memory survives it
+ * while the query does not). Nothing is stored: the frame is same-origin with the admin tab, so any
+ * storage would leak the mode into a plain viewer opened later in that tab. Any other value of the
+ * param is ignored. Native never frames: always false.
  */
 import { Platform } from 'react-native'
 
 export const ADMIN_FRAME_PARAM = 'frame'
 export const ADMIN_FRAME_VALUE = 'admin'
-export const ADMIN_FRAME_STORAGE_KEY = 'v2.adminFrame'
-
-export interface AdminFrameStorage {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-}
 
 export interface AdminFrameEnv {
   /** `window.location.search`, or '' */
   readonly search: string
-  /** `window.sessionStorage`, or null when the browser refuses it. */
-  readonly storage: AdminFrameStorage | null
+  /** The page lives inside another window's frame. */
+  readonly framed: boolean
 }
 
-/** Pure core: the URL asks for the mode, or storage remembers it. Never throws. */
+/** Pure core: framed AND asked for by the URL. Never throws. */
 export function resolveAdminFrame(env: AdminFrameEnv): boolean {
-  let asked = false
+  if (!env.framed) return false
   try {
-    asked = new URLSearchParams(env.search).get(ADMIN_FRAME_PARAM) === ADMIN_FRAME_VALUE
-  } catch {
-    asked = false
-  }
-  if (asked) {
-    try {
-      env.storage?.setItem(ADMIN_FRAME_STORAGE_KEY, '1')
-    } catch {
-      /* storage blocked — the URL alone carries this page load */
-    }
-    return true
-  }
-  try {
-    return env.storage?.getItem(ADMIN_FRAME_STORAGE_KEY) === '1'
+    return new URLSearchParams(env.search).get(ADMIN_FRAME_PARAM) === ADMIN_FRAME_VALUE
   } catch {
     return false
   }
 }
 
-function browserStorage(): AdminFrameStorage | null {
+/** Framed = this window is not the top one; a top window that refuses access is another origin's, so framed. */
+function isFramed(): boolean {
   try {
-    return window.sessionStorage
+    return window.self !== window.top
   } catch {
-    return null
+    return true
   }
 }
 
-/** Whether this page is the viewer framed by the admin UI. Web only; native is never framed. */
+let decided: boolean | null = null
+
+/** Whether this page is the viewer framed by the admin UI. Web only; decided once, then in memory. */
 export function isAdminFrame(): boolean {
+  if (decided !== null) return decided
   if (Platform.OS !== 'web' || typeof window === 'undefined') return false
   let search = ''
   try {
@@ -65,5 +52,11 @@ export function isAdminFrame(): boolean {
   } catch {
     search = ''
   }
-  return resolveAdminFrame({ search, storage: browserStorage() })
+  decided = resolveAdminFrame({ search, framed: isFramed() })
+  return decided
+}
+
+/** Test seam: force the decision (`null` forgets it, so the next read decides afresh). */
+export function setAdminFrameForTest(value: boolean | null): void {
+  decided = value
 }

@@ -4843,7 +4843,6 @@
       "openSettings": "Apri le impostazioni del telefono"
     },
     "adminFrame": {
-      "expiredTitle": "Sessione scaduta",
       "expiredBody": "Sessione scaduta — ricarica la pagina per accedere di nuovo.",
       "reload": "Ricarica la pagina",
       "settings": "Impostazioni"
