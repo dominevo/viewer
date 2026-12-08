@@ -66,6 +66,8 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'dominevo.v2.ondemand-player', match: 'exact', level: 'device', what: 'on-demand player box' },
   { key: 'dominevo.v2.whats-new.seen', match: 'exact', level: 'device', what: "what's-new seen" },
   { key: 'dominevo.v2.native-release.prompted', match: 'exact', level: 'device', what: 'native release prompt seen' },
+  { key: 'dominevo.v2.notification-push-token', match: 'exact', level: 'device', what: 'native APNs device token' },
+  { key: 'dominevo.v2.notifications-enabled', match: 'exact', level: 'device', what: 'receive notifications on this device' },
   { key: 'dominevo.v2.debug-status', match: 'exact', level: 'device', what: 'debug status read-outs' },
   { key: '@dominevo/v2/face-suggestion-dismissed', match: 'exact', level: 'device', what: 'dismissed face suggestions' },
   { key: 'v2.theme', match: 'exact', level: 'device', what: 'theme' },

@@ -35,6 +35,7 @@ const DESTINATION_FAMILIES = [
   '/grid',
   '/grids',
   '/notifications',
+  '/notifications-permission',
   '/settings',
   '/account',
   '/general-settings',

@@ -4800,6 +4800,28 @@
     },
     "appSections": {
       "settings": "Settings"
+    },
+    "notifications": {
+      "section": "Notifications",
+      "rowLabel": "Receive notifications",
+      "rowOn": "On",
+      "rowOff": "Off",
+      "rowDenied": "Blocked in the phone's settings",
+      "title": "Notifications",
+      "intro": "This phone becomes a destination for the hub's notifications: cameras, sensors, alarms.",
+      "pointTitle_automatic": "It turns on by itself",
+      "pointBody_automatic": "The phone registers with your notification service using your account. You never copy a token or a key.",
+      "pointTitle_chosen": "You choose which",
+      "pointBody_chosen": "Which alerts arrive here is decided in the hub's notification rules, like for your other devices.",
+      "pointTitle_withDevice": "It turns off with the device",
+      "pointBody_withDevice": "If you remove this device from the hub, it stops receiving notifications too.",
+      "footnote": "Notifications stay encrypted all the way to the phone.",
+      "enable": "Turn on notifications",
+      "notNow": "Not now",
+      "failed": "Notifications could not be turned on. Try again.",
+      "deniedTitle": "Notifications are blocked",
+      "deniedBody": "The phone will not show notifications from Dominevo. Allow them in the phone's settings, then come back here.",
+      "openSettings": "Open the phone's settings"
     }
   },
   "prototype": {

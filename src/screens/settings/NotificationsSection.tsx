@@ -1,0 +1,53 @@
+/**
+ * Settings → App → Notifications: one row, "Receive notifications".
+ *
+ * Turning it ON opens the pre-permission screen (the system dialog is asked
+ * there, never at first launch). Turning it OFF only forgets the local flag:
+ * iOS cannot revoke a grant from inside the app.
+ */
+import React, { useEffect } from 'react'
+import { useRouter } from 'expo-router'
+import { useTranslation } from 'react-i18next'
+import { Bell } from '../../lib/icons.js'
+import { ToggleRow } from '../../components/ui/ToggleRow.js'
+import { Section } from '../../components/ui/Section.js'
+import { useAppForeground } from '../../hooks/use-screen-active.js'
+import { notificationsRowState, NOTIFICATIONS_ROW_SUBTITLE_KEYS } from '../../notifications/notifications-row.js'
+import { useNotificationsStore } from '../../notifications/notifications-store.js'
+
+export const NOTIFICATIONS_PERMISSION_ROUTE = '/notifications-permission'
+
+export function NotificationsSection(): React.JSX.Element {
+  const { t } = useTranslation()
+  const router = useRouter()
+  const foreground = useAppForeground()
+  const permission = useNotificationsStore((s) => s.permission)
+  const enabled = useNotificationsStore((s) => s.enabled)
+  const refresh = useNotificationsStore((s) => s.refresh)
+  const disable = useNotificationsStore((s) => s.disable)
+
+  // Re-read on mount and whenever the app comes back: the permission may have
+  // been changed in the phone's Settings in between.
+  useEffect(() => {
+    if (foreground) void refresh()
+  }, [foreground, refresh])
+
+  const state = notificationsRowState(permission, enabled)
+
+  return (
+    <Section title={t('v2.notifications.section')}>
+      <ToggleRow
+        icon={Bell}
+        label={t('v2.notifications.rowLabel')}
+        description={t(NOTIFICATIONS_ROW_SUBTITLE_KEYS[state])}
+        value={state === 'on'}
+        onValueChange={(next) => {
+          if (next) router.push(NOTIFICATIONS_PERMISSION_ROUTE)
+          else void disable()
+        }}
+        switchTestID="notifications-switch"
+        last
+      />
+    </Section>
+  )
+}

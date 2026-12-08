@@ -4800,6 +4800,28 @@
     },
     "appSections": {
       "settings": "Impostazioni"
+    },
+    "notifications": {
+      "section": "Notifiche",
+      "rowLabel": "Ricevi notifiche",
+      "rowOn": "Attive",
+      "rowOff": "Non attive",
+      "rowDenied": "Negate nelle impostazioni del telefono",
+      "title": "Notifiche",
+      "intro": "Questo telefono diventa una destinazione delle notifiche dell'hub: camere, sensori, allarmi.",
+      "pointTitle_automatic": "Si attiva da solo",
+      "pointBody_automatic": "Il telefono si registra sul tuo servizio notifiche con il tuo account. Non devi copiare token o chiavi.",
+      "pointTitle_chosen": "Le scegli tu",
+      "pointBody_chosen": "Quali avvisi arrivano qui lo decidi nelle regole notifiche dell'hub, come per gli altri dispositivi.",
+      "pointTitle_withDevice": "Si spegne insieme al dispositivo",
+      "pointBody_withDevice": "Se rimuovi questo dispositivo dall'hub, smette anche di ricevere notifiche.",
+      "footnote": "Le notifiche restano cifrate fino al telefono.",
+      "enable": "Attiva le notifiche",
+      "notNow": "Non ora",
+      "failed": "Non è stato possibile attivare le notifiche. Riprova.",
+      "deniedTitle": "Notifiche bloccate",
+      "deniedBody": "Il telefono non mostrerà le notifiche di Dominevo. Consentile nelle impostazioni del telefono, poi torna qui.",
+      "openSettings": "Apri le impostazioni del telefono"
     }
   },
   "prototype": {

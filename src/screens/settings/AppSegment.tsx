@@ -32,6 +32,7 @@ import { useLanguage, type LanguagePreference } from '../../data/use-language.js
 import { useSettings } from '../../data/use-settings.js'
 import { SPACING } from '../../theme/tokens.js'
 import { AppIconRow } from './AppIconRow.js'
+import { NotificationsSection } from './NotificationsSection.js'
 import { SettingsGrid } from './SettingsGrid.js'
 import { SettingsLevelsSection } from './SettingsLevelsSection.js'
 import { NATIVE_BINARY, runningVersionRows, versionValue } from './running-version.js'
@@ -78,6 +79,8 @@ export function AppSegment() {
             last
           />
         </Section>
+
+        <NotificationsSection />
 
         <SettingsLevelsSection />
 

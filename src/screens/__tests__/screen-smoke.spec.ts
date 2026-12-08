@@ -63,6 +63,7 @@ import { ScenesScreen } from '../scenes/ScenesScreen.js'
 import { AccountScreen } from '../account/AccountScreen.js'
 import { SettingsScreen } from '../SettingsScreen.js'
 import { GeneralSettingsScreen } from '../GeneralSettingsScreen.js'
+import { NotificationsPermissionScreen } from '../NotificationsPermissionScreen.js'
 import { TimelineLibraryScreen } from '../TimelineLibraryScreen.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
@@ -336,6 +337,12 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
     element: () => h(GeneralSettingsScreen),
     expectKeyContent: async () => {
       await seesText(t('v2.apps.generalSettings'))
+    },
+  },
+  'NotificationsPermissionScreen.tsx': {
+    element: () => h(NotificationsPermissionScreen),
+    expectKeyContent: async () => {
+      await seesText(t('v2.notifications.enable'))
     },
   },
   'TimelineLibraryScreen.tsx': {

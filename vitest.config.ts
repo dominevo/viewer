@@ -29,6 +29,7 @@ const nativeAliases = [
   { find: /^expo-updates$/, replacement: stub('expo-updates.ts') },
   { find: /^expo-localization$/, replacement: stub('expo-localization.ts') },
   { find: /^expo-battery$/, replacement: stub('expo-battery.ts') },
+  { find: /^expo-notifications$/, replacement: stub('expo-notifications.ts') },
   { find: /^expo-modules-core$/, replacement: stub('expo-modules-core.ts') },
   { find: /^expo-screen-orientation$/, replacement: stub('expo-screen-orientation.ts') },
   { find: /^expo-file-system(\/legacy)?$/, replacement: stub('file-system.ts') },

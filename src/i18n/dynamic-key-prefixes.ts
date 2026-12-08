@@ -58,6 +58,8 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.library.macroClass.*", values: ["animal","face","package","person","plate","vehicle"] },
   { pattern: "v2.login.appError.*", values: ["failed","sso-not-linked","sso-state","state-expired","idp-error","idp-failed","provider-mismatch","provider-disabled","second-factor-required","passkey-failed","user-gone","invalid-bridge","not-app-flow","step-up-not-fresh","too-many-requests"] },
   { pattern: "v2.login.webError.*", values: ["failed","expired","cancelled","bad-redirect","wrong-verifier","state-mismatch","too-many-attempts","unreachable"] },
+  { pattern: "v2.notifications.pointBody_*", values: {"file":"src/notifications/notifications-row.ts","symbol":"NOTIFICATION_POINT_KEYS"} },
+  { pattern: "v2.notifications.pointTitle_*", values: {"file":"src/notifications/notifications-row.ts","symbol":"NOTIFICATION_POINT_KEYS"} },
   { pattern: "v2.navigation.mode.*", values: { open: "hub navigation mode identifier, shown raw when untranslated" } },
   { pattern: "v2.nc.alarm.skipReason.*", values: ["detection-off","muted","offline"] },
   { pattern: "v2.nc.alarm.stateWord.*", values: {"file":"src/data/use-accessory-controls.ts","symbol":"AlarmState","fold":{"prefix":"armed_","to":"armed"}} },

@@ -13,7 +13,11 @@ import "../src/app/prefs-warmup";
 // Side effect: samples JS-thread stalls for the first seconds (one debug line).
 import "../src/connection/boot-stall-probe-start";
 import { Stack } from "expo-router";
+import { installForegroundNotificationHandler } from "../src/notifications/foreground-handler";
 import { RootProviders } from "../src/app/RootProviders";
+
+// Foreground banner + sound, installed once at module load (before any push can arrive).
+installForegroundNotificationHandler();
 
 export default function RootLayout() {
   return (
