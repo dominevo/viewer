@@ -2,6 +2,8 @@
  * Custom entry point. Buffer polyfill runs here (require is available at entry).
  * getPolyfills runs before require exists → use index.js instead.
  */
+// First: plugin bundles evaluate later and call ES2023 array methods Hermes lacks (planning#1058).
+require("./src/lib/array-copy-polyfill");
 if (typeof global.Buffer === "undefined") {
   global.Buffer = require("buffer").Buffer;
 }
