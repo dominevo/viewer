@@ -30,7 +30,7 @@ function toSplicedCopy<T>(this: ArrayLike<T>, ...args: [start?: number, deleteCo
   const copy = Array.from(this)
   // `splice()` with no argument deletes nothing, `splice(start)` deletes the
   // tail: forwarding the arguments as given keeps both spec behaviours.
-  copy.splice(...(args as [number, number, ...T[]]))
+  Reflect.apply(copy.splice, copy, args)
   return copy
 }
 
@@ -45,7 +45,10 @@ function withReplaced<T>(this: ArrayLike<T>, index: number, value: T): T[] {
   return copy
 }
 
-const METHODS: Readonly<Record<string, Function>> = {
+/** The shape every installed method shares: called on an array-like, returns a new array. */
+type CopyMethod = (this: ArrayLike<unknown>, ...args: never[]) => unknown[]
+
+const METHODS: Readonly<Record<string, CopyMethod>> = {
   toSorted: toSortedCopy,
   toReversed: toReversedCopy,
   toSpliced: toSplicedCopy,
