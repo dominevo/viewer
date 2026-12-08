@@ -1,9 +1,8 @@
 /**
  * The site zones — named parts of the property that group locations.
  *
- * "Night zone" holds the bedrooms. They come BEFORE the locations in the
- * picker: a zone is the coarser question, and an operator looking for "upstairs"
- * should not have to press four rooms to get there.
+ * The cameras screen groups by them. The device pickers no longer read zones:
+ * they group by AREA (`use-picker-areas.ts`, planning#961).
  *
  * ## An older hub
  *

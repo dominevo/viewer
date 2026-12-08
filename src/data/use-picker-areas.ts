@@ -8,6 +8,10 @@
  * does not carry them yet, so the two small walks live below, iterative and
  * cycle-safe like the originals.
  *
+ * `parsePickerAreas` is the wire boundary: each row arrives untyped and is
+ * narrowed field by field, so its `Record<string, unknown>` view is the only
+ * cast and nothing unchecked leaves it.
+ *
  * A failure stays a FAILURE: an empty list would put every device under "No
  * area", a claim of absence from a read that did not answer (D315).
  */
