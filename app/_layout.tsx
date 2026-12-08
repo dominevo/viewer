@@ -12,6 +12,9 @@ import "../src/app/embed-cache-identity";
 import "../src/app/prefs-warmup";
 // Side effect: samples JS-thread stalls for the first seconds (one debug line).
 import "../src/connection/boot-stall-probe-start";
+// Side effect: decides the admin-frame mode from the URL before any route (or redirect that drops
+// the query) runs. See the module.
+import "../src/shell/admin-frame";
 import { Stack } from "expo-router";
 import { installForegroundNotificationHandler } from "../src/notifications/foreground-handler";
 import { NotificationRouting } from "../src/notifications/NotificationRouting";

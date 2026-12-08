@@ -65,8 +65,9 @@ export function ActiveSessionsSection({ collapsible }: ActiveSessionsSectionProp
         <Row icon={Monitor} label={t('v2.signIn.loadFailed')} last />
       ) : (
         <>
-          {list.map((session) => (
-            <SessionRow key={session.id} session={session} />
+          {list.map((session, i) => (
+            // With the sign-out row hidden, the last session row closes the section.
+            <SessionRow key={session.id} session={session} last={isAdminFrame() && i === list.length - 1} />
           ))}
           {/* Framed by the admin UI the admin owns the session: no sign-out everywhere (planning#1055). */}
           {isAdminFrame() ? null : (
@@ -94,7 +95,7 @@ function clientLabel(t: TFunction, client: string | null): string {
   }
 }
 
-function SessionRow({ session }: { readonly session: LoginSession }) {
+function SessionRow({ session, last }: { readonly session: LoginSession; readonly last: boolean }) {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const confirm = useConfirm()
@@ -135,7 +136,7 @@ function SessionRow({ session }: { readonly session: LoginSession }) {
         gap: SPACING.lg,
         paddingHorizontal: SPACING.xl,
         paddingVertical: SPACING.lg,
-        borderBottomWidth: 1,
+        borderBottomWidth: last ? 0 : 1,
         borderBottomColor: colors.borderSubtle,
       }}
     >

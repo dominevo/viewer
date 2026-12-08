@@ -5,10 +5,12 @@
  * The admin frame flag (planning#1055): on only for a page that is framed AND opened with
  * `?frame=admin`; decided once, held in memory, never stored.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { setTestPlatform } from "../../testing/platform-control.js";
-import { isAdminFrame, resolveAdminFrame, setAdminFrameForTest } from "../admin-frame.js";
+import { resolveAdminFrame } from "../admin-frame.js";
 
 describe("resolveAdminFrame", () => {
   it("framed with frame=admin: on", () => {
@@ -27,24 +29,61 @@ describe("resolveAdminFrame", () => {
   });
 });
 
-describe("isAdminFrame", () => {
-  beforeEach(() => setTestPlatform("web"));
+let bootCount = 0;
+type TopKind = "self" | "other" | "throws";
+
+/** A fresh evaluation of the module, as a page boot would run it, with this page's URL and framing. */
+async function bootWith(search: string, top: TopKind): Promise<typeof import("../admin-frame.js")> {
+  Object.defineProperty(window, "location", { configurable: true, value: { search } });
+  Object.defineProperty(window, "top", {
+    configurable: true,
+    get: () => {
+      if (top === "throws") throw new Error("cross-origin");
+      return top === "self" ? window.self : {};
+    },
+  });
+  setTestPlatform("web");
+  return import(/* @vite-ignore */ `../admin-frame.js?boot${bootCount++}`);
+}
+
+describe("isAdminFrame (decided when the module loads)", () => {
+  const originalLocation = Object.getOwnPropertyDescriptor(window, "location");
+  const originalTop = Object.getOwnPropertyDescriptor(window, "top");
   afterEach(() => {
-    setAdminFrameForTest(null);
+    if (originalLocation) Object.defineProperty(window, "location", originalLocation);
+    if (originalTop) Object.defineProperty(window, "top", originalTop);
     window.sessionStorage.clear();
   });
-  it("a top-level page is off even when a stale storage key from an earlier build is present", () => {
+
+  it("framed with ?frame=admin: on", async () => {
+    expect((await bootWith("?frame=admin", "other")).isAdminFrame()).toBe(true);
+  });
+  it("a top-level page with the param: off, even with a stale storage key", async () => {
     window.sessionStorage.setItem("v2.adminFrame", "1");
-    setAdminFrameForTest(null);
-    expect(isAdminFrame()).toBe(false);
+    expect((await bootWith("?frame=admin", "self")).isAdminFrame()).toBe(false);
   });
-  it("decided once: later reads keep the first answer", () => {
-    setAdminFrameForTest(true);
-    expect(isAdminFrame()).toBe(true);
+  it("framed without the param: off", async () => {
+    expect((await bootWith("", "other")).isAdminFrame()).toBe(false);
   });
-  it("writes nothing to storage", () => {
-    setAdminFrameForTest(null);
-    isAdminFrame();
+  it("a top window that refuses access counts as framed", async () => {
+    expect((await bootWith("?frame=admin", "throws")).isAdminFrame()).toBe(true);
+  });
+  it("keeps the answer when a redirect later drops the query", async () => {
+    const mod = await bootWith("?frame=admin", "other");
+    Object.defineProperty(window, "location", { configurable: true, value: { search: "" } });
+    expect(mod.isAdminFrame()).toBe(true);
+  });
+  it("writes nothing to storage", async () => {
+    await bootWith("?frame=admin", "other");
     expect(window.sessionStorage.length).toBe(0);
+  });
+});
+
+describe("the root layout", () => {
+  it("imports the module before any route can redirect", () => {
+    const layout = readFileSync(join(process.cwd(), "app", "_layout.tsx"), "utf8");
+    const mod = layout.indexOf('import "../src/shell/admin-frame"');
+    expect(mod).toBeGreaterThan(-1);
+    expect(mod).toBeLessThan(layout.indexOf('from "expo-router"'));
   });
 });

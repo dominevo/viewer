@@ -124,3 +124,39 @@ describe("the root gate", () => {
     expect(exchange).not.toHaveBeenCalled();
   });
 });
+
+describe("a cold framed load with no session (the redirect drops the query)", () => {
+  it("still reaches the gate as the admin frame: SessionExpired, not the login", async () => {
+    Object.defineProperty(window, "top", { configurable: true, get: () => ({}) });
+    // Boot: the page opens at /viewer/dominevo/cameras?frame=admin on an origin that cannot exchange.
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { origin: "https://other.test", pathname: "/viewer/dominevo/cameras", search: "?frame=admin", assign, reload },
+    });
+    setAdminFrameForTest(null);
+    // The (app) layout's <Redirect href="/" /> lands on the gate with the query gone.
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { origin: "https://other.test", pathname: "/", search: "", assign, reload },
+    });
+    const { default: Index } = await import("../../../app/index.js");
+    const view = mountScreen(React.createElement(Index));
+    await waitFor(() => expect(view.getByTestId("admin-frame-session-expired")).toBeTruthy());
+    Object.defineProperty(window, "top", { configurable: true, get: () => window.self });
+  });
+});
+
+describe("an installed web app (standalone) never bounces to the hub login", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(window, "matchMedia");
+  });
+  it("a 401 shows the manual login and never calls location.assign", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (q: string) => ({ matches: q === "(display-mode: standalone)" }),
+    });
+    const view = boot();
+    await waitFor(() => expect(view.getByTestId("manual-login")).toBeTruthy());
+    expect(assign).not.toHaveBeenCalled();
+  });
+});

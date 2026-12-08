@@ -4,7 +4,7 @@
  * no drawer, no app rail, no web-app strip, no hub switch, no sign-out (the admin owns the session).
  *
  * The mode holds only while the page is actually FRAMED and was opened with `?frame=admin`. It is
- * decided once at boot and kept in memory (in-app navigation is client-side, so memory survives it
+ * decided once at module load (boot) and kept in memory (in-app navigation is client-side, so memory survives it
  * while the query does not). Nothing is stored: the frame is same-origin with the admin tab, so any
  * storage would leak the mode into a plain viewer opened later in that tab. Any other value of the
  * param is ignored. Native never frames: always false.
@@ -40,11 +40,7 @@ function isFramed(): boolean {
   }
 }
 
-let decided: boolean | null = null
-
-/** Whether this page is the viewer framed by the admin UI. Web only; decided once, then in memory. */
-export function isAdminFrame(): boolean {
-  if (decided !== null) return decided
+function readNow(): boolean {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return false
   let search = ''
   try {
@@ -52,11 +48,21 @@ export function isAdminFrame(): boolean {
   } catch {
     search = ''
   }
-  decided = resolveAdminFrame({ search, framed: isFramed() })
+  return resolveAdminFrame({ search, framed: isFramed() })
+}
+
+/**
+ * Decided when this module is first imported — the root layout imports it before any route renders —
+ * because the first redirect (`<Redirect href="/" />` of an unauthenticated cold load) drops the query.
+ */
+let decided: boolean = readNow()
+
+/** Whether this page is the viewer framed by the admin UI. Web only; decided at boot, held in memory. */
+export function isAdminFrame(): boolean {
   return decided
 }
 
-/** Test seam: force the decision (`null` forgets it, so the next read decides afresh). */
+/** Test seam: force the decision (`null` re-reads the page, as a fresh boot would). */
 export function setAdminFrameForTest(value: boolean | null): void {
-  decided = value
+  decided = value ?? readNow()
 }

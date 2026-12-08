@@ -61,4 +61,18 @@ describe('settings in the admin frame', () => {
     await waitFor(() => expect(framed.queryByText('Active sessions')).not.toBeNull())
     expect(framed.queryByText('Sign out everywhere')).toBeNull()
   })
+
+  it('the last session row closes the section (no divider) once the sign-out row is hidden', async () => {
+    const dividerOf = (view: ReturnType<typeof mountScreen>): string =>
+      getComputedStyle(view.getByTestId('session-ls_me')).borderBottomWidth
+    setAdminFrameForTest(false)
+    const open = mountScreen(React.createElement(ActiveSessionsSection), { hub: HUB })
+    await waitFor(() => expect(open.queryByTestId('session-ls_me')).not.toBeNull())
+    expect(dividerOf(open)).toBe('1px')
+    cleanup()
+    setAdminFrameForTest(true)
+    const framed = mountScreen(React.createElement(ActiveSessionsSection), { hub: HUB })
+    await waitFor(() => expect(framed.queryByTestId('session-ls_me')).not.toBeNull())
+    expect(dividerOf(framed)).toBe('0px')
+  })
 })
