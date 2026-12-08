@@ -1,0 +1,31 @@
+{
+  "name": "critical-no-extras",
+  "key": "TEST-ONLY-keypair.json",
+  "sealedForOtherKey": false,
+  "userInfo": {
+    "aps": {
+      "alert": {
+        "title": "Encrypted Notification"
+      },
+      "sound": "default",
+      "mutable-content": 1,
+      "thread-id": "a1b2c3d4-0000-4000-8000-00000000b001",
+      "interruption-level": "time-sensitive",
+      "relevance-score": 1
+    },
+    "n": "3f2b8c1e-5d4a-4e7b-9a10-0c6d2e8f1a42",
+    "b": "a1b2c3d4-0000-4000-8000-00000000b001",
+    "m": "c9d8e7f6-1111-4222-8333-00000000a001",
+    "y": 2,
+    "e": "eyJrIjoiWE5JQ0IyejA0NTFPdGZaTTRZanNneFNPQUhsVVBVZVZ3OCtUa1owcVVhYUJ5UWVwRk5BQitUN2FEclBZN09BdHhxT2o4dVdhODljOEdwKzhhYTB1L1BvYVd6SWxFK3JaSU55L2Ura3FkeWM5QVhxRVdFOCtpSGhmK1FYMGtCK0dvRGExdERFZjZVTmNGTElUWmlPMlkxSUlJYlpyZ2tWNUFJTmdRb0tidkVOQVFBdUtxaG1VVXNyM0JrQUU3VDBHVUpBVmhrbklJbWVKNDdscjdra05hbjFYdEtvczJkSDdvSzhMK3pSdUFYOXg2NVNRRVRxT2tpVTdiNEFENkJlc2ZRUFRpbWkrTWlEaGk1U2tqNEoyUlQ4ak1oZEF4a0JnWXhZeE1rWjFEVnk1TjhIRlNjRS95bDNPQytuQk5wd1gvZFFXTUF5TlpCWUFBTXNSTXMyRFNRPT0iLCJpIjoic256VkFvVUdKSk9yeGR3LyIsInAiOiJYbjdGMXN0Mm9SVGQvbWpCZzlrYXNMayswYkJ5WjFzZ3lpYURwWW5zS1pkM25GV0dmRGN1VFdsVFI1eDY5bHhyMGpjYVZiMlI1Vk9wUHJnTW9GbXExWjJxS1FQQm84dmRRL0N2RXd0U3FZRkN0Rkk9IiwidCI6InpnTVMrL1VsN1NvOEpQeFU0SHM5eFE9PSJ9"
+  },
+  "plaintext": {
+    "tit": "Front door",
+    "bdy": "Person detected",
+    "stl": "Camera 1",
+    "att": [],
+    "tp": {
+      "t": 3
+    }
+  }
+}

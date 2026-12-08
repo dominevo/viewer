@@ -1,0 +1,48 @@
+{
+  "name": "dominevo-actions",
+  "key": "TEST-ONLY-keypair.json",
+  "sealedForOtherKey": false,
+  "userInfo": {
+    "aps": {
+      "alert": {
+        "title": "Encrypted Notification"
+      },
+      "sound": "default",
+      "mutable-content": 1,
+      "thread-id": "a1b2c3d4-0000-4000-8000-00000000b001",
+      "interruption-level": "active"
+    },
+    "n": "3f2b8c1e-5d4a-4e7b-9a10-0c6d2e8f1a42",
+    "b": "a1b2c3d4-0000-4000-8000-00000000b001",
+    "m": "c9d8e7f6-1111-4222-8333-00000000a001",
+    "y": 0,
+    "bi": "https://hub.example.test/icon.png",
+    "a": [
+      {
+        "title": "Open",
+        "t": 3
+      }
+    ],
+    "e": "eyJrIjoiQWtDOHFXQVpYOWxLYWllR2lIMkhsZEQrZ05oSm9pZTc2OXJxck1PeUVlQ2UrajdHbS85UkppMElwYWhIMXJobVFhMDNFTW5uMDdiRlNnU051U0FrMzVwbm55c3VqR2NHZVpGRm1mc3pTZGpkeW4wR0htTmlqS2NScHdyQ21nOEY5Njk4elY5Rys2K0hOc2hJa2dkU0ozQ2tnTDFsNm03a25ESVpITXRiZVFaTVpuaU1lT3hqNUQ3N2FCZm5rVTNBbmcrQ1VGNzkzWHVWVGJlMXg2VUVrc2R5bXQ5a0NIM1ZhazdPU0ZwbXQrOThZYWpSamZqTjRULzM3K2MwYldCS1B1VnU4Q2JsaG5JTTBXV3NzcDI2S0pNd2srb3FVN01sNVh2dG1MZlduSDdHS1hIT0VNcUQ5L2UydEo0ek1QZlpSODVlcVo5WlBweGhKSjV1OGtrNTNBPT0iLCJpIjoiK3FMR2MyRlB2dXFYK3NFdyIsInAiOiJSUEIzSE93SHdCSnRRV05UOFRRWXY4cmxkQTZPdEFSQlk0aW0rK29sMVpHdnpEOW9wZnNpQjNmM2liRUM3cGVIQUEyalB4d1N5WG5KelN2VUpaZWJ2TzArZ2FtOU1rODRuWmlVbWM4SnJSL2tOZnhXUFBDQU9qU215WGl5MFBpSXhMdjJSUE5nbmRXUnJtNTNKVU1SQlZvK0tEcVRJeEVrckVnV3pUbEM3aXZIb2xyZzU3QVJIK3gwUUpSQllsbWxYL2czNUtZcFZVZDB6dlJnRXE5RXV3UGtVMjIzZFBBa0hTdnVxeTNiUHdXZDl1VVZPTlRud2xZUit3b2dsdVJCWldIWEtUQko1NmhkejVseW9RV0I5YjJjWDRFR2svYWVnRnhoeEs4UDZtTVRLS1VNY055cnV2NGgxY3hLYlVXblJtOUNLU3pIbklqemYvbEZHZFN6dlFPVW4vaUxHd1J4MlBUdTA2SEM0c2dEdGd0RHN2NEc2d0NuMnB0bjdGQW5DK1cweDNzSjJvL1h3L2d6WEtIV3VvS29hQWlEWHlLeldIdEZyZ2cyWlRSZ1JqVURpSy9IMFhsNTlVYTAxcE5adnNtZTBBPT0iLCJ0IjoiRld0UFZPemZzc0dGOERtS0ZsWlR3QT09In0="
+  },
+  "plaintext": {
+    "tit": "Front door",
+    "bdy": "Person detected",
+    "stl": "Camera 1",
+    "att": [
+      "IMAGE:https://hub.example.test/media/snap.jpg?sig=SIGNATURE-VALUE-1"
+    ],
+    "tp": {
+      "t": 4,
+      "v": "https://viewer.example.test/camera/12?at=1&hub=h"
+    },
+    "a": [
+      {
+        "title": "Acknowledge",
+        "authenticationRequired": true,
+        "t": 5,
+        "v": "POST::https://hub.example.test/api/ack?sig=SIGNATURE-VALUE-2"
+      }
+    ]
+  }
+}

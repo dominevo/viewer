@@ -1,0 +1,47 @@
+{
+  "name": "unicode-and-api-actions",
+  "key": "TEST-ONLY-keypair.json",
+  "sealedForOtherKey": false,
+  "userInfo": {
+    "aps": {
+      "alert": {
+        "title": "Encrypted Notification"
+      },
+      "sound": "default",
+      "mutable-content": 1,
+      "thread-id": "a1b2c3d4-0000-4000-8000-00000000b001",
+      "interruption-level": "active"
+    },
+    "n": "3f2b8c1e-5d4a-4e7b-9a10-0c6d2e8f1a42",
+    "b": "a1b2c3d4-0000-4000-8000-00000000b001",
+    "m": "c9d8e7f6-1111-4222-8333-00000000a001",
+    "y": 0,
+    "bi": "https://hub.example.test/icon.png",
+    "a": [
+      {
+        "destructive": true,
+        "title": "notifications.actions.delete",
+        "t": 1
+      },
+      {
+        "title": "notifications.actions.markAsRead",
+        "t": 2
+      },
+      {
+        "title": "notifications.actions.snooze",
+        "t": 6,
+        "v": "15"
+      }
+    ],
+    "e": "eyJrIjoiTG1FUTEwaGUwZmdubjkyYWtNTmhNZ01jbkdZYlQ5elg1dU9qQkNORHBGeXUvRDlNZ1NlZTZVUDRnQkNpRFJhSkJxYnBNa0RhUC9ha25WYnFuWWh4ZmxGMzR0MVpJNld4TjRHNmJhcndwMGNYZVA1L0hnQS9HMlJuWHhSZktmd1Z6Y29PUlFIZ2JMaDBPN1Q4c3lDcC9FR1RTMnFmYXR3cUduTk1CRXhkWjlXczZxSkxUYXNYWTZYMEpNdUJiMkJwdmxLenJvbzRFMW4zcnl0T2hUT1VlSkJ4ZURFR3hYY0lycVlXZkNYdnJnQVh0VnJqN0NnR3U5ZmFsc1lSUmVUMEZZazZBWk1sL05UdEdtVnNxWk00Z0lJYTdYaU9nN2loeUhHTzFOMG8ya3ozQ0FvNGtIY2c1Nm9TUEFEcTh5T1haVldOUVYvTEtIUWs1WEQ2dlBucGl3PT0iLCJpIjoiV1U1cXVnR2JtM3JTQmFMZSIsInAiOiJwcDBZbjQ0ZmlpV3VUUHVGTTVCVU1GdG9RQ2xtR29pYWt5QXRsK1ZMZjgwTWkveWRYRWd0NmRjRSs2Q3k5cVRXZE40K3VVblJ6K21VRlNXU29XV29MNWJVWkZKQ3ZNczR2YXlhYmpXVWxmV1YrNW9LV09kR3hTT2tTTTlSN0J4V1ZLb0xKOTA9IiwidCI6ImxrWXBkVjhxZ1A2TUVld3NUcXgxNEE9PSJ9"
+  },
+  "plaintext": {
+    "tit": "Cancello — città",
+    "bdy": "Movimento rilevato 🚪 “OK”",
+    "stl": "",
+    "att": [],
+    "tp": {
+      "t": 3
+    }
+  }
+}

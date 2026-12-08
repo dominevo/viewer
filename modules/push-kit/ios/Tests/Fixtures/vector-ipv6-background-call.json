@@ -1,0 +1,38 @@
+{
+  "name": "ipv6-background-call",
+  "key": "TEST-ONLY-keypair.json",
+  "sealedForOtherKey": false,
+  "userInfo": {
+    "aps": {
+      "alert": {
+        "title": "Encrypted Notification"
+      },
+      "sound": "default",
+      "mutable-content": 1,
+      "thread-id": "a1b2c3d4-0000-4000-8000-00000000b001",
+      "interruption-level": "active"
+    },
+    "n": "3f2b8c1e-5d4a-4e7b-9a10-0c6d2e8f1a42",
+    "b": "a1b2c3d4-0000-4000-8000-00000000b001",
+    "m": "c9d8e7f6-1111-4222-8333-00000000a001",
+    "y": 0,
+    "bi": "https://hub.example.test/icon.png",
+    "e": "eyJrIjoiRnlaam50NmpEck5qUkRoTnBMd2t5UEQ3Ym9yZkJNNGR6WHR1OVVuK0ZUN1c5NVcvNkVqeEczSTUwOVN1UDRBTDF0aTVGWFFZWjZQMGlnL3ZIM3o4R1VFN0lqcUN6aGxCb3p2NXpVRE83b1pHU3A1R1JQUTZJeFUyamlPSXA2dlBtTGJweXRMbXp5SytJSStXRjQ3QXBaQVdCVHM1WkxHRStXai9hc05xNG50cEdEVk9lRjBXSC9uL1JRRnNIempFR0hmS1BTVWFHaVdVTGRaTzBjSUVhelpEU2tCTW9mVWh4ZUxTZXBwVmxkNExydjRFQkJ1UzBjZ25Ha3pmNkVZaFJxM3lzNnlhNFBHMElTRWNTMnFnZlB0RlEvVmJRb2paSEoreSthc2hhOUVNQUJJZTZoYkdXeWZGN0dHd0FhVWlYdDBaWTF3cHVxZjU5eG84SDUvZ2FBPT0iLCJpIjoiTFB6VklwMDg1UzF3dHIxaCIsInAiOiIzUys4NkErdjBTcHc1N2lMVTlFNWdqQXBWajlhb0hPQXhPNll6S1Yrc1U2Ry8yaXZMZEs0RGFRdFlUMFRwUGUwVHJaeWNVdngwSjJJODIzL1BKWUh1WGY1cnNsNzlLanhzdGR0WVhKRTllRDIrVWlEOHNvNkNKNW9iMkRYd1pBY2ZxLzRPM1hUVWFQZXljS21jVFZLTFpNaHBCTlBsWHkxTW8xbi9pZm9TbWpOcDBiMXRTSWlCOVZQTzArQlJRMGhnMjJTZ0dUVEROZnE5QW9WNCtqN0xabDdqSWp2QUtYZmRWcWxwYnEvT1ZVYm13az0iLCJ0IjoianZDVXVkTytXQU1wSHVodXB1R2NjQT09In0="
+  },
+  "plaintext": {
+    "tit": "Front door",
+    "bdy": "Person detected",
+    "stl": "Camera 1",
+    "att": [],
+    "tp": {
+      "t": 3
+    },
+    "a": [
+      {
+        "title": "Acknowledge",
+        "t": 5,
+        "v": "POST::http://[::1]:8080/api/ack?sig=SIGNATURE-VALUE-3"
+      }
+    ]
+  }
+}
