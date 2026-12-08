@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import ExpoNotifications
 import Foundation
 
 struct RegistrationRecord: Record {
@@ -10,8 +11,36 @@ struct RegistrationRecord: Record {
 /// The JS side of the push kit: writes what the extensions read. The ids come
 /// from the Info.plist keys the build plugin wrote, never from this file.
 public final class PushKitModule: Module {
+  private var delegate: PushKitNotificationDelegate?
+
   public func definition() -> ModuleDefinition {
     Name("PushKit")
+
+    OnCreate {
+      // No custom AppDelegate: the kit rides the notification center manager
+      // expo-notifications already installed. A build without the kit's keys
+      // simply has no delegate (the config error surfaces on first use).
+      if let config = try? PushKitConfig.load() {
+        let delegate = PushKitNotificationDelegate(config: config)
+        self.delegate = delegate
+        NotificationCenterManager.shared.addDelegate(delegate)
+      }
+    }
+
+    OnDestroy {
+      if let delegate = self.delegate { NotificationCenterManager.shared.removeDelegate(delegate) }
+    }
+
+    // The destination an extension or the delegate stored for the next launch.
+    // Read AND removed: consumed exactly once.
+    AsyncFunction("consumePendingIntent") { () throws -> [String: Any]? in
+      let config = try Self.config()
+      guard let intent = PendingIntentStore(config: config)?.consume() else { return nil }
+      var result: [String: Any] = ["at": intent.at.timeIntervalSince1970 * 1000]
+      if let url = intent.url { result["url"] = url }
+      if let id = intent.notificationId { result["notificationId"] = id }
+      return result
+    }
 
     AsyncFunction("writeRegistration") { (record: RegistrationRecord) throws in
       let config = try Self.config()

@@ -28,7 +28,17 @@ export interface DecryptionFailure {
   readonly at: number
 }
 
+export interface PendingIntent {
+  /** Where to go; absent means "just open the app". */
+  readonly url?: string
+  readonly notificationId?: string
+  /** Epoch milliseconds the intent was written. */
+  readonly at: number
+}
+
 interface PushKitNative {
+  /** Absent on a binary built before the intent store existed. */
+  consumePendingIntent?(): Promise<PendingIntent | null>
   writeRegistration(registration: PushRegistration): Promise<void>
   clearRegistration(): Promise<void>
   readDecryptionFailure(): Promise<DecryptionFailure | null>
@@ -52,4 +62,14 @@ export async function clearRegistration(): Promise<void> {
 /** The last time an extension could not open a notification, or null. */
 export async function readDecryptionFailure(): Promise<DecryptionFailure | null> {
   return (await native?.readDecryptionFailure()) ?? null
+}
+
+/**
+ * The destination an extension or the native delegate stored when a
+ * notification was tapped. Read AND removed: every intent is returned once.
+ * Null when there is none, when it went stale, and on a binary without it.
+ */
+export async function consumePendingIntent(): Promise<PendingIntent | null> {
+  if (native === null || typeof native.consumePendingIntent !== 'function') return null
+  return (await native.consumePendingIntent()) ?? null
 }

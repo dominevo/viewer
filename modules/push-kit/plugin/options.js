@@ -16,6 +16,8 @@ function resolveOptions(expoConfig, props = {}) {
     teamId,
     extensionName: props.extensionName || "PushKitNotificationService",
     extensionBundleSuffix: props.extensionBundleSuffix || "PushKitNotificationService",
+    contentExtensionName: props.contentExtensionName || "PushKitNotificationContent",
+    contentExtensionBundleSuffix: props.contentExtensionBundleSuffix || "PushKitNotificationContent",
     appGroup: props.appGroup || `group.${bundleIdentifier}`,
     keychainGroup: props.keychainGroup || `${bundleIdentifier}.pushkit`,
     servicePrefix: props.servicePrefix || "pushkit",
@@ -31,8 +33,16 @@ function resolveOptions(expoConfig, props = {}) {
   if (options.databasePath.startsWith("/") || options.databasePath.split("/").includes("..")) {
     throw new Error("push-kit: databasePath must be relative to the app group container");
   }
-  if (!/^[A-Za-z][A-Za-z0-9]*$/.test(options.extensionName)) {
-    throw new Error("push-kit: extensionName must be a plain identifier");
+  for (const key of ["extensionName", "contentExtensionName"]) {
+    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(options[key])) {
+      throw new Error(`push-kit: ${key} must be a plain identifier`);
+    }
+  }
+  if (options.extensionName === options.contentExtensionName) {
+    throw new Error("push-kit: the two extensions need different names");
+  }
+  if (options.extensionBundleSuffix === options.contentExtensionBundleSuffix) {
+    throw new Error("push-kit: the two extensions need different bundle id suffixes");
   }
   return options;
 }
@@ -80,10 +90,11 @@ function extensionEntitlements(options) {
   };
 }
 
-function extensionInfoPlist(options) {
+/** The keys every extension target carries, whatever its point. */
+function baseExtensionPlist(options, displayName) {
   return {
     CFBundleDevelopmentRegion: "$(DEVELOPMENT_LANGUAGE)",
-    CFBundleDisplayName: options.extensionName,
+    CFBundleDisplayName: displayName,
     CFBundleExecutable: "$(EXECUTABLE_NAME)",
     CFBundleIdentifier: "$(PRODUCT_BUNDLE_IDENTIFIER)",
     CFBundleInfoDictionaryVersion: "6.0",
@@ -91,16 +102,62 @@ function extensionInfoPlist(options) {
     CFBundlePackageType: "$(PRODUCT_BUNDLE_PACKAGE_TYPE)",
     CFBundleShortVersionString: "$(MARKETING_VERSION)",
     CFBundleVersion: "$(CURRENT_PROJECT_VERSION)",
+    // Same exception the app carries: a hub on the LAN is plain HTTP, and an
+    // extension calls the hub that sent the notification.
+    NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
+    ...infoPlistKeys(options),
+  };
+}
+
+function extensionInfoPlist(options) {
+  return {
+    ...baseExtensionPlist(options, options.extensionName),
     NSExtension: {
       NSExtensionPointIdentifier: "com.apple.usernotifications.service",
       NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationService",
     },
-    // Same exception the app carries: a hub on the LAN is plain HTTP, and the
-    // extension downloads its media from the hub that sent the notification.
-    NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
     ...(options.communication ? { NSUserActivityTypes: [INTENT_ACTIVITY] } : {}),
-    ...infoPlistKeys(options),
   };
+}
+
+/**
+ * The content extension answers for the kit's category only. The default
+ * content is hidden: the extension draws title, text and media itself.
+ */
+function contentExtensionInfoPlist(options) {
+  return {
+    ...baseExtensionPlist(options, options.contentExtensionName),
+    NSExtension: {
+      NSExtensionPointIdentifier: "com.apple.usernotifications.content-extension",
+      NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationViewController",
+      NSExtensionAttributes: {
+        UNNotificationExtensionCategory: [options.categoryId],
+        UNNotificationExtensionDefaultContentHidden: true,
+        UNNotificationExtensionUserInteractionEnabled: true,
+        UNNotificationExtensionMediaPlayback: true,
+        UNNotificationExtensionInitialContentSizeRatio: 0.2,
+        UNNotificationExtensionOverridesDefaultTitle: false,
+      },
+    },
+  };
+}
+
+/** One entry per extension target the plugin adds. */
+function extensionSpecs(options) {
+  return [
+    {
+      name: options.extensionName,
+      bundleSuffix: options.extensionBundleSuffix,
+      folders: ["Core", "ServiceExtension"],
+      infoPlist: extensionInfoPlist(options),
+    },
+    {
+      name: options.contentExtensionName,
+      bundleSuffix: options.contentExtensionBundleSuffix,
+      folders: ["Core", "ContentExtension"],
+      infoPlist: contentExtensionInfoPlist(options),
+    },
+  ];
 }
 
 function unique(list) {
@@ -113,6 +170,8 @@ module.exports = {
   appEntitlements,
   extensionEntitlements,
   extensionInfoPlist,
+  contentExtensionInfoPlist,
+  extensionSpecs,
   INTENT_ACTIVITY,
   COMMUNICATION_ENTITLEMENT,
   unique,

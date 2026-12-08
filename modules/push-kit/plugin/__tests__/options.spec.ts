@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   appEntitlements,
+  contentExtensionInfoPlist,
   extensionEntitlements,
+  extensionSpecs,
   extensionInfoPlist,
   infoPlistKeys,
   resolveOptions,
@@ -71,5 +73,54 @@ describe('push kit plugin options', () => {
     expect(plist.NSUserActivityTypes).toEqual(['INSendMessageIntent'])
     expect(plist.NSAppTransportSecurity).toEqual({ NSAllowsLocalNetworking: true })
     expect(plist.PushKitTeamId).toBe('TEAM123456')
+  })
+
+  describe('the content extension target', () => {
+    const options = resolveOptions({ ios }, { categoryId: 'app-dynamic' })
+
+    it('answers for the kit category only and hides the default content', () => {
+      const plist = contentExtensionInfoPlist(options)
+      const ext = plist.NSExtension as {
+        NSExtensionPointIdentifier: string
+        NSExtensionPrincipalClass: string
+        NSExtensionAttributes: Record<string, unknown>
+      }
+      expect(ext.NSExtensionPointIdentifier).toBe('com.apple.usernotifications.content-extension')
+      expect(ext.NSExtensionPrincipalClass).toBe('$(PRODUCT_MODULE_NAME).NotificationViewController')
+      expect(ext.NSExtensionAttributes.UNNotificationExtensionCategory).toEqual(['app-dynamic'])
+      expect(ext.NSExtensionAttributes.UNNotificationExtensionDefaultContentHidden).toBe(true)
+      expect(ext.NSExtensionAttributes.UNNotificationExtensionUserInteractionEnabled).toBe(true)
+      expect(ext.NSExtensionAttributes.UNNotificationExtensionMediaPlayback).toBe(true)
+    })
+
+    it('reads the same config keys and may call a LAN hub, like the service extension', () => {
+      const plist = contentExtensionInfoPlist(options)
+      expect(plist.PushKitAppGroup).toBe('group.app.example.viewer')
+      expect(plist.PushKitKeychainGroup).toBe('app.example.viewer.pushkit')
+      expect(plist.PushKitCategoryId).toBe('app-dynamic')
+      expect(plist.NSAppTransportSecurity).toEqual({ NSAllowsLocalNetworking: true })
+      expect(plist).not.toHaveProperty('NSUserActivityTypes')
+    })
+
+    it('is a second target with its own bundle id, sources and the same shared groups', () => {
+      const [service, content] = extensionSpecs(options)
+      expect(service.name).not.toBe(content.name)
+      expect(service.bundleSuffix).not.toBe(content.bundleSuffix)
+      expect(service.folders).toEqual(['Core', 'ServiceExtension'])
+      expect(content.folders).toEqual(['Core', 'ContentExtension'])
+      // One entitlements shape for both: the app group and the kit keychain group, no wildcard.
+      expect(extensionEntitlements(options)).toEqual({
+        'com.apple.security.application-groups': ['group.app.example.viewer'],
+        'keychain-access-groups': ['$(AppIdentifierPrefix)app.example.viewer.pushkit'],
+      })
+    })
+
+    it('refuses two extensions that would collide', () => {
+      expect(() => resolveOptions({ ios }, { contentExtensionName: 'PushKitNotificationService' })).toThrow(/different names/)
+      expect(() =>
+        resolveOptions({ ios }, { contentExtensionBundleSuffix: 'PushKitNotificationService' }),
+      ).toThrow(/suffixes/)
+      expect(() => resolveOptions({ ios }, { contentExtensionName: 'bad name' })).toThrow(/plain identifier/)
+    })
   })
 })

@@ -55,4 +55,19 @@ public enum AttachmentPolicy {
     }
     return defaultExtension[kind]
   }
+
+  public enum MediaKind: Equatable {
+    case image, gif, video, audio
+  }
+
+  /// What the content extension shows for the file the service extension saved.
+  public static func mediaKind(fileExtension: String) -> MediaKind? {
+    switch fileExtension.lowercased() {
+    case "jpg", "jpeg", "png", "heic": return .image
+    case "gif": return .gif
+    case "mp4", "mov", "m4v": return .video
+    case "mp3", "m4a", "wav", "aac", "caf": return .audio
+    default: return nil
+    }
+  }
 }

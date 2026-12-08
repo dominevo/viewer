@@ -1,0 +1,61 @@
+import Foundation
+import UserNotifications
+
+/// One notification button as the service extension stored it in `userInfo`.
+/// The content extension and the app read it back by the action identifier,
+/// so a button is always resolved from the notification that was tapped, never
+/// from the shared category (which holds only the last notification's buttons).
+public struct ButtonRecord: Equatable {
+  public let identifier: String
+  public let action: ActionModel
+
+  public init(identifier: String, action: ActionModel) {
+    self.identifier = identifier
+    self.action = action
+  }
+
+  public init?(raw: [String: Any]) {
+    guard let identifier = raw["id"] as? String,
+      let name = raw["type"] as? String, let type = ActionType(rawValue: name)
+    else { return nil }
+    self.init(
+      identifier: identifier,
+      action: ActionModel(
+        type: type, value: raw["value"] as? String, title: raw["title"] as? String,
+        destructive: (raw["destructive"] as? Bool) ?? false,
+        authenticationRequired: (raw["authenticationRequired"] as? Bool) ?? false))
+  }
+
+  public static func decode(userInfo: [AnyHashable: Any]) -> [ButtonRecord] {
+    ((userInfo[PushKitUserInfo.buttons] as? [[String: Any]]) ?? []).compactMap(ButtonRecord.init(raw:))
+  }
+
+  public static func find(identifier: String, in userInfo: [AnyHashable: Any]) -> ButtonRecord? {
+    decode(userInfo: userInfo).first { $0.identifier == identifier }
+  }
+}
+
+extension ActionCategoryBuilder {
+  /// The OS-enforced behaviour of a button. `authenticationRequired` is the
+  /// category option iOS honours (the device must be unlocked before the
+  /// action reaches any process); nothing else in the kit re-checks it.
+  public static func options(for action: ActionModel) -> UNNotificationActionOptions {
+    var options: UNNotificationActionOptions = []
+    if action.authenticationRequired { options.insert(.authenticationRequired) }
+    if action.destructive { options.insert(.destructive) }
+    switch action.type {
+    case .openNotification, .navigate: options.insert(.foreground)
+    default: break
+    }
+    return options
+  }
+
+  /// The buttons the content extension puts on its own action bar, from the
+  /// notification being shown (not from whichever category was registered last).
+  public static func notificationActions(for records: [ButtonRecord]) -> [UNNotificationAction] {
+    records.compactMap { record in
+      guard let title = record.action.title else { return nil }
+      return UNNotificationAction(identifier: record.identifier, title: title, options: options(for: record.action))
+    }
+  }
+}

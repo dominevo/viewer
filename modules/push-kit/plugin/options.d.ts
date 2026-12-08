@@ -3,6 +3,8 @@ export interface PushKitPluginProps {
   teamId?: string
   extensionName?: string
   extensionBundleSuffix?: string
+  contentExtensionName?: string
+  contentExtensionBundleSuffix?: string
   /** Defaults to `group.<bundle id>`. */
   appGroup?: string
   /** Without the team prefix, never a wildcard. Defaults to `<bundle id>.pushkit`. */
@@ -22,6 +24,8 @@ export interface PushKitOptions {
   teamId: string
   extensionName: string
   extensionBundleSuffix: string
+  contentExtensionName: string
+  contentExtensionBundleSuffix: string
   appGroup: string
   keychainGroup: string
   servicePrefix: string
@@ -42,6 +46,14 @@ export function infoPlistKeys(options: PushKitOptions): Record<string, string>
 export function appEntitlements(existing: Entitlements, options: PushKitOptions): Entitlements
 export function extensionEntitlements(options: PushKitOptions): Entitlements
 export function extensionInfoPlist(options: PushKitOptions): Record<string, unknown>
+export function contentExtensionInfoPlist(options: PushKitOptions): Record<string, unknown>
+export interface ExtensionSpec {
+  name: string
+  bundleSuffix: string
+  folders: string[]
+  infoPlist: Record<string, unknown>
+}
+export function extensionSpecs(options: PushKitOptions): ExtensionSpec[]
 export const INTENT_ACTIVITY: string
 export const COMMUNICATION_ENTITLEMENT: string
 export function unique<T>(list: T[]): T[]

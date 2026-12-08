@@ -14,6 +14,7 @@ import "../src/app/prefs-warmup";
 import "../src/connection/boot-stall-probe-start";
 import { Stack } from "expo-router";
 import { installForegroundNotificationHandler } from "../src/notifications/foreground-handler";
+import { NotificationRouting } from "../src/notifications/NotificationRouting";
 import { RootProviders } from "../src/app/RootProviders";
 
 // Foreground banner + sound, installed once at module load (before any push can arrive).
@@ -23,6 +24,7 @@ export default function RootLayout() {
   return (
     <RootProviders>
       <Stack screenOptions={{ headerShown: false }} />
+      <NotificationRouting />
     </RootProviders>
   );
 }

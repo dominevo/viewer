@@ -46,14 +46,8 @@ public enum ActionCategoryBuilder {
         continue
       }
       let identifier = "\(identifierPrefix)\(notificationActions.count)"
-      var options: UNNotificationActionOptions = []
-      if action.authenticationRequired { options.insert(.authenticationRequired) }
-      if action.destructive { options.insert(.destructive) }
-      switch resolved {
-      case .open, .navigate: options.insert(.foreground)
-      default: break
-      }
-      notificationActions.append(UNNotificationAction(identifier: identifier, title: title, options: options))
+      notificationActions.append(
+        UNNotificationAction(identifier: identifier, title: title, options: options(for: action)))
       buttons.append(ButtonDescriptor(identifier: identifier, action: action))
     }
     guard !notificationActions.isEmpty else { return BuiltCategory(category: nil, buttons: [], dropped: dropped) }
@@ -68,8 +62,10 @@ public enum ActionCategoryBuilder {
       var entry: [String: Any] = [
         "id": button.identifier, "type": button.action.type.rawValue,
         "authenticationRequired": button.action.authenticationRequired,
+        "destructive": button.action.destructive,
       ]
       if let value = button.action.value { entry["value"] = value }
+      if let title = button.action.title { entry["title"] = title }
       return entry
     }
   }

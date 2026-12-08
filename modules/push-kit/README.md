@@ -6,8 +6,9 @@ its props and `PushKitConfig` reads them (and refuses to run without them).
 
 - `ios/Core` pure Swift, `swift test` in `ios/`. Compiled into the app pod and the extension.
 - `ios/ServiceExtension` the notification service extension (decrypt, media, buttons, communication style).
-- `ios/Module` + `src/` the Expo module: `writeRegistration`, `clearRegistration`, `readDecryptionFailure`.
-- `plugin/` the config plugin (extension target, App Group, keychain group, entitlements). Props are set per variant in `app.config.ts`.
+- `ios/ContentExtension` the notification content extension (`MediaView`, `ActionBar`, the view controller): media the service extension saved, and the buttons of the notification being shown.
+- `ios/Module` + `src/` the Expo module: `writeRegistration`, `clearRegistration`, `readDecryptionFailure`, `consumePendingIntent`; plus the app-side `NotificationDelegate`.
+- `plugin/` the config plugin (both extension targets, App Group, keychain group, entitlements). Props are set per variant in `app.config.ts`.
 - `scripts/simulator-push.mjs` debug-only end-to-end check on a simulator.
 
 Rules worth knowing:
@@ -16,3 +17,11 @@ Rules worth knowing:
 - The extension only reads the keychain; tokens are written by the app.
 - Changing the extension needs a native build, never an OTA (bump `runtimeVersion` with the release).
 - The fixture key (`ios/Tests/Fixtures/TEST-ONLY-*`) is read by the extension only in a simulator Debug build.
+
+## Actions and taps
+
+- `ActionExecutor` (Core) runs a button in whichever process got the tap. The completion handed back to the system runs only AFTER the work finished: the content extension is torn down the moment it is called. A `BACKGROUND_CALL` is the signed URL and nothing else (no token, no JSON content type on an empty body).
+- Navigation (`NAVIGATE`, `OPEN_NOTIFICATION`, a plain tap) stores a pending intent (URL, notification id, time; 120 s life) in the shared store and forwards the response to the app. JS reads it once with `consumePendingIntent()` (`src/notifications/response-routing.ts`) and routes it through `applyIncomingLink` only for the app's own host or scheme; any other URL is opened externally.
+- `authenticationRequired` is the category option the OS enforces (device unlocked); nothing re-checks it.
+- Buttons are resolved from the tapped notification's own `userInfo` (`pushKitButtons`), never from the shared category, which only holds the last notification's buttons. `SNOOZE` and `POSTPONE` are not run here.
+- The app-side delegate rides `NotificationCenterManager.addDelegate` (expo-notifications 58.1.11). Verified in its source: delegates are called in registration order, synchronously on the main thread; a response that arrived before any delegate is replayed to a delegate when it is added; the manager calls the system completion handler itself right after the loop (so the delegate holds a background task for the request) and DROPS the stored response if any delegate returns `true` (so ours always returns `false`, or the JS emitter registering later would never see a cold-start tap). Ordering against the emitter is not relied on: JS reads the intent on demand.

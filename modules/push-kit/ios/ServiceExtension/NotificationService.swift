@@ -127,6 +127,9 @@ final class NotificationService: UNNotificationServiceExtension {
     for dropped in built.dropped {
       log.warning("an action was not shown", ["type": dropped.type.rawValue, "reason": dropped.reason])
     }
+    if let tap = payload.tapAction, case .navigate(let destination) = tap.resolve(hasToken: false) {
+      content.userInfo[PushKitUserInfo.tapURL] = destination
+    }
     guard let category = built.category else { return }
     let center = UNUserNotificationCenter.current()
     let existing = await center.notificationCategories()
@@ -173,11 +176,6 @@ final class NotificationService: UNNotificationServiceExtension {
       return nil
     }
   }
-}
-
-/// Keys the extension writes into `userInfo` for the app-side delegate.
-enum PushKitUserInfo {
-  static let buttons = "pushKitButtons"
 }
 
 /// The handler may be called once. Expiry and completion race; the first wins.

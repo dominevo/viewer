@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const PBXFile = require("xcode/lib/pbxFile");
 
 /** Quotes a value the way the pbxproj writer expects it. */
 const q = (value) => `"${value}"`;
@@ -18,8 +19,8 @@ function listSwift(dir) {
  * run on a project that already has the target does nothing, so
  * `prebuild` without `--clean` stays safe.
  */
-function addExtensionTarget(project, { options, iosRoot, kitIosDir, version, buildNumber }) {
-  const name = options.extensionName;
+function addExtensionTarget(project, { options, spec, iosRoot, kitIosDir, version, buildNumber }) {
+  const name = spec.name;
   if (project.pbxTargetByName(name)) return;
 
   const objects = project.hash.project.objects;
@@ -28,7 +29,7 @@ function addExtensionTarget(project, { options, iosRoot, kitIosDir, version, bui
   objects.PBXTargetDependency = objects.PBXTargetDependency || {};
   objects.PBXContainerItemProxy = objects.PBXContainerItemProxy || {};
 
-  const bundleId = `${options.bundleIdentifier}.${options.extensionBundleSuffix}`;
+  const bundleId = `${options.bundleIdentifier}.${spec.bundleSuffix}`;
   const target = project.addTarget(name, "app_extension", name, bundleId);
   project.addBuildPhase([], "PBXSourcesBuildPhase", "Sources", target.uuid);
   project.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", target.uuid);
@@ -43,12 +44,12 @@ function addExtensionTarget(project, { options, iosRoot, kitIosDir, version, bui
   // One group per source folder, pointing OUT of ios/ at the kit: the files
   // are compiled where they live.
   const relativeKit = path.relative(iosRoot, kitIosDir).split(path.sep).join("/");
-  for (const folder of ["Core", "ServiceExtension"]) {
-    const group = project.pbxCreateGroup(`PushKit${folder}`, q(`${relativeKit}/${folder}`));
+  for (const folder of spec.folders) {
+    const group = project.pbxCreateGroup(`${name}${folder}`, q(`${relativeKit}/${folder}`));
     for (const file of listSwift(path.join(kitIosDir, folder))) {
-      project.addSourceFile(file, { target: target.uuid }, group);
+      addSource(project, file, group, target.uuid);
     }
-    attachToMainGroup(project, group, `PushKit${folder}`);
+    attachToMainGroup(project, group, `${name}${folder}`);
   }
 
   const common = {
@@ -80,6 +81,26 @@ function addExtensionTarget(project, { options, iosRoot, kitIosDir, version, bui
   }
 
   project.addTargetAttribute("DevelopmentTeam", options.teamId, target);
+}
+
+/**
+ * `addSourceFile` refuses a path the project already has a reference for, so
+ * the second extension would get none of the shared core. Reuse the existing
+ * file reference and give THIS target its own build file.
+ */
+function addSource(project, file, group, targetUuid) {
+  if (project.addSourceFile(file, { target: targetUuid }, group)) return;
+  const references = project.pbxFileReferenceSection();
+  const refKey = Object.keys(references).find(
+    (key) => !key.endsWith("_comment") && [file, `"${file}"`].includes(references[key].path),
+  );
+  if (!refKey) throw new Error(`push-kit: no file reference for ${file}`);
+  const entry = new PBXFile(file, { target: targetUuid });
+  entry.fileRef = refKey;
+  entry.target = targetUuid;
+  entry.uuid = project.generateUuid();
+  project.addToPbxBuildFileSection(entry);
+  project.addToPbxSourcesBuildPhase(entry);
 }
 
 function attachToMainGroup(project, groupKey, comment) {

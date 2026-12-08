@@ -2,12 +2,13 @@
 
 /**
  * Expo config plugin for the push kit (planning#957): adds the notification
- * service extension target, the App Group and the shared keychain group, the
+ * service extension target and the notification content extension target,
+ * the App Group and the shared keychain group, the
  * communication-notification entitlement, and the Info.plist keys
  * `PushKitConfig` reads. Props are set per variant in app.config.ts.
  *
- * The extension target compiles the pure core (`ios/Core`) and the extension
- * sources (`ios/ServiceExtension`) straight from this folder: nothing is
+ * Each extension target compiles the pure core (`ios/Core`) and its own
+ * sources (`ios/ServiceExtension`, `ios/ContentExtension`) straight from this folder: nothing is
  * copied, so a change here is a change in the build.
  */
 const fs = require("fs");
@@ -23,7 +24,7 @@ const {
   infoPlistKeys,
   appEntitlements,
   extensionEntitlements,
-  extensionInfoPlist,
+  extensionSpecs,
   INTENT_ACTIVITY,
   unique,
 } = require("./options");
@@ -52,45 +53,43 @@ function withPushKit(config, props) {
 
   config = withXcodeProject(config, (cfg) => {
     const iosRoot = cfg.modRequest.platformProjectRoot;
-    const extensionDir = path.join(iosRoot, options.extensionName);
-    fs.mkdirSync(extensionDir, { recursive: true });
-    fs.writeFileSync(path.join(extensionDir, "Info.plist"), plist.build(extensionInfoPlist(options)));
-    fs.writeFileSync(
-      path.join(extensionDir, `${options.extensionName}.entitlements`),
-      plist.build(extensionEntitlements(options)),
-    );
-    addExtensionTarget(cfg.modResults, {
-      options,
-      iosRoot,
-      kitIosDir: KIT_IOS_DIR,
-      version: cfg.version,
-      buildNumber: (cfg.ios && cfg.ios.buildNumber) || "1",
-    });
+    for (const spec of extensionSpecs(options)) {
+      const extensionDir = path.join(iosRoot, spec.name);
+      fs.mkdirSync(extensionDir, { recursive: true });
+      fs.writeFileSync(path.join(extensionDir, "Info.plist"), plist.build(spec.infoPlist));
+      fs.writeFileSync(
+        path.join(extensionDir, `${spec.name}.entitlements`),
+        plist.build(extensionEntitlements(options)),
+      );
+      addExtensionTarget(cfg.modResults, {
+        options,
+        spec,
+        iosRoot,
+        kitIosDir: KIT_IOS_DIR,
+        version: cfg.version,
+        buildNumber: (cfg.ios && cfg.ios.buildNumber) || "1",
+      });
+    }
     return cfg;
   });
 
   return withEasExtension(config, options);
 }
 
-/** EAS must know the extra App ID to create its profile. */
+/** EAS must know each extra App ID to create its profile. */
 function withEasExtension(config, options) {
   const extra = { ...(config.extra || {}) };
   const eas = { ...(extra.eas || {}) };
   const build = { ...(eas.build || {}) };
   const experimental = { ...(build.experimental || {}) };
   const ios = { ...(experimental.ios || {}) };
-  const entry = {
-    targetName: options.extensionName,
-    bundleIdentifier: `${options.bundleIdentifier}.${options.extensionBundleSuffix}`,
-    entitlements: {
-      "com.apple.security.application-groups": [options.appGroup],
-      "keychain-access-groups": [`$(AppIdentifierPrefix)${options.keychainGroup}`],
-    },
-  };
-  ios.appExtensions = [
-    ...(ios.appExtensions || []).filter((existing) => existing.targetName !== entry.targetName),
-    entry,
-  ];
+  const entries = extensionSpecs(options).map((spec) => ({
+    targetName: spec.name,
+    bundleIdentifier: `${options.bundleIdentifier}.${spec.bundleSuffix}`,
+    entitlements: extensionEntitlements(options),
+  }));
+  const names = new Set(entries.map((entry) => entry.targetName));
+  ios.appExtensions = [...(ios.appExtensions || []).filter((existing) => !names.has(existing.targetName)), ...entries];
   return { ...config, extra: { ...extra, eas: { ...eas, build: { ...build, experimental: { ...experimental, ios } } } } };
 }
 

@@ -1,0 +1,157 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const DEFAULT_ID = 'expo.modules.notifications.actions.DEFAULT'
+let listener: ((response: unknown) => void) | null = null
+let last: unknown = null
+let nativePresent = true
+let os = 'ios'
+let intent: { url?: string } | null = null
+const remove = vi.fn()
+const consumePendingIntent = vi.fn(async () => intent)
+
+vi.mock('expo-notifications', () => ({
+  DEFAULT_ACTION_IDENTIFIER: DEFAULT_ID,
+  addNotificationResponseReceivedListener: (fn: (response: unknown) => void) => {
+    listener = fn
+    return { remove }
+  },
+  getLastNotificationResponse: () => last,
+}))
+vi.mock('dominevo-push-kit', () => ({ consumePendingIntent }))
+vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => (nativePresent ? {} : null) }))
+vi.mock('react-native', () => ({ Platform: { get OS() { return os } } }))
+
+const routing = await import('../response-routing.js')
+const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
+
+const deps = () => ({ applyIncomingLink: vi.fn(), navigate: vi.fn(), openExternal: vi.fn() })
+
+function response(actionIdentifier: string, data: Record<string, unknown> = {}, id = 'req-1') {
+  return { actionIdentifier, notification: { date: 1, request: { identifier: id, content: { data } } } }
+}
+
+beforeEach(() => {
+  listener = null
+  last = null
+  nativePresent = true
+  os = 'ios'
+  intent = null
+  remove.mockReset()
+  consumePendingIntent.mockClear()
+})
+
+describe('classifyNotificationUrl', () => {
+  it('own universal link and own scheme are in-app, as a router path', () => {
+    expect(routing.classifyNotificationUrl('https://viewer.dominevo.app/camera/7?at=1&hub=h')).toEqual({
+      kind: 'in-app',
+      path: '/camera/7?at=1&hub=h',
+    })
+    expect(routing.classifyNotificationUrl('dominevo://camera/7')).toEqual({ kind: 'in-app', path: '/camera/7' })
+    expect(routing.classifyNotificationUrl('dominevo.dev://camera/7')).toEqual({ kind: 'in-app', path: '/camera/7' })
+  })
+
+  it('a foreign host, even one that looks alike, is external', () => {
+    for (const url of [
+      'https://example.com/camera/7',
+      'https://viewer.dominevo.app.evil.test/camera/7',
+      'https://evil.test/viewer.dominevo.app',
+      'http://viewer.dominevo.app/camera/7',
+    ]) {
+      expect(routing.classifyNotificationUrl(url).kind, url).toBe('external')
+    }
+  })
+
+  it('anything that is not a web or own-scheme link is ignored', () => {
+    for (const url of ['javascript:alert(1)', 'file:///etc/passwd', 'tel://5551234', 'not a url', '']) {
+      expect(routing.classifyNotificationUrl(url).kind, url).toBe('ignore')
+    }
+  })
+})
+
+describe('installNotificationResponseRouting', () => {
+  it('routes an own-domain tap through applyIncomingLink and the router', async () => {
+    const d = deps()
+    routing.installNotificationResponseRouting(d)
+    await flush()
+    listener?.(response(DEFAULT_ID, { pushKitTapURL: 'https://viewer.dominevo.app/camera/7' }))
+    await flush()
+    expect(d.applyIncomingLink).toHaveBeenCalledWith('/camera/7')
+    expect(d.navigate).toHaveBeenCalledWith('/camera/7')
+    expect(d.openExternal).not.toHaveBeenCalled()
+  })
+
+  it('opens a foreign URL externally and never routes it in-app', async () => {
+    const d = deps()
+    routing.installNotificationResponseRouting(d)
+    await flush()
+    listener?.(response(DEFAULT_ID, { pushKitTapURL: 'https://example.com/x' }))
+    await flush()
+    expect(d.openExternal).toHaveBeenCalledWith('https://example.com/x')
+    expect(d.applyIncomingLink).not.toHaveBeenCalled()
+    expect(d.navigate).not.toHaveBeenCalled()
+  })
+
+  it('prefers the pending intent a button stored and consumes it', async () => {
+    intent = { url: 'dominevo://camera/9' }
+    const d = deps()
+    routing.installNotificationResponseRouting(d)
+    await flush()
+    listener?.(response('pk.0', { pushKitTapURL: 'https://example.com/x' }))
+    await flush()
+    expect(consumePendingIntent).toHaveBeenCalled()
+    expect(d.navigate).toHaveBeenCalledWith('/camera/9')
+    expect(d.openExternal).not.toHaveBeenCalled()
+  })
+
+  it('a button without an intent does not fall back to the tap URL', async () => {
+    const d = deps()
+    routing.installNotificationResponseRouting(d)
+    await flush()
+    listener?.(response('pk.0', { pushKitTapURL: 'https://viewer.dominevo.app/camera/7' }))
+    await flush()
+    expect(d.navigate).not.toHaveBeenCalled()
+    expect(d.openExternal).not.toHaveBeenCalled()
+  })
+
+  it('cold start: the launching response and the stored intent are routed once', async () => {
+    last = response(DEFAULT_ID, { pushKitTapURL: 'https://viewer.dominevo.app/camera/7' })
+    const d = deps()
+    routing.installNotificationResponseRouting(d)
+    await flush()
+    listener?.(last)
+    await flush()
+    expect(d.navigate).toHaveBeenCalledTimes(1)
+  })
+
+  it('cold start with only a stored intent (no response) still routes it', async () => {
+    intent = { url: 'https://viewer.dominevo.app/camera/3' }
+    const d = deps()
+    routing.installNotificationResponseRouting(d)
+    await flush()
+    expect(d.navigate).toHaveBeenCalledWith('/camera/3')
+  })
+
+  it('a binary without the native module does nothing and does not throw', async () => {
+    nativePresent = false
+    const d = deps()
+    expect(() => routing.installNotificationResponseRouting(d)).not.toThrow()
+    await flush()
+    expect(listener).toBeNull()
+    expect(consumePendingIntent).not.toHaveBeenCalled()
+    expect(d.navigate).not.toHaveBeenCalled()
+  })
+
+  it('does nothing off iOS', async () => {
+    os = 'android'
+    routing.installNotificationResponseRouting(deps())
+    await flush()
+    expect(listener).toBeNull()
+  })
+
+  it('the returned function removes the listener', async () => {
+    const dispose = routing.installNotificationResponseRouting(deps())
+    await flush()
+    dispose()
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
+})

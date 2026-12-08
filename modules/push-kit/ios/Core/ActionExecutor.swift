@@ -1,0 +1,184 @@
+import Foundation
+import UserNotifications
+
+/// What an action did. `openApp` means a pending intent is stored and the
+/// response should be forwarded so the system brings the app forward.
+public enum ActionOutcome: Equatable {
+  case completed
+  case openApp
+  case failed(String)
+  case ignored(String)
+
+  public var forwardsToApp: Bool { self == .openApp }
+}
+
+public protocol HTTPSending {
+  /// The HTTP status code; throws when no response arrived.
+  func send(_ request: URLRequest) async throws -> Int
+}
+
+public struct URLSessionHTTP: HTTPSending {
+  private let session: URLSession
+
+  public init(session: URLSession = URLSessionHTTP.makeSession()) {
+    self.session = session
+  }
+
+  /// No cookies, no cache, no disk trace of a signed URL.
+  public static func makeSession() -> URLSession {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.timeoutIntervalForRequest = 15
+    configuration.timeoutIntervalForResource = 20
+    return URLSession(configuration: configuration)
+  }
+
+  public func send(_ request: URLRequest) async throws -> Int {
+    let (_, response) = try await session.data(for: request)
+    return (response as? HTTPURLResponse)?.statusCode ?? 0
+  }
+}
+
+public struct ApiCredentials: Equatable {
+  public let endpoint: URL
+  public let token: String
+  public init(endpoint: URL, token: String) {
+    self.endpoint = endpoint
+    self.token = token
+  }
+}
+
+/// Runs a button in whichever process received the tap: the content extension
+/// or the app. One implementation, so the two cannot disagree.
+///
+/// The completion of `respond` runs only AFTER the work finished. The system
+/// ends the content extension as soon as its completion option is returned, so
+/// answering early would cancel an in-flight request.
+public final class ActionExecutor {
+  private let intents: PendingIntentStore?
+  private let http: HTTPSending
+  private let credentials: ApiCredentials?
+  private let log: PushKitLog?
+  private let now: () -> Date
+
+  public init(
+    intents: PendingIntentStore?, http: HTTPSending, credentials: ApiCredentials?, log: PushKitLog? = nil,
+    now: @escaping () -> Date = Date.init
+  ) {
+    self.intents = intents
+    self.http = http
+    self.credentials = credentials
+    self.log = log
+    self.now = now
+  }
+
+  /// The real wiring for an extension or the app. Tokens are only READ here;
+  /// a refresh in an extension would race the session the app owns.
+  public static func live(config: PushKitConfig, log: PushKitLog?) -> ActionExecutor {
+    let registration = RegistrationStore(config: config)
+    var credentials: ApiCredentials?
+    if let token = (try? registration.accessToken()) ?? nil, let endpoint = (try? registration.apiEndpoint()) ?? nil,
+      let url = URL(string: endpoint), AttachmentPolicy.isDownloadable(url)
+    {
+      credentials = ApiCredentials(endpoint: url, token: token)
+    }
+    return ActionExecutor(
+      intents: PendingIntentStore(config: config), http: URLSessionHTTP(), credentials: credentials, log: log)
+  }
+
+  public func respond(
+    actionIdentifier: String, userInfo: [AnyHashable: Any], completion: @escaping (ActionOutcome) -> Void
+  ) {
+    Task {
+      let outcome = await self.outcome(actionIdentifier: actionIdentifier, userInfo: userInfo)
+      completion(outcome)
+    }
+  }
+
+  public func outcome(actionIdentifier: String, userInfo: [AnyHashable: Any]) async -> ActionOutcome {
+    let notificationId = Self.notificationId(userInfo)
+    let tapURL = userInfo[PushKitUserInfo.tapURL] as? String
+    switch actionIdentifier {
+    case UNNotificationDismissActionIdentifier:
+      return .ignored("dismissed")
+    case UNNotificationDefaultActionIdentifier:
+      return open(url: tapURL, notificationId: notificationId)
+    default:
+      guard let button = ButtonRecord.find(identifier: actionIdentifier, in: userInfo) else {
+        log?.warning("a tapped button is not in the notification", ["id": actionIdentifier])
+        return .ignored("unknown-button")
+      }
+      return await execute(button.action, notificationId: notificationId, tapURL: tapURL)
+    }
+  }
+
+  public func execute(_ action: ActionModel, notificationId: String?, tapURL: String?) async -> ActionOutcome {
+    switch action.resolve(hasToken: credentials != nil) {
+    case .open(let id):
+      return open(url: tapURL, notificationId: id)
+    case .navigate(let destination):
+      return open(url: destination, notificationId: notificationId)
+    case .backgroundCall(let call):
+      var request = URLRequest(url: call.url)
+      request.httpMethod = call.method
+      // No body, no Content-Type, no token: the signature in the URL is the authority.
+      return await run(request, label: "background-call", host: call.url.host)
+    case .api(let type, let value):
+      guard let credentials = credentials, let request = apiRequest(type, value, notificationId, credentials) else {
+        log?.warning("an api action cannot run here", ["type": type.rawValue])
+        return .ignored("unsupported")
+      }
+      return await run(request, label: type.rawValue, host: credentials.endpoint.host)
+    case .unavailable(let reason):
+      log?.warning("an action is unavailable", ["type": action.type.rawValue, "reason": reason.rawValue])
+      return .ignored(reason.rawValue)
+    }
+  }
+
+  private func open(url: String?, notificationId: String?) -> ActionOutcome {
+    guard let intents = intents else { return .failed("no-shared-store") }
+    intents.write(PendingIntent(url: url, notificationId: notificationId, at: now()))
+    return .openApp
+  }
+
+  private func run(_ request: URLRequest, label: String, host: String?) async -> ActionOutcome {
+    do {
+      let status = try await http.send(request)
+      log?.info("action finished", ["action": label, "host": host ?? "", "status": status])
+      return (200..<300).contains(status) ? .completed : .failed("http-\(status)")
+    } catch {
+      log?.warning("action request failed", ["action": label, "host": host ?? "", "reason": "\(error)"])
+      return .failed("network")
+    }
+  }
+
+  private func apiRequest(_ type: ActionType, _ value: String, _ notificationId: String?, _ credentials: ApiCredentials)
+    -> URLRequest?
+  {
+    let base = credentials.endpoint.absoluteString.hasSuffix("/")
+      ? String(credentials.endpoint.absoluteString.dropLast()) : credentials.endpoint.absoluteString
+    let method: String
+    let path: String
+    switch type {
+    case .markAsRead:
+      guard let id = notificationId else { return nil }
+      (method, path) = ("PATCH", "/api/v1/notifications/\(id)/read")
+    case .delete:
+      guard let id = notificationId else { return nil }
+      (method, path) = ("DELETE", "/api/v1/notifications/\(id)")
+    case .webhook:
+      guard let component = value.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
+      (method, path) = ("POST", "/api/v1/webhooks/\(component)/execute")
+    default:
+      return nil
+    }
+    guard let url = URL(string: base + path) else { return nil }
+    var request = URLRequest(url: url)
+    request.httpMethod = method
+    request.setValue("Bearer \(credentials.token)", forHTTPHeaderField: "Authorization")
+    return request
+  }
+
+  static func notificationId(_ userInfo: [AnyHashable: Any]) -> String? {
+    ((userInfo["nid"] ?? userInfo["n"]) as? String).flatMap { $0.isEmpty ? nil : PushPayload.normalizeUUID($0) }
+  }
+}
