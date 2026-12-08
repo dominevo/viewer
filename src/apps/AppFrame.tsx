@@ -85,10 +85,8 @@ export function AppFrame({ uri, appId, injectedBefore, reloadKey, testID, onUnha
         }}
         onShouldStartLoadWithRequest={(request) => {
           const decision = navigationDecision(request.url, frameOrigin)
-          if (decision === 'stay') {
-            log.info('apps', 'app frame navigation request', { appId, path: pathOnly(request.url), decision })
-            return true
-          }
+          // A stay is already logged by onNavigationStateChange; only a leaving request is.
+          if (decision === 'stay') return true
           log.info('apps', 'app frame navigation request', { appId, path: pathOnly(request.url), decision })
           if (decision === 'external') external(request.url, 'external')
           return false
