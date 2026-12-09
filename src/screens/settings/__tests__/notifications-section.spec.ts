@@ -18,7 +18,7 @@ vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
 )
 
-const { AppSegment } = await import('../AppSegment.js')
+const { GeneralSettingsScreen } = await import('../../GeneralSettingsScreen.js')
 const { NotificationsPermissionScreen } = await import('../../NotificationsPermissionScreen.js')
 const { redirectTargets } = await import('../../../testing/native-stubs/expo-router.js')
 
@@ -37,21 +37,21 @@ describe('NotificationsSection', () => {
   it('is not rendered on iOS when the binary lacks the native module', () => {
     setTestPlatform('ios')
     nativePresent = false
-    mountScreen(React.createElement(AppSegment), { hub: HUB })
+    mountScreen(React.createElement(GeneralSettingsScreen), { hub: HUB })
     expect(screen.queryByTestId('notifications-switch')).toBeNull()
   })
 
   it.each(['web', 'android'] as const)('is not rendered on %s even with the module', (os) => {
     setTestPlatform(os)
     nativePresent = true
-    mountScreen(React.createElement(AppSegment), { hub: HUB })
+    mountScreen(React.createElement(GeneralSettingsScreen), { hub: HUB })
     expect(screen.queryByTestId('notifications-switch')).toBeNull()
   })
 
   it('is rendered on iOS with the module, and mounting it never requests the permission', () => {
     setTestPlatform('ios')
     nativePresent = true
-    mountScreen(React.createElement(AppSegment), { hub: HUB })
+    mountScreen(React.createElement(GeneralSettingsScreen), { hub: HUB })
     expect(screen.getByTestId('notifications-switch')).toBeTruthy()
     expect(notificationsCalls).not.toContain('requestPermissionsAsync')
   })

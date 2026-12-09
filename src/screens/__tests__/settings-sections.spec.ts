@@ -205,8 +205,11 @@ describe('the shell General settings and the Viewer tab', () => {
     const shell = read(SEGMENT_FILES.shell)
     expect(shell).not.toContain('<ScopeBar')
     expect(shell).not.toContain('settingsSegment')
-    expect(shell.indexOf('<AppSegment')).toBeGreaterThan(-1)
-    expect(shell.indexOf('<AdvancedSegment')).toBeGreaterThan(shell.indexOf('<AppSegment'))
+    expect(shell.match(/<SettingsGrid>/g)).toHaveLength(1)
+    const order = ['<GeneralSection', '<NotificationsSection', '<AboutSection', '<NetworkSection', '<DiagnosticsSection', '<DataSection', '<SettingsFooterNote']
+    const at = order.map((m) => shell.indexOf(m))
+    expect(at.every((i) => i > -1)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
   it('each segment owns its sections', () => {
@@ -215,7 +218,7 @@ describe('the shell General settings and the Viewer tab', () => {
       tab: ['<ViewingSegment'],
       viewing: ['v2.settings.streamDefaults', 'v2.settings.timeline', 'v2.settings.highlightAppearance'],
       app: ['v2.settings.general', 'v2.settings.aboutUpdates'],
-      advanced: ['<NetworkSection', 'v2.settings.diagnostics', 'v2.settings.data'],
+      advanced: ['v2.settings.diagnostics', 'v2.settings.data'],
     }
     for (const [file, marks] of Object.entries(owns)) {
       const src = read(SEGMENT_FILES[file as keyof typeof SEGMENT_FILES])
@@ -226,15 +229,15 @@ describe('the shell General settings and the Viewer tab', () => {
   it('the Settings tab is the viewer settings alone: no segments, no shared sections', () => {
     const tab = read(SEGMENT_FILES.tab)
     expect(tab).not.toContain('<ScopeBar')
-    for (const mark of ['<AppSegment', '<AdvancedSegment', '<NetworkSection']) {
+    for (const mark of ['<GeneralSection', '<DiagnosticsSection', '<NetworkSection']) {
       expect(tab, `the Settings tab still renders ${mark}`).not.toContain(mark)
     }
   })
 
   it('the shell General settings has exactly App and Advanced, and no Viewing', () => {
     const shell = read(SEGMENT_FILES.shell)
-    expect(shell).toContain('<AppSegment')
-    expect(shell).toContain('<AdvancedSegment')
+    expect(shell).toContain('<GeneralSection')
+    expect(shell).toContain('<DataSection')
     expect(shell).not.toContain('<ViewingSegment')
   })
 

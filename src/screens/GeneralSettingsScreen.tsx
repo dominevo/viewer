@@ -15,8 +15,12 @@ import { KeyboardAwareScrollView } from '../components/ui/KeyboardInset.js'
 import { useScreenActive } from '../hooks/use-screen-active.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../theme/tokens.js'
-import { AdvancedSegment } from './settings/AdvancedSegment.js'
-import { AppSegment } from './settings/AppSegment.js'
+import { notificationsSupported } from '../notifications/native-support.js'
+import { DataSection, DiagnosticsSection } from './settings/AdvancedSegment.js'
+import { AboutSection, GeneralSection, SettingsFooterNote } from './settings/AppSegment.js'
+import { NetworkSection } from './settings/NetworkSection.js'
+import { NotificationsSection } from './settings/NotificationsSection.js'
+import { SettingsGrid } from './settings/SettingsGrid.js'
 
 export function GeneralSettingsScreen(): React.JSX.Element {
   const { t } = useTranslation()
@@ -34,8 +38,15 @@ export function GeneralSettingsScreen(): React.JSX.Element {
           gap: SPACING['2xl'],
         }}
       >
-        <AppSegment />
-        <AdvancedSegment active={screenActive} />
+        <SettingsGrid>
+          <GeneralSection />
+          {notificationsSupported() ? <NotificationsSection /> : null}
+          <AboutSection />
+          <NetworkSection active={screenActive} />
+          <DiagnosticsSection />
+          <DataSection />
+        </SettingsGrid>
+        <SettingsFooterNote />
       </KeyboardAwareScrollView>
     </View>
   )

@@ -20,8 +20,6 @@ import { planHubUpdates } from '../../app/hub-updates.js'
 import { useSettings } from '../../data/use-settings.js'
 import { clearAppCache } from '../../data/clear-cache.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
-import { SettingsGrid } from './SettingsGrid.js'
-import { NetworkSection } from './NetworkSection.js'
 import { LogsModal } from './LogsModal.js'
 
 const HUB_UPDATE_SOURCE_KEY = {
@@ -30,23 +28,50 @@ const HUB_UPDATE_SOURCE_KEY = {
   disabled: 'v2.settings.hubUpdatesSource.disabled',
 } as const
 
-export interface AdvancedSegmentProps {
-  /** The segment is on screen (tab focused, app foreground, segment shown). */
-  readonly active: boolean
-}
-
-export function AdvancedSegment({ active }: AdvancedSegmentProps) {
+export function DiagnosticsSection() {
   const { t } = useTranslation()
-  const confirm = useConfirm()
-  const notice = useNotice()
-  const queryClient = useQueryClient()
-  const { settings, resetSettings } = useSettings()
   // A DEVICE setting — never part of the account settings.
   const debugMode = useDeviceSettingsStore((s) => s.settings.debugMode)
   const setDebugMode = useDeviceSettingsStore((s) => s.setDebugMode)
   const { server } = useServer()
   const [logsOpen, setLogsOpen] = useState(false)
   const updateState = readUpdateState(planHubUpdates({ serverUrl: server?.serverUrl }))
+
+  return (
+    <>
+      <Section title={t('v2.settings.diagnostics')}>
+        <ToggleRow
+          icon={Bug}
+          label={t('v2.settings.debugMode')}
+          description={t('v2.settings.debugModeHint')}
+          value={debugMode}
+          onValueChange={setDebugMode}
+        />
+        {/* Read-only: where JS updates come from and what runs now (planning#821). */}
+        {debugMode ? (
+          <Row
+            icon={RefreshCw}
+            label={t('v2.settings.hubUpdatesState', {
+              source: t(HUB_UPDATE_SOURCE_KEY[updateState.source]),
+              launch: t(updateState.embedded ? 'v2.settings.hubUpdatesEmbedded' : 'v2.settings.hubUpdatesDownloaded'),
+              id: updateState.updateId ?? '—',
+              runtime: updateState.runtime ?? '—',
+            })}
+          />
+        ) : null}
+        <Row icon={ScrollText} label={t('v2.settings.viewLogs')} onPress={() => setLogsOpen(true)} last />
+      </Section>
+      <LogsModal open={logsOpen} onClose={() => setLogsOpen(false)} />
+    </>
+  )
+}
+
+export function DataSection() {
+  const { t } = useTranslation()
+  const confirm = useConfirm()
+  const notice = useNotice()
+  const queryClient = useQueryClient()
+  const { settings, resetSettings } = useSettings()
 
   const handleClearCache = (): void => {
     void (async (): Promise<void> => {
@@ -85,46 +110,10 @@ export function AdvancedSegment({ active }: AdvancedSegmentProps) {
   }
 
   return (
-    <>
-      <SettingsGrid>
-        <NetworkSection active={active} />
-
-        <Section title={t('v2.settings.diagnostics')}>
-          <ToggleRow
-            icon={Bug}
-            label={t('v2.settings.debugMode')}
-            description={t('v2.settings.debugModeHint')}
-            value={debugMode}
-            onValueChange={setDebugMode}
-          />
-          {/* Read-only: where JS updates come from and what runs now (planning#821). */}
-          {debugMode ? (
-            <Row
-              icon={RefreshCw}
-              label={t('v2.settings.hubUpdatesState', {
-                source: t(HUB_UPDATE_SOURCE_KEY[updateState.source]),
-                launch: t(updateState.embedded ? 'v2.settings.hubUpdatesEmbedded' : 'v2.settings.hubUpdatesDownloaded'),
-                id: updateState.updateId ?? '—',
-                runtime: updateState.runtime ?? '—',
-              })}
-            />
-          ) : null}
-          <Row icon={ScrollText} label={t('v2.settings.viewLogs')} onPress={() => setLogsOpen(true)} last />
-        </Section>
-
-        <Section title={t('v2.settings.data')}>
-          <Row icon={Download} label={t('v2.settings.exportSettings')} onPress={handleExportSettings} />
-          <Row icon={Trash2} label={t('v2.settings.clearCache')} onPress={handleClearCache} />
-          <Row
-            icon={RotateCcw}
-            label={t('v2.settings.resetSettings')}
-            danger
-            onPress={handleResetSettings}
-            last
-          />
-        </Section>
-      </SettingsGrid>
-      <LogsModal open={logsOpen} onClose={() => setLogsOpen(false)} />
-    </>
+    <Section title={t('v2.settings.data')}>
+      <Row icon={Download} label={t('v2.settings.exportSettings')} onPress={handleExportSettings} />
+      <Row icon={Trash2} label={t('v2.settings.clearCache')} onPress={handleClearCache} />
+      <Row icon={RotateCcw} label={t('v2.settings.resetSettings')} danger onPress={handleResetSettings} last />
+    </Section>
   )
 }

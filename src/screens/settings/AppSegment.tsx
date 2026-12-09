@@ -30,12 +30,10 @@ import { useLanguage, type LanguagePreference } from '../../data/use-language.js
 import { useSettings } from '../../data/use-settings.js'
 import { SPACING } from '../../theme/tokens.js'
 import { AppIconRow } from './AppIconRow.js'
-import { NotificationsSection } from './NotificationsSection.js'
-import { SettingsGrid } from './SettingsGrid.js'
 import { useDesktopShellVersion } from './use-desktop-shell-version.js'
 import { NATIVE_BINARY, runningVersionRows, versionValue } from './running-version.js'
 
-export function AppSegment() {
+export function GeneralSection() {
   const { t } = useTranslation()
   const { colors, preference, setPreference } = useTheme()
   const { preference: langPreference, setPreference: setLangPreference } = useLanguage()
@@ -54,50 +52,50 @@ export function AppSegment() {
   ]
 
   return (
-    <>
-      <SettingsGrid>
-        <Section title={t('v2.settings.general')}>
-          <View style={{ padding: SPACING.xl, gap: SPACING.md }}>
-            <Text style={{ color: colors.foregroundMuted, fontSize: 13 }}>{t('v2.settings.theme')}</Text>
-            <SegmentedControl options={themeOptions} value={preference} onChange={setPreference} />
-            <Text style={{ color: colors.foregroundMuted, fontSize: 13, marginTop: SPACING.md }}>
-              {t('v2.settings.language')}
-            </Text>
-            <SegmentedControl options={languageOptions} value={langPreference} onChange={setLangPreference} />
-          </View>
-          <AppIconRow />
-          <ToggleRow
-            icon={Vibrate}
-            label={t('v2.settings.hapticsUiFeedback')}
-            description={t('v2.settings.hapticsUiFeedbackHint')}
-            value={settings.haptics.uiFeedback}
-            // ToggleRow fires the confirming haptic itself, AFTER the change —
-            // so this row demonstrates exactly what it controls.
-            onValueChange={(v) => setHaptics('uiFeedback', v)}
-            last
-          />
-        </Section>
-
-        <NotificationsSection />
-
-        <AboutSection />
-      </SettingsGrid>
-      <Text
-        style={{
-          color: colors.foregroundSubtle,
-          fontSize: 12,
-          textAlign: 'center',
-          lineHeight: 17,
-          paddingHorizontal: SPACING.lg,
-        }}
-      >
-        {t('v2.settings.footerNote')}
-      </Text>
-    </>
+    <Section title={t('v2.settings.general')}>
+      <View style={{ padding: SPACING.xl, gap: SPACING.md }}>
+        <Text style={{ color: colors.foregroundMuted, fontSize: 13 }}>{t('v2.settings.theme')}</Text>
+        <SegmentedControl options={themeOptions} value={preference} onChange={setPreference} />
+        <Text style={{ color: colors.foregroundMuted, fontSize: 13, marginTop: SPACING.md }}>
+          {t('v2.settings.language')}
+        </Text>
+        <SegmentedControl options={languageOptions} value={langPreference} onChange={setLangPreference} />
+      </View>
+      <AppIconRow />
+      <ToggleRow
+        icon={Vibrate}
+        label={t('v2.settings.hapticsUiFeedback')}
+        description={t('v2.settings.hapticsUiFeedbackHint')}
+        value={settings.haptics.uiFeedback}
+        // ToggleRow fires the confirming haptic itself, AFTER the change —
+        // so this row demonstrates exactly what it controls.
+        onValueChange={(v) => setHaptics('uiFeedback', v)}
+        last
+      />
+    </Section>
   )
 }
 
-function AboutSection() {
+/** The page's closing note: once, at the very bottom. */
+export function SettingsFooterNote() {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  return (
+    <Text
+      style={{
+        color: colors.foregroundSubtle,
+        fontSize: 12,
+        textAlign: 'center',
+        lineHeight: 17,
+        paddingHorizontal: SPACING.lg,
+      }}
+    >
+      {t('v2.settings.footerNote')}
+    </Text>
+  )
+}
+
+export function AboutSection() {
   const { t } = useTranslation()
   const notice = useNotice()
   const [checkingUpdate, setCheckingUpdate] = useState(false)
