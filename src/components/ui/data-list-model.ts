@@ -1,8 +1,9 @@
 /**
  * DataList's pure half: the structural shape of a headless table model (the viewer does not depend
  * on `@dominevo/ui-library`; a plugin hands over what `useDataTable` returned) and the labels and
- * chips derived from it. Nothing here renders.
+ * facets derived from it. Nothing here renders.
  */
+import type { LibraryFilterDef, LibraryFilterSection } from './LibraryFilterBar.js'
 
 export type KitSortDirection = 'asc' | 'desc'
 
@@ -45,12 +46,8 @@ export interface KitTableController<Row> {
   readonly setSort: (sort: KitTableSort | null) => void
 }
 
-/** An enum filter with more options than this opens a sheet instead of drawing one chip per option. */
-export const INLINE_OPTION_LIMIT = 6
-
-export type ChipSpec =
-  | { readonly kind: 'option'; readonly key: string; readonly filterId: string; readonly value: string; readonly label: string; readonly count: number; readonly selected: boolean }
-  | { readonly kind: 'menu'; readonly key: string; readonly filterId: string; readonly label: string; readonly selectedCount: number }
+/** A facet with more options than this gets a search box in its picker. */
+export const SEARCHABLE_OPTION_LIMIT = 6
 
 /** True for the headless boolean filter: its options are exactly `'true'` and `'false'`. */
 export function isBooleanFilter(filter: KitTableFilter): boolean {
@@ -58,33 +55,49 @@ export function isBooleanFilter(filter: KitTableFilter): boolean {
   return values.length === 2 && values[0] === 'false' && values[1] === 'true'
 }
 
-export interface ChipLabels {
+export interface FacetLabels {
   /** `(filterId, value) => text`; absent or undefined = the raw value. */
   readonly optionLabel?: (filterId: string, value: string) => string | undefined
-  /** The label of a boolean filter's "false" chip, e.g. "Not {{label}}". */
+  /** The label of a boolean filter's "false" answer, e.g. "Not {{label}}". */
   readonly negated: (label: string) => string
+  /** The search box placeholder of a long facet. */
+  readonly searchPlaceholder: string
+  /** A pick on `(filterId, value)`. */
+  readonly onToggle: (filterId: string, value: string) => void
 }
 
-/** One chip per option for a small filter, one menu chip for a large one. Empty filters draw nothing. */
-export function buildChips(filters: readonly KitTableFilter[], labels: ChipLabels): readonly ChipSpec[] {
-  const chips: ChipSpec[] = []
-  for (const filter of filters) {
-    if (filter.options.length === 0) continue
-    if (isBooleanFilter(filter)) {
-      for (const option of filter.options) {
-        const label = option.value === 'true' ? filter.label : labels.negated(filter.label)
-        chips.push({ kind: 'option', key: `${filter.id}:${option.value}`, filterId: filter.id, value: option.value, label, count: option.count, selected: option.selected })
+/**
+ * One facet per filter, ALWAYS drawn by the Library filter bar: a chip stating how many answers are
+ * picked, opening the anchored multi-select picker whatever the number of options (the Library's
+ * pattern, operator 2026-12). Each answer row carries its count; a long list is searchable. A filter
+ * with no options draws nothing.
+ */
+export function buildFacets(filters: readonly KitTableFilter[], labels: FacetLabels): readonly LibraryFilterDef[] {
+  return filters
+    .filter((filter) => filter.options.length > 0)
+    .map((filter) => {
+      const boolean = isBooleanFilter(filter)
+      const text = (value: string): string => {
+        if (boolean) return value === 'true' ? filter.label : labels.negated(filter.label)
+        return labels.optionLabel?.(filter.id, value) ?? value
       }
-    } else if (filter.options.length > INLINE_OPTION_LIMIT) {
-      chips.push({ kind: 'menu', key: filter.id, filterId: filter.id, label: filter.label, selectedCount: filter.options.filter((o) => o.selected).length })
-    } else {
-      for (const option of filter.options) {
-        const label = labels.optionLabel?.(filter.id, option.value) ?? option.value
-        chips.push({ kind: 'option', key: `${filter.id}:${option.value}`, filterId: filter.id, value: option.value, label, count: option.count, selected: option.selected })
+      const section: LibraryFilterSection = {
+        title: filter.label,
+        options: filter.options.map((o) => ({ key: o.value, label: `${text(o.value)} · ${String(o.count)}` })),
+        selected: filter.options.filter((o) => o.selected).map((o) => o.value),
+        onToggle: (value) => {
+          labels.onToggle(filter.id, value)
+        },
+        ...(filter.options.length > SEARCHABLE_OPTION_LIMIT ? { searchPlaceholder: labels.searchPlaceholder } : {}),
       }
-    }
-  }
-  return chips
+      return {
+        id: filter.id,
+        label: filter.label,
+        count: section.selected.length,
+        sections: [section],
+        testID: `data-list-filter-${filter.id}`,
+      }
+    })
 }
 
 /** The sort button's text: the column label and an arrow, or the "unsorted" text. */

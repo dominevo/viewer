@@ -206,8 +206,9 @@ hub admin installs it.
 The table logic is `useDataTable(definition, rows)` from `@dominevo/ui-library/headless` (bundled
 in the plugin, not a host module). `DataList` is the viewer's presentation of what it returns: a sticky
 header with a search field and a sort button (a sheet of the sortable columns; the current column flips
-direction), a scrolling row of multi-select filter chips with counts and a Clear chip (a filter with more
-than six options is one chip that opens a sheet), then the rows and "N of M · sorted by X".
+direction), the Library's filter bar (one chip per filter, each opening the same anchored multi-select picker
+with the counts in its rows, whatever the number of options; a boolean filter is an answer pair "X" /
+"Not X"; a Reset chip while something is narrowed), then the rows and "N of M · sorted by X".
 
 ```tsx
 const table = useDataTable(definition, rows)

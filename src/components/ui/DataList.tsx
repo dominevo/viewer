@@ -5,8 +5,8 @@
  * cannot disagree.
  *
  * Sticky header: search field, sort button (opens a sheet of sortable columns; tapping the current
- * column flips the direction), then a horizontally scrolling row of multi-select filter chips with
- * their counts and a Clear chip. A filter with many options is one chip that opens a sheet.
+ * column flips the direction), then the Library's filter bar: one chip per facet, each opening the
+ * same anchored multi-select picker (counts in its rows), and a Reset chip.
  */
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
@@ -19,12 +19,11 @@ import { appIconFor } from '../../apps/app-icons.js'
 import { kitIconFor } from '../../plugins/kit-shell.js'
 import { SkeletonBox } from './SkeletonBox.js'
 import { EmptyState } from './EmptyState.js'
-import { FilterChip } from './FilterChip.js'
+import { LibraryFilterBar } from './LibraryFilterBar.js'
 import { MenuRow } from './MenuRow.js'
 import { PickerSearchRow, PickerSheet, PickerSheetButton } from './PickerSheet.js'
 import {
-  buildChips,
-  hasActiveFilter,
+  buildFacets,
   nextSortForColumn,
   sortButtonLabel,
   type KitTableController,
@@ -128,19 +127,18 @@ export function DataList<Row>({
   }, [table.rows, table.sort, columns, defaultOrder, keyExtractor, signature])
   const items = useMemo(() => groupRows(ordered, groupBy), [ordered, groupBy])
   const [sortOpen, setSortOpen] = useState(false)
-  const [menuFilterId, setMenuFilterId] = useState<string | null>(null)
 
-  const chips = useMemo(
+  const facets = useMemo(
     () =>
-      buildChips(table.filters, {
+      buildFacets(table.filters, {
         negated: (label) => t('v2.dataList.negated', { label }),
+        searchPlaceholder: t('v2.dataList.searchPlaceholder'),
+        onToggle: table.toggleFilter,
         ...(optionLabel !== undefined ? { optionLabel } : {}),
       }),
-    [table.filters, optionLabel, t],
+    [table.filters, table.toggleFilter, optionLabel, t],
   )
-  const active = hasActiveFilter(table)
   const sortText = sortButtonLabel(table.sort, sortColumns, t('v2.dataList.sortButton'))
-  const menuFilter = table.filters.find((f) => f.id === menuFilterId) ?? null
 
   const clear = useCallback(() => {
     table.clearFilters()
@@ -178,36 +176,8 @@ export function DataList<Row>({
           </Pressable>
         ) : null}
       </View>
-      {chips.length > 0 || active ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>
-          {active ? <FilterChip label={t('v2.dataList.clear')} active={false} onPress={clear} accessibilityLabel={t('v2.dataList.clearAll')} /> : null}
-          {chips.map((chip) =>
-            chip.kind === 'option' ? (
-              <FilterChip
-                key={chip.key}
-                label={chip.label}
-                value={String(chip.count)}
-                active={chip.selected}
-                disabled={chip.count === 0 && !chip.selected}
-                onPress={() => {
-                  table.toggleFilter(chip.filterId, chip.value)
-                }}
-                role="button"
-              />
-            ) : (
-              <FilterChip
-                key={chip.key}
-                label={chip.label}
-                count={chip.selectedCount}
-                active={chip.selectedCount > 0}
-                menu
-                onPress={() => {
-                  setMenuFilterId(chip.filterId)
-                }}
-              />
-            ),
-          )}
-        </ScrollView>
+      {facets.length > 0 ? (
+        <LibraryFilterBar filters={facets} onReset={clear} testID={testID === undefined ? undefined : `${testID}-filters`} />
       ) : null}
       {headerColumns.length > 0 ? (
         <View style={[styles.columnHeader, { borderBottomColor: colors.border }]} testID={testID === undefined ? undefined : `${testID}-columns`}>
@@ -384,44 +354,6 @@ export function DataList<Row>({
           </ScrollView>
         </PickerSheet>
       ) : null}
-      {menuFilter !== null ? (
-        <PickerSheet
-          title={menuFilter.label}
-          onClose={() => {
-            setMenuFilterId(null)
-          }}
-          headerRight={
-            <PickerSheetButton
-              label={t('v2.common.done')}
-              primary
-              onPress={() => {
-                setMenuFilterId(null)
-              }}
-            >
-              <Check size={16} color={colors.primaryForeground} />
-            </PickerSheetButton>
-          }
-        >
-          <ScrollView style={{ maxHeight: height * 0.5 }}>
-            {menuFilter.options.map((option) => (
-              <MenuRow
-                key={option.value}
-                label={optionLabel?.(menuFilter.id, option.value) ?? option.value}
-                selected={option.selected}
-                trailing={
-                  <View style={styles.optionTrailing}>
-                    <Text style={[styles.optionCount, { color: colors.foregroundMuted }]}>{String(option.count)}</Text>
-                    {option.selected ? <Check size={16} color={colors.primary} /> : null}
-                  </View>
-                }
-                onPress={() => {
-                  table.toggleFilter(menuFilter.id, option.value)
-                }}
-              />
-            ))}
-          </ScrollView>
-        </PickerSheet>
-      ) : null}
     </View>
   )
 }
@@ -496,9 +428,6 @@ const styles = StyleSheet.create({
     maxWidth: '45%',
   },
   sortText: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium, flexShrink: 1 },
-  chips: { gap: SPACING.md, paddingHorizontal: SPACING.xs },
   separator: { height: SPACING.sm },
   footer: { textAlign: 'center', fontSize: TYPOGRAPHY.size.sm, paddingVertical: SPACING.xl },
-  optionTrailing: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
-  optionCount: { fontSize: TYPOGRAPHY.size.sm },
 })

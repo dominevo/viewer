@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  INLINE_OPTION_LIMIT,
-  buildChips,
+  SEARCHABLE_OPTION_LIMIT,
+  buildFacets,
   hasActiveFilter,
   isBooleanFilter,
   nextSortForColumn,
@@ -9,35 +9,57 @@ import {
   type KitTableFilter,
 } from '../data-list-model.js'
 
-const labels = { negated: (l: string) => `Not ${l}` }
+const toggled: string[] = []
+const labels = {
+  negated: (l: string) => `Not ${l}`,
+  searchPlaceholder: 'Search',
+  onToggle: (f: string, v: string) => {
+    toggled.push(`${f}:${v}`)
+  },
+}
 const opt = (value: string, count = 1, selected = false) => ({ value, count, selected })
 
-describe('buildChips', () => {
-  it('draws one chip per option of a small enum, with its count', () => {
-    const filters: KitTableFilter[] = [{ id: 'room', label: 'Room', options: [opt('Kitchen', 3), opt('Hall', 2, true)] }]
-    const chips = buildChips(filters, labels)
-    expect(chips.map((c) => (c.kind === 'option' ? [c.label, c.count, c.selected] : null))).toEqual([['Kitchen', 3, false], ['Hall', 2, true]])
+describe('buildFacets', () => {
+  it('draws ONE facet per filter, however few the options (no inline chip per option)', () => {
+    const filters: KitTableFilter[] = [
+      { id: 'room', label: 'Room', options: [opt('Kitchen', 3), opt('Hall', 2, true)] },
+      { id: 'type', label: 'Type', options: [opt('a'), opt('b')] },
+    ]
+    const facets = buildFacets(filters, labels)
+    expect(facets.map((f) => f.label)).toEqual(['Room', 'Type'])
+    expect(facets[0]).toMatchObject({ id: 'room', count: 1 })
   })
 
-  it('opens one menu chip for a large enum and reports how many are picked', () => {
-    const options = Array.from({ length: INLINE_OPTION_LIMIT + 1 }, (_, i) => opt(`v${String(i)}`, 1, i < 2))
-    const chips = buildChips([{ id: 'type', label: 'Type', options }], labels)
-    expect(chips).toHaveLength(1)
-    expect(chips[0]).toMatchObject({ kind: 'menu', label: 'Type', selectedCount: 2 })
+  it('puts every option, with its count, in the facet picker; a pick toggles the filter', () => {
+    const facets = buildFacets([{ id: 'room', label: 'Room', options: [opt('Kitchen', 3), opt('Hall', 2, true)] }], labels)
+    const section = facets[0]?.sections?.[0]
+    expect(section?.options.map((o) => o.label)).toEqual(['Kitchen \u00b7 3', 'Hall \u00b7 2'])
+    expect(section?.selected).toEqual(['Hall'])
+    section?.onToggle('Kitchen')
+    expect(toggled).toEqual(['room:Kitchen'])
   })
 
-  it('names a boolean filter by its label and its negation', () => {
+  it('searches only a long list', () => {
+    const long = Array.from({ length: SEARCHABLE_OPTION_LIMIT + 1 }, (_, i) => opt(`v${String(i)}`))
+    const facets = buildFacets([{ id: 'l', label: 'L', options: long }, { id: 's', label: 'S', options: [opt('x')] }], labels)
+    expect(facets[0]?.sections?.[0]?.searchPlaceholder).toBe('Search')
+    expect(facets[1]?.sections?.[0]?.searchPlaceholder).toBeUndefined()
+  })
+
+  it('names a boolean filter\'s answers by its label and its negation', () => {
     const filter: KitTableFilter = { id: 'low', label: 'Low battery', options: [opt('true', 1), opt('false', 4)] }
     expect(isBooleanFilter(filter)).toBe(true)
-    expect(buildChips([filter], labels).map((c) => c.label)).toEqual(['Low battery', 'Not Low battery'])
+    const section = buildFacets([filter], labels)[0]?.sections?.[0]
+    expect(section?.options.map((o) => o.label)).toEqual(['Low battery \u00b7 1', 'Not Low battery \u00b7 4'])
   })
 
   it('applies the caller\'s option label and skips a filter with no options', () => {
-    const chips = buildChips(
+    const facets = buildFacets(
       [{ id: 's', label: 'S', options: [opt('ok')] }, { id: 'empty', label: 'E', options: [] }],
       { ...labels, optionLabel: (_f, v) => (v === 'ok' ? 'All good' : undefined) },
     )
-    expect(chips.map((c) => c.label)).toEqual(['All good'])
+    expect(facets).toHaveLength(1)
+    expect(facets[0]?.sections?.[0]?.options[0]?.label).toBe('All good \u00b7 1')
   })
 })
 
