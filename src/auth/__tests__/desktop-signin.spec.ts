@@ -6,6 +6,8 @@ import {
   findDesktopBridge,
   pinMismatchOrigin,
   runDesktopSignin,
+  startDesktopSignin,
+  desktopFailureKey,
   type DesktopSigninDeps,
 } from '../desktop-signin.js'
 import type { PkcePrimitives } from '../../device-cert/pkce.js'
@@ -117,5 +119,49 @@ describe('desktop sign-in', () => {
     // @ts-expect-error a status the bridge types do not know
     const out = await runDesktopSignin(deps(bridge(vi.fn(), odd)), 'https://hub.example')
     expect(out).toEqual({ status: 'failed', reason: 'hub-brand-new' })
+  })
+})
+
+describe('cancellable desktop sign-in', () => {
+  const pending = (): { open: DesktopViewerBridge['openAuthSession']; settle: (r: Awaited<ReturnType<DesktopViewerBridge['openAuthSession']>>) => void } => {
+    let settle: (r: Awaited<ReturnType<DesktopViewerBridge['openAuthSession']>>) => void = () => undefined
+    const p = new Promise<Awaited<ReturnType<DesktopViewerBridge['openAuthSession']>>>((resolve) => {
+      settle = resolve
+    })
+    return { open: () => p, settle }
+  }
+  const flush = () => new Promise<void>((r) => setTimeout(r, 0))
+
+  it('cancel stops waiting at once, asks the shell to close its window, and ignores the late answer', async () => {
+    const w = pending()
+    const b = bridge(w.open)
+    const close = vi.fn(async () => undefined)
+    Reflect.set(b, 'cancelAuthSession', close)
+    const handle = startDesktopSignin(deps(b), 'https://hub.example')
+    await flush()
+    handle.cancel()
+    await expect(handle.result).resolves.toEqual({ status: 'abandoned' })
+    expect(close).toHaveBeenCalledTimes(1)
+    w.settle({ status: 'failed', reason: 'timeout' })
+    await flush()
+    await expect(handle.result).resolves.toEqual({ status: 'abandoned' })
+  })
+
+  it('still stops waiting for a shell without cancelAuthSession', async () => {
+    const w = pending()
+    const handle = startDesktopSignin(deps(bridge(w.open)), 'https://hub.example')
+    await flush()
+    handle.cancel()
+    await expect(handle.result).resolves.toEqual({ status: 'abandoned' })
+  })
+
+  it('passes the leg outcome through when nobody cancels', async () => {
+    const handle = startDesktopSignin(deps(bridge(async () => ({ status: 'cancelled' }))), 'https://hub.example')
+    await expect(handle.result).resolves.toEqual({ status: 'cancelled' })
+  })
+
+  it('names the timeout apart from other failures', () => {
+    expect(desktopFailureKey('timeout')).toBe('v2.login.desktopTimedOut')
+    expect(desktopFailureKey('hub-unreachable')).toBe('v2.login.handoffFailed')
   })
 })

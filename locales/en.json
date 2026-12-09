@@ -2571,6 +2571,8 @@
       "back": "Back",
       "or": "or",
       "handoffFailed": "Sign-in with Dominevo failed — try again or use username and password",
+      "desktopTimedOut": "The sign-in window timed out. You can try again.",
+      "desktopCancel": "Cancel",
       "appError": {
         "sso-not-linked": "This account is not linked to your Dominevo user. Link it from your profile, or use your password.",
         "sso-state": "The sign-in was opened in a different browser. Start it again from this app.",

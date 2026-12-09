@@ -144,3 +144,55 @@ export async function runDesktopSignin(deps: DesktopSigninDeps, hubUrl: string):
   log.info('login', 'Desktop sign-in completed')
   return { status: 'code', code: parsed.code, codeVerifier: pkce.codeVerifier, state: pkce.state }
 }
+
+/** What a cancellable sign-in settles with: the leg's outcome, or `abandoned` when the person cancelled first. */
+export type CancellableSigninOutcome = DesktopSigninOutcome | { readonly status: 'abandoned' }
+
+export interface DesktopSigninHandle {
+  readonly result: Promise<CancellableSigninOutcome>
+  /** Stops waiting at once and asks the shell to close its window (when it can); a late answer is ignored. */
+  readonly cancel: () => void
+}
+
+/** The shell's `cancelAuthSession`, or null for a shell that lacks it (feature-detected like `openAuthSession`). */
+function cancelMethod(bridge: DesktopViewerBridge): (() => unknown) | null {
+  const method: unknown = Reflect.get(bridge, 'cancelAuthSession')
+  return typeof method === 'function' ? () => Reflect.apply(method, bridge, []) : null
+}
+
+/**
+ * `runDesktopSignin` that the person can walk away from. `cancel()` resolves `result` with
+ * `abandoned` immediately — whether or not the shell can close its window — and whatever the
+ * abandoned run settles with afterwards is dropped.
+ */
+export function startDesktopSignin(deps: DesktopSigninDeps, hubUrl: string): DesktopSigninHandle {
+  let abandon: (outcome: CancellableSigninOutcome) => void = () => undefined
+  const abandoned = new Promise<CancellableSigninOutcome>((resolve) => {
+    abandon = resolve
+  })
+  const run: Promise<CancellableSigninOutcome> = runDesktopSignin(deps, hubUrl)
+  const result = Promise.race([run, abandoned])
+  // A late rejection of the abandoned run must not surface as unhandled.
+  run.catch(() => undefined)
+  let cancelled = false
+  const cancel = (): void => {
+    if (cancelled) return
+    cancelled = true
+    abandon({ status: 'abandoned' })
+    const close = cancelMethod(deps.bridge)
+    if (close === null) return
+    try {
+      Promise.resolve(close()).catch((err: unknown) => {
+        deps.log.warn('login', 'Desktop sign-in window could not be closed', { message: err instanceof Error ? err.message : String(err) })
+      })
+    } catch (err) {
+      deps.log.warn('login', 'Desktop sign-in window could not be closed', { message: err instanceof Error ? err.message : String(err) })
+    }
+  }
+  return { result, cancel }
+}
+
+/** The login-screen message key for a `failed` outcome: a closed-by-timeout window can simply be retried. */
+export function desktopFailureKey(reason: string): 'v2.login.desktopTimedOut' | 'v2.login.handoffFailed' {
+  return reason === 'timeout' ? 'v2.login.desktopTimedOut' : 'v2.login.handoffFailed'
+}

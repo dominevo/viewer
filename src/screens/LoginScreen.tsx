@@ -27,7 +27,7 @@ import { runAppLoginHandoff } from '../device-cert/run-app-login-handoff.js'
 import { isForeignOrigin, webHandoffErrorKey } from '../auth/web-handoff.js'
 import { startWebSignin, type WebSigninRun } from '../auth/web-signin-flow.js'
 import { handoffLang } from '../device-cert/app-login-handoff.js'
-import { findDesktopBridge, runDesktopSignin } from '../auth/desktop-signin.js'
+import { desktopFailureKey, findDesktopBridge, startDesktopSignin, type DesktopSigninHandle } from '../auth/desktop-signin.js'
 import { forgetNoticeKey, parseForgetResult, shellExtras } from '../auth/desktop-shell.js'
 import { Button } from '../components/ui/Button.js'
 import { DesktopUpdateLine } from '../components/DesktopUpdateLine.js'
@@ -35,7 +35,7 @@ import { useConfirm, useNotice } from '../components/ui/confirm.js'
 import { expoPkcePrimitives } from '../device-cert/pkce-expo.js'
 import i18n from '../app/i18n.js'
 import { log } from '../lib/logger.js'
-import { importMigratedHubs, migratedHubSuggestions, prefillUrl } from '../auth/migrated-hubs.js'
+import { importMigratedHubs, migratedHubSuggestions, prefillUrl, verifyMigratedHubUrls } from '../auth/migrated-hubs.js'
 import { HubSuggestions } from '../components/HubSuggestions.js'
 import { announcedHttpTwin, chooseHubUrl } from '../connection/hub-reach.js'
 import type { CandidateProbeDeps } from '../connection/candidate-probe.js'
@@ -227,6 +227,25 @@ export function LoginScreen({
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the login screen mounts
   }, [])
+  // A migrated address is offered only once its /health answered (the stored list is untouched).
+  const migratedCandidates = useMemo(() => migratedHubSuggestions(migratedHubUrls, hubSearch.hubs), [migratedHubUrls, hubSearch.hubs])
+  const migratedKey = migratedCandidates.map((hub) => hub.url).join('\n')
+  const [aliveMigrated, setAliveMigrated] = useState<readonly string[]>([])
+  const reportedMigrated = useRef(new Set<string>())
+  useEffect(() => {
+    const urls = migratedKey.length === 0 ? [] : migratedKey.split('\n')
+    if (urls.length === 0) {
+      setAliveMigrated([])
+      return
+    }
+    let stale = false
+    void verifyMigratedHubUrls(urls, { ...hubProbeDeps(), log, reported: reportedMigrated.current }).then((alive) => {
+      if (!stale) setAliveMigrated(alive)
+    })
+    return () => {
+      stale = true
+    }
+  }, [migratedKey])
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -474,6 +493,8 @@ export function LoginScreen({
   // The run waiting on the hub's window, if any. A click while one waits REPLACES it (the escape for a
   // window the person closed): the old run is cancelled and clears its own listener and pending entry.
   const webRun = useRef<WebSigninRun | null>(null)
+  // The desktop sign-in waiting on the shell's window, if any (cancelled from the screen).
+  const desktopRun = useRef<DesktopSigninHandle | null>(null)
   /** The desktop shell's sign-in: its bridge runs the hub's app flow in a shell window (src/auth/desktop-signin.ts). */
   const handleDesktopSignIn = async (bridge: NonNullable<ReturnType<typeof findDesktopBridge>>): Promise<void> => {
     if (submitting) return
@@ -485,12 +506,14 @@ export function LoginScreen({
     setError('')
     setResettableOrigin(null)
     setSubmitting(true)
+    const handle = startDesktopSignin(
+      { bridge, pkce: expoPkcePrimitives, log, lang: handoffLang(i18n.resolvedLanguage) },
+      trimmedUrl,
+    )
+    desktopRun.current = handle
     try {
-      const leg = await runDesktopSignin(
-        { bridge, pkce: expoPkcePrimitives, log, lang: handoffLang(i18n.resolvedLanguage) },
-        trimmedUrl,
-      )
-      if (leg.status === 'cancelled') return
+      const leg = await handle.result
+      if (leg.status === 'cancelled' || leg.status === 'abandoned') return
       if (leg.status === 'hub-declined') {
         setError(t('v2.login.desktopCert.notTrusted'))
         return
@@ -510,7 +533,7 @@ export function LoginScreen({
         return
       }
       if (leg.status === 'failed') {
-        setError(t('v2.login.handoffFailed'))
+        setError(t(desktopFailureKey(leg.reason)))
         return
       }
       const outcome = await redeemBoundHandoffCode(trimmedUrl, leg)
@@ -524,8 +547,21 @@ export function LoginScreen({
       log.warn('login', 'Desktop sign-in failed', { message: err instanceof Error ? err.message : String(err) })
       setError(getErrorMessage(err, t('v2.login.handoffFailed')))
     } finally {
-      setSubmitting(false)
+      // A newer attempt owns the screen now; the abandoned one must not reset it.
+      if (desktopRun.current === handle) {
+        desktopRun.current = null
+        setSubmitting(false)
+      }
     }
+  }
+
+  /** Cancel the pending desktop sign-in: the screen is idle at once, the shell closes its window when it can. */
+  const handleCancelDesktopSignIn = (): void => {
+    const handle = desktopRun.current
+    if (handle === null) return
+    desktopRun.current = null
+    handle.cancel()
+    setSubmitting(false)
   }
 
   /** Forget the certificate the shell holds for the hub (after a confirm), then sign in again: the shell asks for trust afresh. */
@@ -726,6 +762,9 @@ export function LoginScreen({
                 onPress={() => void handleForgetCertificate(desktopBridgeNow, resettableOrigin)}
               />
             )}
+            {submitting && desktopRun.current !== null && (
+              <Button label={t('v2.login.desktopCancel')} kind="secondary" onPress={handleCancelDesktopSignIn} />
+            )}
             {slowHost !== null && (
               <Text
                 accessibilityLiveRegion="polite"
@@ -738,7 +777,7 @@ export function LoginScreen({
             {phase === 'credentials' && (
               <HubSuggestions
                 status={hubSearch.status}
-                hubs={[...hubSearch.hubs, ...migratedHubSuggestions(migratedHubUrls, hubSearch.hubs)]}
+                hubs={[...hubSearch.hubs, ...migratedCandidates.filter((hub) => aliveMigrated.includes(hub.url))]}
                 onPick={(hub) => {
                   setUrlSeeded(true)
                   // The https LAN address first, the announced http twin when the

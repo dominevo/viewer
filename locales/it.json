@@ -2571,6 +2571,8 @@
       "back": "Indietro",
       "or": "oppure",
       "handoffFailed": "Accesso con Dominevo non riuscito — riprova oppure usa nome utente e password",
+      "desktopTimedOut": "La finestra di accesso è scaduta. Puoi riprovare.",
+      "desktopCancel": "Annulla",
       "appError": {
         "sso-not-linked": "Questo account non è collegato al tuo utente Dominevo. Collegalo dal profilo, oppure usa la password.",
         "sso-state": "L'accesso è stato aperto in un altro browser. Riavvialo da questa app.",
