@@ -16,6 +16,12 @@ import { useServer } from '../../app/ServerProvider.js'
 import { CertificateDetailsSheet } from './CertificateDetailsSheet.js'
 import { useDeviceEnrollment } from '../../device-cert/DeviceEnrollmentProvider.js'
 
+/** Whether the section has anything to show: a hub that cannot do it, on a device that holds nothing, shows nothing. */
+export function useThisDeviceSectionVisible(): boolean {
+  const { record, available } = useDeviceEnrollment()
+  return !(record === undefined || (record === null && !available))
+}
+
 export function ThisDeviceSection() {
   const { t } = useTranslation()
   const locale = useDateLocale()

@@ -97,9 +97,8 @@ describe('the routes that already exist keep resolving', () => {
     expect(src).not.toContain("router.push('/exports')")
   })
 
-  it('Settings mounts the two settings levels (the share/import section is gone)', () => {
+  it('Settings has no share/import section', () => {
     const src = readSettings()
-    expect(src).toContain('<SettingsLevelsSection')
     expect(src).not.toContain('ViewerSettingsShareSection')
   })
 

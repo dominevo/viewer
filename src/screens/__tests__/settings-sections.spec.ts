@@ -1,7 +1,7 @@
 /**
  * Source guards for the Settings screen's SECTION inventory (2026-08-18,
  * regrouped into four segments on 2026-10-08 — operator-approved design:
- * Account / Viewing / App / Advanced, see `settings/settings-segments.ts`).
+ * Account / Viewing / App / Advanced; the shell's General settings is one page since #1065).
  *
  * Three sections changed shape on the operator's instruction and each removal
  * has a way of coming back by accident, so each assertion names what it holds
@@ -200,16 +200,13 @@ describe('their wording exists in both locales', () => {
   }
 })
 
-describe('the shell segments and the Viewer tab', () => {
-  it('the shell draws them with the Library tab\'s selector', () => {
-    expect(read(SEGMENT_FILES.shell)).toContain('<ScopeBar')
-    expect(read('src/screens/LibraryScreen.tsx')).toContain('<ScopeBar')
-  })
-
-  it('the shell remembers the segment for the session, in the device-settings store', () => {
+describe('the shell General settings and the Viewer tab', () => {
+  it('the shell is one page: App then Advanced, no segment selector', () => {
     const shell = read(SEGMENT_FILES.shell)
-    expect(shell).toContain('s.settings.settingsSegment')
-    expect(shell).toContain('setSettingsSegment')
+    expect(shell).not.toContain('<ScopeBar')
+    expect(shell).not.toContain('settingsSegment')
+    expect(shell.indexOf('<AppSegment')).toBeGreaterThan(-1)
+    expect(shell.indexOf('<AdvancedSegment')).toBeGreaterThan(shell.indexOf('<AppSegment'))
   })
 
   it('each segment owns its sections', () => {
@@ -217,7 +214,7 @@ describe('the shell segments and the Viewer tab', () => {
       shell: [],
       tab: ['<ViewingSegment'],
       viewing: ['v2.settings.streamDefaults', 'v2.settings.timeline', 'v2.settings.highlightAppearance'],
-      app: ['v2.settings.general', '<SettingsLevelsSection', 'v2.settings.aboutUpdates'],
+      app: ['v2.settings.general', 'v2.settings.aboutUpdates'],
       advanced: ['<NetworkSection', 'v2.settings.diagnostics', 'v2.settings.data'],
     }
     for (const [file, marks] of Object.entries(owns)) {
@@ -229,7 +226,7 @@ describe('the shell segments and the Viewer tab', () => {
   it('the Settings tab is the viewer settings alone: no segments, no shared sections', () => {
     const tab = read(SEGMENT_FILES.tab)
     expect(tab).not.toContain('<ScopeBar')
-    for (const mark of ['<AppSegment', '<AdvancedSegment', '<NetworkSection', '<SettingsLevelsSection']) {
+    for (const mark of ['<AppSegment', '<AdvancedSegment', '<NetworkSection']) {
       expect(tab, `the Settings tab still renders ${mark}`).not.toContain(mark)
     }
   })
@@ -259,8 +256,8 @@ describe('the shell segments and the Viewer tab', () => {
     expect(read('app/(app)/settings/sign-in.tsx')).toContain('href="/account"')
   })
 
-  it('the network poll is gated on the segment being shown, not only the tab', () => {
-    expect(read(SEGMENT_FILES.shell)).toContain('active={screenActive && key === segment}')
+  it('the network poll is gated on the screen being the active one', () => {
+    expect(read(SEGMENT_FILES.shell)).toContain('active={screenActive}')
     expect(read('src/screens/settings/NetworkSection.tsx')).toContain('if (!active) return')
   })
 })

@@ -788,6 +788,7 @@
       "info": "Info",
       "app": "App",
       "version": "Version",
+      "desktopApp": "Desktop app",
       "noServer": "No server",
       "footerNote": "Dominevo connects to a single Dominevo hub. Cameras, grids and events are managed by the server.",
       "language": "Language",
@@ -928,32 +929,9 @@
       "overlaySizeMedium": "Medium",
       "overlaySizeLarge": "Large",
       "general": "General",
-      "segments": {
-        "app": "App",
-        "advanced": "Advanced"
-      },
       "diagnostics": "Diagnostics",
       "data": "Data",
       "aboutUpdates": "About & updates",
-      "levels": {
-        "deviceTitle": "This device",
-        "deviceHint": "Stream quality, toolbar and gallery density, theme, favourites, debug mode — they stay on this device.",
-        "accountTitle": "Account on “{{hub}}”",
-        "accountHint": "Colours, timeline, grids, cameras, language — they belong to your account on this hub.",
-        "syncedNow": "Synced just now",
-        "syncedMinutes": "Synced {{count}} min ago",
-        "syncedHours": "Synced {{count}} h ago",
-        "syncedDays": "Synced {{count}} d ago",
-        "syncing": "Syncing…",
-        "localOnly": "Local only",
-        "syncError": "Not synced: {{error}}",
-        "copyFrom": "Copy from “{{hub}}”",
-        "copyTitle": "Copy settings from “{{from}}”?",
-        "copyBody": "Your account settings on “{{to}}” are replaced with the ones from “{{from}}”. Settings on this device do not change.",
-        "copyConfirm": "Copy",
-        "localOnlyHub": "Local only — this hub does not keep account settings",
-        "localOnlyCredential": "Local only — this sign-in cannot reach account settings"
-      },
       "logsShare": "Share logs"
     },
     "nc": {

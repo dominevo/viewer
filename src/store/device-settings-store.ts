@@ -20,14 +20,11 @@ import {
   parseOverlaySize,
   type OverlaySize,
 } from '../components/camera/overlay/overlay-size.js'
-import { DEFAULT_SETTINGS_SEGMENT, type SettingsSegmentKey } from '../screens/settings/settings-segments.js'
 
 export interface DeviceSettings {
   /** Debug mode: raise log verbosity (capture `debug`-level logs across live /
    *  playback / scrub) and ship them to the connected server. Off by default. */
   readonly debugMode: boolean
-  /** The Settings tab's segment last shown in this session (memory only). */
-  readonly settingsSegment: SettingsSegmentKey
   /** How big the read-outs over a picture are (stream stats, device info,
    *  audio meter, occupancy, live viewers, …): a share of the stream's
    *  rendered video width, so it is a property of THIS screen. */
@@ -36,7 +33,6 @@ export interface DeviceSettings {
 
 export const DEVICE_SETTINGS_DEFAULTS: DeviceSettings = Object.freeze({
   debugMode: false,
-  settingsSegment: DEFAULT_SETTINGS_SEGMENT,
   overlaySize: DEFAULT_OVERLAY_SIZE,
 })
 
@@ -44,7 +40,6 @@ export const DEVICE_SETTINGS_DEFAULTS: DeviceSettings = Object.freeze({
 export const DEVICE_SETTINGS_LEVELS: Readonly<Record<keyof DeviceSettings, 'device' | 'ephemeral'>> = {
   debugMode: 'device',
   overlaySize: 'device',
-  settingsSegment: 'ephemeral',
 }
 
 /** AsyncStorage key for the persisted document. */
@@ -59,8 +54,6 @@ export function parseDeviceSettings(raw: string | null): DeviceSettings {
     const debugMode = 'debugMode' in data ? data.debugMode : undefined
     return {
       debugMode: typeof debugMode === 'boolean' ? debugMode : DEVICE_SETTINGS_DEFAULTS.debugMode,
-      // Ephemeral: a segment an older build stored is not read back.
-      settingsSegment: DEVICE_SETTINGS_DEFAULTS.settingsSegment,
       overlaySize: parseOverlaySize('overlaySize' in data ? data.overlaySize : undefined),
     }
   } catch {
@@ -73,7 +66,6 @@ interface DeviceSettingsState {
   readonly hydrated: boolean
   hydrate: () => Promise<void>
   setDebugMode: (on: boolean) => void
-  setSettingsSegment: (segment: SettingsSegmentKey) => void
   setOverlaySize: (size: OverlaySize) => void
 }
 
@@ -94,8 +86,7 @@ export const useDeviceSettingsStore = create<DeviceSettingsState>((set, get) => 
     try {
       await migrateDeviceLocalOnce()
       const raw = await AsyncStorage.getItem(DEVICE_SETTINGS_STORAGE_KEY)
-      // The segment is this session's: one picked before the read landed stays.
-      set({ settings: { ...parseDeviceSettings(raw), settingsSegment: get().settings.settingsSegment }, hydrated: true })
+      set({ settings: parseDeviceSettings(raw), hydrated: true })
     } catch (e) {
       log.error('settings', 'device-settings hydrate failed', { error: e instanceof Error ? e.message : String(e) })
       set({ hydrated: true })
@@ -106,11 +97,6 @@ export const useDeviceSettingsStore = create<DeviceSettingsState>((set, get) => 
     const settings: DeviceSettings = { ...get().settings, debugMode: on }
     set({ settings })
     persist(settings)
-  },
-
-  setSettingsSegment: (segment) => {
-    if (get().settings.settingsSegment === segment) return
-    set({ settings: { ...get().settings, settingsSegment: segment } })
   },
 
   setOverlaySize: (size) => {

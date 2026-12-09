@@ -29,3 +29,15 @@ export function settingsColumns(width: number): number {
   if (!Number.isFinite(width) || width < SETTINGS_TWO_COL_MIN) return 1
   return width >= SETTINGS_THREE_COL_MIN ? 3 : 2
 }
+
+/**
+ * Deals the items into `columns` stacks round-robin in source order (item i goes to column
+ * `i % columns`), so each column stays a vertical stack and a short section never leaves a hole
+ * beside a tall one.
+ */
+export function distributeColumns<T>(items: readonly T[], columns: number): readonly (readonly T[])[] {
+  const count = Math.max(1, Math.floor(columns))
+  const stacks: T[][] = Array.from({ length: count }, () => [])
+  items.forEach((item, i) => stacks[i % count]?.push(item))
+  return stacks
+}

@@ -28,7 +28,7 @@ import { KeyboardAwareScrollView } from '../../components/ui/KeyboardInset.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING } from '../../theme/tokens.js'
 import { SettingsGrid } from '../settings/SettingsGrid.js'
-import { ThisDeviceSection } from './ThisDeviceSection.js'
+import { ThisDeviceSection, useThisDeviceSectionVisible } from './ThisDeviceSection.js'
 import { TokensSection } from './tokens/TokensSection.js'
 import { PasswordSection } from './sign-in/PasswordSection.js'
 import { TotpSection } from './sign-in/TotpSection.js'
@@ -43,6 +43,7 @@ export const ACCOUNT_PATH = '/account'
 export function AccountScreen() {
   const { t } = useTranslation()
   const { colors } = useTheme()
+  const showThisDevice = useThisDeviceSectionVisible()
   return (
     <ReauthProvider>
       <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -52,7 +53,7 @@ export function AccountScreen() {
           contentContainerStyle={{ padding: SPACING.xl, paddingBottom: SPACING['3xl'], gap: SPACING['2xl'] }}
         >
           <SettingsGrid>
-            <ThisDeviceSection />
+            {showThisDevice ? <ThisDeviceSection /> : null}
             <TokensSection />
             <PasswordSection />
             <TotpSection />

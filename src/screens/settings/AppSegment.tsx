@@ -2,8 +2,6 @@
  * Settings → App: what is set once at install and rarely again.
  *
  *   • General          — theme, language, press feedback.
- *   • This device / Account on «hub» — the two levels every setting lives at,
- *                        the account sync status, and a copy from another hub.
  *   • About & updates  — version facts, what's new, the OTA check and the
  *                        native build behind it.
  *
@@ -34,7 +32,7 @@ import { SPACING } from '../../theme/tokens.js'
 import { AppIconRow } from './AppIconRow.js'
 import { NotificationsSection } from './NotificationsSection.js'
 import { SettingsGrid } from './SettingsGrid.js'
-import { SettingsLevelsSection } from './SettingsLevelsSection.js'
+import { useDesktopShellVersion } from './use-desktop-shell-version.js'
 import { NATIVE_BINARY, runningVersionRows, versionValue } from './running-version.js'
 
 export function AppSegment() {
@@ -82,8 +80,6 @@ export function AppSegment() {
 
         <NotificationsSection />
 
-        <SettingsLevelsSection />
-
         <AboutSection />
       </SettingsGrid>
       <Text
@@ -107,6 +103,7 @@ function AboutSection() {
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [whatsNew, setWhatsNew] = useState<WhatsNewHistory | null>(null)
   const versionRows = runningVersionRows()
+  const desktopVersion = useDesktopShellVersion()
 
   // The newest native build the hub publishes, against the one we run in.
   const { data: latestNative = null } = useNativeRelease()
@@ -153,6 +150,7 @@ function AboutSection() {
       <Section title={t('v2.settings.aboutUpdates')}>
         <Row icon={Info} label={t('v2.settings.app')} value="Dominevo" />
         <Row label={t('v2.settings.version')} value={versionValue(versionRows, 'app')} />
+        {desktopVersion === null ? null : <Row label={t('v2.settings.desktopApp')} value={desktopVersion} />}
         {NATIVE_BINARY ? (
           <>
             <Row label={t('v2.settings.buildNumber')} value={versionValue(versionRows, 'build')} />

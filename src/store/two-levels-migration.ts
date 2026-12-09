@@ -219,7 +219,7 @@ export function planTwoLevelsMigration(docs: TwoLevelsDocs, serverIds: readonly 
   scopeUnscoped(docs, serverIds, set, remove)
   trimPerHubDocs(docs, serverIds, set)
   moveGridLayouts(docs, set)
-  const device = dropEphemeral(docs[DEVICE_SETTINGS_STORAGE_KEY], DEVICE_SETTINGS_LEVELS)
+  const device = dropEphemeral(docs[DEVICE_SETTINGS_STORAGE_KEY], { ...DEVICE_SETTINGS_LEVELS, settingsSegment: 'ephemeral' })
   if (device !== null) set[DEVICE_SETTINGS_STORAGE_KEY] = JSON.stringify(device)
   for (const key of Object.values(RETIRED_STORAGE_KEYS)) if (present(docs, key)) remove.push(key)
   for (const base of RETIRED_PER_HUB_KEYS) {

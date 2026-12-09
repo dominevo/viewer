@@ -5,7 +5,7 @@
  * window, where the operator scrolls past nine sections to reach the last one.
  */
 import { describe, expect, it } from 'vitest'
-import { settingsColumns, SETTINGS_TWO_COL_MIN, SETTINGS_THREE_COL_MIN } from '../settings-grid.js'
+import { distributeColumns, settingsColumns, SETTINGS_TWO_COL_MIN, SETTINGS_THREE_COL_MIN } from '../settings-grid.js'
 
 describe('settingsColumns', () => {
   it('keeps one column on a phone', () => {

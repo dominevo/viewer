@@ -58,13 +58,4 @@ describe('memory-only fields', () => {
     expect(await disk(scopedStorageKey(CAMERA_LOCAL_STORAGE_KEY, 'hub-a'))).toEqual({ byId: { '101': { quality: 'low' } } })
     expect(useCameraLocalStore.getState().local.byId[101]?.timelineClasses).toEqual(['MARK-memory-dog'])
   })
-
-  it('the Settings segment is never written', async () => {
-    useDeviceSettingsStore.setState({ settings: DEVICE_SETTINGS_DEFAULTS, hydrated: true })
-    useDeviceSettingsStore.getState().setSettingsSegment('advanced')
-    useDeviceSettingsStore.getState().setDebugMode(true)
-    await Promise.resolve()
-    expect(await disk(DEVICE_SETTINGS_STORAGE_KEY)).toEqual({ debugMode: true, overlaySize: 'medium' })
-    expect(useDeviceSettingsStore.getState().settings.settingsSegment).toBe('advanced')
-  })
 })

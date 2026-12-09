@@ -3,7 +3,7 @@
  *
  * The page has nine sections. In one column an operator on a tablet or a
  * desktop window scrolls past all of them to reach the last — so above
- * `SETTINGS_TWO_COL_MIN` they wrap into two, and three on a very wide window.
+ * `SETTINGS_TWO_COL_MIN` they split into two vertical stacks, and three on a very wide window.
  *
  * ## Why the width comes from a LAYOUT event and not from the screen
  *
@@ -21,7 +21,7 @@ import { useState, type ReactNode } from 'react'
 import { Children, isValidElement } from 'react'
 import { View, type LayoutChangeEvent } from 'react-native'
 import { SPACING } from '../../theme/tokens.js'
-import { settingsColumns } from './settings-grid.js'
+import { distributeColumns, settingsColumns } from './settings-grid.js'
 
 export interface SettingsGridProps {
   readonly children: ReactNode
@@ -48,27 +48,19 @@ export function SettingsGrid({ children }: SettingsGridProps): React.JSX.Element
   }
   const items = Children.toArray(children).filter(isValidElement)
   return (
-    <View
-      onLayout={onLayout}
-      style={{
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'flex-start',
-        gap: SPACING['2xl'],
-      }}
-    >
-      {items.map((child, i) => (
+    <View onLayout={onLayout} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: SPACING['2xl'] }}>
+      {distributeColumns(items, columns).map((stack, c) => (
         <View
-          // The array is a static section list in source order — no ids, and
-          // nothing reorders. The index is the identity.
-          key={i}
+          // Columns are positional; nothing reorders.
+          key={c}
           style={{
+            gap: SPACING['2xl'],
             // Minus the gaps between columns, shared out. Without this the last
             // column overflows by exactly `gap × (columns - 1)`.
             width: (width - SPACING['2xl'] * (columns - 1)) / columns,
           }}
         >
-          {child}
+          {stack}
         </View>
       ))}
     </View>

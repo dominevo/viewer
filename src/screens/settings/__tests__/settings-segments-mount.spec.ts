@@ -1,12 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * The shell's General settings mounted: two segments (App, Advanced) behind the
- * Library tab's selector, one shown at a time, the choice written to the
- * device-local store. The Settings tab is the viewer's own settings, no segments.
+ * The shell's General settings mounted as one page (App, then Advanced). The Settings tab is
+ * the viewer's own settings, no segments.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import { cleanup, screen } from '@testing-library/react'
 import React from 'react'
 
 import { mountScreen } from '../../../testing/mount.js'
@@ -30,30 +29,13 @@ afterEach(() => {
   setTestPlatform('ios')
 })
 
-const segment = (key: string): HTMLElement => screen.getByTestId(`settings-segment-${key}`)
-const shown = (el: HTMLElement): boolean => el.style.display !== 'none'
-
-describe('General settings segments', () => {
-  it('opens on the stored segment and mounts nothing else', () => {
-    useDeviceSettingsStore.setState({ settings: { ...DEVICE_SETTINGS_DEFAULTS, settingsSegment: 'app' } })
+describe('General settings page', () => {
+  it('renders App then Advanced on one page, with no segment selector', () => {
     mountScreen(React.createElement(GeneralSettingsScreen), { hub: HUB })
-    expect(shown(segment('app'))).toBe(true)
-    expect(screen.queryByTestId('settings-segment-viewing')).toBeNull()
-    expect(screen.queryByTestId('settings-segment-advanced')).toBeNull()
-  })
-
-  it('switching remembers the choice and keeps the left segment mounted, hidden', () => {
-    mountScreen(React.createElement(GeneralSettingsScreen), { hub: HUB })
-    expect(shown(segment('app'))).toBe(true)
-    expect(screen.queryByTestId('settings-segment-account')).toBeNull()
-    act(() => {
-      fireEvent.click(screen.getByText('Advanced'))
-    })
-    expect(useDeviceSettingsStore.getState().settings.settingsSegment).toBe('advanced')
-    expect(shown(segment('advanced'))).toBe(true)
-    // Still there — its scroll position survives — but not shown.
-    expect(shown(segment('app'))).toBe(false)
-    expect(screen.getByText('Diagnostics')).toBeTruthy()
+    const general = screen.getByText('General')
+    const diagnostics = screen.getByText('Diagnostics')
+    expect(general.compareDocumentPosition(diagnostics) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('tab', { name: 'Advanced' })).toBeNull()
   })
 })
 
