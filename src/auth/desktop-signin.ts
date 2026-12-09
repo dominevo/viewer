@@ -206,6 +206,8 @@ export interface DesktopSigninRunner {
     deps: DesktopSigninDeps,
     hubUrl: string,
     onOutcome: (leg: DesktopSigninOutcome, isCurrent: () => boolean) => Promise<void>,
+    /** The run itself threw (`prepareHub` / `openAuthSession` rejected); never called for an abandoned run. */
+    onError: (err: unknown) => void,
   ) => Promise<void>
   /** Abandons the pending run, if any, and reports idle at once. */
   readonly cancel: () => void
@@ -218,12 +220,18 @@ export interface DesktopSigninRunner {
 export function createDesktopSigninRunner(setPending: (pending: boolean) => void): DesktopSigninRunner {
   let current: DesktopSigninHandle | null = null
   return {
-    run: async (deps, hubUrl, onOutcome) => {
+    run: async (deps, hubUrl, onOutcome, onError) => {
       const handle = startDesktopSignin(deps, hubUrl)
       current = handle
       setPending(true)
       try {
-        const leg = await handle.result
+        let leg: CancellableSigninOutcome
+        try {
+          leg = await handle.result
+        } catch (err) {
+          if (current === handle) onError(err)
+          return
+        }
         if (leg.status === 'abandoned' || current !== handle) return
         await onOutcome(leg, () => current === handle)
       } finally {

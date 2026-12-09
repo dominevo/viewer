@@ -247,7 +247,7 @@ describe('desktop sign-in runner', () => {
     const pending = vi.fn()
     const onOutcome = vi.fn(async () => undefined)
     const runner = createDesktopSigninRunner(pending)
-    const run = runner.run(deps(bridge(w.open)), 'https://hub.example', onOutcome)
+    const run = runner.run(deps(bridge(w.open)), 'https://hub.example', onOutcome, vi.fn())
     await flush()
     runner.cancel()
     w.settle({ status: 'failed', reason: 'timeout' })
@@ -265,10 +265,10 @@ describe('desktop sign-in runner', () => {
     const pending = vi.fn()
     const onOutcome = vi.fn(async () => undefined)
     const runner = createDesktopSigninRunner(pending)
-    const run1 = runner.run(deps(b), 'https://hub.example', onOutcome)
+    const run1 = runner.run(deps(b), 'https://hub.example', onOutcome, vi.fn())
     await flush()
     runner.cancel()
-    const run2 = runner.run(deps(b), 'https://hub.example', onOutcome)
+    const run2 = runner.run(deps(b), 'https://hub.example', onOutcome, vi.fn())
     await run1
     await flush()
     // the abandoned run1 has settled; the screen must still be pending for run2
@@ -287,10 +287,42 @@ describe('desktop sign-in runner', () => {
       seen = [isCurrent()]
       runner.cancel()
       seen.push(isCurrent())
-    })
+    }, vi.fn())
     await flush()
     w.settle({ status: 'failed', reason: 'x' })
     await run
     expect(seen).toEqual([true, false])
+  })
+
+  it('a rejecting openAuthSession reaches onError, not an unhandled rejection', async () => {
+    const onError = vi.fn()
+    const onOutcome = vi.fn(async () => undefined)
+    const runner = createDesktopSigninRunner(vi.fn())
+    await runner.run(deps(bridge(async () => { throw new Error('shell down') })), 'https://hub.example', onOutcome, onError)
+    expect(onOutcome).not.toHaveBeenCalled()
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(onError.mock.calls[0]?.[0]).toBeInstanceOf(Error)
+  })
+
+  it('a rejecting prepareHub reaches onError', async () => {
+    const onError = vi.fn()
+    const runner = createDesktopSigninRunner(vi.fn())
+    const b = bridge(async () => ({ status: 'cancelled' }), async () => { throw new Error('prepare failed') })
+    await runner.run(deps(b), 'https://hub.example', vi.fn(async () => undefined), onError)
+    expect(onError).toHaveBeenCalledTimes(1)
+  })
+
+  it('an abandoned run that later rejects stays silent', async () => {
+    let fail: (e: Error) => void = () => undefined
+    const open = (() => new Promise((_, reject) => { fail = reject })) as DesktopViewerBridge['openAuthSession']
+    const onError = vi.fn()
+    const runner = createDesktopSigninRunner(vi.fn())
+    const run = runner.run(deps(bridge(open)), 'https://hub.example', vi.fn(async () => undefined), onError)
+    await new Promise<void>((r) => setTimeout(r, 0))
+    runner.cancel()
+    fail(new Error('late'))
+    await run
+    await new Promise<void>((r) => setTimeout(r, 0))
+    expect(onError).not.toHaveBeenCalled()
   })
 })

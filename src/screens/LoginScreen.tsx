@@ -557,6 +557,10 @@ export function LoginScreen({
           setError(getErrorMessage(err, t('v2.login.handoffFailed')))
         }
       },
+      (err) => {
+        log.warn('login', 'Desktop sign-in failed', { message: err instanceof Error ? err.message : String(err) })
+        setError(getErrorMessage(err, t('v2.login.handoffFailed')))
+      },
     )
   }
 
