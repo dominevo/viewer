@@ -6,6 +6,7 @@ import {
   migratedHubSuggestions,
   narrowMigratedHubUrls,
   prefillUrl,
+  verifyMigratedHubUrls,
 } from '../migrated-hubs.js'
 
 const log = () => ({ warn: vi.fn() })
@@ -98,5 +99,43 @@ describe('importMigratedHubs', () => {
     const ack = vi.fn(async () => undefined)
     await importMigratedHubs({ migratedHubUrls: async () => [], ackMigratedHubUrls: ack }, { persist: async () => undefined, log: log() })
     expect(ack).not.toHaveBeenCalled()
+  })
+})
+
+describe('migratedHubSuggestions by hostname', () => {
+  const hub = (over: Partial<{ url: string; httpUrl: string | null; publicUrls: string[] }>) => ({
+    key: 'k', hubId: null, nodeId: null, version: null, url: 'https://found.example:4443', httpUrl: null, publicUrls: [], name: 'a', ...over,
+  })
+  it('drops a migrated address whose hostname a discovered address has, whatever port and scheme', () => {
+    const found = hub({ url: 'https://h.example:4443', httpUrl: 'http://192.0.2.7:4480', publicUrls: ['https://pub.example'] })
+    const rows = migratedHubSuggestions(['https://h.example', 'http://192.0.2.7', 'https://pub.example:8443', 'https://other.example'], [found])
+    expect(rows.map((r) => r.url)).toEqual(['https://other.example'])
+  })
+  it('collapses migrated addresses that share a hostname, keeping the first', () => {
+    const rows = migratedHubSuggestions(['https://a.example:4443', 'http://a.example', 'https://b.example'], [])
+    expect(rows.map((r) => r.url)).toEqual(['https://a.example:4443', 'https://b.example'])
+  })
+})
+
+describe('verifyMigratedHubUrls', () => {
+  const answer = (alive: readonly string[]) => ({
+    now: () => 0,
+    fetchImpl: async (url: string) => {
+      if (!alive.some((a) => url.startsWith(a))) throw new Error('refused')
+      return { status: 200 }
+    },
+  })
+  it('keeps only the addresses whose /health answered, in order, and logs each dropped one once', async () => {
+    const warn = vi.fn()
+    const reported = new Set<string>()
+    const deps = { ...answer(['https://a.example']), log: { warn }, reported }
+    const urls = ['https://a.example', 'https://dead.example']
+    expect(await verifyMigratedHubUrls(urls, deps)).toEqual(['https://a.example'])
+    expect(await verifyMigratedHubUrls(urls, deps)).toEqual(['https://a.example'])
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+  it('treats a non-2xx answer as dead', async () => {
+    const deps = { now: () => 0, fetchImpl: async () => ({ status: 404 }), log: { warn: vi.fn() } }
+    expect(await verifyMigratedHubUrls(['https://a.example'], deps)).toEqual([])
   })
 })

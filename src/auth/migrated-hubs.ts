@@ -7,7 +7,9 @@
  * narrowed, never cast. Pure: the screen wires the persistence and the log.
  */
 import { isValidServerUrl } from './handoff.js'
+import { probeCandidate, type CandidateProbeDeps } from '../connection/candidate-probe.js'
 import type { DiscoveredHub } from '../connection/hub-discovery-model.js'
+import { HUB_PICK_TIMEOUT_MS } from '../connection/hub-reach.js'
 
 /** The most addresses kept; an old viewer never had more hubs than this. */
 export const MAX_MIGRATED_HUB_URLS = 8
@@ -36,12 +38,35 @@ export function mergeMigratedHubUrls(existing: readonly string[], incoming: read
   return narrowMigratedHubUrls([...existing, ...incoming])
 }
 
-/** The suggestion rows for the migrated addresses, skipping any a discovered hub already offers. */
+/** The lower-cased hostname of an address (port and scheme ignored), or null when it does not parse. */
+function hostnameOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.toLowerCase()
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The suggestion rows for the migrated addresses. A migrated address is dropped when its HOSTNAME is
+ * one any address of a discovered hub already offers (port and scheme ignored: the discovered row
+ * carries the live port), and addresses sharing a hostname collapse to the first.
+ */
 export function migratedHubSuggestions(urls: readonly string[], discovered: readonly DiscoveredHub[]): readonly DiscoveredHub[] {
-  const known = new Set(discovered.flatMap((hub) => [hub.url, hub.httpUrl, ...hub.publicUrls]))
+  const known = new Set<string>()
+  for (const hub of discovered) {
+    for (const address of [hub.url, hub.httpUrl, ...hub.publicUrls]) {
+      const host = address === null ? null : hostnameOf(address)
+      if (host !== null) known.add(host)
+    }
+  }
   const rows: DiscoveredHub[] = []
   for (const url of urls) {
-    if (known.has(url)) continue
+    const host = hostnameOf(url)
+    if (host !== null) {
+      if (known.has(host)) continue
+      known.add(host)
+    }
     let name = url
     try {
       name = new URL(url).host
@@ -51,6 +76,39 @@ export function migratedHubSuggestions(urls: readonly string[], discovered: read
     rows.push({ key: `migrated:${url}`, hubId: null, nodeId: null, version: null, url, httpUrl: null, publicUrls: [], name })
   }
   return rows
+}
+
+export interface VerifyMigratedDeps extends CandidateProbeDeps {
+  readonly log: MigratedHubsLog
+  /** Addresses already reported dropped; a re-run does not repeat the line. */
+  readonly reported?: Set<string>
+}
+
+/**
+ * The migrated addresses whose `/health` answered, in the given order. A dead or silent address is
+ * dropped from the result (the stored list is untouched) and logged once.
+ */
+export async function verifyMigratedHubUrls(
+  urls: readonly string[],
+  deps: VerifyMigratedDeps,
+  timeoutMs: number = HUB_PICK_TIMEOUT_MS,
+): Promise<readonly string[]> {
+  const results = await Promise.all(urls.map((url) => probeCandidate(url, timeoutMs, deps)))
+  const alive: string[] = []
+  for (const result of results) {
+    if (result.ok) {
+      alive.push(result.url)
+      continue
+    }
+    if (deps.reported?.has(result.url) === true) continue
+    deps.reported?.add(result.url)
+    deps.log.warn('login', 'Migrated hub address did not answer; not offered', {
+      url: result.url,
+      status: result.status,
+      error: result.error,
+    })
+  }
+  return alive
 }
 
 /** What to fill an empty address field with: the first migrated address, or null. */
