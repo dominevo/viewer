@@ -33,6 +33,12 @@ function bridge(open: DesktopViewerBridge['openAuthSession'], prepare?: DesktopV
     setAppViewBounds: vi.fn<DesktopViewerBridge['setAppViewBounds']>(),
     closeAppView: vi.fn<DesktopViewerBridge['closeAppView']>(),
     onAppViewState: vi.fn<DesktopViewerBridge['onAppViewState']>(),
+    // The self-update and certificate methods (bridge API 3) are not part of sign-in either.
+    appVersion: vi.fn<DesktopViewerBridge['appVersion']>(),
+    updateStatus: vi.fn<DesktopViewerBridge['updateStatus']>(),
+    onUpdateStatus: vi.fn<DesktopViewerBridge['onUpdateStatus']>(),
+    installUpdate: vi.fn<DesktopViewerBridge['installUpdate']>(),
+    forgetHubCertificate: vi.fn<DesktopViewerBridge['forgetHubCertificate']>(),
   }
 }
 const deps = (b: DesktopViewerBridge): DesktopSigninDeps => ({ bridge: b, pkce, log, lang: 'it' })
