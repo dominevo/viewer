@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.59',
+    date: '2026-12-09',
+    notes: {
+      en: [
+        'The hub list on the sign-in screen no longer shows duplicates or addresses that do not answer',
+        'On the desktop app, a pending sign-in can be cancelled, and a sign-in window that timed out says so',
+      ],
+      it: [
+        "La lista degli hub nella schermata di accesso non mostra più doppioni né indirizzi che non rispondono",
+        "Nell'app desktop un accesso in attesa si può annullare, e una finestra di accesso scaduta lo dice",
+      ],
+    },
+  },
+  {
     version: '0.1.58',
     date: '2026-12-09',
     notes: {
