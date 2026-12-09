@@ -272,7 +272,8 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
     element: () => h(NotificationCenterScreen),
     expectKeyContent: async () => {
       await seesText(t('v2.nc.title'))
-      await seesFragment(RULE_NAME)
+      // History is the default tab (planning#1071): its label, not a rule name.
+      await seesText(t('v2.nc.tabs.history'))
     },
   },
   'notifications/rule-editor/KindPickerScreen.tsx': {
