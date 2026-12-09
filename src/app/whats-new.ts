@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.58',
+    date: '2026-12-09',
+    notes: {
+      en: [
+        'The Notifications app opens again',
+        'The media app plays episodes and videos again',
+        'Turning audio on in a grid is remembered when you open that camera',
+      ],
+      it: [
+        "L'app Notifiche si apre di nuovo",
+        "L'app media riproduce di nuovo episodi e video",
+        "L'audio acceso in una griglia viene ricordato quando apri quella camera",
+      ],
+    },
+  },
+  {
     version: '0.1.57',
     date: '2026-12-08',
     notes: {
