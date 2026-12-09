@@ -375,6 +375,24 @@ describe('registration coordinator', () => {
 })
 
 describe('status line', () => {
+  it('switch off with no registration and an empty queue never resolves a provider', async () => {
+    const resolveProvider = vi.fn<CoordinatorDeps['resolveProvider']>(async () => null)
+    const t = setup({ resolveProvider })
+    t.setEnabled(false)
+    const state = await t.coordinator.sync()
+    expect(state).toEqual({ kind: 'not-registered' })
+    expect(resolveProvider).not.toHaveBeenCalled()
+  })
+
+  it('switch off still resolves a provider while a revoke is owed', async () => {
+    const resolveProvider = vi.fn<CoordinatorDeps['resolveProvider']>(async () => null)
+    const t = setup({ resolveProvider })
+    t.setEnabled(false)
+    t.seedToRevoke([{ deviceId: 'old-1' }])
+    await t.coordinator.sync()
+    expect(resolveProvider).toHaveBeenCalledTimes(1)
+  })
+
   it('maps each state to one status key', () => {
     expect(registrationStatusKey({ kind: 'registered', deviceId: 'd' }).key).toBe('v2.notifications.regOk')
     expect(registrationStatusKey({ kind: 'not-registered' }).key).toBe('v2.notifications.regNone')

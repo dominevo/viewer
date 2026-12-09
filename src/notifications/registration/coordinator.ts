@@ -216,8 +216,11 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
   async function run(): Promise<RegistrationState> {
     if (!(await deps.native.isAvailable())) return NOT_REGISTERED
     const meta = await deps.meta.load()
-    const provider = await deps.resolveProvider()
-    if (!(await deps.isEnabled())) {
+    const enabled = await deps.isEnabled()
+    // The provider can cost a hub call: ask only when there is something to register or to revoke.
+    const owed = meta !== null || (await deps.meta.loadToRevoke()).length > 0
+    const provider = enabled || owed ? await deps.resolveProvider() : null
+    if (!enabled) {
       await wipe(meta, provider)
       return NOT_REGISTERED
     }
