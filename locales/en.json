@@ -937,6 +937,7 @@
     "nc": {
       "title": "Notifications",
       "tabs": {
+        "history": "History",
         "rules": "Rules",
         "targets": "Targets",
         "snooze": "Snooze",
@@ -2524,6 +2525,13 @@
         "packageSearch": "Search by package name",
         "nodeNoMatches": "No node matches.",
         "packageNoMatches": "No package matches."
+      },
+      "history": {
+        "scopeMine": "Mine",
+        "scopeEveryone": "Everyone",
+        "empty": "No notifications sent yet.",
+        "error": "Couldn't load the history.",
+        "loadMore": "Load older"
       }
     },
     "login": {

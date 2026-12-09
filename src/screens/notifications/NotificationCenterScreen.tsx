@@ -8,6 +8,7 @@
  * `SCREEN_GUTTER` (operator, 2026-10-23: "la pagina notifiche deve essere
  * allineata allo stile glass"). The sections (`nc-tabs.ts`):
  *
+ *   • History — the caller's deliveries (an admin can see everyone's).
  *   • Rules   — admin/global rules (read-only) + the caller's personal rules.
  *   • Targets — the caller's own delivery destinations.
  *   • Snooze  — what is silenced right now, and the control to silence more.
@@ -20,7 +21,7 @@
  * Settings tab does: switching back lands where the operator left it, and an
  * unsaved alarm draft is not thrown away by a look at Rules.
  *
- * Rules is the default section. All server access goes through the `useNc*`
+ * History is the default section. All server access goes through the `useNc*`
  * hooks — this shell owns navigation and section state only.
  */
 import React, { useState } from 'react'
@@ -32,6 +33,7 @@ import { ScopeBar } from '../../components/ui/ScopeBar.js'
 import { useAdminVerdict } from '../../data/use-me.js'
 import { SCREEN_GUTTER, SPACING } from '../../theme/tokens.js'
 import { useTabScrollPadding } from '../../navigation/bottom-nav-inset.js'
+import { HistoryTab } from './HistoryTab.js'
 import { RulesTab } from './RulesTab.js'
 import { SnoozeTab } from './SnoozeTab.js'
 import { TargetsTab } from './TargetsTab.js'
@@ -85,7 +87,7 @@ export function NotificationCenterScreen({ embedded = false }: NotificationCente
                 gap: SPACING.xl,
               }}
             >
-              <SectionBody section={key} />
+              <SectionBody section={key} visible={key === tab} />
             </KeyboardAwareScrollView>
           </View>
         ))}
@@ -93,8 +95,10 @@ export function NotificationCenterScreen({ embedded = false }: NotificationCente
   )
 }
 
-function SectionBody({ section }: { readonly section: NcTabKey }) {
+function SectionBody({ section, visible }: { readonly section: NcTabKey; readonly visible: boolean }) {
   switch (section) {
+    case 'history':
+      return <HistoryTab visible={visible} />
     case 'rules':
       return <RulesTab />
     case 'targets':

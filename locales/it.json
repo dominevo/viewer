@@ -937,6 +937,7 @@
     "nc": {
       "title": "Notifiche",
       "tabs": {
+        "history": "Storico",
         "rules": "Regole",
         "targets": "Destinazioni",
         "snooze": "Silenzia",
@@ -2524,6 +2525,13 @@
         "packageSearch": "Cerca per nome del pacchetto",
         "nodeNoMatches": "Nessun nodo corrisponde.",
         "packageNoMatches": "Nessun pacchetto corrisponde."
+      },
+      "history": {
+        "scopeMine": "Mie",
+        "scopeEveryone": "Tutti",
+        "empty": "Nessuna notifica inviata finora.",
+        "error": "Impossibile caricare lo storico.",
+        "loadMore": "Carica precedenti"
       }
     },
     "login": {

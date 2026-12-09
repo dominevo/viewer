@@ -95,7 +95,7 @@ const PRUNES_KEY = ['v2', 'nc', 'prunes'] as const
  * other data hooks do. Throws when the bridge procedure is absent so the caller
  * surfaces the failure rather than treating it as a void success.
  */
-async function addonsCustomCall(
+export async function addonsCustomCall(
   trpcClient: unknown,
   args: { addonId: string; action: string; input: unknown },
 ): Promise<unknown> {
