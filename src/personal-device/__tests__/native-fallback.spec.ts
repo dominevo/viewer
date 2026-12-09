@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadLocation, loadSensors, loadTaskManager, personalDeviceSupported, personalDeviceSupportedOn, sensorSupportOn, type NativeAvailability } from '../native.js'
+import { readNativeAvailability, loadLocation, loadSensors, loadTaskManager, personalDeviceSupported, personalDeviceSupportedOn, sensorSupportOn, type NativeAvailability } from '../native.js'
 
 const all: NativeAvailability = { os: 'ios', location: true, taskManager: true, network: true, sensors: true, netInfo: true }
 
@@ -23,5 +23,17 @@ describe('a binary without the native modules', () => {
     expect(sensorSupportOn({ ...all, os: 'android' })).toMatchObject({ steps: false, ambientLight: true })
     expect(sensorSupportOn({ ...all, sensors: false })).toMatchObject({ steps: false, barometer: false, ambientLight: false })
     expect(sensorSupportOn({ ...all, netInfo: false }).wifiName).toBe(false)
+  })
+})
+
+describe('readNativeAvailability', () => {
+  const present = { location: () => ({}), locationNext: () => ({}), taskManager: () => ({}), network: () => ({}), sensors: () => ({}), netInfo: () => ({}) }
+
+  it('needs BOTH expo-location and expo-location/next: one without the other hides the feature', () => {
+    expect(readNativeAvailability(present).location).toBe(true)
+    const noNext = readNativeAvailability({ ...present, locationNext: () => null })
+    expect(noNext.location).toBe(false)
+    expect(personalDeviceSupportedOn({ ...noNext, os: 'ios' })).toBe(false)
+    expect(readNativeAvailability({ ...present, location: () => null }).location).toBe(false)
   })
 })

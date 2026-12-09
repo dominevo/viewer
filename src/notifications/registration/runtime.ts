@@ -143,10 +143,17 @@ const relayFetch: RelayFetch = async (url, init) => {
 
 type HubClient = Record<string, unknown>
 let hubClientGetter: (() => HubClient | null) | null = null
+let hubServerId: string | null = null
 
 /** The connected hub's client, bound by `PushHubClientBridge` while a connection exists; `null` unbinds it. */
-export function bindPushHubClient(getter: (() => HubClient | null) | null): void {
+export function bindPushHubClient(getter: (() => HubClient | null) | null, serverId: string | null = null): void {
   hubClientGetter = getter
+  hubServerId = getter === null ? null : serverId
+}
+
+/** The saved server the bound client talks to, or null when nothing is bound. */
+export function getBoundHubServerId(): string | null {
+  return hubServerId
 }
 
 /** The connected hub's client right now, or null: what other features that call the hub outside React use. */

@@ -38,21 +38,37 @@ export interface NativeAvailability {
   readonly netInfo: boolean
 }
 
-export function readNativeAvailability(): NativeAvailability {
+/** Which module loaders to ask; the real ones by default, a table in specs. */
+export interface NativeLoaders {
+  readonly location: () => unknown
+  readonly locationNext: () => unknown
+  readonly taskManager: () => unknown
+  readonly network: () => unknown
+  readonly sensors: () => unknown
+  readonly netInfo: () => unknown
+}
+
+const REAL_LOADERS: NativeLoaders = {
+  location: loadLocation,
+  locationNext: loadLocationNext,
+  taskManager: loadTaskManager,
+  network: loadNetwork,
+  sensors: loadSensors,
+  netInfo: loadNetInfo,
+}
+
+export function readNativeAvailability(load: NativeLoaders = REAL_LOADERS): NativeAvailability {
   return {
     os: Platform.OS,
-    location: loadLocation() !== null && loadLocationNext() !== null,
-    taskManager: loadTaskManager() !== null,
-    network: loadNetwork() !== null,
-    sensors: loadSensors() !== null,
-    netInfo: loadNetInfo() !== null,
+    // Both halves of expo-location are needed: the classic API for permissions, `/next` for background delivery.
+    location: load.location() !== null && load.locationNext() !== null,
+    taskManager: load.taskManager() !== null,
+    network: load.network() !== null,
+    sensors: load.sensors() !== null,
+    netInfo: load.netInfo() !== null,
   }
 }
 
-/**
- * Is the feature on offer at all: a phone OS with the location and task modules in the binary. Web, desktop and
- * an older binary get no section, no first-run screen and no task.
- */
 export function personalDeviceSupportedOn(a: NativeAvailability): boolean {
   return (a.os === 'ios' || a.os === 'android') && a.location && a.taskManager
 }

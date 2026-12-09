@@ -134,7 +134,7 @@ export function PersonalDeviceSection(): React.JSX.Element {
           value={settings.enabled && settings.deviceId !== null}
           onValueChange={toggleMaster}
           switchTestID="personal-device-master"
-          last={!settings.enabled}
+          last={!settings.enabled && !notificationsSupported()}
           disabled={!loaded}
         />
         {settings.enabled && settings.deviceId !== null ? (
@@ -162,12 +162,16 @@ export function PersonalDeviceSection(): React.JSX.Element {
               value={t('v2.personalDevice.sensorsCount', { count: enabledSensorCount(settings) })}
               onPress={() => router.push(PERSONAL_DEVICE_SENSORS_ROUTE)}
             />
-            {notificationsSupported() ? <NotificationsToggleRow /> : null}
-            {notificationsSupported() ? (
-              <Row icon={Bell} label={t('v2.personalDevice.rowNotificationsManage')} onPress={() => router.push(NOTIFICATIONS_PERMISSION_ROUTE)} />
-            ) : null}
-            <Row icon={Trash2} label={t('v2.personalDevice.remove')} onPress={removing ? undefined : remove} danger last />
           </>
+        ) : null}
+        {notificationsSupported() ? (
+          <>
+            <NotificationsToggleRow />
+            <Row icon={Bell} label={t('v2.personalDevice.rowNotificationsManage')} onPress={() => router.push(NOTIFICATIONS_PERMISSION_ROUTE)} last={!(settings.enabled && settings.deviceId !== null)} />
+          </>
+        ) : null}
+        {settings.enabled && settings.deviceId !== null ? (
+          <Row icon={Trash2} label={t('v2.personalDevice.remove')} onPress={removing ? undefined : remove} danger last />
         ) : null}
       </Section>
       {settings.enabled && settings.location ? (

@@ -8,7 +8,7 @@
 import { AppState } from 'react-native'
 import { createPersonalDeviceIdentity } from '../notifications/registration/device-identity.js'
 import { createHubPushApi } from '../notifications/registration/hub-push-calls.js'
-import { getBoundHubClient } from '../notifications/registration/runtime.js'
+import { getBoundHubClient, getBoundHubServerId } from '../notifications/registration/runtime.js'
 import { log } from '../lib/logger.js'
 import { useServerScopeStore } from '../store/server-scope.js'
 import type { RawFix } from './build-report.js'
@@ -40,9 +40,15 @@ const reporterLog: ReporterDeps['log'] = {
   warn: (message, data) => log.warn('personal-device', message, data),
 }
 
+/** The bound hub is the one the settings belong to: a report is never sent to a different hub than its settings. */
+export function boundHubMatches(boundServerId: string | null, settingsServerId: string | null): boolean {
+  return boundServerId !== null && settingsServerId !== null && boundServerId === settingsServerId
+}
+
 function currentHubApi(): PersonalDeviceHubApi | null {
   const client = getBoundHubClient()
-  return client === null ? null : createPersonalDeviceHubApi(client)
+  if (client === null) return null
+  return boundHubMatches(getBoundHubServerId(), usePersonalDeviceStore.getState().serverId) ? createPersonalDeviceHubApi(client) : null
 }
 
 /** The connected hub, waiting for it only when the app is not in the foreground (a background wake). */
@@ -102,6 +108,12 @@ export async function handleBackgroundFix(fix: RawFix): Promise<void> {
     return
   }
   await loadPersonalDeviceSettings(serverId)
+  const bound = getBoundHubServerId()
+  if (getBoundHubClient() !== null && !boundHubMatches(bound, serverId)) {
+    // Another hub is connected than the one these settings belong to: the position is dropped, not redirected.
+    log.warn('personal-device', 'position not reported: the connected hub is not the one these settings belong to', { settingsHub: serverId, connectedHub: bound })
+    return
+  }
   await reportNow('location-update', fix)
 }
 
