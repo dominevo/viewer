@@ -10,4 +10,6 @@ if (typeof global.Buffer === "undefined") {
 if (typeof globalThis.Buffer === "undefined") {
   globalThis.Buffer = global.Buffer;
 }
+// Defined at startup so the OS can wake the app for a position while it is closed (planning#946).
+require("./src/personal-device/task");
 require("expo-router/entry");

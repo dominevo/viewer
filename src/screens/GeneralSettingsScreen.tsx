@@ -20,6 +20,8 @@ import { DataSection, DiagnosticsSection } from './settings/AdvancedSegment.js'
 import { AboutSection, GeneralSection, SettingsFooterNote } from './settings/AppSegment.js'
 import { NetworkSection } from './settings/NetworkSection.js'
 import { NotificationsSection } from './settings/NotificationsSection.js'
+import { PersonalDeviceSection } from './settings/PersonalDeviceSection.js'
+import { personalDeviceSupported } from '../personal-device/native.js'
 import { SettingsGrid } from './settings/SettingsGrid.js'
 
 export function GeneralSettingsScreen(): React.JSX.Element {
@@ -40,7 +42,7 @@ export function GeneralSettingsScreen(): React.JSX.Element {
       >
         <SettingsGrid>
           <GeneralSection />
-          {notificationsSupported() ? <NotificationsSection /> : null}
+          {personalDeviceSupported() ? <PersonalDeviceSection /> : notificationsSupported() ? <NotificationsSection /> : null}
           <AboutSection />
           <NetworkSection active={screenActive} />
           <DiagnosticsSection />

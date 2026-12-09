@@ -16,6 +16,7 @@ import {
   type RegistrationMetaStore,
   type RegistrationState,
 } from './coordinator.js'
+import { chosenDeviceName } from '../../personal-device/settings-store.js'
 import { createPersonalDeviceIdentity } from './device-identity.js'
 import { createHubPushApi } from './hub-push-calls.js'
 import { createHubRelayProvider } from './hub-relay-provider.js'
@@ -148,6 +149,11 @@ export function bindPushHubClient(getter: (() => HubClient | null) | null): void
   hubClientGetter = getter
 }
 
+/** The connected hub's client right now, or null: what other features that call the hub outside React use. */
+export function getBoundHubClient(): HubClient | null {
+  return hubClientGetter?.() ?? null
+}
+
 /** The provider this build uses: read from the build flag, the hub and this device, at call time. */
 export async function resolveRegistrationProvider(): Promise<PushRegistrationProvider | null> {
   const dev = typeof __DEV__ !== 'undefined' && __DEV__
@@ -192,7 +198,8 @@ function getCoordinator(): RegistrationCoordinator {
       return (await fetchAndStorePushToken().catch(() => null)) ?? (await getPushToken())
     },
     appId: Constants.expoConfig?.ios?.bundleIdentifier ?? '',
-    deviceName: defaultDeviceName,
+    // the name the operator confirmed on the first-run screen wins: `register` would otherwise rename the record
+    deviceName: () => chosenDeviceName() ?? defaultDeviceName(),
     onState: (state) => useRegistrationStatus.setState({ state }),
     onError: (message, error) => {
       log.warn('notifications', message, { error: error instanceof Error ? error.message : String(error) })

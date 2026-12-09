@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import Constants from 'expo-constants'
 import { Platform } from 'react-native'
 import { optionalModule } from '../../device-cert/optional-module.js'
+import { DEVICE_CLASS, detectDeviceKind } from '../../personal-device/device-kind.js'
 import type { PersonalDeviceIdentity } from './hub-relay-provider.js'
 
 export const INSTALLATION_ID_STORAGE_KEY = 'dominevo.v2.installation-id'
@@ -34,7 +35,13 @@ export function createPersonalDeviceIdentity(): PersonalDeviceIdentity {
     describe() {
       const Device = optionalModule<typeof import('expo-device')>(() => require('expo-device'))
       return {
-        kind: Platform.OS === 'ios' && Platform.isPad ? 'tablet' : 'phone',
+        kind: detectDeviceKind({
+          // an unreadable class on a phone OS keeps the answer this file always gave
+          deviceClass: Device?.deviceType ?? (Platform.OS === 'web' ? null : DEVICE_CLASS.phone),
+          manufacturer: Device?.manufacturer ?? null,
+          osName: Device?.osName ?? null,
+          isPad: Platform.OS === 'ios' && Platform.isPad,
+        }),
         model: Device?.modelName ?? '',
         osName: Device?.osName ?? Platform.OS,
         osVersion: Device?.osVersion ?? String(Platform.Version),

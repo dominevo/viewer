@@ -96,6 +96,9 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'v2.settingsTemplateLink', match: 'exact', level: 'retired', what: 'settings-template link (mechanism deleted)' },
   { key: 'dominevo.v2.nc-rules-strip', match: 'exact', level: 'retired', what: 'Rules strip tab (ephemeral now)' },
   { key: 'dominevo.v2.device-picker.group-by', match: 'per-hub', level: 'retired', what: 'device picker grouping (the picker that offered it was replaced)' },
+  // ── device: personal-device reporting (this phone's own switches; never synced) ─────
+  { key: 'dominevo.v2.personal-device', match: 'per-hub', level: 'device', what: 'personal-device reporting settings of this phone, per hub' },
+  { key: 'dominevo.v2.personal-device.active-hub', match: 'exact', level: 'device', what: 'the hub whose personal-device settings a background wake uses' },
 ]
 
 /** The declared level of a stored key (scoped, prefixed or exact); `undefined` = undeclared. */

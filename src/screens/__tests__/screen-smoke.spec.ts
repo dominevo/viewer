@@ -65,6 +65,8 @@ import { SettingsScreen } from '../SettingsScreen.js'
 import { GeneralSettingsScreen } from '../GeneralSettingsScreen.js'
 import { redirectTargets } from '../../testing/native-stubs/expo-router.js'
 import { NotificationsPermissionScreen } from '../NotificationsPermissionScreen.js'
+import { PersonalDeviceSetupScreen } from '../personal-device/PersonalDeviceSetupScreen.js'
+import { SensorsScreen } from '../personal-device/SensorsScreen.js'
 import { TimelineLibraryScreen } from '../TimelineLibraryScreen.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
@@ -346,6 +348,14 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
     expectKeyContent: async () => {
       expect(redirectTargets()).toContain('/')
     },
+  },
+  'personal-device/PersonalDeviceSetupScreen.tsx': {
+    element: () => h(PersonalDeviceSetupScreen),
+    expectKeyContent: () => seesTestId('personal-device-setup'),
+  },
+  'personal-device/SensorsScreen.tsx': {
+    element: () => h(SensorsScreen),
+    expectKeyContent: () => seesTestId('personal-device-sensors'),
   },
   'TimelineLibraryScreen.tsx': {
     element: () => h(TimelineLibraryScreen),

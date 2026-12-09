@@ -46,6 +46,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     appleTeamId: process.env.EXPO_APPLE_TEAM_ID ?? "C3F24V5NS5",
     buildNumber: "11",
     associatedDomains: [`applinks:${LINK_HOST}`],
+    entitlements: {
+      // The Wi-Fi network NAME (personal-device reporting, planning#946). iOS hands it over only with this
+      // entitlement AND the location permission; EAS enables the capability on the App ID when it signs.
+      "com.apple.developer.networking.wifi-info": true,
+    },
     infoPlist: {
       // The status bar is decided by the screen's view controller
       // (react-native-screens `statusBarHidden` / `statusBarStyle`). Expo's
@@ -54,7 +59,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // iOS 27 SDK gets NO-OP versions of those (RCTStatusBarManager.mm), so
       // the bar stayed on screen over the grid and the camera fill mode.
       UIViewControllerBasedStatusBarAppearance: true,
-      UIBackgroundModes: ["audio"],
+      // `location`: the significant-location-change relaunch of personal-device reporting (planning#946).
+      UIBackgroundModes: ["audio", "location"],
       ITSAppUsesNonExemptEncryption: false,
       // The grid embed runs in a WKWebView; talk-back captures the mic via
       // getUserMedia inside the WebView, which requires this usage string.
@@ -95,6 +101,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "android.permission.SYSTEM_ALERT_WINDOW",
       "android.permission.WAKE_LOCK",
       "android.permission.BLUETOOTH",
+      // Personal-device reporting (planning#946): position, in the background when the user allows it, and the
+      // step counter. The Wi-Fi name rides on location.
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.ACCESS_FINE_LOCATION",
+      "android.permission.ACCESS_BACKGROUND_LOCATION",
+      "android.permission.ACTIVITY_RECOGNITION",
     ],
     package: bundleIdentifier,
     versionCode: 10,
@@ -158,6 +170,28 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           "Dominevo uses the camera to scan the QR code that links this device to your hub.",
         microphonePermission: false,
         recordAudioAndroid: false,
+      },
+    ],
+    // Personal-device reporting (planning#946). Background location is the "Always" choice of the first-run
+    // screen; the app only reports the phone's own position to the user's own hub.
+    [
+      "expo-location",
+      {
+        isIosBackgroundLocationEnabled: true,
+        isAndroidBackgroundLocationEnabled: true,
+        isAndroidForegroundServiceEnabled: false,
+        locationAlwaysAndWhenInUsePermission:
+          "Dominevo sends this phone's location to your own hub, even when the app is closed, so your places and automations know when you arrive or leave. It goes only to your hub.",
+        locationWhenInUsePermission:
+          "Dominevo sends this phone's location to your own hub while the app is open. It goes only to your hub.",
+      },
+    ],
+    "expo-task-manager",
+    [
+      "expo-sensors",
+      {
+        motionPermission:
+          "Dominevo can send your step count to your own hub if you turn it on. It goes only to your hub.",
       },
     ],
     "expo-sharing",

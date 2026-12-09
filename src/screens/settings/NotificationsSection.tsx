@@ -22,10 +22,16 @@ export const NOTIFICATIONS_PERMISSION_ROUTE = '/notifications-permission'
 
 /** Renders only where notifications can work: iOS with the native module in the binary. */
 export function NotificationsSection(): React.JSX.Element | null {
-  return notificationsSupported() ? <NotificationsRow /> : null
+  const { t } = useTranslation()
+  return notificationsSupported() ? (
+    <Section title={t('v2.notifications.section')}>
+      <NotificationsToggleRow last />
+    </Section>
+  ) : null
 }
 
-function NotificationsRow(): React.JSX.Element {
+/** The switch itself, for a section that is not this one (the personal-device section carries it too). */
+export function NotificationsToggleRow({ last = false }: { readonly last?: boolean }): React.JSX.Element {
   const { t } = useTranslation()
   const router = useRouter()
   const foreground = useAppForeground()
@@ -49,7 +55,6 @@ function NotificationsRow(): React.JSX.Element {
       : t(NOTIFICATIONS_ROW_SUBTITLE_KEYS[state])
 
   return (
-    <Section title={t('v2.notifications.section')}>
       <ToggleRow
         icon={Bell}
         label={t('v2.notifications.rowLabel')}
@@ -60,8 +65,7 @@ function NotificationsRow(): React.JSX.Element {
           else void disable()
         }}
         switchTestID="notifications-switch"
-        last
+        last={last}
       />
-    </Section>
   )
 }
