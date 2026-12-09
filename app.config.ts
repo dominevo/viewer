@@ -47,9 +47,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     buildNumber: "12",
     associatedDomains: [`applinks:${LINK_HOST}`],
     entitlements: {
-      // The Wi-Fi network NAME (personal-device reporting, planning#946). iOS hands it over only with this
-      // entitlement AND the location permission; EAS enables the capability on the App ID when it signs.
-      "com.apple.developer.networking.wifi-info": true,
+      // No "com.apple.developer.networking.wifi-info": the App ID lacks Access Wi-Fi Information, and a
+      // profile without it fails signing. Until the operator enables it, iOS reports no Wi-Fi name (planning#946).
     },
     infoPlist: {
       // The status bar is decided by the screen's view controller
