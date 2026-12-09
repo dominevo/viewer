@@ -520,6 +520,37 @@ export function LoginScreen({
       trimmedUrl,
       async (leg, isCurrent) => {
         try {
+          if (leg.status === 'cancelled') return
+          if (leg.status === 'hub-declined') {
+            setError(t('v2.login.desktopCert.notTrusted'))
+            return
+          }
+          if (leg.status === 'pin-mismatch') {
+            // Only a shell that can forget the pin is offered the reset; any other keeps the plain message.
+            if (shellExtras(bridge).forgetHubCertificate === undefined) {
+              setError(t('v2.login.desktopCert.notTrusted'))
+            } else {
+              setError(t('v2.login.desktopCert.changed'))
+              setResettableOrigin(leg.origin)
+            }
+            return
+          }
+          if (leg.status === 'error') {
+            setError(t(appFlowErrorKey(leg.code)))
+            return
+          }
+          if (leg.status === 'failed') {
+            setError(t(desktopFailureKey(leg.reason)))
+            return
+          }
+          const outcome = await redeemBoundHandoffCode(trimmedUrl, leg)
+          // Cancelled (or left the screen) while the code was redeemed: nothing is signed in.
+          if (!isCurrent()) return
+          if (outcome.status !== 'ok') {
+            log.warn('login', 'Desktop handoff code redeem failed', { status: outcome.status })
+            setError(t('v2.login.handoffFailed'))
+            return
+          }
           await persist({ token: outcome.token, refreshToken: outcome.refreshToken })
         } catch (err) {
           log.warn('login', 'Desktop sign-in failed', { message: err instanceof Error ? err.message : String(err) })
