@@ -38,13 +38,15 @@ export function hostRequire(): HostRequire {
       react: React,
       'react-native': ReactNative,
       // A mounted Video marks its route non-restorable (marking-video.ts): returning never restarts playback.
-      'react-native-video': { ...ReactNativeVideo, default: MarkingVideo },
+      // A spread drops Metro's NON-enumerable `__esModule`: without it a bundler's interop
+      // (esbuild `__toESM`) hands `import Video from` the whole object, not MarkingVideo.
+      'react-native-video': { ...ReactNativeVideo, __esModule: true, default: MarkingVideo },
       'expo-image': ExpoImage,
       'react-native-safe-area-context': SafeAreaContext,
       'expo-linear-gradient': LinearGradient,
       '@tanstack/react-query': ReactQuery,
       // The plugin's NavigationContainer remembers where the operator was (plugin-nav-memory.ts).
-      '@react-navigation/native': { ...ReactNavigation, NavigationContainer: RememberingNavigationContainer },
+      '@react-navigation/native': { ...ReactNavigation, __esModule: true, NavigationContainer: RememberingNavigationContainer },
       '@react-navigation/native-stack': NativeStack,
       '@dominevo/viewer-kit': ViewerKit,
     }, LAZY, (id, error) => log.error('plugin', `host module ${id} could not be loaded`, { error: error instanceof Error ? error.message : String(error) }))
