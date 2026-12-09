@@ -150,7 +150,10 @@ export type CancellableSigninOutcome = DesktopSigninOutcome | { readonly status:
 
 export interface DesktopSigninHandle {
   readonly result: Promise<CancellableSigninOutcome>
-  /** Stops waiting at once and asks the shell to close its window (when it can); a late answer is ignored. */
+  /**
+   * Stops waiting at once and asks the shell to close its window; a late answer is ignored. On a shell
+   * without `cancelAuthSession` the window stays open: the screen only stops waiting for it.
+   */
   readonly cancel: () => void
 }
 
@@ -195,4 +198,47 @@ export function startDesktopSignin(deps: DesktopSigninDeps, hubUrl: string): Des
 /** The login-screen message key for a `failed` outcome: a closed-by-timeout window can simply be retried. */
 export function desktopFailureKey(reason: string): 'v2.login.desktopTimedOut' | 'v2.login.handoffFailed' {
   return reason === 'timeout' ? 'v2.login.desktopTimedOut' : 'v2.login.handoffFailed'
+}
+
+export interface DesktopSigninRunner {
+  /** Runs one sign-in; `onOutcome` gets the leg unless it was cancelled (and can ask `isCurrent` before a side effect). */
+  readonly run: (
+    deps: DesktopSigninDeps,
+    hubUrl: string,
+    onOutcome: (leg: DesktopSigninOutcome, isCurrent: () => boolean) => Promise<void>,
+  ) => Promise<void>
+  /** Abandons the pending run, if any, and reports idle at once. */
+  readonly cancel: () => void
+}
+
+/**
+ * The screen's handling of one pending desktop sign-in at a time. `setPending` follows the run; an
+ * abandoned run never reports idle over a newer one, and its late answer reaches nobody.
+ */
+export function createDesktopSigninRunner(setPending: (pending: boolean) => void): DesktopSigninRunner {
+  let current: DesktopSigninHandle | null = null
+  return {
+    run: async (deps, hubUrl, onOutcome) => {
+      const handle = startDesktopSignin(deps, hubUrl)
+      current = handle
+      setPending(true)
+      try {
+        const leg = await handle.result
+        if (leg.status === 'abandoned' || current !== handle) return
+        await onOutcome(leg, () => current === handle)
+      } finally {
+        if (current === handle) {
+          current = null
+          setPending(false)
+        }
+      }
+    },
+    cancel: () => {
+      const handle = current
+      if (handle === null) return
+      current = null
+      handle.cancel()
+      setPending(false)
+    },
+  }
 }

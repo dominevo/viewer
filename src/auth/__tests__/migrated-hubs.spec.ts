@@ -111,6 +111,10 @@ describe('migratedHubSuggestions by hostname', () => {
     const rows = migratedHubSuggestions(['https://h.example', 'http://192.0.2.7', 'https://pub.example:8443', 'https://other.example'], [found])
     expect(rows.map((r) => r.url)).toEqual(['https://other.example'])
   })
+  it('gives way to a discovered hub on the same host even when the migrated port differs (discovery lists its own ports)', () => {
+    const found = hub({ url: 'https://h.example:4443' })
+    expect(migratedHubSuggestions(['https://h.example:8443', 'http://H.example'], [found])).toEqual([])
+  })
   it('collapses migrated addresses that share a hostname, keeping the first', () => {
     const rows = migratedHubSuggestions(['https://a.example:4443', 'http://a.example', 'https://b.example'], [])
     expect(rows.map((r) => r.url)).toEqual(['https://a.example:4443', 'https://b.example'])

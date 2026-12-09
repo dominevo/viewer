@@ -50,7 +50,9 @@ function hostnameOf(url: string): string | null {
 /**
  * The suggestion rows for the migrated addresses. A migrated address is dropped when its HOSTNAME is
  * one any address of a discovered hub already offers (port and scheme ignored: the discovered row
- * carries the live port), and addresses sharing a hostname collapse to the first.
+ * carries the live port), and addresses sharing a hostname collapse to the first. Intended: a second
+ * hub on the same host and another port is still listed by discovery itself; only a MIGRATED guess,
+ * which has no live port, gives way.
  */
 export function migratedHubSuggestions(urls: readonly string[], discovered: readonly DiscoveredHub[]): readonly DiscoveredHub[] {
   const known = new Set<string>()

@@ -27,7 +27,7 @@ import { runAppLoginHandoff } from '../device-cert/run-app-login-handoff.js'
 import { isForeignOrigin, webHandoffErrorKey } from '../auth/web-handoff.js'
 import { startWebSignin, type WebSigninRun } from '../auth/web-signin-flow.js'
 import { handoffLang } from '../device-cert/app-login-handoff.js'
-import { desktopFailureKey, findDesktopBridge, startDesktopSignin, type DesktopSigninHandle } from '../auth/desktop-signin.js'
+import { createDesktopSigninRunner, desktopFailureKey, findDesktopBridge } from '../auth/desktop-signin.js'
 import { forgetNoticeKey, parseForgetResult, shellExtras } from '../auth/desktop-shell.js'
 import { Button } from '../components/ui/Button.js'
 import { DesktopUpdateLine } from '../components/DesktopUpdateLine.js'
@@ -494,7 +494,17 @@ export function LoginScreen({
   // window the person closed): the old run is cancelled and clears its own listener and pending entry.
   const webRun = useRef<WebSigninRun | null>(null)
   // The desktop sign-in waiting on the shell's window, if any (cancelled from the screen).
-  const desktopRun = useRef<DesktopSigninHandle | null>(null)
+  const [desktopPending, setDesktopPending] = useState(false)
+  const desktopRunner = useMemo(
+    () =>
+      createDesktopSigninRunner((pending) => {
+        setDesktopPending(pending)
+        setSubmitting(pending)
+      }),
+    [],
+  )
+  // Leaving the screen abandons the pending sign-in: no state set, no code redeemed afterwards.
+  useEffect(() => () => desktopRunner.cancel(), [desktopRunner])
   /** The desktop shell's sign-in: its bridge runs the hub's app flow in a shell window (src/auth/desktop-signin.ts). */
   const handleDesktopSignIn = async (bridge: NonNullable<ReturnType<typeof findDesktopBridge>>): Promise<void> => {
     if (submitting) return
@@ -505,63 +515,18 @@ export function LoginScreen({
     void rememberServerUrl(trimmedUrl)
     setError('')
     setResettableOrigin(null)
-    setSubmitting(true)
-    const handle = startDesktopSignin(
+    await desktopRunner.run(
       { bridge, pkce: expoPkcePrimitives, log, lang: handoffLang(i18n.resolvedLanguage) },
       trimmedUrl,
-    )
-    desktopRun.current = handle
-    try {
-      const leg = await handle.result
-      if (leg.status === 'cancelled' || leg.status === 'abandoned') return
-      if (leg.status === 'hub-declined') {
-        setError(t('v2.login.desktopCert.notTrusted'))
-        return
-      }
-      if (leg.status === 'pin-mismatch') {
-        // Only a shell that can forget the pin is offered the reset; any other keeps the plain message.
-        if (shellExtras(bridge).forgetHubCertificate === undefined) {
-          setError(t('v2.login.desktopCert.notTrusted'))
-        } else {
-          setError(t('v2.login.desktopCert.changed'))
-          setResettableOrigin(leg.origin)
+      async (leg, isCurrent) => {
+        try {
+          await persist({ token: outcome.token, refreshToken: outcome.refreshToken })
+        } catch (err) {
+          log.warn('login', 'Desktop sign-in failed', { message: err instanceof Error ? err.message : String(err) })
+          setError(getErrorMessage(err, t('v2.login.handoffFailed')))
         }
-        return
-      }
-      if (leg.status === 'error') {
-        setError(t(appFlowErrorKey(leg.code)))
-        return
-      }
-      if (leg.status === 'failed') {
-        setError(t(desktopFailureKey(leg.reason)))
-        return
-      }
-      const outcome = await redeemBoundHandoffCode(trimmedUrl, leg)
-      if (outcome.status !== 'ok') {
-        log.warn('login', 'Desktop handoff code redeem failed', { status: outcome.status })
-        setError(t('v2.login.handoffFailed'))
-        return
-      }
-      await persist({ token: outcome.token, refreshToken: outcome.refreshToken })
-    } catch (err) {
-      log.warn('login', 'Desktop sign-in failed', { message: err instanceof Error ? err.message : String(err) })
-      setError(getErrorMessage(err, t('v2.login.handoffFailed')))
-    } finally {
-      // A newer attempt owns the screen now; the abandoned one must not reset it.
-      if (desktopRun.current === handle) {
-        desktopRun.current = null
-        setSubmitting(false)
-      }
-    }
-  }
-
-  /** Cancel the pending desktop sign-in: the screen is idle at once, the shell closes its window when it can. */
-  const handleCancelDesktopSignIn = (): void => {
-    const handle = desktopRun.current
-    if (handle === null) return
-    desktopRun.current = null
-    handle.cancel()
-    setSubmitting(false)
+      },
+    )
   }
 
   /** Forget the certificate the shell holds for the hub (after a confirm), then sign in again: the shell asks for trust afresh. */
@@ -762,8 +727,8 @@ export function LoginScreen({
                 onPress={() => void handleForgetCertificate(desktopBridgeNow, resettableOrigin)}
               />
             )}
-            {submitting && desktopRun.current !== null && (
-              <Button label={t('v2.login.desktopCancel')} kind="secondary" onPress={handleCancelDesktopSignIn} />
+            {desktopPending && (
+              <Button label={t('v2.login.desktopCancel')} kind="secondary" onPress={desktopRunner.cancel} />
             )}
             {slowHost !== null && (
               <Text

@@ -7,6 +7,7 @@ import {
   pinMismatchOrigin,
   runDesktopSignin,
   startDesktopSignin,
+  createDesktopSigninRunner,
   desktopFailureKey,
   type DesktopSigninDeps,
 } from '../desktop-signin.js'
@@ -163,5 +164,133 @@ describe('cancellable desktop sign-in', () => {
   it('names the timeout apart from other failures', () => {
     expect(desktopFailureKey('timeout')).toBe('v2.login.desktopTimedOut')
     expect(desktopFailureKey('hub-unreachable')).toBe('v2.login.handoffFailed')
+  })
+})
+
+describe('cancel edge cases', () => {
+  const pend = () => {
+    let settle: (r: Awaited<ReturnType<DesktopViewerBridge['openAuthSession']>>) => void = () => undefined
+    const p = new Promise<Awaited<ReturnType<DesktopViewerBridge['openAuthSession']>>>((resolve) => {
+      settle = resolve
+    })
+    return { open: (() => p) as DesktopViewerBridge['openAuthSession'], settle }
+  }
+  const flush = () => new Promise<void>((r) => setTimeout(r, 0))
+
+  it('a second cancel is a no-op: the shell is asked once', async () => {
+    const w = pend()
+    const b = bridge(w.open)
+    const close = vi.fn(async () => undefined)
+    Reflect.set(b, 'cancelAuthSession', close)
+    const handle = startDesktopSignin(deps(b), 'https://hub.example')
+    await flush()
+    handle.cancel()
+    handle.cancel()
+    expect(close).toHaveBeenCalledTimes(1)
+  })
+
+  it('a rejecting cancelAuthSession logs a warning and still resolves abandoned', async () => {
+    const w = pend()
+    const b = bridge(w.open)
+    Reflect.set(b, 'cancelAuthSession', async () => {
+      throw new Error('window gone')
+    })
+    const warn = vi.fn()
+    const handle = startDesktopSignin({ ...deps(b), log: { info: vi.fn(), warn } }, 'https://hub.example')
+    await flush()
+    handle.cancel()
+    await expect(handle.result).resolves.toEqual({ status: 'abandoned' })
+    await flush()
+    expect(warn).toHaveBeenCalledWith('login', 'Desktop sign-in window could not be closed', { message: 'window gone' })
+  })
+
+  it('a throwing cancelAuthSession logs a warning and still resolves abandoned', async () => {
+    const w = pend()
+    const b = bridge(w.open)
+    Reflect.set(b, 'cancelAuthSession', () => {
+      throw new Error('sync boom')
+    })
+    const warn = vi.fn()
+    const handle = startDesktopSignin({ ...deps(b), log: { info: vi.fn(), warn } }, 'https://hub.example')
+    await flush()
+    handle.cancel()
+    await expect(handle.result).resolves.toEqual({ status: 'abandoned' })
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('a cancelAuthSession that is not a function is never called', async () => {
+    const w = pend()
+    const b = bridge(w.open)
+    Reflect.set(b, 'cancelAuthSession', 'nope')
+    const warn = vi.fn()
+    const handle = startDesktopSignin({ ...deps(b), log: { info: vi.fn(), warn } }, 'https://hub.example')
+    await flush()
+    handle.cancel()
+    await expect(handle.result).resolves.toEqual({ status: 'abandoned' })
+    // not called: calling a non-function would throw and be logged as a failed close
+    expect(warn).not.toHaveBeenCalled()
+  })
+})
+
+describe('desktop sign-in runner', () => {
+  const pend = () => {
+    let settle: (r: Awaited<ReturnType<DesktopViewerBridge['openAuthSession']>>) => void = () => undefined
+    const p = new Promise<Awaited<ReturnType<DesktopViewerBridge['openAuthSession']>>>((resolve) => {
+      settle = resolve
+    })
+    return { open: (() => p) as DesktopViewerBridge['openAuthSession'], settle }
+  }
+  const flush = () => new Promise<void>((r) => setTimeout(r, 0))
+
+  it('a late answer after cancel reaches nobody', async () => {
+    const w = pend()
+    const pending = vi.fn()
+    const onOutcome = vi.fn(async () => undefined)
+    const runner = createDesktopSigninRunner(pending)
+    const run = runner.run(deps(bridge(w.open)), 'https://hub.example', onOutcome)
+    await flush()
+    runner.cancel()
+    w.settle({ status: 'failed', reason: 'timeout' })
+    await run
+    await flush()
+    expect(onOutcome).not.toHaveBeenCalled()
+    expect(pending.mock.calls).toEqual([[true], [false]])
+  })
+
+  it('cancel then an immediate retry: the old attempt settling does not reset the new one', async () => {
+    const first = pend()
+    const second = pend()
+    const opens = [first.open, second.open]
+    const b = bridge((url) => (opens.shift() ?? second.open)(url))
+    const pending = vi.fn()
+    const onOutcome = vi.fn(async () => undefined)
+    const runner = createDesktopSigninRunner(pending)
+    const run1 = runner.run(deps(b), 'https://hub.example', onOutcome)
+    await flush()
+    runner.cancel()
+    const run2 = runner.run(deps(b), 'https://hub.example', onOutcome)
+    await run1
+    await flush()
+    // the abandoned run1 has settled; the screen must still be pending for run2
+    expect(pending.mock.calls.at(-1)).toEqual([true])
+    second.settle({ status: 'failed', reason: 'timeout' })
+    await run2
+    expect(onOutcome).toHaveBeenCalledTimes(1)
+    expect(pending.mock.calls.at(-1)).toEqual([false])
+  })
+
+  it('isCurrent turns false when cancelled while the outcome is handled', async () => {
+    const w = pend()
+    const runner = createDesktopSigninRunner(vi.fn())
+    let seen: boolean[] = []
+    const run = runner.run(deps(bridge(w.open)), 'https://hub.example', async (_leg, isCurrent) => {
+      seen = [isCurrent()]
+      runner.cancel()
+      seen.push(isCurrent())
+    })
+    await flush()
+    w.settle({ status: 'failed', reason: 'x' })
+    await run
+    expect(seen).toEqual([true, false])
   })
 })
