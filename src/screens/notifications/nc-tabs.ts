@@ -3,7 +3,6 @@
  * out as a pure (RN-free) module so it is unit-testable in the repo's node test
  * environment. The screen renders a `ScopeBar` from {@link buildNcTabs}.
  *
- *
  *   • History — the caller's own deliveries, newest first; an admin can switch to
  *               everyone's (planning#1071).
  *   • Rules   — admin/global rules (read-only) + the caller's personal rules (B4).
