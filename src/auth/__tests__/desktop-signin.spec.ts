@@ -19,6 +19,14 @@ const pkce: PkcePrimitives = {
 }
 const log = { info: vi.fn(), warn: vi.fn() }
 
+const API3_METHODS = {
+  appVersion: vi.fn(),
+  updateStatus: vi.fn(),
+  onUpdateStatus: vi.fn(),
+  installUpdate: vi.fn(),
+  forgetHubCertificate: vi.fn(),
+}
+
 function bridge(open: DesktopViewerBridge['openAuthSession'], prepare?: DesktopViewerBridge['prepareHub']): DesktopViewerBridge {
   return {
     bridgeApi: 1,
@@ -34,11 +42,8 @@ function bridge(open: DesktopViewerBridge['openAuthSession'], prepare?: DesktopV
     closeAppView: vi.fn<DesktopViewerBridge['closeAppView']>(),
     onAppViewState: vi.fn<DesktopViewerBridge['onAppViewState']>(),
     // The self-update and certificate methods (bridge API 3) are not part of sign-in either.
-    appVersion: vi.fn<DesktopViewerBridge['appVersion']>(),
-    updateStatus: vi.fn<DesktopViewerBridge['updateStatus']>(),
-    onUpdateStatus: vi.fn<DesktopViewerBridge['onUpdateStatus']>(),
-    installUpdate: vi.fn<DesktopViewerBridge['installUpdate']>(),
-    forgetHubCertificate: vi.fn<DesktopViewerBridge['forgetHubCertificate']>(),
+    // Spread, not listed: CI resolves a published @dominevo/types that may predate them.
+    ...API3_METHODS,
   }
 }
 const deps = (b: DesktopViewerBridge): DesktopSigninDeps => ({ bridge: b, pkce, log, lang: 'it' })
