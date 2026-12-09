@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.65',
+    date: '2026-12-09',
+    notes: {
+      en: ['List filters are now one multi-select per field, like the Library'],
+      it: ['I filtri delle liste sono un menu a scelta multipla per campo, come in Libreria'],
+    },
+  },
+  {
     version: '0.1.64',
     date: '2026-12-09',
     notes: {
