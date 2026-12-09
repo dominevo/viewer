@@ -1,7 +1,8 @@
 /**
  * The ONE account-settings sync of the running app, and its status for the
- * Settings screen. `AccountSyncBridge` creates and binds it; the Settings
- * section reads the status and calls `copyFrom`.
+ * Settings screen. `AccountSyncBridge` creates and binds it. No screen reads
+ * the status or calls `copyFrom` since the Settings section that showed them
+ * was removed (planning#1065); the sync itself keeps running.
  */
 import { create } from 'zustand'
 import type { AccountSync, AccountSyncStatus } from './account-settings-sync.js'
