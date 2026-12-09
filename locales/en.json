@@ -4729,7 +4729,6 @@
       "sortTitle": "Sort by",
       "noSort": "No sort",
       "negated": "Not {{label}}",
-      "clear": "Clear",
       "clearAll": "Clear filters",
       "footer": "{{shown}} of {{total}} · sorted by {{sort}}",
       "footerUnsorted": "{{shown}} of {{total}}",

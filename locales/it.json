@@ -4729,7 +4729,6 @@
       "sortTitle": "Ordina per",
       "noSort": "Nessun ordine",
       "negated": "Non {{label}}",
-      "clear": "Azzera",
       "clearAll": "Azzera filtri",
       "footer": "{{shown}} di {{total}} · ordinati per {{sort}}",
       "footerUnsorted": "{{shown}} di {{total}}",

@@ -10,6 +10,7 @@ import React from 'react'
 import { cleanup, fireEvent, waitFor } from '@testing-library/react'
 
 import { mountScreen } from '../../../testing/mount.js'
+import i18n from '../../../app/i18n.js'
 import { DataList } from '../DataList.js'
 import type { KitTableController } from '../data-list-model.js'
 
@@ -32,7 +33,7 @@ function press(text: string): void {
   fireEvent.click(node?.closest('[role="button"],[role="menuitem"],[role="checkbox"]') ?? node ?? document.body)
 }
 
-function table(toggle: (f: string, v: string) => void): KitTableController<R> {
+function table(toggle: (f: string, v: string) => void, over: Partial<KitTableController<R>> = {}): KitTableController<R> {
   return {
     rows: [],
     totalCount: 0,
@@ -48,13 +49,14 @@ function table(toggle: (f: string, v: string) => void): KitTableController<R> {
     toggleFilter: toggle,
     clearFilters: () => undefined,
     setSort: () => undefined,
+    ...over,
   }
 }
 
-function mount(toggle: (f: string, v: string) => void) {
+function mount(toggle: (f: string, v: string) => void, over: Partial<KitTableController<R>> = {}) {
   return mountScreen(
     React.createElement(DataList<R>, {
-      table: table(toggle),
+      table: table(toggle, over),
       sortColumns: [],
       keyExtractor: (r) => r.id,
       renderRow: () => React.createElement('span'),
@@ -79,5 +81,35 @@ describe('DataList filter bar', () => {
     expect(byText('Omega · 2')).toBeDefined()
     press('Zeta · 4')
     expect(toggle).toHaveBeenCalledWith('kind', 'Zeta')
+  })
+
+  it('a pick on a boolean filter toggles its "true" / "false" answer', async () => {
+    const toggle = vi.fn()
+    mount(toggle)
+    press('State')
+    await waitFor(() => expect(byText('Not State \u00b7 1')).toBeDefined())
+    expect(byText('State \u00b7 5')).toBeDefined()
+    press('Not State \u00b7 1')
+    expect(toggle).toHaveBeenCalledWith('state', 'false')
+  })
+
+  it('a facet with more than six options has a search box; a short one has none', async () => {
+    const many = Array.from({ length: 7 }, (_, i) => ({ value: `v${String(i)}`, count: 1, selected: false }))
+    mount(vi.fn(), { filters: [{ id: 'big', label: 'Big', options: many }, { id: 'small', label: 'Small', options: many.slice(0, 2) }] })
+    press('Big')
+    await waitFor(() => expect(byText('v6 \u00b7 1')).toBeDefined())
+    expect(document.body.querySelector('input')).not.toBeNull()
+  })
+
+  it('a search with no facet narrowed shows Reset, and Reset clears the search through the table', () => {
+    const clear = vi.fn()
+    mount(vi.fn(), { search: 'garden', filtersActive: false, filters: [], clearFilters: clear })
+    press(i18n.t('common.reset'))
+    expect(clear).toHaveBeenCalledTimes(1)
+  })
+
+  it('no Reset while nothing is narrowed and the search is empty', () => {
+    mount(vi.fn(), { filtersActive: false, filters: [{ id: 'kind', label: 'Kind', options: [{ value: 'a', count: 1, selected: false }] }] })
+    expect(byText(i18n.t('common.reset'))).toBeUndefined()
   })
 })

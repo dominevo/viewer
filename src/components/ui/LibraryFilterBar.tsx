@@ -167,6 +167,8 @@ export interface LibraryFilterBarProps {
   /** The date chip, first in the row. */
   readonly date?: LibraryDateDef
   readonly filters: readonly LibraryFilterDef[]
+  /** The page narrows by something this bar does not draw (a search box of its own): Reset shows. */
+  readonly narrowedElsewhere?: boolean
   readonly actions?: readonly LibraryActionDef[]
   /** Secondary tools as icon buttons at the right end. */
   readonly tools?: readonly LibraryToolDef[]
@@ -194,6 +196,7 @@ const END_BUTTON_SIZE = 34
 export const LibraryFilterBar = memo(function LibraryFilterBar({
   date,
   filters,
+  narrowedElsewhere = false,
   actions = [],
   tools = [],
   primary,
@@ -243,7 +246,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
   const typed = Object.values(queries).some((q) => q.trim().length > 0)
   const isActive = (f: LibraryFilterDef): boolean => f.active ?? f.count > 0
   const dateNarrows = date !== undefined && date.allowAll === true && date.dayMs !== null
-  const narrowed = filters.some(isActive) || dateNarrows
+  const narrowed = filters.some(isActive) || dateNarrows || narrowedElsewhere
   const resetAll = useCallback(() => {
     onReset()
     setQueries({})

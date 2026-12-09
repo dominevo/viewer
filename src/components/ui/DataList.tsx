@@ -24,6 +24,7 @@ import { MenuRow } from './MenuRow.js'
 import { PickerSearchRow, PickerSheet, PickerSheetButton } from './PickerSheet.js'
 import {
   buildFacets,
+  hasActiveFilter,
   nextSortForColumn,
   sortButtonLabel,
   type KitTableController,
@@ -138,6 +139,7 @@ export function DataList<Row>({
       }),
     [table.filters, table.toggleFilter, optionLabel, t],
   )
+  const active = hasActiveFilter(table)
   const sortText = sortButtonLabel(table.sort, sortColumns, t('v2.dataList.sortButton'))
 
   const clear = useCallback(() => {
@@ -176,8 +178,8 @@ export function DataList<Row>({
           </Pressable>
         ) : null}
       </View>
-      {facets.length > 0 ? (
-        <LibraryFilterBar filters={facets} onReset={clear} testID={testID === undefined ? undefined : `${testID}-filters`} />
+      {facets.length > 0 || active ? (
+        <LibraryFilterBar filters={facets} narrowedElsewhere={table.search.trim() !== ''} onReset={clear} testID={testID === undefined ? undefined : `${testID}-filters`} />
       ) : null}
       {headerColumns.length > 0 ? (
         <View style={[styles.columnHeader, { borderBottomColor: colors.border }]} testID={testID === undefined ? undefined : `${testID}-columns`}>
