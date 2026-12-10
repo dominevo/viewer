@@ -39,7 +39,7 @@ import { useTranslation } from 'react-i18next'
 
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
-import type { DialogQueue, DialogRequest } from './dialog-queue.js'
+import { ROOT_HOST_DEPTH, type DialogQueue, type DialogRequest } from './dialog-queue.js'
 import { KeyboardInsetView } from './KeyboardInset.js'
 import { MODAL_ORIENTATIONS } from './modal-orientations.js'
 import { presetSelected, togglePreset } from './prompt-presets.js'
@@ -50,30 +50,62 @@ const KEYBOARD_ACCESSORY_ID = 'dominevo-prompt-keyboard'
 /** The queue `ConfirmProvider` serves; `null` outside one. */
 export const DialogQueueContext = createContext<DialogQueue | null>(null)
 
+/** How many modal windows deep the current subtree is; 0 on the app root. */
+const DialogDepthContext = createContext<number>(ROOT_HOST_DEPTH)
+
 /**
- * Renders nothing outside a `ConfirmProvider`: with no queue there is nothing
- * to draw and nobody who could have asked (the hooks throw there).
+ * How long a presentation may go unreported before it is asked again. Longer
+ * than a modal's dismissal animation: the case this exists for is a menu
+ * closing in the tick that raised the dialog.
  */
+export const PRESENT_RETRY_MS = 700
+
 export interface DialogHostProps {
   /** Only `ConfirmProvider` sets it: the app-root host, below every window. */
   readonly root?: boolean
 }
 
+/**
+ * The dialog, hosted in the window it is rendered in. Renders nothing outside
+ * a `ConfirmProvider`: with no queue there is nothing to draw and nobody who
+ * could have asked (the hooks throw there).
+ */
 export function DialogHost({ root = false }: DialogHostProps): React.ReactElement | null {
   const queue = useContext(DialogQueueContext)
-  return queue === null ? null : <QueueDialog queue={queue} root={root} />
+  const windowDepth = useContext(DialogDepthContext)
+  if (queue === null) return null
+  return <QueueDialog queue={queue} depth={root ? ROOT_HOST_DEPTH : windowDepth + 1} />
+}
+
+export interface DialogWindowProps {
+  readonly children: React.ReactNode
+}
+
+/**
+ * The content of a modal window that can itself contain modal windows
+ * (`SheetModal`): hosts the dialog here AND tells the windows inside that they
+ * are one level deeper, so theirs outrank this one whatever order they mount in.
+ */
+export function DialogWindow({ children }: DialogWindowProps): React.ReactElement {
+  const windowDepth = useContext(DialogDepthContext)
+  return (
+    <>
+      <DialogDepthContext.Provider value={windowDepth + 1}>{children}</DialogDepthContext.Provider>
+      <DialogHost />
+    </>
+  )
 }
 
 interface QueueDialogProps {
   readonly queue: DialogQueue
-  readonly root: boolean
+  readonly depth: number
 }
 
-function QueueDialog({ queue, root }: QueueDialogProps): React.ReactElement | null {
+function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const hostId = useId()
-  useEffect(() => queue.registerHost(hostId, root ? 'root' : 'window'), [queue, hostId, root])
+  useEffect(() => queue.registerHost(hostId, depth), [queue, hostId, depth])
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot)
   const head: DialogRequest | undefined = snapshot.topHost === hostId ? snapshot.head : undefined
 
@@ -111,10 +143,30 @@ function QueueDialog({ queue, root }: QueueDialogProps): React.ReactElement | nu
     [queue],
   )
 
+  // A presentation the platform refused (iOS: another modal was still being
+  // dismissed) leaves a dialog nobody can answer at the head of the queue.
+  // Until this Modal reports itself shown, ask for a fresh one. Not on the
+  // web: nothing can refuse a presentation there.
+  const attempt = snapshot.attempt
+  useEffect(() => {
+    if (headId === null || Platform.OS === 'web') return undefined
+    const timer = setTimeout(() => {
+      queue.retryPresentation(headId)
+    }, PRESENT_RETRY_MS)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [queue, headId, attempt])
+
   if (head === undefined) return null
   return (
     <Modal
+      // A new key is a new native presentation.
+      key={`${String(head.id)}:${String(attempt)}`}
       visible
+      onShow={() => {
+        queue.markShown(head.id)
+      }}
       transparent
       animationType="fade"
       supportedOrientations={MODAL_ORIENTATIONS}

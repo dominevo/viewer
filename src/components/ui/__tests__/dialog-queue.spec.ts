@@ -10,6 +10,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  MAX_PRESENT_ATTEMPTS,
+  ROOT_HOST_DEPTH,
   createDialogQueue,
   type ConfirmDialogSpec,
   type DialogQueue,
@@ -131,11 +133,11 @@ describe('a prompt answers with the text, or null', () => {
 })
 
 describe('the top-most host draws the dialog', () => {
-  it('is the last host mounted, and falls back when that one goes away', () => {
+  it('is the window over the root, and falls back when that one goes away', () => {
     const queue = createDialogQueue()
     expect(queue.getSnapshot().topHost).toBeNull()
-    queue.registerHost('root', 'root')
-    const closeSheet = queue.registerHost('sheet')
+    queue.registerHost('root', ROOT_HOST_DEPTH)
+    const closeSheet = queue.registerHost('sheet', 1)
     expect(queue.getSnapshot().topHost).toBe('sheet')
 
     // The sheet closes with a question still pending: the question is not
@@ -151,14 +153,30 @@ describe('the top-most host draws the dialog', () => {
     // Effects run children-first: a sheet already open when the provider
     // mounts registers before the root host does.
     const queue = createDialogQueue()
-    const closeSheet = queue.registerHost('sheet')
-    const closeInner = queue.registerHost('inner')
-    queue.registerHost('root', 'root')
-    expect(queue.getSnapshot().topHost).toBe('inner')
-    closeInner()
+    const closeSheet = queue.registerHost('sheet', 1)
+    queue.registerHost('root', ROOT_HOST_DEPTH)
     expect(queue.getSnapshot().topHost).toBe('sheet')
     closeSheet()
     expect(queue.getSnapshot().topHost).toBe('root')
+  })
+
+  it('ranks a window inside a window above it, whichever registers first', () => {
+    // Same commit, children-first: the inner window registers BEFORE the
+    // sheet that contains it.
+    const queue = createDialogQueue()
+    queue.registerHost('root', ROOT_HOST_DEPTH)
+    const closeInner = queue.registerHost('inner', 2)
+    queue.registerHost('sheet', 1)
+    expect(queue.getSnapshot().topHost).toBe('inner')
+    closeInner()
+    expect(queue.getSnapshot().topHost).toBe('sheet')
+  })
+
+  it('prefers the later of two windows at the same depth', () => {
+    const queue = createDialogQueue()
+    queue.registerHost('first', 1)
+    queue.registerHost('second', 1)
+    expect(queue.getSnapshot().topHost).toBe('second')
   })
 
   it('tells subscribers about every change, and stops when unsubscribed', () => {
@@ -167,12 +185,73 @@ describe('the top-most host draws the dialog', () => {
     const unsubscribe = queue.subscribe(() => {
       calls += 1
     })
-    queue.registerHost('root')
+    queue.registerHost('root', ROOT_HOST_DEPTH)
     void queue.confirm(confirmSpec('Delete?'))
     queue.settle(headId(queue), true)
     expect(calls).toBe(3)
     unsubscribe()
     queue.notice({ title: 'Done', dismissLabel: 'OK' })
     expect(calls).toBe(3)
+  })
+})
+
+describe('a presentation that was never reported shown is asked again', () => {
+  it('counts an attempt per retry, until the host reports the dialog shown', () => {
+    const queue = createDialogQueue()
+    queue.registerHost('root', ROOT_HOST_DEPTH)
+    void queue.confirm(confirmSpec('Delete?'))
+    const id = headId(queue)
+    expect(queue.getSnapshot().attempt).toBe(0)
+
+    queue.retryPresentation(id)
+    expect(queue.getSnapshot().attempt).toBe(1)
+
+    queue.markShown(id)
+    queue.retryPresentation(id)
+    expect(queue.getSnapshot().attempt).toBe(1)
+  })
+
+  it('stops after the bound — a platform that never reports must not remount for ever', () => {
+    const queue = createDialogQueue()
+    queue.registerHost('root', ROOT_HOST_DEPTH)
+    void queue.confirm(confirmSpec('Delete?'))
+    const id = headId(queue)
+    for (let i = 0; i < MAX_PRESENT_ATTEMPTS + 3; i += 1) queue.retryPresentation(id)
+    expect(queue.getSnapshot().attempt).toBe(MAX_PRESENT_ATTEMPTS)
+  })
+
+  it('starts over for the next question and for a new host', () => {
+    const queue = createDialogQueue()
+    queue.registerHost('root', ROOT_HOST_DEPTH)
+    void queue.confirm(confirmSpec('First?'))
+    void queue.confirm(confirmSpec('Second?'))
+    const first = headId(queue)
+    queue.markShown(first)
+    queue.settle(first, true)
+
+    // "Shown" belonged to the first question: the second can be retried.
+    const second = headId(queue)
+    queue.retryPresentation(second)
+    expect(queue.getSnapshot().attempt).toBe(1)
+
+    // …and to the host that showed it: a sheet opening takes the question
+    // over as a presentation of its own.
+    queue.markShown(second)
+    queue.registerHost('sheet', 1)
+    expect(queue.getSnapshot().attempt).toBe(0)
+    queue.retryPresentation(second)
+    expect(queue.getSnapshot().attempt).toBe(1)
+  })
+
+  it('ignores a retry or a report for anything but the head', () => {
+    const queue = createDialogQueue()
+    queue.registerHost('root', ROOT_HOST_DEPTH)
+    void queue.confirm(confirmSpec('First?'))
+    const first = headId(queue)
+    queue.retryPresentation(first + 1)
+    queue.markShown(first + 1)
+    expect(queue.getSnapshot().attempt).toBe(0)
+    queue.retryPresentation(first)
+    expect(queue.getSnapshot().attempt).toBe(1)
   })
 })

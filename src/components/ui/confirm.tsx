@@ -99,12 +99,6 @@ export type NoticeFn = (options: NoticeOptions) => void
 
 /**
  * Throws without a provider, on purpose. A silent fallback would recreate the
- * defect this module exists to remove: a confirmation that answers nothing and
- * a write that never runs.
- */
-
-/**
- * Throws without a provider, on purpose. A silent fallback would recreate the
  * defect this module exists to remove: with no host mounted the question is
  * never drawn, the promise never settles and the write never runs.
  */

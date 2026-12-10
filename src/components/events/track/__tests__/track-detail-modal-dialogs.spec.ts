@@ -18,26 +18,77 @@
  * in `ui/__tests__/confirm-surface.spec.ts`.
  */
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, relative } from 'node:path'
 
-const SRC = join(process.cwd(), 'src')
+const ROOT = process.cwd()
+const SRC = join(ROOT, 'src')
 const read = (rel: string): string => readFileSync(join(SRC, rel), 'utf8')
 
-describe('a sheet presents the dialogs raised while it is open', () => {
-  it('SheetModal mounts a DialogHost inside its Modal window', () => {
+/**
+ * Modal windows that deliberately host no dialog. Each entry says why a dialog
+ * raised from it is still drawn — "it is small" is not a reason.
+ */
+const NO_HOST: Readonly<Record<string, string>> = {
+  // The dialog itself.
+  'src/components/ui/DialogHost.tsx': 'is the dialog',
+  // Menus: every choice closes the menu in the tick that acts on it, so a
+  // host inside would be gone before it could draw. The dialog a choice
+  // raises is presented by the surviving host, and presented AGAIN until it
+  // is reported shown (`dialog-presentation.spec.ts`).
+  'src/components/ui/AnchoredMenu.tsx': 'menu, closes with the choice',
+  'src/components/camera/theater/PlaybackBarPopover.tsx': 'popover, closes with the choice',
+  'src/components/camera/accessory-controls/control-atoms.tsx': 'option menu, closes with the choice',
+}
+
+const SCANNED_ROOTS = ['src', 'app', 'embed/src'] as const
+
+function sourceFiles(dir: string): readonly string[] {
+  let entries
+  try {
+    entries = readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return []
+  }
+  return entries.flatMap((entry) => {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      return entry.name === '__tests__' || entry.name === 'node_modules' ? [] : sourceFiles(full)
+    }
+    return entry.name.endsWith('.tsx') ? [full] : []
+  })
+}
+
+/** Imports `Modal` from react-native and renders one. */
+function rendersNativeModal(src: string): boolean {
+  const imports = /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'react-native'/g
+  let named = false
+  for (const match of src.matchAll(imports)) {
+    if (/(^|[\s,])Modal([\s,]|$)/.test(match[1] ?? '')) named = true
+  }
+  return named && /^\s*<Modal\b/m.test(src)
+}
+
+const hostsDialog = (src: string): boolean => /<DialogHost\b|<DialogWindow\b/.test(src)
+
+describe('a modal window presents the dialogs raised while it is open', () => {
+  it('SheetModal wraps its content in a DialogWindow, inside its Modal', () => {
     const src = read('components/ui/SheetModal.tsx')
     const modalAt = src.indexOf('<Modal\n')
-    const hostAt = src.indexOf('<DialogHost />')
+    const windowAt = src.indexOf('<DialogWindow>{shell}</DialogWindow>')
     const closeAt = src.indexOf('</Modal>')
     expect(modalAt).toBeGreaterThan(-1)
-    expect(hostAt).toBeGreaterThan(modalAt)
-    expect(closeAt).toBeGreaterThan(hostAt)
+    expect(windowAt).toBeGreaterThan(modalAt)
+    expect(closeAt).toBeGreaterThan(windowAt)
   })
 
   it('only the provider mounts the ROOT host — it sits below every window host', () => {
     expect(read('components/ui/confirm.tsx')).toContain('<DialogHost root />')
-    expect(read('components/ui/SheetModal.tsx')).not.toContain('<DialogHost root')
+    const others = SCANNED_ROOTS.flatMap((root) => sourceFiles(join(ROOT, root)))
+      .map((file) => relative(ROOT, file))
+      .filter((rel) => rel !== 'src/components/ui/confirm.tsx')
+      .filter((rel) => readFileSync(join(ROOT, rel), 'utf8').includes('<DialogHost root'))
+    expect(others).toEqual([])
   })
 
   it('TrackDetailModal opens in that frame and does not nest a second queue', () => {
@@ -48,19 +99,31 @@ describe('a sheet presents the dialogs raised while it is open', () => {
     expect(src).not.toContain('ConfirmProvider')
   })
 
-  it('every raw content Modal mounts a DialogHost of its own', () => {
-    for (const rel of [
-      'components/camera/theater/ClipExportModal.tsx',
-      'components/camera/clips/ClipStageView.tsx',
-      'components/notifications/CustomZoneField.tsx',
-      'components/faces/IdentityAuditModal.tsx',
-      'components/faces/AnalyzeGroupCard.tsx',
-      'components/media/MediaViewerModal.tsx',
-    ]) {
-      const src = read(rel)
-      const hostAt = src.indexOf('<DialogHost />')
-      expect(hostAt, rel).toBeGreaterThan(src.indexOf('<Modal'))
-      expect(src.indexOf('</Modal>'), rel).toBeGreaterThan(hostAt)
-    }
+  it('every react-native Modal in the app hosts the dialog, or says why not', () => {
+    const modals = SCANNED_ROOTS.flatMap((root) => sourceFiles(join(ROOT, root)))
+      .filter((file) => rendersNativeModal(readFileSync(file, 'utf8')))
+      .map((file) => relative(ROOT, file))
+    // The scan found the windows it exists for; an empty scan proves nothing.
+    expect(modals).toContain('src/components/ui/SheetModal.tsx')
+    expect(modals).toContain('src/components/ui/AnchoredMenu.tsx')
+
+    const unhosted = modals.filter(
+      (rel) => !hostsDialog(readFileSync(join(ROOT, rel), 'utf8')) && !(rel in NO_HOST),
+    )
+    expect(unhosted).toEqual([])
+  })
+
+  it('keeps no stale exemption', () => {
+    const stale = Object.keys(NO_HOST).filter((rel) => {
+      let src: string
+      try {
+        src = readFileSync(join(ROOT, rel), 'utf8')
+      } catch {
+        return true
+      }
+      return !rendersNativeModal(src) || hostsDialog(src)
+    })
+    // DialogHost.tsx renders the host component itself, not a hosted window.
+    expect(stale.filter((rel) => rel !== 'src/components/ui/DialogHost.tsx')).toEqual([])
   })
 })

@@ -58,7 +58,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { RADIUS } from '../../theme/tokens.js'
 import { KeyboardInsetView } from './KeyboardInset.js'
-import { DialogHost } from './DialogHost.js'
+import { DialogWindow } from './DialogHost.js'
 import {
   clampDrag,
   DRAG_ACTIVATION,
@@ -357,13 +357,12 @@ export function SheetModal({
       supportedOrientations={MODAL_ORIENTATIONS}
       onRequestClose={onClose}
     >
-      {/* A Modal is a separate native window outside the app's gesture root. */}
-      {shell}
-      {/* …and the window a confirm / notice / prompt raised while this sheet is
+      {/* A Modal is a separate native window outside the app's gesture root…
+          and the window a confirm / notice / prompt raised while this sheet is
           open must be presented FROM: on iOS the root view controller, already
           presenting this sheet, refuses a second modal — the dialog never
           appears and the awaited answer never comes. */}
-      <DialogHost />
+      <DialogWindow>{shell}</DialogWindow>
     </Modal>
   )
 }
