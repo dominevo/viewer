@@ -21,8 +21,13 @@
  *   it raises a dialog is a modal being dismissed while the dialog's is being
  *   presented. So the head is not assumed shown: the host reports it
  *   (`markShown`), and until it does `retryPresentation` asks for a fresh
- *   presentation (`attempt`). A head that was never drawn must not sit at the
- *   front of the queue for ever — every later dialog would wait behind it.
+ *   presentation (`attempt`) — a few times quickly (`FAST_PRESENT_ATTEMPTS`),
+ *   then slowly, and it NEVER gives up: the refusal can outlast any bound (a
+ *   menu left open over the dialog), and a head nobody can answer would hold
+ *   every later dialog behind it. Retrying ends only when the head is shown or
+ *   answered, or no host is left to retry. A window that blocks presentations
+ *   says when it closes (`presentationUnblocked`), so the head is presented
+ *   again at once instead of at the next slow tick.
  *
  * Requests are QUEUED, never replaced: the common sequence is a confirmation
  * whose success handler raises a notice, and both can be in flight within one
@@ -89,14 +94,26 @@ export interface DialogQueueSnapshot {
   /** How many times the presentation of `head` by `topHost` was asked again
    *  because it was not reported shown. Back to 0 with a new head or host. */
   readonly attempt: number
+  /** How soon the host asks again while the head stays unreported: `fast`
+   *  for the first `FAST_PRESENT_ATTEMPTS` retries, `slow` from then on. */
+  readonly cadence: DialogRetryCadence
 }
+
+export type DialogRetryCadence = 'fast' | 'slow'
 
 /** The app-root host: below every window, whenever it registers. */
 export const ROOT_HOST_DEPTH = 0
 
-/** A presentation not reported shown is asked again this many times at most:
- *  a platform that never reports must not remount the dialog for ever. */
-export const MAX_PRESENT_ATTEMPTS = 5
+/** A presentation not reported shown is asked again this many times at the
+ *  fast cadence; after that the retries continue at the slow one, for as long
+ *  as the head is neither shown nor answered. */
+export const FAST_PRESENT_ATTEMPTS = 5
+
+export interface DialogQueueOptions {
+  /** Called ONCE per run of fast retries, when they are spent and the head
+   *  moves to the slow cadence — the place to log it. */
+  readonly onSlowRetry?: (head: DialogRequest) => void
+}
 
 export type DialogQueueListener = () => void
 export type Unsubscribe = () => void
@@ -116,14 +133,19 @@ export interface DialogQueue {
   readonly registerHost: (hostId: string, depth: number) => Unsubscribe
   /** The host presented `id`. A no-op unless `id` is the head. */
   readonly markShown: (id: number) => void
-  /** Ask for the head to be presented again — only when `id` is the head, it
-   *  was not reported shown, and attempts remain. */
+  /** Ask for the head to be presented again — only when `id` is the head and
+   *  it was not reported shown. Never refused for having been asked before. */
   readonly retryPresentation: (id: number) => void
+  /** A window that refuses presentations while it is open (a menu) has closed:
+   *  an unreported head is presented again now, with a new run of fast retries
+   *  (the window may still be animating out). A no-op with nothing pending or
+   *  a head already shown. */
+  readonly presentationUnblocked: () => void
   readonly subscribe: (listener: DialogQueueListener) => Unsubscribe
   readonly getSnapshot: () => DialogQueueSnapshot
 }
 
-const EMPTY: DialogQueueSnapshot = { head: undefined, topHost: null, attempt: 0 }
+const EMPTY: DialogQueueSnapshot = { head: undefined, topHost: null, attempt: 0, cadence: 'fast' }
 
 interface RegisteredHost {
   readonly id: string
@@ -139,13 +161,19 @@ function topOf(hosts: readonly RegisteredHost[]): string | null {
   return top === null ? null : top.id
 }
 
-export function createDialogQueue(): DialogQueue {
+export function createDialogQueue(options: DialogQueueOptions = {}): DialogQueue {
   let queue: readonly DialogRequest[] = []
   let hosts: readonly RegisteredHost[] = []
   let shown = false
+  // Retries spent at the fast cadence in the current run.
+  let fastSpent = 0
   let nextId = 1
   let snapshot: DialogQueueSnapshot = EMPTY
   let listeners: readonly DialogQueueListener[] = []
+
+  const notify = (): void => {
+    for (const listener of listeners) listener()
+  }
 
   const publish = (): void => {
     const head = queue[0]
@@ -153,9 +181,14 @@ export function createDialogQueue(): DialogQueue {
     // A new question, or the same one handed to another host, is a new
     // presentation: nothing was shown yet and no attempt was spent.
     const same = head?.id === snapshot.head?.id && topHost === snapshot.topHost
-    if (!same) shown = false
-    snapshot = { head, topHost, attempt: same ? snapshot.attempt : 0 }
-    for (const listener of listeners) listener()
+    if (!same) {
+      shown = false
+      fastSpent = 0
+    }
+    snapshot = same
+      ? { ...snapshot, head, topHost }
+      : { head, topHost, attempt: 0, cadence: 'fast' }
+    notify()
   }
 
   const takeId = (): number => {
@@ -201,9 +234,20 @@ export function createDialogQueue(): DialogQueue {
       if (queue[0]?.id === id) shown = true
     },
     retryPresentation: (id) => {
-      if (queue[0]?.id !== id || shown || snapshot.attempt >= MAX_PRESENT_ATTEMPTS) return
-      snapshot = { ...snapshot, attempt: snapshot.attempt + 1 }
-      for (const listener of listeners) listener()
+      const head = queue[0]
+      if (head === undefined || head.id !== id || shown) return
+      const wasFast = snapshot.cadence === 'fast'
+      if (wasFast) fastSpent += 1
+      const cadence: DialogRetryCadence = fastSpent >= FAST_PRESENT_ATTEMPTS ? 'slow' : 'fast'
+      snapshot = { ...snapshot, attempt: snapshot.attempt + 1, cadence }
+      if (wasFast && cadence === 'slow') options.onSlowRetry?.(head)
+      notify()
+    },
+    presentationUnblocked: () => {
+      if (queue[0] === undefined || shown) return
+      fastSpent = 0
+      snapshot = { ...snapshot, attempt: snapshot.attempt + 1, cadence: 'fast' }
+      notify()
     },
     subscribe: (listener) => {
       listeners = [...listeners, listener]

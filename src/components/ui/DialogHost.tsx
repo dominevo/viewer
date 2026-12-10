@@ -5,8 +5,8 @@
  * Android and the web. Nothing here hands off to the system alert.
  *
  * A host is mounted at the app root (`ConfirmProvider`) and inside every modal
- * window (`SheetModal` mounts one; a raw `<Modal>` with content mounts its
- * own). Only the TOP-MOST host renders — see `dialog-queue.ts` for why that is
+ * window (`DialogWindow`: `SheetModal` wraps its content in one, and so does a
+ * raw `<Modal>` with content). Only the TOP-MOST host renders — see `dialog-queue.ts` for why that is
  * a correctness rule on iOS and not a matter of stacking order. The queue comes
  * from context, so a host in a modal window serves the provider above it.
  *
@@ -60,6 +60,29 @@ const DialogDepthContext = createContext<number>(ROOT_HOST_DEPTH)
  */
 export const PRESENT_RETRY_MS = 700
 
+/**
+ * The same wait once the fast retries are spent (`FAST_PRESENT_ATTEMPTS`):
+ * whatever refuses the presentation is staying (a menu left open), so the
+ * dialog is asked for at this pace until it is shown or answered.
+ */
+export const PRESENT_SLOW_RETRY_MS = 2000
+
+/**
+ * For a modal window that hosts no dialog and closes with its choice (a menu):
+ * while it is open the platform can refuse the dialog's presentation, so its
+ * closing is the moment to ask again rather than the next retry tick.
+ * A no-op on the web, where nothing refuses a presentation.
+ */
+export function useDialogBlocker(open: boolean): void {
+  const queue = useContext(DialogQueueContext)
+  useEffect(() => {
+    if (!open || queue === null || Platform.OS === 'web') return undefined
+    return () => {
+      queue.presentationUnblocked()
+    }
+  }, [open, queue])
+}
+
 export interface DialogHostProps {
   /** Only `ConfirmProvider` sets it: the app-root host, below every window. */
   readonly root?: boolean
@@ -82,9 +105,11 @@ export interface DialogWindowProps {
 }
 
 /**
- * The content of a modal window that can itself contain modal windows
- * (`SheetModal`): hosts the dialog here AND tells the windows inside that they
- * are one level deeper, so theirs outrank this one whatever order they mount in.
+ * The content of a modal window — `SheetModal`'s, and a raw `<Modal>`'s:
+ * hosts the dialog here AND tells the windows inside that they are one level
+ * deeper, so theirs outrank this one whatever order they mount in. A window
+ * never mounts a bare `<DialogHost />`: its content would stay at the depth of
+ * the window below, and a sheet opened from it would tie with this host.
  */
 export function DialogWindow({ children }: DialogWindowProps): React.ReactElement {
   const windowDepth = useContext(DialogDepthContext)
@@ -145,18 +170,22 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
 
   // A presentation the platform refused (iOS: another modal was still being
   // dismissed) leaves a dialog nobody can answer at the head of the queue.
-  // Until this Modal reports itself shown, ask for a fresh one. Not on the
+  // Until this Modal reports itself shown, ask for a fresh one — quickly at
+  // first, then slowly, for as long as the question is pending here (the
+  // queue ignores the request once the dialog was reported shown). The timer
+  // goes with the answer, with the host and with this component. Not on the
   // web: nothing can refuse a presentation there.
   const attempt = snapshot.attempt
+  const retryMs = snapshot.cadence === 'slow' ? PRESENT_SLOW_RETRY_MS : PRESENT_RETRY_MS
   useEffect(() => {
     if (headId === null || Platform.OS === 'web') return undefined
     const timer = setTimeout(() => {
       queue.retryPresentation(headId)
-    }, PRESENT_RETRY_MS)
+    }, retryMs)
     return () => {
       clearTimeout(timer)
     }
-  }, [queue, headId, attempt])
+  }, [queue, headId, attempt, retryMs])
 
   if (head === undefined) return null
   return (
@@ -174,6 +203,11 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
     >
       <KeyboardInsetView
         style={styles.backdrop}
+        // A touch landing in this window proves it is on screen, whatever the
+        // platform reported: never re-present a dialog someone is using.
+        onTouchStart={() => {
+          queue.markShown(head.id)
+        }}
         // The dialog's buttons sit BELOW its text field, so with a keyboard
         // up they were behind it — and on a multiline field there is no
         // return key to close it with. The operator could neither confirm

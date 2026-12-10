@@ -25,7 +25,7 @@ import { useCameras } from '../../data/use-cameras.js'
 import { CustomZoneDrawOverlay } from '../camera/CustomZoneDrawOverlay.js'
 import type { NcMaskPolygonShape } from '../../data/notification-center.js'
 import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
-import { DialogHost } from '../ui/DialogHost.js'
+import { DialogWindow } from '../ui/DialogHost.js'
 
 interface CustomZoneFieldProps {
   readonly value: readonly NcMaskPolygonShape[]
@@ -172,17 +172,18 @@ export function CustomZoneField({ value, onChange }: CustomZoneFieldProps) {
         supportedOrientations={MODAL_ORIENTATIONS}
         onRequestClose={() => setDrawing(false)}
       >
-        {drawing && effectiveId !== null ? (
-          <CustomZoneDrawOverlay
-            deviceId={effectiveId}
-            deviceName={selectedCamera?.name ?? ''}
-            initial={null}
-            onConfirm={confirmZone}
-            onCancel={() => setDrawing(false)}
-          />
-        ) : null}
         {/* Dialogs raised while this modal is open are presented from ITS window. */}
-        <DialogHost />
+        <DialogWindow>
+          {drawing && effectiveId !== null ? (
+            <CustomZoneDrawOverlay
+              deviceId={effectiveId}
+              deviceName={selectedCamera?.name ?? ''}
+              initial={null}
+              onConfirm={confirmZone}
+              onCancel={() => setDrawing(false)}
+            />
+          ) : null}
+        </DialogWindow>
       </Modal>
     </View>
   )

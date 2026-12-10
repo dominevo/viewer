@@ -25,6 +25,7 @@ import { MOTION, menuOrigin, springTo, useReducedMotion } from '../../theme/moti
 import { useViewportSize } from '../../hooks/use-viewport-size.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
+import { useDialogBlocker } from './DialogHost.js'
 import { MenuGlassFill } from './GlassPanel.js'
 import {
   DROPDOWN_GUTTER,
@@ -99,6 +100,10 @@ export function AnchoredMenu({
       ...(preferredPlacement !== undefined ? { preferredPlacement } : {}),
     })
   }, [anchor, align, height, menuWidth, preferredPlacement, window.height, window.width])
+
+  // A dialog raised while this menu is up may have been refused: ask again
+  // the moment it closes.
+  useDialogBlocker(visible)
 
   // Opens FROM the anchor: the scale grows out of the point of the menu nearest
   // the trigger, with a fade. The Modal itself does not animate.

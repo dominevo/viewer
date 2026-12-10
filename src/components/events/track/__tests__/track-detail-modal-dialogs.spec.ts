@@ -35,7 +35,8 @@ const NO_HOST: Readonly<Record<string, string>> = {
   // Menus: every choice closes the menu in the tick that acts on it, so a
   // host inside would be gone before it could draw. The dialog a choice
   // raises is presented by the surviving host, and presented AGAIN until it
-  // is reported shown (`dialog-presentation.spec.ts`).
+  // is reported shown — without end, and at once when the menu closes
+  // (`dialog-presentation.spec.ts`).
   'src/components/ui/AnchoredMenu.tsx': 'menu, closes with the choice',
   'src/components/camera/theater/PlaybackBarPopover.tsx': 'popover, closes with the choice',
   'src/components/camera/accessory-controls/control-atoms.tsx': 'option menu, closes with the choice',
@@ -59,17 +60,36 @@ function sourceFiles(dir: string): readonly string[] {
   })
 }
 
-/** Imports `Modal` from react-native and renders one. */
-function rendersNativeModal(src: string): boolean {
-  const imports = /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'react-native'/g
-  let named = false
-  for (const match of src.matchAll(imports)) {
-    if (/(^|[\s,])Modal([\s,]|$)/.test(match[1] ?? '')) named = true
+/**
+ * The names `Modal` goes by in a file: every binding a react-native import
+ * gives it (`Modal`, `Modal as NativeModal`), and `<ns>.Modal` for a namespace
+ * or default import of the package.
+ */
+function nativeModalNames(src: string): readonly string[] {
+  const names: string[] = []
+  const named = /import\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s+from\s+['"]react-native['"]/g
+  for (const match of src.matchAll(named)) {
+    for (const part of (match[1] ?? '').split(',')) {
+      const binding = /^\s*(?:type\s+)?Modal(?:\s+as\s+([\w$]+))?\s*$/.exec(part)
+      if (binding !== null) names.push(binding[1] ?? 'Modal')
+    }
   }
-  return named && /^\s*<Modal\b/m.test(src)
+  const whole = /import\s+(?:\*\s+as\s+)?([\w$]+)\s*(?:,\s*\{[^}]*\}\s*)?from\s+['"]react-native['"]/g
+  for (const match of src.matchAll(whole)) {
+    if (match[1] !== undefined && match[1] !== 'type') names.push(`${match[1]}.Modal`)
+  }
+  return names
 }
 
-const hostsDialog = (src: string): boolean => /<DialogHost\b|<DialogWindow\b/.test(src)
+/** Imports `Modal` from react-native and renders one — at the start of a line
+ *  or inline (`return <Modal`), under its own name or an alias. */
+function rendersNativeModal(src: string): boolean {
+  return nativeModalNames(src).some((name) =>
+    new RegExp(`<${name.replace(/[.$]/g, '\\$&')}(?![\\w$.])`).test(src),
+  )
+}
+
+const hostsDialog = (src: string): boolean => /<DialogWindow\b/.test(src)
 
 describe('a modal window presents the dialogs raised while it is open', () => {
   it('SheetModal wraps its content in a DialogWindow, inside its Modal', () => {
@@ -111,6 +131,29 @@ describe('a modal window presents the dialogs raised while it is open', () => {
       (rel) => !hostsDialog(readFileSync(join(ROOT, rel), 'utf8')) && !(rel in NO_HOST),
     )
     expect(unhosted).toEqual([])
+  })
+
+  it('sees a Modal however it is imported and wherever it is rendered', () => {
+    const rn = (clause: string): string => `import ${clause} from 'react-native'\n`
+    expect(rendersNativeModal(`${rn('{ Modal, View }')}  return (\n    <Modal visible>\n`)).toBe(true)
+    expect(rendersNativeModal(`${rn('{ Modal }')}const x = () => { return <Modal visible /> }`)).toBe(true)
+    expect(rendersNativeModal(`${rn('{ View, Modal as NativeModal }')}return <NativeModal />`)).toBe(true)
+    expect(rendersNativeModal(`${rn('* as RN')}return <RN.Modal visible />`)).toBe(true)
+    expect(rendersNativeModal(`${rn('ReactNative, { View }')}return <ReactNative.Modal />`)).toBe(true)
+    // Not a window: the type only, another component, another package's Modal.
+    expect(rendersNativeModal(`${rn('{ type ModalProps, View }')}return <View />`)).toBe(false)
+    expect(rendersNativeModal(`${rn('{ Modal }')}return <ModalHeader />`)).toBe(false)
+    expect(rendersNativeModal(`import { Modal } from './kit.js'\nreturn <Modal />`)).toBe(false)
+  })
+
+  it('a window wraps its content in a DialogWindow — never a bare host beside it', () => {
+    // A bare `<DialogHost />` leaves the window's content at the depth of the
+    // window below: a sheet opened from it would tie with this host.
+    const bare = SCANNED_ROOTS.flatMap((root) => sourceFiles(join(ROOT, root)))
+      .map((file) => relative(ROOT, file))
+      .filter((rel) => rel !== 'src/components/ui/DialogHost.tsx')
+      .filter((rel) => /<DialogHost\s*\/>/.test(readFileSync(join(ROOT, rel), 'utf8')))
+    expect(bare).toEqual([])
   })
 
   it('keeps no stale exemption', () => {

@@ -7,14 +7,15 @@
  * the confirm button, FALSE from cancel and from every dismissal, and never
  * twice. A second request waits its turn instead of replacing the first.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
-  MAX_PRESENT_ATTEMPTS,
+  FAST_PRESENT_ATTEMPTS,
   ROOT_HOST_DEPTH,
   createDialogQueue,
   type ConfirmDialogSpec,
   type DialogQueue,
+  type DialogRequest,
   type PromptDialogSpec,
 } from '../dialog-queue.js'
 
@@ -211,13 +212,89 @@ describe('a presentation that was never reported shown is asked again', () => {
     expect(queue.getSnapshot().attempt).toBe(1)
   })
 
-  it('stops after the bound — a platform that never reports must not remount for ever', () => {
-    const queue = createDialogQueue()
+  it('never gives up: after the fast retries it goes on at the slow cadence', () => {
+    const onSlowRetry = vi.fn<(head: DialogRequest) => void>()
+    const queue = createDialogQueue({ onSlowRetry })
     queue.registerHost('root', ROOT_HOST_DEPTH)
     void queue.confirm(confirmSpec('Delete?'))
     const id = headId(queue)
-    for (let i = 0; i < MAX_PRESENT_ATTEMPTS + 3; i += 1) queue.retryPresentation(id)
-    expect(queue.getSnapshot().attempt).toBe(MAX_PRESENT_ATTEMPTS)
+
+    for (let i = 0; i < FAST_PRESENT_ATTEMPTS - 1; i += 1) queue.retryPresentation(id)
+    expect(queue.getSnapshot().cadence).toBe('fast')
+    expect(onSlowRetry).not.toHaveBeenCalled()
+
+    queue.retryPresentation(id)
+    expect(queue.getSnapshot().cadence).toBe('slow')
+    expect(onSlowRetry).toHaveBeenCalledTimes(1)
+    expect(onSlowRetry.mock.calls[0]?.[0].id).toBe(id)
+
+    // Every further retry is still a fresh presentation, and the switch is
+    // reported once, not per retry.
+    for (let i = 0; i < 20; i += 1) queue.retryPresentation(id)
+    expect(queue.getSnapshot().attempt).toBe(FAST_PRESENT_ATTEMPTS + 20)
+    expect(queue.getSnapshot().cadence).toBe('slow')
+    expect(onSlowRetry).toHaveBeenCalledTimes(1)
+
+    // Shown at last: nothing more is asked.
+    queue.markShown(id)
+    queue.retryPresentation(id)
+    expect(queue.getSnapshot().attempt).toBe(FAST_PRESENT_ATTEMPTS + 20)
+  })
+
+  it('presents again at once when the window that blocked it closes, with fast retries anew', () => {
+    const onSlowRetry = vi.fn<(head: DialogRequest) => void>()
+    const queue = createDialogQueue({ onSlowRetry })
+    queue.registerHost('root', ROOT_HOST_DEPTH)
+    void queue.confirm(confirmSpec('Delete?'))
+    const id = headId(queue)
+    for (let i = 0; i < FAST_PRESENT_ATTEMPTS; i += 1) queue.retryPresentation(id)
+    expect(queue.getSnapshot().cadence).toBe('slow')
+
+    let calls = 0
+    queue.subscribe(() => {
+      calls += 1
+    })
+    queue.presentationUnblocked()
+    expect(calls).toBe(1)
+    expect(queue.getSnapshot().attempt).toBe(FAST_PRESENT_ATTEMPTS + 1)
+    expect(queue.getSnapshot().cadence).toBe('fast')
+
+    // The menu is still animating out and this one is refused too: a whole
+    // new run of fast retries, and a second switch is a second report.
+    for (let i = 0; i < FAST_PRESENT_ATTEMPTS; i += 1) queue.retryPresentation(id)
+    expect(queue.getSnapshot().cadence).toBe('slow')
+    expect(onSlowRetry).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves a shown dialog, and an empty queue, alone when a window closes', () => {
+    const queue = createDialogQueue()
+    queue.registerHost('root', ROOT_HOST_DEPTH)
+    let calls = 0
+    queue.subscribe(() => {
+      calls += 1
+    })
+    queue.presentationUnblocked()
+    expect(calls).toBe(0)
+
+    void queue.confirm(confirmSpec('Delete?'))
+    queue.markShown(headId(queue))
+    queue.presentationUnblocked()
+    expect(calls).toBe(1)
+    expect(queue.getSnapshot().attempt).toBe(0)
+  })
+
+  it('a later question behind a slow head starts fast once the head is answered', () => {
+    const queue = createDialogQueue()
+    queue.registerHost('root', ROOT_HOST_DEPTH)
+    void queue.confirm(confirmSpec('First?'))
+    queue.notice({ title: 'Second', dismissLabel: 'OK' })
+    const first = headId(queue)
+    for (let i = 0; i < FAST_PRESENT_ATTEMPTS + 2; i += 1) queue.retryPresentation(first)
+    queue.settle(first, false)
+    const snapshot = queue.getSnapshot()
+    expect(snapshot.head?.title).toBe('Second')
+    expect(snapshot.attempt).toBe(0)
+    expect(snapshot.cadence).toBe('fast')
   })
 
   it('starts over for the next question and for a new host', () => {

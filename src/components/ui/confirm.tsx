@@ -44,8 +44,14 @@
 import React, { useCallback, useContext, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { log } from '../../lib/logger.js'
 import { DialogHost, DialogQueueContext } from './DialogHost.js'
-import { createDialogQueue, type DialogPromptPreset, type DialogQueue } from './dialog-queue.js'
+import {
+  createDialogQueue,
+  type DialogPromptPreset,
+  type DialogQueue,
+  type DialogRequest,
+} from './dialog-queue.js'
 
 export interface ConfirmOptions {
   readonly title: string
@@ -162,11 +168,23 @@ export interface ConfirmProviderProps {
   readonly children: React.ReactNode
 }
 
+/** The app's queue. Its one log line: a dialog the platform kept refusing. */
+function createAppDialogQueue(): DialogQueue {
+  return createDialogQueue({
+    onSlowRetry: (head: DialogRequest): void => {
+      log.warn('dialog', 'dialog not reported shown after the fast retries; retrying slowly', {
+        kind: head.kind,
+        id: head.id,
+      })
+    },
+  })
+}
+
 /** Mounted ONCE, at the app root: owns the queue, makes the hooks available
  *  and hosts the dialog for everything not inside a modal window of its own.
  *  A second provider further down would be a second queue — do not nest it. */
 export function ConfirmProvider({ children }: ConfirmProviderProps): React.ReactElement {
-  const [queue] = useState<DialogQueue>(createDialogQueue)
+  const [queue] = useState<DialogQueue>(createAppDialogQueue)
   return (
     <DialogQueueContext.Provider value={queue}>
       {children}

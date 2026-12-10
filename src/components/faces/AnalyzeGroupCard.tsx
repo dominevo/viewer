@@ -72,7 +72,7 @@ import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { mediaImageSource } from '../../data/track-media-uri.js'
 import { includedGroupFaceIds, type AnalyzeGroupMember, type AnalyzeGroupRow } from '../../data/face-cluster-review.js'
 import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
-import { DialogHost } from '../ui/DialogHost.js'
+import { DialogWindow } from '../ui/DialogHost.js'
 
 /**
  * The `accessibilityActions` name for "open this crop large".
@@ -226,65 +226,66 @@ export const AnalyzeGroupCard = memo(function AnalyzeGroupCard({
         supportedOrientations={MODAL_ORIENTATIONS}
         onRequestClose={closeDetail}
       >
-        <View style={styles.detailBackdrop}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={closeDetail}
-            accessibilityRole="button"
-            accessibilityLabel={t('v2.faceReview.previewClose')}
-          />
-          <View style={[styles.detailCard, { backgroundColor: colors.backgroundElevated }]}>
-            {detailCropUri !== null ? (
-              <Image
-                source={mediaImageSource(detailCropUri, mediaHeaders)}
-                style={[styles.detailImg, { backgroundColor: colors.surfaceHover }]}
-                contentFit="contain"
-              />
-            ) : (
-              <View style={[styles.detailImg, { backgroundColor: colors.surfaceHover }]} />
-            )}
-            <View style={styles.detailActions}>
-              <Pressable
-                onPress={closeDetail}
-                accessibilityRole="button"
-                style={styles.detailCloseBtn}
-              >
-                <Text style={[styles.detailCloseText, { color: colors.foregroundMuted }]}>
-                  {t('v2.faceReview.previewClose')}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  if (detailMember !== undefined) onToggleMember(detailMember.faceId)
-                }}
-                disabled={disabled}
-                accessibilityRole="button"
-                style={[
-                  styles.detailToggleBtn,
-                  {
-                    borderColor: detailExcluded ? colors.primary : colors.danger,
-                    opacity: disabled ? 0.5 : 1,
-                  },
-                ]}
-              >
-                <Text
+        {/* Dialogs raised while this modal is open are presented from ITS window. */}
+        <DialogWindow>
+          <View style={styles.detailBackdrop}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={closeDetail}
+              accessibilityRole="button"
+              accessibilityLabel={t('v2.faceReview.previewClose')}
+            />
+            <View style={[styles.detailCard, { backgroundColor: colors.backgroundElevated }]}>
+              {detailCropUri !== null ? (
+                <Image
+                  source={mediaImageSource(detailCropUri, mediaHeaders)}
+                  style={[styles.detailImg, { backgroundColor: colors.surfaceHover }]}
+                  contentFit="contain"
+                />
+              ) : (
+                <View style={[styles.detailImg, { backgroundColor: colors.surfaceHover }]} />
+              )}
+              <View style={styles.detailActions}>
+                <Pressable
+                  onPress={closeDetail}
+                  accessibilityRole="button"
+                  style={styles.detailCloseBtn}
+                >
+                  <Text style={[styles.detailCloseText, { color: colors.foregroundMuted }]}>
+                    {t('v2.faceReview.previewClose')}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    if (detailMember !== undefined) onToggleMember(detailMember.faceId)
+                  }}
+                  disabled={disabled}
+                  accessibilityRole="button"
                   style={[
-                    styles.detailToggleText,
-                    { color: detailExcluded ? colors.primary : colors.danger },
+                    styles.detailToggleBtn,
+                    {
+                      borderColor: detailExcluded ? colors.primary : colors.danger,
+                      opacity: disabled ? 0.5 : 1,
+                    },
                   ]}
                 >
-                  {t(
-                    detailExcluded
-                      ? 'v2.faceReview.groupDetailInclude'
-                      : 'v2.faceReview.groupDetailExclude',
-                  )}
-                </Text>
-              </Pressable>
+                  <Text
+                    style={[
+                      styles.detailToggleText,
+                      { color: detailExcluded ? colors.primary : colors.danger },
+                    ]}
+                  >
+                    {t(
+                      detailExcluded
+                        ? 'v2.faceReview.groupDetailInclude'
+                        : 'v2.faceReview.groupDetailExclude',
+                    )}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           </View>
-        </View>
-        {/* Dialogs raised while this modal is open are presented from ITS window. */}
-        <DialogHost />
+        </DialogWindow>
       </Modal>
     </View>
   )
