@@ -160,6 +160,35 @@ describe('log file sink', () => {
     expect(totalSize(store)).toBeLessThanOrEqual(1000)
   })
 
+  it('clear removes every segment — earlier launches and unwritten lines included — and nothing else', async () => {
+    const previous = `dominevo-${LAUNCH - 5000}-0000.log`
+    const store = fakeStore({ [previous]: 'previous launch\n', 'notes.txt': 'mine' })
+    const sink = createLogFileSink({ store, launchAt: LAUNCH, segmentMaxBytes: 200, totalMaxBytes: 100_000 })
+    for (let i = 0; i < 12; i += 1) sink.write(entry(`written ${i}`))
+    await sink.flush()
+    sink.write(entry('still in memory'))
+    await sink.clear()
+    expect(segments(store)).toEqual([])
+    expect(store.files.get('notes.txt')).toBe('mine')
+    // The pending line went with it: no timer brings it back.
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await sink.readAll()).toBe('')
+
+    sink.write(entry('after clear'))
+    expect(await sink.readAll()).toBe('2026-12-10T10:00:00.000Z INFO  [spec] after clear\n')
+  })
+
+  it('a clear asked for during a flush wins: the write under way does not resurrect the file', async () => {
+    const store = fakeStore()
+    const sink = createLogFileSink({ store, launchAt: LAUNCH })
+    sink.write(entry('being written'))
+    const flushing = sink.flush()
+    const clearing = sink.clear()
+    await Promise.all([flushing, clearing])
+    expect(segments(store)).toEqual([])
+    expect(await sink.readAll()).toBe('')
+  })
+
   it('truncates one enormous line instead of letting it exceed a segment', async () => {
     const store = fakeStore()
     const sink = createLogFileSink({ store, launchAt: LAUNCH, segmentMaxBytes: 200 })

@@ -28,4 +28,11 @@ describe('the logs viewer opens in the sheet frame', () => {
     expect(src).toContain('<SheetHeader')
     expect(src).toContain('<EmptyState')
   })
+  it('Clear empties the on-device log files too, not only the list on screen (planning#1110)', () => {
+    // A cleared log that the next Share still hands over was never cleared.
+    const onClear = /const onClear = \(\): void => \{([\s\S]*?)\n  \}/.exec(src)?.[1] ?? ''
+    expect(onClear).toContain('clear()')
+    expect(onClear).toContain('clearLogFiles()')
+    expect(src).toContain("label={t('v2.settings.logsClear')} onPress={onClear}")
+  })
 })
