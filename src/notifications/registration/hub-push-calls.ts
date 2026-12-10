@@ -26,6 +26,12 @@ export interface HubPushApi {
   ensureDevice(input: HubPersonalDeviceInput): Promise<HubPushResult<number>>
   registerPush(input: HubRegisterPushInput): Promise<HubPushResult<true>>
   updatePush(input: HubUpdatePushInput): Promise<HubPushResult<true>>
+  /**
+   * Asks whether this hub owns `deviceId` for this installation, by an update that changes nothing it does not
+   * already hold. `ok` = its own; `rejected` ONLY for the hub's deliberate ownership refusals (see `OWNERSHIP_REFUSALS`);
+   * every other failure (a 500, a timeout, a node offline, no network) is `unreachable`: undecided.
+   */
+  confirmDevice(input: HubUpdatePushInput): Promise<HubPushResult<true>>
   /** A phone with no push registration (or no device) is already unregistered: `ok`. */
   unregisterPush(deviceId: number): Promise<HubPushResult<true>>
 }
@@ -56,6 +62,43 @@ export function hubFailureReason(error: unknown): PushRegistrationFailureReason 
   if (code === 'NOT_FOUND' && /No procedure|not.*(found|available)/i.test(messageOf(error))) return 'unsupported'
   if (code === null) return 'unreachable'
   return 'rejected'
+}
+
+/**
+ * The stable domain code a provider refusal carries (`userError`, D863). The hub answers it as a tRPC error whose
+ * `data.code` is a generic INTERNAL_SERVER_ERROR (these codes are not mapped to a 4xx) and whose `data.i18n.code`
+ * is `personal-device.<reason>`; the message is the English or localized text, never the code. A refusal that
+ * reaches the client as FORBIDDEN keeps the same `data.i18n`.
+ */
+function domainCodeOf(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null) return null
+  const direct: unknown = Reflect.get(error, 'data')
+  const shape: unknown = Reflect.get(error, 'shape')
+  const shaped = typeof shape === 'object' && shape !== null ? Reflect.get(shape, 'data') : undefined
+  for (const data of [direct, shaped]) {
+    if (typeof data !== 'object' || data === null) continue
+    const i18n: unknown = Reflect.get(data, 'i18n')
+    const code = typeof i18n === 'object' && i18n !== null ? Reflect.get(i18n, 'code') : null
+    if (typeof code === 'string') return code
+  }
+  return null
+}
+
+/** The hub saying "this device id is not mine / not this phone's": the only answers that mean not-ours. */
+const OWNERSHIP_REFUSALS: ReadonlySet<string> = new Set([
+  'personal-device.not-found',
+  'personal-device.not-owner',
+  'personal-device.installation-mismatch',
+  'personal-device.push-not-registered',
+])
+
+/** Classifies a failed ownership probe: a deliberate refusal is `rejected`, everything else is undecided. */
+function confirmFailureReason(error: unknown): PushRegistrationFailureReason {
+  const domain = domainCodeOf(error)
+  if (domain !== null && OWNERSHIP_REFUSALS.has(domain)) return 'rejected'
+  const reason = hubFailureReason(error)
+  // `rejected` here would mean "some coded error", which says nothing about ownership.
+  return reason === 'rejected' ? 'unreachable' : reason
 }
 
 const ALREADY_GONE = /personal-device\.(not-found|push-not-registered)/
@@ -96,6 +139,14 @@ export function createHubPushApi(client: Client): HubPushApi {
       mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'registerPush', input)).ok === true ? true : null)),
     updatePush: (input) =>
       mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)).ok === true ? true : null)),
+    async confirmDevice(input) {
+      try {
+        const answer = await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)
+        return answer.ok === true ? { ok: true, value: true } : { ok: false, reason: 'unreachable' }
+      } catch (error: unknown) {
+        return { ok: false, reason: confirmFailureReason(error) }
+      }
+    },
     async unregisterPush(deviceId) {
       try {
         await capMutateOrThrow(client, 'personalDeviceApp', 'unregisterPush', { deviceId })

@@ -4821,6 +4821,7 @@
       "rowOn": "On",
       "rowOff": "Off",
       "rowDenied": "Blocked in the phone's settings",
+      "rowUnregistered": "Not registered on this server",
       "regNone": "Not registered",
       "regOk": "Registered",
       "regFailed": "Registration failed: {{reason}}",

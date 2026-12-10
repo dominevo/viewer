@@ -11,12 +11,16 @@ import { useTranslation } from 'react-i18next'
 import { Bell } from '../../lib/icons.js'
 import { ToggleRow } from '../../components/ui/ToggleRow.js'
 import { Section } from '../../components/ui/Section.js'
+import { useActiveServerId } from '../../store/server-scope.js'
 import { useAppForeground } from '../../hooks/use-screen-active.js'
 import { notificationsSupported } from '../../notifications/native-support.js'
-import { notificationsRowState, NOTIFICATIONS_ROW_SUBTITLE_KEYS } from '../../notifications/notifications-row.js'
+import { hubRegistrationView, notificationsRowState, NOTIFICATIONS_ROW_SUBTITLE_KEYS } from '../../notifications/notifications-row.js'
 import { useNotificationsStore } from '../../notifications/notifications-store.js'
+import type { RegistrationState } from '../../notifications/registration/coordinator.js'
 import { registrationStatusKey } from '../../notifications/registration/status-line.js'
 import { syncPushRegistration, useRegistrationStatus } from '../../notifications/registration/runtime.js'
+
+const NOT_REGISTERED: RegistrationState = { kind: 'not-registered' }
 
 export const NOTIFICATIONS_PERMISSION_ROUTE = '/notifications-permission'
 
@@ -35,6 +39,7 @@ export function NotificationsToggleRow({ last = false }: { readonly last?: boole
   const { t } = useTranslation()
   const router = useRouter()
   const foreground = useAppForeground()
+  const hubKey = useActiveServerId()
   const permission = useNotificationsStore((s) => s.permission)
   const enabled = useNotificationsStore((s) => s.enabled)
   const refresh = useNotificationsStore((s) => s.refresh)
@@ -44,10 +49,11 @@ export function NotificationsToggleRow({ last = false }: { readonly last?: boole
   // been changed in the phone's Settings in between.
   useEffect(() => {
     if (foreground) void refresh().then(() => syncPushRegistration())
-  }, [foreground, refresh])
-  const registration = useRegistrationStatus((s) => s.state)
+  }, [foreground, refresh, hubKey])
+  const registrationStatus = useRegistrationStatus()
+  const registration = registrationStatus.hubKey === hubKey ? registrationStatus.state : NOT_REGISTERED
 
-  const state = notificationsRowState(permission, enabled)
+  const state = notificationsRowState(permission, enabled, hubRegistrationView(registrationStatus, hubKey))
   const status = registrationStatusKey(registration)
   const description =
     state === 'on'
@@ -61,8 +67,10 @@ export function NotificationsToggleRow({ last = false }: { readonly last?: boole
         description={description}
         value={state === 'on'}
         onValueChange={(next) => {
-          if (next) router.push(NOTIFICATIONS_PERMISSION_ROUTE)
-          else void disable()
+          if (!next) void disable()
+          // Allowed and on, but this hub does not know the phone: registering here needs no new permission.
+          else if (state === 'unregistered') void syncPushRegistration()
+          else router.push(NOTIFICATIONS_PERMISSION_ROUTE)
         }}
         switchTestID="notifications-switch"
         last={last}

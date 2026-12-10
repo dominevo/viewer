@@ -52,12 +52,33 @@ export interface NativeRegistrationSink {
   currentFingerprint(): Promise<string | null>
 }
 
+/**
+ * A registration waiting to be revoked at ONE hub. `hubKey` names that hub (the saved server id, the key the
+ * device certificate store uses); an entry without it is from before registrations were per hub and is attributed
+ * only once a hub confirms the device id is its own (`refusedBy` lists the hubs that said it is not).
+ */
+export interface RevokeEntry extends PushRegistrationRef {
+  readonly hubKey?: string
+  readonly refusedBy?: readonly string[]
+}
+
+/** The one meta from before registrations were per hub; `refusedBy` as on `RevokeEntry`. */
+export interface LegacyRegistrationMeta extends RegistrationMeta {
+  readonly refusedBy?: readonly string[]
+}
+
+/** Registration meta and revoke queue, kept per hub: a hub's registration is never read as another hub's. */
 export interface RegistrationMetaStore {
-  load(): Promise<RegistrationMeta | null>
-  save(meta: RegistrationMeta): Promise<void>
-  remove(): Promise<void>
-  loadToRevoke(): Promise<readonly PushRegistrationRef[]>
-  saveToRevoke(entries: readonly PushRegistrationRef[]): Promise<void>
+  load(hubKey: string): Promise<RegistrationMeta | null>
+  save(hubKey: string, meta: RegistrationMeta): Promise<void>
+  remove(hubKey: string): Promise<void>
+  /** The hubs that hold a stored registration. */
+  listHubKeys(): Promise<readonly string[]>
+  loadToRevoke(): Promise<readonly RevokeEntry[]>
+  saveToRevoke(entries: readonly RevokeEntry[]): Promise<void>
+  loadLegacy(): Promise<LegacyRegistrationMeta | null>
+  saveLegacy(legacy: LegacyRegistrationMeta): Promise<void>
+  removeLegacy(): Promise<void>
 }
 
 export interface CoordinatorDeps {
@@ -65,12 +86,17 @@ export interface CoordinatorDeps {
   readonly resolveProvider: () => Promise<PushRegistrationProvider | null>
   readonly native: NativeRegistrationSink
   readonly meta: RegistrationMetaStore
+  /** The hub this phone is connected to (the saved server id), or null when none is bound. */
+  readonly hubKey: () => string | null
+  /** Every saved hub: a legacy registration is dropped once all of them refused it. */
+  readonly savedHubKeys: () => Promise<readonly string[]>
   readonly isEnabled: () => Promise<boolean>
   /** The current APNs token, or null when there is none. */
   readonly readToken: () => Promise<string | null>
   readonly appId: string
   readonly deviceName: () => string
-  readonly onState: (state: RegistrationState) => void
+  /** `hubKey` is the hub the state belongs to: a state is never shown for another hub. */
+  readonly onState: (state: RegistrationState, hubKey: string | null) => void
   readonly onError: (message: string, error: unknown) => void
   readonly onInfo?: (message: string, detail: unknown) => void
 }
@@ -84,58 +110,136 @@ const MAX_UNAUTHORIZED_ATTEMPTS = 5
 
 const NOT_REGISTERED: RegistrationState = { kind: 'not-registered' }
 
-function refOf(meta: RegistrationMeta): PushRegistrationRef {
-  return { deviceId: meta.deviceId, relayDeviceId: meta.relayDeviceId, appAttestKeyId: meta.appAttestKeyId }
+function refOf(meta: PushRegistrationRef): PushRegistrationRef {
+  return { deviceId: meta.deviceId, relayDeviceId: meta.relayDeviceId, appAttestKeyId: meta.appAttestKeyId, attempts: meta.attempts }
+}
+
+/** From before registrations were per hub, and made at a hub (not only at the relay): its owner is not known yet. */
+function isLegacyEntry(entry: RevokeEntry): boolean {
+  return entry.hubKey === undefined && !entry.deviceId.startsWith(RELAY_ONLY_PREFIX)
 }
 
 export function createRegistrationCoordinator(deps: CoordinatorDeps): RegistrationCoordinator {
-  let inFlight: Promise<RegistrationState> | null = null
+  let inFlight: { readonly hubKey: string | null; readonly promise: Promise<RegistrationState> } | null = null
 
-  async function enqueue(ref: PushRegistrationRef): Promise<void> {
+  async function enqueue(ref: PushRegistrationRef, hubKey: string): Promise<void> {
     const queued = await deps.meta.loadToRevoke()
-    if (queued.some((entry) => entry.deviceId === ref.deviceId)) return
-    await deps.meta.saveToRevoke([...queued, ref])
+    if (queued.some((entry) => entry.deviceId === ref.deviceId && entry.hubKey === hubKey)) return
+    await deps.meta.saveToRevoke([...queued, { ...ref, hubKey }])
   }
 
-  async function dropQueued(deviceId: string): Promise<void> {
+  async function dropQueued(deviceId: string, hubKey: string): Promise<void> {
     const queued = await deps.meta.loadToRevoke()
-    const kept = queued.filter((entry) => entry.deviceId !== deviceId)
+    const kept = queued.filter((entry) => !(entry.deviceId === deviceId && entry.hubKey === hubKey))
     if (kept.length !== queued.length) await deps.meta.saveToRevoke(kept)
   }
 
-  /** Revokes what is queued. Unreachable and unauthorized stay for the next sync; a refusal is final and dropped. */
-  async function drain(provider: PushRegistrationProvider): Promise<void> {
-    const queued = await deps.meta.loadToRevoke()
-    if (queued.length === 0) return
-    const kept: PushRegistrationRef[] = []
-    let counted = false
-    for (const ref of queued) {
-      const result: PushUnregisterResult = await provider.unregister(ref)
-      if (result.ok) continue
-      if (result.reason === 'rejected') deps.onError('to-revoke entry refused, dropped', result.reason)
-      else if (ref.deviceId.startsWith(RELAY_ONLY_PREFIX) && result.reason === 'unauthorized') {
-        // A relay-only entry the relay keeps refusing for authorization will never be revoked by retrying.
-        const attempts = (ref.attempts ?? 0) + 1
-        if (attempts >= MAX_UNAUTHORIZED_ATTEMPTS) deps.onError('relay-only revoke unauthorized too often, dropped', attempts)
-        else {
-          kept.push({ ...ref, attempts })
-          counted = true
-        }
-      } else kept.push(ref)
-    }
-    if (counted || kept.length !== queued.length) await deps.meta.saveToRevoke(kept)
+  /**
+   * The hubs that must all refuse before a legacy record is given up on: every saved one, and this one. A saved
+   * hub that is never reachable never refuses, so it keeps the record alive, at the cost of one probe per sync
+   * at each hub that has not refused yet.
+   */
+  async function everyHub(hubKey: string): Promise<ReadonlySet<string>> {
+    return new Set([...(await deps.savedHubKeys()), hubKey])
   }
 
-  async function wipe(meta: RegistrationMeta | null, provider: PushRegistrationProvider | null): Promise<void> {
+  function allRefused(everyone: ReadonlySet<string>, refusedBy: readonly string[]): boolean {
+    return [...everyone].every((key) => refusedBy.includes(key))
+  }
+
+  /**
+   * Legacy (unkeyed) records are attributed to a hub only when that hub confirms the device id is its own. A hub
+   * that refuses leaves the record for the hub that confirms; it is deleted once claimed or once every saved hub
+   * refused. An answer that is neither (unreachable, unauthorized) decides nothing and is asked again next sync.
+   */
+  async function resolveLegacy(provider: PushRegistrationProvider, hubKey: string, token: string): Promise<void> {
+    const legacy = await deps.meta.loadLegacy()
+    if (legacy !== null && !(legacy.refusedBy ?? []).includes(hubKey)) {
+      const verdict = await provider.confirmOwnership(refOf(legacy), legacy.apnsToken)
+      if (verdict.ok) {
+        const { refusedBy: _refusedBy, ...meta } = legacy
+        if ((await deps.meta.load(hubKey)) === null) await deps.meta.save(hubKey, meta)
+        else await enqueue(refOf(meta), hubKey)
+        await deps.meta.removeLegacy()
+      } else if (!verdict.ok && verdict.reason === 'rejected') {
+        const refusedBy = [...(legacy.refusedBy ?? []), hubKey]
+        if (allRefused(await everyHub(hubKey), refusedBy)) {
+          deps.onInfo?.('legacy registration refused by every saved hub, dropped', refusedBy.length)
+          await deps.meta.removeLegacy()
+        } else await deps.meta.saveLegacy({ ...legacy, refusedBy })
+      }
+    }
+    const queued = await deps.meta.loadToRevoke()
+    if (!queued.some(isLegacyEntry)) return
+    const everyone = await everyHub(hubKey)
+    const next: RevokeEntry[] = []
+    for (const entry of queued) {
+      if (!isLegacyEntry(entry) || (entry.refusedBy ?? []).includes(hubKey)) {
+        next.push(entry)
+        continue
+      }
+      const verdict = await provider.confirmOwnership(entry, token)
+      if (verdict.ok) next.push({ ...entry, hubKey, refusedBy: undefined })
+      else if (!verdict.ok && verdict.reason === 'rejected') {
+        const refusedBy = [...(entry.refusedBy ?? []), hubKey]
+        if (allRefused(everyone, refusedBy)) deps.onInfo?.('legacy to-revoke entry refused by every saved hub, dropped', refusedBy.length)
+        else next.push({ ...entry, refusedBy })
+      } else next.push(entry)
+    }
+    await deps.meta.saveToRevoke(next)
+  }
+
+  /** Revokes this hub's queued entries. Unreachable and unauthorized stay for the next sync; a refusal is final and dropped. */
+  async function drain(provider: PushRegistrationProvider, hubKey: string): Promise<void> {
+    const queued = await deps.meta.loadToRevoke()
+    // A relay-only entry from before registrations were per hub names the relay, not a hub: any hub may revoke it.
+    const isMine = (entry: RevokeEntry): boolean =>
+      entry.hubKey === hubKey || (entry.hubKey === undefined && entry.deviceId.startsWith(RELAY_ONLY_PREFIX))
+    const mine = queued.filter(isMine)
+    if (mine.length === 0) return
+    const kept: RevokeEntry[] = queued.filter((entry) => !isMine(entry))
+    let changed = false
+    for (const entry of mine) {
+      const result: PushUnregisterResult = await provider.unregister(refOf(entry))
+      if (result.ok) {
+        changed = true
+        continue
+      }
+      if (result.reason === 'rejected') {
+        deps.onError('to-revoke entry refused, dropped', result.reason)
+        changed = true
+      } else if (entry.deviceId.startsWith(RELAY_ONLY_PREFIX) && result.reason === 'unauthorized') {
+        // A relay-only entry the relay keeps refusing for authorization will never be revoked by retrying.
+        const attempts = (entry.attempts ?? 0) + 1
+        if (attempts >= MAX_UNAUTHORIZED_ATTEMPTS) deps.onError('relay-only revoke unauthorized too often, dropped', attempts)
+        else kept.push({ ...entry, attempts })
+        changed = true
+      } else kept.push(entry)
+    }
+    if (changed) await deps.meta.saveToRevoke(kept)
+  }
+
+  /** The switch went off: every hub's registration is queued for its own hub, then the phone forgets them all. */
+  async function wipeAll(provider: PushRegistrationProvider | null, hubKey: string | null): Promise<void> {
     // Queue first: whatever happens next, the revoke is not lost.
-    if (meta !== null) await enqueue(refOf(meta))
-    if (meta !== null) await deps.meta.remove()
+    for (const key of await deps.meta.listHubKeys()) {
+      const meta = await deps.meta.load(key)
+      if (meta !== null) await enqueue(refOf(meta), key)
+      await deps.meta.remove(key)
+    }
+    const legacy = await deps.meta.loadLegacy()
+    if (legacy !== null) {
+      const queued = await deps.meta.loadToRevoke()
+      await deps.meta.saveToRevoke([...queued, { ...refOf(legacy), refusedBy: legacy.refusedBy }])
+      await deps.meta.removeLegacy()
+    }
     await deps.native.clear()
-    if (provider !== null) await drain(provider)
+    if (provider !== null && hubKey !== null) await drain(provider, hubKey)
   }
 
   async function register(
     provider: PushRegistrationProvider,
+    hubKey: string,
     token: string,
     previous: RegistrationMeta | null,
   ): Promise<RegistrationState> {
@@ -154,7 +258,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       keyFingerprint: key.keyFingerprint,
     })
     if (!result.ok) {
-      if (result.revokeLater !== undefined) await enqueue(result.revokeLater).catch(() => undefined)
+      if (result.revokeLater !== undefined) await enqueue(result.revokeLater, hubKey).catch(() => undefined)
       // A relay that is not switched on is no failure: nothing was made, and the next foreground asks again.
       if (result.reason === 'unsupported') {
         deps.onInfo?.('push relay is not available, not registering', result.reason)
@@ -165,7 +269,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const { registration } = result
     // The hub may hand back the id of a registration still queued for revoke: that entry would now unregister
     // the fresh one, so it goes.
-    await dropQueued(registration.deviceId).catch(() => undefined)
+    await dropQueued(registration.deviceId, hubKey).catch(() => undefined)
     const next: RegistrationMeta = {
       deviceId: registration.deviceId,
       apnsToken: token,
@@ -180,20 +284,20 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       if ((await deps.native.currentFingerprint()) !== registration.keyFingerprint) {
         await deps.native.commitKey(registration.keyFingerprint)
       }
-      await deps.meta.save(next)
+      await deps.meta.save(hubKey, next)
     } catch (e: unknown) {
       deps.onError('registration could not be stored', e)
       await deps.native.clear().catch(() => undefined)
       // The hub holds a registration the phone cannot name any more: revoke it later.
-      await enqueue(refOf(next)).catch(() => undefined)
+      await enqueue(refOf(next), hubKey).catch(() => undefined)
       return { kind: 'failed', reason: 'storage' }
     }
-    if (previous !== null && previous.deviceId !== registration.deviceId) await enqueue(refOf(previous))
-    await drain(provider)
+    if (previous !== null && previous.deviceId !== registration.deviceId) await enqueue(refOf(previous), hubKey)
+    await drain(provider, hubKey)
     return { kind: 'registered', deviceId: registration.deviceId }
   }
 
-  async function rotate(provider: PushRegistrationProvider, meta: RegistrationMeta): Promise<RegistrationState> {
+  async function rotate(provider: PushRegistrationProvider, hubKey: string, meta: RegistrationMeta): Promise<RegistrationState> {
     let key: PushKeyMaterial
     try {
       key = await deps.native.ensureKey(true)
@@ -205,7 +309,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     if (!result.ok) return { kind: 'failed', reason: result.reason }
     try {
       await deps.native.commitKey(key.keyFingerprint)
-      await deps.meta.save({ ...meta, keyFingerprint: key.keyFingerprint })
+      await deps.meta.save(hubKey, { ...meta, keyFingerprint: key.keyFingerprint })
     } catch (e: unknown) {
       deps.onError('rotated key could not be stored', e)
       return { kind: 'failed', reason: 'storage' }
@@ -213,55 +317,66 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     return { kind: 'registered', deviceId: meta.deviceId }
   }
 
-  async function run(): Promise<RegistrationState> {
+  async function run(hubKey: string | null): Promise<RegistrationState> {
     if (!(await deps.native.isAvailable())) return NOT_REGISTERED
-    const meta = await deps.meta.load()
     const enabled = await deps.isEnabled()
     // The provider can cost a hub call: ask only when there is something to register or to revoke.
-    const owed = meta !== null || (await deps.meta.loadToRevoke()).length > 0
+    const owed =
+      (await deps.meta.listHubKeys()).length > 0 ||
+      (await deps.meta.loadLegacy()) !== null ||
+      (await deps.meta.loadToRevoke()).length > 0
     const provider = enabled || owed ? await deps.resolveProvider() : null
     if (!enabled) {
-      await wipe(meta, provider)
+      await wipeAll(provider, hubKey)
       return NOT_REGISTERED
     }
-    if (provider === null) return NOT_REGISTERED
-    await drain(provider)
+    // No hub bound: there is nobody to register at, and a registration is never filed under "no hub".
+    if (hubKey === null || provider === null) return NOT_REGISTERED
     const token = await deps.readToken()
     if (token === null) return NOT_REGISTERED
-    if (meta === null) return register(provider, token, null)
+    await resolveLegacy(provider, hubKey, token)
+    await drain(provider, hubKey)
+    const meta = await deps.meta.load(hubKey)
+    if (meta === null) return register(provider, hubKey, token, null)
 
     let current = meta
     if (meta.apnsToken !== token) {
       const updated = await provider.updateToken(refOf(meta), token)
       if (!updated.ok) {
         // The registration is gone at the other end: make a new one, and queue the old for good measure.
-        if (updated.reason === 'rejected') return register(provider, token, meta)
+        if (updated.reason === 'rejected') return register(provider, hubKey, token, meta)
         return { kind: 'failed', reason: updated.reason }
       }
       current = { ...meta, apnsToken: token }
-      await deps.meta.save(current)
+      await deps.meta.save(hubKey, current)
     }
-    if ((await deps.native.currentFingerprint()) !== current.keyFingerprint) return rotate(provider, current)
+    if ((await deps.native.currentFingerprint()) !== current.keyFingerprint) return rotate(provider, hubKey, current)
     return { kind: 'registered', deviceId: current.deviceId }
   }
 
+  function start(hubKey: string | null): Promise<RegistrationState> {
+    const promise: Promise<RegistrationState> = run(hubKey)
+      .catch((e: unknown): RegistrationState => {
+        deps.onError('registration sync failed', e)
+        return { kind: 'failed', reason: 'storage' }
+      })
+      .then((state) => {
+        deps.onState(state, hubKey)
+        return state
+      })
+      .finally(() => {
+        if (inFlight?.promise === promise) inFlight = null
+      })
+    inFlight = { hubKey, promise }
+    return promise
+  }
+
   return {
-    sync() {
-      if (inFlight !== null) return inFlight
-      const current = run()
-        .catch((e: unknown): RegistrationState => {
-          deps.onError('registration sync failed', e)
-          return { kind: 'failed', reason: 'storage' }
-        })
-        .then((state) => {
-          deps.onState(state)
-          return state
-        })
-        .finally(() => {
-          inFlight = null
-        })
-      inFlight = current
-      return current
+    async sync() {
+      // Concurrent calls share one run, unless the hub changed meanwhile: a run's state belongs to the hub it started on.
+      const hubKey = deps.hubKey()
+      while (inFlight !== null && inFlight.hubKey !== hubKey) await inFlight.promise
+      return inFlight !== null ? inFlight.promise : start(hubKey)
     },
   }
 }

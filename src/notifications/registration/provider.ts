@@ -57,6 +57,13 @@ export interface PushRegistrationProvider {
   updateToken(ref: PushRegistrationRef, apnsToken: string): Promise<PushUnregisterResult>
   /** The phone made a new key (the old one was lost, or a rotation). */
   rotateKey(ref: PushRegistrationRef, publicKeyJwk: string, keyFingerprint: string): Promise<PushUnregisterResult>
+  /**
+   * Asks THIS hub whether a device id is its own registration of this phone (the hub checks the id against the
+   * installation). `ok` = ours; a `rejected` failure = the hub deliberately refused the id (not ours); anything
+   * else, including a server fault or an unreachable hub, decides nothing. It is a write at the hub (the update
+   * bumps its `updatedAt`), but it sends the token the registration already has, so nothing else changes.
+   */
+  confirmOwnership(ref: PushRegistrationRef, apnsToken: string): Promise<PushUnregisterResult>
   /** Stops pushing to this phone. Idempotent: a registration that is already gone is `ok`. */
   unregister(ref: PushRegistrationRef): Promise<PushUnregisterResult>
 }

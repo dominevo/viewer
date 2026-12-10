@@ -36,9 +36,11 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     notes: {
       en: [
         'Folder fields open a folder browser: tap through folders or type a path',
+        'Notifications: each server keeps its own registration',
       ],
       it: [
         'I campi cartella aprono un selettore: sfoglia le cartelle o scrivi un percorso',
+        'Notifiche: ogni server mantiene la propria registrazione',
       ],
     },
   },

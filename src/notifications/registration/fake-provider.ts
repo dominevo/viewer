@@ -7,7 +7,7 @@ import type {
   PushUnregisterResult,
 } from './provider.js'
 
-export type FakeProviderCall = 'register' | 'updateToken' | 'rotateKey' | 'unregister'
+export type FakeProviderCall = 'register' | 'updateToken' | 'rotateKey' | 'unregister' | 'confirmOwnership'
 
 /** Deterministic provider for specs and the dev-only switch. It never leaves the process. */
 export class FakeRegistrationProvider implements PushRegistrationProvider {
@@ -15,6 +15,9 @@ export class FakeRegistrationProvider implements PushRegistrationProvider {
   readonly tokenUpdates: Array<{ ref: PushRegistrationRef; apnsToken: string }> = []
   readonly keyRotations: Array<{ ref: PushRegistrationRef; publicKeyJwk: string; keyFingerprint: string }> = []
   readonly unregistered: PushRegistrationRef[] = []
+  readonly confirmations: PushRegistrationRef[] = []
+  /** Device ids this fake hub calls its own: every other id is refused when ownership is asked. */
+  readonly ownedDeviceIds = new Set<string>()
   private failure: PushRegistrationFailure | null = null
   private failing: ReadonlySet<FakeProviderCall> | null = null
   private counter = 0
@@ -56,6 +59,13 @@ export class FakeRegistrationProvider implements PushRegistrationProvider {
   async rotateKey(ref: PushRegistrationRef, publicKeyJwk: string, keyFingerprint: string): Promise<PushUnregisterResult> {
     this.keyRotations.push({ ref, publicKeyJwk, keyFingerprint })
     return this.failureFor('rotateKey') ?? { ok: true }
+  }
+
+  async confirmOwnership(ref: PushRegistrationRef): Promise<PushUnregisterResult> {
+    this.confirmations.push(ref)
+    const failure = this.failureFor('confirmOwnership')
+    if (failure !== null) return failure
+    return this.ownedDeviceIds.has(ref.deviceId) ? { ok: true } : { ok: false, reason: 'rejected' }
   }
 
   async unregister(ref: PushRegistrationRef): Promise<PushUnregisterResult> {
