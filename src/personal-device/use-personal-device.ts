@@ -31,6 +31,8 @@ export function usePersonalDevice(): PersonalDeviceView {
 export interface LocationPermissionView {
   readonly snapshot: LocationPermissionSnapshot | null
   readonly state: LocationPermissionState
+  /** The phone has answered at least once: before that `snapshot` is null without meaning "no location here". */
+  readonly read: boolean
   /** Asks the OS (call it from a tap that explained why). */
   readonly request: (wantAlways: boolean) => Promise<LocationPermissionState>
   readonly refresh: () => Promise<void>
@@ -40,14 +42,19 @@ export interface LocationPermissionView {
 export function useLocationPermission(): LocationPermissionView {
   const foreground = useAppForeground()
   const [snapshot, setSnapshot] = useState<LocationPermissionSnapshot | null>(null)
-  const refresh = useCallback(async () => setSnapshot(await readLocationSnapshot()), [])
+  const [read, setRead] = useState(false)
+  const refresh = useCallback(async () => {
+    setSnapshot(await readLocationSnapshot())
+    setRead(true)
+  }, [])
   useEffect(() => {
     if (foreground) void refresh()
   }, [foreground, refresh])
   const request = useCallback(async (wantAlways: boolean) => {
     const next = await requestLocationAccess(wantAlways)
     setSnapshot(next)
+    setRead(true)
     return mapLocationPermission(next)
   }, [])
-  return { snapshot, state: mapLocationPermission(snapshot), request, refresh }
+  return { snapshot, state: mapLocationPermission(snapshot), read, request, refresh }
 }

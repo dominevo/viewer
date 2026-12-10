@@ -16,6 +16,7 @@ import { useDateLocale } from '../../lib/date-locale.js'
 import { log } from '../../lib/logger.js'
 import { notificationsSupported } from '../../notifications/native-support.js'
 import { useNotificationsStore } from '../../notifications/notifications-store.js'
+import { syncPushRegistration } from '../../notifications/registration/runtime.js'
 import type { OwnDevice } from '../../personal-device/hub-calls.js'
 import { openPhoneSettings } from '../../personal-device/location-permission.js'
 import { sensorSupport } from '../../personal-device/native.js'
@@ -65,9 +66,9 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
     })
   }, [])
 
-  // Back from the phone's Settings with the notification permission changed.
+  // Back from the phone's Settings with the notification permission changed: re-read it, and the hub follows.
   React.useEffect(() => {
-    if (foreground && withNotifications) void refreshNotifications()
+    if (foreground && withNotifications) void refreshNotifications().then(() => syncPushRegistration())
   }, [foreground, withNotifications, refreshNotifications])
 
   // Postpone: leave without `setupDone`, so the setup is offered again at the next sign-in or launch.
@@ -133,11 +134,13 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
   // Coming back from step 2 and continuing again repeats neither: the name is registered once, and the location
   // switch is rewritten only when the phone's answer changed, so a choice made in step 2 is not undone.
   const continueToSend = async (): Promise<void> => {
-    if (busy) return
+    // Not before the phone's first answer: an unread permission looks like "no location" and would be stored as off.
+    if (busy || !permission.read) return
     setBusy(true)
     setError(null)
     try {
       const wanted = name.trim()
+      // Intended: a name changed after coming back registers again under the new name (the hub renames the same record).
       if (adoptedName === null && registeredAs.current !== wanted) {
         if (deps === null) return
         const outcome = await registerThisDevice(deps, name)
@@ -184,7 +187,7 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
           onAdopt={(device) => void adopt(device)}
           error={error}
           busy={busy}
-          canContinue={loaded && (adoptedName !== null || (deps !== null && name.trim().length > 0))}
+          canContinue={loaded && permission.read && (adoptedName !== null || (deps !== null && name.trim().length > 0))}
           onContinue={() => void continueToSend()}
           onPostpone={postpone}
         />
