@@ -72,6 +72,8 @@ export interface NativeLogEntry {
 }
 
 interface PushKitNative {
+  /** Present (>= 1) only on a binary that keeps one key and registration per server. */
+  readonly keySlotsVersion?: number
   /** Absent on a binary built before the native log store existed. */
   readLogs?(source: NativeLogSource, afterSeq: number, limit: number | null): Promise<NativeLogEntry[]>
   /** Absent on a binary built before the intent store existed. */
@@ -91,6 +93,12 @@ interface PushKitNative {
 
 const native = requireOptionalNativeModule<PushKitNative>('PushKit')
 
+/**
+ * True when this binary keeps a key and a registration per server. An older binary ignores a hub key (and may refuse
+ * the extra argument), so every call below then keeps its original shape and the one shared slot.
+ */
+export const supportsKeySlots = typeof native?.keySlotsVersion === 'number' && native.keySlotsVersion >= 1
+
 /** True when this binary carries the module. */
 export const isPushKitAvailable = native !== null
 
@@ -100,7 +108,7 @@ function slotOf(hubKey: PushKeyHub): { hubKey?: string } {
 
 /** Replaces one server's endpoint and token; an omitted optional removes its old value. Never touches the key. */
 export async function writeRegistration(hubKey: PushKeyHub, registration: PushRegistration): Promise<void> {
-  await native?.writeRegistration({ ...registration, ...slotOf(hubKey) })
+  await native?.writeRegistration(supportsKeySlots ? { ...registration, ...slotOf(hubKey) } : registration)
 }
 
 /**
@@ -108,6 +116,7 @@ export async function writeRegistration(hubKey: PushKeyHub, registration: PushRe
  * device: every slot goes.
  */
 export async function clearRegistration(hubKey: PushKeyHub | 'all'): Promise<void> {
+  if (!supportsKeySlots) return native?.clearRegistration()
   await native?.clearRegistration(hubKey === 'all' ? { all: true } : slotOf(hubKey))
 }
 
@@ -141,19 +150,20 @@ export async function readLogs(source: NativeLogSource, afterSeq: number, limit?
  */
 export async function ensurePushKey(hubKey: PushKeyHub, rotate = false): Promise<PushPublicKey> {
   if (native === null || typeof native.ensurePushKey !== 'function') throw new Error('push key unavailable')
-  return native.ensurePushKey({ rotate, ...slotOf(hubKey) })
+  return native.ensurePushKey(supportsKeySlots ? { rotate, ...slotOf(hubKey) } : { rotate })
 }
 
 /** The hub holds the staged key (matched by fingerprint): it becomes the key the extension opens pushes with. */
 export async function commitPushKey(hubKey: PushKeyHub, fingerprint: string): Promise<void> {
   if (native === null || typeof native.commitPushKey !== 'function') throw new Error('push key unavailable')
+  if (!supportsKeySlots) return native.commitPushKey(fingerprint)
   await native.commitPushKey(fingerprint, slotOf(hubKey))
 }
 
 /** The fingerprint of the key in use, or null when there is none (and on a binary without the module). */
 export async function currentKeyFingerprint(hubKey: PushKeyHub): Promise<string | null> {
   if (native === null || typeof native.currentKeyFingerprint !== 'function') return null
-  return (await native.currentKeyFingerprint(slotOf(hubKey))) ?? null
+  return (await (supportsKeySlots ? native.currentKeyFingerprint(slotOf(hubKey)) : native.currentKeyFingerprint())) ?? null
 }
 
 /** True only on a real device whose binary carries the module and the App Attest capability. */

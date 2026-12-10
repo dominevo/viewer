@@ -25,6 +25,7 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
   /** One key pair per slot, as the native module keeps them: the legacy slot is named 'legacy'. */
   const slots = new Map<string, { current: string | null; staged: string | null }>()
   let counter = 0
+  let perHubBinary = true
   const slotName = (slot: KeySlot): string => (slot.kind === 'legacy' ? 'legacy' : slot.hubKey)
   const slotOf = (slot: KeySlot): { current: string | null; staged: string | null } => {
     const name = slotName(slot)
@@ -50,6 +51,7 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
     resolveProvider: async () => (hidden ? null : provider),
     native: {
       isAvailable: async () => true,
+      keySlots: async () => perHubBinary,
       write: async (slot, r) => {
         written.push({ ...r, slot: slotName(slot) })
       },
@@ -112,6 +114,7 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
     written,
     states,
     coordinator: createRegistrationCoordinator(deps),
+    setPerHubBinary: (v: boolean) => (perHubBinary = v),
     setEnabled: (v: boolean) => (enabled = v),
     hideProvider: (v: boolean) => (hidden = v),
     setToken: (v: string | null) => (token = v),
@@ -372,6 +375,7 @@ describe('registration coordinator', () => {
     const failing = setup({
       native: {
         isAvailable: async () => true,
+        keySlots: async () => true,
         write: async () => undefined,
         clear: async () => undefined,
         ensureKey: async () => ({ publicKeyJwk: 'j', keyFingerprint: 'f' }),
@@ -399,6 +403,7 @@ describe('registration coordinator', () => {
     const t = setup({
       native: {
         isAvailable: async () => false,
+        keySlots: noop,
         write: noop,
         clear: noop,
         ensureKey: noop,
@@ -664,5 +669,33 @@ describe('one push key per hub (planning#1118)', () => {
     t.setEnabled(false)
     await t.coordinator.sync()
     expect(t.slots.size).toBe(0)
+  })
+})
+
+describe('a binary without key slots keeps the one shared key (planning#1118)', () => {
+  it('two hubs share the one key: no rotation, no per-hub claim, no slot marker in the meta', async () => {
+    const t = setup()
+    t.setPerHubBinary(false)
+    await t.coordinator.sync()
+    t.setHub('hub-b')
+    await t.coordinator.sync()
+    t.setHub('hub-a')
+    await t.coordinator.sync()
+    t.setHub('hub-b')
+    await t.coordinator.sync()
+    expect([...t.slots.keys()]).toEqual(['legacy'])
+    expect(t.provider.keyRotations).toHaveLength(0)
+    expect(t.provider.registered.map((r) => r.keyFingerprint)).toEqual(['fp-1', 'fp-1'])
+    expect(t.getMeta('hub-a')?.keySlot).toBeUndefined()
+    expect(t.getMeta('hub-b')?.keySlot).toBeUndefined()
+  })
+
+  it('an unclaimed legacy key is not claimed by a hub', async () => {
+    const t = setup()
+    t.setPerHubBinary(false)
+    t.seedLegacyKey('fp-legacy')
+    t.seedMeta('hub-a', { deviceId: 'dev-a', apnsToken: 'apns-1', keyFingerprint: 'fp-legacy' })
+    await t.coordinator.sync()
+    expect(t.getMeta('hub-a')?.keySlot).toBeUndefined()
   })
 })

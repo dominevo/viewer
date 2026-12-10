@@ -163,6 +163,13 @@ function lazyPushKitSink(): NativeRegistrationSink {
         return false
       }
     },
+    keySlots: async () => {
+      try {
+        return (await kit()).supportsKeySlots
+      } catch {
+        return false
+      }
+    },
     write: async (slot, registration) => (await kit()).writeRegistration(kitHubOf(slot), registration),
     clear: async (scope) => (await kit()).clearRegistration(scope === 'all' ? 'all' : kitHubOf(scope)),
     ensureKey: async (slot, rotate) => (await kit()).ensurePushKey(kitHubOf(slot), rotate),

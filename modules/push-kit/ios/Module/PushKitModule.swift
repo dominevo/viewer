@@ -32,6 +32,9 @@ public final class PushKitModule: Module {
   public func definition() -> ModuleDefinition {
     Name("PushKit")
 
+    // Marks a binary that keeps one key and registration per server; an older one lacks it and the JS stays on one slot.
+    Constants(["keySlotsVersion": 1])
+
     OnCreate {
       // No custom AppDelegate: the kit rides the notification center manager
       // expo-notifications already installed. A build without the kit's keys
