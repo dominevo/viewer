@@ -500,6 +500,9 @@
       "favourites": "Preferite",
       "motionOrder": "Movimento",
       "locationFilter": "Filtra per luogo",
+      "locationFacet": "Luogo",
+      "locationZones": "Zone",
+      "locationRooms": "Luoghi",
       "bucketEmpty": "Qui non c’è niente. Aggiungi una camera col cuore, o scegli un altro luogo qui sopra.",
       "favourite": "Aggiungi ai preferiti",
       "unfavourite": "Rimuovi dai preferiti"

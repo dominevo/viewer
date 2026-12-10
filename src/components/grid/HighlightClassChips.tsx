@@ -1,23 +1,19 @@
 /**
- * HighlightClassChips — multiselect of detection macro classes for the highlight
- * settings (grid wall menu, grid builder, camera menu). The stored empty list
- * (= any class) shows as every class ticked; the caller maps the edit back
+ * HighlightClassChips — which detection macro classes light a highlight (grid
+ * wall menu, grid builder, camera menu). The stored empty list (= any class)
+ * shows as every class ticked; the caller maps the edit back
  * (`highlight-classes.ts`). The class list is `shared/highlight-classes.ts`.
  *
- * Drawn as the Library's ONE picker idiom — the checkbox list of the filter
- * menus (`SectionMultiselect`) — so choosing which classes light a wall reads
- * exactly like choosing which classes filter a page (operator, 2026-10-21).
- * This file is the class vocabulary, nothing more.
+ * One chip that opens the shared selector (planning#1093) — the same idiom as
+ * choosing which classes filter a page. A pick list: ticking nothing is a
+ * valid answer (it turns detection off), so "Clear" rather than "All". This
+ * file is the class vocabulary and the chip's wording, nothing more.
  */
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { SectionMultiselect } from '../events/EventKindTree.js'
+import { Selector } from '../ui/selector/index.js'
 import { HIGHLIGHT_DETECTION_CLASSES, classesForEditor } from '../../../shared/highlight-classes.js'
-
-/** The label of a class: `person`, `vehicle`, `animal`, `package`, `face`, `plate`. */
-function labelOf(cls: string, t: (key: string) => string): string {
-  return t(`v2.library.macroClass.${cls}`)
-}
+import { highlightClassOptions, highlightClassPick, highlightClassesValue } from './highlight-class-model.js'
 
 export function HighlightClassChips({
   selected,
@@ -29,21 +25,19 @@ export function HighlightClassChips({
   const { t } = useTranslation()
   // The stored empty list means "any class": shown as every class ticked.
   const ticked = classesForEditor(selected)
-  const toggle = (key: string): void => {
-    const cls = HIGHLIGHT_DETECTION_CLASSES.find((c) => c === key)
-    if (cls === undefined) return
-    onChange(ticked.includes(cls) ? ticked.filter((c) => c !== cls) : [...ticked, cls])
-  }
   return (
-    <SectionMultiselect
-      title={t('v2.events.classes')}
-      emptyLabel={t('v2.events.all')}
-      items={HIGHLIGHT_DETECTION_CLASSES.map((cls) => ({
-        key: cls,
-        label: labelOf(cls, t),
-        selected: ticked.includes(cls),
-      }))}
-      onToggle={toggle}
+    <Selector
+      kind="multi"
+      emptyMeans="none"
+      label={t('v2.events.classes')}
+      options={highlightClassOptions(HIGHLIGHT_DETECTION_CLASSES, (cls) => t(`v2.library.macroClass.${cls}`))}
+      value={ticked}
+      onChange={(next) => onChange(highlightClassPick(HIGHLIGHT_DETECTION_CLASSES, next))}
+      triggerValue={highlightClassesValue(ticked, HIGHLIGHT_DETECTION_CLASSES.length, t('v2.events.all'))}
+      active={false}
+      minWidth={240}
+      estimatedHeight={320}
+      testID="highlight-classes"
     />
   )
 }

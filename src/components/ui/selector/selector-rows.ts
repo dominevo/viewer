@@ -87,7 +87,7 @@ export function selectorSectionTitleShown(
   title: string | undefined,
   surfaceLabel: string,
 ): boolean {
-  if (title === undefined) return false
+  if (title === undefined || title === '') return false
   if (presentation === 'popover') return true
   return sectionCount > 1 || title !== surfaceLabel
 }

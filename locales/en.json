@@ -500,6 +500,9 @@
       "favourites": "Favourites",
       "motionOrder": "Motion",
       "locationFilter": "Filter by location",
+      "locationFacet": "Location",
+      "locationZones": "Zones",
+      "locationRooms": "Locations",
       "bucketEmpty": "Nothing here yet. Star a camera with the heart, or pick another place above.",
       "favourite": "Add to favourites",
       "unfavourite": "Remove from favourites"

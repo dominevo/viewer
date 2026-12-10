@@ -1,5 +1,5 @@
 export { Selector, type SelectorProps, type SelectorTrigger } from './Selector.js'
-export { SelectorList, type SelectorListProps } from './SelectorList.js'
+export { SelectorList, type SelectorIconRenderer, type SelectorListProps } from './SelectorList.js'
 export { SelectorSurface, type SelectorSurfaceProps } from './SelectorSurface.js'
 export {
   countSelectorOptions,

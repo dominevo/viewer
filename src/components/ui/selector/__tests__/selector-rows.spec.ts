@@ -104,6 +104,11 @@ describe('selectorSectionTitleShown', () => {
     expect(selectorSectionTitleShown('sheet', 2, 'Cameras', 'Cameras')).toBe(true)
   })
 
+  it('an empty title (the lead group of a grouped list) is not drawn either', () => {
+    expect(selectorSectionTitleShown('popover', 3, '', 'Location')).toBe(false)
+    expect(selectorSectionTitleShown('sheet', 3, '', 'Location')).toBe(false)
+  })
+
   it('a flat list has no title to draw', () => {
     expect(selectorSectionTitleShown('popover', 1, undefined, 'Type')).toBe(false)
   })

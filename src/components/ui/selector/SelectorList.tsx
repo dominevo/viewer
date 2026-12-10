@@ -43,7 +43,12 @@ export interface SelectorListProps {
   readonly emptyMessage?: string
   /** Rows carry `<testID>-option-<value>`. */
   readonly testID?: string
+  /** An icon is data (`option.iconId`): the owner maps the id to a glyph of its own set. */
+  readonly renderIcon?: SelectorIconRenderer
 }
+
+/** Draws the glyph an option's `iconId` names, in the given colour; `null` draws nothing. */
+export type SelectorIconRenderer = (iconId: string, color: string) => React.ReactNode
 
 const SKELETON_ROWS = 3
 
@@ -59,6 +64,7 @@ export function SelectorList({
   onPick,
   emptyMessage,
   testID,
+  renderIcon,
 }: SelectorListProps): React.JSX.Element {
   const { colors } = useTheme()
   const visible = visibleSelectorSections(sections, query)
@@ -118,6 +124,7 @@ export function SelectorList({
                 option={option}
                 selected={section.selected.includes(option.value)}
                 compact={presentation === 'sheet'}
+                {...(renderIcon !== undefined ? { renderIcon } : {})}
                 onPress={() => onPick(section.id, option.value)}
                 {...(testID !== undefined ? { testID: `${testID}-option-${option.value}` } : {})}
               />
@@ -135,11 +142,12 @@ interface SelectorRowProps {
   readonly selected: boolean
   /** A sheet's rows are a full touch target tall. */
   readonly compact: boolean
+  readonly renderIcon?: SelectorIconRenderer
   readonly onPress: () => void
   readonly testID?: string
 }
 
-function SelectorRow({ kind, option, selected, compact, onPress, testID }: SelectorRowProps): React.JSX.Element {
+function SelectorRow({ kind, option, selected, compact, renderIcon, onPress, testID }: SelectorRowProps): React.JSX.Element {
   const { colors } = useTheme()
   const disabled = option.disabled === true
   const a11y = selectorRowAccessibility(kind, selected, disabled)
@@ -162,6 +170,9 @@ function SelectorRow({ kind, option, selected, compact, onPress, testID }: Selec
         { backgroundColor: marked ? colors.primary + '22' : 'transparent' },
       ]}
     >
+      {option.iconId !== undefined && renderIcon !== undefined
+        ? renderIcon(option.iconId, selected && kind !== 'menu' ? colors.primary : colors.foregroundMuted)
+        : null}
       <View style={styles.rowText}>
         <Text numberOfLines={1} style={[styles.rowLabel, { color: ink }]}>
           {option.label}

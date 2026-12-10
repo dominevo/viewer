@@ -71,6 +71,18 @@ describe('the condition is visible without opening anything', () => {
   })
 })
 
+describe('the sheet is the shared selector surface (planning#1093)', () => {
+  it('opens in SelectorSurface, not its own SheetModal chrome', () => {
+    expect(sheet).toContain('<SelectorSurface')
+    expect(sheet).not.toContain('SheetModal')
+  })
+
+  it('keeps both presets and the live selection', () => {
+    expect(sheet).toContain('onPress={useDefault}')
+    expect(sheet).toContain('onPress={showAll}')
+  })
+})
+
 describe('the picker is the taxonomy, not a list written here', () => {
   it('uses the shared EventKindTreeSection', () => {
     expect(sheet).toContain('EventKindTreeSection')
