@@ -15,6 +15,11 @@ describe('dominevo theme tokens', () => {
     expect(lightKeys).toEqual(darkKeys)
   })
 
+  it('carries the modal scrim, the web theme\'s value in each mode', () => {
+    expect(THEME.dark.scrim).toBe('#00000099')
+    expect(THEME.light.scrim).toBe('#00000066')
+  })
+
   it('keeps the live-edge accent as a theme token, and kind lanes on the hub palette', () => {
     expect(THEME.dark.live).toMatch(/^#[0-9a-f]{6}$/)
     expect(THEME.light.live).toMatch(/^#[0-9a-f]{6}$/)

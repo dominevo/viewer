@@ -83,8 +83,7 @@ export function PickerSheet({
     <SheetModal
       visible
       onClose={onClose}
-      // ui-check-ok: modal scrim; no scrim token in tokens.ts yet (pre-existing)
-      scrimColor="#00000088"
+      scrimColor={colors.scrim}
       backdropLabel={t('v2.common.close')}
       onBackdropPress={() => {
         if (keyboardUp) {
