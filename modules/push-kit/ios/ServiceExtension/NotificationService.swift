@@ -155,12 +155,12 @@ final class NotificationService: UNNotificationServiceExtension {
   private func handOverLive(_ payload: PushPayload, to content: UNMutableNotificationContent) {
     let live = payload.attachments.filter { $0.mediaType == AttachmentPolicy.liveMediaType }
     guard !live.isEmpty else { return }
-    guard let url = payload.liveURL else {
+    guard let value = LiveHandOver.userInfoValue(for: payload) else {
       log.warning("live attachment refused: not an https URL", ["count": live.count])
       return
     }
-    content.userInfo[PushKitUserInfo.liveURL] = url.absoluteString
-    log.info("live attachment handed over, not downloaded", ["host": url.host ?? ""])
+    content.userInfo[PushKitUserInfo.liveURL] = value
+    log.info("live attachment handed over, not downloaded", ["host": URL(string: value)?.host ?? ""])
   }
 
   private func attachFirstMedia(_ payload: PushPayload, to content: UNMutableNotificationContent) async {

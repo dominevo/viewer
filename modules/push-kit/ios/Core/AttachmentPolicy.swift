@@ -111,3 +111,18 @@ extension PushPayload {
       .first
   }
 }
+
+/// The hand-over of a LIVE attachment between the two extensions. The payload
+/// is sealed, so the service extension decides what goes into the clear
+/// `userInfo` and the content extension reads it back through the same checks.
+public enum LiveHandOver {
+  /// The `userInfo` value to set, nil when the payload has no acceptable LIVE URL.
+  public static func userInfoValue(for payload: PushPayload) -> String? {
+    payload.liveURL?.absoluteString
+  }
+
+  /// The URL the content extension loads; anything not https is ignored again here.
+  public static func url(fromUserInfo userInfo: [AnyHashable: Any]) -> URL? {
+    (userInfo[PushKitUserInfo.liveURL] as? String).flatMap(AttachmentPolicy.liveURL)
+  }
+}

@@ -4,9 +4,10 @@ import UIKit
 import WebKit
 
 /// The picture, GIF, video or audio the service extension saved with the
-/// notification, or a live web page over it (`showLive`). Same look as the original: a black stage, the media fitted
-/// inside it, system play/pause overlay supplied by the extension context.
-final class MediaView: UIView, WKNavigationDelegate {
+/// notification, or a live web page over it (`showLive`). Same look as the
+/// original: a black stage, the media fitted inside it, system play/pause
+/// overlay supplied by the extension context.
+final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
   /// Frames kept of an animated GIF and the longest side they are decoded at.
   private static let maxGifFrames = 90
   private static let maxPixels = 1024
@@ -19,6 +20,9 @@ final class MediaView: UIView, WKNavigationDelegate {
   private var liveOrigin: URL?
   private var liveLog: ((String) -> Void)?
   private(set) var kind: AttachmentPolicy.MediaKind?
+
+  /// Called when a failed live load left nothing to show and the stage was emptied.
+  var onStageCollapsed: (() -> Void)?
 
   /// Called with `true` when playback starts and `false` when it ends or pauses.
   var onPlaybackChange: ((Bool) -> Void)?
@@ -93,6 +97,7 @@ final class MediaView: UIView, WKNavigationDelegate {
     let web = WKWebView(frame: bounds, configuration: configuration)
     web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     web.navigationDelegate = self
+    web.uiDelegate = self
     web.isOpaque = false
     web.backgroundColor = .clear
     web.scrollView.isScrollEnabled = false
@@ -131,8 +136,34 @@ final class MediaView: UIView, WKNavigationDelegate {
     decisionHandler(.cancel)
   }
 
+  /// Watch-only: no camera or microphone prompt, whatever the page asks for.
+  func webView(
+    _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+    initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+    decisionHandler: @escaping (WKPermissionDecision) -> Void
+  ) {
+    liveLog?("live page capture request denied")
+    decisionHandler(.deny)
+  }
+
+  /// No pop-ups: a new window would leave the live origin.
+  func webView(
+    _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+    for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
+  ) -> WKWebView? {
+    liveLog?("live page new window refused")
+    return nil
+  }
+
   private func liveFailed(_ error: Error) {
-    liveLog?("live page failed to load, keeping the still image: \((error as NSError).code)")
+    let code = (error as NSError).code
+    guard imageView.image != nil else {
+      liveLog?("live page failed to load and there is no still image, stage collapsed: \(code)")
+      tearDown()
+      onStageCollapsed?()
+      return
+    }
+    liveLog?("live page failed to load, keeping the still image: \(code)")
     webView?.alpha = 0
   }
 
@@ -166,6 +197,7 @@ final class MediaView: UIView, WKNavigationDelegate {
   private func reset() {
     webView?.stopLoading()
     webView?.navigationDelegate = nil
+    webView?.uiDelegate = nil
     webView?.removeFromSuperview()
     webView = nil
     liveOrigin = nil

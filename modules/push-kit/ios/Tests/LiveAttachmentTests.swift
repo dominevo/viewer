@@ -55,4 +55,28 @@ final class LiveAttachmentTests: XCTestCase {
   func testUserInfoKeyIsStable() {
     XCTAssertEqual(PushKitUserInfo.liveURL, "pushKitLiveURL")
   }
+
+  func testHandOverSetsValueForValidLive() throws {
+    let payload = try parse(["LIVE:https://hub.example.com/embed/live?cam=1"])
+    XCTAssertEqual(LiveHandOver.userInfoValue(for: payload), "https://hub.example.com/embed/live?cam=1")
+  }
+
+  func testHandOverUnsetForInvalidHttpOrMissing() throws {
+    XCTAssertNil(LiveHandOver.userInfoValue(for: try parse(["LIVE:not a url"])))
+    XCTAssertNil(LiveHandOver.userInfoValue(for: try parse(["LIVE:http://hub.example.com/live"])))
+    XCTAssertNil(LiveHandOver.userInfoValue(for: try parse([])))
+  }
+
+  func testHandOverWithLiveAndImage() throws {
+    let payload = try parse(["IMAGE:https://hub.example.com/s.jpg", "LIVE:https://hub.example.com/l"])
+    XCTAssertEqual(LiveHandOver.userInfoValue(for: payload), "https://hub.example.com/l")
+  }
+
+  func testContentSideRead() {
+    let key = PushKitUserInfo.liveURL
+    XCTAssertEqual(LiveHandOver.url(fromUserInfo: [key: "https://hub.example.com/l"])?.host, "hub.example.com")
+    XCTAssertNil(LiveHandOver.url(fromUserInfo: [key: "http://hub.example.com/l"]))
+    XCTAssertNil(LiveHandOver.url(fromUserInfo: [key: 5]))
+    XCTAssertNil(LiveHandOver.url(fromUserInfo: [:]))
+  }
 }

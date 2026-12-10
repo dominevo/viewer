@@ -30,7 +30,9 @@ An intent with no response to match is dropped on purpose: every writer (the ext
 
 ## Live attachment
 
-A `LIVE:<https url>` attachment is a hub web page (watch-only live view over WebRTC), not bytes: the service extension never downloads it and applies no byte cap. The payload is sealed, so the service extension validates the URL (`AttachmentPolicy.liveURL`, https only) and hands it to the content extension in `userInfo[pushKitLiveURL]`; any `IMAGE` attachment stays the notification attachment and the still image under the page. The content extension hosts the page in a 16:9 `WKWebView` (inline playback, non-persistent data store, navigation limited to the page's own origin), shows the still until the page has loaded, falls back to it if the load fails, and tears the web view down when the notification closes. A native build is needed (no OTA).
+A `LIVE:<https url>` attachment is a hub web page (live camera view over WebRTC), not bytes: the service extension never downloads it and applies no byte cap. Keeping the page watch-only is the hub page's job; the extension does not enforce it (it only denies capture prompts and new windows). The service extension validates the URL (`AttachmentPolicy.liveURL`, https only) and hands it to the content extension in `userInfo[pushKitLiveURL]` (`LiveHandOver`). The still image under the page is the first `IMAGE`/`GIF` attachment, never a video; with no still, a failed load collapses the stage. The content extension hosts the page in a 16:9 `WKWebView` (inline playback, non-persistent data store, navigation limited to the page's own origin), shows the still until the page has loaded, falls back to it if the load fails, and tears the web view down once the notification has closed. A native build is needed (no OTA).
+
+**Security:** after the hand-over the LIVE URL is NOT sealed. It sits in clear text in the notification's `userInfo`, so it must carry only a short-lived, single-purpose grant, never a long-lived token.
 
 Try it on a simulator (long press the notification to open the content extension):
 

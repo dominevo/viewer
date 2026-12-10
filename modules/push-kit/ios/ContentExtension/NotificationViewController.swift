@@ -24,14 +24,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var scopedURL: URL?
   private var pin = NotificationPin()
 
-  override func viewWillDisappear(_ animated: Bool) {
-    super.viewWillDisappear(animated)
-    // The live page keeps decoding video: stop it as soon as the notification closes.
-    mediaView.tearDown()
-  }
-
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    // After the dismiss animation (tearing down earlier collapses the layout mid-animation);
+    // the live page keeps decoding video until then.
+    mediaView.tearDown()
     log.flush()
   }
 
@@ -53,6 +50,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     texts.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(openApp)))
 
     mediaView.translatesAutoresizingMaskIntoConstraints = false
+    mediaView.onStageCollapsed = { [weak self] in self?.view.setNeedsLayout() }
     mediaView.onPlaybackChange = { [weak self] playing in
       if playing { self?.extensionContext?.mediaPlayingStarted() } else { self?.extensionContext?.mediaPlayingPaused() }
     }
@@ -147,7 +145,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       stillKind = AttachmentPolicy.mediaKind(fileExtension: attachment.url.pathExtension)
       if stillKind == nil { log.warning("attachment type is not shown", ["ext": attachment.url.pathExtension]) }
     }
-    if let raw = content.userInfo[PushKitUserInfo.liveURL] as? String, let live = AttachmentPolicy.liveURL(raw) {
+    if let live = LiveHandOver.url(fromUserInfo: content.userInfo) {
       // The still image underneath is only a picture; a video attachment is not used as one.
       let stillImage = (stillKind == .image || stillKind == .gif) ? still : nil
       mediaView.showLive(url: live, stillFileURL: stillImage) { [log] message in log.warning(message) }
