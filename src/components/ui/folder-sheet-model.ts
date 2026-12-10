@@ -64,3 +64,14 @@ export function folderCrumbs(path: string, roots: readonly string[]): readonly F
   if (root === null) return full
   return [{ label: root, path: root }, ...full.filter((crumb) => crumb.path.length > root.length && isWithinRoot(crumb.path, root))]
 }
+
+/**
+ * Whether "Choose this folder" may pick `folder`: never while busy, never at the roots list, and never
+ * while the typed field is open with a path other than the listed folder — a failed jump leaves the
+ * listing on the previous folder, and choosing then would store a folder the field does not show.
+ */
+export function canChoose(folder: string | null, typed: string | null, busy: boolean): boolean {
+  if (folder === null || busy) return false
+  if (typed === null) return true
+  return typed.trim() === folder
+}

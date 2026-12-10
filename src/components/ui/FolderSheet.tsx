@@ -16,7 +16,7 @@ import { log } from '../../lib/logger.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { CONTROL, ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { Button } from './Button.js'
-import { folderCrumbs, startLocation, typedLocation, upLocation, type FolderLocation } from './folder-sheet-model.js'
+import { canChoose, folderCrumbs, startLocation, typedLocation, upLocation, type FolderLocation } from './folder-sheet-model.js'
 import { MenuRow } from './MenuRow.js'
 import { SheetHeader } from './SheetHeader.js'
 import { SheetModal } from './SheetModal.js'
@@ -177,7 +177,7 @@ export function FolderSheet({ visible, onClose, source, value, onChoose, unavail
         {!busy && shown !== null && failure === null && entries.length === 0 ? <Text style={[styles.note, { color: colors.foregroundSubtle }]}>{t('v2.folderSheet.empty')}</Text> : null}
       </ScrollView>
       <View style={[styles.footer, { borderTopColor: colors.borderSubtle }]}>
-        <Button label={t('v2.folderSheet.choose')} grow disabled={folder === null || busy} onPress={() => (folder === null ? undefined : onChoose(folder))} testID={`${testID}-choose`} />
+        <Button label={t('v2.folderSheet.choose')} grow disabled={!canChoose(folder, typed, busy)} onPress={() => (folder === null ? undefined : onChoose(folder))} testID={`${testID}-choose`} />
       </View>
     </SheetModal>
   )

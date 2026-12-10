@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { folderCrumbs, isWithinRoot, startLocation, topLocation, typedLocation, upLocation } from '../folder-sheet-model.js'
+import { canChoose, folderCrumbs, isWithinRoot, startLocation, topLocation, typedLocation, upLocation } from '../folder-sheet-model.js'
 
 describe('folder sheet: where it opens', () => {
   it('opens on the stored folder', () => {
@@ -79,5 +79,24 @@ describe('folder sheet: a typed path', () => {
     expect(upLocation('D:\\', ['C:\\'])).toBeNull()
     expect(upLocation('D:\\films', ['C:\\'])).toEqual({ kind: 'folder', path: 'D:\\' })
     expect(folderCrumbs('D:\\films', ['C:\\']).map((crumb) => crumb.path)).toEqual(['D:\\', 'D:\\films'])
+  })
+})
+
+describe('folder sheet: when "Choose this folder" is allowed', () => {
+  it('picks the listed folder while the field is closed', () => {
+    expect(canChoose('/home', null, false)).toBe(true)
+  })
+
+  it('refuses at the roots list and while a folder is loading', () => {
+    expect(canChoose(null, null, false)).toBe(false)
+    expect(canChoose('/home', null, true)).toBe(false)
+  })
+
+  it('refuses while the field shows another path (a failed jump left the listing on the previous folder)', () => {
+    expect(canChoose('/home', '/no-such-folder', false)).toBe(false)
+  })
+
+  it('allows it when the open field names the listed folder', () => {
+    expect(canChoose('/home', ' /home ', false)).toBe(true)
   })
 })

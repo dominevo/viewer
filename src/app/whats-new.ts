@@ -31,6 +31,18 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.74',
+    date: '2026-12-10',
+    notes: {
+      en: [
+        'Folder fields open a folder browser: tap through folders or type a path',
+      ],
+      it: [
+        'I campi cartella aprono un selettore: sfoglia le cartelle o scrivi un percorso',
+      ],
+    },
+  },
+  {
     version: '0.1.73',
     date: '2026-12-10',
     notes: {
