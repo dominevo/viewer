@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.68',
+    date: '2026-12-10',
+    notes: {
+      en: ['Phone setup in two steps: permissions, then what to send'],
+      it: ['Configurazione del telefono in due passi: permessi, poi cosa inviare'],
+    },
+  },
+  {
     version: '0.1.67',
     date: '2026-12-10',
     notes: {
