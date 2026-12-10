@@ -37,6 +37,8 @@ describe('one header pattern', () => {
     // wall bar (GridViewScreen), which are glass buttons of their own.
     // DeviceDetailScreen is a sheet over the screen it opened from: it closes
     // through the sheet's own header (`SheetHeader`), and then pops its route.
+    // PersonalDeviceSetupScreen draws `ScreenHeader` through its `SetupLayout`
+    // (SetupSteps.tsx), checked by the second assertion below.
     const EXEMPT = new Set([
       'screens/AddServerScreen.tsx',
       'screens/CameraDetailScreen.tsx',
@@ -46,9 +48,11 @@ describe('one header pattern', () => {
       (s) =>
         /router\.back\(\)/.test(s.src) &&
         !EXEMPT.has(s.rel) &&
-        !/ScreenHeader|EditorScroll|BackChip/.test(s.src),
+        !/ScreenHeader|EditorScroll|BackChip|<SetupLayout/.test(s.src),
     ).map((s) => s.rel)
     expect(offenders).toEqual([])
+    const setupLayout = SCREENS.find((s) => s.rel === 'screens/personal-device/SetupSteps.tsx')
+    expect(setupLayout?.src).toContain('<ScreenHeader')
   })
 
   const MIGRATED: readonly string[] = [
