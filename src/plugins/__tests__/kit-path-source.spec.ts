@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { useLogStore } from '../../lib/logger.js'
+
 import { kitPathSource, parsePathListing, PathBrowseUnavailableError, type PathBrowseCall, type PathBrowseInput, type PathBrowseMethod } from '../kit-path-source.js'
 
 interface Seen {
@@ -56,6 +58,17 @@ describe('kitPathSource', () => {
     expect(seen.at(-1)?.input.path).toBe('/mnt')
     await source.browse('/mntx')
     expect(seen.at(-1)?.input.path).toBe('/mnt')
+  })
+
+  it('says so when the top fails for another reason, and still falls back to the allowed roots', async () => {
+    const { call } = recorder((method, input) => {
+      if (method === 'listAllowedRoots') return ['/mnt']
+      if (input.path === '/') throw new Error('timed out')
+      return listing(input.path ?? '')
+    })
+    await expect(kitPathSource(call, 'agent-7').roots()).resolves.toEqual(['/mnt'])
+    const lines = useLogStore.getState().entries.filter((entry) => entry.level === 'warn' && entry.msg.includes('top of the disk did not open'))
+    expect(lines.map((entry) => entry.data)).toContainEqual({ nodeId: 'agent-7', error: 'timed out' })
   })
 
   it('a hub without the procedures THROWS not-found: that is unavailable, not a failed folder', async () => {

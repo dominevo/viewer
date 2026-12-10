@@ -166,4 +166,33 @@ describe('SettingsSchemaForm: a node-path field', () => {
     await waitFor(() => expect(hubCalls().some((c) => c.path === 'filesystemBrowse.listAllowedRoots')).toBe(true))
     expect(screen.queryAllByRole('textbox')).toHaveLength(0)
   })
+
+  describe('the node the sheet browses', () => {
+    const browsed = (): readonly unknown[] => hubCalls().filter((c) => c.path === 'filesystemBrowse.browse').map((c) => c.input)
+    const schemaOf = (fields: readonly unknown[]): Readonly<Record<string, unknown>> => ({ 'addonSettings.getScopedSettings': { sections: [{ id: 'f', title: 'F', fields }] } })
+    const PATH = { type: 'node-path', key: 'target', label: 'Target folder', node: { kind: 'field', key: 'nodeId' }, list: false, value: '' }
+
+    it('is the node a node-select sibling holds, never the hub', async () => {
+      mount(schemaOf([{ type: 'node-select', key: 'nodeId', label: 'Node', value: 'agent-7' }, PATH]))
+      fireEvent.click(await screen.findByRole('button', { name: 'Choose folder' }))
+      await screen.findByRole('menuitem', { name: 'recordings' })
+      expect(browsed().length).toBeGreaterThan(0)
+      expect(browsed().every((input) => typeof input === 'object' && input !== null && 'nodeId' in input && input.nodeId === 'agent-7')).toBe(true)
+    })
+
+    it('follows a sibling changed in the draft', async () => {
+      mount(schemaOf([{ type: 'text', key: 'nodeId', label: 'Node', value: 'agent-7' }, PATH]))
+      fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'agent-9' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }))
+      await screen.findByRole('menuitem', { name: 'recordings' })
+      expect(browsed().at(-1)).toEqual({ nodeId: 'agent-9', path: '/' })
+    })
+
+    it('reads the sibling of its own row inside a list of rows', async () => {
+      mount(schemaOf([{ type: 'editable-array', key: 'targets', label: 'Targets', itemFields: [{ type: 'text', key: 'nodeId', label: 'Node' }, PATH], value: [{ nodeId: 'agent-3', target: '' }] }]))
+      fireEvent.click(await screen.findByRole('button', { name: 'Choose folder' }))
+      await screen.findByRole('menuitem', { name: 'recordings' })
+      expect(browsed().at(-1)).toEqual({ nodeId: 'agent-3', path: '/' })
+    })
+  })
 })

@@ -16,6 +16,7 @@ import type { PathEntry, PathListing, PathSource } from '@dominevo/ui-library/he
 import { isForbiddenError } from '../auth/forbidden.js'
 import { isMissingProcedureError } from '../auth/missing-procedure.js'
 import { isWithinRoot } from '../components/ui/folder-sheet-model.js'
+import { log } from '../lib/logger.js'
 
 export type PathBrowseMethod = 'browse' | 'listAllowedRoots'
 
@@ -101,6 +102,12 @@ export function kitPathSource(call: PathBrowseCall, nodeId: string): PathSource 
         return [top.path]
       } catch (error: unknown) {
         if (error instanceof PathBrowseUnavailableError) throw error
+        // Not a refusal of browsing as such (a timeout, a node that blinked, an older node that
+        // confines `/`): said, because the sheet now opens on the allowed roots instead of the disk.
+        log.warn('plugin', 'folder browse: the top of the disk did not open; falling back to the allowed roots', {
+          nodeId,
+          error: error instanceof Error ? error.message : String(error),
+        })
       }
       // `/` did not open. Either the hub has no browsing at all (the roots call says so), or this
       // node confines it: keep the roots that open, at the path the node answers for each (a

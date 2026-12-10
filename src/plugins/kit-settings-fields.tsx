@@ -236,13 +236,16 @@ function ArrayCell({ field, value, original, onChange, onValidity, id, last }: C
 const BROWSE_CAP = 'filesystemBrowse'
 const UNAVAILABLE = new PathBrowseUnavailableError().name
 
-/**
- * A folder on a node, or a list of them: the chosen path(s) and a button that opens the folder sheet.
- * Nothing is typed; the cell reports a change only when a folder is chosen or a row is removed.
- */
 /** How long one answer to "can this node be browsed" is reused by the path fields of a form. */
 const PATH_PROBE_STALE_MS = 5 * 60_000
 
+/**
+ * A folder on a node, or a list of them: the chosen path(s), each removable, and a button that opens
+ * the folder sheet on the field's node (`values` are the sibling values a `field` node is read from).
+ * When the hub answers that it has no folder browsing for this session the path is typed instead (one
+ * per line for a `lines` list); a list stored as an array, and a field whose node cannot be told, are
+ * a read-only "Edit in the admin UI" row.
+ */
 function PathCell({ field, value, onChange, last, values }: CellProps & { readonly field: Extract<SettingsField, { kind: 'path' }> }): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
