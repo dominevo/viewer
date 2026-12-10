@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.70',
+    date: '2026-12-10',
+    notes: {
+      en: ['A session the hub no longer accepts now returns to the sign-in screen'],
+      it: ['Una sessione non più accettata dall\'hub ora riporta alla schermata di accesso'],
+    },
+  },
+  {
     version: '0.1.69',
     date: '2026-12-10',
     notes: {
