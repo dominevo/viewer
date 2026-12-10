@@ -31,7 +31,7 @@ import {
 
 import { FilterChip, type FilterChipIcon } from '../FilterChip.js'
 import type { AnchorRect, DropdownAlign } from '../dropdown-placement.js'
-import { SelectorList } from './SelectorList.js'
+import { SelectorList, type SelectorIconRenderer } from './SelectorList.js'
 import { SelectorSurface } from './SelectorSurface.js'
 import {
   countSelectorOptions,
@@ -76,6 +76,13 @@ interface SelectorBaseProps {
   readonly emptyMessage?: string
   /** On the trigger's wrapper; rows carry `<testID>-option-<value>`. */
   readonly testID?: string
+  /** Maps an option's `iconId` to a glyph of the app's own set (an icon is data). */
+  readonly renderOptionIcon?: SelectorIconRenderer
+  /**
+   * Whether the chip reads as narrowing. Default: something is picked. A single
+   * choice whose resting answer is itself a pick ("All") says `false` there.
+   */
+  readonly active?: boolean
 }
 
 export type SelectorProps =
@@ -195,7 +202,7 @@ export function Selector(props: SelectorProps): React.JSX.Element | null {
                 : {})}
             {...(props.triggerIcon !== undefined ? { icon: props.triggerIcon } : {})}
             menu
-            active={props.kind !== 'menu' && selected.length > 0}
+            active={props.active ?? (props.kind !== 'menu' && selected.length > 0)}
             disabled={disabled}
             onPress={openFromChip}
           />
@@ -236,6 +243,7 @@ export function Selector(props: SelectorProps): React.JSX.Element | null {
           {...(props.onRetry !== undefined ? { onRetry: props.onRetry } : {})}
           labels={labels}
           onPick={pick}
+          {...(props.renderOptionIcon !== undefined ? { renderIcon: props.renderOptionIcon } : {})}
           {...(props.emptyMessage !== undefined ? { emptyMessage: props.emptyMessage } : {})}
           {...(testID !== undefined ? { testID } : {})}
         />
