@@ -335,9 +335,8 @@ describe('the card opens the rule; its controls never do (operator, 2026-10-01)'
 })
 
 describe('Delete is confirmed through the shared confirm dialog', () => {
-  // `useConfirm` hands off to a system alert on native and draws its own
-  // dialog only on the web (`confirm.tsx`) — the default harness platform is
-  // `ios` (operator's phone), so these assertions need the web branch.
+  // `useConfirm` draws the same dialog on every platform (`confirm.tsx`);
+  // these assertions are pinned on the web.
   beforeEach(() => {
     setTestPlatform('web')
   })

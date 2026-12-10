@@ -1,0 +1,164 @@
+/**
+ * The promise semantics of the app's dialog queue (`dialog-queue.ts`) — the
+ * state behind `useConfirm` / `useNotice` / `usePrompt`, with no renderer.
+ *
+ * Every confirmation in the app is `if (!(await confirm(...))) return`, so what
+ * matters is exactly when and with what that promise settles: TRUE only from
+ * the confirm button, FALSE from cancel and from every dismissal, and never
+ * twice. A second request waits its turn instead of replacing the first.
+ */
+import { describe, expect, it } from 'vitest'
+
+import {
+  createDialogQueue,
+  type ConfirmDialogSpec,
+  type DialogQueue,
+  type PromptDialogSpec,
+} from '../dialog-queue.js'
+
+const confirmSpec = (title: string): ConfirmDialogSpec => ({
+  title,
+  confirmLabel: 'Confirm',
+  cancelLabel: 'Cancel',
+  destructive: false,
+})
+
+const promptSpec = (title: string): PromptDialogSpec => ({
+  title,
+  initialValue: '',
+  submitLabel: 'Confirm',
+  cancelLabel: 'Cancel',
+  multiline: false,
+  presets: [],
+})
+
+/** The id of the request on screen; throws when nothing is. */
+function headId(queue: DialogQueue): number {
+  const head = queue.getSnapshot().head
+  if (head === undefined) throw new Error('no dialog is pending')
+  return head.id
+}
+
+describe('a confirmation settles once, with the answer given', () => {
+  it('resolves TRUE on confirm', async () => {
+    const queue = createDialogQueue()
+    const answer = queue.confirm(confirmSpec('Delete?'))
+    queue.settle(headId(queue), true)
+    await expect(answer).resolves.toBe(true)
+    expect(queue.getSnapshot().head).toBeUndefined()
+  })
+
+  it('resolves FALSE on cancel and on dismissal — they are the same answer', async () => {
+    const queue = createDialogQueue()
+    const answer = queue.confirm(confirmSpec('Delete?'))
+    queue.settle(headId(queue), false)
+    await expect(answer).resolves.toBe(false)
+  })
+
+  it('stays pending until it is answered', async () => {
+    const queue = createDialogQueue()
+    let settled = false
+    void queue.confirm(confirmSpec('Delete?')).then(() => {
+      settled = true
+    })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    expect(queue.getSnapshot().head?.title).toBe('Delete?')
+  })
+
+  it('ignores a second press on a dialog that was already answered', async () => {
+    const queue = createDialogQueue()
+    const first = queue.confirm(confirmSpec('First?'))
+    const second = queue.confirm(confirmSpec('Second?'))
+    const firstId = headId(queue)
+    queue.settle(firstId, false)
+    // The button of the FIRST dialog, pressed again before it left the screen:
+    // it must not answer the second question.
+    queue.settle(firstId, true)
+    await expect(first).resolves.toBe(false)
+    expect(queue.getSnapshot().head?.title).toBe('Second?')
+    queue.settle(headId(queue), true)
+    await expect(second).resolves.toBe(true)
+  })
+})
+
+describe('two requests are queued, not replaced', () => {
+  it('asks them in order and answers each on its own', async () => {
+    const queue = createDialogQueue()
+    const first = queue.confirm(confirmSpec('First?'))
+    const second = queue.confirm(confirmSpec('Second?'))
+
+    expect(queue.getSnapshot().head?.title).toBe('First?')
+    queue.settle(headId(queue), true)
+    expect(queue.getSnapshot().head?.title).toBe('Second?')
+    queue.settle(headId(queue), false)
+
+    await expect(first).resolves.toBe(true)
+    await expect(second).resolves.toBe(false)
+    expect(queue.getSnapshot().head).toBeUndefined()
+  })
+
+  it('keeps a notice raised by a confirmation behind it, then shows it', () => {
+    const queue = createDialogQueue()
+    void queue.confirm(confirmSpec('Delete?'))
+    queue.notice({ title: 'Deleted', dismissLabel: 'OK' })
+    expect(queue.getSnapshot().head?.kind).toBe('confirm')
+    queue.settle(headId(queue), true)
+    expect(queue.getSnapshot().head?.title).toBe('Deleted')
+    queue.settle(headId(queue), true)
+    expect(queue.getSnapshot().head).toBeUndefined()
+  })
+})
+
+describe('a prompt answers with the text, or null', () => {
+  it('resolves the typed text on submit — an empty string is an answer', async () => {
+    const queue = createDialogQueue()
+    const typed = queue.prompt(promptSpec('Note'))
+    queue.settle(headId(queue), true, 'left open')
+    await expect(typed).resolves.toBe('left open')
+
+    const blank = queue.prompt(promptSpec('Note'))
+    queue.settle(headId(queue), true, '')
+    await expect(blank).resolves.toBe('')
+  })
+
+  it('resolves NULL on cancel, whatever was typed', async () => {
+    const queue = createDialogQueue()
+    const answer = queue.prompt(promptSpec('Note'))
+    queue.settle(headId(queue), false, 'half a sentence')
+    await expect(answer).resolves.toBeNull()
+  })
+})
+
+describe('the top-most host draws the dialog', () => {
+  it('is the last host mounted, and falls back when that one goes away', () => {
+    const queue = createDialogQueue()
+    expect(queue.getSnapshot().topHost).toBeNull()
+    queue.registerHost('root')
+    const closeSheet = queue.registerHost('sheet')
+    expect(queue.getSnapshot().topHost).toBe('sheet')
+
+    // The sheet closes with a question still pending: the question is not
+    // lost, the root host takes it.
+    void queue.confirm(confirmSpec('Delete?'))
+    closeSheet()
+    const snapshot = queue.getSnapshot()
+    expect(snapshot.topHost).toBe('root')
+    expect(snapshot.head?.title).toBe('Delete?')
+  })
+
+  it('tells subscribers about every change, and stops when unsubscribed', () => {
+    const queue = createDialogQueue()
+    let calls = 0
+    const unsubscribe = queue.subscribe(() => {
+      calls += 1
+    })
+    queue.registerHost('root')
+    void queue.confirm(confirmSpec('Delete?'))
+    queue.settle(headId(queue), true)
+    expect(calls).toBe(3)
+    unsubscribe()
+    queue.notice({ title: 'Done', dismissLabel: 'OK' })
+    expect(calls).toBe(3)
+  })
+})

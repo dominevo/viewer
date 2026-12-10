@@ -59,8 +59,8 @@ let onHub: readonly AuditRowShape[] = SAMPLES
 
 beforeEach(() => {
   onHub = SAMPLES
-  // The browser branch of `useConfirm`: `Alert.alert` is an empty function on
-  // react-native-web, so the drawn dialog is the only one a test can answer.
+  // The browser, where this was reported; `useConfirm` draws the same dialog
+  // on every platform.
   setTestPlatform('web')
 })
 

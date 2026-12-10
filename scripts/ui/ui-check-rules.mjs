@@ -32,7 +32,6 @@ const OWNERS = {
   'raw-color-fn': ['src/theme/tokens.ts'],
   'raw-modal': ['src/components/ui/SheetModal.tsx'],
   'rn-switch': ['src/components/ui/ToggleRow.tsx'],
-  'alert-call': ['src/components/ui/confirm.tsx', 'src/components/ui/system-alert.ts'],
 }
 
 export function isCheckedFile(file) {
@@ -111,7 +110,7 @@ export function checkViewerSource(file, source, tokens = new Map()) {
       push(lineNo, 'named-color', `${m[1]}: '${m[2]}'`, `named colour '${m[2]}' → \`useTheme().colors.*\` (foreground / background / surface …)`)
     }
     if (/\bAlert\.alert\(/.test(text)) {
-      push(lineNo, 'alert-call', 'Alert.alert(', 'Alert.alert → `useConfirm` / `useNotice` from src/components/ui/confirm.tsx')
+      push(lineNo, 'alert-call', 'Alert.alert(', 'Alert.alert → `useConfirm` / `useNotice` from src/components/ui/confirm.tsx (no module may call the system alert)')
     }
   }
 

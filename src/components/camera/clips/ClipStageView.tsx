@@ -57,6 +57,7 @@ import type { ClipStage } from '../../../clips/clip-stage.js'
 import { clipSheetShows } from '../../../clips/clip-stage.js'
 import type { ClipPlaybackState } from '../../../clips/use-clip-playback.js'
 import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
+import { DialogHost } from '../../ui/DialogHost.js'
 
 export interface ClipStageViewProps {
   readonly stage: ClipStage
@@ -202,6 +203,8 @@ export function ClipStageView({
         </Pressable>
         </View>
       </View>
+      {/* Dialogs raised while this modal is open are presented from ITS window. */}
+      <DialogHost />
     </Modal>
   )
 }

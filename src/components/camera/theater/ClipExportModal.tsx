@@ -49,6 +49,7 @@ import type { ClipProfile } from '../../../clips/clip-quality.js'
 import type { ClipQualityOption } from '../../../clips/clip-export-quality.js'
 import type { ClipExportPhase } from '../../../clips/clip-export-progress.js'
 import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
+import { DialogHost } from '../../ui/DialogHost.js'
 
 export const CLIP_EXPORT_OPTION_TEST_ID = 'clip-export-option'
 export const CLIP_EXPORT_PROGRESS_TEST_ID = 'clip-export-progress'
@@ -116,6 +117,8 @@ export const ClipExportModal = memo(function ClipExportModal({
           )}
         </View>
       </View>
+      {/* Dialogs raised while this modal is open are presented from ITS window. */}
+      <DialogHost />
     </Modal>
   )
 })

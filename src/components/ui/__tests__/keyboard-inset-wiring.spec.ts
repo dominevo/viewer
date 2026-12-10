@@ -52,7 +52,7 @@ describe('one keyboard mechanism', () => {
   })
 
   it('the prompt dialog lifts its buttons above the keyboard the same way', () => {
-    expect(read('src/components/ui/confirm.tsx')).toContain('<KeyboardInsetView')
+    expect(read('src/components/ui/DialogHost.tsx')).toContain('<KeyboardInsetView')
   })
 
   // The face and plate details are adapters over this one sheet (issue 557).

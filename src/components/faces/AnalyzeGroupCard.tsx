@@ -72,6 +72,7 @@ import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { mediaImageSource } from '../../data/track-media-uri.js'
 import { includedGroupFaceIds, type AnalyzeGroupMember, type AnalyzeGroupRow } from '../../data/face-cluster-review.js'
 import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
+import { DialogHost } from '../ui/DialogHost.js'
 
 /**
  * The `accessibilityActions` name for "open this crop large".
@@ -282,6 +283,8 @@ export const AnalyzeGroupCard = memo(function AnalyzeGroupCard({
             </View>
           </View>
         </View>
+        {/* Dialogs raised while this modal is open are presented from ITS window. */}
+        <DialogHost />
       </Modal>
     </View>
   )

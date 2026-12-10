@@ -53,6 +53,7 @@ import { useConfirm } from '../ui/confirm.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, withAlpha } from '../../theme/tokens.js'
 import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
+import { DialogHost } from '../ui/DialogHost.js'
 
 export interface IdentityAuditModalProps {
   /** Null = closed. The person to analyse when open. */
@@ -285,6 +286,8 @@ export function IdentityAuditModal({
           </Pressable>
         </View>
       </View>
+      {/* Dialogs raised while this modal is open are presented from ITS window. */}
+      <DialogHost />
     </Modal>
   )
 }

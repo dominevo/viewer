@@ -9,10 +9,13 @@
  * turning the debug flag on, the note prompt "does not show up" and the app
  * hangs there (2026-09-06, v1.0.449/450, exit `vanished`).
  *
- * The fix is structural: a `ConfirmProvider` INSIDE the modal window, so the
- * nearest provider's dialog is presented from the presented controller. This
- * spec holds that nesting shut; the viewer suite has no renderer, so it reads
- * the source in the style of `track-detail-nav-wiring.spec.ts`.
+ * The fix is structural, and it now lives in the frame instead of in each
+ * caller: `SheetModal` mounts a `DialogHost` INSIDE its modal window, and the
+ * top-most host draws the dialog (`ui/dialog-queue.ts`), so it is presented
+ * from the presented controller for every sheet. This spec holds that shut;
+ * it reads the source in the style of `track-detail-nav-wiring.spec.ts`. That
+ * exactly one host draws, and that it is the sheet's, is asserted by mounting
+ * in `ui/__tests__/confirm-surface.spec.ts`.
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -21,16 +24,38 @@ import { join } from 'node:path'
 const SRC = join(process.cwd(), 'src')
 const read = (rel: string): string => readFileSync(join(SRC, rel), 'utf8')
 
-describe('TrackDetailModal — dialogs are presented from the modal window', () => {
-  const src = read('components/events/track/TrackDetailModal.tsx')
-
-  it('mounts its own ConfirmProvider inside the sheet\'s window', () => {
-    const modalAt = src.indexOf('<SheetModal')
-    const providerAt = src.indexOf('<ConfirmProvider>')
-    const bodyAt = src.indexOf('<TrackDetailView')
+describe('a sheet presents the dialogs raised while it is open', () => {
+  it('SheetModal mounts a DialogHost inside its Modal window', () => {
+    const src = read('components/ui/SheetModal.tsx')
+    const modalAt = src.indexOf('<Modal\n')
+    const hostAt = src.indexOf('<DialogHost />')
+    const closeAt = src.indexOf('</Modal>')
     expect(modalAt).toBeGreaterThan(-1)
-    expect(providerAt).toBeGreaterThan(modalAt)
-    expect(bodyAt).toBeGreaterThan(providerAt)
-    expect(src).toContain("from '../../ui/confirm.js'")
+    expect(hostAt).toBeGreaterThan(modalAt)
+    expect(closeAt).toBeGreaterThan(hostAt)
+  })
+
+  it('TrackDetailModal opens in that frame and does not nest a second queue', () => {
+    const src = read('components/events/track/TrackDetailModal.tsx')
+    expect(src).toContain('<SheetModal')
+    // A nested ConfirmProvider is a SECOND queue: a dialog asked through the
+    // screen's hook would then be drawn by the root host, under the sheet.
+    expect(src).not.toContain('ConfirmProvider')
+  })
+
+  it('every raw content Modal mounts a DialogHost of its own', () => {
+    for (const rel of [
+      'components/camera/theater/ClipExportModal.tsx',
+      'components/camera/clips/ClipStageView.tsx',
+      'components/notifications/CustomZoneField.tsx',
+      'components/faces/IdentityAuditModal.tsx',
+      'components/faces/AnalyzeGroupCard.tsx',
+      'components/media/MediaViewerModal.tsx',
+    ]) {
+      const src = read(rel)
+      const hostAt = src.indexOf('<DialogHost />')
+      expect(hostAt, rel).toBeGreaterThan(src.indexOf('<Modal'))
+      expect(src.indexOf('</Modal>'), rel).toBeGreaterThan(hostAt)
+    }
   })
 })

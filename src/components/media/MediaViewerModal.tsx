@@ -30,6 +30,7 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { log } from '../../lib/logger.js'
 import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
+import { DialogHost } from '../ui/DialogHost.js'
 
 /** What the stage should draw. */
 export type ViewerMedia =
@@ -70,6 +71,8 @@ export const MediaViewerModal = memo(function MediaViewerModal(props: MediaViewe
   return (
     <Modal visible={props.visible} animationType="slide" transparent supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={props.onClose}>
       {props.visible ? <MediaViewerBody {...props} /> : null}
+      {/* Dialogs raised while this modal is open are presented from ITS window. */}
+      <DialogHost />
     </Modal>
   )
 })

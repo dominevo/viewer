@@ -363,8 +363,8 @@ describe('Save puts the export in the Activity list', () => {
 })
 
 describe('delete mode', () => {
-  // The browser draws the confirmation itself (`Alert.alert` is empty there),
-  // which is the only rendering a test can answer.
+  // The confirmation is the app's own drawn dialog (every platform); pinned
+  // here on the web.
   beforeAll(() => setTestPlatform('web'))
   afterAll(() => setTestPlatform('ios'))
 
