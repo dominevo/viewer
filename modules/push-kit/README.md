@@ -9,7 +9,7 @@ its props and `PushKitConfig` reads them (and refuses to run without them).
 - `ios/ContentExtension` the notification content extension (`MediaView`, `ActionBar`, the view controller): media the service extension saved, and the buttons of the notification being shown.
 - `ios/Module` + `src/` the Expo module: `writeRegistration`, `clearRegistration`, `readDecryptionFailure`, `consumePendingIntent`; plus the app-side `NotificationDelegate`.
 - `plugin/` the config plugin (both extension targets, App Group, keychain group, entitlements). Props are set per variant in `app.config.ts`.
-- `scripts/simulator-push.mjs` debug-only end-to-end check on a simulator.
+- `scripts/simulator-push.mjs` debug-only: seals a payload with the fixture key and `simctl push`es it. Observed 2026-12-10 (Xcode 26.6, iOS 18.5 and 26.5 simulators): `simctl push` does not launch the service extension, so the alert stays the neutral one; the extensions are tested on a device with a TestFlight build.
 
 Rules worth knowing:
 
@@ -34,7 +34,7 @@ A `LIVE:<https url>` attachment is a hub web page (live camera view over WebRTC)
 
 **Security:** after the hand-over the LIVE URL is NOT sealed. It sits in clear text in the notification's `userInfo`, so it must carry only a short-lived, single-purpose grant, never a long-lived token.
 
-Try it on a simulator (long press the notification to open the content extension):
+The `--live` flag adds a LIVE attachment to the sealed payload. A `simctl push` does not run the service extension (see above), so on a simulator this only checks delivery; the view itself is checked on a device (long press the notification to open the content extension):
 
 ```bash
 node modules/push-kit/scripts/simulator-push.mjs --live "https://hub.example.com/embed/live?camera=1"
