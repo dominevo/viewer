@@ -27,6 +27,7 @@ import { MOTION_EASE } from '../../../theme/motion.js'
 import { ICON_SEGMENT_SIZE, useInIconGroup } from '../../ui/IconButtonGroup.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING, withAlpha } from '../../../theme/tokens.js'
+import { useDialogBlocker } from '../../ui/DialogHost.js'
 import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
 
 /** `Pressable` that accepts an animated style — RN does not export one. */
@@ -126,6 +127,9 @@ export function OptionPicker({
 }: OptionPickerProps) {
   const { colors } = useTheme()
   const [open, setOpen] = useState(false)
+  // A dialog raised while this menu is up may have been refused: ask again
+  // the moment it closes.
+  useDialogBlocker(open)
   const active = isOptionActive(selected, neutralValue)
   const selectedLabel = active ? options.find((option) => option.value === selected)?.label ?? selected : label
 

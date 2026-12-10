@@ -93,8 +93,7 @@ export const AccessoryIconSheet = memo(function AccessoryIconSheet({
     <SheetModal
       visible
       onClose={onClose}
-      // ui-check-ok: modal scrim; no scrim token in tokens.ts yet (pre-existing)
-      scrimColor="#00000088"
+      scrimColor={colors.scrim}
       onBackdropPress={() => {
         if (keyboardUp) {
           Keyboard.dismiss()

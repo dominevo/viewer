@@ -4,7 +4,8 @@
  * The Library's ONE filter bar and the review pages' `⋯` menu, MOUNTED.
  *
  * Pinned: a chip states its answer ("Cameras 2"), Reset exists only while
- * something is narrowed, every chip opens the same anchored checkbox list,
+ * something is narrowed, every chip opens the same checkbox list (a sheet on a
+ * compact window, a card on the chip otherwise; a tool always on its button),
  * a single-pick list closes on its pick, and the overflow menu draws every
  * item with its LABEL and refuses a disabled one.
  */
@@ -169,6 +170,74 @@ describe('LibraryFilterBar — the one header row (2026-10-21)', () => {
     await waitFor(() => expect(byText(document.body, 'MARK-Display body')).toBeDefined())
   })
 
+})
+
+describe('LibraryFilterBar — a filter opens by window size, a tool on its button (planning#1093)', () => {
+  const done = (): Element | null =>
+    document.body.querySelector(`[role="button"][aria-label="${i18n.t('v2.selector.done')}"]`)
+  const tool = {
+    id: 'display',
+    icon: Plus,
+    label: 'MARK-Display',
+    testID: 'bar-display',
+    sections: [{ title: 'MARK-Sort by', options: [{ key: 'time', label: 'MARK-By time' }], selected: ['time'], onToggle: vi.fn() }],
+  }
+
+  it('on a compact window a facet is a sheet: its Done closes it', async () => {
+    setTestViewport({ width: 390, height: 844 })
+    mountScreen(React.createElement(LibraryFilterBar, { filters: [cameras(0, vi.fn())], onReset: vi.fn() }))
+    pressText('Cameras')
+    await waitFor(() => expect(byText(document.body, 'MARK-Garden')).toBeDefined())
+    const button = done()
+    expect(button).not.toBeNull()
+    if (button) fireEvent.click(button)
+    await waitFor(() => expect(byText(document.body, 'MARK-Garden')).toBeUndefined())
+  })
+
+  it('on a regular window a facet is the card on its chip: no Done', async () => {
+    setTestViewport({ width: 1440, height: 900 })
+    mountScreen(React.createElement(LibraryFilterBar, { filters: [cameras(0, vi.fn())], onReset: vi.fn() }))
+    pressText('Cameras')
+    await waitFor(() => expect(byText(document.body, 'MARK-Garden')).toBeDefined())
+    expect(done()).toBeNull()
+  })
+
+  it('a tool keeps the card on its button on a compact window too', async () => {
+    setTestViewport({ width: 390, height: 844 })
+    const { getByTestId } = mountScreen(
+      React.createElement(LibraryFilterBar, { filters: [cameras(0, vi.fn())], onReset: vi.fn(), tools: [tool] }),
+    )
+    fireEvent.click(getByTestId('bar-display'))
+    await waitFor(() => expect(byText(document.body, 'MARK-By time')).toBeDefined())
+    expect(done()).toBeNull()
+  })
+
+  it('a long facet is searched with the shared matcher, and the search is forgotten on close', async () => {
+    setTestViewport({ width: 1440, height: 900 })
+    const facet: LibraryFilterDef = {
+      id: 'cameras',
+      label: 'Cameras',
+      count: 0,
+      sections: [
+        {
+          title: 'Cameras',
+          options: Array.from({ length: 8 }, (_, i) => ({ key: String(i), label: `MARK-Caméra ${String(i)}` })),
+          selected: [],
+          onToggle: vi.fn(),
+        },
+      ],
+    }
+    mountScreen(React.createElement(LibraryFilterBar, { filters: [facet], onReset: vi.fn() }))
+    pressText('Cameras')
+    await waitFor(() => expect(byText(document.body, 'MARK-Caméra 1')).toBeDefined())
+    const box = document.body.querySelector('input')
+    expect(box).not.toBeNull()
+    if (box) fireEvent.change(box, { target: { value: 'camera 3' } })
+    await waitFor(() => expect(byText(document.body, 'MARK-Caméra 1')).toBeUndefined())
+    expect(byText(document.body, 'MARK-Caméra 3')).toBeDefined()
+    // Typing is not narrowing: no Reset for it.
+    expect(byText(document.body, i18n.t('common.reset'))).toBeUndefined()
+  })
 })
 
 function HeaderWithOverflow({ items }: { readonly items: readonly OverflowMenuItem[] }): React.JSX.Element {

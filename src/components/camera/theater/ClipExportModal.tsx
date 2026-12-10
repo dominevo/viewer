@@ -49,6 +49,7 @@ import type { ClipProfile } from '../../../clips/clip-quality.js'
 import type { ClipQualityOption } from '../../../clips/clip-export-quality.js'
 import type { ClipExportPhase } from '../../../clips/clip-export-progress.js'
 import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
+import { DialogWindow } from '../../ui/DialogHost.js'
 
 export const CLIP_EXPORT_OPTION_TEST_ID = 'clip-export-option'
 export const CLIP_EXPORT_PROGRESS_TEST_ID = 'clip-export-progress'
@@ -80,42 +81,45 @@ export const ClipExportModal = memo(function ClipExportModal({
 
   return (
     <Modal visible={visible} animationType="fade" transparent supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable style={styles.scrim} onPress={onClose} />
-        <View style={[styles.sheet, { backgroundColor: colors.backgroundElevated }]}>
-          <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.foreground }]}>
-              {t('v2.clips.export.title')}
-            </Text>
-            <Pressable
-              onPress={onClose}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={t('v2.clips.export.close')}
-              style={[styles.iconBtn, { backgroundColor: colors.surface }]}
-            >
-              <X size={18} color={colors.foreground} />
-            </Pressable>
-          </View>
-
-          {picking ? (
-            <>
-              <Text style={[styles.hint, { color: colors.foregroundMuted }]}>
-                {t('v2.clips.export.pickHint')}
+      {/* Dialogs raised while this modal is open are presented from ITS window. */}
+      <DialogWindow>
+        <View style={styles.backdrop}>
+          <Pressable style={styles.scrim} onPress={onClose} />
+          <View style={[styles.sheet, { backgroundColor: colors.backgroundElevated }]}>
+            <View style={styles.header}>
+              <Text style={[styles.title, { color: colors.foreground }]}>
+                {t('v2.clips.export.title')}
               </Text>
-              {options.map((option) => (
-                <QualityRow
-                  key={option.profile}
-                  option={option}
-                  onPick={onPick}
-                />
-              ))}
-            </>
-          ) : (
-            <PhaseBody phase={phase} />
-          )}
+              <Pressable
+                onPress={onClose}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={t('v2.clips.export.close')}
+                style={[styles.iconBtn, { backgroundColor: colors.surface }]}
+              >
+                <X size={18} color={colors.foreground} />
+              </Pressable>
+            </View>
+
+            {picking ? (
+              <>
+                <Text style={[styles.hint, { color: colors.foregroundMuted }]}>
+                  {t('v2.clips.export.pickHint')}
+                </Text>
+                {options.map((option) => (
+                  <QualityRow
+                    key={option.profile}
+                    option={option}
+                    onPick={onPick}
+                  />
+                ))}
+              </>
+            ) : (
+              <PhaseBody phase={phase} />
+            )}
+          </View>
         </View>
-      </View>
+      </DialogWindow>
     </Modal>
   )
 })

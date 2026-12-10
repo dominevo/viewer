@@ -59,9 +59,9 @@ describe('ui:check — React Native rules', () => {
     expect(rules('src/components/ui/SheetModal.tsx', src)).toEqual(['rn-switch'])
   })
 
-  it('flags Alert.alert outside the one module allowed to call it', () => {
+  it('flags Alert.alert everywhere — no module is allowed to call it', () => {
     expect(rules(SCREEN, "Alert.alert('t', 'm')\n")).toEqual(['alert-call'])
-    expect(rules('src/components/ui/system-alert.ts', "  Alert.alert('t', 'm')\n")).toEqual([])
+    expect(rules('src/components/ui/confirm.tsx', "  Alert.alert('t', 'm')\n")).toEqual(['alert-call'])
   })
 
   it('honours ui-check-ok and skips comments, specs and test helpers', () => {

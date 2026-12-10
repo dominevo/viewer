@@ -184,10 +184,12 @@ describe('filter chips open anchored menus, not one Filters sheet', () => {
     const bar = read('components/events/EventsFilterBar.tsx')
     expect(bar).not.toContain("t('v2.events.filters'")
     expect(bar).not.toContain('onOpenSheet')
-    // The facets are DECLARED; the shared Library bar opens each one's
-    // AnchoredMenu on its own chip.
+    // The facets are DECLARED; the shared Library bar opens each one in the
+    // kit selector's surface, whose regular-window host is the AnchoredMenu
+    // on the chip (a compact window gets the kit sheet, planning#1093).
     expect(bar).toContain('<LibraryFilterBar')
-    expect(read('components/ui/LibraryFilterBar.tsx')).toContain('<AnchoredMenu')
+    expect(read('components/ui/LibraryFilterBar.tsx')).toContain('<SelectorSurface')
+    expect(read('components/ui/selector/SelectorSurface.tsx')).toContain('<AnchoredMenu')
     for (const id of ['cameras', 'classes', 'more', 'display']) expect(bar).toContain(`id: '${id}'`)
     expect(bar).not.toContain("id: 'search'")
   })

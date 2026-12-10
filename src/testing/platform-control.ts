@@ -11,8 +11,8 @@
  *
  * The harness default is `ios`, because that is the platform the operator runs
  * and the one whose branches are worth exercising by default. Set `web` when
- * the claim under test is about the browser or the PWA — the confirmation
- * dialog is one (`Alert.alert` is an empty function there).
+ * the claim under test is about the browser or the PWA (a centred dialog
+ * instead of a bottom sheet is one).
  */
 export type TestPlatformOS = 'ios' | 'android' | 'web'
 

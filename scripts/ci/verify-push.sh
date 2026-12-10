@@ -97,10 +97,12 @@ const isUi = (f) => {
   // isCheckedFile) and exits 2 on an empty list, so listing it here turned a
   // harness-only change RED.
   if (/(^|\/)(__mocks__|testing)\//.test(f)) return false
+  // Locale JSON is not UI either: ui:check reads .ts/.tsx/.css only
+  // (isCheckedFile), so a locales-only diff handed it an empty list and turned
+  // RED. The locales are checked by check-i18n inside ts-check.
   return (
-    ((f.startsWith('src/') || f.startsWith('app/') || f.startsWith('embed/src/')) &&
-      (f.endsWith('.ts') || f.endsWith('.tsx'))) ||
-    (f.startsWith('locales/') && f.endsWith('.json'))
+    (f.startsWith('src/') || f.startsWith('app/') || f.startsWith('embed/src/')) &&
+    (f.endsWith('.ts') || f.endsWith('.tsx'))
   )
 }
 

@@ -22,18 +22,19 @@
  * asserted by mounting and clicking, under jsdom, on the web platform branch,
  * which is the branch that was broken.
  *
- * The native branch keeps the system alert (there was never anything wrong with
- * it there), and is asserted separately over a spied `Alert.alert`: both button
- * descriptors must exist, and each must settle the promise the caller awaits.
+ * The phone draws the SAME dialog — nothing hands off to the system alert any
+ * more — so the same two halves are asserted there, and with a sheet open
+ * (two hosts mounted) the dialog is still drawn exactly once.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { Alert, Pressable, Text, type AlertButton } from 'react-native'
+import { Alert, Pressable, Text } from 'react-native'
 
 import { setTestPlatform } from '../../../testing/platform-control.js'
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import { ConfirmProvider, useConfirm, useNotice } from '../confirm.js'
+import { SheetModal } from '../SheetModal.js'
 import '../../../app/i18n.js'
 
 afterEach(() => {
@@ -205,69 +206,208 @@ describe('the confirmation surface on the web platform', () => {
   })
 })
 
-describe('the confirmation surface on a phone', () => {
-  it('still goes through the system alert, with both buttons', async () => {
-    setTestPlatform('ios')
-    const seen: AlertButton[][] = []
-    vi.spyOn(Alert, 'alert').mockImplementation(
-      (_title: string | null | undefined, _message?: string | null, buttons?: readonly AlertButton[]) => {
-        seen.push([...(buttons ?? [])])
-      },
-    )
-    const run = vi.fn()
-    mountSubject(run)
+describe.each(['ios', 'android'] as const)('the confirmation surface on a phone (%s)', (os) => {
+  it('draws the in-app dialog and never calls the system alert', async () => {
+    setTestPlatform(os)
+    const systemAlert = vi.spyOn(Alert, 'alert')
+    mountSubject(() => undefined)
 
     press('open')
 
-    expect(Alert.alert).toHaveBeenCalledTimes(1)
-    const buttons = seen[0] ?? []
-    expect(buttons.map((b) => b.text)).toEqual([CANCEL_LABEL, CONFIRM_LABEL])
-    expect(buttons[0]?.style).toBe('cancel')
-    expect(buttons[1]?.style).toBe('destructive')
-    // No web dialog was rendered — the system alert owns the phone.
-    expect(screen.queryByText(TITLE)).toBeNull()
+    await waitFor(() => {
+      expect(screen.getByText(TITLE)).toBeTruthy()
+    })
+    expect(screen.getByText(BODY)).toBeTruthy()
+    expect(screen.getByText(CONFIRM_LABEL)).toBeTruthy()
+    expect(screen.getByText(CANCEL_LABEL)).toBeTruthy()
+    expect(systemAlert).not.toHaveBeenCalled()
   })
 
-  it('resolves TRUE from the confirm button and FALSE from the cancel button', async () => {
-    setTestPlatform('ios')
-    let captured: readonly AlertButton[] = []
-    vi.spyOn(Alert, 'alert').mockImplementation(
-      (_title: string | null | undefined, _message?: string | null, buttons?: readonly AlertButton[]) => {
-        captured = buttons ?? []
-      },
-    )
+  it('does NOT run the action when the confirmation is refused', async () => {
+    setTestPlatform(os)
     const run = vi.fn()
     mountSubject(run)
 
     press('open')
-    act(() => {
-      captured[0]?.onPress?.()
+    await waitFor(() => {
+      expect(screen.getByText(CANCEL_LABEL)).toBeTruthy()
     })
+    press(CANCEL_LABEL)
+
     await act(async () => {
       await Promise.resolve()
     })
     expect(run).not.toHaveBeenCalled()
+    expect(screen.queryByText(TITLE)).toBeNull()
+  })
+
+  it('runs the action exactly once when the confirmation is accepted', async () => {
+    setTestPlatform(os)
+    const run = vi.fn()
+    mountSubject(run)
 
     press('open')
-    act(() => {
-      captured[1]?.onPress?.()
+    await waitFor(() => {
+      expect(screen.getByText(CONFIRM_LABEL)).toBeTruthy()
     })
+    press(CONFIRM_LABEL)
+
     await waitFor(() => {
       expect(run).toHaveBeenCalledTimes(1)
     })
+    expect(screen.queryByText(TITLE)).toBeNull()
   })
 })
 
-describe('the provider contract', () => {
-  it('refuses to answer without a provider rather than silently doing nothing', () => {
-    function Orphan(): React.ReactElement {
-      useConfirm()
-      return React.createElement(Text, null, 'x')
+describe('two confirmations requested together', () => {
+  it('are asked one after the other, each with its own answer', async () => {
+    setTestPlatform('ios')
+    const answers: string[] = []
+    function Double(): React.ReactElement {
+      const confirm = useConfirm()
+      const ask = (): void => {
+        void confirm({ title: 'First?' }).then((ok) => answers.push(`first:${String(ok)}`))
+        void confirm({ title: 'Second?' }).then((ok) => answers.push(`second:${String(ok)}`))
+      }
+      return React.createElement(
+        Pressable,
+        { accessibilityRole: 'button', onPress: ask },
+        React.createElement(Text, null, 'open'),
+      )
     }
-    // A silent fallback here would recreate the exact bug this replaces: a
-    // confirmation that resolves nothing and a write that never runs.
-    expect(() =>
-      render(React.createElement(ThemeProvider, null, React.createElement(Orphan, null))),
-    ).toThrow(/ConfirmProvider/)
+    render(
+      React.createElement(
+        ThemeProvider,
+        null,
+        React.createElement(ConfirmProvider, null, React.createElement(Double, null)),
+      ),
+    )
+
+    press('open')
+    await waitFor(() => {
+      expect(screen.getByText('First?')).toBeTruthy()
+    })
+    expect(screen.queryByText('Second?')).toBeNull()
+
+    press('Cancel')
+    await waitFor(() => {
+      expect(screen.getByText('Second?')).toBeTruthy()
+    })
+    expect(screen.queryByText('First?')).toBeNull()
+
+    press('Confirm')
+    await waitFor(() => {
+      expect(answers).toEqual(['first:false', 'second:true'])
+    })
+    expect(screen.queryByText('Second?')).toBeNull()
+  })
+})
+
+describe('a confirmation raised while a sheet is open', () => {
+  it('is drawn exactly once — two hosts are mounted, only one answers', async () => {
+    setTestPlatform('ios')
+    const run = vi.fn()
+    // The realistic shape: the SCREEN owns `confirm`, a button inside its
+    // sheet calls it. Nothing about the call says which window it came from.
+    // WHICH window draws it is not observable under jsdom (no view
+    // controllers); `dialog-queue.spec.ts` pins "the last host mounted" and
+    // `track-detail-modal-dialogs.spec.ts` pins the host inside the sheet.
+    function Screen(): React.ReactElement {
+      const confirm = useConfirm()
+      const ask = (): void => {
+        void confirm({ title: TITLE, confirmLabel: CONFIRM_LABEL }).then((ok) => {
+          if (ok) run()
+        })
+      }
+      return React.createElement(SheetModal, {
+        visible: true,
+        onClose: () => undefined,
+        testID: 'host-sheet',
+        children: React.createElement(
+          Pressable,
+          { accessibilityRole: 'button', onPress: ask },
+          React.createElement(Text, null, 'open'),
+        ),
+      })
+    }
+    render(
+      React.createElement(
+        ThemeProvider,
+        null,
+        React.createElement(ConfirmProvider, null, React.createElement(Screen, null)),
+      ),
+    )
+
+    press('open')
+    await waitFor(() => {
+      expect(screen.getAllByText(TITLE)).toHaveLength(1)
+    })
+    press(CONFIRM_LABEL)
+    await waitFor(() => {
+      expect(run).toHaveBeenCalledTimes(1)
+    })
+    expect(screen.queryByText(TITLE)).toBeNull()
+  })
+
+  it('moves to the root host when the sheet closes under it — still pending, still answerable', async () => {
+    setTestPlatform('ios')
+    const answers: boolean[] = []
+    function Screen(): React.ReactElement {
+      const confirm = useConfirm()
+      const [open, setOpen] = React.useState(true)
+      const ask = (): void => {
+        void confirm({ title: TITLE, confirmLabel: CONFIRM_LABEL }).then((ok) => {
+          answers.push(ok)
+        })
+      }
+      return React.createElement(
+        React.Fragment,
+        null,
+        React.createElement(
+          Pressable,
+          { accessibilityRole: 'button', onPress: () => setOpen(false) },
+          React.createElement(Text, null, 'close sheet'),
+        ),
+        React.createElement(SheetModal, {
+          visible: open,
+          onClose: () => undefined,
+          testID: 'host-sheet',
+          children: React.createElement(
+            Pressable,
+            { accessibilityRole: 'button', onPress: ask },
+            React.createElement(Text, null, 'open'),
+          ),
+        }),
+      )
+    }
+    render(
+      React.createElement(
+        ThemeProvider,
+        null,
+        React.createElement(ConfirmProvider, null, React.createElement(Screen, null)),
+      ),
+    )
+
+    press('open')
+    await waitFor(() => {
+      expect(screen.getAllByText(TITLE)).toHaveLength(1)
+    })
+
+    press('close sheet')
+    // The sheet's host is gone with its content …
+    await waitFor(() => {
+      expect(screen.queryByText('open')).toBeNull()
+    })
+    // … the question is still on screen, drawn once, and nobody was answered.
+    await waitFor(() => {
+      expect(screen.getAllByText(TITLE)).toHaveLength(1)
+    })
+    expect(answers).toEqual([])
+
+    press(CONFIRM_LABEL)
+    await waitFor(() => {
+      expect(answers).toEqual([true])
+    })
+    expect(screen.queryByText(TITLE)).toBeNull()
   })
 })

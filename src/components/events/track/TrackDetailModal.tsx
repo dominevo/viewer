@@ -7,7 +7,6 @@ import React, { memo } from 'react'
 import { View, StyleSheet } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { ConfirmProvider } from '../../ui/confirm.js'
 import { SheetModal } from '../../ui/SheetModal.js'
 import { TrackDetailView } from './TrackDetailView.js'
 import type { TrackSummary } from '../../../data/track-events.js'
@@ -40,25 +39,17 @@ export const TrackDetailModal = memo(function TrackDetailModal({
       testID="track-detail-sheet"
       sheetStyle={[styles.sheet, { backgroundColor: colors.background, paddingTop: insets.top }]}
     >
-      {/* The dialogs a track opens (the debug-note prompt, a confirm) are
-          RN <Modal>s too. Served by the ROOT provider they are presented
-          from the root view controller — which is already presenting THIS
-          modal, so UIKit refuses the second presentation: the note prompt
-          never showed and the app hung there (2026-09-06). A provider in
-          this window presents them from the presented controller. */}
-      <ConfirmProvider>
-        <View style={styles.body}>
-          {track !== null ? (
-            <TrackDetailView
-              track={track}
-              onSeek={onSeek}
-              onClose={onClose}
-              navigation={navigation}
-              openIntent={openIntent}
-            />
-          ) : null}
-        </View>
-      </ConfirmProvider>
+      <View style={styles.body}>
+        {track !== null ? (
+          <TrackDetailView
+            track={track}
+            onSeek={onSeek}
+            onClose={onClose}
+            navigation={navigation}
+            openIntent={openIntent}
+          />
+        ) : null}
+      </View>
     </SheetModal>
   )
 })

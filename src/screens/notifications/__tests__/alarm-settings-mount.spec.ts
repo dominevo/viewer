@@ -798,8 +798,8 @@ describe('a typed delay', () => {
 })
 
 describe('leaving with unsaved changes', () => {
-  // The drawn confirmation is the WEB rendering (the harness default, iOS,
-  // hands it to the system alert).
+  // The confirmation is the same drawn dialog on every platform; pinned here
+  // on the web.
   beforeEach(() => setTestPlatform('web'))
   afterEach(() => setTestPlatform('ios'))
 

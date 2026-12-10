@@ -1,0 +1,245 @@
+/**
+ * Selector — the viewer's renderer of the one selector standard, over the
+ * shared headless core (`@dominevo/ui-library/headless`): the same kinds,
+ * option shape, search threshold, "All" / "Clear" rule and presentation rule
+ * as the web `Selector`.
+ *
+ *  - `single`: a tap picks, commits and closes; the current value carries a
+ *    check mark.
+ *  - `multi`: every tick applies at once to the owner's state; the selector
+ *    never saves anything itself. `emptyMeans: 'all'` (a filter) shows All,
+ *    pressed while nothing is ticked; `'none'` (a pick list) shows Clear once
+ *    something is.
+ *  - `menu`: rows run and close.
+ *
+ * `trigger="chip"` draws the kit's {@link FilterChip}; `trigger="none"` leaves
+ * the trigger to the caller, which controls `open` and passes the `anchor`.
+ * It opens in {@link SelectorSurface}: a sheet on a compact window, a popover
+ * on the trigger otherwise.
+ */
+import type { ViewInstance } from 'react-native'
+import React, { useEffect, useRef, useState } from 'react'
+import { Platform, View } from 'react-native'
+import {
+  selectorHeaderAction,
+  toggleSelectorValue,
+  useSelector,
+  type SelectorEmptyMeans,
+  type SelectorGroup,
+  type SelectorOption,
+} from '@dominevo/ui-library/headless'
+
+import { FilterChip, type FilterChipIcon } from '../FilterChip.js'
+import type { AnchorRect, DropdownAlign } from '../dropdown-placement.js'
+import { SelectorList } from './SelectorList.js'
+import { SelectorSurface } from './SelectorSurface.js'
+import {
+  countSelectorOptions,
+  selectorClosesOnPick,
+  selectorSearchShown,
+  selectorTriggerShown,
+  type SelectorSection,
+  type SelectorSourceState,
+} from './selector-rows.js'
+import { useSelectorLabels } from './use-selector-labels.js'
+import { useSelectorPresentation } from './use-selector-presentation.js'
+
+export type SelectorTrigger = 'chip' | 'none'
+
+interface SelectorBaseProps {
+  /** Title of the sheet, accessible name of the popover, text of the chip. */
+  readonly label: string
+  /** One flat list … */
+  readonly options?: readonly SelectorOption[]
+  /** … or titled groups. */
+  readonly groups?: readonly SelectorGroup[]
+  /** An unanswered source is not an empty one. */
+  readonly state?: SelectorSourceState
+  readonly onRetry?: () => void
+  /** Default `auto`: a search box from the shared threshold up. */
+  readonly searchable?: boolean | 'auto'
+  readonly trigger?: SelectorTrigger
+  /** Controlled open state, for `trigger="none"`. */
+  readonly open?: boolean
+  readonly onOpenChange?: (open: boolean) => void
+  /** The caller's trigger box, for `trigger="none"`. */
+  readonly anchor?: AnchorRect | null
+  readonly disabled?: boolean
+  /** A glyph before the chip's text. */
+  readonly triggerIcon?: FilterChipIcon
+  /** The chip's answer when the caller words it itself ("All", "2 selected", "Loading…"). */
+  readonly triggerValue?: string
+  readonly align?: DropdownAlign
+  readonly minWidth?: number
+  readonly estimatedHeight?: number
+  /** Text of a list with no rows at all. */
+  readonly emptyMessage?: string
+  /** On the trigger's wrapper; rows carry `<testID>-option-<value>`. */
+  readonly testID?: string
+}
+
+export type SelectorProps =
+  | (SelectorBaseProps & {
+      readonly kind: 'single'
+      readonly value: string | null
+      readonly onChange: (value: string) => void
+    })
+  | (SelectorBaseProps & {
+      readonly kind: 'multi'
+      readonly value: readonly string[]
+      readonly onChange: (value: readonly string[]) => void
+      /** What no tick means: every value (a filter) or none (a pick list). */
+      readonly emptyMeans: SelectorEmptyMeans
+      readonly maxItems?: number
+    })
+  | (SelectorBaseProps & {
+      readonly kind: 'menu'
+      readonly onAction: (value: string) => void
+    })
+
+const FLAT_SECTION_ID = 'options'
+
+function selectedOf(props: SelectorProps): readonly string[] {
+  if (props.kind === 'multi') return props.value
+  if (props.kind === 'single') return props.value === null ? [] : [props.value]
+  return []
+}
+
+function sectionsOf(props: SelectorProps, selected: readonly string[]): readonly SelectorSection[] {
+  if (props.groups !== undefined) {
+    return props.groups.map((group) => ({ id: group.id, title: group.title, options: group.options, selected }))
+  }
+  return [{ id: FLAT_SECTION_ID, options: props.options ?? [], selected }]
+}
+
+export function Selector(props: SelectorProps): React.JSX.Element | null {
+  const {
+    label,
+    state = 'ready',
+    trigger = 'chip',
+    disabled = false,
+    align,
+    minWidth,
+    estimatedHeight,
+    testID,
+  } = props
+  const controller = useSelector()
+  const labels = useSelectorLabels()
+  const presentation = useSelectorPresentation()
+  const chipRef = useRef<ViewInstance>(null)
+  const [measured, setMeasured] = useState<AnchorRect | null>(null)
+
+  // A caller-controlled selector (`trigger="none"`) drives the same controller,
+  // so closing forgets the query whoever closed it.
+  const { open: controlledOpen } = props
+  const { open, openSelector, closeSelector } = controller
+  useEffect(() => {
+    if (controlledOpen === undefined || controlledOpen === open) return
+    if (controlledOpen) openSelector()
+    else closeSelector()
+  }, [controlledOpen, open, openSelector, closeSelector])
+
+  const selected = selectedOf(props)
+  const sections = sectionsOf(props, selected)
+  const optionCount = countSelectorOptions(sections)
+  if (trigger === 'chip' && !selectorTriggerShown(state, optionCount, selected.length)) return null
+
+  const setOpen = (next: boolean): void => {
+    if (next) openSelector()
+    else closeSelector()
+    props.onOpenChange?.(next)
+  }
+  const openFromChip = (): void => {
+    chipRef.current?.measureInWindow((x, y, width, height) => {
+      setMeasured({ x, y, width, height })
+      setOpen(true)
+    })
+  }
+
+  const pick = (_sectionId: string, value: string): void => {
+    if (props.kind === 'multi') props.onChange(toggleSelectorValue(props.value, value, props.maxItems))
+    else if (props.kind === 'single') props.onChange(value)
+    else props.onAction(value)
+    if (selectorClosesOnPick(props.kind)) setOpen(false)
+  }
+
+  const action = props.kind === 'multi' ? selectorHeaderAction(props.emptyMeans, props.value.length) : null
+  const clear = (): void => {
+    if (props.kind === 'multi') props.onChange([])
+  }
+  const headerAction =
+    action === null ? undefined : action.kind === 'all' ? (
+      <FilterChip label={labels.all} active={action.pressed} onPress={clear} />
+    ) : (
+      <FilterChip label={labels.clear} active={false} onPress={clear} />
+    )
+
+  const searchShown = state === 'ready' && selectorSearchShown(sections, props.searchable)
+  const chipValue =
+    props.triggerValue ??
+    (props.kind === 'single'
+      ? sections.flatMap((s) => s.options).find((o) => o.value === props.value)?.label
+      : undefined)
+
+  return (
+    <>
+      {trigger === 'chip' ? (
+        <View testID={testID}>
+          <FilterChip
+            anchorRef={chipRef}
+            label={label}
+            {...(chipValue !== undefined
+              ? { value: chipValue }
+              : props.kind === 'multi'
+                ? { count: props.value.length }
+                : {})}
+            {...(props.triggerIcon !== undefined ? { icon: props.triggerIcon } : {})}
+            menu
+            active={props.kind !== 'menu' && selected.length > 0}
+            disabled={disabled}
+            onPress={openFromChip}
+          />
+        </View>
+      ) : null}
+      <SelectorSurface
+        label={label}
+        visible={open}
+        onClose={() => setOpen(false)}
+        presentation={presentation}
+        anchor={trigger === 'chip' ? measured : (props.anchor ?? null)}
+        {...(align !== undefined ? { align } : {})}
+        {...(minWidth !== undefined ? { minWidth } : {})}
+        {...(estimatedHeight !== undefined ? { estimatedHeight } : {})}
+        {...(searchShown
+          ? {
+              search: {
+                value: controller.query,
+                onChange: controller.setQuery,
+                placeholder: labels.searchPlaceholder,
+                // A popover in a browser has a keyboard waiting; a sheet, or a
+                // touch tablet, would only lose half its list to one.
+                autoFocus: presentation === 'popover' && Platform.OS === 'web',
+              },
+            }
+          : {})}
+        {...(headerAction !== undefined ? { headerAction } : {})}
+        {...(props.kind === 'multi' ? { doneLabel: labels.done } : {})}
+        {...(testID !== undefined ? { testID: `${testID}-surface` } : {})}
+      >
+        <SelectorList
+          kind={props.kind}
+          label={label}
+          sections={sections}
+          query={controller.query}
+          presentation={presentation}
+          state={state}
+          {...(props.onRetry !== undefined ? { onRetry: props.onRetry } : {})}
+          labels={labels}
+          onPick={pick}
+          {...(props.emptyMessage !== undefined ? { emptyMessage: props.emptyMessage } : {})}
+          {...(testID !== undefined ? { testID } : {})}
+        />
+      </SelectorSurface>
+    </>
+  )
+}

@@ -21,7 +21,7 @@ describe('client header', () => {
   })
 
   it('the shipped batch carries a client object with valid tokens and no user', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true })
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, headers: { get: () => null }, json: () => Promise.resolve({}) })
     vi.stubGlobal('fetch', fetchMock)
     setClientIdentity({ platform: 'ios', appVersion: '1.0.681' })
     configureLogShipping({ serverUrl: 'https://hub.example/', token: 't' })

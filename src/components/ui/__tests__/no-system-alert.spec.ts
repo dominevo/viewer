@@ -1,5 +1,5 @@
 /**
- * The service door `Alert.alert` came back through, held shut.
+ * The system dialogs, held out of the app.
  *
  * `Alert.alert` is `static alert() {}` in react-native-web 0.21 — an empty
  * function body. Any call site that reaches it directly is silent on the
@@ -14,10 +14,15 @@
  *
  * ## The rule
  *
- * App code calls `useConfirm()` / `useNotice()` (`components/ui/confirm.tsx`).
- * `system-alert.ts` is the ONE module allowed to reach `Alert`, and only
- * `confirm.tsx` may import it — on the platforms where the system alert works
- * that is exactly what the operator gets.
+ * App code calls `useConfirm()` / `useNotice()` / `usePrompt()`
+ * (`components/ui/confirm.tsx`), which draw ONE themed dialog on iOS, Android
+ * and the web. NO module reaches `Alert`, and none calls `window.alert` /
+ * `window.confirm` / `window.prompt` (unthemed in a browser, absent on a
+ * phone). There is no allowlist: the native adapter that used to hand off to
+ * the system alert (`system-alert.ts`) is gone, and must stay gone.
+ *
+ * Dialogs the OS itself draws (a permission request, a profile install) are
+ * not `Alert` calls and are not this guard's business.
  *
  * ## What this guard does NOT cover
  *
@@ -27,30 +32,15 @@
  * works; this guard only stops the old shape from being pasted back.
  */
 import { describe, it, expect } from 'vitest'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 const ROOT = process.cwd()
 
 /**
- * The allowlist, in full.
- *
- * `src/components/ui/system-alert.ts` — the native adapter behind
- * `useConfirm` / `useNotice`. It is the reason the phone keeps its system
- * alert instead of a drawn dialog, and `confirm.tsx` never routes to it on the
- * web.
- */
-const ALERT_ALLOWED: ReadonlySet<string> = new Set(['src/components/ui/system-alert.ts'])
-
-/** Only the surface that owns the platform decision may import the adapter. */
-const SYSTEM_ALERT_IMPORTERS: ReadonlySet<string> = new Set(['src/components/ui/confirm.tsx'])
-
-/**
  * Directories the rule does not apply to.
  *
- * `__tests__` — a spec that spies on `Alert.alert` to assert the NATIVE branch
- *   is doing its job (`confirm-surface.spec.ts` does exactly that). A spec
- *   cannot ship a mute button to the operator.
+ * `__tests__` — a spec cannot ship a mute button to the operator.
  * `src/testing` — the harness; `native-stubs/react-native.tsx` re-exports
  *   react-native-web wholesale, `Alert` included.
  */
@@ -83,25 +73,28 @@ function read(rel: string): string {
   return readFileSync(join(ROOT, rel), 'utf8')
 }
 
-describe('no source outside the confirm surface calls the system alert', () => {
+/** Comments name the banned shapes all the time; only code can call them. */
+function code(rel: string): string {
+  return read(rel)
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1')
+}
+
+describe('no source calls a system dialog', () => {
   it('scans a plausible amount of source — an empty walk would pass vacuously', () => {
     expect(FILES.length).toBeGreaterThan(200)
   })
 
-  it('has no `Alert.alert(` outside the allowlist', () => {
-    const offenders = FILES.filter(
-      (rel) => !ALERT_ALLOWED.has(rel) && read(rel).includes('Alert.alert('),
-    )
+  it('has no `Alert.alert(` / `Alert.prompt(` anywhere', () => {
+    const offenders = FILES.filter((rel) => /\bAlert\.(alert|prompt)\s*\(/.test(code(rel)))
     expect(offenders).toEqual([])
   })
 
-  it('imports `Alert` from react-native nowhere but the allowlist', () => {
+  it('imports `Alert` from react-native nowhere', () => {
     // Catches the half-migrated shape too: an import left behind is a call
     // waiting to be re-added, and `TriangleAlert` (an icon) must not trip it.
     const offenders = FILES.filter((rel) => {
-      if (ALERT_ALLOWED.has(rel)) return false
-      const src = read(rel)
-      const imports = [...src.matchAll(/import\s*\{([^}]*)\}\s*from\s*'react-native'/g)]
+      const imports = [...read(rel).matchAll(/import\s*\{([^}]*)\}\s*from\s*'react-native'/g)]
       return imports.some((m) =>
         (m[1] ?? '')
           .split(',')
@@ -112,35 +105,21 @@ describe('no source outside the confirm surface calls the system alert', () => {
     expect(offenders).toEqual([])
   })
 
-  it('keeps the native adapter reachable only from the confirm surface', () => {
-    const offenders = FILES.filter(
-      (rel) => !SYSTEM_ALERT_IMPORTERS.has(rel) && read(rel).includes("from './system-alert.js'"),
-    )
+  it('has no `window.alert(` / `window.confirm(` / `window.prompt(`, nor a bare `alert(`', () => {
+    // `confirm(` and `prompt(` are NOT matched bare: `const confirm =
+    // useConfirm()` is the sanctioned call shape.
+    const offenders = FILES.filter((rel) => {
+      const src = code(rel)
+      return (
+        /\b(?:window|globalThis)\s*\??\.\s*(?:confirm|alert|prompt)\s*\(/.test(src) ||
+        /(^|[^.\w$])alert\s*\(/m.test(src)
+      )
+    })
     expect(offenders).toEqual([])
   })
-})
 
-describe('the allowlist stays honest', () => {
-  it('every allowlisted path exists — a stale entry silently widens the rule', () => {
-    for (const rel of [...ALERT_ALLOWED, ...SYSTEM_ALERT_IMPORTERS]) {
-      expect(() => read(rel)).not.toThrow()
-    }
-  })
-
-  it('the allowlisted adapter really is the one the confirm surface uses', () => {
-    const src = read('src/components/ui/confirm.tsx')
-    expect(src).toContain("import { systemConfirm, systemNotice } from './system-alert.js'")
-  })
-
-  it('reaches the adapter only from the non-web branch, in both entry points', () => {
-    // The ORDERED fragment, not just the two strings: a bare
-    // `toContain("if (Platform.OS !== 'web')")` still passed when the confirm
-    // branch was deliberately broken, because `notice` below it carries the
-    // same line. What actually proves the routing is
-    // `confirm-surface.spec.ts`, which presses the buttons; this holds the
-    // shape so the two cannot drift apart silently.
-    const src = read('src/components/ui/confirm.tsx')
-    expect(src).toMatch(/if \(Platform\.OS !== 'web'\) \{\s*\n\s*return systemConfirm\(\{/)
-    expect(src).toMatch(/if \(Platform\.OS !== 'web'\) \{\s*\n\s*systemNotice\(\{/)
+  it('the native system-alert adapter stays deleted', () => {
+    expect(existsSync(join(ROOT, 'src/components/ui/system-alert.ts'))).toBe(false)
+    expect(FILES.filter((rel) => read(rel).includes('system-alert.js'))).toEqual([])
   })
 })

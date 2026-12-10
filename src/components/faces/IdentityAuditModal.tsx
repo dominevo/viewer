@@ -53,6 +53,7 @@ import { useConfirm } from '../ui/confirm.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, withAlpha } from '../../theme/tokens.js'
 import { MODAL_ORIENTATIONS } from '../ui/modal-orientations.js'
+import { DialogWindow } from '../ui/DialogHost.js'
 
 export interface IdentityAuditModalProps {
   /** Null = closed. The person to analyse when open. */
@@ -218,73 +219,76 @@ export function IdentityAuditModal({
       supportedOrientations={MODAL_ORIENTATIONS}
       onRequestClose={onClose}
     >
-      <View style={[styles.backdrop, { backgroundColor: withAlpha(colors.background, 0.5) }]}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          accessibilityRole="button"
-          accessibilityLabel={t('v2.common.close')}
-          onPress={onClose}
-        />
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.backgroundElevated, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.title, { color: colors.foreground }]}>
-            {t('v2.faceReview.auditTitle', { name: data?.name ?? '' })}
-          </Text>
-          {isLoading ? (
-            <ActivityIndicator style={styles.centre} color={colors.primary} />
-          ) : isError || data === null || data === undefined ? (
-            // A hub too old for the method answers nothing. Saying "not
-            // available" is the truth; an empty list would read as a clean
-            // gallery, which is the one conclusion this panel must never
-            // produce by accident.
-            <Text style={[styles.centre, { color: colors.foregroundMuted }]}>
-              {t('v2.faceReview.auditUnavailable')}
-            </Text>
-          ) : (
-            <>
-              <Text style={[styles.summary, { color: colors.foregroundMuted }]}>
-                {t('v2.faceReview.auditSummary', {
-                  flagged: data.flagged,
-                  total: data.totalSamples,
-                })}
-              </Text>
-              {/* VIRTUALISED. The largest person on the operator's hub has 672
-                  enrolled samples; drawing every row at once — each with its
-                  own crop request — froze the UI for seconds after "Reanalyse
-                  samples" (issue 557). Only the rows near the viewport mount. */}
-              <FlatList
-                style={styles.scroll}
-                data={data.rows}
-                keyExtractor={auditRowKey}
-                initialNumToRender={AUDIT_INITIAL_ROWS}
-                maxToRenderPerBatch={AUDIT_INITIAL_ROWS}
-                windowSize={AUDIT_WINDOW_SIZE}
-                removeClippedSubviews
-                renderItem={({ item }) => (
-                  <AuditRow
-                    row={item}
-                    identityId={data.identityId}
-                    flagThreshold={data.flagThreshold}
-                    serverUrl={serverUrl}
-                    {...(mediaHeaders === undefined ? {} : { mediaHeaders })}
-                  />
-                )}
-              />
-            </>
-          )}
+      {/* Dialogs raised while this modal is open are presented from ITS window. */}
+      <DialogWindow>
+        <View style={[styles.backdrop, { backgroundColor: withAlpha(colors.background, 0.5) }]}>
           <Pressable
+            style={StyleSheet.absoluteFill}
             accessibilityRole="button"
+            accessibilityLabel={t('v2.common.close')}
             onPress={onClose}
-            style={[styles.close, { backgroundColor: colors.primary }]}
+          />
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.backgroundElevated, borderColor: colors.border },
+            ]}
           >
-            <Text style={[styles.closeLabel, { color: colors.primaryOn }]}>{t('v2.common.ok')}</Text>
-          </Pressable>
+            <Text style={[styles.title, { color: colors.foreground }]}>
+              {t('v2.faceReview.auditTitle', { name: data?.name ?? '' })}
+            </Text>
+            {isLoading ? (
+              <ActivityIndicator style={styles.centre} color={colors.primary} />
+            ) : isError || data === null || data === undefined ? (
+              // A hub too old for the method answers nothing. Saying "not
+              // available" is the truth; an empty list would read as a clean
+              // gallery, which is the one conclusion this panel must never
+              // produce by accident.
+              <Text style={[styles.centre, { color: colors.foregroundMuted }]}>
+                {t('v2.faceReview.auditUnavailable')}
+              </Text>
+            ) : (
+              <>
+                <Text style={[styles.summary, { color: colors.foregroundMuted }]}>
+                  {t('v2.faceReview.auditSummary', {
+                    flagged: data.flagged,
+                    total: data.totalSamples,
+                  })}
+                </Text>
+                {/* VIRTUALISED. The largest person on the operator's hub has 672
+                    enrolled samples; drawing every row at once — each with its
+                    own crop request — froze the UI for seconds after "Reanalyse
+                    samples" (issue 557). Only the rows near the viewport mount. */}
+                <FlatList
+                  style={styles.scroll}
+                  data={data.rows}
+                  keyExtractor={auditRowKey}
+                  initialNumToRender={AUDIT_INITIAL_ROWS}
+                  maxToRenderPerBatch={AUDIT_INITIAL_ROWS}
+                  windowSize={AUDIT_WINDOW_SIZE}
+                  removeClippedSubviews
+                  renderItem={({ item }) => (
+                    <AuditRow
+                      row={item}
+                      identityId={data.identityId}
+                      flagThreshold={data.flagThreshold}
+                      serverUrl={serverUrl}
+                      {...(mediaHeaders === undefined ? {} : { mediaHeaders })}
+                    />
+                  )}
+                />
+              </>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              onPress={onClose}
+              style={[styles.close, { backgroundColor: colors.primary }]}
+            >
+              <Text style={[styles.closeLabel, { color: colors.primaryOn }]}>{t('v2.common.ok')}</Text>
+            </Pressable>
+          </View>
         </View>
-      </View>
+      </DialogWindow>
     </Modal>
   )
 }

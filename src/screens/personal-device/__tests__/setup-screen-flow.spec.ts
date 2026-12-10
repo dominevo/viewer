@@ -160,7 +160,7 @@ describe('personal-device setup: leaving step 1', () => {
 
   it('taking over a device replaces the registration: Continue registers nothing', async () => {
     vi.mocked(listOwnDevices).mockResolvedValue({ kind: 'devices', devices: [OTHER], current: null })
-    // The web confirm is the one a spec can answer; on a phone it is the system alert.
+    // The dialog is the same drawn one on every platform; this flow is pinned on the web.
     setTestPlatform('web')
     mountScreen(React.createElement(PersonalDeviceSetupScreen))
     fireEvent.click(await screen.findByText(OTHER.name))

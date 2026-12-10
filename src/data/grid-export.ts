@@ -28,19 +28,18 @@ export {
 } from '../grid/grid-export-shape.js'
 
 /** Deliver a text payload to the user. On web the native share sheet does
- *  nothing, so copy to the clipboard and (optionally) confirm; on native use the
+ *  nothing, so copy to the clipboard; on native use the
  *  OS share sheet. Best-effort — a failure is logged, never thrown.
  *  Exported for the share dialog (`GridShareDialog`), which delivers the built
  *  share link through the same platform-aware path. */
 export async function shareOrCopy(
   text: string,
-  opts: { readonly title?: string; readonly copiedMessage?: string } = {},
+  opts: { readonly title?: string } = {},
 ): Promise<void> {
   if (Platform.OS === 'web') {
     // Delegate the clipboard write to the shared, fail-soft helper so every
     // copy path funnels through one implementation.
-    const ok = await copyText(text)
-    if (ok && opts.copiedMessage && typeof window !== 'undefined') window.alert(opts.copiedMessage)
+    await copyText(text)
     return
   }
   try {
@@ -51,13 +50,13 @@ export async function shareOrCopy(
 }
 
 /** Export one grid's config as JSON (native sheet / web clipboard). Used by the
- *  builder's "export" action. `copiedMessage` is shown only on web. */
-export async function exportGrid(grid: Grid, copiedMessage?: string): Promise<void> {
-  await shareOrCopy(serializeGrid(grid), { title: grid.name, copiedMessage })
+ *  builder's "export" action. */
+export async function exportGrid(grid: Grid): Promise<void> {
+  await shareOrCopy(serializeGrid(grid), { title: grid.name })
 }
 
 /** Export every grid's config in one JSON payload (native sheet / web clipboard). */
-export async function exportAllGrids(grids: readonly Grid[], copiedMessage?: string): Promise<void> {
+export async function exportAllGrids(grids: readonly Grid[]): Promise<void> {
   if (grids.length === 0) return
-  await shareOrCopy(serializeGrids(grids), { copiedMessage })
+  await shareOrCopy(serializeGrids(grids))
 }

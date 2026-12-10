@@ -57,6 +57,7 @@ import type { ClipStage } from '../../../clips/clip-stage.js'
 import { clipSheetShows } from '../../../clips/clip-stage.js'
 import type { ClipPlaybackState } from '../../../clips/use-clip-playback.js'
 import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
+import { DialogWindow } from '../../ui/DialogHost.js'
 
 export interface ClipStageViewProps {
   readonly stage: ClipStage
@@ -126,82 +127,85 @@ export function ClipStageView({
 
   return (
     <Modal visible animationType="slide" transparent={false} supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={onClose}>
-      <View
-        testID={CLIP_STAGE_TEST_ID}
-        style={[StyleSheet.absoluteFill, styles.stage, { backgroundColor: colors.background }]}
-      >
-      {url !== null && stage.kind === 'clip' ? (
-        <Video
-          source={headers === undefined ? { uri: url } : { uri: url, headers }}
-          style={StyleSheet.absoluteFill}
-          resizeMode="contain"
-          controls
-          paused={false}
-          // The whole ask, and it is read off the row rather than set here.
-          repeat={stage.loop}
-          onError={onVideoError}
-        />
-      ) : null}
-
-      {notice !== null ? (
-        <View style={styles.noticeBox}>
-          <Text style={[styles.notice, { color: colors.foregroundMuted }]}>{notice}</Text>
-        </View>
-      ) : null}
-
-      <View style={styles.topRow} pointerEvents="box-none">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('v2.clips.closeClip')}
-          onPress={onClose}
-          hitSlop={8}
-          style={[styles.btn, { backgroundColor: colors.background + 'CC' }]}
+      {/* Dialogs raised while this modal is open are presented from ITS window. */}
+      <DialogWindow>
+        <View
+          testID={CLIP_STAGE_TEST_ID}
+          style={[StyleSheet.absoluteFill, styles.stage, { backgroundColor: colors.background }]}
         >
-          <X size={14} color={colors.foreground} />
-        </Pressable>
-        {stage.kind === 'clip' && stage.inProgress ? (
-          // The one thing an operator would otherwise file as a bug: this clip
-          // did not repeat, and every other one does.
-          <Text style={[styles.badge, { color: colors.foreground, backgroundColor: colors.backgroundElevated }]}>
-            {t('v2.clips.stillRecordingNoLoop')}
-          </Text>
+        {url !== null && stage.kind === 'clip' ? (
+          <Video
+            source={headers === undefined ? { uri: url } : { uri: url, headers }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="contain"
+            controls
+            paused={false}
+            // The whole ask, and it is read off the row rather than set here.
+            repeat={stage.loop}
+            onError={onVideoError}
+          />
         ) : null}
-        {playback.kind === 'ready' && playback.playback.mismatch !== null ? (
-          // Never swallowed: on a phone on cellular it is 30x the bytes.
-          <Text style={[styles.badge, { color: colors.foreground, backgroundColor: colors.backgroundElevated }]}>
-            {t('v2.clips.servedInstead', {
-              asked: playback.playback.mismatch.asked,
-              served: playback.playback.mismatch.served,
-            })}
-          </Text>
-        ) : null}
-      </View>
 
-      <View style={styles.navRow} pointerEvents="box-none">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: onPrev === null }}
-          accessibilityLabel={t('v2.clips.previousClip')}
-          disabled={onPrev === null}
-          onPress={() => onPrev?.()}
-          hitSlop={8}
-          style={[styles.btn, { backgroundColor: colors.background + 'CC', opacity: onPrev === null ? 0.35 : 1 }]}
-        >
-          <ChevronLeft size={16} color={colors.foreground} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: onNext === null }}
-          accessibilityLabel={t('v2.clips.nextClip')}
-          disabled={onNext === null}
-          onPress={() => onNext?.()}
-          hitSlop={8}
-          style={[styles.btn, { backgroundColor: colors.background + 'CC', opacity: onNext === null ? 0.35 : 1 }]}
-        >
-          <ChevronRight size={16} color={colors.foreground} />
-        </Pressable>
+        {notice !== null ? (
+          <View style={styles.noticeBox}>
+            <Text style={[styles.notice, { color: colors.foregroundMuted }]}>{notice}</Text>
+          </View>
+        ) : null}
+
+        <View style={styles.topRow} pointerEvents="box-none">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('v2.clips.closeClip')}
+            onPress={onClose}
+            hitSlop={8}
+            style={[styles.btn, { backgroundColor: colors.background + 'CC' }]}
+          >
+            <X size={14} color={colors.foreground} />
+          </Pressable>
+          {stage.kind === 'clip' && stage.inProgress ? (
+            // The one thing an operator would otherwise file as a bug: this clip
+            // did not repeat, and every other one does.
+            <Text style={[styles.badge, { color: colors.foreground, backgroundColor: colors.backgroundElevated }]}>
+              {t('v2.clips.stillRecordingNoLoop')}
+            </Text>
+          ) : null}
+          {playback.kind === 'ready' && playback.playback.mismatch !== null ? (
+            // Never swallowed: on a phone on cellular it is 30x the bytes.
+            <Text style={[styles.badge, { color: colors.foreground, backgroundColor: colors.backgroundElevated }]}>
+              {t('v2.clips.servedInstead', {
+                asked: playback.playback.mismatch.asked,
+                served: playback.playback.mismatch.served,
+              })}
+            </Text>
+          ) : null}
         </View>
-      </View>
+
+        <View style={styles.navRow} pointerEvents="box-none">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: onPrev === null }}
+            accessibilityLabel={t('v2.clips.previousClip')}
+            disabled={onPrev === null}
+            onPress={() => onPrev?.()}
+            hitSlop={8}
+            style={[styles.btn, { backgroundColor: colors.background + 'CC', opacity: onPrev === null ? 0.35 : 1 }]}
+          >
+            <ChevronLeft size={16} color={colors.foreground} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: onNext === null }}
+            accessibilityLabel={t('v2.clips.nextClip')}
+            disabled={onNext === null}
+            onPress={() => onNext?.()}
+            hitSlop={8}
+            style={[styles.btn, { backgroundColor: colors.background + 'CC', opacity: onNext === null ? 0.35 : 1 }]}
+          >
+            <ChevronRight size={16} color={colors.foreground} />
+          </Pressable>
+          </View>
+        </View>
+      </DialogWindow>
     </Modal>
   )
 }

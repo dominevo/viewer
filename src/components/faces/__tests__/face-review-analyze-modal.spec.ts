@@ -242,8 +242,8 @@ beforeEach(() => {
   useActivityStore.setState({ items: [] })
   assignedOnHub = new Set()
   assignCalls = []
-  // The BROWSER branch on purpose: this is the platform the operator reported
-  // the assignment dead on, and the one `Alert.alert` cannot serve.
+  // The BROWSER on purpose: this is the platform the operator reported the
+  // assignment dead on, when confirmations still went to `Alert.alert`.
   setTestPlatform('web')
 })
 
