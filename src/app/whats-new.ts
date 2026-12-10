@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.71',
+    date: '2026-12-10',
+    notes: {
+      en: ['Desktop: the Viewer button works from General settings and Account'],
+      it: ['Desktop: il pulsante Viewer funziona da Impostazioni generali e Account'],
+    },
+  },
+  {
     version: '0.1.70',
     date: '2026-12-10',
     notes: {
