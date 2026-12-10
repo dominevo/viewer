@@ -7,14 +7,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { pathBreadcrumb, type PathListing, type PathSource } from '@dominevo/ui-library/headless'
+import type { PathListing, PathSource } from '@dominevo/ui-library/headless'
 
 import { ArrowUp, ChevronRight, FolderOpen } from '../../lib/icons.js'
 import { log } from '../../lib/logger.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { CONTROL, ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { Button } from './Button.js'
-import { startLocation, upLocation, type FolderLocation } from './folder-sheet-model.js'
+import { folderCrumbs, startLocation, upLocation, type FolderLocation } from './folder-sheet-model.js'
 import { MenuRow } from './MenuRow.js'
 import { SheetHeader } from './SheetHeader.js'
 import { SheetModal } from './SheetModal.js'
@@ -110,7 +110,7 @@ export function FolderSheet({ visible, onClose, source, value, onChoose, unavail
 
   const folder = shown?.location.kind === 'folder' ? shown.location.path : null
   const up = folder === null ? null : upLocation(folder, roots)
-  const crumbs = folder === null ? [] : pathBreadcrumb(folder)
+  const crumbs = folder === null ? [] : folderCrumbs(folder, roots)
   const entries = shown === null ? [] : shown.listing === null ? roots.map((root) => ({ name: root, path: root })) : shown.listing.entries
   const chevron = <ChevronRight size={ICON.md} color={colors.foregroundSubtle} />
 
