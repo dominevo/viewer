@@ -24,6 +24,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var scopedURL: URL?
   private var pin = NotificationPin()
 
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    // The live page keeps decoding video: stop it as soon as the notification closes.
+    mediaView.tearDown()
+  }
+
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     log.flush()
@@ -66,7 +72,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     ])
   }
 
-  deinit { scopedURL?.stopAccessingSecurityScopedResource() }
+  deinit {
+    scopedURL?.stopAccessingSecurityScopedResource()
+    mediaView.tearDown()
+  }
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
@@ -130,14 +139,21 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func showMedia(of content: UNNotificationContent) {
     scopedURL?.stopAccessingSecurityScopedResource()
     scopedURL = nil
-    guard let attachment = content.attachments.first else { return }
-    let url = attachment.url
-    guard url.startAccessingSecurityScopedResource() else { return }
-    scopedURL = url
-    guard let kind = AttachmentPolicy.mediaKind(fileExtension: url.pathExtension) else {
-      log.warning("attachment type is not shown", ["ext": url.pathExtension])
+    var still: URL?
+    var stillKind: AttachmentPolicy.MediaKind?
+    if let attachment = content.attachments.first, attachment.url.startAccessingSecurityScopedResource() {
+      scopedURL = attachment.url
+      still = attachment.url
+      stillKind = AttachmentPolicy.mediaKind(fileExtension: attachment.url.pathExtension)
+      if stillKind == nil { log.warning("attachment type is not shown", ["ext": attachment.url.pathExtension]) }
+    }
+    if let raw = content.userInfo[PushKitUserInfo.liveURL] as? String, let live = AttachmentPolicy.liveURL(raw) {
+      // The still image underneath is only a picture; a video attachment is not used as one.
+      let stillImage = (stillKind == .image || stillKind == .gif) ? still : nil
+      mediaView.showLive(url: live, stillFileURL: stillImage) { [log] message in log.warning(message) }
       return
     }
+    guard let url = still, let kind = stillKind else { return }
     mediaView.show(fileURL: url, kind: kind)
   }
 

@@ -5,6 +5,7 @@
  *
  *   node modules/push-kit/scripts/simulator-push.mjs [--bundle app.dominevo.viewer]
  *        [--device booted] [--vector dominevo-actions] [--plain]
+ *        [--live https://hub.example.com/embed/live?...]
  *
  * It (1) copies the TEST-ONLY fixture key into the app group container, where
  * the extension reads it ONLY in a simulator Debug build (`DebugFixtureKey`),
@@ -73,7 +74,7 @@ if (args.has('vector')) {
   const plain = args.has('plain')
   const content = {
     tit: 'Front door', bdy: 'Person detected', stl: 'Camera 1',
-    att: [`IMAGE:http://127.0.0.1:${port}/snap.png`],
+    att: [`IMAGE:http://127.0.0.1:${port}/snap.png`, ...(args.has('live') ? [`LIVE:${args.get('live')}`] : [])],
     act: [
       { t: 3, title: 'Open' },
       { t: 5, title: 'Disarm', v: `POST::http://127.0.0.1:${port}/disarm?sig=SIG`, authenticationRequired: true },

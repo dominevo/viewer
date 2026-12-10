@@ -79,6 +79,7 @@ final class NotificationService: UNNotificationServiceExtension {
     apply(payload, to: content)
     let token = (try? registration.accessToken()) ?? nil
     await registerButtons(payload, config: config, token: token, content: content)
+    handOverLive(payload, to: content)
     await attachFirstMedia(payload, to: content)
 
     guard let sender = payload.senderDescriptor() else { return content }
@@ -148,6 +149,19 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   // MARK: media
+
+  /// A LIVE attachment is a page, not bytes: nothing is downloaded. The URL
+  /// travels to the content extension in `userInfo`; any image stays the attachment.
+  private func handOverLive(_ payload: PushPayload, to content: UNMutableNotificationContent) {
+    let live = payload.attachments.filter { $0.mediaType == AttachmentPolicy.liveMediaType }
+    guard !live.isEmpty else { return }
+    guard let url = payload.liveURL else {
+      log.warning("live attachment refused: not an https URL", ["count": live.count])
+      return
+    }
+    content.userInfo[PushKitUserInfo.liveURL] = url.absoluteString
+    log.info("live attachment handed over, not downloaded", ["host": url.host ?? ""])
+  }
 
   private func attachFirstMedia(_ payload: PushPayload, to content: UNMutableNotificationContent) async {
     guard

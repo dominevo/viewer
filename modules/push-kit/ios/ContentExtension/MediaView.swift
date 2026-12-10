@@ -1,11 +1,12 @@
 import AVFoundation
 import ImageIO
 import UIKit
+import WebKit
 
 /// The picture, GIF, video or audio the service extension saved with the
-/// notification. Same look as the original: a black stage, the media fitted
+/// notification, or a live web page over it (`showLive`). Same look as the original: a black stage, the media fitted
 /// inside it, system play/pause overlay supplied by the extension context.
-final class MediaView: UIView {
+final class MediaView: UIView, WKNavigationDelegate {
   /// Frames kept of an animated GIF and the longest side they are decoded at.
   private static let maxGifFrames = 90
   private static let maxPixels = 1024
@@ -14,6 +15,9 @@ final class MediaView: UIView {
   private var player: AVPlayer?
   private var playerLayer: AVPlayerLayer?
   private var endObserver: NSObjectProtocol?
+  private var webView: WKWebView?
+  private var liveOrigin: URL?
+  private var liveLog: ((String) -> Void)?
   private(set) var kind: AttachmentPolicy.MediaKind?
 
   /// Called with `true` when playback starts and `false` when it ends or pauses.
@@ -44,6 +48,7 @@ final class MediaView: UIView {
       return min(max(width * size.height / size.width, 120), 360)
     case .video: return min(width * 9 / 16, 360)
     case .audio: return 96
+    case .live: return min(width * 9 / 16, 360)
     case nil: return 0
     }
   }
@@ -67,7 +72,68 @@ final class MediaView: UIView {
       attachPlayer(fileURL)
       imageView.image = UIImage(systemName: "waveform")?.withTintColor(.white, renderingMode: .alwaysOriginal)
       imageView.contentMode = .center
+    case .live:
+      break  // a live view has no file; it goes through `showLive`
     }
+  }
+
+  /// The hub's watch-only live page, over the still image (when there is one)
+  /// until the page has loaded. Non-persistent store: nothing the page keeps
+  /// outlives the notification. A failed load leaves the still image visible.
+  func showLive(url: URL, stillFileURL: URL?, log: @escaping (String) -> Void) {
+    reset()
+    kind = .live
+    liveLog = log
+    liveOrigin = url
+    if let still = stillFileURL { imageView.image = MediaView.downsampled(still) }
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = .nonPersistent()
+    configuration.allowsInlineMediaPlayback = true
+    configuration.mediaTypesRequiringUserActionForPlayback = []
+    let web = WKWebView(frame: bounds, configuration: configuration)
+    web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    web.navigationDelegate = self
+    web.isOpaque = false
+    web.backgroundColor = .clear
+    web.scrollView.isScrollEnabled = false
+    web.alpha = 0
+    addSubview(web)
+    webView = web
+    web.load(URLRequest(url: url))
+  }
+
+  /// Releases the player and the web view; called when the extension goes away.
+  func tearDown() { reset() }
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    UIView.animate(withDuration: 0.2) { webView.alpha = 1 }
+  }
+
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    liveFailed(error)
+  }
+
+  func webView(
+    _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error
+  ) {
+    liveFailed(error)
+  }
+
+  func webView(
+    _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+    decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+  ) {
+    guard let target = navigationAction.request.url, let origin = liveOrigin else { return decisionHandler(.cancel) }
+    if target.absoluteString == "about:blank" || AttachmentPolicy.isSameOrigin(target, as: origin) {
+      return decisionHandler(.allow)
+    }
+    liveLog?("live navigation refused: " + (target.host ?? "no host"))
+    decisionHandler(.cancel)
+  }
+
+  private func liveFailed(_ error: Error) {
+    liveLog?("live page failed to load, keeping the still image: \((error as NSError).code)")
+    webView?.alpha = 0
   }
 
   func play() {
@@ -98,6 +164,12 @@ final class MediaView: UIView {
   }
 
   private func reset() {
+    webView?.stopLoading()
+    webView?.navigationDelegate = nil
+    webView?.removeFromSuperview()
+    webView = nil
+    liveOrigin = nil
+    liveLog = nil
     player?.pause()
     player = nil
     playerLayer?.removeFromSuperlayer()

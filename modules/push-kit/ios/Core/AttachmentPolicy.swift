@@ -9,7 +9,12 @@ public enum AttachmentPolicy {
   public static let audioCap = 4 * 1024 * 1024
   public static let avatarCap = 512 * 1024
 
-  /// nil: not an attachment kind (an ICON is a sender avatar, not a picture).
+  /// The media type of a live view: the attachment is a web page URL, never bytes.
+  public static let liveMediaType = "LIVE"
+
+  /// nil: not a downloadable attachment kind (an ICON is a sender avatar, not a
+  /// picture; a LIVE attachment is a URL the content extension loads, so it has
+  /// no byte cap and is never downloaded).
   public static func byteCap(mediaType: String) -> Int? {
     switch mediaType.uppercased() {
     case "IMAGE", "GIF": return imageCap
@@ -23,6 +28,24 @@ public enum AttachmentPolicy {
   public static func isDownloadable(_ url: URL) -> Bool {
     guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }
     return url.host?.isEmpty == false
+  }
+
+  /// The page a LIVE attachment points at. https only: the page carries a live
+  /// camera feed, so a cleartext or non-web scheme is refused.
+  public static func liveURL(_ raw: String) -> URL? {
+    guard let url = URL(string: raw), url.scheme?.lowercased() == "https", url.host?.isEmpty == false else {
+      return nil
+    }
+    return url
+  }
+
+  /// Same scheme, host and port: the only navigations the live web view follows.
+  public static func isSameOrigin(_ candidate: URL, as origin: URL) -> Bool {
+    func key(_ url: URL) -> [String?] {
+      let scheme = url.scheme?.lowercased()
+      return [scheme, url.host?.lowercased(), String(url.port ?? (scheme == "https" ? 443 : 80))]
+    }
+    return key(candidate) == key(origin)
   }
 
   private static let allowedExtensions: [String: Set<String>] = [
@@ -57,7 +80,7 @@ public enum AttachmentPolicy {
   }
 
   public enum MediaKind: Equatable {
-    case image, gif, video, audio
+    case image, gif, video, audio, live
   }
 
   /// What the content extension shows for the file the service extension saved.
@@ -69,5 +92,22 @@ public enum AttachmentPolicy {
     case "mp3", "m4a", "wav", "aac", "caf": return .audio
     default: return nil
     }
+  }
+}
+
+extension AttachmentPolicy {
+  /// What the content extension shows for an attachment type that is not a file.
+  public static func mediaKind(mediaType: String) -> MediaKind? {
+    mediaType.uppercased() == liveMediaType ? .live : nil
+  }
+}
+
+extension PushPayload {
+  /// The first valid LIVE attachment URL, nil when there is none or none is acceptable.
+  public var liveURL: URL? {
+    attachments.lazy
+      .filter { $0.mediaType == AttachmentPolicy.liveMediaType }
+      .compactMap { AttachmentPolicy.liveURL($0.url) }
+      .first
   }
 }

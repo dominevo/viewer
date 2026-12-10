@@ -27,3 +27,13 @@ Rules worth knowing:
 - The app-side delegate rides `NotificationCenterManager.addDelegate` (expo-notifications 58.1.11). Verified in its source: delegates are called in registration order, synchronously on the main thread; a response that arrived before any delegate is replayed to a delegate when it is added; the manager calls the system completion handler itself right after the loop (so the delegate holds a background task for the request) and DROPS the stored response if any delegate returns `true` (so ours always returns `false`, or the JS emitter registering later would never see a cold-start tap). Ordering against the emitter is not relied on: JS reads the intent on demand.
 
 An intent with no response to match is dropped on purpose: every writer (the extension, the app delegate) acts on a response, and expo-notifications replays that response on launch, so a real launch always has one; an intent without it is stale. The extension writes the intent under the request identifier iOS delivers to the app and marks the action handled, so the app's own copy of the forwarded response does not overwrite it. A `hub=` on a tap link survives only when it names a hub already saved in the app; otherwise it is dropped, so a payload can never reach the add-hub login.
+
+## Live attachment
+
+A `LIVE:<https url>` attachment is a hub web page (watch-only live view over WebRTC), not bytes: the service extension never downloads it and applies no byte cap. The payload is sealed, so the service extension validates the URL (`AttachmentPolicy.liveURL`, https only) and hands it to the content extension in `userInfo[pushKitLiveURL]`; any `IMAGE` attachment stays the notification attachment and the still image under the page. The content extension hosts the page in a 16:9 `WKWebView` (inline playback, non-persistent data store, navigation limited to the page's own origin), shows the still until the page has loaded, falls back to it if the load fails, and tears the web view down when the notification closes. A native build is needed (no OTA).
+
+Try it on a simulator (long press the notification to open the content extension):
+
+```bash
+node modules/push-kit/scripts/simulator-push.mjs --live "https://hub.example.com/embed/live?camera=1"
+```

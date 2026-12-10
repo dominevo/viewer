@@ -7,4 +7,7 @@ public enum PushKitUserInfo {
   public static let buttons = "pushKitButtons"
   /// The URL a plain tap on the notification opens, when the payload named one.
   public static let tapURL = "pushKitTapURL"
+  /// The https page of a LIVE attachment. The payload is sealed, so only the
+  /// service extension can read it; the content extension gets it from here.
+  public static let liveURL = "pushKitLiveURL"
 }
