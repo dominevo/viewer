@@ -123,3 +123,21 @@ export async function shareLogFiles(): Promise<boolean> {
     return false
   }
 }
+
+/**
+ * Delete the log files — the "Clear" of Settings → Logs, which would otherwise
+ * empty the list on screen and still hand the same lines over on the next
+ * share. Nothing to do on the web. Never throws.
+ */
+export async function clearLogFiles(): Promise<void> {
+  const active = sink
+  if (Platform.OS === 'web' || active === null) return
+  try {
+    await active.clear()
+    const { fs } = await logDirectory()
+    // The last export is a copy of what was just cleared.
+    if (fs.cacheDirectory !== null) await fs.deleteAsync(`${fs.cacheDirectory}${EXPORT_FILE_NAME}`, { idempotent: true })
+  } catch (error: unknown) {
+    log.warn(LOG_FILE_SCOPE, 'log file clear failed', { error: error instanceof Error ? error.message : String(error) })
+  }
+}

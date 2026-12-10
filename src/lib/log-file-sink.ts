@@ -60,6 +60,8 @@ export interface LogFileSinkOptions {
 export interface LogFileSink extends LogSink {
   /** Every segment on disk, oldest first, as one text. Flushes first. */
   readonly readAll: () => Promise<string>
+  /** Remove every segment and forget what is waiting to be written. Later lines start a fresh file. */
+  readonly clear: () => Promise<void>
   readonly stats: () => LogFileSinkStats
 }
 
@@ -215,5 +217,24 @@ export function createLogFileSink(options: LogFileSinkOptions): LogFileSink {
     return parts.join('')
   }
 
-  return { write, flush, readAll, stats: () => ({ droppedLines, writeFailures }) }
+  /** Queued behind any flush in progress, so a write already under way cannot bring a removed file back. */
+  const clear = (): Promise<void> => {
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+    chain = chain
+      .then(async () => {
+        pending = []
+        pendingBytes = 0
+        open = ''
+        openBytes = 0
+        dirty = false
+        for (const name of (await store.list()).filter(isLogSegmentName)) await store.remove(name)
+      })
+      .catch(() => undefined)
+    return chain
+  }
+
+  return { write, flush, readAll, clear, stats: () => ({ droppedLines, writeFailures }) }
 }
