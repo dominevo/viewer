@@ -6,6 +6,7 @@
  */
 import React, { useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { appendPath, decodePathList, encodePathList, removePathAt, visiblePathRows } from '@dominevo/ui-library/headless'
 
@@ -239,6 +240,9 @@ const UNAVAILABLE = new PathBrowseUnavailableError().name
  * A folder on a node, or a list of them: the chosen path(s) and a button that opens the folder sheet.
  * Nothing is typed; the cell reports a change only when a folder is chosen or a row is removed.
  */
+/** How long one answer to "can this node be browsed" is reused by the path fields of a form. */
+const PATH_PROBE_STALE_MS = 5 * 60_000
+
 function PathCell({ field, value, onChange, last, values }: CellProps & { readonly field: Extract<SettingsField, { kind: 'path' }> }): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
@@ -248,28 +252,39 @@ function PathCell({ field, value, onChange, last, values }: CellProps & { readon
   // The node travels in the input (the hub routes the call by it), which the typed call cannot carry: the kit's cap client.
   const source = useMemo(() => {
     const call: PathBrowseCall = (method, input) => capClient.query(BROWSE_CAP, method, input)
-    return kitPathSource(call, nodeId)
+    return kitPathSource(call, nodeId ?? '')
   }, [capClient, nodeId])
+  // One probe per node, shared by the form's path fields: only an ANSWERED "no browsing here" turns
+  // the row into a typed field. Unanswered or failed keeps the picker, whose sheet says what failed.
+  const probe = useQuery({ queryKey: ['kit', 'path-browse', nodeId], queryFn: () => source.roots(), enabled: nodeId !== null, retry: false, staleTime: PATH_PROBE_STALE_MS })
+  const typed = probe.isError && probe.error.name === UNAVAILABLE
   const stored = field.list ? decodePathList(value, field.listStorage) : []
   const rows = visiblePathRows(stored)
   const single = typeof value === 'string' ? value : ''
   const encode = (list: readonly string[]): unknown => (field.listStorage === 'lines' ? encodePathList(list, 'lines') : encodePathList(list, 'array'))
   const choose = (path: string): void => {
-    onChange(field.list ? encode(appendPath(stored, path)) : path)
     setOpen(false)
+    // A folder already in the list changes nothing: the stored text is not rewritten.
+    if (field.list && rows.includes(path.trim())) return
+    onChange(field.list ? encode(appendPath(stored, path)) : path)
   }
+  if (nodeId === null || (typed && field.list && field.listStorage === 'array')) {
+    return <Frame label={field.label} description={field.description} last={last}><Text style={[styles.hint, { color: colors.foregroundSubtle }]}>{t('v2.kitSettings.unsupported')}</Text></Frame>
+  }
+  if (typed) {
+    // The hub cannot be browsed from this session: the folder is typed, one per line for a list.
+    return <Frame label={field.label} description={field.description} last={last}><Input value={single} label={field.label} multiline={field.list} onChangeText={onChange} /></Frame>
+  }
+  const shown = field.list ? rows : single === '' ? [] : [single]
   return (
     <Frame label={field.label} description={field.description} last={last}>
-      {field.list ? (
-        rows.map((row, index) => (
-          <View key={`${index}:${row}`} style={[styles.pathRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text numberOfLines={2} style={[styles.pathText, styles.grow, { color: colors.foreground }]}>{row}</Text>
-            <IconButton label={t('v2.kitSettings.pathRemove', { path: row })} onPress={() => onChange(encode(removePathAt(stored, index)))}><Trash2 size={ICON.lg} color={colors.danger} /></IconButton>
-          </View>
-        ))
-      ) : (
-        <Text numberOfLines={2} style={[styles.pathText, { color: single === '' ? colors.foregroundSubtle : colors.foreground }]}>{single === '' ? t('v2.kitSettings.pathNone') : single}</Text>
-      )}
+      {shown.map((row, index) => (
+        <View key={`${index}:${row}`} style={[styles.pathRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text numberOfLines={2} style={[styles.pathText, styles.grow, { color: colors.foreground }]}>{row}</Text>
+          <IconButton label={t('v2.kitSettings.pathRemove', { path: row })} onPress={() => onChange(field.list ? encode(removePathAt(stored, index)) : '')}><Trash2 size={ICON.lg} color={colors.danger} /></IconButton>
+        </View>
+      ))}
+      {!field.list && single === '' ? <Text style={[styles.pathText, { color: colors.foregroundSubtle }]}>{t('v2.kitSettings.pathNone')}</Text> : null}
       <View style={styles.actions}>
         <MiniButton label={t(field.list ? 'v2.kitSettings.pathAdd' : 'v2.kitSettings.pathChoose')} onPress={() => setOpen(true)} />
       </View>

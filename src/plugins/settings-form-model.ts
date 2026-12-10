@@ -42,6 +42,8 @@ export type SettingsPathNode =
   | { readonly kind: 'hub' }
   | { readonly kind: 'fixed'; readonly nodeId: string }
   | { readonly kind: 'field'; readonly key: string }
+  /** The field names a sibling this form does not have, or one whose value is not a node id: nothing to browse. */
+  | { readonly kind: 'unknown'; readonly key: string }
 
 export const HUB_NODE_ID = 'hub'
 
@@ -152,8 +154,9 @@ function parsePathNode(raw: unknown): SettingsPathNode {
   return { kind: 'hub' }
 }
 
-/** The node a path field browses, as the admin form resolves it: an unset node field means the hub. */
-export function pathNodeId(node: SettingsPathNode, values: SettingsValues): string {
+/** The node a path field browses, as the admin form resolves it: an unset node field means the hub. `null`: the node cannot be told. */
+export function pathNodeId(node: SettingsPathNode, values: SettingsValues): string | null {
+  if (node.kind === 'unknown') return null
   if (node.kind === 'fixed') return node.nodeId
   if (node.kind === 'field') {
     const chosen = values[node.key]
@@ -256,9 +259,31 @@ function parseField(raw: unknown): SettingsField | null {
         ...(emptyMessage !== undefined ? { emptyMessage } : {}),
       }
     }
+    case 'node-select':
+      // Not editable here, but a path field may browse the node it holds: keep what the hub served.
+      return { ...base, kind: 'unsupported', type, initial: initialOf(raw, '') }
     default:
       return { ...base, kind: 'unsupported', type, initial: undefined }
   }
+}
+
+/**
+ * A path field whose node is "the node another field holds" is bound to that sibling: an editable
+ * sibling is read from the draft; a `node-select` (not editable here) gives the node the hub served,
+ * unset meaning the hub as in the admin form; a missing sibling, or one that is not a node id, leaves
+ * the node unknown — never a silent browse of the hub's disk.
+ */
+function bindPathNodes(fields: readonly SettingsField[]): readonly SettingsField[] {
+  return fields.map((field) => {
+    if (field.kind === 'array') return { ...field, itemFields: bindPathNodes(field.itemFields) }
+    if (field.kind !== 'path' || field.node.kind !== 'field') return field
+    const key = field.node.key
+    const sibling = fields.find((other) => other.key === key)
+    if (sibling === undefined) return { ...field, node: { kind: 'unknown', key } }
+    if (isEditable(sibling)) return field
+    if (sibling.kind !== 'unsupported' || sibling.type !== 'node-select' || typeof sibling.initial !== 'string') return { ...field, node: { kind: 'unknown', key } }
+    return { ...field, node: sibling.initial === '' ? { kind: 'hub' } : { kind: 'fixed', nodeId: sibling.initial } }
+  })
 }
 
 /** Layout fields (`group`, `sub-tabs`) carry their children flat: values are keyed by field key either way. */
@@ -294,7 +319,9 @@ export function parseSettingsSchema(raw: unknown): SettingsSchema | null {
       fields: fieldsOf(section['fields']),
     })
   }
-  return { sections }
+  // A node field may sit in another section of the same form: bind across all of them.
+  const bound = new Map(bindPathNodes(sections.flatMap((section) => section.fields)).map((field) => [field.key, field]))
+  return { sections: sections.map((section) => ({ ...section, fields: section.fields.map((field) => bound.get(field.key) ?? field) })) }
 }
 
 function isEditable(field: SettingsField): boolean {

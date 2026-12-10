@@ -184,8 +184,10 @@ the viewer's own rows; one definition, two renderers. Field types drawn: `text`,
 (min / max, typed text validated), `boolean`, `select`, `multiselect` (`creatable` adds typed values),
 `password`, `info` (HTML read as plain text), `editable-array` (rows of the scalar field types above,
 `reorderable`, `fixedRows`, `rowTitleTemplate`, `minRows` / `maxRows`), `node-path` (a folder on the
-field's node, chosen in a sheet that walks `filesystemBrowse` from the allowed roots — never typed;
-`list` keeps one row per folder and stores an array or, with `listStorage: 'lines'`, one path per line),
+field's node, chosen in a sheet that walks `filesystemBrowse` from the top of that node's disk; a
+chosen folder can be removed again; `list` keeps one row per folder and stores an array or, with
+`listStorage: 'lines'`, one path per line; a hub that has no folder browsing, or refuses it to the
+session, gets a typed field instead; a node named by a field the form lacks is a read-only row),
 `group` and `sub-tabs` flattened;
 `showWhen` conditions hide a field by a sibling's value. Any other type (an action button, a colour, a
 device picker) is a read-only "Edit in the admin UI" row, never a crash. Edits stay in a local draft;

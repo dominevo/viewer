@@ -297,6 +297,30 @@ describe('parseSettingsSchema: a node path is a path field (planning#1111)', () 
     expect(pathNodeId({ kind: 'field', key: 'where' }, { where: 'n2' })).toBe('n2')
   })
 
+  it('a node held by a node-select sibling is the node the hub served for it, never silently the hub', () => {
+    const fields = (value: unknown): unknown => ({
+      sections: [
+        { id: 'a', title: 'A', fields: [{ type: 'node-select', key: 'node', label: 'Node', ...(value === undefined ? {} : { value }) }] },
+        { id: 'b', title: 'B', fields: [{ type: 'node-path', key: 'dir', label: 'Dir', node: { kind: 'field', key: 'node' } }] },
+      ],
+    })
+    const nodeOf = (value: unknown): string | null => {
+      const field = parseSettingsSchema(fields(value))!.sections[1]!.fields[0]!
+      return field.kind === 'path' ? pathNodeId(field.node, {}) : null
+    }
+    expect(nodeOf('agent-7')).toBe('agent-7')
+    // Unset means the hub, as in the admin form.
+    expect(nodeOf(undefined)).toBe('hub')
+    // Not a node id: nothing is browsed.
+    expect(nodeOf({ id: 'agent-7' })).toBeNull()
+  })
+
+  it('a node field this form does not have leaves the node unknown', () => {
+    const schema = parseSettingsSchema({ sections: [{ id: 'a', title: 'A', fields: [{ type: 'node-path', key: 'dir', label: 'Dir', node: { kind: 'field', key: 'nowhere' } }] }] })!
+    const field = schema.sections[0]!.fields[0]!
+    expect(field.kind === 'path' ? pathNodeId(field.node, { nowhere: 'n9' }) : 'not a path').toBeNull()
+  })
+
   it('a chosen path is what a Save sends, and an untouched one is not sent', () => {
     const values = initialValues(schema)
     expect(buildPatch(schema, values, values)).toEqual({})

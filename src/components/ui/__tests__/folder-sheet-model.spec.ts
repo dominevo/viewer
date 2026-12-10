@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { folderCrumbs, startLocation, topLocation, upLocation } from '../folder-sheet-model.js'
+import { folderCrumbs, isWithinRoot, startLocation, topLocation, upLocation } from '../folder-sheet-model.js'
 
 describe('folder sheet: where it opens', () => {
   it('opens on the stored folder', () => {
@@ -46,6 +46,24 @@ describe('folder sheet: where ".." leads', () => {
     it('uses the deepest root and is not fooled by a name that only starts like one', () => {
       expect(folderCrumbs('/mnt/media/a', ['/mnt', '/mnt/media']).map((c) => c.label)).toEqual(['/mnt/media', 'a'])
       expect(folderCrumbs('/mntx/a', ['/mnt']).map((c) => c.path)).toEqual(['/', '/mntx', '/mntx/a'])
+    })
+
+    it('from the filesystem top the trail is the plain one', () => {
+      expect(folderCrumbs('/data/series', ['/']).map((c) => c.label)).toEqual(['/', 'data', 'series'])
+    })
+
+    it('reads a Windows root with its own separator, and offers nothing above it', () => {
+      expect(folderCrumbs('D:\\media\\series', ['D:\\media']).map((c) => c.label)).toEqual(['D:\\media', 'series'])
+      expect(folderCrumbs('C:\\media\\series', ['C:\\']).map((c) => c.label)).toEqual(['C:\\', 'media', 'series'])
+      expect(upLocation('D:\\media', ['D:\\media'])).toBeNull()
+      expect(upLocation('D:\\media\\series', ['D:\\media'])).toEqual({ kind: 'folder', path: 'D:\\media' })
+      expect(isWithinRoot('D:\\mediax', 'D:\\media')).toBe(false)
+    })
+
+    it('a root the node lists under its real path is the top once the source reports that path', () => {
+      // The source hands the sheet the resolved root (`/media` is a link to `/srv/media`).
+      expect(folderCrumbs('/srv/media/a', ['/srv/media']).map((c) => c.label)).toEqual(['/srv/media', 'a'])
+      expect(upLocation('/srv/media', ['/srv/media'])).toBeNull()
     })
   })
 })

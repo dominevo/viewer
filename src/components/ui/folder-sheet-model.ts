@@ -1,7 +1,8 @@
 /**
  * folder-sheet-model — where the folder sheet stands and where "up" leads. Pure.
  *
- * The top of the sheet is the node's suggested roots: with exactly one root the sheet opens inside it
+ * The top of the sheet is what its source starts from — normally the one filesystem top (`/`), and
+ * for a node that confines browsing its allowed roots. With exactly one root the sheet opens inside it
  * and that folder is the top; with several (or none) the top is the list of roots itself, which is not
  * a folder and cannot be chosen.
  */
@@ -36,16 +37,24 @@ export interface FolderCrumb {
   readonly path: string
 }
 
+/** `path` is `root` or lies under it, with either separator (a Windows node answers `C:\\…`). */
+export function isWithinRoot(path: string, root: string): boolean {
+  if (path === root) return true
+  if (!path.startsWith(root)) return false
+  if (/[\\/]$/.test(root)) return true
+  const next = path.charAt(root.length)
+  return next === '/' || next === '\\'
+}
+
 /**
- * The breadcrumb of `path`. Inside a root it starts AT that root (`/mnt › media › series`): the
- * folders above a root are not offered, so no segment leads outside what the node allows. A stored
- * folder outside every root keeps its full trail.
+ * The breadcrumb of `path`: it starts AT the root the folder is in and names the folders below it
+ * (`/mnt › media › series`; from the filesystem top, `/ › mnt › media`). The roots are whatever the
+ * source says the sheet starts from, so the trail never offers a folder above the sheet's own top.
+ * A folder under none of them keeps its full trail. Either separator is read (a Windows node).
  */
 export function folderCrumbs(path: string, roots: readonly string[]): readonly FolderCrumb[] {
   const full = pathBreadcrumb(path)
-  const within = roots
-    .filter((root) => path === root || path.startsWith(root.endsWith('/') ? root : `${root}/`))
-    .reduce<string | null>((longest, root) => (longest === null || root.length > longest.length ? root : longest), null)
-  if (within === null) return full
-  return [{ label: within, path: within }, ...full.filter((crumb) => crumb.path.length > within.length)]
+  const root = roots.filter((candidate) => isWithinRoot(path, candidate)).reduce<string | null>((longest, candidate) => (longest === null || candidate.length > longest.length ? candidate : longest), null)
+  if (root === null) return full
+  return [{ label: root, path: root }, ...full.filter((crumb) => crumb.path.length > root.length && isWithinRoot(crumb.path, root))]
 }

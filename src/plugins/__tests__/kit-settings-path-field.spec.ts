@@ -30,6 +30,8 @@ const SCHEMA = {
 }
 
 const TREE: Readonly<Record<string, readonly string[]>> = {
+  '/': ['mnt', 'recordings'],
+  '/recordings': [],
   '/mnt': ['media', 'backup'],
   '/mnt/media': ['series'],
   '/mnt/media/series': [],
@@ -40,19 +42,14 @@ function browse(input: unknown): unknown {
   const path = typeof input === 'object' && input !== null && 'path' in input && typeof input.path === 'string' ? input.path : ''
   const names = TREE[path]
   if (names === undefined) throw new Error(`ENOENT: ${path}`)
-  return { path, entries: names.map((name) => ({ name, path: `${path}/${name}` })), freeBytes: 1, totalBytes: 2 }
+  return { path, entries: names.map((name) => ({ name, path: `${path === '/' ? '' : path}/${name}` })), freeBytes: 1, totalBytes: 2 }
 }
 
-function mount(hub: Readonly<Record<string, unknown>> = {}): void {
-  mountScreen(React.createElement(SettingsSchemaForm, { addonId: 'media-library', cap: 'media-library' }), {
-    hub: {
-      'addonSettings.getScopedSettings': SCHEMA,
-      'addonSettings.updateScopedSettings': { success: true },
-      'filesystemBrowse.listAllowedRoots': ['/mnt'],
-      'filesystemBrowse.browse': browse,
-      ...hub,
-    },
-  })
+const SETTINGS = { 'addonSettings.getScopedSettings': SCHEMA, 'addonSettings.updateScopedSettings': { success: true } }
+const BROWSING = { 'filesystemBrowse.listAllowedRoots': ['/mnt'], 'filesystemBrowse.browse': browse }
+
+function mount(hub: Readonly<Record<string, unknown>> = {}, browsing: Readonly<Record<string, unknown>> = BROWSING): void {
+  mountScreen(React.createElement(SettingsSchemaForm, { addonId: 'media-library', cap: 'media-library' }), { hub: { ...SETTINGS, ...browsing, ...hub } })
 }
 const button = (label: string): HTMLElement => screen.getByRole('button', { name: label })
 const row = (label: string): HTMLElement => screen.getByRole('menuitem', { name: label })
@@ -71,39 +68,47 @@ describe('SettingsSchemaForm: a node-path field', () => {
     expect(screen.queryAllByRole('textbox')).toHaveLength(0)
   })
 
-  it('browses the hub from its only root, and a chosen folder is written by Save alone', async () => {
+  it('browses the hub from the top of its disk, reaches a folder outside the allowed roots, and Save alone writes it', async () => {
     mount()
     fireEvent.click(await screen.findByRole('button', { name: 'Choose folder' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'media' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'series' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'recordings' }))
     await screen.findByText('No folders here')
     fireEvent.click(button('Choose this folder'))
-    await screen.findByText('/mnt/media/series')
+    await screen.findByText('/recordings')
     expect(mutations()).toBe(0)
-    expect(hubCalls().filter((c) => c.path === 'filesystemBrowse.browse').map((c) => c.input)).toEqual([
-      { nodeId: 'hub', path: '/mnt' },
-      { nodeId: 'hub', path: '/mnt/media' },
-      { nodeId: 'hub', path: '/mnt/media/series' },
+    expect(hubCalls().filter((c) => c.path === 'filesystemBrowse.browse').map((c) => c.input).slice(-2)).toEqual([
+      { nodeId: 'hub', path: '/' },
+      { nodeId: 'hub', path: '/recordings' },
     ])
     fireEvent.click(button('Save'))
     await waitFor(() => expect(mutations()).toBe(1))
-    expect(hubCalls().find((c) => c.kind === 'mutate')?.input).toMatchObject({ patch: { seriesPathTo: '/mnt/media/series' } })
+    expect(hubCalls().find((c) => c.kind === 'mutate')?.input).toMatchObject({ patch: { seriesPathTo: '/recordings' } })
   })
 
-  it('".." leads up and is absent at the only root, where the folder can still be chosen', async () => {
+  it('a chosen single folder can be cleared again', async () => {
+    mount({ 'addonSettings.getScopedSettings': { sections: [{ id: 'f', title: 'F', fields: [{ type: 'node-path', key: 'seriesPathTo', label: 'Path on this hub', node: { kind: 'hub' }, list: false, value: '/mnt/media' }] }] } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove /mnt/media' }))
+    await screen.findByText('No folder chosen')
+    fireEvent.click(button('Save'))
+    await waitFor(() => expect(mutations()).toBe(1))
+    expect(hubCalls().find((c) => c.kind === 'mutate')?.input).toMatchObject({ patch: { seriesPathTo: '' } })
+  })
+
+  it('".." leads up and is absent at the top, where the folder can still be chosen', async () => {
     mount()
     fireEvent.click(await screen.findByRole('button', { name: 'Choose folder' }))
-    await screen.findByRole('menuitem', { name: 'media' })
+    await screen.findByRole('menuitem', { name: 'mnt' })
     expect(screen.queryByRole('menuitem', { name: '..' })).toBeNull()
-    fireEvent.click(row('media'))
+    fireEvent.click(row('mnt'))
     fireEvent.click(await screen.findByRole('menuitem', { name: '..' }))
-    await screen.findByRole('menuitem', { name: 'backup' })
+    await screen.findByRole('menuitem', { name: 'recordings' })
     expect(screen.queryByRole('menuitem', { name: '..' })).toBeNull()
   })
 
   it('adds a folder to a list and removes one, keeping the one-path-per-line shape', async () => {
     mount()
     fireEvent.click(await screen.findByRole('button', { name: 'Add folder' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'mnt' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'backup' }))
     await screen.findByText('No folders here')
     fireEvent.click(button('Choose this folder'))
@@ -114,18 +119,51 @@ describe('SettingsSchemaForm: a node-path field', () => {
     expect(hubCalls().find((c) => c.kind === 'mutate')?.input).toMatchObject({ patch: { folderRoots: '/mnt/a b\n/mnt/backup' } })
   })
 
+  it('adding a folder the list already has changes nothing: no Save is offered', async () => {
+    // The stored text has a blank line a rewrite would drop; choosing an existing folder must leave it alone.
+    const fields = [{ type: 'node-path', key: 'folderRoots', label: 'Folders to walk', node: { kind: 'hub' }, list: true, listStorage: 'lines', value: '/mnt\n\n/recordings\n' }]
+    mount({ 'addonSettings.getScopedSettings': { sections: [{ id: 'f', title: 'F', fields }] } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Add folder' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'recordings' }))
+    await screen.findByText('No folders here')
+    fireEvent.click(button('Choose this folder'))
+    await waitFor(() => expect(screen.queryByText('Choose this folder')).toBeNull())
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+  })
+
   it('a folder that does not open keeps the sheet where it was and says so', async () => {
     mount({ 'filesystemBrowse.browse': (input: unknown) => browse(typeof input === 'object' && input !== null && 'path' in input && input.path === '/mnt/media' ? { path: '/gone' } : input) })
     fireEvent.click(await screen.findByRole('button', { name: 'Choose folder' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'mnt' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'media' }))
     await screen.findByText('This folder could not be opened.')
     expect(row('backup')).toBeTruthy()
   })
 
-  it('says so when the hub cannot be browsed, and chooses nothing', async () => {
-    mount({ 'filesystemBrowse.listAllowedRoots': null, 'filesystemBrowse.browse': null })
-    fireEvent.click(await screen.findByRole('button', { name: 'Choose folder' }))
-    await screen.findByText('Folders cannot be browsed on this hub.')
-    expect(button('Choose this folder').getAttribute('aria-disabled')).toBe('true')
+  it('a hub without folder browsing (the calls THROW not-found) gives a typed field instead, written by Save', async () => {
+    mount({}, {})
+    const boxes = await screen.findAllByRole('textbox')
+    expect(boxes).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'Choose folder' })).toBeNull()
+    const single = boxes[0]
+    if (single === undefined) throw new Error('no typed field')
+    fireEvent.change(single, { target: { value: '/data/series' } })
+    fireEvent.click(button('Save'))
+    await waitFor(() => expect(mutations()).toBe(1))
+    expect(hubCalls().find((c) => c.kind === 'mutate')?.input).toMatchObject({ patch: { seriesPathTo: '/data/series' } })
+  })
+
+  it('a session the hub refuses (FORBIDDEN) gets the typed field too', async () => {
+    const refuse = (): never => { throw Object.assign(new Error('admin only'), { data: { code: 'FORBIDDEN' } }) }
+    mount({}, { 'filesystemBrowse.listAllowedRoots': refuse, 'filesystemBrowse.browse': refuse })
+    expect(await screen.findAllByRole('textbox')).toHaveLength(2)
+  })
+
+  it('a node that merely fails to answer keeps the picker: only an answered "no" is typed', async () => {
+    const down = (): never => { throw new Error('node offline') }
+    mount({}, { 'filesystemBrowse.listAllowedRoots': down, 'filesystemBrowse.browse': down })
+    await screen.findByRole('button', { name: 'Choose folder' })
+    await waitFor(() => expect(hubCalls().some((c) => c.path === 'filesystemBrowse.listAllowedRoots')).toBe(true))
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0)
   })
 })
