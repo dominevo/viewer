@@ -143,7 +143,7 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
       const deviceId = parseDeviceId(ref)
       // An id this hub could never have issued is not its own.
       if (deviceId === null) return { ok: false, reason: 'rejected' }
-      const confirmed = await deps.hub.updatePush({ deviceId, installationId: await deps.identity.installationId(), apnsToken })
+      const confirmed = await deps.hub.confirmDevice({ deviceId, installationId: await deps.identity.installationId(), apnsToken })
       return confirmed.ok ? { ok: true } : confirmed
     },
 

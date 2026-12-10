@@ -134,7 +134,11 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     if (kept.length !== queued.length) await deps.meta.saveToRevoke(kept)
   }
 
-  /** The hubs that must all refuse before a legacy record is given up on: every saved one, and this one. */
+  /**
+   * The hubs that must all refuse before a legacy record is given up on: every saved one, and this one. A saved
+   * hub that is never reachable never refuses, so it keeps the record alive, at the cost of one probe per sync
+   * at each hub that has not refused yet.
+   */
   async function everyHub(hubKey: string): Promise<ReadonlySet<string>> {
     return new Set([...(await deps.savedHubKeys()), hubKey])
   }

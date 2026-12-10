@@ -34,6 +34,10 @@ function setup(options: { hubRegisterPush?: HubPushResult<true>; relayStatus?: n
       hubCalls.push(['updatePush', input])
       return ok(true)
     },
+    confirmDevice: async (input) => {
+      hubCalls.push(['confirmDevice', input])
+      return ok(true)
+    },
     unregisterPush: async (id) => {
       hubCalls.push(['unregisterPush', id])
       return ok(true)
