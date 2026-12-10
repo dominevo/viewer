@@ -19,13 +19,15 @@ import { createQueryClient } from './query-client.js'
 import { bindQueryFocusToAppState } from './query-focus.js'
 import { RootErrorBoundary } from './RootErrorBoundary.js'
 import { ConfirmProvider } from '../components/ui/confirm.js'
-import { AppState } from 'react-native'
+import { AppState, Platform } from 'react-native'
 
 import {
   bindExitMarkerToAppState,
   installCrashReporter,
   reportPreviousExit,
 } from '../lib/crash-reporter.js'
+import { installConsoleCapture, installRejectionCapture } from '../lib/log-capture.js'
+import { installNativeLogFile } from '../lib/log-file-native.js'
 import { publishRunningBundle } from './running-bundle.js'
 
 // Module-level singleton — one cache for the whole srcV2 tree, stable across
@@ -43,6 +45,14 @@ bindQueryFocusToAppState()
 // previous runtime's verdict is read once here too; both are best-effort and
 // neither can throw into the app. See `lib/crash-reporter.ts`.
 publishRunningBundle()
+// Before the crash reporter, so the lines it writes at launch land in the file
+// too; what was logged earlier is handed over from the ring buffer. Native
+// only: the web has its own console and no file to share (planning#1110).
+if (Platform.OS !== 'web') {
+  installNativeLogFile()
+  installConsoleCapture()
+  installRejectionCapture(typeof __DEV__ !== 'undefined' && __DEV__)
+}
 installCrashReporter()
 void reportPreviousExit()
 // …and keep the verdict honest for the rest of the session. Without this the

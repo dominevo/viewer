@@ -9,6 +9,10 @@
  * chip is drawn, when the area filter is paused, what Reset clears — are
  * `device-picker-model.ts`, shared with the admin UI.
  *
+ * Each chip is the kit's `Selector` (planning#1093): a multi choice where no
+ * tick means every value, opening as a sheet on a compact window and as a
+ * card on the chip otherwise.
+ *
  * The Area and Location chips are provisional (operator answer Q1): to drop
  * them, delete the two chip uses below and their option props.
  *
@@ -17,17 +21,15 @@
  *    is reported as paused, not as matching nothing.
  *  - "Reset filters" clears search, Type, Area and Location.
  */
-import type { ViewInstance } from 'react-native'
 import React, { useEffect, useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { StyleSheet, Text, TextInput, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
-import { Check, Search } from '../../lib/icons.js'
+import { Search } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
-import { AnchoredMenu } from '../ui/AnchoredMenu.js'
 import { FilterChip } from '../ui/FilterChip.js'
-import type { AnchorRect } from '../ui/dropdown-placement.js'
+import { Selector } from '../ui/selector/index.js'
 import {
   PICKER_NONE_KEY,
   PICKER_SEARCH_DEBOUNCE_MS,
@@ -35,7 +37,6 @@ import {
   pickerFiltersActive,
   pickerAreaFilterSuspended,
   resetPickerFilters,
-  togglePickerKey,
   type PickerFacet,
   type PickerFacetOption,
   type PickerFilters,
@@ -75,81 +76,42 @@ function areaUnavailable(areas: PickerAreasRead, t: Translate): string | null {
   return null
 }
 
-interface FacetChipProps {
+interface FacetSelectorProps {
   readonly facet: PickerFacet
+  readonly options: readonly PickerFacetOption[]
   readonly chosen: readonly string[]
   /** Why the chip cannot be used (the areas read), shown as its value. */
   readonly unavailable: string | null
   readonly disabled: boolean
-  readonly onOpen: (facet: PickerFacet, ref: React.RefObject<ViewInstance | null>) => void
+  readonly onChange: (next: readonly string[]) => void
 }
 
-function FacetChip({ facet, chosen, unavailable, disabled, onOpen }: FacetChipProps) {
+function FacetSelector({ facet, options, chosen, unavailable, disabled, onChange }: FacetSelectorProps) {
   const { t } = useTranslation()
-  const ref = useRef<ViewInstance>(null)
   const value =
     unavailable ??
     (chosen.length === 0 ? t(`${UI}.filter.all`) : t(`${UI}.filter.selected`, { count: chosen.length }))
   return (
-    <View testID={`picker-filter-${facet}`}>
-      <FilterChip
-        anchorRef={ref}
-        label={t(`${UI}.filter.${facet}`)}
-        value={value}
-        active={chosen.length > 0}
-        disabled={disabled || unavailable !== null}
-        onPress={() => onOpen(facet, ref)}
-      />
-    </View>
-  )
-}
-
-interface FacetMenuProps {
-  readonly facet: PickerFacet
-  readonly options: readonly PickerFacetOption[]
-  readonly chosen: readonly string[]
-  readonly onChange: (next: string[]) => void
-}
-
-function FacetMenuRows({ facet, options, chosen, onChange }: FacetMenuProps) {
-  const { t } = useTranslation()
-  const { colors } = useTheme()
-  return (
-    <View>
-      {options.map((option) => {
-        const selected = chosen.includes(option.key)
-        const label = optionLabel(facet, option, t)
-        return (
-          <Pressable
-            key={option.key}
-            testID={`picker-filter-${facet}-option-${option.key}`}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: selected }}
-            accessibilityLabel={label}
-            onPress={() => onChange(togglePickerKey(chosen, option.key))}
-            style={styles.menuRow}
-          >
-            <View
-              style={[
-                styles.box,
-                {
-                  borderColor: selected ? colors.primary : colors.border,
-                  backgroundColor: selected ? colors.primary : 'transparent',
-                },
-              ]}
-            >
-              {selected ? <Check size={12} color={colors.primaryForeground} /> : null}
-            </View>
-            <Text numberOfLines={1} style={[styles.menuLabel, { color: colors.foreground }]}>
-              {label}
-            </Text>
-            <Text style={[styles.menuCount, { color: colors.foregroundSubtle }]}>
-              {`(${String(option.count)})`}
-            </Text>
-          </Pressable>
-        )
-      })}
-    </View>
+    <Selector
+      kind="multi"
+      emptyMeans="all"
+      label={t(`${UI}.filter.${facet}`)}
+      options={options.map((option) => ({
+        value: option.key,
+        label: optionLabel(facet, option, t),
+        count: option.count,
+      }))}
+      value={chosen}
+      onChange={onChange}
+      triggerValue={value}
+      // D315: a read that has not answered keeps its chip (disabled, saying
+      // why) — "no options yet" must not look like "nothing to filter on".
+      state={unavailable === null ? 'ready' : 'loading'}
+      disabled={disabled || unavailable !== null}
+      minWidth={240}
+      estimatedHeight={320}
+      testID={`picker-filter-${facet}`}
+    />
   )
 }
 
@@ -166,8 +128,6 @@ export function DeviceFilterBar({
   const { t } = useTranslation()
   const { colors } = useTheme()
   const [text, setText] = useState(filters.query)
-  const [menu, setMenu] = useState<PickerFacet | null>(null)
-  const [anchor, setAnchor] = useState<AnchorRect | null>(null)
   // The latest filters, for the debounce timer: it fires after other facets may have changed.
   const latest = useRef({ filters, onFiltersChange })
   useEffect(() => {
@@ -182,13 +142,6 @@ export function DeviceFilterBar({
     )
     return () => clearTimeout(timer)
   }, [text])
-
-  const openMenu = (facet: PickerFacet, ref: React.RefObject<ViewInstance | null>): void => {
-    ref.current?.measureInWindow((x, y, width, height) => {
-      setAnchor({ x, y, width, height })
-      setMenu(facet)
-    })
-  }
 
   const unavailable = areaUnavailable(areas, t)
   const areaShown = unavailable !== null || pickerFacetFilterShown(areaOptions, filters.areas)
@@ -210,30 +163,33 @@ export function DeviceFilterBar({
       </View>
       <View style={styles.chips}>
         {pickerFacetFilterShown(typeOptions, filters.types) ? (
-          <FacetChip
+          <FacetSelector
             facet="type"
+            options={typeOptions}
             chosen={filters.types}
             unavailable={null}
             disabled={disabled}
-            onOpen={openMenu}
+            onChange={(types) => onFiltersChange({ ...filters, types })}
           />
         ) : null}
         {areaShown ? (
-          <FacetChip
+          <FacetSelector
             facet="area"
+            options={areaOptions}
             chosen={filters.areas}
             unavailable={unavailable}
             disabled={disabled}
-            onOpen={openMenu}
+            onChange={(next) => onFiltersChange({ ...filters, areas: next })}
           />
         ) : null}
         {pickerFacetFilterShown(locationOptions, filters.locations) ? (
-          <FacetChip
+          <FacetSelector
             facet="location"
+            options={locationOptions}
             chosen={filters.locations}
             unavailable={null}
             disabled={disabled}
-            onOpen={openMenu}
+            onChange={(locations) => onFiltersChange({ ...filters, locations })}
           />
         ) : null}
         {active ? (
@@ -243,7 +199,6 @@ export function DeviceFilterBar({
               active={false}
               onPress={() => {
                 setText('')
-                setMenu(null)
                 onFiltersChange(resetPickerFilters())
               }}
             />
@@ -255,67 +210,18 @@ export function DeviceFilterBar({
           {t(`${UI}.filter.areaPaused`)}
         </Text>
       ) : null}
-      <AnchoredMenu
-        visible={menu !== null}
-        onRequestClose={() => setMenu(null)}
-        anchor={anchor}
-        minWidth={240}
-        estimatedHeight={320}
-      >
-        {menu === 'type' ? (
-          <FacetMenuRows
-            facet="type"
-            options={typeOptions}
-            chosen={filters.types}
-            onChange={(types) => onFiltersChange({ ...filters, types })}
-          />
-        ) : null}
-        {menu === 'area' ? (
-          <FacetMenuRows
-            facet="area"
-            options={areaOptions}
-            chosen={filters.areas}
-            onChange={(next) => onFiltersChange({ ...filters, areas: next })}
-          />
-        ) : null}
-        {menu === 'location' ? (
-          <FacetMenuRows
-            facet="location"
-            options={locationOptions}
-            chosen={filters.locations}
-            onChange={(locations) => onFiltersChange({ ...filters, locations })}
-          />
-        ) : null}
-      </AnchoredMenu>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   bar: { gap: SPACING.xs },
-  box: {
-    width: 18,
-    height: 18,
-    borderRadius: RADIUS.sm,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: SPACING.xs,
     paddingHorizontal: SPACING.lg,
-  },
-  menuCount: { fontSize: 12 },
-  menuLabel: { flex: 1, fontSize: 14 },
-  menuRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.md,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm,
   },
   note: { fontSize: 12, lineHeight: 16, paddingHorizontal: SPACING.lg },
   searchInput: { flex: 1, fontSize: 14, paddingVertical: SPACING.xs },

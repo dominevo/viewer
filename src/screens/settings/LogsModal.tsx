@@ -1,6 +1,11 @@
 /** In-app logs viewer — renders the live ring buffer (newest first). The same
  *  entries are batch-shipped to the connected server when debug mode is on.
  *
+ *  Share hands over the on-device log FILES on iOS / Android (several launches,
+ *  `lib/log-file-native.ts`); where there are none — the web, or a file system
+ *  that refused — it shares the buffer shown here as text, as it always did.
+ *  Clear empties both: a cleared log must not come back on the next share.
+ *
  *  It opens in the ONE sheet frame (operator, 2026-10-21): a full-height sheet
  *  on a phone, a centred dialog on the web, with the kit's sheet header and
  *  empty state; each line's level is a theme token (`levelTone`). */
@@ -9,6 +14,7 @@ import { ScrollView, Share, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Download, ScrollText, Trash2 } from '../../lib/icons.js'
+import { clearLogFiles, shareLogFiles } from '../../lib/log-file-native.js'
 import { useLogStore, logEntryToLine, type LogEntry } from '../../lib/logger.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
@@ -42,7 +48,15 @@ export function LogsModal({ open, onClose }: { readonly open: boolean; readonly 
   const ordered = entries.slice(-SHOWN_LINES).reverse()
 
   const onShare = (): void => {
-    void Share.share({ message: entries.map(logEntryToLine).join('\n') })
+    void shareLogFiles()
+      .then((shared) => (shared ? undefined : Share.share({ message: entries.map((e) => logEntryToLine(e)).join('\n') })))
+      // Dismissing the share sheet rejects on some platforms; there is nothing to do about it.
+      .catch(() => undefined)
+  }
+
+  const onClear = (): void => {
+    clear()
+    void clearLogFiles()
   }
 
   return (
@@ -63,7 +77,7 @@ export function LogsModal({ open, onClose }: { readonly open: boolean; readonly 
             entries.length > 0 ? (
               <>
                 <SheetIconButton icon={Download} label={t('v2.settings.logsShare')} onPress={onShare} />
-                <SheetIconButton icon={Trash2} tone="danger" label={t('v2.settings.logsClear')} onPress={clear} />
+                <SheetIconButton icon={Trash2} tone="danger" label={t('v2.settings.logsClear')} onPress={onClear} />
               </>
             ) : null
           }

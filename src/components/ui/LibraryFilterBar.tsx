@@ -18,9 +18,12 @@
  * Each page passes a DECLARATIVE list of facets and keeps its filter state
  * where it already lives; the bar only draws it. Every facet is a
  * {@link FilterChip} stating its own count, and every chip opens the SAME
- * picker idiom: an {@link AnchoredMenu} on the chip holding one or more
- * {@link SectionMultiselect} lists (searchable when the list is long), or —
- * for the one facet that is a tree (Events' kinds) — the page's own body.
+ * selector (`./selector`, planning#1093): a {@link SelectorSurface} holding
+ * one or more {@link SelectorList} sections (searchable when the list is
+ * long), or — for the one facet that is a tree (Events' kinds) — the page's
+ * own body. A FILTER opens by the shared presentation rule: a sheet on a
+ * compact window, a card on the chip otherwise. A tool's or an action's menu
+ * stays a card on its button at every width.
  *
  * The date chip (`date`) is the timeline's date control without the time
  * (operator, 2026-10-23): a calendar chip that opens the kit's
@@ -29,9 +32,9 @@
  * never counts towards Reset; on People and Plates it is a filter with an
  * "All dates" answer, and Reset clears it.
  *
- * Reset appears only when something is narrowed or typed, and sits AFTER the
- * facets so its arrival never moves a chip the operator is reaching for. It
- * clears the typed searches too: those live here, not in the page's state.
+ * Reset appears only when something is narrowed, and sits AFTER the facets so
+ * its arrival never moves a chip the operator is reaching for. A search typed
+ * inside a selector is forgotten when it closes, so there is none to clear.
  *
  * A page's secondary TOOLS (Events' Display and Share, the review pages' eye
  * with their sort and tile details) are icon buttons at the right end — never
@@ -42,13 +45,13 @@
  */
 import type { ViewInstance } from 'react-native'
 import React, { memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useSelector } from '@dominevo/ui-library/headless'
 import { useTranslation } from 'react-i18next'
 import { Calendar, X, type LucideIcon } from '../../lib/icons.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { HeaderActionCluster, type HeaderAction } from '../ScreenHeader.js'
-import { AnchoredMenu } from './AnchoredMenu.js'
 import { useHeaderOverflowMenu, type OverflowMenuItem } from './HeaderOverflowMenu.js'
 import type { AnchorRect } from './dropdown-placement.js'
 import { DateTimePickerSheet } from './DateTimePicker.js'
@@ -56,7 +59,14 @@ import { libraryDateLabel } from '../../lib/friendly-date.js'
 import { startOfLocalDay } from '../../lib/local-day.js'
 import { useDateLocale } from '../../lib/date-locale.js'
 import { FilterChip, type FilterChipIcon } from './FilterChip.js'
-import { SectionMultiselect } from '../events/EventKindTree.js'
+import {
+  SelectorList,
+  SelectorSurface,
+  selectorSearchShown,
+  useSelectorLabels,
+  useSelectorPresentation,
+  type SelectorSection,
+} from './selector/index.js'
 
 /** One pickable answer. */
 export interface LibraryFilterOption {
@@ -71,7 +81,10 @@ export interface LibraryFilterSection {
   readonly selected: readonly string[]
   /** The page decides what a tap means (multi, or single-pick). */
   readonly onToggle: (key: string) => void
-  /** A search box over the list — for a list the operator scrolls (cameras). */
+  /**
+   * Always offer the search box, with this placeholder (cameras). Absent ⇒ the
+   * box appears by the shared threshold, once the menu's lists are long.
+   */
   readonly searchPlaceholder?: string
   /** Close the menu after a pick — a DESTINATION list, not a selection. */
   readonly closeOnPick?: boolean
@@ -180,7 +193,7 @@ export interface LibraryFilterBarProps {
   /** The small line under the row ("200 faces"). A blank keeps its height. */
   readonly summary?: string
   readonly summaryTestID?: string
-  /** Clear every facet. The bar clears its own typed searches. */
+  /** Clear every facet. */
   readonly onReset: () => void
   readonly testID?: string
 }
@@ -213,7 +226,10 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
   const anchors = useRef(new Map<string, React.RefObject<ViewInstance | null>>())
   const [open, setOpen] = useState<OpenMenu | null>(null)
   const [anchor, setAnchor] = useState<AnchorRect | null>(null)
-  const [queries, setQueries] = useState<Readonly<Record<string, string>>>({})
+  // The open menu's search text: the shared controller forgets it on close.
+  const selector = useSelector()
+  const labels = useSelectorLabels()
+  const filterPresentation = useSelectorPresentation()
   const [dateOpen, setDateOpen] = useState(false)
   const dateLocale = useDateLocale()
 
@@ -230,9 +246,14 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
     ;(inShell ? primary.inShell.anchorRef : refFor(`${menu.kind}:${menu.id}`)).current?.measureInWindow((x, y, width, height) => {
       setAnchor({ x, y, width, height })
       setOpen(menu)
+      selector.openSelector()
     })
   }
-  const close = useCallback(() => setOpen(null), [])
+  const { closeSelector } = selector
+  const close = useCallback(() => {
+    setOpen(null)
+    closeSelector()
+  }, [closeSelector])
   // The shell's button asks this bar to open the primary's menu.
   useLayoutEffect(() => {
     if (primary === undefined) return undefined
@@ -243,14 +264,9 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
     }
   })
 
-  const typed = Object.values(queries).some((q) => q.trim().length > 0)
   const isActive = (f: LibraryFilterDef): boolean => f.active ?? f.count > 0
   const dateNarrows = date !== undefined && date.allowAll === true && date.dayMs !== null
   const narrowed = filters.some(isActive) || dateNarrows || narrowedElsewhere
-  const resetAll = useCallback(() => {
-    onReset()
-    setQueries({})
-  }, [onReset])
 
   const pickDate = (epochMs: number | null): void => {
     setDateOpen(false)
@@ -264,6 +280,32 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
         ? filters.find((f) => f.id === open.id)
         : [...actions, ...tools, ...(primary !== undefined ? [primary] : [])].find((a) => a.id === open.id)
   const menuKey = open === null ? '' : `${open.kind}:${open.id}`
+  const menuLabel =
+    open === null
+      ? ''
+      : ([...filters, ...actions, ...tools, ...(primary !== undefined ? [primary] : [])].find((m) => m.id === open.id)
+          ?.label ?? '')
+  // A filter follows the shared rule; a tool's or an action's menu stays on its button.
+  const presentation = open?.kind === 'filter' ? filterPresentation : 'popover'
+  const lists = content?.render === undefined ? (content?.sections ?? []) : []
+  const sections: readonly SelectorSection[] = lists.map((section, i) => ({
+    id: `${menuKey}:${String(i)}`,
+    title: section.title,
+    ...(section.hint !== undefined ? { hint: section.hint } : {}),
+    options: section.options.map((o) => ({ value: o.key, label: o.label })),
+    selected: section.selected,
+  }))
+  const searchPlaceholder = lists.find((section) => section.searchPlaceholder !== undefined)?.searchPlaceholder
+  const searchShown = selectorSearchShown(sections, searchPlaceholder !== undefined ? true : 'auto')
+  // A menu of destination lists closes on its pick; anything else stays open
+  // while the operator ticks, and its sheet says Done.
+  const staysOpen = !(lists.length > 0 && lists.every((section) => section.closeOnPick === true))
+  const pick = (sectionId: string, key: string): void => {
+    const section = lists[sections.findIndex((candidate) => candidate.id === sectionId)]
+    if (section === undefined) return
+    if (section.closeOnPick === true) close()
+    section.onToggle(key)
+  }
 
   // The right end: the tools, then `⋯`.
   const endActions: HeaderAction[] = []
@@ -319,8 +361,8 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
               />
             </View>
           ))}
-          {narrowed || typed ? (
-            <FilterChip label={t('common.reset')} icon={X} active={false} onPress={resetAll} />
+          {narrowed ? (
+            <FilterChip label={t('common.reset')} icon={X} active={false} onPress={onReset} />
           ) : null}
           {actions.map((a) => (
             <View key={a.id} testID={a.testID}>
@@ -361,51 +403,41 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
         />
       ) : null}
 
-      <AnchoredMenu
+      <SelectorSurface
+        label={menuLabel}
         visible={content !== undefined}
-        onRequestClose={close}
+        onClose={close}
+        presentation={presentation}
         anchor={anchor}
         align={tools.some((tool) => tool.id === open?.id) || primary?.id === open?.id ? 'end' : 'start'}
         minWidth={content?.menuWidth ?? 280}
         estimatedHeight={content?.estimatedHeight ?? 420}
+        {...(searchShown
+          ? {
+              search: {
+                value: selector.query,
+                onChange: selector.setQuery,
+                placeholder: searchPlaceholder ?? labels.searchPlaceholder,
+                autoFocus: presentation === 'popover' && Platform.OS === 'web',
+              },
+            }
+          : {})}
+        {...(staysOpen ? { doneLabel: labels.done } : {})}
       >
-        <View style={styles.menuBody}>
-          {content?.render !== undefined
-            ? content.render(close)
-            : (content?.sections ?? []).map((section, i) => {
-                const qKey = `${menuKey}:${String(i)}`
-                const q = (queries[qKey] ?? '').trim().toLowerCase()
-                const shown = q ? section.options.filter((o) => o.label.toLowerCase().includes(q)) : section.options
-                return (
-                  <View key={qKey}>
-                  {section.hint !== undefined ? (
-                    <Text style={[styles.hint, { color: colors.foregroundSubtle }]}>{section.hint}</Text>
-                  ) : null}
-                  <SectionMultiselect
-                    title={section.title}
-                    emptyLabel={t('v2.events.all')}
-                    items={shown.map((o) => ({
-                      key: o.key,
-                      label: o.label,
-                      selected: section.selected.includes(o.key),
-                    }))}
-                    onToggle={(key) => {
-                      if (section.closeOnPick === true) close()
-                      section.onToggle(key)
-                    }}
-                    {...(section.searchPlaceholder !== undefined
-                      ? {
-                          query: queries[qKey] ?? '',
-                          onQuery: (next: string) => setQueries((prev) => ({ ...prev, [qKey]: next })),
-                          placeholder: section.searchPlaceholder,
-                        }
-                      : {})}
-                  />
-                  </View>
-                )
-              })}
-        </View>
-      </AnchoredMenu>
+        {content?.render !== undefined ? (
+          content.render(close)
+        ) : (
+          <SelectorList
+            kind="multi"
+            label={menuLabel}
+            sections={sections}
+            query={selector.query}
+            presentation={presentation}
+            labels={{ ...labels, all: t('v2.events.all') }}
+            onPick={pick}
+          />
+        )}
+      </SelectorSurface>
       {overflow.menu}
     </View>
   )
@@ -418,8 +450,4 @@ const styles = StyleSheet.create({
   chips: { gap: SPACING.sm, alignItems: 'center', paddingRight: SPACING.md },
   // One fixed line, so the count appearing never moves the grid.
   summary: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.regular, minHeight: 16, paddingBottom: SPACING.xs },
-  // No minWidth of its own: the card's width (`menuWidth`) owns it — a body
-  // wider than the card was cut at the card's right edge (the review eye, 240).
-  menuBody: { paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm },
-  hint: { fontSize: 11, lineHeight: 16, paddingTop: SPACING.sm },
 })

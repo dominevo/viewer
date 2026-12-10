@@ -1,7 +1,7 @@
 {
   "name": "dominevo",
   "main": "index.js",
-  "version": "0.1.71",
+  "version": "0.1.72",
   "scripts": {
     "start": "expo start",
     "start:dev": "expo start --dev-client",
@@ -68,7 +68,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@dominevo/sdk": "^0.1.1",
     "@dominevo/types": "^0.1.64",
-    "@dominevo/ui-library": "^0.1.46",
+    "@dominevo/ui-library": "^0.1.50",
     "@expo/vector-icons": "^15.0.3",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/netinfo": "12.0.1",

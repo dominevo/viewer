@@ -12,11 +12,27 @@
  * mode, plus `info` from the diagnostic scopes in `ALWAYS_SHIP_SCOPES` — see
  * the note there for what shipping nothing at `info` had been hiding.
  *
+ * Shipping honours the ingest's answer (`log-ship-policy.ts`): a refused batch
+ * is requeued behind a backoff, an oversized one is retried smaller, a malformed
+ * one is dropped — and every dropped line is counted (`getLogShipStats`).
+ *
+ * File sink: on iOS / Android every kept entry also goes to a rotated file
+ * (`log-file-sink.ts`, registered through `setLogSink`), so a session that never
+ * reached a hub can still be shared from Settings → Logs.
+ *
  * Embed bridge: the recording/grid WebView embeds emit `{type:'log'}` messages;
  * the native hosts forward them here as `log.debug('embed:…', …)`, so scrub/frame
  * diagnostics flow into the same buffer + server pipeline.
  */
 import { create } from 'zustand'
+import {
+  classifyShipStatus,
+  shipBackoffMs,
+  takeShipBatch,
+  utf8Length,
+  SHIP_BODY_MAX_BYTES,
+  type ShipVerdict,
+} from './log-ship-policy.js'
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
@@ -34,6 +50,28 @@ const MAX_ENTRIES = 2000
 const SHIP_INTERVAL_MS = 4000
 const SHIP_MAX_BATCH = 200
 const SHIP_REQUEUE_CAP = 400
+/**
+ * Serialised entries per request, in characters. The hub refuses a body over
+ * 512 KiB; a character is at most three UTF-8 bytes, so this stays under it
+ * whatever the text is.
+ */
+const SHIP_MAX_BATCH_CHARS = 128 * 1024
+/** At most one "this many lines were dropped" line per this long. */
+const SHIP_STATS_REPORT_MS = 60_000
+/** Scope of the shipper's own lines (what it dropped, and why). */
+export const SHIP_SCOPE = 'log-ship'
+/** Scope of the on-device file sink's own lines (`log-file-native.ts`). */
+export const LOG_FILE_SCOPE = 'log-file'
+
+/**
+ * Scopes that are NEVER queued for the hub — whatever the level, debug mode
+ * included. They are the pipeline talking about itself: a line saying "the hub
+ * refused these lines" must not be the next line it refuses (a hub answering
+ * 400 to everything would otherwise be fed one more batch a minute, for ever),
+ * and a line about this device's log file means nothing to a hub. They stay in
+ * the ring buffer and the file, which is where they are read.
+ */
+const NEVER_SHIP_SCOPES: ReadonlySet<string> = new Set([SHIP_SCOPE, LOG_FILE_SCOPE])
 
 /**
  * Scopes whose `info` lines ALWAYS ship, debug mode or not.
@@ -202,6 +240,7 @@ export function trimShipQueue(queue: readonly LogEntry[], cap: number): readonly
 
 /** Whether an entry should be queued for the hub. */
 export function shouldShip(level: LogLevel, scope: string, isVerbose: boolean): boolean {
+  if (NEVER_SHIP_SCOPES.has(scope)) return false
   if (isVerbose) return true
   if (level === 'warn' || level === 'error') return true
   return level === 'info' && ALWAYS_SHIP_SCOPES.has(scope)
@@ -306,35 +345,207 @@ export function configureLogShipping(cfg: ShipConfig | null): void {
   }
 }
 
+// ── Dropped-line counters ───────────────────────────────────────────────────
+
+/** Lines that never reached the hub, by cause. Counters only — no content is kept. */
+export interface LogShipStats {
+  /** In a batch the hub called malformed (400). */
+  readonly invalid: number
+  /** Alone in a request the hub still called too large (413). */
+  readonly tooLarge: number
+  /** Evicted because the queue was full (the hub unreachable or refusing for long). */
+  readonly overflow: number
+  /** Refused one by one inside a batch the hub otherwise took (`rejected` of a 200). */
+  readonly rejectedByHub: number
+}
+
+const NO_DROPS: LogShipStats = { invalid: 0, tooLarge: 0, overflow: 0, rejectedByHub: 0 }
+let shipStats: LogShipStats = NO_DROPS
+let reportedShipStats: LogShipStats = NO_DROPS
+let shipStatsReportedAt = Number.NEGATIVE_INFINITY
+
+export function getLogShipStats(): LogShipStats {
+  return shipStats
+}
+
+function countDropped(cause: keyof LogShipStats, lines: number): void {
+  if (lines <= 0) return
+  shipStats = { ...shipStats, [cause]: Math.min(shipStats[cause] + lines, Number.MAX_SAFE_INTEGER) }
+}
+
+/** One line when the counters moved, rate-limited: a drop is never silent, and never a flood. */
+function reportShipStats(): void {
+  if (shipStats === reportedShipStats) return
+  const now = Date.now()
+  if (now - shipStatsReportedAt < SHIP_STATS_REPORT_MS) return
+  shipStatsReportedAt = now
+  reportedShipStats = shipStats
+  emit('info', SHIP_SCOPE, 'log lines dropped before reaching the hub (totals since launch)', shipStats)
+}
+
+/** Bound the queue, counting what the bound evicted. */
+function boundShipQueue(queue: readonly LogEntry[]): LogEntry[] {
+  const bounded = trimShipQueue(queue, SHIP_REQUEUE_CAP)
+  countDropped('overflow', queue.length - bounded.length)
+  return [...bounded]
+}
+
+// ── Flushing ────────────────────────────────────────────────────────────────
+
+/** "Do not send before `until`". `rateLimited` is the hub's own ask (429) and binds a fatal flush too. */
+interface ShipGate {
+  readonly until: number
+  readonly rateLimited: boolean
+}
+let shipGate: ShipGate | null = null
+let shipRefusalStreak = 0
+/** Entries per request; halved by a 413, restored by the next accepted batch. */
+let shipBatchLimit = SHIP_MAX_BATCH
 /**
- * Ship everything queued right now, instead of waiting up to `SHIP_INTERVAL_MS`.
+ * The last answer was a 413. The hub closes the request it refused, so the
+ * very next attempt can fail on that dead socket with no status at all; that
+ * one failure is read as the same 413, not as "unreachable, send it again".
+ */
+let shipAfterTooLarge = false
+/** Flushes run one at a time, so a requeued batch goes back in front of nothing newer. */
+let shipChain: Promise<void> = Promise.resolve()
+
+/**
+ * Ship everything queued right now, instead of waiting up to `SHIP_INTERVAL_MS`,
+ * and write the file sink out.
  *
  * For the one caller that cannot wait: a fatal error. The batching interval is
  * correct for ordinary traffic and fatal for a crash — the lines describing the
  * death sat in this queue while the process was torn down, which is a large
  * part of why the 2026-08-20 restarts had no trail. See `lib/crash-reporter.ts`.
+ *
+ * It goes out inside this client's own backoff (the hub failed a moment ago;
+ * this process may not get a later chance) but never inside a rate limit.
  */
 export async function flushLogsNow(): Promise<void> {
-  await flushShipQueue()
+  await Promise.all([flushShipQueue(true), flushLogSink()])
 }
 
-async function flushShipQueue(): Promise<void> {
+function flushShipQueue(urgent = false): Promise<void> {
+  shipChain = shipChain.then(() => shipOneBatch(urgent)).catch(() => undefined)
+  return shipChain
+}
+
+/** How many entries of an accepted batch the hub said it refused; 0 when it did not say. */
+async function readRejectedCount(res: Response): Promise<number> {
+  try {
+    const body: unknown = await res.json()
+    const rejected: unknown = typeof body === 'object' && body !== null ? Reflect.get(body, 'rejected') : undefined
+    return typeof rejected === 'number' && Number.isFinite(rejected) && rejected > 0 ? Math.floor(rejected) : 0
+  } catch {
+    return 0
+  }
+}
+
+async function shipOneBatch(urgent: boolean): Promise<void> {
   const cfg = shipConfig
   if (!cfg || shipQueue.length === 0) return
-  const batch = shipQueue.slice(0, SHIP_MAX_BATCH)
-  shipQueue = shipQueue.slice(batch.length)
+  const gate = shipGate
+  if (gate !== null && Date.now() < gate.until && (gate.rateLimited || !urgent)) return
+  const batch = takeShipBatch(shipQueue, shipBatchLimit, SHIP_MAX_BATCH_CHARS)
+  shipQueue = shipQueue.slice(batch.entries.length)
+  const requeue = (): void => {
+    shipQueue = boundShipQueue(batch.entries.concat(shipQueue))
+  }
+  /** Too large as sent: the same lines go again in a batch half the size on the
+   *  next flush; a line that does not fit alone cannot be sent at all. */
+  const shrink = (): void => {
+    if (batch.entries.length <= 1) {
+      countDropped('tooLarge', batch.entries.length)
+    } else {
+      shipBatchLimit = Math.ceil(batch.entries.length / 2)
+      requeue()
+    }
+  }
+  // The entries were serialised once, to size the batch; the envelope is assembled around them.
+  // i18n-ok: wire format, never shown
+  const body = `{"source":"app","client":${JSON.stringify(buildClientHeader())},"entries":[${batch.parts.join(',')}]}`
+  if (utf8Length(body) > SHIP_BODY_MAX_BYTES) {
+    // Known refusal: the hub would answer 413 from the length alone and drop
+    // the connection, which this client could not tell from being offline.
+    shrink()
+    reportShipStats()
+    return
+  }
+  const afterTooLarge = shipAfterTooLarge
+  shipAfterTooLarge = false
+  let verdict: ShipVerdict
   try {
     const base = cfg.serverUrl.replace(/\/+$/, '')
     // octet-stream so the hub's Fastify leaves the body unparsed and the
     // data-plane reverse-proxy can pipe it to the addon (see main.ts parser).
-    await fetch(`${base}/addon/stream-broker/clientlog/`, {
+    const res = await fetch(`${base}/addon/stream-broker/clientlog/`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream', Authorization: `Bearer ${cfg.token}` },
-      body: JSON.stringify({ source: 'app', client: buildClientHeader(), entries: batch }),
+      body,
     })
+    verdict = classifyShipStatus(res.status, res.headers.get('retry-after'))
+    if (verdict.kind === 'ok') countDropped('rejectedByHub', await readRejectedCount(res))
   } catch {
-    // Transient failure — requeue (bounded) so we don't lose recent logs.
-    shipQueue = [...trimShipQueue(batch.concat(shipQueue), SHIP_REQUEUE_CAP)]
+    if (afterTooLarge) {
+      shrink()
+    } else {
+      // The request never got an answer — requeue (bounded) so recent logs are
+      // not lost. No gate: the ship interval is already the retry cadence.
+      requeue()
+    }
+    reportShipStats()
+    return
+  }
+  switch (verdict.kind) {
+    case 'ok':
+      shipGate = null
+      shipRefusalStreak = 0
+      shipBatchLimit = SHIP_MAX_BATCH
+      break
+    case 'drop':
+      countDropped('invalid', batch.entries.length)
+      break
+    case 'split':
+      shipAfterTooLarge = true
+      shrink()
+      break
+    case 'retry':
+      shipRefusalStreak += 1
+      shipGate = {
+        until: Date.now() + shipBackoffMs(shipRefusalStreak, verdict.retryAfterMs),
+        rateLimited: verdict.rateLimited,
+      }
+      requeue()
+      break
+  }
+  reportShipStats()
+}
+
+// ── File sink (native) ──────────────────────────────────────────────────────
+
+/** Where every kept entry also goes, beside the ring buffer. One at most. */
+export interface LogSink {
+  /** Synchronous and cheap: it runs inside every `log.*` call. Must not throw. */
+  readonly write: (entry: LogEntry) => void
+  /** Persist what `write` buffered. */
+  readonly flush: () => Promise<void>
+}
+
+let logSink: LogSink | null = null
+
+/** Register the sink and hand it what was logged before it existed (module-scope lines of the launch). */
+export function setLogSink(sink: LogSink | null): void {
+  logSink = sink
+  if (sink === null) return
+  for (const entry of useLogStore.getState().entries) sink.write(entry)
+}
+
+async function flushLogSink(): Promise<void> {
+  try {
+    await logSink?.flush()
+  } catch {
+    // The sink reports its own failures; a flush must never fail a caller.
   }
 }
 
@@ -358,11 +569,14 @@ function emit(level: LogLevel, scope: string, msg: string, data?: unknown): void
   if (level === 'debug' && !verbose) return
   const entry: LogEntry = { id: ++idCounter, ts: Date.now(), level, scope, msg, data: safeData(data) }
   appendEntry(entry)
+  try {
+    logSink?.write(entry)
+  } catch {
+    // A broken sink must not cost the line its place in the buffer or the queue.
+  }
   if (shouldShip(level, scope, verbose)) {
     shipQueue.push(entry)
-    if (shipQueue.length > SHIP_REQUEUE_CAP) {
-      shipQueue = [...trimShipQueue(shipQueue, SHIP_REQUEUE_CAP)]
-    }
+    if (shipQueue.length > SHIP_REQUEUE_CAP) shipQueue = boundShipQueue(shipQueue)
   }
 }
 
@@ -375,9 +589,11 @@ export const log = {
 
 // ── Formatting helpers (Settings → Logs export) ─────────────────────────────
 
-/** One-line text form of an entry (for the export action / copy). */
-export function logEntryToLine(e: LogEntry): string {
-  const t = new Date(e.ts).toISOString().slice(11, 23)
+/** One-line text form of an entry (for the export action / copy). `withDate`
+ *  keeps the day, for a file that spans several. */
+export function logEntryToLine(e: LogEntry, withDate = false): string {
+  const iso = new Date(e.ts).toISOString()
+  const t = withDate ? iso : iso.slice(11, 23)
   const d = e.data !== undefined ? ' ' + safeJsonString(e.data) : ''
   return `${t} ${e.level.toUpperCase().padEnd(5)} [${e.scope}] ${e.msg}${d}`
 }

@@ -31,6 +31,26 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.72',
+    date: '2026-12-10',
+    notes: {
+      en: [
+        'New filter picker: filters open in a sheet with one search across sections',
+        'Event types filter opens as a sheet on the phone',
+        'Sheet backdrops match the web: lighter in light theme, darker in dark',
+        'Media app: folder fields can be edited again',
+        'App logs are saved on the device; share or clear them from Settings → Logs',
+      ],
+      it: [
+        'Nuovo selettore filtri: si aprono in un foglio con una ricerca unica',
+        'Il filtro tipi di evento si apre come foglio sul telefono',
+        "Sfondo dei fogli come sul web: più chiaro nel tema chiaro, più scuro nello scuro",
+        'App media: i campi cartella sono di nuovo modificabili',
+        "I log dell'app restano sul dispositivo; condividili o cancellali da Impostazioni → Log",
+      ],
+    },
+  },
+  {
     version: '0.1.71',
     date: '2026-12-10',
     notes: {
