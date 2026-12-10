@@ -4794,7 +4794,21 @@
       "addValue": "Aggiungi un valore",
       "addValueTitle": "Aggiungi un valore",
       "rowN": "Riga {{count}}",
-      "rowMissing": "—"
+      "rowMissing": "—",
+      "pathNone": "Nessuna cartella scelta",
+      "pathChoose": "Scegli cartella",
+      "pathAdd": "Aggiungi cartella",
+      "pathRemove": "Rimuovi {{path}}"
+    },
+    "folderSheet": {
+      "title": "Scegli cartella",
+      "choose": "Scegli questa cartella",
+      "parent": "..",
+      "current": "Cartella corrente",
+      "roots": "Scegli da dove iniziare",
+      "empty": "Nessuna cartella qui",
+      "unavailable": "Su questo hub non è possibile sfogliare le cartelle.",
+      "failed": "Impossibile aprire questa cartella."
     },
     "appSections": {
       "settings": "Impostazioni"

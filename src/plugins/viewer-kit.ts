@@ -19,12 +19,13 @@ import { useConnection } from '../connection/ConnectionProvider.js'
 import { useRoleOrigin } from '../connection/use-role-origin.js'
 import { MEDIA_ROLE_ID } from '../media/media-origin.js'
 import { resolveLanguage, useLanguage } from '../data/use-language.js'
-import { capMutateOrThrowUntyped, capQueryUntyped, isCapClient } from '../data/cap-query.js'
+import { isCapClient } from '../data/cap-query.js'
 import { shouldAttachSnapshotBearer } from '../data/snapshot-image-auth.js'
 import { useThumbAuth } from '../data/use-thumb-auth.js'
 import { hapticAction, hapticDetent, hapticResult, hapticTap } from '../lib/haptics.js'
 import { log } from '../lib/logger.js'
 import { registerHostBack } from './host-back.js'
+import { pluginCapMutate, pluginCapQuery } from './kit-cap-client.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY, type ColorTokens, type ThemeMode } from '../theme/tokens.js'
 import React from 'react'
@@ -74,18 +75,6 @@ export interface CapQueryOpts {
   readonly keepPrevious?: boolean
 }
 
-type PluginCapClientArg = Parameters<typeof capQueryUntyped>[0]
-
-// The kit's only two untyped hub calls: cap, method and input are plain runtime strings (a plugin /
-// addon-declared call) — there is no literal to check. Every kit read and write goes through these.
-function pluginCapQuery(client: PluginCapClientArg, cap: string, method: string, input: object | undefined, deadlineMs: number | undefined): Promise<unknown> {
-  return capQueryUntyped(client, cap, method, input, { rethrow: true, ...(deadlineMs !== undefined ? { deadlineMs } : {}) })
-}
-
-function pluginCapMutate(client: PluginCapClientArg, cap: string, method: string, input: object): Promise<unknown> {
-  return capMutateOrThrowUntyped(client, cap, method, input)
-}
-
 /** A cap read over the hub client. Data is `null` when the hub has no such cap/method; a failed call is the query's error. */
 export function useCapQuery<TOutput = unknown>(cap: string, method: string, input?: object, opts?: CapQueryOpts): UseQueryResult<TOutput> {
   const { controller, state } = useConnection()
@@ -116,27 +105,7 @@ export function useCapMutation<TInput extends object = Record<string, unknown>, 
   })
 }
 
-export interface KitCapClient {
-  /** A read, like `useCapQuery`'s: `null` when the hub has no such cap/method, a thrown error on failure or deadline. */
-  query: (cap: string, method: string, input?: object, opts?: { readonly deadlineMs?: number }) => Promise<unknown>
-  mutate: (cap: string, method: string, input?: object) => Promise<unknown>
-}
-
-/** The same calls as imperative functions, for `useQueries`, fan-out and writers that are not one hook per call. */
-export function useCapClient(): KitCapClient {
-  const { controller } = useConnection()
-  return useMemo<KitCapClient>(() => {
-    const live = () => {
-      const client = controller.getSystem()?.trpcClient
-      if (!isCapClient(client)) throw new Error('not connected')
-      return client
-    }
-    return {
-      query: async (cap, method, input, opts) => pluginCapQuery(live(), cap, method, input, opts?.deadlineMs),
-      mutate: async (cap, method, input) => pluginCapMutate(live(), cap, method, input ?? {}),
-    }
-  }, [controller])
-}
+export { useCapClient, type KitCapClient } from './kit-cap-client.js'
 
 /** `(path) => absolute URL` on the connected hub; an absolute URL passes through. */
 export function useHubUrl(): (path: string) => string {

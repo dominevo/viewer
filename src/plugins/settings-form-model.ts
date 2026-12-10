@@ -34,6 +34,17 @@ interface FieldBase {
   readonly initial: unknown
 }
 
+/** How a list of paths is stored: one per line in a string, or a string array. */
+export type PathListStorage = 'lines' | 'array'
+
+/** Whose disk a path field browses: the hub, one fixed node, or the node another field of the form holds. */
+export type SettingsPathNode =
+  | { readonly kind: 'hub' }
+  | { readonly kind: 'fixed'; readonly nodeId: string }
+  | { readonly kind: 'field'; readonly key: string }
+
+export const HUB_NODE_ID = 'hub'
+
 export interface ArrayRowRules {
   readonly defaultItem?: Readonly<Record<string, unknown>>
   readonly minRows?: number
@@ -43,6 +54,7 @@ export interface ArrayRowRules {
 export type SettingsField =
   | (FieldBase & { readonly kind: 'text' })
   | (FieldBase & { readonly kind: 'textarea' })
+  | (FieldBase & { readonly kind: 'path'; readonly list: boolean; readonly listStorage: PathListStorage; readonly node: SettingsPathNode })
   | (FieldBase & { readonly kind: 'number'; readonly min?: number; readonly max?: number; readonly step?: number; readonly required: boolean; readonly unit?: string })
   | (FieldBase & { readonly kind: 'boolean' })
   | (FieldBase & { readonly kind: 'select'; readonly options: readonly SettingsOption[] })
@@ -130,6 +142,26 @@ function parseOptions(raw: unknown): readonly SettingsOption[] {
   return out
 }
 
+function parsePathNode(raw: unknown): SettingsPathNode {
+  if (isRecord(raw)) {
+    const nodeId = text(raw['nodeId'])
+    const key = text(raw['key'])
+    if (raw['kind'] === 'fixed' && nodeId !== undefined && nodeId !== '') return { kind: 'fixed', nodeId }
+    if (raw['kind'] === 'field' && key !== undefined && key !== '') return { kind: 'field', key }
+  }
+  return { kind: 'hub' }
+}
+
+/** The node a path field browses, as the admin form resolves it: an unset node field means the hub. */
+export function pathNodeId(node: SettingsPathNode, values: SettingsValues): string {
+  if (node.kind === 'fixed') return node.nodeId
+  if (node.kind === 'field') {
+    const chosen = values[node.key]
+    return typeof chosen === 'string' && chosen !== '' ? chosen : HUB_NODE_ID
+  }
+  return HUB_NODE_ID
+}
+
 function initialOf(raw: Readonly<Record<string, unknown>>, fallback: unknown): unknown {
   const value = raw['value']
   return value === undefined || value === null ? (raw['default'] ?? fallback) : value
@@ -160,13 +192,14 @@ function parseField(raw: unknown): SettingsField | null {
       return { ...base, kind: 'text', initial: initialOf(raw, '') }
     case 'textarea':
       return { ...base, kind: 'textarea', initial: initialOf(raw, '') }
-    case 'node-path':
-      // A folder on a node, typed: the viewer has no folder browser. One path is a text field; a list
-      // stored one path per line is a textarea and keeps the stored text byte for byte. A list stored
-      // as an array stays read-only, since a text cell would write a string over it.
-      if (raw['list'] !== true) return { ...base, kind: 'text', initial: initialOf(raw, '') }
-      if (raw['listStorage'] === 'lines') return { ...base, kind: 'textarea', initial: initialOf(raw, '') }
-      return { ...base, kind: 'unsupported', type, initial: undefined }
+    case 'node-path': {
+      // A folder on a node, chosen in the folder sheet. One path is a string; a list is stored one
+      // path per line (`lines`) or as a string array (the field type's default).
+      const node = parsePathNode(raw['node'])
+      if (raw['list'] !== true) return { ...base, kind: 'path', list: false, listStorage: 'lines', node, initial: initialOf(raw, '') }
+      const listStorage = raw['listStorage'] === 'lines' ? 'lines' : 'array'
+      return { ...base, kind: 'path', list: true, listStorage, node, initial: initialOf(raw, listStorage === 'lines' ? '' : []) }
+    }
     case 'number': {
       const min = numberOf(raw['min'])
       const max = numberOf(raw['max'])

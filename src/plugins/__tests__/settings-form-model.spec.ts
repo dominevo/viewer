@@ -10,6 +10,7 @@ import {
   originalRowFor,
   rowsOf,
   parseSettingsSchema,
+  pathNodeId,
   parseNumberInput,
   removeRow,
   rowTitle,
@@ -258,18 +259,19 @@ describe('stripHtml', () => {
   })
 })
 
-describe('parseSettingsSchema: a node path is editable as text (planning#1111)', () => {
+describe('parseSettingsSchema: a node path is a path field (planning#1111)', () => {
   const PATHS = {
     sections: [
       {
         id: 'folders',
         title: 'Folders',
         fields: [
+          { type: 'text', key: 'where', label: 'Node', value: '' },
           { type: 'node-path', key: 'single', label: 'Path on this hub', node: { kind: 'hub' }, list: false, pick: 'directory', value: '/media/My Shows' },
-          { type: 'node-path', key: 'bare', label: 'Bare', node: { kind: 'hub' } },
+          { type: 'node-path', key: 'bare', label: 'Bare' },
           { type: 'node-path', key: 'lines', label: 'Folders to walk', node: { kind: 'hub' }, list: true, listStorage: 'lines', value: '/a b\n/c' },
-          { type: 'node-path', key: 'array', label: 'As array', node: { kind: 'hub' }, list: true, listStorage: 'array', value: ['/a'] },
-          { type: 'node-path', key: 'unstated', label: 'List, storage unstated', node: { kind: 'hub' }, list: true, value: ['/a'] },
+          { type: 'node-path', key: 'array', label: 'As array', node: { kind: 'fixed', nodeId: 'n1' }, list: true, listStorage: 'array', value: ['/a'] },
+          { type: 'node-path', key: 'unstated', label: 'List, storage unstated', node: { kind: 'field', key: 'where' }, list: true },
         ],
       },
     ],
@@ -277,26 +279,31 @@ describe('parseSettingsSchema: a node path is editable as text (planning#1111)',
   const schema = parseSettingsSchema(PATHS)!
   const byKey = Object.fromEntries(schema.sections[0]!.fields.map((f) => [f.key, f]))
 
-  it('a single path is a text field holding the stored path', () => {
-    expect(byKey['single']).toMatchObject({ kind: 'text', label: 'Path on this hub', initial: '/media/My Shows' })
-    expect(byKey['bare']).toMatchObject({ kind: 'text', initial: '' })
+  it('a single path holds the stored path, and nothing when none is stored', () => {
+    expect(byKey['single']).toMatchObject({ kind: 'path', list: false, label: 'Path on this hub', initial: '/media/My Shows', node: { kind: 'hub' } })
+    expect(byKey['bare']).toMatchObject({ kind: 'path', list: false, initial: '', node: { kind: 'hub' } })
   })
 
-  it('a list stored as lines is a textarea holding the stored text byte for byte', () => {
-    expect(byKey['lines']).toMatchObject({ kind: 'textarea', initial: '/a b\n/c' })
+  it('a list keeps the shape it is stored in: lines byte for byte, an array by default', () => {
+    expect(byKey['lines']).toMatchObject({ kind: 'path', list: true, listStorage: 'lines', initial: '/a b\n/c' })
+    expect(byKey['array']).toMatchObject({ kind: 'path', list: true, listStorage: 'array', initial: ['/a'], node: { kind: 'fixed', nodeId: 'n1' } })
+    expect(byKey['unstated']).toMatchObject({ kind: 'path', list: true, listStorage: 'array', initial: [], node: { kind: 'field', key: 'where' } })
   })
 
-  it('a list stored as an array stays read-only: a text cell would write a string over it', () => {
-    expect(byKey['array']).toMatchObject({ kind: 'unsupported', type: 'node-path' })
-    expect(byKey['unstated']).toMatchObject({ kind: 'unsupported', type: 'node-path' })
+  it('resolves the node: the hub, a fixed node, or the one another field holds (the hub while it is unset)', () => {
+    expect(pathNodeId({ kind: 'hub' }, {})).toBe('hub')
+    expect(pathNodeId({ kind: 'fixed', nodeId: 'n1' }, {})).toBe('n1')
+    expect(pathNodeId({ kind: 'field', key: 'where' }, { where: '' })).toBe('hub')
+    expect(pathNodeId({ kind: 'field', key: 'where' }, { where: 'n2' })).toBe('n2')
   })
 
-  it('an edited path is what a Save sends, and an untouched one is not sent', () => {
+  it('a chosen path is what a Save sends, and an untouched one is not sent', () => {
     const values = initialValues(schema)
     expect(buildPatch(schema, values, values)).toEqual({})
-    expect(buildPatch(schema, values, { ...values, single: '/media/Shows', lines: '/a b\n/c\n/d' })).toEqual({
+    expect(buildPatch(schema, values, { ...values, single: '/media/Shows', lines: '/a b\n/c\n/d', array: ['/a', '/b'] })).toEqual({
       single: '/media/Shows',
       lines: '/a b\n/c\n/d',
+      array: ['/a', '/b'],
     })
   })
 })

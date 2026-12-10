@@ -131,6 +131,7 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
                 last={index === visible.length - 1}
                 onValidity={onValidity}
                 onChange={(next) => setDraft((current) => ({ ...current, [field.key]: next }))}
+                values={values}
               />
             ))}
           </Section>

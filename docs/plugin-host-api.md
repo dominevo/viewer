@@ -183,7 +183,10 @@ cap, scope })` — the schema the admin UI derives the same addon's settings for
 the viewer's own rows; one definition, two renderers. Field types drawn: `text`, `textarea`, `number`
 (min / max, typed text validated), `boolean`, `select`, `multiselect` (`creatable` adds typed values),
 `password`, `info` (HTML read as plain text), `editable-array` (rows of the scalar field types above,
-`reorderable`, `fixedRows`, `rowTitleTemplate`, `minRows` / `maxRows`), `group` and `sub-tabs` flattened;
+`reorderable`, `fixedRows`, `rowTitleTemplate`, `minRows` / `maxRows`), `node-path` (a folder on the
+field's node, chosen in a sheet that walks `filesystemBrowse` from the allowed roots — never typed;
+`list` keeps one row per folder and stores an array or, with `listStorage: 'lines'`, one path per line),
+`group` and `sub-tabs` flattened;
 `showWhen` conditions hide a field by a sibling's value. Any other type (an action button, a colour, a
 device picker) is a read-only "Edit in the admin UI" row, never a crash. Edits stay in a local draft;
 the Save bar appears with the number of changes and sends ONE `updateScopedSettings` patch of the keys

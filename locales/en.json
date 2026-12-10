@@ -4794,7 +4794,21 @@
       "addValue": "Add a value",
       "addValueTitle": "Add a value",
       "rowN": "Row {{count}}",
-      "rowMissing": "—"
+      "rowMissing": "—",
+      "pathNone": "No folder chosen",
+      "pathChoose": "Choose folder",
+      "pathAdd": "Add folder",
+      "pathRemove": "Remove {{path}}"
+    },
+    "folderSheet": {
+      "title": "Choose folder",
+      "choose": "Choose this folder",
+      "parent": "..",
+      "current": "Current folder",
+      "roots": "Choose where to start",
+      "empty": "No folders here",
+      "unavailable": "Folders cannot be browsed on this hub.",
+      "failed": "This folder could not be opened."
     },
     "appSections": {
       "settings": "Settings"

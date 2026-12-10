@@ -19,11 +19,15 @@ describe('viewer-kit contract', () => {
   it('exports every kit 2 name the contract lists, and the doc names each', () => {
     const kit = read('../viewer-kit.ts')
     const doc = read('../../../docs/plugin-host-api.md')
-    const functions = ['useKitLanguage', 'useKitMediaOrigin', 'useCapClient']
+    const functions = ['useKitLanguage', 'useKitMediaOrigin']
     for (const name of functions) {
       expect(kit).toContain(`export function ${name}`)
       expect(doc).toContain(name)
     }
+    // The cap client lives in its own module (the settings form's folder field uses it too); the kit still exports it.
+    expect(kit).toMatch(/export \{[^}]*\buseCapClient\b[^}]*\} from '.\/kit-cap-client.js'/)
+    expect(read('../kit-cap-client.ts')).toContain('export function useCapClient')
+    expect(doc).toContain('useCapClient')
     expect(kit).toContain('export const kitOrientation')
     expect(kit).toMatch(/export \{[^}]*\bScreenToolbar\b[^}]*\} from '.\/kit-toolbar.js'/)
     expect(doc).toContain('ScreenToolbar(')

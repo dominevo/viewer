@@ -4,23 +4,28 @@
  * the document: it shows the draft value it is given and reports a change; the form owns the draft
  * and the Save. A secret cell never shows a stored value, only whether one is set.
  */
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import { appendPath, decodePathList, encodePathList, removePathAt, visiblePathRows } from '@dominevo/ui-library/headless'
 
 import { ChevronDown, ChevronUp, Plus, Trash2 } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { CONTROL, ICON, RADIUS, SPACING, TYPOGRAPHY, controlHitSlop } from '../theme/tokens.js'
 import { Button } from '../components/ui/Button.js'
 import { ChipMultiselect } from '../components/ui/ChipMultiselect.js'
+import { FolderSheet } from '../components/ui/FolderSheet.js'
 import { SelectRow } from '../components/ui/SelectRow.js'
 import { ToggleRow } from '../components/ui/ToggleRow.js'
+import { kitPathSource, PathBrowseUnavailableError, type PathBrowseCall } from './kit-path-source.js'
+import { useCapClient } from './kit-cap-client.js'
 import {
   addRow,
   fieldVisible,
   moveRow,
   originalRowFor,
   parseNumberInput,
+  pathNodeId,
   removeRow,
   replaceRow,
   rowsOf,
@@ -30,6 +35,7 @@ import {
   stripHtml,
   type SettingsField,
   type SettingsRow,
+  type SettingsValues,
 } from './settings-form-model.js'
 
 export interface CellProps {
@@ -43,6 +49,8 @@ export interface CellProps {
   readonly onValidity: (id: string, valid: boolean) => void
   readonly id: string
   readonly last: boolean
+  /** The field's siblings (the form's values, or its row's): a path field may browse the node another field holds. */
+  readonly values?: SettingsValues
 }
 
 function Frame({ label, description, last, children }: { readonly label?: string; readonly description?: string | undefined; readonly last: boolean; readonly children?: React.ReactNode }): React.JSX.Element {
@@ -206,6 +214,7 @@ function ArrayCell({ field, value, original, onChange, onValidity, id, last }: C
                 last={at === visible.length - 1}
                 onValidity={onValidity}
                 onChange={(next) => set(replaceRow(rows, index, { ...row, [item.key]: next }))}
+                values={row}
               />
             ))}
           </View>
@@ -223,6 +232,52 @@ function ArrayCell({ field, value, original, onChange, onValidity, id, last }: C
   )
 }
 
+const BROWSE_CAP = 'filesystemBrowse'
+const UNAVAILABLE = new PathBrowseUnavailableError().name
+
+/**
+ * A folder on a node, or a list of them: the chosen path(s) and a button that opens the folder sheet.
+ * Nothing is typed; the cell reports a change only when a folder is chosen or a row is removed.
+ */
+function PathCell({ field, value, onChange, last, values }: CellProps & { readonly field: Extract<SettingsField, { kind: 'path' }> }): React.JSX.Element {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  const capClient = useCapClient()
+  const [open, setOpen] = useState(false)
+  const nodeId = pathNodeId(field.node, values ?? {})
+  // The node travels in the input (the hub routes the call by it), which the typed call cannot carry: the kit's cap client.
+  const source = useMemo(() => {
+    const call: PathBrowseCall = (method, input) => capClient.query(BROWSE_CAP, method, input)
+    return kitPathSource(call, nodeId)
+  }, [capClient, nodeId])
+  const stored = field.list ? decodePathList(value, field.listStorage) : []
+  const rows = visiblePathRows(stored)
+  const single = typeof value === 'string' ? value : ''
+  const encode = (list: readonly string[]): unknown => (field.listStorage === 'lines' ? encodePathList(list, 'lines') : encodePathList(list, 'array'))
+  const choose = (path: string): void => {
+    onChange(field.list ? encode(appendPath(stored, path)) : path)
+    setOpen(false)
+  }
+  return (
+    <Frame label={field.label} description={field.description} last={last}>
+      {field.list ? (
+        rows.map((row, index) => (
+          <View key={`${index}:${row}`} style={[styles.pathRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text numberOfLines={2} style={[styles.pathText, styles.grow, { color: colors.foreground }]}>{row}</Text>
+            <IconButton label={t('v2.kitSettings.pathRemove', { path: row })} onPress={() => onChange(encode(removePathAt(stored, index)))}><Trash2 size={ICON.lg} color={colors.danger} /></IconButton>
+          </View>
+        ))
+      ) : (
+        <Text numberOfLines={2} style={[styles.pathText, { color: single === '' ? colors.foregroundSubtle : colors.foreground }]}>{single === '' ? t('v2.kitSettings.pathNone') : single}</Text>
+      )}
+      <View style={styles.actions}>
+        <MiniButton label={t(field.list ? 'v2.kitSettings.pathAdd' : 'v2.kitSettings.pathChoose')} onPress={() => setOpen(true)} />
+      </View>
+      <FolderSheet visible={open} onClose={() => setOpen(false)} source={source} value={field.list ? '' : single} onChoose={choose} unavailableErrorName={UNAVAILABLE} />
+    </Frame>
+  )
+}
+
 /** One field of the form. An array inside a row, and any kind the viewer cannot draw, is a read-only pointer to the admin UI. */
 export function FieldCell(props: CellProps): React.JSX.Element | null {
   const { t } = useTranslation()
@@ -233,6 +288,8 @@ export function FieldCell(props: CellProps): React.JSX.Element | null {
       return <Frame label={field.label} description={field.description} last={last}><Input value={typeof value === 'string' ? value : ''} label={field.label} onChangeText={onChange} /></Frame>
     case 'textarea':
       return <Frame label={field.label} description={field.description} last={last}><Input value={typeof value === 'string' ? value : ''} label={field.label} multiline onChangeText={onChange} /></Frame>
+    case 'path':
+      return <PathCell {...props} field={field} />
     case 'number':
       return <NumberCell {...props} field={field} />
     case 'boolean':
@@ -260,6 +317,8 @@ const styles = StyleSheet.create({
   multiline: { minHeight: CONTROL.lg * 2, textAlignVertical: 'top' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, flexWrap: 'wrap' },
   grow: { flex: 1 },
+  pathRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, borderWidth: 1, borderRadius: RADIUS.md, paddingLeft: SPACING.md },
+  pathText: { fontSize: TYPOGRAPHY.size.lg },
   rowCard: { borderWidth: 1, borderRadius: RADIUS.lg, overflow: 'hidden' },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md },
   rowTitle: { flex: 1, fontSize: TYPOGRAPHY.size.lg, fontWeight: TYPOGRAPHY.weight.medium },
