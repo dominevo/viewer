@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.76',
+    date: '2026-12-11',
+    notes: {
+      en: [
+        'Reel, location and highlight filters open in the standard picker',
+        'Removing a server also removes this phone from its notifications',
+      ],
+      it: [
+        'I filtri di reel, posizione e highlight usano il selettore standard',
+        'Rimuovere un server toglie anche questo telefono dalle sue notifiche',
+      ],
+    },
+  },
+  {
     version: '0.1.75',
     date: '2026-12-10',
     notes: {
