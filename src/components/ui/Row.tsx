@@ -7,6 +7,8 @@ import { SPACING } from '../../theme/tokens.js'
 interface RowProps {
   /** Primary label on the left. */
   readonly label: string
+  /** Optional secondary description below the label (subtle), as on `ToggleRow`. */
+  readonly description?: string
   /** Optional secondary value shown on the right (muted). Ignored when `right` is set. */
   readonly value?: string
   /** Optional leading lucide icon component. */
@@ -24,7 +26,7 @@ interface RowProps {
 /** A single settings row inside a `Section` card: leading icon + label on the
  *  left, an optional muted value / custom right slot, and a chevron when the row
  *  is pressable. Themed; draws a bottom hairline unless `last`. */
-export function Row({ label, value, icon: Icon, onPress, danger = false, right, last = false }: RowProps) {
+export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false }: RowProps) {
   const { colors } = useTheme()
   const labelColor = danger ? colors.danger : colors.foreground
   const iconColor = danger ? colors.danger : colors.foregroundMuted
@@ -43,9 +45,18 @@ export function Row({ label, value, icon: Icon, onPress, danger = false, right, 
       }}
     >
       {Icon ? <Icon size={18} color={iconColor} /> : null}
-      <Text style={{ flex: 1, color: labelColor, fontSize: 15, fontWeight: '500' }} numberOfLines={1}>
-        {label}
-      </Text>
+      {description ? (
+        <View style={{ flex: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
+          <Text style={{ color: labelColor, fontSize: 15, fontWeight: '500' }} numberOfLines={1}>
+            {label}
+          </Text>
+          <Text style={{ color: colors.foregroundSubtle, fontSize: 12, lineHeight: 16 }}>{description}</Text>
+        </View>
+      ) : (
+        <Text style={{ flex: 1, color: labelColor, fontSize: 15, fontWeight: '500' }} numberOfLines={1}>
+          {label}
+        </Text>
+      )}
       {right ??
         (value ? (
           <Text
