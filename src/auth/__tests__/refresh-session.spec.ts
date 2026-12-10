@@ -80,6 +80,12 @@ describe('renewSession — a refreshing session (D812)', () => {
     expect(live.create).not.toHaveBeenCalled()
   })
 
+  it.each([401, 403])('an HTTP %i answer to the refresh is the hub refusing the session: refused', async (status) => {
+    const { fetchFn } = fetchReturning(() => refusal(status))
+    const out = await renewSession({ serverUrl: HUB, refreshToken: 'csr_old', currentToken: 'a', client: null, fetchFn })
+    expect(out).toEqual({ status: 'refused' })
+  })
+
   it('a network failure or a rate limit is transient: failed, never refused', async () => {
     const offline: FetchLike = async () => {
       throw new TypeError('Network request failed')
@@ -131,6 +137,13 @@ describe('renewSession — a session without a refresh token', () => {
   it('UNAUTHORIZED from the hub is refused', async () => {
     const live = client({ create: async () => {
       throw unauthorized()
+    } })
+    expect(await renewSession({ serverUrl: HUB, refreshToken: null, currentToken: 'x', client: live.client })).toEqual({ status: 'refused' })
+  })
+
+  it.each([401, 403])('an HTTP %i on the live connection (no tRPC code) is refused', async (httpStatus) => {
+    const live = client({ create: async () => {
+      throw Object.assign(new Error('Request failed'), { data: { httpStatus } })
     } })
     expect(await renewSession({ serverUrl: HUB, refreshToken: null, currentToken: 'x', client: live.client })).toEqual({ status: 'refused' })
   })

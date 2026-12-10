@@ -72,6 +72,27 @@ function readString(value: unknown, key: string): string | null {
   return typeof field === 'string' && field.length > 0 ? field : null
 }
 
+function readHttpStatus(value: unknown): number | null {
+  if (typeof value !== 'object' || value === null) return null
+  const status = Reflect.get(value, 'httpStatus')
+  return typeof status === 'number' ? status : null
+}
+
+/** True when the hub answered the call with HTTP 401/403 (a tRPC client error carries `data.httpStatus`). */
+function isHttpRefusal(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false
+  const data: unknown = Reflect.get(err, 'data')
+  const shape: unknown = Reflect.get(err, 'shape')
+  const status =
+    readHttpStatus(data) ?? (typeof shape === 'object' && shape !== null ? readHttpStatus(Reflect.get(shape, 'data')) : null)
+  return status === 401 || status === 403
+}
+
+/** The hub ended this session: a tRPC UNAUTHORIZED, or HTTP 401/403 on any transport path. */
+function isRefusal(err: unknown): boolean {
+  return isUnauthorizedError(err) || isHttpRefusal(err)
+}
+
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
@@ -105,14 +126,14 @@ async function refreshWithToken(
       }
       return { status: 'renewed', token, refreshToken: rotated, supersededToken: null }
     }
+    // 401 and 403 are both the hub answering "no" to this refresh token.
+    case 'forbidden':
     case 'unauthorized': {
       const deviceRefusal = outcome.message === null ? null : deviceRefusalFromMessage(outcome.message)
       return deviceRefusal === null ? { status: 'refused' } : { status: 'refused', deviceRefusal }
     }
     case 'missing':
       return { status: 'missing' }
-    case 'forbidden':
-      return { status: 'failed', message: outcome.message ?? 'HTTP 403' }
     case 'error':
       return { status: 'failed', message: outcome.message }
   }
@@ -141,14 +162,14 @@ async function renewOverConnection(client: RenewClient, currentToken: string): P
     const moved = await redeemHandoff(client, true)
     return { status: 'renewed', ...moved, supersededToken: currentToken }
   } catch (err) {
-    if (isUnauthorizedError(err)) return { status: 'refused' }
+    if (isRefusal(err)) return { status: 'refused' }
     // An older hub refuses the `purpose` input: renew the same session.
   }
   try {
     const renewed = await redeemHandoff(client, false)
     return { status: 'renewed', token: renewed.token, refreshToken: null, supersededToken: null }
   } catch (err) {
-    return isUnauthorizedError(err) ? { status: 'refused' } : { status: 'failed', message: message(err) }
+    return isRefusal(err) ? { status: 'refused' } : { status: 'failed', message: message(err) }
   }
 }
 

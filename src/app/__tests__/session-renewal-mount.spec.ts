@@ -201,6 +201,44 @@ describe('renewSession', () => {
     expect(seen.server?.token).toBe(LIVE)
   })
 
+  it('a hub 401 on a session with no refresh token signs out: token cleared, onSignedOut heard', async () => {
+    await seed(LIVE, null)
+    const calls = stubWire(() => ({ status: 200 }))
+    await mountLoaded()
+    await act(async () => {
+      await seen.server?.renewSession('unauthorized')
+    })
+    expect(calls.filter((c) => c.url.endsWith('auth.refreshSession'))).toEqual([])
+    expect(seen.server?.token).toBeNull()
+    expect(await store.getToken(HUB.id)).toBeNull()
+  })
+
+  it('a network failure of the renewal keeps the session signed in', async () => {
+    await seed(LIVE, 'csr_1')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Network request failed')
+      }),
+    )
+    await mountLoaded()
+    await act(async () => {
+      await seen.server?.renewSession('unauthorized')
+    })
+    expect(seen.server?.token).toBe(LIVE)
+    expect(await store.getToken(HUB.id)).toBe(LIVE)
+  })
+
+  it('a 403 answer to the refresh signs out', async () => {
+    await seed(LIVE, 'csr_1')
+    stubWire(() => ({ status: 403 }))
+    await mountLoaded()
+    await act(async () => {
+      await seen.server?.renewSession('unauthorized')
+    })
+    expect(seen.server?.token).toBeNull()
+  })
+
   it('a failed renewal (offline) never signs out', async () => {
     await seed(LIVE, 'csr_1')
     stubWire(() => ({ status: 503 }))
