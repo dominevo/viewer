@@ -4805,6 +4805,7 @@
       "rowOn": "Attive",
       "rowOff": "Non attive",
       "rowDenied": "Negate nelle impostazioni del telefono",
+      "rowUnregistered": "Non registrato su questo server",
       "regNone": "Non registrato",
       "regOk": "Registrato",
       "regFailed": "Registrazione non riuscita: {{reason}}",

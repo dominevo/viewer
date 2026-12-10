@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.74',
+    date: '2026-12-10',
+    notes: {
+      en: ['Notifications: each server keeps its own registration'],
+      it: ['Notifiche: ogni server mantiene la propria registrazione'],
+    },
+  },
+  {
     version: '0.1.73',
     date: '2026-12-10',
     notes: {

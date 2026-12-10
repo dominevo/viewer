@@ -7,6 +7,7 @@ import {
 } from '../coordinator.js'
 import { FakeRegistrationProvider } from '../fake-provider.js'
 import type { PushRegistrationRef } from '../provider.js'
+import type { LegacyRegistrationMeta, RevokeEntry } from '../coordinator.js'
 import { registrationStatusKey } from '../status-line.js'
 
 /** The native module as the coordinator sees it: the private halves exist only in `keys`, never in a return value. */
@@ -15,15 +16,18 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
   let enabled = true
   let hidden = false
   let token: string | null = 'apns-1'
-  let meta: RegistrationMeta | null = null
-  let toRevoke: readonly PushRegistrationRef[] = []
+  const metas = new Map<string, RegistrationMeta>()
+  let legacy: LegacyRegistrationMeta | null = null
+  let hub: string | null = 'hub-a'
+  let saved: readonly string[] = ['hub-a']
+  let toRevoke: readonly RevokeEntry[] = []
   const keys: { current: string | null; staged: string | null; counter: number } = {
     current: null,
     staged: null,
     counter: 0,
   }
   const written: Array<{ apiEndpoint: string; accessToken?: string }> = []
-  const states: RegistrationState[] = []
+  const states: Array<{ state: RegistrationState; hubKey: string | null }> = []
   const deps: CoordinatorDeps = {
     resolveProvider: async () => (hidden ? null : provider),
     native: {
@@ -51,23 +55,33 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
       currentFingerprint: async () => keys.current,
     },
     meta: {
-      load: async () => meta,
-      save: async (m) => {
-        meta = m
+      load: async (k) => metas.get(k) ?? null,
+      save: async (k, m) => {
+        metas.set(k, m)
       },
-      remove: async () => {
-        meta = null
+      remove: async (k) => {
+        metas.delete(k)
       },
+      listHubKeys: async () => [...metas.keys()],
       loadToRevoke: async () => toRevoke,
       saveToRevoke: async (entries) => {
         toRevoke = entries
       },
+      loadLegacy: async () => legacy,
+      saveLegacy: async (l) => {
+        legacy = l
+      },
+      removeLegacy: async () => {
+        legacy = null
+      },
     },
+    hubKey: () => hub,
+    savedHubKeys: async () => saved,
     isEnabled: async () => enabled,
     readToken: async () => token,
     appId: 'app.test',
     deviceName: () => 'Test phone',
-    onState: (s) => states.push(s),
+    onState: (state, hubKey) => states.push({ state, hubKey }),
     onError: vi.fn(),
     ...overrides,
   }
@@ -80,10 +94,25 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
     setEnabled: (v: boolean) => (enabled = v),
     hideProvider: (v: boolean) => (hidden = v),
     setToken: (v: string | null) => (token = v),
-    getMeta: () => meta,
-    getToRevoke: () => toRevoke,
+    getMeta: (k = 'hub-a') => metas.get(k) ?? null,
+    getToRevoke: () => toRevoke.map(({ hubKey: _hubKey, ...ref }) => ref),
+    getQueue: () => toRevoke,
+    /** Entries of the current hub unless they say otherwise. */
     seedToRevoke: (entries: readonly PushRegistrationRef[]) => {
+      toRevoke = entries.map((entry) => ({ ...entry, hubKey: 'hub-a' }))
+    },
+    seedQueue: (entries: readonly RevokeEntry[]) => {
       toRevoke = entries
+    },
+    seedLegacy: (l: LegacyRegistrationMeta | null) => {
+      legacy = l
+    },
+    getLegacy: () => legacy,
+    setHub: (k: string | null) => {
+      hub = k
+    },
+    setSaved: (k: readonly string[]) => {
+      saved = k
     },
     loseKey: () => {
       keys.current = null
@@ -402,3 +431,135 @@ describe('status line', () => {
     })
   })
 })
+
+describe('registration per hub (planning#1117)', () => {
+  const legacyMeta: LegacyRegistrationMeta = {
+    deviceId: 'old-7',
+    apnsToken: 'apns-1',
+    keyFingerprint: 'fp-1',
+    relayDeviceId: 'r7',
+    appAttestKeyId: 'k7',
+  }
+
+  it('a second hub registers although the first hub holds a meta with the same token', async () => {
+    const t = setup()
+    expect(await t.coordinator.sync()).toEqual({ kind: 'registered', deviceId: 'fake-device-1' })
+    t.setHub('hub-b')
+    expect(await t.coordinator.sync()).toEqual({ kind: 'registered', deviceId: 'fake-device-2' })
+    expect(t.provider.registered).toHaveLength(2)
+    expect(t.getMeta('hub-a')?.deviceId).toBe('fake-device-1')
+    expect(t.getMeta('hub-b')?.deviceId).toBe('fake-device-2')
+    // the state is tagged with the hub it was reached on
+    expect(t.states.map((s) => s.hubKey)).toEqual(['hub-a', 'hub-b'])
+  })
+
+  it('a hub with no registration reads not-registered until it registers', async () => {
+    const t = setup()
+    await t.coordinator.sync()
+    t.setHub('hub-b')
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' })
+    await t.coordinator.sync()
+    expect(t.getMeta('hub-b')).toBeNull()
+    expect(t.states.at(-1)).toEqual({ state: { kind: 'failed', reason: 'unreachable' }, hubKey: 'hub-b' })
+    expect(t.getMeta('hub-a')?.deviceId).toBe('fake-device-1')
+  })
+
+  it('no hub bound: nothing is registered and nothing is filed under no hub', async () => {
+    const t = setup()
+    t.setHub(null)
+    expect(await t.coordinator.sync()).toEqual({ kind: 'not-registered' })
+    expect(t.provider.registered).toHaveLength(0)
+    expect(t.states).toEqual([{ state: { kind: 'not-registered' }, hubKey: null }])
+  })
+
+  it('a revoke is sent only to the hub that holds the registration', async () => {
+    const t = setup()
+    t.seedQueue([
+      { deviceId: 'dev-a', hubKey: 'hub-a' },
+      { deviceId: 'dev-b', hubKey: 'hub-b' },
+    ])
+    await t.coordinator.sync()
+    expect(t.provider.unregistered.map((r) => r.deviceId)).toEqual(['dev-a'])
+    expect(t.getQueue()).toEqual([{ deviceId: 'dev-b', hubKey: 'hub-b' }])
+    t.setHub('hub-b')
+    await t.coordinator.sync()
+    expect(t.provider.unregistered.map((r) => r.deviceId)).toEqual(['dev-a', 'dev-b'])
+    expect(t.getQueue()).toEqual([])
+  })
+
+  it('switching off queues every hub for its own hub and forgets them all', async () => {
+    const t = setup()
+    await t.coordinator.sync()
+    t.setHub('hub-b')
+    await t.coordinator.sync()
+    t.setEnabled(false)
+    await t.coordinator.sync()
+    expect(t.getMeta('hub-a')).toBeNull()
+    expect(t.getMeta('hub-b')).toBeNull()
+    // hub-b was reached now; hub-a's revoke waits for hub-a
+    expect(t.provider.unregistered.map((r) => r.deviceId)).toEqual(['fake-device-2'])
+    expect(t.getQueue()).toEqual([expect.objectContaining({ deviceId: 'fake-device-1', hubKey: 'hub-a' })])
+  })
+
+  describe('a legacy unkeyed meta', () => {
+    it('is adopted by the hub that confirms the device id', async () => {
+      const t = setup()
+      t.seedLegacy(legacyMeta)
+      t.provider.ownedDeviceIds.add('old-7')
+      expect(await t.coordinator.sync()).toEqual({ kind: 'registered', deviceId: 'old-7' } satisfies RegistrationState)
+      expect(t.getMeta('hub-a')?.deviceId).toBe('old-7')
+      expect(t.getLegacy()).toBeNull()
+      expect(t.provider.registered).toHaveLength(0)
+    })
+
+    it('is never attributed to a hub that refuses it: the hub registers itself and the record waits', async () => {
+      const t = setup()
+      t.setSaved(['hub-a', 'hub-b'])
+      t.seedLegacy(legacyMeta)
+      await t.coordinator.sync()
+      expect(t.getMeta('hub-a')?.deviceId).toBe('fake-device-1')
+      expect(t.getLegacy()).toEqual({ ...legacyMeta, refusedBy: ['hub-a'] })
+      // the next hub that owns it claims it
+      t.setHub('hub-b')
+      t.provider.ownedDeviceIds.add('old-7')
+      expect(await t.coordinator.sync()).toEqual({ kind: 'registered', deviceId: 'old-7' })
+      expect(t.getMeta('hub-b')?.deviceId).toBe('old-7')
+      expect(t.getLegacy()).toBeNull()
+    })
+
+    it('is dropped once every saved hub refused it', async () => {
+      const t = setup()
+      t.setSaved(['hub-a', 'hub-b'])
+      t.seedLegacy(legacyMeta)
+      await t.coordinator.sync()
+      t.setHub('hub-b')
+      await t.coordinator.sync()
+      expect(t.getLegacy()).toBeNull()
+      // and it was never revoked at a hub that did not own it
+      expect(t.provider.unregistered).toEqual([])
+    })
+
+    it('an unreachable hub decides nothing: the record stays unrefused', async () => {
+      const t = setup()
+      t.seedLegacy(legacyMeta)
+      t.provider.failNextWith({ ok: false, reason: 'unreachable' }, ['confirmOwnership'])
+      await t.coordinator.sync()
+      expect(t.getLegacy()).toEqual(legacyMeta)
+    })
+
+    it('a legacy to-revoke entry is revoked only at the hub that owns it', async () => {
+      const t = setup()
+      t.setSaved(['hub-a', 'hub-b'])
+      t.seedQueue([{ deviceId: 'old-9' }])
+      await t.coordinator.sync()
+      expect(t.provider.unregistered).toEqual([])
+      expect(t.getQueue()).toEqual([{ deviceId: 'old-9', refusedBy: ['hub-a'] }])
+      t.setHub('hub-b')
+      t.provider.ownedDeviceIds.add('old-9')
+      await t.coordinator.sync()
+      expect(t.provider.unregistered.map((r) => r.deviceId)).toEqual(['old-9'])
+      expect(t.getQueue()).toEqual([])
+    })
+  })
+})
+

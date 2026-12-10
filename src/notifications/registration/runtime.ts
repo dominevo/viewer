@@ -5,6 +5,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import Constants from 'expo-constants'
 import { create } from 'zustand'
+import { ServerStore, secretKeySafe } from '../../connection/server-store.js'
+import { asyncKvStore } from '../../app/kv-async-storage.js'
 import { defaultDeviceName } from '../../device-cert/runtime.js'
 import { log } from '../../lib/logger.js'
 import { fetchAndStorePushToken, getNotificationsEnabled, getPushToken } from '../push-token.js'
@@ -12,22 +14,34 @@ import {
   createRegistrationCoordinator,
   type NativeRegistrationSink,
   type RegistrationCoordinator,
-  type RegistrationMeta,
+  type LegacyRegistrationMeta,
   type RegistrationMetaStore,
+  type RevokeEntry,
   type RegistrationState,
 } from './coordinator.js'
 import { chosenDeviceName } from '../../personal-device/settings-store.js'
 import { createPersonalDeviceIdentity } from './device-identity.js'
 import { createHubPushApi } from './hub-push-calls.js'
 import { createHubRelayProvider } from './hub-relay-provider.js'
-import type { PushRegistrationProvider, PushRegistrationRef } from './provider.js'
+import type { PushRegistrationProvider } from './provider.js'
 import { selectRegistrationProvider } from './provider-selection.js'
 import type { RelayAttestPort, RelayFetch } from './relay-client.js'
 
+/** The legacy record from before registrations were per hub: kept readable only to be claimed by a hub. */
 export const REGISTRATION_META_STORAGE_KEY = 'dominevo.v2.push-registration'
+/** One registration per hub: `<this>@<hub key>`, listed in the index key. */
+export const REGISTRATION_META_HUB_PREFIX = 'dominevo.v2.push-registration@'
+export const REGISTRATION_HUB_INDEX_STORAGE_KEY = 'dominevo.v2.push-registration-hubs'
 export const REGISTRATION_TO_REVOKE_STORAGE_KEY = 'dominevo.v2.push-registration-to-revoke'
 
-export const useRegistrationStatus = create<{ readonly state: RegistrationState }>(() => ({
+/** The state of the last sync and the hub it was for: a screen shows it only for that hub. */
+export interface HubRegistrationStatus {
+  readonly hubKey: string | null
+  readonly state: RegistrationState
+}
+
+export const useRegistrationStatus = create<HubRegistrationStatus>(() => ({
+  hubKey: null,
   state: { kind: 'not-registered' },
 }))
 
@@ -36,7 +50,11 @@ function optionalString(record: object, key: string): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
-function parseMeta(parsed: unknown): RegistrationMeta | null {
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : []
+}
+
+function parseMeta(parsed: unknown): LegacyRegistrationMeta | null {
   if (typeof parsed !== 'object' || parsed === null) return null
   const deviceId = optionalString(parsed, 'deviceId')
   const apnsToken = optionalString(parsed, 'apnsToken')
@@ -49,12 +67,13 @@ function parseMeta(parsed: unknown): RegistrationMeta | null {
     keyFingerprint,
     relayDeviceId: optionalString(parsed, 'relayDeviceId'),
     appAttestKeyId: optionalString(parsed, 'appAttestKeyId'),
+    refusedBy: stringList(Reflect.get(parsed, 'refusedBy')),
   }
 }
 
-function parseRefs(parsed: unknown): PushRegistrationRef[] {
+function parseRefs(parsed: unknown): RevokeEntry[] {
   if (!Array.isArray(parsed)) return []
-  const refs: PushRegistrationRef[] = []
+  const refs: RevokeEntry[] = []
   const items: unknown[] = parsed
   for (const item of items) {
     if (typeof item !== 'object' || item === null) continue
@@ -64,6 +83,8 @@ function parseRefs(parsed: unknown): PushRegistrationRef[] {
       deviceId,
       relayDeviceId: optionalString(item, 'relayDeviceId'),
       appAttestKeyId: optionalString(item, 'appAttestKeyId'),
+      hubKey: optionalString(item, 'hubKey'),
+      refusedBy: stringList(Reflect.get(item, 'refusedBy')),
     })
   }
   return refs
@@ -80,22 +101,47 @@ async function readJson(key: string): Promise<unknown> {
   }
 }
 
+const metaKeyOf = (hubKey: string): string => `${REGISTRATION_META_HUB_PREFIX}${secretKeySafe(hubKey)}`
+
+async function readHubIndex(): Promise<string[]> {
+  return stringList(await readJson(REGISTRATION_HUB_INDEX_STORAGE_KEY))
+}
+
+async function writeHubIndex(keys: readonly string[]): Promise<void> {
+  if (keys.length === 0) await AsyncStorage.removeItem(REGISTRATION_HUB_INDEX_STORAGE_KEY)
+  else await AsyncStorage.setItem(REGISTRATION_HUB_INDEX_STORAGE_KEY, JSON.stringify(keys))
+}
+
 const metaStore: RegistrationMetaStore = {
-  async load() {
-    return parseMeta(await readJson(REGISTRATION_META_STORAGE_KEY))
+  async load(hubKey) {
+    const meta = parseMeta(await readJson(metaKeyOf(hubKey)))
+    if (meta === null) return null
+    const { refusedBy: _refusedBy, ...plain } = meta
+    return plain
   },
-  async save(meta: RegistrationMeta) {
-    await AsyncStorage.setItem(REGISTRATION_META_STORAGE_KEY, JSON.stringify(meta))
+  async save(hubKey, meta) {
+    await AsyncStorage.setItem(metaKeyOf(hubKey), JSON.stringify(meta))
+    const keys = await readHubIndex()
+    if (!keys.includes(hubKey)) await writeHubIndex([...keys, hubKey])
   },
-  async remove() {
-    await AsyncStorage.removeItem(REGISTRATION_META_STORAGE_KEY)
+  async remove(hubKey) {
+    await AsyncStorage.removeItem(metaKeyOf(hubKey))
+    await writeHubIndex((await readHubIndex()).filter((key) => key !== hubKey))
   },
-  async loadToRevoke() {
-    return parseRefs(await readJson(REGISTRATION_TO_REVOKE_STORAGE_KEY))
-  },
+  listHubKeys: readHubIndex,
+  loadToRevoke: async () => parseRefs(await readJson(REGISTRATION_TO_REVOKE_STORAGE_KEY)),
   async saveToRevoke(entries) {
     if (entries.length === 0) await AsyncStorage.removeItem(REGISTRATION_TO_REVOKE_STORAGE_KEY)
     else await AsyncStorage.setItem(REGISTRATION_TO_REVOKE_STORAGE_KEY, JSON.stringify(entries))
+  },
+  async loadLegacy() {
+    return parseMeta(await readJson(REGISTRATION_META_STORAGE_KEY))
+  },
+  async saveLegacy(legacy) {
+    await AsyncStorage.setItem(REGISTRATION_META_STORAGE_KEY, JSON.stringify(legacy))
+  },
+  async removeLegacy() {
+    await AsyncStorage.removeItem(REGISTRATION_META_STORAGE_KEY)
   },
 }
 
@@ -198,6 +244,8 @@ function getCoordinator(): RegistrationCoordinator {
     resolveProvider: resolveRegistrationProvider,
     native: lazyPushKitSink(),
     meta: metaStore,
+    hubKey: getBoundHubServerId,
+    savedHubKeys: async () => (await new ServerStore(asyncKvStore).getServers()).map((server) => server.id),
     isEnabled: getNotificationsEnabled,
     // A rotated token is picked up here: ask the OS again, fall back to the stored one.
     readToken: async () => {
@@ -207,7 +255,7 @@ function getCoordinator(): RegistrationCoordinator {
     appId: Constants.expoConfig?.ios?.bundleIdentifier ?? '',
     // the name the operator confirmed on the first-run screen wins: `register` would otherwise rename the record
     deviceName: () => chosenDeviceName() ?? defaultDeviceName(),
-    onState: (state) => useRegistrationStatus.setState({ state }),
+    onState: (state, hubKey) => useRegistrationStatus.setState({ state, hubKey }),
     onError: (message, error) => {
       log.warn('notifications', message, { error: error instanceof Error ? error.message : String(error) })
     },

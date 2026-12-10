@@ -139,6 +139,14 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
       return updated.ok ? { ok: true } : updated
     },
 
+    async confirmOwnership(ref, apnsToken): Promise<PushUnregisterResult> {
+      const deviceId = parseDeviceId(ref)
+      // An id this hub could never have issued is not its own.
+      if (deviceId === null) return { ok: false, reason: 'rejected' }
+      const confirmed = await deps.hub.updatePush({ deviceId, installationId: await deps.identity.installationId(), apnsToken })
+      return confirmed.ok ? { ok: true } : confirmed
+    },
+
     async unregister(ref): Promise<PushUnregisterResult> {
       if (ref.deviceId.startsWith(RELAY_ONLY_PREFIX)) {
         if (ref.relayDeviceId === undefined || ref.appAttestKeyId === undefined) return { ok: true }
