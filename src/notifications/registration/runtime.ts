@@ -12,6 +12,7 @@ import { log } from '../../lib/logger.js'
 import { fetchAndStorePushToken, getNotificationsEnabled, getPushToken } from '../push-token.js'
 import {
   createRegistrationCoordinator,
+  type KeySlot,
   type NativeRegistrationSink,
   type RegistrationCoordinator,
   type LegacyRegistrationMeta,
@@ -67,6 +68,7 @@ function parseMeta(parsed: unknown): LegacyRegistrationMeta | null {
     keyFingerprint,
     relayDeviceId: optionalString(parsed, 'relayDeviceId'),
     appAttestKeyId: optionalString(parsed, 'appAttestKeyId'),
+    ...(Reflect.get(parsed, 'keySlot') === 'legacy' ? { keySlot: 'legacy' as const } : {}),
     refusedBy: stringList(Reflect.get(parsed, 'refusedBy')),
   }
 }
@@ -145,6 +147,11 @@ const metaStore: RegistrationMetaStore = {
   },
 }
 
+/** The kit names a slot by the hub key; `null` is the legacy slot. */
+function kitHubOf(slot: KeySlot): string | null {
+  return slot.kind === 'legacy' ? null : slot.hubKey
+}
+
 /** The kit is imported on first use; a binary without the module answers `false` and every call is a no-op. */
 function lazyPushKitSink(): NativeRegistrationSink {
   const kit = () => import('dominevo-push-kit')
@@ -156,11 +163,11 @@ function lazyPushKitSink(): NativeRegistrationSink {
         return false
       }
     },
-    write: async (registration) => (await kit()).writeRegistration(registration),
-    clear: async () => (await kit()).clearRegistration(),
-    ensureKey: async (rotate) => (await kit()).ensurePushKey(rotate),
-    commitKey: async (fingerprint) => (await kit()).commitPushKey(fingerprint),
-    currentFingerprint: async () => (await kit()).currentKeyFingerprint(),
+    write: async (slot, registration) => (await kit()).writeRegistration(kitHubOf(slot), registration),
+    clear: async (scope) => (await kit()).clearRegistration(scope === 'all' ? 'all' : kitHubOf(scope)),
+    ensureKey: async (slot, rotate) => (await kit()).ensurePushKey(kitHubOf(slot), rotate),
+    commitKey: async (slot, fingerprint) => (await kit()).commitPushKey(kitHubOf(slot), fingerprint),
+    currentFingerprint: async (slot) => (await kit()).currentKeyFingerprint(kitHubOf(slot)),
   }
 }
 

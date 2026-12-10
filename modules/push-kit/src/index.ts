@@ -11,6 +11,13 @@
  */
 import { requireOptionalNativeModule } from 'expo'
 
+/**
+ * Which server's slot a call is about: the app's server key. `null` is the legacy slot, the one shared key an earlier
+ * build wrote; the app keeps using it for the server that confirmed it. A binary from before slots ignores the key and
+ * keeps its one slot.
+ */
+export type PushKeyHub = string | null
+
 export interface PushRegistration {
   /** Where an extension may call the notification API (only with a token). */
   readonly apiEndpoint?: string
@@ -69,12 +76,12 @@ interface PushKitNative {
   readLogs?(source: NativeLogSource, afterSeq: number, limit: number | null): Promise<NativeLogEntry[]>
   /** Absent on a binary built before the intent store existed. */
   consumePendingIntent?(): Promise<PendingIntent | null>
-  writeRegistration(registration: PushRegistration): Promise<void>
-  clearRegistration(): Promise<void>
+  writeRegistration(registration: PushRegistration & { hubKey?: string }): Promise<void>
+  clearRegistration(options?: { hubKey?: string; all?: boolean }): Promise<void>
   /** Absent on a binary built before the on-device key existed. */
-  ensurePushKey?(options: { rotate: boolean }): Promise<PushPublicKey>
-  commitPushKey?(fingerprint: string): Promise<void>
-  currentKeyFingerprint?(): Promise<string | null>
+  ensurePushKey?(options: { rotate: boolean; hubKey?: string }): Promise<PushPublicKey>
+  commitPushKey?(fingerprint: string, options?: { hubKey?: string }): Promise<void>
+  currentKeyFingerprint?(options?: { hubKey?: string }): Promise<string | null>
   appAttestSupported?(): Promise<boolean>
   appAttestKeyId?(options: { reset: boolean }): Promise<string>
   appAttestAttest?(keyId: string, clientDataHash: string): Promise<string>
@@ -87,14 +94,21 @@ const native = requireOptionalNativeModule<PushKitNative>('PushKit')
 /** True when this binary carries the module. */
 export const isPushKitAvailable = native !== null
 
-/** Replaces the endpoint and token; an omitted optional removes its old value. Never touches the key. */
-export async function writeRegistration(registration: PushRegistration): Promise<void> {
-  await native?.writeRegistration(registration)
+function slotOf(hubKey: PushKeyHub): { hubKey?: string } {
+  return hubKey === null ? {} : { hubKey }
 }
 
-/** Sign-out: removes the key, the token and the endpoint. */
-export async function clearRegistration(): Promise<void> {
-  await native?.clearRegistration()
+/** Replaces one server's endpoint and token; an omitted optional removes its old value. Never touches the key. */
+export async function writeRegistration(hubKey: PushKeyHub, registration: PushRegistration): Promise<void> {
+  await native?.writeRegistration({ ...registration, ...slotOf(hubKey) })
+}
+
+/**
+ * Removes the key, the token and the endpoint of ONE server (`null`: the legacy slot). `'all'` is the sign-out of the
+ * device: every slot goes.
+ */
+export async function clearRegistration(hubKey: PushKeyHub | 'all'): Promise<void> {
+  await native?.clearRegistration(hubKey === 'all' ? { all: true } : slotOf(hubKey))
 }
 
 /** The last time an extension could not open a notification, or null. */
@@ -125,21 +139,21 @@ export async function readLogs(source: NativeLogSource, afterSeq: number, limit?
  * The device key pair is made by the native module and the private half stays there. `rotate` stages a new key;
  * without it the staged or current one is returned. Throws on a binary without the module.
  */
-export async function ensurePushKey(rotate = false): Promise<PushPublicKey> {
+export async function ensurePushKey(hubKey: PushKeyHub, rotate = false): Promise<PushPublicKey> {
   if (native === null || typeof native.ensurePushKey !== 'function') throw new Error('push key unavailable')
-  return native.ensurePushKey({ rotate })
+  return native.ensurePushKey({ rotate, ...slotOf(hubKey) })
 }
 
 /** The hub holds the staged key (matched by fingerprint): it becomes the key the extension opens pushes with. */
-export async function commitPushKey(fingerprint: string): Promise<void> {
+export async function commitPushKey(hubKey: PushKeyHub, fingerprint: string): Promise<void> {
   if (native === null || typeof native.commitPushKey !== 'function') throw new Error('push key unavailable')
-  await native.commitPushKey(fingerprint)
+  await native.commitPushKey(fingerprint, slotOf(hubKey))
 }
 
 /** The fingerprint of the key in use, or null when there is none (and on a binary without the module). */
-export async function currentKeyFingerprint(): Promise<string | null> {
+export async function currentKeyFingerprint(hubKey: PushKeyHub): Promise<string | null> {
   if (native === null || typeof native.currentKeyFingerprint !== 'function') return null
-  return (await native.currentKeyFingerprint()) ?? null
+  return (await native.currentKeyFingerprint(slotOf(hubKey))) ?? null
 }
 
 /** True only on a real device whose binary carries the module and the App Attest capability. */

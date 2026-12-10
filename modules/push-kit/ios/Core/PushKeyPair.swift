@@ -33,15 +33,23 @@ struct GeneratedPushKey {
 public struct PushKeyPair {
   private let config: PushKitConfig
   private let store: SecretStore
+  private let slot: PushSlot
 
-  public init(config: PushKitConfig, store: SecretStore) {
+  /// `slot` defaults to the legacy one, the single shared key of an earlier build.
+  public init(config: PushKitConfig, store: SecretStore, slot: PushSlot = .legacy) {
     self.config = config
     self.store = store
+    self.slot = slot
   }
 
-  public init(config: PushKitConfig) {
-    self.init(config: config, store: KeychainSecretStore(config: config))
+  public init(config: PushKitConfig, slot: PushSlot = .legacy) {
+    self.init(config: config, store: KeychainSecretStore(config: config), slot: slot)
   }
+
+  private var currentService: String { slot.scoped(config.privateKeyService) }
+  private var nextService: String { slot.scoped(config.privateKeyNextService) }
+  private var prevService: String { slot.scoped(config.privateKeyPrevService) }
+  private var index: PushKeyIndex { PushKeyIndex(config: config, store: store) }
 
   // MARK: slots
 
@@ -50,41 +58,46 @@ public struct PushKeyPair {
   /// device with neither gets a staged first key. Writes only to `next`.
   public func ensure(rotate: Bool = false) throws -> PushPublicKey {
     if !rotate {
-      if let staged = try read(config.privateKeyNextService) { return try PushKeyPair.publicKey(fromPEM: staged) }
-      if let current = try read(config.privateKeyService) { return try PushKeyPair.publicKey(fromPEM: current) }
+      if let staged = try read(nextService) { return try PushKeyPair.publicKey(fromPEM: staged) }
+      if let current = try read(currentService) { return try PushKeyPair.publicKey(fromPEM: current) }
     }
     let generated = try PushKeyPair.generate()
-    try write(generated.pem, service: config.privateKeyNextService)
+    try write(generated.pem, service: nextService)
+    try index.add(slot)
     return generated.publicKey
   }
 
   /// Makes the staged key current once the hub holds it. The old current key
   /// moves to `prev` first, so a crash in between never leaves no key.
   public func commit(fingerprint: String) throws {
-    guard let staged = try read(config.privateKeyNextService) else { throw PushKeyPairError.noStagedKey }
+    guard let staged = try read(nextService) else { throw PushKeyPairError.noStagedKey }
     guard try PushKeyPair.publicKey(fromPEM: staged).fingerprint == fingerprint else {
       throw PushKeyPairError.fingerprintMismatch
     }
-    if let current = try read(config.privateKeyService) { try write(current, service: config.privateKeyPrevService) }
-    try write(staged, service: config.privateKeyService)
-    try store.remove(service: config.privateKeyNextService)
+    if let current = try read(currentService) { try write(current, service: prevService) }
+    try write(staged, service: currentService)
+    try store.remove(service: nextService)
+    try index.add(slot)
   }
 
   public func currentFingerprint() throws -> String? {
-    try read(config.privateKeyService).map { try PushKeyPair.publicKey(fromPEM: $0).fingerprint }
+    try read(currentService).map { try PushKeyPair.publicKey(fromPEM: $0).fingerprint }
   }
 
   public func stagedFingerprint() throws -> String? {
-    try read(config.privateKeyNextService).map { try PushKeyPair.publicKey(fromPEM: $0).fingerprint }
+    try read(nextService).map { try PushKeyPair.publicKey(fromPEM: $0).fingerprint }
   }
 
   /// Ends the grace period of a replaced key.
-  public func dropPrevious() throws { try store.remove(service: config.privateKeyPrevService) }
+  public func dropPrevious() throws {
+    try store.remove(service: prevService)
+    try index.refresh()
+  }
 
+  /// Removes this slot's keys only.
   public func clear() throws {
-    for service in [config.privateKeyService, config.privateKeyNextService, config.privateKeyPrevService] {
-      try store.remove(service: service)
-    }
+    for service in [currentService, nextService, prevService] { try store.remove(service: service) }
+    try index.drop(slot)
   }
 
   private func read(_ service: String) throws -> String? {

@@ -10,4 +10,6 @@ public enum PushKitUserInfo {
   /// The https page of a LIVE attachment. The payload is sealed, so only the
   /// service extension can read it; the content extension gets it from here.
   public static let liveURL = "pushKitLiveURL"
+  /// The key slot that opened the push: its endpoint and token serve the buttons.
+  public static let slot = "pushKitSlot"
 }

@@ -50,27 +50,33 @@ final class NotificationService: UNNotificationServiceExtension {
       log.error("configuration is incomplete; delivering the payload as it came", ["error": "\(error)"])
       return content
     }
-    let registration = RegistrationStore(config: config)
     let failureFlag = DecryptionFailureFlag(config: config)
 
-    let privateKeyPems = loadPrivateKeys(registration: registration)
+    // `f` names the key the hub sealed for; a hub that predates it sends none, and every slot is tried.
+    let fingerprint = request.content.userInfo["f"] as? String
+    let candidates = loadCandidates(config: config, fingerprint: fingerprint)
     let hasSealedPart = Self.hasSealedPart(request.content.userInfo)
-    let decryptor = FallbackEnvelopeDecryptor(privateKeyPEMs: privateKeyPems)
+    var openedBy: PushSlot?
 
-    if hasSealedPart && decryptor.isEmpty {
-      let reason: DecryptionFailureFlag.Reason = privateKeyPems.isEmpty ? .missingKey : .decryptFailed
-      return fallback(content, reason: reason, flag: failureFlag)
+    if hasSealedPart && candidates.isEmpty {
+      return fallback(content, reason: .missingKey, flag: failureFlag)
     }
 
     let payload: PushPayload
     do {
       payload = try PushPayload.parse(userInfo: request.content.userInfo) { sealed in
-        try decryptor.decrypt(sealed)
+        let opened = try PushKeyResolver.decrypt(sealed, candidates: candidates)
+        openedBy = opened.slot
+        return opened.data
       }
     } catch {
       log.error("payload could not be opened", ["error": "\(error)"])
       return fallback(content, reason: .decryptFailed, flag: failureFlag)
     }
+    // The slot that opened the push serves its attachments and buttons; an unsealed push belongs to the one `f` names.
+    let slot = openedBy ?? candidates.first?.slot ?? .legacy
+    content.userInfo[PushKitUserInfo.slot] = slot.id
+    let registration = RegistrationStore(config: config, slot: slot)
     log.info(LogRedaction.summary(of: payload))
     if payload.droppedActionCount > 0 {
       log.warning("actions with an unknown type were dropped", ["count": payload.droppedActionCount])
@@ -91,22 +97,21 @@ final class NotificationService: UNNotificationServiceExtension {
     ["enc", "e"].contains { (userInfo[$0] as? String)?.isEmpty == false }
   }
 
-  /// The current key first, then the one a rotation replaced (a push sealed
-  /// before the hub switched). An absent key is skipped.
-  private func loadPrivateKeys(registration: RegistrationStore) -> [String] {
-    var pems: [String] = []
+  /// The slot `f` names first, then the legacy slot, then every other slot: its current key, then the one a rotation
+  /// replaced (a push sealed before the hub switched). A slot without a key is skipped.
+  private func loadCandidates(config: PushKitConfig, fingerprint: String?) -> [PushKeyCandidate] {
+    var candidates: [PushKeyCandidate] = []
     do {
-      if let pem = try registration.privateKeyPem() { pems.append(pem) }
-      if let previous = try registration.previousPrivateKeyPem() { pems.append(previous) }
+      candidates = try PushKeyResolver(config: config).candidates(fingerprint: fingerprint)
     } catch {
       log.error("keychain read failed", ["error": "\(error)"])
     }
     #if DEBUG && targetEnvironment(simulator)
-      if pems.isEmpty, let fixture = DebugFixtureKey.read(appGroup: (try? PushKitConfig.load())?.appGroup, log: log) {
-        pems.append(fixture)
+      if candidates.isEmpty, let fixture = DebugFixtureKey.read(appGroup: config.appGroup, log: log) {
+        candidates.append(PushKeyCandidate(slot: .legacy, pems: [fixture]))
       }
     #endif
-    return pems
+    return candidates
   }
 
   private func fallback(

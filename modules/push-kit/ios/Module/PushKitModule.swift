@@ -2,8 +2,16 @@ import ExpoModulesCore
 import ExpoNotifications
 import Foundation
 
+/// `hubKey` names the server the key and registration belong to; absent means the legacy slot of an earlier build.
 struct RotateOptions: Record {
   @Field var rotate: Bool?
+  @Field var hubKey: String?
+}
+
+struct SlotOptions: Record {
+  @Field var hubKey: String?
+  /// Sign-out of the device: every slot, the legacy one included.
+  @Field var all: Bool?
 }
 
 struct ResetOptions: Record {
@@ -13,6 +21,7 @@ struct ResetOptions: Record {
 struct RegistrationRecord: Record {
   @Field var apiEndpoint: String?
   @Field var accessToken: String?
+  @Field var hubKey: String?
 }
 
 /// The JS side of the push kit: writes what the extensions read. The ids come
@@ -65,26 +74,26 @@ public final class PushKitModule: Module {
 
     AsyncFunction("writeRegistration") { (record: RegistrationRecord) throws in
       let config = try Self.config()
-      try RegistrationStore(config: config).write(
+      try RegistrationStore(config: config, slot: Self.slot(record.hubKey)).write(
         Registration(apiEndpoint: record.apiEndpoint, accessToken: record.accessToken))
     }
 
     // The private key is made here and never leaves: only the public JWK and its fingerprint come back.
     AsyncFunction("ensurePushKey") { (options: RotateOptions?) throws -> [String: String] in
-      let key = try Self.keyPair().ensure(rotate: options?.rotate ?? false)
+      let key = try Self.keyPair(options?.hubKey).ensure(rotate: options?.rotate ?? false)
       return ["publicKeyJwk": key.jwk, "keyFingerprint": key.fingerprint]
     }
 
     // The hub holds the staged key: make it the one the extension opens pushes with.
-    AsyncFunction("commitPushKey") { (fingerprint: String) throws in
+    AsyncFunction("commitPushKey") { (fingerprint: String, options: SlotOptions?) throws in
       let config = try Self.config()
-      try Self.keyPair().commit(fingerprint: fingerprint)
+      try Self.keyPair(options?.hubKey).commit(fingerprint: fingerprint)
       // A fresh key answers the question the flag was asking.
       DecryptionFailureFlag(config: config)?.clear()
     }
 
-    AsyncFunction("currentKeyFingerprint") { () throws -> String? in
-      try Self.keyPair().currentFingerprint()
+    AsyncFunction("currentKeyFingerprint") { (options: SlotOptions?) throws -> String? in
+      try Self.keyPair(options?.hubKey).currentFingerprint()
     }
 
     AsyncFunction("appAttestSupported") { () throws -> Bool in
@@ -103,10 +112,15 @@ public final class PushKitModule: Module {
       try await Self.attestCall { try await Self.attest().assert(keyId: keyId, clientDataHashBase64: clientDataHash) }
     }
 
-    AsyncFunction("clearRegistration") { () throws in
+    AsyncFunction("clearRegistration") { (options: SlotOptions?) throws in
       let config = try Self.config()
-      try RegistrationStore(config: config).clear()
-      DecryptionFailureFlag(config: config)?.clear()
+      if options?.all == true {
+        try RegistrationStore.clearAll(config: config, store: KeychainSecretStore(config: config))
+        DecryptionFailureFlag(config: config)?.clear()
+      } else {
+        // One server's slot: the others keep decrypting.
+        try RegistrationStore(config: config, slot: Self.slot(options?.hubKey)).clear()
+      }
     }
 
     AsyncFunction("readDecryptionFailure") { () throws -> [String: Any]? in
@@ -116,7 +130,11 @@ public final class PushKitModule: Module {
     }
   }
 
-  private static func keyPair() throws -> PushKeyPair { PushKeyPair(config: try config()) }
+  private static func slot(_ hubKey: String?) -> PushSlot { hubKey.map { PushSlot.hub(key: $0) } ?? .legacy }
+
+  private static func keyPair(_ hubKey: String?) throws -> PushKeyPair {
+    PushKeyPair(config: try config(), slot: slot(hubKey))
+  }
 
   /// The key id lives in the app's own keychain group (nil access group), never the shared one.
   private static func attest() throws -> AppAttestSession {

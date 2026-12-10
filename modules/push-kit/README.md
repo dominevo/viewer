@@ -7,7 +7,7 @@ its props and `PushKitConfig` reads them (and refuses to run without them).
 - `ios/Core` pure Swift, `swift test` in `ios/`. Compiled into the app pod and the extension.
 - `ios/ServiceExtension` the notification service extension (decrypt, media, buttons, communication style).
 - `ios/ContentExtension` the notification content extension (`MediaView`, `ActionBar`, the view controller): media the service extension saved, and the buttons of the notification being shown.
-- `ios/Module` + `src/` the Expo module: `writeRegistration`, `clearRegistration`, `readDecryptionFailure`, `consumePendingIntent`; plus the app-side `NotificationDelegate`.
+- `ios/Module` + `src/` the Expo module (every key and registration call names the server it is for, `hubKey`): `writeRegistration`, `clearRegistration`, `readDecryptionFailure`, `consumePendingIntent`; plus the app-side `NotificationDelegate`.
 - `plugin/` the config plugin (both extension targets, App Group, keychain group, entitlements). Props are set per variant in `app.config.ts`.
 - `scripts/simulator-push.mjs` debug-only: seals a payload with the fixture key and `simctl push`es it. Observed 2026-12-10 (Xcode 26.6, iOS 18.5 and 26.5 simulators): `simctl push` does not launch the service extension, so the alert stays the neutral one; the extensions are tested on a device with a TestFlight build.
 
@@ -39,3 +39,5 @@ The `--live` flag adds a LIVE attachment to the sealed payload. A `simctl push` 
 ```bash
 node modules/push-kit/scripts/simulator-push.mjs --live "https://hub.example.com/embed/live?camera=1"
 ```
+
+**One key and one registration per server (planning#1118).** `PushSlot` names a server's slot (a hash of the app's server key); keychain items are suffixed per slot and rotate current/next/prev per slot. The unsuffixed items of an earlier build are the `legacy` slot, never deleted: the app keeps it for the server whose confirmed registration carries that key. `PushKeyIndex` (shared group) maps the fingerprint of every current and previous key to its slot and is rebuilt on every commit, write and clear. The relay payload carries `f`, the fingerprint of the key the envelope was sealed for; the extension tries that slot first, then legacy, then the others (an old hub sends no `f`), and the slot whose key opens the push also supplies the endpoint and token for its buttons (`PushKitUserInfo.slot`). Android has no push-kit module: `native` is null there and nothing decrypts.

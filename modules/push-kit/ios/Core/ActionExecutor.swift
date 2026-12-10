@@ -57,13 +57,16 @@ public final class ActionExecutor {
   private let intents: PendingIntentStore?
   private let http: HTTPSending
   private let credentials: ApiCredentials?
+  /// The credentials of the slot that opened a notification, when it names one.
+  private let credentialsForSlot: ((PushSlot) -> ApiCredentials?)?
   private let log: PushKitLog?
   private let now: () -> Date
 
   public init(
     intents: PendingIntentStore?, http: HTTPSending, credentials: ApiCredentials?, log: PushKitLog? = nil,
-    now: @escaping () -> Date = Date.init
+    now: @escaping () -> Date = Date.init, credentialsForSlot: ((PushSlot) -> ApiCredentials?)? = nil
   ) {
+    self.credentialsForSlot = credentialsForSlot
     self.intents = intents
     self.http = http
     self.credentials = credentials
@@ -74,15 +77,16 @@ public final class ActionExecutor {
   /// The real wiring for an extension or the app. Tokens are only READ here;
   /// a refresh in an extension would race the session the app owns.
   public static func live(config: PushKitConfig, log: PushKitLog?) -> ActionExecutor {
-    let registration = RegistrationStore(config: config)
-    var credentials: ApiCredentials?
-    if let token = (try? registration.accessToken()) ?? nil, let endpoint = (try? registration.apiEndpoint()) ?? nil,
-      let url = URL(string: endpoint), AttachmentPolicy.isDownloadable(url)
-    {
-      credentials = ApiCredentials(endpoint: url, token: token)
+    func credentials(_ slot: PushSlot) -> ApiCredentials? {
+      let registration = RegistrationStore(config: config, slot: slot)
+      guard let token = (try? registration.accessToken()) ?? nil, let endpoint = (try? registration.apiEndpoint()) ?? nil,
+        let url = URL(string: endpoint), AttachmentPolicy.isDownloadable(url)
+      else { return nil }
+      return ApiCredentials(endpoint: url, token: token)
     }
     return ActionExecutor(
-      intents: PendingIntentStore(config: config), http: URLSessionHTTP(), credentials: credentials, log: log)
+      intents: PendingIntentStore(config: config), http: URLSessionHTTP(), credentials: credentials(.legacy), log: log,
+      credentialsForSlot: credentials)
   }
 
   public func respond(
@@ -115,13 +119,15 @@ public final class ActionExecutor {
       }
       return await execute(
         button.action, notificationId: notificationId, tapURL: tapURL, requestIdentifier: requestIdentifier,
-        actionIdentifier: actionIdentifier)
+        actionIdentifier: actionIdentifier, slot: (userInfo[PushKitUserInfo.slot] as? String).map { PushSlot(id: $0) })
     }
   }
 
   public func execute(_ action: ActionModel, notificationId: String?, tapURL: String?, requestIdentifier: String? = nil,
-    actionIdentifier: String? = nil
+    actionIdentifier: String? = nil, slot: PushSlot? = nil
   ) async -> ActionOutcome {
+    // A notification that names its slot is served by that slot's token or by none, never by another's.
+    let credentials = slot.flatMap { named in credentialsForSlot?(named) ?? nil } ?? (slot == nil ? self.credentials : nil)
     switch action.resolve(hasToken: credentials != nil) {
     case .open(let id):
       return open(url: tapURL, notificationId: id, requestIdentifier: requestIdentifier, action: actionIdentifier)

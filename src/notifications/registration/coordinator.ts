@@ -6,7 +6,9 @@
  * itself: a failure becomes `failed` and the next `sync()` (the next foreground) tries again. Concurrent calls
  * share one run.
  *
- * The private key is made by the native module and never reaches JS; the hub holds the public half. A staged key
+ * The private key is made by the native module and never reaches JS; the hub holds the public half. Key and registration
+ * are kept per hub, in the slot of that hub's key (planning#1118); the one shared key an earlier build made stays as
+ * the legacy slot and is used only by the hub whose confirmed meta carries it. A staged key
  * becomes the one the extension opens pushes with (`commitKey`) only after the hub acknowledged it.
  *
  * A registration that could not be revoked is not forgotten: it goes on a persisted to-revoke list, drained on
@@ -33,7 +35,14 @@ export interface RegistrationMeta {
   readonly keyFingerprint: string
   readonly relayDeviceId?: string
   readonly appAttestKeyId?: string
+  /** `legacy`: this hub keeps using the one shared key of an earlier build. Absent: the hub has its own key slot. */
+  readonly keySlot?: 'legacy'
 }
+
+/** Where a hub's push key and registration live natively: its own slot, or the legacy one an earlier build wrote. */
+export type KeySlot = { readonly kind: 'legacy' } | { readonly kind: 'hub'; readonly hubKey: string }
+
+const LEGACY_SLOT: KeySlot = { kind: 'legacy' }
 
 export interface PushKeyMaterial {
   readonly publicKeyJwk: string
@@ -42,14 +51,15 @@ export interface PushKeyMaterial {
 
 export interface NativeRegistrationSink {
   isAvailable(): Promise<boolean>
-  write(registration: { apiEndpoint: string; accessToken?: string }): Promise<void>
-  clear(): Promise<void>
+  write(slot: KeySlot, registration: { apiEndpoint: string; accessToken?: string }): Promise<void>
+  /** One slot, or `'all'` (the switch went off): the other hubs' slots are untouched by a single one. */
+  clear(scope: KeySlot | 'all'): Promise<void>
   /** The key to hand the hub; `rotate` stages a new one. The private half stays native. */
-  ensureKey(rotate: boolean): Promise<PushKeyMaterial>
+  ensureKey(slot: KeySlot, rotate: boolean): Promise<PushKeyMaterial>
   /** The hub holds the staged key: make it current. */
-  commitKey(keyFingerprint: string): Promise<void>
-  /** The fingerprint of the key in use, or null when there is none. */
-  currentFingerprint(): Promise<string | null>
+  commitKey(slot: KeySlot, keyFingerprint: string): Promise<void>
+  /** The fingerprint of the key in use in that slot, or null when there is none. */
+  currentFingerprint(slot: KeySlot): Promise<string | null>
 }
 
 /**
@@ -109,6 +119,10 @@ export interface RegistrationCoordinator {
 const MAX_UNAUTHORIZED_ATTEMPTS = 5
 
 const NOT_REGISTERED: RegistrationState = { kind: 'not-registered' }
+
+function slotOf(hubKey: string, meta: RegistrationMeta | null): KeySlot {
+  return meta?.keySlot === 'legacy' ? LEGACY_SLOT : { kind: 'hub', hubKey }
+}
 
 function refOf(meta: PushRegistrationRef): PushRegistrationRef {
   return { deviceId: meta.deviceId, relayDeviceId: meta.relayDeviceId, appAttestKeyId: meta.appAttestKeyId, attempts: meta.attempts }
@@ -233,8 +247,24 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       await deps.meta.saveToRevoke([...queued, { ...refOf(legacy), refusedBy: legacy.refusedBy }])
       await deps.meta.removeLegacy()
     }
-    await deps.native.clear()
+    await deps.native.clear('all')
     if (provider !== null && hubKey !== null) await drain(provider, hubKey)
+  }
+
+  /**
+   * The one shared key an earlier build made belongs to the first hub whose confirmed meta holds its fingerprint;
+   * that hub keeps it (and does not register again for nothing). Every other hub gets a key of its own.
+   */
+  async function claimLegacySlot(hubKey: string, meta: RegistrationMeta): Promise<RegistrationMeta> {
+    if (meta.keySlot !== undefined) return meta
+    const legacyFingerprint = await deps.native.currentFingerprint(LEGACY_SLOT)
+    if (legacyFingerprint === null || legacyFingerprint !== meta.keyFingerprint) return meta
+    for (const other of await deps.meta.listHubKeys()) {
+      if (other !== hubKey && (await deps.meta.load(other))?.keySlot === 'legacy') return meta
+    }
+    const claimed: RegistrationMeta = { ...meta, keySlot: 'legacy' }
+    await deps.meta.save(hubKey, claimed)
+    return claimed
   }
 
   async function register(
@@ -243,9 +273,10 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     token: string,
     previous: RegistrationMeta | null,
   ): Promise<RegistrationState> {
+    const slot = slotOf(hubKey, previous)
     let key: PushKeyMaterial
     try {
-      key = await deps.native.ensureKey(false)
+      key = await deps.native.ensureKey(slot, false)
     } catch (e: unknown) {
       deps.onError('push key could not be made', e)
       return { kind: 'failed', reason: 'storage' }
@@ -276,18 +307,19 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       keyFingerprint: registration.keyFingerprint,
       relayDeviceId: registration.relayDeviceId,
       appAttestKeyId: registration.appAttestKeyId,
+      ...(slot.kind === 'legacy' ? { keySlot: 'legacy' as const } : {}),
     }
     try {
       if (registration.apiBaseUrl !== undefined) {
-        await deps.native.write({ apiEndpoint: registration.apiBaseUrl, accessToken: registration.accessToken })
+        await deps.native.write(slot, { apiEndpoint: registration.apiBaseUrl, accessToken: registration.accessToken })
       }
-      if ((await deps.native.currentFingerprint()) !== registration.keyFingerprint) {
-        await deps.native.commitKey(registration.keyFingerprint)
+      if ((await deps.native.currentFingerprint(slot)) !== registration.keyFingerprint) {
+        await deps.native.commitKey(slot, registration.keyFingerprint)
       }
       await deps.meta.save(hubKey, next)
     } catch (e: unknown) {
       deps.onError('registration could not be stored', e)
-      await deps.native.clear().catch(() => undefined)
+      await deps.native.clear(slot).catch(() => undefined)
       // The hub holds a registration the phone cannot name any more: revoke it later.
       await enqueue(refOf(next), hubKey).catch(() => undefined)
       return { kind: 'failed', reason: 'storage' }
@@ -298,9 +330,10 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
   }
 
   async function rotate(provider: PushRegistrationProvider, hubKey: string, meta: RegistrationMeta): Promise<RegistrationState> {
+    const slot = slotOf(hubKey, meta)
     let key: PushKeyMaterial
     try {
-      key = await deps.native.ensureKey(true)
+      key = await deps.native.ensureKey(slot, true)
     } catch (e: unknown) {
       deps.onError('push key could not be made', e)
       return { kind: 'failed', reason: 'storage' }
@@ -308,7 +341,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const result = await provider.rotateKey(refOf(meta), key.publicKeyJwk, key.keyFingerprint)
     if (!result.ok) return { kind: 'failed', reason: result.reason }
     try {
-      await deps.native.commitKey(key.keyFingerprint)
+      await deps.native.commitKey(slot, key.keyFingerprint)
       await deps.meta.save(hubKey, { ...meta, keyFingerprint: key.keyFingerprint })
     } catch (e: unknown) {
       deps.onError('rotated key could not be stored', e)
@@ -336,8 +369,9 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     if (token === null) return NOT_REGISTERED
     await resolveLegacy(provider, hubKey, token)
     await drain(provider, hubKey)
-    const meta = await deps.meta.load(hubKey)
-    if (meta === null) return register(provider, hubKey, token, null)
+    const stored = await deps.meta.load(hubKey)
+    if (stored === null) return register(provider, hubKey, token, null)
+    const meta = await claimLegacySlot(hubKey, stored)
 
     let current = meta
     if (meta.apnsToken !== token) {
@@ -350,7 +384,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       current = { ...meta, apnsToken: token }
       await deps.meta.save(hubKey, current)
     }
-    if ((await deps.native.currentFingerprint()) !== current.keyFingerprint) return rotate(provider, hubKey, current)
+    if ((await deps.native.currentFingerprint(slotOf(hubKey, current))) !== current.keyFingerprint) return rotate(provider, hubKey, current)
     return { kind: 'registered', deviceId: current.deviceId }
   }
 

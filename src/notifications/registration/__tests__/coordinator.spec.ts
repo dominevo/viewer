@@ -3,6 +3,7 @@ import {
   createRegistrationCoordinator,
   type CoordinatorDeps,
   type RegistrationMeta,
+  type KeySlot,
   type RegistrationState,
 } from '../coordinator.js'
 import { FakeRegistrationProvider } from '../fake-provider.js'
@@ -21,38 +22,57 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
   let hub: string | null = 'hub-a'
   let saved: readonly string[] = ['hub-a']
   let toRevoke: readonly RevokeEntry[] = []
-  const keys: { current: string | null; staged: string | null; counter: number } = {
-    current: null,
-    staged: null,
-    counter: 0,
+  /** One key pair per slot, as the native module keeps them: the legacy slot is named 'legacy'. */
+  const slots = new Map<string, { current: string | null; staged: string | null }>()
+  let counter = 0
+  const slotName = (slot: KeySlot): string => (slot.kind === 'legacy' ? 'legacy' : slot.hubKey)
+  const slotOf = (slot: KeySlot): { current: string | null; staged: string | null } => {
+    const name = slotName(slot)
+    const found = slots.get(name) ?? { current: null, staged: null }
+    slots.set(name, found)
+    return found
   }
-  const written: Array<{ apiEndpoint: string; accessToken?: string }> = []
+  /** The current hub's slot, for the single-hub specs. */
+  const keys = {
+    get current() {
+      return slotOf({ kind: 'hub', hubKey: 'hub-a' }).current
+    },
+    set current(value: string | null) {
+      slotOf({ kind: 'hub', hubKey: 'hub-a' }).current = value
+    },
+    get staged() {
+      return slotOf({ kind: 'hub', hubKey: 'hub-a' }).staged
+    },
+  }
+  const written: Array<{ apiEndpoint: string; accessToken?: string; slot: string }> = []
   const states: Array<{ state: RegistrationState; hubKey: string | null }> = []
   const deps: CoordinatorDeps = {
     resolveProvider: async () => (hidden ? null : provider),
     native: {
       isAvailable: async () => true,
-      write: async (r) => {
-        written.push(r)
+      write: async (slot, r) => {
+        written.push({ ...r, slot: slotName(slot) })
       },
-      clear: async () => {
-        keys.current = null
-        keys.staged = null
+      clear: async (scope) => {
+        if (scope === 'all') slots.clear()
+        else slots.delete(slotName(scope))
       },
-      ensureKey: async (rotate) => {
-        if (rotate || (keys.staged === null && keys.current === null)) {
-          keys.counter += 1
-          keys.staged = `fp-${keys.counter}`
+      ensureKey: async (slot, rotate) => {
+        const pair = slotOf(slot)
+        if (rotate || (pair.staged === null && pair.current === null)) {
+          counter += 1
+          pair.staged = `fp-${counter}`
         }
-        const fp = keys.staged ?? keys.current ?? ''
+        const fp = pair.staged ?? pair.current ?? ''
         return { publicKeyJwk: `jwk-of-${fp}`, keyFingerprint: fp }
       },
-      commitKey: async (fp) => {
-        if (keys.staged !== fp) throw new Error('no staged key')
-        keys.current = fp
-        keys.staged = null
+      commitKey: async (slot, fp) => {
+        const pair = slotOf(slot)
+        if (pair.staged !== fp) throw new Error('no staged key')
+        pair.current = fp
+        pair.staged = null
       },
-      currentFingerprint: async () => keys.current,
+      currentFingerprint: async (slot) => slotOf(slot).current,
     },
     meta: {
       load: async (k) => metas.get(k) ?? null,
@@ -88,6 +108,7 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
   return {
     provider,
     keys,
+    slots,
     written,
     states,
     coordinator: createRegistrationCoordinator(deps),
@@ -95,6 +116,9 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
     hideProvider: (v: boolean) => (hidden = v),
     setToken: (v: string | null) => (token = v),
     getMeta: (k = 'hub-a') => metas.get(k) ?? null,
+    seedMeta: (k: string, m: RegistrationMeta) => {
+      metas.set(k, m)
+    },
     getToRevoke: () => toRevoke.map(({ hubKey: _hubKey, ...ref }) => ref),
     getQueue: () => toRevoke,
     /** Entries of the current hub unless they say otherwise. */
@@ -116,6 +140,10 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
     },
     loseKey: () => {
       keys.current = null
+    },
+    /** A key from before slots: the one shared key an earlier build made. */
+    seedLegacyKey: (fp: string) => {
+      slots.set('legacy', { current: fp, staged: null })
     },
   }
 }
@@ -563,3 +591,78 @@ describe('registration per hub (planning#1117)', () => {
   })
 })
 
+
+describe('one push key per hub (planning#1118)', () => {
+  const metaWith = (deviceId: string, keyFingerprint: string): RegistrationMeta => ({
+    deviceId,
+    apnsToken: 'apns-1',
+    keyFingerprint,
+  })
+
+  it('each hub gets its own key slot, and rotating one leaves the other', async () => {
+    const t = setup()
+    await t.coordinator.sync()
+    t.setHub('hub-b')
+    await t.coordinator.sync()
+    expect([...t.slots.keys()].sort()).toEqual(['hub-a', 'hub-b'])
+    const before = t.slots.get('hub-b')?.current
+    expect(t.slots.get('hub-a')?.current).not.toBe(before)
+    // hub-a's key is lost: only hub-a rotates, into its own slot
+    t.setHub('hub-a')
+    t.loseKey()
+    await t.coordinator.sync()
+    expect(t.slots.get('hub-b')?.current).toBe(before)
+    expect(t.slots.get('hub-a')?.current).not.toBe(before)
+  })
+
+  it('a registration is written into the slot of the hub it came from', async () => {
+    const t = setup()
+    let host = 'a'
+    const register = t.provider.register.bind(t.provider)
+    t.provider.register = async (request) => {
+      const result = await register(request)
+      return result.ok
+        ? { ...result, registration: { ...result.registration, apiBaseUrl: `https://${host}.example`, accessToken: `tok-${host}` } }
+        : result
+    }
+    await t.coordinator.sync()
+    t.setHub('hub-b')
+    host = 'b'
+    await t.coordinator.sync()
+    expect(t.written).toEqual([
+      { apiEndpoint: 'https://a.example', accessToken: 'tok-a', slot: 'hub-a' },
+      { apiEndpoint: 'https://b.example', accessToken: 'tok-b', slot: 'hub-b' },
+    ])
+  })
+
+  it('the confirmed hub keeps the legacy key and does not register again; another hub gets its own', async () => {
+    const t = setup()
+    t.seedLegacyKey('fp-legacy')
+    t.seedMeta('hub-a', metaWith('dev-a', 'fp-legacy'))
+    t.seedMeta('hub-b', metaWith('dev-b', 'fp-legacy'))
+    expect(await t.coordinator.sync()).toEqual({ kind: 'registered', deviceId: 'dev-a' })
+    expect(t.provider.registered).toHaveLength(0)
+    expect(t.getMeta('hub-a')?.keySlot).toBe('legacy')
+    expect(t.slots.get('legacy')?.current).toBe('fp-legacy')
+    // hub-b shared that key: it now leaves it, rotating into a slot of its own
+    t.setHub('hub-b')
+    expect(await t.coordinator.sync()).toEqual({ kind: 'registered', deviceId: 'dev-b' })
+    expect(t.provider.keyRotations.map((r) => r.keyFingerprint)).toEqual([t.slots.get('hub-b')?.current])
+    expect(t.slots.get('hub-b')?.current).not.toBe('fp-legacy')
+    expect(t.getMeta('hub-b')?.keySlot).toBeUndefined()
+    expect(t.slots.get('legacy')?.current).toBe('fp-legacy')
+    // and hub-a is still on the legacy key
+    t.setHub('hub-a')
+    await t.coordinator.sync()
+    expect(t.provider.keyRotations).toHaveLength(1)
+  })
+
+  it('the switch off clears every slot, the legacy one included', async () => {
+    const t = setup()
+    t.seedLegacyKey('fp-legacy')
+    await t.coordinator.sync()
+    t.setEnabled(false)
+    await t.coordinator.sync()
+    expect(t.slots.size).toBe(0)
+  })
+})

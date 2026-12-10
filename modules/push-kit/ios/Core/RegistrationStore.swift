@@ -18,36 +18,48 @@ public struct Registration: Equatable {
 public struct RegistrationStore {
   private let config: PushKitConfig
   private let store: SecretStore
+  private let slot: PushSlot
 
-  public init(config: PushKitConfig, store: SecretStore) {
+  /// `slot` defaults to the legacy one: the single registration of an earlier build.
+  public init(config: PushKitConfig, store: SecretStore, slot: PushSlot = .legacy) {
     self.config = config
     self.store = store
+    self.slot = slot
   }
 
-  public init(config: PushKitConfig) {
-    self.init(config: config, store: KeychainSecretStore(config: config))
+  public init(config: PushKitConfig, slot: PushSlot = .legacy) {
+    self.init(config: config, store: KeychainSecretStore(config: config), slot: slot)
   }
 
-  public func privateKeyPem() throws -> String? { try string(config.privateKeyService) }
-  public func previousPrivateKeyPem() throws -> String? { try string(config.privateKeyPrevService) }
-  public func accessToken() throws -> String? { try string(config.authService) }
-  public func apiEndpoint() throws -> String? { try string(config.apiEndpointService) }
+  public func privateKeyPem() throws -> String? { try string(slot.scoped(config.privateKeyService)) }
+  public func previousPrivateKeyPem() throws -> String? { try string(slot.scoped(config.privateKeyPrevService)) }
+  public func accessToken() throws -> String? { try string(slot.scoped(config.authService)) }
+  public func apiEndpoint() throws -> String? { try string(slot.scoped(config.apiEndpointService)) }
 
   /// Replaces the endpoint and the token: an absent optional removes its item,
   /// so a token from a previous account cannot outlive a new registration.
   /// Never touches the key items.
   public func write(_ registration: Registration) throws {
-    try put(registration.apiEndpoint, service: config.apiEndpointService)
-    try put(registration.accessToken, service: config.authService)
+    try put(registration.apiEndpoint, service: slot.scoped(config.apiEndpointService))
+    try put(registration.accessToken, service: slot.scoped(config.authService))
+    try PushKeyIndex(config: config, store: store).add(slot)
   }
 
+  /// Removes this slot's registration and keys only; another server's slot stays.
   public func clear() throws {
     for service in [
       config.privateKeyService, config.privateKeyNextService, config.privateKeyPrevService,
       config.authService, config.apiEndpointService,
     ] {
-      try store.remove(service: service)
+      try store.remove(service: slot.scoped(service))
     }
+    try PushKeyIndex(config: config, store: store).drop(slot)
+  }
+
+  /// Sign-out of the whole device: every slot, the legacy one included.
+  public static func clearAll(config: PushKitConfig, store: SecretStore) throws {
+    let index = PushKeyIndex(config: config, store: store)
+    for slot in index.slots() { try RegistrationStore(config: config, store: store, slot: slot).clear() }
   }
 
   private func string(_ service: String) throws -> String? {
