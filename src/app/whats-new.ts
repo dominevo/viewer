@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.75',
+    date: '2026-12-10',
+    notes: {
+      en: ['Notifications: each server has its own encryption key on iOS'],
+      it: ['Notifiche: ogni server ha la propria chiave di cifratura su iOS'],
+    },
+  },
+  {
     version: '0.1.74',
     date: '2026-12-10',
     notes: {
