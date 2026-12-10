@@ -12,12 +12,11 @@
  */
 import { AppState, Platform } from 'react-native'
 import { createLogFileSink, type LogFileSink, type LogFileStore } from './log-file-sink.js'
-import { log, setLogSink } from './logger.js'
+import { log, setLogSink, LOG_FILE_SCOPE } from './logger.js'
 import { shareFile } from './share-file.js'
 
 const LOG_DIRECTORY = 'logs/'
 const EXPORT_FILE_NAME = 'dominevo-logs.txt'
-export const LOG_FILE_SCOPE = 'log-file'
 
 type FileSystemModule = typeof import('expo-file-system/legacy')
 

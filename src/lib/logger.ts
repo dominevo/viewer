@@ -58,8 +58,20 @@ const SHIP_REQUEUE_CAP = 400
 const SHIP_MAX_BATCH_CHARS = 128 * 1024
 /** At most one "this many lines were dropped" line per this long. */
 const SHIP_STATS_REPORT_MS = 60_000
-/** Scope of the shipper's own lines. Not on the always-ship list: a line about lines the hub refused must not be the next one it refuses. */
-const SHIP_SCOPE = 'log-ship'
+/** Scope of the shipper's own lines (what it dropped, and why). */
+export const SHIP_SCOPE = 'log-ship'
+/** Scope of the on-device file sink's own lines (`log-file-native.ts`). */
+export const LOG_FILE_SCOPE = 'log-file'
+
+/**
+ * Scopes that are NEVER queued for the hub — whatever the level, debug mode
+ * included. They are the pipeline talking about itself: a line saying "the hub
+ * refused these lines" must not be the next line it refuses (a hub answering
+ * 400 to everything would otherwise be fed one more batch a minute, for ever),
+ * and a line about this device's log file means nothing to a hub. They stay in
+ * the ring buffer and the file, which is where they are read.
+ */
+const NEVER_SHIP_SCOPES: ReadonlySet<string> = new Set([SHIP_SCOPE, LOG_FILE_SCOPE])
 
 /**
  * Scopes whose `info` lines ALWAYS ship, debug mode or not.
@@ -228,6 +240,7 @@ export function trimShipQueue(queue: readonly LogEntry[], cap: number): readonly
 
 /** Whether an entry should be queued for the hub. */
 export function shouldShip(level: LogLevel, scope: string, isVerbose: boolean): boolean {
+  if (NEVER_SHIP_SCOPES.has(scope)) return false
   if (isVerbose) return true
   if (level === 'warn' || level === 'error') return true
   return level === 'info' && ALWAYS_SHIP_SCOPES.has(scope)
