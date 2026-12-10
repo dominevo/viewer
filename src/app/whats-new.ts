@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.73',
+    date: '2026-12-10',
+    notes: {
+      en: [
+        'Confirmations, notices and prompts use the app dialog instead of the system one',
+        'On iOS a dialog closes with its buttons, not with a tap outside',
+      ],
+      it: [
+        "Conferme, avvisi e richieste usano la finestra dell'app invece di quella di sistema",
+        'Su iOS una finestra si chiude con i suoi pulsanti, non toccando fuori',
+      ],
+    },
+  },
+  {
     version: '0.1.72',
     date: '2026-12-10',
     notes: {
