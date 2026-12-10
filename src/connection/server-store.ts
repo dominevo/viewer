@@ -54,6 +54,19 @@ const K_TOKEN = (serverId: string): string => `v2.token.${secretKeySafe(serverId
  *  secret: never in the plain kv, never logged. */
 // i18n-ok: a persisted-storage key, never a translation key
 const K_REFRESH = (serverId: string): string => `v2.refresh.${secretKeySafe(serverId)}`
+/** A removed server's session kept for its pending revoke, in the SECRETS store. */
+// i18n-ok: a persisted-storage key, never a translation key
+const K_HELD = (serverId: string): string => `v2.heldsession.${secretKeySafe(serverId)}`
+
+/**
+ * A removed server's session, kept ONLY until the revoke of this phone at that hub has been answered
+ * (planning#1118): the removal deletes the tokens, and an unreachable hub is retried later with these.
+ */
+export interface HeldSession {
+  readonly serverUrl: string
+  readonly token: string
+  readonly refreshToken: string | null
+}
 
 /** One server's credentials: the access token, and the refresh token a
  *  refreshing session (D812) renews with — `null` for a session without one. */
@@ -300,6 +313,39 @@ export class ServerStore {
 
   async getRefreshToken(serverId: string): Promise<string | null> {
     return this.secrets.getItem(K_REFRESH(serverId))
+  }
+
+  /** Copy a server's session aside so a revoke the hub could not answer yet can be retried after the removal. */
+  async holdSession(server: ServerConfig): Promise<boolean> {
+    const token = await this.secrets.getItem(K_TOKEN(server.id))
+    if (token === null) return false
+    const held: HeldSession = { serverUrl: server.serverUrl, token, refreshToken: await this.secrets.getItem(K_REFRESH(server.id)) }
+    await this.secrets.setItem(K_HELD(server.id), JSON.stringify(held))
+    return true
+  }
+
+  async getHeldSession(serverId: string): Promise<HeldSession | null> {
+    const raw = await this.secrets.getItem(K_HELD(serverId))
+    if (raw === null) return null
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (typeof parsed !== 'object' || parsed === null) return null
+      const serverUrl: unknown = Reflect.get(parsed, 'serverUrl')
+      const token: unknown = Reflect.get(parsed, 'token')
+      const refreshToken: unknown = Reflect.get(parsed, 'refreshToken')
+      if (typeof serverUrl !== 'string' || typeof token !== 'string') return null
+      return { serverUrl, token, refreshToken: typeof refreshToken === 'string' ? refreshToken : null }
+    } catch {
+      return null
+    }
+  }
+
+  async putHeldSession(serverId: string, held: HeldSession): Promise<void> {
+    await this.secrets.setItem(K_HELD(serverId), JSON.stringify(held))
+  }
+
+  async dropHeldSession(serverId: string): Promise<void> {
+    await this.secrets.removeItem(K_HELD(serverId))
   }
 
   /** Sign out of ONE server: its tokens go, every other server keeps its own. */

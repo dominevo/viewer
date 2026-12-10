@@ -65,7 +65,7 @@ export type WireOutcome =
   | { readonly status: 'missing' }
   /** Anything else: network, 5xx, 429, a 400 (an input this hub does not
    *  take), an unreadable answer. `httpStatus` when the hub answered. */
-  | { readonly status: 'error'; readonly message: string; readonly httpStatus?: number }
+  | { readonly status: 'error'; readonly message: string; readonly httpStatus?: number; readonly detail?: string | null }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -132,7 +132,7 @@ export async function postTrpcMutation(opts: TrpcMutationInput): Promise<WireOut
   if (response.status === 403) return { status: 'forbidden', message: await readErrorMessage(response) }
   if (response.status === 404) return { status: 'missing' }
   if (!response.ok) {
-    return { status: 'error', message: `HTTP ${response.status}`, httpStatus: response.status }
+    return { status: 'error', message: `HTTP ${response.status}`, httpStatus: response.status, detail: await readErrorMessage(response) }
   }
   try {
     const envelope = TrpcResultEnvelopeSchema.parse(await response.json())

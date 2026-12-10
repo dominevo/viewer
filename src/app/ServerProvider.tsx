@@ -31,6 +31,7 @@ import { PER_SESSION_QUERY_PREFIXES, sessionIdentity } from './session-key.js'
 import { customServerName, fetchServerName } from '../connection/server-name.js'
 import { useSessionNotice } from '../auth/session-notice-store.js'
 import { useSessionRenewal, type AttachSystem, type RenewReason } from './use-session-renewal.js'
+import { revokePushForRemovedHub } from '../notifications/registration/runtime.js'
 import { deviceTargetsFor, forgetDeviceForServer, noteDeviceRefreshAnswer, signInWithDeviceCertificate } from '../device-cert/device-sign-in.js'
 import { deviceCertDeps } from '../device-cert/deps.js'
 import { setAutoLogin } from '../device-cert/device-session.js'
@@ -331,6 +332,9 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     async (targetId: string) => {
       const wasActive = targetId === serverId
       const target = (await store.getServers()).find((s) => s.id === targetId)
+      // Push and device at that hub, and its key slot on the phone, BEFORE the sign-out below ends the session the
+      // revoke is authorised by (and a retry holds aside).
+      if (target !== undefined) await revokePushForRemovedHub(targetId)
       if (target !== undefined) await endSessionOnHub(store, target, false, LOGOUT_WAIT_MS)
       // A removed hub leaves no live credential behind: revoke if reachable, forget either way.
       if (target !== undefined) await forgetDeviceForServer(store, target)

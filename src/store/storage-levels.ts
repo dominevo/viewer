@@ -85,6 +85,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'v2.pinnedRoute.', match: 'prefix', level: 'device', what: 'per-server pinned route' },
   { key: 'v2.token.', match: 'prefix', level: 'device', what: 'per-server session token (secure store)' },
   { key: 'v2.refresh.', match: 'prefix', level: 'device', what: 'per-server refresh token (secure store)' },
+  { key: 'v2.heldsession.', match: 'prefix', level: 'device', what: 'a removed server\'s session, kept until its push revoke is answered (secure store)' },
   { key: 'v2.hubLoginBounced', match: 'exact', level: 'device', what: 'hub login bounce flag (web session)' },
   { key: 'dominevo.runtime.exit-marker.v1', match: 'exact', level: 'device', what: 'last runtime exit' },
   { key: 'dominevo.activity.v1.', match: 'prefix', level: 'device', what: 'per-server activity list' },

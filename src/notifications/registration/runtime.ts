@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import Constants from 'expo-constants'
 import { create } from 'zustand'
 import { ServerStore, secretKeySafe } from '../../connection/server-store.js'
+import { secureKvStore } from '../../app/kv-secure-storage.js'
 import { asyncKvStore } from '../../app/kv-async-storage.js'
 import { defaultDeviceName } from '../../device-cert/runtime.js'
 import { log } from '../../lib/logger.js'
@@ -25,6 +26,8 @@ import { createPersonalDeviceIdentity } from './device-identity.js'
 import { createHubPushApi } from './hub-push-calls.js'
 import { createHubRelayProvider } from './hub-relay-provider.js'
 import type { PushRegistrationProvider } from './provider.js'
+import { retryRemovedHubRevokes, revokeOnRemove, type RemovedHubDeps } from './removed-hub-revoke.js'
+import { createRemovedHubSession } from './removed-hub-wire.js'
 import { selectRegistrationProvider } from './provider-selection.js'
 import type { RelayAttestPort, RelayFetch } from './relay-client.js'
 
@@ -280,7 +283,61 @@ function getCoordinator(): RegistrationCoordinator {
   return coordinator
 }
 
+function removedHubDeps(): RemovedHubDeps {
+  const store = new ServerStore(asyncKvStore, { secrets: secureKvStore })
+  return {
+    meta: metaStore,
+    native: lazyPushKitSink(),
+    sessions: {
+      hold: async (hubKey) => {
+        const server = (await store.getServers()).find((s) => s.id === hubKey)
+        return server === undefined ? false : store.holdSession(server)
+      },
+      get: (hubKey) => store.getHeldSession(hubKey),
+      put: (hubKey, held) => store.putHeldSession(hubKey, held),
+      drop: (hubKey) => store.dropHeldSession(hubKey),
+    },
+    remainingHubKeys: async () => (await store.getServers()).map((server) => server.id),
+    connect: (held, hubKey) => {
+      const session = createRemovedHubSession({ held, onRenewed: (renewed) => store.putHeldSession(hubKey, renewed) })
+      const provider = createHubRelayProvider({
+        hub: session.hub,
+        attest: lazyAttestPort(),
+        fetch: relayFetch,
+        identity: createPersonalDeviceIdentity(),
+        onError: (message, error) => {
+          log.warn('notifications', message, { error: error instanceof Error ? error.message : String(error) })
+        },
+      })
+      return { provider, session }
+    },
+    onInfo: (message, detail) => {
+      log.info('notifications', message, { detail: String(detail) })
+    },
+  }
+}
+
+/**
+ * Call right before a saved server is removed, while its session still exists: queues this phone's registration at
+ * that hub for revoke, clears that hub's slot and meta on the phone, and tries the revoke once. Never throws.
+ */
+export async function revokePushForRemovedHub(hubKey: string): Promise<void> {
+  try {
+    await revokeOnRemove(removedHubDeps(), hubKey)
+  } catch (error: unknown) {
+    log.warn('notifications', 'revoke on hub removal failed', { error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
 /** Call after the switch changes and whenever the app comes to the foreground. */
-export function syncPushRegistration(): Promise<RegistrationState> {
-  return getCoordinator().sync()
+export async function syncPushRegistration(): Promise<RegistrationState> {
+  const state = await getCoordinator().sync()
+  // A removed hub is never connected again: its owed revokes are retried here, on the same trigger.
+  try {
+    const deps = removedHubDeps()
+    await retryRemovedHubRevokes(deps, await deps.remainingHubKeys())
+  } catch (error: unknown) {
+    log.warn('notifications', 'retry of removed-hub revokes failed', { error: error instanceof Error ? error.message : String(error) })
+  }
+  return state
 }
