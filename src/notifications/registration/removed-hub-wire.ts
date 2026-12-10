@@ -7,7 +7,7 @@
  * handed to `onRenewed` so the next retry starts from it.
  */
 import { z } from 'zod'
-import { postTrpcMutation, type FetchLike, type WireOutcome } from '../../auth/hub-auth-wire.js'
+import { getTrpcQuery, postTrpcMutation, type FetchLike, type WireOutcome } from '../../auth/hub-auth-wire.js'
 import type { HeldSession } from '../../connection/server-store.js'
 import type { HubPushApi, HubPushResult } from './hub-push-calls.js'
 import type { PushRegistrationFailureReason } from './provider.js'
@@ -64,14 +64,17 @@ export function createRemovedHubSession(deps: RemovedHubSessionDeps): RemovedHub
     return true
   }
 
-  async function authed(procedure: string, input: unknown): Promise<WireOutcome> {
-    const first = await call(procedure, input)
+  const query = (procedure: string, input: unknown): Promise<WireOutcome> =>
+    getTrpcQuery({ baseUrl: held.serverUrl, procedure, input, bearer: held.token, timeoutMs: 15_000, ...fetchOpt })
+
+  async function authed(run: (procedure: string, input: unknown) => Promise<WireOutcome>, procedure: string, input: unknown): Promise<WireOutcome> {
+    const first = await run(procedure, input)
     if (first.status !== 'unauthorized') return first
-    return (await renew()) ? call(procedure, input) : first
+    return (await renew()) ? run(procedure, input) : first
   }
 
   async function revoking(procedure: string, input: unknown): Promise<HubPushResult<true>> {
-    const outcome = await authed(procedure, input)
+    const outcome = await authed(call, procedure, input)
     if (outcome.status === 'ok') return { ok: true, value: true }
     if (outcome.status === 'error' && ALREADY_GONE.test(outcome.detail ?? '')) return { ok: true, value: true }
     return { ok: false, reason: reasonOf(outcome) }
@@ -79,7 +82,7 @@ export function createRemovedHubSession(deps: RemovedHubSessionDeps): RemovedHub
 
   const hub: HubPushApi = {
     async getPushRelayInfo() {
-      const outcome = await authed('personalDeviceApp.getPushRelayInfo', {})
+      const outcome = await authed(query, 'personalDeviceApp.getPushRelayInfo', {})
       if (outcome.status !== 'ok') return { ok: false, reason: reasonOf(outcome) }
       const info = RelayInfoSchema.safeParse(outcome.data)
       return info.success ? { ok: true, value: info.data } : { ok: false, reason: 'rejected' }

@@ -144,6 +144,11 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
   let perHub = false
   let inFlight: { readonly hubKey: string | null; readonly promise: Promise<RegistrationState> } | null = null
 
+  /** A sync that was running when its hub was removed must write nothing for it: the removal already forgot that hub. */
+  async function stillSaved(hubKey: string): Promise<boolean> {
+    return (await deps.savedHubKeys()).includes(hubKey)
+  }
+
   async function enqueue(ref: PushRegistrationRef, hubKey: string): Promise<void> {
     const queued = await deps.meta.loadToRevoke()
     if (queued.some((entry) => entry.deviceId === ref.deviceId && entry.hubKey === hubKey)) return
@@ -282,6 +287,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     previous: RegistrationMeta | null,
   ): Promise<RegistrationState> {
     const slot = slotOf(hubKey, previous, perHub)
+    if (!(await stillSaved(hubKey))) return NOT_REGISTERED
     let key: PushKeyMaterial
     try {
       key = await deps.native.ensureKey(slot, false)
@@ -306,6 +312,12 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       return { kind: 'failed', reason: result.reason }
     }
     const { registration } = result
+    if (!(await stillSaved(hubKey))) {
+      // Removed while the hub answered: nothing is written for it, and what the hub made is revoked.
+      deps.onInfo?.('hub removed during registration, result dropped', hubKey)
+      await enqueue(refOf({ deviceId: registration.deviceId, relayDeviceId: registration.relayDeviceId, appAttestKeyId: registration.appAttestKeyId }), hubKey).catch(() => undefined)
+      return NOT_REGISTERED
+    }
     // The hub may hand back the id of a registration still queued for revoke: that entry would now unregister
     // the fresh one, so it goes.
     await dropQueued(registration.deviceId, hubKey).catch(() => undefined)
@@ -339,6 +351,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
 
   async function rotate(provider: PushRegistrationProvider, hubKey: string, meta: RegistrationMeta): Promise<RegistrationState> {
     const slot = slotOf(hubKey, meta, perHub)
+    if (!(await stillSaved(hubKey))) return NOT_REGISTERED
     let key: PushKeyMaterial
     try {
       key = await deps.native.ensureKey(slot, true)
@@ -348,6 +361,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     }
     const result = await provider.rotateKey(refOf(meta), key.publicKeyJwk, key.keyFingerprint)
     if (!result.ok) return { kind: 'failed', reason: result.reason }
+    if (!(await stillSaved(hubKey))) return NOT_REGISTERED
     try {
       await deps.native.commitKey(slot, key.keyFingerprint)
       await deps.meta.save(hubKey, { ...meta, keyFingerprint: key.keyFingerprint })
@@ -391,6 +405,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
         return { kind: 'failed', reason: updated.reason }
       }
       current = { ...meta, apnsToken: token }
+      if (!(await stillSaved(hubKey))) return NOT_REGISTERED
       await deps.meta.save(hubKey, current)
     }
     if ((await deps.native.currentFingerprint(slotOf(hubKey, current, perHub))) !== current.keyFingerprint) return rotate(provider, hubKey, current)

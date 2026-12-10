@@ -101,33 +101,14 @@ async function readErrorMessage(response: Response): Promise<string | null> {
   }
 }
 
-/** POST one tRPC mutation. Never throws — callers branch on the outcome. */
-export async function postTrpcMutation(opts: TrpcMutationInput): Promise<WireOutcome> {
-  const fetchFn = opts.fetchFn ?? fetch
-  const url = `${trimTrailingSlash(opts.baseUrl)}/trpc/${opts.procedure}`
-  let response: Response
-  const controller = opts.timeoutMs === undefined ? null : new AbortController()
-  const timer = controller === null ? null : setTimeout(() => controller.abort(), opts.timeoutMs)
-  try {
-    response = await fetchFn(url, {
-      ...(controller !== null ? { signal: controller.signal } : {}),
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...(opts.bearer !== undefined ? { authorization: `Bearer ${opts.bearer}` } : {}),
-        ...(opts.headers ?? {}),
-      },
-      ...(opts.credentials !== undefined ? { credentials: opts.credentials } : {}),
-      body: opts.input === undefined ? VOID_BODY : JSON.stringify({ json: opts.input }),
-    })
-  } catch (error) {
-    return {
-      status: 'error',
-      message: error instanceof Error ? error.message : 'Network request failed',
-    }
-  } finally {
-    if (timer !== null) clearTimeout(timer)
-  }
+/** The url of one tRPC procedure; a query carries its superjson input in the query string. */
+export function trpcUrl(baseUrl: string, procedure: string, queryInput?: unknown): string {
+  const base = `${trimTrailingSlash(baseUrl)}/trpc/${procedure}`
+  return queryInput === undefined ? base : `${base}?input=${encodeURIComponent(JSON.stringify({ json: queryInput }))}`
+}
+
+/** Reads a tRPC answer into the wire outcome, whichever verb carried it. */
+async function readOutcome(response: Response): Promise<WireOutcome> {
   if (response.status === 401) return { status: 'unauthorized', message: await readErrorMessage(response) }
   if (response.status === 403) return { status: 'forbidden', message: await readErrorMessage(response) }
   if (response.status === 404) return { status: 'missing' }
@@ -140,6 +121,48 @@ export async function postTrpcMutation(opts: TrpcMutationInput): Promise<WireOut
   } catch {
     return { status: 'error', message: 'Unexpected response shape' }
   }
+}
+
+async function send(url: string, init: RequestInit, opts: Pick<TrpcMutationInput, 'fetchFn' | 'timeoutMs'>): Promise<WireOutcome> {
+  const fetchFn = opts.fetchFn ?? fetch
+  const controller = opts.timeoutMs === undefined ? null : new AbortController()
+  const timer = controller === null ? null : setTimeout(() => controller.abort(), opts.timeoutMs)
+  let response: Response
+  try {
+    response = await fetchFn(url, { ...(controller !== null ? { signal: controller.signal } : {}), ...init })
+  } catch (error) {
+    return { status: 'error', message: error instanceof Error ? error.message : 'Network request failed' }
+  } finally {
+    if (timer !== null) clearTimeout(timer)
+  }
+  return readOutcome(response)
+}
+
+/** POST one tRPC mutation. Never throws — callers branch on the outcome. */
+export function postTrpcMutation(opts: TrpcMutationInput): Promise<WireOutcome> {
+  return send(
+    trpcUrl(opts.baseUrl, opts.procedure),
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(opts.bearer !== undefined ? { authorization: `Bearer ${opts.bearer}` } : {}),
+        ...(opts.headers ?? {}),
+      },
+      ...(opts.credentials !== undefined ? { credentials: opts.credentials } : {}),
+      body: opts.input === undefined ? VOID_BODY : JSON.stringify({ json: opts.input }),
+    },
+    opts,
+  )
+}
+
+/** GET one tRPC query (a cap method of kind `query`). Never throws. */
+export function getTrpcQuery(opts: Omit<TrpcMutationInput, 'credentials' | 'headers'>): Promise<WireOutcome> {
+  return send(
+    trpcUrl(opts.baseUrl, opts.procedure, opts.input ?? {}),
+    { method: 'GET', headers: { ...(opts.bearer !== undefined ? { authorization: `Bearer ${opts.bearer}` } : {}) } },
+    opts,
+  )
 }
 
 /**

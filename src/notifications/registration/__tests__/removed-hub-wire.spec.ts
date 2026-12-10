@@ -53,4 +53,26 @@ describe('removed hub wire session', () => {
     expect(seen).toEqual(['Bearer tok-1', 'Bearer tok-2'])
     expect(renewed).toEqual(['tok-2/ref-2'])
   })
+
+  it('sends each call with the verb and url of its cap kind', async () => {
+    const calls: Array<[string, string]> = []
+    const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push([init?.method ?? '', url])
+      return ok({ relayBaseUrl: 'https://relay', hubId: 'h' })
+    })
+    const session = createRemovedHubSession({
+      held: { serverUrl: 'https://b.example.com', token: 't', refreshToken: null },
+      fetchFn,
+      onRenewed: async () => undefined,
+    })
+    await session.hub.getPushRelayInfo()
+    await session.hub.unregisterPush(7)
+    await session.removeDevice(7)
+    const input = encodeURIComponent(JSON.stringify({ json: {} }))
+    expect(calls).toEqual([
+      ['GET', `https://b.example.com/trpc/personalDeviceApp.getPushRelayInfo?input=${input}`],
+      ['POST', 'https://b.example.com/trpc/personalDeviceApp.unregisterPush'],
+      ['POST', 'https://b.example.com/trpc/personalDeviceApp.unregister'],
+    ])
+  })
 })

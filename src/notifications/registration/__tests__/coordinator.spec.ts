@@ -21,6 +21,8 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
   let legacy: LegacyRegistrationMeta | null = null
   let hub: string | null = 'hub-a'
   let saved: readonly string[] = ['hub-a']
+  /** Until a spec says which hubs are saved, the bound hub is one of them (it is connected). */
+  let savedExplicit = false
   let toRevoke: readonly RevokeEntry[] = []
   /** One key pair per slot, as the native module keeps them: the legacy slot is named 'legacy'. */
   const slots = new Map<string, { current: string | null; staged: string | null }>()
@@ -98,7 +100,7 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
       },
     },
     hubKey: () => hub,
-    savedHubKeys: async () => saved,
+    savedHubKeys: async () => (savedExplicit || hub === null ? saved : [...new Set([...saved, hub])]),
     isEnabled: async () => enabled,
     readToken: async () => token,
     appId: 'app.test',
@@ -139,6 +141,7 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
       hub = k
     },
     setSaved: (k: readonly string[]) => {
+      savedExplicit = true
       saved = k
     },
     loseKey: () => {
@@ -697,5 +700,31 @@ describe('a binary without key slots keeps the one shared key (planning#1118)', 
     t.seedMeta('hub-a', { deviceId: 'dev-a', apnsToken: 'apns-1', keyFingerprint: 'fp-legacy' })
     await t.coordinator.sync()
     expect(t.getMeta('hub-a')?.keySlot).toBeUndefined()
+  })
+
+  it('a sync still running when its hub is removed writes no meta, no slot and no registration for it', async () => {
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const t = setup()
+    const register = t.provider.register.bind(t.provider)
+    let asked = false
+    t.provider.register = async (request) => {
+      asked = true
+      await gate
+      return register(request)
+    }
+    const pending = t.coordinator.sync()
+    await vi.waitFor(() => expect(asked).toBe(true))
+    // the operator removes the hub while the registration is in flight
+    t.setSaved([])
+    release()
+    await pending
+    expect(t.getMeta('hub-a')).toBeNull()
+    expect(t.slots.get('hub-a')?.current ?? null).toBeNull()
+    expect(t.written).toEqual([])
+    // what the hub made is queued for revoke, not forgotten
+    expect(t.getQueue().map((e) => [e.deviceId, e.hubKey])).toEqual([['fake-device-1', 'hub-a']])
   })
 })
