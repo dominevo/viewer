@@ -11,6 +11,11 @@
  * from the SDK's error class identity across the self-contained-addon
  * boundary. Only `UNAUTHORIZED` counts — a `FORBIDDEN` on a single
  * permission-gated cap must NOT log the user out.
+ *
+ * A 401 that never reached the hub's tRPC handler (a reverse proxy, an auth
+ * gateway answering an HTML or plain body) has no envelope: the client error
+ * then carries no code, only the HTTP status at `meta.response.status`. That
+ * 401 is the same "session not accepted" and counts too.
  */
 
 function readCode(value: unknown): string | null {
@@ -31,6 +36,11 @@ export function isUnauthorizedError(err: unknown): boolean {
   if (typeof shape === 'object' && shape !== null && readCode(Reflect.get(shape, 'data')) === 'UNAUTHORIZED') {
     return true
   }
+
+  // No envelope: only the transport's own HTTP status says 401.
+  const meta = Reflect.get(err, 'meta')
+  const response = typeof meta === 'object' && meta !== null ? Reflect.get(meta, 'response') : null
+  if (typeof response === 'object' && response !== null && Reflect.get(response, 'status') === 401) return true
 
   // Last-resort: some transports flatten the code into the message.
   const message = Reflect.get(err, 'message')

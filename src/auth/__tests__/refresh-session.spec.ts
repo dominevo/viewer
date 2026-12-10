@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { TRPCClientError } from '@trpc/client'
 import { renewSession, type RenewClient } from '../refresh-session.js'
 import type { FetchLike } from '../hub-auth-wire.js'
 
@@ -51,6 +52,14 @@ function client(over: {
 }
 
 const unauthorized = (): Error => Object.assign(new Error('UNAUTHORIZED'), { data: { code: 'UNAUTHORIZED' } })
+/** What tRPC really throws for FORBIDDEN: the shape carries the code and httpStatus 403. */
+const forbiddenClientError = (): Error =>
+  TRPCClientError.from({
+    error: { message: 'FORBIDDEN', code: -32003, data: { code: 'FORBIDDEN', httpStatus: 403, path: 'auth.createHandoffCode' } },
+  })
+/** A non-JSON answer (a proxy): the client error has no data, only the response in `meta`. */
+const envelopelessClientError = (status: number): Error =>
+  new TRPCClientError('Unexpected token < in JSON', { meta: { response: new Response('<html>', { status }) } })
 const badRequest = (): Error => Object.assign(new Error('BAD_REQUEST'), { data: { code: 'BAD_REQUEST' } })
 
 describe('renewSession — a refreshing session (D812)', () => {
@@ -141,11 +150,27 @@ describe('renewSession — a session without a refresh token', () => {
     expect(await renewSession({ serverUrl: HUB, refreshToken: null, currentToken: 'x', client: live.client })).toEqual({ status: 'refused' })
   })
 
-  it.each([401, 403])('an HTTP %i on the live connection (no tRPC code) is refused', async (httpStatus) => {
+  it('a FORBIDDEN on the handoff (a scoped or share token) is NOT a sign-out: failed', async () => {
     const live = client({ create: async () => {
-      throw Object.assign(new Error('Request failed'), { data: { httpStatus } })
+      throw forbiddenClientError()
+    } })
+    const out = await renewSession({ serverUrl: HUB, refreshToken: null, currentToken: 'x', client: live.client })
+    expect(out.status).toBe('failed')
+  })
+
+  it('a 401 with no tRPC envelope (a proxy body) is refused, read from meta.response.status', async () => {
+    const live = client({ create: async () => {
+      throw envelopelessClientError(401)
     } })
     expect(await renewSession({ serverUrl: HUB, refreshToken: null, currentToken: 'x', client: live.client })).toEqual({ status: 'refused' })
+  })
+
+  it('a 502 with no envelope stays transient', async () => {
+    const live = client({ create: async () => {
+      throw envelopelessClientError(502)
+    } })
+    const out = await renewSession({ serverUrl: HUB, refreshToken: null, currentToken: 'x', client: live.client })
+    expect(out.status).toBe('failed')
   })
 
   it('any other failure is transient', async () => {

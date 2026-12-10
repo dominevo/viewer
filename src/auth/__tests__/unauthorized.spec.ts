@@ -19,6 +19,12 @@ describe('isUnauthorizedError', () => {
     expect(isUnauthorizedError({ shape: { data: { code: 'FORBIDDEN' } } })).toBe(false)
   })
 
+  it('detects a 401 with no envelope from meta.response.status, and not a 403 or 502', () => {
+    expect(isUnauthorizedError({ meta: { response: { status: 401 } } })).toBe(true)
+    expect(isUnauthorizedError({ meta: { response: { status: 403 } } })).toBe(false)
+    expect(isUnauthorizedError({ meta: { response: { status: 502 } } })).toBe(false)
+  })
+
   it('is false for non-auth errors and non-objects', () => {
     expect(isUnauthorizedError({ data: { code: 'INTERNAL_SERVER_ERROR' } })).toBe(false)
     expect(isUnauthorizedError(new Error('network down'))).toBe(false)
