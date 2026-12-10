@@ -212,6 +212,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         categoryId: "dominevo-dynamic",
         // The relay accepts TestFlight / store attestations only (planning#957).
         appAttestEnvironment: "production",
+        // SPIKE planning#972: the doorbell ring as an incoming call. Never in a production
+        // build until the feature ships: a binary that registers for call pushes must
+        // report every one of them to the system as a call.
+        ring: !isProduction,
       },
     ],
     // LAN HTTP. Not `android.usesCleartextTraffic` — that key is not on

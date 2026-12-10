@@ -1,0 +1,10 @@
+<resources>
+  <string name="ring_channel_name">Doorbell calls</string>
+  <string name="ring_channel_description">Rings like a call when someone presses a doorbell.</string>
+  <string name="ring_talk_channel_name">Doorbell call in progress</string>
+  <string name="ring_caller_fallback">Doorbell</string>
+  <string name="ring_incoming_text">Someone is at the door</string>
+  <string name="ring_ongoing_text">Talking</string>
+  <string name="ring_answer">Answer</string>
+  <string name="ring_decline">Decline</string>
+</resources>

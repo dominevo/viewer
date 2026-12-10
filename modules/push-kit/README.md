@@ -39,3 +39,12 @@ The `--live` flag adds a LIVE attachment to the sealed payload. A `simctl push` 
 ```bash
 node modules/push-kit/scripts/simulator-push.mjs --live "https://hub.example.com/embed/live?camera=1"
 ```
+
+## Ring (SPIKE, planning#972)
+
+A doorbell press shown as an incoming call. Off unless the plugin prop `ring: true` is set (the app config sets it for non-production variants only). Design, limits and plan: `docs/spikes/972-call-system.md`.
+
+- `ios/Core/RingPayload.swift` the wire shape (`ring: { v, op, cid, dev, nam?, hub?, exp?, rsn? }`, sealed or clear), the call id derived from the event id, and the answered-call record. Pure, `swift test`.
+- `ios/Module/RingCallCenter.swift` the call-push registry and the system call provider. It starts from `RingAppDelegateSubscriber` at launch, never from JS. EVERY call push is reported as a call before its handler returns, including one that cannot be read, is expired or cancels an unknown ring (reported, then ended).
+- `android/` the call-style notification with a full-screen intent (`RingNotifier`, `RingActivity`), Decline / Hang up (`RingActionReceiver`) and the microphone foreground service (`RingTalkService`). There is no push transport on Android yet: a ring is shown by `simulateRing` only.
+- `src/index.ts` `voipToken`, `consumeAnsweredRing`, `onRingEvent`, `endRingCall`, `simulateRing`, and the Android-only talk-service and full-screen-intent calls. All no-ops without the native module.

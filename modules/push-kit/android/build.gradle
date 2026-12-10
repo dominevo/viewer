@@ -1,0 +1,19 @@
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'expo.modules.dominevopushkit'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.dominevopushkit"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // NotificationCompat.CallStyle (1.10+) and ServiceCompat.startForeground with a type (1.12+).
+  implementation "androidx.core:core-ktx:1.13.1"
+}

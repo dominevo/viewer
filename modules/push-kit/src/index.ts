@@ -165,3 +165,102 @@ export async function appAttestAssert(keyId: string, clientDataHash: string): Pr
   if (native === null || typeof native.appAttestAssert !== 'function') throw new Error('app attest unavailable')
   return native.appAttestAssert(keyId, clientDataHash)
 }
+
+// ── The doorbell ring as an incoming call (planning#972, SPIKE) ─────────────
+//
+// A second native module (`PushKitRing`), iOS and Android. Null on web and on
+// a binary built before it existed: every function below then does nothing.
+
+/** One ring as it travels on the wire: `cid` is the hub's event id, `dev` the camera. */
+export interface RingWire {
+  readonly v: 1
+  readonly op: 'ring' | 'cancel'
+  readonly cid: string
+  readonly dev: number
+  readonly nam?: string
+  readonly hub?: string
+  /** Epoch milliseconds after which the hub no longer considers the ring live. */
+  readonly exp?: number
+}
+
+/** What native reports when a ring is answered; unvalidated (the app parses it). */
+export type RingEventBody = Readonly<Record<string, unknown>>
+
+export type RingEventName = 'onVoipToken' | 'onRingAnswered' | 'onRingEnded' | 'onRingAudio'
+
+interface RingSubscription {
+  remove(): void
+}
+
+interface RingNative {
+  isRingEnabled(): Promise<boolean>
+  voipToken(): Promise<string | null>
+  consumeAnsweredRing(): Promise<RingEventBody | null>
+  endCall(callId: string): Promise<void>
+  simulateRing(ring: RingWire): Promise<boolean>
+  addListener(event: RingEventName, listener: (body: RingEventBody) => void): RingSubscription
+  /** Android only. */
+  canUseFullScreenIntent?(): Promise<boolean>
+  openFullScreenIntentSettings?(): Promise<boolean>
+  startTalkService?(callId: string, deviceId: number, name: string | null): Promise<void>
+  stopTalkService?(): Promise<void>
+}
+
+const ringNative = requireOptionalNativeModule<RingNative>('PushKitRing')
+
+/** True when this binary carries the ring module (it may still be switched off in the build). */
+export const isRingAvailable = ringNative !== null
+
+/** True when this build registered for call pushes (iOS) or can show a ring (Android). */
+export async function isRingEnabled(): Promise<boolean> {
+  return (await ringNative?.isRingEnabled()) === true
+}
+
+/** The iOS call-push token (hex), or null: Android, a build with the ring off, or no token yet. */
+export async function voipToken(): Promise<string | null> {
+  return (await ringNative?.voipToken()) ?? null
+}
+
+/** The ring answered before JS was listening. Read AND removed. */
+export async function consumeAnsweredRing(): Promise<RingEventBody | null> {
+  return (await ringNative?.consumeAnsweredRing()) ?? null
+}
+
+/** Hang up: ends the system call (iOS) or the ring / talk notification (Android). */
+export async function endRingCall(callId: string): Promise<void> {
+  await ringNative?.endCall(callId)
+}
+
+/** Debug: shows a ring exactly as a call push would. False when nothing was shown. */
+export async function simulateRing(ring: RingWire): Promise<boolean> {
+  return (await ringNative?.simulateRing(ring)) === true
+}
+
+/** Subscribes to a native ring event; the returned function unsubscribes. A no-op without the module. */
+export function onRingEvent(event: RingEventName, listener: (body: RingEventBody) => void): () => void {
+  if (ringNative === null) return () => undefined
+  const subscription = ringNative.addListener(event, listener)
+  return () => subscription.remove()
+}
+
+/** Android 14+: false when the lock-screen ring needs the user's grant. True everywhere else. */
+export async function canUseFullScreenIntent(): Promise<boolean> {
+  if (ringNative === null || typeof ringNative.canUseFullScreenIntent !== 'function') return true
+  return (await ringNative.canUseFullScreenIntent()) === true
+}
+
+export async function openFullScreenIntentSettings(): Promise<boolean> {
+  if (ringNative === null || typeof ringNative.openFullScreenIntentSettings !== 'function') return false
+  return (await ringNative.openFullScreenIntentSettings()) === true
+}
+
+/** Android: holds the microphone for the answered call. Call it from the visible call screen only. */
+export async function startRingTalkService(callId: string, deviceId: number, name: string | null): Promise<void> {
+  if (ringNative === null || typeof ringNative.startTalkService !== 'function') return
+  await ringNative.startTalkService(callId, deviceId, name)
+}
+
+export async function stopRingTalkService(): Promise<void> {
+  if (ringNative === null || typeof ringNative.stopTalkService !== 'function') return
+  await ringNative.stopTalkService()
+}

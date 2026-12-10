@@ -19,6 +19,10 @@ export interface PushKitPluginProps {
   deploymentTarget?: string
   /** `com.apple.developer.devicecheck.appattest-environment`. Default `production`; `none` leaves it out. */
   appAttestEnvironment?: 'production' | 'development' | 'none'
+  /** Doorbell ring as an incoming call: call-push registration + the `voip` background mode. Default false. */
+  ring?: boolean
+  /** The caller name when a ring names no camera. Default `Doorbell`. */
+  ringCallerLabel?: string
 }
 
 export interface PushKitOptions {
@@ -37,6 +41,8 @@ export interface PushKitOptions {
   communication: boolean
   deploymentTarget: string
   appAttestEnvironment: 'production' | 'development' | 'none'
+  ring: boolean
+  ringCallerLabel: string
 }
 
 export type Entitlements = Record<string, unknown>
@@ -46,6 +52,8 @@ export function resolveOptions(
   props?: PushKitPluginProps,
 ): PushKitOptions
 export function infoPlistKeys(options: PushKitOptions): Record<string, string>
+export function ringInfoPlistKeys(options: PushKitOptions): Record<string, string | boolean>
+export function backgroundModes(existing: string[] | undefined, options: PushKitOptions): string[]
 export function appEntitlements(existing: Entitlements, options: PushKitOptions): Entitlements
 export function extensionEntitlements(options: PushKitOptions): Entitlements
 export function extensionInfoPlist(options: PushKitOptions): Record<string, unknown>

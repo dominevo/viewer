@@ -28,6 +28,10 @@ function resolveOptions(expoConfig, props = {}) {
     deploymentTarget: props.deploymentTarget || "15.1",
     // The push relay accepts production attestations only (TestFlight / store builds, planning#957 Q2).
     appAttestEnvironment: props.appAttestEnvironment || "production",
+    // Doorbell ring as an incoming call (planning#972). Off unless asked for: a build that
+    // registers for call pushes must report every one of them to the system as a call.
+    ring: props.ring === true,
+    ringCallerLabel: props.ringCallerLabel || "Doorbell",
   };
 
   if (!["production", "development", "none"].includes(options.appAttestEnvironment)) {
@@ -97,6 +101,20 @@ function extensionEntitlements(options) {
     "com.apple.security.application-groups": [options.appGroup],
     "keychain-access-groups": [`$(AppIdentifierPrefix)${options.keychainGroup}`],
   };
+}
+
+const RING_BACKGROUND_MODE = "voip";
+
+/** App only: the switch `RingCallCenter` reads. Empty when the ring is off. */
+function ringInfoPlistKeys(options) {
+  if (!options.ring) return {};
+  return { PushKitRingEnabled: true, PushKitRingCallerLabel: options.ringCallerLabel };
+}
+
+/** `UIBackgroundModes` with the call mode added when the ring is on; otherwise unchanged. */
+function backgroundModes(existing, options) {
+  const modes = existing || [];
+  return options.ring ? unique([...modes, RING_BACKGROUND_MODE]) : modes;
 }
 
 /** The keys every extension target carries, whatever its point. */
@@ -176,6 +194,8 @@ function unique(list) {
 module.exports = {
   resolveOptions,
   infoPlistKeys,
+  ringInfoPlistKeys,
+  backgroundModes,
   appEntitlements,
   extensionEntitlements,
   extensionInfoPlist,

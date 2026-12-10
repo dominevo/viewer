@@ -22,6 +22,8 @@ const {
 const {
   resolveOptions,
   infoPlistKeys,
+  ringInfoPlistKeys,
+  backgroundModes,
   appEntitlements,
   extensionEntitlements,
   extensionSpecs,
@@ -36,7 +38,10 @@ function withPushKit(config, props) {
   const options = resolveOptions(config, props);
 
   config = withInfoPlist(config, (cfg) => {
-    Object.assign(cfg.modResults, infoPlistKeys(options));
+    Object.assign(cfg.modResults, infoPlistKeys(options), ringInfoPlistKeys(options));
+    if (options.ring) {
+      cfg.modResults.UIBackgroundModes = backgroundModes(cfg.modResults.UIBackgroundModes, options);
+    }
     if (options.communication) {
       cfg.modResults.NSUserActivityTypes = unique([
         ...(cfg.modResults.NSUserActivityTypes || []),

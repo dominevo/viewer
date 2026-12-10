@@ -504,6 +504,14 @@
       "favourite": "Aggiungi ai preferiti",
       "unfavourite": "Rimuovi dai preferiti"
     },
+    "call": {
+      "connecting": "Connessione…",
+      "talking": "Microfono attivo",
+      "listenOnly": "Questa camera non ha l'audio bidirezionale. Puoi guardare e ascoltare.",
+      "muteMic": "Disattiva microfono",
+      "unmuteMic": "Attiva microfono",
+      "hangUp": "Riaggancia"
+    },
     "cameraDetail": {
       "fallbackName": "Telecamera #{{id}}",
       "mute": "Disattiva audio",

@@ -5,8 +5,10 @@ import {
   extensionEntitlements,
   extensionSpecs,
   extensionInfoPlist,
+  backgroundModes,
   infoPlistKeys,
   resolveOptions,
+  ringInfoPlistKeys,
 } from '../options'
 
 const ios = { bundleIdentifier: 'app.example.viewer', appleTeamId: 'TEAM123456' }
@@ -142,5 +144,20 @@ describe('push kit plugin options', () => {
       ).toThrow(/suffixes/)
       expect(() => resolveOptions({ ios }, { contentExtensionName: 'bad name' })).toThrow(/plain identifier/)
     })
+  })
+
+  it('keeps the ring off unless a build asks for it', () => {
+    const off = resolveOptions({ ios })
+    expect(ringInfoPlistKeys(off)).toEqual({})
+    expect(backgroundModes(['audio'], off)).toEqual(['audio'])
+    // The extensions never get the switch: only the app registers for call pushes.
+    expect(Object.keys(extensionInfoPlist(resolveOptions({ ios }, { ring: true })))).not.toContain('PushKitRingEnabled')
+  })
+
+  it('writes the switch and the call background mode when the ring is on', () => {
+    const on = resolveOptions({ ios }, { ring: true })
+    expect(ringInfoPlistKeys(on)).toEqual({ PushKitRingEnabled: true, PushKitRingCallerLabel: 'Doorbell' })
+    expect(backgroundModes(['audio', 'voip'], on)).toEqual(['audio', 'voip'])
+    expect(backgroundModes(undefined, on)).toEqual(['voip'])
   })
 })

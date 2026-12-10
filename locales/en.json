@@ -504,6 +504,14 @@
       "favourite": "Add to favourites",
       "unfavourite": "Remove from favourites"
     },
+    "call": {
+      "connecting": "Connecting…",
+      "talking": "Microphone on",
+      "listenOnly": "This camera has no two-way audio. You can watch and listen.",
+      "muteMic": "Mute microphone",
+      "unmuteMic": "Unmute microphone",
+      "hangUp": "Hang up"
+    },
     "cameraDetail": {
       "fallbackName": "Camera #{{id}}",
       "mute": "Mute",

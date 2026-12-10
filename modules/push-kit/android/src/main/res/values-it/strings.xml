@@ -1,0 +1,10 @@
+<resources>
+  <string name="ring_channel_name">Chiamate dal campanello</string>
+  <string name="ring_channel_description">Squilla come una chiamata quando qualcuno suona un campanello.</string>
+  <string name="ring_talk_channel_name">Chiamata dal campanello in corso</string>
+  <string name="ring_caller_fallback">Campanello</string>
+  <string name="ring_incoming_text">C\'è qualcuno alla porta</string>
+  <string name="ring_ongoing_text">In conversazione</string>
+  <string name="ring_answer">Rispondi</string>
+  <string name="ring_decline">Rifiuta</string>
+</resources>
