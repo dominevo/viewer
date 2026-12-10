@@ -43,17 +43,31 @@ function fake() {
   return { createBrowser, emit: (s: MdnsService) => handlers?.onService(s), fail: () => handlers?.onError(new Error('x')) }
 }
 
+/**
+ * The search is bounded by a timer in the hook. A real, short bound raced the
+ * mount itself: on a loaded host the first render outlasted it, the search
+ * ended, and a hub emitted afterwards was dropped. So no spec here lets real
+ * time end a search: the bound is out of reach unless a spec owns the clock.
+ */
+const SEARCH_NEVER_TIMES_OUT_MS = 24 * 60 * 60_000
+const SEARCH_TIMEOUT_MS = 50
+
 async function mount(f: ReturnType<typeof fake>, props: LoginScreenProps = {}): Promise<void> {
-  const merged: LoginScreenProps = { discovery: { createBrowser: f.createBrowser, timeoutMs: 50 }, ...props }
+  const merged: LoginScreenProps = { discovery: { createBrowser: f.createBrowser, timeoutMs: SEARCH_NEVER_TIMES_OUT_MS }, ...props }
   // Called as a function inside a component: its hooks run in that render.
   const Harness = () => LoginScreen(merged)
   mountScreen(React.createElement(Harness))
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    // Under a faked clock the macrotask turn is taken by advancing it by nothing.
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0)
+    else await new Promise((resolve) => setTimeout(resolve, 0))
   })
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 describe('login — hubs found on the LAN', () => {
   it('shows a pending state first, never "none found"', async () => {
@@ -96,8 +110,15 @@ describe('login — hubs found on the LAN', () => {
   })
 
   it('says so when nothing is found, and offers Search again', async () => {
-    await mount(fake())
-    expect(await screen.findByText('No hub found on this network', undefined, { timeout: 1000 })).toBeTruthy()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const f = fake()
+    await mount(f, { discovery: { createBrowser: f.createBrowser, timeoutMs: SEARCH_TIMEOUT_MS } })
+    // One tick short of the bound the search is still open: nothing is claimed absent.
+    act(() => void vi.advanceTimersByTime(SEARCH_TIMEOUT_MS - 1))
+    expect(screen.getByText('Searching your network…')).toBeTruthy()
+    expect(screen.queryByText('No hub found on this network')).toBeNull()
+    act(() => void vi.advanceTimersByTime(1))
+    expect(screen.getByText('No hub found on this network')).toBeTruthy()
     expect(screen.getByText('Search again')).toBeTruthy()
   })
 
