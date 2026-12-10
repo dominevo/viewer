@@ -30,6 +30,15 @@ describe('which app is on screen follows the route', () => {
   })
 })
 
+describe('a tap on the Viewer from a shell page', () => {
+  it.each(['/general-settings', '/account'])('%s replaces to the Viewer home', (pathname) => {
+    expect(planGoApp({ catalog, target: 'viewer', storeAppId: null, pathname })).toEqual({
+      appId: null,
+      move: { kind: 'replace', route: '/cameras' },
+    })
+  })
+})
+
 describe('a tap in the drawer', () => {
   it('Media from the tabs navigates to /media and keeps the store on the Viewer', () => {
     expect(planGoApp({ catalog, target: 'media', storeAppId: null, pathname: '/cameras' })).toEqual({

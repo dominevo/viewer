@@ -20,6 +20,9 @@ export type Translate = (label: AppLabel) => string
 /** The shell's own screen for what every app shares: theme, language, updates, network, diagnostics, data. */
 export const GENERAL_SETTINGS_PATH = '/general-settings'
 
+/** The shell's own screen for the signed-in user's access: tokens, sessions, passkeys. */
+export const ACCOUNT_PATH = '/account'
+
 /** The Admin page where a user manages their own access (tokens, sessions, passkeys). */
 
 export interface ShellApp {

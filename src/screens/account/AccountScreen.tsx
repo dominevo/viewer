@@ -27,6 +27,7 @@ import { ScreenHeader } from '../../components/ScreenHeader.js'
 import { KeyboardAwareScrollView } from '../../components/ui/KeyboardInset.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING } from '../../theme/tokens.js'
+import { ACCOUNT_PATH } from '../../apps/shell-model.js'
 import { SettingsGrid } from '../settings/SettingsGrid.js'
 import { ThisDeviceSection, useThisDeviceSectionVisible } from './ThisDeviceSection.js'
 import { TokensSection } from './tokens/TokensSection.js'
@@ -38,7 +39,7 @@ import { ActiveSessionsSection } from './sign-in/ActiveSessionsSection.js'
 import { ReauthProvider } from '../settings/sign-in/ReauthSheet.js'
 
 /** The Account route; the drawer opens it and `/settings/sign-in` redirects to it. */
-export const ACCOUNT_PATH = '/account'
+export { ACCOUNT_PATH }
 
 export function AccountScreen() {
   const { t } = useTranslation()

@@ -6,6 +6,7 @@
  */
 import { findApp, hostedAppOf, nativeRouteOf, type AppCatalog, type AppInfo } from './app-catalog.js'
 import type { AppId } from './app-launch.js'
+import { ACCOUNT_PATH, GENERAL_SETTINGS_PATH } from './shell-model.js'
 
 /** The cameras tabs: where the Viewer app opens. */
 export const VIEWER_HOME_ROUTE = '/cameras'
@@ -66,7 +67,9 @@ export interface GoAppInput {
 export function planGoApp({ catalog, target, storeAppId, pathname }: GoAppInput): GoAppPlan | null {
   const info = findApp(catalog, target)
   if (info === null) return null
-  const onNative = nativeAppAt(catalog, pathname) !== null
+  // A shell page (General settings, Account) is not the Viewer's home either: a tap on the Viewer leaves it.
+  const onNative =
+    nativeAppAt(catalog, pathname) !== null || isOnRoute(pathname, GENERAL_SETTINGS_PATH) || isOnRoute(pathname, ACCOUNT_PATH)
   const route = nativeRouteOf(info.app.entry)
   if (route !== null) {
     if (storeAppId === null && isOnRoute(pathname, route)) return null
