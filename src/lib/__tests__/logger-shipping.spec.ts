@@ -66,6 +66,17 @@ describe('shouldShip', () => {
   })
 })
 
+describe('the pipeline does not ship lines about itself', () => {
+  // A line saying "the hub refused these lines" must not be the next line the
+  // hub refuses, and a line about the on-device file is about this device only.
+  it.each(['log-ship', 'log-file'])('never queues %s, at any level, debug mode included', (scope) => {
+    for (const level of ['debug', 'info', 'warn', 'error'] as const) {
+      expect(shouldShip(level, scope, false)).toBe(false)
+      expect(shouldShip(level, scope, true)).toBe(false)
+    }
+  })
+})
+
 describe('trimShipQueue', () => {
   const entry = (id: number, scope: string): LogEntry => ({
     id,

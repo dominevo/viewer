@@ -287,4 +287,23 @@ describe('flushing against the ingest', () => {
     expect(lines).toHaveLength(1)
     expect(lines[0]?.data).toEqual({ invalid: 1, tooLarge: 0, overflow: 0, rejectedByHub: 0 })
   })
+
+  it('the drop report stays on the device in debug mode too', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(response(400)).mockResolvedValue(response(200))
+    const { log, flushLogsNow, setLogVerbose, useLogStore } = await loadLogger(fetchMock)
+    setLogVerbose(true)
+    log.error(SCOPE, 'a')
+    await flushLogsNow()
+    expect(useLogStore.getState().entries.some((e) => e.scope === 'log-ship')).toBe(true)
+    log.debug(SCOPE, 'b')
+    await flushLogsNow()
+    const shippedScopes = fetchMock.mock.calls.flatMap((call) => {
+      const init: unknown = call[1]
+      const body: unknown = typeof init === 'object' && init !== null ? Reflect.get(init, 'body') : undefined
+      const parsed: unknown = typeof body === 'string' ? JSON.parse(body) : null
+      const entries: unknown = typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'entries') : null
+      return Array.isArray(entries) ? entries.map((e: unknown) => (typeof e === 'object' && e !== null ? Reflect.get(e, 'scope') : null)) : []
+    })
+    expect(shippedScopes).toEqual([SCOPE, SCOPE])
+  })
 })
