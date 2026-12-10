@@ -37,13 +37,23 @@ const CAMERAS = [
 const LEFT = ['timeline-date-pill', 'timeline-nav-camera'] as const
 const RIGHT = ['timeline-action-linked', 'timeline-action-settings', 'timeline-action-quality'] as const
 
+/**
+ * The chip's width depends on the day number: a two-digit day ("10") is as wide as the compact
+ * "Today" caption makes the bar, a one-digit day is not. Pin the calendar (only `Date`, the specs
+ * wait on real timers) to a one-digit day, local noon, so the bar they measure never depends on
+ * the day the suite runs.
+ */
+const PINNED_NOW = new Date(2026, 11, 9, 12, 0, 0)
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: PINNED_NOW })
   setTestPlatform('ios')
   useShellHeaderStore.setState({ owners: [] })
 })
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   setTestPlatform('ios')
 })
 
