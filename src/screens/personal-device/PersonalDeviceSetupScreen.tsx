@@ -58,6 +58,13 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
     })
   }, [])
 
+  // Postpone: leave without `setupDone`, so the setup is offered again at the next sign-in or launch.
+  // The route is no app's page, so the toolbar draws no Back of its own: this is the way out.
+  const postpone = (): void => {
+    if (router.canGoBack()) router.back()
+    else router.replace('/')
+  }
+
   const finish = async (): Promise<void> => {
     await patchPersonalDeviceSettings({ setupDone: true })
     router.back()
@@ -119,7 +126,7 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }} testID="personal-device-setup">
-      <ScreenHeader title={t('v2.personalDevice.setup.title')} />
+      <ScreenHeader title={t('v2.personalDevice.setup.title')} onBack={postpone} />
       <KeyboardAwareScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.xl, paddingBottom: SPACING['3xl'], gap: SPACING['2xl'] }}
@@ -159,6 +166,7 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
             <Row icon={ShieldCheck} label={t('v2.personalDevice.setup.onlyYourHub')} />
             {error !== null ? <Text testID="personal-device-setup-error" style={{ color: colors.danger, fontSize: TYPOGRAPHY.size.md }}>{error}</Text> : null}
             <Button testID="personal-device-register" label={t('v2.personalDevice.setup.register')} onPress={() => void register()} busy={busy} disabled={deps === null || name.trim().length === 0 || !loaded} />
+            <Button testID="personal-device-postpone" kind="secondary" label={t('v2.personalDevice.setup.notNow')} onPress={postpone} />
             {others.length > 0 ? (
               <Section title={t('v2.personalDevice.setup.adoptTitle')}>
                 {others.map((device, index) => (

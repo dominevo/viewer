@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.67',
+    date: '2026-12-10',
+    notes: {
+      en: ['Phone setup waits for sign-in and can be postponed'],
+      it: ['La configurazione del telefono attende l\'accesso e si può rimandare'],
+    },
+  },
+  {
     version: '0.1.66',
     date: '2026-12-09',
     notes: {
