@@ -4808,7 +4808,9 @@
       "roots": "Scegli da dove iniziare",
       "empty": "Nessuna cartella qui",
       "unavailable": "Su questo hub non è possibile sfogliare le cartelle.",
-      "failed": "Impossibile aprire questa cartella."
+      "failed": "Impossibile aprire questa cartella.",
+      "typePath": "Scrivi un percorso",
+      "go": "Vai"
     },
     "appSections": {
       "settings": "Impostazioni"

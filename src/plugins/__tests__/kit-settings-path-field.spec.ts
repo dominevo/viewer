@@ -195,4 +195,50 @@ describe('SettingsSchemaForm: a node-path field', () => {
       expect(browsed().at(-1)).toEqual({ nodeId: 'agent-3', path: '/' })
     })
   })
+
+  describe('a typed path', () => {
+    const jumpTo = async (path: string): Promise<void> => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Choose folder' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Type a path' }))
+      fireEvent.change(screen.getByRole('textbox', { name: 'Type a path' }), { target: { value: path } })
+      fireEvent.click(button('Go'))
+    }
+
+    it('jumps the sheet to that folder, which can then be chosen', async () => {
+      mount()
+      await jumpTo(' /mnt/media ')
+      await screen.findByRole('menuitem', { name: 'series' })
+      expect(screen.queryByRole('textbox')).toBeNull()
+      expect(hubCalls().filter((c) => c.path === 'filesystemBrowse.browse').at(-1)?.input).toEqual({ nodeId: 'hub', path: '/mnt/media' })
+      fireEvent.click(button('Choose this folder'))
+      await screen.findByText('/mnt/media')
+    })
+
+    it('reaches another drive of a Windows node, which has nothing above it', async () => {
+      const drives = (input: unknown): unknown => {
+        const path = typeof input === 'object' && input !== null && 'path' in input ? input.path : ''
+        if (path === 'D:\\') return { path: 'D:\\', entries: [{ name: 'films', path: 'D:\\films' }], freeBytes: 1, totalBytes: 2 }
+        if (path === '/') return { path: 'C:\\', entries: [{ name: 'Users', path: 'C:\\Users' }], freeBytes: 1, totalBytes: 2 }
+        throw new Error(`ENOENT: ${String(path)}`)
+      }
+      mount({}, { 'filesystemBrowse.listAllowedRoots': [], 'filesystemBrowse.browse': drives })
+      await jumpTo('D:\\')
+      await screen.findByRole('menuitem', { name: 'films' })
+      expect(screen.queryByRole('menuitem', { name: '..' })).toBeNull()
+      expect(screen.queryByRole('menuitem', { name: 'Users' })).toBeNull()
+      fireEvent.click(button('Choose this folder'))
+      await screen.findByText('D:\\')
+    })
+
+    it('a path that does not open says so in the sheet, which stays where it was', async () => {
+      mount()
+      await jumpTo('/nope')
+      await screen.findByText('This folder could not be opened.')
+      expect(screen.getByRole('textbox', { name: 'Type a path' })).toBeTruthy()
+      expect(row('mnt')).toBeTruthy()
+      fireEvent.click(row('recordings'))
+      await screen.findByText('No folders here')
+      expect(screen.queryByText('This folder could not be opened.')).toBeNull()
+    })
+  })
 })

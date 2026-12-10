@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { folderCrumbs, isWithinRoot, startLocation, topLocation, upLocation } from '../folder-sheet-model.js'
+import { folderCrumbs, isWithinRoot, startLocation, topLocation, typedLocation, upLocation } from '../folder-sheet-model.js'
 
 describe('folder sheet: where it opens', () => {
   it('opens on the stored folder', () => {
@@ -65,5 +65,19 @@ describe('folder sheet: where ".." leads', () => {
       expect(folderCrumbs('/srv/media/a', ['/srv/media']).map((c) => c.label)).toEqual(['/srv/media', 'a'])
       expect(upLocation('/srv/media', ['/srv/media'])).toBeNull()
     })
+  })
+})
+
+describe('folder sheet: a typed path', () => {
+  it('leads to the path as written, and nowhere while nothing is typed', () => {
+    expect(typedLocation('  /mnt/media ')).toEqual({ kind: 'folder', path: '/mnt/media' })
+    expect(typedLocation('D:\\')).toEqual({ kind: 'folder', path: 'D:\\' })
+    expect(typedLocation('   ')).toBeNull()
+  })
+
+  it('another drive has nothing above it and its own trail', () => {
+    expect(upLocation('D:\\', ['C:\\'])).toBeNull()
+    expect(upLocation('D:\\films', ['C:\\'])).toEqual({ kind: 'folder', path: 'D:\\' })
+    expect(folderCrumbs('D:\\films', ['C:\\']).map((crumb) => crumb.path)).toEqual(['D:\\', 'D:\\films'])
   })
 })

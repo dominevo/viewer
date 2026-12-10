@@ -4808,7 +4808,9 @@
       "roots": "Choose where to start",
       "empty": "No folders here",
       "unavailable": "Folders cannot be browsed on this hub.",
-      "failed": "This folder could not be opened."
+      "failed": "This folder could not be opened.",
+      "typePath": "Type a path",
+      "go": "Go"
     },
     "appSections": {
       "settings": "Settings"

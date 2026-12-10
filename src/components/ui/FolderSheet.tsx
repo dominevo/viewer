@@ -1,20 +1,22 @@
 /**
  * FolderSheet — choose a folder on a node (planning#1111): a sheet with the current folder as a
  * tappable breadcrumb, its sub-folders as rows ("..": up, a row: enter) and one "Choose this folder"
- * action. It knows no transport: the disk arrives as a `PathSource` (the ui-library's headless path
+ * action. A "Type a path" row under the breadcrumb opens a text field that jumps to the typed (or
+ * pasted) folder — the way to a place the rows do not lead to, such as another drive of a Windows
+ * node. It knows no transport: the disk arrives as a `PathSource` (the ui-library's headless path
  * model). Read-only — it creates nothing, and reports a folder only when the action is pressed.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { PathListing, PathSource } from '@dominevo/ui-library/headless'
 
-import { ArrowUp, ChevronRight, FolderOpen } from '../../lib/icons.js'
+import { ArrowUp, ChevronRight, FolderOpen, Pencil } from '../../lib/icons.js'
 import { log } from '../../lib/logger.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { CONTROL, ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { Button } from './Button.js'
-import { folderCrumbs, startLocation, upLocation, type FolderLocation } from './folder-sheet-model.js'
+import { folderCrumbs, startLocation, typedLocation, upLocation, type FolderLocation } from './folder-sheet-model.js'
 import { MenuRow } from './MenuRow.js'
 import { SheetHeader } from './SheetHeader.js'
 import { SheetModal } from './SheetModal.js'
@@ -47,6 +49,8 @@ export function FolderSheet({ visible, onClose, source, value, onChoose, unavail
   const [shown, setShown] = useState<Shown | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<Failure | null>(null)
+  /** The path being typed; `null` while the "Type a path" row is closed. */
+  const [typed, setTyped] = useState<string | null>(null)
   /** Only the latest navigation may land: a slow listing must not replace a newer one. */
   const turn = useRef(0)
 
@@ -90,6 +94,7 @@ export function FolderSheet({ visible, onClose, source, value, onChoose, unavail
     const mine = ++turn.current
     setShown(null)
     setFailure(null)
+    setTyped(null)
     setBusy(true)
     void (async () => {
       try {
@@ -107,6 +112,13 @@ export function FolderSheet({ visible, onClose, source, value, onChoose, unavail
     })()
     // `value` seeds only the opening; the sheet is re-read when it opens or its source changes.
   }, [visible, source]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A typed path that opens closes the field; one that does not keeps it, with the reason below it.
+  const jump = (): void => {
+    const target = typedLocation(typed ?? '')
+    if (target === null) return
+    void go(target).then((opened) => (opened ? setTyped(null) : undefined))
+  }
 
   const folder = shown?.location.kind === 'folder' ? shown.location.path : null
   const up = folder === null ? null : upLocation(folder, roots)
@@ -134,6 +146,27 @@ export function FolderSheet({ visible, onClose, source, value, onChoose, unavail
       ) : shown !== null ? (
         <Text style={[styles.note, { color: colors.foregroundSubtle }]}>{t('v2.folderSheet.roots')}</Text>
       ) : null}
+      {shown !== null || failure !== null ? (
+        typed === null ? (
+          <MenuRow icon={Pencil} label={t('v2.folderSheet.typePath')} onPress={() => setTyped(folder ?? '')} testID={`${testID}-type`} />
+        ) : (
+          <View style={styles.typeRow}>
+            <TextInput
+              value={typed}
+              onChangeText={setTyped}
+              onSubmitEditing={jump}
+              autoFocus
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="go"
+              accessibilityLabel={t('v2.folderSheet.typePath')}
+              testID={`${testID}-path`}
+              style={[styles.typeInput, { color: colors.foreground, backgroundColor: colors.surface, borderColor: colors.border }]}
+            />
+            <Button label={t('v2.folderSheet.go')} kind="secondary" disabled={typedLocation(typed) === null} busy={busy} onPress={jump} testID={`${testID}-go`} />
+          </View>
+        )
+      ) : null}
       {failure !== null ? <Text style={[styles.note, { color: colors.danger }]} testID={`${testID}-error`}>{t(failure === 'unavailable' ? 'v2.folderSheet.unavailable' : 'v2.folderSheet.failed')}</Text> : null}
       <ScrollView style={styles.list} contentContainerStyle={styles.rows} keyboardShouldPersistTaps="handled">
         {up !== null ? <MenuRow icon={ArrowUp} label={t('v2.folderSheet.parent')} onPress={() => void go(up)} testID={`${testID}-up`} /> : null}
@@ -155,6 +188,8 @@ const styles = StyleSheet.create({
   crumbs: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACING.xs, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm },
   crumb: { minHeight: CONTROL.sm, justifyContent: 'center', flexShrink: 1 },
   crumbText: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
+  typeRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm },
+  typeInput: { flex: 1, minWidth: 0, borderWidth: 1, borderRadius: RADIUS.md, paddingHorizontal: SPACING.md, paddingVertical: SPACING.md, fontSize: TYPOGRAPHY.size.lg },
   note: { fontSize: TYPOGRAPHY.size.md, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm },
   list: { flexGrow: 0, minHeight: CONTROL.lg * 4 },
   rows: { paddingVertical: SPACING.sm },

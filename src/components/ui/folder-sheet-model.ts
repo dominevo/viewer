@@ -19,6 +19,12 @@ export function startLocation(value: string, roots: readonly string[]): FolderLo
   return topLocation(roots)
 }
 
+/** Where a typed path leads; `null` while nothing is typed. The text is taken as written, bar the spaces around it. */
+export function typedLocation(text: string): FolderLocation | null {
+  const path = text.trim()
+  return path === '' ? null : { kind: 'folder', path }
+}
+
 export function topLocation(roots: readonly string[]): FolderLocation {
   const only = roots.length === 1 ? roots[0] : undefined
   return only === undefined ? ROOTS : { kind: 'folder', path: only }

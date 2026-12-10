@@ -185,7 +185,8 @@ the viewer's own rows; one definition, two renderers. Field types drawn: `text`,
 `password`, `info` (HTML read as plain text), `editable-array` (rows of the scalar field types above,
 `reorderable`, `fixedRows`, `rowTitleTemplate`, `minRows` / `maxRows`), `node-path` (a folder on the
 field's node, chosen in a sheet that walks `filesystemBrowse` from the top of that node's disk; a
-chosen folder can be removed again; `list` keeps one row per folder and stores an array or, with
+chosen folder can be removed again; a "Type a path" row in the sheet jumps to a typed or pasted
+folder, such as another drive of a Windows node; `list` keeps one row per folder and stores an array or, with
 `listStorage: 'lines'`, one path per line; a hub that has no folder browsing, or refuses it to the
 session, gets a typed field instead (one path per line for a `lines` list; a list stored as an array
 is then a read-only "Edit in the admin UI" row); a node named by a field the form lacks is a read-only
