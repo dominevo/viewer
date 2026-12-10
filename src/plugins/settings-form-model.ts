@@ -160,6 +160,13 @@ function parseField(raw: unknown): SettingsField | null {
       return { ...base, kind: 'text', initial: initialOf(raw, '') }
     case 'textarea':
       return { ...base, kind: 'textarea', initial: initialOf(raw, '') }
+    case 'node-path':
+      // A folder on a node, typed: the viewer has no folder browser. One path is a text field; a list
+      // stored one path per line is a textarea and keeps the stored text byte for byte. A list stored
+      // as an array stays read-only, since a text cell would write a string over it.
+      if (raw['list'] !== true) return { ...base, kind: 'text', initial: initialOf(raw, '') }
+      if (raw['listStorage'] === 'lines') return { ...base, kind: 'textarea', initial: initialOf(raw, '') }
+      return { ...base, kind: 'unsupported', type, initial: undefined }
     case 'number': {
       const min = numberOf(raw['min'])
       const max = numberOf(raw['max'])
