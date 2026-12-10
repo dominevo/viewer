@@ -4952,6 +4952,17 @@
         "freeStorage": "Free storage",
         "freeStorageDesc": "Free space on this phone."
       }
+    },
+    "selector": {
+      "all": "All",
+      "clear": "Clear",
+      "done": "Done",
+      "searchPlaceholder": "Search",
+      "noMatches": "No matches",
+      "loading": "Loading…",
+      "failed": "Could not load",
+      "retry": "Retry",
+      "noOptions": "Nothing to choose from."
     }
   },
   "prototype": {

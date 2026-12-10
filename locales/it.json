@@ -4952,6 +4952,17 @@
         "freeStorage": "Spazio libero",
         "freeStorageDesc": "Spazio libero su questo telefono."
       }
+    },
+    "selector": {
+      "all": "Tutti",
+      "clear": "Cancella",
+      "done": "Fatto",
+      "searchPlaceholder": "Cerca",
+      "noMatches": "Nessun risultato",
+      "loading": "Caricamento…",
+      "failed": "Caricamento non riuscito",
+      "retry": "Riprova",
+      "noOptions": "Niente da scegliere."
     }
   },
   "prototype": {

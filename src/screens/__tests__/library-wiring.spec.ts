@@ -383,13 +383,14 @@ describe('ArtifactsScreen is embeddable', () => {
   })
 
   it('REUSES the Events bar\'s chip and menu rather than drawing lookalikes', () => {
-    // ONE Library filter bar: the chip, the anchored menu and the checkbox
-    // list are the shared kit, and both Events and Media draw that bar — a
-    // copy would let the two drift on the next change to either.
+    // ONE Library filter bar: the chip and the selector (its surface and its
+    // list of rows) are the shared kit, and both Events and Media draw that
+    // bar — a copy would let the two drift on the next change to either.
     const bar = read('src/components/ui/LibraryFilterBar.tsx')
     expect(bar).toContain("from './FilterChip.js'")
-    expect(bar).toContain("from './AnchoredMenu.js'")
-    expect(bar).toContain("from '../events/EventKindTree.js'")
+    expect(bar).toContain("from './selector/index.js'")
+    expect(bar).toContain('<SelectorSurface')
+    expect(bar).toContain('<SelectorList')
     expect(existsSync(join(ROOT, 'src/components/artifacts/LibraryFilterBar.tsx'))).toBe(false)
     expect(read('src/screens/artifacts/ArtifactsScreen.tsx')).toContain(
       "from '../../components/ui/LibraryFilterBar.js'",

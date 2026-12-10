@@ -37,8 +37,11 @@ describe('the menu glass', () => {
 
   it('a Library menu body never claims a width of its own — the card (240 for the sort menu) owns it', () => {
     // A 260 minWidth inside a 240 card cut the sort menu's checkboxes at the right edge.
-    const src = read('components/ui/LibraryFilterBar.tsx')
-    const body = src.slice(src.indexOf('menuBody: {'), src.indexOf('}', src.indexOf('menuBody: {')))
+    // The body of every selector card, the Library menus included.
+    const src = read('components/ui/selector/SelectorSurface.tsx')
+    const at = src.indexOf('popoverBody: {')
+    expect(at).toBeGreaterThan(-1)
+    const body = src.slice(at, src.indexOf('}', at))
     expect(body).not.toMatch(/minWidth|width:/)
   })
 
