@@ -7,7 +7,10 @@ vi.mock('../../push-token.js', () => ({
   getPushToken: vi.fn(),
 }))
 
-const { resolveRegistrationProvider } = await import('../runtime.js')
+const warn = vi.fn()
+vi.mock('../../../lib/logger.js', () => ({ log: { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
+
+const { resolveRegistrationProvider, removedHubDeps } = await import('../runtime.js')
 const { FakeRegistrationProvider } = await import('../fake-provider.js')
 
 const globals = globalThis as { __DEV__?: boolean }
@@ -39,5 +42,12 @@ describe('registration provider wiring (runtime.ts)', () => {
     globals.__DEV__ = true
     vi.stubEnv('EXPO_PUBLIC_PUSH_FAKE_REGISTRATION', '1')
     expect(await resolveRegistrationProvider()).toBeInstanceOf(FakeRegistrationProvider)
+  })
+})
+
+describe('removed-hub warnings reach the logger (runtime.ts)', () => {
+  it('names the hub instead of "[object Object]"', () => {
+    removedHubDeps().onWarn?.('removed hub stayed unreachable, revoke given up', { hubKey: 'hub-b', attempts: 20 })
+    expect(warn).toHaveBeenCalledWith('notifications', 'removed hub stayed unreachable, revoke given up', { hubKey: 'hub-b', attempts: 20 })
   })
 })

@@ -14,6 +14,13 @@ import type { PushRegistrationProvider } from './provider.js'
 import { RELAY_ONLY_PREFIX } from './provider.js'
 import type { RemovedHubSession } from './removed-hub-wire.js'
 
+/** What a removed-hub warning says: the hub's id and counts, never a token. */
+export interface RemovedHubWarning {
+  readonly hubKey: string
+  readonly attempts?: number
+  readonly entries?: number
+}
+
 export interface HeldSessions {
   hold(hubKey: string): Promise<boolean>
   get(hubKey: string): Promise<HeldSession | null>
@@ -30,7 +37,7 @@ export interface RemovedHubDeps {
   /** The relay-backed provider and the device call, both bound to the held session. */
   readonly connect: (held: HeldSession, hubKey: string) => { readonly provider: PushRegistrationProvider; readonly session: RemovedHubSession }
   /** A revoke that will never happen: names the hub (its id, never a token). */
-  readonly onWarn?: (message: string, detail: unknown) => void
+  readonly onWarn?: (message: string, detail: RemovedHubWarning) => void
   readonly now?: () => number
 }
 

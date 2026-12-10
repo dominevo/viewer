@@ -291,7 +291,8 @@ function getCoordinator(): RegistrationCoordinator {
   return coordinator
 }
 
-function removedHubDeps(): RemovedHubDeps {
+/** Exported for the wiring spec. */
+export function removedHubDeps(): RemovedHubDeps {
   const store = new ServerStore(asyncKvStore, { secrets: secureKvStore })
   return {
     meta: metaStore,
@@ -320,7 +321,7 @@ function removedHubDeps(): RemovedHubDeps {
       return { provider, session }
     },
     onWarn: (message, detail) => {
-      log.warn('notifications', message, { detail: String(detail) })
+      log.warn('notifications', message, { ...detail })
     },
   }
 }
