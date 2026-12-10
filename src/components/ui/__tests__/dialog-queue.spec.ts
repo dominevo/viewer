@@ -134,7 +134,7 @@ describe('the top-most host draws the dialog', () => {
   it('is the last host mounted, and falls back when that one goes away', () => {
     const queue = createDialogQueue()
     expect(queue.getSnapshot().topHost).toBeNull()
-    queue.registerHost('root')
+    queue.registerHost('root', 'root')
     const closeSheet = queue.registerHost('sheet')
     expect(queue.getSnapshot().topHost).toBe('sheet')
 
@@ -145,6 +145,20 @@ describe('the top-most host draws the dialog', () => {
     const snapshot = queue.getSnapshot()
     expect(snapshot.topHost).toBe('root')
     expect(snapshot.head?.title).toBe('Delete?')
+  })
+
+  it('keeps the root host at the bottom even when it registers LAST', () => {
+    // Effects run children-first: a sheet already open when the provider
+    // mounts registers before the root host does.
+    const queue = createDialogQueue()
+    const closeSheet = queue.registerHost('sheet')
+    const closeInner = queue.registerHost('inner')
+    queue.registerHost('root', 'root')
+    expect(queue.getSnapshot().topHost).toBe('inner')
+    closeInner()
+    expect(queue.getSnapshot().topHost).toBe('sheet')
+    closeSheet()
+    expect(queue.getSnapshot().topHost).toBe('root')
   })
 
   it('tells subscribers about every change, and stops when unsubscribed', () => {

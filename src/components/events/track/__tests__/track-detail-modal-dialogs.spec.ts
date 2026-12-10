@@ -35,6 +35,11 @@ describe('a sheet presents the dialogs raised while it is open', () => {
     expect(closeAt).toBeGreaterThan(hostAt)
   })
 
+  it('only the provider mounts the ROOT host — it sits below every window host', () => {
+    expect(read('components/ui/confirm.tsx')).toContain('<DialogHost root />')
+    expect(read('components/ui/SheetModal.tsx')).not.toContain('<DialogHost root')
+  })
+
   it('TrackDetailModal opens in that frame and does not nest a second queue', () => {
     const src = read('components/events/track/TrackDetailModal.tsx')
     expect(src).toContain('<SheetModal')

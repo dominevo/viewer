@@ -54,20 +54,26 @@ export const DialogQueueContext = createContext<DialogQueue | null>(null)
  * Renders nothing outside a `ConfirmProvider`: with no queue there is nothing
  * to draw and nobody who could have asked (the hooks throw there).
  */
-export function DialogHost(): React.ReactElement | null {
+export interface DialogHostProps {
+  /** Only `ConfirmProvider` sets it: the app-root host, below every window. */
+  readonly root?: boolean
+}
+
+export function DialogHost({ root = false }: DialogHostProps): React.ReactElement | null {
   const queue = useContext(DialogQueueContext)
-  return queue === null ? null : <QueueDialog queue={queue} />
+  return queue === null ? null : <QueueDialog queue={queue} root={root} />
 }
 
 interface QueueDialogProps {
   readonly queue: DialogQueue
+  readonly root: boolean
 }
 
-function QueueDialog({ queue }: QueueDialogProps): React.ReactElement | null {
+function QueueDialog({ queue, root }: QueueDialogProps): React.ReactElement | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const hostId = useId()
-  useEffect(() => queue.registerHost(hostId), [queue, hostId])
+  useEffect(() => queue.registerHost(hostId, root ? 'root' : 'window'), [queue, hostId, root])
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot)
   const head: DialogRequest | undefined = snapshot.topHost === hostId ? snapshot.head : undefined
 

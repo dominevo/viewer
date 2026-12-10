@@ -9,8 +9,8 @@
  *   `confirm` from its hook and a button inside one of its sheets calls it; the
  *   dialog must open over that sheet, not under it.
  * - A host is a place a dialog can be presented from: the app root, and every
- *   modal window (`SheetModal` mounts one). The TOP-MOST host — the last one
- *   mounted — draws the head. On iOS that is a correctness rule, not styling: a
+ *   modal window (`SheetModal` mounts one). The TOP-MOST host — the last
+ *   window mounted, the root only when there is none — draws the head. On iOS that is a correctness rule, not styling: a
  *   view controller that is already presenting a modal refuses a second
  *   presentation, so a dialog drawn by the root host while a sheet is open never
  *   appears and the promise the caller awaits never settles.
@@ -74,9 +74,18 @@ export type DialogRequest = ConfirmDialogRequest | NoticeDialogRequest | PromptD
 export interface DialogQueueSnapshot {
   /** The request being asked now, or `undefined` when nothing is pending. */
   readonly head: DialogRequest | undefined
-  /** The host that draws `head`: the last one mounted. `null` with none. */
+  /** The host that draws `head`: the last WINDOW host mounted, else the root
+   *  host. `null` with none. */
   readonly topHost: string | null
 }
+
+/**
+ * Where a host sits. `root` is the app-root host and is ALWAYS the bottom of
+ * the stack, whenever it registers: effects run children-first, so a sheet
+ * that is already open when the provider mounts registers BEFORE the root, and
+ * mount order alone would put the root on top of it.
+ */
+export type DialogHostPlacement = 'root' | 'window'
 
 export type DialogQueueListener = () => void
 export type Unsubscribe = () => void
@@ -91,8 +100,9 @@ export interface DialogQueue {
    * press on a button that is still on screen cannot answer the next question.
    */
   readonly settle: (id: number, accepted: boolean, text?: string) => void
-  /** Put a host on top of the stack; the returned function removes it. */
-  readonly registerHost: (hostId: string) => Unsubscribe
+  /** Put a `window` host on top of the stack, a `root` host at its bottom; the
+   *  returned function removes it. */
+  readonly registerHost: (hostId: string, placement?: DialogHostPlacement) => Unsubscribe
   readonly subscribe: (listener: DialogQueueListener) => Unsubscribe
   readonly getSnapshot: () => DialogQueueSnapshot
 }
@@ -142,8 +152,9 @@ export function createDialogQueue(): DialogQueue {
       if (head.kind === 'confirm') head.resolve(accepted)
       if (head.kind === 'prompt') head.resolve(accepted ? (text ?? '') : null)
     },
-    registerHost: (hostId) => {
-      hosts = [...hosts.filter((id) => id !== hostId), hostId]
+    registerHost: (hostId, placement = 'window') => {
+      const others = hosts.filter((id) => id !== hostId)
+      hosts = placement === 'root' ? [hostId, ...others] : [...others, hostId]
       publish()
       return () => {
         hosts = hosts.filter((id) => id !== hostId)

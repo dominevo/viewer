@@ -348,4 +348,66 @@ describe('a confirmation raised while a sheet is open', () => {
     })
     expect(screen.queryByText(TITLE)).toBeNull()
   })
+
+  it('moves to the root host when the sheet closes under it — still pending, still answerable', async () => {
+    setTestPlatform('ios')
+    const answers: boolean[] = []
+    function Screen(): React.ReactElement {
+      const confirm = useConfirm()
+      const [open, setOpen] = React.useState(true)
+      const ask = (): void => {
+        void confirm({ title: TITLE, confirmLabel: CONFIRM_LABEL }).then((ok) => {
+          answers.push(ok)
+        })
+      }
+      return React.createElement(
+        React.Fragment,
+        null,
+        React.createElement(
+          Pressable,
+          { accessibilityRole: 'button', onPress: () => setOpen(false) },
+          React.createElement(Text, null, 'close sheet'),
+        ),
+        React.createElement(SheetModal, {
+          visible: open,
+          onClose: () => undefined,
+          testID: 'host-sheet',
+          children: React.createElement(
+            Pressable,
+            { accessibilityRole: 'button', onPress: ask },
+            React.createElement(Text, null, 'open'),
+          ),
+        }),
+      )
+    }
+    render(
+      React.createElement(
+        ThemeProvider,
+        null,
+        React.createElement(ConfirmProvider, null, React.createElement(Screen, null)),
+      ),
+    )
+
+    press('open')
+    await waitFor(() => {
+      expect(screen.getAllByText(TITLE)).toHaveLength(1)
+    })
+
+    press('close sheet')
+    // The sheet's host is gone with its content …
+    await waitFor(() => {
+      expect(screen.queryByText('open')).toBeNull()
+    })
+    // … the question is still on screen, drawn once, and nobody was answered.
+    await waitFor(() => {
+      expect(screen.getAllByText(TITLE)).toHaveLength(1)
+    })
+    expect(answers).toEqual([])
+
+    press(CONFIRM_LABEL)
+    await waitFor(() => {
+      expect(answers).toEqual([true])
+    })
+    expect(screen.queryByText(TITLE)).toBeNull()
+  })
 })

@@ -176,7 +176,7 @@ export function ConfirmProvider({ children }: ConfirmProviderProps): React.React
   return (
     <DialogQueueContext.Provider value={queue}>
       {children}
-      <DialogHost />
+      <DialogHost root />
     </DialogQueueContext.Provider>
   )
 }
