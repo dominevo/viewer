@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { HeldSession } from '../../../connection/server-store.js'
 import type { KeySlot, RegistrationMeta, RevokeEntry } from '../coordinator.js'
 import { FakeRegistrationProvider } from '../fake-provider.js'
-import { retryRemovedHubRevokes, revokeOnRemove, type RemovedHubDeps } from '../removed-hub-revoke.js'
+import { MAX_REMOVED_ATTEMPTS, MAX_REMOVED_AGE_MS, retryRemovedHubRevokes, revokeOnRemove, type RemovedHubDeps } from '../removed-hub-revoke.js'
+import type { HubPushResult } from '../hub-push-calls.js'
 import type { RemovedHubSession } from '../removed-hub-wire.js'
 
 const metaOf = (deviceId: string): RegistrationMeta => ({
@@ -29,7 +30,8 @@ function setup(options: { perHub: boolean; saved: string[] }) {
   const providers = new Map<string, FakeRegistrationProvider>()
   const usedTokens: string[] = []
   const devicesRemoved: number[] = []
-  const state = { saved: options.saved }
+  const state = { saved: options.saved, removeResult: { ok: true, value: true } as HubPushResult<true>, now: 1_000_000, holdWorks: true }
+  const infos: Array<[string, unknown]> = []
   const deps: RemovedHubDeps = {
     meta: {
       load: async (k) => metas.get(k) ?? null,
@@ -56,7 +58,7 @@ function setup(options: { perHub: boolean; saved: string[] }) {
     sessions: {
       hold: async (hubKey) => {
         const found = live.get(hubKey)
-        if (found === undefined) return false
+        if (found === undefined || !state.holdWorks) return false
         sessions.set(hubKey, found)
         return true
       },
@@ -65,6 +67,8 @@ function setup(options: { perHub: boolean; saved: string[] }) {
       drop: async (hubKey) => void sessions.delete(hubKey),
     },
     remainingHubKeys: async () => state.saved,
+    now: () => state.now,
+    onWarn: (message, detail) => void infos.push([message, detail]),
     connect: (held, hubKey) => {
       usedTokens.push(held.token)
       const provider = providers.get(hubKey) ?? new FakeRegistrationProvider()
@@ -80,7 +84,7 @@ function setup(options: { perHub: boolean; saved: string[] }) {
         },
         removeDevice: async (deviceId) => {
           devicesRemoved.push(deviceId)
-          return { ok: true, value: true }
+          return state.removeResult
         },
       }
       return { provider, session }
@@ -93,6 +97,8 @@ function setup(options: { perHub: boolean; saved: string[] }) {
     sessions,
     usedTokens,
     devicesRemoved,
+    infos,
+    state,
     providerOf: (hubKey: string) => providers.get(hubKey),
     queue: () => queue,
     saved: (keys: string[]) => void (state.saved = keys),
@@ -166,5 +172,44 @@ describe('removing a saved server revokes it (planning#1118)', () => {
     await revokeOnRemove(h.deps, 'hub-b')
     expect(h.usedTokens).toEqual([])
     expect(h.sessions.size).toBe(0)
+  })
+
+  it('a dead credential on the device call is final: the entry and the held session go, not retried forever', async () => {
+    const h = setup({ perHub: true, saved: ['hub-a'] })
+    h.state.removeResult = { ok: false, reason: 'unauthorized' }
+    await revokeOnRemove(h.deps, 'hub-b')
+    expect(h.queue()).toEqual([])
+    expect(h.sessions.has('hub-b')).toBe(false)
+  })
+
+  it('an unreachable hub is given up on after the attempt cap, naming the hub in the log', async () => {
+    const h = setup({ perHub: true, saved: ['hub-a'] })
+    h.unreachable('hub-b')
+    await revokeOnRemove(h.deps, 'hub-b')
+    for (let i = 1; i < MAX_REMOVED_ATTEMPTS - 1; i++) await retryRemovedHubRevokes(h.deps, ['hub-a'])
+    expect(h.queue()).toHaveLength(1)
+    await retryRemovedHubRevokes(h.deps, ['hub-a'])
+    expect(h.queue()).toEqual([])
+    expect(h.sessions.has('hub-b')).toBe(false)
+    expect(h.infos.some(([m, d]) => m.includes('given up') && JSON.stringify(d).includes('hub-b'))).toBe(true)
+  })
+
+  it('an unreachable hub is given up on after the age cap', async () => {
+    const h = setup({ perHub: true, saved: ['hub-a'] })
+    h.unreachable('hub-b')
+    await revokeOnRemove(h.deps, 'hub-b')
+    expect(h.queue()).toHaveLength(1)
+    h.state.now += MAX_REMOVED_AGE_MS + 1
+    await retryRemovedHubRevokes(h.deps, ['hub-a'])
+    expect(h.queue()).toEqual([])
+    expect(h.sessions.has('hub-b')).toBe(false)
+  })
+
+  it('a removal that could not hold the session logs the lost revoke, naming the hub', async () => {
+    const h = setup({ perHub: true, saved: ['hub-a'] })
+    h.state.holdWorks = false
+    await revokeOnRemove(h.deps, 'hub-b')
+    expect(h.queue()).toEqual([])
+    expect(h.infos.some(([m, d]) => m.includes('no held session') && JSON.stringify(d).includes('hub-b'))).toBe(true)
   })
 })

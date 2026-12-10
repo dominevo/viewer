@@ -4,6 +4,11 @@ import { createRemovedHubSession } from '../removed-hub-wire.js'
 const ok = (data: unknown): Response => new Response(JSON.stringify({ result: { data: { json: data } } }), { status: 200 })
 const refused = (status: number, message: string): Response =>
   new Response(JSON.stringify({ error: { json: { message } } }), { status })
+/** The real hub envelope of a domain refusal: HTTP 500, human text in `message`, the code in `data.i18n.code`. */
+const domainRefusal = (code: string, message: string): Response =>
+  new Response(JSON.stringify({ error: { json: { message, code: -32603, data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, i18n: { code } } } } }), {
+    status: 500,
+  })
 
 describe('removed hub wire session', () => {
   it('revokes with the held bearer on the hub path', async () => {
@@ -22,10 +27,22 @@ describe('removed hub wire session', () => {
   it('a registration already gone is revoked; an unreachable hub is not', async () => {
     const gone = createRemovedHubSession({
       held: { serverUrl: 'https://b', token: 't', refreshToken: null },
-      fetchFn: async () => refused(400, 'personal-device.push-not-registered'),
+      fetchFn: async () => domainRefusal('personal-device.push-not-registered', 'Push is not registered'),
       onRenewed: async () => undefined,
     })
     expect((await gone.hub.unregisterPush(1)).ok).toBe(true)
+    const missing = createRemovedHubSession({
+      held: { serverUrl: 'https://b', token: 't', refreshToken: null },
+      fetchFn: async () => domainRefusal('personal-device.not-found', 'Personal device not found'),
+      onRenewed: async () => undefined,
+    })
+    expect((await missing.removeDevice(1)).ok).toBe(true)
+    const other = createRemovedHubSession({
+      held: { serverUrl: 'https://b', token: 't', refreshToken: null },
+      fetchFn: async () => domainRefusal('personal-device.not-owner', 'Not yours'),
+      onRenewed: async () => undefined,
+    })
+    expect((await other.removeDevice(1)).ok).toBe(false)
     const down = createRemovedHubSession({
       held: { serverUrl: 'https://b', token: 't', refreshToken: null },
       fetchFn: async () => {

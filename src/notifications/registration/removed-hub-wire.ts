@@ -12,7 +12,8 @@ import type { HeldSession } from '../../connection/server-store.js'
 import type { HubPushApi, HubPushResult } from './hub-push-calls.js'
 import type { PushRegistrationFailureReason } from './provider.js'
 
-const ALREADY_GONE = /personal-device\.(not-found|push-not-registered)/
+/** The hub's own codes (`data.i18n.code`) for "this registration / device record is already gone". */
+const ALREADY_GONE: ReadonlySet<string> = new Set(['personal-device.not-found', 'personal-device.push-not-registered'])
 
 const RelayInfoSchema = z.object({ relayBaseUrl: z.string().min(1), hubId: z.string().min(1) })
 const RefreshSchema = z.object({ token: z.string().min(1), refreshToken: z.string().min(1).optional() })
@@ -76,7 +77,9 @@ export function createRemovedHubSession(deps: RemovedHubSessionDeps): RemovedHub
   async function revoking(procedure: string, input: unknown): Promise<HubPushResult<true>> {
     const outcome = await authed(call, procedure, input)
     if (outcome.status === 'ok') return { ok: true, value: true }
-    if (outcome.status === 'error' && ALREADY_GONE.test(outcome.detail ?? '')) return { ok: true, value: true }
+    if ((outcome.status === 'error' || outcome.status === 'forbidden') && ALREADY_GONE.has(outcome.domainCode ?? '')) {
+      return { ok: true, value: true }
+    }
     return { ok: false, reason: reasonOf(outcome) }
   }
 

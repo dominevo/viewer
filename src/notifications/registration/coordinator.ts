@@ -75,6 +75,9 @@ export interface NativeRegistrationSink {
 export interface RevokeEntry extends PushRegistrationRef {
   readonly hubKey?: string
   readonly refusedBy?: readonly string[]
+  /** Removed-hub drain only: tries so far and when the first was made (epoch ms); no secret. */
+  readonly removedAttempts?: number
+  readonly removedAt?: number
 }
 
 /** The one meta from before registrations were per hub; `refusedBy` as on `RevokeEntry`. */

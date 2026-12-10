@@ -54,6 +54,11 @@ function optionalString(record: object, key: string): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
+function optionalNumber(record: object, key: string): number | undefined {
+  const value: unknown = Reflect.get(record, key)
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
 function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : []
 }
@@ -90,6 +95,9 @@ function parseRefs(parsed: unknown): RevokeEntry[] {
       appAttestKeyId: optionalString(item, 'appAttestKeyId'),
       hubKey: optionalString(item, 'hubKey'),
       refusedBy: stringList(Reflect.get(item, 'refusedBy')),
+      attempts: optionalNumber(item, 'attempts'),
+      removedAttempts: optionalNumber(item, 'removedAttempts'),
+      removedAt: optionalNumber(item, 'removedAt'),
     })
   }
   return refs
@@ -311,8 +319,8 @@ function removedHubDeps(): RemovedHubDeps {
       })
       return { provider, session }
     },
-    onInfo: (message, detail) => {
-      log.info('notifications', message, { detail: String(detail) })
+    onWarn: (message, detail) => {
+      log.warn('notifications', message, { detail: String(detail) })
     },
   }
 }

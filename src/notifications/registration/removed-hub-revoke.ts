@@ -29,8 +29,14 @@ export interface RemovedHubDeps {
   readonly remainingHubKeys: () => Promise<readonly string[]>
   /** The relay-backed provider and the device call, both bound to the held session. */
   readonly connect: (held: HeldSession, hubKey: string) => { readonly provider: PushRegistrationProvider; readonly session: RemovedHubSession }
-  readonly onInfo?: (message: string, detail: unknown) => void
+  /** A revoke that will never happen: names the hub (its id, never a token). */
+  readonly onWarn?: (message: string, detail: unknown) => void
+  readonly now?: () => number
 }
+
+/** A removed hub that stays unreachable is given up on after this many tries (one per sync) or this long. */
+export const MAX_REMOVED_ATTEMPTS = 20
+export const MAX_REMOVED_AGE_MS = 14 * 24 * 60 * 60 * 1000
 
 /** Phone side of the removal: queue the hub's registration, drop its meta, clear its native slot. */
 async function forgetOnPhone(deps: RemovedHubDeps, hubKey: string): Promise<void> {
@@ -68,30 +74,43 @@ async function drainRemoved(deps: RemovedHubDeps, hubKey: string): Promise<void>
   const held = await deps.sessions.get(hubKey)
   if (held === null) {
     // Nothing to authenticate with, ever: the entries cannot be revoked from here.
-    deps.onInfo?.('removed hub has no held session, revoke entries dropped', mine.length)
+    deps.onWarn?.('removed hub has no held session, revoke entries dropped', { hubKey, entries: mine.length })
     await settle(deps, hubKey, mine)
     return
   }
   const { provider, session } = deps.connect(held, hubKey)
+  const now = (deps.now ?? Date.now)()
   const done: RevokeEntry[] = []
+  const retry: RevokeEntry[] = []
   for (const entry of mine) {
     const pushed = await provider.unregister(entry)
     let final = pushed.ok || pushed.reason === 'rejected' || pushed.reason === 'unsupported'
+    // `unauthorized` at any step (after a renewal attempt): the credential is dead for good, retrying changes nothing
+    if (!pushed.ok && pushed.reason === 'unauthorized') final = true
     if (pushed.ok && !entry.deviceId.startsWith(RELAY_ONLY_PREFIX)) {
       const removed = await session.removeDevice(Number(entry.deviceId))
-      final = removed.ok || removed.reason === 'rejected' || removed.reason === 'unsupported'
+      final = removed.ok || removed.reason === 'rejected' || removed.reason === 'unsupported' || removed.reason === 'unauthorized'
     }
-    // `unauthorized` after a renewal attempt: the credential is dead for good, retrying changes nothing
-    if (!final && pushed.ok === false && pushed.reason === 'unauthorized') final = true
-    if (final) done.push(entry)
+    if (final) {
+      done.push(entry)
+      continue
+    }
+    const attempts = (entry.removedAttempts ?? 0) + 1
+    const since = entry.removedAt ?? now
+    if (attempts >= MAX_REMOVED_ATTEMPTS || now - since > MAX_REMOVED_AGE_MS) {
+      deps.onWarn?.('removed hub stayed unreachable, revoke given up', { hubKey, attempts })
+      done.push(entry)
+    } else retry.push({ ...entry, removedAttempts: attempts, removedAt: since })
   }
-  await settle(deps, hubKey, done)
+  await settle(deps, hubKey, done, retry)
 }
 
-async function settle(deps: RemovedHubDeps, hubKey: string, done: readonly RevokeEntry[]): Promise<void> {
+async function settle(deps: RemovedHubDeps, hubKey: string, done: readonly RevokeEntry[], retry: readonly RevokeEntry[] = []): Promise<void> {
   const queue = await deps.meta.loadToRevoke()
-  const kept = queue.filter((entry) => !(entry.hubKey === hubKey && done.some((d) => d.deviceId === entry.deviceId)))
-  if (kept.length !== queue.length) await deps.meta.saveToRevoke(kept)
+  const kept = queue
+    .filter((entry) => !(entry.hubKey === hubKey && done.some((d) => d.deviceId === entry.deviceId)))
+    .map((entry) => retry.find((r) => r.hubKey === hubKey && r.deviceId === entry.deviceId && entry.hubKey === hubKey) ?? entry)
+  if (kept.length !== queue.length || retry.length > 0) await deps.meta.saveToRevoke(kept)
   if (entriesOf(kept, hubKey).length === 0) await deps.sessions.drop(hubKey)
 }
 

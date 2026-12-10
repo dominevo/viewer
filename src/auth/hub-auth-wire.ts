@@ -22,9 +22,17 @@ const TrpcResultEnvelopeSchema = z.object({
   }),
 })
 
-/** Superjson envelope of a refused single tRPC call — only the message is read. */
+/**
+ * Superjson envelope of a refused single tRPC call. `message` is human text; a domain refusal also carries its stable
+ * code at `data.i18n.code` (`personal-device.<reason>`, HTTP 500 / INTERNAL_SERVER_ERROR).
+ */
 const TrpcErrorEnvelopeSchema = z.object({
-  error: z.object({ json: z.object({ message: z.string() }) }),
+  error: z.object({
+    json: z.object({
+      message: z.string(),
+      data: z.object({ i18n: z.object({ code: z.string() }).optional() }).optional(),
+    }),
+  }),
 })
 
 /**
@@ -60,12 +68,12 @@ export type WireOutcome =
   /** 401 — the credential presented was refused. */
   | { readonly status: 'unauthorized'; readonly message: string | null }
   /** 403 — the caller is known but this call is not allowed. */
-  | { readonly status: 'forbidden'; readonly message: string | null }
+  | { readonly status: 'forbidden'; readonly message: string | null; readonly domainCode?: string | null }
   /** 404 — the hub has no such procedure (an older hub). */
   | { readonly status: 'missing' }
   /** Anything else: network, 5xx, 429, a 400 (an input this hub does not
    *  take), an unreadable answer. `httpStatus` when the hub answered. */
-  | { readonly status: 'error'; readonly message: string; readonly httpStatus?: number; readonly detail?: string | null }
+  | { readonly status: 'error'; readonly message: string; readonly httpStatus?: number; readonly domainCode?: string | null }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -92,13 +100,24 @@ function trimTrailingSlash(url: string): string {
   return url.replace(/\/+$/, '')
 }
 
-async function readErrorMessage(response: Response): Promise<string | null> {
+interface ReadError {
+  readonly message: string | null
+  readonly domainCode: string | null
+}
+
+async function readError(response: Response): Promise<ReadError> {
   try {
     const parsed = TrpcErrorEnvelopeSchema.safeParse(await response.json())
-    return parsed.success ? parsed.data.error.json.message : null
+    if (!parsed.success) return { message: null, domainCode: null }
+    const { message, data } = parsed.data.error.json
+    return { message, domainCode: data?.i18n?.code ?? null }
   } catch {
-    return null
+    return { message: null, domainCode: null }
   }
+}
+
+async function readErrorMessage(response: Response): Promise<string | null> {
+  return (await readError(response)).message
 }
 
 /** The url of one tRPC procedure; a query carries its superjson input in the query string. */
@@ -110,10 +129,13 @@ export function trpcUrl(baseUrl: string, procedure: string, queryInput?: unknown
 /** Reads a tRPC answer into the wire outcome, whichever verb carried it. */
 async function readOutcome(response: Response): Promise<WireOutcome> {
   if (response.status === 401) return { status: 'unauthorized', message: await readErrorMessage(response) }
-  if (response.status === 403) return { status: 'forbidden', message: await readErrorMessage(response) }
+  if (response.status === 403) {
+    const refusal = await readError(response)
+    return { status: 'forbidden', message: refusal.message, domainCode: refusal.domainCode }
+  }
   if (response.status === 404) return { status: 'missing' }
   if (!response.ok) {
-    return { status: 'error', message: `HTTP ${response.status}`, httpStatus: response.status, detail: await readErrorMessage(response) }
+    return { status: 'error', message: `HTTP ${response.status}`, httpStatus: response.status, domainCode: (await readError(response)).domainCode }
   }
   try {
     const envelope = TrpcResultEnvelopeSchema.parse(await response.json())
