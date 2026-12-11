@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Settings → General: which of the personal-device section and the notifications controls show, per platform and
+ * The server page (planning#1118): which of the personal-device section and the notifications controls show, per platform and
  * binary. Notifications must work with personal-device reporting OFF (iOS users who never turn reporting on).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -22,14 +22,14 @@ vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
 )
 
-const { GeneralSettingsScreen } = await import('../../GeneralSettingsScreen.js')
+const { ServerPageBody } = await import('../ServerPage.js')
 const HUB = { 'auth.me': { id: 'u1', username: 'operator', isAdmin: true } }
 
 function open(os: 'ios' | 'android' | 'web', notifications: boolean, personal: boolean): void {
   setTestPlatform(os)
   notificationsModule = notifications
   personalDevice = personal
-  mountScreen(React.createElement(GeneralSettingsScreen), { hub: HUB })
+  mountScreen(React.createElement(ServerPageBody), { hub: HUB })
 }
 
 afterEach(() => {

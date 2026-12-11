@@ -18,6 +18,7 @@ function deps(over: Partial<PersonalDeviceHubApi> = {}, ensure = vi.fn<Registrat
     adopt: async (id) => ({ ok: true, value: id }),
     report: async () => ({ ok: true, value: { accepted: true } }),
     unregister: async () => ({ ok: true, value: true }),
+    places: async () => ({ ok: true, value: [] }),
     ...over,
   }
   return { hub, ensureDevice: ensure, identity, ensure }

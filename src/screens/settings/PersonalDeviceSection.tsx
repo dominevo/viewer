@@ -31,6 +31,7 @@ import { useLocationPermission, usePersonalDevice } from '../../personal-device/
 import { useNotificationsStore } from '../../notifications/notifications-store.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { BackgroundLocationRow } from '../personal-device/BackgroundLocationRow.js'
 import { PermissionNotice } from '../personal-device/PermissionNotice.js'
 
 export const PERSONAL_DEVICE_SETUP_ROUTE = '/personal-device-setup'
@@ -42,7 +43,15 @@ function cadenceKey(cadence: ReportCadence): string {
   return `v2.personalDevice.cadence_${cadence}`
 }
 
-export function PersonalDeviceSection(): React.JSX.Element {
+export interface PersonalDeviceSectionProps {
+  /**
+   * The notification switch and its "manage" row, drawn inside this section (default). The server page draws them as
+   * a group of their own (`NotificationsSection`) and passes `false`.
+   */
+  readonly notifications?: boolean
+}
+
+export function PersonalDeviceSection({ notifications = true }: PersonalDeviceSectionProps = {}): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const router = useRouter()
@@ -134,12 +143,13 @@ export function PersonalDeviceSection(): React.JSX.Element {
           value={settings.enabled && settings.deviceId !== null}
           onValueChange={toggleMaster}
           switchTestID="personal-device-master"
-          last={!settings.enabled && !notificationsSupported()}
+          last={!settings.enabled && !(notifications && notificationsSupported())}
           disabled={!loaded}
         />
         {settings.enabled && settings.deviceId !== null ? (
           <>
             <ToggleRow icon={MapPin} label={t('v2.personalDevice.rowLocation')} description={t('v2.personalDevice.rowLocationDesc')} value={settings.location} onValueChange={(v) => apply({ location: v })} switchTestID="personal-device-location" />
+            {settings.location ? <BackgroundLocationRow choice={settings.backgroundLocation} permission={permission} /> : null}
             <ToggleRow icon={Battery} label={t('v2.personalDevice.rowBattery')} description={t('v2.personalDevice.rowBatteryDesc')} value={settings.battery} onValueChange={(v) => apply({ battery: v })} switchTestID="personal-device-battery" />
             <ToggleRow icon={Wifi} label={t('v2.personalDevice.rowNetwork')} description={t('v2.personalDevice.rowNetworkDesc')} value={settings.network} onValueChange={(v) => apply({ network: v })} switchTestID="personal-device-network" />
             <SelectRow
@@ -164,7 +174,7 @@ export function PersonalDeviceSection(): React.JSX.Element {
             />
           </>
         ) : null}
-        {notificationsSupported() ? (
+        {notifications && notificationsSupported() ? (
           <>
             <NotificationsToggleRow />
             <Row icon={Bell} label={t('v2.personalDevice.rowNotificationsManage')} onPress={() => router.push(NOTIFICATIONS_PERMISSION_ROUTE)} last={!(settings.enabled && settings.deviceId !== null)} />
@@ -175,7 +185,7 @@ export function PersonalDeviceSection(): React.JSX.Element {
         ) : null}
       </Section>
       {settings.enabled && settings.location ? (
-        <PermissionNotice state={permission.state} canAskAgain={permission.snapshot?.canAskAgain ?? true} onRequest={() => void permission.request(true)} />
+        <PermissionNotice state={permission.state} canAskAgain={permission.snapshot?.canAskAgain ?? true} wantsAlways={settings.backgroundLocation === true} onRequest={() => void permission.request(false)} />
       ) : null}
       {settings.enabled ? <Text style={{ color: colors.foregroundSubtle, fontSize: TYPOGRAPHY.size.sm, lineHeight: 18 }}>{t('v2.personalDevice.setup.onlyYourHub')}</Text> : null}
     </View>

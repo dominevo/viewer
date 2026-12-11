@@ -44,7 +44,7 @@ export function SensorsScreen(): React.JSX.Element {
           support={sensorSupport()}
           afterDefault={
             settings.location ? (
-              <PermissionNotice state={permission.state} canAskAgain={permission.snapshot?.canAskAgain ?? true} onRequest={() => void permission.request(true)} />
+              <PermissionNotice state={permission.state} canAskAgain={permission.snapshot?.canAskAgain ?? true} wantsAlways={settings.backgroundLocation === true} onRequest={() => void permission.request(false)} />
             ) : null
           }
         />

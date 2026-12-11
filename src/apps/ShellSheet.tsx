@@ -1,13 +1,13 @@
 /**
  * ShellSheet — the ONE sheet the shell opens from the avatar. On a phone (`full`) it holds the
  * Activity centre (only while it has something to show: `ActivitySection`), the apps the hub offered
- * (a horizontal band of tiles, `ShellAppBand`), then General settings and the account rows; beside the
- * rail (`account`) it holds the account rows alone, because the apps and the Activity button are in the rail.
+ * (a horizontal band of tiles, `ShellAppBand`), then General settings; beside the rail (`account`) it holds
+ * General settings alone, because the apps and the Activity button are in the rail.
  *
- * Rows come from `shellRows` (the rules, pinned by spec): General settings, Account, Switch server, Open at launch and Sign out
- * (Refresh is the web strip's). The user and the server head the sheet.
+ * Rows come from `shellRows` (the rules, pinned by spec): General settings only. The account, the servers (switch,
+ * add, sign out, remove) and "Open at launch" are in Settings (planning#1118). The user and the server head the sheet.
  */
-import React, { useMemo, useState } from 'react'
+import React, { useMemo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { AppLabel } from '@dominevo/types'
@@ -23,17 +23,13 @@ import { useRouteBadge } from './use-route-badge.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { useMe } from '../data/use-me.js'
 import { hapticTap } from '../lib/haptics.js'
-import { LogOut, Play, Server, Settings, User, X } from '../lib/icons.js'
+import { Settings, X } from '../lib/icons.js'
 import { UserAvatar } from '../navigation/UserAvatar.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { useAppStore, type ShellSheetKind } from './app-store.js'
-import { LaunchPreferenceSheet } from './LaunchPreferenceSheet.js'
-import { launchValueLabel } from './launch-choices.js'
 import { sheetHasActivity, sheetHasApps, shellRows, type ShellRowId } from './shell-model.js'
-import { isAdminFrame } from '../shell/admin-frame.js'
 import { ShellAppBand } from './ShellAppBand.js'
-import { ServerSwitchSheet } from './ServerSwitchSheet.js'
 import { useShellActions, useShellApps } from './use-shell.js'
 
 export interface ShellSheetProps {
@@ -43,73 +39,27 @@ export interface ShellSheetProps {
 export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const { server, signOut } = useServer()
+  const { server } = useServer()
   const { data: me } = useMe()
   const { catalog } = useAppCatalog()
   const shell = useShellApps()
   const local = useRouteBadge()
-  const { goApp, goGeneralSettings, goAccount } = useShellActions()
-  const launchPreference = useAppStore((s) => s.launchPreference)
+  const { goApp, goGeneralSettings } = useShellActions()
   const closeShellSheet = useAppStore((s) => s.closeShellSheet)
-  const [switching, setSwitching] = useState(false)
-  const [launching, setLaunching] = useState(false)
 
   const translate = useMemo(() => (label: AppLabel): string => t(label.key, { defaultValue: label.fallback }), [t])
-  const rows = shellRows({ adminFrame: isAdminFrame() })
+  const rows = shellRows()
   const serverName =
     server === null ? '' : server.name !== undefined ? serverLabelOf(server) : server.label !== '' ? server.label : serverDisplayName(server.serverUrl)
-  const launchValue = launchValueLabel(launchPreference, catalog, translate) ?? t('v2.apps.launchLast')
 
   const press = (row: ShellRowId): void => {
     hapticTap()
-    switch (row) {
-      case 'general-settings':
-        goGeneralSettings()
-        break
-      case 'account':
-        goAccount()
-        break
-      case 'switch-server':
-        setSwitching(true)
-        break
-      case 'open-at-launch':
-        setLaunching(true)
-        break
-      case 'sign-out':
-        closeShellSheet()
-        void signOut()
-        break
-    }
+    if (row === 'general-settings') goGeneralSettings()
   }
 
-  const row = (id: ShellRowId): React.JSX.Element => {
-    switch (id) {
-      case 'general-settings':
-        return <MenuRow key={id} testID="shell-row-general-settings" icon={Settings} label={t('v2.apps.generalSettings')} onPress={() => press(id)} />
-      case 'account':
-        return <MenuRow key={id} testID="shell-row-account" icon={User} label={t('v2.apps.account')} onPress={() => press(id)} />
-      case 'switch-server':
-        return <MenuRow key={id} testID="shell-row-switch-server" icon={Server} label={t('v2.userMenu.servers')} onPress={() => press(id)} />
-      case 'open-at-launch':
-        return (
-          <MenuRow
-            key={id}
-            testID="shell-row-open-at-launch"
-            icon={Play}
-            label={t('v2.apps.openAtLaunch')}
-            onPress={() => press(id)}
-            trailing={<Text style={[styles.value, { color: colors.foregroundMuted }]}>{launchValue}</Text>}
-          />
-        )
-      case 'sign-out':
-        return <MenuRow key={id} testID="shell-row-sign-out" icon={LogOut} label={t('v2.userMenu.signOut')} destructive onPress={() => press(id)} />
-    }
-  }
-
-  // One modal at a time: a second RN Modal presented over a visible one is silently not shown on
-  // iOS, so the menu sheet steps out while a sub-sheet is up and returns when it closes.
-  if (switching) return <ServerSwitchSheet onClose={() => setSwitching(false)} />
-  if (launching) return <LaunchPreferenceSheet onClose={() => setLaunching(false)} />
+  const row = (id: ShellRowId): React.JSX.Element => (
+    <MenuRow key={id} testID="shell-row-general-settings" icon={Settings} label={t('v2.apps.generalSettings')} onPress={() => press(id)} />
+  )
 
   return (
     <>
@@ -165,5 +115,4 @@ const styles = StyleSheet.create({
   sub: { fontSize: TYPOGRAPHY.size.sm },
   section: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.medium, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm },
   appsBlock: { borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: SPACING.sm, paddingBottom: SPACING.sm },
-  value: { fontSize: TYPOGRAPHY.size.md },
 })

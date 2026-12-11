@@ -5,11 +5,37 @@
  * Kept light on purpose: everything heavy loads inside the handler, so a binary without the native modules and
  * every ordinary launch pay nothing here.
  */
-import { loadLocationNext, loadTaskManager } from './native.js'
+import { loadLocationNext, loadSignificantLocation, loadTaskManager } from './native.js'
+import { attachSignificantDelivery } from './significant-delivery.js'
 
 export const PERSONAL_DEVICE_TASK = 'dominevo.personal-device.position'
+/** Enter/exit of the hub's places: a different task type, so a different name. */
+export const PERSONAL_DEVICE_REGION_TASK = 'dominevo.personal-device.regions'
 
-const next = loadTaskManager() === null ? null : loadLocationNext()
+const taskManager = loadTaskManager()
+const next = taskManager === null ? null : loadLocationNext()
+
+/** expo-location's `GeofencingEventType`: Enter = 1, Exit = 2. */
+const REGION_EVENT_ENTER = 1
+const REGION_EVENT_EXIT = 2
+
+if (taskManager !== null) {
+  taskManager.defineTask<{ readonly eventType?: number; readonly region?: { readonly identifier?: string } }>(PERSONAL_DEVICE_REGION_TASK, async ({ data, error }) => {
+    const { log } = await import('../lib/logger.js')
+    if (error !== null) {
+      log.warn('personal-device', 'region monitoring error', { error: error.message })
+      return
+    }
+    const crossing = data?.eventType === REGION_EVENT_ENTER ? 'enter' : data?.eventType === REGION_EVENT_EXIT ? 'exit' : null
+    if (crossing === null) return
+    try {
+      const { handleRegionEvent } = await import('./runtime.js')
+      await handleRegionEvent(crossing, data?.region?.identifier ?? null)
+    } catch (failure: unknown) {
+      log.warn('personal-device', 'region event could not be handled', { error: failure instanceof Error ? failure.message : String(failure) })
+    }
+  })
+}
 
 if (next !== null) {
   next.defineLocationTask({
@@ -35,4 +61,19 @@ if (next !== null) {
       void import('../lib/logger.js').then(({ log }) => log.warn('personal-device', 'background position error', { error: error.message }))
     },
   })
+}
+
+// iOS: the native significant-change monitor feeds the same path as a position update (planning#1120).
+const significant = loadSignificantLocation()
+if (significant !== null) {
+  void attachSignificantDelivery(
+    significant,
+    async (fix) => {
+      const { handleBackgroundFix } = await import('./runtime.js')
+      await handleBackgroundFix(fix)
+    },
+    (error: unknown) => {
+      void import('../lib/logger.js').then(({ log }) => log.warn('personal-device', 'significant-change fix could not be handled', { error: error instanceof Error ? error.message : String(error) }))
+    },
+  )
 }

@@ -11,6 +11,7 @@ import { optionalModule } from '../device-cert/optional-module.js'
 export type LocationModule = typeof import('expo-location')
 export type LocationNextModule = typeof import('expo-location/next')
 export type TaskManagerModule = typeof import('expo-task-manager')
+export type SignificantLocationModule = typeof import('../../modules/dominevo-significant-location/src/index.js').default
 export type NetworkModule = typeof import('expo-network')
 export type SensorsModule = typeof import('expo-sensors')
 export type BatteryModule = typeof import('expo-battery')
@@ -21,6 +22,16 @@ export type NetInfoModule = typeof import('@react-native-community/netinfo')
 export const loadLocation = (): LocationModule | null => optionalModule(() => require('expo-location'))
 export const loadLocationNext = (): LocationNextModule | null => optionalModule(() => require('expo-location/next'))
 export const loadTaskManager = (): TaskManagerModule | null => optionalModule(() => require('expo-task-manager'))
+/**
+ * The iOS significant-change monitor (planning#1120): the module only when this binary has it AND it carries the
+ * marker, so an OTA JS on an older binary falls back to the low-power updates and never reaches a missing function.
+ * The relative path is the module's own folder; the package link resolves to the same files in a full install.
+ */
+export const loadSignificantLocation = (): NonNullable<SignificantLocationModule> | null =>
+  significantNativeOf(
+    optionalModule(() => require('../../modules/dominevo-significant-location/src/index').default),
+    Platform.OS,
+  )
 export const loadNetwork = (): NetworkModule | null => optionalModule(() => require('expo-network'))
 export const loadSensors = (): SensorsModule | null => optionalModule(() => require('expo-sensors'))
 export const loadBattery = (): BatteryModule | null => optionalModule(() => require('expo-battery'))
@@ -29,6 +40,12 @@ export const loadNetInfo = (): NetInfoModule | null => optionalModule(() => requ
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 /** Which modules a binary has; each field is a plain boolean so the matrix is testable. */
+/** The marker gate: iOS only, and only a binary that says it has the monitor (`significantChangeVersion >= 1`). */
+export function significantNativeOf(native: SignificantLocationModule | null, os: string): NonNullable<SignificantLocationModule> | null {
+  if (os !== 'ios' || native === null || native === undefined) return null
+  return (native.significantChangeVersion ?? 0) >= 1 ? native : null
+}
+
 export interface NativeAvailability {
   readonly os: string
   readonly location: boolean

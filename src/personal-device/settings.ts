@@ -26,6 +26,11 @@ export interface PersonalDeviceSettings {
   readonly ambientLight: boolean
   readonly freeStorage: boolean
   readonly cadence: ReportCadence
+  /**
+   * "Position with the app closed": the one switch behind the OS "Always" grant. Off by default; `null` = never
+   * decided, which only a document written before this switch existed can still be (see `resolveBackgroundLocation`).
+   */
+  readonly backgroundLocation: boolean | null
   /** Ms epoch until which nothing is sent; null = not paused. */
   readonly pausedUntil: number | null
   /** The hub's id for this phone; null until it registered. */
@@ -51,6 +56,7 @@ export const DEFAULT_SETTINGS: PersonalDeviceSettings = {
   ambientLight: false,
   freeStorage: false,
   cadence: 'move',
+  backgroundLocation: null,
   pausedUntil: null,
   deviceId: null,
   deviceName: '',
@@ -80,6 +86,7 @@ export function parseSettings(raw: unknown): PersonalDeviceSettings {
   const cadence: unknown = Reflect.get(raw, 'cadence')
   const deviceId: unknown = Reflect.get(raw, 'deviceId')
   const name: unknown = Reflect.get(raw, 'deviceName')
+  const backgroundLocation: unknown = Reflect.get(raw, 'backgroundLocation')
   return {
     enabled: bool(raw, 'enabled'),
     location: bool(raw, 'location'),
@@ -92,6 +99,7 @@ export function parseSettings(raw: unknown): PersonalDeviceSettings {
     ambientLight: bool(raw, 'ambientLight'),
     freeStorage: bool(raw, 'freeStorage'),
     cadence: isCadence(cadence) ? cadence : 'move',
+    backgroundLocation: typeof backgroundLocation === 'boolean' ? backgroundLocation : null,
     pausedUntil: epoch(raw, 'pausedUntil'),
     deviceId: typeof deviceId === 'number' && Number.isInteger(deviceId) && deviceId > 0 ? deviceId : null,
     deviceName: typeof name === 'string' ? name : '',

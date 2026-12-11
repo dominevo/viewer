@@ -42,6 +42,13 @@ import { switchToCertificateSession, type SwitchOutcome as CertSwitchOutcome } f
  *  the operator signed in. */
 const LOGOUT_WAIT_MS = 5_000
 
+/** One saved server's session as a page about it reads it. */
+export interface ServerSession {
+  readonly token: string
+  /** Addresses to reach it at, the saved one and the cached endpoints (`endpointsToCandidates`). */
+  readonly candidates: readonly string[]
+}
+
 export interface ServerContextValue {
   /** True until the persisted active server + token have been loaded. */
   readonly loading: boolean
@@ -97,6 +104,17 @@ export interface ServerContextValue {
    * screen can say the other devices were not signed out.
    */
   signOut: (options?: { readonly everywhere?: boolean }) => Promise<LogoutOutcome>
+  /**
+   * The saved session of ANY saved server, renewed when its access token has expired, for the settings page of a
+   * server that is not the active one. `null` = that server holds no usable session. Never changes what is stored
+   * when the hub merely cannot be reached.
+   */
+  serverSession: (serverId: string, opts?: { readonly renew?: boolean }) => Promise<ServerSession | null>
+  /**
+   * Sign out of ONE saved server (planning#1118): ends its session on the hub (best effort), drops its tokens and
+   * keeps the server saved. The active server goes through `signOut`; any other keeps being what it was.
+   */
+  signOutServer: (serverId: string, options?: { readonly everywhere?: boolean }) => Promise<LogoutOutcome>
   /**
    * After a pairing: open a session with the new certificate, install it, and
    * only then end the current one on the hub. `kept` = the old session is
@@ -410,6 +428,46 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     return ended
   }, [store, renewer, server, refreshServers])
 
+  const serverSession = useCallback(
+    async (targetId: string, opts?: { readonly renew?: boolean }): Promise<ServerSession | null> => {
+      const target = (await store.getServers()).find((s) => s.id === targetId)
+      const stored = await store.getToken(targetId)
+      if (target === undefined || stored === null) return null
+      const fresh = await freshenStoredSession({
+        token: stored,
+        hasRefreshToken: (await store.getRefreshToken(targetId)) !== null,
+        // The hub refused the token it was sent: it is not usable, whatever its `exp` says.
+        isTokenUsable: opts?.renew === true ? () => false : isTokenUsable,
+        renew: () => renewer.renew(targetId, { serverUrl: target.serverUrl, currentToken: stored, client: null }),
+      })
+      if (fresh.status !== 'ready') return null
+      return { token: fresh.token, candidates: endpointsToCandidates(await store.getEndpoints(targetId), target.serverUrl) }
+    },
+    [store, renewer],
+  )
+
+  const signOutServer = useCallback(
+    async (targetId: string, options?: { readonly everywhere?: boolean }): Promise<LogoutOutcome> => {
+      if (targetId === serverId) return signOut(options)
+      const target = (await store.getServers()).find((s) => s.id === targetId)
+      if (target === undefined) return 'done'
+      const everywhere = options?.everywhere === true
+      const ended = await endSessionOnHub(store, target, everywhere, everywhere ? null : LOGOUT_WAIT_MS)
+      // "Everywhere" signs out here only when the hub did, as for the active server.
+      if (everywhere && ended !== 'done') return ended
+      renewer.forget(targetId)
+      await store.clearToken(targetId, 'sign-out')
+      await setAutoLogin(deviceCertDeps, targetId, false).catch((err: unknown) => {
+        log.warn('device-cert', 'Could not pause certificate sign-in', {
+          message: err instanceof Error ? err.message : String(err),
+        })
+      })
+      await refreshServers()
+      return ended
+    },
+    [store, renewer, serverId, signOut, refreshServers],
+  )
+
   const switchToCertificate = useCallback(async (): Promise<CertSwitchOutcome> => {
     if (server === null) return 'kept'
     const targets = await deviceTargetsFor(store, server)
@@ -578,6 +636,8 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       switchServer,
       removeServer,
       signOut,
+      serverSession,
+      signOutServer,
       switchToCertificateSession: switchToCertificate,
       renewSession,
       attachSystem,
@@ -604,6 +664,8 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       switchServer,
       removeServer,
       signOut,
+      serverSession,
+      signOutServer,
       switchToCertificate,
       renewSession,
       attachSystem,

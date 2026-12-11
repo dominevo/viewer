@@ -31,6 +31,7 @@ function setup(settings = ready, answer: Awaited<ReturnType<PersonalDeviceHubApi
       listMine: async () => ({ ok: true, value: [] }),
       adopt: async (id) => ({ ok: true, value: id }),
       unregister: async () => ({ ok: true, value: true }),
+      places: async () => ({ ok: true, value: [] }),
       report,
     }),
     log,

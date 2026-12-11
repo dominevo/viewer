@@ -10,7 +10,6 @@ import React from "react";
 
 import { useAppStore } from "../../apps/app-store.js";
 import { ShellLayout } from "../../apps/ShellLayout.js";
-import { shellRows } from "../../apps/shell-model.js";
 import { setTestPlatform } from "../../testing/platform-control.js";
 import { mountScreen } from "../../testing/mount.js";
 import { resetRouterStub, routerCalls, setTestPathname } from "../../testing/native-stubs/expo-router.js";
@@ -101,17 +100,5 @@ describe("the rail and sheet in the admin frame", () => {
     expect(view.container.querySelector('[data-testid="shell-rail"]')).toBeNull();
     expect(view.queryByTestId("shell-sheet")).toBeNull();
     expect(view.getByTestId("slot")).toBeTruthy();
-  });
-});
-
-describe("shell rows", () => {
-  it("keep the hub switch and sign-out outside the mode", () => {
-    expect(shellRows()).toEqual(expect.arrayContaining(["switch-server", "sign-out"]));
-  });
-  it("drop them in the mode, and keep the rest", () => {
-    const rows = shellRows({ adminFrame: true });
-    expect(rows).not.toContain("switch-server");
-    expect(rows).not.toContain("sign-out");
-    expect(rows).toEqual(expect.arrayContaining(["general-settings", "account"]));
   });
 });

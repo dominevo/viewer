@@ -59,8 +59,8 @@ import { PlateReviewScreen } from '../plates/PlateReviewScreen.js'
 import { RemoteScreen } from '../RemoteScreen.js'
 import { RetrainEditorScreen } from '../retrain/editor/RetrainEditorScreen.js'
 import { RetrainScreen } from '../retrain/RetrainScreen.js'
-import { ScenesScreen } from '../scenes/ScenesScreen.js'
 import { AccountScreen } from '../account/AccountScreen.js'
+import { ScenesScreen } from '../scenes/ScenesScreen.js'
 import { SettingsScreen } from '../SettingsScreen.js'
 import { GeneralSettingsScreen } from '../GeneralSettingsScreen.js'
 import { redirectTargets } from '../../testing/native-stubs/expo-router.js'
@@ -326,9 +326,10 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
     expectKeyContent: () => seesTestId('scenes-empty'),
   },
   'account/AccountScreen.tsx': {
+    // A redirect since planning#1118: the account is a group of the active server's page.
     element: () => h(AccountScreen),
     expectKeyContent: async () => {
-      await seesText(t('v2.apps.account'))
+      await vi.waitFor(() => expect(redirectTargets().length).toBeGreaterThan(0))
     },
   },
   'SettingsScreen.tsx': {

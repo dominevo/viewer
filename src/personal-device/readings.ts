@@ -60,7 +60,8 @@ function fixFrom(position: { coords: { latitude: number; longitude: number; accu
   }
 }
 
-async function readFix(foreground: boolean): Promise<RawFix | null> {
+/** A fresh fix when asked (foreground, or a background wake that needs the position NOW), else a young cached one. */
+export async function readFix(foreground: boolean): Promise<RawFix | null> {
   const Location = loadLocation()
   if (Location === null) return null
   const permission = await Location.getForegroundPermissionsAsync()

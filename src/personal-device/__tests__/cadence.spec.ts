@@ -39,6 +39,8 @@ describe('reportGate', () => {
     const s: PersonalDeviceSettings = { ...base, cadence: 15, lastAcceptedAt: NOW - 14 * 60_000 }
     expect(reportGate(s, NOW, 'location-update')).toEqual({ send: false, reason: 'cadence' })
     expect(reportGate(s, NOW, 'setup')).toEqual({ send: true })
+    // crossing a place is the arrive/leave moment: not held back by the cadence (the hub's own spacing still is)
+    expect(reportGate(s, NOW, 'region')).toEqual({ send: true })
     expect(reportGate({ ...s, lastAcceptedAt: NOW - 15 * 60_000 }, NOW, 'location-update')).toEqual({ send: true })
   })
 })

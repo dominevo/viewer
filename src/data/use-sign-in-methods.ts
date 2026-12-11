@@ -8,8 +8,7 @@
  * user's cache.
  */
 import { useQuery, useMutation, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
-import { useConnection } from '../connection/ConnectionProvider.js'
-import { useServer } from '../app/ServerProvider.js'
+import { useServerScope } from '../connection/server-scope.js'
 import { sessionIdentity } from '../app/session-key.js'
 import { BOOT_QUERY_DEADLINE_MS, withQueryDeadline } from './query-deadline.js'
 import {
@@ -51,24 +50,19 @@ export function authSelfKey(serverUrl: string | null, token: string | null, part
   return part === undefined ? base : [...base, part]
 }
 
-/** The live client, or a throw the query/mutation reports as an error. */
+/**
+ * The client of the server the page is ABOUT (`server-scope.tsx`): the live System's for the active server, a wire
+ * client over the saved session for another one. A throw is what the query/mutation reports as an error.
+ */
 function useAuthClient(): () => AuthSelfServiceClient {
-  const { controller } = useConnection()
-  return () => {
-    const system = controller.getSystem()
-    if (!system) throw new Error('not connected')
-    // Documented type boundary: see `AuthSelfServiceClient`.
-    return system.trpcClient as unknown as AuthSelfServiceClient
-  }
+  return useServerScope().client
 }
 
 function useSelfQuery<T>(part: Part, read: (client: AuthSelfServiceClient) => Promise<T>): UseQueryResult<T> {
-  const { state } = useConnection()
-  const { server, sessionToken } = useServer()
-  const client = useAuthClient()
+  const { server, sessionToken, reach, client } = useServerScope()
   return useQuery<T>({
     queryKey: authSelfKey(server?.serverUrl ?? null, sessionToken, part),
-    enabled: state === 'connected',
+    enabled: reach === 'reachable',
     queryFn: () => withQueryDeadline(read(client()), `auth.${part}`, BOOT_QUERY_DEADLINE_MS),
   })
 }
@@ -148,8 +142,7 @@ export function useReauthCalls(): {
 /** A mutation over the auth client that refreshes `parts` once it lands. */
 function useSelfMutation<I, O>(parts: readonly Part[], run: (client: AuthSelfServiceClient, input: I) => Promise<O>) {
   const queryClient = useQueryClient()
-  const { server, sessionToken } = useServer()
-  const client = useAuthClient()
+  const { server, sessionToken, client } = useServerScope()
   return useMutation<O, Error, I>({
     mutationFn: (input) => run(client(), input),
     onSettled: () => {

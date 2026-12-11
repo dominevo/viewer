@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * The shell's Account screen (`/account`, D1102) mounted: the sections that left
+ * The active server's page (Settings, planning#1118) mounted: the sections that left
  * the viewer's Settings are here — Servers, This device, Tokens, the sign-in
  * methods and the sessions — and the tokens work as they did: listed (own only,
  * expiry highlighted), opened, extended and revoked, a new one minted and shown
@@ -14,7 +14,7 @@ import React from 'react'
 import { mountScreen } from '../../../testing/mount.js'
 import { hubCalls } from '../../../testing/hub-stub.js'
 import { setTestPlatform } from '../../../testing/platform-control.js'
-import { AccountScreen } from '../AccountScreen.js'
+import { ServerPageBody } from '../../settings/ServerPage.js'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
@@ -68,9 +68,9 @@ afterEach(() => {
   setTestPlatform('ios')
 })
 
-describe('the Account screen', () => {
+describe('the active server page', () => {
   it('renders the moved sections: tokens, passkeys, and no Servers section', async () => {
-    mountScreen(React.createElement(AccountScreen), { hub: HUB })
+    mountScreen(React.createElement(ServerPageBody), { hub: HUB })
     expect(await screen.findByText('Kitchen wall')).toBeTruthy()
     expect(screen.queryByText('Servers')).toBeNull()
     expect(screen.queryByText('Add server')).toBeNull()
@@ -86,7 +86,7 @@ describe('Account → Active sessions', () => {
   ]
 
   it('is folded under its title with the count (operator-approved layout, 2026-10-21)', async () => {
-    mountScreen(React.createElement(AccountScreen), { hub: { ...HUB, 'auth.listOwnSessions': SESSIONS } })
+    mountScreen(React.createElement(ServerPageBody), { hub: { ...HUB, 'auth.listOwnSessions': SESSIONS } })
     expect(await screen.findByText('Active sessions')).toBeTruthy()
     expect(await screen.findByText('2')).toBeTruthy()
     expect(screen.queryByText('Safari on macOS')).toBeNull()
@@ -97,18 +97,18 @@ describe('Account → Active sessions', () => {
   })
 })
 
-describe('the Account screen for a non-admin', () => {
+describe('the active server page for a non-admin', () => {
   const VIEWER_HUB = { ...HUB, 'auth.me': { id: 'u1', username: 'operator', isAdmin: false } }
 
   it('shows every section, owning only its own tokens', async () => {
-    mountScreen(React.createElement(AccountScreen), { hub: VIEWER_HUB })
+    mountScreen(React.createElement(ServerPageBody), { hub: VIEWER_HUB })
     expect(await screen.findByText('Kitchen wall')).toBeTruthy()
     expect(screen.queryByText('Somebody else')).toBeNull()
     expect(await screen.findByText('MacBook')).toBeTruthy()
   })
 
   it('offers no Admin token, so minting never asks for a re-authentication', async () => {
-    mountScreen(React.createElement(AccountScreen), { hub: VIEWER_HUB })
+    mountScreen(React.createElement(ServerPageBody), { hub: VIEWER_HUB })
     await screen.findByText('Kitchen wall')
     act(() => {
       fireEvent.click(screen.getByText('New token'))
@@ -122,7 +122,7 @@ describe('the Account screen for a non-admin', () => {
 
 describe('Account → Tokens', () => {
   it("lists this account's tokens only, with what each may do and its dates", async () => {
-    mountScreen(React.createElement(AccountScreen), { hub: HUB })
+    mountScreen(React.createElement(ServerPageBody), { hub: HUB })
     expect(await screen.findByText('Kitchen wall')).toBeTruthy()
     expect(screen.queryByText('Somebody else')).toBeNull()
     expect(screen.getByText('Live view · 3 cameras')).toBeTruthy()
@@ -130,7 +130,7 @@ describe('Account → Tokens', () => {
   })
 
   it('a tap opens the token; Revoke asks first, then revokes that token', async () => {
-    mountScreen(React.createElement(AccountScreen), { hub: HUB })
+    mountScreen(React.createElement(ServerPageBody), { hub: HUB })
     await screen.findByText('Kitchen wall')
     act(() => {
       fireEvent.click(screen.getByTestId('token-row-mine'))
@@ -149,7 +149,7 @@ describe('Account → Tokens', () => {
   })
 
   it('Extend moves the expiry of that token in place', async () => {
-    mountScreen(React.createElement(AccountScreen), { hub: HUB })
+    mountScreen(React.createElement(ServerPageBody), { hub: HUB })
     await screen.findByText('Kitchen wall')
     act(() => {
       fireEvent.click(screen.getByTestId('token-row-mine'))
@@ -167,7 +167,7 @@ describe('Account → Tokens', () => {
       { id: 1, name: 'Dispensa', type: 'Camera', isCamera: true, online: true, features: [] },
       { id: 2, name: 'Garage', type: 'Camera', isCamera: true, online: true, features: [] },
     ]
-    mountScreen(React.createElement(AccountScreen), { hub: { ...HUB, 'deviceManager.listAll': cameras } })
+    mountScreen(React.createElement(ServerPageBody), { hub: { ...HUB, 'deviceManager.listAll': cameras } })
     await screen.findByText('Kitchen wall')
     act(() => {
       fireEvent.click(screen.getByText('New token'))
