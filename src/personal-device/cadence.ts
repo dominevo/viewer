@@ -15,7 +15,7 @@ export const FOREGROUND_MIN_GAP_MS = 60_000
 export const BACKGROUND_HEARTBEAT_MS = 15 * 60 * 1000
 
 /** What woke the reporter. */
-export type ReportTrigger = 'location-update' | 'foreground' | 'background-task' | 'setup'
+export type ReportTrigger = 'location-update' | 'region' | 'foreground' | 'background-task' | 'setup'
 
 export type GateRefusal = 'disabled' | 'no-device' | 'paused' | 'spacing' | 'cadence'
 export type GateVerdict = { readonly send: true } | { readonly send: false; readonly reason: GateRefusal }
@@ -35,7 +35,8 @@ export function pauseRemainingMs(settings: Pick<PersonalDeviceSettings, 'pausedU
 
 /** The shortest gap the cadence asks for between two accepted reports from this trigger. */
 function cadenceGapMs(settings: Pick<PersonalDeviceSettings, 'cadence'>, trigger: ReportTrigger): number {
-  if (trigger === 'setup') return 0
+  // setup is the operator's own tap; a region crossing IS the arrive/leave moment, whatever the cadence
+  if (trigger === 'setup' || trigger === 'region') return 0
   if (settings.cadence !== 'move') return settings.cadence * 60_000
   if (trigger === 'foreground') return FOREGROUND_MIN_GAP_MS
   // a location update IS the movement the mode waits for; only the heartbeat of the task needs a gap

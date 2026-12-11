@@ -89,7 +89,7 @@ export function PersonalDeviceSetupScreen(): React.JSX.Element {
     if (asking !== null) return
     setAsking('location')
     try {
-      await permission.request(true)
+      await permission.request(false)
     } finally {
       setAsking(null)
     }

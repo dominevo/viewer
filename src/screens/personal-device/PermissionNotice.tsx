@@ -16,14 +16,16 @@ import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 export interface PermissionNoticeProps {
   readonly state: LocationPermissionState
   readonly canAskAgain: boolean
+  /** The "Position with the app closed" switch is on: "While using" is then short of what was asked. */
+  readonly wantsAlways?: boolean
   readonly onRequest: () => void
   readonly testID?: string
 }
 
-export function PermissionNotice({ state, canAskAgain, onRequest, testID }: PermissionNoticeProps): React.JSX.Element | null {
+export function PermissionNotice({ state, canAskAgain, wantsAlways = false, onRequest, testID }: PermissionNoticeProps): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const notice = permissionNotice(state, canAskAgain)
+  const notice = permissionNotice(state, canAskAgain, wantsAlways)
   if (notice === null) return null
   return (
     <View

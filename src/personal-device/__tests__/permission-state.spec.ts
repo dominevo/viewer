@@ -26,10 +26,15 @@ describe('mapLocationPermission', () => {
     expect(permissionNotice('refused', false)?.action).toBe('open-settings')
     expect(permissionNotice('refused', true)?.action).toBe('request')
     expect(permissionNotice('undetermined', true)?.action).toBe('request')
-    for (const s of ['while-using', 'approximate', 'services-off'] as const) {
+    for (const s of ['approximate', 'services-off'] as const) {
       expect(permissionNotice(s, true)?.action).toBe('open-settings')
     }
     expect(permissionNotice('always', true)).toBeNull()
+  })
+
+  it('"While using" is the default grant: it needs an explanation only once the app-closed switch is on', () => {
+    expect(permissionNotice('while-using', true)).toBeNull()
+    expect(permissionNotice('while-using', true, true)?.action).toBe('open-settings')
   })
 
   it('reads location only when granted; the background only with Always', () => {

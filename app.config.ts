@@ -171,8 +171,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         recordAudioAndroid: false,
       },
     ],
-    // Personal-device reporting (planning#946). Background location is the "Always" choice of the first-run
-    // screen; the app only reports the phone's own position to the user's own hub.
+    // Personal-device reporting (planning#946). The setup asks "While using" only; "Always" is asked by the
+    // Settings switch "Position with the app closed" (planning#1120), which starts low-power movement updates and
+    // place regions. The iOS location background mode and the Android background permission stay declared for that
+    // switch; the app only reports the phone's own position to the user's own hub.
     [
       "expo-location",
       {

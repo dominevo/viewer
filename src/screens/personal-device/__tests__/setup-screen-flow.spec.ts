@@ -24,9 +24,10 @@ import { PersonalDeviceSetupScreen } from '../PersonalDeviceSetupScreen.js'
 interface PhoneAnswer {
   snapshot: LocationPermissionSnapshot | null
   read: boolean
+  request: ReturnType<typeof vi.fn>
 }
 
-const phone = vi.hoisted((): PhoneAnswer => ({ snapshot: null, read: true }))
+const phone = vi.hoisted((): PhoneAnswer => ({ snapshot: null, read: true, request: vi.fn() }))
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
@@ -56,7 +57,7 @@ vi.mock('../../../personal-device/use-personal-device.js', async () => {
       snapshot: phone.snapshot,
       state: permissionState.mapLocationPermission(phone.snapshot),
       read: phone.read,
-      request: vi.fn(),
+      request: phone.request,
       refresh: vi.fn(),
     }),
   }
@@ -189,5 +190,15 @@ describe('personal-device setup: leaving step 1', () => {
     mountScreen(React.createElement(PersonalDeviceSetupScreen))
     await waitFor(() => expect(syncPushRegistration).toHaveBeenCalledTimes(1))
     expect(useNotificationsStore.getState().refresh).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('personal-device setup: the location question', () => {
+  it('asks "While using" only: Always is the separate Settings switch', async () => {
+    phone.snapshot = { ...ALWAYS, granted: false, asked: false, background: false }
+    mountScreen(React.createElement(PersonalDeviceSetupScreen))
+    fireEvent.click(await screen.findByTestId('personal-device-ask-location'))
+    await waitFor(() => expect(phone.request).toHaveBeenCalledTimes(1))
+    expect(phone.request).toHaveBeenCalledWith(false)
   })
 })

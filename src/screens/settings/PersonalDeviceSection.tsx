@@ -31,6 +31,7 @@ import { useLocationPermission, usePersonalDevice } from '../../personal-device/
 import { useNotificationsStore } from '../../notifications/notifications-store.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { BackgroundLocationRow } from '../personal-device/BackgroundLocationRow.js'
 import { PermissionNotice } from '../personal-device/PermissionNotice.js'
 
 export const PERSONAL_DEVICE_SETUP_ROUTE = '/personal-device-setup'
@@ -140,6 +141,7 @@ export function PersonalDeviceSection(): React.JSX.Element {
         {settings.enabled && settings.deviceId !== null ? (
           <>
             <ToggleRow icon={MapPin} label={t('v2.personalDevice.rowLocation')} description={t('v2.personalDevice.rowLocationDesc')} value={settings.location} onValueChange={(v) => apply({ location: v })} switchTestID="personal-device-location" />
+            {settings.location ? <BackgroundLocationRow value={settings.backgroundLocation === true} permission={permission} /> : null}
             <ToggleRow icon={Battery} label={t('v2.personalDevice.rowBattery')} description={t('v2.personalDevice.rowBatteryDesc')} value={settings.battery} onValueChange={(v) => apply({ battery: v })} switchTestID="personal-device-battery" />
             <ToggleRow icon={Wifi} label={t('v2.personalDevice.rowNetwork')} description={t('v2.personalDevice.rowNetworkDesc')} value={settings.network} onValueChange={(v) => apply({ network: v })} switchTestID="personal-device-network" />
             <SelectRow
@@ -175,7 +177,7 @@ export function PersonalDeviceSection(): React.JSX.Element {
         ) : null}
       </Section>
       {settings.enabled && settings.location ? (
-        <PermissionNotice state={permission.state} canAskAgain={permission.snapshot?.canAskAgain ?? true} onRequest={() => void permission.request(true)} />
+        <PermissionNotice state={permission.state} canAskAgain={permission.snapshot?.canAskAgain ?? true} wantsAlways={settings.backgroundLocation === true} onRequest={() => void permission.request(false)} />
       ) : null}
       {settings.enabled ? <Text style={{ color: colors.foregroundSubtle, fontSize: TYPOGRAPHY.size.sm, lineHeight: 18 }}>{t('v2.personalDevice.setup.onlyYourHub')}</Text> : null}
     </View>
