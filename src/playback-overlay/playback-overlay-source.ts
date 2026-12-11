@@ -77,8 +77,22 @@ export interface MotionRegionBox {
 
 /** One stored motion episode (`pipelineAnalytics.getMotionEvents`). */
 export interface StoredMotionEpisode extends MotionEpisode {
+  /** The first frame's regions: the whole answer for a row without a timeline. */
   readonly regions: readonly MotionRegionBox[]
+  /** Per-second samples at absolute playback ms, ascending; null = not recorded. */
+  readonly timeline: readonly MotionSample[] | null
 }
+
+/** One stored motion sample: the boxes at `at` (absolute ms), normalised. */
+export interface MotionSample {
+  readonly at: number
+  readonly boxes: readonly MotionRegionBox[]
+}
+
+/** A sample's boxes are held until the next sample, but never longer than this
+ *  past the LAST one: the timeline keeps only the first hour and one sample a
+ *  second, so a longer silence is unknown, not "still there". */
+export const MOTION_SAMPLE_HOLD_MS = 2_000
 
 /** The device-history series the hub keeps the audio level in. */
 export const AUDIO_LEVEL_HISTORY_KEY = 'addon:pipeline-analytics/audio-level'
@@ -358,6 +372,52 @@ function parseMotionRegions(row: Record<string, unknown>): readonly MotionRegion
 }
 
 /**
+ * `motionTimeline` of a row → samples at absolute ms, boxes normalised like
+ * {@link parseMotionRegions}. null = not recorded (old rows, device-activity
+ * episodes): the caller falls back to `regions`. A malformed sample is skipped.
+ */
+function parseMotionTimeline(row: Record<string, unknown>, start: number): readonly MotionSample[] | null {
+  const w = num(row.frameWidth)
+  const h = num(row.frameHeight)
+  if (w === null || h === null || !(w > 0) || !(h > 0) || !Array.isArray(row.motionTimeline)) return null
+  const out: MotionSample[] = []
+  for (const s of row.motionTimeline) {
+    if (!isRecord(s) || !Array.isArray(s.boxes)) continue
+    const t = num(s.t)
+    if (t === null) continue
+    const boxes: MotionRegionBox[] = []
+    for (const b of s.boxes) {
+      if (!isRecord(b)) continue
+      const x = num(b.x)
+      const y = num(b.y)
+      const bw = num(b.w)
+      const bh = num(b.h)
+      if (x === null || y === null || bw === null || bh === null || !(bw > 0) || !(bh > 0)) continue
+      boxes.push({ x: x / w, y: y / h, w: bw / w, h: bh / h, pixelCount: 0 })
+    }
+    out.push({ at: start + t, boxes })
+  }
+  return out.sort((a, b) => a.at - b.at)
+}
+
+/** The boxes to draw at `t` inside an episode: the latest sample at or before
+ *  `t`, held until the next one and at most {@link MOTION_SAMPLE_HOLD_MS} past
+ *  the last. Before the first sample nothing is known. No timeline = `regions`. */
+export function motionRegionsAt(episode: StoredMotionEpisode, t: number): readonly MotionRegionBox[] {
+  const timeline = episode.timeline
+  if (timeline === null) return episode.regions
+  let found: MotionSample | undefined
+  for (const sample of timeline) {
+    if (sample.at <= t) found = sample
+    else break
+  }
+  if (found === undefined) return NO_REGIONS
+  const isLast = found === timeline[timeline.length - 1]
+  if (isLast && t - found.at > MOTION_SAMPLE_HOLD_MS) return NO_REGIONS
+  return found.boxes
+}
+
+/**
  * `getMotionEvents` rows → episodes. A row is one EPISODE (`durationMs` = first
  * to last rising edge; null = still open → runs to the next row's start, at most {@link MOTION_OPEN_MAX_MS}; absent = a legacy
  * row, which lasts its last stored edge). Never read an absent duration as an
@@ -365,7 +425,7 @@ function parseMotionRegions(row: Record<string, unknown>): readonly MotionRegion
  */
 export function parseMotionEvents(raw: unknown, nowMs: number): readonly StoredMotionEpisode[] | null {
   if (!Array.isArray(raw)) return null
-  const rows: { start: number; open: boolean; end: number; regions: readonly MotionRegionBox[] }[] = []
+  const rows: { start: number; open: boolean; end: number; regions: readonly MotionRegionBox[]; timeline: readonly MotionSample[] | null }[] = []
   for (const row of raw) {
     if (!isRecord(row)) continue
     const start = num(row.timestamp)
@@ -374,14 +434,14 @@ export function parseMotionEvents(raw: unknown, nowMs: number): readonly StoredM
     const lastEdge = edges.length > 0 ? Math.max(...edges) : 0
     const open = row.durationMs === null
     const end = open ? start + MOTION_TAIL_MS : start + (num(row.durationMs) ?? lastEdge) + MOTION_TAIL_MS
-    rows.push({ start, open, end, regions: parseMotionRegions(row) })
+    rows.push({ start, open, end, regions: parseMotionRegions(row), timeline: parseMotionTimeline(row, start) })
   }
   rows.sort((a, b) => a.start - b.start)
   return rows.map((r, i) => {
-    if (!r.open) return { start: r.start, end: r.end, regions: r.regions }
+    if (!r.open) return { start: r.start, end: r.end, regions: r.regions, timeline: r.timeline }
     const nextStart = rows[i + 1]?.start
     const cap = Math.min(nowMs, r.start + MOTION_OPEN_MAX_MS, nextStart ?? Infinity)
-    return { start: r.start, end: Math.max(cap, r.start), regions: r.regions }
+    return { start: r.start, end: Math.max(cap, r.start), regions: r.regions, timeline: r.timeline }
   })
 }
 
@@ -425,7 +485,7 @@ export function frameAt(source: PlaybackOverlaySourceData, t: number): PlaybackO
     occupancy: occupancyAt(source.tracks, t),
     motion,
     audioDbfs: audioAt(source.audio, t),
-    motionRegions: active?.regions ?? NO_REGIONS,
+    motionRegions: active === undefined ? NO_REGIONS : motionRegionsAt(active, t),
   }
 }
 

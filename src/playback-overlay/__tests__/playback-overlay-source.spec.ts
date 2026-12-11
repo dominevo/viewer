@@ -274,6 +274,49 @@ describe('stored motion episodes', () => {
     const after = frameAt({ tracks: [], coverage: 'known', motion }, 80_000)
     expect(after.availability === 'known' && after.motionRegions).toEqual([])
   })
+
+  describe('motion timeline', () => {
+    const at = (motion: ReturnType<typeof parseMotionEvents>, t: number) => {
+      const f = frameAt({ tracks: [], coverage: 'known', motion }, t)
+      return f.availability === 'known' ? f.motionRegions : null
+    }
+    const timelineRow = (extra: Record<string, unknown> = {}) =>
+      row(50_000, 10_000, {
+        frameWidth: 1000,
+        frameHeight: 500,
+        regions: [{ bbox: { x: 0, y: 0, w: 100, h: 50 }, pixelCount: 5, intensity: 1 }],
+        motionTimeline: [
+          { t: 1_000, boxes: [{ x: 100, y: 50, w: 200, h: 100 }] },
+          { t: 3_000, boxes: [{ x: 500, y: 250, w: 100, h: 50 }] },
+        ],
+        ...extra,
+      })
+    const motion = parseMotionEvents([timelineRow()], 0)
+
+    it('before the first sample nothing is drawn (not the stale first frame)', () => {
+      expect(at(motion, 50_500)).toEqual([])
+    })
+    it('between samples the earlier sample is held, normalised by the frame', () => {
+      expect(at(motion, 52_000)).toEqual([{ x: 0.1, y: 0.1, w: 0.2, h: 0.2, pixelCount: 0 }])
+      expect(at(motion, 53_000)).toEqual([{ x: 0.5, y: 0.5, w: 0.1, h: 0.1, pixelCount: 0 }])
+    })
+    it('after the last sample the boxes are held ~2 s, then hidden, and never past the episode', () => {
+      expect(at(motion, 54_500)).toHaveLength(1)
+      expect(at(motion, 55_500)).toEqual([])
+      expect(at(motion, 70_000)).toEqual([])
+    })
+    it('a null timeline falls back to the first-frame regions', () => {
+      const old = parseMotionEvents([timelineRow({ motionTimeline: null })], 0)
+      expect(at(old, 58_000)).toEqual([{ x: 0, y: 0, w: 0.1, h: 0.1, pixelCount: 5 }])
+      const absent = parseMotionEvents([timelineRow({ motionTimeline: undefined })], 0)
+      expect(absent?.[0]?.timeline).toBeNull()
+      expect(at(absent, 51_000)).toHaveLength(1)
+    })
+    it('malformed samples are skipped', () => {
+      const m = parseMotionEvents([timelineRow({ motionTimeline: [{ t: 'x', boxes: [] }, { t: 0, boxes: [{ x: 1 }] }] })], 0)
+      expect(at(m, 50_500)).toEqual([])
+    })
+  })
 })
 
 function row2() {
