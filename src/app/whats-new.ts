@@ -37,10 +37,18 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       en: [
         'Reel, location and highlight filters open in the standard picker',
         'Removing a server also removes this phone from its notifications',
+        'Settings: one list with a page per server, account included',
+        'Location with the app closed is now an opt-in switch',
+        'Notification history shows a preview of each notification',
+        'Source, speed, subtitle and track pickers use the standard picker',
       ],
       it: [
         'I filtri di reel, posizione e highlight usano il selettore standard',
         'Rimuovere un server toglie anche questo telefono dalle sue notifiche',
+        'Impostazioni: un elenco con una pagina per server, account compreso',
+        'La posizione con l\'app chiusa ora si attiva con un interruttore',
+        'La cronologia notifiche mostra l\'anteprima di ogni notifica',
+        'Sorgente, velocità, sottotitoli e tracce usano il selettore standard',
       ],
     },
   },
