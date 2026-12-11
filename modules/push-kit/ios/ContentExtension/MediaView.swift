@@ -13,6 +13,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
   private static let maxPixels = 1024
 
   private let imageView = UIImageView()
+  private let notice = UILabel()
   private var player: AVPlayer?
   private var playerLayer: AVPlayerLayer?
   private var endObserver: NSObjectProtocol?
@@ -37,6 +38,11 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
     imageView.frame = bounds
     imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     addSubview(imageView)
+    notice.font = .systemFont(ofSize: 12, weight: .medium)
+    notice.textColor = .white
+    notice.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+    notice.layer.cornerRadius = 4
+    notice.clipsToBounds = true
   }
 
   required init?(coder: NSCoder) { fatalError("not used") }
@@ -105,6 +111,14 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
     addSubview(web)
     webView = web
     web.load(URLRequest(url: url))
+  }
+
+  /// A short text over the still image (a live grant that could not be opened).
+  func showNotice(_ text: String) {
+    notice.text = "  " + text + "  "
+    notice.sizeToFit()
+    addSubview(notice)
+    setNeedsLayout()
   }
 
   /// Releases the player and the web view; called when the extension goes away.
@@ -180,6 +194,10 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
   override func layoutSubviews() {
     super.layoutSubviews()
     playerLayer?.frame = bounds
+    if notice.superview != nil {
+      let size = notice.sizeThatFits(CGSize(width: bounds.width - 16, height: 24))
+      notice.frame = CGRect(x: 8, y: bounds.height - size.height - 8, width: min(size.width, bounds.width - 16), height: size.height)
+    }
   }
 
   private func attachPlayer(_ url: URL) {

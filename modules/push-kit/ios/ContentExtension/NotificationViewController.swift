@@ -23,6 +23,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var mediaHeight: NSLayoutConstraint?
   private var scopedURL: URL?
   private var pin = NotificationPin()
+  private var grantExchangeStarted = false
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
@@ -151,8 +152,38 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       mediaView.showLive(url: live, stillFileURL: stillImage) { [log] message in log.warning(message) }
       return
     }
-    guard let url = still, let kind = stillKind else { return }
-    mediaView.show(fileURL: url, kind: kind)
+    if let url = still, let kind = stillKind { mediaView.show(fileURL: url, kind: kind) }
+    if let grant = LiveHandOver.grantURL(fromUserInfo: content.userInfo) {
+      let stillImage = (stillKind == .image || stillKind == .gif) ? still : nil
+      openLiveGrant(grant, stillFileURL: stillImage)
+    }
+  }
+
+  /// The grant is single-use: one exchange per notification shown, started here
+  /// (the user expanded it) and never in the service extension.
+  private func openLiveGrant(_ grant: URL, stillFileURL: URL?) {
+    guard !grantExchangeStarted else { return }
+    grantExchangeStarted = true
+    LiveGrant.exchange(grant, transport: URLSessionLiveGrantTransport()) { [weak self] outcome in
+      DispatchQueue.main.async {
+        guard let self = self else { return }
+        self.log.info(outcome.logLine)
+        self.log.flush()
+        if let live = outcome.liveURL {
+          self.mediaView.showLive(url: live, stillFileURL: stillFileURL) { [log = self.log] in log.warning($0) }
+          self.view.setNeedsLayout()
+        } else if let failure = outcome.failure {
+          let text = LiveGrant.message(for: failure)
+          if self.mediaView.kind == nil {
+            self.bodyLabel.text = [self.bodyLabel.text, text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+            self.bodyLabel.isHidden = false
+          } else {
+            self.mediaView.showNotice(text)
+          }
+          self.view.setNeedsLayout()
+        }
+      }
+    }
   }
 
   @objc private func openApp() {

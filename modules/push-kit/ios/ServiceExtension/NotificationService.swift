@@ -158,6 +158,13 @@ final class NotificationService: UNNotificationServiceExtension {
   /// A LIVE attachment is a page, not bytes: nothing is downloaded. The URL
   /// travels to the content extension in `userInfo`; any image stays the attachment.
   private func handOverLive(_ payload: PushPayload, to content: UNMutableNotificationContent) {
+    // The grant is only handed over here, never exchanged: it is single-use.
+    if let grant = LiveHandOver.grantUserInfoValue(for: payload) {
+      content.userInfo[PushKitUserInfo.liveGrantURL] = grant
+      log.info("live grant handed over, not exchanged", ["host": URL(string: grant)?.host ?? ""])
+    } else if payload.attachments.contains(where: { $0.mediaType == LiveGrant.mediaType }) {
+      log.warning("live grant refused: not an https URL")
+    }
     let live = payload.attachments.filter { $0.mediaType == AttachmentPolicy.liveMediaType }
     guard !live.isEmpty else { return }
     guard let value = LiveHandOver.userInfoValue(for: payload) else {
