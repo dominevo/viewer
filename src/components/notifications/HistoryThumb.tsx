@@ -19,13 +19,10 @@ import { useArtifactMedia, useNcArtifact } from '../../data/use-nc-artifacts.js'
 const THUMB_W = 96
 const THUMB_H = 54
 
-export function HistoryThumb({ artifactId }: { readonly artifactId: string }) {
-  const { t } = useTranslation()
+/** The History row's leading frame: one size for the image and the icon fallback. */
+export function useThumbFrame() {
   const { colors } = useTheme()
-  const query = useNcArtifact(artifactId)
-  const media = useArtifactMedia()
-  const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
-  const frame = {
+  return {
     width: THUMB_W,
     height: THUMB_H,
     borderRadius: RADIUS.sm,
@@ -34,11 +31,29 @@ export function HistoryThumb({ artifactId }: { readonly artifactId: string }) {
     backgroundColor: colors.surfaceHover,
     overflow: 'hidden' as const,
   }
+}
+
+export interface HistoryThumbProps {
+  readonly artifactId: string
+  /** Drawn, centred, in the frame when there is no image to show. Absent: the "No image right now" text. */
+  readonly fallback?: React.ReactNode
+}
+
+export function HistoryThumb({ artifactId, fallback }: HistoryThumbProps) {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  const query = useNcArtifact(artifactId)
+  const media = useArtifactMedia()
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
+  const frame = useThumbFrame()
   if (query.data === undefined && !query.isError) {
     return <View testID={`history-thumb-pending-${artifactId}`} style={frame} />
   }
   const thumb = query.data != null ? media.thumbFor(query.data) : null
   if (thumb === null || thumb.kind === 'placeholder' || thumb.url === brokenUrl) {
+    if (fallback !== undefined) {
+      return <View style={[frame, styles.center]}>{fallback}</View>
+    }
     return (
       <View style={[frame, styles.center]}>
         <Text style={{ color: colors.foregroundSubtle, fontSize: 10, textAlign: 'center', paddingHorizontal: SPACING.xs }}>
