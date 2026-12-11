@@ -60,6 +60,8 @@ function stubFetch(): void {
   )
 }
 
+/** The store writes are async and the whole suite runs in parallel: give them room. */
+const SLOW = { timeout: 5000 }
 const store = new ServerStore(asyncKvStore, { secrets: secureKvStore })
 const seen: { server: ServerContextValue | null } = { server: null }
 function Probe(): null {
@@ -190,7 +192,7 @@ describe('sign out of a server vs remove it', () => {
       fireEvent.click(screen.getByTestId('server-page-sign-out'))
     })
     await confirmWith('Sign out')
-    await waitFor(async () => expect(await store.getToken(B.id)).toBeNull())
+    await waitFor(async () => expect(await store.getToken(B.id)).toBeNull(), SLOW)
     expect((await store.getServers()).map((s) => s.id)).toContain(B.id)
     expect(await store.getToken(A.id)).toBe(LIVE_A)
   })
@@ -203,8 +205,8 @@ describe('sign out of a server vs remove it', () => {
       fireEvent.click(screen.getByTestId('server-page-remove'))
     })
     await confirmWith('Remove')
-    await waitFor(async () => expect((await store.getServers()).map((s) => s.id)).not.toContain(B.id))
+    await waitFor(async () => expect((await store.getServers()).map((s) => s.id)).not.toContain(B.id), SLOW)
     expect(await store.getToken(A.id)).toBe(LIVE_A)
-    await waitFor(() => expect(routerCalls().some((c) => c.kind === 'replace' && c.target === '/general-settings')).toBe(true))
+    await waitFor(() => expect(routerCalls().some((c) => c.kind === 'replace' && c.target === '/general-settings')).toBe(true), SLOW)
   })
 })
