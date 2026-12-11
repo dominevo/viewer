@@ -16,6 +16,7 @@ import { signInWrite, ServerStore } from '../../../connection/server-store.js'
 import { asyncKvStore } from '../../../app/kv-async-storage.js'
 import { secureKvStore } from '../../../app/kv-secure-storage.js'
 import { setTestPlatform } from '../../../testing/platform-control.js'
+import { setAdminFrameForTest } from '../../../shell/admin-frame.js'
 import { routerCalls } from '../../../testing/native-stubs/expo-router.js'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
@@ -99,6 +100,7 @@ afterEach(() => {
   seen.server = null
   vi.unstubAllGlobals()
   setTestPlatform('ios')
+  setAdminFrameForTest(null)
 })
 
 describe('the settings list', () => {
@@ -208,5 +210,25 @@ describe('sign out of a server vs remove it', () => {
     await waitFor(async () => expect((await store.getServers()).map((s) => s.id)).not.toContain(B.id), SLOW)
     expect(await store.getToken(A.id)).toBe(LIVE_A)
     await waitFor(() => expect(routerCalls().some((c) => c.kind === 'replace' && c.target === '/general-settings')).toBe(true), SLOW)
+  })
+})
+
+describe('framed by the admin UI (planning#1055): the admin owns the session', () => {
+  it('the server page offers no switch, no sign out and no remove', async () => {
+    await seed()
+    setAdminFrameForTest(true)
+    await mountPage(B.id)
+    await waitFor(() => expect(screen.getByTestId('server-page-account').textContent).toContain('bob'))
+    for (const id of ['server-page-switch', 'server-page-sign-out', 'server-page-remove', 'server-page-danger']) {
+      expect(screen.queryByTestId(id)).toBeNull()
+    }
+  })
+
+  it('the list offers no Add server', async () => {
+    await seed()
+    setAdminFrameForTest(true)
+    mountScreen(React.createElement(React.Fragment, null, React.createElement(Probe), React.createElement(SettingsList, { selected: null, onOpen: vi.fn() })))
+    await screen.findByTestId(`settings-server-${B.id}`)
+    expect(screen.queryByTestId('settings-add-server')).toBeNull()
   })
 })

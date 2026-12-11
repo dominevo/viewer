@@ -40,8 +40,11 @@ export interface WireSession {
 }
 
 export interface WireClientOptions {
-  /** The server's session NOW: its access token (renewed when expired) and the addresses to try in order; `null` = no session. */
-  readonly session: () => Promise<WireSession | null>
+  /**
+   * The server's session NOW: its access token (renewed when expired) and the addresses to try in order; `null` = no
+   * session. `renew: true` asks for a renewal even though the token still looks usable (the hub refused it).
+   */
+  readonly session: (opts?: { readonly renew?: boolean }) => Promise<WireSession | null>
   readonly fetchFn?: FetchLike
 }
 
@@ -86,10 +89,7 @@ function unwrap(outcome: WireOutcome): unknown {
   }
 }
 
-/** The one call: the token, then the candidates in order until one ANSWERS. */
-export async function wireCall(options: WireClientOptions, verb: Verb, procedure: string, input: unknown): Promise<unknown> {
-  const session = await options.session()
-  if (session === null) throw new WireCallError('UNAUTHORIZED', 'UNAUTHORIZED')
+async function attempt(options: WireClientOptions, session: WireSession, verb: Verb, procedure: string, input: unknown): Promise<unknown> {
   let last: WireOutcome | null = null
   for (const baseUrl of session.candidates) {
     const outcome = await callOnce(verb, baseUrl, procedure, input, session.token, options.fetchFn)
@@ -99,11 +99,33 @@ export async function wireCall(options: WireClientOptions, verb: Verb, procedure
   throw new HubUnreachableError(last !== null && last.status === 'error' ? last.message : 'No address to try')
 }
 
+function isUnauthorized(err: unknown): boolean {
+  return err instanceof WireCallError && err.data.code === 'UNAUTHORIZED'
+}
+
+/**
+ * The one call: the token, then the candidates in order until one ANSWERS. A 401 mid-call renews the session once
+ * and retries that call once; a renewal that yields nothing new surfaces as UNAUTHORIZED (signed out).
+ */
+export async function wireCall(options: WireClientOptions, verb: Verb, procedure: string, input: unknown): Promise<unknown> {
+  const session = await options.session()
+  if (session === null) throw new WireCallError('UNAUTHORIZED', 'UNAUTHORIZED')
+  try {
+    return await attempt(options, session, verb, procedure, input)
+  } catch (err) {
+    if (!isUnauthorized(err)) throw err
+    const renewed = await options.session({ renew: true })
+    if (renewed === null || renewed.token === session.token) throw err
+    return attempt(options, renewed, verb, procedure, input)
+  }
+}
+
 function node(options: WireClientOptions, path: readonly string[]): unknown {
   // A function target, so `client.auth.x` is callable-shaped for a Proxy and never confused with a value.
   return new Proxy(() => undefined, {
     get(_target, key) {
-      if (typeof key !== 'string') return undefined
+      // Never a thenable: `await client` must not wait on a procedure path called `then`.
+      if (typeof key !== 'string' || key === 'then') return undefined
       if (key === 'query' || key === 'mutate') {
         return (input?: unknown) => wireCall(options, key, path.join('.'), input)
       }

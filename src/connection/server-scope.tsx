@@ -86,7 +86,7 @@ interface Probe {
 function useRemoteScope(serverId: string): ServerScopeValue {
   const { servers, serverSession, signOutServer } = useServer()
   const server = servers.find((s) => s.id === serverId) ?? null
-  const session = useCallback(async (): Promise<ServerSession | null> => serverSession(serverId), [serverSession, serverId])
+  const session = useCallback(async (opts?: { readonly renew?: boolean }): Promise<ServerSession | null> => serverSession(serverId, opts), [serverSession, serverId])
   const wire = useMemo(() => createWireClient<AuthSelfServiceClient>({ session }), [session])
   const probe = useQuery<Probe>({
     queryKey: ['v2', 'server-scope', serverId, server?.serverUrl ?? null, server?.signedIn ?? false],

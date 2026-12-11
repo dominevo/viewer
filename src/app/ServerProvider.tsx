@@ -109,7 +109,7 @@ export interface ServerContextValue {
    * server that is not the active one. `null` = that server holds no usable session. Never changes what is stored
    * when the hub merely cannot be reached.
    */
-  serverSession: (serverId: string) => Promise<ServerSession | null>
+  serverSession: (serverId: string, opts?: { readonly renew?: boolean }) => Promise<ServerSession | null>
   /**
    * Sign out of ONE saved server (planning#1118): ends its session on the hub (best effort), drops its tokens and
    * keeps the server saved. The active server goes through `signOut`; any other keeps being what it was.
@@ -429,14 +429,15 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
   }, [store, renewer, server, refreshServers])
 
   const serverSession = useCallback(
-    async (targetId: string): Promise<ServerSession | null> => {
+    async (targetId: string, opts?: { readonly renew?: boolean }): Promise<ServerSession | null> => {
       const target = (await store.getServers()).find((s) => s.id === targetId)
       const stored = await store.getToken(targetId)
       if (target === undefined || stored === null) return null
       const fresh = await freshenStoredSession({
         token: stored,
         hasRefreshToken: (await store.getRefreshToken(targetId)) !== null,
-        isTokenUsable,
+        // The hub refused the token it was sent: it is not usable, whatever its `exp` says.
+        isTokenUsable: opts?.renew === true ? () => false : isTokenUsable,
         renew: () => renewer.renew(targetId, { serverUrl: target.serverUrl, currentToken: stored, client: null }),
       })
       if (fresh.status !== 'ready') return null

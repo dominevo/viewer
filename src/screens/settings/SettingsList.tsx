@@ -19,6 +19,7 @@ import { notificationsSupported } from '../../notifications/native-support.js'
 import { hubRegistrationView, notificationsRowState, NOTIFICATIONS_ROW_SUBTITLE_KEYS } from '../../notifications/notifications-row.js'
 import { useNotificationsStore } from '../../notifications/notifications-store.js'
 import { useRegistrationStatus } from '../../notifications/registration/runtime.js'
+import { isAdminFrame } from '../../shell/admin-frame.js'
 import { useActiveServerId } from '../../store/server-scope.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING } from '../../theme/tokens.js'
@@ -53,7 +54,10 @@ export function SettingsList({ selected, onOpen }: SettingsListProps): React.JSX
             <ServerRow serverId={saved.id} selected={selected?.kind === 'server' && selected.serverId === saved.id} onOpen={onOpen} />
           </ServerScopeProvider>
         ))}
-        <Row icon={Plus} label={t('v2.servers.add')} onPress={() => router.push('/add-server')} last testID="settings-add-server" />
+        {/* Framed by the admin UI the admin owns the session: no new server (planning#1055). */}
+        {isAdminFrame() ? null : (
+          <Row icon={Plus} label={t('v2.servers.add')} onPress={() => router.push('/add-server')} last testID="settings-add-server" />
+        )}
       </Section>
     </View>
   )

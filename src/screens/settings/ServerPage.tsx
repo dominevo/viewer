@@ -26,6 +26,7 @@ import { Section } from '../../components/ui/Section.js'
 import { serverDisplayName } from '../../connection/hub-origin.js'
 import { ServerScopeProvider, useServerScope } from '../../connection/server-scope.js'
 import { useSwitchToServer, serverTitle } from '../../apps/use-switch-to-server.js'
+import { isAdminFrame } from '../../shell/admin-frame.js'
 import { useScreenActive } from '../../hooks/use-screen-active.js'
 import { TriangleAlert, LogOut, RefreshCcw, Server, Trash2, User } from '../../lib/icons.js'
 import { notificationsSupported } from '../../notifications/native-support.js'
@@ -80,7 +81,7 @@ export function ServerPageBody(): React.JSX.Element {
           </Text>
         </View>
       )}
-      {scope.active || server === null ? null : (
+      {scope.active || server === null || isAdminFrame() ? null : (
         <Section>
           <Row icon={Server} label={t('v2.settingsHome.switchTo')} onPress={() => switchTo(server)} last testID="server-page-switch" />
         </Section>
@@ -247,7 +248,8 @@ function DangerGroup(): React.JSX.Element | null {
   const { removeServer } = useServer()
   const scope = useServerScope()
   const { server } = scope
-  if (server === null) return null
+  // Framed by the admin UI the admin owns the session: no sign-out, no removal (planning#1055).
+  if (server === null || isAdminFrame()) return null
   const name = serverTitle(server)
 
   const signOut = (): void => {
