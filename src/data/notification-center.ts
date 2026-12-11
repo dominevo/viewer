@@ -303,6 +303,16 @@ export const NcTimeSpecSchema = z.discriminatedUnion('kind', [
 ])
 export type NcTimeSpec = z.infer<typeof NcTimeSpecSchema>
 
+/** Mirror of the hub's `NcSensorDwellSchema` (planning#1145): a sensor that stayed `state` for `afterSec`. */
+export const NcSensorDwellSchema = z.object({
+  state: z.enum(['raised', 'cleared']),
+  afterSec: z.number().int().min(1).max(86_400),
+  repeatEverySec: z.number().int().min(60).optional(),
+  maxRepeats: z.number().int().min(1).optional(),
+  notifyOnEnd: z.boolean().optional(),
+})
+export type NcSensorDwell = z.infer<typeof NcSensorDwellSchema>
+
 /** One weekly activation window. */
 export const NcScheduleWindowSchema = z.object({
   days: z.array(z.number().int().min(0).max(6)).min(1),
@@ -562,6 +572,11 @@ export const NcConditionsSchema = z.object({
    * from `@dominevo/types`); the editor prunes it on save otherwise.
    */
   sensorTransition: z.enum(['raised', 'cleared']).optional(),
+  /**
+   * planning#1145: fire when a sensor has STAYED in one state for `afterSec`, not on the edge. Exclusive with
+   * {@link sensorTransition}. Kept so a save from the phone does not strip it; this app only shows it.
+   */
+  sensorDwell: NcSensorDwellSchema.optional(),
   packagePhase: z.enum(['delivered', 'picked-up', 'both']).optional(),
   systemEvent: NcSystemEventConditionSchema.optional(),
   /**
@@ -1207,6 +1222,8 @@ export const NcConditionDescriptorSchema = z.object({
     'crossingSelect',
     /** D640: a boolean sensor's edge — both (absent) / raised / cleared. */
     'sensorTransition',
+    /** planning#1145: stays-in-a-state (state + after + optional repeat / end follow-up). */
+    'sensorDwell',
     /** Device picker + multi-select over THAT device's state vocabulary. */
     'deviceState',
     /**

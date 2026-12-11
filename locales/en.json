@@ -1753,7 +1753,11 @@
             "count": "Conditions set: {{count}}",
             "none": "No condition — matches everything",
             "classesExcept": "Every class except {{classes}}",
-            "classesExceptMore": "Every class except {{classes}} · conditions set: {{count}}"
+            "classesExceptMore": "Every class except {{classes}} · conditions set: {{count}}",
+            "dwellRaised": "Triggered for {{duration}}",
+            "dwellRaisedMore": "Triggered for {{duration}} · conditions set: {{count}}",
+            "dwellCleared": "Clear for {{duration}}",
+            "dwellClearedMore": "Clear for {{duration}} · conditions set: {{count}}"
           },
           "notification": {
             "custom": "Custom message · priority {{priority}}",

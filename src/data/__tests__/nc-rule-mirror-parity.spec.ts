@@ -108,7 +108,15 @@ function lines(schema: unknown): string[] {
  * fails the suite until the entry is removed, so it cannot outlive its reason.
  */
 /** `tagIds` (D1089): the ids of a rule's tags, so a tag rename no longer detaches the rule. */
-const AHEAD_OF_PUBLISHED: readonly string[] = []
+const AHEAD_OF_PUBLISHED: readonly string[] = [
+  /** `conditions.sensorDwell` (planning#1145): a sensor that stayed in a state; mirrored ahead of the types release. */
+  '$.conditions?.sensorDwell?: object',
+  '$.conditions?.sensorDwell?.afterSec: number',
+  '$.conditions?.sensorDwell?.maxRepeats?: number',
+  '$.conditions?.sensorDwell?.notifyOnEnd?: boolean',
+  '$.conditions?.sensorDwell?.repeatEverySec?: number',
+  '$.conditions?.sensorDwell?.state: enum[cleared,raised]',
+]
 
 /** Published lines an AHEAD entry REPLACES. Action ids (planning #473) replace sequence bindings and inline steps. */
 const SUPERSEDED_BY_AHEAD: readonly string[] = []

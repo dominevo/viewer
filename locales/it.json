@@ -1753,7 +1753,11 @@
             "count": "Condizioni impostate: {{count}}",
             "none": "Nessuna condizione — vale per tutto",
             "classesExcept": "Tutte le classi tranne {{classes}}",
-            "classesExceptMore": "Tutte le classi tranne {{classes}} · condizioni impostate: {{count}}"
+            "classesExceptMore": "Tutte le classi tranne {{classes}} · condizioni impostate: {{count}}",
+            "dwellRaised": "Attivo da {{duration}}",
+            "dwellRaisedMore": "Attivo da {{duration}} · condizioni impostate: {{count}}",
+            "dwellCleared": "A riposo da {{duration}}",
+            "dwellClearedMore": "A riposo da {{duration}} · condizioni impostate: {{count}}"
           },
           "notification": {
             "custom": "Messaggio personalizzato · priorità {{priority}}",

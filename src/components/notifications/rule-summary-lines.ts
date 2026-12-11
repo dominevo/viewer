@@ -88,6 +88,10 @@ export const NC_SUMMARY_LINE_KEYS: readonly string[] = [
   `${PREFIX}.conditions.classesExcept`,
   `${PREFIX}.conditions.classesExceptMore`,
   `${PREFIX}.conditions.none`,
+  `${PREFIX}.conditions.dwellRaised`,
+  `${PREFIX}.conditions.dwellRaisedMore`,
+  `${PREFIX}.conditions.dwellCleared`,
+  `${PREFIX}.conditions.dwellClearedMore`,
   `${PREFIX}.notification.custom`,
   `${PREFIX}.notification.default`,
   `${PREFIX}.actions.count`,
@@ -137,10 +141,25 @@ function devicesLine(form: NcRuleFormState, ctx: SummaryContext): SummaryLine {
  * sentence is the rule, a count would hide it.
  */
 function conditionsLine(form: NcRuleFormState, ctx: SummaryContext): SummaryLine {
-  const authored = Object.entries(formScopedConditions(form)).filter(
+  const scoped = formScopedConditions(form)
+  const authored = Object.entries(scoped).filter(
     ([key, value]) => !SCOPE_KEYS.has(key) && !NC_ADVANCED_CONDITION_IDS.has(key) && !isConditionValueEmpty(value),
   ).length
   const others = authored + (scheduleHasWindows(form.schedule) ? 1 : 0)
+  const dwell = scoped.sensorDwell
+  if (dwell !== undefined && form.classScope.mode !== 'except') {
+    // planning#1145: read-only. The dwell is the rule's trigger, so it leads and the other conditions follow.
+    const rest = others - 1
+    const raised = dwell.state === 'raised'
+    const duration = formatDwellDuration(dwell.afterSec)
+    if (rest > 0) {
+      return {
+        key: raised ? `${PREFIX}.conditions.dwellRaisedMore` : `${PREFIX}.conditions.dwellClearedMore`,
+        params: { duration, count: rest },
+      }
+    }
+    return { key: raised ? `${PREFIX}.conditions.dwellRaised` : `${PREFIX}.conditions.dwellCleared`, params: { duration } }
+  }
   const classes = ruleScopeList(form.classScope)
   if (form.classScope.mode === 'except' && classes.length > 0) {
     const names = classes.map((id) => ctx.classLabels?.get(id) ?? id).join(', ')
@@ -150,6 +169,23 @@ function conditionsLine(form: NcRuleFormState, ctx: SummaryContext): SummaryLine
   }
   const count = others + (form.classScope.mode === 'only' && classes.length > 0 ? 1 : 0)
   return count > 0 ? { key: `${PREFIX}.conditions.count`, params: { count } } : { key: `${PREFIX}.conditions.none` }
+}
+
+/**
+ * "10 min", "1 h 30 min", "45 s". Compact unit symbols that read the same in every shipped language, so the
+ * sentence around them is the only thing the locale files carry.
+ */
+export function formatDwellDuration(totalSec: number): string {
+  if (totalSec < 60) return `${totalSec} s`
+  const hours = Math.floor(totalSec / 3600)
+  const minutes = Math.floor((totalSec % 3600) / 60)
+  const seconds = totalSec % 60
+  const parts = [
+    ...(hours > 0 ? [`${hours} h`] : []),
+    ...(minutes > 0 ? [`${minutes} min`] : []),
+    ...(seconds > 0 && hours === 0 ? [`${seconds} s`] : []),
+  ]
+  return parts.join(' ')
 }
 
 /** Keys the scope fields own — never counted as a condition here. */

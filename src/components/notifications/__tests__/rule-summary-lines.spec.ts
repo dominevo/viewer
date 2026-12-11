@@ -11,6 +11,7 @@ import {
   sectionSummary,
   summaryClassLabels,
   summaryDeviceList,
+  formatDwellDuration,
 } from '../rule-summary-lines.js'
 
 const ctx = { targetNames: new Map([['t1', 'Phone']]), deviceCount: 0 }
@@ -93,6 +94,24 @@ describe('summary lines', () => {
     expect(sectionSummary('conditions', form, ctx)).toEqual({ key: 'v2.nc.rules.summary.conditions.count', params: { count: 2 } })
     const only = { ...emptyRuleForm(), deviceScope: ruleScopeDraftOf([1], undefined) }
     expect(sectionSummary('conditions', only, ctx)).toEqual({ key: 'v2.nc.rules.summary.conditions.none' })
+  })
+  it('conditions: a sensor dwell leads, said by state and duration (planning#1145)', () => {
+    const base = { ...emptyRuleForm(), delivery: 'device-event' as const }
+    const raised = { ...base, conditions: { sensorKinds: ['contact'], sensorDwell: { state: 'raised' as const, afterSec: 600 } } }
+    expect(sectionSummary('conditions', raised, ctx)).toEqual({
+      key: 'v2.nc.rules.summary.conditions.dwellRaisedMore',
+      params: { duration: '10 min', count: 1 },
+    })
+    const cleared = { ...base, conditions: { sensorDwell: { state: 'cleared' as const, afterSec: 5400 } } }
+    expect(sectionSummary('conditions', cleared, ctx)).toEqual({
+      key: 'v2.nc.rules.summary.conditions.dwellCleared',
+      params: { duration: '1 h 30 min' },
+    })
+  })
+  it('dwell durations: seconds, minutes, hours', () => {
+    expect(['45', '60', '90', '3600', '7260'].map((n) => formatDwellDuration(Number(n)))).toEqual([
+      '45 s', '1 min', '1 min 30 s', '1 h', '2 h 1 min',
+    ])
   })
   it('conditions: an emptied class scope is not an authored condition', () => {
     const form = { ...emptyRuleForm(), classScope: ruleScopeDraftOf<string>([], undefined) }
