@@ -280,11 +280,39 @@ export const NcSystemEventConditionSchema = z.object({
 })
 export type NcSystemEventCondition = z.infer<typeof NcSystemEventConditionSchema>
 
+/** Mirror of the hub's `TimeSpec`: WHEN, as data — a clock time, a sun event, one local date, or a daylight phase. */
+export const NcTimeSpecSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('clock'), hh: z.number().int().min(0).max(23), mm: z.number().int().min(0).max(59) }),
+  z.object({
+    kind: z.literal('sun'),
+    event: z.enum(['sunrise', 'sunset', 'dawn', 'dusk']),
+    /** Minutes after the event (negative: before). */
+    offsetMin: z.number().int().min(-720).max(720),
+  }),
+  z.object({
+    kind: z.literal('date'),
+    /** `YYYY-MM-DDTHH:mm`, site-local. */
+    local: z.string().regex(/^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)$/, 'expected YYYY-MM-DDTHH:mm'),
+  }),
+  z.object({
+    kind: z.literal('phase'),
+    phase: z.enum(['day', 'night']),
+    /** Minutes AFTER that phase began. */
+    offsetMin: z.number().int().min(0).max(720),
+  }),
+])
+export type NcTimeSpec = z.infer<typeof NcTimeSpecSchema>
+
 /** One weekly activation window. */
 export const NcScheduleWindowSchema = z.object({
   days: z.array(z.number().int().min(0).max(6)).min(1),
   startMinute: z.number().int().min(0).max(1439),
   endMinute: z.number().int().min(0).max(1439),
+  /**
+   * Sun-aware range (e.g. sunset to sunrise+30); the clock minutes stay as its fallback. Kept so a save from the
+   * phone does not strip it; this app has no editor for it yet.
+   */
+  between: z.object({ from: NcTimeSpecSchema, to: NcTimeSpecSchema }).optional(),
 })
 export type NcScheduleWindow = z.infer<typeof NcScheduleWindowSchema>
 
