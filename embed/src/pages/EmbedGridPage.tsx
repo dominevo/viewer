@@ -43,6 +43,7 @@ import { onHostCommand, useEmbedConfig } from '../embed/host-bridge'
 import { readGridUrlConfig } from '../embed/embed-url-config'
 import { resolveWall, type CellSpan, type WallSpans } from '../embed/grid-layout'
 import { resolveTileLabels } from '../embed/tile-labels'
+import { tokenAllowsTalk } from '../embed/token-talk'
 import { useExclusiveIntercom } from '../embed/use-exclusive-intercom'
 import { useActiveDevices } from '../embed/use-active-devices'
 import {
@@ -431,6 +432,7 @@ function Grid({ system, config }: GridProps) {
             showName={showName}
             audioActive={audioOnIds.has(deviceId)}
             micActive={intercom.activeMicId === deviceId}
+            talkAllowed={tokenAllowsTalk(config.token)}
             onTogglePause={(id) => postToHost(pauseToggleMsg(id))}
             onToggleAudio={(id) => postToHost(audioToggleMsg(id))}
             onToggleMic={intercom.toggleMic}

@@ -51,6 +51,8 @@ interface GridTilePlayerProps {
   readonly audioActive: boolean
   /** This tile currently owns the (exclusive) mic — wired in F3 (intercom). */
   readonly micActive: boolean
+  /** The session's scope allows talk-back; false (a view-only share token) draws no mic disc. */
+  readonly talkAllowed?: boolean
   readonly onTogglePause: (deviceId: number) => void
   readonly onToggleAudio: (deviceId: number) => void
   readonly onToggleMic: (deviceId: number) => void
@@ -116,6 +118,7 @@ export function GridTilePlayer({
   showName,
   audioActive,
   micActive,
+  talkAllowed = true,
   onTogglePause,
   onToggleAudio,
   onToggleMic,
@@ -448,17 +451,19 @@ export function GridTilePlayer({
           >
             {audioActive ? <SpeakerOnIcon size={18} /> : <SpeakerOffIcon size={18} />}
           </OverlayButton>
-          <OverlayButton
-            label={micActive ? labels.stopTalk : labels.talk}
-            active={micActive}
-            enabled={controlsOn}
-            onClick={(e) => {
-              keepAlive(e)
-              onToggleMic(deviceId)
-            }}
-          >
-            <MicIcon size={18} muted={!micActive} />
-          </OverlayButton>
+          {talkAllowed ? (
+            <OverlayButton
+              label={micActive ? labels.stopTalk : labels.talk}
+              active={micActive}
+              enabled={controlsOn}
+              onClick={(e) => {
+                keepAlive(e)
+                onToggleMic(deviceId)
+              }}
+            >
+              <MicIcon size={18} muted={!micActive} />
+            </OverlayButton>
+          ) : null}
           {/* PTZ collapses with the other secondary actions on a compact cell —
               it is offered by the host's list instead (and it is the first
               disc that stops fitting). Without a host that can show that list
