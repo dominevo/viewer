@@ -11,6 +11,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import React, { useEffect } from 'react'
 
 import { mountScreen } from '../../../testing/mount.js'
+import { mountServerTab } from '../../../testing/mount-server-tab.js'
 import { useServer, type ServerContextValue } from '../../../app/ServerProvider.js'
 import { signInWrite, ServerStore } from '../../../connection/server-store.js'
 import { asyncKvStore } from '../../../app/kv-async-storage.js'
@@ -22,6 +23,9 @@ import { routerCalls } from '../../../testing/native-stubs/expo-router.js'
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
 )
+
+let nativePresent = false
+vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => (nativePresent ? {} : null) }))
 
 const { ServerPage } = await import('../ServerPage.js')
 const { SettingsList } = await import('../SettingsList.js')
@@ -89,6 +93,7 @@ async function mountPage(serverId: string): Promise<void> {
 }
 
 beforeEach(async () => {
+  nativePresent = false
   setTestPlatform('web')
   hubs = { 'hub-a.test:8080': { me: { id: 'ua', username: 'alice', isAdmin: true } }, 'hub-b.test:8080': { me: { id: 'ub', username: 'bob', isAdmin: false } } }
   await store.removeServer(A.id)
@@ -148,6 +153,44 @@ describe('the tabs of the page', () => {
     })
     expect(screen.queryByTestId('server-page-account')).toBeNull()
     expect(screen.queryByTestId('server-page-remove')).toBeNull()
+  })
+
+  const openTab = (label: string): void => {
+    act(() => {
+      fireEvent.click(screen.getAllByText(label)[0] as HTMLElement)
+    })
+  }
+
+  it('Account holds the summary and the danger group', async () => {
+    await seed()
+    await mountPage(A.id)
+    expect(screen.getByTestId('server-page-account')).toBeTruthy()
+    expect(screen.getByTestId('server-page-danger')).toBeTruthy()
+  })
+
+  it('Security holds the password and tokens sections', async () => {
+    mountServerTab('Security', {
+      hub: { 'auth.me': { id: 'ua', username: 'alice', isAdmin: true }, 'auth.listTokens': [], 'auth.listOwnSessions': [] },
+    })
+    expect(await screen.findByTestId('password-section')).toBeTruthy()
+    expect(await screen.findByTestId('tokens-section')).toBeTruthy()
+    expect(screen.queryByTestId('server-page-danger')).toBeNull()
+  })
+
+  it('Notifications holds the test push group (native)', async () => {
+    nativePresent = true
+    setTestPlatform('ios')
+    await seed()
+    await mountPage(A.id)
+    openTab('Notifications')
+    await waitFor(() => expect(screen.getByTestId('test-push-panel')).toBeTruthy())
+  })
+
+  it('Network holds the network group', async () => {
+    await seed()
+    await mountPage(A.id)
+    openTab('Network')
+    await waitFor(() => expect(screen.getByTestId('network-section')).toBeTruthy())
   })
 })
 

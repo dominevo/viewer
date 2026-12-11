@@ -159,7 +159,7 @@ export function NetworkSection({ active }: NetworkSectionProps) {
   const pinned = pinnedRouteUrl !== null && !isLoopbackUrl(pinnedRouteUrl) ? pinnedRouteUrl : null
 
   return (
-    <Section title={t('v2.settings.network')}>
+    <Section title={t('v2.settings.network')} testID="network-section">
       {/* WHICH route, and WHY that one. First row on purpose: it is the only
           line here that describes the present rather than the menu. */}
       <Row

@@ -52,7 +52,7 @@ export function PasswordSection() {
   }
 
   return (
-    <Section title={t('v2.signIn.password.title')}>
+    <Section title={t('v2.signIn.password.title')} testID="password-section">
       {!open ? (
         <Row icon={Lock} label={t('v2.signIn.password.change')} onPress={() => setOpen(true)} last />
       ) : (
