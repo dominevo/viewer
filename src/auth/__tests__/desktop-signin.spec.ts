@@ -25,6 +25,8 @@ const API3_METHODS = {
   onUpdateStatus: vi.fn(),
   installUpdate: vi.fn(),
   forgetHubCertificate: vi.fn(),
+  // Bridge API 4; a test that needs a shell without it deletes it.
+  cancelAuthSession: vi.fn(async () => undefined),
 }
 
 function bridge(open: DesktopViewerBridge['openAuthSession'], prepare?: DesktopViewerBridge['prepareHub']): DesktopViewerBridge {
@@ -161,7 +163,9 @@ describe('cancellable desktop sign-in', () => {
 
   it('still stops waiting for a shell without cancelAuthSession', async () => {
     const w = pending()
-    const handle = startDesktopSignin(deps(bridge(w.open)), 'https://hub.example')
+    const b = bridge(w.open)
+    Reflect.deleteProperty(b, 'cancelAuthSession')
+    const handle = startDesktopSignin(deps(b), 'https://hub.example')
     await flush()
     handle.cancel()
     await expect(handle.result).resolves.toEqual({ status: 'abandoned' })
