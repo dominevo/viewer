@@ -5,7 +5,8 @@
  * Kept light on purpose: everything heavy loads inside the handler, so a binary without the native modules and
  * every ordinary launch pay nothing here.
  */
-import { loadLocationNext, loadTaskManager } from './native.js'
+import { loadLocationNext, loadSignificantLocation, loadTaskManager } from './native.js'
+import { attachSignificantDelivery } from './significant-delivery.js'
 
 export const PERSONAL_DEVICE_TASK = 'dominevo.personal-device.position'
 /** Enter/exit of the hub's places: a different task type, so a different name. */
@@ -60,4 +61,19 @@ if (next !== null) {
       void import('../lib/logger.js').then(({ log }) => log.warn('personal-device', 'background position error', { error: error.message }))
     },
   })
+}
+
+// iOS: the native significant-change monitor feeds the same path as a position update (planning#1120).
+const significant = loadSignificantLocation()
+if (significant !== null) {
+  void attachSignificantDelivery(
+    significant,
+    async (fix) => {
+      const { handleBackgroundFix } = await import('./runtime.js')
+      await handleBackgroundFix(fix)
+    },
+    (error: unknown) => {
+      void import('../lib/logger.js').then(({ log }) => log.warn('personal-device', 'significant-change fix could not be handled', { error: error instanceof Error ? error.message : String(error) }))
+    },
+  )
 }

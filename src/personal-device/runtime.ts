@@ -3,10 +3,11 @@
  * background delivery and the foreground lifecycle.
  *
  * Reports ride on the app coming to the foreground and, ONLY with the "Position with the app closed" switch on and
- * the OS "Always" grant, on two cheap background sources (planning#1120): the OS's low-power movement updates
- * (`LocationProfile.LOW_POWER`: network-grade accuracy and a coarse distance filter — iOS 3 km, Android 500 m; NOT
- * the continuous `DEFAULT` live updates, and NOT iOS significant-change delivery, which expo-location only uses to
- * relaunch the app) and enter/exit monitoring of the hub's places (a geofence task, at most 20 regions).
+ * the OS "Always" grant, on two cheap background sources (planning#1120): movement updates and enter/exit monitoring of the hub's places (a geofence task, at most 20 regions):
+ *  - iOS (binary with the `dominevo-significant-location` module): CLLocationManager significant-change monitoring,
+ *    about 500 m, cell-tower based, no GPS; native code re-attaches at a background relaunch and queues the fix.
+ *  - Android, and an iOS binary without that module: `LocationProfile.LOW_POWER` — network priority, 15 min interval,
+ *    500 m minimum distance, deliveries may be batched up to 1 h. Never the continuous `DEFAULT` live updates.
  * A background wake that finds no hub connection waits a short while for one and then logs the drop.
  */
 import { AppState } from 'react-native'
@@ -21,7 +22,7 @@ import { createPersonalDeviceHubApi, type PersonalDeviceHubApi } from './hub-cal
 import { PERSONAL_DEVICE_REGION_TASK, PERSONAL_DEVICE_TASK } from './task.js'
 import { readLocationSnapshot } from './location-permission.js'
 import { planBackgroundDelivery, regionsFor, regionsKey, resolveBackgroundLocation, type MonitoredRegion, type Origin } from './background-location.js'
-import { loadLocation, loadLocationNext, personalDeviceSupported } from './native.js'
+import { loadLocation, loadLocationNext, loadSignificantLocation, personalDeviceSupported } from './native.js'
 import { collectReadings, readFix } from './readings.js'
 import { runReport, type ReportOutcome, type ReporterDeps } from './reporter.js'
 import {
@@ -135,7 +136,9 @@ export async function handleBackgroundFix(fix: RawFix): Promise<void> {
 export async function handleRegionEvent(crossing: 'enter' | 'exit', placeId: string | null): Promise<void> {
   log.info('personal-device', 'place crossed', { crossing, placeId })
   if (!(await bindHubForWake())) return
-  await reportNow('region', await readFix(true))
+  const outcome = await reportNow('region', await readFix(true))
+  // A crossing that goes unreported is the one thing a place automation cannot recover from: say why.
+  if (outcome.kind !== 'sent') log.info('personal-device', 'place crossing not reported', { crossing, placeId, outcome: outcome.kind, reason: outcome.kind === 'gated' || outcome.kind === 'refused' || outcome.kind === 'failed' ? outcome.reason : undefined })
 }
 
 /** Per process: the updates handle a previous build started ran the continuous profile; restart it once. */
@@ -149,6 +152,12 @@ async function syncUpdates(next: NonNullable<ReturnType<typeof loadLocationNext>
   if (running && (!wanted || !updatesVerified)) await handle.stop()
   if (wanted && (!running || !updatesVerified)) await handle.withProfile(next.LocationProfile.LOW_POWER).start()
   updatesVerified = true
+}
+
+async function syncSignificant(native: NonNullable<ReturnType<typeof loadSignificantLocation>>, wanted: boolean): Promise<void> {
+  const on = await native.isMonitoring()
+  if (wanted && !on) await native.start()
+  if (!wanted && on) await native.stop()
 }
 
 async function nearOrigin(Location: NonNullable<ReturnType<typeof loadLocation>>): Promise<Origin | null> {
@@ -197,7 +206,10 @@ export async function syncBackgroundDelivery(): Promise<'running' | 'stopped'> {
   if (next === null || Location === null || !personalDeviceSupported()) return 'stopped'
   const plan = planBackgroundDelivery(usePersonalDeviceStore.getState().settings, await readLocationSnapshot(), Date.now())
   try {
-    await syncUpdates(next, plan.updates)
+    // iOS with the native monitor: significant-change delivery replaces the low-power updates (never both).
+    const significant = loadSignificantLocation()
+    await syncUpdates(next, significant === null && plan.updates)
+    if (significant !== null) await syncSignificant(significant, plan.updates)
   } catch (error: unknown) {
     log.warn('personal-device', 'background position delivery could not be changed', { wanted: plan.updates, error: error instanceof Error ? error.message : String(error) })
     return 'stopped'

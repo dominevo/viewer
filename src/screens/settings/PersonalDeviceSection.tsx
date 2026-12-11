@@ -141,7 +141,7 @@ export function PersonalDeviceSection(): React.JSX.Element {
         {settings.enabled && settings.deviceId !== null ? (
           <>
             <ToggleRow icon={MapPin} label={t('v2.personalDevice.rowLocation')} description={t('v2.personalDevice.rowLocationDesc')} value={settings.location} onValueChange={(v) => apply({ location: v })} switchTestID="personal-device-location" />
-            {settings.location ? <BackgroundLocationRow value={settings.backgroundLocation === true} permission={permission} /> : null}
+            {settings.location ? <BackgroundLocationRow choice={settings.backgroundLocation} permission={permission} /> : null}
             <ToggleRow icon={Battery} label={t('v2.personalDevice.rowBattery')} description={t('v2.personalDevice.rowBatteryDesc')} value={settings.battery} onValueChange={(v) => apply({ battery: v })} switchTestID="personal-device-battery" />
             <ToggleRow icon={Wifi} label={t('v2.personalDevice.rowNetwork')} description={t('v2.personalDevice.rowNetworkDesc')} value={settings.network} onValueChange={(v) => apply({ network: v })} switchTestID="personal-device-network" />
             <SelectRow

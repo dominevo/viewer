@@ -7,18 +7,19 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ToggleRow } from '../../components/ui/ToggleRow.js'
 import { Radar } from '../../lib/icons.js'
-import { setBackgroundLocation } from '../../personal-device/background-switch.js'
+import { backgroundSwitchShown, setBackgroundLocation } from '../../personal-device/background-switch.js'
 import { syncBackgroundDelivery } from '../../personal-device/runtime.js'
 import { patchPersonalDeviceSettings } from '../../personal-device/settings-store.js'
 import type { LocationPermissionView } from '../../personal-device/use-personal-device.js'
 
 export interface BackgroundLocationRowProps {
-  readonly value: boolean
-  readonly permission: Pick<LocationPermissionView, 'request'>
+  /** The stored choice; what is drawn also needs the OS grant. */
+  readonly choice: boolean | null
+  readonly permission: Pick<LocationPermissionView, 'request' | 'snapshot'>
   readonly last?: boolean
 }
 
-export function BackgroundLocationRow({ value, permission, last }: BackgroundLocationRowProps): React.JSX.Element {
+export function BackgroundLocationRow({ choice, permission, last }: BackgroundLocationRowProps): React.JSX.Element {
   const { t } = useTranslation()
   // save-discard: a live device control; it takes effect on the tap, as in Settings.
   const change = (on: boolean): void => {
@@ -29,7 +30,7 @@ export function BackgroundLocationRow({ value, permission, last }: BackgroundLoc
       icon={Radar}
       label={t('v2.personalDevice.rowBackground')}
       description={t('v2.personalDevice.rowBackgroundDesc')}
-      value={value}
+      value={backgroundSwitchShown(choice, permission.snapshot)}
       onValueChange={change}
       switchTestID="personal-device-background"
       haptic="action"
