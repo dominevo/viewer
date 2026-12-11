@@ -670,8 +670,9 @@ export interface ScheduleFieldProps {
 }
 
 function minutesToHhmm(minute: number): string {
-  const h = Math.floor(minute / 60)
-  const m = minute % 60
+  const ofDay = minute % 1440
+  const h = Math.floor(ofDay / 60)
+  const m = ofDay % 60
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
@@ -679,6 +680,12 @@ function hhmmToMinutes(value: string): number {
   const [h, m] = value.split(':')
   const minute = Number(h) * 60 + Number(m)
   return Number.isFinite(minute) ? Math.max(0, Math.min(1439, minute)) : 0
+}
+
+/** An end typed 00:00 is the end of the day: stored as 1440, the editor convention the hub uses. */
+function hhmmToEndMinute(value: string): number {
+  const minute = hhmmToMinutes(value)
+  return minute === 0 ? 1440 : minute
 }
 
 function newWindow(): NcScheduleWindow {
@@ -817,7 +824,7 @@ function ScheduleWindowRow({ window: win, onChange, onRemove }: ScheduleWindowRo
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACING.md }}>
         {timeInput(minutesToHhmm(win.startMinute), (v) => onChange({ ...win, startMinute: hhmmToMinutes(v) }))}
         <Text style={{ color: colors.foregroundSubtle, fontSize: 14 }}>→</Text>
-        {timeInput(minutesToHhmm(win.endMinute), (v) => onChange({ ...win, endMinute: hhmmToMinutes(v) }))}
+        {timeInput(minutesToHhmm(win.endMinute), (v) => onChange({ ...win, endMinute: hhmmToEndMinute(v) }))}
         <View style={{ flex: 1 }} />
         <Pressable accessibilityRole="button" onPress={onRemove} hitSlop={6}>
           <Trash2 size={16} color={colors.danger} />

@@ -235,9 +235,10 @@ export function sendTimesOfSchedule(schedule: NcSchedule): readonly NcSummarySen
   if (schedule.invert === true) return null
   const times: NcSummarySendTime[] = []
   for (const window of schedule.windows) {
-    if ((window.endMinute - window.startMinute + DAY_MINUTES) % DAY_MINUTES !== 1) return null
-    const days = window.endMinute === 0 ? window.days.map((day) => (day + 1) % 7) : window.days
-    times.push({ days: sortedDays(days), minute: window.endMinute })
+    const end = window.endMinute % DAY_MINUTES
+    if ((end - window.startMinute + DAY_MINUTES) % DAY_MINUTES !== 1) return null
+    const days = end === 0 ? window.days.map((day) => (day + 1) % 7) : window.days
+    times.push({ days: sortedDays(days), minute: end })
   }
   return times
 }
@@ -465,8 +466,9 @@ export const NC_SUMMARY_DELIVERY_LABEL_KEYS: readonly string[] = [
 export type NcTranslate = (key: string, params?: Readonly<Record<string, string>>) => string
 
 export function hhmmOfMinute(minute: number): string {
-  const h = Math.floor(minute / 60)
-  const m = minute % 60
+  const ofDay = minute % DAY_MINUTES
+  const h = Math.floor(ofDay / 60)
+  const m = ofDay % 60
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 

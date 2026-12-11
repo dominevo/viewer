@@ -317,7 +317,8 @@ export type NcSensorDwell = z.infer<typeof NcSensorDwellSchema>
 export const NcScheduleWindowSchema = z.object({
   days: z.array(z.number().int().min(0).max(6)).min(1),
   startMinute: z.number().int().min(0).max(1439),
-  endMinute: z.number().int().min(0).max(1439),
+  /** 1440 = end of day (an end typed 00:00 is stored as 1440). */
+  endMinute: z.number().int().min(0).max(1440),
   /**
    * Sun-aware range (e.g. sunset to sunrise+30); the clock minutes stay as its fallback. Kept so a save from the
    * phone does not strip it; this app has no editor for it yet.
