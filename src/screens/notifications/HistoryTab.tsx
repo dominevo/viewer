@@ -10,7 +10,7 @@
 import React, { useMemo, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { HistoryThumb } from '../../components/notifications/HistoryThumb.js'
+import { HistoryPreview } from '../../components/notifications/HistoryPreview.js'
 import { deliveryStatusColor, useMinuteClock } from '../../components/notifications/RuleLastRunRow.js'
 import { deliveryStatusKey } from '../../components/notifications/rule-last-run.js'
 import { isStateSummaryHistoryRow } from '../../components/notifications/system-event-delivery.js'
@@ -24,6 +24,8 @@ import { historyRowBody, historyRowTitle } from '../../data/nc-history.js'
 import { useCameras } from '../../data/use-cameras.js'
 import { useAdminVerdict } from '../../data/use-me.js'
 import { useNcHistory } from '../../data/use-nc-history.js'
+import { useNcTargetKinds, useNcTargets } from '../../data/use-notification-center.js'
+import type { Target, TargetKind } from '../../data/notification-center.js'
 import { History } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
@@ -39,6 +41,13 @@ export function HistoryTab({ visible }: { readonly visible: boolean }) {
   const cameras = useCameras({ includeHidden: true })
   const catalogue = useDeviceCatalogue(true)
   const nowMs = useMinuteClock()
+  const targets = useNcTargets()
+  const kindsQuery = useNcTargetKinds()
+  const targetById = useMemo<ReadonlyMap<string, Target>>(
+    () => new Map((targets.data ?? []).map((tg): readonly [string, Target] => [tg.id, tg])),
+    [targets.data],
+  )
+  const kinds = useMemo<readonly TargetKind[]>(() => kindsQuery.data ?? [], [kindsQuery.data])
 
   const deviceNames = useMemo<ReadonlyMap<number, string>>(
     () =>
@@ -60,7 +69,7 @@ export function HistoryTab({ visible }: { readonly visible: boolean }) {
     return (
       <View style={{ gap: SPACING.md }}>
         {feed.entries.map((entry) => (
-          <HistoryRow key={entry.id} entry={entry} deviceNames={deviceNames} nowMs={nowMs} />
+          <HistoryRow key={entry.id} entry={entry} deviceNames={deviceNames} nowMs={nowMs} target={targetById.get(entry.targetId)} kinds={kinds} />
         ))}
         {feed.hasNextPage ? (
           <Button
@@ -99,9 +108,11 @@ interface HistoryRowProps {
   readonly entry: NcHistoryEntry
   readonly deviceNames: ReadonlyMap<number, string>
   readonly nowMs: number
+  readonly target: Target | undefined
+  readonly kinds: readonly TargetKind[]
 }
 
-function HistoryRow({ entry, deviceNames, nowMs }: HistoryRowProps) {
+function HistoryRow({ entry, deviceNames, nowMs, target, kinds }: HistoryRowProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const device = isStateSummaryHistoryRow(entry)
@@ -141,7 +152,7 @@ function HistoryRow({ entry, deviceNames, nowMs }: HistoryRowProps) {
           <Text style={{ color: colors.danger, fontSize: 11, lineHeight: 15 }}>{entry.error}</Text>
         ) : null}
       </View>
-      {artifactId !== undefined ? <HistoryThumb artifactId={artifactId} /> : null}
+      <HistoryPreview artifactId={artifactId} target={target} kinds={kinds} />
     </View>
   )
 }
