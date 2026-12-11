@@ -5,7 +5,7 @@
  * binary. Notifications must work with personal-device reporting OFF (iOS users who never turn reporting on).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import React from 'react'
 
 import { mountScreen } from '../../../testing/mount.js'
@@ -24,6 +24,13 @@ vi.mock('../../../connection/ConnectionProvider.js', async () =>
 
 const { ServerPageBody } = await import('../ServerPage.js')
 const HUB = { 'auth.me': { id: 'u1', username: 'operator', isAdmin: true } }
+
+/** The server page's tab bar: pick a tab by its label. */
+function goTo(tab: string): void {
+  act(() => {
+    fireEvent.click(screen.getByText(tab))
+  })
+}
 
 function open(os: 'ios' | 'android' | 'web', notifications: boolean, personal: boolean): void {
   setTestPlatform(os)
@@ -44,7 +51,9 @@ describe('General settings: personal device and notifications', () => {
     open('ios', true, true)
     expect(screen.getByTestId('personal-device-section')).toBeTruthy()
     expect(screen.getByTestId('personal-device-master')).toBeTruthy()
+    goTo('Notifications')
     expect(screen.getByTestId('notifications-switch')).toBeTruthy()
+    goTo('Account')
     expect(screen.queryByTestId('personal-device-location')).toBeNull()
   })
 
@@ -57,6 +66,7 @@ describe('General settings: personal device and notifications', () => {
   it('an older binary (no personal-device modules) on iOS keeps the plain notifications section', () => {
     open('ios', true, false)
     expect(screen.queryByTestId('personal-device-section')).toBeNull()
+    goTo('Notifications')
     expect(screen.getByTestId('notifications-switch')).toBeTruthy()
   })
 

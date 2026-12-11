@@ -5011,6 +5011,57 @@
       "signOutConfirmBody": "The session on this phone ends. The server stays saved and you can sign in to it again.",
       "signOutIncomplete": "The server could not be reached, so its session was not ended there. You are signed out on this phone.",
       "remove": "Remove server from this phone"
+    },
+    "serverPage": {
+      "tabAccount": "Account",
+      "tabSecurity": "Security",
+      "tabNotifications": "Notifications",
+      "tabNetwork": "Network",
+      "notificationsUnsupported": "Notifications are available in the phone app."
+    },
+    "testPush": {
+      "title": "Test notification",
+      "kindsLabel": "Attach to the test",
+      "kindImage": "Image",
+      "kindGif": "GIF",
+      "kindVideo": "Video",
+      "kindLive": "Live",
+      "liveSoon": "Live is coming soon.",
+      "cameraLabel": "Camera",
+      "cameraNone": "No camera picked",
+      "needsCamera": "Pick a camera for the media you chose.",
+      "send": "Send test notification",
+      "sending": "Sending…",
+      "attached": "attached",
+      "notConnected": "This server is not connected.",
+      "notRegistered": "This phone is not registered with this server yet.",
+      "timeout": "The server did not answer in time. The notification may still arrive.",
+      "status": {
+        "sent": "Sent to this phone.",
+        "noRegistration": "This phone has no notification registration on this server.",
+        "pushLost": "The phone's notification registration is no longer valid.",
+        "relayDisabled": "The notification relay is switched off on this server.",
+        "rateLimited": "Too many tests. Try again in a moment.",
+        "refused": "The server refused the test.",
+        "notSendable": "This phone cannot receive notifications.",
+        "failed": "The test could not be sent."
+      },
+      "reason": {
+        "cameraNotFound": "camera not found",
+        "notACamera": "this device is not a camera",
+        "noAccess": "you have no access to this camera",
+        "noSnapshot": "the camera has no snapshot",
+        "noClipRing": "the camera keeps no recent footage",
+        "clipEmpty": "no footage in the last moments",
+        "renderFailed": "the media could not be rendered",
+        "noPublicUrl": "the server has no public address",
+        "notSupported": "not supported on this phone",
+        "producerUnavailable": "the media service is not available",
+        "trimmed": "left out to fit the size limit",
+        "busy": "the server is busy",
+        "notSent": "not sent",
+        "unknown": "not attached"
+      }
     }
   },
   "prototype": {

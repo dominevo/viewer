@@ -11,10 +11,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import React from 'react'
 
-import { mountScreen } from '../../../testing/mount.js'
 import { hubCalls } from '../../../testing/hub-stub.js'
 import { setTestPlatform } from '../../../testing/platform-control.js'
-import { ServerPageBody } from '../../settings/ServerPage.js'
+import { mountServerTab } from '../../../testing/mount-server-tab.js'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
@@ -70,7 +69,7 @@ afterEach(() => {
 
 describe('the active server page', () => {
   it('renders the moved sections: tokens, passkeys, and no Servers section', async () => {
-    mountScreen(React.createElement(ServerPageBody), { hub: HUB })
+    mountServerTab('Security', { hub: HUB })
     expect(await screen.findByText('Kitchen wall')).toBeTruthy()
     expect(screen.queryByText('Servers')).toBeNull()
     expect(screen.queryByText('Add server')).toBeNull()
@@ -86,7 +85,7 @@ describe('Account → Active sessions', () => {
   ]
 
   it('is folded under its title with the count (operator-approved layout, 2026-10-21)', async () => {
-    mountScreen(React.createElement(ServerPageBody), { hub: { ...HUB, 'auth.listOwnSessions': SESSIONS } })
+    mountServerTab('Security', { hub: { ...HUB, 'auth.listOwnSessions': SESSIONS } })
     expect(await screen.findByText('Active sessions')).toBeTruthy()
     expect(await screen.findByText('2')).toBeTruthy()
     expect(screen.queryByText('Safari on macOS')).toBeNull()
@@ -101,14 +100,14 @@ describe('the active server page for a non-admin', () => {
   const VIEWER_HUB = { ...HUB, 'auth.me': { id: 'u1', username: 'operator', isAdmin: false } }
 
   it('shows every section, owning only its own tokens', async () => {
-    mountScreen(React.createElement(ServerPageBody), { hub: VIEWER_HUB })
+    mountServerTab('Security', { hub: VIEWER_HUB })
     expect(await screen.findByText('Kitchen wall')).toBeTruthy()
     expect(screen.queryByText('Somebody else')).toBeNull()
     expect(await screen.findByText('MacBook')).toBeTruthy()
   })
 
   it('offers no Admin token, so minting never asks for a re-authentication', async () => {
-    mountScreen(React.createElement(ServerPageBody), { hub: VIEWER_HUB })
+    mountServerTab('Security', { hub: VIEWER_HUB })
     await screen.findByText('Kitchen wall')
     act(() => {
       fireEvent.click(screen.getByText('New token'))
@@ -122,7 +121,7 @@ describe('the active server page for a non-admin', () => {
 
 describe('Account → Tokens', () => {
   it("lists this account's tokens only, with what each may do and its dates", async () => {
-    mountScreen(React.createElement(ServerPageBody), { hub: HUB })
+    mountServerTab('Security', { hub: HUB })
     expect(await screen.findByText('Kitchen wall')).toBeTruthy()
     expect(screen.queryByText('Somebody else')).toBeNull()
     expect(screen.getByText('Live view · 3 cameras')).toBeTruthy()
@@ -130,7 +129,7 @@ describe('Account → Tokens', () => {
   })
 
   it('a tap opens the token; Revoke asks first, then revokes that token', async () => {
-    mountScreen(React.createElement(ServerPageBody), { hub: HUB })
+    mountServerTab('Security', { hub: HUB })
     await screen.findByText('Kitchen wall')
     act(() => {
       fireEvent.click(screen.getByTestId('token-row-mine'))
@@ -149,7 +148,7 @@ describe('Account → Tokens', () => {
   })
 
   it('Extend moves the expiry of that token in place', async () => {
-    mountScreen(React.createElement(ServerPageBody), { hub: HUB })
+    mountServerTab('Security', { hub: HUB })
     await screen.findByText('Kitchen wall')
     act(() => {
       fireEvent.click(screen.getByTestId('token-row-mine'))
@@ -167,7 +166,7 @@ describe('Account → Tokens', () => {
       { id: 1, name: 'Dispensa', type: 'Camera', isCamera: true, online: true, features: [] },
       { id: 2, name: 'Garage', type: 'Camera', isCamera: true, online: true, features: [] },
     ]
-    mountScreen(React.createElement(ServerPageBody), { hub: { ...HUB, 'deviceManager.listAll': cameras } })
+    mountServerTab('Security', { hub: { ...HUB, 'deviceManager.listAll': cameras } })
     await screen.findByText('Kitchen wall')
     act(() => {
       fireEvent.click(screen.getByText('New token'))

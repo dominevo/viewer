@@ -5011,6 +5011,57 @@
       "signOutConfirmBody": "La sessione su questo telefono termina. Il server resta salvato e puoi accedere di nuovo.",
       "signOutIncomplete": "Il server non era raggiungibile, quindi la sessione non è stata chiusa lì. Su questo telefono sei disconnesso.",
       "remove": "Rimuovi server dal telefono"
+    },
+    "serverPage": {
+      "tabAccount": "Account",
+      "tabSecurity": "Sicurezza",
+      "tabNotifications": "Notifiche",
+      "tabNetwork": "Rete",
+      "notificationsUnsupported": "Le notifiche sono disponibili nell'app del telefono."
+    },
+    "testPush": {
+      "title": "Notifica di prova",
+      "kindsLabel": "Allega alla prova",
+      "kindImage": "Immagine",
+      "kindGif": "GIF",
+      "kindVideo": "Video",
+      "kindLive": "Diretta",
+      "liveSoon": "La diretta arriverà presto.",
+      "cameraLabel": "Telecamera",
+      "cameraNone": "Nessuna telecamera scelta",
+      "needsCamera": "Scegli una telecamera per i media selezionati.",
+      "send": "Invia notifica di prova",
+      "sending": "Invio…",
+      "attached": "allegato",
+      "notConnected": "Questo server non è connesso.",
+      "notRegistered": "Questo telefono non è ancora registrato su questo server.",
+      "timeout": "Il server non ha risposto in tempo. La notifica potrebbe comunque arrivare.",
+      "status": {
+        "sent": "Inviata a questo telefono.",
+        "noRegistration": "Questo telefono non ha una registrazione per le notifiche su questo server.",
+        "pushLost": "La registrazione del telefono per le notifiche non è più valida.",
+        "relayDisabled": "Il relay delle notifiche è disattivato su questo server.",
+        "rateLimited": "Troppe prove. Riprova tra poco.",
+        "refused": "Il server ha rifiutato la prova.",
+        "notSendable": "Questo telefono non può ricevere notifiche.",
+        "failed": "Impossibile inviare la prova."
+      },
+      "reason": {
+        "cameraNotFound": "telecamera non trovata",
+        "notACamera": "questo dispositivo non è una telecamera",
+        "noAccess": "non hai accesso a questa telecamera",
+        "noSnapshot": "la telecamera non ha un'istantanea",
+        "noClipRing": "la telecamera non conserva filmati recenti",
+        "clipEmpty": "nessun filmato negli ultimi istanti",
+        "renderFailed": "non è stato possibile creare il media",
+        "noPublicUrl": "il server non ha un indirizzo pubblico",
+        "notSupported": "non supportato su questo telefono",
+        "producerUnavailable": "il servizio media non è disponibile",
+        "trimmed": "escluso per rispettare il limite di dimensione",
+        "busy": "il server è occupato",
+        "notSent": "non inviato",
+        "unknown": "non allegato"
+      }
     }
   },
   "prototype": {

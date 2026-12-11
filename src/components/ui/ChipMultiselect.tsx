@@ -18,6 +18,8 @@ import { SPACING, RADIUS } from '../../theme/tokens.js'
 export interface ChipOption<T extends string> {
   readonly value: T
   readonly label: string
+  /** This chip alone is drawn but not pressable (an option that is announced, not available yet). */
+  readonly disabled?: boolean
 }
 
 export interface ChipMultiselectProps<T extends string> {
@@ -41,19 +43,20 @@ export function ChipMultiselect<T extends string>({
     <View style={styles.wrap}>
       {options.map((option) => {
         const active = selected.includes(option.value)
+        const off = disabled || option.disabled === true
         return (
           <Pressable
             key={option.value}
             onPress={() => onToggle(option.value)}
-            disabled={disabled}
+            disabled={off}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: active, disabled }}
+            accessibilityState={{ checked: active, disabled: off }}
             style={[
               styles.chip,
               {
                 backgroundColor: active ? colors.primary : 'transparent',
                 borderColor: active ? colors.primary : colors.border,
-                opacity: disabled ? 0.4 : 1,
+                opacity: off ? 0.4 : 1,
               },
             ]}
           >

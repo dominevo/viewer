@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.78',
+    date: '2026-12-11',
+    notes: {
+      en: [
+        'Server settings now have Account, Security, Notifications and Network tabs',
+        'The test notification can carry an image, a GIF or a video of a camera',
+      ],
+      it: [
+        'Le impostazioni del server hanno le schede Account, Sicurezza, Notifiche e Rete',
+        'La notifica di prova può includere immagine, GIF o video di una telecamera',
+      ],
+    },
+  },
+  {
     version: '0.1.77',
     date: '2026-12-11',
     notes: {

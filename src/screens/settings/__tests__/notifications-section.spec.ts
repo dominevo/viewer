@@ -5,7 +5,7 @@
  * binary; an OTA-updated old binary, web and Android do not render it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import React from 'react'
 
 import { mountScreen } from '../../../testing/mount.js'
@@ -33,11 +33,19 @@ afterEach(() => {
   nativePresent = false
 })
 
+/** The switch lives on the server page's Notifications tab. */
+function openNotificationsTab(): void {
+  act(() => {
+    fireEvent.click(screen.getByText('Notifications'))
+  })
+}
+
 describe('NotificationsSection', () => {
   it('is not rendered on iOS when the binary lacks the native module', () => {
     setTestPlatform('ios')
     nativePresent = false
     mountScreen(React.createElement(ServerPageBody), { hub: HUB })
+    openNotificationsTab()
     expect(screen.queryByTestId('notifications-switch')).toBeNull()
   })
 
@@ -45,6 +53,7 @@ describe('NotificationsSection', () => {
     setTestPlatform(os)
     nativePresent = true
     mountScreen(React.createElement(ServerPageBody), { hub: HUB })
+    openNotificationsTab()
     expect(screen.queryByTestId('notifications-switch')).toBeNull()
   })
 
@@ -52,6 +61,7 @@ describe('NotificationsSection', () => {
     setTestPlatform('ios')
     nativePresent = true
     mountScreen(React.createElement(ServerPageBody), { hub: HUB })
+    openNotificationsTab()
     expect(screen.getByTestId('notifications-switch')).toBeTruthy()
     expect(notificationsCalls).not.toContain('requestPermissionsAsync')
   })

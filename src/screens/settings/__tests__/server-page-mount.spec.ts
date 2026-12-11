@@ -136,6 +136,21 @@ describe('the page of the ACTIVE server', () => {
   })
 })
 
+describe('the tabs of the page', () => {
+  it('are Account, Security, Notifications and Network; Account is open first and the others hold their sections', async () => {
+    await seed()
+    await mountPage(A.id)
+    for (const label of ['Account', 'Security', 'Notifications', 'Network']) expect(screen.getAllByText(label).length).toBeGreaterThan(0)
+    expect(screen.getByTestId('server-page-account')).toBeTruthy()
+    expect(screen.getByTestId('server-page-remove')).toBeTruthy()
+    act(() => {
+      fireEvent.click(screen.getAllByText('Network')[0] as HTMLElement)
+    })
+    expect(screen.queryByTestId('server-page-account')).toBeNull()
+    expect(screen.queryByTestId('server-page-remove')).toBeNull()
+  })
+})
+
 describe('the page of a NON-active server', () => {
   it('offers the switch, and asks ITS hub with ITS bearer (never the active one\'s)', async () => {
     await seed()
@@ -154,6 +169,11 @@ describe('the page of a NON-active server', () => {
   it('renders the live-connection sections read-only, with what to do', async () => {
     await seed()
     await mountPage(B.id)
+    // The tokens and the device certificate sit on the Security tab.
+    const security = await screen.findByText('Security')
+    act(() => {
+      fireEvent.click(security)
+    })
     await waitFor(() => expect(screen.getAllByTestId('server-page-read-only').length).toBeGreaterThan(0))
     expect(screen.getAllByText('Switch to this server to change this').length).toBeGreaterThan(0)
   })

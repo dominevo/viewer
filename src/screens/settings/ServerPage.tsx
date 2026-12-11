@@ -2,19 +2,21 @@
  * The page of ONE saved server (planning#1118): everything that depends on a server, in one place.
  *
  *   header          — name, address, connection state; "Switch to this server" when it is not the active one.
- *   Account         — who is signed in and the role, password, passkeys, two-step verification, active sessions,
- *                     linked accounts and tokens, this device's certificate (the sections of `screens/account/**`).
- *   Notifications   — the registration on/off for THIS hub (and the slot of the "Test notification" row).
- *   Personal device — this phone as a device of the hub, with its background-location switch.
+ *   four tabs (planning#1129), the sections of each unchanged:
+ *   Account         — who is signed in and the role, this phone as a device of the hub (background location), and
+ *                     the two destructive entries — "Sign out of this server" (the server stays saved), "Remove
+ *                     server from this phone".
+ *   Security        — password, two-step verification, passkeys, linked accounts, active sessions, tokens, this
+ *                     device's certificate (the sections of `screens/account/**`).
+ *   Notifications   — the registration on/off for THIS hub and the "Test notification" panel.
  *   Network         — the hub's addresses and the route in use.
- *   two destructive entries — "Sign out of this server" (the server stays saved), "Remove server from this phone".
  *
  * The page is wrapped in a `ServerScopeProvider`: the account sections talk to THIS server's hub with ITS saved
  * session, active or not. The four sections that are bound to the live connection of the active server (tokens, the
  * device certificate, notifications, the personal device, the network) are read-only on any other server and say so
  * ("Switch to this server to change this"). A server that does not answer shows "not reachable", never a spinner.
  */
-import React from 'react'
+import React, { useState } from 'react'
 import { Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -22,13 +24,14 @@ import { useTranslation } from 'react-i18next'
 import { useServer } from '../../app/ServerProvider.js'
 import { useConfirm, useNotice } from '../../components/ui/confirm.js'
 import { Row } from '../../components/ui/Row.js'
+import { SegmentedControl } from '../../components/ui/SegmentedControl.js'
 import { Section } from '../../components/ui/Section.js'
 import { serverDisplayName } from '../../connection/hub-origin.js'
 import { ServerScopeProvider, useServerScope } from '../../connection/server-scope.js'
 import { useSwitchToServer, serverTitle } from '../../apps/use-switch-to-server.js'
 import { isAdminFrame } from '../../shell/admin-frame.js'
 import { useScreenActive } from '../../hooks/use-screen-active.js'
-import { TriangleAlert, LogOut, RefreshCcw, Server, Trash2, User } from '../../lib/icons.js'
+import { Bell, TriangleAlert, LogOut, RefreshCcw, Server, Trash2, User } from '../../lib/icons.js'
 import { notificationsSupported } from '../../notifications/native-support.js'
 import { personalDeviceSupported } from '../../personal-device/native.js'
 import { useTheme } from '../../theme/theme-provider.js'
@@ -46,7 +49,8 @@ import { PersonalDeviceSection } from './PersonalDeviceSection.js'
 import { ReauthProvider } from './sign-in/ReauthSheet.js'
 import { SettingsGrid } from './SettingsGrid.js'
 import { SETTINGS_PATH, STATUS_KEYS, statusKind } from './settings-pages.js'
-import { TEST_NOTIFICATION_SLOT } from './TestNotificationSlot.js'
+import { TestPushPanel } from './TestPushPanel.js'
+import { SERVER_PAGE_TABS, serverPageTabLabelKey, type ServerPageTab } from './server-page-tabs.js'
 
 export interface ServerPageProps {
   readonly serverId: string
@@ -87,9 +91,31 @@ export function ServerPageBody(): React.JSX.Element {
         </Section>
       )}
       <ReachGate>
-        <ReauthProvider>
+        <ServerTabs />
+      </ReachGate>
+    </View>
+  )
+}
+
+/** The four tabs of a reachable server's page; the tab is a view choice, so it is local to the page. */
+function ServerTabs(): React.JSX.Element {
+  const { t } = useTranslation()
+  const [tab, setTab] = useState<ServerPageTab>('account')
+  return (
+    <>
+      <SegmentedControl<ServerPageTab>
+        options={SERVER_PAGE_TABS.map((value) => ({ value, label: t(serverPageTabLabelKey(value)) }))}
+        value={tab}
+        onChange={setTab}
+      />
+      <ReauthProvider>
+        {tab === 'account' ? (
           <SettingsGrid>
             <AccountSummary />
+            <PersonalDeviceGroup />
+          </SettingsGrid>
+        ) : tab === 'security' ? (
+          <SettingsGrid>
             <ActiveOnlySection title={t('v2.tokens.title')}>
               <TokensSection />
             </ActiveOnlySection>
@@ -99,14 +125,20 @@ export function ServerPageBody(): React.JSX.Element {
             <LinkedAccountsSection />
             <ActiveSessionsSection collapsible />
             <ThisDeviceGroup />
+          </SettingsGrid>
+        ) : tab === 'notifications' ? (
+          <SettingsGrid>
             <NotificationsGroup />
-            <PersonalDeviceGroup />
+            <TestPushGroup />
+          </SettingsGrid>
+        ) : (
+          <SettingsGrid>
             <NetworkGroup />
           </SettingsGrid>
-        </ReauthProvider>
-        <DangerGroup />
-      </ReachGate>
-    </View>
+        )}
+      </ReauthProvider>
+      {tab === 'account' ? <DangerGroup /> : null}
+    </>
   )
 }
 
@@ -208,12 +240,29 @@ function ThisDeviceActive(): React.JSX.Element | null {
   return visible ? <ThisDeviceSection /> : null
 }
 
-function NotificationsGroup(): React.JSX.Element | null {
+function NotificationsGroup(): React.JSX.Element {
+  const { t } = useTranslation()
+  if (!notificationsSupported()) {
+    return (
+      <Section title={t('v2.settingsHome.notificationsTitle')}>
+        <Row icon={Bell} label={t('v2.serverPage.notificationsUnsupported')} last testID="server-page-notifications-unsupported" />
+      </Section>
+    )
+  }
+  return (
+    <ActiveOnlySection title={t('v2.settingsHome.notificationsTitle')}>
+      <NotificationsSection title={t('v2.settingsHome.notificationsTitle')} />
+    </ActiveOnlySection>
+  )
+}
+
+/** The test push goes to this phone through the active hub's connection: nothing to show for a saved other server. */
+function TestPushGroup(): React.JSX.Element | null {
   const { t } = useTranslation()
   if (!notificationsSupported()) return null
   return (
-    <ActiveOnlySection title={t('v2.settingsHome.notificationsTitle')}>
-      <NotificationsSection title={t('v2.settingsHome.notificationsTitle')} slot={TEST_NOTIFICATION_SLOT} />
+    <ActiveOnlySection title={t('v2.testPush.title')}>
+      <TestPushPanel />
     </ActiveOnlySection>
   )
 }
