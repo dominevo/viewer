@@ -85,14 +85,8 @@ describe('the shell app list', () => {
 })
 
 describe('the shell rows', () => {
-  it('every user sees settings, account, server, launch and sign out', () => {
-    expect(shellRows()).toEqual([
-      'general-settings',
-      'account',
-      'switch-server',
-      'open-at-launch',
-      'sign-out',
-    ])
+  it('holds General settings only: the account, servers and launch choice live in Settings', () => {
+    expect(shellRows()).toEqual(['general-settings'])
   })
 
   it('has no separate My access row: it is a section of Account', () => {
@@ -101,11 +95,6 @@ describe('the shell rows', () => {
 
   it('has no Reload row: Refresh is the web strip\'s', () => {
     expect(shellRows()).not.toContain('reload-app' as never)
-  })
-
-  it('sign out is last', () => {
-    const rows = shellRows()
-    expect(rows[rows.length - 1]).toBe('sign-out')
   })
 
   it('only the full sheet (the phone) holds the apps', () => {

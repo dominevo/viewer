@@ -13,7 +13,6 @@ import { effectiveAppId, planGoApp } from './native-route.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { hapticTap } from '../lib/haptics.js'
 import { useShellRail } from '../hooks/use-responsive.js'
-import { ACCOUNT_PATH } from '../screens/account/AccountScreen.js'
 import { findApp, hostedAppOf, isWebApp } from './app-catalog.js'
 import { useAppStore } from './app-store.js'
 import { GENERAL_SETTINGS_PATH, buildShellApps, isShellRailShown, type ShellApps } from './shell-model.js'
@@ -75,8 +74,6 @@ export interface ShellActions {
   readonly goApp: (id: string) => void
   /** The shell's own General settings screen, over whatever is framed. */
   readonly goGeneralSettings: () => void
-  /** The account screen, over whatever is framed. */
-  readonly goAccount: () => void
 }
 
 function hostedIdOf(catalog: ReturnType<typeof useAppCatalog>['catalog']): string | null {
@@ -119,6 +116,5 @@ export function useShellActions(): ShellActions {
     [openApp, closeShellSheet, router],
   )
   const goGeneralSettings = useCallback((): void => goShellScreen(GENERAL_SETTINGS_PATH), [goShellScreen])
-  const goAccount = useCallback((): void => goShellScreen(ACCOUNT_PATH), [goShellScreen])
-  return { goApp, goGeneralSettings, goAccount }
+  return { goApp, goGeneralSettings }
 }

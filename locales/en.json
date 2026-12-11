@@ -4985,6 +4985,33 @@
       "failed": "Could not load",
       "retry": "Retry",
       "noOptions": "Nothing to choose from."
+    },
+    "settingsHome": {
+      "groupApp": "App",
+      "groupServers": "Servers",
+      "pageGeneral": "General",
+      "pageViewing": "Viewing",
+      "pageDiagnostics": "Diagnostics and data",
+      "pageAbout": "About",
+      "statusConnected": "Connected",
+      "statusConnecting": "Connecting…",
+      "statusUnreachable": "Not reachable",
+      "statusSignedOut": "Signed out",
+      "notificationsState": "Notifications: {{state}}",
+      "notificationsTitle": "Notifications on this phone",
+      "switchTo": "Switch to this server",
+      "switchToChange": "Switch to this server to change this",
+      "checking": "Checking this server…",
+      "unreachableTitle": "This server is not reachable",
+      "unreachableBody": "Its settings cannot be read or changed until it answers.",
+      "retry": "Try again",
+      "signedOutTitle": "You are signed out of this server",
+      "signedOutBody": "Sign in again to manage it.",
+      "signOut": "Sign out of this server",
+      "signOutConfirmTitle": "Sign out of {{name}}?",
+      "signOutConfirmBody": "The session on this phone ends. The server stays saved and you can sign in to it again.",
+      "signOutIncomplete": "The server could not be reached, so its session was not ended there. You are signed out on this phone.",
+      "remove": "Remove server from this phone"
     }
   },
   "prototype": {

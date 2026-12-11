@@ -21,8 +21,8 @@ describe('the account menu', () => {
     expect(userInitial(null)).toBe('?')
   })
 
-  it('the component gates the list on the rule and switches through the existing switchServer', () => {
-    expect(read('apps/ServerSwitchSheet.tsx')).toContain('switchServer(id)')
+  it('the switch hook switches through the existing switchServer', () => {
+    expect(read('apps/use-switch-to-server.ts')).toContain('switchServer(saved.id)')
   })
 })
 

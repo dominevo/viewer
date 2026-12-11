@@ -21,12 +21,17 @@ interface RowProps {
   readonly right?: React.ReactNode
   /** Hide the bottom hairline (e.g. for the last row in a card). */
   readonly last?: boolean
+  /** Custom leading content (a status dot); replaces `icon`. */
+  readonly leading?: React.ReactNode
+  /** The row is the one open beside a list (master-detail): drawn on the hover surface. */
+  readonly selected?: boolean
+  readonly testID?: string
 }
 
 /** A single settings row inside a `Section` card: leading icon + label on the
  *  left, an optional muted value / custom right slot, and a chevron when the row
  *  is pressable. Themed; draws a bottom hairline unless `last`. */
-export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false }: RowProps) {
+export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, testID }: RowProps) {
   const { colors } = useTheme()
   const labelColor = danger ? colors.danger : colors.foreground
   const iconColor = danger ? colors.danger : colors.foregroundMuted
@@ -34,7 +39,9 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
 
   const content = (
     <View
+      testID={pressable ? undefined : testID}
       style={{
+        backgroundColor: selected ? colors.surfaceHover : 'transparent',
         flexDirection: 'row',
         alignItems: 'center',
         gap: SPACING.lg,
@@ -44,7 +51,7 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
         borderBottomColor: colors.borderSubtle,
       }}
     >
-      {Icon ? <Icon size={18} color={iconColor} /> : null}
+      {leading ?? (Icon ? <Icon size={18} color={iconColor} /> : null)}
       {description ? (
         <View style={{ flex: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
           <Text style={{ color: labelColor, fontSize: 15, fontWeight: '500' }} numberOfLines={1}>
@@ -74,7 +81,9 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
 
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
+      accessibilityState={{ selected }}
       onPress={onPress}
       android_ripple={{ color: colors.surfaceHover }}
       style={({ pressed }) => ({ backgroundColor: pressed ? colors.surfaceHover : 'transparent' })}

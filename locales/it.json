@@ -4985,6 +4985,33 @@
       "failed": "Caricamento non riuscito",
       "retry": "Riprova",
       "noOptions": "Niente da scegliere."
+    },
+    "settingsHome": {
+      "groupApp": "App",
+      "groupServers": "Server",
+      "pageGeneral": "Generali",
+      "pageViewing": "Visualizzazione",
+      "pageDiagnostics": "Diagnostica e dati",
+      "pageAbout": "Informazioni",
+      "statusConnected": "Connesso",
+      "statusConnecting": "Connessione…",
+      "statusUnreachable": "Non raggiungibile",
+      "statusSignedOut": "Disconnesso",
+      "notificationsState": "Notifiche: {{state}}",
+      "notificationsTitle": "Notifiche su questo telefono",
+      "switchTo": "Passa a questo server",
+      "switchToChange": "Passa a questo server per modificarlo",
+      "checking": "Controllo del server…",
+      "unreachableTitle": "Questo server non è raggiungibile",
+      "unreachableBody": "Le sue impostazioni non si leggono né si modificano finché non risponde.",
+      "retry": "Riprova",
+      "signedOutTitle": "Sei disconnesso da questo server",
+      "signedOutBody": "Accedi di nuovo per gestirlo.",
+      "signOut": "Esci da questo server",
+      "signOutConfirmTitle": "Uscire da {{name}}?",
+      "signOutConfirmBody": "La sessione su questo telefono termina. Il server resta salvato e puoi accedere di nuovo.",
+      "signOutIncomplete": "Il server non era raggiungibile, quindi la sessione non è stata chiusa lì. Su questo telefono sei disconnesso.",
+      "remove": "Rimuovi server dal telefono"
     }
   },
   "prototype": {

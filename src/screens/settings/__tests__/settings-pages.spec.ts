@@ -1,0 +1,37 @@
+/**
+ * The pages of Settings (planning#1118): which page a route parameter names, where a row leads, and the order of the
+ * Servers group (the active one first).
+ */
+import { describe, expect, it } from 'vitest'
+
+import { PAGE_PARAM, SETTINGS_PATH, pageHref, pageParam, parsePage, resolvePage, serversForList, statusDotLit, statusKind } from '../settings-pages.js'
+
+describe('settings pages', () => {
+  it('a server row leads to /general-settings?page=server:<id>', () => {
+    expect(pageHref({ kind: 'server', serverId: 'hub-b' })).toEqual({ pathname: SETTINGS_PATH, params: { [PAGE_PARAM]: 'server:hub-b' } })
+    expect(pageHref({ kind: 'app', id: 'about' }).params[PAGE_PARAM]).toBe('app:about')
+  })
+
+  it('parses what it writes, and nothing else', () => {
+    for (const page of [{ kind: 'app', id: 'general' }, { kind: 'server', serverId: 'a:b' }] as const) {
+      expect(parsePage(pageParam(page))).toEqual(page)
+    }
+    for (const raw of [undefined, 42, '', 'app:nope', 'server:', 'other:x']) expect(parsePage(raw)).toBeNull()
+  })
+
+  it('a server that is no longer saved resolves to no page', () => {
+    expect(resolvePage('server:gone', ['a'])).toBeNull()
+    expect(resolvePage('server:a', ['a'])).toEqual({ kind: 'server', serverId: 'a' })
+    expect(resolvePage('app:viewing', [])).toEqual({ kind: 'app', id: 'viewing' })
+  })
+
+  it('lists the active server first, then the most recently used', () => {
+    const list = [{ id: 'a', lastUsedAt: 1 }, { id: 'b', lastUsedAt: 9 }, { id: 'c', lastUsedAt: 5 }]
+    expect(serversForList(list, 'c').map((s) => s.id)).toEqual(['c', 'b', 'a'])
+  })
+
+  it('only a server that answered has a lit dot', () => {
+    expect(statusDotLit(statusKind('reachable'))).toBe(true)
+    for (const reach of ['checking', 'unreachable', 'signed-out'] as const) expect(statusDotLit(statusKind(reach))).toBe(false)
+  })
+})

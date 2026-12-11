@@ -43,7 +43,15 @@ function cadenceKey(cadence: ReportCadence): string {
   return `v2.personalDevice.cadence_${cadence}`
 }
 
-export function PersonalDeviceSection(): React.JSX.Element {
+export interface PersonalDeviceSectionProps {
+  /**
+   * The notification switch and its "manage" row, drawn inside this section (default). The server page draws them as
+   * a group of their own (`NotificationsSection`) and passes `false`.
+   */
+  readonly notifications?: boolean
+}
+
+export function PersonalDeviceSection({ notifications = true }: PersonalDeviceSectionProps = {}): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const router = useRouter()
@@ -135,7 +143,7 @@ export function PersonalDeviceSection(): React.JSX.Element {
           value={settings.enabled && settings.deviceId !== null}
           onValueChange={toggleMaster}
           switchTestID="personal-device-master"
-          last={!settings.enabled && !notificationsSupported()}
+          last={!settings.enabled && !(notifications && notificationsSupported())}
           disabled={!loaded}
         />
         {settings.enabled && settings.deviceId !== null ? (
@@ -166,7 +174,7 @@ export function PersonalDeviceSection(): React.JSX.Element {
             />
           </>
         ) : null}
-        {notificationsSupported() ? (
+        {notifications && notificationsSupported() ? (
           <>
             <NotificationsToggleRow />
             <Row icon={Bell} label={t('v2.personalDevice.rowNotificationsManage')} onPress={() => router.push(NOTIFICATIONS_PERMISSION_ROUTE)} last={!(settings.enabled && settings.deviceId !== null)} />

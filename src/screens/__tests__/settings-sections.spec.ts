@@ -201,15 +201,14 @@ describe('their wording exists in both locales', () => {
 })
 
 describe('the shell General settings and the Viewer tab', () => {
-  it('the shell is one page: App then Advanced, no segment selector', () => {
+  it('the shell is one list with a page beside it (planning#1118): App pages, then the saved servers', () => {
     const shell = read(SEGMENT_FILES.shell)
     expect(shell).not.toContain('<ScopeBar')
     expect(shell).not.toContain('settingsSegment')
-    expect(shell.match(/<SettingsGrid>/g)).toHaveLength(1)
-    const order = ['<GeneralSection', '<NotificationsSection', '<AboutSection', '<NetworkSection', '<DiagnosticsSection', '<DataSection', '<SettingsFooterNote']
-    const at = order.map((m) => shell.indexOf(m))
-    expect(at.every((i) => i > -1)).toBe(true)
-    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(shell).toContain('<SettingsList')
+    expect(shell).toContain('<ServerPage')
+    const order = ['<GeneralSection', '<ViewingSegment', '<DiagnosticsSection', '<DataSection', '<AboutSection', '<SettingsFooterNote']
+    for (const mark of order) expect(shell, `the shell lost ${mark}`).toContain(mark)
   })
 
   it('each segment owns its sections', () => {
@@ -234,13 +233,6 @@ describe('the shell General settings and the Viewer tab', () => {
     }
   })
 
-  it('the shell General settings has exactly App and Advanced, and no Viewing', () => {
-    const shell = read(SEGMENT_FILES.shell)
-    expect(shell).toContain('<GeneralSection')
-    expect(shell).toContain('<DataSection')
-    expect(shell).not.toContain('<ViewingSegment')
-  })
-
   it('the settings carry no account or server data any more (D1102)', () => {
     const src = SETTINGS()
     for (const mark of ['<ServersSection', '<TokensSection', '<ThisDeviceSection', '<ActiveSessionsSection', '<PasskeysSection']) {
@@ -248,19 +240,20 @@ describe('the shell General settings and the Viewer tab', () => {
     }
   })
 
-  it('the Account screen owns the moved sections, and the old sign-in route is an alias that redirects', () => {
-    const src = read('src/screens/account/AccountScreen.tsx')
+  it('the server page owns the moved account sections, and the old routes are aliases that redirect', () => {
+    const src = read('src/screens/settings/ServerPage.tsx')
     for (const mark of ['<ThisDeviceSection', '<TokensSection', '<PasskeysSection', '<ActiveSessionsSection collapsible']) {
-      expect(src, `Account lost ${mark}`).toContain(mark)
+      expect(src, `the server page lost ${mark}`).toContain(mark)
     }
-    expect(src, 'Account has no Servers section: servers live in the drawer').not.toContain('ServersSection')
+    expect(src, 'the server page has no Servers section: the list owns it').not.toContain('ServersSection')
     expect(existsSync(join(ROOT, 'src/screens/settings/ServersSection.tsx'))).toBe(false)
+    expect(read('src/screens/account/AccountScreen.tsx')).toContain('<Redirect')
     expect(existsSync(join(ROOT, 'app/(app)/account.tsx'))).toBe(true)
     expect(read('app/(app)/settings/sign-in.tsx')).toContain('href="/account"')
   })
 
   it('the network poll is gated on the screen being the active one', () => {
-    expect(read(SEGMENT_FILES.shell)).toContain('active={screenActive}')
+    expect(read('src/screens/settings/ServerPage.tsx')).toContain('active={screenActive}')
     expect(read('src/screens/settings/NetworkSection.tsx')).toContain('if (!active) return')
   })
 })

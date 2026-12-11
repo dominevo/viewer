@@ -16,7 +16,7 @@ import { useState } from 'react'
 import { Platform } from 'react-native'
 import * as Linking from 'expo-linking'
 import * as WebBrowser from 'expo-web-browser'
-import { useServer } from '../../../app/ServerProvider.js'
+import { useServerScope } from '../../../connection/server-scope.js'
 import { useConnection } from '../../../connection/ConnectionProvider.js'
 import { canonicalizeCallbackUrl, HANDOFF_CALLBACK_PATH } from '../../../auth/handoff.js'
 import { useBeginLink, useClaimLink } from '../../../data/use-sign-in-methods.js'
@@ -37,7 +37,7 @@ function claimToOutcome(outcome: 'linked' | 'conflict' | 'expired' | 'session'):
 }
 
 export function useLinkFlow(): LinkFlow | null {
-  const { server } = useServer()
+  const { server, active } = useServerScope()
   const { controller } = useConnection()
   const begin = useBeginLink()
   const claim = useClaimLink()
@@ -63,7 +63,8 @@ export function useLinkFlow(): LinkFlow | null {
   }
 
   const startNative = async (provider: string, reauthToken: string | null): Promise<LinkOutcome> => {
-    const hubUrl = controller.getSystem()?.serverUrl ?? server.serverUrl
+    // The live route is the ACTIVE server's; any other server is reached at its saved address.
+    const hubUrl = (active ? controller.getSystem()?.serverUrl : undefined) ?? server.serverUrl
     const callbackUrl = canonicalizeCallbackUrl(Linking.createURL(HANDOFF_CALLBACK_PATH))
     const url = await begin.mutateAsync({ provider, returnTo: callbackUrl, reauthToken })
     const result = await WebBrowser.openAuthSessionAsync(new URL(url, hubUrl).toString(), callbackUrl)

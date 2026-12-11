@@ -15,6 +15,8 @@ import { isRecord } from './cap-query.js'
 /** The procedures this screen calls. Answers are parsed, never trusted. */
 export interface AuthSelfServiceClient {
   readonly auth: {
+    /** The session's identity; the one read a saved server that is not active is probed with. */
+    readonly me: { query: () => Promise<unknown> }
     readonly changeOwnPassword: {
       mutate: (input: { currentPassword: string; newPassword: string }) => Promise<unknown>
     }

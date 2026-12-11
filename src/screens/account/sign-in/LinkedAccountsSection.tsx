@@ -16,7 +16,7 @@ import { useConfirm, useNotice } from '../../../components/ui/confirm.js'
 import { useDateLocale } from '../../../lib/date-locale.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
-import { useServer } from '../../../app/ServerProvider.js'
+import { useServerScope } from '../../../connection/server-scope.js'
 import { authSelfKey, useLinkedAccounts, useUnlinkAccount } from '../../../data/use-sign-in-methods.js'
 import { providersToLink, type LinkedAccount } from '../../../data/sign-in-methods.js'
 import type { LinkOutcome } from '../../../auth/web-link-popup.js'
@@ -28,7 +28,7 @@ export function LinkedAccountsSection() {
   const { t } = useTranslation()
   const notice = useNotice()
   const queryClient = useQueryClient()
-  const { server, sessionToken } = useServer()
+  const { server, sessionToken } = useServerScope()
   const accounts = useLinkedAccounts()
   const flow = useLinkFlow()
   const reauth = useReauth()

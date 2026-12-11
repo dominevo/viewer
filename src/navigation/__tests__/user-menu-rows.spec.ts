@@ -15,7 +15,6 @@ describe('the shell sheet has ONE row structure', () => {
   })
 
   it('a destructive row only changes colour', () => {
-    expect(sheet).toMatch(/testID="shell-row-sign-out"[\s\S]*destructive/)
     expect(row).toContain('destructive ? colors.danger')
   })
 

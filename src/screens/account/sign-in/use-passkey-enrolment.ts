@@ -15,7 +15,7 @@
 import { useState } from 'react'
 import { Linking, Platform } from 'react-native'
 import * as WebBrowser from 'expo-web-browser'
-import { useServer } from '../../../app/ServerProvider.js'
+import { useServerScope } from '../../../connection/server-scope.js'
 import { useBrowserHandoff } from '../../../data/use-sign-in-methods.js'
 
 /** The admin-ui route that enrols a passkey for the signed-in user. */
@@ -31,7 +31,7 @@ export function hubPageUrl(serverUrl: string, path: string): string {
 }
 
 export function usePasskeyEnrolment(onError: (message: string) => void): PasskeyEnrolment | null {
-  const { server } = useServer()
+  const { server } = useServerScope()
   const handoff = useBrowserHandoff()
   const [opening, setOpening] = useState(false)
   if (server === null) return null

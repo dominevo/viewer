@@ -24,12 +24,20 @@ const NOT_REGISTERED: RegistrationState = { kind: 'not-registered' }
 
 export const NOTIFICATIONS_PERMISSION_ROUTE = '/notifications-permission'
 
+export interface NotificationsSectionProps {
+  /** The section title; "Notifications" by default. */
+  readonly title?: string
+  /** Rows under the switch (the server page's "Test notification" slot); the switch is then not the last row. */
+  readonly slot?: React.ReactNode
+}
+
 /** Renders only where notifications can work: iOS with the native module in the binary. */
-export function NotificationsSection(): React.JSX.Element | null {
+export function NotificationsSection({ title, slot }: NotificationsSectionProps = {}): React.JSX.Element | null {
   const { t } = useTranslation()
   return notificationsSupported() ? (
-    <Section title={t('v2.notifications.section')}>
-      <NotificationsToggleRow last />
+    <Section title={title ?? t('v2.notifications.section')} testID="notifications-section">
+      <NotificationsToggleRow last={slot === undefined || slot === null} />
+      {slot}
     </Section>
   ) : null
 }

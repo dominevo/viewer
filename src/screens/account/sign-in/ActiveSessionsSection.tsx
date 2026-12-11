@@ -20,7 +20,7 @@ import { useDateLocale } from '../../../lib/date-locale.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
 import { isAdminFrame } from '../../../shell/admin-frame.js'
-import { useServer } from '../../../app/ServerProvider.js'
+import { useServerScope } from '../../../connection/server-scope.js'
 import { useOwnSessions, useRevokeSession } from '../../../data/use-sign-in-methods.js'
 import { describeClient, type LoginSession } from '../../../data/login-sessions.js'
 
@@ -33,7 +33,7 @@ export function ActiveSessionsSection({ collapsible }: ActiveSessionsSectionProp
   const { t } = useTranslation()
   const confirm = useConfirm()
   const notice = useNotice()
-  const { signOut } = useServer()
+  const { signOut } = useServerScope()
   const sessions = useOwnSessions()
   if (sessions.data === null) return null
   const list = sessions.data ?? []

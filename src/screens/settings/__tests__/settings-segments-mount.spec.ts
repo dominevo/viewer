@@ -30,11 +30,13 @@ afterEach(() => {
 })
 
 describe('General settings page', () => {
-  it('renders App then Advanced on one page, with no segment selector', () => {
+  it('lists the App pages, then the Servers group, then Add server (phone: the list first)', () => {
     mountScreen(React.createElement(GeneralSettingsScreen), { hub: HUB })
-    const general = screen.getByText('General')
-    const diagnostics = screen.getByText('Diagnostics')
-    expect(general.compareDocumentPosition(diagnostics) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const app = screen.getByText('App')
+    const servers = screen.getByText('Servers')
+    expect(app.compareDocumentPosition(servers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    for (const id of ['general', 'viewing', 'diagnostics', 'about']) expect(screen.getByTestId(`settings-app-${id}`)).toBeTruthy()
+    expect(screen.getByTestId('settings-add-server')).toBeTruthy()
     expect(screen.queryByRole('tab', { name: 'Advanced' })).toBeNull()
   })
 })

@@ -105,12 +105,13 @@ describe('the route badge lives in the sheet, for every app', () => {
 })
 
 describe('the shell sheet', () => {
-  it('the account sheet has the account rows and no apps section', async () => {
+  it('the account sheet has General settings only (planning#1118) and no apps section', async () => {
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
     expect(view.getByTestId('shell-row-general-settings')).toBeTruthy()
     expect(view.queryByTestId('shell-row-my-access')).toBeNull()
-    expect(view.getByTestId('shell-row-switch-server')).toBeTruthy()
-    expect(view.getByTestId('shell-row-sign-out')).toBeTruthy()
+    for (const gone of ['account', 'switch-server', 'open-at-launch', 'sign-out']) {
+      expect(view.queryByTestId(`shell-row-${gone}`)).toBeNull()
+    }
     expect(view.queryByTestId('shell-sheet-apps')).toBeNull()
   })
 
@@ -142,37 +143,6 @@ describe('the shell sheet', () => {
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
     fireEvent.click(view.getByTestId('shell-row-general-settings'))
     expect(useAppStore.getState().shellSheet).toBeNull()
-  })
-
-  it('Server and Open at launch show their sheet INSTEAD of the menu sheet (one modal at a time)', async () => {
-    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
-    fireEvent.click(view.getByTestId('shell-row-switch-server'))
-    expect(view.getByTestId('server-switch-sheet')).toBeTruthy()
-    expect(view.queryByTestId('shell-sheet')).toBeNull()
-    cleanup()
-    const again = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
-    fireEvent.click(again.getByTestId('shell-row-open-at-launch'))
-    expect(again.getByTestId('launch-preference-sheet')).toBeTruthy()
-    expect(again.queryByTestId('shell-sheet')).toBeNull()
-  })
-
-  it('the sheet has no separate My access row, for an admin either', async () => {
-    const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
-    await vi.waitFor(() => expect(view.getByTestId('shell-row-account')).toBeTruthy())
-    expect(view.queryByTestId('shell-row-my-access')).toBeNull()
-  })
-
-  it('closing a sub-sheet returns to the menu and keeps the shell sheet open', () => {
-    useAppStore.getState().openShellSheet('full')
-    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
-    fireEvent.click(view.getByTestId('shell-row-open-at-launch'))
-    fireEvent.click(within(view.getByTestId('launch-preference-sheet')).getAllByLabelText('Close')[0]!)
-    expect(view.getByTestId('shell-sheet')).toBeTruthy()
-    expect(useAppStore.getState().shellSheet).toBe('full')
-    fireEvent.click(view.getByTestId('shell-row-switch-server'))
-    fireEvent.click(within(view.getByTestId('server-switch-sheet')).getAllByLabelText('Close')[0]!)
-    expect(view.getByTestId('shell-sheet')).toBeTruthy()
-    expect(useAppStore.getState().shellSheet).toBe('full')
   })
 
   it('the band has a section label, marks the active tile selected and selects the tapped app', async () => {

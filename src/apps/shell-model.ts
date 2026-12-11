@@ -113,24 +113,14 @@ export function stripHasAvatar({ railShown }: { readonly railShown: boolean }): 
   return !railShown
 }
 
-export type ShellRowId =
-  | 'general-settings'
-  | 'account'
-  | 'switch-server'
-  | 'open-at-launch'
-  | 'sign-out'
+export type ShellRowId = 'general-settings'
 
-/** The account rows, top to bottom. The same in the rail's menu and the phone's sheet. */
-export function shellRows(opts: { readonly adminFrame?: boolean } = {}): readonly ShellRowId[] {
-  const rows: readonly ShellRowId[] = [
-    'general-settings',
-    'account',
-    'switch-server',
-    'open-at-launch',
-    'sign-out',
-  ]
-  // Framed by the admin UI the admin owns the session: no hub switch, no sign-out (planning#1055).
-  return opts.adminFrame === true ? rows.filter((id) => id !== 'switch-server' && id !== 'sign-out') : rows
+/**
+ * The account rows, top to bottom. The same in the rail's menu and the phone's sheet. One row: Settings holds the
+ * account, the servers (switch, add, sign out, remove) and the launch choice now (planning#1118).
+ */
+export function shellRows(): readonly ShellRowId[] {
+  return ['general-settings']
 }
 
 /** Only the phone's sheet holds the Activity centre: on a wide window it is the rail's own button. */
