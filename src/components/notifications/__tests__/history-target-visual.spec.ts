@@ -3,7 +3,24 @@ import type { Target, TargetKind } from '../../../data/notification-center.js'
 import { bucketIconOf, resolveTargetVisual } from '../history-target-visual.js'
 
 const target: Target = { id: 't1', name: 'Phone', kind: 'phone-push', addonId: 'notifiers', enabled: true, config: {} }
-const kind = { kind: 'phone-push', addonId: 'notifiers', label: 'Push' } as TargetKind
+const kind: TargetKind = {
+  kind: 'phone-push',
+  label: 'Push',
+  icon: 'bell',
+  addonId: 'notifiers',
+  configSchema: {},
+  supportsDiscovery: false,
+  caps: {
+    attachments: { mediaTypes: [], mode: 'url', max: 0 },
+    actions: 0,
+    levels: [],
+    format: ['text'],
+    clickUrl: false,
+    sound: false,
+    ttl: false,
+    bodyMaxLen: 200,
+  },
+}
 
 describe('resolveTargetVisual', () => {
   it('a known target draws its kind icon', () => {
