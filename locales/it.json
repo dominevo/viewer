@@ -4573,8 +4573,7 @@
       "sources": {
         "title": "Sorgenti",
         "channels": "Canali",
-        "inputs": "Ingressi",
-        "current": "Sorgente attuale: {{name}}"
+        "inputs": "Ingressi"
       }
     },
     "deviceInfo": {

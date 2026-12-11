@@ -61,7 +61,10 @@ export function SelectorSurface({
   const { colors } = useTheme()
   const { t } = useTranslation()
 
-  if (presentation === 'sheet') {
+  // A popover needs the trigger's box; a caller that opens the surface from
+  // somewhere with none (a picker mounted by its screen) gets the sheet, which
+  // the kit's SheetModal draws as a centred dialog on the web.
+  if (presentation === 'sheet' || anchor === null) {
     if (!visible) return null
     return (
       <PickerSheet

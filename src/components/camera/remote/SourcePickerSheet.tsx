@@ -1,16 +1,13 @@
 /**
- * The sources of a remote in the shared picker sheet: Channels (number + name)
- * and Inputs (declared key sequences). A pick sends and closes; the sheet owns
+ * The sources of a remote in the shared selector: Channels (number + name) and
+ * Inputs (declared key sequences). A pick sends and closes; the selector owns
  * no state about the send — the caller shows a refusal.
  */
-import React from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import React, { useMemo } from 'react'
+import type { SelectorGroup, SelectorOption } from '@dominevo/ui-library/headless'
 import { useTranslation } from 'react-i18next'
-import { Check, X } from '../../../lib/icons.js'
 import { hapticTap } from '../../../lib/haptics.js'
-import { useTheme } from '../../../theme/theme-provider.js'
-import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
-import { PickerSheet, PickerSheetButton } from '../../ui/PickerSheet.js'
+import { Selector } from '../../ui/selector/index.js'
 import { sourceSections, type RemoteSource } from './remote-layout.js'
 
 export interface SourcePickerSheetProps {
@@ -21,87 +18,42 @@ export interface SourcePickerSheetProps {
   readonly onClose: () => void
 }
 
-interface RowProps {
-  readonly source: RemoteSource
-  readonly active: boolean
-  readonly onPick: (source: RemoteSource) => void
-}
-
-function SourceRow({ source, active, onPick }: RowProps): React.JSX.Element {
-  const { colors } = useTheme()
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      testID={`remote-source-${source.id}`}
-      onPress={() => {
-        hapticTap()
-        onPick(source)
-      }}
-      style={({ pressed }) => [styles.row, pressed ? { backgroundColor: colors.surfaceHover } : null]}
-    >
-      {source.kind === 'digits' ? (
-        <Text style={[styles.number, { color: colors.foregroundMuted }]}>{source.number}</Text>
-      ) : null}
-      <Text numberOfLines={1} style={[styles.name, { color: active ? colors.primary : colors.foreground }]}>
-        {source.name}
-      </Text>
-      {active ? <Check size={16} color={colors.primary} /> : null}
-    </Pressable>
-  )
-}
-
-interface SectionProps {
-  readonly title: string
-  readonly sources: readonly RemoteSource[]
-  readonly current: string | null
-  readonly onPick: (source: RemoteSource) => void
-  readonly testID: string
-}
-
-function Section({ title, sources, current, onPick, testID }: SectionProps): React.JSX.Element | null {
-  const { colors } = useTheme()
-  if (sources.length === 0) return null
-  return (
-    <View testID={testID} style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: colors.foregroundSubtle }]}>{title}</Text>
-      {sources.map((s) => (
-        <SourceRow key={s.id} source={s} active={current !== null && s.name === current} onPick={onPick} />
-      ))}
-    </View>
-  )
+function optionOf(source: RemoteSource): SelectorOption {
+  return {
+    value: source.id,
+    label: source.kind === 'digits' ? `${source.number}  ${source.name}` : source.name,
+  }
 }
 
 export function SourcePickerSheet({ sources, current, onPick, onClose }: SourcePickerSheetProps): React.JSX.Element {
   const { t } = useTranslation()
-  const { colors } = useTheme()
-  const { channels, inputs } = sourceSections(sources)
+  const groups = useMemo((): readonly SelectorGroup[] => {
+    const { channels, inputs } = sourceSections(sources)
+    const all: readonly SelectorGroup[] = [
+      { id: 'channels', title: t('v2.remote.sources.channels'), options: channels.map(optionOf) },
+      { id: 'inputs', title: t('v2.remote.sources.inputs'), options: inputs.map(optionOf) },
+    ]
+    return all.filter((group) => group.options.length > 0)
+  }, [sources, t])
+  const active = current === null ? null : (sources.find((s) => s.name === current)?.id ?? null)
   return (
-    <PickerSheet
-      testID="remote-source-sheet"
-      title={t('v2.remote.sources.title')}
-      subtitle={current === null ? undefined : t('v2.remote.sources.current', { name: current })}
-      onClose={onClose}
-      headerRight={
-        <PickerSheetButton onPress={onClose} label={t('v2.common.close')}>
-          <X size={18} color={colors.foreground} />
-        </PickerSheetButton>
-      }
-    >
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
-        <Section testID="remote-sources-channels" title={t('v2.remote.sources.channels')} sources={channels} current={current} onPick={onPick} />
-        <Section testID="remote-sources-inputs" title={t('v2.remote.sources.inputs')} sources={inputs} current={current} onPick={onPick} />
-      </ScrollView>
-    </PickerSheet>
+    <Selector
+      kind="single"
+      trigger="none"
+      open
+      label={t('v2.remote.sources.title')}
+      groups={groups}
+      value={active}
+      testID="remote-source"
+      onChange={(id) => {
+        const source = sources.find((s) => s.id === id)
+        if (source === undefined) return
+        hapticTap()
+        onPick(source)
+      }}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    />
   )
 }
-
-const styles = StyleSheet.create({
-  scroll: { flexShrink: 1 },
-  list: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.lg, gap: SPACING.lg },
-  section: { gap: SPACING.xs },
-  sectionTitle: { fontSize: TYPOGRAPHY.size.xs, fontWeight: TYPOGRAPHY.weight.medium, textTransform: 'uppercase' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingVertical: SPACING.md },
-  number: { minWidth: 36, fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
-  name: { flex: 1, textAlign: 'left', fontSize: TYPOGRAPHY.size.md },
-})

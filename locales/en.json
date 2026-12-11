@@ -4573,8 +4573,7 @@
       "sources": {
         "title": "Sources",
         "channels": "Channels",
-        "inputs": "Inputs",
-        "current": "Current source: {{name}}"
+        "inputs": "Inputs"
       }
     },
     "deviceInfo": {

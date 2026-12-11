@@ -188,11 +188,10 @@ describe('RemoteScreen source key', () => {
     const key = await screen.findByTestId('remote-key-src')
     await waitFor(() => expect(key.textContent).toContain('Rai 2'))
     fireEvent.click(key)
-    expect(await screen.findByTestId('remote-sources-channels')).toBeTruthy()
-    expect(screen.getByTestId('remote-sources-inputs')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('remote-source-hdmi-1'))
+    expect(await screen.findByTestId('remote-source-option-rai-2')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('remote-source-option-hdmi-1'))
     await waitFor(() => expect(mediaSends()).toEqual([{ deviceId: 5, command: 'selectSource', source: 'HDMI 1', repeat: 1 }]))
-    await waitFor(() => expect(screen.queryByTestId('remote-source-sheet')).toBeNull())
+    await waitFor(() => expect(screen.queryByTestId('remote-source-option-hdmi-1')).toBeNull())
     expect(sends()).toEqual([])
   })
 
@@ -206,7 +205,7 @@ describe('RemoteScreen source key', () => {
       hub: sourceHub({ 'remote.sendMediaCommand': { status: 'refused', reason: 'unbound-step', step: { index: 2, role: 'down' } } }),
     })
     fireEvent.click(await screen.findByTestId('remote-key-src'))
-    fireEvent.click(await screen.findByTestId('remote-source-console'))
+    fireEvent.click(await screen.findByTestId('remote-source-option-console'))
     expect((await screen.findByTestId('remote-failure')).textContent).toContain('A key of this source has no command yet.')
   })
 })
@@ -366,7 +365,7 @@ describe.skipIf(SHOTS === undefined)('remote shots', () => {
         fs.mkdirSync(SHOTS!, { recursive: true })
         fs.writeFileSync(path.join(SHOTS!, `remote-${size}-${mode}.html`), snapshotHtml())
         fireEvent.click(screen.getByTestId('remote-key-src'))
-        await screen.findByTestId('remote-sources-inputs')
+        await screen.findByTestId('remote-source-option-hdmi-1')
         fs.writeFileSync(path.join(SHOTS!, `remote-picker-${size}-${mode}.html`), snapshotHtml())
       })
     }
