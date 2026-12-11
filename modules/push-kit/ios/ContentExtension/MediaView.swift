@@ -213,6 +213,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
   }
 
   private func reset() {
+    notice.removeFromSuperview()
     webView?.stopLoading()
     webView?.navigationDelegate = nil
     webView?.uiDelegate = nil

@@ -26,4 +26,11 @@ describe('tokenAllowsTalk — the talk control follows the token scope', () => {
     expect(tokenAllowsTalk(undefined)).toBe(true)
     expect(tokenAllowsTalk('a.!!!.c')).toBe(true)
   })
+  // Rule: a share-view grant RESTRICTS the principal, and the FIRST one decides
+  // (the hub's `shareViewGrantOf`, fail closed) — nothing else in the set widens it.
+  it('the first share-view grant decides, whatever else the token holds', () => {
+    expect(tokenAllowsTalk(jwt({ scopes: ['*', share()] }))).toBe(false)
+    expect(tokenAllowsTalk(jwt({ scopes: [share(true), share()] }))).toBe(true)
+    expect(tokenAllowsTalk(jwt({ scopes: [share(), share(true)] }))).toBe(false)
+  })
 })

@@ -13,7 +13,6 @@ public enum LiveGrant {
   public struct Session: Equatable {
     public let embedURL: String
     public let shareToken: String
-    public let expiresAt: String?
   }
 
   public enum Failure: Equatable {
@@ -48,7 +47,6 @@ public enum LiveGrant {
   private struct Body: Decodable {
     let embedUrl: String?
     let shareToken: String?
-    let expiresAt: String?
     let error: String?
   }
 
@@ -78,7 +76,7 @@ public enum LiveGrant {
     let body = try? JSONDecoder().decode(Body.self, from: response.body)
     if status == 200 {
       if let embed = body?.embedUrl, let token = body?.shareToken, !token.isEmpty,
-        let url = liveURL(for: Session(embedURL: embed, shareToken: token, expiresAt: body?.expiresAt))
+        let url = liveURL(for: Session(embedURL: embed, shareToken: token))
       {
         return Outcome(liveURL: url, failure: nil, logLine: "live grant exchanged: status=200")
       }
@@ -118,16 +116,47 @@ public struct URLSessionLiveGrantTransport: LiveGrant.Transport {
   public func post(_ url: URL, timeout: TimeInterval, completion: @escaping (LiveGrant.Response) -> Void) {
     var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
     request.httpMethod = "POST"
+    // The grant URL is a credential: a redirect is never followed, a 3xx is "unavailable".
     let configuration = URLSessionConfiguration.ephemeral
     configuration.timeoutIntervalForRequest = timeout
     configuration.timeoutIntervalForResource = timeout
-    let session = URLSession(configuration: configuration)
+    let session = URLSession(configuration: configuration, delegate: NoRedirectDelegate(), delegateQueue: nil)
     session.dataTask(with: request) { data, response, _ in
       session.finishTasksAndInvalidate()
       let status = (response as? HTTPURLResponse)?.statusCode
       completion(LiveGrant.Response(status: status, body: data ?? Data()))
     }.resume()
   }
+}
+
+private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+}
+
+/// What the content extension does with the grant of the notification now shown.
+/// The grant is single-use: at most one exchange per notification id, never when
+/// a plain LIVE page is present (the admin test push), and a late answer for a
+/// notification that is no longer displayed is dropped.
+public struct LiveGrantGate {
+  private var exchanged: Set<String> = []
+  private var current: String?
+
+  public init() {}
+
+  /// Call when a notification is shown. True when its grant must be exchanged now.
+  public mutating func show(id: String, hasLiveURL: Bool, hasGrant: Bool) -> Bool {
+    current = id
+    guard hasGrant, !hasLiveURL else { return false }
+    return exchanged.insert(id).inserted
+  }
+
+  /// An answer is applied only while its notification is still the displayed one.
+  public func isCurrent(_ id: String) -> Bool { current == id }
 }
 
 extension PushPayload {

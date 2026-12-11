@@ -23,7 +23,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var mediaHeight: NSLayoutConstraint?
   private var scopedURL: URL?
   private var pin = NotificationPin()
-  private var grantExchangeStarted = false
+  private var grantGate = LiveGrantGate()
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
@@ -107,7 +107,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     bodyLabel.text = content.body
     bodyLabel.isHidden = content.body.isEmpty
     ActionBar.apply(userInfo: content.userInfo, to: extensionContext)
-    showMedia(of: content)
+    showMedia(of: content, id: notification.request.identifier)
     view.setNeedsLayout()
   }
 
@@ -135,7 +135,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
   // MARK: media
 
-  private func showMedia(of content: UNNotificationContent) {
+  private func showMedia(of content: UNNotificationContent, id: String) {
     scopedURL?.stopAccessingSecurityScopedResource()
     scopedURL = nil
     var still: URL?
@@ -146,29 +146,29 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       stillKind = AttachmentPolicy.mediaKind(fileExtension: attachment.url.pathExtension)
       if stillKind == nil { log.warning("attachment type is not shown", ["ext": attachment.url.pathExtension]) }
     }
-    if let live = LiveHandOver.url(fromUserInfo: content.userInfo) {
+    let liveURL = LiveHandOver.url(fromUserInfo: content.userInfo)
+    let grant = LiveHandOver.grantURL(fromUserInfo: content.userInfo)
+    let stillImage = (stillKind == .image || stillKind == .gif) ? still : nil
+    let exchange = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grant != nil)
+    if let live = liveURL {
       // The still image underneath is only a picture; a video attachment is not used as one.
-      let stillImage = (stillKind == .image || stillKind == .gif) ? still : nil
       mediaView.showLive(url: live, stillFileURL: stillImage) { [log] message in log.warning(message) }
       return
     }
     if let url = still, let kind = stillKind { mediaView.show(fileURL: url, kind: kind) }
-    if let grant = LiveHandOver.grantURL(fromUserInfo: content.userInfo) {
-      let stillImage = (stillKind == .image || stillKind == .gif) ? still : nil
-      openLiveGrant(grant, stillFileURL: stillImage)
-    }
+    if exchange, let grant = grant { openLiveGrant(grant, id: id, stillFileURL: stillImage) }
   }
 
   /// The grant is single-use: one exchange per notification shown, started here
   /// (the user expanded it) and never in the service extension.
-  private func openLiveGrant(_ grant: URL, stillFileURL: URL?) {
-    guard !grantExchangeStarted else { return }
-    grantExchangeStarted = true
+  private func openLiveGrant(_ grant: URL, id: String, stillFileURL: URL?) {
     LiveGrant.exchange(grant, transport: URLSessionLiveGrantTransport()) { [weak self] outcome in
       DispatchQueue.main.async {
         guard let self = self else { return }
         self.log.info(outcome.logLine)
         self.log.flush()
+        // The user moved on to another notification: its view is not this one's.
+        guard self.grantGate.isCurrent(id) else { return }
         if let live = outcome.liveURL {
           self.mediaView.showLive(url: live, stillFileURL: stillFileURL) { [log = self.log] in log.warning($0) }
           self.view.setNeedsLayout()

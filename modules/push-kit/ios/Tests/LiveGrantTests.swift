@@ -113,4 +113,37 @@ final class LiveGrantTests: XCTestCase {
       XCTAssertFalse(out.logLine.contains(token))
     }
   }
+
+  func testRedirectIsUnavailable() {
+    for status in [301, 302, 307, 308] {
+      let out = LiveGrant.outcome(for: response(status, ""))
+      XCTAssertNil(out.liveURL)
+      XCTAssertEqual(out.failure, .unavailable)
+    }
+  }
+
+  func testLivePresentMeansGrantNotExchanged() {
+    var gate = LiveGrantGate()
+    XCTAssertFalse(gate.show(id: "a", hasLiveURL: true, hasGrant: true))
+    XCTAssertFalse(gate.show(id: "b", hasLiveURL: false, hasGrant: false))
+    XCTAssertTrue(gate.show(id: "c", hasLiveURL: false, hasGrant: true))
+  }
+
+  func testAtMostOneExchangePerNotificationId() {
+    var gate = LiveGrantGate()
+    XCTAssertTrue(gate.show(id: "a", hasLiveURL: false, hasGrant: true))
+    XCTAssertFalse(gate.show(id: "a", hasLiveURL: false, hasGrant: true))
+    // a reused controller showing another notification exchanges its own grant
+    XCTAssertTrue(gate.show(id: "b", hasLiveURL: false, hasGrant: true))
+    XCTAssertFalse(gate.show(id: "a", hasLiveURL: false, hasGrant: true))
+  }
+
+  func testLateAnswerForAnotherNotificationIsDropped() {
+    var gate = LiveGrantGate()
+    _ = gate.show(id: "a", hasLiveURL: false, hasGrant: true)
+    XCTAssertTrue(gate.isCurrent("a"))
+    _ = gate.show(id: "b", hasLiveURL: false, hasGrant: true)
+    XCTAssertFalse(gate.isCurrent("a"))
+    XCTAssertTrue(gate.isCurrent("b"))
+  }
 }
