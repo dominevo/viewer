@@ -49,9 +49,14 @@ export function SettingsList({ selected, onOpen }: SettingsListProps): React.JSX
         ))}
       </Section>
       <Section title={t('v2.settingsHome.groupServers')} testID="settings-group-servers">
-        {serversForList(servers, server?.id ?? null).map((saved) => (
+        {serversForList(servers, server?.id ?? null).map((saved, i, list) => (
           <ServerScopeProvider key={saved.id} serverId={saved.id}>
-            <ServerRow serverId={saved.id} selected={selected?.kind === 'server' && selected.serverId === saved.id} onOpen={onOpen} />
+            <ServerRow
+              serverId={saved.id}
+              selected={selected?.kind === 'server' && selected.serverId === saved.id}
+              onOpen={onOpen}
+              last={isAdminFrame() && i === list.length - 1}
+            />
           </ServerScopeProvider>
         ))}
         {/* Framed by the admin UI the admin owns the session: no new server (planning#1055). */}
@@ -77,9 +82,11 @@ interface ServerRowProps {
   readonly serverId: string
   readonly selected: boolean
   readonly onOpen: (page: SettingsPage) => void
+  /** Last row of the group: true only when no "Add server" row follows (admin frame). */
+  readonly last: boolean
 }
 
-function ServerRow({ serverId, selected, onOpen }: ServerRowProps): React.JSX.Element | null {
+function ServerRow({ serverId, selected, onOpen, last }: ServerRowProps): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const scope = useServerScope()
@@ -114,6 +121,7 @@ function ServerRow({ serverId, selected, onOpen }: ServerRowProps): React.JSX.El
       }
       onPress={() => onOpen({ kind: 'server', serverId })}
       selected={selected}
+      last={last}
       testID={`settings-server-${serverId}`}
     />
   )
