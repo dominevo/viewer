@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.77',
+    date: '2026-12-11',
+    notes: {
+      en: [
+        'The bottom bar is the same in every app and stays compact on wide screens',
+        'Motion boxes follow the recording during playback',
+      ],
+      it: [
+        'La barra in basso è uguale in ogni app e resta compatta sugli schermi larghi',
+        'I riquadri del movimento seguono la registrazione durante la riproduzione',
+      ],
+    },
+  },
+  {
     version: '0.1.76',
     date: '2026-12-11',
     notes: {

@@ -1,13 +1,10 @@
 /**
  * app-sections-model — the pure half of the kit's `AppSections` (host API 4, planning#960):
- * which sections are valid, whether the kit draws a Settings entry, which chrome (bottom bar, side
- * list, nothing) the app gets, and which section is active. Nothing here renders.
+ * which sections are valid, whether the kit draws a Settings entry, which chrome (bottom bar, nothing) the app gets, and which section is active. Nothing here renders.
  */
 
 /** An app has at most this many sections of its own; Settings is the kit's, on top of them. */
 export const MAX_APP_SECTIONS = 4
-/** From this window width the sections are a side list instead of the bottom bar (and tables get real columns). */
-export const SIDE_LIST_MIN_WIDTH = 720
 /** The id of the Settings entry the kit appends; an app cannot use it for a section of its own. */
 export const SETTINGS_SECTION_ID = 'settings'
 
@@ -52,21 +49,17 @@ export function settingsEntryVisible(input: { readonly hasRender: boolean; reado
   return input.hasRender || (input.hasSchema && input.isAdmin)
 }
 
-export function layoutFor(width: number): 'bottom' | 'side' {
-  return width >= SIDE_LIST_MIN_WIDTH ? 'side' : 'bottom'
-}
-
 export interface AppChrome {
   /** `none`: no selector (one section, or a pushed screen hides it). */
-  readonly nav: 'none' | 'bottom' | 'side'
+  readonly nav: 'none' | 'bottom'
   /** One section only: Settings is then a toolbar action of the app, not an entry. */
   readonly settingsAsAction: boolean
 }
 
-export function chromeFor(input: { readonly sectionCount: number; readonly settingsVisible: boolean; readonly hiddenCount: number; readonly width: number }): AppChrome {
+export function chromeFor(input: { readonly sectionCount: number; readonly settingsVisible: boolean; readonly hiddenCount: number }): AppChrome {
   if (input.sectionCount <= 1) return { nav: 'none', settingsAsAction: input.settingsVisible }
   if (input.hiddenCount > 0) return { nav: 'none', settingsAsAction: false }
-  return { nav: layoutFor(input.width), settingsAsAction: false }
+  return { nav: 'bottom', settingsAsAction: false }
 }
 
 /** The app's sections in order, then Settings when it has content. */

@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * `AppSections` in the tree (host API 4): the bar for 2..4 sections, none for one, the Settings
- * entry only when the user has something in it, the side list from 720 px, the selector hidden
+ * entry only when the user has something in it, the bottom bar at every width, the selector hidden
  * while a pushed screen is mounted, and the active section returning after a remount.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,6 +26,7 @@ vi.mock('../kit-settings-form.js', async () => {
 })
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 
+import { BOTTOM_NAV_MAX_WIDTH } from '../../navigation/bottom-nav-metrics.js'
 import { AppSections, useAppSectionsHidden, useAppSectionsSettingsAction, type KitAppSection } from '../AppSections.js'
 
 const text = (s: string): React.ReactElement => React.createElement(Text, null, s)
@@ -75,11 +76,18 @@ describe('AppSections', () => {
     expect(screen.getByText('schema-form')).toBeTruthy()
   })
 
-  it('draws the side list from 720 px and no bottom bar', () => {
+  it('keeps the bottom bar on a large window: no side list', () => {
     setTestViewport({ width: 1024, height: 768 })
     sections({ sections: [sec('a'), sec('b')] })
-    expect(screen.getByTestId('app-sections-side')).toBeTruthy()
-    expect(screen.queryByTestId('app-sections-bar')).toBeNull()
+    expect(screen.getByTestId('app-sections-bar')).toBeTruthy()
+    expect(screen.queryByTestId('app-sections-side')).toBeNull()
+  })
+
+  it('caps the bar width on a large window and centres it', () => {
+    setTestViewport({ width: 1440, height: 900 })
+    sections({ sections: [sec('a'), sec('b')] })
+    const capped = screen.getByTestId('app-sections-bar').firstElementChild as HTMLElement
+    expect(getComputedStyle(capped).maxWidth).toBe(`${String(BOTTOM_NAV_MAX_WIDTH)}px`)
   })
 
   it('hides the selector while a pushed screen is mounted', () => {

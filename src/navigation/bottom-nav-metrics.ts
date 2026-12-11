@@ -39,6 +39,12 @@ export const BOTTOM_NAV_FALLBACK_INSET = 12
 export const BOTTOM_NAV_SIDE_MARGIN = 12
 
 /**
+ * Widest the capsule gets (pt). On a large window it stays centred at this width instead of
+ * stretching edge to edge, so the entries never grow past what a phone-sized capsule gives them.
+ */
+export const BOTTOM_NAV_MAX_WIDTH = 520
+
+/**
  * The gap under the capsule: it floats just above the home indicator, so the
  * inset minus the indicator's own breathing room, never less than the fallback.
  * A negative or non-finite inset is not trusted.

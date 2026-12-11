@@ -21,30 +21,22 @@
  * make that subtraction a guess — see the metrics module for the rule this
  * repo already learned once with the rail width.
  */
-import React, { useEffect, useMemo, useState } from 'react'
-import { View, Text, StyleSheet, type LayoutChangeEvent } from 'react-native'
+import React, { useEffect } from 'react'
+import { View, Text, StyleSheet } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 
 import { hapticTap } from '../lib/haptics.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { SPACING, type ColorTokens } from '../theme/tokens.js'
-import { GlassGroup, GlassSurface } from '../components/ui/GlassSurface.js'
 import { activeNavSegment, navItems, navPressAction, type NavItem } from './nav-items.js'
 import { MOTION, timingTo, useReducedMotion } from '../theme/motion.js'
-import { SlidingGlassPill } from '../components/ui/SlidingGlassPill.js'
 import { tabPillTarget } from './tab-pill.js'
 import type { LucideIcon } from '../lib/icons.js'
 import { CAMERAS_TAB_HREF } from './back-to-cameras.js'
 import { resolveCamerasPress } from './cameras-press.js'
 import { useLastCameraStore } from '../store/last-camera-store.js'
-import {
-  BOTTOM_NAV_ROW_HEIGHT,
-  BOTTOM_NAV_SIDE_MARGIN,
-  bottomNavFootprint,
-  bottomNavPaddingBottom,
-} from './bottom-nav-metrics.js'
+import { BottomNavCapsule, bottomNavItemStyle } from './BottomNavCapsule.js'
 import { NavAccountCluster } from './NavAccountCluster.js'
 import { NavItemLink } from './NavItemLink.js'
 
@@ -112,38 +104,23 @@ export function BottomNavBar({
   onItemPress,
   chrome = 'full',
 }: BottomNavBarProps): React.JSX.Element {
-  const { colors } = useTheme()
-  const styles = useMemo(() => createStyles(colors), [colors])
   const { t } = useTranslation()
   const router = useRouter()
   const Wrapper = wrapItem ?? PlainWrapper
   const active = activeNavSegment(pathname)
   const rememberedCamera = useLastCameraStore((st) => st.current)
   const forgetLastCamera = useLastCameraStore((st) => st.forget)
-  const [rowWidth, setRowWidth] = useState(0)
-  const pill = tabPillTarget(active, navItems, rowWidth)
-  const onRowLayout = (e: LayoutChangeEvent): void => setRowWidth(e.nativeEvent.layout.width)
 
   return (
-    <View
+    <BottomNavCapsule
       testID={BOTTOM_NAV_TEST_ID}
-      // The box is transparent and only the capsule takes touches: content
-      // behind the side margins and the gap below must stay reachable.
-      pointerEvents="box-none"
-      style={[
-        styles.bottomNav,
-        {
-          // Declared, not derived: this IS the number the camera detail
-          // subtracts from the window (`bottom-nav-metrics.ts`).
-          height: bottomNavFootprint({ visible: true, insetBottom }),
-          paddingBottom: bottomNavPaddingBottom(insetBottom),
-        },
-      ]}
+      pillTestID="bottom-nav-pill"
+      insetBottom={insetBottom}
+      pillFor={(rowWidth) => tabPillTarget(active, navItems, rowWidth)}
+      // The Activity button at the right, where no top bar carries it. It is not a
+      // destination — no highlight, no TabTrigger.
+      trailing={chrome === 'full' ? <NavAccountCluster /> : null}
     >
-      <GlassGroup>
-      <GlassSurface variant="bar" style={styles.capsule} contentStyle={styles.capsuleRow}>
-      <View style={styles.itemsRow} onLayout={onRowLayout}>
-      {rowWidth > 0 ? <SlidingGlassPill target={pill} testID="bottom-nav-pill" /> : null}
       {navItems.map((item) => {
         const { key, segment, icon: Icon } = item
         const isActive = active === segment
@@ -184,7 +161,7 @@ export function BottomNavBar({
                 // already-mounted `(tabs)` route.
                 router.dismissTo(item.href)
               }}
-              style={styles.bottomNavItem}
+              style={bottomNavItemStyle}
             >
               {/* The lit entry's pill is the ONE sliding `SlidingGlassPill` behind the
                   row; here only the glyph and label cross-fade between the
@@ -195,38 +172,9 @@ export function BottomNavBar({
           </Wrapper>
         )
       })}
-      </View>
-      {/* The Activity button at the right, where no top bar carries it. It is not a
-          destination — no highlight, no TabTrigger. */}
-      {chrome === 'full' ? <NavAccountCluster /> : null}
-      </GlassSurface>
-      </GlassGroup>
-    </View>
+    </BottomNavCapsule>
   )
 }
-
-const createStyles = (_colors: ColorTokens) =>
-  StyleSheet.create({
-    bottomNav: {
-      paddingHorizontal: BOTTOM_NAV_SIDE_MARGIN,
-      justifyContent: 'flex-end',
-    },
-    capsule: { height: BOTTOM_NAV_ROW_HEIGHT },
-    itemsRow: { flex: 1, flexDirection: 'row', alignSelf: 'stretch' },
-    capsuleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      height: BOTTOM_NAV_ROW_HEIGHT,
-      padding: SPACING.sm,
-    },
-    // `display: 'flex'`: on the web the entry is an anchor (inline by default), and its face
-    // must fill it the way it fills the touchable on a device.
-    bottomNavItem: {
-      display: 'flex',
-      flex: 1,
-      alignSelf: 'stretch',
-    },
-  })
 
 /** Glyph + label drawn twice, muted under lit, and the lit one's opacity is the cross-fade. */
 export function TabFace({

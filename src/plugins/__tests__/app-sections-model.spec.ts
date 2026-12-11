@@ -3,10 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   MAX_APP_SECTIONS,
   SETTINGS_SECTION_ID,
-  SIDE_LIST_MIN_WIDTH,
   checkSections,
   chromeFor,
-  layoutFor,
   resolveActive,
   sectionEntries,
   settingsEntryVisible,
@@ -46,20 +44,14 @@ describe('settingsEntryVisible', () => {
 })
 
 describe('layoutFor / chromeFor', () => {
-  it('is a bottom bar under 720 and a side list from 720', () => {
-    expect(SIDE_LIST_MIN_WIDTH).toBe(720)
-    expect(layoutFor(719)).toBe('bottom')
-    expect(layoutFor(720)).toBe('side')
-  })
   it('draws no selector for one section; Settings then becomes a toolbar action', () => {
-    expect(chromeFor({ sectionCount: 1, settingsVisible: false, hiddenCount: 0, width: 390 })).toEqual({ nav: 'none', settingsAsAction: false })
-    expect(chromeFor({ sectionCount: 1, settingsVisible: true, hiddenCount: 0, width: 390 })).toEqual({ nav: 'none', settingsAsAction: true })
+    expect(chromeFor({ sectionCount: 1, settingsVisible: false, hiddenCount: 0 })).toEqual({ nav: 'none', settingsAsAction: false })
+    expect(chromeFor({ sectionCount: 1, settingsVisible: true, hiddenCount: 0 })).toEqual({ nav: 'none', settingsAsAction: true })
   })
-  it('draws the bottom bar or the side list for 2..4 sections, and nothing on a pushed screen', () => {
-    expect(chromeFor({ sectionCount: 3, settingsVisible: true, hiddenCount: 0, width: 390 }).nav).toBe('bottom')
-    expect(chromeFor({ sectionCount: 3, settingsVisible: true, hiddenCount: 0, width: 1024 }).nav).toBe('side')
-    expect(chromeFor({ sectionCount: 3, settingsVisible: true, hiddenCount: 1, width: 390 }).nav).toBe('none')
-    expect(chromeFor({ sectionCount: 3, settingsVisible: false, hiddenCount: 0, width: 390 }).settingsAsAction).toBe(false)
+  it('always draws the bottom bar for 2..4 sections, whatever the width, and nothing on a pushed screen', () => {
+    expect(chromeFor({ sectionCount: 3, settingsVisible: true, hiddenCount: 0 }).nav).toBe('bottom')
+    expect(chromeFor({ sectionCount: 3, settingsVisible: true, hiddenCount: 1 }).nav).toBe('none')
+    expect(chromeFor({ sectionCount: 3, settingsVisible: false, hiddenCount: 0 }).settingsAsAction).toBe(false)
   })
 })
 

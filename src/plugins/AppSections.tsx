@@ -1,22 +1,19 @@
 /**
  * AppSections — the section selector of an addon app (host API 4, planning#960 §2.2). The app
- * lists 1..4 sections; the kit draws the viewer's own bottom bar (same glass capsule, pill and
- * glyph faces as `BottomNavBar`) under 720 px and a side list from 720 px, appends a Settings entry
+ * lists 1..4 sections; the kit draws the viewer's own bottom bar (the same `BottomNavCapsule` as `BottomNavBar`) always at the bottom (width-capped on a large window, no side list), appends a Settings entry
  * only when the app has something to show for this user, hides the selector while a pushed screen
  * is mounted (`useAppSectionsHidden`) and keeps the active section in memory per `stateKey` so a remount returns to it (lost on app restart; never written to disk).
  */
 import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 
-import { GlassGroup, GlassSurface } from '../components/ui/GlassSurface.js'
-import { MenuRow } from '../components/ui/MenuRow.js'
-import { SlidingGlassPill } from '../components/ui/SlidingGlassPill.js'
 import { hapticTap } from '../lib/haptics.js'
 import { log } from '../lib/logger.js'
-import { BOTTOM_NAV_ROW_HEIGHT, BOTTOM_NAV_SIDE_MARGIN, bottomNavFootprint, bottomNavPaddingBottom } from '../navigation/bottom-nav-metrics.js'
+import { bottomNavFootprint } from '../navigation/bottom-nav-metrics.js'
 import { TabFace } from '../navigation/BottomNavBar.js'
+import { BottomNavCapsule, bottomNavItemStyle } from '../navigation/BottomNavCapsule.js'
 import { tabPillTarget } from '../navigation/tab-pill.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING } from '../theme/tokens.js'
@@ -97,7 +94,6 @@ export function useAppSectionsSettingsAction(): KitHeaderAction | null {
 export function AppSections({ sections, initial, settings, onChange, stateKey = 'app' }: AppSectionsProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const { width } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const isAdmin = useIsAdmin()
   const checked = useMemo(() => checkSections(sections, { dev: isDev() }), [sections])
@@ -128,7 +124,7 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
 
   const [hiddenOwners, setHiddenOwners] = useState<readonly string[]>([])
   const setHidden = useCallback((owner: string, hidden: boolean): void => setHiddenOwners((prev) => toggleHidden(prev, owner, hidden)), [])
-  const chrome = chromeFor({ sectionCount: kept.length, settingsVisible, hiddenCount: hiddenOwners.length, width })
+  const chrome = chromeFor({ sectionCount: kept.length, settingsVisible, hiddenCount: hiddenOwners.length })
   const single = kept.length === 1
   const settingsAction = useMemo<KitHeaderAction | null>(
     () => (chrome.settingsAsAction ? { id: 'app-settings', icon: 'settings', label: t('v2.appSections.settings'), onPress: () => select(SETTINGS_SECTION_ID) } : null),
@@ -157,14 +153,7 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
 
   return (
     <SectionsContext.Provider value={ctx}>
-      <View style={[styles.root, chrome.nav === 'side' ? styles.sideRoot : null, { backgroundColor: colors.background }]} testID="app-sections">
-        {chrome.nav === 'side' ? (
-          <View style={[styles.sideList, { borderRightColor: colors.border }]} testID="app-sections-side">
-            {entries.map((entry) => (
-              <MenuRow key={entry.id} icon={kitIconFor(entry.icon)} label={entry.label} selected={entry.id === current} onPress={() => select(entry.id)} testID={`app-section-${entry.id}`} />
-            ))}
-          </View>
-        ) : null}
+      <View style={[styles.root, { backgroundColor: colors.background }]} testID="app-sections">
         <View style={[styles.content, { paddingBottom: footprint }]}>{body}</View>
         {chrome.nav === 'bottom' ? (
           <SectionsBottomBar entries={entries} sections={kept} active={current} insetBottom={insets.bottom} onSelect={select} />
@@ -195,60 +184,46 @@ interface BarProps {
   readonly onSelect: (id: string) => void
 }
 
-/** The viewer's glass capsule over the section entries: same metrics, pill and faces as `BottomNavBar`. */
+/** The viewer's glass capsule over the section entries: the same `BottomNavCapsule` as `BottomNavBar`. */
 function SectionsBottomBar({ entries, sections, active, insetBottom, onSelect }: BarProps): React.JSX.Element {
   const { colors } = useTheme()
-  const [rowWidth, setRowWidth] = useState(0)
-  const pill = tabPillTarget(active, entries.map((e) => ({ segment: e.id })), rowWidth)
   return (
-    <View
+    <BottomNavCapsule
+      absolute
       testID="app-sections-bar"
-      pointerEvents="box-none"
-      style={[styles.bar, { height: bottomNavFootprint({ visible: true, insetBottom }), paddingBottom: bottomNavPaddingBottom(insetBottom) }]}
+      pillTestID="app-sections-pill"
+      insetBottom={insetBottom}
+      pillFor={(rowWidth) => tabPillTarget(active, entries.map((e) => ({ segment: e.id })), rowWidth)}
     >
-      <GlassGroup>
-        <GlassSurface variant="bar" style={styles.capsule} contentStyle={styles.capsuleRow}>
-          <View style={styles.items} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
-            {rowWidth > 0 ? <SlidingGlassPill target={pill} testID="app-sections-pill" /> : null}
-            {entries.map((entry) => {
-              const badge = sections.find((s) => s.id === entry.id)?.badge
-              return (
-                <Pressable
-                  key={entry.id}
-                  testID={`app-section-${entry.id}`}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: entry.id === active }}
-                  accessibilityLabel={entry.label}
-                  onPress={() => onSelect(entry.id)}
-                  style={styles.item}
-                >
-                  <TabFace icon={kitIconFor(entry.icon)} label={entry.label} active={entry.id === active} />
-                  {badge === undefined || badge === false ? null : (
-                    <View style={[styles.badge, { backgroundColor: colors.danger }]} testID={`app-section-${entry.id}-badge`}>
-                      {typeof badge === 'number' ? <Text style={[styles.badgeText, { color: colors.primaryForeground }]}>{badge > 99 ? '99+' : String(badge)}</Text> : null}
-                    </View>
-                  )}
-                </Pressable>
-              )
-            })}
-          </View>
-        </GlassSurface>
-      </GlassGroup>
-    </View>
+      {entries.map((entry) => {
+        const badge = sections.find((s) => s.id === entry.id)?.badge
+        return (
+          <Pressable
+            key={entry.id}
+            testID={`app-section-${entry.id}`}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: entry.id === active }}
+            accessibilityLabel={entry.label}
+            onPress={() => onSelect(entry.id)}
+            style={bottomNavItemStyle}
+          >
+            <TabFace icon={kitIconFor(entry.icon)} label={entry.label} active={entry.id === active} />
+            {badge === undefined || badge === false ? null : (
+              <View style={[styles.badge, { backgroundColor: colors.danger }]} testID={`app-section-${entry.id}-badge`}>
+                {typeof badge === 'number' ? <Text style={[styles.badgeText, { color: colors.primaryForeground }]}>{badge > 99 ? '99+' : String(badge)}</Text> : null}
+              </View>
+            )}
+          </Pressable>
+        )
+      })}
+    </BottomNavCapsule>
   )
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  sideRoot: { flexDirection: 'row' },
   content: { flex: 1 },
-  sideList: { width: 220, padding: SPACING.md, gap: SPACING.xs, borderRightWidth: StyleSheet.hairlineWidth },
   settingsBody: { padding: SPACING.lg, gap: SPACING.lg },
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: BOTTOM_NAV_SIDE_MARGIN, justifyContent: 'flex-end' },
-  capsule: { height: BOTTOM_NAV_ROW_HEIGHT },
-  capsuleRow: { flexDirection: 'row', alignItems: 'center', height: BOTTOM_NAV_ROW_HEIGHT, padding: SPACING.sm },
-  items: { flex: 1, flexDirection: 'row', alignSelf: 'stretch' },
-  item: { display: 'flex', flex: 1, alignSelf: 'stretch' },
   badge: { position: 'absolute', top: SPACING.xs, right: '28%', minWidth: 8, height: 8, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
   badgeText: { fontSize: 9 },
 })

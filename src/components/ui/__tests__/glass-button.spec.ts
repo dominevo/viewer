@@ -71,7 +71,7 @@ describe('the tab bar wash', () => {
   })
 
   it('the bar asks for it and Reduce Transparency still resolves to a solid', () => {
-    expect(read('navigation/BottomNavBar.tsx')).toContain('<GlassSurface variant="bar"')
+    expect(read('navigation/BottomNavCapsule.tsx')).toContain('<GlassSurface variant="bar"')
     const surface = read('components/ui/GlassSurface.tsx')
     expect(surface).toMatch(/reduced\s*\?\s*variant === 'bar'/)
   })

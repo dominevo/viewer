@@ -42,6 +42,10 @@ describe('the sliding tab pill target', () => {
     expect(pill).toContain('translateX: x.get()')
     expect(src).toContain('<TabFace')
     // First placement is the initial value, not a slide in from the left edge.
-    expect(src).toContain('rowWidth > 0 ? <SlidingGlassPill')
+    const capsule = readFileSync(
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'BottomNavCapsule.tsx'),
+      'utf8',
+    )
+    expect(capsule).toContain('rowWidth > 0 ? <SlidingGlassPill')
   })
 })
