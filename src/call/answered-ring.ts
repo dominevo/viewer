@@ -71,7 +71,7 @@ export function answeredCallServer(callId: string): string | null {
 export type RingServerDecision =
   | { readonly kind: 'active' }
   | { readonly kind: 'switch'; readonly serverId: string }
-  /** The ring names a hub no registration here knows, and several servers are saved: opening a camera id on a guess
+  /** The ring names no hub, or one no registration here knows, and several servers are saved: opening a camera id on a guess
    *  could put the microphone on the wrong camera. */
   | { readonly kind: 'refuse' }
 
@@ -83,7 +83,7 @@ export function decideRingServer(input: {
   readonly serverIdForHub: string | null
 }): RingServerDecision {
   const { ringHubId, activeServerId, savedServerIds, serverIdForHub } = input
-  if (ringHubId === undefined) return { kind: 'active' }
+  if (ringHubId === undefined) return savedServerIds.length > 1 ? { kind: 'refuse' } : { kind: 'active' }
   if (serverIdForHub !== null && savedServerIds.includes(serverIdForHub)) {
     return serverIdForHub === activeServerId ? { kind: 'active' } : { kind: 'switch', serverId: serverIdForHub }
   }

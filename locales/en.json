@@ -513,7 +513,9 @@
       "listenOnly": "This camera has no two-way audio. You can watch and listen.",
       "muteMic": "Mute microphone",
       "unmuteMic": "Unmute microphone",
-      "hangUp": "Hang up"
+      "hangUp": "Hang up",
+      "notOpenedTitle": "Could not open the call",
+      "notOpenedMessage": "The doorbell call could not be opened on the right server. Open the app to see who rang."
     },
     "cameraDetail": {
       "fallbackName": "Camera #{{id}}",

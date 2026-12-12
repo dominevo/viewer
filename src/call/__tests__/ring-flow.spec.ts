@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { answeredCallServer, decideRingServer, isAnsweredCall } from '../answered-ring.js'
-import { openAnsweredRing, type RingFlowPorts } from '../ring-flow.js'
+import { openAnsweredRing, serverForReply, type RingFlowPorts } from '../ring-flow.js'
 
 function ports(overrides: Partial<RingFlowPorts> = {}) {
   const order: string[] = []
@@ -16,6 +16,7 @@ function ports(overrides: Partial<RingFlowPorts> = {}) {
       order.push(`navigate ${path}`)
     }),
     warn: vi.fn(),
+    abandon: vi.fn(),
     ...overrides,
   }
   return { value, order }
@@ -24,9 +25,18 @@ function ports(overrides: Partial<RingFlowPorts> = {}) {
 describe('which server an answered ring opens on', () => {
   const base = { activeServerId: 'srv-a', savedServerIds: ['srv-a', 'srv-b'] }
 
-  it('stays on the active server when the ring is its own, or names no hub', () => {
+  it('stays on the active server when the ring is its own', () => {
     expect(decideRingServer({ ...base, ringHubId: 'hub-a', serverIdForHub: 'srv-a' })).toEqual({ kind: 'active' })
-    expect(decideRingServer({ ...base, ringHubId: undefined, serverIdForHub: null })).toEqual({ kind: 'active' })
+  })
+
+  it('refuses a ring that names no hub when several servers are saved, never opening a guessed camera', () => {
+    expect(decideRingServer({ ...base, ringHubId: undefined, serverIdForHub: null })).toEqual({ kind: 'refuse' })
+  })
+
+  it('accepts a ring that names no hub when one server is saved', () => {
+    expect(decideRingServer({ activeServerId: 'srv-a', savedServerIds: ['srv-a'], ringHubId: undefined, serverIdForHub: null })).toEqual({
+      kind: 'active',
+    })
   })
 
   it('switches to the saved server whose registration holds the ring hub', () => {
@@ -56,6 +66,22 @@ describe('answering a ring', () => {
     expect(answeredCallServer('evt-1')).toBe('srv-b')
   })
 
+  it('does not open the call screen while the switch is still pending', async () => {
+    let finish: (r: 'switched') => void = () => undefined
+    const pending = new Promise<'switched'>((resolve) => {
+      finish = resolve
+    })
+    const t = ports({ switchServer: vi.fn(() => pending) })
+    const flow = openAnsweredRing({ callId: 'evt-pending', deviceId: 7, hubId: 'hub-b' }, t.value)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(t.value.switchServer).toHaveBeenCalled()
+    expect(t.value.navigate).not.toHaveBeenCalled()
+    finish('switched')
+    expect(await flow).toBe('opened')
+    expect(t.value.navigate).toHaveBeenCalledTimes(1)
+  })
+
   it('opens on the active server without a switch when the ring is its own', async () => {
     const t = ports()
     expect(await openAnsweredRing({ callId: 'evt-2', deviceId: 7, hubId: 'hub-a' }, t.value)).toBe('opened')
@@ -68,6 +94,7 @@ describe('answering a ring', () => {
     expect(await openAnsweredRing({ callId: 'evt-3', deviceId: 7, hubId: 'hub-b' }, t.value)).toBe('switch-failed')
     expect(t.value.navigate).not.toHaveBeenCalled()
     expect(isAnsweredCall('evt-3')).toBe(false)
+    expect(t.value.abandon).toHaveBeenCalledWith({ callId: 'evt-3', deviceId: 7, hubId: 'hub-b' }, 'switch-failed')
   })
 
   it('opens nothing for a ring that names a hub it cannot place', async () => {
@@ -76,5 +103,31 @@ describe('answering a ring', () => {
     expect(t.value.navigate).not.toHaveBeenCalled()
     expect(isAnsweredCall('evt-4')).toBe(false)
     expect(t.value.warn).toHaveBeenCalled()
+    expect(t.value.abandon).toHaveBeenCalledWith({ callId: 'evt-4', deviceId: 7, hubId: 'hub-x' }, 'refused')
+  })
+
+  it('ends the call and opens nothing for a ring without a hub when several servers are saved', async () => {
+    const t = ports()
+    expect(await openAnsweredRing({ callId: 'evt-5', deviceId: 7 }, t.value)).toBe('refused')
+    expect(t.value.navigate).not.toHaveBeenCalled()
+    expect(t.value.abandon).toHaveBeenCalledWith({ callId: 'evt-5', deviceId: 7 }, 'refused')
+  })
+
+  it('does not abandon a ring that opened', async () => {
+    const t = ports()
+    await openAnsweredRing({ callId: 'evt-6', deviceId: 7, hubId: 'hub-a' }, t.value)
+    expect(t.value.abandon).not.toHaveBeenCalled()
+  })
+})
+
+describe('replying to a ring', () => {
+  it('places a decline with the same rule as an answer', async () => {
+    const t = ports()
+    expect(await serverForReply(undefined, t.value)).toEqual({ placed: false })
+    expect(await serverForReply('hub-x', t.value)).toEqual({ placed: false })
+    expect(await serverForReply('hub-b', t.value)).toEqual({ placed: true, serverId: 'srv-b' })
+    expect(await serverForReply('hub-a', t.value)).toEqual({ placed: true, serverId: null })
+    const one = ports({ savedServerIds: () => ['srv-a'] })
+    expect(await serverForReply(undefined, one.value)).toEqual({ placed: true, serverId: null })
   })
 })

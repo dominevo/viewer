@@ -513,7 +513,9 @@
       "listenOnly": "Questa camera non ha l'audio bidirezionale. Puoi guardare e ascoltare.",
       "muteMic": "Disattiva microfono",
       "unmuteMic": "Attiva microfono",
-      "hangUp": "Riaggancia"
+      "hangUp": "Riaggancia",
+      "notOpenedTitle": "Impossibile aprire la chiamata",
+      "notOpenedMessage": "La chiamata del campanello non si è potuta aprire sul server giusto. Apri l'app per vedere chi ha suonato."
     },
     "cameraDetail": {
       "fallbackName": "Telecamera #{{id}}",

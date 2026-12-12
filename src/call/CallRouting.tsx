@@ -1,10 +1,12 @@
 import { router, useRootNavigationState } from 'expo-router'
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useServer } from '../app/ServerProvider.js'
+import { useNotice } from '../components/ui/confirm.js'
 import { log } from '../lib/logger.js'
 import { findServerForRelayHub, syncPushRegistration } from '../notifications/registration/runtime.js'
 import { createRingDedupe, parseAnsweredRing } from './answered-ring.js'
-import { openAnsweredRing } from './ring-flow.js'
+import { openAnsweredRing, serverForReply, type RingFlowPorts } from './ring-flow.js'
 import { ringReplyPorts } from './ring-reply-ports.js'
 import { replyToRing } from './ring-reply.js'
 
@@ -19,6 +21,10 @@ import { replyToRing } from './ring-reply.js'
 export function CallRouting(): null {
   const navigationKey = useRootNavigationState()?.key
   const { loading, server, servers, switchServer } = useServer()
+  const notice = useNotice()
+  const { t } = useTranslation()
+  const noticeRef = useRef({ notice, t })
+  noticeRef.current = { notice, t }
   // Read at answer time: the server list and the active server change while the listener lives.
   const live = useRef({ activeId: server?.id ?? null, savedIds: servers.map((s) => s.id), switchServer })
   live.current = { activeId: server?.id ?? null, savedIds: servers.map((s) => s.id), switchServer }
@@ -44,6 +50,12 @@ export function CallRouting(): null {
         switchServer: async (serverId) => ((await live.current.switchServer(serverId)).status === 'switched' ? 'switched' : 'failed'),
         navigate: (path) => router.navigate(path as Parameters<typeof router.navigate>[0]),
         warn: (message, detail) => log.warn('ring', message, detail),
+        abandon: (abandoned) => {
+          // iOS already fulfilled the answer: without this the system call stays live with the microphone held.
+          void import('dominevo-push-kit').then((kit) => kit.endRingCall(abandoned.callId)).catch(() => undefined)
+          const { notice: show, t: translate } = noticeRef.current
+          show({ title: translate('v2.call.notOpenedTitle'), message: translate('v2.call.notOpenedMessage') })
+        },
       })
     }
     void (async () => {
@@ -55,7 +67,11 @@ export function CallRouting(): null {
           // A new or rotated call token reaches the hub and the relay on the registration's own path.
           kit.onRingEvent('onVoipToken', () => void syncPushRegistration()),
           // Declined on the system call screen: the hub is told, best effort (its own timer ends a ring nobody answers).
-          kit.onRingEvent('onRingEnded', (body) => void replyToDecline(body)),
+          kit.onRingEvent('onRingEnded', (body) => void replyToDecline(body, {
+            activeServerId: () => live.current.activeId,
+            savedServerIds: () => live.current.savedIds,
+            serverIdForHub: findServerForRelayHub,
+          })),
         )
         if (__DEV__) {
           // A development build rings from the debugger console: `__simulateRing(<cameraId>)`.
@@ -85,9 +101,13 @@ export function CallRouting(): null {
   return null
 }
 
-async function replyToDecline(body: Readonly<Record<string, unknown>>): Promise<void> {
+async function replyToDecline(body: Readonly<Record<string, unknown>>, ports: Pick<RingFlowPorts, 'activeServerId' | 'savedServerIds' | 'serverIdForHub'>): Promise<void> {
   if (body['cause'] !== 'declined' || typeof body['callId'] !== 'string') return
-  const hubId = typeof body['hubId'] === 'string' ? body['hubId'] : null
-  const serverId = hubId === null ? null : await findServerForRelayHub(hubId)
-  await replyToRing('decline', { callId: body['callId'], serverId }, ringReplyPorts())
+  const hubId = typeof body['hubId'] === 'string' ? body['hubId'] : undefined
+  const target = await serverForReply(hubId, ports)
+  if (!target.placed) {
+    log.warn('ring', 'decline could not be placed on a saved server; not sent')
+    return
+  }
+  await replyToRing('decline', { callId: body['callId'], serverId: target.serverId }, ringReplyPorts())
 }
