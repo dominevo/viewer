@@ -84,3 +84,28 @@ public enum CategoryMerge {
     return result
   }
 }
+
+/// Whether a notification gets the content extension's category. The extension
+/// is bound to that category id, so a notification without it shows the plain
+/// system expansion. Buttons alone justify it, and so does anything the
+/// extension can show (an image, a LIVE or a LIVE_GRANT entry). A text-only
+/// notification gets none: the extension would open an empty view.
+public enum ExtensionCategory {
+  public static func needed(hasButtons: Bool, hasImage: Bool, hasLive: Bool, hasGrant: Bool) -> Bool {
+    hasButtons || hasImage || hasLive || hasGrant
+  }
+
+  /// What the payload promises, before any download: an attachment with a byte cap is an image.
+  public static func neededByPayload(_ payload: PushPayload, hasButtons: Bool) -> Bool {
+    needed(
+      hasButtons: hasButtons,
+      hasImage: payload.attachments.contains { AttachmentPolicy.byteCap(mediaType: $0.mediaType) != nil },
+      hasLive: payload.liveURL != nil,
+      hasGrant: LiveHandOver.grantUserInfoValue(for: payload) != nil)
+  }
+
+  /// A category with no buttons; it only binds the extension.
+  public static func empty(id: String) -> UNNotificationCategory {
+    UNNotificationCategory(identifier: id, actions: [], intentIdentifiers: [], options: [])
+  }
+}

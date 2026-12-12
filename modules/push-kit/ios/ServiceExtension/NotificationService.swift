@@ -10,6 +10,7 @@ final class NotificationService: UNNotificationServiceExtension {
   private var bestAttempt: UNMutableNotificationContent?
   private var work: Task<Void, Never>?
   private let delivery = SingleDelivery()
+  private var categoryId: String?
   private let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", source: "nse")
 
   override func didReceive(
@@ -29,7 +30,10 @@ final class NotificationService: UNNotificationServiceExtension {
   override func serviceExtensionTimeWillExpire() {
     log.warning("extension time expired; delivering what is ready")
     work?.cancel()
-    if let best = bestAttempt { deliver(best) }
+    if let best = bestAttempt {
+      dropCategoryIfEmpty(best)
+      deliver(best)
+    }
     log.flush()
   }
 
@@ -87,6 +91,7 @@ final class NotificationService: UNNotificationServiceExtension {
     await registerButtons(payload, config: config, token: token, content: content)
     handOverLive(payload, to: content)
     await attachFirstMedia(payload, to: content)
+    dropCategoryIfEmpty(content)
 
     guard let sender = payload.senderDescriptor() else { return content }
     let avatar = await fetchAvatar(sender)
@@ -145,12 +150,32 @@ final class NotificationService: UNNotificationServiceExtension {
     if let tap = payload.tapAction, case .navigate(let destination) = tap.resolve(hasToken: false) {
       content.userInfo[PushKitUserInfo.tapURL] = destination
     }
-    guard let category = built.category else { return }
+    let hasButtons = built.category != nil
+    guard
+      let category = built.category
+        ?? (ExtensionCategory.neededByPayload(payload, hasButtons: false)
+          ? ExtensionCategory.empty(id: config.categoryId) : nil)
+    else { return }
+    categoryId = config.categoryId
     let center = UNUserNotificationCenter.current()
     let existing = await center.notificationCategories()
     center.setNotificationCategories(CategoryMerge.merge(existing: existing, adding: category))
     content.categoryIdentifier = category.identifier
-    content.userInfo[PushKitUserInfo.buttons] = ActionCategoryBuilder.userInfoValue(for: built.buttons)
+    if hasButtons { content.userInfo[PushKitUserInfo.buttons] = ActionCategoryBuilder.userInfoValue(for: built.buttons) }
+  }
+
+  /// Takes the category back when nothing is left for the extension to show
+  /// (the image did not download, time ran out before it did).
+  private func dropCategoryIfEmpty(_ content: UNMutableNotificationContent) {
+    guard let id = categoryId, content.categoryIdentifier == id else { return }
+    let info = content.userInfo
+    let keep = ExtensionCategory.needed(
+      hasButtons: info[PushKitUserInfo.buttons] != nil, hasImage: !content.attachments.isEmpty,
+      hasLive: info[PushKitUserInfo.liveURL] != nil, hasGrant: info[PushKitUserInfo.liveGrantURL] != nil)
+    if !keep {
+      content.categoryIdentifier = ""
+      log.info("category dropped: nothing for the extension to show")
+    }
   }
 
   // MARK: media

@@ -156,3 +156,33 @@ final class PushKitExtensionSupportTests: XCTestCase {
     XCTAssertEqual(payload.droppedActionCount, 1)
   }
 }
+
+final class ExtensionCategoryTests: XCTestCase {
+  func testMediaWithoutButtonsGetsTheCategory() {
+    XCTAssertTrue(ExtensionCategory.needed(hasButtons: false, hasImage: true, hasLive: false, hasGrant: false))
+    XCTAssertTrue(ExtensionCategory.needed(hasButtons: false, hasImage: false, hasLive: true, hasGrant: false))
+    XCTAssertTrue(ExtensionCategory.needed(hasButtons: false, hasImage: false, hasLive: false, hasGrant: true))
+  }
+
+  func testButtonsAloneGetTheCategoryAndTextOnlyDoesNot() {
+    XCTAssertTrue(ExtensionCategory.needed(hasButtons: true, hasImage: false, hasLive: false, hasGrant: false))
+    XCTAssertFalse(ExtensionCategory.needed(hasButtons: false, hasImage: false, hasLive: false, hasGrant: false))
+  }
+
+  func testPayloadDecisionReadsAttachments() throws {
+    func parse(_ att: [String]) throws -> PushPayload {
+      try PushPayload.parse(userInfo: ["att": att, "tit": "Door"]) { _ in Data() }
+    }
+    XCTAssertFalse(ExtensionCategory.neededByPayload(try parse([]), hasButtons: false))
+    XCTAssertTrue(ExtensionCategory.neededByPayload(try parse(["IMAGE:https://h.example.com/a.jpg"]), hasButtons: false))
+    XCTAssertTrue(ExtensionCategory.neededByPayload(try parse(["LIVE:https://h.example.com/embed/live"]), hasButtons: false))
+    XCTAssertFalse(ExtensionCategory.neededByPayload(try parse(["LIVE:http://h.example.com/embed/live"]), hasButtons: false))
+  }
+
+  func testEmptyCategoryMergesAndKeepsOthers() {
+    let other = UNNotificationCategory(identifier: "OTHER", actions: [], intentIdentifiers: [], options: [])
+    let merged = CategoryMerge.merge(existing: [other], adding: ExtensionCategory.empty(id: "DYNAMIC"))
+    XCTAssertEqual(Set(merged.map(\.identifier)), ["OTHER", "DYNAMIC"])
+    XCTAssertTrue(merged.first { $0.identifier == "DYNAMIC" }!.actions.isEmpty)
+  }
+}
