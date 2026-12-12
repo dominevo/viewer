@@ -2,10 +2,10 @@ import UIKit
 import UserNotifications
 import UserNotificationsUI
 
-/// The expanded notification: title, subtitle and text above the media the
-/// service extension saved, and the buttons of THIS notification. The default
-/// content is hidden (Info.plist), so everything shown is drawn here. System
-/// colours and the black media stage are the original's.
+/// The expanded notification: a header, the main media pane and, when there is more than one item, a strip of
+/// tiles under it. The default content is hidden (Info.plist), so everything shown is drawn here. This
+/// controller only wires the pieces: `HeaderView`, `MediaView` (the pane), `MediaStrip` and `MediaSession`
+/// (what is ready, loading or failed). System colours and the black media stage are the original's.
 final class NotificationViewController: UIViewController, UNNotificationContentExtension {
   private let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", source: "nce")
   private lazy var executor: ActionExecutor? = {
@@ -16,39 +16,34 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   }()
 
   private let stack = UIStackView()
-  private let titleLabel = UILabel()
-  private let subtitleLabel = UILabel()
-  private let bodyLabel = UILabel()
+  private let header = HeaderView()
   private let mediaView = MediaView()
+  private let strip = MediaStrip()
   private var mediaHeight: NSLayoutConstraint?
   private var scopedURL: URL?
   private var pin = NotificationPin()
   private var grantGate = LiveGrantGate()
+  private var session: MediaSession?
+  private var liveURL: URL?
+  private var grantURL: URL?
+  private var grantExchangeAllowed = false
+  /// What the pane shows now (tile, state, poster): the same signature again does not restart a clip or a live view.
+  private var displayedSignature: String?
+  private var notificationID = ""
+  private var legacyStill: (url: URL, kind: AttachmentPolicy.MediaKind)?
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     // After the dismiss animation (tearing down earlier collapses the layout mid-animation);
     // the live page keeps decoding video until then.
+    session?.cancel()
     mediaView.tearDown()
     log.flush()
   }
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    titleLabel.font = .systemFont(ofSize: 16, weight: .semibold)
-    titleLabel.textColor = .label
-    for label in [subtitleLabel, bodyLabel] {
-      label.font = .systemFont(ofSize: 12)
-      label.textColor = .secondaryLabel
-    }
-    for label in [titleLabel, subtitleLabel, bodyLabel] { label.numberOfLines = 0 }
-
-    let texts = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel, bodyLabel])
-    texts.axis = .vertical
-    texts.spacing = 2
-    texts.isLayoutMarginsRelativeArrangement = true
-    texts.layoutMargins = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
-    texts.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(openApp)))
+    header.onTap = { [weak self] in self?.openApp() }
 
     mediaView.translatesAutoresizingMaskIntoConstraints = false
     mediaView.onStageCollapsed = { [weak self] in self?.view.setNeedsLayout() }
@@ -58,10 +53,17 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     mediaHeight = mediaView.heightAnchor.constraint(equalToConstant: 0)
     mediaHeight?.isActive = true
 
+    strip.translatesAutoresizingMaskIntoConstraints = false
+    strip.heightAnchor.constraint(equalToConstant: MediaStrip.height).isActive = true
+    strip.isHidden = true
+    strip.onSelect = { [weak self] id in self?.choose(id) }
+    strip.onRetry = { [weak self] id in self?.session?.retry(id) }
+
     stack.axis = .vertical
     stack.spacing = 8
-    stack.addArrangedSubview(texts)
+    stack.addArrangedSubview(header)
     stack.addArrangedSubview(mediaView)
+    stack.addArrangedSubview(strip)
     stack.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(stack)
     NSLayoutConstraint.activate([
@@ -101,11 +103,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       return
     }
     let content = notification.request.content
-    titleLabel.text = content.title
-    subtitleLabel.text = content.subtitle
-    subtitleLabel.isHidden = content.subtitle.isEmpty
-    bodyLabel.text = content.body
-    bodyLabel.isHidden = content.body.isEmpty
+    header.apply(title: content.title, subtitle: content.subtitle, body: content.body)
     ActionBar.apply(userInfo: content.userInfo, to: extensionContext)
     showMedia(of: content, id: notification.request.identifier)
     view.setNeedsLayout()
@@ -138,29 +136,146 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func showMedia(of content: UNNotificationContent, id: String) {
     scopedURL?.stopAccessingSecurityScopedResource()
     scopedURL = nil
-    var still: URL?
-    var stillKind: AttachmentPolicy.MediaKind?
-    if let attachment = content.attachments.first, attachment.url.startAccessingSecurityScopedResource() {
-      scopedURL = attachment.url
-      still = attachment.url
-      stillKind = AttachmentPolicy.mediaKind(fileExtension: attachment.url.pathExtension)
-      if stillKind == nil { log.warning("attachment type is not shown", ["ext": attachment.url.pathExtension]) }
+    session?.cancel()
+    notificationID = id
+    var attachment: (url: URL, kind: AttachmentPolicy.MediaKind)?
+    if let first = content.attachments.first, first.url.startAccessingSecurityScopedResource() {
+      scopedURL = first.url
+      if let kind = AttachmentPolicy.mediaKind(fileExtension: first.url.pathExtension) {
+        attachment = (first.url, kind)
+      } else {
+        log.warning("attachment type is not shown", ["ext": first.url.pathExtension])
+      }
     }
-    let liveURL = LiveHandOver.url(fromUserInfo: content.userInfo)
-    let grant = LiveHandOver.grantURL(fromUserInfo: content.userInfo)
-    let stillImage = (stillKind == .image || stillKind == .gif) ? still : nil
-    let exchange = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grant != nil)
-    if let live = liveURL {
-      // The still image underneath is only a picture; a video attachment is not used as one.
-      mediaView.showLive(url: live, stillFileURL: stillImage) { [log] message in log.warning(message) }
+    liveURL = LiveHandOver.url(fromUserInfo: content.userInfo)
+    grantURL = LiveHandOver.grantURL(fromUserInfo: content.userInfo)
+    grantExchangeAllowed = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grantURL != nil)
+
+    let items = MediaHandOver.items(fromUserInfo: content.userInfo)
+    let model = MediaTileModel.build(items: items, hasLive: liveURL != nil || grantURL != nil)
+    legacyStill = items.isEmpty ? attachment : nil
+    let prefetcher = MediaPrefetcher(appGroup: (try? PushKitConfig.load())?.appGroup, log: log)
+    prefetcher.prune()
+    var preloaded: [String: URL] = [:]
+    if let attachment, let tile = Self.tile(of: attachment.kind, in: model) { preloaded[tile] = attachment.url }
+    let session = MediaSession(model: model, preloaded: preloaded, prefetcher: prefetcher, log: log)
+    session.onStateChange = { [weak self] id in self?.stateChanged(id) }
+    self.session = session
+    log.info("media opened", ["tiles": model.tiles.count, "preloaded": preloaded.count])
+
+    strip.configure(model)
+    strip.isHidden = !model.showsStrip
+    for tile in model.tiles where tile.item != nil { strip.setState(.loading, for: tile.id) }
+    for id in preloaded.keys { stateChanged(id) }
+    session.start()
+    if let first = model.defaultID {
+      choose(first)
+    } else if let legacy = legacyStill {
+      mediaView.show(fileURL: legacy.url, kind: legacy.kind)
+    }
+  }
+
+  /// The tile the notification attachment stands for: the still, else the first item of its kind.
+  private static func tile(of kind: AttachmentPolicy.MediaKind, in model: MediaTileModel) -> String? {
+    let wanted: MediaItem.Kind
+    switch kind {
+    case .image: wanted = .image
+    case .gif: wanted = .gif
+    case .video: wanted = .video
+    case .audio, .live: return nil
+    }
+    if wanted == .image, let still = model.tiles.first(where: { $0.kind == .still }) { return still.id }
+    return model.tiles.first { $0.item?.kind == wanted }?.id
+  }
+
+  private func choose(_ id: String) {
+    guard let session, session.model.tile(id: id) != nil else { return }
+    session.select(id)
+    strip.select(id)
+    display(id)
+  }
+
+  private func stateChanged(_ id: String) {
+    guard let session, let state = session.states[id] else { return }
+    switch state {
+    case .loading: strip.setState(.loading, for: id)
+    case .failed: strip.setState(.failed, for: id)
+    case .ready(let url):
+      strip.setState(.ready, for: id)
+      if let tile = session.model.tile(id: id), tile.kind != .live,
+        let image = MediaView.downsampled(url, maxPixels: 240), tile.item?.kind != .video
+      {
+        strip.setPicture(image, for: id)
+      }
+      // A GIF, a clip and live borrow the still as their poster once it is there.
+      if session.model.tile(id: id)?.kind == .still {
+        for other in session.model.tiles where other.posterID == id {
+          if let image = MediaView.downsampled(url, maxPixels: 240) { strip.setPicture(image, for: other.id) }
+        }
+      }
+    }
+    // The pane follows its selected tile, and a poster arriving redraws what waits on it.
+    if let selected = session.selectedID, selected == id || session.model.tile(id: selected)?.posterID == id {
+      display(selected)
+    }
+    view.setNeedsLayout()
+  }
+
+  /// The still file of the notification, the poster of whatever is not loaded.
+  private func posterFile() -> URL? {
+    guard let session else { return legacyStill?.url }
+    for tile in session.model.tiles where tile.kind == .still {
+      if case .ready(let url)? = session.states[tile.id] { return url }
+    }
+    return legacyStill?.url
+  }
+
+  private func display(_ id: String) {
+    guard let session, let tile = session.model.tile(id: id) else { return }
+    let poster = posterFile()
+    let state = session.states[id]
+    let signature = "\(id)|\(String(describing: state))|\(poster?.lastPathComponent ?? "-")"
+    guard signature != displayedSignature else { return }
+    displayedSignature = signature
+    if tile.kind == .live {
+      startLive(poster: poster)
       return
     }
-    if let url = still, let kind = stillKind { mediaView.show(fileURL: url, kind: kind) }
-    if exchange, let grant = grant { openLiveGrant(grant, id: id, stillFileURL: stillImage) }
+    guard let item = tile.item else { return }
+    switch state {
+    case .ready(let url)?:
+      mediaView.show(fileURL: url, kind: Self.paneKind(item.kind))
+    case .failed?:
+      mediaView.showLoading(posterFileURL: tile.posterID == nil ? nil : poster)
+      mediaView.showNotice(MediaText.text(.unavailable))
+    default:
+      mediaView.showLoading(posterFileURL: tile.posterID == nil ? nil : poster)
+    }
+  }
+
+  private static func paneKind(_ kind: MediaItem.Kind) -> AttachmentPolicy.MediaKind {
+    switch kind {
+    case .image: return .image
+    case .gif: return .gif
+    case .video: return .video
+    }
+  }
+
+  /// Live starts only here: the tile was tapped, or it is the only thing the push has. The still stays under it.
+  private func startLive(poster: URL?) {
+    if let live = liveURL {
+      mediaView.showLive(url: live, stillFileURL: poster) { [log] message in log.warning(message) }
+    } else if let grant = grantURL, grantExchangeAllowed {
+      grantExchangeAllowed = false
+      mediaView.showLoading(posterFileURL: poster)
+      openLiveGrant(grant, id: notificationID, stillFileURL: poster)
+    } else {
+      mediaView.showLoading(posterFileURL: poster)
+    }
   }
 
   /// The grant is single-use: one exchange per notification shown, started here
-  /// (the user expanded it) and never in the service extension.
+  /// (the viewer chose the live tile) and never in the service extension.
   private func openLiveGrant(_ grant: URL, id: String, stillFileURL: URL?) {
     LiveGrant.exchange(grant, transport: URLSessionLiveGrantTransport()) { [weak self] outcome in
       DispatchQueue.main.async {
@@ -170,13 +285,16 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         // The user moved on to another notification: its view is not this one's.
         guard self.grantGate.isCurrent(id) else { return }
         if let live = outcome.liveURL {
+          // Kept so choosing the live tile again does not need a second (single-use) exchange.
+          self.liveURL = live
+          // The viewer chose another tile while the exchange ran: the live view waits for the next tap.
+          guard self.session?.selectedID == "live" else { return }
           self.mediaView.showLive(url: live, stillFileURL: stillFileURL) { [log = self.log] in log.warning($0) }
           self.view.setNeedsLayout()
         } else if let failure = outcome.failure {
           let text = LiveGrant.message(for: failure)
           if self.mediaView.kind == nil {
-            self.bodyLabel.text = [self.bodyLabel.text, text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
-            self.bodyLabel.isHidden = false
+            self.header.appendToBody(text)
           } else {
             self.mediaView.showNotice(text)
           }
@@ -193,7 +311,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   // MARK: system play / pause overlay
 
   var mediaPlayPauseButtonType: UNNotificationContentExtensionMediaPlayPauseButtonType {
-    mediaView.isPlayable ? .overlay : .none
+    mediaView.usesSystemOverlay ? .overlay : .none
   }
 
   var mediaPlayPauseButtonFrame: CGRect {

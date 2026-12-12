@@ -1,0 +1,90 @@
+import Foundation
+
+/// What the content extension knows about the media of the notification on screen: which tile is selected,
+/// which files are ready, loading or failed. It opens by fetching every item that is not on disk yet, all in
+/// parallel, and a failed one is fetched again only when the viewer asks (`retry`). No polling, no timers.
+@MainActor
+final class MediaSession {
+  enum State: Equatable {
+    case loading
+    case ready(URL)
+    case failed
+  }
+
+  let model: MediaTileModel
+  private(set) var selectedID: String?
+  private(set) var states: [String: State] = [:]
+  private let prefetcher: MediaPrefetcher
+  private let log: PushKitLog
+  private var tasks: [String: Task<Void, Never>] = [:]
+
+  /// A tile's state changed (also called for the first state of each tile).
+  var onStateChange: ((String) -> Void)?
+
+  /// `preloaded`: tiles whose file is already on disk (the notification attachment).
+  init(model: MediaTileModel, preloaded: [String: URL], prefetcher: MediaPrefetcher, log: PushKitLog) {
+    self.model = model
+    self.prefetcher = prefetcher
+    self.log = log
+    self.selectedID = model.defaultID
+    for (id, url) in preloaded { states[id] = .ready(url) }
+  }
+
+  func select(_ id: String) {
+    guard model.tile(id: id) != nil else { return }
+    selectedID = id
+  }
+
+  /// Every item not on disk yet, fetched in parallel.
+  func start() {
+    let pending = model.tiles.filter { $0.item != nil && states[$0.id] == nil }
+    for tile in pending { set(tile.id, .loading) }
+    let prefetcher = self.prefetcher
+    let batch = pending.compactMap { tile in tile.item.map { (tile.id, $0) } }
+    tasks["all"] = Task { [weak self] in
+      await withTaskGroup(of: (String, Result<URL, Error>).self) { group in
+        for (id, item) in batch {
+          group.addTask {
+            do { return (id, .success(try await prefetcher.fetch(item))) } catch { return (id, .failure(error)) }
+          }
+        }
+        for await (id, result) in group { self?.finish(id, result) }
+      }
+    }
+  }
+
+  func retry(_ id: String) {
+    guard let item = model.tile(id: id)?.item, states[id] == .failed else { return }
+    set(id, .loading)
+    let prefetcher = self.prefetcher
+    tasks[id] = Task { [weak self] in
+      let result: Result<URL, Error>
+      do { result = .success(try await prefetcher.fetch(item)) } catch { result = .failure(error) }
+      self?.finish(id, result)
+    }
+  }
+
+  func cancel() {
+    tasks.values.forEach { $0.cancel() }
+    tasks = [:]
+  }
+
+  private func finish(_ id: String, _ result: Result<URL, Error>) {
+    // The view went away: nothing is listening, and a cancelled fetch is not a failure to report.
+    guard !Task.isCancelled else { return }
+    switch result {
+    case .success(let url): set(id, .ready(url))
+    case .failure(let error):
+      let item = model.tile(id: id)?.item
+      log.warning(
+        "media item was not fetched",
+        ["kind": item?.kind.rawValue ?? "", "host": item?.url.host ?? "", "reason": "\(error)"])
+      set(id, .failed)
+    }
+  }
+
+  private func set(_ id: String, _ state: State) {
+    states[id] = state
+    onStateChange?(id)
+  }
+}

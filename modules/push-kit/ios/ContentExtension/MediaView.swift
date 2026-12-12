@@ -14,6 +14,8 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
 
   private let imageView = UIImageView()
   private let notice = UILabel()
+  private let spinner = UIActivityIndicatorView(style: .large)
+  private var controls: VideoControls?
   private var player: AVPlayer?
   private var playerLayer: AVPlayerLayer?
   private var endObserver: NSObjectProtocol?
@@ -29,6 +31,8 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
   var onPlaybackChange: ((Bool) -> Void)?
 
   var isPlayable: Bool { kind == .video || kind == .audio }
+  /// Audio keeps the system's play / pause overlay; a clip draws its own controls.
+  var usesSystemOverlay: Bool { kind == .audio }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -38,6 +42,8 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
     imageView.frame = bounds
     imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     addSubview(imageView)
+    spinner.color = .white
+    spinner.hidesWhenStopped = true
     notice.font = .systemFont(ofSize: 12, weight: .medium)
     notice.textColor = .white
     notice.backgroundColor = UIColor.black.withAlphaComponent(0.6)
@@ -78,6 +84,12 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
       layer.frame = bounds
       self.layer.addSublayer(layer)
       playerLayer = layer
+      if let player {
+        let bar = VideoControls(player: player)
+        bar.onPlaybackChange = { [weak self] playing in self?.onPlaybackChange?(playing) }
+        addSubview(bar)
+        controls = bar
+      }
     case .audio:
       attachPlayer(fileURL)
       imageView.image = UIImage(systemName: "waveform")?.withTintColor(.white, renderingMode: .alwaysOriginal)
@@ -111,6 +123,17 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
     addSubview(web)
     webView = web
     web.load(URLRequest(url: url))
+  }
+
+  /// A black stage with a spinner, over `posterFileURL` when there is one: the file is on its way.
+  func showLoading(posterFileURL: URL?) {
+    reset()
+    kind = .image
+    if let poster = posterFileURL { imageView.image = MediaView.downsampled(poster) }
+    spinner.frame = bounds
+    spinner.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    addSubview(spinner)
+    spinner.startAnimating()
   }
 
   /// A short text over the still image (a live grant that could not be opened).
@@ -194,6 +217,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
   override func layoutSubviews() {
     super.layoutSubviews()
     playerLayer?.frame = bounds
+    controls?.frame = CGRect(x: 0, y: bounds.height - 44, width: bounds.width, height: 44)
     if notice.superview != nil {
       let size = notice.sizeThatFits(CGSize(width: bounds.width - 16, height: 24))
       notice.frame = CGRect(x: 8, y: bounds.height - size.height - 8, width: min(size.width, bounds.width - 16), height: size.height)
@@ -214,6 +238,11 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
 
   private func reset() {
     notice.removeFromSuperview()
+    spinner.stopAnimating()
+    spinner.removeFromSuperview()
+    controls?.detach()
+    controls?.removeFromSuperview()
+    controls = nil
     webView?.stopLoading()
     webView?.navigationDelegate = nil
     webView?.uiDelegate = nil
@@ -234,9 +263,9 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
 
   // MARK: decoding — thumbnails, never the full bitmap (the extension has little memory)
 
-  private static func downsampled(_ url: URL) -> UIImage? {
+  static func downsampled(_ url: URL, maxPixels: Int = MediaView.maxPixels) -> UIImage? {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-    return thumbnail(source, index: 0).map { UIImage(cgImage: $0) }
+    return thumbnail(source, index: 0, maxPixels: maxPixels).map { UIImage(cgImage: $0) }
   }
 
   private static func animated(_ url: URL) -> UIImage? {
@@ -256,7 +285,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
     return UIImage.animatedImage(with: frames, duration: duration)
   }
 
-  private static func thumbnail(_ source: CGImageSource, index: Int) -> CGImage? {
+  private static func thumbnail(_ source: CGImageSource, index: Int, maxPixels: Int = MediaView.maxPixels) -> CGImage? {
     CGImageSourceCreateThumbnailAtIndex(
       source, index,
       [
