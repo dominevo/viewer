@@ -20,6 +20,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { ChevronDown } from '../../lib/icons.js'
+import { chipAccessibilityState } from './filter-chip-model.js'
 
 /** The shape every lucide glyph in this app satisfies. */
 export type FilterChipIcon = ComponentType<{ size: number; color: string }>
@@ -97,7 +98,7 @@ export const FilterChip = memo(function FilterChip({
         onPress={onPress}
         disabled={disabled}
         accessibilityRole={role}
-        accessibilityState={{ disabled, selected: active }}
+        accessibilityState={chipAccessibilityState(role, menu, disabled, active)}
         accessibilityLabel={accessibilityLabel ?? text}
         style={[
           styles.chip,
