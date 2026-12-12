@@ -1058,6 +1058,8 @@
             "audio": "Sound",
             "schedule": "Schedule",
             "sensorTransition": "Notify when",
+            "sensorDwell": "Stays in a state",
+            "deviceReading": "Another device's reading",
             "devicesExclude": "Excluded devices"
           },
           "noConditions": "No conditions available.",
@@ -1407,7 +1409,8 @@
               "sensorKinds": "An occupancy edge is not a sensor event: it carries no sensor kind, so this condition can never match one.",
               "eventTypeTokens": "An occupancy edge carries no device event-type token — that comes from an event emitter, which a count crossing has none of.",
               "source": "An occupancy edge is always produced by the pipeline, so any other source can never match and “pipeline” narrows nothing.",
-              "sensorTransition": "An occupancy edge is a count crossing, not a sensor reading: it has no raise or clear, so this choice could never narrow it."
+              "sensorTransition": "An occupancy edge is a count crossing, not a sensor reading: it has no raise or clear, so this choice could never narrow it.",
+              "sensorDwell": "An occupancy edge is a count crossing, not a sensor reading: it has no state to stay in, so this condition can never match one."
             },
             "sound": {
               "classes": "A sound rule fires on what the camera HEARD. Its subject carries no detection, so this condition can never match one — name the sounds in the Sound condition instead.",
@@ -2153,6 +2156,9 @@
       },
       "templateVars": {
         "sensor": "Sensor",
+        "heldFor": "Time in state",
+        "since": "Since",
+        "repeat": "Repeat number",
         "sensorState": "Sensor state",
         "cause": "Cause",
         "nodeName": "Node name",

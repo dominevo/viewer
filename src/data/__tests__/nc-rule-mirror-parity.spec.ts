@@ -108,28 +108,7 @@ function lines(schema: unknown): string[] {
  * fails the suite until the entry is removed, so it cannot outlive its reason.
  */
 /** `tagIds` (D1089): the ids of a rule's tags, so a tag rename no longer detaches the rule. */
-const AHEAD_OF_PUBLISHED: readonly string[] = [
-  /** `conditions.sensorDwell` (planning#1145): a sensor that stayed in a state; mirrored ahead of the types release. */
-  '$.conditions?.sensorDwell?: object',
-  '$.conditions?.sensorDwell?.afterSec: number',
-  '$.conditions?.sensorDwell?.maxRepeats?: number',
-  '$.conditions?.sensorDwell?.notifyOnEnd?: boolean',
-  '$.conditions?.sensorDwell?.repeatEverySec?: number',
-  '$.conditions?.sensorDwell?.state: enum[cleared,raised]',
-  /** `conditions.deviceReading` (planning#1145, D1169): a numeric gate on another device; mirrored ahead of the types release. */
-  '$.conditions?.deviceReading?: object',
-  '$.conditions?.deviceReading?.cap: string',
-  '$.conditions?.deviceReading?.deviceId: number',
-  '$.conditions?.deviceReading?.fieldPath: string',
-  '$.conditions?.deviceReading?.operator: enum[between,gt,gte,lt,lte,outside]',
-  '$.conditions?.deviceReading?.unit?: string',
-  '$.conditions?.deviceReading?.value: union(2)',
-  '$.conditions?.deviceReading?.value|0: number',
-  '$.conditions?.deviceReading?.value|1: tuple',
-  /** `systemEvent.consumableKeys` / `excludeConsumableKeys` (planning#1135): mirrored ahead of the types release; delete these two at the next types bump. */
-  '$.conditions?.systemEvent?.consumableKeys?[]: string',
-  '$.conditions?.systemEvent?.excludeConsumableKeys?[]: string',
-]
+const AHEAD_OF_PUBLISHED: readonly string[] = []
 
 /** Published lines an AHEAD entry REPLACES. Action ids (planning #473) replace sequence bindings and inline steps. */
 const SUPERSEDED_BY_AHEAD: readonly string[] = []

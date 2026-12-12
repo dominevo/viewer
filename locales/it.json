@@ -1058,6 +1058,8 @@
             "audio": "Suono",
             "schedule": "Programmazione",
             "sensorTransition": "Notifica quando",
+            "sensorDwell": "Resta in uno stato",
+            "deviceReading": "Lettura di un altro dispositivo",
             "devicesExclude": "Dispositivi esclusi"
           },
           "noConditions": "Nessuna condizione disponibile.",
@@ -1407,7 +1409,8 @@
               "sensorKinds": "Un cambio di occupazione non è un evento di un sensore: non porta con sé alcun tipo di sensore, quindi questa condizione non potrà mai corrispondere.",
               "eventTypeTokens": "Un cambio di occupazione non porta con sé alcun token di evento del dispositivo — quello arriva da un emettitore di eventi, che il superamento di una soglia di conteggio non ha.",
               "source": "Un cambio di occupazione è sempre prodotto dalla pipeline, quindi qualsiasi altra origine non potrà mai corrispondere e «pipeline» non restringe nulla.",
-              "sensorTransition": "Un cambio di occupazione è il superamento di un conteggio, non la lettura di un sensore: non scatta né rientra, quindi questa scelta non potrebbe mai restringerlo."
+              "sensorTransition": "Un cambio di occupazione è il superamento di un conteggio, non la lettura di un sensore: non scatta né rientra, quindi questa scelta non potrebbe mai restringerlo.",
+              "sensorDwell": "Un cambio di occupazione è il superamento di un conteggio, non la lettura di un sensore: non ha uno stato in cui restare, quindi questa condizione non può mai corrispondere."
             },
             "sound": {
               "classes": "Una regola audio scatta su ciò che la telecamera ha SENTITO. Il suo soggetto non contiene alcun rilevamento, quindi questa condizione non potrà mai corrispondere — indica invece i suoni nella condizione Suono.",
@@ -2153,6 +2156,9 @@
       },
       "templateVars": {
         "sensor": "Sensore",
+        "heldFor": "Tempo nello stato",
+        "since": "Dal",
+        "repeat": "Numero del ripetuto",
         "sensorState": "Stato del sensore",
         "cause": "Causa",
         "nodeName": "Nome del nodo",

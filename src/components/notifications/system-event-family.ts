@@ -45,19 +45,6 @@ export interface NcFamilyFilterVisibility extends NcSystemEventFilterVisibility 
   readonly excludeConsumableKeys: boolean
 }
 
-/**
- * The family filters the published `@dominevo/types` table does not know yet (planning#1135): mirrors
- * `NC_SYSTEM_EVENT_FAMILY_FILTERS` of the hub. They speak about the kinds `consumableLowPercent` does. Delete
- * this the day the types release carries them (the parity spec lists them as AHEAD_OF_PUBLISHED until then).
- */
-export const AHEAD_OF_PUBLISHED_FAMILY_FILTERS: Readonly<
-  Record<NcSystemEventFamily, readonly ('consumableKeys' | 'excludeConsumableKeys')[]>
-> = {
-  'device-events': ['consumableKeys', 'excludeConsumableKeys'],
-  system: [],
-  alarm: [],
-}
-
 const GROUP_PREFIX = 'v2.nc.rules.editor.systemGroups'
 
 /** The heading of one kind group (`NC_SYSTEM_EVENT_KIND_GROUP_SPECS[].id`). */
@@ -212,7 +199,6 @@ export function familyFilterVisibility(
   const allowed = NC_SYSTEM_EVENT_FAMILY_FILTERS[family]
   // The exclude list speaks about the same kinds the include list does.
   const speaksAboutDevices = systemEventFilterAppliesToAnyKind(kinds, 'deviceIds')
-  const ahead = AHEAD_OF_PUBLISHED_FAMILY_FILTERS[family]
   const speaksAboutConsumables = systemEventFilterAppliesToAnyKind(kinds, 'consumableLowPercent')
   return {
     devices: allowed.includes('deviceIds') && speaksAboutDevices,
@@ -227,8 +213,8 @@ export function familyFilterVisibility(
     consumableThreshold:
       allowed.includes('consumableLowPercent') &&
       systemEventFilterAppliesToAnyKind(kinds, 'consumableLowPercent'),
-    consumableKeys: speaksAboutConsumables && ahead.includes('consumableKeys'),
-    excludeConsumableKeys: speaksAboutConsumables && ahead.includes('excludeConsumableKeys'),
+    consumableKeys: allowed.includes('consumableKeys') && speaksAboutConsumables,
+    excludeConsumableKeys: allowed.includes('excludeConsumableKeys') && speaksAboutConsumables,
     commandActions: allowed.includes('commandActions') && systemEventFilterAppliesToAnyKind(kinds, 'commandActions'),
     commandOutcomes: allowed.includes('commandOutcomes') && systemEventFilterAppliesToAnyKind(kinds, 'commandOutcomes'),
     commandActorKinds:

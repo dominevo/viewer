@@ -340,6 +340,10 @@ export const NcScheduleSchema = z.object({
   windows: z.array(NcScheduleWindowSchema).min(1),
   timezone: z.string().optional(),
   invert: z.boolean().optional(),
+  /** Site modes ANDed after the windows (season and/or holiday). Kept so a save from the phone does not strip it; no editor here yet. */
+  modes: z
+    .object({ season: z.enum(['summer', 'winter']).optional(), holiday: z.boolean().optional() })
+    .optional(),
 })
 export type NcSchedule = z.infer<typeof NcScheduleSchema>
 
@@ -704,6 +708,8 @@ export const NcMediaPolicySchema = z.object({
   showTriggerZone: z.boolean().optional(),
   /** Draw the subject's path on the picture (D901) — any mode, a crop included; a tracked subject only. */
   showSubjectPath: z.boolean().optional(),
+  /** Also give the recipient a live view of the camera (planning#971): kept so a save from the phone does not strip it. */
+  live: z.boolean().optional(),
   /** @deprecated D897 — read only (`legacyImageMode`), never written. */
   attach: z.enum(['best', 'best-matching', 'keyFrame', 'none']).optional(),
   /** @deprecated D897 — read only (`legacyImageMode`), never written. */
