@@ -126,10 +126,9 @@ const AHEAD_OF_PUBLISHED: readonly string[] = [
   '$.conditions?.deviceReading?.value: union(2)',
   '$.conditions?.deviceReading?.value|0: number',
   '$.conditions?.deviceReading?.value|1: tuple',
-  /** `systemEvent.consumableKeys` / `excludeConsumableKeys` (planning#1135): which consumables a rule names; mirrored ahead of the types release. */
+  /** `systemEvent.consumableKeys` / `excludeConsumableKeys` (planning#1135): mirrored ahead of the types release; delete these two at the next types bump. */
   '$.conditions?.systemEvent?.consumableKeys?[]: string',
   '$.conditions?.systemEvent?.excludeConsumableKeys?[]: string',
-  /** `systemEvent.consumableKeys` / `excludeConsumableKeys` (planning#1135): which consumables a rule names; mirrored ahead of the types release. */
 ]
 
 /** Published lines an AHEAD entry REPLACES. Action ids (planning #473) replace sequence bindings and inline steps. */
