@@ -41,6 +41,21 @@ export interface NcServedKindOption {
 export interface NcFamilyFilterVisibility extends NcSystemEventFilterVisibility {
   /** The "never these devices" list — a device-events filter only. */
   readonly excludeDevices: boolean
+  /** The "never these consumables" list — a device-events filter only (planning#1135) → `excludeConsumableKeys`. */
+  readonly excludeConsumableKeys: boolean
+}
+
+/**
+ * The family filters the published `@dominevo/types` table does not know yet (planning#1135): mirrors
+ * `NC_SYSTEM_EVENT_FAMILY_FILTERS` of the hub. They speak about the kinds `consumableLowPercent` does. Delete
+ * this the day the types release carries them (the parity spec lists them as AHEAD_OF_PUBLISHED until then).
+ */
+export const AHEAD_OF_PUBLISHED_FAMILY_FILTERS: Readonly<
+  Record<NcSystemEventFamily, readonly ('consumableKeys' | 'excludeConsumableKeys')[]>
+> = {
+  'device-events': ['consumableKeys', 'excludeConsumableKeys'],
+  system: [],
+  alarm: [],
 }
 
 const GROUP_PREFIX = 'v2.nc.rules.editor.systemGroups'
@@ -197,6 +212,8 @@ export function familyFilterVisibility(
   const allowed = NC_SYSTEM_EVENT_FAMILY_FILTERS[family]
   // The exclude list speaks about the same kinds the include list does.
   const speaksAboutDevices = systemEventFilterAppliesToAnyKind(kinds, 'deviceIds')
+  const ahead = AHEAD_OF_PUBLISHED_FAMILY_FILTERS[family]
+  const speaksAboutConsumables = systemEventFilterAppliesToAnyKind(kinds, 'consumableLowPercent')
   return {
     devices: allowed.includes('deviceIds') && speaksAboutDevices,
     excludeDevices: allowed.includes('excludeDeviceIds') && speaksAboutDevices,
@@ -210,6 +227,8 @@ export function familyFilterVisibility(
     consumableThreshold:
       allowed.includes('consumableLowPercent') &&
       systemEventFilterAppliesToAnyKind(kinds, 'consumableLowPercent'),
+    consumableKeys: speaksAboutConsumables && ahead.includes('consumableKeys'),
+    excludeConsumableKeys: speaksAboutConsumables && ahead.includes('excludeConsumableKeys'),
     commandActions: allowed.includes('commandActions') && systemEventFilterAppliesToAnyKind(kinds, 'commandActions'),
     commandOutcomes: allowed.includes('commandOutcomes') && systemEventFilterAppliesToAnyKind(kinds, 'commandOutcomes'),
     commandActorKinds:
@@ -250,6 +269,8 @@ export function pruneSystemEventForFamily(
   const commandActorKinds = keep(visible.commandActorKinds, value.commandActorKinds)
   const faultCodes = keep(visible.faultCodes, value.faultCodes)
   const faultSeverities = keep(visible.faultSeverities, value.faultSeverities)
+  const consumableKeys = keep(visible.consumableKeys, value.consumableKeys)
+  const excludeConsumableKeys = keep(visible.excludeConsumableKeys, value.excludeConsumableKeys)
   // A threshold is a number, not a list: kept only while its box shows.
   const consumableLowPercent = visible.consumableThreshold ? value.consumableLowPercent : undefined
   return {
@@ -265,6 +286,8 @@ export function pruneSystemEventForFamily(
     ...(commandActorKinds !== undefined ? { commandActorKinds } : {}),
     ...(faultCodes !== undefined ? { faultCodes } : {}),
     ...(faultSeverities !== undefined ? { faultSeverities } : {}),
+    ...(consumableKeys !== undefined ? { consumableKeys } : {}),
+    ...(excludeConsumableKeys !== undefined ? { excludeConsumableKeys } : {}),
     ...(consumableLowPercent !== undefined ? { consumableLowPercent } : {}),
   }
 }

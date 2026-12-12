@@ -277,6 +277,14 @@ export const NcSystemEventConditionSchema = z.object({
    * stripped it and the rule silently fell back to 15 %.
    */
   consumableLowPercent: z.number().int().min(1).max(NC_CONSUMABLE_LOW_PERCENT_MAX).optional(),
+  /**
+   * `device-consumable-*` only (planning#1135): the consumable KEYS (`foodTank`, `water`, ...) this rule speaks
+   * about; absent or empty = every one. Not device-scoped. Carried through a phone save, authored on the admin;
+   * unmirrored, a save strips it and the rule widens to every consumable.
+   */
+  consumableKeys: z.array(z.string().min(1)).optional(),
+  /** `device-consumable-*` only: consumable KEYS this rule never speaks about, applied after `consumableKeys`. */
+  excludeConsumableKeys: z.array(z.string().min(1)).optional(),
 })
 export type NcSystemEventCondition = z.infer<typeof NcSystemEventConditionSchema>
 

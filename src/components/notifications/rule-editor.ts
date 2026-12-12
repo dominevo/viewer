@@ -1037,6 +1037,8 @@ export interface NcSystemEventFilterVisibility {
   readonly faultCodes: boolean
   /** `device-attention-*` fault tiers → `faultSeverities`; carried through a phone save, authored on the admin. */
   readonly faultSeverities: boolean
+  /** `device-consumable-*` keys (planning#1135) → `consumableKeys`; carried through a phone save, authored on the admin. */
+  readonly consumableKeys: boolean
 }
 
 /**
