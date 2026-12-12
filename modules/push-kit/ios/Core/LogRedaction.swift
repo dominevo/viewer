@@ -10,7 +10,7 @@ public enum LogRedaction {
   static let sensitiveKeys: Set<String> = [
     "title", "body", "subtitle", "tit", "bdy", "stl", "enc", "e", "token", "accesstoken",
     "refreshtoken", "authorization", "privatekey", "password", "secret", "signature", "sig",
-    "url", "value", "v", "tap", "tp", "tapaction", "attachments", "att", "actions", "userinfo",
+    "url", "pushkitmedia", "value", "v", "tap", "tp", "tapaction", "attachments", "att", "actions", "userinfo",
   ]
 
   /// `scheme://host` — no path, no query, no credentials.

@@ -16,16 +16,22 @@ final class MediaPrefetcher: @unchecked Sendable {
     self.log = log
   }
 
-  /// Clears files that outlived `MediaCache.maxAge`.
+  /// Clears files that outlived `MediaCache.maxAge`, then the oldest until the folder fits `MediaCache.maxTotalBytes`.
+  /// A download in flight lands under a temporary directory and is moved in whole, so a file here is complete.
   func prune(now: Date = Date()) {
     let manager = FileManager.default
+    let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
     guard
       let files = try? manager.contentsOfDirectory(
-        at: directory, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])
+        at: directory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
     else { return }
-    for file in files {
-      let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-      if let modified, MediaCache.isExpired(modified: modified, now: now) { try? manager.removeItem(at: file) }
+    let entries = files.compactMap { file -> MediaCache.Entry? in
+      guard let values = try? file.resourceValues(forKeys: Set(keys)), let modified = values.contentModificationDate
+      else { return nil }
+      return MediaCache.Entry(name: file.lastPathComponent, bytes: Int64(values.fileSize ?? 0), modified: modified)
+    }
+    for name in MediaCache.evictions(entries: entries, now: now) {
+      try? manager.removeItem(at: directory.appendingPathComponent(name))
     }
   }
 

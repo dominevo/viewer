@@ -26,6 +26,15 @@ final class PushKitConfigTests: XCTestCase {
     XCTAssertEqual(config.mediaCategoryId, "PK_MEDIA")
   }
 
+  func testMediaCategoryIdIsDerivedWhenTheKeyIsAbsent() throws {
+    var info = valid
+    info.removeValue(forKey: PushKitConfig.Key.mediaCategoryId)
+    XCTAssertEqual(try PushKitConfig(infoDictionary: info).mediaCategoryId, "PK_DYNAMIC-media")
+    XCTAssertEqual(try PushKitConfig(infoDictionary: valid).mediaCategoryId, "PK_MEDIA")
+    info[PushKitConfig.Key.mediaCategoryId] = ""
+    XCTAssertThrowsError(try PushKitConfig(infoDictionary: info))
+  }
+
   func testEveryMissingKeyFailsNamingThatKey() {
     for key in PushKitConfig.Key.all {
       var info = valid

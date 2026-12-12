@@ -14,9 +14,11 @@ public struct PushKitConfig: Equatable {
     public static let mediaCategoryId = "PushKitMediaCategoryId"
     public static let teamId = "PushKitTeamId"
 
+    /// The keys every build must carry. `mediaCategoryId` is not one: an Info.plist written before it existed
+    /// (a build not re-prebuilt) derives it from `categoryId`.
     public static let all = [
       appGroup, keychainGroup, servicePrefix, databasePath,
-      darwinNotificationName, categoryId, mediaCategoryId, teamId,
+      darwinNotificationName, categoryId, teamId,
     ]
   }
 
@@ -63,9 +65,10 @@ public struct PushKitConfig: Equatable {
     self.teamId = teamId
   }
 
-  /// Reads every key and throws on the first one that is absent or empty.
-  /// There is no default for any of them: a wrong default would silently
-  /// point the extension at another app's keychain item.
+  /// Reads every key in `Key.all` and throws on the first one that is absent or empty.
+  /// None of them has a default: a wrong default would silently point the extension at another app's keychain
+  /// item. The one optional key is `PushKitMediaCategoryId`, which only names a notification category: when it
+  /// is absent it is `"<categoryId>-media"`.
   public init(infoDictionary: [String: Any]) throws {
     func value(_ key: String) throws -> String {
       guard let raw = infoDictionary[key] else { throw ConfigError.missingKey(key) }
@@ -81,14 +84,16 @@ public struct PushKitConfig: Equatable {
     }
     let keychainGroup = try value(Key.keychainGroup)
     if keychainGroup.contains("*") { throw ConfigError.invalidValue(Key.keychainGroup) }
+    let categoryId = try value(Key.categoryId)
+    let mediaCategoryId = infoDictionary[Key.mediaCategoryId] == nil ? nil : try value(Key.mediaCategoryId)
     self.init(
       appGroup: try value(Key.appGroup),
       keychainGroup: keychainGroup,
       servicePrefix: try value(Key.servicePrefix),
       databasePath: databasePath,
       darwinNotificationName: try value(Key.darwinNotificationName),
-      categoryId: try value(Key.categoryId),
-      mediaCategoryId: try value(Key.mediaCategoryId),
+      categoryId: categoryId,
+      mediaCategoryId: mediaCategoryId,
       teamId: try value(Key.teamId)
     )
   }

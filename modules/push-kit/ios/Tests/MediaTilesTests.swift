@@ -130,6 +130,19 @@ final class MediaCacheTests: XCTestCase {
     XCTAssertTrue(MediaCache.isExpired(modified: now.addingTimeInterval(-MediaCache.maxAge - 1), now: now))
   }
 
+  func testTotalSizeBoundEvictsOldestFirstAndNeverTheProtected() {
+    let now = Date()
+    func entry(_ name: String, mb: Int64, ageMinutes: Double) -> MediaCache.Entry {
+      MediaCache.Entry(name: name, bytes: mb * 1024 * 1024, modified: now.addingTimeInterval(-ageMinutes * 60))
+    }
+    let entries = [entry("new", mb: 60, ageMinutes: 1), entry("mid", mb: 60, ageMinutes: 30), entry("old", mb: 60, ageMinutes: 90)]
+    XCTAssertEqual(MediaCache.evictions(entries: entries, now: now), ["old"])
+    XCTAssertEqual(MediaCache.evictions(entries: entries, now: now, protected: ["old"]), ["mid"])
+    XCTAssertEqual(MediaCache.evictions(entries: [entries[0], entries[1]], now: now), [])
+    let expired = entry("stale", mb: 1, ageMinutes: MediaCache.maxAge / 60 + 5)
+    XCTAssertEqual(MediaCache.evictions(entries: [expired, entries[0]], now: now), ["stale"])
+  }
+
   func testTextsCoverBothLanguages() {
     XCTAssertEqual(MediaText.text(.retry, preferredLanguages: ["it-IT"]), "Riprova")
     XCTAssertEqual(MediaText.text(.retry, preferredLanguages: ["en-US"]), "Retry")

@@ -47,6 +47,22 @@ final class LogRedactionTests: XCTestCase {
     }
   }
 
+  func testPushKitMediaUrlsNeverReachALogLine() {
+    let media: [[String: String]] = [
+      ["kind": "IMAGE", "url": "https://h.example.test/m/a.jpg?token=SECRET-A"],
+      ["kind": "VIDEO", "url": "https://h.example.test/m/b.mp4?sig=SECRET-B"],
+    ]
+    let flat = LogRedaction.redact(metadata: [PushKitUserInfo.media: media, "count": 2])
+    let nested = LogRedaction.redact(metadata: ["userInfo": [PushKitUserInfo.media: media]])
+    let strings = LogRedaction.redact(metadata: ["other": media.map { $0["url"]! }])
+    for rendered in ["\(flat)", "\(nested)", "\(strings)"] {
+      for leak in ["SECRET-A", "SECRET-B", "h.example.test", "a.jpg"] {
+        XCTAssertFalse(rendered.contains(leak), "\(leak) leaked in: \(rendered)")
+      }
+    }
+    XCTAssertEqual(flat["count"] as? Int, 2)
+  }
+
   func testPayloadSummaryCarriesCountsNeverContent() throws {
     let vector = try Fixtures.vector("dominevo-actions")
     let decryptor = try Fixtures.decryptor()

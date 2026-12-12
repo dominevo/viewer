@@ -134,6 +134,44 @@ public enum MediaCache {
   public static func isExpired(modified: Date, now: Date) -> Bool {
     now.timeIntervalSince(modified) > maxAge
   }
+
+  /// The cache never holds more than this after a prune.
+  public static let maxTotalBytes: Int64 = 150 * 1024 * 1024
+
+  public struct Entry: Equatable {
+    public let name: String
+    public let bytes: Int64
+    public let modified: Date
+    public init(name: String, bytes: Int64, modified: Date) {
+      self.name = name
+      self.bytes = bytes
+      self.modified = modified
+    }
+  }
+
+  /// The names to delete: every expired file, then the oldest-modified of the rest until the total fits
+  /// `maxTotalBytes`. A hit renews a file's mtime, so the one on screen is the last to go; `protected` names
+  /// (a download being written) are never returned.
+  public static func evictions(
+    entries: [Entry], now: Date, protected: Set<String> = [], maxTotalBytes: Int64 = MediaCache.maxTotalBytes
+  ) -> [String] {
+    var doomed: [String] = []
+    var kept: [Entry] = []
+    for entry in entries {
+      if !protected.contains(entry.name), isExpired(modified: entry.modified, now: now) {
+        doomed.append(entry.name)
+      } else {
+        kept.append(entry)
+      }
+    }
+    var total = kept.reduce(Int64(0)) { $0 + $1.bytes }
+    for entry in kept.sorted(by: { ($0.modified, $0.name) < ($1.modified, $1.name) }) where total > maxTotalBytes {
+      if protected.contains(entry.name) { continue }
+      doomed.append(entry.name)
+      total -= entry.bytes
+    }
+    return doomed
+  }
 }
 
 /// Short texts of the content extension. Two languages, like `FallbackText`: the extension has no catalog.
