@@ -116,6 +116,16 @@ const AHEAD_OF_PUBLISHED: readonly string[] = [
   '$.conditions?.sensorDwell?.notifyOnEnd?: boolean',
   '$.conditions?.sensorDwell?.repeatEverySec?: number',
   '$.conditions?.sensorDwell?.state: enum[cleared,raised]',
+  /** `conditions.deviceReading` (planning#1145, D1169): a numeric gate on another device; mirrored ahead of the types release. */
+  '$.conditions?.deviceReading?: object',
+  '$.conditions?.deviceReading?.cap: string',
+  '$.conditions?.deviceReading?.deviceId: number',
+  '$.conditions?.deviceReading?.fieldPath: string',
+  '$.conditions?.deviceReading?.operator: enum[between,gt,gte,lt,lte,outside]',
+  '$.conditions?.deviceReading?.unit?: string',
+  '$.conditions?.deviceReading?.value: union(2)',
+  '$.conditions?.deviceReading?.value|0: number',
+  '$.conditions?.deviceReading?.value|1: tuple',
 ]
 
 /** Published lines an AHEAD entry REPLACES. Action ids (planning #473) replace sequence bindings and inline steps. */

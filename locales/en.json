@@ -1757,7 +1757,9 @@
             "dwellRaised": "Triggered for {{duration}}",
             "dwellRaisedMore": "Triggered for {{duration}} · conditions set: {{count}}",
             "dwellCleared": "Clear for {{duration}}",
-            "dwellClearedMore": "Clear for {{duration}} · conditions set: {{count}}"
+            "dwellClearedMore": "Clear for {{duration}} · conditions set: {{count}}",
+            "reading": "Only when device {{gate}}",
+            "readingMore": "Only when device {{gate}} · other conditions: {{count}}"
           },
           "notification": {
             "custom": "Custom message · priority {{priority}}",

@@ -415,6 +415,29 @@ export const NcDeviceStateConditionSchema = z.object({
 export type NcDeviceStateCondition = z.infer<typeof NcDeviceStateConditionSchema>
 
 /**
+ * Gate on ANOTHER device's number — "only while the rain rate is above 0.2" (planning#1145, D1169). Mirror of
+ * the hub's `NcDeviceReadingConditionSchema`: threshold operators take a number, `between` / `outside` a
+ * `[low, high]` pair. Kept so a save from the phone does not strip it; this app only shows it.
+ */
+export const NcDeviceReadingConditionSchema = z
+  .object({
+    deviceId: z.number().int().nonnegative(),
+    cap: z.string().min(1),
+    fieldPath: z.string().min(1),
+    unit: z.string().min(1).optional(),
+    operator: z.enum(['gt', 'gte', 'lt', 'lte', 'between', 'outside']),
+    value: z.union([z.number(), z.tuple([z.number(), z.number()])]),
+  })
+  .superRefine((condition, ctx) => {
+    const range = condition.operator === 'between' || condition.operator === 'outside'
+    if (range !== Array.isArray(condition.value)) {
+      // Not a user-facing message: the hub's parse is the one that says why.
+      ctx.addIssue({ code: 'custom', path: ['value'] })
+    }
+  })
+export type NcDeviceReadingCondition = z.infer<typeof NcDeviceReadingConditionSchema>
+
+/**
  * Gate on a SCENE's state — "only while the bin is still out".
  *
  * A GATE, not a trigger: it narrows a rule that already has one, exactly like
@@ -507,6 +530,8 @@ export type NcAudioCondition = z.infer<typeof NcAudioConditionSchema>
 /** The P1 condition set — a flat AND of groups; absent group = pass. */
 export const NcConditionsSchema = z.object({
   deviceState: NcDeviceStateConditionSchema.optional(),
+  /** planning#1145: gate on another device's number. Kept so a save does not strip it; shown read-only. */
+  deviceReading: NcDeviceReadingConditionSchema.optional(),
   /** Scene gate — see {@link NcSceneConditionSchema}. */
   scene: NcSceneConditionSchema.optional(),
   devices: z.array(z.number()).optional(),
@@ -1227,6 +1252,8 @@ export const NcConditionDescriptorSchema = z.object({
     'sensorDwell',
     /** Device picker + multi-select over THAT device's state vocabulary. */
     'deviceState',
+    /** planning#1145: device -> numeric field -> comparison -> value. */
+    'deviceReading',
     /**
      * SCENE GATE editor: pick a scene, the state it must be in, and which of
      * its two booleans to read.

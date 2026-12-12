@@ -21,7 +21,7 @@ import {
 } from './rule-scope-model.js'
 import { classPickerItems, formScopedConditions } from './rule-scope-form.js'
 import { NC_ADVANCED_CONDITION_IDS } from './rule-editor-sections.js'
-import type { NcTaxonomy } from '../../data/notification-center.js'
+import type { NcDeviceReadingCondition, NcTaxonomy } from '../../data/notification-center.js'
 import {
   summaryDeliveryLabel,
   systemEventDeliveryModesOf,
@@ -92,6 +92,8 @@ export const NC_SUMMARY_LINE_KEYS: readonly string[] = [
   `${PREFIX}.conditions.dwellRaisedMore`,
   `${PREFIX}.conditions.dwellCleared`,
   `${PREFIX}.conditions.dwellClearedMore`,
+  `${PREFIX}.conditions.reading`,
+  `${PREFIX}.conditions.readingMore`,
   `${PREFIX}.notification.custom`,
   `${PREFIX}.notification.default`,
   `${PREFIX}.actions.count`,
@@ -160,6 +162,14 @@ function conditionsLine(form: NcRuleFormState, ctx: SummaryContext): SummaryLine
     }
     return { key: raised ? `${PREFIX}.conditions.dwellRaised` : `${PREFIX}.conditions.dwellCleared`, params: { duration } }
   }
+  const reading = scoped.deviceReading
+  if (reading !== undefined && form.classScope.mode !== 'except') {
+    // planning#1145: read-only. The reading gate is said first; the other conditions follow as a count.
+    const params = { gate: formatReadingGate(reading) }
+    return others > 1
+      ? { key: `${PREFIX}.conditions.readingMore`, params: { ...params, count: others - 1 } }
+      : { key: `${PREFIX}.conditions.reading`, params }
+  }
   const classes = ruleScopeList(form.classScope)
   if (form.classScope.mode === 'except' && classes.length > 0) {
     const names = classes.map((id) => ctx.classLabels?.get(id) ?? id).join(', ')
@@ -186,6 +196,25 @@ export function formatDwellDuration(totalSec: number): string {
     ...(seconds > 0 && hours === 0 ? [`${seconds} s`] : []),
   ]
   return parts.join(' ')
+}
+
+const READING_SYMBOL: Readonly<Record<NcDeviceReadingCondition['operator'], string>> = {
+  gt: '>',
+  gte: '≥',
+  lt: '<',
+  lte: '≤',
+  between: '∈',
+  outside: '∉',
+}
+
+/**
+ * "#7 rain.rate > 5 mm", "#7 temp ∉ [2, 30]". Symbols and ids only, so the sentence around it is
+ * the one thing the locale files carry (the summary has no device-name lookup).
+ */
+export function formatReadingGate(reading: NcDeviceReadingCondition): string {
+  const unit = reading.unit === undefined ? '' : ` ${reading.unit}`
+  const value = Array.isArray(reading.value) ? `[${reading.value[0]}, ${reading.value[1]}]${unit}` : `${reading.value}${unit}`
+  return `#${reading.deviceId} ${reading.fieldPath} ${READING_SYMBOL[reading.operator]} ${value}`
 }
 
 /** Keys the scope fields own — never counted as a condition here. */

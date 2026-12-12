@@ -12,6 +12,7 @@ import {
   summaryClassLabels,
   summaryDeviceList,
   formatDwellDuration,
+  formatReadingGate,
 } from '../rule-summary-lines.js'
 
 const ctx = { targetNames: new Map([['t1', 'Phone']]), deviceCount: 0 }
@@ -107,6 +108,24 @@ describe('summary lines', () => {
       key: 'v2.nc.rules.summary.conditions.dwellCleared',
       params: { duration: '1 h 30 min' },
     })
+  })
+  it('conditions: a device reading gate is said first, with the others counted (planning#1145)', () => {
+    const base = { ...emptyRuleForm(), delivery: 'immediate' as const }
+    const gate = { deviceId: 7, cap: 'weather', fieldPath: 'rain.rate', operator: 'gt' as const, value: 5, unit: 'mm' }
+    expect(sectionSummary('conditions', { ...base, conditions: { deviceReading: gate } }, ctx)).toEqual({
+      key: 'v2.nc.rules.summary.conditions.reading',
+      params: { gate: '#7 rain.rate > 5 mm' },
+    })
+    const more = { ...base, conditions: { deviceReading: gate, sensorKinds: ['contact'] } }
+    expect(sectionSummary('conditions', more, ctx)).toEqual({
+      key: 'v2.nc.rules.summary.conditions.readingMore',
+      params: { gate: '#7 rain.rate > 5 mm', count: 1 },
+    })
+  })
+  it('reading gates: thresholds and ranges', () => {
+    const at = { deviceId: 2, cap: 'c', fieldPath: 't' }
+    expect(formatReadingGate({ ...at, operator: 'lte', value: 1.5 })).toBe('#2 t ≤ 1.5')
+    expect(formatReadingGate({ ...at, operator: 'outside', value: [2, 30], unit: '°C' })).toBe('#2 t ∉ [2, 30] °C')
   })
   it('dwell durations: seconds, minutes, hours', () => {
     expect(['45', '60', '90', '3600', '7260'].map((n) => formatDwellDuration(Number(n)))).toEqual([

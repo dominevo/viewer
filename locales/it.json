@@ -1757,7 +1757,9 @@
             "dwellRaised": "Attivo da {{duration}}",
             "dwellRaisedMore": "Attivo da {{duration}} · condizioni impostate: {{count}}",
             "dwellCleared": "A riposo da {{duration}}",
-            "dwellClearedMore": "A riposo da {{duration}} · condizioni impostate: {{count}}"
+            "dwellClearedMore": "A riposo da {{duration}} · condizioni impostate: {{count}}",
+            "reading": "Solo quando il dispositivo {{gate}}",
+            "readingMore": "Solo quando il dispositivo {{gate}} · altre condizioni: {{count}}"
           },
           "notification": {
             "custom": "Messaggio personalizzato · priorità {{priority}}",
