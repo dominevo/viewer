@@ -214,6 +214,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         categoryId: "dominevo-dynamic",
         // The relay accepts TestFlight / store attestations only (planning#957).
         appAttestEnvironment: "production",
+        // A doorbell press rings as a system call (planning#972): call-push registration and the `voip` background
+        // mode. Every call push is reported to the system as a call, so only a real ring is ever sent on that class.
+        ring: true,
       },
     ],
     // LAN HTTP. Not `android.usesCleartextTraffic` — that key is not on

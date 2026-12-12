@@ -1,7 +1,11 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
   "apple": {
     "podspecPath": "dominevo-push-kit.podspec",
-    "modules": ["PushKitModule"]
+    "modules": ["PushKitModule", "RingModule"],
+    "appDelegateSubscribers": ["RingAppDelegateSubscriber"]
+  },
+  "android": {
+    "modules": ["expo.modules.dominevopushkit.RingModule"]
   }
 }
