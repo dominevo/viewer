@@ -32,6 +32,7 @@ import { deviceSearchHub } from '../../testing/device-search-hub.js'
 
 import { AddServerScreen } from '../AddServerScreen.js'
 import { ArtifactsScreen } from '../artifacts/ArtifactsScreen.js'
+import { CallScreen } from '../CallScreen.js'
 import { CameraDetailScreen } from '../CameraDetailScreen.js'
 import { CamerasManageScreen } from '../CamerasManageScreen.js'
 import { CamerasScreen } from '../CamerasScreen.js'
@@ -177,6 +178,13 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
     expectKeyContent: async () => {
       await seesText(t('v2.artifacts.title'))
       await seesTestId('artifacts-filter-bar')
+    },
+  },
+  'CallScreen.tsx': {
+    // Opened by hand (no answered ring): the picture and Hang up, the microphone stays closed.
+    element: () => h(CallScreen, { deviceId: 1 }),
+    expectKeyContent: async () => {
+      await seesTestId('call-hangup')
     },
   },
   'CameraDetailScreen.tsx': {

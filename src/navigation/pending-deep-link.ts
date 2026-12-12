@@ -30,6 +30,7 @@ import { parseHubOrigin } from '../connection/hub-origin.js'
  * walks `app/(app)` so a route added there cannot be dropped the same way.
  */
 const DESTINATION_FAMILIES = [
+  '/call',
   '/camera',
   '/events',
   '/grid',

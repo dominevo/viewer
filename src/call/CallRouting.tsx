@@ -1,0 +1,93 @@
+import { router, useRootNavigationState } from 'expo-router'
+import { useEffect, useRef } from 'react'
+import { useServer } from '../app/ServerProvider.js'
+import { log } from '../lib/logger.js'
+import { findServerForRelayHub, syncPushRegistration } from '../notifications/registration/runtime.js'
+import { createRingDedupe, parseAnsweredRing } from './answered-ring.js'
+import { openAnsweredRing } from './ring-flow.js'
+import { ringReplyPorts } from './ring-reply-ports.js'
+import { replyToRing } from './ring-reply.js'
+
+/**
+ * Opens the call screen when a doorbell ring is answered (planning#972). Two doors, one screen: the native event
+ * while the app is running, and the stored record for a ring answered before JS was up. It also hands the phone's
+ * call token to the hub and the relay when the system issues or rotates it. Renders nothing.
+ *
+ * The push kit is imported lazily, like every other native door: a binary without the module (an OTA reaches those)
+ * does nothing and never throws.
+ */
+export function CallRouting(): null {
+  const navigationKey = useRootNavigationState()?.key
+  const { loading, server, servers, switchServer } = useServer()
+  // Read at answer time: the server list and the active server change while the listener lives.
+  const live = useRef({ activeId: server?.id ?? null, savedIds: servers.map((s) => s.id), switchServer })
+  live.current = { activeId: server?.id ?? null, savedIds: servers.map((s) => s.id), switchServer }
+
+  useEffect(() => {
+    // The saved servers must be known before a ring can be placed on one.
+    if (!navigationKey || loading) return undefined
+    let cancelled = false
+    const unsubscribes: Array<() => void> = []
+    const isNew = createRingDedupe()
+    const open = (raw: unknown, door: string): void => {
+      const ring = parseAnsweredRing(raw)
+      if (ring === null) {
+        log.warn('ring', 'answered ring could not be read; nothing opened', { door })
+        return
+      }
+      if (!isNew(ring)) return
+      log.info('ring', 'answered; opening the call screen', { door, deviceId: ring.deviceId, hub: ring.hubId ?? 'none' })
+      void openAnsweredRing(ring, {
+        activeServerId: () => live.current.activeId,
+        savedServerIds: () => live.current.savedIds,
+        serverIdForHub: findServerForRelayHub,
+        switchServer: async (serverId) => ((await live.current.switchServer(serverId)).status === 'switched' ? 'switched' : 'failed'),
+        navigate: (path) => router.navigate(path as Parameters<typeof router.navigate>[0]),
+        warn: (message, detail) => log.warn('ring', message, detail),
+      })
+    }
+    void (async () => {
+      try {
+        const kit = await import('dominevo-push-kit')
+        if (cancelled || !kit.isRingAvailable) return
+        unsubscribes.push(
+          kit.onRingEvent('onRingAnswered', (body) => open(body, 'event')),
+          // A new or rotated call token reaches the hub and the relay on the registration's own path.
+          kit.onRingEvent('onVoipToken', () => void syncPushRegistration()),
+          // Declined on the system call screen: the hub is told, best effort (its own timer ends a ring nobody answers).
+          kit.onRingEvent('onRingEnded', (body) => void replyToDecline(body)),
+        )
+        if (__DEV__) {
+          // A development build rings from the debugger console: `__simulateRing(<cameraId>)`.
+          Object.assign(globalThis, {
+            __simulateRing: (deviceId: number, name?: string): Promise<boolean> =>
+              kit.simulateRing({
+                v: 1,
+                op: 'ring',
+                cid: `sim-${Date.now()}`,
+                dev: deviceId,
+                ...(name === undefined ? {} : { nam: name }),
+                exp: Date.now() + 30_000,
+              }),
+          })
+        }
+        const stored = await kit.consumeAnsweredRing()
+        if (!cancelled && stored !== null) open(stored, 'stored')
+      } catch (e) {
+        log.warn('ring', 'ring routing did not start', { error: e instanceof Error ? e.message : String(e) })
+      }
+    })()
+    return () => {
+      cancelled = true
+      for (const unsubscribe of unsubscribes) unsubscribe()
+    }
+  }, [navigationKey, loading])
+  return null
+}
+
+async function replyToDecline(body: Readonly<Record<string, unknown>>): Promise<void> {
+  if (body['cause'] !== 'declined' || typeof body['callId'] !== 'string') return
+  const hubId = typeof body['hubId'] === 'string' ? body['hubId'] : null
+  const serverId = hubId === null ? null : await findServerForRelayHub(hubId)
+  await replyToRing('decline', { callId: body['callId'], serverId }, ringReplyPorts())
+}

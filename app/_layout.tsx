@@ -18,6 +18,7 @@ import "../src/shell/admin-frame";
 import { Stack } from "expo-router";
 import { installForegroundNotificationHandler } from "../src/notifications/foreground-handler";
 import { NotificationRouting } from "../src/notifications/NotificationRouting";
+import { CallRouting } from "../src/call/CallRouting";
 import { RootProviders } from "../src/app/RootProviders";
 
 // Foreground banner + sound, installed once at module load (before any push can arrive).
@@ -28,6 +29,7 @@ export default function RootLayout() {
     <RootProviders>
       <Stack screenOptions={{ headerShown: false }} />
       <NotificationRouting />
+      <CallRouting />
     </RootProviders>
   );
 }
