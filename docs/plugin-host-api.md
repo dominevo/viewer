@@ -244,3 +244,29 @@ API 3 raises the floor for an app that draws its section title with the kit's `S
 ## Host API 5
 
 API 5 adds the module id `react-native-webview` (native only). A plugin that requires it declares `hostApi: 5`, so an older viewer refuses it with the "update the app" screen by version instead of failing on the missing module. On web the require throws "module react-native-webview is not available in this build of the app (host API 5)" (no web build): the plugin renders DOM there and never requires it.
+
+### Building blocks for admin-style plugins (planning#1178, host API 5)
+
+Added to host API 5 together with the webview module (unshipped, so no further bump): a plugin that uses any of them declares `hostApi: 5`. Strings the components draw (status words, "Follow", "Copy", …) come from the viewer's catalog (`v2.kit.*`, en + it); pass `label` where a plugin needs its own wording. A missing value is always the dash `—`, never `0`; an unanswered status is `unknown`, never `offline`. Source: `src/components/ui/`; every state on one page: the dev-only `/kit-showroom` route.
+
+```
+StatusPill(props: { status: 'online'|'degraded'|'failed'|'updating'|'offline'|'unknown'; label?; size?: 'sm'|'md' })
+toStatusKind(raw: string | null | undefined): StatusKind     // server words and aliases; anything else → 'unknown'
+StatTile(props: { label; value: number|string|null|undefined; unit?; format?: { decimals? }; trend?: { delta: number|null; goodWhen?: 'up'|'down'; label? }; children? })
+KeyValueCard(props: { title?; items: { key; label; value; unit?; mono? }[] })
+Sparkline(props: { samples: (number|null)[]; label: string; width?; height?; tone? })   // null = a gap in the line
+SegmentedTabs<T>(props: { options: { id: T; label; count?: number|null; disabled? }[]; value: T; onChange; scrollable? })
+SearchField(props: { value; onChange; placeholder?; autoFocus? })
+FilterChips(props: { options: { id; label; disabled? }[]; selected: string[]; onChange; mode?: 'single'|'multi' })
+matchesQuery(text, query): boolean   toggleChip(selected, id, mode): string[]
+LogView(props: { lines: LogViewLine[] /* oldest first */; level?; onLevelChange?; query?; initialFollow?; empty? })
+filterLogLines(lines, minLevel, query?)   LOG_LEVELS
+JobProgress(props: { title; state: JobState; onRetry? })     // JobState: queued | running{progress} | succeeded | failed{error:{name,message?}}
+advanceJob(state, event), JOB_QUEUED                         // start | progress(fraction|null) | succeed | fail(error) | retry
+FormSheet(props: { visible; title; fields: FormFieldSpec[]; values; secrets?; onChange; onSecretChange?; serverErrors?; submitLabel?; busy?; onSubmit; onCancel })
+SecretField(props: { label; isSet: boolean; change: SecretChange; onChange; error?; disabled? })
+SecretChange = { kind: 'keep' } | { kind: 'set'; value } | { kind: 'clear' }   KEEP_SECRET   secretPayload(change): string | null | undefined
+CodeBlock(props: { code: unknown /* string as is, else JSON */; copyable?; maxHeight? })
+```
+
+`SecretField` and `FormSheet` never receive a stored secret: the hub tells the app only whether one is set (`isSet`), and the field reports a change (keep / replace / clear), not a value. `secretPayload` turns it into the write: `undefined` leaves the secret alone, a string replaces it, `null` removes it.

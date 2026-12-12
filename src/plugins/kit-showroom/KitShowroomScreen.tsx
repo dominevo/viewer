@@ -1,0 +1,186 @@
+// i18n-ok-file: development-only showroom of the plugin kit; its sample text is never shown to an operator
+/**
+ * KitShowroomScreen — every plugin-kit component of planning#1178 in each of its states, on one
+ * page, for screenshots and for judging a change at a glance. Development builds only
+ * (`app/(app)/kit-showroom.tsx` redirects away in a release build).
+ */
+import React, { useState } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { useShellHeader } from '../../shell/use-shell-header.js'
+import { useTheme } from '../../theme/theme-provider.js'
+import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { Button } from '../../components/ui/Button.js'
+import { CodeBlock } from '../../components/ui/CodeBlock.js'
+import { FilterChips } from '../../components/ui/FilterChips.js'
+import { FormSheet } from '../../components/ui/FormSheet.js'
+import { JobProgress } from '../../components/ui/JobProgress.js'
+import { KeyboardAwareScrollView } from '../../components/ui/KeyboardInset.js'
+import { KeyValueCard } from '../../components/ui/KeyValueCard.js'
+import { LogView } from '../../components/ui/LogView.js'
+import { SearchField } from '../../components/ui/SearchField.js'
+import { SecretField } from '../../components/ui/SecretField.js'
+import { SegmentedTabs } from '../../components/ui/SegmentedTabs.js'
+import { Sparkline } from '../../components/ui/Sparkline.js'
+import { StatTile } from '../../components/ui/StatTile.js'
+import { StatusPill } from '../../components/ui/StatusPill.js'
+import { STATUS_KINDS } from '../../components/ui/status-pill-model.js'
+import type { SecretChange } from '../../components/ui/secret-field-model.js'
+import type { LogViewLine } from '../../components/ui/log-view-model.js'
+
+const SERIES = [12, 18, 15, 30, 42, null, null, 35, 28, 40, 55, 48]
+const LOGS: readonly LogViewLine[] = [
+  { id: '1', time: '2026-12-13T10:20:30.100Z', level: 'debug', message: 'poll tick', scope: 'scheduler' },
+  { id: '2', time: '2026-12-13T10:20:31.200Z', level: 'info', message: 'runner started', scope: 'orchestrator' },
+  { id: '3', time: '2026-12-13T10:20:32.300Z', level: 'warn', message: 'slow response from node-2 (1.8 s)', scope: 'mesh' },
+  { id: '4', time: '2026-12-13T10:20:33.400Z', level: 'error', message: 'update failed: EACCES /data/addons/@dominevo/pipeline', scope: 'updater' },
+  { id: '5', time: '2026-12-13T10:20:34.500Z', level: 'info', message: 'retrying in 5 s', scope: 'updater' },
+]
+
+function Block({ title, children }: { readonly title: string; readonly children: React.ReactNode }): React.JSX.Element {
+  const { colors } = useTheme()
+  return (
+    <View style={styles.block}>
+      <Text accessibilityRole="header" style={[styles.heading, { color: colors.foregroundMuted }]}>{title}</Text>
+      {children}
+    </View>
+  )
+}
+
+export function KitShowroomScreen(): React.JSX.Element {
+  const { colors } = useTheme()
+  useShellHeader({ title: 'Kit showroom', back: 'auto' })
+  const [tab, setTab] = useState('nodes')
+  const [many, setMany] = useState('a')
+  const [query, setQuery] = useState('')
+  const [multi, setMulti] = useState<readonly string[]>(['online'])
+  const [single, setSingle] = useState<readonly string[]>([])
+  const [secretSet, setSecretSet] = useState<SecretChange>({ kind: 'keep' })
+  const [secretNew, setSecretNew] = useState<SecretChange>({ kind: 'keep' })
+  const [secretClear, setSecretClear] = useState<SecretChange>({ kind: 'clear' })
+  const [sheet, setSheet] = useState(false)
+  const [values, setValues] = useState<Record<string, string>>({ name: '', url: 'hub.local' })
+  const [token, setToken] = useState<SecretChange>({ kind: 'keep' })
+
+  return (
+    <KeyboardAwareScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={[styles.page, { paddingTop: SPACING.xl }]}>
+      <Block title="StatusPill">
+        <View style={styles.wrap}>
+          {STATUS_KINDS.map((s) => (
+            <StatusPill key={s} status={s} />
+          ))}
+          <StatusPill status="online" size="sm" label="3 nodes up" />
+        </View>
+      </Block>
+
+      <Block title="StatTile">
+        <View style={styles.row}>
+          <StatTile label="CPU" value={42} unit="%" trend={{ delta: 3, goodWhen: 'down' }}>
+            <Sparkline samples={SERIES} label="CPU, last 12 readings" />
+          </StatTile>
+          <StatTile label="Memory" value={null} unit="GB" />
+        </View>
+        <View style={styles.row}>
+          <StatTile label="Errors" value={0} trend={{ delta: -2, goodWhen: 'down' }} />
+          <StatTile label="Uptime" value="3d 4h" />
+        </View>
+      </Block>
+
+      <Block title="KeyValueCard">
+        <KeyValueCard
+          title="Node"
+          items={[
+            { key: 'v', label: 'Version', value: '1.164.2' },
+            { key: 'id', label: 'Node id', value: 'hub-main', mono: true },
+            { key: 'ram', label: 'RAM', value: 7.5, unit: 'GB' },
+            { key: 'disk', label: 'Disk free', value: null, unit: 'GB' },
+          ]}
+        />
+      </Block>
+
+      <Block title="Sparkline">
+        <View style={styles.row}>
+          <Sparkline samples={SERIES} label="With a gap" tone="primary" />
+          <Sparkline samples={[3, 3, 3, 3]} label="Flat" tone="info" />
+          <Sparkline samples={[null, 4, null, 9, null]} label="Isolated points" tone="warning" />
+          <Sparkline samples={[]} label="Empty" tone="muted" />
+        </View>
+      </Block>
+
+      <Block title="SegmentedTabs">
+        <SegmentedTabs
+          options={[{ id: 'nodes', label: 'Nodes' }, { id: 'addons', label: 'Addons', count: 12 }, { id: 'logs', label: 'Logs', disabled: true }]}
+          value={tab}
+          onChange={setTab}
+        />
+        <SegmentedTabs
+          options={['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, label: `Section ${id.toUpperCase()}`, count: id === 'c' ? 0 : null }))}
+          value={many}
+          onChange={setMany}
+        />
+      </Block>
+
+      <Block title="SearchField + FilterChips">
+        <SearchField value={query} onChange={setQuery} placeholder="Search addons" />
+        <FilterChips
+          options={[{ id: 'online', label: 'Online' }, { id: 'failed', label: 'Failed' }, { id: 'updating', label: 'Updating' }, { id: 'off', label: 'Disabled', disabled: true }]}
+          selected={multi}
+          onChange={setMulti}
+        />
+        <FilterChips options={[{ id: 'hub', label: 'Hub' }, { id: 'agent', label: 'Agents' }]} selected={single} onChange={setSingle} mode="single" />
+      </Block>
+
+      <Block title="LogView">
+        <View style={styles.logs}>
+          <LogView lines={LOGS} />
+        </View>
+      </Block>
+
+      <Block title="JobProgress">
+        <JobProgress title="Update addon-pipeline" state={{ kind: 'queued' }} />
+        <JobProgress title="Update addon-pipeline" state={{ kind: 'running', progress: { kind: 'known', fraction: 0.62 } }} />
+        <JobProgress title="Apply server update" state={{ kind: 'running', progress: { kind: 'unknown' } }} />
+        <JobProgress title="Restart runner" state={{ kind: 'succeeded' }} />
+        <JobProgress title="Update addon-ai" state={{ kind: 'failed', error: { name: 'EACCES', message: 'permission denied, open /data/addons' } }} onRetry={() => undefined} />
+      </Block>
+
+      <Block title="SecretField">
+        <SecretField label="API token (set)" isSet change={secretSet} onChange={setSecretSet} />
+        <SecretField label="API token (not set)" isSet={false} change={secretNew} onChange={setSecretNew} />
+        <SecretField label="API token (clearing)" isSet change={secretClear} onChange={setSecretClear} />
+        <SecretField label="API token (error)" isSet={false} change={{ kind: 'keep' }} onChange={() => undefined} error="Required" />
+      </Block>
+
+      <Block title="FormSheet">
+        <Button label="Open form" kind="secondary" onPress={() => setSheet(true)} />
+        <FormSheet
+          visible={sheet}
+          title="Add integration"
+          fields={[
+            { id: 'name', label: 'Name', required: true },
+            { id: 'url', label: 'Address', help: 'Host or URL' },
+            { id: 'token', label: 'Token', kind: 'secret', required: true, isSet: false },
+          ]}
+          values={values}
+          secrets={{ token }}
+          onChange={(id, v) => setValues((p) => ({ ...p, [id]: v }))}
+          onSecretChange={(_id, c) => setToken(c)}
+          onSubmit={() => setSheet(false)}
+          onCancel={() => setSheet(false)}
+        />
+      </Block>
+
+      <Block title="CodeBlock">
+        <CodeBlock code={{ node: 'hub-main', runners: [{ id: 'pipeline', state: 'running', restarts: 0 }], note: 'a long line that must scroll sideways instead of wrapping around the card' }} />
+      </Block>
+    </KeyboardAwareScrollView>
+  )
+}
+
+const styles = StyleSheet.create({
+  page: { paddingHorizontal: SCREEN_GUTTER, paddingBottom: SPACING['3xl'], gap: SPACING['2xl'] },
+  block: { gap: SPACING.lg },
+  heading: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.bold, textTransform: 'uppercase' },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.md },
+  row: { flexDirection: 'row', gap: SPACING.lg, alignItems: 'flex-start' },
+  logs: { height: 220 },
+})

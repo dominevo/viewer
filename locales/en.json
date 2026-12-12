@@ -5083,6 +5083,53 @@
         "notSent": "not sent",
         "unknown": "not attached"
       }
+    },
+    "kit": {
+      "status": {
+        "online": "Online",
+        "degraded": "Degraded",
+        "failed": "Failed",
+        "updating": "Updating",
+        "offline": "Offline",
+        "unknown": "Unknown"
+      },
+      "search": {
+        "placeholder": "Search",
+        "clear": "Clear search"
+      },
+      "logs": {
+        "follow": "Follow",
+        "level": {
+          "error": "Error",
+          "warn": "Warn",
+          "info": "Info",
+          "debug": "Debug"
+        }
+      },
+      "job": {
+        "queued": "Queued",
+        "running": "Running",
+        "succeeded": "Done",
+        "failed": "Failed"
+      },
+      "secret": {
+        "set": "Set",
+        "not-set": "Not set",
+        "will-replace": "Will be replaced on save",
+        "will-clear": "Will be removed on save",
+        "placeholder": "Enter a value",
+        "show": "Show",
+        "hide": "Hide",
+        "clear": "Clear",
+        "undo": "Undo"
+      },
+      "form": {
+        "required": "Required"
+      },
+      "code": {
+        "copy": "Copy",
+        "copied": "Copied"
+      }
     }
   },
   "prototype": {

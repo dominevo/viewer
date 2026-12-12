@@ -5083,6 +5083,53 @@
         "notSent": "non inviato",
         "unknown": "non allegato"
       }
+    },
+    "kit": {
+      "status": {
+        "online": "Online",
+        "degraded": "Degradato",
+        "failed": "In errore",
+        "updating": "In aggiornamento",
+        "offline": "Offline",
+        "unknown": "Sconosciuto"
+      },
+      "search": {
+        "placeholder": "Cerca",
+        "clear": "Cancella ricerca"
+      },
+      "logs": {
+        "follow": "Segui",
+        "level": {
+          "error": "Errori",
+          "warn": "Avvisi",
+          "info": "Info",
+          "debug": "Debug"
+        }
+      },
+      "job": {
+        "queued": "In coda",
+        "running": "In corso",
+        "succeeded": "Completato",
+        "failed": "Non riuscito"
+      },
+      "secret": {
+        "set": "Impostato",
+        "not-set": "Non impostato",
+        "will-replace": "Verrà sostituito al salvataggio",
+        "will-clear": "Verrà rimosso al salvataggio",
+        "placeholder": "Inserisci un valore",
+        "show": "Mostra",
+        "hide": "Nascondi",
+        "clear": "Rimuovi",
+        "undo": "Annulla"
+      },
+      "form": {
+        "required": "Obbligatorio"
+      },
+      "code": {
+        "copy": "Copia",
+        "copied": "Copiato"
+      }
     }
   },
   "prototype": {

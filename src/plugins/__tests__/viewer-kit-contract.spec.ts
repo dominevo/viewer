@@ -89,6 +89,17 @@ describe('viewer-kit contract', () => {
     expect(doc).toMatch(/Host API 5/)
   })
 
+  it('exports the 1178 building blocks, and the doc names each (host API 5, unshipped: no further bump)', () => {
+    const kit = read('../viewer-kit.ts')
+    const doc = read('../../../docs/plugin-host-api.md')
+    const names = ['StatusPill', 'StatTile', 'KeyValueCard', 'Sparkline', 'SegmentedTabs', 'SearchField', 'FilterChips', 'LogView', 'JobProgress', 'FormSheet', 'SecretField', 'CodeBlock']
+    for (const name of names) {
+      expect(kit).toMatch(new RegExp(`export \\{ ${name},`))
+      expect(doc).toMatch(new RegExp(`${name}(<T>)?\\(`))
+    }
+    expect(read('../host-registry.ts')).toContain('export const HOST_API = 5')
+  })
+
   it('the settings form writes only through Save: no write from a field handler', () => {
     const form = read('../kit-settings-form.tsx')
     const fields = read('../kit-settings-fields.tsx')

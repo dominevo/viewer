@@ -97,7 +97,7 @@ export const FilterChip = memo(function FilterChip({
         onPress={onPress}
         disabled={disabled}
         accessibilityRole={role}
-        accessibilityState={role === 'tab' ? { disabled, selected: active } : { disabled }}
+        accessibilityState={{ disabled, selected: active }}
         accessibilityLabel={accessibilityLabel ?? text}
         style={[
           styles.chip,
