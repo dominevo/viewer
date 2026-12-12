@@ -20,6 +20,7 @@ import * as ViewerKit from './viewer-kit.js'
 import { MarkingVideo } from './marking-video.js'
 import { RememberingNavigationContainer } from './remembering-navigation.js'
 import { volumeManagerFor } from './volume-manager-stub.js'
+import { webviewFor } from './webview-host.js'
 
 // Native modules a binary may lack: loaded on the first require of a plugin that asks for them, so a
 // missing one fails only that plugin (an import here would break every plugin, and the app's plugin host).
@@ -28,10 +29,7 @@ const LAZY: LazyHostModules = {
   'expo-screen-orientation': () => require('expo-screen-orientation'),
   'react-native-volume-manager': () => volumeManagerFor(ReactNative.Platform.OS, () => require('react-native-volume-manager')),
   // API 5. No web build exists: a plugin renders DOM on web and must not require it there.
-  'react-native-webview': () => {
-    if (ReactNative.Platform.OS === 'web') throw new Error('react-native-webview has no web build; render DOM on web') // i18n-ok: logged diagnostic, never drawn
-    return require('react-native-webview')
-  },
+  'react-native-webview': () => webviewFor(ReactNative.Platform.OS, () => require('react-native-webview')),
 }
 
 let shared: HostRequire | null = null

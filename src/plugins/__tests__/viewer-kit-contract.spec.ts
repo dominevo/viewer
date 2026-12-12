@@ -85,7 +85,8 @@ describe('viewer-kit contract', () => {
     for (const name of ['AppSections(props', 'useAppSectionsHidden(hidden: boolean)', 'useAppSectionsSettingsAction()', 'KitColumn<Row>', 'mode?:', 'defaultOrder?', 'control?', 'badges?', 'menu?', 'dimmed?', 'titleLines?']) {
       expect(doc).toContain(name)
     }
-    expect(doc).toMatch(/hostApi: 4/i)
+    expect(doc).toMatch(/declares `hostApi: 4`/)
+    expect(doc).toMatch(/Host API 5/)
   })
 
   it('the settings form writes only through Save: no write from a field handler', () => {

@@ -25,10 +25,10 @@ Root props: `{ appId: string, initialPath: string }`. The root is mounted inside
 `react-native`, `react-native-video`, `expo-image`, `react-native-safe-area-context`,
 `expo-linear-gradient`, `@tanstack/react-query` (the app's own client), `@react-navigation/native`,
 `@react-navigation/native-stack`, `@dominevo/viewer-kit`, and (API 2, native code already in the binary)
-`@react-native-async-storage/async-storage`, `expo-screen-orientation`, `react-native-volume-manager`, and (API 5) `react-native-webview` (native only: it has no web build and throws a named error there, so a plugin renders DOM on web and declares `hostApi: 5` when it requires it)
+`@react-native-async-storage/async-storage`, `expo-screen-orientation`, `react-native-volume-manager`, and (API 5) `react-native-webview` (native only: it has no web build and fails there with `module react-native-webview is not available in this build of the app (host API 5)`, so a plugin renders DOM on web and declares `hostApi: 5` when it requires it)
 (on web the volume manager is a no-op stub with the same API). Pure-JS dependencies (zustand, …) are bundled
 by the plugin; `expo-router` is not provided: a plugin navigates with `@react-navigation/native-stack` inside
-its own independent navigation tree. The same ids are `RN_PLUGIN_HOST_MODULES` in `scripts/build-rn-plugin.ts`.
+its own independent navigation tree. The server's plugin build (`scripts/build-rn-plugin.ts`, `RN_PLUGIN_HOST_MODULES`) must list `react-native-webview` too, or a plugin bundles its own copy.
 
 ## `@dominevo/viewer-kit` v2
 
@@ -243,4 +243,4 @@ API 3 raises the floor for an app that draws its section title with the kit's `S
 
 ## Host API 5
 
-API 5 adds the module id `react-native-webview` (native only). A plugin that requires it declares `hostApi: 5`, so an older viewer refuses it with the "update the app" screen by version instead of failing on the missing module. On web the module is not provided (no web build): the plugin renders DOM there and never requires it.
+API 5 adds the module id `react-native-webview` (native only). A plugin that requires it declares `hostApi: 5`, so an older viewer refuses it with the "update the app" screen by version instead of failing on the missing module. On web the require throws "module react-native-webview is not available in this build of the app (host API 5)" (no web build): the plugin renders DOM there and never requires it.
