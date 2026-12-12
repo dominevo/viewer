@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.79',
+    date: '2026-12-12',
+    notes: {
+      en: [
+        'Notification rules keep and show how long a sensor must stay in a state',
+        'Notification rules keep and show a sensor-reading condition',
+        'A notification schedule can now end at midnight',
+      ],
+      it: [
+        'Le regole di notifica mantengono e mostrano per quanto un sensore resta in uno stato',
+        'Le regole di notifica mantengono e mostrano una condizione sulla lettura di un sensore',
+        'Una fascia oraria delle notifiche ora può finire a mezzanotte',
+      ],
+    },
+  },
+  {
     version: '0.1.78',
     date: '2026-12-11',
     notes: {
