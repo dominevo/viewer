@@ -728,3 +728,59 @@ describe('a binary without key slots keeps the one shared key (planning#1118)', 
     expect(t.getQueue().map((e) => [e.deviceId, e.hubKey])).toEqual([['fake-device-1', 'hub-a']])
   })
 })
+
+describe('registration coordinator: the call token (planning#972)', () => {
+  const REF = { deviceId: 'fake-device-1', relayDeviceId: 'fake-relay-1', appAttestKeyId: 'fake-attest-1' }
+
+  it('hands the call token to the provider (relay and hub) and remembers it with the hub id', async () => {
+    const t = setup({ readCallToken: async () => 'voip-1' })
+    expect((await t.coordinator.sync()).kind).toBe('registered')
+    expect(t.provider.callTokens).toEqual([{ ref: REF, voipToken: 'voip-1' }])
+    expect(t.getMeta()?.voipToken).toBe('voip-1')
+    expect(t.getMeta()?.hubId).toBe('fake-hub')
+  })
+
+  it('asks again only when the token changed: a rotated token follows, an unchanged one is not re-sent', async () => {
+    let voip: string | null = 'voip-1'
+    const t = setup({ readCallToken: async () => voip })
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    expect(t.provider.callTokens).toHaveLength(1)
+    voip = 'voip-2'
+    await t.coordinator.sync()
+    expect(t.provider.callTokens.map((c) => c.voipToken)).toEqual(['voip-1', 'voip-2'])
+    expect(t.getMeta()?.voipToken).toBe('voip-2')
+  })
+
+  it('withdraws a token the system took away (null), and forgets it only once the provider took the withdrawal', async () => {
+    let voip: string | null = 'voip-1'
+    const t = setup({ readCallToken: async () => voip })
+    await t.coordinator.sync()
+    voip = null
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' }, ['setCallToken'])
+    await t.coordinator.sync()
+    expect(t.getMeta()?.voipToken).toBe('voip-1')
+    t.provider.failNextWith(null)
+    await t.coordinator.sync()
+    expect(t.provider.callTokens.at(-1)).toEqual({ ref: REF, voipToken: null })
+    expect(t.getMeta()?.voipToken).toBeUndefined()
+  })
+
+  it('a call token that fails never fails the registration, and is retried on the next sync', async () => {
+    const onError = vi.fn()
+    const t = setup({ readCallToken: async () => 'voip-1', onError })
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' }, ['setCallToken'])
+    expect(await t.coordinator.sync()).toEqual({ kind: 'registered', deviceId: 'fake-device-1' })
+    expect(t.getMeta()?.voipToken).toBeUndefined()
+    expect(onError).toHaveBeenCalledWith('call token could not be registered', 'unreachable')
+    t.provider.failNextWith(null)
+    await t.coordinator.sync()
+    expect(t.getMeta()?.voipToken).toBe('voip-1')
+  })
+
+  it('a build without a call token never touches it', async () => {
+    const t = setup()
+    await t.coordinator.sync()
+    expect(t.provider.callTokens).toHaveLength(0)
+  })
+})

@@ -50,11 +50,18 @@ export interface PushRegistrationFailure {
 
 export type PushRegisterResult = { readonly ok: true; readonly registration: PushRegistration } | PushRegistrationFailure
 export type PushUnregisterResult = { readonly ok: true } | PushRegistrationFailure
+/** The call token reached BOTH the relay and the hub; `hubId` is the hub's id at the relay (the name a ring carries). */
+export type PushCallTokenResult = { readonly ok: true; readonly hubId: string } | PushRegistrationFailure
 
 export interface PushRegistrationProvider {
   register(request: PushRegistrationRequest): Promise<PushRegisterResult>
   /** The APNs token changed. `rejected` means the registration is gone and the phone must register again. */
   updateToken(ref: PushRegistrationRef, apnsToken: string): Promise<PushUnregisterResult>
+  /**
+   * Hands the phone's CALL token (PushKit) to the relay, which holds it to send, AND to the hub, which reads it to
+   * know the phone can be rung (planning#972). `null` withdraws it at both. Relay first; ok only when both took it.
+   */
+  setCallToken(ref: PushRegistrationRef, voipToken: string | null): Promise<PushCallTokenResult>
   /** The phone made a new key (the old one was lost, or a rotation). */
   rotateKey(ref: PushRegistrationRef, publicKeyJwk: string, keyFingerprint: string): Promise<PushUnregisterResult>
   /**

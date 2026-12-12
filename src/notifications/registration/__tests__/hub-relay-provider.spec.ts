@@ -165,3 +165,35 @@ describe('hub relay provider', () => {
     expect(await t.provider.unregister({ deviceId: 'not-a-number' })).toEqual({ ok: true })
   })
 })
+
+describe('hub relay provider: the call token (planning#972)', () => {
+  const REF = { deviceId: '42', relayDeviceId: RELAY_ID, appAttestKeyId: 'attest-key' }
+
+  it('reaches BOTH the relay (a PATCH) and the hub (updatePush), and names the hub the relay knows', async () => {
+    const t = setup()
+    expect(await t.provider.setCallToken(REF, 'ab12cd')).toEqual({ ok: true, hubId: 'hub-0001-aaaa' })
+    const patch = t.relayCalls.find((c) => c.init.method === 'PATCH')
+    expect(patch?.url).toBe(`https://relay.example.test/api/v1/relay/devices/${RELAY_ID}`)
+    expect(patch?.init.body).toBe('{"voipToken":"ab12cd"}')
+    expect(t.hubCalls).toContainEqual(['updatePush', { deviceId: 42, installationId: 'install-1', voipToken: 'ab12cd' }])
+  })
+
+  it('withdraws at both with null', async () => {
+    const t = setup()
+    await t.provider.setCallToken(REF, null)
+    expect(t.relayCalls.find((c) => c.init.method === 'PATCH')?.init.body).toBe('{"voipToken":null}')
+    expect(t.hubCalls).toContainEqual(['updatePush', { deviceId: 42, installationId: 'install-1', voipToken: null }])
+  })
+
+  it('does not tell the hub about a token the relay refused', async () => {
+    const t = setup({ challengeStatus: 503 })
+    expect(await t.provider.setCallToken(REF, 'ab12cd')).toEqual({ ok: false, reason: 'unreachable' })
+    expect(t.hubCalls.filter(([name]) => name === 'updatePush')).toHaveLength(0)
+  })
+
+  it('a registration with no relay ids has nothing to patch', async () => {
+    const t = setup()
+    expect(await t.provider.setCallToken({ deviceId: '42' }, 'ab12cd')).toEqual({ ok: false, reason: 'rejected' })
+    expect(t.relayCalls).toHaveLength(0)
+  })
+})

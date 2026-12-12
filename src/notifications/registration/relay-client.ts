@@ -55,6 +55,11 @@ export interface RelayRegistered {
 export interface RelayClient {
   register(input: { appId: string; apnsToken: string; hubId: string | null }): Promise<RelayResult<RelayRegistered>>
   updateToken(input: { relayDeviceId: string; appAttestKeyId: string; apnsToken: string }): Promise<RelayResult<void>>
+  /**
+   * The phone's CALL token (PushKit), by assertion; `null` withdraws it. A separate call from the alert token: the
+   * relay takes it only on a PATCH, never on the registration (planning#972).
+   */
+  setVoipToken(input: { relayDeviceId: string; appAttestKeyId: string; voipToken: string | null }): Promise<RelayResult<void>>
   revoke(input: { relayDeviceId: string; credential: string }): Promise<RelayResult<void>>
   /** Revoke with an App Attest assertion (no body), for a device whose credential was never kept. */
   revokeByAssertion(input: { relayDeviceId: string; appAttestKeyId: string }): Promise<RelayResult<void>>
@@ -120,6 +125,34 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
     return value === null ? { ok: false, reason: 'rejected' } : { ok: true, value }
   }
 
+  /** One App Attest assertion over the raw body of a PATCH of the relay device. */
+  async function patchDevice(relayDeviceId: string, appAttestKeyId: string, body: string): Promise<RelayResult<void>> {
+    const issued = await challenge()
+    if (!issued.ok) return issued
+    const path = `${API_PREFIX}/devices/${relayDeviceId}`
+    let assertion: string
+    try {
+      const canonical = ['v1', 'assert', 'PATCH', path, issued.value, toHex(sha256(encode(body)))].join('|')
+      assertion = await deps.attest.assert(appAttestKeyId, clientDataHash(canonical))
+    } catch {
+      return { ok: false, reason: 'rejected' }
+    }
+    const answer = await send(path, {
+      method: 'PATCH',
+      headers: {
+        'content-type': 'application/json',
+        'x-relay-challenge': issued.value,
+        'x-relay-assertion': assertion,
+      },
+      body,
+    })
+    if (answer === null) return { ok: false, reason: 'unreachable' }
+    // A revoked device answers 403 {status:'revoked'}: not an authorization problem, the device must be made again.
+    if (answer.status === 403 && stringField(answer.body, 'status') === 'revoked') return { ok: false, reason: 'rejected' }
+    if (answer.status < 200 || answer.status >= 300) return { ok: false, reason: failureOf(answer.status) }
+    return { ok: true, value: undefined }
+  }
+
   return {
     async register({ appId, apnsToken, hubId }) {
       const issued = await challenge()
@@ -154,33 +187,11 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
       return { ok: true, value: { relayDeviceId, sendCredential, appAttestKeyId: keyId } }
     },
 
-    async updateToken({ relayDeviceId, appAttestKeyId, apnsToken }) {
-      const issued = await challenge()
-      if (!issued.ok) return issued
-      const path = `${API_PREFIX}/devices/${relayDeviceId}`
-      const body = JSON.stringify({ apnsToken })
-      let assertion: string
-      try {
-        const canonical = ['v1', 'assert', 'PATCH', path, issued.value, toHex(sha256(encode(body)))].join('|')
-        assertion = await deps.attest.assert(appAttestKeyId, clientDataHash(canonical))
-      } catch {
-        return { ok: false, reason: 'rejected' }
-      }
-      const answer = await send(path, {
-        method: 'PATCH',
-        headers: {
-          'content-type': 'application/json',
-          'x-relay-challenge': issued.value,
-          'x-relay-assertion': assertion,
-        },
-        body,
-      })
-      if (answer === null) return { ok: false, reason: 'unreachable' }
-      // A revoked device answers 403 {status:'revoked'}: not an authorization problem, the device must be made again.
-      if (answer.status === 403 && stringField(answer.body, 'status') === 'revoked') return { ok: false, reason: 'rejected' }
-      if (answer.status < 200 || answer.status >= 300) return { ok: false, reason: failureOf(answer.status) }
-      return { ok: true, value: undefined }
-    },
+    updateToken: ({ relayDeviceId, appAttestKeyId, apnsToken }) =>
+      patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ apnsToken })),
+
+    setVoipToken: ({ relayDeviceId, appAttestKeyId, voipToken }) =>
+      patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ voipToken })),
 
     async revokeByAssertion({ relayDeviceId, appAttestKeyId }) {
       const issued = await challenge()

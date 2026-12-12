@@ -8,6 +8,7 @@
  */
 import type { HubDeviceDescription, HubPushApi } from './hub-push-calls.js'
 import type {
+  PushCallTokenResult,
   PushRegisterResult,
   PushRegistrationFailure,
   PushRegistrationProvider,
@@ -125,6 +126,29 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
         apnsToken,
       })
       return updated.ok ? { ok: true } : updated
+    },
+
+    async setCallToken(ref: PushRegistrationRef, voipToken: string | null): Promise<PushCallTokenResult> {
+      const deviceId = parseDeviceId(ref)
+      if (deviceId === null || ref.relayDeviceId === undefined || ref.appAttestKeyId === undefined) {
+        return { ok: false, reason: 'rejected' }
+      }
+      const relay = await relayFor()
+      if (!relay.ok) return relay
+      // The relay sends, the hub decides who may be rung: both must hold the token, the relay first (a hub that
+      // believes in a token the relay lacks would ring nobody, and say so only in its log).
+      const held = await relay.relay.setVoipToken({
+        relayDeviceId: ref.relayDeviceId,
+        appAttestKeyId: ref.appAttestKeyId,
+        voipToken,
+      })
+      if (!held.ok) return held
+      const updated = await deps.hub.updatePush({
+        deviceId,
+        installationId: await deps.identity.installationId(),
+        voipToken,
+      })
+      return updated.ok ? { ok: true, hubId: relay.hubId } : updated
     },
 
     async rotateKey(ref, publicKeyJwk, keyFingerprint): Promise<PushUnregisterResult> {

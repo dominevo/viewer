@@ -77,6 +77,8 @@ function parseMeta(parsed: unknown): LegacyRegistrationMeta | null {
     relayDeviceId: optionalString(parsed, 'relayDeviceId'),
     appAttestKeyId: optionalString(parsed, 'appAttestKeyId'),
     ...(Reflect.get(parsed, 'keySlot') === 'legacy' ? { keySlot: 'legacy' as const } : {}),
+    voipToken: optionalString(parsed, 'voipToken'),
+    hubId: optionalString(parsed, 'hubId'),
     refusedBy: stringList(Reflect.get(parsed, 'refusedBy')),
   }
 }
@@ -262,6 +264,40 @@ export async function resolveRegistrationProvider(): Promise<PushRegistrationPro
   })
 }
 
+/** The PushKit call token, or null: a binary without the ring, a build with it switched off, or none handed out yet. */
+async function readVoipToken(): Promise<string | null> {
+  try {
+    const kit = await import('dominevo-push-kit')
+    return kit.isRingAvailable ? await kit.voipToken() : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The saved server a ring came from: the one whose registration holds the hub id the ring names (the id the relay
+ * knows the hub by, stored when the call token was handed over). `null` when no registration says so.
+ */
+export async function findServerForRelayHub(relayHubId: string): Promise<string | null> {
+  for (const hubKey of await metaStore.listHubKeys()) {
+    if ((await metaStore.load(hubKey))?.hubId === relayHubId) return hubKey
+  }
+  return null
+}
+
+/** This phone's device id at one saved hub (null: the bound one), from its push registration; null when it has none. */
+export async function personalDeviceIdAtHub(hubKey: string | null): Promise<number | null> {
+  const key = hubKey ?? hubServerId
+  if (key === null) return null
+  const id = Number((await metaStore.load(key))?.deviceId)
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+/** The installation id the hub knows this phone by. */
+export function personalInstallationId(): Promise<string> {
+  return createPersonalDeviceIdentity().installationId()
+}
+
 let coordinator: RegistrationCoordinator | null = null
 
 function getCoordinator(): RegistrationCoordinator {
@@ -277,6 +313,7 @@ function getCoordinator(): RegistrationCoordinator {
       if (!(await getNotificationsEnabled())) return null
       return (await fetchAndStorePushToken().catch(() => null)) ?? (await getPushToken())
     },
+    readCallToken: readVoipToken,
     appId: Constants.expoConfig?.ios?.bundleIdentifier ?? '',
     // the name the operator confirmed on the first-run screen wins: `register` would otherwise rename the record
     deviceName: () => chosenDeviceName() ?? defaultDeviceName(),

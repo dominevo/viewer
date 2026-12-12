@@ -218,3 +218,38 @@ describe('relay client: revoke with the credential', () => {
     })
   })
 })
+
+describe('relay client: the call token (planning#972)', () => {
+  const PATH = `/api/v1/relay/devices/${REGISTERED.relayDeviceId}`
+
+  it('PATCHes {voipToken} under an assertion over the raw body, and null withdraws it', async () => {
+    const t = setup([
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 200, body: { status: 'ok' } },
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 200, body: { status: 'ok' } },
+    ])
+    const input = { relayDeviceId: REGISTERED.relayDeviceId, appAttestKeyId: 'KEY-ID+/=' }
+    expect(await t.client.setVoipToken({ ...input, voipToken: 'ab12' })).toEqual({ ok: true, value: undefined })
+    expect(await t.client.setVoipToken({ ...input, voipToken: null })).toEqual({ ok: true, value: undefined })
+    const [, first, , second] = t.calls
+    expect(first?.url).toBe(`${BASE}${PATH}`)
+    expect(first?.init.method).toBe('PATCH')
+    expect(first?.init.body).toBe('{"voipToken":"ab12"}')
+    expect(second?.init.body).toBe('{"voipToken":null}')
+    const canonical = canonicalAssertion({ method: 'PATCH', path: PATH, challenge: CHALLENGE, body: Buffer.from('{"voipToken":"ab12"}') })
+    expect(t.hashes.assert[0]).toEqual(['KEY-ID+/=', b64Sha(canonical)])
+    expect(first?.init.headers['x-relay-assertion']).toBe('ASSERTION==')
+  })
+
+  it('a device the relay gave up on is a rejection, not an authorization problem', async () => {
+    const t = setup([
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 403, body: { status: 'revoked' } },
+    ])
+    expect(await t.client.setVoipToken({ relayDeviceId: REGISTERED.relayDeviceId, appAttestKeyId: 'k', voipToken: 'ab12' })).toEqual({
+      ok: false,
+      reason: 'rejected',
+    })
+  })
+})

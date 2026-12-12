@@ -37,6 +37,10 @@ export interface RegistrationMeta {
   readonly appAttestKeyId?: string
   /** `legacy`: this hub keeps using the one shared key of an earlier build. Absent: the hub has its own key slot. */
   readonly keySlot?: 'legacy'
+  /** The call token (PushKit) both the relay and this hub hold for the phone; absent: none handed over. */
+  readonly voipToken?: string
+  /** This hub's id at the relay: the name a ring carries, so an answered ring finds its saved server. */
+  readonly hubId?: string
 }
 
 /** Where a hub's push key and registration live natively: its own slot, or the legacy one an earlier build wrote. */
@@ -111,6 +115,11 @@ export interface CoordinatorDeps {
   readonly isEnabled: () => Promise<boolean>
   /** The current APNs token, or null when there is none. */
   readonly readToken: () => Promise<string | null>
+  /**
+   * The phone's current CALL token (PushKit), or null when it has none (a build without the ring, no token yet, or
+   * the system withdrew it). Absent: this build never registers a call token.
+   */
+  readonly readCallToken?: () => Promise<string | null>
   readonly appId: string
   readonly deviceName: () => string
   /** `hubKey` is the hub the state belongs to: a state is never shown for another hub. */
@@ -375,7 +384,44 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     return { kind: 'registered', deviceId: meta.deviceId }
   }
 
+  /**
+   * The call token goes to the relay AND the hub, and is remembered only once both took it: a failed half is
+   * retried on the next sync, and a token the system rotated or withdrew follows the same path. It never fails the
+   * registration (the alert push works without a call).
+   */
+  async function syncCallToken(provider: PushRegistrationProvider, hubKey: string): Promise<void> {
+    if (deps.readCallToken === undefined) return
+    const meta = await deps.meta.load(hubKey)
+    if (meta === null) return
+    let voipToken: string | null
+    try {
+      voipToken = await deps.readCallToken()
+    } catch (e: unknown) {
+      deps.onError('call token could not be read', e)
+      return
+    }
+    if (voipToken === (meta.voipToken ?? null) && (voipToken === null || meta.hubId !== undefined)) return
+    if (!(await stillSaved(hubKey))) return
+    const result = await provider.setCallToken(refOf(meta), voipToken)
+    if (!result.ok) {
+      deps.onError('call token could not be registered', result.reason)
+      return
+    }
+    if (!(await stillSaved(hubKey))) return
+    const { voipToken: _held, ...rest } = meta
+    await deps.meta.save(hubKey, { ...rest, hubId: result.hubId, ...(voipToken === null ? {} : { voipToken }) })
+  }
+
   async function run(hubKey: string | null): Promise<RegistrationState> {
+    const used: { provider: PushRegistrationProvider | null } = { provider: null }
+    const state = await registerAndKeep(hubKey, used)
+    if (state.kind === 'registered' && hubKey !== null && used.provider !== null) {
+      await syncCallToken(used.provider, hubKey).catch((e: unknown) => deps.onError('call token sync failed', e))
+    }
+    return state
+  }
+
+  async function registerAndKeep(hubKey: string | null, used: { provider: PushRegistrationProvider | null }): Promise<RegistrationState> {
     if (!(await deps.native.isAvailable())) return NOT_REGISTERED
     perHub = await deps.native.keySlots()
     const enabled = await deps.isEnabled()
@@ -385,6 +431,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       (await deps.meta.loadLegacy()) !== null ||
       (await deps.meta.loadToRevoke()).length > 0
     const provider = enabled || owed ? await deps.resolveProvider() : null
+    used.provider = provider
     if (!enabled) {
       await wipeAll(provider, hubKey)
       return NOT_REGISTERED
