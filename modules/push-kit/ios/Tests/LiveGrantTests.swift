@@ -40,7 +40,7 @@ final class LiveGrantTests: XCTestCase {
 
   func test200BuildsFragmentUrl() {
     let out = LiveGrant.outcome(
-      for: response(200, #"{"embedUrl":"https://hub.example.com/embed/live?cam=1","shareToken":"a b/c+d","expiresAt":"2026-12-12T00:00:00Z"}"#))
+      for: response(200, #"{"embedUrl":"https://hub.example.com/embed/live?cam=1","shareToken":"a b/c+d","expiresAt":1797069600000}"#))
     XCTAssertEqual(out.liveURL?.absoluteString, "https://hub.example.com/embed/live?cam=1#t=a%20b%2Fc%2Bd")
     XCTAssertNil(out.failure)
     XCTAssertNil(out.liveURL?.query?.range(of: "a%20b"))

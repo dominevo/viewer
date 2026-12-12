@@ -44,12 +44,21 @@ public enum LiveGrant {
     public let logLine: String
     /// The token for the control chips, when the hub sent a usable hub origin.
     public let pass: LivePass?
+    /// No HTTP answer came back at all (network, timeout): the only case the grant may be tried again.
+    public let noHTTPAnswer: Bool
+    /// A redacted line worth a warning (the hub origin did not match the grant's).
+    public let warning: String?
 
-    public init(liveURL: URL?, failure: Failure?, logLine: String, pass: LivePass? = nil) {
+    public init(
+      liveURL: URL?, failure: Failure?, logLine: String, pass: LivePass? = nil, noHTTPAnswer: Bool = false,
+      warning: String? = nil
+    ) {
       self.liveURL = liveURL
       self.failure = failure
       self.logLine = logLine
       self.pass = pass
+      self.noHTTPAnswer = noHTTPAnswer
+      self.warning = warning
     }
 
     /// A pass read back from the keychain: no exchange happened.
@@ -69,10 +78,23 @@ public enum LiveGrant {
   private struct Body: Decodable {
     let embedUrl: String?
     let shareToken: String?
-    let expiresAt: String?
+    /// Epoch milliseconds (a JSON number); a value of another shape is "absent", never a failed body.
+    let expiresAt: Double?
     let hubBase: String?
     let deviceId: Int?
     let error: String?
+
+    enum CodingKeys: String, CodingKey { case embedUrl, shareToken, expiresAt, hubBase, deviceId, error }
+
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      embedUrl = try? c.decode(String.self, forKey: .embedUrl)
+      shareToken = try? c.decode(String.self, forKey: .shareToken)
+      expiresAt = try? c.decode(Double.self, forKey: .expiresAt)
+      hubBase = try? c.decode(String.self, forKey: .hubBase)
+      deviceId = try? c.decode(Int.self, forKey: .deviceId)
+      error = try? c.decode(String.self, forKey: .error)
+    }
   }
 
   /// https only, like a LIVE page.
@@ -94,32 +116,42 @@ public enum LiveGrant {
   private static let unreserved = CharacterSet(
     charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
 
-  private static func date(_ raw: String?) -> Date? {
-    guard let raw else { return nil }
-    let plain = ISO8601DateFormatter()
-    let fractional = ISO8601DateFormatter()
-    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    return plain.date(from: raw) ?? fractional.date(from: raw)
+  /// The hub origin the control calls may go to: the grant's own scheme, host and port (https), with the
+  /// hub's path prefix and nothing else. Anywhere else the bearer would be handed to a stranger.
+  static func trustedHubBase(_ raw: String?, grant: URL?) -> URL? {
+    guard let raw, let grant, let candidate = AttachmentPolicy.liveURL(raw),
+      AttachmentPolicy.isSameOrigin(candidate, as: grant),
+      var parts = URLComponents(url: candidate, resolvingAgainstBaseURL: false)
+    else { return nil }
+    parts.query = nil
+    parts.fragment = nil
+    return parts.url
   }
 
-  public static func outcome(for response: Response, now: Date = Date()) -> Outcome {
+  public static func outcome(for response: Response, now: Date = Date(), grant: URL? = nil) -> Outcome {
     guard let status = response.status else {
-      return Outcome(liveURL: nil, failure: .unavailable, logLine: "live grant exchange failed: network")
+      return Outcome(
+        liveURL: nil, failure: .unavailable, logLine: "live grant exchange failed: network", noHTTPAnswer: true)
     }
     let body = try? JSONDecoder().decode(Body.self, from: response.body)
     if status == 200 {
       if let embed = body?.embedUrl, let token = body?.shareToken, !token.isEmpty,
         let url = liveURL(for: Session(embedURL: embed, shareToken: token))
       {
-        let pass = body?.hubBase.flatMap(AttachmentPolicy.liveURL).flatMap { hub in
+        let hub = trustedHubBase(body?.hubBase, grant: grant)
+        let pass = hub.flatMap { hub in
           body?.deviceId.map { id in
             LivePass(
               shareToken: token, embedURL: embed,
-              expiresAt: date(body?.expiresAt) ?? now.addingTimeInterval(defaultLifetime),
+              expiresAt: body?.expiresAt.map { Date(timeIntervalSince1970: $0 / 1000) }
+                ?? now.addingTimeInterval(defaultLifetime),
               hubBase: hub, deviceID: id)
           }
         }
-        return Outcome(liveURL: url, failure: nil, logLine: "live grant exchanged: status=200", pass: pass)
+        let offOrigin = body?.hubBase != nil && hub == nil
+        return Outcome(
+          liveURL: url, failure: nil, logLine: "live grant exchanged: status=200", pass: pass,
+          warning: offOrigin ? "live grant: hub origin is not the grant's; controls off" : nil)
       }
       return Outcome(liveURL: nil, failure: .unavailable, logLine: "live grant exchange: status=200 error=bad-body")
     }
@@ -133,7 +165,7 @@ public enum LiveGrant {
   public static func exchange(
     _ url: URL, transport: Transport, now: Date = Date(), completion: @escaping (Outcome) -> Void
   ) {
-    transport.post(url, timeout: timeout) { completion(outcome(for: $0, now: now)) }
+    transport.post(url, timeout: timeout) { completion(outcome(for: $0, now: now, grant: url)) }
   }
 
   /// Short text over the still. Two languages, like `FallbackText`.

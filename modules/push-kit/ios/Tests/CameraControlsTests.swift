@@ -16,10 +16,11 @@ private final class StubGrantTransport: LiveGrant.Transport {
 }
 
 private let passBody = """
-  {"embedUrl":"https://hub.example.com/embed/live?cam=7","shareToken":"TOKEN-1","expiresAt":"2026-12-12T10:10:00Z",\
+  {"embedUrl":"https://hub.example.com/embed/live?cam=7","shareToken":"TOKEN-1","expiresAt":1797070200000,\
   "hubBase":"https://hub.example.com","deviceId":7}
   """
 
+private let grantURL = URL(string: "https://hub.example.com/addon/x/nc-action/g1?exp=1&sig=S")!
 private let t0 = ISO8601DateFormatter().date(from: "2026-12-12T10:00:00Z")!
 
 final class CameraControlsTests: XCTestCase {
@@ -63,7 +64,7 @@ final class CameraControlsTests: XCTestCase {
   }
 
   func testRequestsCarryTheBearerAndTheSuperjsonEnvelope() throws {
-    let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(passBody.utf8)), now: t0)
+    let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(passBody.utf8)), now: t0, grant: grantURL)
     let pass = try XCTUnwrap(outcome.pass)
     let list = try XCTUnwrap(CameraControls.listRequest(pass))
     XCTAssertEqual(list.httpMethod, "GET")
@@ -188,26 +189,117 @@ final class CameraControlsTests: XCTestCase {
 
   // MARK: the cache
 
-  func testCacheRoundTripExpiryAndPruning() throws {
+  func testCacheRoundTripExpiryKeepsTheSpentMarkAndPrunesAfterADay() throws {
     let store = InMemorySecretStore()
     let cache = LivePassCache(store: store, servicePrefix: "pk-test")
-    let pass = try XCTUnwrap(LiveGrant.outcome(for: .init(status: 200, body: Data(passBody.utf8)), now: t0).pass)
+    let pass = try XCTUnwrap(LiveGrant.outcome(for: .init(status: 200, body: Data(passBody.utf8)), now: t0, grant: grantURL).pass)
+    cache.markConsumed(id: "n1", now: t0)
     cache.write(pass, id: "n1", now: t0)
     XCTAssertEqual(cache.read(id: "n1", now: t0.addingTimeInterval(60)), pass)
     XCTAssertNil(cache.read(id: "other", now: t0))
-    // 10 minutes minus the margin: gone, and removed from the store
+    // 10 minutes minus the margin: no longer served, but the entry and the spent mark stay
     XCTAssertNil(cache.read(id: "n1", now: t0.addingTimeInterval(598)))
+    XCTAssertNotNil(store.items["pk-test.livePass.n1"])
+    XCTAssertTrue(cache.isConsumed(id: "n1"))
+    // a record older than a day goes, with its pass, when the next grant is marked
+    cache.markConsumed(id: "new", now: t0.addingTimeInterval(86_401))
     XCTAssertNil(store.items["pk-test.livePass.n1"])
-    // an expired pass is pruned when the next one is written
-    cache.write(pass, id: "old", now: t0)
-    cache.write(pass, id: "new", now: t0.addingTimeInterval(700))
-    XCTAssertNil(store.items["pk-test.livePass.old"])
-    XCTAssertNotNil(store.items["pk-test.livePass.new"])
+    XCTAssertFalse(cache.isConsumed(id: "n1"))
+    XCTAssertTrue(cache.isConsumed(id: "new"))
+  }
+
+  // MARK: spent grants across processes
+
+  func testASpentGrantIsNeverPostedAgainByALaterProcess() {
+    let store = InMemorySecretStore()
+    let first = StubGrantTransport()
+    first.answer = .init(status: 200, body: Data(passBody.utf8))
+    broker(first, store: store).pass(id: "n1", grant: grant) { _ in }
+    // a new extension process, an hour later (the pass has expired), same keychain
+    let second = StubGrantTransport()
+    var seen: LiveGrant.Outcome?
+    broker(second, store: store, now: t0.addingTimeInterval(3600)).pass(id: "n1", grant: grant) { seen = $0 }
+    XCTAssertEqual(second.posts, 0, "an expired pass is not a reason to ask again")
+    XCTAssertEqual(seen?.failure, .expired)
+    XCTAssertNil(seen?.pass)
+  }
+
+  func testTheSpendIsRecordedBeforeTheAnswerAndEvenWhenNoPassIsKept() {
+    let store = InMemorySecretStore()
+    let transport = StubGrantTransport()  // never answers
+    broker(transport, store: store).pass(id: "n1", grant: grant) { _ in }
+    XCTAssertTrue(LivePassCache(store: store, servicePrefix: "pk-test").isConsumed(id: "n1"))
+    // an answer with no hub origin: no pass to cache, the grant is still spent
+    let store2 = InMemorySecretStore()
+    let t2 = StubGrantTransport()
+    t2.answer = .init(status: 200, body: Data(#"{"embedUrl":"https://hub.example.com/e","shareToken":"T"}"#.utf8))
+    broker(t2, store: store2).pass(id: "n1", grant: grant) { _ in }
+    let again = StubGrantTransport()
+    broker(again, store: store2).pass(id: "n1", grant: grant) { _ in }
+    XCTAssertEqual(again.posts, 0)
+  }
+
+  func testOnlyANetworkFailureMayBeTriedAgainAndOnlyOnce() {
+    let store = InMemorySecretStore()
+    let transport = StubGrantTransport()
+    transport.answer = .init(status: nil, body: Data())
+    let b = broker(transport, store: store)
+    b.pass(id: "n1", grant: grant) { _ in }
+    b.pass(id: "n1", grant: grant) { _ in }  // the LIVE tap
+    XCTAssertEqual(transport.posts, 2)
+    b.pass(id: "n1", grant: grant) { _ in }
+    XCTAssertEqual(transport.posts, 2, "one retry only")
+    // any HTTP answer is final, a 503 included
+    let busy = StubGrantTransport()
+    busy.answer = .init(status: 503, body: Data())
+    let b2 = broker(busy, store: InMemorySecretStore())
+    b2.pass(id: "n2", grant: grant) { _ in }
+    b2.pass(id: "n2", grant: grant) { _ in }
+    XCTAssertEqual(busy.posts, 1)
+  }
+
+  // MARK: the wire, as the hub sends it
+
+  func testTheExactHubBodyDecodesWithAnEpochMillisecondNumber() throws {
+    let hub = #"{"embedUrl":"https://hub.example.com/embed/live?cam=7","shareToken":"TOKEN-1","expiresAt":1797070200000,"hubBase":"https://hub.example.com","deviceId":7}"#
+    let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(hub.utf8)), now: t0, grant: grantURL)
+    XCTAssertNotNil(outcome.liveURL, "LIVE must survive the real answer")
+    XCTAssertNil(outcome.failure)
+    let pass = try XCTUnwrap(outcome.pass)
+    XCTAssertEqual(pass.expiresAt, Date(timeIntervalSince1970: 1_797_070_200))
+    XCTAssertEqual(pass.deviceID, 7)
+  }
+
+  func testAnExpiryOfAnotherShapeIsAbsentNotAFailedBody() throws {
+    let odd = #"{"embedUrl":"https://hub.example.com/e","shareToken":"T","expiresAt":"soon","hubBase":"https://hub.example.com","deviceId":7}"#
+    let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(odd.utf8)), now: t0, grant: grantURL)
+    XCTAssertNotNil(outcome.liveURL)
+    XCTAssertEqual(outcome.pass?.expiresAt, t0.addingTimeInterval(LiveGrant.defaultLifetime))
+  }
+
+  // MARK: where the bearer may go
+
+  func testAHubBaseOnAnotherOriginNeverGetsATokenButLiveStillWorks() {
+    for evil in ["https://evil.example.net", "https://hub.example.com.evil.net", "https://hub.example.com:8443", "http://hub.example.com"] {
+      let body = #"{"embedUrl":"https://hub.example.com/e","shareToken":"T","expiresAt":1797070200000,"hubBase":"\#(evil)","deviceId":7}"#
+      let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(body.utf8)), now: t0, grant: grantURL)
+      XCTAssertNil(outcome.pass, evil)
+      XCTAssertNotNil(outcome.liveURL, evil)
+      XCTAssertNotNil(outcome.warning, evil)
+      XCTAssertFalse(outcome.warning?.contains("evil") ?? false, "the warning names no host")
+    }
+  }
+
+  func testTheHubBaseKeepsItsPathPrefixAndLosesQueryAndFragment() throws {
+    let body = #"{"embedUrl":"https://hub.example.com/e","shareToken":"T","expiresAt":1797070200000,"hubBase":"https://hub.example.com/prefix?a=1#f","deviceId":7}"#
+    let pass = try XCTUnwrap(LiveGrant.outcome(for: .init(status: 200, body: Data(body.utf8)), now: t0, grant: grantURL).pass)
+    XCTAssertEqual(pass.hubBase.absoluteString, "https://hub.example.com/prefix")
+    XCTAssertEqual(CameraControls.listRequest(pass)?.url?.path, "/prefix/trpc/cameraControls.list")
   }
 
   func testTheTokenLivesOnlyInTheSecretStore() throws {
     let store = InMemorySecretStore()
-    let pass = try XCTUnwrap(LiveGrant.outcome(for: .init(status: 200, body: Data(passBody.utf8)), now: t0).pass)
+    let pass = try XCTUnwrap(LiveGrant.outcome(for: .init(status: 200, body: Data(passBody.utf8)), now: t0, grant: grantURL).pass)
     LivePassCache(store: store, servicePrefix: "pk-test").write(pass, id: "n1", now: t0)
     let keys = store.items.keys
     XCTAssertTrue(keys.allSatisfy { $0.hasPrefix("pk-test.livePass") })
@@ -216,11 +308,11 @@ final class CameraControlsTests: XCTestCase {
 
   func testExchangeBodyWithoutAHubOriginGivesLiveButNoPass() {
     let body = #"{"embedUrl":"https://hub.example.com/e","shareToken":"T"}"#
-    let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(body.utf8)), now: t0)
+    let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(body.utf8)), now: t0, grant: grantURL)
     XCTAssertNotNil(outcome.liveURL)
     XCTAssertNil(outcome.pass)
     let clear = #"{"embedUrl":"https://hub.example.com/e","shareToken":"T","hubBase":"http://hub.example.com","deviceId":1}"#
-    XCTAssertNil(LiveGrant.outcome(for: .init(status: 200, body: Data(clear.utf8)), now: t0).pass, "https only")
+    XCTAssertNil(LiveGrant.outcome(for: .init(status: 200, body: Data(clear.utf8)), now: t0, grant: grantURL).pass, "https only")
   }
 
   // MARK: redaction
@@ -231,7 +323,7 @@ final class CameraControlsTests: XCTestCase {
     XCTAssertTrue(line.contains("count=2"))
     XCTAssertFalse(LogRedaction.redact(text: "list failed shareToken=TOKEN-9").contains("TOKEN-9"))
     XCTAssertFalse(LogRedaction.redact(text: "sent Bearer TOKEN-9").contains("TOKEN-9"))
-    let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(passBody.utf8)), now: t0)
+    let outcome = LiveGrant.outcome(for: .init(status: 200, body: Data(passBody.utf8)), now: t0, grant: grantURL)
     XCTAssertFalse(outcome.logLine.contains("TOKEN-1"))
   }
 }

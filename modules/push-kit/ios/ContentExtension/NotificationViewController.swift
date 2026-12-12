@@ -298,6 +298,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       DispatchQueue.main.async {
         guard let self = self else { return }
         self.log.info(outcome.logLine)
+        if let warning = outcome.warning { self.log.warning(warning) }
         self.log.flush()
         // The user moved on to another notification: its view is not this one's.
         guard self.grantGate.isCurrent(id) else { return }
