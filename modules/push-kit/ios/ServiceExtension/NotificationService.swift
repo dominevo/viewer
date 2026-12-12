@@ -91,6 +91,7 @@ final class NotificationService: UNNotificationServiceExtension {
     let token = (try? registration.accessToken()) ?? nil
     await registerButtons(payload, config: config, token: token, content: content)
     handOverLive(payload, to: content)
+    handOverMedia(payload, to: content)
     await attachFirstMedia(payload, to: content)
     dropCategoryIfEmpty(content)
 
@@ -157,15 +158,17 @@ final class NotificationService: UNNotificationServiceExtension {
     let plan = CategoryRegistration.plan(
       built: built.category,
       neededWithoutButtons: ExtensionCategory.neededByPayload(payload, hasButtons: false),
-      categoryId: config.categoryId, existingIds: Set(existing.map(\.identifier)))
+      mediaCategoryId: config.mediaCategoryId, existingIds: Set(existing.map(\.identifier)))
+    let chosen: String
     switch plan {
     case .skip: return
-    case .reuseExisting: break
+    case .reuseExisting(let id): chosen = id
     case .register(let category):
       center.setNotificationCategories(CategoryMerge.merge(existing: existing, adding: category))
+      chosen = category.identifier
     }
-    categoryId = config.categoryId
-    content.categoryIdentifier = config.categoryId
+    categoryId = chosen
+    content.categoryIdentifier = chosen
     if hasButtons { content.userInfo[PushKitUserInfo.buttons] = ActionCategoryBuilder.userInfoValue(for: built.buttons) }
   }
 
@@ -185,7 +188,8 @@ final class NotificationService: UNNotificationServiceExtension {
     let info = content.userInfo
     let keep = ExtensionCategory.needed(
       hasButtons: info[PushKitUserInfo.buttons] != nil, hasImage: !content.attachments.isEmpty,
-      hasLive: info[PushKitUserInfo.liveURL] != nil, hasGrant: info[PushKitUserInfo.liveGrantURL] != nil)
+      hasLive: info[PushKitUserInfo.liveURL] != nil, hasGrant: info[PushKitUserInfo.liveGrantURL] != nil,
+      hasMedia: info[PushKitUserInfo.media] != nil)
     if !keep {
       content.categoryIdentifier = ""
       log.info("category dropped: nothing for the extension to show")
@@ -214,9 +218,24 @@ final class NotificationService: UNNotificationServiceExtension {
     log.info("live attachment handed over, not downloaded", ["host": URL(string: value)?.host ?? ""])
   }
 
+  /// The whole ordered media list goes to the content extension in the clear `userInfo` (the payload is sealed);
+  /// it fetches the other items when the view opens. Only the first still is downloaded here, so the collapsed
+  /// push stays fast.
+  private func handOverMedia(_ payload: PushPayload, to content: UNMutableNotificationContent) {
+    let media = payload.attachments.filter { MediaItem.Kind(rawValue: $0.mediaType) != nil }
+    guard let value = MediaHandOver.userInfoValue(for: payload) else {
+      if !media.isEmpty { log.warning("media refused: no acceptable URL", ["count": media.count]) }
+      return
+    }
+    content.userInfo[PushKitUserInfo.media] = value
+    log.info("media list handed over", ["count": value.count, "kinds": value.compactMap { $0["kind"] }.joined(separator: ",")])
+  }
+
   private func attachFirstMedia(_ payload: PushPayload, to content: UNMutableNotificationContent) async {
     guard
-      let first = payload.attachments.first(where: { AttachmentPolicy.byteCap(mediaType: $0.mediaType) != nil })
+      // The still first: a GIF or a clip is never the collapsed picture while a still exists.
+      let first = payload.attachments.first(where: { $0.mediaType == MediaItem.Kind.image.rawValue })
+        ?? payload.attachments.first(where: { AttachmentPolicy.byteCap(mediaType: $0.mediaType) != nil })
     else { return }
     guard let url = URL(string: first.url), let cap = AttachmentPolicy.byteCap(mediaType: first.mediaType) else {
       log.warning("attachment URL is not valid", ["type": first.mediaType])

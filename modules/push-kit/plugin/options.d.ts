@@ -14,6 +14,8 @@ export interface PushKitPluginProps {
   databasePath?: string
   darwinNotificationName?: string
   categoryId?: string
+  /** Category of a push with media and no buttons. Defaults to `<categoryId>-media`; must differ from `categoryId`. */
+  mediaCategoryId?: string
   /** Communication-notification style (entitlement + intent type). Default true. */
   communication?: boolean
   deploymentTarget?: string
@@ -34,6 +36,7 @@ export interface PushKitOptions {
   databasePath: string
   darwinNotificationName: string
   categoryId: string
+  mediaCategoryId: string
   communication: boolean
   deploymentTarget: string
   appAttestEnvironment: 'production' | 'development' | 'none'

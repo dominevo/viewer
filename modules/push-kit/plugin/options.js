@@ -24,6 +24,9 @@ function resolveOptions(expoConfig, props = {}) {
     databasePath: props.databasePath || "push-kit/notifications.db",
     darwinNotificationName: props.darwinNotificationName || `${bundleIdentifier}.push-kit.saved`,
     categoryId: props.categoryId || "push-kit-dynamic",
+    // The button-less category: it only binds the content extension, so a push with media and no buttons
+    // opens it without showing the buttons another push registered under `categoryId`.
+    mediaCategoryId: props.mediaCategoryId || `${props.categoryId || "push-kit-dynamic"}-media`,
     communication: props.communication !== false,
     deploymentTarget: props.deploymentTarget || "15.1",
     // The push relay accepts production attestations only (TestFlight / store builds, planning#957 Q2).
@@ -44,6 +47,12 @@ function resolveOptions(expoConfig, props = {}) {
       throw new Error(`push-kit: ${key} must be a plain identifier`);
     }
   }
+  if (!/^[A-Za-z0-9._-]+$/.test(options.mediaCategoryId)) {
+    throw new Error("push-kit: mediaCategoryId must be a plain identifier");
+  }
+  if (options.mediaCategoryId === options.categoryId) {
+    throw new Error("push-kit: mediaCategoryId must differ from categoryId (it carries no buttons)");
+  }
   if (options.extensionName === options.contentExtensionName) {
     throw new Error("push-kit: the two extensions need different names");
   }
@@ -62,6 +71,7 @@ function infoPlistKeys(options) {
     PushKitDatabasePath: options.databasePath,
     PushKitDarwinNotificationName: options.darwinNotificationName,
     PushKitCategoryId: options.categoryId,
+    PushKitMediaCategoryId: options.mediaCategoryId,
     PushKitTeamId: options.teamId,
   };
 }
@@ -130,7 +140,7 @@ function extensionInfoPlist(options) {
 }
 
 /**
- * The content extension answers for the kit's category only. The default
+ * The content extension answers for the kit's two categories only (with and without buttons). The default
  * content is hidden: the extension draws title, text and media itself.
  */
 function contentExtensionInfoPlist(options) {
@@ -140,7 +150,7 @@ function contentExtensionInfoPlist(options) {
       NSExtensionPointIdentifier: "com.apple.usernotifications.content-extension",
       NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationViewController",
       NSExtensionAttributes: {
-        UNNotificationExtensionCategory: [options.categoryId],
+        UNNotificationExtensionCategory: [options.categoryId, options.mediaCategoryId],
         UNNotificationExtensionDefaultContentHidden: true,
         UNNotificationExtensionUserInteractionEnabled: true,
         UNNotificationExtensionMediaPlayback: true,

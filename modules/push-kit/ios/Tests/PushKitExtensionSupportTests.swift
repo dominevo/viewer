@@ -176,6 +176,8 @@ final class ExtensionCategoryTests: XCTestCase {
     XCTAssertFalse(ExtensionCategory.neededByPayload(try parse([]), hasButtons: false))
     XCTAssertTrue(ExtensionCategory.neededByPayload(try parse(["IMAGE:https://h.example.com/a.jpg"]), hasButtons: false))
     XCTAssertTrue(ExtensionCategory.neededByPayload(try parse(["LIVE:https://h.example.com/embed/live"]), hasButtons: false))
+    XCTAssertTrue(ExtensionCategory.neededByPayload(try parse(["VIDEO:https://h.example.com/c.mp4"]), hasButtons: false))
+    XCTAssertTrue(ExtensionCategory.needed(hasButtons: false, hasImage: false, hasLive: false, hasGrant: false, hasMedia: true))
     XCTAssertFalse(ExtensionCategory.neededByPayload(try parse(["LIVE:http://h.example.com/embed/live"]), hasButtons: false))
   }
 
@@ -199,28 +201,45 @@ final class CategoryRegistrationTests: XCTestCase {
     XCTAssertEqual(merged.first { $0.identifier == "X" }?.actions.map(\.identifier), ["pk.0"])
   }
 
-  func testNoButtonsWithExistingCategoryReusesIt() {
+  func testNoButtonsWithExistingMediaCategoryReusesIt() {
     let plan = CategoryRegistration.plan(
-      built: nil, neededWithoutButtons: true, categoryId: "X", existingIds: ["X", "OTHER"])
-    guard case .reuseExisting = plan else { return XCTFail("\(plan)") }
+      built: nil, neededWithoutButtons: true, mediaCategoryId: "X-media", existingIds: ["X", "X-media"])
+    guard case .reuseExisting(let id) = plan else { return XCTFail("\(plan)") }
+    XCTAssertEqual(id, "X-media")
   }
 
-  func testNoButtonsWithoutCategoryRegistersEmpty() {
-    let plan = CategoryRegistration.plan(built: nil, neededWithoutButtons: true, categoryId: "X", existingIds: [])
+  func testNoButtonsWithoutMediaCategoryRegistersItEmpty() {
+    let plan = CategoryRegistration.plan(
+      built: nil, neededWithoutButtons: true, mediaCategoryId: "X-media", existingIds: ["X"])
     guard case .register(let category) = plan else { return XCTFail("\(plan)") }
-    XCTAssertEqual(category.identifier, "X")
+    XCTAssertEqual(category.identifier, "X-media")
     XCTAssertTrue(category.actions.isEmpty)
+  }
+
+  /// The dynamic category holds the last push's buttons: a button-less push must never be bound to it.
+  func testNoButtonsNeverUsesTheDynamicCategory() {
+    for existing: Set<String> in [[], ["X"], ["X", "X-media"]] {
+      let plan = CategoryRegistration.plan(
+        built: nil, neededWithoutButtons: true, mediaCategoryId: "X-media", existingIds: existing)
+      switch plan {
+      case .reuseExisting(let id): XCTAssertEqual(id, "X-media")
+      case .register(let category): XCTAssertEqual(category.identifier, "X-media")
+      case .skip: XCTFail("media needs the extension")
+      }
+    }
   }
 
   func testButtonsRegisterTheirCategory() {
     let plan = CategoryRegistration.plan(
-      built: withActions("X"), neededWithoutButtons: false, categoryId: "X", existingIds: ["X"])
+      built: withActions("X"), neededWithoutButtons: false, mediaCategoryId: "X-media", existingIds: ["X"])
     guard case .register(let category) = plan else { return XCTFail("\(plan)") }
+    XCTAssertEqual(category.identifier, "X")
     XCTAssertEqual(category.actions.count, 1)
   }
 
   func testNothingToShowSkips() {
-    let plan = CategoryRegistration.plan(built: nil, neededWithoutButtons: false, categoryId: "X", existingIds: ["X"])
+    let plan = CategoryRegistration.plan(
+      built: nil, neededWithoutButtons: false, mediaCategoryId: "X-media", existingIds: ["X"])
     guard case .skip = plan else { return XCTFail("\(plan)") }
   }
 }

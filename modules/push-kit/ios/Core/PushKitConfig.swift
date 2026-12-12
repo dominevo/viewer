@@ -11,11 +11,12 @@ public struct PushKitConfig: Equatable {
     public static let databasePath = "PushKitDatabasePath"
     public static let darwinNotificationName = "PushKitDarwinNotificationName"
     public static let categoryId = "PushKitCategoryId"
+    public static let mediaCategoryId = "PushKitMediaCategoryId"
     public static let teamId = "PushKitTeamId"
 
     public static let all = [
       appGroup, keychainGroup, servicePrefix, databasePath,
-      darwinNotificationName, categoryId, teamId,
+      darwinNotificationName, categoryId, mediaCategoryId, teamId,
     ]
   }
 
@@ -43,11 +44,14 @@ public struct PushKitConfig: Equatable {
   public let darwinNotificationName: String
   /// Identifier of the notification category the kit registers.
   public let categoryId: String
+  /// A category with no buttons that only binds the content extension: a push with media and no buttons uses it,
+  /// so it never opens under another push's buttons.
+  public let mediaCategoryId: String
   public let teamId: String
 
   public init(
     appGroup: String, keychainGroup: String, servicePrefix: String, databasePath: String,
-    darwinNotificationName: String, categoryId: String, teamId: String
+    darwinNotificationName: String, categoryId: String, mediaCategoryId: String? = nil, teamId: String
   ) {
     self.appGroup = appGroup
     self.keychainGroup = keychainGroup
@@ -55,6 +59,7 @@ public struct PushKitConfig: Equatable {
     self.databasePath = databasePath
     self.darwinNotificationName = darwinNotificationName
     self.categoryId = categoryId
+    self.mediaCategoryId = mediaCategoryId ?? "\(categoryId)-media"
     self.teamId = teamId
   }
 
@@ -83,6 +88,7 @@ public struct PushKitConfig: Equatable {
       databasePath: databasePath,
       darwinNotificationName: try value(Key.darwinNotificationName),
       categoryId: try value(Key.categoryId),
+      mediaCategoryId: try value(Key.mediaCategoryId),
       teamId: try value(Key.teamId)
     )
   }

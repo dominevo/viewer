@@ -27,6 +27,7 @@ describe('push kit plugin options', () => {
       'PushKitDarwinNotificationName',
       'PushKitDatabasePath',
       'PushKitKeychainGroup',
+      'PushKitMediaCategoryId',
       'PushKitServicePrefix',
       'PushKitTeamId',
     ])
@@ -107,10 +108,25 @@ describe('push kit plugin options', () => {
       }
       expect(ext.NSExtensionPointIdentifier).toBe('com.apple.usernotifications.content-extension')
       expect(ext.NSExtensionPrincipalClass).toBe('$(PRODUCT_MODULE_NAME).NotificationViewController')
-      expect(ext.NSExtensionAttributes.UNNotificationExtensionCategory).toEqual(['app-dynamic'])
+      expect(ext.NSExtensionAttributes.UNNotificationExtensionCategory).toEqual(['app-dynamic', 'app-dynamic-media'])
       expect(ext.NSExtensionAttributes.UNNotificationExtensionDefaultContentHidden).toBe(true)
       expect(ext.NSExtensionAttributes.UNNotificationExtensionUserInteractionEnabled).toBe(true)
       expect(ext.NSExtensionAttributes.UNNotificationExtensionMediaPlayback).toBe(true)
+    })
+
+    it('binds the media category too, and a custom one replaces the derived default', () => {
+      const custom = resolveOptions({ ios }, { categoryId: 'a', mediaCategoryId: 'b-media' })
+      const ext = contentExtensionInfoPlist(custom).NSExtension as {
+        NSExtensionAttributes: Record<string, unknown>
+      }
+      expect(ext.NSExtensionAttributes.UNNotificationExtensionCategory).toEqual(['a', 'b-media'])
+      expect(contentExtensionInfoPlist(custom).PushKitMediaCategoryId).toBe('b-media')
+      expect(resolveOptions({ ios }).mediaCategoryId).toBe('push-kit-dynamic-media')
+    })
+
+    it('refuses a media category equal to the button category or not a plain identifier', () => {
+      expect(() => resolveOptions({ ios }, { categoryId: 'x', mediaCategoryId: 'x' })).toThrow(/differ/)
+      expect(() => resolveOptions({ ios }, { mediaCategoryId: 'bad id' })).toThrow(/mediaCategoryId/)
     })
 
     it('reads the same config keys and may call a LAN hub, like the service extension', () => {

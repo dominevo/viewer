@@ -98,8 +98,10 @@ public enum CategoryMerge {
 /// extension can show (an image, a LIVE or a LIVE_GRANT entry). A text-only
 /// notification gets none: the extension would open an empty view.
 public enum ExtensionCategory {
-  public static func needed(hasButtons: Bool, hasImage: Bool, hasLive: Bool, hasGrant: Bool) -> Bool {
-    hasButtons || hasImage || hasLive || hasGrant
+  public static func needed(hasButtons: Bool, hasImage: Bool, hasLive: Bool, hasGrant: Bool, hasMedia: Bool = false)
+    -> Bool
+  {
+    hasButtons || hasImage || hasLive || hasGrant || hasMedia
   }
 
   /// What the payload promises, before any download: an attachment with a byte cap is an image.
@@ -108,7 +110,8 @@ public enum ExtensionCategory {
       hasButtons: hasButtons,
       hasImage: payload.attachments.contains { AttachmentPolicy.byteCap(mediaType: $0.mediaType) != nil },
       hasLive: payload.liveURL != nil,
-      hasGrant: LiveHandOver.grantUserInfoValue(for: payload) != nil)
+      hasGrant: LiveHandOver.grantUserInfoValue(for: payload) != nil,
+      hasMedia: !MediaHandOver.items(for: payload).isEmpty)
   }
 
   /// A category with no buttons; it only binds the extension.
@@ -122,18 +125,22 @@ public enum CategoryRegistration {
   public enum Plan {
     /// Nothing for the extension to show and no buttons: leave the notification alone.
     case skip
-    /// A category with this id already exists and this push has no buttons: only set `categoryIdentifier`.
-    case reuseExisting
-    /// Merge this category into the registered set, then set `categoryIdentifier`.
+    /// The media category (no buttons) is already registered: only set `categoryIdentifier` to this id.
+    case reuseExisting(id: String)
+    /// Merge this category into the registered set, then set `categoryIdentifier` to its identifier.
     case register(UNNotificationCategory)
   }
 
+  /// A push with buttons keeps the dynamic category (`built`). A push with media and no buttons gets the
+  /// separate media category, which never carries buttons: sharing the dynamic one would show it under the
+  /// buttons another push registered.
   public static func plan(
-    built: UNNotificationCategory?, neededWithoutButtons: Bool, categoryId: String,
+    built: UNNotificationCategory?, neededWithoutButtons: Bool, mediaCategoryId: String,
     existingIds: Set<String>
   ) -> Plan {
     if let built { return .register(built) }
     guard neededWithoutButtons else { return .skip }
-    return existingIds.contains(categoryId) ? .reuseExisting : .register(ExtensionCategory.empty(id: categoryId))
+    return existingIds.contains(mediaCategoryId)
+      ? .reuseExisting(id: mediaCategoryId) : .register(ExtensionCategory.empty(id: mediaCategoryId))
   }
 }

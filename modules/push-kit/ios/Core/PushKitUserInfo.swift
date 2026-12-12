@@ -12,6 +12,9 @@ public enum PushKitUserInfo {
   public static let liveURL = "pushKitLiveURL"
   /// The one-shot exchange URL of a LIVE_GRANT attachment (a credential).
   public static let liveGrantURL = "pushKitLiveGrantURL"
+  /// `[[String: String]]`, the ordered media of the push: `{"kind": "IMAGE|GIF|VIDEO", "url": "<http(s) url>"}` (see
+  /// `MediaHandOver`). The first still is also the notification attachment.
+  public static let media = "pushKitMedia"
   /// The key slot that opened the push: its endpoint and token serve the buttons.
   public static let slot = "pushKitSlot"
 }

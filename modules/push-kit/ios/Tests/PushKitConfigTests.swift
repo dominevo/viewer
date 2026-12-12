@@ -10,6 +10,7 @@ final class PushKitConfigTests: XCTestCase {
     PushKitConfig.Key.databasePath: "push/store.db",
     PushKitConfig.Key.darwinNotificationName: "test.invalid.app.saved",
     PushKitConfig.Key.categoryId: "PK_DYNAMIC",
+    PushKitConfig.Key.mediaCategoryId: "PK_MEDIA",
     PushKitConfig.Key.teamId: "TEAM000001",
   ]
 
@@ -22,6 +23,7 @@ final class PushKitConfigTests: XCTestCase {
     XCTAssertEqual(config.apiEndpointService, "pk-api-endpoint")
     XCTAssertEqual(config.databasePath, "push/store.db")
     XCTAssertEqual(config.categoryId, "PK_DYNAMIC")
+    XCTAssertEqual(config.mediaCategoryId, "PK_MEDIA")
   }
 
   func testEveryMissingKeyFailsNamingThatKey() {
