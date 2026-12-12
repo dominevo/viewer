@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.80',
+    date: '2026-12-12',
+    notes: {
+      en: [
+        'Device-event rules can pick which consumables count, or which to leave out',
+        'Saving a rule on the phone keeps its season, holiday and live-view settings',
+      ],
+      it: [
+        'Le regole sugli eventi dei dispositivi scelgono quali consumabili contare o escludere',
+        'Salvare una regola dal telefono mantiene stagione, festivi e vista live',
+      ],
+    },
+  },
+  {
     version: '0.1.79',
     date: '2026-12-12',
     notes: {
