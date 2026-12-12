@@ -76,9 +76,16 @@ public enum CategoryMerge {
   /// `setNotificationCategories` REPLACES the whole set, so calling it with
   /// only the new category (as Zentik does) removes every other category the
   /// app registered.
+  /// A category with no actions never replaces one that has actions: the system holds one button set per id,
+  /// and a still-visible notification would lose its buttons to a button-less push.
   public static func merge(existing: Set<UNNotificationCategory>, adding category: UNNotificationCategory)
     -> Set<UNNotificationCategory>
   {
+    if category.actions.isEmpty,
+      existing.contains(where: { $0.identifier == category.identifier && !$0.actions.isEmpty })
+    {
+      return existing
+    }
     var result = existing.filter { $0.identifier != category.identifier }
     result.insert(category)
     return result
@@ -107,5 +114,26 @@ public enum ExtensionCategory {
   /// A category with no buttons; it only binds the extension.
   public static func empty(id: String) -> UNNotificationCategory {
     UNNotificationCategory(identifier: id, actions: [], intentIdentifiers: [], options: [])
+  }
+}
+
+/// What `registerButtons` does with the system category set.
+public enum CategoryRegistration {
+  public enum Plan {
+    /// Nothing for the extension to show and no buttons: leave the notification alone.
+    case skip
+    /// A category with this id already exists and this push has no buttons: only set `categoryIdentifier`.
+    case reuseExisting
+    /// Merge this category into the registered set, then set `categoryIdentifier`.
+    case register(UNNotificationCategory)
+  }
+
+  public static func plan(
+    built: UNNotificationCategory?, neededWithoutButtons: Bool, categoryId: String,
+    existingIds: Set<String>
+  ) -> Plan {
+    if let built { return .register(built) }
+    guard neededWithoutButtons else { return .skip }
+    return existingIds.contains(categoryId) ? .reuseExisting : .register(ExtensionCategory.empty(id: categoryId))
   }
 }

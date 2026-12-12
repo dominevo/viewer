@@ -11,6 +11,7 @@ final class NotificationService: UNNotificationServiceExtension {
   private var work: Task<Void, Never>?
   private let delivery = SingleDelivery()
   private var categoryId: String?
+  private let contentLock = NSLock()
   private let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", source: "nse")
 
   override func didReceive(
@@ -151,22 +152,35 @@ final class NotificationService: UNNotificationServiceExtension {
       content.userInfo[PushKitUserInfo.tapURL] = destination
     }
     let hasButtons = built.category != nil
-    guard
-      let category = built.category
-        ?? (ExtensionCategory.neededByPayload(payload, hasButtons: false)
-          ? ExtensionCategory.empty(id: config.categoryId) : nil)
-    else { return }
-    categoryId = config.categoryId
     let center = UNUserNotificationCenter.current()
     let existing = await center.notificationCategories()
-    center.setNotificationCategories(CategoryMerge.merge(existing: existing, adding: category))
-    content.categoryIdentifier = category.identifier
+    let plan = CategoryRegistration.plan(
+      built: built.category,
+      neededWithoutButtons: ExtensionCategory.neededByPayload(payload, hasButtons: false),
+      categoryId: config.categoryId, existingIds: Set(existing.map(\.identifier)))
+    switch plan {
+    case .skip: return
+    case .reuseExisting: break
+    case .register(let category):
+      center.setNotificationCategories(CategoryMerge.merge(existing: existing, adding: category))
+    }
+    categoryId = config.categoryId
+    content.categoryIdentifier = config.categoryId
     if hasButtons { content.userInfo[PushKitUserInfo.buttons] = ActionCategoryBuilder.userInfoValue(for: built.buttons) }
+  }
+
+  private func commit(_ attachment: UNNotificationAttachment, to content: UNMutableNotificationContent) {
+    contentLock.lock()
+    defer { contentLock.unlock() }
+    content.attachments = [attachment]
   }
 
   /// Takes the category back when nothing is left for the extension to show
   /// (the image did not download, time ran out before it did).
   private func dropCategoryIfEmpty(_ content: UNMutableNotificationContent) {
+    // Under the lock the attachment is either committed or not yet: expiry cannot read it half-way.
+    contentLock.lock()
+    defer { contentLock.unlock() }
     guard let id = categoryId, content.categoryIdentifier == id else { return }
     let info = content.userInfo
     let keep = ExtensionCategory.needed(
@@ -217,7 +231,7 @@ final class NotificationService: UNNotificationServiceExtension {
       let named = downloaded.fileURL.deletingLastPathComponent().appendingPathComponent("media.\(fileExtension)")
       try FileManager.default.moveItem(at: downloaded.fileURL, to: named)
       let attachment = try UNNotificationAttachment(identifier: "media", url: named, options: nil)
-      content.attachments = [attachment]
+      commit(attachment, to: content)
     } catch {
       log.warning(
         "attachment was not added",

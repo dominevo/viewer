@@ -186,3 +186,41 @@ final class ExtensionCategoryTests: XCTestCase {
     XCTAssertTrue(merged.first { $0.identifier == "DYNAMIC" }!.actions.isEmpty)
   }
 }
+
+final class CategoryRegistrationTests: XCTestCase {
+  private func withActions(_ id: String) -> UNNotificationCategory {
+    UNNotificationCategory(
+      identifier: id, actions: [UNNotificationAction(identifier: "pk.0", title: "Open", options: [])],
+      intentIdentifiers: [], options: [])
+  }
+
+  func testEmptyCategoryDoesNotWipeExistingActions() {
+    let merged = CategoryMerge.merge(existing: [withActions("X")], adding: ExtensionCategory.empty(id: "X"))
+    XCTAssertEqual(merged.first { $0.identifier == "X" }?.actions.map(\.identifier), ["pk.0"])
+  }
+
+  func testNoButtonsWithExistingCategoryReusesIt() {
+    let plan = CategoryRegistration.plan(
+      built: nil, neededWithoutButtons: true, categoryId: "X", existingIds: ["X", "OTHER"])
+    guard case .reuseExisting = plan else { return XCTFail("\(plan)") }
+  }
+
+  func testNoButtonsWithoutCategoryRegistersEmpty() {
+    let plan = CategoryRegistration.plan(built: nil, neededWithoutButtons: true, categoryId: "X", existingIds: [])
+    guard case .register(let category) = plan else { return XCTFail("\(plan)") }
+    XCTAssertEqual(category.identifier, "X")
+    XCTAssertTrue(category.actions.isEmpty)
+  }
+
+  func testButtonsRegisterTheirCategory() {
+    let plan = CategoryRegistration.plan(
+      built: withActions("X"), neededWithoutButtons: false, categoryId: "X", existingIds: ["X"])
+    guard case .register(let category) = plan else { return XCTFail("\(plan)") }
+    XCTAssertEqual(category.actions.count, 1)
+  }
+
+  func testNothingToShowSkips() {
+    let plan = CategoryRegistration.plan(built: nil, neededWithoutButtons: false, categoryId: "X", existingIds: ["X"])
+    guard case .skip = plan else { return XCTFail("\(plan)") }
+  }
+}
