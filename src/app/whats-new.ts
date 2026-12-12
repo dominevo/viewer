@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.82',
+    date: '2026-12-12',
+    notes: {
+      en: [
+        'Expanded notifications show every photo, GIF and clip in a strip',
+        'Live view starts from the expanded notification',
+        "The camera's actions and linked devices run from the notification",
+        'A doorbell ring arrives as a call on iPhone',
+      ],
+      it: [
+        'Le notifiche espanse mostrano foto, GIF e clip in una striscia',
+        'La diretta parte dalla notifica espansa',
+        'Azioni e dispositivi collegati alla camera si usano dalla notifica',
+        "Su iPhone il campanello arriva come una chiamata",
+      ],
+    },
+  },
+  {
     version: '0.1.81',
     date: '2026-12-12',
     notes: {
