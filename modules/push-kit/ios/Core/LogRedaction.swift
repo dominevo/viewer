@@ -10,7 +10,7 @@ public enum LogRedaction {
   static let sensitiveKeys: Set<String> = [
     "title", "body", "subtitle", "tit", "bdy", "stl", "enc", "e", "token", "accesstoken",
     "refreshtoken", "authorization", "privatekey", "password", "secret", "signature", "sig",
-    "url", "pushkitmedia", "value", "v", "tap", "tp", "tapaction", "attachments", "att", "actions", "userinfo",
+    "url", "sharetoken", "embedurl", "hubbase", "bearer", "pushkitmedia", "value", "v", "tap", "tp", "tapaction", "attachments", "att", "actions", "userinfo",
   ]
 
   /// `scheme://host` — no path, no query, no credentials.
@@ -62,6 +62,6 @@ public enum LogRedaction {
   private static let textPatterns: [(String, String)] = [
     (#"(?:[a-z][a-z0-9+.-]*)://[^\s"'<>]+"#, "<url>"),
     (#"\bBearer\s+[A-Za-z0-9._~+/=-]+"#, "Bearer <redacted>"),
-    (#"\b(token|sig|signature|secret|password|key)=[^\s&"']+"#, "$1=<redacted>"),
+    (#"\b(token|sharetoken|sig|signature|secret|password|key)=[^\s&"']+"#, "$1=<redacted>"),
   ]
 }

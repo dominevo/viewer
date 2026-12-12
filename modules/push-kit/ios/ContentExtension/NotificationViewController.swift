@@ -19,6 +19,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private let header = HeaderView()
   private let mediaView = MediaView()
   private let strip = MediaStrip()
+  private let controlsRow = ControlChipRow()
+  private var controls: ControlsCoordinator?
+  /// The notification whose pass already reached the chips: a second answer for it (expand, then LIVE) is not fed again.
+  private var controlsFedID: String?
+  private lazy var passBroker = LivePassBroker(
+    cache: (try? PushKitConfig.load()).map(LivePassCache.init(config:)), transport: URLSessionLiveGrantTransport())
   private var mediaHeight: NSLayoutConstraint?
   private var scopedURL: URL?
   private var pin = NotificationPin()
@@ -26,7 +32,6 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var session: MediaSession?
   private var liveURL: URL?
   private var grantURL: URL?
-  private var grantExchangeAllowed = false
   /// What the pane shows now (tile, state, poster): the same signature again does not restart a clip or a live view.
   private var displayedSignature: String?
   private var notificationID = ""
@@ -59,11 +64,19 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     strip.onSelect = { [weak self] id in self?.choose(id) }
     strip.onRetry = { [weak self] id in self?.session?.retry(id) }
 
+    controlsRow.translatesAutoresizingMaskIntoConstraints = false
+    controlsRow.isHidden = true
+    controlsRow.onOpenApp = { [weak self] in self?.openApp() }
+    let controls = ControlsCoordinator(row: controlsRow, log: log)
+    controls.onChange = { [weak self] in self?.view.setNeedsLayout() }
+    self.controls = controls
+
     stack.axis = .vertical
     stack.spacing = 8
     stack.addArrangedSubview(header)
     stack.addArrangedSubview(mediaView)
     stack.addArrangedSubview(strip)
+    stack.addArrangedSubview(controlsRow)
     stack.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(stack)
     NSLayoutConstraint.activate([
@@ -149,7 +162,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     }
     liveURL = LiveHandOver.url(fromUserInfo: content.userInfo)
     grantURL = LiveHandOver.grantURL(fromUserInfo: content.userInfo)
-    grantExchangeAllowed = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grantURL != nil)
+    let exchangeNow = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grantURL != nil)
+    controls?.reset(hasGrant: grantURL != nil)
+    controlsFedID = nil
 
     let items = MediaHandOver.items(fromUserInfo: content.userInfo)
     let model = MediaTileModel.build(items: items, hasLive: liveURL != nil || grantURL != nil)
@@ -173,6 +188,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     } else if let legacy = legacyStill {
       mediaView.show(fileURL: legacy.url, kind: legacy.kind)
     }
+    // The pass is asked for here, at expand: one token serves the chips and the live tile.
+    if exchangeNow, let grant = grantURL { acquirePass(grant, id: id, announceFailure: false) }
   }
 
   /// The tile the notification attachment stands for: the still, else the first item of its kind.
@@ -265,33 +282,37 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func startLive(poster: URL?) {
     if let live = liveURL {
       mediaView.showLive(url: live, stillFileURL: poster) { [log] message in log.warning(message) }
-    } else if let grant = grantURL, grantExchangeAllowed {
-      grantExchangeAllowed = false
+    } else if let grant = grantURL {
       mediaView.showLoading(posterFileURL: poster)
-      openLiveGrant(grant, id: notificationID, stillFileURL: poster)
+      // Normally the pass is already here or on its way; the broker never exchanges a notification twice.
+      acquirePass(grant, id: notificationID, announceFailure: true)
     } else {
       mediaView.showLoading(posterFileURL: poster)
     }
   }
 
-  /// The grant is single-use: one exchange per notification shown, started here
-  /// (the viewer chose the live tile) and never in the service extension.
-  private func openLiveGrant(_ grant: URL, id: String, stillFileURL: URL?) {
-    LiveGrant.exchange(grant, transport: URLSessionLiveGrantTransport()) { [weak self] outcome in
+  /// The grant is single-use: the broker exchanges it once per notification id (at expand) and answers every
+  /// later asker (the LIVE tap) from that pass. Never in the service extension.
+  private func acquirePass(_ grant: URL, id: String, announceFailure: Bool) {
+    passBroker.pass(id: id, grant: grant) { [weak self] outcome in
       DispatchQueue.main.async {
         guard let self = self else { return }
         self.log.info(outcome.logLine)
         self.log.flush()
         // The user moved on to another notification: its view is not this one's.
         guard self.grantGate.isCurrent(id) else { return }
+        if self.controlsFedID != id {
+          self.controlsFedID = id
+          if let pass = outcome.pass { self.controls?.passArrived(pass) } else { self.controls?.passUnavailable() }
+        }
         if let live = outcome.liveURL {
           // Kept so choosing the live tile again does not need a second (single-use) exchange.
           self.liveURL = live
           // The viewer chose another tile while the exchange ran: the live view waits for the next tap.
           guard self.session?.selectedID == "live" else { return }
-          self.mediaView.showLive(url: live, stillFileURL: stillFileURL) { [log = self.log] in log.warning($0) }
+          self.mediaView.showLive(url: live, stillFileURL: self.posterFile()) { [log = self.log] in log.warning($0) }
           self.view.setNeedsLayout()
-        } else if let failure = outcome.failure {
+        } else if let failure = outcome.failure, announceFailure {
           let text = LiveGrant.message(for: failure)
           if self.mediaView.kind == nil {
             self.header.appendToBody(text)

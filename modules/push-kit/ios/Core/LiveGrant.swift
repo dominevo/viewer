@@ -42,11 +42,36 @@ public enum LiveGrant {
     public let failure: Failure?
     /// Status and error code only; never the URL, query or token.
     public let logLine: String
+    /// The token for the control chips, when the hub sent a usable hub origin.
+    public let pass: LivePass?
+
+    public init(liveURL: URL?, failure: Failure?, logLine: String, pass: LivePass? = nil) {
+      self.liveURL = liveURL
+      self.failure = failure
+      self.logLine = logLine
+      self.pass = pass
+    }
+
+    /// A pass read back from the keychain: no exchange happened.
+    static func cached(_ pass: LivePass) -> Outcome {
+      Outcome(
+        liveURL: LiveGrant.liveURL(for: Session(embedURL: pass.embedURL, shareToken: pass.shareToken)),
+        failure: nil, logLine: "live pass from cache", pass: pass)
+    }
+
+    /// The grant was already used by this process and no pass was kept.
+    static let consumed = Outcome(liveURL: nil, failure: .expired, logLine: "live grant already used")
   }
+
+  /// Applies when the hub omits `expiresAt`: shorter than the 10 minutes a token lives.
+  static let defaultLifetime: TimeInterval = 540
 
   private struct Body: Decodable {
     let embedUrl: String?
     let shareToken: String?
+    let expiresAt: String?
+    let hubBase: String?
+    let deviceId: Int?
     let error: String?
   }
 
@@ -69,7 +94,15 @@ public enum LiveGrant {
   private static let unreserved = CharacterSet(
     charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
 
-  public static func outcome(for response: Response) -> Outcome {
+  private static func date(_ raw: String?) -> Date? {
+    guard let raw else { return nil }
+    let plain = ISO8601DateFormatter()
+    let fractional = ISO8601DateFormatter()
+    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return plain.date(from: raw) ?? fractional.date(from: raw)
+  }
+
+  public static func outcome(for response: Response, now: Date = Date()) -> Outcome {
     guard let status = response.status else {
       return Outcome(liveURL: nil, failure: .unavailable, logLine: "live grant exchange failed: network")
     }
@@ -78,7 +111,15 @@ public enum LiveGrant {
       if let embed = body?.embedUrl, let token = body?.shareToken, !token.isEmpty,
         let url = liveURL(for: Session(embedURL: embed, shareToken: token))
       {
-        return Outcome(liveURL: url, failure: nil, logLine: "live grant exchanged: status=200")
+        let pass = body?.hubBase.flatMap(AttachmentPolicy.liveURL).flatMap { hub in
+          body?.deviceId.map { id in
+            LivePass(
+              shareToken: token, embedURL: embed,
+              expiresAt: date(body?.expiresAt) ?? now.addingTimeInterval(defaultLifetime),
+              hubBase: hub, deviceID: id)
+          }
+        }
+        return Outcome(liveURL: url, failure: nil, logLine: "live grant exchanged: status=200", pass: pass)
       }
       return Outcome(liveURL: nil, failure: .unavailable, logLine: "live grant exchange: status=200 error=bad-body")
     }
@@ -90,9 +131,9 @@ public enum LiveGrant {
 
   /// Runs the exchange once; `completion` gets the outcome.
   public static func exchange(
-    _ url: URL, transport: Transport, completion: @escaping (Outcome) -> Void
+    _ url: URL, transport: Transport, now: Date = Date(), completion: @escaping (Outcome) -> Void
   ) {
-    transport.post(url, timeout: timeout) { completion(outcome(for: $0)) }
+    transport.post(url, timeout: timeout) { completion(outcome(for: $0, now: now)) }
   }
 
   /// Short text over the still. Two languages, like `FallbackText`.
@@ -129,7 +170,7 @@ public struct URLSessionLiveGrantTransport: LiveGrant.Transport {
   }
 }
 
-private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate {
+final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate {
   func urlSession(
     _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void

@@ -1,0 +1,134 @@
+import Foundation
+
+/// The second tap a dangerous chip needs (lock, cover, siren): the first arms it, the second within
+/// `window` runs it. Arming another chip, or letting the window pass, disarms the first. The clock is passed
+/// in, so there is no timer here; the view only repaints when the window ends.
+public struct ConfirmArm: Equatable {
+  public static let window: TimeInterval = 3
+
+  public enum Tap: Equatable {
+    case armed
+    case run
+  }
+
+  private var armedKey: String?
+  private var armedAt = Date.distantPast
+
+  public init() {}
+
+  public mutating func tap(key: String, needsConfirm: Bool, now: Date) -> Tap {
+    guard needsConfirm else {
+      armedKey = nil
+      return .run
+    }
+    if isArmed(key: key, now: now) {
+      armedKey = nil
+      return .run
+    }
+    armedKey = key
+    armedAt = now
+    return .armed
+  }
+
+  public func isArmed(key: String, now: Date) -> Bool {
+    armedKey == key && now.timeIntervalSince(armedAt) <= ConfirmArm.window
+  }
+
+  public mutating func reset() { armedKey = nil }
+}
+
+/// One chip of the row, ready to draw.
+public struct ControlChip: Equatable {
+  public let key: String
+  public let title: String
+  /// "On", "Locked": what the device is now; nil for an action.
+  public let state: String?
+  /// What a tap does ("Unlock"); nil for a state-only chip.
+  public let verb: String?
+  public let needsConfirm: Bool
+  public let target: CameraControls.Target?
+
+  public var isEnabled: Bool { target != nil }
+}
+
+/// Entries to chips, and the texts the row shows. Two languages, like `FallbackText`: the extension has no catalog.
+public enum ControlChips {
+  public enum Label { case confirm, openApp, refreshing }
+
+  /// Actions that ask for input are the app's; a device with no control is shown as state only.
+  public static func chips(from entries: [CameraControls.Entry], preferredLanguages: [String] = Locale.preferredLanguages)
+    -> [ControlChip]
+  {
+    entries.compactMap { entry in
+      switch entry {
+      case .action(let action):
+        guard !action.needsInput else { return nil }
+        return ControlChip(
+          key: "action:\(action.actionID)", title: action.name, state: nil, verb: nil, needsConfirm: false,
+          target: .action(id: action.actionID))
+      case .device(let device):
+        return ControlChip(
+          key: "device:\(device.deviceID)", title: device.name,
+          state: device.state.map { stateText($0, preferredLanguages) },
+          verb: device.control.map { verbText($0, preferredLanguages) },
+          needsConfirm: device.confirm,
+          target: device.control.map { .device(id: device.deviceID, control: $0.actionID) })
+      }
+    }
+  }
+
+  private static func italian(_ languages: [String]) -> Bool {
+    languages.first.map { $0.lowercased().hasPrefix("it") } ?? false
+  }
+
+  static func stateText(_ value: String, _ languages: [String]) -> String {
+    let it = italian(languages)
+    switch value {
+    case "on": return it ? "Acceso" : "On"
+    case "off": return it ? "Spento" : "Off"
+    case "locked": return it ? "Bloccata" : "Locked"
+    case "unlocked": return it ? "Sbloccata" : "Unlocked"
+    case "open": return it ? "Aperto" : "Open"
+    case "closed": return it ? "Chiuso" : "Closed"
+    case "active": return it ? "Attiva" : "Active"
+    case "idle": return it ? "Inattiva" : "Idle"
+    default: return value
+    }
+  }
+
+  /// By vocabulary action id (stable); the hub's English label when this build does not know the id.
+  static func verbText(_ control: CameraControls.Control, _ languages: [String]) -> String {
+    let it = italian(languages)
+    switch control.actionID {
+    case "lock.lock": return it ? "Blocca" : "Lock"
+    case "lock.unlock": return it ? "Sblocca" : "Unlock"
+    case "cover.open": return it ? "Apri" : "Open"
+    case "cover.close": return it ? "Chiudi" : "Close"
+    case "siren.trigger": return it ? "Attiva" : "Trigger"
+    case "siren.stop": return it ? "Ferma" : "Stop"
+    case "switch.toggle": return it ? "Commuta" : "Toggle"
+    case "button.press": return it ? "Premi" : "Press"
+    default: return control.label
+    }
+  }
+
+  public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    let it = italian(preferredLanguages)
+    switch label {
+    case .confirm: return it ? "Tocca ancora per confermare" : "Tap again to confirm"
+    case .openApp: return it ? "Apri nell'app" : "Open in app"
+    case .refreshing: return it ? "Aggiornamento…" : "Updating…"
+    }
+  }
+
+  public static func text(for refusal: CameraControls.Refusal, preferredLanguages: [String] = Locale.preferredLanguages)
+    -> String
+  {
+    let it = italian(preferredLanguages)
+    switch refusal {
+    case .notLinked: return it ? "Non più collegato a questa camera" : "No longer linked to this camera"
+    case .noAccess: return it ? "Non hai accesso" : "You do not have access"
+    case .unavailable: return it ? "Non disponibile ora" : "Not available now"
+    }
+  }
+}
