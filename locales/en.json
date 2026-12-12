@@ -4567,7 +4567,6 @@
       "noPreviewAboveMax": "No preview above {{max}} cameras"
     },
     "remote": {
-      "fullScreen": "Full screen",
       "unreadable": "The remote could not be loaded",
       "title": "{{name}} remote",
       "noLayout": "This device has no remote layout yet.",

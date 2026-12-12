@@ -9,9 +9,12 @@ describe('remoteRoute', () => {
     expect(remoteRoute(12, 'Living room TV')).toBe('/remote/12?name=Living%20room%20TV')
   })
 
-  it('the remote sheet opens this route', () => {
-    const src = readFileSync(new URL('../../components/camera/remote/RemoteSheet.tsx', import.meta.url), 'utf8')
-    expect(src).toContain('remoteRoute(deviceId, deviceName)')
-    expect(src).toContain('RemoteKeyPad')
+  it('the remote sheet has no full-screen button (planning#1130); the hero row still opens the route', () => {
+    const sheet = readFileSync(new URL('../../components/camera/remote/RemoteSheet.tsx', import.meta.url), 'utf8')
+    expect(sheet).not.toContain('remoteRoute(')
+    expect(sheet).not.toContain('remote-open-full')
+    expect(sheet).toContain('RemoteKeyPad')
+    const hero = readFileSync(new URL('../../hero/HeroRowBody.tsx', import.meta.url), 'utf8')
+    expect(hero).toContain('remoteRoute(')
   })
 })

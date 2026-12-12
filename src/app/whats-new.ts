@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.81',
+    date: '2026-12-12',
+    notes: {
+      en: ['The device remote no longer has a full-screen button'],
+      it: ['Il telecomando dei dispositivi non ha più il pulsante schermo intero'],
+    },
+  },
+  {
     version: '0.1.80',
     date: '2026-12-12',
     notes: {

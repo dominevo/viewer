@@ -7,15 +7,13 @@
 import React from 'react'
 import { ScrollView, StyleSheet, Text, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
-import { RemoteControl, Maximize2 } from '../../../lib/icons.js'
-import { SheetHeader, SheetIconButton } from '../../ui/SheetHeader.js'
+import { RemoteControl } from '../../../lib/icons.js'
+import { SheetHeader } from '../../ui/SheetHeader.js'
 import { SheetModal } from '../../ui/SheetModal.js'
 import { useMediaPlayerStatus } from '../../../data/use-accessory-controls-ext.js'
 import { remoteFailureText, useRemoteCommands, useRemoteLayout, useRemotePress } from '../../../data/use-remote.js'
 import { fullScreenBottomPad } from '../../FullScreenFrame.js'
-import { remoteRoute } from '../../../remote/remote-route.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { RemoteKeyPad, REMOTE_SHEET_MAX_WIDTH } from './RemoteKeyPad.js'
@@ -34,7 +32,6 @@ export function remoteSheetMaxHeight(windowHeight: number, insetTop: number): nu
 export function RemoteSheet({ deviceId, deviceName, onClose }: RemoteSheetProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const router = useRouter()
   const insets = useSafeAreaInsets()
   const { height: windowHeight } = useWindowDimensions()
   const commands = useRemoteCommands(deviceId, true)
@@ -57,17 +54,6 @@ export function RemoteSheet({ deviceId, deviceName, onClose }: RemoteSheetProps)
         title={t('v2.remote.title', { name: deviceName })}
         icon={RemoteControl}
         onClose={onClose}
-        actions={
-          <SheetIconButton
-            icon={Maximize2}
-            label={t('v2.remote.fullScreen')}
-            testID="remote-open-full"
-            onPress={() => {
-              onClose()
-              router.push(remoteRoute(deviceId, deviceName))
-            }}
-          />
-        }
       />
       <ScrollView
         style={styles.scroll}

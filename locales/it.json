@@ -4567,7 +4567,6 @@
       "noPreviewAboveMax": "Nessuna anteprima oltre {{max}} telecamere"
     },
     "remote": {
-      "fullScreen": "Schermo intero",
       "unreadable": "Il telecomando non si è caricato",
       "title": "Telecomando {{name}}",
       "noLayout": "Questo dispositivo non ha ancora un layout del telecomando.",
