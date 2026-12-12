@@ -8,9 +8,9 @@
  */
 
 /** The contract version this build of the viewer implements. A bundle built for a newer one is refused. */
-export const HOST_API = 4
+export const HOST_API = 5
 
-/** The ids a plugin may require at host API 2, 3 and 4 (API 1 bundles use the first ten; API 3 and 4 add no id, only kit exports). */
+/** The ids a plugin may require at host API 2, 3, 4 and 5 (API 1 bundles use the first ten; API 3 and 4 add no id, only kit exports; API 5 adds `react-native-webview`, native only). */
 export const HOST_MODULE_IDS = [
   'react',
   'react-native',
@@ -25,6 +25,7 @@ export const HOST_MODULE_IDS = [
   '@react-native-async-storage/async-storage',
   'expo-screen-orientation',
   'react-native-volume-manager',
+  'react-native-webview',
 ] as const
 
 export type HostModuleId = (typeof HOST_MODULE_IDS)[number]

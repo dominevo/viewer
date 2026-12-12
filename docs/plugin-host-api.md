@@ -1,10 +1,10 @@
-# Plugin host API (version 4)
+# Plugin host API (version 5)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2, 3 and 4 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 4 and refuses 5 with
-the "update the app" screen; a bundle declaring 4 on a host that only knows 3 is refused the same way. An app
-built for 3 keeps loading on a host at 4. API 4 adds kit exports only (below), no module id.
+Versions 2 to 5 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 5 and refuses 6 with
+the "update the app" screen; a bundle declaring 5 on a host that only knows 4 is refused the same way. An app
+built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
 ## App entry
 
@@ -21,11 +21,11 @@ Root props: `{ appId: string, initialPath: string }`. The root is mounted inside
 `NavigationIndependentTree`: it brings its own navigator.
 
 `require(id)` returns the host's module, or throws
-`Error("module <id> is not provided by this app (host API 4)")`. Provided ids: `react`,
+`Error("module <id> is not provided by this app (host API 5)")`. Provided ids: `react`,
 `react-native`, `react-native-video`, `expo-image`, `react-native-safe-area-context`,
 `expo-linear-gradient`, `@tanstack/react-query` (the app's own client), `@react-navigation/native`,
 `@react-navigation/native-stack`, `@dominevo/viewer-kit`, and (API 2, native code already in the binary)
-`@react-native-async-storage/async-storage`, `expo-screen-orientation`, `react-native-volume-manager`
+`@react-native-async-storage/async-storage`, `expo-screen-orientation`, `react-native-volume-manager`, and (API 5) `react-native-webview` (native only: it has no web build and throws a named error there, so a plugin renders DOM on web and declares `hostApi: 5` when it requires it)
 (on web the volume manager is a no-op stub with the same API). Pure-JS dependencies (zustand, …) are bundled
 by the plugin; `expo-router` is not provided: a plugin navigates with `@react-navigation/native-stack` inside
 its own independent navigation tree. The same ids are `RN_PLUGIN_HOST_MODULES` in `scripts/build-rn-plugin.ts`.
@@ -240,3 +240,7 @@ Added to host API 2 without a bump (additive, like `useNotice`): a plugin that n
 ## Host API 3
 
 API 3 raises the floor for an app that draws its section title with the kit's `ScreenToolbar`: an older viewer has no such export, so such an app declares `hostApi: 3` and an older viewer refuses it with the "update the app" screen instead of crashing at render. The ids a plugin may require are unchanged. API 4 does the same for an app that uses `AppSections`, the toolbar's two-action rule or the new `DataList` / `DataListRow` props: it declares `hostApi: 4`.
+
+## Host API 5
+
+API 5 adds the module id `react-native-webview` (native only). A plugin that requires it declares `hostApi: 5`, so an older viewer refuses it with the "update the app" screen by version instead of failing on the missing module. On web the module is not provided (no web build): the plugin renders DOM there and never requires it.

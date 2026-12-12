@@ -63,7 +63,7 @@ describe('viewer-kit contract', () => {
     expect(kit).toContain("export { DeviceControls, DeviceEvents,")
     expect(doc).toContain('DeviceControls(props: { deviceId: number })')
     expect(doc).toContain('DeviceEvents(props: { deviceId: number; limit?: number })')
-    expect(read('../host-registry.ts')).toContain('export const HOST_API = 4')
+    expect(read('../host-registry.ts')).toContain('export const HOST_API = 5')
   })
 
   it('exports useKitIsAdmin over the hub-confirmed role and SettingsSchemaForm, and the doc names both (additive: added to host API 2 without a bump)', () => {
@@ -73,7 +73,7 @@ describe('viewer-kit contract', () => {
     expect(kit).toContain("export { SettingsSchemaForm,")
     expect(doc).toContain('useKitIsAdmin(): boolean')
     expect(doc).toContain('SettingsSchemaForm(props: { addonId: string; cap: string; scope?')
-    expect(read('../host-registry.ts')).toContain('export const HOST_API = 4')
+    expect(read('../host-registry.ts')).toContain('export const HOST_API = 5')
   })
 
   it('API 4 exports AppSections, the section toolbar split, the DataList table additions, and the doc names each', () => {
@@ -85,7 +85,7 @@ describe('viewer-kit contract', () => {
     for (const name of ['AppSections(props', 'useAppSectionsHidden(hidden: boolean)', 'useAppSectionsSettingsAction()', 'KitColumn<Row>', 'mode?:', 'defaultOrder?', 'control?', 'badges?', 'menu?', 'dimmed?', 'titleLines?']) {
       expect(doc).toContain(name)
     }
-    expect(doc).toMatch(/host API 4/i)
+    expect(doc).toMatch(/hostApi: 4/i)
   })
 
   it('the settings form writes only through Save: no write from a field handler', () => {

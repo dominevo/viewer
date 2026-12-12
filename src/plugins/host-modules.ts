@@ -27,6 +27,11 @@ const LAZY: LazyHostModules = {
   '@react-native-async-storage/async-storage': () => require('@react-native-async-storage/async-storage'),
   'expo-screen-orientation': () => require('expo-screen-orientation'),
   'react-native-volume-manager': () => volumeManagerFor(ReactNative.Platform.OS, () => require('react-native-volume-manager')),
+  // API 5. No web build exists: a plugin renders DOM on web and must not require it there.
+  'react-native-webview': () => {
+    if (ReactNative.Platform.OS === 'web') throw new Error('react-native-webview has no web build; render DOM on web') // i18n-ok: logged diagnostic, never drawn
+    return require('react-native-webview')
+  },
 }
 
 let shared: HostRequire | null = null

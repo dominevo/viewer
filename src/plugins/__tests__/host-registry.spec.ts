@@ -6,8 +6,8 @@ describe('host registry', () => {
   const react = { marker: 'react' }
   const require = createHostRequire({ react })
 
-  it('is host API 4 and lists the contract ids', () => {
-    expect(HOST_API).toBe(4)
+  it('is host API 5 and lists the contract ids', () => {
+    expect(HOST_API).toBe(5)
     expect([...HOST_MODULE_IDS]).toEqual([
       'react',
       'react-native',
@@ -22,6 +22,7 @@ describe('host registry', () => {
       '@react-native-async-storage/async-storage',
       'expo-screen-orientation',
       'react-native-volume-manager',
+      'react-native-webview',
     ])
   })
 
@@ -30,7 +31,7 @@ describe('host registry', () => {
   })
 
   it('refuses an unknown id by name and host API', () => {
-    expect(() => require('lodash')).toThrow('module lodash is not provided by this app (host API 4)')
+    expect(() => require('lodash')).toThrow('module lodash is not provided by this app (host API 5)')
   })
 
   it('does not resolve inherited object keys', () => {
@@ -56,6 +57,14 @@ describe('lazy native modules', () => {
     expect(() => require('expo-screen-orientation')).toThrow('module expo-screen-orientation is not available in this build of the app')
     expect(errors).toEqual(['expo-screen-orientation'])
     expect(require('react-native-volume-manager')).toEqual({ loaded: true })
+  })
+
+  it('react-native-webview is lazy: a web build that cannot provide it fails by name, other modules keep working', () => {
+    const errors: string[] = []
+    const require = createHostRequire({ react: 1 }, { 'react-native-webview': () => { throw new Error('no web build') } }, (id) => errors.push(id))
+    expect(() => require('react-native-webview')).toThrow('module react-native-webview is not available in this build of the app (host API 5)')
+    expect(errors).toEqual(['react-native-webview'])
+    expect(require('react')).toBe(1)
   })
 
   it('loads a lazy module once', () => {
