@@ -61,6 +61,8 @@ final class LogRedactionTests: XCTestCase {
       }
     }
     XCTAssertEqual(flat["count"] as? Int, 2)
+    // The whole list is withheld by its key, not only the `url` fields it holds today.
+    XCTAssertEqual(flat[PushKitUserInfo.media] as? String, LogRedaction.placeholder)
   }
 
   func testPayloadSummaryCarriesCountsNeverContent() throws {
