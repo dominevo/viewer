@@ -343,6 +343,8 @@ export const NcScheduleSchema = z.object({
   /** Site modes ANDed after the windows (season and/or holiday). Kept so a save from the phone does not strip it; no editor here yet. */
   modes: z
     .object({ season: z.enum(['summer', 'winter']).optional(), holiday: z.boolean().optional() })
+    // A mode clause names a season or a holiday, as the published ModeClauseSchema requires.
+    .refine((clause) => clause.season !== undefined || clause.holiday !== undefined)
     .optional(),
 })
 export type NcSchedule = z.infer<typeof NcScheduleSchema>

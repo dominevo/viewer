@@ -2158,7 +2158,7 @@
         "sensor": "Sensore",
         "heldFor": "Tempo nello stato",
         "since": "Dal",
-        "repeat": "Numero del ripetuto",
+        "repeat": "Numero di ripetizione",
         "sensorState": "Stato del sensore",
         "cause": "Causa",
         "nodeName": "Nome del nodo",

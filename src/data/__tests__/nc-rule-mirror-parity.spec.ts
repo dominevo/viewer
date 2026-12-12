@@ -107,7 +107,6 @@ function lines(schema: unknown): string[] {
  * be ABSENT from the published types: the day the release lands, this list
  * fails the suite until the entry is removed, so it cannot outlive its reason.
  */
-/** `tagIds` (D1089): the ids of a rule's tags, so a tag rename no longer detaches the rule. */
 const AHEAD_OF_PUBLISHED: readonly string[] = []
 
 /** Published lines an AHEAD entry REPLACES. Action ids (planning #473) replace sequence bindings and inline steps. */
