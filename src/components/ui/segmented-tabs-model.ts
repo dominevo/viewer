@@ -36,22 +36,54 @@ const TAB_GAP_PX = 8
 const TAB_PAD_X_PX = 24
 const TRACK_INSET_PX = 6
 
+/** Gap between two tabs in the track (`SPACING.xs`). */
+const TAB_BETWEEN_PX = 2
+
+/** Estimated width of one tab sized for its SELECTED (bold) style, so selecting never shifts the layout. */
+export function tabNeedPx(option: TabOption, withIcon: boolean): number {
+  const count = tabCountText(option.count)
+  return (
+    TAB_PAD_X_PX +
+    option.label.length * LABEL_CHAR_PX +
+    (count !== null ? TAB_GAP_PX + count.length * COUNT_CHAR_PX : 0) +
+    (withIcon && option.icon !== undefined ? TAB_ICON_PX + TAB_GAP_PX : 0)
+  )
+}
+
+/**
+ * Shared-width mode: each tab grows in proportion to its content (use as `flexGrow`, with `flexBasis: 0`),
+ * so a short tab never takes more than its share and a long one never gets less than it needs.
+ */
+export function tabGrow(option: TabOption, withIcon: boolean): number {
+  return tabNeedPx(option, withIcon)
+}
+
+/** True when proportional shares give every tab at least its content width at this measured strip width. */
+export function tabsFit(options: readonly TabOption[], width: number, withIcons: boolean): boolean {
+  const total = options.reduce((n, o) => n + tabNeedPx(o, withIcons), 0)
+  return total <= width - TRACK_INSET_PX - (options.length - 1) * TAB_BETWEEN_PX
+}
+
+/**
+ * The strip scrolls when the label count or length says so, or when even proportional shares cannot fit
+ * every label (without icons) at the measured width: scrolling beats truncating. Unmeasured keeps sharing.
+ */
+export function tabsScrollAt(options: readonly TabOption[], width: number | null, force?: boolean): boolean {
+  if (tabsScroll(options, force)) return true
+  if (force !== undefined || width === null || width <= 0) return false
+  return !tabsFit(options, width, false)
+}
+
 /**
  * Labels beat icons: in a strip that shares its width, icons are drawn only while EVERY tab still fits
- * its label (and count) next to its icon. Narrower, all icons drop and the labels stay; unmeasured
- * (`null`) is "no icons yet" so a phone never flashes truncated labels. The width of the strip does not
- * depend on the icons, so the decision cannot loop. A scrolling strip sizes tabs to content: always fits.
+ * its label (and count) next to its icon, with the same proportional allotment the strip uses. Narrower,
+ * all icons drop and the labels stay; unmeasured (`null`) is "no icons yet" so a phone never flashes
+ * truncated labels. The width of the strip does not depend on the icons, so the decision cannot loop.
+ * A scrolling strip sizes tabs to content: always fits.
  */
 export function tabsShowIcons(options: readonly TabOption[], width: number | null, scroll: boolean): boolean {
   if (!options.some((o) => o.icon !== undefined)) return false
   if (scroll) return true
   if (width === null || width <= 0) return false
-  const share = (width - TRACK_INSET_PX - (options.length - 1) * 2) / options.length
-  return options.every((o) => {
-    const count = tabCountText(o.count)
-    const need =
-      TAB_PAD_X_PX + o.label.length * LABEL_CHAR_PX + (count !== null ? TAB_GAP_PX + count.length * COUNT_CHAR_PX : 0) +
-      (o.icon !== undefined ? TAB_ICON_PX + TAB_GAP_PX : 0)
-    return need <= share
-  })
+  return tabsFit(options, width, true)
 }

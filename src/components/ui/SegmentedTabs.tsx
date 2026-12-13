@@ -1,6 +1,6 @@
 /**
  * SegmentedTabs — in-screen tabs (not the bottom bar: that is `AppSections`). A few short labels
- * share the width equally; more, or longer, scroll sideways. Each tab may carry a count and be
+ * share the width in proportion to their labels; more, or longer, scroll sideways. Each tab may carry a count and be
  * disabled. Covers the scraper's Segmented switch and a mode/filter strip in one component.
  */
 import React, { useState } from 'react'
@@ -9,7 +9,7 @@ import { hapticTap } from '../../lib/haptics.js'
 import { kitIconFor } from '../../plugins/kit-shell.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY } from '../../theme/tokens.js'
-import { shouldEmitTab, tabCountText, tabsScroll, tabsShowIcons, type TabOption } from './segmented-tabs-model.js'
+import { shouldEmitTab, tabCountText, tabGrow, tabsScrollAt, tabsShowIcons, type TabOption } from './segmented-tabs-model.js'
 
 export interface SegmentedTabsProps<T extends string> {
   readonly options: readonly TabOption<T>[]
@@ -22,8 +22,8 @@ export interface SegmentedTabsProps<T extends string> {
 
 export function SegmentedTabs<T extends string>({ options, value, onChange, scrollable, testID }: SegmentedTabsProps<T>): React.JSX.Element {
   const { colors } = useTheme()
-  const scroll = tabsScroll(options, scrollable)
   const [width, setWidth] = useState<number | null>(null)
+  const scroll = tabsScrollAt(options, width, scrollable)
   const icons = tabsShowIcons(options, width, scroll)
   const onLayout = (e: LayoutChangeEvent): void => setWidth(Math.round(e.nativeEvent.layout.width))
   const tabs = options.map((option) => {
@@ -44,7 +44,7 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
           hapticTap()
           onChange(option.id)
         }}
-        style={[styles.tab, scroll ? styles.tabScroll : styles.tabShare, { backgroundColor: active ? colors.primary : 'transparent' }]}
+        style={[styles.tab, scroll ? styles.tabScroll : styles.tabShare, scroll ? null : { flexGrow: tabGrow(option, icons) }, { backgroundColor: active ? colors.primary : 'transparent' }]}
       >
         {icons && option.icon !== undefined ? <TabGlyph name={option.icon} color={ink} /> : null}
         <Text numberOfLines={1} style={[styles.label, { color: ink, fontWeight: active ? TYPOGRAPHY.weight.bold : TYPOGRAPHY.weight.regular }]}>
@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
   trackScroll: { overflow: 'hidden' },
   scrollContent: { gap: SPACING.xs },
   tab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACING.md, paddingVertical: SPACING.md, paddingHorizontal: SPACING.lg, borderRadius: RADIUS.md, minWidth: 0 },
-  tabShare: { flex: 1 },
+  tabShare: { flexBasis: 0, flexShrink: 1 },
   tabScroll: { flexShrink: 0 },
   label: { fontSize: TYPOGRAPHY.size.md },
   count: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.bold },

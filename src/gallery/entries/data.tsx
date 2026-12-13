@@ -47,6 +47,10 @@ export const DATA_ENTRIES: readonly GalleryEntry[] = [
     file: `${F}SegmentedTabs.tsx`, component: 'SegmentedTabs', variant: 'scrolling', state: 'default',
     render: () => <SegmentedTabs options={['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, label: `Section ${id.toUpperCase()}` }))} value="c" onChange={noop} />,
   },
+  {
+    file: `${F}SegmentedTabs.tsx`, component: 'SegmentedTabs', variant: 'four-labels', state: 'default',
+    render: () => <SegmentedTabs options={['Overview', 'Logs', 'Events', 'State'].map((label) => ({ id: label, label }))} value="Overview" onChange={noop} />,
+  },
   { file: `${F}SearchField.tsx`, component: 'SearchField', variant: 'default', state: 'empty', render: () => <SearchField value="" onChange={noop} placeholder="Search addons" /> },
   { file: `${F}SearchField.tsx`, component: 'SearchField', variant: 'default', state: 'filled', render: () => <SearchField value="pipeline" onChange={noop} placeholder="Search addons" /> },
   { file: `${F}SecretField.tsx`, component: 'SecretField', variant: 'stored', state: 'set', render: () => <SecretField label="API token" isSet change={{ kind: 'keep' }} onChange={noop} /> },

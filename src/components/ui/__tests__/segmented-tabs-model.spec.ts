@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shouldEmitTab, tabCountText, tabsScroll, tabsShowIcons, type TabOption } from '../segmented-tabs-model.js'
+import { shouldEmitTab, tabCountText, tabNeedPx, tabsFit, tabsScroll, tabsScrollAt, tabsShowIcons, type TabOption } from '../segmented-tabs-model.js'
 
 const opts: TabOption[] = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B', disabled: true }, { id: 'c', label: 'C' }]
 
@@ -35,5 +35,26 @@ describe('tabsShowIcons', () => {
     expect(tabsShowIcons(four, null, false)).toBe(false)
     expect(tabsShowIcons([{ id: 'a', label: 'A' }], 900, false)).toBe(false)
     expect(tabsShowIcons(four, 100, true)).toBe(true)
+  })
+})
+
+describe('proportional shares', () => {
+  const ovl: TabOption[] = ['Overview', 'Logs', 'Events', 'State'].map((label) => ({ id: label, label }))
+  it('Overview / Logs / Events / State fit at 358px without truncation or scrolling', () => {
+    expect(tabsScroll(ovl)).toBe(false)
+    expect(tabsFit(ovl, 358, false)).toBe(true)
+    expect(tabsScrollAt(ovl, 358)).toBe(false)
+    // the old equal share (~86px) was below the widest tab's need
+    expect(tabNeedPx(ovl[0]!, false)).toBeGreaterThan((358 - 6 - 3 * 2) / 4)
+  })
+  it('scrolls instead of truncating when even proportional shares cannot fit', () => {
+    expect(tabsScrollAt(ovl, 250)).toBe(true)
+    expect(tabsScrollAt(ovl, null)).toBe(false)
+    expect(tabsScrollAt(ovl, 250, false)).toBe(false)
+  })
+  it('counts and icons widen only the tab that carries them', () => {
+    const withCount = { id: 'e', label: 'Events', count: 12 }
+    expect(tabNeedPx(withCount, false)).toBeGreaterThan(tabNeedPx({ id: 'e', label: 'Events' }, false))
+    expect(tabNeedPx({ id: 'e', label: 'Events', icon: 'server' }, true)).toBeGreaterThan(tabNeedPx({ id: 'e', label: 'Events' }, true))
   })
 })
