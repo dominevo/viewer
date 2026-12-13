@@ -17,18 +17,18 @@ describe('Cameras list tools', () => {
     expect(screen).not.toMatch(/<ScreenHeader[^>]*actions=/)
   })
 
-  it('the filter row ends with an icon-only Appearance chip then an icon-only Edit list chip', () => {
+  it('the filter row ends with a labelled Appearance chip then a labelled Edit list chip', () => {
     const appearance = bar.indexOf("t('v2.cameras.appearance')")
     const editList = bar.indexOf("t('v2.cameras.editList')")
     expect(appearance).toBeGreaterThan(bar.indexOf("t('v2.cameras.reelFilter'"))
     expect(editList).toBeGreaterThan(appearance)
-    expect(bar.match(/iconOnly/g)).toHaveLength(2)
+    expect(bar).not.toContain('iconOnly')
     expect(bar).toContain('onPress={onAppearance}')
     expect(bar).toContain('onPress={onEditList}')
   })
 
   it('the chips do what the menu items did', () => {
     expect(screen).toContain('onAppearance={() => setDisplayOpen(true)}')
-    expect(screen).toContain("onEditList={() => router.push('/settings/cameras')}")
+    expect(screen).toContain("onEditList={state === 'connected' ? () => router.push('/settings/cameras') : undefined}")
   })
 })

@@ -350,7 +350,7 @@ export function CamerasScreen() {
           reelFilterActive={reelCondition.kind !== 'default'}
           onOpenReelFilter={() => setReelFilterOpen(true)}
           onAppearance={() => setDisplayOpen(true)}
-          onEditList={() => router.push('/settings/cameras')}
+          onEditList={state === 'connected' ? () => router.push('/settings/cameras') : undefined}
           showReset={filtersNarrowed}
           onReset={resetFilters}
         />

@@ -53,7 +53,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Cameras: the list tools are the last two chips of the filter row (planning#1201)", () => {
-  it("the top bar has no list-options button; Appearance and Edit list are icon chips; Appearance opens its sheet", async () => {
+  it("the top bar has no list-options button; Appearance and Edit list are labelled chips; Appearance opens its sheet", async () => {
     hubCameras.push({ id: 1, name: "Porch", features: [], online: true, disabled: false, originalName: "Porch", hidden: false, location: null, areaId: null, type: "camera" });
     const view = mountRoot("/cameras", React.createElement(CamerasScreen));
     const bar = view.getByTestId("shell-top-bar");
@@ -63,8 +63,8 @@ describe("Cameras: the list tools are the last two chips of the filter row (plan
     const appearance = view.getByLabelText("Appearance");
     const edit = view.getByLabelText("Edit list");
     expect(bar.contains(appearance)).toBe(false);
-    expect(appearance.textContent).toBe("");
-    expect(edit.textContent).toBe("");
+    expect(appearance.textContent).toBe("Appearance");
+    expect(edit.textContent).toBe("Edit list");
     expect(appearance.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(appearance);
     expect(await view.findByText("Display options")).toBeTruthy();

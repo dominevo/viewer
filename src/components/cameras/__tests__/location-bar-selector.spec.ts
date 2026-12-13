@@ -103,16 +103,21 @@ describe('CameraLocationBar over the selector', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
-  it('ends with two icon-only tools, Appearance then Edit list, that call their actions', () => {
+  it('ends with two labelled tools, Appearance then Edit list, that call their actions', () => {
     setTestViewport(PHONE)
     const { onAppearance, onEditList } = mount()
-    const all = chips()
-    const last = all.slice(-2)
-    expect(last.map((e) => e.getAttribute('aria-label'))).toEqual(['Appearance', 'Edit list'])
-    expect(last.every((e) => (e.textContent ?? '') === '')).toBe(true)
+    const last = chips().slice(-2)
+    expect(last.map((e) => e.textContent)).toEqual(['Appearance', 'Edit list'])
     fireEvent.click(last[0] as Element)
     expect(onAppearance).toHaveBeenCalledOnce()
     fireEvent.click(last[1] as Element)
     expect(onEditList).toHaveBeenCalledOnce()
+  })
+
+  it('offers no Edit list chip without an action (hub not connected)', () => {
+    setTestViewport(PHONE)
+    mount({ onEditList: undefined })
+    expect(chip('Edit list')).toBeUndefined()
+    expect(chip('Appearance')).toBeDefined()
   })
 })

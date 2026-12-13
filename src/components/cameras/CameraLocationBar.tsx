@@ -46,7 +46,7 @@ export interface CameraLocationBarProps {
   readonly onOpenReelFilter: () => void
   /** The list's two tools, the LAST chips of the bar: Appearance and Edit list. */
   readonly onAppearance: () => void
-  readonly onEditList: () => void
+  readonly onEditList?: () => void
   /** Reset, first in the bar, only while something is off its default. */
   readonly showReset: boolean
   readonly onReset: () => void
@@ -135,21 +135,22 @@ export const CameraLocationBar = memo(function CameraLocationBar({
         active={reelFilterActive}
         onPress={onOpenReelFilter}
       />
-      {/* Tools, not facets: icon-only, the last items of the same scrolling row. */}
+      {/* Tools, not facets: the last items of the same scrolling row. Edit list acts on the live
+          camera list, so it is offered only while connected (the caller passes `onEditList` then). */}
       <FilterChip
-        iconOnly
         label={t('v2.cameras.appearance')}
         icon={SlidersHorizontal}
         active={false}
         onPress={onAppearance}
       />
-      <FilterChip
-        iconOnly
-        label={t('v2.cameras.editList')}
-        icon={ListOrdered}
-        active={false}
-        onPress={onEditList}
-      />
+      {onEditList !== undefined ? (
+        <FilterChip
+          label={t('v2.cameras.editList')}
+          icon={ListOrdered}
+          active={false}
+          onPress={onEditList}
+        />
+      ) : null}
     </ScrollView>
   )
 })
