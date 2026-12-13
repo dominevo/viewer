@@ -31,6 +31,8 @@ interface WallLastGridState {
   readonly serverId: string | null
   hydrate: () => Promise<void>
   remember: (key: string) => void
+  /** Drop the memory when it names `key` (a grid that no longer exists). */
+  forget: (key: string) => void
 }
 
 function persist(serverId: string | null, key: string): void {
@@ -62,6 +64,16 @@ export const useWallLastGridStore = create<WallLastGridState>((set, get) => ({
     if (get().key === key) return
     set({ key })
     persist(get().serverId, key)
+  },
+
+  forget: (key) => {
+    if (get().key !== key) return
+    set({ key: null })
+    const serverId = get().serverId
+    if (serverId === null) return
+    void AsyncStorage.removeItem(scopedStorageKey(WALL_LAST_GRID_STORAGE_KEY, serverId)).catch((e: unknown) => {
+      log.error('grids', 'wall last grid forget failed', { error: e instanceof Error ? e.message : String(e) })
+    })
   },
 }))
 

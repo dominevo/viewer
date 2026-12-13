@@ -17,7 +17,7 @@
 import React from 'react'
 import { View, Text, TextInput, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { Tag, Share2 } from '../../lib/icons.js'
+import { Tag, Share2, Trash2 } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { Section } from '../ui/Section.js'
 import { ToggleRow } from '../ui/ToggleRow.js'
@@ -33,6 +33,8 @@ interface GridBuilderHeaderProps {
   readonly options: ReturnType<typeof resolveGridOptions>
   readonly onSetOption: (patch: GridOptions) => void
   readonly onExport: () => void
+  /** Delete the saved grid (confirmed by the caller). Absent for a grid that is not saved. */
+  readonly onDelete?: () => void
   readonly selectedCount: number
 }
 
@@ -43,6 +45,7 @@ export function GridBuilderHeader({
   options,
   onSetOption,
   onExport,
+  onDelete,
   selectedCount,
 }: GridBuilderHeaderProps) {
   const { t } = useTranslation()
@@ -80,7 +83,10 @@ export function GridBuilderHeader({
           value={options.showName}
           onValueChange={(v) => onSetOption({ showName: v })}
         />
-        <Row icon={Share2} label={t('v2.gridBuilder.export')} onPress={onExport} last />
+        <Row icon={Share2} label={t('v2.gridBuilder.export')} onPress={onExport} last={onDelete === undefined} />
+        {onDelete !== undefined ? (
+          <Row icon={Trash2} label={t('common.delete')} onPress={onDelete} danger last testID="grid-builder-delete" />
+        ) : null}
       </Section>
 
       <Text style={[styles.sectionLabel, { color: colors.foregroundMuted }]}>

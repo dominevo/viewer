@@ -31,6 +31,7 @@ import { SPACING } from '../theme/tokens.js'
 import { DeviceValueList } from '../components/device-value-picker/DeviceValueList.js'
 import { CAMERA_REQUIRES, pickedDevices } from '../components/device-value-picker/picked-devices.js'
 import { useDeviceValueBrowse } from '../components/device-value-picker/use-device-value-browse.js'
+import { useDeleteGrid } from '../grid/use-delete-grid.js'
 import { findServerGrid, useGridStore, resolveGridOptions } from '../store/grid-store.js'
 import { useActiveServerId } from '../store/server-scope.js'
 import { useGridLocalStore } from '../store/grid-local-store.js'
@@ -49,6 +50,7 @@ export function GridBuilderScreen({ gridId, onClose }: GridBuilderScreenProps) {
   const { colors } = useTheme()
   const router = useRouter()
   const { state } = useConnection()
+  const deleteSavedGrid = useDeleteGrid()
   const { data: cameras = [] } = useCameras()
   // A camera hidden from the app's lists is not offered here either.
   const { data: allCameras } = useCameras({ includeHidden: true })
@@ -141,6 +143,15 @@ export function GridBuilderScreen({ gridId, onClose }: GridBuilderScreenProps) {
       onExport={() => {
         if (grid) void exportGrid(grid)
       }}
+      onDelete={
+        grid
+          ? () => {
+              void deleteSavedGrid(grid).then((deleted) => {
+                if (deleted) router.replace('/wall')
+              })
+            }
+          : undefined
+      }
       selectedCount={selected.size}
     />
   )
