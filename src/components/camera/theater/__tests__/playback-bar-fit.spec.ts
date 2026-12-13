@@ -4,6 +4,7 @@ import {
   playbackBarTiers,
   playbackBarSideWidths,
   playbackBarQualityPlace,
+  playbackBarGapSet,
   acceptMeasuredWidth,
   estimateWidestBar,
   NARROWEST_BAR_WIDTH,
@@ -18,6 +19,7 @@ import {
   TOUCH_FLOOR,
   TRANSPORT_HIT,
   hitSlopFor,
+  scaleDimension,
   scaleForWidth,
   type ToolbarDensity,
 } from '../timeline-scale-tokens.js'
@@ -412,6 +414,18 @@ describe('the wrapped bar draws its first row and the record actions out (planni
     expect(bar.centring).toBe('bar')
     expect(between.centring).toBe('between')
     expect(estimateWidestBar(between, phone, host)).toBeLessThan(estimateWidestBar(bar, phone, host))
+  })
+
+  it('row 1 pays the two gaps of its three rendered children, on either centring', () => {
+    const host = { ...withRowOne(theater(phone, 'medium')), measured: { leading: 70, rate: 50, quality: 100 } }
+    const bare = { ...host, quality: false }
+    for (const centring of ['bar', 'between'] as const) {
+      const tier = playbackBarTiers(true).find((t) => t.sides && t.centring === centring && t.gaps === 'tight')!
+      const gap = scaleDimension(playbackBarGapSet('tight').gap, host.scale)
+      const added = estimateWidestBar(tier, phone, host) - estimateWidestBar(tier, phone, bare)
+      // `bar`: both slots held at the chip's width; `between`: the chip alone. Two gaps either way.
+      expect(added).toBe((centring === 'bar' ? 2 : 1) * 100 + 2 * gap)
+    }
   })
 
   it('expands the record actions only where they fit, and collapses to the dot otherwise', () => {

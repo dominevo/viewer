@@ -312,8 +312,10 @@ function endSlot(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): number
 }
 
 /**
- * What the side slots add to a wrapped first row. The start slot is empty (the
- * mute lives on the video overlay only) but still RENDERED, so its gap is paid.
+ * What the side slots add to a wrapped first row. The bar renders THREE
+ * children on it (start slot, transport, end slot), so two gaps are paid on
+ * either shape; the start slot is empty (the mute lives on the video overlay
+ * only) but still rendered.
  * `bar` centring holds both slots at the end slot's width (Play stays the
  * bar's centre); `between` lets the end slot take only what it draws, so Play
  * may sit a little off-centre.
@@ -321,7 +323,7 @@ function endSlot(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): number
 function sidesWidth(fit: PlaybackBarFit, d: BarDims, end: number): number {
   if (end <= 0) return 0
   if (fit.centring === 'bar') return 2 * (end + d.gap)
-  return end + d.gap
+  return end + 2 * d.gap
 }
 
 function centreSlots(fit: PlaybackBarFit, host: PlaybackBarHost): number {
