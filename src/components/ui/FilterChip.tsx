@@ -16,7 +16,7 @@
  */
 import type { ViewInstance } from 'react-native'
 import React, { memo, type ComponentType, type RefObject } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { ChevronDown } from '../../lib/icons.js'
@@ -63,6 +63,12 @@ export interface FilterChipProps {
    * with `active` as its selected state. Default `button`.
    */
   readonly role?: 'button' | 'tab'
+  /**
+   * Icon only: the pill carries a glyph and no word, for a TOOL beside the
+   * facets (Appearance, Edit list) rather than a question. `label` is then the
+   * accessibility label and the web tooltip; `icon` is required in practice.
+   */
+  readonly iconOnly?: boolean
 }
 
 export const FilterChip = memo(function FilterChip({
@@ -77,6 +83,7 @@ export const FilterChip = memo(function FilterChip({
   count,
   menu = false,
   role = 'button',
+  iconOnly = false,
 }: FilterChipProps) {
   const { colors } = useTheme()
   const background = active ? colors.primary : colors.surface
@@ -100,14 +107,16 @@ export const FilterChip = memo(function FilterChip({
         accessibilityRole={role}
         accessibilityState={chipAccessibilityState(role, menu, disabled, active)}
         accessibilityLabel={accessibilityLabel ?? text}
+        {...(iconOnly && Platform.OS === 'web' ? { title: label } : {})}
         style={[
           styles.chip,
           Icon !== undefined || menu ? styles.iconChip : null,
+          iconOnly ? styles.iconOnlyChip : null,
           { backgroundColor: background, opacity: disabled ? 0.4 : 1 },
         ]}
       >
         {Icon !== undefined ? <Icon size={14} color={foreground} /> : null}
-        <Text style={[styles.chipText, { color: foreground }]}>{text}</Text>
+        {iconOnly ? null : <Text style={[styles.chipText, { color: foreground }]}>{text}</Text>}
         {menu ? <ChevronDown size={12} color={foreground} /> : null}
       </Pressable>
     </View>
@@ -117,6 +126,8 @@ export const FilterChip = memo(function FilterChip({
 const styles = StyleSheet.create({
   // SPACING.md vertical: a chip is as tall as the day cursor's 30 pt buttons beside it.
   chip: { paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md, borderRadius: RADIUS.pill },
+  // No word: a square-ish pill whose height is the same padding + the 14 pt glyph a labelled icon chip has.
+  iconOnlyChip: { paddingHorizontal: SPACING.md },
   iconChip: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   chipText: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
 })

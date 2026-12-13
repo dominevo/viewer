@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Planning#915 S5c: the Cameras list options and the Library's primary "+" live in the shell's
+ * Planning#915 S5c: the Library's primary "+" lives in the shell's
  * top bar. The floating speed-dial is gone; the Library's filter row no longer draws the "+".
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -52,20 +52,22 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Cameras: the list options are one bar action", () => {
-  it("the toolbar has the menu action; pressing it shows the items; no speed-dial remains", async () => {
+describe("Cameras: the list tools are the last two chips of the filter row (planning#1201)", () => {
+  it("the top bar has no list-options button; Appearance and Edit list are icon chips; Appearance opens its sheet", async () => {
+    hubCameras.push({ id: 1, name: "Porch", features: [], online: true, disabled: false, originalName: "Porch", hidden: false, location: null, areaId: null, type: "camera" });
     const view = mountRoot("/cameras", React.createElement(CamerasScreen));
     const bar = view.getByTestId("shell-top-bar");
-    const action = view.getByTestId("cameras-list-menu");
-    expect(bar.contains(action)).toBe(true);
-    expect(action.getAttribute("aria-label")).toBe("Camera list options");
+    expect(view.queryByTestId("cameras-list-menu")).toBeNull();
+    expect(bar.querySelector('[aria-label="Camera list options"]')).toBeNull();
     expect(existsSync(path.join(SRC, "components/cameras/CamerasFab.tsx"))).toBe(false);
-    expect(view.queryByTestId("cameras-list-menu-appearance")).toBeNull();
-    fireEvent.click(action);
-    expect(await view.findByTestId("cameras-list-menu-appearance")).toBeTruthy();
-    // The reel filter is a chip of the filter bar now, not a menu entry.
-    expect(view.queryByTestId("cameras-list-menu-reel")).toBeNull();
-    expect(view.getByTestId("cameras-list-menu-edit")).toBeTruthy();
+    const appearance = view.getByLabelText("Appearance");
+    const edit = view.getByLabelText("Edit list");
+    expect(bar.contains(appearance)).toBe(false);
+    expect(appearance.textContent).toBe("");
+    expect(edit.textContent).toBe("");
+    expect(appearance.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(appearance);
+    expect(await view.findByText("Display options")).toBeTruthy();
   });
 
   it("the bar button carries no reel-filter dot any more", () => {

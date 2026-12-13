@@ -2,7 +2,7 @@ import React, { memo, useMemo } from 'react'
 import { ScrollView, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
-import { Activity, Heart, ListFilter, X } from '../../lib/icons.js'
+import { Activity, Heart, ListFilter, ListOrdered, SlidersHorizontal, X } from '../../lib/icons.js'
 import { SPACING } from '../../theme/tokens.js'
 import { FilterChip } from '../ui/FilterChip.js'
 import { Selector, type SelectorIconRenderer } from '../ui/selector/index.js'
@@ -44,6 +44,9 @@ export interface CameraLocationBarProps {
   /** The reel filter chip: opens the reel filter sheet; `active` while the reel is narrowed. */
   readonly reelFilterActive: boolean
   readonly onOpenReelFilter: () => void
+  /** The list's two tools, the LAST chips of the bar: Appearance and Edit list. */
+  readonly onAppearance: () => void
+  readonly onEditList: () => void
   /** Reset, first in the bar, only while something is off its default. */
   readonly showReset: boolean
   readonly onReset: () => void
@@ -60,6 +63,8 @@ export const CameraLocationBar = memo(function CameraLocationBar({
   onToggleMotionOrder,
   reelFilterActive,
   onOpenReelFilter,
+  onAppearance,
+  onEditList,
   showReset,
   onReset,
 }: CameraLocationBarProps) {
@@ -129,6 +134,21 @@ export const CameraLocationBar = memo(function CameraLocationBar({
         icon={ListFilter}
         active={reelFilterActive}
         onPress={onOpenReelFilter}
+      />
+      {/* Tools, not facets: icon-only, the last items of the same scrolling row. */}
+      <FilterChip
+        iconOnly
+        label={t('v2.cameras.appearance')}
+        icon={SlidersHorizontal}
+        active={false}
+        onPress={onAppearance}
+      />
+      <FilterChip
+        iconOnly
+        label={t('v2.cameras.editList')}
+        icon={ListOrdered}
+        active={false}
+        onPress={onEditList}
       />
     </ScrollView>
   )

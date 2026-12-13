@@ -17,7 +17,6 @@ const read = (rel: string): string => readFileSync(join(SRC, rel), 'utf8')
 const reelEmbed = read('components/events/track/TrackReel.tsx')
 const reelBlock = read('components/events/track/RecentReelBlock.tsx')
 const sheet = read('components/events/track/ReelFilterSheet.tsx')
-const camerasFab = read('components/cameras/useCamerasListMenu.tsx')
 const camerasBar = read('components/cameras/CameraLocationBar.tsx')
 const camerasScreen = read('screens/CamerasScreen.tsx')
 const eventsStore = read('store/events-filter-store.ts')
@@ -47,9 +46,8 @@ describe('the condition is visible without opening anything', () => {
   it('is a chip of the Cameras filter bar, active while the reel is off its default', () => {
     expect(camerasBar).toContain("label={t('v2.cameras.reelFilter'")
     expect(camerasBar).toContain('active={reelFilterActive}')
-    // The old homes are gone: no menu entry, no dot on the closed top-bar button.
-    expect(camerasFab).not.toContain('onReelFilter')
-    expect(camerasFab).not.toContain('REEL_FILTER_DOT_TEST_ID')
+    // The old homes are gone: no menu entry, no dot on a top-bar button.
+    expect(camerasScreen).not.toContain('REEL_FILTER_DOT_TEST_ID')
   })
 
   it('lights the chip only when the reel is off its default — the same rule as Reset', () => {

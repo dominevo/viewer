@@ -40,6 +40,8 @@ const chip = (text: string): HTMLElement | undefined => chips().find((e) => e.te
 function mount(over: Partial<React.ComponentProps<typeof CameraLocationBar>> = {}) {
   const onSelect = vi.fn()
   const onToggleMotionOrder = vi.fn()
+  const onAppearance = vi.fn()
+  const onEditList = vi.fn()
   mountScreen(
     React.createElement(CameraLocationBar, {
       bucket: null,
@@ -52,10 +54,12 @@ function mount(over: Partial<React.ComponentProps<typeof CameraLocationBar>> = {
       onOpenReelFilter: vi.fn(),
       showReset: false,
       onReset: vi.fn(),
+      onAppearance,
+      onEditList,
       ...over,
     }),
   )
-  return { onSelect, onToggleMotionOrder }
+  return { onSelect, onToggleMotionOrder, onAppearance, onEditList }
 }
 
 async function openFacet(): Promise<void> {
@@ -97,5 +101,18 @@ describe('CameraLocationBar over the selector', () => {
     fireEvent.click(chip('Motion') as Element)
     expect(onToggleMotionOrder).toHaveBeenCalledOnce()
     expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('ends with two icon-only tools, Appearance then Edit list, that call their actions', () => {
+    setTestViewport(PHONE)
+    const { onAppearance, onEditList } = mount()
+    const all = chips()
+    const last = all.slice(-2)
+    expect(last.map((e) => e.getAttribute('aria-label'))).toEqual(['Appearance', 'Edit list'])
+    expect(last.every((e) => (e.textContent ?? '') === '')).toBe(true)
+    fireEvent.click(last[0] as Element)
+    expect(onAppearance).toHaveBeenCalledOnce()
+    fireEvent.click(last[1] as Element)
+    expect(onEditList).toHaveBeenCalledOnce()
   })
 })
