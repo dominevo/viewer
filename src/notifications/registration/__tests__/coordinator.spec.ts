@@ -783,4 +783,28 @@ describe('registration coordinator: the call token (planning#972)', () => {
     await t.coordinator.sync()
     expect(t.provider.callTokens).toHaveLength(0)
   })
+
+  it('registers again once per native version change, and records the version it told the hub', async () => {
+    let version = '0.1.82'
+    const t = setup({ appVersion: () => version })
+    await t.coordinator.sync()
+    expect(t.getMeta()?.appVersion).toBe('0.1.82')
+    await t.coordinator.sync()
+    expect(t.provider.registered).toHaveLength(1)
+    version = '0.1.83'
+    expect((await t.coordinator.sync()).kind).toBe('registered')
+    expect(t.provider.registered).toHaveLength(2)
+    expect(t.getMeta()?.appVersion).toBe('0.1.83')
+    await t.coordinator.sync()
+    expect(t.provider.registered).toHaveLength(2)
+  })
+
+  it('a registration kept from before the version was recorded registers once more', async () => {
+    const t = setup({ appVersion: () => '0.1.83' })
+    await t.coordinator.sync()
+    const { appVersion: _v, ...old } = t.getMeta() ?? { deviceId: '', apnsToken: '', keyFingerprint: '' }
+    t.seedMeta('hub-a', old)
+    await t.coordinator.sync()
+    expect(t.provider.registered).toHaveLength(2)
+  })
 })

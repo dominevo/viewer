@@ -5,6 +5,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import Constants from 'expo-constants'
 import { Platform } from 'react-native'
+import { nativeAppVersion } from './native-app-version.js'
 import { optionalModule } from '../../device-cert/optional-module.js'
 import { DEVICE_CLASS, detectDeviceKind } from '../../personal-device/device-kind.js'
 import type { PersonalDeviceIdentity } from './hub-relay-provider.js'
@@ -33,6 +34,7 @@ export function createPersonalDeviceIdentity(): PersonalDeviceIdentity {
       return pending
     },
     describe() {
+      const Updates = optionalModule<typeof import('expo-updates')>(() => require('expo-updates'))
       const Device = optionalModule<typeof import('expo-device')>(() => require('expo-device'))
       return {
         kind: detectDeviceKind({
@@ -45,7 +47,11 @@ export function createPersonalDeviceIdentity(): PersonalDeviceIdentity {
         model: Device?.modelName ?? '',
         osName: Device?.osName ?? Platform.OS,
         osVersion: Device?.osVersion ?? String(Platform.Version),
-        appVersion: Constants.expoConfig?.version ?? '',
+        appVersion: nativeAppVersion({
+          os: Platform.OS,
+          runtimeVersion: Updates?.runtimeVersion,
+          bundleVersion: Constants.expoConfig?.version,
+        }),
       }
     },
   }

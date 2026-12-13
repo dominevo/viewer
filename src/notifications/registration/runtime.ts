@@ -316,6 +316,7 @@ function getCoordinator(): RegistrationCoordinator {
     readCallToken: readVoipToken,
     appId: Constants.expoConfig?.ios?.bundleIdentifier ?? '',
     // the name the operator confirmed on the first-run screen wins: `register` would otherwise rename the record
+    appVersion: () => createPersonalDeviceIdentity().describe().appVersion,
     deviceName: () => chosenDeviceName() ?? defaultDeviceName(),
     onState: (state, hubKey) => useRegistrationStatus.setState({ state, hubKey }),
     onError: (message, error) => {

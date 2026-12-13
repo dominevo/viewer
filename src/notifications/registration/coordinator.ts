@@ -41,6 +41,8 @@ export interface RegistrationMeta {
   readonly voipToken?: string
   /** This hub's id at the relay: the name a ring carries, so an answered ring finds its saved server. */
   readonly hubId?: string
+  /** The native app version the hub was last told (`describe().appVersion`); absent on a registration made before it was kept. */
+  readonly appVersion?: string
 }
 
 /** Where a hub's push key and registration live natively: its own slot, or the legacy one an earlier build wrote. */
@@ -122,6 +124,11 @@ export interface CoordinatorDeps {
   readonly readCallToken?: () => Promise<string | null>
   readonly appId: string
   readonly deviceName: () => string
+  /**
+   * The native app version the hub is told on `register`. A stored registration made under another version registers
+   * again, so the hub learns what this binary can show (it gates attachments and audio on it). Absent or empty: never.
+   */
+  readonly appVersion?: () => string
   /** `hubKey` is the hub the state belongs to: a state is never shown for another hub. */
   readonly onState: (state: RegistrationState, hubKey: string | null) => void
   readonly onError: (message: string, error: unknown) => void
@@ -299,6 +306,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     previous: RegistrationMeta | null,
   ): Promise<RegistrationState> {
     const slot = slotOf(hubKey, previous, perHub)
+    const appVersion = deps.appVersion?.() ?? ''
     if (!(await stillSaved(hubKey))) return NOT_REGISTERED
     let key: PushKeyMaterial
     try {
@@ -340,6 +348,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       relayDeviceId: registration.relayDeviceId,
       appAttestKeyId: registration.appAttestKeyId,
       ...(perHub && slot.kind === 'legacy' ? { keySlot: 'legacy' as const } : {}),
+      ...(appVersion === '' ? {} : { appVersion }),
     }
     try {
       if (registration.apiBaseUrl !== undefined) {
@@ -445,6 +454,10 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const stored = await deps.meta.load(hubKey)
     if (stored === null) return register(provider, hubKey, token, null)
     const meta = await claimLegacySlot(hubKey, stored)
+
+    // A native upgrade: the hub still holds the old binary's version, so register again to tell it the new one.
+    const version = deps.appVersion?.() ?? ''
+    if (version !== '' && meta.appVersion !== version) return register(provider, hubKey, token, meta)
 
     let current = meta
     if (meta.apnsToken !== token) {
