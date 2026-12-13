@@ -1,15 +1,9 @@
 /**
  * What the camera surface hands the wrapped playback bar's first row
- * (`playback-bar-fit.ts`, planning#1197): its own mute state and the camera
- * header's own quality choice. Types only, so the timeline host can name them
+ * (`playback-bar-fit.ts`, planning#1197): the camera header's own quality
+ * choice. The mute is not among them — it lives on the video overlay only. Types only, so the timeline host can name them
  * without importing the bar.
  */
-
-/** The audio switch of the surface: the one muted state, and its toggle. */
-export interface PlaybackBarAudio {
-  readonly muted: boolean
-  readonly onToggle: () => void
-}
 
 /** The quality choice of the camera header, handed over to the bar. */
 export interface PlaybackBarQuality {

@@ -61,8 +61,8 @@
  *     bar's centre, which costs less than a second row;
  *  3. TWO rows, where the host can grow (`canWrap`): the transport on the
  *     first, centred on the full width; LIVE and the secondaries on the
- *     second. The richest wrap rungs (planning#1197) add the audio switch and
- *     the quality selector either side of the transport (`sides`, priced
+ *     second. The richest wrap rungs (planning#1197) add the quality
+ *     selector right of the transport (`sides`, priced
  *     twice the wider one so Play stays centred) and draw the record actions
  *     out as chips (`expandRecord`). Before row 1 gives the sides up it is
  *     shed in steps — tight gaps, then Play centred between the slots at each
@@ -135,9 +135,9 @@ export interface PlaybackBarFit {
   readonly secondary: PlaybackBarSecondary
   readonly centring: PlaybackBarCentring
   /**
-   * WRAPPED rows only (planning#1197): the first row carries the audio switch
-   * and the quality selector either side of the transport, in side slots that
-   * are reserved so the play button stays the bar's centre. False ⟺ the
+   * WRAPPED rows only (planning#1197): the first row carries the quality
+   * selector right of the transport, in a side slot held so the play button
+   * stays the bar's centre. False ⟺ the
    * transport is alone on its row and the selector rides the second row.
    */
   readonly sides: boolean
@@ -181,8 +181,6 @@ export interface PlaybackBarHost {
    * does not fit (planning#1197).
    */
   readonly transport?: boolean
-  /** The audio switch is bound: a wrapped first row with `sides` carries it. */
-  readonly audio?: boolean
   /**
    * The quality selector is drawn (bound, and more than one profile). It rides
    * the trailing side before record and speed, on a wrapped first row when the
@@ -307,29 +305,23 @@ function expandedActions(fit: PlaybackBarFit, host: PlaybackBarHost): number {
   return n !== undefined && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
 }
 
-/** What a wrapped first row's two side slots draw, in points; 0 for a slot with nothing. */
-interface RowOneSides {
-  readonly start: number
-  readonly end: number
-}
-
-function sideSlots(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): RowOneSides {
-  if (playbackBarQualityPlace(fit) !== 'row1') return { start: 0, end: 0 }
-  return {
-    start: host.audio === true ? d.chip : 0,
-    end: host.quality === true ? d.quality : 0,
-  }
+/** What a wrapped first row's end slot draws, in points; 0 for a rung without sides or a host without a selector. */
+function endSlot(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): number {
+  if (playbackBarQualityPlace(fit) !== 'row1') return 0
+  return host.quality === true ? d.quality : 0
 }
 
 /**
- * What the side slots add to a wrapped first row. `bar` centring holds both at
- * the wider one's width (Play stays the bar's centre); `between` lets each take
- * only what it draws, so Play may sit a little off-centre.
+ * What the side slots add to a wrapped first row. The start slot is empty (the
+ * mute lives on the video overlay only) but still RENDERED, so its gap is paid.
+ * `bar` centring holds both slots at the end slot's width (Play stays the
+ * bar's centre); `between` lets the end slot take only what it draws, so Play
+ * may sit a little off-centre.
  */
-function sidesWidth(fit: PlaybackBarFit, d: BarDims, side: RowOneSides): number {
-  if (side.start <= 0 && side.end <= 0) return 0
-  if (fit.centring === 'bar') return 2 * (Math.max(side.start, side.end) + d.gap)
-  return (side.start > 0 ? side.start + d.gap : 0) + (side.end > 0 ? side.end + d.gap : 0)
+function sidesWidth(fit: PlaybackBarFit, d: BarDims, end: number): number {
+  if (end <= 0) return 0
+  if (fit.centring === 'bar') return 2 * (end + d.gap)
+  return end + d.gap
 }
 
 function centreSlots(fit: PlaybackBarFit, host: PlaybackBarHost): number {
@@ -358,14 +350,14 @@ function rowWidth(
   d: BarDims,
   centre: number,
   trailing: number,
-  side: RowOneSides = { start: 0, end: 0 },
+  end = 0,
 ): number {
   const rowPad = d.pad * 2
   if (fit.wrap) {
     // Row 1 is the transport alone, or the transport between two side slots
-    // (`bar`: equal weight, the row pays TWICE the wider one; `between`: each
-    // at its own width); row 2 is LIVE left, secondaries right.
-    const rowOne = rowPad + centre + sidesWidth(fit, d, side)
+    // (`bar`: equal weight, the row pays TWICE the end slot; `between`: the
+    // end slot at its own width); row 2 is LIVE left, secondaries right.
+    const rowOne = rowPad + centre + sidesWidth(fit, d, end)
     return Math.max(rowOne, rowPad + d.leading + d.gap * 2 + trailing)
   }
   // `bar`: equal-weight sides, each as wide as the wider of the two.
@@ -389,10 +381,10 @@ function rowWidth(
 export function estimateWidestBar(fit: PlaybackBarFit, width: number, host?: PlaybackBarHost): number {
   const h = host ?? defaultHost(width)
   const d = barDims(fit, h)
-  const side = sideSlots(fit, h, d)
-  const idle = rowWidth(fit, d, centreWidth(centreSlots(fit, h), d), idleTrailing(fit, h, d), side)
+  const end = endSlot(fit, h, d)
+  const idle = rowWidth(fit, d, centreWidth(centreSlots(fit, h), d), idleTrailing(fit, h, d), end)
   const armed = h.trailingIcon
-    ? rowWidth(fit, d, centreWidth(0, d), d.chip + d.chipGap + d.accept, side)
+    ? rowWidth(fit, d, centreWidth(0, d), d.chip + d.chipGap + d.accept, end)
     : 0
   return Math.max(idle, armed)
 }
@@ -435,7 +427,7 @@ const FULL_BETWEEN: PlaybackBarFit = { ...FULL, centring: 'between' }
 
 /** Rungs only a host that can grow a second row may use. */
 const WRAP_TIERS: readonly PlaybackBarFit[] = [
-  // The richest wrap (planning#1197): audio and quality beside the transport,
+  // The richest wrap (planning#1197): the quality selector beside the transport,
   // the record actions drawn out on the second row…
   { ...FULL, wrap: true, sides: true, expandRecord: true },
   // …the same without the expanded actions (the record dot stays collapsed)…

@@ -324,7 +324,6 @@ describe('the wrapped bar draws its first row and the record actions out (planni
   const phone = 390
   const withRowOne = (host: PlaybackBarHost): PlaybackBarHost => ({
     ...host,
-    audio: true,
     quality: true,
     recordActions: 3,
   })
@@ -362,10 +361,6 @@ describe('the wrapped bar draws its first row and the record actions out (planni
     expect(estimateWidestBar(rich, phone, host)).toBeGreaterThanOrEqual(estimateWidestBar(sidesOnly, phone, host))
     // A host with nothing for row 1 pays nothing for it.
     expect(estimateWidestBar(sidesOnly, phone, theater(phone, 'small'))).toBe(base)
-    // …and so does a host whose only extra is nothing the rung carries (audio alone, no quality).
-    expect(estimateWidestBar(sidesOnly, phone, { ...theater(phone, 'small'), audio: true })).toBeLessThan(
-      estimateWidestBar(sidesOnly, phone, host),
-    )
   })
 
   it('is chosen only when its price fits, at every width and density', () => {
@@ -385,7 +380,7 @@ describe('the wrapped bar draws its first row and the record actions out (planni
     expect(fit).toMatchObject({ wrap: true, sides: true, gaps: 'normal', centring: 'bar', allowStep: true })
   })
 
-  it('390pt MEDIUM in playback keeps audio and quality on row 1, by shedding the frame-step pair', () => {
+  it('390pt MEDIUM in playback keeps the quality chip on row 1 AND the frame-step pair (no audio slot to pay for)', () => {
     for (const measured of [undefined, { leading: 80, rate: 60, quality: 60 }]) {
       const host = { ...withRowOne(theater(phone, 'medium')), measured }
       const fit = playbackBarFit(phone, host)
@@ -394,8 +389,9 @@ describe('the wrapped bar draws its first row and the record actions out (planni
         sides: true,
         gaps: 'tight',
         centring: 'between',
-        allowStep: false,
+        allowStep: true,
         allowJog: true,
+        reserveSlots: true,
       })
       expect(playbackBarQualityPlace(fit)).toBe('row1')
       expect(estimateWidestBar(fit, phone, host)).toBeLessThanOrEqual(phone)
@@ -407,14 +403,6 @@ describe('the wrapped bar draws its first row and the record actions out (planni
         expect(estimateWidestBar(tier, phone, host)).toBeGreaterThan(phone)
       }
     }
-  })
-
-  it('falls back to today’s two rows only when even the shed row 1 does not fit', () => {
-    const host = { ...withRowOne(theater(phone, 'medium')), measured: { quality: 180 } }
-    const fit = playbackBarFit(phone, host)
-    expect(fit.wrap).toBe(true)
-    expect(fit.sides).toBe(false)
-    expect(estimateWidestBar(fit, phone, host)).toBeLessThanOrEqual(phone)
   })
 
   it('`between` row 1 pays each side at its own width, not twice the wider one', () => {
@@ -475,7 +463,7 @@ describe('the quality selector is priced on every rung (planning#1197)', () => {
     for (const density of DENSITIES) {
       for (const canWrap of [true, false]) {
         for (let width = NARROWEST_BAR_WIDTH + 40; width <= 1500; width += 7) {
-          const host = withQuality({ ...theater(width, density), canWrap, audio: true })
+          const host = withQuality({ ...theater(width, density), canWrap })
           const fit = playbackBarFit(width, host)
           if (fit === NARROWEST_TIER) continue
           expect(estimateWidestBar(fit, width, host), `${density} ${canWrap} ${width}`).toBeLessThanOrEqual(width)
@@ -490,7 +478,7 @@ describe('the quality selector is priced on every rung (planning#1197)', () => {
     for (const density of DENSITIES) {
       let last = Number.POSITIVE_INFINITY
       for (let width = 260; width <= 1100; width += 10) {
-        const r = rank(playbackBarFit(width, withQuality({ ...theater(width, density), audio: true })))
+        const r = rank(playbackBarFit(width, withQuality({ ...theater(width, density) })))
         // A richer rung has a LOWER index; the index may only fall as the width grows.
         if (r >= 0) {
           expect(r, `${density} ${width}`).toBeLessThanOrEqual(last)

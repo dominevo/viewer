@@ -58,7 +58,7 @@ import Animated from 'react-native-reanimated'
 import { useDockTransitions } from '../../../theme/motion.js'
 import { useTranslation } from 'react-i18next'
 import {
-  Play, Pause, RotateCcw, RotateCw, SkipBack, SkipForward, StepBack, StepForward, ChevronDown, ArrowUp, Volume2, VolumeX, Gauge,
+  Play, Pause, RotateCcw, RotateCw, SkipBack, SkipForward, StepBack, StepForward, ChevronDown, ArrowUp, Gauge,
   FastForward, Rewind, Lock, LockOpen, Check, X, Repeat, MoreHorizontal, Camera, Clapperboard, Trash2, Download,
 } from '../../../lib/icons.js'
 
@@ -79,7 +79,7 @@ import {
   type PlaybackBarMeasured,
 } from './playback-bar-fit.js'
 import { PlaybackBarPopover } from './PlaybackBarPopover.js'
-import type { PlaybackBarAudio, PlaybackBarQuality } from './playback-bar-bindings.js'
+import type { PlaybackBarQuality } from './playback-bar-bindings.js'
 import type { PopoverDirection } from './popover-placement.js'
 import { TransportSpinnerRing } from './TransportSpinnerRing.js'
 import { ClipProgressBar } from './ClipProgressBar.js'
@@ -259,13 +259,6 @@ export interface TimelinePlaybackBarProps {
    */
   readonly trainingCollect?: React.ReactNode
   /**
-   * The camera surface's own audio switch (the SAME muted state and handler the
-   * video overlay's mute disc uses — never a second one). Drawn only on the
-   * FIRST ROW of a wrapped bar, left of the transport (`playback-bar-fit.ts`,
-   * planning#1197). Absent ⟺ this surface has no audio switch.
-   */
-  readonly audio?: PlaybackBarAudio
-  /**
    * The quality choice the camera header's "Auto" button used to carry, MOVED
    * onto the bar in every tier (the SAME options and handler): a chip on the
    * wrapped first row, else the first chip of the trailing side, else a row of
@@ -306,8 +299,7 @@ type OpenMenu = 'none' | 'rate' | 'overflow' | 'record' | 'quality'
 /** The overflow button that holds record + speed when the row has no room for them. */
 export const OVERFLOW_TEST_ID = 'playback-bar-overflow'
 
-/** The wrapped bar's audio switch, and its quality chip. */
-export const AUDIO_TEST_ID = 'playback-bar-audio'
+/** The wrapped bar's quality chip. */
 export const QUALITY_TEST_ID = 'playback-bar-quality'
 
 /** Start recording: a live capture at the live edge, a selection off it. ONE
@@ -345,7 +337,6 @@ export function TimelinePlaybackBar({
   clipControls = LEGACY_CONTROLS_VIEW,
   canWrap = false,
   trainingCollect = null,
-  audio,
   quality,
   onQualityMoved,
   overlay = false,
@@ -418,7 +409,6 @@ export function TimelinePlaybackBar({
     canStep: onStepFrame !== undefined,
     transport: layout.showJog || layout.showStep,
     // What a wrapped first row has something to draw (planning#1197).
-    audio: audio !== undefined,
     quality: qualityChipOffered,
     recordActions: record !== undefined && layout.record !== 'hidden' && !record.active ? record.menu.length : 0,
     measured,
@@ -453,8 +443,7 @@ export function TimelinePlaybackBar({
   const showRecordDot = recordIdle && !overflow && !expandedRecord
   // The wrapped first row's side controls — only on a rung that priced them.
   const qualityPlace = playbackBarQualityPlace(fit)
-  const sidesOnRow = qualityPlace === 'row1' && (audio !== undefined || qualityChipOffered)
-  const qualityOnRow = sidesOnRow && qualityChipOffered
+  const sidesOnRow = qualityPlace === 'row1' && qualityChipOffered
   // The selector as a chip of the trailing side: not while a capture is armed
   // (the row then carries Discard + Accept, and the fit priced it that way).
   const qualityInTrailing = qualityChipOffered && qualityPlace === 'trailing' && !recording
@@ -832,34 +821,6 @@ export function TimelinePlaybackBar({
         </Pressable>
       )
     })
-
-  /** Wrapped row 1, left: the audio switch (the surface's one mute state). */
-  const audioEl =
-    audio === undefined ? null : (
-      <Pressable
-        testID={AUDIO_TEST_ID}
-        onPress={() => {
-          hapticTap()
-          audio.onToggle()
-        }}
-        style={[
-          styles.chip,
-          iconBtn,
-          styles.bordered,
-          audio.muted ? null : { backgroundColor: colors.primary, borderColor: colors.primary },
-        ]}
-        hitSlop={chipHit}
-        accessibilityRole="button"
-        accessibilityState={{ selected: !audio.muted }}
-        accessibilityLabel={audio.muted ? t('v2.streamBar.unmute') : t('v2.streamBar.mute')}
-      >
-        {audio.muted ? (
-          <VolumeX size={ui.glyph.chip} color={colors.foreground} />
-        ) : (
-          <Volume2 size={ui.glyph.chip} color={colors.primaryForeground} />
-        )}
-      </Pressable>
-    )
 
   /** Wrapped row 1, right: the quality chip, in the badge's place. */
   const qualityEl =
@@ -1452,19 +1413,19 @@ export function TimelinePlaybackBar({
               and LIVE + the secondaries under it. */}
           {sidesOnRow ? (
             <View style={[styles.row, { paddingHorizontal: rowPad, paddingTop: ui.space.sm, paddingBottom: 0, gap }]}>
-              {/* Audio · transport · quality (planning#1197). Equal-weight
-                  sides, so the play button stays the bar's centre whichever of
-                  the two is absent. */}
+              {/* Transport · quality (planning#1197). The start slot is empty:
+                  the mute lives on the video overlay only. Equal-weight
+                  sides keep the play button the bar's centre. */}
               {fit.centring === 'between' ? (
                 // Each slot at its own width, Play centred in what they leave.
                 <>
-                  <View style={styles.group}>{audioEl}</View>
+                  <View style={styles.group} />
                   <View style={styles.centreSpace}>{centreEl}</View>
                   <View style={styles.group}>{qualityEl}</View>
                 </>
               ) : (
                 <>
-                  <View style={styles.side}>{audioEl}</View>
+                  <View style={styles.side} />
                   {centreEl}
                   <View style={[styles.side, styles.sideEnd]}>{qualityEl}</View>
                 </>
