@@ -97,10 +97,12 @@ describe('usePipForeground', () => {
   })
 
   it('unmount while pending cancels the restore', () => {
-    const { hook, reconnect } = mount()
+    const { hook, reconnect, exitPip } = mount()
     act(() => hook.result.current.noteMode('picture-in-picture'))
     backgroundThenForeground()
     hook.unmount()
+    act(() => void vi.advanceTimersByTime(PIP_EXIT_SETTLE_MS))
+    expect(exitPip).not.toHaveBeenCalled()
     act(() => void vi.advanceTimersByTime(PIP_RESTORE_FALLBACK_MS))
     expect(reconnect).not.toHaveBeenCalled()
   })
@@ -140,5 +142,16 @@ describe('usePipForeground', () => {
     act(() => void vi.advanceTimersByTime(PIP_EXIT_SETTLE_MS + PIP_RESTORE_SETTLE_MS))
     expect(exitPip).not.toHaveBeenCalled()
     expect(reconnect).toHaveBeenCalledTimes(1)
+  })
+
+  it('backgrounding again while pending cancels the exit and the fallback', () => {
+    const { hook, reconnect, exitPip } = mount()
+    act(() => hook.result.current.noteMode('picture-in-picture'))
+    backgroundThenForeground()
+    act(() => void vi.advanceTimersByTime(PIP_EXIT_SETTLE_MS - 100))
+    act(() => emit('background'))
+    act(() => void vi.advanceTimersByTime(PIP_RESTORE_FALLBACK_MS + 1000))
+    expect(exitPip).not.toHaveBeenCalled()
+    expect(reconnect).not.toHaveBeenCalled()
   })
 })

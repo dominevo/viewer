@@ -103,6 +103,9 @@ export function usePipForeground(input: PipForegroundInput): PipForegroundHandle
       })
       if (next === 'background') {
         backgroundedRef.current = true
+        // Neither the settle-exit timer nor the fallback may fire while the
+        // app is backgrounded: the exit would be injected into a suspended page.
+        clearPending()
         return
       }
       if (next !== 'active') return
