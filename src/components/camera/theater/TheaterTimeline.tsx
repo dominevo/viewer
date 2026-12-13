@@ -64,6 +64,7 @@ import {
 } from '../../../screens/camera-detail/detail-layout.js'
 import { streamSlotStyle } from './stream-slot.js'
 import { qualityBadgeKey, qualityLabelKey, QUALITY_ORDER } from '../stream-quality-labels.js'
+import type { PlaybackBarAudio } from './playback-bar-bindings.js'
 import { useTimelineFilter } from './use-timeline-filter.js'
 import { TimelineView } from './TimelineView.js'
 import { SendFrameToTrainingControl } from './SendFrameToTrainingControl.js'
@@ -494,6 +495,11 @@ export interface TheaterTimelineProps {
   readonly servedTier?: ServedProfileReport | null
   /** The Auto-quality profile badge (live and recorded); null when not Auto. */
   readonly autoProfile?: AutoProfileBadge | null
+  /**
+   * The surface's audio switch — the camera screen's own mute state and
+   * toggle, handed to the wrapped playback bar's first row. Absent ⟺ none.
+   */
+  readonly audio?: PlaybackBarAudio
   /** The picture is not there yet — live connecting, or a recorded seek in
    *  flight. Drawn as a ring around the bar's play/pause. */
   readonly loading: boolean
@@ -808,6 +814,9 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   // is exactly what it used to do.
   const [qualityOpen, setQualityOpen] = useState(false)
   const toggleQuality = useCallback(() => setQualityOpen((o) => !o), [])
+  // The wrapped playback bar took the quality selector onto its first row; the
+  // header then drops its own button, so it is never shown twice.
+  const [qualityMoved, setQualityMoved] = useState(false)
   // The tiers the quality chip's drop-down offers. It used to be a PANEL that
   // took the whole timeline body over to show four words; it is a selector now
   // (operator, 2026-08-02), so the options live beside the chip.
@@ -2590,10 +2599,10 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
         qualityOpen,
         onToggleQuality: singleCamera ? toggleQuality : undefined,
         qualityLabel: (
-          singleCamera ? t(qualityLabelKey(singleCamera.streamBinding.quality)) : undefined
+          singleCamera && !qualityMoved ? t(qualityLabelKey(singleCamera.streamBinding.quality)) : undefined
         ),
         qualityBadge: (
-          singleCamera ? t(qualityBadgeKey(singleCamera.streamBinding.quality)) : undefined
+          singleCamera && !qualityMoved ? t(qualityBadgeKey(singleCamera.streamBinding.quality)) : undefined
         ),
         qualityOptions,
         qualityValue: singleCamera?.streamBinding.quality,
@@ -2638,6 +2647,20 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             paused: props.paused,
             servedTier: props.servedTier ?? null,
             autoProfile: props.autoProfile ?? null,
+            // The wrapped first row's side controls: the SAME mute state, and
+            // the header "Auto" button's own options and handler.
+            ...(props.audio === undefined ? {} : { audio: props.audio }),
+            ...(singleCamera === undefined
+              ? {}
+              : {
+                  quality: {
+                    value: singleCamera.streamBinding.quality,
+                    options: qualityOptions,
+                    onSelect: onSelectQuality,
+                    label: t(qualityLabelKey(singleCamera.streamBinding.quality)),
+                  },
+                  onQualityMoved: setQualityMoved,
+                }),
             loading: props.loading,
             // A BOOLEAN: the ring is a status on this control. The reason and
             // the retry belong to the fault notice under the band.

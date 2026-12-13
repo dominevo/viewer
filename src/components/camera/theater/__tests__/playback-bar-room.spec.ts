@@ -87,7 +87,8 @@ describe('the operator’s rail — 380pt, medium density', () => {
     for (const label of ['−10s', 'Previous frame', 'Play', 'Next frame', '+10s', 'Playback speed']) {
       expect(byLabel(root, label), label).not.toBeNull()
     }
-    expect(byId(root, RECORD_TEST_ID)).not.toBeNull()
+    // Collapsed dot or the actions drawn out: the record control is on the row either way.
+    expect(byId(root, RECORD_TEST_ID) ?? byId(root, `${RECORD_TEST_ID}-snapshot`)).not.toBeNull()
     expect(byId(root, OVERFLOW_TEST_ID)).toBeNull()
   })
 
@@ -106,7 +107,8 @@ describe('the operator’s wide rail — 420pt, medium density (2026-10-07)', ()
     for (const label of ['−10s', 'Previous frame', 'Play', 'Next frame', '+10s', 'Playback speed']) {
       expect(byLabel(root, label), label).not.toBeNull()
     }
-    expect(byId(root, RECORD_TEST_ID)).not.toBeNull()
+    // Collapsed dot or the actions drawn out: the record control is on the row either way.
+    expect(byId(root, RECORD_TEST_ID) ?? byId(root, `${RECORD_TEST_ID}-snapshot`)).not.toBeNull()
     expect(byId(root, OVERFLOW_TEST_ID)).toBeNull()
   })
 })

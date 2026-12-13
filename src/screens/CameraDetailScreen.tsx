@@ -3413,6 +3413,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
       paused={effectivePaused}
       servedTier={servedTier}
       autoProfile={autoProfile}
+      // The video overlay's own mute state and toggle — one switch, two places.
+      audio={{ muted, onToggle: onToggleMute }}
       onTogglePlayPause={wallPlayback.onTogglePlayPause}
       loading={transportLoading}
       streamFault={streamFaultBinding}
