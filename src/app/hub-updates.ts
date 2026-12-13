@@ -11,6 +11,8 @@
  * `HubUpdatesBridge.tsx`.
  */
 
+import { UPDATE_TRACK_HEADER, type UpdateTrack } from './update-track.js'
+
 /** Where a hub serves the Expo Updates v1 manifest (relative to its origin). */
 export const HUB_UPDATES_MANIFEST_PATH = '/viewer/dominevo/_updates/manifest'
 
@@ -30,6 +32,8 @@ export type HubUpdatesPlan =
 export interface HubUpdatesInput {
   /** The active server's stored address, or `null` with none selected. */
   readonly serverUrl: string | null | undefined
+  /** The OTA track of this install (`update-track.ts`), sent to the hub as a request header. */
+  readonly track?: UpdateTrack | null
 }
 
 /**
@@ -65,13 +69,19 @@ export function planHubUpdates(input: HubUpdatesInput): HubUpdatesPlan {
   }
   const updateUrl = hubUpdateManifestUrl(input.serverUrl)
   if (updateUrl === null) return { kind: 'eas', reason: 'bad-url' }
-  return { kind: 'hub', override: { updateUrl, requestHeaders: {} } }
+  const requestHeaders: Record<string, string> = input.track ? { [UPDATE_TRACK_HEADER]: input.track } : {}
+  return { kind: 'hub', override: { updateUrl, requestHeaders } }
 }
 
-/** Two plans that need no second native call (the token alone does not count). */
+/** Two plans that need no second native call: same hub, same track (a token never counts). */
 export function samePlanTarget(a: HubUpdatesPlan | null, b: HubUpdatesPlan): boolean {
   if (a === null || a.kind !== b.kind) return false
-  if (a.kind === 'hub' && b.kind === 'hub') return a.override.updateUrl === b.override.updateUrl
+  if (a.kind === 'hub' && b.kind === 'hub') {
+    return (
+      a.override.updateUrl === b.override.updateUrl &&
+      a.override.requestHeaders[UPDATE_TRACK_HEADER] === b.override.requestHeaders[UPDATE_TRACK_HEADER]
+    )
+  }
   return true
 }
 

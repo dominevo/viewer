@@ -40,6 +40,13 @@ describe('planHubUpdates', () => {
     })
   })
 
+  it('carries the track as the channel header', () => {
+    expect(planHubUpdates({ serverUrl: hub, track: 'beta' })).toEqual({
+      kind: 'hub',
+      override: { updateUrl: `${hub}${HUB_UPDATES_MANIFEST_PATH}`, requestHeaders: { 'expo-channel-name': 'beta' } },
+    })
+  })
+
   it('Without a usable hub falls back to EAS instead of a half override', () => {
     expect(planHubUpdates({ serverUrl: null })).toEqual({ kind: 'eas', reason: 'no-hub' })
     expect(planHubUpdates({ serverUrl: 'ftp://x' })).toEqual({
@@ -53,6 +60,12 @@ describe('samePlanTarget', () => {
   const a = planHubUpdates({ serverUrl: 'https://a.example.com' })
   it('the same hub is the same target', () => {
     expect(samePlanTarget(a, planHubUpdates({ serverUrl: 'https://a.example.com' }))).toBe(true)
+  })
+  it('sees a track change on the same hub', () => {
+    const beta = planHubUpdates({ serverUrl: 'https://a.example.com', track: 'beta' })
+    const stable = planHubUpdates({ serverUrl: 'https://a.example.com', track: 'stable' })
+    expect(samePlanTarget(beta, stable)).toBe(false)
+    expect(samePlanTarget(beta, planHubUpdates({ serverUrl: 'https://a.example.com', track: 'beta' }))).toBe(true)
   })
   it('sees another hub and no previous plan', () => {
     expect(samePlanTarget(a, planHubUpdates({ serverUrl: 'https://b.example.com' }))).toBe(false)

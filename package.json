@@ -29,6 +29,7 @@
     "release:ota:patch": "node scripts/release-ota.js patch",
     "release:ota:minor": "node scripts/release-ota.js minor",
     "release:ota:major": "node scripts/release-ota.js major",
+    "release:ota:promote": "node scripts/release-ota-promote.js",
     "build:ios": "eas build --platform ios --profile production",
     "build:android": "eas build --platform android --profile production",
     "build:all": "eas build --platform all --profile production",

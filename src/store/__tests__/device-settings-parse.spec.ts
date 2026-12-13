@@ -7,6 +7,12 @@ describe('parseDeviceSettings', () => {
     expect(parseDeviceSettings(JSON.stringify({ debugMode: true, settingsSegment: 'advanced' }))).toEqual({
       debugMode: true,
       overlaySize: 'medium',
+      updatesTrackOverride: null,
     })
+  })
+
+  it('keeps a valid track override and drops an unknown one', () => {
+    expect(parseDeviceSettings(JSON.stringify({ updatesTrackOverride: 'stable' })).updatesTrackOverride).toBe('stable')
+    expect(parseDeviceSettings(JSON.stringify({ updatesTrackOverride: 'nightly' })).updatesTrackOverride).toBeNull()
   })
 })

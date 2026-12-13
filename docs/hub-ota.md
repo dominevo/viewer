@@ -58,3 +58,7 @@ assets/<key>    every file the manifest names, key = md5 hex
 The hub answers `multipart/mixed` with the manifest part and
 `expo-signature: sig="<manifest.sig>", keyid="main", alg="rsa-v1_5-sha256"`.
 Asset urls are relative (`assets/<key>`), resolved against the manifest URL.
+
+## Tracks: beta and stable (planning#1209)
+
+Each install sends its track to the hub as the `expo-channel-name` header, `beta` or `stable` (anything else a hub reads as stable). The track is the user's "Beta updates" switch in Settings → About & updates (off by default), else the build's `extra.updatesTrack`, else stable (`src/app/update-track.ts`). An OTA release lands on beta; `npm run release:ota:promote` dispatches `viewer-pin.yml` with `promote=true` to copy beta to stable byte for byte. It takes no tag, and runs only on the operator's OK.

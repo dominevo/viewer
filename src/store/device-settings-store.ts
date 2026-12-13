@@ -15,6 +15,7 @@ import { create } from 'zustand'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { log } from '../lib/logger.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
+import { parseUpdateTrack, type UpdateTrack } from '../app/update-track.js'
 import {
   DEFAULT_OVERLAY_SIZE,
   parseOverlaySize,
@@ -29,17 +30,21 @@ export interface DeviceSettings {
    *  audio meter, occupancy, live viewers, …): a share of the stream's
    *  rendered video width, so it is a property of THIS screen. */
   readonly overlaySize: OverlaySize
+  /** The OTA track chosen by hand, or `null` for the automatic one (`app/update-track.ts`). */
+  readonly updatesTrackOverride: UpdateTrack | null
 }
 
 export const DEVICE_SETTINGS_DEFAULTS: DeviceSettings = Object.freeze({
   debugMode: false,
   overlaySize: DEFAULT_OVERLAY_SIZE,
+  updatesTrackOverride: null,
 })
 
 /** Which fields are written (device) and which live in memory only. */
 export const DEVICE_SETTINGS_LEVELS: Readonly<Record<keyof DeviceSettings, 'device' | 'ephemeral'>> = {
   debugMode: 'device',
   overlaySize: 'device',
+  updatesTrackOverride: 'device',
 }
 
 /** AsyncStorage key for the persisted document. */
@@ -55,6 +60,7 @@ export function parseDeviceSettings(raw: string | null): DeviceSettings {
     return {
       debugMode: typeof debugMode === 'boolean' ? debugMode : DEVICE_SETTINGS_DEFAULTS.debugMode,
       overlaySize: parseOverlaySize('overlaySize' in data ? data.overlaySize : undefined),
+      updatesTrackOverride: parseUpdateTrack('updatesTrackOverride' in data ? data.updatesTrackOverride : undefined),
     }
   } catch {
     return DEVICE_SETTINGS_DEFAULTS
@@ -67,11 +73,16 @@ interface DeviceSettingsState {
   hydrate: () => Promise<void>
   setDebugMode: (on: boolean) => void
   setOverlaySize: (size: OverlaySize) => void
+  setUpdatesTrackOverride: (track: UpdateTrack | null) => void
 }
 
 /** Only the device fields are written; the ephemeral ones stay in memory. */
 function persist(settings: DeviceSettings): void {
-  const doc = { debugMode: settings.debugMode, overlaySize: settings.overlaySize }
+  const doc = {
+    debugMode: settings.debugMode,
+    overlaySize: settings.overlaySize,
+    updatesTrackOverride: settings.updatesTrackOverride,
+  }
   void AsyncStorage.setItem(DEVICE_SETTINGS_STORAGE_KEY, JSON.stringify(doc)).catch((e: unknown) => {
     log.error('settings', 'device-settings persist failed', { error: e instanceof Error ? e.message : String(e) })
   })
@@ -102,6 +113,13 @@ export const useDeviceSettingsStore = create<DeviceSettingsState>((set, get) => 
   setOverlaySize: (size) => {
     if (get().settings.overlaySize === size) return
     const settings: DeviceSettings = { ...get().settings, overlaySize: size }
+    set({ settings })
+    persist(settings)
+  },
+
+  setUpdatesTrackOverride: (track) => {
+    if (get().settings.updatesTrackOverride === track) return
+    const settings: DeviceSettings = { ...get().settings, updatesTrackOverride: track }
     set({ settings })
     persist(settings)
   },

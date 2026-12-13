@@ -27,6 +27,10 @@ import { ToggleRow } from '../../components/ui/ToggleRow.js'
 import { SegmentedControl } from '../../components/ui/SegmentedControl.js'
 import { useNotice } from '../../components/ui/confirm.js'
 import { useLanguage, type LanguagePreference } from '../../data/use-language.js'
+import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
+import { describeTrackedUpdate } from '../../app/update-track.js'
+import { useUpdateTrack } from '../../app/update-track-native.js'
+import * as Updates from 'expo-updates'
 import { useSettings } from '../../data/use-settings.js'
 import { SPACING } from '../../theme/tokens.js'
 import { AppIconRow } from './AppIconRow.js'
@@ -102,6 +106,13 @@ export function AboutSection() {
   const [whatsNew, setWhatsNew] = useState<WhatsNewHistory | null>(null)
   const versionRows = runningVersionRows()
   const desktopVersion = useDesktopShellVersion()
+  const { track, automatic } = useUpdateTrack()
+  const setTrackOverride = useDeviceSettingsStore((st) => st.setUpdatesTrackOverride)
+  // Flipping back to what automatic would pick clears the override.
+  const handleBetaToggle = (on: boolean): void => {
+    const next = on ? 'beta' : 'stable'
+    setTrackOverride(next === automatic ? null : next)
+  }
 
   // The newest native build the hub publishes, against the one we run in.
   const { data: latestNative = null } = useNativeRelease()
@@ -147,13 +158,40 @@ export function AboutSection() {
     <>
       <Section title={t('v2.settings.aboutUpdates')}>
         <Row icon={Info} label={t('v2.settings.app')} value="Dominevo" />
-        <Row label={t('v2.settings.version')} value={versionValue(versionRows, 'app')} />
+        <Row
+          label={t('v2.settings.version')}
+          value={
+            NATIVE_BINARY
+              ? `${versionValue(versionRows, 'app')} (${versionValue(versionRows, 'build')})`
+              : versionValue(versionRows, 'app')
+          }
+        />
         {desktopVersion === null ? null : <Row label={t('v2.settings.desktopApp')} value={desktopVersion} />}
         {NATIVE_BINARY ? (
           <>
-            <Row label={t('v2.settings.buildNumber')} value={versionValue(versionRows, 'build')} />
             <Row label={t('v2.settings.runtimeVersion')} value={versionValue(versionRows, 'runtime')} />
             <Row label={t('v2.settings.runningBundle')} value={versionValue(versionRows, 'update')} />
+            {track === null ? null : (
+              <>
+                <Row
+                  label={t('v2.settings.updateTrack')}
+                  value={describeTrackedUpdate({
+                    track,
+                    embedded: Updates.isEmbeddedLaunch,
+                    createdAt: Updates.createdAt,
+                    embeddedLabel: t('v2.settings.updateEmbedded'),
+                  })}
+                />
+                {/* Device level, applied at once: it picks which updates this install is offered. */}
+                {/* save-discard: device-level switch, applies immediately like debug mode */}
+                <ToggleRow
+                  label={t('v2.settings.betaUpdates')}
+                  description={t('v2.settings.betaUpdatesHint')}
+                  value={track === 'beta'}
+                  onValueChange={handleBetaToggle}
+                />
+              </>
+            )}
           </>
         ) : null}
         {/* The SAME panel the launch announcement opens: the running build

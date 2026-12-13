@@ -12,23 +12,25 @@ import { useEffect, useRef } from 'react'
 import { runUpdateCheck } from '../activity/app-update-activity.js'
 import { useServer } from './ServerProvider.js'
 import { applyHubUpdatesPlan } from './hub-updates-native.js'
+import { useUpdateTrack } from './update-track-native.js'
 import { decideHubUpdatesAction, planHubUpdates, type HubUpdatesPlan } from './hub-updates.js'
 
 export function HubUpdatesBridge(): null {
   const { server, loading } = useServer()
   const serverUrl = server?.serverUrl ?? null
+  const { track } = useUpdateTrack()
   const applied = useRef<HubUpdatesPlan | null>(null)
 
   useEffect(() => {
     if (loading) return
-    const plan = planHubUpdates({ serverUrl })
+    const plan = planHubUpdates({ serverUrl, track })
     const action = decideHubUpdatesAction(plan, applied.current)
     if (action === 'none') return
     const outcome = applyHubUpdatesPlan(plan)
     if (outcome === 'unavailable' || outcome === 'failed') return
     applied.current = plan
     if (action === 'apply') void runUpdateCheck(false)
-  }, [loading, serverUrl])
+  }, [loading, serverUrl, track])
 
   return null
 }
