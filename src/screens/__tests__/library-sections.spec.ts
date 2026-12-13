@@ -178,7 +178,9 @@ describe('Scenes — prepared, behind a flag that is OFF, and the scenes feature
 describe('librarySectionFromParam', () => {
   it('opens the media section for `?section=artifacts` — the key outlived the label', () => {
     expect(librarySectionFromParam('artifacts')).toBe('artifacts')
-    expect(librarySectionFromParam('timeline')).toBeNull() // gone, no redirect (planning#1199)
+    expect(librarySectionFromParam('timeline')).toBe('events') // the removed section falls back to Events (planning#1199)
+    expect(librarySectionFromParams({ section: 'timeline' })).toBe('events')
+    expect(librarySectionFromParams({ section: 'timeline' }, ALL_VIEWER_FEATURES)).toBe('events')
     expect(librarySectionFromParam('events')).toBe('events')
   })
 

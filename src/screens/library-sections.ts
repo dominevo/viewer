@@ -120,10 +120,15 @@ export function librarySectionFromParam(
   flags: FeatureFlags = FEATURE_FLAGS,
 ): LibrarySectionKey | null {
   if (typeof param !== 'string') return null
+  // The Timeline section left the Library (planning#1199); an old link or a stored value lands on Events.
+  if (param === REMOVED_SECTION_PARAM) return 'events'
   const offered = librarySectionsFor(granted, flags)
   if (FEATURE_SECTION_PARAMS.includes(param) && !offered.some((section) => section === param)) return 'events'
   return offered.find((section) => section === param) ?? null
 }
+
+/** The Library section that no longer exists. */
+const REMOVED_SECTION_PARAM = 'timeline'
 
 /** `?section=` values offered only with their feature (Scenes only while its flag is on). */
 const FEATURE_SECTION_PARAMS: readonly string[] = ['review', 'plates', 'retrain']
