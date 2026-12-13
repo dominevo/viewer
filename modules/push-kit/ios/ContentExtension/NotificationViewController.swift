@@ -50,6 +50,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    // First line of the process: written now, so a later crash cannot lose proof the extension launched.
+    log.info("view loaded")
+    log.flush()
     header.onTap = { [weak self] in self?.openApp() }
 
     mediaView.translatesAutoresizingMaskIntoConstraints = false
@@ -108,6 +111,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
   func didReceive(_ notification: UNNotification) {
     // The extension may be torn down without a disappear callback: the log is written on the way out.
+    log.info("didReceive", ["category": notification.request.content.categoryIdentifier])
+    log.flush()
     defer { log.flush() }
     // iOS calls this again for every newer notification of the same thread while this one is
     // shown. The first stays: its buttons must act on it, not on whatever arrived since.
