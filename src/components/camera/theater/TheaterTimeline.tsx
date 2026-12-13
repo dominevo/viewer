@@ -39,7 +39,6 @@ import type { ServedProfileReport } from '../../../recording/recording-messages.
 import type { AutoProfileBadge } from './auto-profile-badge.js'
 import React, { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { View, StyleSheet } from 'react-native'
-import { cancelAnimation, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useViewportSize } from '../../../hooks/use-viewport-size.js'
 import type { LayoutChangeEvent } from 'react-native'
 import { useBattery } from '../../../data/use-battery.js'
@@ -51,7 +50,6 @@ import { useNetworkLink } from '../../../data/use-network-link.js'
 import { useTranslation } from 'react-i18next'
 import { floatingToolsBottomInset, floatingToolsTopInset } from './TimelineFloatingTools.js'
 
-import { useReducedMotion } from '../../../theme/motion.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { TimelineToolbarInline, type TimelineToolbarInlineProps } from './TimelineToolbarInline.js'
 import { useCameraFrameHeader } from './use-camera-frame-header.js'
@@ -76,29 +74,14 @@ import {
 import { useTimelinePanels } from './use-timeline-panels.js'
 import {
   clampZoomIndex,
-  DEFAULT_ZOOM_INDEX,
   heatmapCursorFraction,
   TIMELINE_ROW_HEIGHT,
 } from './mock-data.js'
-import { layoutAnchorMs, mappedEpochToOffset, pxPerHour, type TimelineEpochMap } from './timeline-geometry.js'
+import { layoutAnchorMs, mappedEpochToOffset, type TimelineEpochMap } from './timeline-geometry.js'
 import { dayFractionToEpoch, epochToDayFraction, localDayWindow } from './heatmap-scrub.js'
-import {
-  indicatorOffsetPx,
-  resolveIndicatorPct,
-} from './timeline-indicator.js'
-import {
-  CURSOR_SHIFT_MS,
-  cursorShiftEase,
-  cursorShiftStartPx,
-  shouldAnimateCursorShift,
-} from './timeline-cursor-shift.js'
-import {
-  ZOOM_SHIFT_MS,
-  zoomShiftEase,
-  zoomShiftScaleStart,
-  shouldAnimateZoomShift,
-} from './timeline-zoom-shift.js'
-import { beginAutoZoom, mapAutoZoomSample, type AutoZoomState } from '../../../utils/auto-zoom-map.js'
+import { useTimelineZoom } from './core/use-timeline-zoom.js'
+import { useTimelineCursorMotion } from './core/use-timeline-cursor-motion.js'
+import { beginAutoZoom, mapAutoZoomSample } from '../../../utils/auto-zoom-map.js'
 import type { TimelineZoomMode } from './timeline-zoom-mode.js'
 import { clipsModeDefaultFor } from './clips-mode-default.js'
 import {
@@ -691,30 +674,18 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   // scale rather than replacing it, so a narrow rail still shrinks the bar.
   const toolbarDensity = useSettings().settings.stream.toolbarDensity
 
-  // ─── Zoom (the timeline's visible RANGE) ──────────────────────────
-  //
-  // One setting, one control: the footer's range button owns it outright. It
-  // used to be a (−)/(+) pair stepping this index with the value shown nowhere.
-  // Auto mode drives the same index from scrub velocity (`auto-zoom-map.ts`);
-  // the chip then reads "Auto" until the operator picks a fixed span.
-  const [zoomIndex, setZoomIndex] = useState(DEFAULT_ZOOM_INDEX)
-  const [zoomMode, setZoomMode] = useState<TimelineZoomMode>('fixed')
-  const autoZoomRef = useRef<AutoZoomState>(beginAutoZoom(DEFAULT_ZOOM_INDEX, 0))
-  const lastScrubEpochRef = useRef<number | null>(null)
-  const handleZoomIndexChange = useCallback((index: number) => {
-    setZoomIndex(clampZoomIndex(index))
-  }, [])
-  const handleZoomModeChange = useCallback((mode: TimelineZoomMode) => {
-    setZoomMode(mode)
-    if (mode === 'auto') {
-      // Seed Auto from the span currently on screen — functional update so we
-      // do not close over a stale index and do not need the later zoomIndexRef.
-      setZoomIndex((current) => {
-        autoZoomRef.current = beginAutoZoom(current, Date.now())
-        return current
-      })
-    }
-  }, [])
+  // ─── Zoom (the timeline's visible RANGE): owned by the core ─────────
+  const {
+    zoomIndex,
+    setZoomIndex,
+    zoomMode,
+    setZoomMode,
+    autoZoomRef,
+    lastScrubEpochRef,
+    handleZoomIndexChange,
+    handleZoomModeChange,
+    zoomScaleY,
+  } = useTimelineZoom()
 
   // Clips MODE: same timeline chrome, axis compressed around visits. Not a panel.
   const [clipsMode, setClipsMode] = useState(false)
@@ -940,140 +911,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   // the browsed position instead of stranding the indicator on it.
   const isLive = props.mode === 'live' && props.activeEpoch === null
 
-  // ─── Current-position indicator line (two states, held while seeking) ───
-  // Px from the top of the body where the current epoch rests — and ALSO the
-  // height of the top spacer prepended to the scroll content, so the current
-  // epoch lands on this line while the scrub geometry stays IDENTICAL.
-  //
-  // The percentage is a tenth at the live edge (the band above it is the
-  // future and nothing is drawn there) and a half everywhere else (the band
-  // above it is what plays next, and it is where a cluster card HANGS — a
-  // snapped card is entirely above the line at a tenth).
-  //
-  // It follows that fact IMMEDIATELY, mid-drag included. There used to be a
-  // latch holding the previous value through `seeking` so the spacer could not
-  // move under a dragging finger; the operator asked for the move during the
-  // scrub, and the reason the latch existed does not survive measurement — the
-  // epoch under the line is a function of the scroll offset alone, so nothing
-  // the readout says changes. See `timeline-indicator.ts`.
-  const indicatorPct = resolveIndicatorPct({ atLiveEdge: isLive })
-  const indicatorPx = useMemo(
-    () => indicatorOffsetPx(viewportHeight, indicatorPct),
-    [viewportHeight, indicatorPct],
-  )
-
-  // ─── …and the MOTION between the two positions ──────────────────────
-  // > "non riusciamo a renderlo progressivo? E' abbastanza brutto cosi"
-  //
-  // The layout above jumps to its final position in ONE commit — every `top`,
-  // the mount band, the content height. This value is the purely VISUAL offset
-  // that carries the eye from the old position to the new one: it starts at
-  // the difference between them and eases to zero, and it is applied as a
-  // TRANSFORM (the scroller's content wrapper and the two indicator rows), so
-  // no frame changes, `contentSize` is untouched, no scroll event is emitted
-  // and nothing can clamp. See `timeline-cursor-shift.ts` for the duration,
-  // the curve, and why an interruption retargets rather than snapping.
-  //
-  // It cannot fight a gesture: `indicatorPct` is HELD through `seeking`, so it
-  // can only change at the commit — never with a finger down, never during
-  // momentum.
-  const cursorShiftPx = useSharedValue<number>(0)
-  const reducedMotion = useReducedMotion()
-  const cursorShiftFromRef = useRef({ pct: indicatorPct, offsetPx: indicatorPx })
-  // When the transition in flight ends (epoch ms; 0 = none). It is the
-  // difference between the two paths below, and it is kept on the JS side: the
-  // value itself lives on the UI thread and reading it costs a synchronous
-  // round trip that the ordinary case must not pay.
-  const cursorShiftEndsAtRef = useRef(0)
-  useEffect(() => {
-    const previous = cursorShiftFromRef.current
-    cursorShiftFromRef.current = { pct: indicatorPct, offsetPx: indicatorPx }
-    // Driven by the PERCENTAGE, not by the offset: the offset also moves when
-    // the body is first measured and on every rotation, and neither is a
-    // cursor move. The offsets are what the shift is measured in.
-    if (previous.pct === indicatorPct) return
-    if (
-      !shouldAnimateCursorShift({
-        fromOffsetPx: previous.offsetPx,
-        toOffsetPx: indicatorPx,
-        viewportHeightPx: viewportHeight,
-      })
-    ) {
-      cursorShiftEndsAtRef.current = 0
-      cancelAnimation(cursorShiftPx)
-      cursorShiftPx.set(0)
-      return
-    }
-
-    const launch = (currentShiftPx: number): void => {
-      cursorShiftPx.set(
-        cursorShiftStartPx({
-          currentShiftPx,
-          fromOffsetPx: previous.offsetPx,
-          toOffsetPx: indicatorPx,
-        }),
-      )
-      cursorShiftEndsAtRef.current = Date.now() + CURSOR_SHIFT_MS
-      cursorShiftPx.set(withTiming(0, { duration: CURSOR_SHIFT_MS, easing: cursorShiftEase }))
-    }
-
-    if (reducedMotion) {
-      // The layout jump stands; nothing eases it.
-      cursorShiftEndsAtRef.current = 0
-      cancelAnimation(cursorShiftPx)
-      cursorShiftPx.set(0)
-      return
-    }
-
-    if (Date.now() >= cursorShiftEndsAtRef.current) {
-      // The ordinary case — a scrub commit, a tap, a go-live from rest. The
-      // value is settled at 0 and we know it WITHOUT asking, so the start
-      // value is written in the same frame the layout jumps. Reading the shared
-      // value here would cost a synchronous round trip to the UI thread.
-      launch(0)
-    } else {
-      // The interruption. The value ACTUALLY in force is the only correct base
-      // to retarget from — see `cursorShiftStartPx`; a `set(delta)` instead
-      // would teleport the content by however much had already been covered.
-      // Writing the new start value below cancels the running move.
-      launch(cursorShiftPx.get())
-    }
-  }, [indicatorPct, indicatorPx, viewportHeight, cursorShiftPx, reducedMotion])
-
-  // ─── Zoom RANGE transition (grow / shrink) ──────────────────────────
-  // Layout jumps to the new zoomIndex geometry; a scaleY transform eases from
-  // oldPxPerHour/newPxPerHour → 1 so the column visibly extends or contracts.
-  // Origin is the playhead (`indicatorPx`). Same transform-not-layout rule as
-  // the cursor shift — see `timeline-zoom-shift.ts`.
-  const zoomScaleY = useSharedValue<number>(1)
-  const prevZoomForScaleRef = useRef(zoomIndex)
-  useEffect(() => {
-    const previous = prevZoomForScaleRef.current
-    if (previous === zoomIndex) return
-    prevZoomForScaleRef.current = zoomIndex
-    const fromPph = pxPerHour(previous)
-    const toPph = pxPerHour(zoomIndex)
-    if (reducedMotion || !shouldAnimateZoomShift(fromPph, toPph)) {
-      cancelAnimation(zoomScaleY)
-      zoomScaleY.set(1)
-      return
-    }
-    // Writing the start value cancels a transition still in flight.
-    zoomScaleY.set(zoomShiftScaleStart(fromPph, toPph))
-    zoomScaleY.set(withTiming(1, { duration: ZOOM_SHIFT_MS, easing: zoomShiftEase }))
-  }, [zoomIndex, zoomScaleY, reducedMotion])
-  // Unmount only, and deliberately NOT a cleanup on the cursor-shift effect
-  // above: that one re-runs on every rotation and on the first measurement, and
-  // stopping a transition there would freeze the shift at a non-zero value with
-  // no run left to carry it home — the content would sit permanently off its
-  // layout. Zoom-scale is the same contract.
-  useEffect(
-    () => () => {
-      cancelAnimation(cursorShiftPx)
-      cancelAnimation(zoomScaleY)
-    },
-    [cursorShiftPx, zoomScaleY],
-  )
+  const { indicatorPx, cursorShiftPx } = useTimelineCursorMotion({ isLive, viewportHeight })
 
   const viewedEpoch = props.activeEpoch ?? nowMs
   // `localDayWindow` (heatmap-scrub.ts) rather than a local `setHours`: the

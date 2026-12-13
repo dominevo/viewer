@@ -152,10 +152,10 @@ describe('the resolver is what TheaterTimeline runs', () => {
   it('asks the rule, and does not re-derive the percentage inline', () => {
     // A source guard: the rule is only a rule while the component calls it.
     // Re-inlining a ternary would pass every test above.
-    const src = readFileSync(
-      join(process.cwd(), 'src', 'components', 'camera', 'theater', 'TheaterTimeline.tsx'),
-      'utf8',
-    )
+    const theaterDir = join(process.cwd(), 'src', 'components', 'camera', 'theater')
+    const src = readFileSync(join(theaterDir, 'core', 'use-timeline-cursor-motion.ts'), 'utf8')
+    const host = readFileSync(join(theaterDir, 'TheaterTimeline.tsx'), 'utf8')
+    expect(host).toContain('useTimelineCursorMotion({ isLive, viewportHeight })')
     expect(src).toContain('resolveIndicatorPct({ atLiveEdge: isLive })')
     expect(src).toContain('indicatorOffsetPx(viewportHeight, indicatorPct)')
     // The latch is GONE, not merely unused: a ref that still fed the resolver

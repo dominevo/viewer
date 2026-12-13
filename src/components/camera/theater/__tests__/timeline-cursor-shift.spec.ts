@@ -248,10 +248,10 @@ describe('the transition fires ONCE per crossing, finger down or not', () => {
     // tolerance and then stays put, so a forty-frame drag starts one
     // animation, not forty. This is the source guard on that wiring; the
     // behaviour is `timeline-indicator.spec.ts`.
-    const src = readFileSync(
-      join(process.cwd(), 'src', 'components', 'camera', 'theater', 'TheaterTimeline.tsx'),
-      'utf8',
-    )
+    const theaterDir = join(process.cwd(), 'src', 'components', 'camera', 'theater')
+    const src = readFileSync(join(theaterDir, 'core', 'use-timeline-cursor-motion.ts'), 'utf8')
+    const host = readFileSync(join(theaterDir, 'TheaterTimeline.tsx'), 'utf8')
+    expect(host).toContain('useTimelineCursorMotion({ isLive, viewportHeight })')
     expect(src).toContain('if (previous.pct === indicatorPct) return')
     expect(src).toContain('cursorShiftStartPx({')
     expect(src).toContain('duration: CURSOR_SHIFT_MS')
