@@ -63,7 +63,7 @@ describe('the drawn zone reaches the timeline it filters', () => {
     // A zone filter whose output is computed and then not consumed is the
     // easiest thing in this file to leave behind during a refactor.
     expect(src).toContain('filterDetectionsByKind(zoneFilteredEvents,')
-    expect(src).toContain('clusterByZoom(filteredEvents,')
+    expect(src).toContain('placeCards(filteredEvents,')
   })
 
   it('the zone never drops items silently — the diagnostic reports what it hid', () => {

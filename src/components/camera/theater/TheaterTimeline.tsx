@@ -163,7 +163,8 @@ import {
 import { useTimelineActivity } from '../../../data/use-timeline-activity.js'
 import { clusterCardHeight } from './cluster-frame-box.js'
 import { memberSeekMs } from './cluster-members.js'
-import { clusterByZoom, type ObjectEvent, type PositionedCluster } from './event-cluster.js'
+import { type ObjectEvent, type PositionedCluster } from './event-cluster.js'
+import { placeCards } from './core/timeline-placement.js'
 import {
   clipEndByCardId,
   cardIdForClip,
@@ -1032,7 +1033,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   // single clusterer, and clips mode is a FILTER plus a re-layout of its output
   // (`clips-from-clusters.ts`), not a second source.
   const eventClusters = useMemo(
-    () => clusterByZoom(filteredEvents, { topMs: layoutTopMs, zoomIndex, sizePx, gapPx }),
+    () => placeCards(filteredEvents, { merge: true, topMs: layoutTopMs, zoomIndex, sizePx, gapPx }),
     [filteredEvents, layoutTopMs, zoomIndex, sizePx, gapPx],
   )
 

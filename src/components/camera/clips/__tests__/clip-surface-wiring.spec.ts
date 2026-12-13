@@ -215,7 +215,7 @@ describe('clips mode derives its cards from the timeline clusters', () => {
     const src = code(THEATER)
     expect(src).toContain('positionDerivedClips(clipAxis, derivedClips)')
     // The linear-mode cards and the clips-mode cards come from one call.
-    expect(src).toContain('clusterByZoom(filteredEvents')
+    expect(src).toContain('placeCards(filteredEvents')
   })
 
   it('the derivation never mints a card from anything but the cluster', () => {
