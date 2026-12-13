@@ -25,7 +25,7 @@ vi.mock('../../lib/logger.js', () => ({
 }))
 
 import { usePipForeground } from '../use-pip-foreground.js'
-import { PIP_RESTORE_FALLBACK_MS, PIP_RESTORE_SETTLE_MS } from '../pip-foreground.js'
+import { PIP_EXIT_SETTLE_MS, PIP_RESTORE_FALLBACK_MS, PIP_RESTORE_SETTLE_MS } from '../pip-foreground.js'
 
 const emit = (next: string): void => {
   for (const l of [...listeners]) l(next)
@@ -59,6 +59,10 @@ describe('usePipForeground', () => {
     const { hook, reconnect, exitPip } = mount()
     act(() => hook.result.current.noteMode('picture-in-picture'))
     backgroundThenForeground()
+    expect(exitPip).not.toHaveBeenCalled()
+    act(() => void vi.advanceTimersByTime(PIP_EXIT_SETTLE_MS - 1))
+    expect(exitPip).not.toHaveBeenCalled()
+    act(() => void vi.advanceTimersByTime(1))
     expect(exitPip).toHaveBeenCalledTimes(1)
     expect(reconnect).not.toHaveBeenCalled()
     act(() => hook.result.current.noteMode('inline'))
@@ -124,6 +128,16 @@ describe('usePipForeground', () => {
     act(() => hook.result.current.noteMode('picture-in-picture'))
     act(() => hook.result.current.resetMode())
     backgroundThenForeground()
+    expect(exitPip).not.toHaveBeenCalled()
+    expect(reconnect).toHaveBeenCalledTimes(1)
+  })
+
+  it('the page went inline before the settle: no exit request, straight to the finish path', () => {
+    const { hook, reconnect, exitPip } = mount()
+    act(() => hook.result.current.noteMode('picture-in-picture'))
+    backgroundThenForeground()
+    act(() => hook.result.current.noteMode('inline'))
+    act(() => void vi.advanceTimersByTime(PIP_EXIT_SETTLE_MS + PIP_RESTORE_SETTLE_MS))
     expect(exitPip).not.toHaveBeenCalled()
     expect(reconnect).toHaveBeenCalledTimes(1)
   })

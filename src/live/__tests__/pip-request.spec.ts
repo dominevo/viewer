@@ -6,6 +6,7 @@ import {
   PIP_REQUEST_SCRIPT,
   PIP_MODE_WATCH_SCRIPT,
   parsePipReport,
+  parsePipExitReport,
   parsePipModeReport,
   awaitPipConfirmation,
   PIP_CONFIRM_TIMEOUT_MS,
@@ -359,5 +360,17 @@ describe('the PiP trail is actually written', () => {
     // exists in the on-device ring buffer is not a trail.
     expect(logger).toContain("'live:pip',")
     expect(logger).toContain("'live:lifecycle',")
+  })
+})
+
+describe('parsePipExitReport', () => {
+  it('narrows the exit script reply', () => {
+    expect(parsePipExitReport('{"type":"pipexit","modeAtCall":"inline","called":false,"ts":5}')).toEqual({
+      modeAtCall: 'inline',
+      called: false,
+      ts: 5,
+    })
+    expect(parsePipExitReport('{"type":"pipmode","mode":"inline"}')).toBeNull()
+    expect(parsePipExitReport('nope')).toBeNull()
   })
 })

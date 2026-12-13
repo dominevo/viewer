@@ -67,6 +67,7 @@ import {
   PIP_MODE_WATCH_SCRIPT,
   PIP_CONFIRM_TIMEOUT_MS,
   awaitPipConfirmation,
+  parsePipExitReport,
   parsePipModeReport,
   type PipConfirmation,
   type PipStartResult,
@@ -970,6 +971,17 @@ go();})(); true;`
     if (modeReport !== null) {
       log.info('live:pip', 'presentation mode changed', { tags: { deviceId }, mode: modeReport.mode })
       pipForeground.noteMode(modeReport.mode)
+      return
+    }
+    const exitReport =
+      typeof raw === 'string' && raw.includes('"pipexit"') ? parsePipExitReport(raw) : null
+    if (exitReport !== null) {
+      log.info('live:pip', 'pip exit script reported', {
+        tags: { deviceId },
+        modeAtCall: exitReport.modeAtCall,
+        called: exitReport.called,
+        ts: exitReport.ts,
+      })
       return
     }
     const snap = parseSnapshotPayload(raw)
