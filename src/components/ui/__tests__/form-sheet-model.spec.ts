@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canSubmit, fieldErrors, type FormFieldSpec } from '../form-sheet-model.js'
+import { canSubmit, fieldErrors, formBoolean, readFormBoolean, type FormFieldSpec } from '../form-sheet-model.js'
 
 const fields: FormFieldSpec[] = [
   { id: 'name', label: 'Name', required: true },
@@ -38,5 +38,24 @@ describe('canSubmit', () => {
     expect(canSubmit({}, false)).toBe(true)
     expect(canSubmit({}, true)).toBe(false)
     expect(canSubmit({ name: { kind: 'required' } }, false)).toBe(false)
+  })
+})
+
+describe('host API 6 field kinds', () => {
+  const kinds: FormFieldSpec[] = [
+    { id: 'info', label: 'Info', kind: 'note', text: 'Saved to the hub', required: true },
+    { id: 'on', label: 'On', kind: 'boolean', required: true },
+    { id: 'mode', label: 'Mode', kind: 'select', required: true, options: [{ value: 'a', label: 'A' }] },
+  ]
+  it('a note and a boolean are never an error; a required select with nothing chosen is', () => {
+    expect(fieldErrors(kinds, draft({}))).toEqual({ mode: { kind: 'required' } })
+    expect(fieldErrors(kinds, draft({ mode: 'a' }))).toEqual({})
+  })
+  it('a boolean stores the strings true / false and only true reads as on', () => {
+    expect(formBoolean(true)).toBe('true')
+    expect(formBoolean(false)).toBe('false')
+    expect(readFormBoolean('true')).toBe(true)
+    expect(readFormBoolean('false')).toBe(false)
+    expect(readFormBoolean(undefined)).toBe(false)
   })
 })

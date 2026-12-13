@@ -6,6 +6,7 @@
 import React from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { hapticTap } from '../../lib/haptics.js'
+import { kitIconFor } from '../../plugins/kit-shell.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY } from '../../theme/tokens.js'
 import { shouldEmitTab, tabCountText, tabsScroll, type TabOption } from './segmented-tabs-model.js'
@@ -42,6 +43,7 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
         }}
         style={[styles.tab, scroll ? styles.tabScroll : styles.tabShare, { backgroundColor: active ? colors.primary : 'transparent' }]}
       >
+        {option.icon !== undefined ? <TabGlyph name={option.icon} color={ink} /> : null}
         <Text numberOfLines={1} style={[styles.label, { color: ink, fontWeight: active ? TYPOGRAPHY.weight.bold : TYPOGRAPHY.weight.regular }]}>
           {option.label}
         </Text>
@@ -65,6 +67,13 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
     </View>
   )
 }
+
+function TabGlyph({ name, color }: { readonly name: string; readonly color: string }): React.JSX.Element {
+  const Glyph = kitIconFor(name)
+  return <Glyph size={TAB_ICON_SIZE} color={color} />
+}
+
+const TAB_ICON_SIZE = 16
 
 const styles = StyleSheet.create({
   track: { borderRadius: RADIUS.lg, borderWidth: 1, padding: SPACING.xs },

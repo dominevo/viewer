@@ -117,6 +117,8 @@ export interface ShellBarProps {
   readonly overflowActions?: readonly ShellActionDecl[];
   /** Non-button content after the actions (status badges). */
   readonly right?: React.ReactNode;
+  /** An app's own logo, between the leading controls and the title. */
+  readonly logo?: React.ReactNode;
   /** Menus the bar hosts. */
   readonly trailing?: React.ReactNode;
 }
@@ -134,6 +136,7 @@ export const ShellBar = memo(function ShellBar({
   actions,
   overflowActions,
   right,
+  logo,
   trailing,
 }: ShellBarProps): React.JSX.Element {
   const { colors } = useTheme();
@@ -175,6 +178,7 @@ export const ShellBar = memo(function ShellBar({
           <RootActionButton action={action} />
         </View>
       ))}
+      {logo}
       {hasTitle ? (
         <View style={styles.titleBlock}>
           <Text style={styles.title} numberOfLines={1} accessibilityRole="header">

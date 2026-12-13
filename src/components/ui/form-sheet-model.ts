@@ -1,7 +1,27 @@
 /** `FormSheet`, pure: the fields, their errors, and whether Submit is allowed. */
 import { KEEP_SECRET, type SecretChange } from './secret-field-model.js'
 
-export type FormFieldKind = 'text' | 'multiline' | 'number' | 'secret'
+/**
+ * `boolean` (host API 6) is a switch whose value in `values` is the string `'true'` or `'false'`
+ * (absent = off); `select` (host API 6) picks one of `options` and stores its `value`; `note`
+ * (host API 6) is read-only explanatory text (`text`), holds no value and is never an error.
+ */
+export type FormFieldKind = 'text' | 'multiline' | 'number' | 'secret' | 'boolean' | 'select' | 'note'
+
+export interface FormFieldOption {
+  readonly value: string
+  readonly label: string
+}
+
+/** The string a `boolean` field stores. */
+export function formBoolean(value: boolean): string {
+  return value ? 'true' : 'false'
+}
+
+/** A `boolean` field's value as the switch reads it: only `'true'` is on. */
+export function readFormBoolean(value: string | undefined): boolean {
+  return value === 'true'
+}
 
 export interface FormFieldSpec {
   readonly id: string
@@ -10,6 +30,10 @@ export interface FormFieldSpec {
   readonly required?: boolean
   readonly placeholder?: string
   readonly help?: string
+  /** `select` only: the choices. */
+  readonly options?: readonly FormFieldOption[]
+  /** `note` only: the text drawn (`label` is not shown for a note). */
+  readonly text?: string
   /** `secret` only: whether the hub already holds a value (the value itself is never known here). */
   readonly isSet?: boolean
   /** A message when the value is not acceptable, `null` when it is. Not run on an empty optional field. */
@@ -31,6 +55,7 @@ function validateField(field: FormFieldSpec, draft: FormDraft): FieldError | nul
     if (field.required === true && !present) return { kind: 'required' }
     return null
   }
+  if (field.kind === 'note' || field.kind === 'boolean') return null
   const value = draft.values[field.id] ?? ''
   if (value.trim() === '') return field.required === true ? { kind: 'required' } : null
   const message = field.validate?.(value) ?? null

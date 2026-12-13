@@ -6,6 +6,7 @@
 import React from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { ArrowDown, ArrowUp, Minus, type LucideIcon } from '../../lib/icons.js'
+import { kitIconFor } from '../../plugins/kit-shell.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
 import { statParts, statSpoken, trendLook, type StatFormat, type StatTrend, type StatValue, type TrendLook } from './stat-model.js'
@@ -16,6 +17,8 @@ export interface StatTileProps {
   readonly unit?: string
   readonly format?: StatFormat
   readonly trend?: StatTrend
+  /** Host API 6: a glyph before the label, any key of the icon catalog. */
+  readonly icon?: string
   readonly children?: React.ReactNode
   readonly testID?: string
 }
@@ -26,10 +29,11 @@ function trendColor(colors: ColorTokens, tone: TrendLook['tone']): string {
   return tone === 'good' ? colors.success : tone === 'bad' ? colors.danger : colors.foregroundMuted
 }
 
-export function StatTile({ label, value, unit, format, trend, children, testID }: StatTileProps): React.JSX.Element {
+export function StatTile({ label, value, unit, format, trend, icon, children, testID }: StatTileProps): React.JSX.Element {
   const { colors } = useTheme()
   const parts = statParts(value, unit, format)
   const look = parts.missing ? null : trendLook(trend)
+  const Lead = icon === undefined ? null : kitIconFor(icon)
   const Arrow = look === null ? null : TREND_ICON[look.direction]
   return (
     <View
@@ -38,7 +42,10 @@ export function StatTile({ label, value, unit, format, trend, children, testID }
       accessibilityLabel={`${label}: ${statSpoken(value, unit, format)}${look !== null ? `, ${look.text}` : ''}`}
       style={[styles.tile, { backgroundColor: colors.surface, borderColor: colors.border }]}
     >
-      <Text numberOfLines={1} style={[styles.label, { color: colors.foregroundMuted }]}>{label}</Text>
+      <View style={styles.labelRow}>
+        {Lead !== null ? <Lead size={14} color={colors.foregroundMuted} /> : null}
+        <Text numberOfLines={1} style={[styles.label, { color: colors.foregroundMuted }]}>{label}</Text>
+      </View>
       <View style={styles.valueRow}>
         <Text numberOfLines={1} style={[styles.value, TABULAR, { color: parts.missing ? colors.foregroundSubtle : colors.foreground }]}>{parts.text}</Text>
         {parts.unit !== null ? <Text style={[styles.unit, { color: colors.foregroundMuted }]}>{parts.unit}</Text> : null}
@@ -56,6 +63,7 @@ export function StatTile({ label, value, unit, format, trend, children, testID }
 
 const styles = StyleSheet.create({
   tile: { flex: 1, minWidth: 0, padding: SPACING.lg, gap: SPACING.sm, borderRadius: RADIUS.xl, borderWidth: StyleSheet.hairlineWidth },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   label: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
   valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: SPACING.sm },
   value: { fontSize: TYPOGRAPHY.size.lg * 1.5, fontWeight: TYPOGRAPHY.weight.bold },

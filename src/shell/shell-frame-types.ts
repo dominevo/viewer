@@ -64,6 +64,8 @@ export interface ShellHeaderSpec {
   readonly overflowActions?: readonly ShellActionDecl[];
   /** Non-button content after the actions (a text label, a status). */
   readonly right?: ReactNode;
+  /** Host API 6: a small image or glyph drawn between Back / the app tile and the title (an app's own logo). */
+  readonly logo?: ReactNode;
 }
 
 /** The top bar the frame draws: a root list page, an inner screen, a web app, or none. */

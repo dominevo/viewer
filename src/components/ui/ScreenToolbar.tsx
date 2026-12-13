@@ -37,6 +37,8 @@ export interface ScreenToolbarProps {
   readonly right?: React.ReactNode
   /** Actions right after Back (a picture's navigation / context). */
   readonly leftActions?: readonly ShellActionDecl[]
+  /** Host API 6: an app's own logo, between Back and the title. */
+  readonly logo?: React.ReactNode
 }
 
 export function ScreenToolbar({
@@ -47,6 +49,7 @@ export function ScreenToolbar({
   overflowActions,
   right,
   leftActions = [],
+  logo,
 }: ScreenToolbarProps): React.JSX.Element {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
@@ -78,6 +81,7 @@ export function ScreenToolbar({
           <RootActionButton action={a} />
         </View>
       ))}
+      {logo}
       {hasTitle ? (
         <View style={styles.titleBlock}>
           <Text style={styles.title} numberOfLines={1} accessibilityRole="header">

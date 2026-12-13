@@ -9,7 +9,9 @@ import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { ConfirmFooter } from './Button.js'
-import { canSubmit, fieldErrors, type FieldError, type FormDraft, type FormFieldSpec } from './form-sheet-model.js'
+import { SelectRow } from './SelectRow.js'
+import { ToggleRow } from './ToggleRow.js'
+import { canSubmit, fieldErrors, readFormBoolean, formBoolean, type FieldError, type FormDraft, type FormFieldSpec } from './form-sheet-model.js'
 import { KeyboardAwareScrollView } from './KeyboardInset.js'
 import type { SecretChange } from './secret-field-model.js'
 import { SecretField } from './SecretField.js'
@@ -19,6 +21,8 @@ import { SheetModal } from './SheetModal.js'
 export interface FormSheetProps {
   readonly visible: boolean
   readonly title: string
+  /** Host API 6: read-only explanatory text above the fields. */
+  readonly note?: string
   readonly fields: readonly FormFieldSpec[]
   readonly values: Readonly<Record<string, string>>
   readonly secrets?: Readonly<Record<string, SecretChange>>
@@ -34,7 +38,7 @@ export interface FormSheetProps {
 }
 
 export function FormSheet(props: FormSheetProps): React.JSX.Element {
-  const { visible, title, fields, values, secrets = {}, onChange, onSecretChange, serverErrors, submitLabel, busy = false, onSubmit, onCancel, testID } = props
+  const { visible, title, note, fields, values, secrets = {}, onChange, onSecretChange, serverErrors, submitLabel, busy = false, onSubmit, onCancel, testID } = props
   const { colors } = useTheme()
   const { t } = useTranslation()
   const draft: FormDraft = { values, secrets }
@@ -45,8 +49,55 @@ export function FormSheet(props: FormSheetProps): React.JSX.Element {
     <SheetModal visible={visible} onClose={onCancel} testID={testID} sheetStyle={[styles.sheet, { backgroundColor: colors.backgroundElevated }]}>
       <SheetHeader title={title} {...(busy ? {} : { onClose: onCancel })} />
       <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        {note !== undefined && note !== '' ? <Text style={[styles.note, { color: colors.foregroundMuted }]}>{note}</Text> : null}
         {fields.map((field) => {
           const message = errorText(errors[field.id])
+          if (field.kind === 'note') {
+            return (
+              <Text key={field.id} testID={`${testID ?? 'form'}-${field.id}`} style={[styles.note, { color: colors.foregroundMuted }]}>
+                {field.text ?? field.label}
+              </Text>
+            )
+          }
+          if (field.kind === 'boolean') {
+            return (
+              <ToggleRow
+                key={field.id}
+                label={field.label}
+                {...(field.help !== undefined ? { description: field.help } : {})}
+                value={readFormBoolean(values[field.id])}
+                onValueChange={(next) => onChange(field.id, formBoolean(next))}
+                disabled={busy}
+                switchTestID={`${testID ?? 'form'}-${field.id}`}
+                switchAccessibilityLabel={field.label}
+                last
+              />
+            )
+          }
+          if (field.kind === 'select') {
+            const choices = (field.options ?? []).map((o) => ({ value: o.value, label: o.label }))
+            // Nothing chosen yet: say so (the row would otherwise show the first option as if picked).
+            const current = values[field.id] ?? ''
+            const options = choices.some((o) => o.value === current) ? choices : [{ value: current, label: field.placeholder ?? '—' }, ...choices]
+            return (
+              <View key={field.id} style={styles.field}>
+                {options.length === 0 ? null : (
+                  <SelectRow
+                    label={field.required === true ? `${field.label} *` : field.label}
+                    options={options}
+                    value={values[field.id] ?? ''}
+                    onChange={(next) => onChange(field.id, next)}
+                    last
+                  />
+                )}
+                {message !== undefined ? (
+                  <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{message}</Text>
+                ) : field.help !== undefined ? (
+                  <Text style={[styles.help, { color: colors.foregroundMuted }]}>{field.help}</Text>
+                ) : null}
+              </View>
+            )
+          }
           if (field.kind === 'secret') {
             return (
               <SecretField
@@ -108,6 +159,7 @@ const styles = StyleSheet.create({
   sheet: { padding: SPACING.xl, gap: SPACING.lg },
   body: { gap: SPACING.xl, paddingVertical: SPACING.lg },
   field: { gap: SPACING.md },
+  note: { fontSize: TYPOGRAPHY.size.md },
   label: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
   input: { fontSize: TYPOGRAPHY.size.md, paddingHorizontal: SPACING.lg, paddingVertical: SPACING.lg, borderRadius: RADIUS.lg, borderWidth: 1 },
   multiline: { minHeight: 96, textAlignVertical: 'top' },

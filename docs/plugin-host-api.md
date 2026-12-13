@@ -269,4 +269,22 @@ SecretChange = { kind: 'keep' } | { kind: 'set'; value } | { kind: 'clear' }   K
 CodeBlock(props: { code: unknown /* string as is, else JSON */; copyable?; maxHeight? })
 ```
 
+## Host API 6
+
+API 6 adds no module id: it widens the kit, all additive (an app built for API 5 draws exactly as before). An app that uses any of the following declares `hostApi: 6`, so an older viewer refuses it by version.
+
+```
+DataListThumbnail: { uri?; headers?; mediaType?: string /* 'image/svg+xml' when the address has no .svg */; glyph? }
+   // SVG (an addon logo) is fetched with `headers` and drawn on iOS / Android too; raster and SVG are fitted whole (contain), never cropped; a failed load falls back to `glyph`
+icon names (EmptyState.icon, MenuRow.icon, DataListRowBadge.icon, DataListMenuItem.icon, KitHeaderAction.icon, DataList empty.icon)
+   // resolve through the full icon catalog (`users`, `server`, `shield`, …), not a short list; an unknown name is the neutral glyph
+SegmentedTabs option:   { id; label; count?; disabled?; icon?: string }
+StatTile(props):        { …; icon?: string }
+StatusPill(props):      { …; icon?: string }   // replaces the status glyph; the word still carries the meaning
+KeyValueCard item:      { key; label; value; unit?; mono?; icon?: string }
+ScreenToolbar(props):   { …; logo?: ReactNode } // the app's own logo, between Back and the title
+FormSheet(props):       { …; note?: string }    // read-only text above the fields
+FormFieldSpec:          kind 'boolean' (value 'true' | 'false' in `values`), 'select' ({ options: { value; label }[]; value stored as the option's value; `placeholder` names "nothing chosen yet"), 'note' ({ text }, no value, never an error)
+```
+
 `SecretField` and `FormSheet` never receive a stored secret: the hub tells the app only whether one is set (`isSet`), and the field reports a change (keep / replace / clear), not a value. `secretPayload` turns it into the write: `undefined` leaves the secret alone, a string replaces it, `null` removes it.

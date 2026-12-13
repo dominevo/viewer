@@ -24,9 +24,11 @@ export interface KitToolbarProps {
   readonly onBack?: () => void
   /** Declared order, fitted to the width. An action with `overflow: true` (API 4) switches to the two-visible rule: `plus` last of them, the rest behind `⋯`. */
   readonly actions?: readonly KitHeaderAction[]
+  /** Host API 6: the app's own logo (an `<Image>`, a `<SvgXml>`, an `<Icon>`), drawn between Back and the title. Keep it about 24-28 pt square. */
+  readonly logo?: React.ReactNode
 }
 
-export function ScreenToolbar({ title, subtitle, onBack, actions }: KitToolbarProps): React.JSX.Element | null {
+export function ScreenToolbar({ title, subtitle, onBack, actions, logo }: KitToolbarProps): React.JSX.Element | null {
   const { visible, overflow } = useMemo(() => {
     const decl = (a: KitHeaderAction): ShellActionDecl => ({
       id: a.id,
@@ -49,12 +51,13 @@ export function ScreenToolbar({ title, subtitle, onBack, actions }: KitToolbarPr
       back: onBack ?? ('none' as const),
       ...(title !== undefined ? { title } : {}),
       ...(subtitle !== undefined ? { subtitle } : {}),
+      ...(logo !== undefined ? { logo } : {}),
       actions: visible,
       ...(overflow !== undefined ? { overflowActions: overflow } : {}),
     }),
-    [title, subtitle, onBack, visible, overflow],
+    [title, subtitle, onBack, logo, visible, overflow],
   )
   useShellHeader(spec, barDrawn, PLUGIN_HEADER_PREFIX)
   if (barDrawn) return null
-  return <Toolbar title={title} subtitle={subtitle} onBack={onBack} actions={visible} overflowActions={overflow} />
+  return <Toolbar title={title} subtitle={subtitle} onBack={onBack} actions={visible} overflowActions={overflow} logo={logo} />
 }

@@ -53,16 +53,16 @@ describe('evaluatePlugin', () => {
   it('refuses a bundle that declares no host API', () => {
     expect(evaluatePlugin('module.exports.default = function R() {}', deps().require).status).toBe('eval-error')
   })
-  it('accepts a bundle built for host API 1 to 5 (an app declaring 4 keeps loading on a host at 5)', () => {
-    for (const api of [1, 2, 3, 4, 5]) {
+  it('accepts a bundle built for host API 1 to 6 (an app declaring 4 or 5 keeps loading on a host at 6)', () => {
+    for (const api of [1, 2, 3, 4, 5, 6]) {
       const r = evaluatePlugin(`module.exports.default = function R() {}; module.exports.hostApi = ${api}`, deps().require)
       expect(r.status).toBe('ok')
     }
   })
 
   it('refuses a bundle built for a newer host API', () => {
-    const r = evaluatePlugin('module.exports.default = function R() {}; module.exports.hostApi = 6', deps().require)
-    expect(r).toEqual({ status: 'host-mismatch', required: 6, host: 5 })
+    const r = evaluatePlugin('module.exports.default = function R() {}; module.exports.hostApi = 7', deps().require)
+    expect(r).toEqual({ status: 'host-mismatch', required: 7, host: 6 })
   })
 })
 
@@ -90,11 +90,11 @@ describe('loadPlugin', () => {
   })
   it('refuses a newer declared host API before any request', async () => {
     const d = deps()
-    const r = await loadPlugin({ ...ref, hostApi: 6 }, d)
-    expect(r).toEqual({ status: 'host-mismatch', required: 6, host: 5 })
+    const r = await loadPlugin({ ...ref, hostApi: 7 }, d)
+    expect(r).toEqual({ status: 'host-mismatch', required: 7, host: 6 })
     expect(d.fetchText).not.toHaveBeenCalled()
   })
-  it('loads a cached or fetched bundle declared for API 3 on a host at 5, before and after the download', async () => {
+  it('loads a cached or fetched bundle declared for API 3 on a host at 6, before and after the download', async () => {
     const d3 = deps({ fetchText: vi.fn(async () => 'module.exports.default = function R() {}; module.exports.hostApi = 3') })
     const r = await loadPlugin({ ...ref, hostApi: 3 }, d3)
     expect(r.status).toBe('ok')

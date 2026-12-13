@@ -67,7 +67,7 @@ export { LOG_LEVELS, filterLogLines, type LogLevel, type LogViewLine } from '../
 export { JobProgress, type JobProgressProps } from '../components/ui/JobProgress.js'
 export { QUEUED as JOB_QUEUED, advanceJob, type JobError, type JobEvent, type JobState } from '../components/ui/job-progress-model.js'
 export { FormSheet, type FormSheetProps } from '../components/ui/FormSheet.js'
-export type { FormFieldSpec, FormFieldKind } from '../components/ui/form-sheet-model.js'
+export type { FormFieldSpec, FormFieldKind, FormFieldOption } from '../components/ui/form-sheet-model.js'
 export { SecretField, type SecretFieldProps } from '../components/ui/SecretField.js'
 export { KEEP_SECRET, secretPayload, type SecretChange } from '../components/ui/secret-field-model.js'
 export { CodeBlock, type CodeBlockProps } from '../components/ui/CodeBlock.js'

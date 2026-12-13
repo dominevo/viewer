@@ -1,11 +1,11 @@
 /**
- * DataListRow — one compact row of a {@link DataList}: a fixed-size thumbnail (image or glyph, with a
+ * DataListRow — one compact row of a {@link DataList}: a fixed-size thumbnail (raster or SVG image, fitted whole, or glyph, with a
  * placeholder when there is none or it fails), a title and subtitle, trailing values and a status
  * dot or glyph. Presentational: the plugin decides what each slot says.
  */
 import React, { memo, useState } from 'react'
 // ui-check-ok: the row's one instant control is the bare switch beside the title (ToggleRow is a whole row); the 44 px hit area is the wrapping Pressable (minWidth and height ROW_CONTROL_HIT), not the 31 px native switch
-import { Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native'
 
 import { CatalogIcon } from '../CatalogIcon.js'
 import { ImageOff } from '../../lib/icons.js'
@@ -14,6 +14,7 @@ import { kitIconFor } from '../../plugins/kit-shell.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
 import { rowBadges } from './data-list-table-model.js'
+import { ThumbnailImage } from './ThumbnailImage.js'
 import { DataListRowMenu, ROW_CONTROL_HIT, type DataListMenuItem } from './DataListRowMenu.js'
 
 export type DataListStatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
@@ -23,6 +24,11 @@ export interface DataListThumbnail {
   readonly uri?: string
   /** Request headers for `uri` (the hub credential, see `useAuthHeaders`). */
   readonly headers?: Record<string, string>
+  /**
+   * Host API 6: `image/svg+xml` when the address has no `.svg` extension. An SVG (addon logos mostly are)
+   * is drawn on iOS / Android too, with `headers`; raster and SVG are both fitted whole, never cropped.
+   */
+  readonly mediaType?: string
   /** An icon-catalog key drawn when there is no image. */
   readonly glyph?: string
 }
@@ -112,10 +118,12 @@ export const DataListRow = memo(function DataListRow({
       {thumbnail !== undefined ? (
         <View style={[styles.thumb, { backgroundColor: colors.backgroundElevated }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {showImage ? (
-            <Image
-              source={{ uri: thumbnail.uri, ...(thumbnail.headers !== undefined ? { headers: thumbnail.headers } : {}) }}
+            <ThumbnailImage
+              uri={thumbnail.uri}
+              {...(thumbnail.headers !== undefined ? { headers: thumbnail.headers } : {})}
+              {...(thumbnail.mediaType !== undefined ? { mediaType: thumbnail.mediaType } : {})}
+              size={DATA_LIST_THUMB_SIZE}
               style={styles.thumbImage}
-              resizeMode="cover"
               onError={() => {
                 setFailedUri(thumbnail.uri ?? null)
               }}

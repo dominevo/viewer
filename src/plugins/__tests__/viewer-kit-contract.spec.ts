@@ -63,7 +63,7 @@ describe('viewer-kit contract', () => {
     expect(kit).toContain("export { DeviceControls, DeviceEvents,")
     expect(doc).toContain('DeviceControls(props: { deviceId: number })')
     expect(doc).toContain('DeviceEvents(props: { deviceId: number; limit?: number })')
-    expect(read('../host-registry.ts')).toContain('export const HOST_API = 5')
+    expect(read('../host-registry.ts')).toContain('export const HOST_API = 6')
   })
 
   it('exports useKitIsAdmin over the hub-confirmed role and SettingsSchemaForm, and the doc names both (additive: added to host API 2 without a bump)', () => {
@@ -73,7 +73,7 @@ describe('viewer-kit contract', () => {
     expect(kit).toContain("export { SettingsSchemaForm,")
     expect(doc).toContain('useKitIsAdmin(): boolean')
     expect(doc).toContain('SettingsSchemaForm(props: { addonId: string; cap: string; scope?')
-    expect(read('../host-registry.ts')).toContain('export const HOST_API = 5')
+    expect(read('../host-registry.ts')).toContain('export const HOST_API = 6')
   })
 
   it('API 4 exports AppSections, the section toolbar split, the DataList table additions, and the doc names each', () => {
@@ -89,7 +89,7 @@ describe('viewer-kit contract', () => {
     expect(doc).toMatch(/Host API 5/)
   })
 
-  it('exports the 1178 building blocks, and the doc names each (host API 5, unshipped: no further bump)', () => {
+  it('exports the 1178 building blocks, and the doc names each (host API 5, widened by API 6)', () => {
     const kit = read('../viewer-kit.ts')
     const doc = read('../../../docs/plugin-host-api.md')
     const names = ['StatusPill', 'StatTile', 'KeyValueCard', 'Sparkline', 'SegmentedTabs', 'SearchField', 'FilterChips', 'LogView', 'JobProgress', 'FormSheet', 'SecretField', 'CodeBlock']
@@ -97,7 +97,18 @@ describe('viewer-kit contract', () => {
       expect(kit).toMatch(new RegExp(`export \\{ ${name},`))
       expect(doc).toMatch(new RegExp(`${name}(<T>)?\\(`))
     }
-    expect(read('../host-registry.ts')).toContain('export const HOST_API = 5')
+    expect(read('../host-registry.ts')).toContain('export const HOST_API = 6')
+  })
+
+  it('API 6 widens the kit additively and the doc names each addition', () => {
+    const doc = read('../../../docs/plugin-host-api.md')
+    expect(read('../host-registry.ts')).toContain('export const HOST_API = 6')
+    expect(doc).toMatch(/## Host API 6/)
+    for (const name of ['mediaType?', 'icon?: string', 'logo?: ReactNode', "note?: string", "'boolean'", "'select'", "'note'"]) {
+      expect(doc).toContain(name)
+    }
+    expect(read('../../components/ui/segmented-tabs-model.ts')).toContain('readonly icon?: string')
+    expect(read('../viewer-kit.ts')).toMatch(/FormFieldOption/)
   })
 
   it('the settings form writes only through Save: no write from a field handler', () => {

@@ -5,6 +5,8 @@ export interface TabOption<T extends string = string> {
   /** A small number after the label (`Errors 3`); `null`/absent draws none — never a `0` for "unknown". */
   readonly count?: number | null
   readonly disabled?: boolean
+  /** Host API 6: a glyph before the label, any key of the icon catalog (`users`, `server`, …). */
+  readonly icon?: string
 }
 
 /** A press changes the tab only for an enabled tab that is not already the active one. */

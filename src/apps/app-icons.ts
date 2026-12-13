@@ -1,9 +1,11 @@
 /**
  * app-icons — the icon NAMES the hub sends (a lucide name) mapped to this app's
- * own icon set. A name nobody mapped is the neutral glyph.
+ * own icon set: the few bundled glyphs first, then ANY key of the full icon catalog (`users`, `server`,
+ * `shield`, …, drawn by `CatalogIcon`). A name neither knows is the neutral glyph.
  */
 import { shouldAttachSnapshotBearer } from '../data/snapshot-image-auth.js'
 import type { AppIcon } from './app-catalog.js'
+import { catalogIconComponent } from './catalog-icon-component.js'
 import {
   Archive,
   Bell,
@@ -65,7 +67,7 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
 }
 
 export function appIconFor(name: string): LucideIcon {
-  return ICONS[name.trim().toLowerCase()] ?? Layers
+  return ICONS[name.trim().toLowerCase()] ?? catalogIconComponent(name) ?? Layers
 }
 
 /**
