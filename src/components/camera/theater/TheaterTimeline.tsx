@@ -2225,15 +2225,18 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
               panel={body.panel}
               deviceId={props.deviceId}
               onClose={panels.close}
-              filterBinding={{
-                filter,
-                onToggleKind: activityFilter.onToggleKind,
-                classes: availableClasses,
-                classFilter,
-                onToggleClass: activityFilter.onToggleClass,
-                onSetClasses: activityFilter.onSetClasses,
-                onReset: activityFilter.onReset,
-                eventKinds: activityFilter.eventKinds,
+              filterBody={{
+                kind: 'activity',
+                binding: {
+                  filter,
+                  onToggleKind: activityFilter.onToggleKind,
+                  classes: availableClasses,
+                  classFilter,
+                  onToggleClass: activityFilter.onToggleClass,
+                  onSetClasses: activityFilter.onSetClasses,
+                  onReset: activityFilter.onReset,
+                  eventKinds: activityFilter.eventKinds,
+                },
               }}
               dateBinding={{
                 scope: scopeIds,

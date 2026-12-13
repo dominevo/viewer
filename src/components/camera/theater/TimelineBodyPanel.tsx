@@ -47,6 +47,15 @@ export interface TimelineFilterBinding {
   readonly eventKinds?: readonly EventKindDescriptor[]
 }
 
+/**
+ * The body of the Filters panel. A surface either keeps the activity filter
+ * (cameras: kinds + classes) or supplies its own body; the panel chrome around
+ * it, the close button and the frame stay the shared ones.
+ */
+export type TimelineFilterBody =
+  | { readonly kind: 'activity'; readonly binding: TimelineFilterBinding }
+  | { readonly kind: 'custom'; readonly render: (onClose: () => void) => React.ReactNode }
+
 /** What the "go to" panel needs: the scope it reads footage for, and where it lands. */
 export interface TimelineDateBinding {
   readonly scope: TimelineScope
@@ -256,7 +265,7 @@ export interface TimelineBodyPanelProps {
   readonly deviceId: number
   /** Hand the body back to the timeline. */
   readonly onClose: () => void
-  readonly filterBinding: TimelineFilterBinding
+  readonly filterBody: TimelineFilterBody
   readonly dateBinding: TimelineDateBinding
   readonly clusterBinding: TimelineClusterBinding
   readonly deviceBinding: TimelineDeviceBinding
@@ -274,7 +283,7 @@ export function TimelineBodyPanel({
   panel,
   deviceId,
   onClose,
-  filterBinding,
+  filterBody,
   dateBinding,
   clusterBinding,
   deviceBinding,
@@ -282,7 +291,9 @@ export function TimelineBodyPanel({
   managementBinding,
 }: TimelineBodyPanelProps): React.JSX.Element | null {
   switch (panel.kind) {
-    case 'filter':
+    case 'filter': {
+      if (filterBody.kind === 'custom') return <>{filterBody.render(onClose)}</>
+      const filterBinding = filterBody.binding
       return (
         <TimelineFilterPanel
           filter={filterBinding.filter}
@@ -296,6 +307,7 @@ export function TimelineBodyPanel({
           onClose={onClose}
         />
       )
+    }
     case 'date':
       return (
         <TimelineDatePanel
