@@ -375,7 +375,8 @@ function rowWidth(
  *
  *  - IDLE: the transport cluster this tier carries, record + speed (or the
  *    overflow button) at the end;
- *  - ARMED: a capture or a selection running — Discard + Accept at the end,
+ *  - ARMED: a capture or a selection running — Discard + Accept at the end
+ *    (behind the selector's chip, on a rung that carries it there),
  *    and no jog or step in the centre (the layout withdraws them). An empty
  *    reservation may be overlapped by the wider trailing side without hiding
  *    anything, so it is not priced here.
@@ -385,8 +386,13 @@ export function estimateWidestBar(fit: PlaybackBarFit, width: number, host?: Pla
   const d = barDims(fit, h)
   const end = endSlot(fit, h, d)
   const idle = rowWidth(fit, d, centreWidth(centreSlots(fit, h), d), idleTrailing(fit, h, d), end)
+  // The selector stays on the trailing side while a capture is armed — it is
+  // the only place a one-row rung has for it, and nothing else (the header's
+  // button is gone) could change the quality of a clip being taken.
+  const armedQuality =
+    h.quality === true && playbackBarQualityPlace(fit) === 'trailing' ? d.quality + d.chipGap : 0
   const armed = h.trailingIcon
-    ? rowWidth(fit, d, centreWidth(0, d), d.chip + d.chipGap + d.accept, end)
+    ? rowWidth(fit, d, centreWidth(0, d), armedQuality + d.chip + d.chipGap + d.accept, end)
     : 0
   return Math.max(idle, armed)
 }

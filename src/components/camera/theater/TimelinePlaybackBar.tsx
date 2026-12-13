@@ -444,15 +444,18 @@ export function TimelinePlaybackBar({
   // The wrapped first row's side controls — only on a rung that priced them.
   const qualityPlace = playbackBarQualityPlace(fit)
   const sidesOnRow = qualityPlace === 'row1' && qualityChipOffered
-  // The selector as a chip of the trailing side: not while a capture is armed
-  // (the row then carries Discard + Accept, and the fit priced it that way).
-  const qualityInTrailing = qualityChipOffered && qualityPlace === 'trailing' && !recording
+  // The selector as a chip of the trailing side — also while a capture is armed
+  // (the fit priced Discard + Accept beside it), since a one-row rung has no
+  // other place for it and the header's button is gone.
+  const qualityInTrailing = qualityChipOffered && qualityPlace === 'trailing'
   const qualityInOverflow = qualityChipOffered && qualityPlace === 'overflow'
-  // The header drops its button while the bar HOLDS the selector, wherever.
+  // The header drops its button only while the selector is REACHABLE here: a
+  // chip on row 1 or the trailing side, or a row of an overflow menu that is drawn.
+  const qualityReachable = sidesOnRow || qualityInTrailing || (qualityInOverflow && overflow)
   useEffect(() => {
-    onQualityMoved?.(qualityChipOffered)
+    onQualityMoved?.(qualityReachable)
     return () => onQualityMoved?.(false)
-  }, [qualityChipOffered, onQualityMoved])
+  }, [qualityReachable, onQualityMoved])
   // What the running thing is (a live clip, or a selection to export / delete)
   // is the BINDING's statement, not the layout's: the idle button is the same
   // in both modes and opens a menu either way.

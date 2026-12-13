@@ -362,7 +362,9 @@ describe('the wrapped bar draws its first row and the record actions out (planni
     expect(estimateWidestBar(sidesOnly, phone, host)).toBeGreaterThan(base)
     expect(estimateWidestBar(rich, phone, host)).toBeGreaterThanOrEqual(estimateWidestBar(sidesOnly, phone, host))
     // A host with nothing for row 1 pays nothing for it.
-    expect(estimateWidestBar(sidesOnly, phone, theater(phone, 'small'))).toBe(base)
+    expect(estimateWidestBar(sidesOnly, phone, theater(phone, 'small'))).toBe(
+      estimateWidestBar(today, phone, theater(phone, 'small')),
+    )
   })
 
   it('is chosen only when its price fits, at every width and density', () => {

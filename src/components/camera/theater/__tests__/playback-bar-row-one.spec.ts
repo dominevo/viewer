@@ -220,6 +220,36 @@ describe('every other tier carries the selector too (planning#1197)', () => {
   })
 })
 
+describe('an armed capture on a one-row rung keeps the quality picker reachable', () => {
+  const armed = recordBinding({ active: true, kind: 'capture' })
+
+  it('a wide rail: the chip stays on the trailing side beside Discard + Accept, and the header stays without its own', () => {
+    const { root, onQualityMoved, onSelect } = mountBar(840, 'medium', { record: armed })
+    expect(byId(root, 'playback-bar-record-discard')).not.toBeNull()
+    const chip = byId(root, QUALITY_TEST_ID)
+    expect(chip).not.toBeNull()
+    expect(onQualityMoved).toHaveBeenLastCalledWith(true)
+    fireEvent.click(chip!)
+    fireEvent.click(document.body.querySelector('[role="menuitem"][aria-label="High"]')!)
+    expect(onSelect).toHaveBeenCalledWith('high')
+  })
+
+  it('a rung with no room for the chip: it is a row of the overflow menu, still reachable armed', () => {
+    const { root, onSelect, onQualityMoved } = mountBar(240, 'small', { canWrap: false, record: armed })
+    expect(byId(root, QUALITY_TEST_ID)).toBeNull()
+    fireEvent.click(byId(root, OVERFLOW_TEST_ID)!)
+    fireEvent.click(document.body.querySelector('[role="menuitem"][aria-label^="Stream quality"]')!)
+    fireEvent.click(document.body.querySelector('[role="menuitem"][aria-label="Low"]')!)
+    expect(onSelect).toHaveBeenCalledWith('low')
+    expect(onQualityMoved).toHaveBeenLastCalledWith(true)
+  })
+
+  it('reports the selector moved only while it is reachable: no selector offered, nothing moved', () => {
+    const { onQualityMoved } = mountBar(840, 'medium', { record: armed }, { value: 'auto', options: OPTIONS.slice(0, 1) })
+    expect(onQualityMoved).not.toHaveBeenCalledWith(true)
+  })
+})
+
 describe('the wiring through the timeline and the camera screen', () => {
   const theater = join(__dirname, '..')
   const read = (...p: string[]): string => readFileSync(join(theater, ...p), 'utf8')
