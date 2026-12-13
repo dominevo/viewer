@@ -497,10 +497,10 @@
       "overlayA11y": "Apri nella finestra mobile",
       "favourites": "Preferite",
       "motionOrder": "Movimento",
-      "locationFilter": "Filtra per luogo",
-      "locationFacet": "Luogo",
+      "locationFilter": "Filtra per area",
+      "locationFacet": "Area",
       "locationNoArea": "Senza area",
-      "bucketEmpty": "Qui non c’è niente. Aggiungi una camera col cuore, o scegli un altro luogo qui sopra.",
+      "bucketEmpty": "Qui non c’è niente. Aggiungi una camera col cuore, o scegli un’altra area qui sopra.",
       "favourite": "Aggiungi ai preferiti",
       "unfavourite": "Rimuovi dai preferiti"
     },

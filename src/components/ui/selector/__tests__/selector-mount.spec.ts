@@ -220,4 +220,35 @@ describe('Selector — what is drawn', () => {
     expect(document.body.querySelector('[data-testid^="sel-option-"]')).toBeNull()
     expect(byText(i18n.t('v2.selector.noOptions'))).toBeUndefined()
   })
+
+  it('draws nested options indented under their parent, one step per level, and a flat list unindented', async () => {
+    setTestViewport(PHONE)
+    const nested: readonly SelectorOption[] = [
+      {
+        value: 'z',
+        label: 'MARK-Zone',
+        children: [{ value: 'r', label: 'MARK-Room', children: [{ value: 's', label: 'MARK-Shelf' }] }],
+      },
+      { value: 'y', label: 'MARK-Yard' },
+    ]
+    mountScreen(
+      React.createElement(Selector, {
+        kind: 'single',
+        label: 'MARK-Facet',
+        options: nested,
+        value: 'z',
+        onChange: vi.fn(),
+        testID: 'sel',
+      }),
+    )
+    await openChip('MARK-Facet · MARK-Zone')
+    const pad = (value: string): number => Number.parseFloat(getComputedStyle(row(value) as Element).paddingLeft)
+    expect(pad('r')).toBeGreaterThan(pad('z'))
+    expect(pad('s')).toBeGreaterThan(pad('r'))
+    expect(pad('y')).toBe(pad('z'))
+    const order = [...document.body.querySelectorAll('[data-testid^="sel-option-"]')].map((e) =>
+      e.getAttribute('data-testid'),
+    )
+    expect(order).toEqual(['sel-option-z', 'sel-option-r', 'sel-option-s', 'sel-option-y'])
+  })
 })

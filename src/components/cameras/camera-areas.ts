@@ -5,11 +5,11 @@
  * under zones, zones top-level, any depth). There is no kind field, so what is
  * a "zone" is only ever read from the tree: an area with children.
  *
- * The facet is one section per top-level area that holds cameras (itself or a
- * descendant): the area first (it selects itself and its descendants), then its
- * descendant areas that hold cameras, depth-first. After them one section of
- * the top-level areas that have no children, and a "No area" row when a camera
- * has none. Sorted by `order`, then name.
+ * The facet is a tree: each top-level area that holds cameras (itself or a
+ * descendant) with the sub-areas that hold cameras nested under it, to any
+ * depth (a zone selects itself and its descendants). Top-level areas that have
+ * sub-areas come first, then the top-level leaves, and a "No area" row last
+ * when a camera has none. Siblings are sorted by `order`, then name.
  *
  * Pure, so the rules are testable without a screen. Declared structurally, not
  * imported from `@dominevo/types` (see `location-icons.ts` for the trap).
@@ -30,23 +30,19 @@ export interface AreaLocatableCamera {
   readonly areaId?: string | null
 }
 
-/** One selector row: the bucket it selects, its name, its glyph. */
+/** One selector row: the bucket it selects, its name, its glyph, and the areas nested under it. */
 export interface AreaOption {
   readonly bucket: string
   readonly label: string
   readonly icon: DrawableLocationIcon | null
-}
-
-/** One titled run of rows. `title` is `''` for the untitled trailing section. */
-export interface AreaSection {
-  readonly id: string
-  readonly title: string
-  readonly options: readonly AreaOption[]
+  /** Sub-areas holding cameras, in order, each with its own. Empty for a leaf. */
+  readonly children: readonly AreaOption[]
 }
 
 /** The rows the facet offers after Favourites and All. */
 export interface AreaFacet {
-  readonly sections: readonly AreaSection[]
+  /** Top-level areas holding cameras: those with sub-areas first, then the leaves; each carries its tree. */
+  readonly options: readonly AreaOption[]
   /** At least one camera has no area, or one this list does not know. */
   readonly hasNoArea: boolean
 }
@@ -142,37 +138,31 @@ export function buildAreaFacet(
   }
   const holds = (area: AreaView): boolean =>
     [...areaDescendants(areas, area.id)].some((id) => holders.has(id))
-  const option = (area: AreaView): AreaOption => ({
-    bucket: areaBucket(area.id),
-    label: area.name,
-    icon: area.icon ?? (icons === undefined ? null : locationIconFor(icons, area.name)),
-  })
   // Depth-first, children in order; an id is emitted once so a cycle cannot loop.
-  const descendantsHolding = (area: AreaView, seen: Set<string>): AreaOption[] => {
-    const out: AreaOption[] = []
+  const node = (area: AreaView, seen: Set<string>): AreaOption => {
+    const children: AreaOption[] = []
     for (const child of childrenOf.get(area.id) ?? []) {
       if (seen.has(child.id)) continue
       seen.add(child.id)
-      if (holds(child)) out.push(option(child), ...descendantsHolding(child, seen))
+      if (holds(child)) children.push(node(child, seen))
     }
-    return out
+    return {
+      bucket: areaBucket(area.id),
+      label: area.name,
+      icon: area.icon ?? (icons === undefined ? null : locationIconFor(icons, area.name)),
+      children,
+    }
   }
 
-  const sections: AreaSection[] = []
-  const loose: AreaOption[] = []
+  const zones: AreaOption[] = []
+  const leaves: AreaOption[] = []
   for (const root of roots) {
     if (!holds(root)) continue
-    if ((childrenOf.get(root.id) ?? []).length === 0) {
-      loose.push(option(root))
-      continue
-    }
-    sections.push({
-      id: `area-${root.id}`,
-      title: root.name,
-      options: [option(root), ...descendantsHolding(root, new Set([root.id]))],
-    })
+    const built = node(root, new Set([root.id]))
+    if ((childrenOf.get(root.id) ?? []).length === 0) leaves.push(built)
+    else zones.push(built)
   }
-  if (loose.length > 0) sections.push({ id: 'area-other', title: '', options: loose })
-  if (sections.length === 0 && !hasNoArea) return null
-  return { sections, hasNoArea }
+  const options = [...zones, ...leaves]
+  if (options.length === 0 && !hasNoArea) return null
+  return { options, hasNoArea }
 }

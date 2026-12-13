@@ -32,7 +32,7 @@ describe('location facet rows', () => {
     expect(locationFacetGroups({ favouriteCount: 0, labels })[0]?.options[0]?.count).toBeUndefined()
   })
 
-  it('draws the sections, then No area after the area rows', () => {
+  it('draws one untitled tree: a zone with its rooms nested, the leaves, then No area', () => {
     const areas = buildAreaFacet(
       [{ areaId: 'r1' }, { areaId: 'y1' }, { areaId: null }],
       AREAS,
@@ -40,10 +40,12 @@ describe('location facet rows', () => {
     const groups = locationFacetGroups({ favouriteCount: 0, areas, labels })
     expect(groups.map((g) => [g.id, g.title])).toEqual([
       ['main', ''],
-      ['area-z1', 'Upstairs'],
-      ['area-other', ''],
+      ['areas', ''],
     ])
-    expect(groups[2]?.options.map((o) => o.value)).toEqual([areaBucket('y1'), NO_AREA_BUCKET])
+    const rows = groups[1]?.options ?? []
+    expect(rows.map((o) => o.value)).toEqual([areaBucket('z1'), areaBucket('y1'), NO_AREA_BUCKET])
+    expect(rows[0]?.children?.map((o) => o.value)).toEqual([areaBucket('r1')])
+    expect(rows[1]?.children).toBeUndefined()
   })
 
   it('a selector row maps to the screen’s bucket and back; All is null', () => {

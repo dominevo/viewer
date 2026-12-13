@@ -36,9 +36,54 @@ export interface SelectorSection {
 /** What the list draws in place of rows, or `rows`. */
 export type SelectorBody = 'loading' | 'failed' | 'empty' | 'noMatches' | 'rows'
 
-/** Number of options over every section. */
+/** An option and how deep it sits: 0 for a top-level row, +1 per parent above it. */
+export interface SelectorRowEntry {
+  readonly option: SelectorOption
+  readonly depth: number
+}
+
+/**
+ * The rows a list of options draws, depth-first: an option, then its children
+ * (and theirs) right under it. A list with no `children` comes out unchanged,
+ * every row at depth 0, so a flat selector draws as it always did.
+ */
+export function flattenSelectorOptions(
+  options: readonly SelectorOption[],
+  depth = 0,
+): readonly SelectorRowEntry[] {
+  return options.flatMap((option): readonly SelectorRowEntry[] => [
+    { option, depth },
+    ...flattenSelectorOptions(option.children ?? [], depth + 1),
+  ])
+}
+
+/** Number of rows over every section, children included. */
 export function countSelectorOptions(sections: readonly SelectorSection[]): number {
-  return sections.reduce((sum, section) => sum + section.options.length, 0)
+  return sections.reduce((sum, section) => sum + flattenSelectorOptions(section.options).length, 0)
+}
+
+/**
+ * A query over a tree of any depth: an option stays when it matches (with its
+ * whole subtree) or when a descendant does (then carrying only the matching
+ * branches). The shared core filters one level of children; the area tree can
+ * be deeper.
+ */
+export function filterSelectorTree(
+  options: readonly SelectorOption[],
+  query: string,
+): readonly SelectorOption[] {
+  if (query.trim() === '') return options
+  const out: SelectorOption[] = []
+  for (const option of options) {
+    const { children, ...self } = option
+    if (filterSelectorOptions([self], query).length > 0) {
+      out.push(option)
+      continue
+    }
+    const kept = filterSelectorTree(children ?? [], query)
+    if (kept.length > 0) out.push({ ...option, children: kept })
+  }
+  return out
 }
 
 /**
@@ -52,7 +97,7 @@ export function visibleSelectorSections(
 ): readonly SelectorSection[] {
   if (query.trim() === '') return sections
   return sections
-    .map((section) => ({ ...section, options: filterSelectorOptions(section.options, query) }))
+    .map((section) => ({ ...section, options: filterSelectorTree(section.options, query) }))
     .filter((section) => section.options.length > 0)
 }
 

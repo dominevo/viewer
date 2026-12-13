@@ -96,7 +96,7 @@ export const CameraLocationBar = memo(function CameraLocationBar({
       // Shipped that way for one release: pills the height of half the screen.
       style={styles.bar}
       contentContainerStyle={styles.row}
-      accessibilityLabel={t('v2.cameras.locationFilter', 'Filter by location')}
+      accessibilityLabel={t('v2.cameras.locationFilter', 'Filter by area')}
     >
       {/* FIRST, so it never moves under the thumb: the same chip as the Library's
           Reset (`LibraryFilterBar`), icon and word. */}
@@ -105,7 +105,7 @@ export const CameraLocationBar = memo(function CameraLocationBar({
       ) : null}
       <Selector
         kind="single"
-        label={t('v2.cameras.locationFacet', 'Location')}
+        label={t('v2.cameras.locationFacet', 'Area')}
         groups={groups}
         value={bucketToValue(bucket)}
         onChange={(value) => { onSelect(valueToBucket(value)) }}

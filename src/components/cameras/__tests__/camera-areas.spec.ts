@@ -49,21 +49,30 @@ const CAMS: readonly LocatableCamera[] = [
 
 describe('the nested facet', () => {
   const facet = buildAreaFacet(CAMS, AREAS)
-  const shape = facet?.sections.map((s) => [s.title, s.options.map((o) => o.label)])
+  const shape = facet?.options.map((o) => [o.label, o.children.map((c) => c.label)])
 
-  it('one section per top-level area holding cameras: the area, then its sub-areas holding cameras', () => {
+  it('a tree: each top-level area holding cameras with its sub-areas holding cameras nested, then the leaves', () => {
     expect(shape).toEqual([
-      ['Outdoor', ['Outdoor', 'Garden']],
-      ['Cellar zone', ['Cellar zone', 'Cellar']],
-      ['Day zone', ['Day zone', 'Hall', 'Lounge']],
-      ['', ['Garage', 'Yard']],
+      ['Outdoor', ['Garden']],
+      ['Cellar zone', ['Cellar']],
+      ['Day zone', ['Hall', 'Lounge']],
+      ['Garage', []],
+      ['Yard', []],
+    ])
+  })
+
+  it('nests to any depth, depth-first, dropping a branch without cameras', () => {
+    const deep = [area('a', 'A'), area('b', 'B', 'a'), area('c', 'C', 'b'), area('d', 'D', 'a')]
+    const f = buildAreaFacet([{ areaId: 'c' }], deep)
+    expect(f?.options.map((o) => [o.label, o.children.map((c) => [c.label, c.children.map((g) => g.label)])])).toEqual([
+      ['A', [['B', ['C']]]],
     ])
   })
 
   it('offers No area only when a camera has none or an unknown one', () => {
     expect(facet?.hasNoArea).toBe(true)
     expect(buildAreaFacet([{ areaId: 'r_garden' }], AREAS)?.hasNoArea).toBe(false)
-    expect(buildAreaFacet([{ areaId: 'gone_area' }], AREAS)).toEqual({ sections: [], hasNoArea: true })
+    expect(buildAreaFacet([{ areaId: 'gone_area' }], AREAS)).toEqual({ options: [], hasNoArea: true })
   })
 
   it('is null with no areas answered, so only Favourites and All remain', () => {
@@ -71,16 +80,16 @@ describe('the nested facet', () => {
     expect(locationFacetGroups({ favouriteCount: 0, areas: null, labels: { all: 'All', favourites: 'F', noArea: 'N' } }).map((g) => g.id)).toEqual(['main'])
   })
 
-  it('never reads a kind from an id prefix: a "room_" id with children is a section', () => {
+  it('never reads a kind from an id prefix: a "room_" id with children is a zone', () => {
     const odd = [area('room_x', 'Odd', null), area('zone_y', 'Leafy', 'room_x')]
-    expect(buildAreaFacet([{ areaId: 'zone_y' }], odd)?.sections.map((s) => s.title)).toEqual(['Odd'])
+    expect(buildAreaFacet([{ areaId: 'zone_y' }], odd)?.options.map((o) => [o.label, o.children.map((c) => c.label)])).toEqual([['Odd', ['Leafy']]])
   })
 
   it('takes the area icon, falling back to the location icon by name', () => {
     const icons = new Map([['garden', 'sun' as const]])
     const withIcon = AREAS.map((a) => (a.id === 'r_gate' ? { ...a, icon: 'bed-double' as const } : a))
     const f = buildAreaFacet([{ areaId: 'r_gate' }, { areaId: 'r_garden' }], withIcon, icons)
-    const opts = f?.sections[0]?.options
+    const opts = f?.options.flatMap((o) => [o, ...o.children])
     expect(opts?.find((o) => o.label === 'Gate')?.icon).toBe('bed-double')
     expect(opts?.find((o) => o.label === 'Garden')?.icon).toBe('sun')
   })

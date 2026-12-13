@@ -18,6 +18,7 @@ import { Button } from '../Button.js'
 import { SectionLabel } from '../SectionLabel.js'
 import { SkeletonBox } from '../SkeletonBox.js'
 import {
+  flattenSelectorOptions,
   selectorBody,
   selectorRowAccessibility,
   selectorSectionTitleShown,
@@ -117,11 +118,12 @@ export function SelectorList({
             </SectionLabel>
           ) : null}
           <View style={styles.list}>
-            {section.options.map((option) => (
+            {flattenSelectorOptions(section.options).map(({ option, depth }) => (
               <SelectorRow
                 key={option.value}
                 kind={kind}
                 option={option}
+                depth={depth}
                 selected={section.selected.includes(option.value)}
                 compact={presentation === 'sheet'}
                 {...(renderIcon !== undefined ? { renderIcon } : {})}
@@ -140,6 +142,8 @@ interface SelectorRowProps {
   readonly kind: SelectorListKind
   readonly option: SelectorOption
   readonly selected: boolean
+  /** How many parents the row sits under: each level is indented one step. */
+  readonly depth: number
   /** A sheet's rows are a full touch target tall. */
   readonly compact: boolean
   readonly renderIcon?: SelectorIconRenderer
@@ -147,7 +151,7 @@ interface SelectorRowProps {
   readonly testID?: string
 }
 
-function SelectorRow({ kind, option, selected, compact, renderIcon, onPress, testID }: SelectorRowProps): React.JSX.Element {
+function SelectorRow({ kind, option, selected, depth, compact, renderIcon, onPress, testID }: SelectorRowProps): React.JSX.Element {
   const { colors } = useTheme()
   const disabled = option.disabled === true
   const a11y = selectorRowAccessibility(kind, selected, disabled)
@@ -167,6 +171,7 @@ function SelectorRow({ kind, option, selected, compact, renderIcon, onPress, tes
       style={[
         styles.row,
         compact ? styles.rowCompact : null,
+        depth > 0 ? { paddingLeft: SPACING.sm + depth * SPACING.xl } : null,
         { backgroundColor: marked ? colors.primary + '22' : 'transparent' },
       ]}
     >

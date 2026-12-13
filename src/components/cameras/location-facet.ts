@@ -6,6 +6,7 @@
  * row needs a string, so "All" is the one value that is not a bucket.
  */
 import type { SelectorGroup, SelectorOption } from '@dominevo/ui-library/headless'
+import { flattenSelectorOptions } from '../ui/selector/selector-rows.js'
 import { NO_AREA_BUCKET, type AreaFacet, type AreaOption } from './camera-areas.js'
 import {
   FAVOURITES_BUCKET,
@@ -42,14 +43,16 @@ const asOption = (o: AreaOption): SelectorOption => ({
   value: o.bucket,
   label: o.label,
   ...(o.icon === null ? {} : { iconId: o.icon }),
+  ...(o.children.length > 0 ? { children: o.children.map(asOption) } : {}),
 })
 
 /**
  * Rows: Favourites (with its count — an empty shortlist is worth knowing
- * before pressing into it), All, then one section per top-level area holding
- * cameras (the area, then its sub-areas), the top-level areas without children,
- * and "No area" last when some camera has none. Without an area tree only
- * Favourites and All.
+ * before pressing into it), All, then the area tree in one untitled section:
+ * each top-level area with its sub-areas nested (and indented) under it, the
+ * top-level areas without children, and "No area" last when some camera has
+ * none. No section titles: a zone's own row is its heading, a title would say
+ * the same name twice. Without an area tree only Favourites and All.
  */
 export function locationFacetGroups(input: LocationFacetInput): readonly SelectorGroup[] {
   const { labels } = input
@@ -65,28 +68,21 @@ export function locationFacetGroups(input: LocationFacetInput): readonly Selecto
   const groups: SelectorGroup[] = [{ id: 'main', title: '', options: first }]
   const areas = input.areas ?? null
   if (areas === null) return groups
-  const sections = areas.sections.map((s) => ({ id: s.id, title: s.title, options: s.options.map(asOption) }))
-  const noArea: SelectorOption = { value: NO_AREA_BUCKET, label: labels.noArea }
-  if (areas.hasNoArea) {
-    const last = sections[sections.length - 1]
-    // Joins the untitled trailing section; after a titled one it would read as that area's row.
-    if (last !== undefined && last.title === '') {
-      sections[sections.length - 1] = { ...last, options: [...last.options, noArea] }
-    } else {
-      sections.push({ id: 'area-none', title: '', options: [noArea] })
-    }
-  }
+  const rows: SelectorOption[] = areas.options.map(asOption)
+  if (areas.hasNoArea) rows.push({ value: NO_AREA_BUCKET, label: labels.noArea })
+  const sections: SelectorGroup[] = rows.length > 0 ? [{ id: 'areas', title: '', options: rows }] : []
   return [...groups, ...sections]
 }
 
 /** The chip's answer: the picked row's label, "All" at rest (and for a stale bucket). */
 export function locationFacetValue(groups: readonly SelectorGroup[], bucket: LocationBucket): string {
   const value = bucketToValue(bucket)
-  for (const group of groups) {
-    const found = group.options.find((o) => o.value === value)
-    if (found !== undefined) return found.label
-  }
-  return groups.flatMap((g) => g.options).find((o) => o.value === LOCATION_ALL_VALUE)?.label ?? ''
+  const rows = groups.flatMap((g) => flattenSelectorOptions(g.options)).map((e) => e.option)
+  return (
+    rows.find((o) => o.value === value)?.label ??
+    rows.find((o) => o.value === LOCATION_ALL_VALUE)?.label ??
+    ''
+  )
 }
 
 /** Whether the facet narrows: any known bucket but "All". A stale one is "All". */

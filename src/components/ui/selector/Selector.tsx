@@ -35,6 +35,7 @@ import { SelectorList, type SelectorIconRenderer } from './SelectorList.js'
 import { SelectorSurface } from './SelectorSurface.js'
 import {
   countSelectorOptions,
+  flattenSelectorOptions,
   selectorClosesOnPick,
   selectorSearchShown,
   selectorTriggerShown,
@@ -185,7 +186,7 @@ export function Selector(props: SelectorProps): React.JSX.Element | null {
   const chipValue =
     props.triggerValue ??
     (props.kind === 'single'
-      ? sections.flatMap((s) => s.options).find((o) => o.value === props.value)?.label
+      ? sections.flatMap((s) => flattenSelectorOptions(s.options)).find((e) => e.option.value === props.value)?.option.label
       : undefined)
 
   return (

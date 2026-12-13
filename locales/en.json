@@ -497,10 +497,10 @@
       "overlayA11y": "Play in the movable window",
       "favourites": "Favourites",
       "motionOrder": "Motion",
-      "locationFilter": "Filter by location",
-      "locationFacet": "Location",
+      "locationFilter": "Filter by area",
+      "locationFacet": "Area",
       "locationNoArea": "No area",
-      "bucketEmpty": "Nothing here yet. Star a camera with the heart, or pick another place above.",
+      "bucketEmpty": "Nothing here yet. Star a camera with the heart, or pick another area above.",
       "favourite": "Add to favourites",
       "unfavourite": "Remove from favourites"
     },

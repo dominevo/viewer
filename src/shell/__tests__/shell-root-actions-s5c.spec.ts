@@ -115,18 +115,18 @@ describe("Cameras: every filter is in one bar, with Reset first", () => {
   it("Reset puts the area selector back on All", async () => {
     useReelFilterStore.setState({ filter: DEFAULT_PRESET });
     const view = mount();
-    press(chip(view, "Location"));
+    press(chip(view, "Area"));
     press(await view.findByTestId("cameras-location-facet-option-fav"));
-    expect(chip(view, "Location")?.textContent).toContain("Favourites");
+    expect(chip(view, "Area")?.textContent).toContain("Favourites");
     press(chip(view, "Reset"));
-    expect(chip(view, "Location")?.textContent).not.toContain("Favourites");
+    expect(chip(view, "Area")?.textContent).not.toContain("Favourites");
     expect(chip(view, "Reset")).toBeUndefined();
   });
 
   it("Reset is the FIRST control of the bar, with its word", () => {
     useReelFilterStore.setState({ filter: ALL });
     const view = mount();
-    const bar = view.container.querySelector('[aria-label="Filter by location"]') as HTMLElement;
+    const bar = view.container.querySelector('[aria-label="Filter by area"]') as HTMLElement;
     const first = bar.querySelector('[role="button"]') as HTMLElement;
     expect(first.textContent).toBe("Reset");
   });

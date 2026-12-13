@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * The Cameras location facet opens the shared selector (planning#1093): one
- * chip, a single choice with Favourites / All / the area sections / No area, and the
+ * chip, a single choice with Favourites / All / the area tree (sub-areas indented) / No area, and the
  * Motion order chip beside it.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -59,7 +59,7 @@ function mount(over: Partial<React.ComponentProps<typeof CameraLocationBar>> = {
 }
 
 async function openFacet(): Promise<void> {
-  fireEvent.click(chip('Location') as Element)
+  fireEvent.click(chip('Area') as Element)
   await waitFor(() => expect(row('all')).not.toBeNull())
 }
 
@@ -67,7 +67,7 @@ describe('CameraLocationBar over the selector', () => {
   it('is two chips: the Location facet and the Motion order — not one pill per room', () => {
     setTestViewport(PHONE)
     mount()
-    expect(chip('Location')).toBeDefined()
+    expect(chip('Area')).toBeDefined()
     expect(chip('Motion')).toBeDefined()
     expect(chip('Garden')).toBeUndefined()
   })
@@ -93,7 +93,7 @@ describe('CameraLocationBar over the selector', () => {
   it('the chip names the picked row, and Motion toggles by itself', () => {
     setTestViewport(PHONE)
     const { onSelect, onToggleMotionOrder } = mount({ bucket: areaBucket('r1') })
-    expect(chip('Location')?.textContent).toContain('Kitchen')
+    expect(chip('Area')?.textContent).toContain('Kitchen')
     fireEvent.click(chip('Motion') as Element)
     expect(onToggleMotionOrder).toHaveBeenCalledOnce()
     expect(onSelect).not.toHaveBeenCalled()

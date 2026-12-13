@@ -12,6 +12,8 @@ import { SELECTOR_SEARCH_MIN_OPTIONS, type SelectorOption } from '@dominevo/ui-l
 
 import {
   countSelectorOptions,
+  filterSelectorTree,
+  flattenSelectorOptions,
   selectorBody,
   selectorClosesOnPick,
   selectorRowAccessibility,
@@ -150,5 +152,35 @@ describe('closing and hiding', () => {
   it('a source that has not answered keeps its trigger: not known is not absent', () => {
     expect(selectorTriggerShown('loading', 0, 0)).toBe(true)
     expect(selectorTriggerShown('failed', 0, 0)).toBe(true)
+  })
+})
+
+describe('nested options', () => {
+  const tree: readonly SelectorOption[] = [
+    { value: 'z', label: 'Zone', children: [{ value: 'r1', label: 'Hall', children: [option('s', 'Shelf')] }, option('r2', 'Lounge')] },
+    option('y', 'Yard'),
+  ]
+
+  it('flattens depth-first with each row\'s depth', () => {
+    expect(flattenSelectorOptions(tree).map((e) => [e.option.value, e.depth])).toEqual([
+      ['z', 0], ['r1', 1], ['s', 2], ['r2', 1], ['y', 0],
+    ])
+  })
+
+  it('a list without children is every row at depth 0, unchanged', () => {
+    const flat = [option('a', 'A'), option('b', 'B')]
+    expect(flattenSelectorOptions(flat)).toEqual([{ option: flat[0], depth: 0 }, { option: flat[1], depth: 0 }])
+  })
+
+  it('counts the nested rows too', () => {
+    expect(countSelectorOptions([{ id: 's', options: tree, selected: [] }])).toBe(5)
+  })
+
+  it('a query keeps the path to a match at any depth, and a matching parent keeps its subtree', () => {
+    expect(filterSelectorTree(tree, 'shelf')).toEqual([
+      { value: 'z', label: 'Zone', children: [{ value: 'r1', label: 'Hall', children: [option('s', 'Shelf')] }] },
+    ])
+    expect(filterSelectorTree(tree, 'zone')).toEqual([tree[0]])
+    expect(filterSelectorTree(tree, '')).toBe(tree)
   })
 })
