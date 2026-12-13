@@ -29,10 +29,11 @@
  * them negotiating for a space it did not own, and all of them read wrong the
  * moment the window changed shape.
  *
- * What stays here is the MODEL: the live-edge clock, the day window and its
- * progressive back-scroll, the per-camera activity filter, clustering, the
- * heatmap bins, and the wiring from the scroll gesture into the playback
- * machine (`use-timeline-scrub`).
+ * What stays here is the camera ADAPTER: the live-edge clock, the per-camera
+ * activity filter, clustering, and the wiring from the scroll gesture into the
+ * playback machine (`use-timeline-scrub`). The day window and its back-scroll,
+ * zoom, the cursor motion, the list axis and the heatmap bins are the core's
+ * (`./core/`).
  */
 import { clusterRenderStateSignature } from './cluster-render-state-signature.js'
 import type { ServedProfileReport } from '../../../recording/recording-messages.js'
@@ -2094,7 +2095,6 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     classToMacro,
   })
 
-
   // ─── The day strip over a body of FILES ─────────────────────────────────
   //
   // Same strip, different target (`clip-pick.ts`). A press names an instant;
@@ -2619,5 +2619,4 @@ const styles = StyleSheet.create({
   wideRail: {
     minHeight: 0,
   },
-
 })

@@ -89,7 +89,7 @@ export function useTimelineDayWindow({
   const settledDayFromRef = useRef(dayFrom)
   useEffect(() => {
     if (isSettledDayChange({
-      mode: mode,
+      mode,
       previousSettledDayFrom: settledDayFromRef.current,
       nextDayFrom: dayFrom,
     })) {
