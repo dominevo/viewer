@@ -31,6 +31,26 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.84',
+    date: '2026-12-13',
+    notes: {
+      en: [
+        'New Wall tab: saved, per-area and Motion grids behind one picker',
+        'The Motion grid keeps tiles in place and swaps only on new motion',
+        'Grid timeline on phones too, with clip export',
+        'Stream quality now sits in the playback bar; mute stays on the video',
+        'Refreshed apps menu with larger tiles',
+      ],
+      it: [
+        'Nuovo tab Wall: griglie salvate, per area e Motion in un unico selettore',
+        'La griglia Motion tiene fermi i riquadri e cambia solo con nuovo movimento',
+        'Timeline della griglia anche su telefono, con export delle clip',
+        'La qualità dello stream è nella barra di riproduzione; il mute resta sul video',
+        'Menu delle app rinnovato, con riquadri più grandi',
+      ],
+    },
+  },
+  {
     version: '0.1.83',
     date: '2026-12-13',
     notes: {
