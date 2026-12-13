@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shouldEmitTab, tabCountText, tabNeedPx, tabsFit, tabsScroll, tabsScrollAt, tabsShowIcons, type TabOption } from '../segmented-tabs-model.js'
+import { shouldEmitTab, tabCountText, tabAllottedPx, tabGrow, tabNeedPx, tabsFit, tabsScroll, tabsScrollAt, tabsShowIcons, type TabOption } from '../segmented-tabs-model.js'
 
 const opts: TabOption[] = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B', disabled: true }, { id: 'c', label: 'C' }]
 
@@ -56,5 +56,24 @@ describe('proportional shares', () => {
     const withCount = { id: 'e', label: 'Events', count: 12 }
     expect(tabNeedPx(withCount, false)).toBeGreaterThan(tabNeedPx({ id: 'e', label: 'Events' }, false))
     expect(tabNeedPx({ id: 'e', label: 'Events', icon: 'server' }, true)).toBeGreaterThan(tabNeedPx({ id: 'e', label: 'Events' }, true))
+  })
+})
+
+describe('allotment at the threshold', () => {
+  const ovl: TabOption[] = ['Overview', 'Logs', 'Events', 'State'].map((label) => ({ id: label, label }))
+  it('every tab gets at least its need when the needs exactly fill the strip', () => {
+    const total = ovl.reduce((n, o) => n + tabNeedPx(o, false), 0)
+    const width = total + 6 + 3 * 2
+    expect(tabsFit(ovl, width, false)).toBe(true)
+    for (const o of ovl) expect(tabAllottedPx(o, ovl, width, false)).toBeGreaterThanOrEqual(tabNeedPx(o, false) - 1e-9)
+    expect(tabGrow(ovl[0]!, false)).toBe(tabNeedPx(ovl[0]!, false) - 24)
+  })
+  it('icons stay when proportional shares fit them though an equal share would not', () => {
+    const mixed: TabOption[] = ['Configuration', 'A', 'B', 'C'].map((label) => ({ id: label, label, icon: 'server' }))
+    const width = 332
+    const equalShare = (width - 6 - 3 * 2) / 4
+    expect(equalShare).toBeLessThan(tabNeedPx(mixed[0]!, true))
+    expect(tabsShowIcons(mixed, width, false)).toBe(true)
+    expect(tabsShowIcons(mixed, width - 20, false)).toBe(false)
   })
 })

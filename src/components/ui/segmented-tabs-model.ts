@@ -51,11 +51,19 @@ export function tabNeedPx(option: TabOption, withIcon: boolean): number {
 }
 
 /**
- * Shared-width mode: each tab grows in proportion to its content (use as `flexGrow`, with `flexBasis: 0`),
- * so a short tab never takes more than its share and a long one never gets less than it needs.
+ * Shared-width mode: the `flexGrow` of a tab (with `flexBasis: 0`). A tab's horizontal padding is laid out
+ * first and only the leftover width is split by grow, so grow is the content width WITHOUT padding: at the
+ * threshold (sum of needs equal to the width) every tab then gets exactly its need.
  */
 export function tabGrow(option: TabOption, withIcon: boolean): number {
-  return tabNeedPx(option, withIcon)
+  return tabNeedPx(option, withIcon) - TAB_PAD_X_PX
+}
+
+/** The width the strip allots one tab: its padding, plus its grow share of what the paddings leave over. */
+export function tabAllottedPx(option: TabOption, options: readonly TabOption[], width: number, withIcons: boolean): number {
+  const available = width - TRACK_INSET_PX - (options.length - 1) * TAB_BETWEEN_PX
+  const growSum = options.reduce((n, o) => n + tabGrow(o, withIcons), 0)
+  return TAB_PAD_X_PX + ((available - options.length * TAB_PAD_X_PX) * tabGrow(option, withIcons)) / growSum
 }
 
 /** True when proportional shares give every tab at least its content width at this measured strip width. */
