@@ -78,8 +78,9 @@ import {
   TIMELINE_ROW_HEIGHT,
 } from './mock-data.js'
 import { layoutAnchorMs, mappedEpochToOffset, type TimelineEpochMap } from './timeline-geometry.js'
-import { dayFractionToEpoch, epochToDayFraction, localDayWindow } from './heatmap-scrub.js'
+import { dayFractionToEpoch, epochToDayFraction } from './heatmap-scrub.js'
 import { useTimelineZoom } from './core/use-timeline-zoom.js'
+import { MAX_LOOKBACK_DAYS, useTimelineDayWindow } from './core/use-timeline-day-window.js'
 import { useTimelineCursorMotion } from './core/use-timeline-cursor-motion.js'
 import { beginAutoZoom, mapAutoZoomSample } from '../../../utils/auto-zoom-map.js'
 import type { TimelineZoomMode } from './timeline-zoom-mode.js'
@@ -121,15 +122,12 @@ import {
 import { log } from '../../../lib/logger.js'
 import {
   autoWalkVerdict,
-  isSettledDayChange,
-  nextLookbackDaysAfterDayChange,
   walkReadiness,
 } from './lookback-walk.js'
 import { composeHeatmapBins, filterDetectionsByKind } from './event-highlights.js'
 import { usePaletteView } from '../../../../shared/palette.js'
 import { filterEventsByZone, resolveFrameSize, zonePillAction } from './zone-filter.js'
 import { collapseToMacro, expandSelectionToServerClasses } from '../../../data/event-kinds.js'
-import { shiftLocalDay } from '../../../lib/local-day.js'
 import { dateCompactCaption, dateLabel } from '../../../recording/day-nav.js'
 import { useDateLocale } from '../../../lib/date-locale.js'
 import { useSettings } from '../../../data/use-settings.js'
@@ -594,14 +592,6 @@ export interface TimelineExportSelectionBinding extends ExportSelectionFlow {
 
 
 /**
- * Progressive infinite back-scroll: the VERTICAL timeline (cluster cards +
- * activity bars + scroll content height) extends one extra day into the past
- * each time the user scrolls within ~one screen of the oldest end, up to
- * MAX_LOOKBACK_DAYS. The HEATMAP stays single-day (see dayWindow).
- */
-const MAX_LOOKBACK_DAYS = 30
-
-/**
  * How far the surface widens its own window when a day comes back EMPTY.
  *
  * Separate from {@link MAX_LOOKBACK_DAYS}, which bounds what the operator can
@@ -913,67 +903,20 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
 
   const { indicatorPx, cursorShiftPx } = useTimelineCursorMotion({ isLive, viewportHeight })
 
-  const viewedEpoch = props.activeEpoch ?? nowMs
-  // `localDayWindow` (heatmap-scrub.ts) rather than a local `setHours`: the
-  // compact on-demand timeline spans the same domain, and a second derivation
-  // is how the cursor and the tape would end up on two different days.
-  // ALWAYS the full calendar day (local midnight → next midnight, 23/24/25 h),
-  // for every day — including TODAY. The heatmap strip, coverage bands, cursor
-  // and scrub fraction share that domain so today reads identically to past days.
-  const dayWindow = useMemo(() => {
-    const w = localDayWindow(viewedEpoch)
-    return { from: w.fromMs, to: w.toMs }
-  }, [viewedEpoch])
-  const dayFrom = dayWindow.from
-
-  // ─── Progressive back-scroll (VERTICAL timeline only) ────────────────
-  // Only the vertical timeline's data window + content height extend backwards:
-  // one extra day per near-bottom hit, capped at MAX_LOOKBACK_DAYS.
-  const [lookbackDays, setLookbackDays] = useState(1)
-  const timelineFromMs = shiftLocalDay(dayFrom, 1 - lookbackDays)
-  const extendLookback = useCallback(
-    () => setLookbackDays((d) => Math.min(MAX_LOOKBACK_DAYS, d + 1)),
-    [],
-  )
-  // Adjust `lookbackDays` whenever the viewed day SETTLES on a different one
-  // (‹/› nav, date panel, a tap/seek that lands on another day, or go-live
-  // returning to today) — never mid-drag, and never by simply collapsing to
-  // 1. `dayFrom` is derived from `selectActiveEpoch`, which is the drag's
-  // per-frame `seekTarget` while `props.mode === 'seeking'`, so dragging the
-  // list backward across a midnight boundary flips `dayFrom` for every
-  // straddling frame — resetting on each of those flips collapsed the
-  // scrollable content out from under the finger and false-triggered
-  // GO_LIVE (`atLiveEdge` read the resulting clamped-near-zero offset as
-  // "scrolled home"): the cursor visibly "returned to live" for an instant
-  // mid-drag (3.4c, `isSettledDayChange`). And a blanket reset-to-1 on every
-  // SETTLED change was its own bug (3.4b, `nextLookbackDaysAfterDayChange`):
-  // tapping any card from a day already inside the loaded lookback window —
-  // ordinary "watch a video from the history I scrolled into" — discarded
-  // that window and snapped the scroll position back toward the top. This
-  // ref tracks the last SETTLED day so a run of seeking-mode flicker is
-  // compared against, and collapsed into, exactly one adjustment once the
-  // gesture actually lands.
-  const settledDayFromRef = useRef(dayFrom)
-  useEffect(() => {
-    if (isSettledDayChange({
-      mode: props.mode,
-      previousSettledDayFrom: settledDayFromRef.current,
-      nextDayFrom: dayFrom,
-    })) {
-      setLookbackDays((prevLookbackDays) =>
-        nextLookbackDaysAfterDayChange({
-          previousDayFrom: settledDayFromRef.current,
-          previousLookbackDays: prevLookbackDays,
-          nextDayFrom: dayFrom,
-          maxLookbackDays: MAX_LOOKBACK_DAYS,
-          // Clips mode: scrolling back up (or go-live) keeps the clips already
-          // loaded and only adds the newer ones — never empties the list.
-          keepOnForward: clipsMode,
-        }),
-      )
-    }
-    if (props.mode !== 'seeking') settledDayFromRef.current = dayFrom
-  }, [dayFrom, props.mode, clipsMode])
+  const {
+    viewedEpoch,
+    dayWindow,
+    dayFrom,
+    lookbackDays,
+    setLookbackDays,
+    timelineFromMs,
+    extendLookback,
+  } = useTimelineDayWindow({
+    mode: props.mode,
+    activeEpoch: props.activeEpoch,
+    nowMs,
+    keepOnForward: clipsMode,
+  })
 
   const onSeek = props.onSeek
   const handleOpenPicker = useCallback(() => togglePanel('date'), [togglePanel])
