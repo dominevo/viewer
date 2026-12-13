@@ -77,6 +77,8 @@ export interface WallGridsInput {
   readonly motionRecency: MotionRecency
   /** The live budget; Motion shows this many cameras at most. */
   readonly motionCount: number
+  /** The Motion members on screen, in tile order (kept stable by `stabilizeMotionMembers`); wins over the recency ranking. */
+  readonly motionMembers?: readonly number[]
   /** The saved grids of the active hub. */
   readonly ownGrids: readonly Grid[]
 }
@@ -141,7 +143,7 @@ function locationEntries(
  * whenever there is a camera), then the operator's grids.
  */
 export function buildWallGrids(input: WallGridsInput): WallGridSet {
-  const { cameras, areas, favouriteIds, motionRecency, motionCount, ownGrids } = input
+  const { cameras, areas, favouriteIds, motionRecency, motionCount, motionMembers, ownGrids } = input
   const entries: WallGrid[] = []
   const smart = (key: string, kind: WallGridKind, cameraIds: readonly number[]): void => {
     entries.push({ key, kind, section: 'smart', name: null, icon: null, cameraIds, grid: null })
@@ -155,13 +157,17 @@ export function buildWallGrids(input: WallGridsInput): WallGridSet {
     'favourites',
     cameras.filter((c) => favouriteIds.has(c.id)).map((c) => c.id),
   )
-  const moved = cameras
-    .filter((c) => motionRecency.has(c.id))
-    .map((c, index) => ({ id: c.id, at: motionRecency.get(c.id) ?? 0, index }))
-    // `.sort()` on a fresh array, NOT `toSorted` — Hermes does not implement it.
-    .sort((a, b) => b.at - a.at || a.index - b.index)
-    .slice(0, Math.max(0, motionCount))
-    .map((m) => m.id)
+  const cameraIds = new Set(cameras.map((c) => c.id))
+  const moved =
+    motionMembers !== undefined
+      ? motionMembers.filter((id) => cameraIds.has(id))
+      : cameras
+          .filter((c) => motionRecency.has(c.id))
+          .map((c, index) => ({ id: c.id, at: motionRecency.get(c.id) ?? 0, index }))
+          // `.sort()` on a fresh array, NOT `toSorted` — Hermes does not implement it.
+          .sort((a, b) => b.at - a.at || a.index - b.index)
+          .slice(0, Math.max(0, motionCount))
+          .map((m) => m.id)
   // Motion is never blank: the cameras that moved most recently, however long
   // ago. A hub with no motion on record at all has no Motion entry.
   if (moved.length > 0) smart(MOTION_KEY, 'motion', moved)

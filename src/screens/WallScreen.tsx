@@ -32,6 +32,7 @@ import { useShellHeader } from '../shell/use-shell-header.js'
 import { useBottomNavInset } from '../navigation/bottom-nav-inset.js'
 import { useCameras } from '../data/use-cameras.js'
 import { useCameraAreas } from '../data/use-camera-areas.js'
+import { stabilizeMotionMembers } from '../grid/wall-motion-members.js'
 import { useMotionRecency } from '../data/use-motion-recency.js'
 import { useUserScope } from '../hooks/use-user-scope.js'
 import { useViewportSize } from '../hooks/use-viewport-size.js'
@@ -105,6 +106,15 @@ export function WallScreen(): React.JSX.Element {
     return () => clearTimeout(timer)
   }, [])
 
+  // The Motion members are kept across motion updates: a newcomer takes a free
+  // or the least recent slot, nothing on screen is reordered.
+  const motionMembersRef = useRef<readonly number[]>([])
+  const motionMembers = useMemo(() => {
+    const next = stabilizeMotionMembers(motionMembersRef.current, motionRecency, new Set(allIds), budget)
+    motionMembersRef.current = next
+    return next
+  }, [motionRecency, allIds, budget])
+
   const ownGrids = useMemo(() => gridsForServer(allGrids, serverId), [allGrids, serverId])
   const set = useMemo(
     () =>
@@ -114,9 +124,10 @@ export function WallScreen(): React.JSX.Element {
         favouriteIds,
         motionRecency,
         motionCount: budget,
+        motionMembers,
         ownGrids,
       }),
-    [cameraList, areasQuery.data, favouriteIds, motionRecency, budget, ownGrids],
+    [cameraList, areasQuery.data, favouriteIds, motionRecency, motionMembers, budget, ownGrids],
   )
 
   // What the tab is waiting for before it may decide: the camera list and the
