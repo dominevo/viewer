@@ -37,6 +37,7 @@ import { SnapshotImage } from '../components/camera/SnapshotImage.js'
 import { useScreenActive } from '../hooks/use-screen-active.js'
 import { shouldRequestSnapshot } from '../components/camera/tile-snapshot-gate.js'
 import { SPACING, RADIUS, withAlpha } from '../theme/tokens.js'
+import { useDeleteGrid } from '../grid/use-delete-grid.js'
 import { findServerGrid, useGridStore, resolveGridOptions } from '../store/grid-store.js'
 import { useActiveServerId } from '../store/server-scope.js'
 import { exportGrid } from '../data/grid-export.js'
@@ -54,6 +55,7 @@ export function GridBuilderScreen({ gridId, onClose }: GridBuilderScreenProps) {
   const { colors } = useTheme()
   const router = useRouter()
   const { state } = useConnection()
+  const deleteSavedGrid = useDeleteGrid()
   const { data: cameras = [] } = useCameras()
 
   const grids = useGridStore((s) => s.grids)
@@ -132,6 +134,15 @@ export function GridBuilderScreen({ gridId, onClose }: GridBuilderScreenProps) {
       onExport={() => {
         if (grid) void exportGrid(grid)
       }}
+      onDelete={
+        grid
+          ? () => {
+              void deleteSavedGrid(grid).then((deleted) => {
+                if (deleted) router.replace('/wall')
+              })
+            }
+          : undefined
+      }
       selectedCount={selected.size}
     />
   )

@@ -17,6 +17,9 @@ import { deviceSearchHub, type FleetDevice } from '../../testing/device-search-h
 import { useGridStore, type Grid } from '../../store/grid-store.js'
 import { DEFAULTS, useCameraPrefsStore } from '../../store/camera-prefs-store.js'
 import { GridBuilderScreen } from '../GridBuilderScreen.js'
+import { useWallLastGridStore } from '../../store/wall-last-grid-store.js'
+import { ownGridKey } from '../../grid/wall-grids.js'
+import { resetRouterStub, routerCalls } from '../../testing/native-stubs/expo-router.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
@@ -75,5 +78,46 @@ describe('grid builder — the camera list', () => {
       fireEvent.click(dom.getByTestId('dvp-row-5'))
     })
     expect(gridCameras()).toEqual([1])
+  })
+})
+
+describe('grid builder — Delete (planning#1199: the Grids list page is gone)', () => {
+  function dialogButton(label: string): HTMLElement {
+    const dialog = document.body.querySelector('[role="alert"]')
+    if (dialog === null) throw new Error('no confirmation dialog on screen')
+    const button = [...dialog.querySelectorAll('[role="button"]')].find((el) => el.textContent === label)
+    if (!(button instanceof HTMLElement)) throw new Error(`the confirmation has no "${label}" button`)
+    return button
+  }
+
+  async function openAndPress(): Promise<void> {
+    seed()
+    useWallLastGridStore.setState({ key: ownGridKey(GRID_ID), hydrated: true, serverId: TEST_SERVER_ID })
+    resetRouterStub()
+    mountScreen(React.createElement(GridBuilderScreen, { gridId: GRID_ID }), {
+      hub: { 'deviceManager.listAll': LIST_ALL, ...deviceSearchHub(FLEET) },
+    })
+    await act(async () => {
+      fireEvent.click(await dom.findByTestId('grid-builder-delete'))
+    })
+  }
+
+  it('asks first, and cancelling keeps the grid and the memory', async () => {
+    await openAndPress()
+    await act(async () => {
+      fireEvent.click(dialogButton('Cancel'))
+    })
+    expect(useGridStore.getState().grids.map((g) => g.id)).toEqual([GRID_ID])
+    expect(useWallLastGridStore.getState().key).toBe(ownGridKey(GRID_ID))
+  })
+
+  it('a confirmed delete removes the grid, clears the last-grid memory and goes back to the Wall', async () => {
+    await openAndPress()
+    await act(async () => {
+      fireEvent.click(dialogButton('Delete'))
+    })
+    expect(useGridStore.getState().grids).toEqual([])
+    expect(useWallLastGridStore.getState().key).toBeNull()
+    expect(routerCalls().some((c) => c.kind === 'replace' && c.target === '/wall')).toBe(true)
   })
 })

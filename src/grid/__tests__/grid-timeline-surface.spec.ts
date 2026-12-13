@@ -13,39 +13,7 @@ import {
   GRID_WALL_STACK_FRACTION,
   gridWallSlotStyle,
   gridWallStackHeight,
-  shouldMountGridTimeline,
 } from '../grid-timeline-surface.js'
-
-const NATIVE = { isWeb: false } as const
-const WEB = { isWeb: true } as const
-
-describe('shouldMountGridTimeline — a phone never gets one', () => {
-  it('excludes a phone in portrait AND in landscape', () => {
-    // Both, on purpose: keying off width alone reads a 932×430 phone as a
-    // tablet, which is the defect the sidebar rules already paid for once.
-    expect(shouldMountGridTimeline({ width: 430, height: 932, ...NATIVE })).toBe(false)
-    expect(shouldMountGridTimeline({ width: 932, height: 430, ...NATIVE })).toBe(false)
-  })
-
-  it('includes a tablet in both orientations', () => {
-    expect(shouldMountGridTimeline({ width: 834, height: 1194, ...NATIVE })).toBe(true)
-    expect(shouldMountGridTimeline({ width: 1194, height: 834, ...NATIVE })).toBe(true)
-  })
-
-  it('asks the DEVICE screen on native, so a split view keeps its timeline', () => {
-    // An iPad in a narrow Split View has a phone-shaped window and is still an
-    // iPad. `screenMinSide` is what says so, and it is the same input every
-    // other layout rule in the app reads.
-    expect(
-      shouldMountGridTimeline({ width: 400, height: 1000, screenMinSide: 834, ...NATIVE }),
-    ).toBe(true)
-  })
-
-  it('on web the WINDOW is the device — a narrow window gets no timeline', () => {
-    expect(shouldMountGridTimeline({ width: 400, height: 1000, ...WEB })).toBe(false)
-    expect(shouldMountGridTimeline({ width: 1400, height: 900, ...WEB })).toBe(true)
-  })
-})
 
 describe('gridWallSlotStyle — the wall always has a box', () => {
   it('never returns a style with neither a height nor a flex', () => {

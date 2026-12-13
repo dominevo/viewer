@@ -80,7 +80,6 @@ describe('standing hub polls faster than the 5 min reconcile', () => {
   it('snapshot demand is gated on the visible screen', () => {
     expect(read('hooks', 'use-screen-active.ts')).toContain('export function useScreenActive')
     expect(read('screens', 'CamerasScreen.tsx')).toContain('useScreenActive')
-    expect(read('screens', 'GridsScreen.tsx')).toContain('useScreenActive')
     expect(read('data', 'use-events-gallery-feed.ts')).toContain('useScreenActive')
   })
 })

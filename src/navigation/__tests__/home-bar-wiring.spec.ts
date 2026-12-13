@@ -34,7 +34,7 @@ describe('the top bar wiring (#691)', () => {
   })
 
   it('a tab page draws no row of its own under the home bar (#707, #964): it declares into the bar', () => {
-    for (const rel of ['screens/CamerasScreen.tsx', 'screens/GridsScreen.tsx']) {
+    for (const rel of ['screens/CamerasScreen.tsx', 'screens/WallScreen.tsx']) {
       expect(read(rel), rel).not.toMatch(/<ScreenToolbar/)
     }
   })

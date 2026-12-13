@@ -20,7 +20,7 @@ import { Text } from 'react-native'
 import type { TFunction } from 'i18next'
 import {
   Play, Pause, Volume2, VolumeX, Gauge, LayoutGrid, Layers, Filter, Pencil, Share2, Clock,
-  Maximize2, Minimize2, PanelLeft,
+  Maximize2, Minimize2, PanelLeft, Plus,
 } from '../../lib/icons.js'
 import { hapticTap, hapticAction } from '../../lib/haptics.js'
 import type { ColorTokens } from '../../theme/tokens.js'
@@ -47,6 +47,8 @@ interface CameraRow {
 export interface GridActionsInput {
   /** Opens the grid builder. Optional — hidden for ad-hoc (unpersisted) grids. */
   readonly onEdit?: () => void
+  /** Saves the grid on screen as an own grid. Present only for a derived or ad-hoc grid. */
+  readonly onSaveAs?: () => void
   /** True if ANY tile is paused (mass button shows Play → resumes all). */
   readonly anyPaused: boolean
   readonly onTogglePause: () => void
@@ -80,7 +82,7 @@ export interface GridActionsInput {
    * The clock button: is the timeline's chrome drawn?
    *
    * Absent ⟺ no button, which is a phone: this page mounts no timeline below
-   * the tablet threshold (`shouldMountGridTimeline`), so there is nothing to
+   * the page has no timeline to draw (the clock appears once the page can scrub), so there is nothing to
    * show or hide and a control that does nothing is worse than a missing one.
    *
    * It does NOT mount and unmount the timeline: the wall is the timeline's
@@ -282,6 +284,9 @@ export function buildGridControlActions(
       : []),
     ...(input.onShare
       ? [{ key: 'share', group: 'manage', icon: Share2, tip: t('v2.gridBar.share'), onPress: input.onShare } satisfies ControlBarAction]
+      : []),
+    ...(input.onSaveAs
+      ? [{ key: 'saveAs', group: 'manage', icon: Plus, tip: t('v2.gridBar.saveAs'), onPress: input.onSaveAs } satisfies ControlBarAction]
       : []),
     ...(input.onEdit
       ? [{ key: 'edit', group: 'manage', icon: Pencil, tip: t('v2.gridBar.edit'), onPress: input.onEdit } satisfies ControlBarAction]

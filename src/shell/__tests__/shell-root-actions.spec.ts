@@ -14,7 +14,6 @@ import React from "react";
 
 import { useAppStore } from "../../apps/app-store.js";
 import { Plus, RefreshCw } from "../../lib/icons.js";
-import { GridsScreen } from "../../screens/GridsScreen.js";
 import { useGridStore, type Grid } from "../../store/grid-store.js";
 import { mountScreen, TEST_SERVER_ID } from "../../testing/mount.js";
 import { resetRouterStub, setTestPathname } from "../../testing/native-stubs/expo-router.js";
@@ -83,17 +82,6 @@ describe("a root page's declared actions are drawn in the one shell bar", () => 
 });
 
 describe("a root page no longer draws the buttons it declared", () => {
-  it("Grids: the create '+' is in the bar (grids-create) and not in the page", () => {
-    useGridStore.setState({
-      grids: [{ id: "g1", name: "Wall", serverId: TEST_SERVER_ID, cameraIds: [1] } satisfies Grid],
-      hydrated: true,
-    });
-    const view = mountRoot("/grids", React.createElement(GridsScreen));
-    const create = view.getByTestId("grids-create");
-    expect(view.getByTestId("shell-top-bar").contains(create)).toBe(true);
-    expect(view.getAllByTestId("grids-create")).toHaveLength(1);
-  });
-
   it("Scenes: refresh is declared into the toolbar, with no ScreenHeader of its own", () => {
     const src = readFileSync(path.join(SRC, "screens/scenes/ScenesScreen.tsx"), "utf8");
     expect(src).toContain("useShellHeader({ actions })");

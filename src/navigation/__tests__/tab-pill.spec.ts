@@ -10,7 +10,7 @@ describe('the sliding tab pill target', () => {
   const W = 320
 
   it('sits on the active slot: index and offset follow the active segment', () => {
-    const grids = tabPillTarget('/grids', navItems, W)
+    const grids = tabPillTarget('/wall', navItems, W)
     expect(grids.index).toBe(1)
     expect(grids.width).toBe(W / navItems.length)
     expect(grids.x).toBe(grids.width)
@@ -20,12 +20,12 @@ describe('the sliding tab pill target', () => {
   })
 
   it('moves when the destination changes (a different target index)', () => {
-    expect(tabPillTarget('/events', navItems, W).index).not.toBe(tabPillTarget('/grids', navItems, W).index)
+    expect(tabPillTarget('/events', navItems, W).index).not.toBe(tabPillTarget('/wall', navItems, W).index)
   })
 
   it('is hidden with no lit entry and before the row is measured', () => {
     expect(tabPillTarget(null, navItems, W).visible).toBe(false)
-    expect(tabPillTarget('/grids', navItems, 0).visible).toBe(false)
+    expect(tabPillTarget('/wall', navItems, 0).visible).toBe(false)
     expect(tabPillTarget('/nowhere', navItems, W).index).toBe(-1)
   })
 

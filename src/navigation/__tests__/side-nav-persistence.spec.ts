@@ -47,7 +47,7 @@ describe('the shell rail has ONE definition', () => {
 
   it('the rail is hidden while a screen is immersive', () => {
     expect(read('src/apps/use-shell.ts')).toContain('immersive')
-    expect(read('src/screens/GridViewScreen.tsx')).toContain('useShellImmersive(true)')
+    expect(read('src/screens/GridViewScreen.tsx')).toContain('useShellImmersive(immersive)')
   })
 })
 
@@ -62,8 +62,8 @@ describe('activeNavSegment', () => {
     // Without this the rail on the detail highlights nothing, which reads as
     // "you are nowhere" on the screen the operator spends the most time in.
     expect(activeNavSegment('/camera/102')).toBe('/cameras')
-    expect(activeNavSegment('/grid/4')).toBe('/grids')
-    expect(activeNavSegment('/grid/4/edit')).toBe('/grids')
+    expect(activeNavSegment('/grid/4')).toBe('/wall')
+    expect(activeNavSegment('/grid/4/edit')).toBe('/wall')
   })
 
   it('lights nothing for a route that belongs to no destination', () => {

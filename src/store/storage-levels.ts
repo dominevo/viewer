@@ -53,6 +53,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: '@dominevo/v2/camera-local', match: 'per-hub', level: 'device', what: 'per-camera tier, audio memory' },
   { key: 'dominevo.camera-favourites.v1', match: 'per-hub', level: 'device', what: 'favourite cameras' },
   { key: '@dominevo/v2/last-camera', match: 'per-hub', level: 'device', what: 'the camera last watched' },
+  { key: '@dominevo/v2/wall-last-grid', match: 'per-hub', level: 'device', what: 'the grid the Wall last showed' },
   { key: '@dominevo/v2/account-sync', match: 'per-hub', level: 'device', what: 'account sync bookkeeping' },
   { key: '@dominevo/v2/detection-hold-seeded', match: 'per-hub', level: 'device', what: 'the one-time seed of the global detection hold from per-camera values' },
   // The Library pages' filter bars, one per section (`library-filters.ts`,

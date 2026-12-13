@@ -115,7 +115,7 @@ describe('snapshot surfaces', () => {
 
   it('finds the snapshot surfaces at all (the scan itself must not silently pass)', () => {
     // Without this, a broken scan would report "0 violations" and look green.
-    expect(sites.length).toBeGreaterThanOrEqual(7)
+    expect(sites.length).toBeGreaterThanOrEqual(6)
   })
 
   it.each(sites.map((s) => [`${s.relFile}:${String(s.line)}`, s] as const))(

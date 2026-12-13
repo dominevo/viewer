@@ -318,6 +318,28 @@ export interface GridCellSpan {
 export const GRID_SPANS_COMMAND = 'setSpans'
 
 /**
+ * The timeline verbs a page must name before the host draws the timeline clock.
+ *
+ * A page that does not implement them takes a drag as a no-op, so a clock that
+ * sends them would be a control that does nothing (the single-camera embed
+ * answers the same verbs; the grid page answers them per tile). Same mirror
+ * rule as spans: absent means the control is NOT drawn, never a reload.
+ */
+export const GRID_PLAYBACK_COMMANDS: readonly string[] = [
+  'scrubStart',
+  'scrubTo',
+  'scrubCommit',
+  'seek',
+  'setRate',
+  'goLive',
+]
+
+/** Whether a `ready` report names every timeline verb. */
+export function pageSupportsPlayback(commands: readonly string[] | undefined): boolean {
+  return commands !== undefined && GRID_PLAYBACK_COMMANDS.every((c) => commands.includes(c))
+}
+
+/**
  * Build a guarded `injectJavaScript` string driving `window.__dominevoGrid`.
  *
  * The guard checks the METHOD, not just the object. The old form

@@ -29,6 +29,7 @@ const TOP_INSET_HOOK_ALLOWED: Readonly<Record<string, string>> = {
 const INSETS_TOP_ALLOWED: Readonly<Record<string, string>> = {
   "screens/CameraDetailScreen.tsx": "immersive camera picture",
   "screens/GridViewScreen.tsx": "immersive grid wall and its floating back over the non-wall states",
+  "screens/WallScreen.tsx": "the floating grid picker over a full-screen wall, where the bar is hidden",
   "screens/LoginScreen.tsx": "sign-in, before any shell exists",
   "screens/settings/LogsModal.tsx": "a full-screen modal",
   "media/MediaPlayerScreen.tsx": "player over the picture",
@@ -76,6 +77,7 @@ const BAR_HEIGHT_ALLOWED: Readonly<Record<string, string>> = {
   "apps/shell-model.ts": "the web strip's offset below the bar",
   "screens/camera-detail/frame-top.ts": "camera detail geometry under the bar: the page draws no header row of its own",
   "live/ondemand-insets.ts": "on-demand player geometry under the bar (moves with the camera header)",
+  "screens/GridViewScreen.tsx": "the Wall tab hosts the grid under the bar: the tiles' viewport is the window minus the bar",
 };
 
 const CHEVRON_USE = /<(ChevronLeft|ArrowLeft)\b|\bicon\s*[=:]\s*\{?\s*(ChevronLeft|ArrowLeft)\b/;

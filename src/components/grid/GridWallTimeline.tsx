@@ -55,6 +55,8 @@ import {
   type PlaybackControlSink,
 } from '@dominevo/ui-library/playback'
 import { useWallTransport } from '../../recording/use-wall-transport.js'
+import { useScopeExportSelection } from '../../recording/use-export-selection.js'
+import type { SelectionTarget } from '../../recording/selection-commit.js'
 import type { DetailLayoutMode } from '../../screens/camera-detail/detail-layout.js'
 import { GRID_WALL_SLOT_TEST_ID, gridWallSlotStyle } from '../../grid/grid-timeline-surface.js'
 import { View } from 'react-native'
@@ -76,6 +78,8 @@ export interface GridWallTimelineProps {
    * head is additionally the one camera an over-large grid can never cost.
    */
   readonly deviceIds: readonly number[]
+  /** Names for the export / delete confirmations, by camera id (a missing id falls back to the id). */
+  readonly cameraNames?: ReadonlyMap<number, string>
   /** The wall, whatever renders it. Placed in the timeline's stream slot. */
   readonly wall: React.ReactNode
   /** Grid name — titles the timeline's toolbar and its management panels. */
@@ -100,6 +104,7 @@ const NO_CAMERA = 0
 export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Element {
   const {
     deviceIds,
+    cameraNames,
     wall,
     title,
     onBack,
@@ -132,6 +137,14 @@ export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Elemen
   const onSetRate = useCallback((next: number) => reach('setRate', (s) => s.setRate(next)), [])
   const transport = useWallTransport(playback, onSetRate)
   const activeEpoch = selectActiveEpoch(playback.state)
+
+  // Export / delete over the grid's cameras: the same selection the Library
+  // timeline offered, now on the one timeline the Wall has (planning#1199).
+  const targets = useMemo<readonly SelectionTarget[]>(
+    () => deviceIds.map((id) => ({ deviceId: id, name: cameraNames?.get(id) ?? String(id) })),
+    [deviceIds, cameraNames],
+  )
+  const exportSelection = useScopeExportSelection(targets, playback)
 
   const primaryId = deviceIds[0] ?? NO_CAMERA
   const wallSlot = useMemo(
@@ -174,20 +187,15 @@ export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Elemen
         hasBattery: false,
         hasNetworkLink: false,
         hasNavigation: false,
-        // No `cameraJump` either, and it is not an omission. The footer's
-        // camera button exists only BELOW the tablet threshold (the operator,
-        // 2026-09-02: a tablet builds its view on the surface itself) and this
-        // timeline exists only ABOVE it (`shouldMountGridTimeline`), so nothing
-        // on this page can ever open the camera panel. The three callbacks that
-        // fed it are deleted rather than left wired: an unreachable binding
-        // reads as a live feature, which is the leftover this repo keeps
-        // paying for.
+        // No `cameraJump` either: a wall of N cameras has no single camera to
+        // jump to, so the footer's camera button is not drawn here.
       }}
       // No `singleCamera`: the quality chip, the view-options menu and the zone
       // button are per-camera by construction and this page has N. The grid's
       // own control bar already owns the per-grid tier, layers and highlight.
       mode={playback.state.mode}
       activeEpoch={activeEpoch}
+      exportSelection={exportSelection}
       seekAnchor={playback.state.seekAnchor}
       onSeek={playback.seek}
       onScrubBegin={playback.beginScrub}

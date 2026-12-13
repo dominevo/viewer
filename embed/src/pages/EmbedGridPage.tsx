@@ -65,6 +65,8 @@ import { PaletteBridge } from '../embed/PaletteBridge'
 import { GridWallSurface } from '../components/GridWallSurface'
 import type { TileOverlayConfig } from '../embed/embed-grid-config'
 import { useHostBox } from '../embed/use-host-box.js'
+import { createWallPlayback } from '../playback/grid-tile-playback'
+import { GRID_PLAYBACK_COMMANDS } from '../embed/grid-playback-commands'
 
 declare global {
   interface Window {
@@ -99,6 +101,13 @@ declare global {
       setShowName: (b: boolean) => void
       setShowBadges: (b: boolean) => void
       setSnapshots: (snapshots: Record<string, string>) => void
+      /** The timeline's six verbs, applied to every tile. Named in the `ready` report. */
+      scrubStart: () => void
+      scrubTo: (epochMs: number) => void
+      scrubCommit: (epochMs: number) => void
+      seek: (epochMs: number) => void
+      setRate: (rate: number) => void
+      goLive: () => void
       fit: (w: number, h: number) => void
       reconnect: () => void
     }
@@ -143,13 +152,20 @@ interface GridProps {
 /** The commands this build implements — named to the host in the `ready`
  *  report. Only `setDevices` is load-bearing today (see the host's
  *  `GRID_HOT_DEVICES_COMMAND`); the list is the shape a second one would use. */
-const IMPLEMENTED_COMMANDS: readonly string[] = ['setDevices', 'setSpans']
+const IMPLEMENTED_COMMANDS: readonly string[] = [
+  'setDevices',
+  'setSpans',
+  ...GRID_PLAYBACK_COMMANDS,
+]
 
 function sameIds(a: readonly number[], b: readonly number[]): boolean {
   return a.length === b.length && a.every((id, i) => id === b[i])
 }
 
 function Grid({ system, config }: GridProps) {
+  // Every tile registers its recorded-playback verbs here; the page applies a
+  // timeline command to all of them.
+  const wallPlayback = useMemo(() => createWallPlayback(), [])
   // The wall's cameras. Seeded from the injected config, then replaced in place
   // by `setDevices`. Identical ids resolve to the SAME array so a re-pushed set
   // cannot churn the name query or the activity subscriptions.
@@ -279,12 +295,18 @@ function Grid({ system, config }: GridProps) {
       setSnapshots: (next) => setSnapshots(next),
       fit: fitBox,
       reconnect: () => setReconnectNonce((n) => n + 1),
+      scrubStart: wallPlayback.all.scrubStart,
+      scrubTo: wallPlayback.all.scrubTo,
+      scrubCommit: wallPlayback.all.scrubCommit,
+      seek: wallPlayback.all.seek,
+      setRate: wallPlayback.all.setRate,
+      goLive: wallPlayback.all.goLive,
     }
     postToHost(gridStateMsg('ready', undefined, IMPLEMENTED_COMMANDS))
     return () => {
       if (window.__dominevoGrid) delete window.__dominevoGrid
     }
-  }, [fitBox])
+  }, [fitBox, wallPlayback])
 
   useEffect(
     () =>
@@ -357,6 +379,24 @@ function Grid({ system, config }: GridProps) {
           case 'reconnect':
             api.reconnect()
             break
+          case 'scrubStart':
+            api.scrubStart()
+            break
+          case 'scrubTo':
+            api.scrubTo(command.value as number)
+            break
+          case 'scrubCommit':
+            api.scrubCommit(command.value as number)
+            break
+          case 'seek':
+            api.seek(command.value as number)
+            break
+          case 'setRate':
+            api.setRate(command.value as number)
+            break
+          case 'goLive':
+            api.goLive()
+            break
           default:
             break
         }
@@ -424,6 +464,7 @@ function Grid({ system, config }: GridProps) {
           <GridTilePlayer
             system={system}
             probeAuthToken={config.token}
+            playback={wallPlayback}
             deviceId={deviceId}
             name={names[deviceId]?.name}
             quality={quality}

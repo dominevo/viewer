@@ -44,8 +44,8 @@ import { EventsScreen } from '../EventsScreen.js'
 import { FaceReviewScreen } from '../faces/FaceReviewScreen.js'
 import { GridBuilderScreen } from '../GridBuilderScreen.js'
 import { GridBuilderScreen as GridBuilderScreenWeb } from '../GridBuilderScreen.web.js'
-import { GridsScreen } from '../GridsScreen.js'
 import { GridViewScreen } from '../GridViewScreen.js'
+import { WallScreen } from '../WallScreen.js'
 import { LibraryScreen } from '../LibraryScreen.js'
 import { LoginScreen } from '../LoginScreen.js'
 import { AlarmSettingsScreen } from '../notifications/AlarmSettingsScreen.js'
@@ -68,7 +68,6 @@ import { redirectTargets } from '../../testing/native-stubs/expo-router.js'
 import { NotificationsPermissionScreen } from '../NotificationsPermissionScreen.js'
 import { PersonalDeviceSetupScreen } from '../personal-device/PersonalDeviceSetupScreen.js'
 import { SensorsScreen } from '../personal-device/SensorsScreen.js'
-import { TimelineLibraryScreen } from '../TimelineLibraryScreen.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
@@ -245,9 +244,13 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
       await seesFragment(CAMERA_NAME)
     },
   },
-  'GridsScreen.tsx': {
-    element: () => h(GridsScreen),
-    expectKeyContent: () => seesFragment(GRID_NAME),
+  'WallScreen.tsx': {
+    element: () => h(WallScreen),
+    // The picker is declared into the shell bar; the tab itself opens on its
+    // skeletons until the stores and the first motion answer have settled.
+    expectKeyContent: async () => {
+      expect(await screen.findByTestId('wall-skeleton')).toBeTruthy()
+    },
   },
   'GridViewScreen.tsx': {
     element: () => h(GridViewScreen, { gridId: 'g1' }),
@@ -261,7 +264,6 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
     element: () => h(LibraryScreen),
     expectKeyContent: async () => {
       await seesText(t('v2.library.sections.events'))
-      await seesText(t('v2.library.sections.timeline'))
       await seesText(t('v2.library.sections.artifacts'))
     },
   },
@@ -366,10 +368,6 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
   'personal-device/SensorsScreen.tsx': {
     element: () => h(SensorsScreen),
     expectKeyContent: () => seesTestId('personal-device-sensors'),
-  },
-  'TimelineLibraryScreen.tsx': {
-    element: () => h(TimelineLibraryScreen),
-    expectKeyContent: () => seesTestId('timeline-library-host'),
   },
 }
 

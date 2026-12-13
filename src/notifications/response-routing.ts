@@ -36,6 +36,7 @@ export const NOTIFICATION_ROUTE_FAMILIES: readonly string[] = [
   '/media',
   '/grid',
   '/grids',
+  '/wall',
 ]
 
 /** Whether an origin is a hub this app already has saved. */

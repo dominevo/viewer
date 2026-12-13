@@ -41,7 +41,8 @@ import {
   IPAD_PORTRAIT,
   IPHONE_PORTRAIT,
 } from '../../testing/viewport-control.js'
-import { resetWebViewStub } from '../../testing/webview-control.js'
+import { emitWebViewMessage, resetWebViewStub } from '../../testing/webview-control.js'
+import { GRID_PLAYBACK_COMMANDS } from '../../grid-embed/embed-messages.js'
 import { useGridStore, type Grid } from '../../store/grid-store.js'
 import { GridViewScreen } from '../GridViewScreen.js'
 import { GRID_WALL_SLOT_TEST_ID } from '../../grid/grid-timeline-surface.js'
@@ -91,11 +92,20 @@ function seedGrid(): void {
   })
 }
 
+/** The embed page reports ready and names the timeline verbs: only then is the clock drawn. */
+function pageReady(): void {
+  act(() => {
+    emitWebViewMessage({ type: 'state', state: 'ready', commands: ['setDevices', 'setSpans', ...GRID_PLAYBACK_COMMANDS] })
+  })
+}
+
 async function openGrid(): Promise<HTMLElement> {
   const { container } = mountScreen(
     React.createElement(GridViewScreen, { gridId: GRID_ID }),
     { hub: hub() },
   )
+  await act(async () => undefined)
+  pageReady()
   await act(async () => undefined)
   return container
 }
@@ -164,6 +174,19 @@ describe('the default is OFF, as the page opened before the substitution', () =>
     expect(callsTo(DENSITY_BATCH)).toHaveLength(0)
     // And the button that would change that is on screen.
     expect(root.querySelector(CLOCK_BUTTON)).not.toBeNull()
+  })
+})
+
+describe('the clock needs a page that can scrub', () => {
+  it('an older page, which names no timeline verb, gets no clock', async () => {
+    seedGrid()
+    const { container } = mountScreen(React.createElement(GridViewScreen, { gridId: GRID_ID }), { hub: hub() })
+    await act(async () => undefined)
+    act(() => {
+      emitWebViewMessage({ type: 'state', state: 'ready', commands: ['setDevices', 'setSpans'] })
+    })
+    await act(async () => undefined)
+    expect(container.querySelector(CLOCK_BUTTON)).toBeNull()
   })
 })
 
@@ -283,20 +306,14 @@ describe('the mechanism, in the source', () => {
   })
 })
 
-describe('the phone is unchanged', () => {
-  it('no clock button, because there is no timeline here to toggle', async () => {
+describe('the phone has the clock too (planning#1199)', () => {
+  it('a clock button toggles the timeline on a phone', async () => {
     setTestViewport(IPHONE_PORTRAIT)
     seedGrid()
     const root = await openGrid()
-    await waitFor(() => expect(callsTo('deviceManager.listAll').length).toBeGreaterThan(0))
     await act(async () => undefined)
 
-    // A POSITIVE control: the bar itself IS on screen, so "no clock" is not
-    // simply "no control bar".
     expect(root.querySelector('[aria-label="Stream quality"]')).not.toBeNull()
-    expect(root.querySelector(CLOCK_BUTTON)).toBeNull()
-    for (const state of ['shown', 'hidden'] as const) {
-      expect(chromeIs(root, state)).toBe(false)
-    }
+    expect(root.querySelector(CLOCK_BUTTON)).not.toBeNull()
   })
 })

@@ -44,6 +44,9 @@ import { useTranslation } from 'react-i18next'
 import { Stack, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useShellImmersive } from '../apps/use-shell.js'
+import { useBottomNavInset } from '../navigation/bottom-nav-inset.js'
+import { homeBarHeight, homeBarVariant } from '../navigation/bar-kind.js'
+import { useShellRailShown } from '../apps/use-shell.js'
 import { StatusBar } from 'expo-status-bar'
 import * as ScreenOrientation from 'expo-screen-orientation'
 import { ChevronLeft } from '../lib/icons.js'
@@ -59,12 +62,12 @@ import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
 import { GridWallTimeline } from '../components/grid/GridWallTimeline.js'
 import {
   gridWallStackHeight,
-  shouldMountGridTimeline,
 } from '../grid/grid-timeline-surface.js'
 import { resolveDetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
 import { computeWideDetailSizes } from '../screens/camera-detail/wide-detail-sizes.js'
 import { shouldRestorePortraitLock, useScreenMinSide } from '../hooks/use-responsive.js'
 import { GridLiveEmbed } from '../grid-embed/GridLiveEmbed.js'
+import { heldAsPosters, reconcileLive, swapLive, wallLiveBudget } from '../grid/wall-stream-budget.js'
 import { GridControlBar } from '../components/grid/GridControlBar.js'
 import { GridShareDialog } from '../components/grid/GridShareDialog.js'
 import { useServer } from '../app/ServerProvider.js'
@@ -93,6 +96,7 @@ import {
   findServerGrid,
 } from '../store/grid-store.js'
 import { useActiveServerId } from '../store/server-scope.js'
+import { derivedGridLocalId } from '../grid/wall-grids.js'
 import {
   EMPTY_GRID_LOCAL,
   resolveGridLayout,
@@ -125,20 +129,53 @@ import { backFromAdhocGrid } from '../navigation/adhoc-back.js'
 import { ShellBackButton } from '../shell/ShellBackButton.js'
 
 interface GridViewScreenProps {
-  /** Persisted grid id, or null for an ad-hoc (on-the-fly, unpersisted) grid. */
+  /** Persisted grid id, or null for an ad-hoc or DERIVED (unpersisted) grid. */
   readonly gridId: string | null
-  /** Camera ids for the ad-hoc grid (only read when `gridId` is null). */
+  /** The members of an ad-hoc or derived grid (only read when `gridId` is null). */
   readonly adhocCameraIds?: readonly number[]
   /** Ad-hoc only: the camera the link came from — Back returns to it. */
   readonly originDeviceId?: number | null
+  /**
+   * A DERIVED grid of the Wall (`grid/wall-grids`: Motion, a zone, All…): the
+   * same transient grid as the ad-hoc one, except that its device view (layout,
+   * quality, sound, bar position) is stored under `auto:<key>` so it survives a
+   * reopen. It never enters `grid-store`.
+   */
+  readonly derivedKey?: string
+  /** The derived grid's title (its translated name). */
+  readonly derivedTitle?: string
+  /**
+   * Hosted by the Wall TAB instead of a pushed route: the shell's header and
+   * tab bar stay around the wall until `fullscreen` is on, and then the same
+   * wall — still mounted, so no camera reconnects — owns the window. The bar's
+   * Back leaves full screen.
+   */
+  readonly tab?: WallTabHosting
+}
+
+export interface WallTabHosting {
+  readonly fullscreen: boolean
+  readonly onToggleFullscreen: () => void
+  /** Saves the derived / ad-hoc grid on screen as an own grid; the bar shows the button only then. */
+  readonly onSaveAsGrid?: (cameraIds: readonly number[]) => void
 }
 
 /** Local id stamped on the transient ad-hoc grid object (never persisted). */
 const ADHOC_GRID_ID = 'adhoc'
 
-export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }: GridViewScreenProps) {
-  // A grid wall owns the whole window: the shell rail steps aside while it is mounted.
-  useShellImmersive(true)
+export function GridViewScreen({
+  gridId,
+  adhocCameraIds,
+  originDeviceId = null,
+  derivedKey,
+  derivedTitle,
+  tab,
+}: GridViewScreenProps) {
+  // A pushed wall owns the whole window: the shell rail steps aside while it is mounted. A wall in the
+  // Wall tab does so only in full screen.
+  const immersive = tab === undefined || tab.fullscreen
+  useShellImmersive(immersive)
+  const bottomNavInset = useBottomNavInset()
   const { t } = useTranslation()
   const { colors } = useTheme()
   const router = useRouter()
@@ -154,7 +191,9 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   // they never travel with the account, so a tablet signed in as the same
   // user keeps its own.
   const hydrateGridLocal = useGridLocalStore((s) => s.hydrate)
-  const storedLocal = useGridLocalStore((s) => (gridId === null ? undefined : s.local.byId[gridId]))
+  // The device view lives under the saved grid's id, or `auto:<key>` for a derived one.
+  const localId = gridId ?? (derivedKey === undefined ? null : derivedGridLocalId(derivedKey))
+  const storedLocal = useGridLocalStore((s) => (localId === null ? undefined : s.local.byId[localId]))
   const setGridAudioInitial = useGridLocalStore((s) => s.setGridAudioInitial)
   const setAllGridAudio = useGridLocalStore((s) => s.setAllGridAudio)
   const setGridQuality = useGridLocalStore((s) => s.setGridQuality)
@@ -185,12 +224,17 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   // cameras, and this hub's camera with the same id is a different camera.
   const serverId = useActiveServerId()
   const grid = useMemo(
-    () => (isAdhoc ? adhocGrid : findServerGrid(grids, gridId, serverId)),
-    [isAdhoc, adhocGrid, grids, gridId, serverId],
+    () =>
+      isAdhoc
+        ? adhocCameraIds === undefined
+          ? adhocGrid
+          : { ...adhocGrid, cameraIds: adhocCameraIds }
+        : findServerGrid(grids, gridId, serverId),
+    [isAdhoc, adhocGrid, adhocCameraIds, grids, gridId, serverId],
   )
   // The ad-hoc wall's sound and tier: screen state, like the rest of it.
   const [adhocLocal, setAdhocLocal] = useState<GridLocal>(EMPTY_GRID_LOCAL)
-  const gridLocal: GridLocal = isAdhoc ? adhocLocal : (storedLocal ?? EMPTY_GRID_LOCAL)
+  const gridLocal: GridLocal = localId === null ? adhocLocal : (storedLocal ?? EMPTY_GRID_LOCAL)
 
   // One dispatcher per store writer: persisted grids go through the zustand
   // store; the ad-hoc grid applies the SAME pure reducer to the local copy.
@@ -206,26 +250,26 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
     else setGridHighlight(gridId, highlight)
   }
   const updateGridAudioInitial = (deviceId: number, on: boolean): void => {
-    if (gridId === null) setAdhocLocal((prev) => withGridAudioInitial(prev, deviceId, on))
-    else setGridAudioInitial(gridId, deviceId, on)
+    if (localId === null) setAdhocLocal((prev) => withGridAudioInitial(prev, deviceId, on))
+    else setGridAudioInitial(localId, deviceId, on)
   }
   const updateAllGridAudio = (deviceIds: readonly number[], on: boolean): void => {
-    if (gridId === null) setAdhocLocal((prev) => withAllGridAudio(prev, deviceIds, on))
-    else setAllGridAudio(gridId, deviceIds, on)
+    if (localId === null) setAdhocLocal((prev) => withAllGridAudio(prev, deviceIds, on))
+    else setAllGridAudio(localId, deviceIds, on)
   }
   const updateGridQuality = (quality: StreamQuality): void => {
-    if (gridId === null) setAdhocLocal((prev) => withGridQuality(prev, quality))
-    else setGridQuality(gridId, quality)
+    if (localId === null) setAdhocLocal((prev) => withGridQuality(prev, quality))
+    else setGridQuality(localId, quality)
   }
   const updateGridLayout = (layout: GridLayout): void => {
-    if (gridId === null) setAdhocLocal((prev) => withGridLayout(prev, layout))
-    else setGridLayout(gridId, layout)
+    if (localId === null) setAdhocLocal((prev) => withGridLayout(prev, layout))
+    else setGridLayout(localId, layout)
   }
   // Picking a side from the bar's menu centres the bar on it; a drag also
   // names where along the side it was dropped.
   const updateGridToolbar = (position: ToolbarPosition, offset?: number): void => {
-    if (gridId === null) setAdhocLocal((prev) => withGridToolbar(prev, position, offset))
-    else setGridToolbar(gridId, position, offset)
+    if (localId === null) setAdhocLocal((prev) => withGridToolbar(prev, position, offset))
+    else setGridToolbar(localId, position, offset)
   }
 
   // All grid display options are PER-GRID with built-in defaults — no global
@@ -318,6 +362,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   // `unlockAsync`. See `shouldRestorePortraitLock`.
   const screenMinSide = useScreenMinSide()
   useEffect(() => {
+    if (!immersive) return undefined
     void ScreenOrientation.unlockAsync()
     return () => {
       if (shouldRestorePortraitLock({ screenMinSide, isWeb: Platform.OS === 'web' })) {
@@ -326,14 +371,14 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
       }
       void ScreenOrientation.unlockAsync()
     }
-  }, [screenMinSide])
+  }, [screenMinSide, immersive])
 
   // The status bar is HIDDEN while the wall is the visible screen, on Android
   // and iOS alike (planning#797) — the expo component below states it for the
   // tree, this makes the native call so a bar a previous screen drew is gone
   // too. A hidden bar takes no room, so the wall's box does not subtract its
   // inset (`wall-bars`). The Android navigation bar is native and not touched.
-  const statusBarHidden = wallStatusBarHidden({ screenActive })
+  const statusBarHidden = immersive && wallStatusBarHidden({ screenActive })
   useEffect(() => {
     if (!statusBarHidden) return
     return hideStatusBar(RNStatusBar)
@@ -344,9 +389,11 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   // bar draws no button — a control with one option is not rendered.
   const fullscreen = useStreamFullscreen()
   const fullscreenAction =
-    fullscreen.browserApi && fullscreen.offeredOnPlatform
-      ? { on: fullscreen.fullscreen, onToggle: fullscreen.toggle }
-      : undefined
+    tab !== undefined
+      ? { on: tab.fullscreen, onToggle: tab.onToggleFullscreen }
+      : fullscreen.browserApi && fullscreen.offeredOnPlatform
+        ? { on: fullscreen.fullscreen, onToggle: fullscreen.toggle }
+        : undefined
 
   const memberCameras = useMemo<readonly CameraInfo[]>(() => {
     if (!grid) return []
@@ -420,6 +467,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   // why that matters on an N-tile wall).
   const [openPanel, setOpenPanel] = useState<GridCellPanel | null>(null)
   const wallIds = useMemo(() => wallCameras.map((c) => c.id), [wallCameras])
+  const wallNames = useMemo(() => new Map(wallCameras.map((c) => [c.id, c.name] as const)), [wallCameras])
   // A camera hidden / removed / filtered out from under an open panel closes it.
   const cellPanel = useMemo(() => resolveCellPanel(openPanel, wallIds), [openPanel, wallIds])
   const panelCamera = useMemo(
@@ -464,12 +512,25 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
     if (screenActive) return pausedIds
     return new Set([...pausedIds, ...wallCameras.map((c) => c.id)])
   }, [screenActive, pausedIds, wallCameras])
+  // The Wall plays at most `budget` tiles live; the rest are posters until one
+  // is tapped (it then takes the slot of the tile live the longest). A grid
+  // opened on its own is not budgeted.
+  const liveBudget = tab === undefined ? Number.POSITIVE_INFINITY : wallLiveBudget(winW)
+  const [liveIds, setLiveIds] = useState<readonly number[]>([])
+  const wallLive = useMemo(() => reconcileLive(liveIds, wallIds, liveBudget), [liveIds, wallIds, liveBudget])
+  const posterIds = useMemo(() => heldAsPosters(wallIds, wallLive), [wallIds, wallLive])
   const embedPausedIds = useMemo(
-    () =>
-      heldTileIds(gateCameras, { pausedIds: wallPausedIds, startedIds }),
-    [gateCameras, wallPausedIds, startedIds],
+    () => {
+      const held = heldTileIds(gateCameras, { pausedIds: wallPausedIds, startedIds })
+      return posterIds.size === 0 ? held : [...new Set([...held, ...posterIds])]
+    },
+    [gateCameras, wallPausedIds, startedIds, posterIds],
   )
   const togglePauseTile = (id: number): void => {
+    if (posterIds.has(id)) {
+      setLiveIds(swapLive(wallLive, id, liveBudget))
+      return
+    }
     // ONE decision, taken in the gate: on a tile held by default (asleep or
     // not yet known) that has never run, this press means START (and wakes the
     // camera); everywhere else it is the ordinary pause/resume it always was.
@@ -525,17 +586,26 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
    *    column. A PHONE gets no timeline at all, in either orientation, which is
    *    the same exclusion the deleted band's gate made.
    */
+  // In the Wall tab the header and the tab bar take their share of the window until full screen.
+  const railShown = useShellRailShown()
+  const tabChromeHeight =
+    immersive ? 0 : insets.top + homeBarHeight(homeBarVariant({ railShown })) + bottomNavInset
+  const wallH = Math.max(0, winH - tabChromeHeight)
   const viewportInput = useMemo(
     () => ({
       width: winW,
-      height: winH,
+      height: wallH,
       screenMinSide,
       isWeb: Platform.OS === 'web',
       fullscreen: false,
     }),
-    [winW, winH, screenMinSide],
+    [winW, wallH, screenMinSide],
   )
-  const showTimeline = shouldMountGridTimeline(viewportInput) && wallCameras.length > 0
+  const showTimeline = wallCameras.length > 0
+  // The clock is drawn only for a page that names the timeline verbs: an older
+  // embed build takes a drag as a no-op, and a control that does nothing is
+  // worse than none. Held per mount, reset when the page reloads.
+  const [pagePlayback, setPagePlayback] = useState(false)
   /**
    * The clock button's state — SESSION state, and OFF at open.
    *
@@ -554,8 +624,8 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   const [timelineOn, setTimelineOn] = useState(false)
   const timelineShape = resolveDetailLayoutMode(viewportInput)
   const wideSizes = useMemo(
-    () => computeWideDetailSizes({ containerWidth: winW, viewportHeight: winH }),
-    [winW, winH],
+    () => computeWideDetailSizes({ containerWidth: winW, viewportHeight: wallH }),
+    [winW, wallH],
   )
 
   // Where the toolbar sits: `auto` from the window (landscape → left rail,
@@ -583,11 +653,16 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
     [highlightSettings, settings.highlight, settings.grid.motionHoldSec, settings.grid.detectionHoldSec],
   )
 
-  // Ad-hoc grids have no builder to edit — the action is hidden entirely.
+  // Ad-hoc and derived grids have no builder to edit — the action is hidden entirely.
   const goEdit = gridId !== null ? (): void => router.push(`/grid/${gridId}/edit`) : undefined
   const goBack = (): void =>
     isAdhoc ? backFromAdhocGrid(router, originDeviceId) : backToCameras(router)
-  const title = isAdhoc
+  // In the Wall tab Back only leaves full screen; outside it the tab bar is the way out.
+  const barBack: (() => void) | undefined =
+    tab === undefined ? goBack : tab.fullscreen ? tab.onToggleFullscreen : undefined
+  const title = derivedKey !== undefined
+    ? (derivedTitle ?? t('v2.gridView.adhocTitle'))
+    : isAdhoc
     ? t('v2.gridView.adhocTitle')
     : (grid?.name ?? t('v2.gridView.fallbackTitle'))
 
@@ -595,7 +670,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   if (hydrated && !grid) {
     return (
       <View style={[styles.fill, { backgroundColor: colors.background, paddingTop: insets.top }]}>
-        <BackChip onPress={goBack} />
+        {tab === undefined ? <BackChip onPress={goBack} /> : null}
         <View style={styles.center}>
           <Text style={{ color: colors.foregroundMuted, fontSize: 15 }}>{t('v2.gridView.notFound')}</Text>
         </View>
@@ -605,8 +680,13 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
 
   const controlBar = (
     <GridControlBar
-      onBack={goBack}
+      onBack={barBack}
       onEdit={goEdit}
+      onSaveAs={
+        isAdhoc && tab?.onSaveAsGrid !== undefined
+          ? () => tab.onSaveAsGrid?.(grid?.cameraIds ?? [])
+          : undefined
+      }
       anyPaused={anyPaused}
       onTogglePause={toggleMassPause}
       cameras={wallCameras}
@@ -628,8 +708,8 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
       onToggleActiveOnly={() => updateGridOptions({ activeOnly: !activeOnly })}
       onShare={serverUrl !== null && !isAdhoc ? () => setShareOpen(true) : undefined}
       // No button at all on a phone: there is no timeline here to show.
-      timelineOn={showTimeline ? timelineOn : undefined}
-      onToggleTimeline={showTimeline ? () => setTimelineOn((v) => !v) : undefined}
+      timelineOn={showTimeline && pagePlayback ? timelineOn : undefined}
+      onToggleTimeline={showTimeline && pagePlayback ? () => setTimelineOn((v) => !v) : undefined}
       fullscreen={fullscreenAction}
       toolbarPosition={toolbarPosition}
       onSelectToolbarPosition={updateGridToolbar}
@@ -671,12 +751,12 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
            on a grid that was full, until the list arrived and the whole
            subtree was swapped for the player. Wait instead. */
         <View style={[styles.center, { paddingTop: insets.top }]}>
-          <BackChip onPress={goBack} />
+          {tab === undefined ? <BackChip onPress={goBack} /> : null}
           <ActivityIndicator color={colors.foregroundMuted} />
         </View>
       ) : memberCameras.length === 0 ? (
         <View style={[styles.center, { paddingTop: insets.top }]}>
-          <BackChip onPress={goBack} />
+          {tab === undefined ? <BackChip onPress={goBack} /> : null}
           <Text style={{ color: colors.foregroundMuted, fontSize: 15 }}>{t('v2.gridView.emptyGrid')}</Text>
           <Pressable
             onPress={goEdit}
@@ -695,7 +775,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
         </View>
       ) : wallCameras.length === 0 ? (
         <View style={[styles.center, { paddingTop: insets.top }]}>
-          <BackChip onPress={goBack} />
+          {tab === undefined ? <BackChip onPress={goBack} /> : null}
           <Text style={{ color: colors.foregroundMuted, fontSize: 15, textAlign: 'center' }}>
             {t('v2.gridView.allHidden')}
           </Text>
@@ -710,6 +790,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
             showName={options.showName}
             audioOnIds={audioOnArray}
             pausedIds={embedPausedIds}
+            onPlaybackSupported={setPagePlayback}
             highlight={highlightConfig}
             activeOnly={activeOnly}
             // The tile paints the changed-pixel regions and the detection
@@ -736,12 +817,14 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
     </View>
   )
 
+  // ui-check-ok: video wall — live pictures sit on black in both themes
+  const wallSurface = { backgroundColor: '#000', paddingBottom: immersive ? 0 : bottomNavInset }
+
   return (
-    // ui-check-ok: video wall — live pictures sit on black in both themes
-    <View ref={fullscreen.ref} style={[styles.fill, { backgroundColor: '#000' }]}>
+    <View ref={fullscreen.ref} style={[styles.fill, wallSurface]}>
       {/* iOS decides through the screen's view controller, Android through the component. */}
-      <Stack.Screen options={WALL_STATUS_BAR} />
-      <StatusBar hidden style="light" />
+      {tab === undefined ? <Stack.Screen options={WALL_STATUS_BAR} /> : null}
+      {immersive ? <StatusBar hidden style="light" /> : null}
       {/* THE timeline, scoped to this grid's cameras — and the wall inside it.
           The wall is its child rather than its sibling because the timeline
           hosts the picture in every layout (`stream-slot.ts`), which is what
@@ -751,6 +834,7 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
       {showTimeline ? (
         <GridWallTimeline
           deviceIds={wallIds}
+          cameraNames={wallNames}
           wall={wall}
           title={title}
           onBack={goBack}
