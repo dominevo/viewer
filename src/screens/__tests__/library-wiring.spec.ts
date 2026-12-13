@@ -70,6 +70,9 @@ describe('the routes that already exist keep resolving', () => {
   it('/artifacts stays an alias of the standalone gallery (deep links / bookmarks)', () => {
     const src = read('app/(app)/artifacts.tsx')
     expect(src).toContain('<ArtifactsScreen />')
+    // …behind the Media flag: off, it redirects instead of rendering the gallery.
+    expect(src).toContain('mediaRouteRedirect()')
+    expect(src).toContain('<Redirect href={redirect} />')
   })
 
   it('/exports stays an alias — onto the gallery the exports were merged into', () => {
@@ -79,6 +82,8 @@ describe('the routes that already exist keep resolving', () => {
     // resolved to a page listing nothing would be worse than a 404.
     const src = read('app/(app)/exports.tsx')
     expect(src).toContain('<ArtifactsScreen />')
+    expect(src).toContain('mediaRouteRedirect()')
+    expect(src).toContain('<Redirect href={redirect} />')
   })
 
   it('Settings no longer BOOKMARKS Artifacts — the Library section is the way in', () => {

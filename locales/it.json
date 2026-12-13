@@ -3535,6 +3535,7 @@
         "title": "Salva clip",
         "close": "Chiudi",
         "pickHint": "Scegli la copia da tenere. L'hub la prepara e finisce nella Libreria.",
+        "pickHintActivity": "Scegli la copia da tenere. L'hub la prepara e compare in Attività.",
         "profile": {
           "high": "Qualità alta",
           "low": "Qualità bassa"
@@ -3545,6 +3546,7 @@
         "workingHint": "Puoi chiudere — il lavoro continua.",
         "ready": "Pronto",
         "readyHint": "Lo trovi nella Libreria.",
+        "readyHintActivity": "Lo trovi in Attività.",
         "failed": "Export fallito",
         "failure": {
           "catalog-miss": "La telecamera non elenca più questa clip",

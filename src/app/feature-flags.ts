@@ -11,8 +11,16 @@ export interface FeatureFlags {
    * entry stays hidden until the page is real.
    */
   readonly scenesLibrary: boolean
+  /**
+   * Library → Media (section key `artifacts`): the gallery of stored media.
+   * Switched off on 2026-12-13 at the operator's request. The page, its
+   * `/artifacts` and `/exports` routes and its data hooks are kept; while this
+   * is off the section is not offered and every link into it lands on Events.
+   */
+  readonly mediaLibrary: boolean
 }
 
 export const FEATURE_FLAGS: FeatureFlags = {
   scenesLibrary: false,
+  mediaLibrary: false,
 }

@@ -75,7 +75,7 @@ export function LibraryScreen() {
 
   const sections = buildLibrarySections(t, granted)
   // Fail-closed: a section the session is not offered (a feature it does not
-  // hold, Scenes while its flag is off) falls back to Events.
+  // hold, Scenes or Media while its flag is off) falls back to Events.
   const visibleSection: LibrarySectionKey = librarySectionsFor(granted).includes(section) ? section : 'events'
 
   return (

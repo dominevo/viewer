@@ -3535,6 +3535,7 @@
         "title": "Save clip",
         "close": "Close",
         "pickHint": "Pick the copy to keep. The hub renders it and it lands in the Library.",
+        "pickHintActivity": "Pick the copy to keep. The hub renders it and it shows up in Activity.",
         "profile": {
           "high": "High quality",
           "low": "Low quality"
@@ -3545,6 +3546,7 @@
         "workingHint": "You can close this — the job keeps running.",
         "ready": "Ready",
         "readyHint": "Collect it from the Library.",
+        "readyHintActivity": "Collect it from Activity.",
         "failed": "The export failed",
         "failure": {
           "catalog-miss": "The camera no longer lists this clip",

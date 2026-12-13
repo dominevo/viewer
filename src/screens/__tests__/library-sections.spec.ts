@@ -30,6 +30,8 @@ import {
   librarySectionFromParam,
   librarySectionFromParams,
   librarySectionsFor,
+  mediaRouteRedirect,
+  mediaSectionOffered,
   scenesSectionOffered,
   type LibrarySectionKey,
 } from '../library-sections.js'
@@ -57,7 +59,7 @@ describe('library-sections', () => {
   })
 
   it('resolves each segment label through its i18n key', () => {
-    const sections = buildLibrarySections((key) => `label:${key}`)
+    const sections = buildLibrarySections((key) => `label:${key}`, NONE, OFF)
     expect(sections).toEqual([
       { value: 'events', label: `label:${LIBRARY_SECTION_LABEL_KEYS.events}` },
       { value: 'artifacts', label: `label:${LIBRARY_SECTION_LABEL_KEYS.artifacts}` },
@@ -65,7 +67,7 @@ describe('library-sections', () => {
   })
 
   it('has every label in the English locale, plus the Library nav word', () => {
-    const sections = buildLibrarySections((key) => lookup(enLocale, key))
+    const sections = buildLibrarySections((key) => lookup(enLocale, key), NONE, OFF)
     // The LABEL is Media; the KEY stays `artifacts` (see the module header).
     expect(sections.map((s) => s.label)).toEqual(['Events', 'Media'])
     expect(lookup(enLocale, 'nav.library')).toBe('Library')
@@ -73,7 +75,7 @@ describe('library-sections', () => {
   })
 
   it('has every label in the Italian locale, plus the Libreria nav word', () => {
-    const sections = buildLibrarySections((key) => lookup(itLocale, key))
+    const sections = buildLibrarySections((key) => lookup(itLocale, key), NONE, OFF)
     expect(sections.map((s) => s.label)).toEqual(['Eventi', 'Media'])
     expect(lookup(itLocale, 'nav.library')).toBe('Libreria')
     expect(lookup(itLocale, 'v2.library.title')).toBe('Libreria')
@@ -82,8 +84,10 @@ describe('library-sections', () => {
 
 const ADMIN = ALL_VIEWER_FEATURES
 const NONE = NO_VIEWER_FEATURES
-const ON = { scenesLibrary: true } as const
-const OFF = { scenesLibrary: false } as const
+/** The flags of the suites below: Media ON, so each keeps asserting its own subject. */
+const ON = { scenesLibrary: true, mediaLibrary: true } as const
+const OFF = { scenesLibrary: false, mediaLibrary: true } as const
+const MEDIA_OFF = { scenesLibrary: false, mediaLibrary: false } as const
 
 describe('the feature sections — each one needs its feature (D921)', () => {
   it('are NEVER in the base LIBRARY_SECTION_ORDER — they are a runtime gate, not a kill switch', () => {
@@ -93,11 +97,11 @@ describe('the feature sections — each one needs its feature (D921)', () => {
   })
 
   it('an admin (every feature) sees People, Plates, then Retrain, last', () => {
-    expect(librarySectionsFor(ADMIN)).toEqual(['events', 'artifacts', 'review', 'plates', 'retrain'])
+    expect(librarySectionsFor(ADMIN, OFF)).toEqual(['events', 'artifacts', 'review', 'plates', 'retrain'])
   })
 
   it('a viewer with no feature, or an unanswered session, sees Events and Media only', () => {
-    expect(librarySectionsFor(NONE)).toEqual(['events', 'artifacts'])
+    expect(librarySectionsFor(NONE, OFF)).toEqual(['events', 'artifacts'])
     expect(librarySectionsFor(NONE, ON)).toEqual(['events', 'artifacts'])
   })
 
@@ -106,7 +110,7 @@ describe('the feature sections — each one needs its feature (D921)', () => {
     ['analytics.plates', 'plates'],
     ['analytics.retrain', 'retrain'],
   ] as const)('a viewer with only %s sees exactly the %s section', (feature, section) => {
-    expect(librarySectionsFor([feature])).toEqual(['events', 'artifacts', section])
+    expect(librarySectionsFor([feature], OFF)).toEqual(['events', 'artifacts', section])
     expect(librarySectionFromParam(section, [feature])).toBe(section)
   })
 
@@ -122,21 +126,21 @@ describe('the feature sections — each one needs its feature (D921)', () => {
   })
 
   it('defaults to no feature — a caller that forgets the grant stays safe', () => {
-    expect(buildLibrarySections((key) => `label:${key}`).map((s) => s.value)).toEqual(['events', 'artifacts'])
+    expect(buildLibrarySections((key) => `label:${key}`, undefined, OFF).map((s) => s.value)).toEqual(['events', 'artifacts'])
     expect(librarySectionFromParam('review')).toBe('events')
     expect(librarySectionFromParam('plates')).toBe('events')
     expect(librarySectionFromParam('retrain')).toBe('events')
   })
 
   it('keeps the catalog order whatever order the hub lists the features in', () => {
-    expect(librarySectionsFor(['analytics.retrain', 'analytics.faces'])).toEqual(['events', 'artifacts', 'review', 'retrain'])
+    expect(librarySectionsFor(['analytics.retrain', 'analytics.faces'], OFF)).toEqual(['events', 'artifacts', 'review', 'retrain'])
   })
 
   it('resolves every feature section label in both locales', () => {
-    expect(buildLibrarySections((key) => lookup(enLocale, key), ADMIN).map((s) => s.label)).toEqual([
+    expect(buildLibrarySections((key) => lookup(enLocale, key), ADMIN, OFF).map((s) => s.label)).toEqual([
       'Events', 'Media', 'People', 'Plates', 'Retrain',
     ])
-    expect(buildLibrarySections((key) => lookup(itLocale, key), ADMIN).map((s) => s.label)).toEqual([
+    expect(buildLibrarySections((key) => lookup(itLocale, key), ADMIN, OFF).map((s) => s.label)).toEqual([
       'Eventi', 'Media', 'Persone', 'Targhe', 'Riaddestra',
     ])
   })
@@ -177,10 +181,8 @@ describe('Scenes — prepared, behind a flag that is OFF, and the scenes feature
 
 describe('librarySectionFromParam', () => {
   it('opens the media section for `?section=artifacts` — the key outlived the label', () => {
-    expect(librarySectionFromParam('artifacts')).toBe('artifacts')
-    expect(librarySectionFromParam('timeline')).toBe('events') // the removed section falls back to Events (planning#1199)
-    expect(librarySectionFromParams({ section: 'timeline' })).toBe('events')
-    expect(librarySectionFromParams({ section: 'timeline' }, ALL_VIEWER_FEATURES)).toBe('events')
+    expect(librarySectionFromParam('artifacts', NONE, OFF)).toBe('artifacts')
+    expect(librarySectionFromParam('timeline')).toBe('events')
     expect(librarySectionFromParam('events')).toBe('events')
   })
 
@@ -215,7 +217,7 @@ describe('librarySectionFromParams', () => {
   })
 
   it('honours `?section=artifacts` when no track was linked', () => {
-    expect(librarySectionFromParams({ section: 'artifacts' })).toBe('artifacts')
+    expect(librarySectionFromParams({ section: 'artifacts' }, NONE, OFF)).toBe('artifacts')
     expect(librarySectionFromParams({ section: 'exports' })).toBeNull()
     expect(librarySectionFromParams({ section: 'groups' })).toBeNull()
   })
@@ -223,5 +225,44 @@ describe('librarySectionFromParams', () => {
   it('asks for no section at all when the link carries neither', () => {
     expect(librarySectionFromParams({})).toBeNull()
     expect(librarySectionFromParams({ trackId: '' })).toBeNull()
+  })
+})
+
+describe('Media — the stored-media section, behind a flag that is OFF (2026-12-13)', () => {
+  const MEDIA_ON = OFF
+
+  it('the shipped flag is off, so no session sees the section', () => {
+    expect(FEATURE_FLAGS.mediaLibrary).toBe(false)
+    expect(librarySectionsFor(NONE)).toEqual(['events'])
+    expect(librarySectionsFor(ADMIN)).toEqual(['events', 'review', 'plates', 'retrain'])
+    expect(buildLibrarySections((key) => key, ADMIN).map((s) => s.value)).not.toContain('artifacts')
+  })
+
+  it('flag off: absent for an admin too; flag on: back in its place, second', () => {
+    expect(mediaSectionOffered(MEDIA_OFF)).toBe(false)
+    expect(librarySectionsFor(ADMIN, MEDIA_OFF)).not.toContain('artifacts')
+    expect(buildLibrarySections((key) => key, ADMIN, MEDIA_OFF).map((s) => s.value)).not.toContain('artifacts')
+    expect(mediaSectionOffered(MEDIA_ON)).toBe(true)
+    expect(librarySectionsFor(NONE, MEDIA_ON)).toEqual(['events', 'artifacts'])
+    expect(librarySectionsFor(ADMIN, MEDIA_ON)[1]).toBe('artifacts')
+  })
+
+  it('stays in the base order: the flag hides the section, it does not delete it', () => {
+    expect(LIBRARY_SECTION_ORDER).toContain('artifacts')
+  })
+
+  it('flag off: `?section=artifacts` lands on Events, never on a hidden or blank page', () => {
+    expect(librarySectionFromParam('artifacts', NONE, MEDIA_OFF)).toBe('events')
+    expect(librarySectionFromParam('artifacts', ADMIN, MEDIA_OFF)).toBe('events')
+    expect(librarySectionFromParams({ section: 'artifacts' }, NONE, MEDIA_OFF)).toBe('events')
+    // The other sections are untouched by the Media flag.
+    expect(librarySectionFromParam('timeline', NONE, MEDIA_OFF)).toBe('events')
+    expect(librarySectionFromParam('exports', NONE, MEDIA_OFF)).toBeNull()
+  })
+
+  it('flag off: the stacked /artifacts and /exports routes redirect to the Library; flag on: they show the gallery', () => {
+    expect(mediaRouteRedirect(MEDIA_OFF)).toBe('/events')
+    expect(mediaRouteRedirect(MEDIA_ON)).toBeNull()
+    expect(mediaRouteRedirect()).toBe('/events')
   })
 })

@@ -4,7 +4,9 @@
  * testable in the repo's node test environment, like `nc-tabs.ts`.
  *
  *   • Events    — the track-centric events page (`EventsScreen`).
- *   • Artifacts — LABELLED **Media** since 2026-09-13; the key, the `?section=`
+ *   • Artifacts — behind `FEATURE_FLAGS.mediaLibrary` (OFF since 2026-12-13),
+ *                 decided by {@link mediaSectionOffered}, not in the page.
+ *                 LABELLED **Media** since 2026-09-13; the key, the `?section=`
  *                 value and the `/artifacts` route keep the old word because
  *                 bookmarks and deep links carry them, and a word is not worth
  *                 breaking a link for. The label lives in the locales alone.
@@ -41,7 +43,7 @@ import { NO_VIEWER_FEATURES, type ViewerFeatureId } from '../hooks/viewer-featur
 /** Discriminant for the Library's subsections. */
 export type LibrarySectionKey = 'events' | 'artifacts' | 'review' | 'plates' | 'scenes' | 'retrain'
 
-/** Ordered sections shown in the shell. */
+/** The base sections, in order. Media (`artifacts`) is offered only while its flag is on. */
 export const LIBRARY_SECTION_ORDER: readonly LibrarySectionKey[] = ['events', 'artifacts']
 
 /** The subsection shown when the tab first opens. */
@@ -66,8 +68,8 @@ const FEATURE_SECTIONS: readonly { readonly section: LibrarySectionKey; readonly
 ]
 
 /**
- * The sections a session actually sees: {@link LIBRARY_SECTION_ORDER} plus,
- * appended last, each feature section whose feature `granted` holds — never
+ * The sections a session actually sees: {@link LIBRARY_SECTION_ORDER} (Media
+ * only while {@link mediaSectionOffered}) plus, appended last, each feature section whose feature `granted` holds — never
  * one for an unknown session (fail-closed; a section the hub will refuse is
  * worse than no section).
  */
@@ -78,7 +80,30 @@ export function librarySectionsFor(
   const extra = FEATURE_SECTIONS.filter(({ section, feature }) =>
     section === 'scenes' ? scenesSectionOffered(granted, flags) : granted.includes(feature),
   ).map(({ section }) => section)
-  return [...LIBRARY_SECTION_ORDER, ...extra]
+  const base = LIBRARY_SECTION_ORDER.filter((section) => section !== 'artifacts' || mediaSectionOffered(flags))
+  return [...base, ...extra]
+}
+
+/**
+ * Whether the Media section (key `artifacts`) is offered. THE place it is
+ * decided: the build flag alone, for every session. The page itself
+ * (`ArtifactsScreen`) carries no such rule.
+ */
+export function mediaSectionOffered(flags: FeatureFlags = FEATURE_FLAGS): boolean {
+  return flags.mediaLibrary
+}
+
+/** Where a link into the Media page lands while the section is off. */
+export const MEDIA_OFF_FALLBACK_ROUTE = '/events'
+
+/**
+ * Where the stacked `/artifacts` and `/exports` routes send their visitor, or
+ * `null` to show the gallery. While Media is off an old bookmark or deep link
+ * lands on the Library's Events page rather than on a page the app no longer
+ * offers.
+ */
+export function mediaRouteRedirect(flags: FeatureFlags = FEATURE_FLAGS): typeof MEDIA_OFF_FALLBACK_ROUTE | null {
+  return mediaSectionOffered(flags) ? null : MEDIA_OFF_FALLBACK_ROUTE
 }
 
 /**
@@ -113,6 +138,9 @@ export function buildLibrarySections(
  * secretly redirected. A deep link that named the old section keeps whatever the
  * tab was showing instead of being bounced somewhere the operator did not ask
  * for; the STACKED `/exports` route is the alias that still lands on the media.
+ * `?section=artifacts` while Media is off clamps to Events, like a feature
+ * section the session does not hold: the link named a real page, so it is
+ * answered with the Library's default instead of being ignored.
  */
 export function librarySectionFromParam(
   param: string | readonly string[] | undefined,
@@ -130,8 +158,8 @@ export function librarySectionFromParam(
 /** The Library section that no longer exists. */
 const REMOVED_SECTION_PARAM = 'timeline'
 
-/** `?section=` values offered only with their feature (Scenes only while its flag is on). */
-const FEATURE_SECTION_PARAMS: readonly string[] = ['review', 'plates', 'retrain']
+/** `?section=` values offered only with their feature (Scenes only while its flag is on; Media clamps while its flag is off). */
+const FEATURE_SECTION_PARAMS: readonly string[] = ['review', 'plates', 'retrain', 'artifacts']
 
 /** The query params the Library tab can be opened with. */
 export interface LibraryLinkParams {

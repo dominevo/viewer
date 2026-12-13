@@ -48,6 +48,7 @@ import { GridSizesScreen } from '../GridSizesScreen.js'
 import { GridViewScreen } from '../GridViewScreen.js'
 import { WallScreen } from '../WallScreen.js'
 import { LibraryScreen } from '../LibraryScreen.js'
+import { mediaSectionOffered } from '../library-sections.js'
 import { LoginScreen } from '../LoginScreen.js'
 import { AlarmSettingsScreen } from '../notifications/AlarmSettingsScreen.js'
 import { NotificationCenterScreen } from '../notifications/NotificationCenterScreen.js'
@@ -269,7 +270,9 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
     element: () => h(LibraryScreen),
     expectKeyContent: async () => {
       await seesText(t('v2.library.sections.events'))
-      await seesText(t('v2.library.sections.artifacts'))
+      // Media is behind `FEATURE_FLAGS.mediaLibrary`: off, the segment is not drawn at all.
+      if (mediaSectionOffered()) await seesText(t('v2.library.sections.artifacts'))
+      else expect(screen.queryAllByText(t('v2.library.sections.artifacts'))).toHaveLength(0)
     },
   },
   'LoginScreen.tsx': {
