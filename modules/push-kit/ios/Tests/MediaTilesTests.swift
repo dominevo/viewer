@@ -17,18 +17,77 @@ final class MediaHandOverTests: XCTestCase {
     XCTAssertEqual(items[0].url.absoluteString, "https://h.example.com/a.jpg?x=1:2")
   }
 
-  func testLiveAudioIconAndNonWebURLsAreNotMedia() throws {
+  func testLiveIconAndNonWebURLsAreNotMedia() throws {
     let payload = try parse([
-      "LIVE:https://h.example.com/embed", "LIVE_GRANT:https://h.example.com/g", "AUDIO:https://h.example.com/a.mp3",
+      "LIVE:https://h.example.com/embed", "LIVE_GRANT:https://h.example.com/g",
       "ICON:https://h.example.com/i.png", "IMAGE:file:///etc/passwd", "IMAGE:javascript:1", "GIF:data:image/gif;base64,AA",
       "VIDEO:https://h.example.com/ok.mp4",
     ])
     XCTAssertEqual(MediaHandOver.items(for: payload).map(\.kind), [.video])
   }
 
-  func testListIsCappedAtFour() throws {
-    let payload = try parse((0..<7).map { "IMAGE:https://h.example.com/\($0).jpg" })
-    XCTAssertEqual(MediaHandOver.items(for: payload).count, MediaHandOver.maxItems)
+  func testEightItemsAreKeptAndTheNinthIsDroppedAndLogged() throws {
+    XCTAssertEqual(MediaHandOver.maxItems, 8)
+    let payload = try parse((0..<9).map { "IMAGE:https://h.example.com/\($0).jpg?sig=SECRETSIG" })
+    let parsed = MediaHandOver.parse(for: payload)
+    XCTAssertEqual(parsed.items.count, 8)
+    XCTAssertEqual(parsed.items.last?.url.path, "/7.jpg")
+    XCTAssertEqual(parsed.drops, [MediaHandOver.Drop(kind: "IMAGE", reason: .overLimit)])
+
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("drops-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = PushKitLogStore(directory: dir, maxEntries: 50, flushInterval: 60)
+    MediaHandOver.log(parsed.drops, to: PushKitLog(subsystem: "test", source: "nse", store: store))
+    store.flush()
+    let lines = store.readLogs(source: "nse")
+    XCTAssertEqual(lines.count, 1)
+    XCTAssertEqual(lines.first?.metadata?["reason"], "over-limit")
+    XCTAssertEqual(lines.first?.metadata?["kind"], "IMAGE")
+    let raw = String(describing: lines)
+    XCTAssertFalse(raw.contains("SECRETSIG"))
+    XCTAssertFalse(raw.contains("h.example.com"))
+  }
+
+  func testUnknownKindAndBadURLAreDroppedWithTheirReason() throws {
+    let payload = try parse([
+      "BOGUS:https://h.example.com/a", "IMAGE:file:///etc/passwd", "ICON:https://h.example.com/i.png",
+      "LIVE:https://h.example.com/embed", "GIF:https://h.example.com/a.gif",
+    ])
+    let parsed = MediaHandOver.parse(for: payload)
+    XCTAssertEqual(parsed.items.map(\.kind), [.gif])
+    XCTAssertEqual(
+      parsed.drops,
+      [MediaHandOver.Drop(kind: "other", reason: .unknownKind), MediaHandOver.Drop(kind: "IMAGE", reason: .badURL)])
+  }
+
+  func testAudioIsAcceptedAndOrderIsPreserved() throws {
+    let payload = try parse([
+      "LIVE_GRANT:https://h.example.com/g", "IMAGE:https://h.example.com/a.jpg", "GIF:https://h.example.com/a.gif",
+      "VIDEO:https://h.example.com/a.mp4", "AUDIO:https://h.example.com/a.m4a", "IMAGE:https://h.example.com/b.jpg",
+    ])
+    let items = MediaHandOver.items(for: payload)
+    XCTAssertEqual(items.map(\.kind), [.image, .gif, .video, .audio, .image])
+    XCTAssertEqual(items[3].byteCap, AttachmentPolicy.audioCap)
+    let back = MediaHandOver.items(fromUserInfo: [PushKitUserInfo.media: try XCTUnwrap(MediaHandOver.userInfoValue(for: payload))])
+    XCTAssertEqual(back, items)
+  }
+
+  func testAudioMapsToAnAudioTileAfterTheClipAndNeverIsTheDefault() {
+    func item(_ kind: MediaItem.Kind, _ name: String) -> MediaItem {
+      MediaItem(kind: kind, url: URL(string: "https://h.example.com/\(name)")!)
+    }
+    let model = MediaTileModel.build(
+      items: [item(.image, "s"), item(.audio, "a"), item(.image, "o"), item(.video, "v")], hasLive: true)
+    XCTAssertEqual(model.tiles.map(\.kind), [.live, .still, .clip, .audio, .otherStill])
+    XCTAssertNil(model.tiles.first { $0.kind == .audio }?.posterID)
+    XCTAssertEqual(model.defaultID, "m0")
+    // Audio is the pane only when it is all the push has.
+    XCTAssertEqual(MediaTileModel.build(items: [item(.audio, "a")], hasLive: false).tiles.first?.kind, .audio)
+  }
+
+  func testAFullStripIsWiderThanASmallPhoneSoItScrolls() {
+    XCTAssertGreaterThan(MediaStripMetrics.contentWidth(tiles: 9), 320)  // live + 8 items
+    XCTAssertEqual(MediaStripMetrics.contentWidth(tiles: 0), 0)
   }
 
   func testNoMediaMeansNoUserInfoValue() throws {
@@ -147,5 +206,7 @@ final class MediaCacheTests: XCTestCase {
     XCTAssertEqual(MediaText.text(.retry, preferredLanguages: ["it-IT"]), "Riprova")
     XCTAssertEqual(MediaText.text(.retry, preferredLanguages: ["en-US"]), "Retry")
     XCTAssertEqual(MediaText.text(.unavailable, preferredLanguages: []), "Unavailable")
+    XCTAssertEqual(MediaText.text(.audio, preferredLanguages: ["it-IT"]), "Audio")
+    XCTAssertEqual(MediaText.text(.audio, preferredLanguages: ["en-US"]), "Audio")
   }
 }

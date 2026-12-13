@@ -35,6 +35,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// What the pane shows now (tile, state, poster): the same signature again does not restart a clip or a live view.
   private var displayedSignature: String?
   private var notificationID = ""
+  /// The audio tile the viewer tapped; it starts playing as soon as its file is shown.
+  private var autoplayID: String?
   private var legacyStill: (url: URL, kind: AttachmentPolicy.MediaKind)?
 
   override func viewDidDisappear(_ animated: Bool) {
@@ -61,7 +63,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     strip.translatesAutoresizingMaskIntoConstraints = false
     strip.heightAnchor.constraint(equalToConstant: MediaStrip.height).isActive = true
     strip.isHidden = true
-    strip.onSelect = { [weak self] id in self?.choose(id) }
+    strip.onSelect = { [weak self] id in self?.choose(id, userTapped: true) }
     strip.onRetry = { [weak self] id in self?.session?.retry(id) }
 
     controlsRow.translatesAutoresizingMaskIntoConstraints = false
@@ -166,7 +168,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     controls?.reset(hasGrant: grantURL != nil)
     controlsFedID = nil
 
-    let items = MediaHandOver.items(fromUserInfo: content.userInfo)
+    let parsed = MediaHandOver.parse(fromUserInfo: content.userInfo)
+    MediaHandOver.log(parsed.drops, to: log)
+    let items = parsed.items
     let model = MediaTileModel.build(items: items, hasLive: liveURL != nil || grantURL != nil)
     legacyStill = items.isEmpty ? attachment : nil
     let prefetcher = MediaPrefetcher(appGroup: (try? PushKitConfig.load())?.appGroup, log: log)
@@ -205,8 +209,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     return model.tiles.first { $0.item?.kind == wanted }?.id
   }
 
-  private func choose(_ id: String) {
-    guard let session, session.model.tile(id: id) != nil else { return }
+  private func choose(_ id: String, userTapped: Bool = false) {
+    guard let session, let tile = session.model.tile(id: id) else { return }
+    // Audio plays only when the viewer picked it: it is never started by the notification opening.
+    autoplayID = userTapped && tile.kind == .audio ? id : nil
     session.select(id)
     strip.select(id)
     display(id)
@@ -220,7 +226,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     case .ready(let url):
       strip.setState(.ready, for: id)
       if let tile = session.model.tile(id: id), tile.kind != .live,
-        let image = MediaView.downsampled(url, maxPixels: 240), tile.item?.kind != .video
+        let image = MediaView.downsampled(url, maxPixels: 240), tile.item?.kind != .video, tile.item?.kind != .audio
       {
         strip.setPicture(image, for: id)
       }
@@ -262,6 +268,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     switch state {
     case .ready(let url)?:
       mediaView.show(fileURL: url, kind: Self.paneKind(item.kind))
+      if autoplayID == id {
+        autoplayID = nil
+        mediaView.play()
+      }
     case .failed?:
       mediaView.showLoading(posterFileURL: tile.posterID == nil ? nil : poster)
       mediaView.showNotice(MediaText.text(.unavailable))
@@ -275,6 +285,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     case .image: return .image
     case .gif: return .gif
     case .video: return .video
+    case .audio: return .audio
     }
   }
 

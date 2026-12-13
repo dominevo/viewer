@@ -31,8 +31,8 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
   var onPlaybackChange: ((Bool) -> Void)?
 
   var isPlayable: Bool { kind == .video || kind == .audio }
-  /// Audio keeps the system's play / pause overlay; a clip draws its own controls.
-  var usesSystemOverlay: Bool { kind == .audio }
+  /// A clip and an audio file both draw their own controls (play / pause, progress); no system overlay.
+  var usesSystemOverlay: Bool { false }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -94,6 +94,12 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
       attachPlayer(fileURL)
       imageView.image = UIImage(systemName: "waveform")?.withTintColor(.white, renderingMode: .alwaysOriginal)
       imageView.contentMode = .center
+      if let player {
+        let bar = VideoControls(player: player)
+        bar.onPlaybackChange = { [weak self] playing in self?.onPlaybackChange?(playing) }
+        addSubview(bar)
+        controls = bar
+      }
     case .live:
       break  // a live view has no file; it goes through `showLive`
     }

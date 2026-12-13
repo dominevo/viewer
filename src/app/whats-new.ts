@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.83',
+    date: '2026-12-13',
+    notes: {
+      en: ['Notifications show up to 8 media items, and audio plays in the strip'],
+      it: ["Le notifiche mostrano fino a 8 contenuti e l'audio si ascolta nella barra"],
+    },
+  },
+  {
     version: '0.1.82',
     date: '2026-12-12',
     notes: {

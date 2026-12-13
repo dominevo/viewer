@@ -7,6 +7,7 @@ public struct MediaItem: Equatable {
     case image = "IMAGE"
     case gif = "GIF"
     case video = "VIDEO"
+    case audio = "AUDIO"
   }
 
   public let kind: Kind
@@ -25,12 +26,34 @@ public struct MediaItem: Equatable {
 /// extension decides what goes into the clear `userInfo` and the content extension reads it back through the
 /// same checks (web URLs only, known kinds only, a short list).
 public enum MediaHandOver {
-  /// The hub sends up to four media entries; anything past that is ignored.
-  public static let maxItems = 4
+  /// The hub sends up to eight media entries (four to an older app); anything past that is dropped and logged.
+  public static let maxItems = 8
+
+  /// Why an entry did not reach the strip. Never carries a URL.
+  public struct Drop: Equatable {
+    public enum Reason: String, Equatable {
+      case overLimit = "over-limit"
+      case unknownKind = "unknown-kind"
+      case badURL = "bad-url"
+    }
+    /// The declared kind when it is one the strip knows, else `other`.
+    public let kind: String
+    public let reason: Reason
+  }
+
+  public struct Parsed: Equatable {
+    public let items: [MediaItem]
+    public let drops: [Drop]
+  }
+
+  /// Attachment types that are not strip media at all (a live page, its grant, the sender avatar): not a drop.
+  private static let nonMediaTypes: Set<String> = [AttachmentPolicy.liveMediaType, LiveGrant.mediaType, "ICON"]
 
   /// Payload order, only the kinds the extension can show and only web URLs.
-  public static func items(for payload: PushPayload) -> [MediaItem] {
-    items(from: payload.attachments.map { ($0.mediaType, $0.url) })
+  public static func items(for payload: PushPayload) -> [MediaItem] { parse(for: payload).items }
+
+  public static func parse(for payload: PushPayload) -> Parsed {
+    parse(pairs: payload.attachments.map { ($0.mediaType, $0.url) })
   }
 
   /// The `userInfo` value to set, nil when the payload carries no media.
@@ -41,29 +64,62 @@ public enum MediaHandOver {
   }
 
   public static func items(fromUserInfo userInfo: [AnyHashable: Any]) -> [MediaItem] {
-    guard let raw = userInfo[PushKitUserInfo.media] as? [[String: Any]] else { return [] }
-    return items(
-      from: raw.compactMap { entry in
-        guard let kind = entry["kind"] as? String, let url = entry["url"] as? String else { return nil }
-        return (kind, url)
+    parse(fromUserInfo: userInfo).items
+  }
+
+  public static func parse(fromUserInfo userInfo: [AnyHashable: Any]) -> Parsed {
+    guard let raw = userInfo[PushKitUserInfo.media] as? [[String: Any]] else { return Parsed(items: [], drops: []) }
+    return parse(
+      pairs: raw.map { entry in
+        ((entry["kind"] as? String) ?? "", (entry["url"] as? String) ?? "")
       })
   }
 
-  private static func items(from pairs: [(String, String)]) -> [MediaItem] {
-    var result: [MediaItem] = []
-    for (type, raw) in pairs {
-      guard let kind = MediaItem.Kind(rawValue: type.uppercased()), let url = URL(string: raw),
-        AttachmentPolicy.isDownloadable(url)
-      else { continue }
-      result.append(MediaItem(kind: kind, url: url))
-      if result.count == maxItems { break }
+  /// One line per dropped entry: its kind, the reason and the position. Counts and kinds only, never a URL.
+  public static func log(_ drops: [Drop], to log: PushKitLog) {
+    for drop in drops {
+      log.warning("media entry dropped", ["kind": drop.kind, "reason": drop.reason.rawValue])
     }
-    return result
+  }
+
+  private static func parse(pairs: [(String, String)]) -> Parsed {
+    var result: [MediaItem] = []
+    var drops: [Drop] = []
+    for (type, raw) in pairs {
+      let upper = type.uppercased()
+      if nonMediaTypes.contains(upper) { continue }
+      guard let kind = MediaItem.Kind(rawValue: upper) else {
+        drops.append(Drop(kind: "other", reason: .unknownKind))
+        continue
+      }
+      guard let url = URL(string: raw), AttachmentPolicy.isDownloadable(url) else {
+        drops.append(Drop(kind: kind.rawValue, reason: .badURL))
+        continue
+      }
+      if result.count == maxItems {
+        drops.append(Drop(kind: kind.rawValue, reason: .overLimit))
+        continue
+      }
+      result.append(MediaItem(kind: kind, url: url))
+    }
+    return Parsed(items: result, drops: drops)
+  }
+}
+
+/// The strip's geometry, shared with the view so the tests can pin that a full strip scrolls instead of clipping.
+public enum MediaStripMetrics {
+  public static let tileWidth: Double = 84
+  public static let spacing: Double = 8
+  public static let margin: Double = 12
+
+  public static func contentWidth(tiles: Int) -> Double {
+    guard tiles > 0 else { return 0 }
+    return Double(tiles) * tileWidth + Double(tiles - 1) * spacing + 2 * margin
   }
 }
 
 public enum MediaTileKind: Equatable {
-  case live, still, gif, clip, otherStill
+  case live, still, gif, clip, audio, otherStill
 }
 
 public struct MediaTile: Equatable {
@@ -91,7 +147,7 @@ public struct MediaTileModel: Equatable {
 
   public func tile(id: String) -> MediaTile? { tiles.first { $0.id == id } }
 
-  /// Order: live, the still, the GIF, the clip, then the other stills in hub order.
+  /// Order: live, the still, the GIF, the clip, the audio, then the other stills in hub order.
   public static func build(items: [MediaItem], hasLive: Bool) -> MediaTileModel {
     let stillIndex = items.firstIndex { $0.kind == .image }
     let stillID = stillIndex.map { "m\($0)" }
@@ -101,11 +157,13 @@ public struct MediaTileModel: Equatable {
       switch item.kind {
       case .image:
         let isStill = index == stillIndex
-        media.append((isStill ? 0 : 3, index, MediaTile(id: id, kind: isStill ? .still : .otherStill, item: item, posterID: nil)))
+        media.append((isStill ? 0 : 4, index, MediaTile(id: id, kind: isStill ? .still : .otherStill, item: item, posterID: nil)))
       case .gif:
         media.append((1, index, MediaTile(id: id, kind: .gif, item: item, posterID: stillID)))
       case .video:
         media.append((2, index, MediaTile(id: id, kind: .clip, item: item, posterID: stillID)))
+      case .audio:
+        media.append((3, index, MediaTile(id: id, kind: .audio, item: item, posterID: nil)))
       }
     }
     var tiles = media.sorted { ($0.rank, $0.index) < ($1.rank, $1.index) }.map(\.tile)
@@ -176,7 +234,7 @@ public enum MediaCache {
 
 /// Short texts of the content extension. Two languages, like `FallbackText`: the extension has no catalog.
 public enum MediaText {
-  public enum Label { case live, gif, clip, unavailable, retry }
+  public enum Label { case live, gif, clip, audio, unavailable, retry }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     let italian = preferredLanguages.first.map { $0.lowercased().hasPrefix("it") } ?? false
@@ -184,6 +242,7 @@ public enum MediaText {
     case (.live, _): return "LIVE"
     case (.gif, _): return "GIF"
     case (.clip, _): return "Clip"
+    case (.audio, _): return "Audio"
     case (.unavailable, true): return "Non disponibile"
     case (.unavailable, false): return "Unavailable"
     case (.retry, true): return "Riprova"

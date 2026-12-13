@@ -222,9 +222,10 @@ final class NotificationService: UNNotificationServiceExtension {
   /// it fetches the other items when the view opens. Only the first still is downloaded here, so the collapsed
   /// push stays fast.
   private func handOverMedia(_ payload: PushPayload, to content: UNMutableNotificationContent) {
-    let media = payload.attachments.filter { MediaItem.Kind(rawValue: $0.mediaType) != nil }
+    let parsed = MediaHandOver.parse(for: payload)
+    MediaHandOver.log(parsed.drops, to: log)
     guard let value = MediaHandOver.userInfoValue(for: payload) else {
-      if !media.isEmpty { log.warning("media refused: no acceptable URL", ["count": media.count]) }
+      if !parsed.drops.isEmpty { log.warning("media refused: no acceptable entry", ["dropped": parsed.drops.count]) }
       return
     }
     content.userInfo[PushKitUserInfo.media] = value
@@ -235,7 +236,10 @@ final class NotificationService: UNNotificationServiceExtension {
     guard
       // The still first: a GIF or a clip is never the collapsed picture while a still exists.
       let first = payload.attachments.first(where: { $0.mediaType == MediaItem.Kind.image.rawValue })
-        ?? payload.attachments.first(where: { AttachmentPolicy.byteCap(mediaType: $0.mediaType) != nil })
+        // Audio is never the collapsed picture: it reaches the strip through the hand-over only.
+        ?? payload.attachments.first(where: {
+          $0.mediaType != MediaItem.Kind.audio.rawValue && AttachmentPolicy.byteCap(mediaType: $0.mediaType) != nil
+        })
     else { return }
     guard let url = URL(string: first.url), let cap = AttachmentPolicy.byteCap(mediaType: first.mediaType) else {
       log.warning("attachment URL is not valid", ["type": first.mediaType])

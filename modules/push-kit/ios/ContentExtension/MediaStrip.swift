@@ -1,6 +1,6 @@
 import UIKit
 
-/// The row of tappable tiles under the main pane: live, the still, the GIF, the clip, other cameras' stills.
+/// The row of tappable tiles under the main pane: live, the still, the GIF, the clip, the audio, other cameras' stills.
 /// A GIF or clip tile shows the still as its poster with a kind badge; a tile whose file failed shows an error
 /// and a retry action instead.
 final class MediaStrip: UIScrollView {
@@ -20,9 +20,9 @@ final class MediaStrip: UIScrollView {
     super.init(frame: frame)
     showsHorizontalScrollIndicator = false
     row.axis = .horizontal
-    row.spacing = 8
+    row.spacing = CGFloat(MediaStripMetrics.spacing)
     row.isLayoutMarginsRelativeArrangement = true
-    row.layoutMargins = UIEdgeInsets(top: 4, left: 12, bottom: 4, right: 12)
+    row.layoutMargins = UIEdgeInsets(top: 4, left: CGFloat(MediaStripMetrics.margin), bottom: 4, right: CGFloat(MediaStripMetrics.margin))
     row.translatesAutoresizingMaskIntoConstraints = false
     addSubview(row)
     NSLayoutConstraint.activate([
@@ -75,7 +75,7 @@ private final class TileView: UIControl {
     clipsToBounds = true
     backgroundColor = .secondarySystemFill
     translatesAutoresizingMaskIntoConstraints = false
-    widthAnchor.constraint(equalToConstant: 84).isActive = true
+    widthAnchor.constraint(equalToConstant: CGFloat(MediaStripMetrics.tileWidth)).isActive = true
     heightAnchor.constraint(equalToConstant: MediaStrip.height - 8).isActive = true
     picture.contentMode = .scaleAspectFill
     picture.clipsToBounds = true
@@ -83,8 +83,8 @@ private final class TileView: UIControl {
     picture.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     picture.isUserInteractionEnabled = false
     addSubview(picture)
-    if tile.kind == .live {
-      picture.image = UIImage(systemName: "dot.radiowaves.left.and.right")
+    if tile.kind == .live || tile.kind == .audio {
+      picture.image = UIImage(systemName: tile.kind == .live ? "dot.radiowaves.left.and.right" : "waveform")
       picture.contentMode = .center
       picture.tintColor = .label
     }
@@ -99,6 +99,7 @@ private final class TileView: UIControl {
     case .live: badge.text = MediaText.text(.live)
     case .gif: badge.text = MediaText.text(.gif)
     case .clip: badge.text = MediaText.text(.clip)
+    case .audio: badge.text = MediaText.text(.audio)
     case .still, .otherStill: badge.text = nil
     }
     badge.isHidden = badge.text == nil
@@ -130,7 +131,7 @@ private final class TileView: UIControl {
   }
 
   func setPicture(_ image: UIImage?) {
-    guard tile.kind != .live else { return }
+    guard tile.kind != .live, tile.kind != .audio else { return }
     picture.image = image
   }
 
