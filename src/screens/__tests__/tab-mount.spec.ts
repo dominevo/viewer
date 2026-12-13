@@ -32,7 +32,6 @@ import { mountScreen } from '../../testing/mount.js'
 import { NotificationCenterScreen } from '../notifications/NotificationCenterScreen.js'
 import { LibraryScreen } from '../LibraryScreen.js'
 import { CamerasScreen } from '../CamerasScreen.js'
-import { GridsScreen } from '../GridsScreen.js'
 import { SettingsScreen } from '../SettingsScreen.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
@@ -65,7 +64,6 @@ const HUB_WITH_SESSION = { 'auth.me': ME }
 
 const TABS: readonly (readonly [string, () => React.ReactElement])[] = [
   ['Cameras', () => React.createElement(CamerasScreen)],
-  ['Grids', () => React.createElement(GridsScreen)],
   ['Library', () => React.createElement(LibraryScreen)],
   [
     'Notifications',

@@ -468,6 +468,7 @@ export function GridViewScreen({
   // why that matters on an N-tile wall).
   const [openPanel, setOpenPanel] = useState<GridCellPanel | null>(null)
   const wallIds = useMemo(() => wallCameras.map((c) => c.id), [wallCameras])
+  const wallNames = useMemo(() => new Map(wallCameras.map((c) => [c.id, c.name] as const)), [wallCameras])
   // A camera hidden / removed / filtered out from under an open panel closes it.
   const cellPanel = useMemo(() => resolveCellPanel(openPanel, wallIds), [openPanel, wallIds])
   const panelCamera = useMemo(
@@ -834,6 +835,7 @@ export function GridViewScreen({
       {showTimeline ? (
         <GridWallTimeline
           deviceIds={wallIds}
+          cameraNames={wallNames}
           wall={wall}
           title={title}
           onBack={goBack}

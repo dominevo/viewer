@@ -14,7 +14,6 @@ import React from "react";
 
 import { useAppStore } from "../../apps/app-store.js";
 import { Plus, RefreshCw } from "../../lib/icons.js";
-import { GridsScreen } from "../../screens/GridsScreen.js";
 import { useGridStore, type Grid } from "../../store/grid-store.js";
 import { mountScreen, TEST_SERVER_ID } from "../../testing/mount.js";
 import { resetRouterStub, setTestPathname } from "../../testing/native-stubs/expo-router.js";
