@@ -81,6 +81,7 @@ export function ShellStrip({ title, railShown, back = true, onReload, header = n
       subtitle={header?.subtitle}
       actions={inline}
       overflowActions={moved}
+      logo={header?.logo}
     />
   )
 }
