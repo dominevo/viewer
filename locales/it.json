@@ -656,7 +656,8 @@
       "positionTop": "In alto",
       "positionBottom": "In basso",
       "fullscreen": "Schermo intero",
-      "exitFullscreen": "Esci dallo schermo intero"
+      "exitFullscreen": "Esci dallo schermo intero",
+      "saveAs": "Salva come griglia"
     },
     "gridShare": {
       "title": "Condividi \"{{name}}\"",

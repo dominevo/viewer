@@ -156,6 +156,8 @@ interface GridViewScreenProps {
 export interface WallTabHosting {
   readonly fullscreen: boolean
   readonly onToggleFullscreen: () => void
+  /** Saves the derived / ad-hoc grid on screen as an own grid; the bar shows the button only then. */
+  readonly onSaveAsGrid?: (cameraIds: readonly number[]) => void
 }
 
 /** Local id stamped on the transient ad-hoc grid object (never persisted). */
@@ -662,6 +664,11 @@ export function GridViewScreen({
     <GridControlBar
       onBack={barBack}
       onEdit={goEdit}
+      onSaveAs={
+        isAdhoc && tab?.onSaveAsGrid !== undefined
+          ? () => tab.onSaveAsGrid?.(grid?.cameraIds ?? [])
+          : undefined
+      }
       anyPaused={anyPaused}
       onTogglePause={toggleMassPause}
       cameras={wallCameras}

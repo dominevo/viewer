@@ -656,7 +656,8 @@
       "positionTop": "Top",
       "positionBottom": "Bottom",
       "fullscreen": "Fullscreen",
-      "exitFullscreen": "Exit fullscreen"
+      "exitFullscreen": "Exit fullscreen",
+      "saveAs": "Save as grid"
     },
     "gridShare": {
       "title": "Share \"{{name}}\"",

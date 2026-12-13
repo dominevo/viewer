@@ -32,6 +32,7 @@ import { useShellHeader } from '../shell/use-shell-header.js'
 import { useBottomNavInset } from '../navigation/bottom-nav-inset.js'
 import { useCameras } from '../data/use-cameras.js'
 import { useCameraAreas } from '../data/use-camera-areas.js'
+import { saveWallGridAs } from '../grid/wall-save-as-grid.js'
 import { stabilizeMotionMembers } from '../grid/wall-motion-members.js'
 import { useMotionRecency } from '../data/use-motion-recency.js'
 import { useUserScope } from '../hooks/use-user-scope.js'
@@ -84,6 +85,7 @@ export function WallScreen(): React.JSX.Element {
   const gridsHydrated = useGridStore((s) => s.hydrated)
   const hydrateGrids = useGridStore((s) => s.hydrate)
   const createGrid = useGridStore((s) => s.createGrid)
+  const setGridCameras = useGridStore((s) => s.setGridCameras)
   const lastKey = useWallLastGridStore((s) => s.key)
   const lastHydrated = useWallLastGridStore((s) => s.hydrated)
   const hydrateLast = useWallLastGridStore((s) => s.hydrate)
@@ -183,6 +185,23 @@ export function WallScreen(): React.JSX.Element {
       setPickerOpen(true)
     })
   }
+  // "Save as grid": the derived grid on screen becomes the operator's own, the
+  // tab moves to it, and the builder opens so it can be renamed.
+  const saveAsGrid = (cameraIds: readonly number[]): void => {
+    if (serverId === null) return
+    const saved = saveWallGridAs({
+      name: title ?? '',
+      defaultName: t('v2.grids.defaultName'),
+      serverId,
+      cameraIds,
+      createGrid,
+      setGridCameras,
+    })
+    rememberGrid(saved.key)
+    router.setParams({ grid: saved.key })
+    router.push(`/grid/${saved.id}/edit`)
+  }
+
   const pick = (value: string): void => {
     if (value === NEW_GRID_VALUE) {
       if (serverId === null) return
@@ -292,6 +311,7 @@ export function WallScreen(): React.JSX.Element {
           title={title ?? ''}
           fullscreen={fullscreen}
           onToggleFullscreen={() => setFullscreen((v) => !v)}
+          onSaveAsGrid={saveAsGrid}
         />
       )}
       {fullscreen ? (
@@ -325,11 +345,12 @@ interface WallGridViewProps {
   readonly title: string
   readonly fullscreen: boolean
   readonly onToggleFullscreen: () => void
+  readonly onSaveAsGrid: (cameraIds: readonly number[]) => void
 }
 
 /** The wall of one picker entry: a saved grid as itself, anything else as a derived grid. */
-function WallGridView({ entry, title, fullscreen, onToggleFullscreen }: WallGridViewProps): React.JSX.Element {
-  const tab = { fullscreen, onToggleFullscreen }
+function WallGridView({ entry, title, fullscreen, onToggleFullscreen, onSaveAsGrid }: WallGridViewProps): React.JSX.Element {
+  const tab = { fullscreen, onToggleFullscreen, onSaveAsGrid }
   if (entry.grid !== null) return <GridViewScreen gridId={entry.grid.id} tab={tab} />
   return (
     <GridViewScreen
