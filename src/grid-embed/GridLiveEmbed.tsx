@@ -60,6 +60,8 @@ import {
   type TileRect,
 } from './embed-messages.js'
 import { useGridEmbedPlaybackSink } from './use-grid-embed-playback.js'
+import { createGridEmbedLogRouter } from './grid-embed-log.js'
+import { log } from '../lib/logger.js'
 
 interface GridLiveEmbedProps {
   readonly devices: readonly number[]
@@ -373,6 +375,15 @@ export function GridLiveEmbed({
     return () => sub()
   }, [reconnect])
 
+  const logRouter = useMemo(
+    () =>
+      createGridEmbedLogRouter({
+        info: (scope, msg, data) => log.info(scope, msg, data),
+        debug: (scope, msg, data) => log.debug(scope, msg, data),
+      }),
+    [],
+  )
+
   const handleMessage = useCallback(
     (event: WebViewMessageEvent): void => {
       // Proof the page's script is running — see `reportEmbedAlive`.
@@ -422,6 +433,9 @@ export function GridLiveEmbed({
         case 'tileResize':
           onTileResize?.(msg.deviceId, msg.cw, msg.ch)
           break
+        case 'log':
+          logRouter.route(msg)
+          break
         case 'layout':
           // Tile rects (for native overlay anchoring) — consumed by the screen
           // if it tracks them; no-op here.
@@ -440,6 +454,7 @@ export function GridLiveEmbed({
       onTileResize,
       onStateChange,
       onPlaybackSupported,
+      logRouter,
     ],
   )
 

@@ -96,6 +96,14 @@ type VideoWithFrameCallback = HTMLVideoElement & {
   cancelVideoFrameCallback?: (handle: number) => void
 }
 
+/** What the watchdog knew when it fired — so the reconnect can be logged with its reason. */
+export interface StallRecovery {
+  /** ms since the last presented frame (the stall length); never null once armed. */
+  readonly sinceLastFrameMs: number
+  /** 1-based recovery attempt in the current run of stalls. */
+  readonly attempt: number
+}
+
 export interface StallWatchdogOptions {
   /** Element containing the `<video>` (the embed owns the tile wrapper). */
   readonly containerRef: React.RefObject<HTMLElement | null>
@@ -103,7 +111,7 @@ export interface StallWatchdogOptions {
    *  fight the error path over a tile that is legitimately connecting. */
   readonly playing: boolean
   /** Fired when a stall is confirmed. The caller rebuilds the session. */
-  readonly onRecover: () => void
+  readonly onRecover: (stall: StallRecovery) => void
   readonly stallMs?: number
   /** Test seam — injected clock. */
   readonly now?: () => number
@@ -199,12 +207,16 @@ export function useStallWatchdog(options: StallWatchdogOptions): StallWatchdogSt
       if (attemptsRef.current >= MAX_RECOVERY_ATTEMPTS) return
 
       const attempt = attemptsRef.current
+      const lastFrameAt = lastFrameAtRef.current
       attemptsRef.current = attempt + 1
       // Re-arm the clock so one stall produces ONE recovery, not one per tick.
       lastFrameAtRef.current = now
       cooldownUntilRef.current = now + recoveryBackoffMs(attempt + 1) + stallMs
       setState({ recovering: true, attempts: attempt + 1 })
-      onRecoverRef.current()
+      onRecoverRef.current({
+        sinceLastFrameMs: lastFrameAt === null ? 0 : Math.max(0, now - lastFrameAt),
+        attempt: attempt + 1,
+      })
     }, TICK_MS)
     return () => clearInterval(iv)
   }, [playing, stallMs])

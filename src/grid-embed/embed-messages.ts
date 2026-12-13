@@ -74,6 +74,8 @@ export type GridHostMessage =
   /** This camera should occupy `cw × ch` TRACKS of the wall's grid. Sizes, never
    *  a rectangle: see {@link GridCellSpan}. */
   | { readonly type: 'tileResize'; readonly deviceId: number; readonly cw: number; readonly ch: number }
+  /** A diagnostic the page reports (e.g. a tile reconnect); `data.deviceId` names the camera. */
+  | { readonly type: 'log'; readonly scope: string; readonly msg: string; readonly data?: unknown }
   | { readonly type: 'layout'; readonly tiles: readonly { readonly deviceId: number; readonly rect: TileRect }[] }
 
 /**
@@ -172,6 +174,10 @@ export function coerceGridHostMessage(data: unknown): GridHostMessage | null {
         return null
       if (!Number.isFinite(m.cw) || !Number.isFinite(m.ch)) return null
       return { type: 'tileResize', deviceId: m.deviceId, cw: m.cw, ch: m.ch }
+    }
+    case 'log': {
+      if (typeof m.scope !== 'string' || typeof m.msg !== 'string') return null
+      return { type: 'log', scope: m.scope, msg: m.msg, ...(m.data !== undefined ? { data: m.data } : {}) }
     }
     case 'layout': {
       if (!Array.isArray(m.tiles)) return null
