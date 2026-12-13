@@ -303,7 +303,8 @@ export function WallScreen(): React.JSX.Element {
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]}>
-      {selected.cameraIds.length === 0 ? (
+      {/* A saved grid with no camera still gets its own empty state ("Add cameras"), not the favourites one. */}
+      {selected.cameraIds.length === 0 && selected.grid === null ? (
         <View style={[styles.fill, styles.center, { paddingBottom: navInset }]}>
           <Heart size={40} color={colors.foregroundSubtle} />
           <Text style={[styles.emptyBody, { color: colors.foregroundMuted }]}>{t('v2.wall.favouritesEmpty')}</Text>
