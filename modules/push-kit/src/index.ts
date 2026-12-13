@@ -303,7 +303,7 @@ export async function stopRingTalkService(): Promise<void> {
 
 /**
  * Replaces the bucket snapshot the service extension reads for a push that carries only the bucket id. A binary
- * without the cache does nothing. Not yet called by the app: the hub's bucket list is not in this client's API.
+ * without the cache does nothing. The app fills it after each registered sync (src/notifications/registration/bucket-cache.ts).
  */
 export async function writeBucketCache(entries: readonly BucketCacheEntry[]): Promise<void> {
   if (native === null || typeof native.writeBucketCache !== 'function') return
