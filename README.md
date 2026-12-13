@@ -32,6 +32,26 @@ A multi-source camera app for React Native (Expo) supporting External hub, Separ
 - **Web/PWA**: `npx expo start --web`
 - **iOS/Android**: Requires a development build (see [DEVELOPMENT.md](./DEVELOPMENT.md))
 
+### Design gallery (no hub needed)
+
+A page that draws the shared components in their variants and states from static samples, for capturing the
+component set into a design file. Every block is named `Component / Variant=…, State=…` (visible text, `testID`
+and `nativeID`); a light/dark switch re-themes it; nothing on it reaches a hub or needs an account.
+
+```bash
+npm install
+npx expo start --web                  # open http://localhost:8081/dev/gallery
+# or a static export you can serve anywhere:
+EXPO_PUBLIC_DESIGN_GALLERY=1 npx expo export --platform web --output-dir dist-gallery
+npx serve -s dist-gallery             # -s: single-page fallback; open /dev/gallery
+```
+
+A development run and a build made with `EXPO_PUBLIC_DESIGN_GALLERY=1` open `/dev/gallery` without signing in.
+In any other build the route sends you to `/design-gallery`, which opens only for an administrator signed in to a
+hub. A sheet or picker opens from its button, or on load with `/dev/gallery?open=<block id>`. A new shared
+component under `src/components/ui/` needs a block in `src/gallery/entries/` (or an allowlist line with a reason
+in `src/gallery/gallery-registry.ts`); `npm run test:v2` fails until it has one.
+
 ### PWA shell
 
 `public/index.html` and `public/manifest.json` are RENDERED from
