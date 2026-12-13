@@ -1,13 +1,13 @@
 ---
 name: dominevo-viewer-release
-description: Use when shipping the Dominevo viewer — an OTA (`npm run release:ota:patch`), a native iOS/Android store release (`release:native:*`), a version bump, the hub web bundle (`build:orchestrator`), or advancing the `dominevo/` submodule pin in dominevo-server. Also for red viewer CI, EAS build failures, rotted patch-package patches, and the what's-new release notes.
+description: Use when shipping the Dominevo viewer — an OTA (`npm run release:ota:patch`), a native iOS/Android store release (`release:native:*`), a version bump, the hub web bundle (`build:orchestrator`), or advancing the `dominevo/` submodule pin in dominevo-server. Also for red viewer CI, native build failures (GitHub-hosted runners), rotted patch-package patches, and the what's-new release notes.
 ---
 
 # Shipping the Dominevo viewer
 
 The viewer is github.com/dominevo/viewer, consumed by dominevo-server as the
 `dominevo/` git submodule. One bundle reaches the operator three ways: the phone
-(EAS OTA or a store binary), the browser and desktop shell (the web bundle the
+(a hub OTA or a store binary), the browser and desktop shell (the web bundle the
 hub serves at `/viewer/dominevo/`), and dominevo-server's record of which viewer
 is current (the submodule pin plus the committed web bundle). Ship all three.
 
@@ -78,7 +78,7 @@ shipped version until the entry is added. Commit the entry before shipping:
 ```bash
 # in the viewer checkout (clean, on main, up to date)
 npm run release:ota:patch       # gates → bump → lockfile sync → sync:embed → commit + push → tag ota-<version>
-                                # CI (ota-release.yml) then runs `eas update` and creates the GitHub release
+                                # CI (ota-release.yml) then signs the hub tarballs and creates the GitHub release
 npm run build:orchestrator      # EXPO_PUBLIC_WEB_BASE_PATH=/viewer build:web + copy into the orchestrator
 # in dominevo-server
 dominevo deploy packages/addon-pipeline-orchestrator
@@ -88,11 +88,10 @@ git commit -m "chore: viewer v<version>" && git push
 
 - **No local `eas update`.** The `ota-<version>` tag starts
   `.github/workflows/ota-release.yml`: it checks the tag against `package.json`,
-  runs `eas update --channel production --environment production
-  --non-interactive --message <version> --json`, and creates GitHub release
+  builds and signs the per-platform hub tarballs (nothing goes to EAS), and creates GitHub release
   `ota-<version>` (title "Dominevo update <version> (OTA)", NOT latest — latest
   stays the native APK release). Notes: the `en` what's-new lines, the runtime it
-  reaches, the EAS update link and the commit subjects since the previous
+  reaches and the commit subjects since the previous
   `ota-*`/`beta-*` tag (bump commits skipped), from `scripts/lib/release-notes.js ota`.
   Watch the run (`gh run list --workflow ota-release.yml`) before building the
   hub bundle. Re-run by hand: `gh workflow run ota-release.yml -f tag=ota-<version>`.
@@ -130,45 +129,54 @@ literal on purpose — it is the OTA compatibility pin.
   `build:orchestrator`), syncs the lockfile, commits, pushes and pushes tag
   `beta-<version>`. Nothing is built locally; on failure `app.config.ts` is
   restored from `.backup`.
-  - The tag starts `.github/workflows/native-beta-release.yml`: job `android`
-    (EAS `beta-apk`, uploads the APK), job `ios` (EAS `production` with
-    `--auto-submit-with-profile production`, so TestFlight), then job `release`
-    creates ONE GitHub release `beta-<version>` with `dominevo-beta.apk` and notes
-    from `scripts/lib/release-notes.js`: install text, the `en` what's-new lines,
-    the TestFlight build line and both EAS build pages. If iOS fails the release
-    still publishes the APK and says iOS did not complete.
-  - The only secret is the `EXPO_TOKEN` repo secret; the App Store Connect
-    credentials are held on EAS (`eas.json` `submit.production` names only the
-    Apple team and app id).
+  - The tag starts `.github/workflows/native-beta-release.yml`, on GitHub-hosted
+    runners with NO EAS Build (planning#1203). Job `android` (ubuntu: `expo
+    prebuild -p android`, JDK 17, `./gradlew :app:assembleRelease`, signed by
+    `plugins/withAndroidReleaseSigning.js` from the keystore secrets, uploads
+    `dominevo-beta.apk`), job `ios` (macos-15, Xcode 26: `expo prebuild -p ios`,
+    `pod install`, `xcodebuild archive` + `-exportArchive` with automatic
+    signing through the App Store Connect API key, `xcrun altool --upload-app`
+    to TestFlight; the app and both push-kit extensions, service and content,
+    are signed automatically), then job `release` creates ONE GitHub release
+    `beta-<version>` with `dominevo-beta.apk` and notes from
+    `scripts/lib/release-notes.js`: install text, the `en` what's-new lines and
+    the TestFlight build line. If iOS fails the release still publishes the APK
+    and says iOS did not complete.
+  - Secrets (repo, names only): Android `ANDROID_KEYSTORE_BASE64`,
+    `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`;
+    iOS `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8_BASE64`; release
+    `SERVER_DISPATCH_TOKEN`. The Apple team id comes from `eas.json`
+    `submit.production.ios.appleTeamId`.
+  - Operator steps, once: (1) App Store Connect, Users and Access, Integrations,
+    create an API key with the App Manager role; store the key id, the issuer id
+    and the `.p8` (base64, one line) as the three `ASC_*` secrets. (2) Download
+    the existing Android upload keystore with `eas credentials` (Android,
+    production, "Download existing keystore"), keep the alias and passwords it
+    prints, and store them with the base64 keystore as the four `ANDROID_*`
+    secrets. Never paste a value into a file, a log or a chat.
   - The workflow refuses a tag that differs from `package.json`. Re-run by hand:
     `gh workflow run native-beta-release.yml -f tag=beta-<version>` (the tag must
     exist); an existing release gets the APK replaced (`--clobber`).
 - Never bump `runtimeVersion` in an OTA; always in a native release. Usual
   cadence: one store build, then OTA patches until the next native change.
 
-## 4. EAS gotchas
+## 4. Build gotchas
 
-- **Node is pinned to 24.17.0** in all three `eas.json` profiles, `.nvmrc` = 24,
-  and CI uses Node 24. npm 10 and npm 11 place some transitive deps differently,
+- **Node is pinned to 24.17.0** in `native-beta-release.yml` (`NODE_VERSION`), `.nvmrc` = 24,
+  and the other CI uses Node 24. npm 10 and npm 11 place some transitive deps differently,
   so a lockfile written by one fails `npm ci` under the other ("Missing: ws@…
-  from lock file"). Change the Node pin only together: `eas.json`, `.nvmrc`,
+  from lock file"). Change the Node pin only together: `native-beta-release.yml`, `.nvmrc`,
   `typecheck.yml`, and a lockfile regenerated with the matching npm.
 - **Lockfile sync on bump.** The lockfile's root `version` must follow
-  `package.json` or EAS `npm ci` fails. All three ship scripts run
+  `package.json` or CI `npm ci` fails. All three ship scripts run
   `npm install --package-lock-only` after the bump and commit `package-lock.json`.
-- **`eas-cli` is not a dependency.** `npx eas` fails with "could not determine
-  executable to run" without it; install `npm i -g eas-cli` (bin: `eas`).
-- **`EXPO_TOKEN` inline, never persisted:** `EXPO_TOKEN=<token> eas …`. Never
-  write it to a file, env file or shell profile.
-- **Diagnose a failed build:** `eas build:list --platform ios --limit 1`, then
-  `eas build:view <id> --json` (the `error` field). For the phase logs, GraphQL:
-  `POST https://api.expo.dev/graphql` with
-  `{"query":"{builds{byId(buildId:\"<id>\"){logFiles error{message}}}}"}` and
-  `Authorization: Bearer $EXPO_TOKEN`; fetch each `logFiles` URL
-  (newline-delimited JSON, grep `msg`).
-- Manual blocks: `npx eas build --platform ios --profile production`,
-  `npx eas submit --platform ios --latest`,
-  `npx eas update --environment production --channel production --auto`.
+- **`eas-cli` is not part of a release.** Only the OTA workflow still uses it,
+  for `eas env:exec production` (the EAS-held production environment variables).
+- **Diagnose a failed native build:** open the failed job of the
+  `native-beta-release.yml` run (`gh run view <id> --log-failed`). iOS: the
+  archive and export tails are in the job log; a signing error names the target
+  (app, or one of the two push-kit extensions) and the profile it could not make.
+  Re-run with `gh workflow run native-beta-release.yml -f tag=beta-<version>`.
 
 ## 5. patch-package rot
 
@@ -211,6 +219,6 @@ part of the ship chain.)
 
 - CI green on the commit you shipped (watched, not assumed).
 - `node scripts/lib/check-whats-new.js --version <shipped>` passes.
-- `eas update:list` (or the `ota-<version>` GitHub release) shows the update on channel `production`.
+- The `ota-<version>` GitHub release carries both platform tarballs.
 - The hub serves the new `.viewer-version`; the submodule pin and the embedded
   bundle are committed in dominevo-server (`node scripts/ship-viewer.mjs --check`).

@@ -222,6 +222,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // LAN HTTP. Not `android.usesCleartextTraffic` — that key is not on
     // ExpoConfig.Android and fails `tsc --noEmit` (viewer CI typecheck).
     "./plugins/withCleartextTraffic",
+    // Release signing from the CI environment; a no-op without ANDROID_KEYSTORE_PATH (planning#1203).
+    "./plugins/withAndroidReleaseSigning",
     // One update scope for the EAS server and every hub (planning#821).
     "./plugins/withFixedUpdatesScopeKey",
     // Alternate launcher icons (iOS + Android); the list lives in

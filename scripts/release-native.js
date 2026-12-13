@@ -8,7 +8,8 @@
  * versionCode together, writes public/native-release.json, commits, pushes, then
  * creates and pushes tag `beta-<version>`. That tag starts
  * .github/workflows/native-beta-release.yml: the APK build, the iOS build with
- * TestFlight submit, and ONE GitHub release. Nothing is built locally.
+ * TestFlight upload (GitHub-hosted runners, no EAS Build), and ONE GitHub
+ * release. Nothing is built locally.
  */
 
 const fs = require("fs");

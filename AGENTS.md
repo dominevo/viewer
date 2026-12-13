@@ -67,7 +67,7 @@ npm run sync:embed         # Build web + self-contained OTA embed artifacts
 npm run build:orchestrator # Web build with /viewer base path + copy into addon-pipeline-orchestrator assets
 npm run prebuild:clean     # Regenerate ios/ and android/ from scratch
 npm run release:ota:patch   # Bump patch, push, tag ota-<version>; CI signs the hub tarballs + GitHub release (no EAS)
-npm run release:native:patch  # iOS + Android: bump, push, tag beta-<version>; CI builds both and publishes the GitHub release
+npm run release:native:patch  # iOS + Android: bump, push, tag beta-<version>; GitHub-hosted runners build both (no EAS Build) and publish the GitHub release
 ```
 
 The proven ship chain for an app change: whats-new entry → `npm run release:ota:patch` (OTA, CI) → `npm run build:orchestrator` → `dominevo deploy packages/addon-pipeline-orchestrator` (from dominevo-server) → commit the submodule pin + embedded bundle in dominevo-server and push. Details: `.claude/skills/dominevo-viewer-release/SKILL.md`.
