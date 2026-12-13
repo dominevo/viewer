@@ -5151,6 +5151,28 @@
       "emptyTitle": "Ancora nessuna telecamera",
       "emptyBodyAdmin": "Le telecamere si aggiungono dall'amministrazione dell'hub. Compaiono qui appena una è collegata.",
       "openAdmin": "Apri l'amministrazione dell'hub"
+    },
+    "gallery": {
+      "title": "Galleria del design",
+      "intro": "I componenti condivisi nelle loro varianti e nei loro stati, disegnati con dati di esempio. Nulla qui parla con un hub.",
+      "theme": "Tema",
+      "themeLight": "Chiaro",
+      "themeDark": "Scuro",
+      "back": "Indietro",
+      "blockCount": "{{count}} blocchi",
+      "sectionActions": "Pulsanti, chip e badge",
+      "sectionRows": "Righe delle impostazioni e card",
+      "sectionData": "Navigazione, campi e avanzamento",
+      "sectionSheets": "Fogli e selettori",
+      "sectionPlayer": "Controlli del player",
+      "sectionTokens": "Token",
+      "tokensColors": "Colori",
+      "tokensSpacing": "Spaziatura",
+      "tokensRadius": "Raggio",
+      "tokensType": "Scala tipografica",
+      "tokensControl": "Dimensioni di controlli e icone",
+      "typeSample": "Ma la volpe col suo balzo",
+      "opensWith": "I fogli si aprono dal loro pulsante, o al caricamento con ?open=<id blocco>."
     }
   },
   "prototype": {

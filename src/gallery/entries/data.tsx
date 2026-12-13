@@ -1,0 +1,77 @@
+// i18n-ok-file: sample fixture text of the design gallery (planning#1208); never shown to an operator
+import React from 'react'
+import { View, StyleSheet } from 'react-native'
+import { useTheme } from '../../theme/theme-provider.js'
+import { SPACING } from '../../theme/tokens.js'
+import { CodeBlock } from '../../components/ui/CodeBlock.js'
+import { JobProgress } from '../../components/ui/JobProgress.js'
+import { LogView } from '../../components/ui/LogView.js'
+import type { LogViewLine } from '../../components/ui/log-view-model.js'
+import { ProgressStrip } from '../../components/ui/ProgressStrip.js'
+import { ScopeBar } from '../../components/ui/ScopeBar.js'
+import { SearchField } from '../../components/ui/SearchField.js'
+import { SecretField } from '../../components/ui/SecretField.js'
+import { SegmentedControl } from '../../components/ui/SegmentedControl.js'
+import { SegmentedTabs } from '../../components/ui/SegmentedTabs.js'
+import { Sparkline } from '../../components/ui/Sparkline.js'
+import { StatTile } from '../../components/ui/StatTile.js'
+import type { GalleryEntry } from '../gallery-types.js'
+
+const noop = (): void => undefined
+const F = 'src/components/ui/'
+
+const SERIES = [12, 18, 15, 30, 42, null, null, 35, 28, 40, 55, 48]
+const LOGS: readonly LogViewLine[] = [
+  { id: '1', time: '2026-12-13T10:20:30.100Z', level: 'debug', message: 'poll tick', scope: 'scheduler' },
+  { id: '2', time: '2026-12-13T10:20:31.200Z', level: 'info', message: 'runner started', scope: 'orchestrator' },
+  { id: '3', time: '2026-12-13T10:20:32.300Z', level: 'warn', message: 'slow response from node-2 (1.8 s)', scope: 'mesh' },
+  { id: '4', time: '2026-12-13T10:20:33.400Z', level: 'error', message: 'update failed: EACCES', scope: 'updater' },
+]
+
+function StripFixture({ progress }: { readonly progress: { readonly kind: 'known'; readonly fraction: number } | { readonly kind: 'unknown' } }): React.JSX.Element {
+  const { colors } = useTheme()
+  return <ProgressStrip progress={progress} width={280} color={colors.primary} trackColor={colors.border} height={4} />
+}
+
+const NAV_OPTIONS = [{ value: 'live', label: 'Live' }, { value: 'recorded', label: 'Recorded' }, { value: 'events', label: 'Events' }]
+
+export const DATA_ENTRIES: readonly GalleryEntry[] = [
+  { file: `${F}SegmentedControl.tsx`, component: 'SegmentedControl', variant: 'solid', state: 'default', render: () => <SegmentedControl options={NAV_OPTIONS} value="live" onChange={noop} /> },
+  { file: `${F}SegmentedControl.tsx`, component: 'SegmentedControl', variant: 'solid-small', state: 'default', render: () => <SegmentedControl size="sm" options={NAV_OPTIONS} value="recorded" onChange={noop} /> },
+  { file: `${F}ScopeBar.tsx`, component: 'ScopeBar', variant: 'glass', state: 'default', render: () => <ScopeBar safeArea={false} options={NAV_OPTIONS} value="events" onChange={noop} /> },
+  {
+    file: `${F}SegmentedTabs.tsx`, component: 'SegmentedTabs', variant: 'counts', state: 'default',
+    render: () => <SegmentedTabs options={[{ id: 'nodes', label: 'Nodes' }, { id: 'addons', label: 'Addons', count: 12 }, { id: 'logs', label: 'Logs', disabled: true }]} value="addons" onChange={noop} />,
+  },
+  {
+    file: `${F}SegmentedTabs.tsx`, component: 'SegmentedTabs', variant: 'scrolling', state: 'default',
+    render: () => <SegmentedTabs options={['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, label: `Section ${id.toUpperCase()}` }))} value="c" onChange={noop} />,
+  },
+  { file: `${F}SearchField.tsx`, component: 'SearchField', variant: 'default', state: 'empty', render: () => <SearchField value="" onChange={noop} placeholder="Search addons" /> },
+  { file: `${F}SearchField.tsx`, component: 'SearchField', variant: 'default', state: 'filled', render: () => <SearchField value="pipeline" onChange={noop} placeholder="Search addons" /> },
+  { file: `${F}SecretField.tsx`, component: 'SecretField', variant: 'stored', state: 'set', render: () => <SecretField label="API token" isSet change={{ kind: 'keep' }} onChange={noop} /> },
+  { file: `${F}SecretField.tsx`, component: 'SecretField', variant: 'empty', state: 'not-set', render: () => <SecretField label="API token" isSet={false} change={{ kind: 'keep' }} onChange={noop} /> },
+  { file: `${F}SecretField.tsx`, component: 'SecretField', variant: 'stored', state: 'clearing', render: () => <SecretField label="API token" isSet change={{ kind: 'clear' }} onChange={noop} /> },
+  { file: `${F}SecretField.tsx`, component: 'SecretField', variant: 'empty', state: 'error', render: () => <SecretField label="API token" isSet={false} change={{ kind: 'keep' }} onChange={noop} error="Required" /> },
+  {
+    file: `${F}StatTile.tsx`, component: 'StatTile', variant: 'value', state: 'trend-down',
+    render: () => <View style={styles.row}><StatTile label="CPU" value={42} unit="%" trend={{ delta: 3, goodWhen: 'down' }}><Sparkline samples={SERIES} label="CPU, last 12 readings" /></StatTile></View>,
+  },
+  { file: `${F}StatTile.tsx`, component: 'StatTile', variant: 'value', state: 'unknown', render: () => <View style={styles.row}><StatTile label="Memory" value={null} unit="GB" /></View> },
+  { file: `${F}Sparkline.tsx`, component: 'Sparkline', variant: 'primary', state: 'gap', render: () => <Sparkline samples={SERIES} label="With a gap" /> },
+  { file: `${F}Sparkline.tsx`, component: 'Sparkline', variant: 'warning', state: 'isolated-points', render: () => <Sparkline samples={[null, 4, null, 9, null]} label="Isolated points" tone="warning" /> },
+  { file: `${F}Sparkline.tsx`, component: 'Sparkline', variant: 'muted', state: 'empty', render: () => <Sparkline samples={[]} label="Empty" tone="muted" /> },
+  { file: `${F}JobProgress.tsx`, component: 'JobProgress', variant: 'job', state: 'queued', render: () => <JobProgress title="Update addon-pipeline" state={{ kind: 'queued' }} /> },
+  { file: `${F}JobProgress.tsx`, component: 'JobProgress', variant: 'job', state: 'running', render: () => <JobProgress title="Update addon-pipeline" state={{ kind: 'running', progress: { kind: 'known', fraction: 0.62 } }} /> },
+  { file: `${F}JobProgress.tsx`, component: 'JobProgress', variant: 'job', state: 'succeeded', render: () => <JobProgress title="Restart runner" state={{ kind: 'succeeded' }} /> },
+  { file: `${F}JobProgress.tsx`, component: 'JobProgress', variant: 'job', state: 'failed', render: () => <JobProgress title="Update addon-ai" state={{ kind: 'failed', error: { name: 'EACCES', message: 'permission denied' } }} onRetry={noop} /> },
+  { file: `${F}ProgressStrip.tsx`, component: 'ProgressStrip', variant: 'known', state: 'default', render: () => <StripFixture progress={{ kind: 'known', fraction: 0.4 }} /> },
+  { file: `${F}ProgressStrip.tsx`, component: 'ProgressStrip', variant: 'unknown', state: 'sweeping', render: () => <StripFixture progress={{ kind: 'unknown' }} /> },
+  { file: `${F}LogView.tsx`, component: 'LogView', variant: 'lines', state: 'default', render: () => <View style={styles.logs}><LogView lines={LOGS} /></View> },
+  { file: `${F}CodeBlock.tsx`, component: 'CodeBlock', variant: 'json', state: 'default', render: () => <CodeBlock code={{ node: 'hub-main', runners: [{ id: 'pipeline', state: 'running' }] }} /> },
+]
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: SPACING.lg, alignItems: 'flex-start' },
+  logs: { height: 200 },
+})

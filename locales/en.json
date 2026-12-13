@@ -5151,6 +5151,28 @@
       "emptyTitle": "No cameras yet",
       "emptyBodyAdmin": "Cameras are added in the hub's admin. They appear here as soon as one is connected.",
       "openAdmin": "Open hub admin"
+    },
+    "gallery": {
+      "title": "Design gallery",
+      "intro": "Shared components in their variants and states, drawn from static samples. Nothing here talks to a hub.",
+      "theme": "Theme",
+      "themeLight": "Light",
+      "themeDark": "Dark",
+      "back": "Back",
+      "blockCount": "{{count}} blocks",
+      "sectionActions": "Buttons, chips and badges",
+      "sectionRows": "Settings rows and cards",
+      "sectionData": "Navigation, fields and progress",
+      "sectionSheets": "Sheets and pickers",
+      "sectionPlayer": "Player chrome",
+      "sectionTokens": "Tokens",
+      "tokensColors": "Colours",
+      "tokensSpacing": "Spacing",
+      "tokensRadius": "Radius",
+      "tokensType": "Type scale",
+      "tokensControl": "Control and icon sizes",
+      "typeSample": "The quick brown fox",
+      "opensWith": "Sheets open from their button, or on load with ?open=<block id>."
     }
   },
   "prototype": {
