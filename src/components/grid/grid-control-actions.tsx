@@ -82,7 +82,7 @@ export interface GridActionsInput {
    * The clock button: is the timeline's chrome drawn?
    *
    * Absent ⟺ no button, which is a phone: this page mounts no timeline below
-   * the tablet threshold (`shouldMountGridTimeline`), so there is nothing to
+   * the page has no timeline to draw (the clock appears once the page can scrub), so there is nothing to
    * show or hide and a control that does nothing is worse than a missing one.
    *
    * It does NOT mount and unmount the timeline: the wall is the timeline's

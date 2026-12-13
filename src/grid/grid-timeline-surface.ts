@@ -15,12 +15,12 @@
  * decisions of the old gate survive here because they were about the SURFACE,
  * not about that component:
  *
- *  1. **A phone gets no timeline on this page.** The wall is what the operator
- *     opened, and 152 pt (or a rail) off a 430 pt-wide window is most of it.
- *     The old gate asked `min(width,height) >= TABLET_MIN_SIDE`; this asks
- *     {@link isTabletViewport}, which is the SAME constant read off the device
- *     screen when there is one — one definition of tablet, and the one the
- *     theater's own layout already uses.
+ *  1. **Every window gets the timeline, a phone included (planning#1199).**
+ *     The Wall scrubs from it, and the phone is where it is wanted most. It
+ *     costs the wall nothing until the operator draws it: the chrome is a
+ *     hidden state of a host that stays mounted (the clock button flips it),
+ *     and a hidden chrome issues no timeline read. On a narrow window it is
+ *     the stacked column, the same shape a tablet in portrait gets.
  *  2. **Landscape docks the chrome as a right rail, portrait as a band below.**
  *     That is exactly `resolveDetailLayoutMode`'s `wide` / `stack`, so the grid
  *     page does not decide it a second time: it asks the same function the
@@ -38,19 +38,19 @@
  */
 import type { ViewStyle } from 'react-native'
 
-import { isTabletViewport, type ViewportInput } from '../hooks/sidebar-rules.js'
+import type { ViewportInput } from '../hooks/sidebar-rules.js'
 import type { DetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
 
 /**
  * Does the grid page lay out a timeline at all?
  *
- * A phone is excluded in BOTH orientations, which is the guarantee "il telefono
- * non cambia in nulla" is asserted through: with this false the page renders
- * exactly the tree it rendered before the timeline existed, and no batched
- * timeline read is issued at all.
+ * Always: the Wall's scrub lives on it, on a phone as on a tablet. The input
+ * stays in the signature so the one call site and its spec keep naming the
+ * viewport this decision reads, and so the gate can come back without a
+ * second signature.
  */
-export function shouldMountGridTimeline(input: ViewportInput): boolean {
-  return isTabletViewport(input)
+export function shouldMountGridTimeline(_input: ViewportInput): boolean {
+  return true
 }
 
 /**

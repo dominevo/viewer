@@ -306,20 +306,14 @@ describe('the mechanism, in the source', () => {
   })
 })
 
-describe('the phone is unchanged', () => {
-  it('no clock button, because there is no timeline here to toggle', async () => {
+describe('the phone has the clock too (planning#1199)', () => {
+  it('a clock button toggles the timeline on a phone', async () => {
     setTestViewport(IPHONE_PORTRAIT)
     seedGrid()
     const root = await openGrid()
-    await waitFor(() => expect(callsTo('deviceManager.listAll').length).toBeGreaterThan(0))
     await act(async () => undefined)
 
-    // A POSITIVE control: the bar itself IS on screen, so "no clock" is not
-    // simply "no control bar".
     expect(root.querySelector('[aria-label="Stream quality"]')).not.toBeNull()
-    expect(root.querySelector(CLOCK_BUTTON)).toBeNull()
-    for (const state of ['shown', 'hidden'] as const) {
-      expect(chromeIs(root, state)).toBe(false)
-    }
+    expect(root.querySelector(CLOCK_BUTTON)).not.toBeNull()
   })
 })

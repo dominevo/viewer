@@ -19,12 +19,10 @@ import {
 const NATIVE = { isWeb: false } as const
 const WEB = { isWeb: true } as const
 
-describe('shouldMountGridTimeline — a phone never gets one', () => {
-  it('excludes a phone in portrait AND in landscape', () => {
-    // Both, on purpose: keying off width alone reads a 932×430 phone as a
-    // tablet, which is the defect the sidebar rules already paid for once.
-    expect(shouldMountGridTimeline({ width: 430, height: 932, ...NATIVE })).toBe(false)
-    expect(shouldMountGridTimeline({ width: 932, height: 430, ...NATIVE })).toBe(false)
+describe('shouldMountGridTimeline — every window gets one (planning#1199)', () => {
+  it('includes a phone in portrait AND in landscape', () => {
+    expect(shouldMountGridTimeline({ width: 430, height: 932, ...NATIVE })).toBe(true)
+    expect(shouldMountGridTimeline({ width: 932, height: 430, ...NATIVE })).toBe(true)
   })
 
   it('includes a tablet in both orientations', () => {
@@ -32,17 +30,8 @@ describe('shouldMountGridTimeline — a phone never gets one', () => {
     expect(shouldMountGridTimeline({ width: 1194, height: 834, ...NATIVE })).toBe(true)
   })
 
-  it('asks the DEVICE screen on native, so a split view keeps its timeline', () => {
-    // An iPad in a narrow Split View has a phone-shaped window and is still an
-    // iPad. `screenMinSide` is what says so, and it is the same input every
-    // other layout rule in the app reads.
-    expect(
-      shouldMountGridTimeline({ width: 400, height: 1000, screenMinSide: 834, ...NATIVE }),
-    ).toBe(true)
-  })
-
-  it('on web the WINDOW is the device — a narrow window gets no timeline', () => {
-    expect(shouldMountGridTimeline({ width: 400, height: 1000, ...WEB })).toBe(false)
+  it('and a narrow or wide web window', () => {
+    expect(shouldMountGridTimeline({ width: 400, height: 1000, ...WEB })).toBe(true)
     expect(shouldMountGridTimeline({ width: 1400, height: 900, ...WEB })).toBe(true)
   })
 })

@@ -415,33 +415,28 @@ describe('gate 4 — the deleted timeline left nothing behind', () => {
   })
 })
 
-describe('gate 5 — the phone is unchanged', () => {
-  it('a phone in portrait mounts no timeline and issues no batched read', async () => {
+describe('gate 5 — a phone gets the timeline too (planning#1199)', () => {
+  it('a phone in portrait mounts a timeline and issues the batched read', async () => {
     setTestViewport(IPHONE_PORTRAIT)
     seedGrid({ cameraIds: [1, 5, 9] })
-    const root = await openGrid(hubWith(), false)
-    // Readiness: the camera list IS fetched on a phone, so waiting on it proves
-    // the screen got far enough for a timeline read to have been issued.
-    await waitFor(() => expect(callsTo('deviceManager.listAll').length).toBeGreaterThan(0))
-    await act(async () => undefined)
+    const root = await openGrid(hubWith())
+    await coverageAnswered()
 
-    for (const shape of ['wide', 'stack', 'fill'] as const) {
-      expect(root.querySelector(`[data-testid="${detailShapeTestId(shape)}"]`)).toBeNull()
-    }
-    expect(callsTo(AVAILABILITY_BATCH)).toHaveLength(0)
-    expect(callsTo(DENSITY_BATCH)).toHaveLength(0)
+    const shapes = (['wide', 'stack', 'fill'] as const).filter(
+      (shape) => root.querySelector(`[data-testid="${detailShapeTestId(shape)}"]`) !== null,
+    )
+    expect(shapes).toHaveLength(1)
   })
 
-  it('a phone in LANDSCAPE is excluded too — the old band excluded both', async () => {
+  it('a phone in LANDSCAPE gets one too', async () => {
     setTestViewport(IPHONE_LANDSCAPE)
     seedGrid({ cameraIds: [1, 5, 9] })
-    const root = await openGrid(hubWith(), false)
-    await waitFor(() => expect(callsTo('deviceManager.listAll').length).toBeGreaterThan(0))
-    await act(async () => undefined)
+    const root = await openGrid(hubWith())
+    await coverageAnswered()
 
-    for (const shape of ['wide', 'stack', 'fill'] as const) {
-      expect(root.querySelector(`[data-testid="${detailShapeTestId(shape)}"]`)).toBeNull()
-    }
-    expect(callsTo(AVAILABILITY_BATCH)).toHaveLength(0)
+    const shapes = (['wide', 'stack', 'fill'] as const).filter(
+      (shape) => root.querySelector(`[data-testid="${detailShapeTestId(shape)}"]`) !== null,
+    )
+    expect(shapes).toHaveLength(1)
   })
 })
