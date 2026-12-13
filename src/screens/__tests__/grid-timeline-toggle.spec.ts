@@ -45,7 +45,7 @@ import { resetWebViewStub } from '../../testing/webview-control.js'
 import { useGridStore, type Grid } from '../../store/grid-store.js'
 import { GridViewScreen } from '../GridViewScreen.js'
 import { GRID_WALL_SLOT_TEST_ID } from '../../grid/grid-timeline-surface.js'
-import { TIMELINE_CHROME_TEST_ID } from '../../components/camera/theater/TheaterTimeline.js'
+import { TIMELINE_CHROME_TEST_ID } from '../../components/camera/theater/core/TimelineBodyHost.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
@@ -256,11 +256,13 @@ describe('the mechanism, in the source', () => {
 
   it('the chrome is hidden with `display: none`, not shrunk to nothing', () => {
     const src = read('src', 'components', 'camera', 'theater', 'TheaterTimeline.tsx')
-    expect(src).toContain(`chromeHidden: {\n    display: 'none',\n  },`)
+    const host = read('src', 'components', 'camera', 'theater', 'core', 'TimelineBodyHost.tsx')
+    expect(host).toContain(`chromeHidden: {\n    display: 'none',\n  },`)
     // Applied at all three placements: the stacked toolbar above the slot, the
-    // body, and the wide rail. A placement somebody forgets is a band that
-    // survives the toggle.
-    expect(src.match(/styles\.chromeHidden/g) ?? []).toHaveLength(3)
+    // body (inside the host), and the wide rail. A placement somebody forgets
+    // is a band that survives the toggle.
+    expect(src.match(/chromeHiddenStyle/g) ?? []).toHaveLength(3) // 1 import + 2 uses; the third placement is the host
+    expect(host).toContain('styles.chromeHidden : null')
   })
 
   it('the page never swaps the timeline for the bare wall', () => {
@@ -276,7 +278,8 @@ describe('the mechanism, in the source', () => {
   it('the hidden chrome stops reading, and freezes', () => {
     const src = read('src', 'components', 'camera', 'theater', 'TheaterTimeline.tsx')
     expect(src).toContain('useTimelineDeferral(props.loading) && !chromeHidden')
-    expect(src).toContain('frozen={panelOpen || chromeHidden}')
+    const host = read('src', 'components', 'camera', 'theater', 'core', 'TimelineBodyHost.tsx')
+    expect(host).toContain('frozen={panelOpen || chromeHidden}')
   })
 })
 

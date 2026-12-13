@@ -65,7 +65,7 @@ import { qualityBadgeKey, qualityLabelKey, QUALITY_ORDER } from '../stream-quali
 import { useTimelineFilter } from './use-timeline-filter.js'
 import { TimelineView } from './TimelineView.js'
 import { SendFrameToTrainingControl } from './SendFrameToTrainingControl.js'
-import { FreezeWhileCovered } from './FreezeWhileCovered.js'
+import { chromeHiddenStyle, TimelineBodyHost } from './core/TimelineBodyHost.js'
 import {
   TimelineBodyPanel,
   type TimelineDeviceBinding,
@@ -2215,15 +2215,62 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   // whose host paints an opaque background, so nothing shows through.
   const panelOpen = body.kind === 'panel'
   const bodyEl = (
-    <View
-      // One marker per state: `react-native-web` compiles `display: none` into
-      // an opaque class, so a mount test cannot read the chrome's visibility
-      // off its style. See `mount-test-observability`.
-      testID={TIMELINE_CHROME_TEST_ID[chromeHidden ? 'hidden' : 'shown']}
-      style={[styles.bodyStack, chromeHidden ? styles.chromeHidden : null]}
+    <TimelineBodyHost
+      chromeHidden={chromeHidden}
+      panelOpen={panelOpen}
+      panel={
+        body.kind === 'panel' ? (
+            <TimelineBodyPanel
+              panel={body.panel}
+              deviceId={props.deviceId}
+              onClose={panels.close}
+              filterBinding={{
+                filter,
+                onToggleKind: activityFilter.onToggleKind,
+                classes: availableClasses,
+                classFilter,
+                onToggleClass: activityFilter.onToggleClass,
+                onSetClasses: activityFilter.onSetClasses,
+                onReset: activityFilter.onReset,
+                eventKinds: activityFilter.eventKinds,
+              }}
+              dateBinding={{
+                scope: scopeIds,
+                selectedDayMs: dayFrom,
+                referenceMs: viewedEpoch,
+                nowMs,
+                onCommit: handleCommitDate,
+              }}
+              clusterBinding={{
+                onSeek: onDetailSeek,
+                seekAvailable: clusterSeekAvailable,
+              }}
+              deviceBinding={{
+                cameraName: props.name,
+                hasPtz: props.deviceBinding.hasPtz,
+                hasBattery: props.deviceBinding.hasBattery,
+                hasNetworkLink: props.deviceBinding.hasNetworkLink,
+                hasNavigation: props.deviceBinding.hasNavigation,
+                cameraJump: cameraJumpBinding,
+                // The Library timeline's multi-select: dropped here, the panel had
+                // nothing to render and the camera chip opened an empty body.
+                ...(props.deviceBinding.cameraScope !== undefined
+                  ? { cameraScope: props.deviceBinding.cameraScope }
+                  : {}),
+              }}
+              singleCamera={singleCamera}
+              // Supplied HERE, not by the screen: these are panel-to-panel
+              // navigation inside this body, like the capture menu's export.
+              managementBinding={{
+                onOpenStorage: openStorage,
+                onOpenEventStore: openEventStore,
+                onOpenLegend: openLegend,
+                onBackToViewOptions: backToViewOptions,
+              }}
+            />
+        ) : null
+      }
     >
-      <View style={styles.bodyLayer} pointerEvents={panelOpen ? 'none' : 'auto'}>
-        <FreezeWhileCovered frozen={panelOpen || chromeHidden}>
         <TimelineView
           onBodyLayout={handleBodyLayout}
           scrollerRef={scrub.scrollerRef}
@@ -2428,61 +2475,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             clipsActive: clipsMode,
           }}
         />
-        </FreezeWhileCovered>
-      </View>
-      {body.kind === 'panel' ? (
-        <View style={styles.panelLayer}>
-        <TimelineBodyPanel
-          panel={body.panel}
-          deviceId={props.deviceId}
-          onClose={panels.close}
-          filterBinding={{
-            filter,
-            onToggleKind: activityFilter.onToggleKind,
-            classes: availableClasses,
-            classFilter,
-            onToggleClass: activityFilter.onToggleClass,
-            onSetClasses: activityFilter.onSetClasses,
-            onReset: activityFilter.onReset,
-            eventKinds: activityFilter.eventKinds,
-          }}
-          dateBinding={{
-            scope: scopeIds,
-            selectedDayMs: dayFrom,
-            referenceMs: viewedEpoch,
-            nowMs,
-            onCommit: handleCommitDate,
-          }}
-          clusterBinding={{
-            onSeek: onDetailSeek,
-            seekAvailable: clusterSeekAvailable,
-          }}
-          deviceBinding={{
-            cameraName: props.name,
-            hasPtz: props.deviceBinding.hasPtz,
-            hasBattery: props.deviceBinding.hasBattery,
-            hasNetworkLink: props.deviceBinding.hasNetworkLink,
-            hasNavigation: props.deviceBinding.hasNavigation,
-            cameraJump: cameraJumpBinding,
-            // The Library timeline's multi-select: dropped here, the panel had
-            // nothing to render and the camera chip opened an empty body.
-            ...(props.deviceBinding.cameraScope !== undefined
-              ? { cameraScope: props.deviceBinding.cameraScope }
-              : {}),
-          }}
-          singleCamera={singleCamera}
-          // Supplied HERE, not by the screen: these are panel-to-panel
-          // navigation inside this body, like the capture menu's export.
-          managementBinding={{
-            onOpenStorage: openStorage,
-            onOpenEventStore: openEventStore,
-            onOpenLegend: openLegend,
-            onBackToViewOptions: backToViewOptions,
-          }}
-        />
-        </View>
-      ) : null}
-    </View>
+    </TimelineBodyHost>
   )
 
   // `fill` must let the video through: the drawer supplies its own scrim, and
@@ -2506,7 +2499,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
           there: the toolbar keeps its instance and, more to the point, index 1
           below keeps its position, so the picture is never re-parented by a
           toggle. */}
-      <View style={chromeHidden ? styles.chromeHidden : null}>
+      <View style={chromeHidden ? chromeHiddenStyle : null}>
         {/* The provider is what makes the toolbar-density setting DO anything:
             the tokens every control sizes itself from come from it. `fill` and
             `wide` both wrapped their toolbar; `stack` — the ordinary portrait
@@ -2555,7 +2548,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
           style={[
             styles.wideRail,
             { width: railWidth },
-            chromeHidden ? styles.chromeHidden : null,
+            chromeHidden ? chromeHiddenStyle : null,
           ]}
         >
           <MeasuredTimelineScale availableWidth={railWidth} density={toolbarDensity} fill>
@@ -2596,18 +2589,6 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   )
 })
 
-/**
- * The timeline's chrome, and whether it is drawn — one id per state.
- *
- * A marker rather than a style read: `react-native-web` compiles
- * `display: none` into a class name jsdom cannot interpret, and the chrome is
- * MOUNTED in both states, so counting nodes cannot tell them apart either.
- */
-export const TIMELINE_CHROME_TEST_ID: Readonly<Record<'shown' | 'hidden', string>> = {
-  shown: 'timeline-chrome',
-  hidden: 'timeline-chrome-hidden',
-}
-
 /** Stable empty list, so a query with no data yet does not remint one every
  *  render and re-run every memo that reads the tracks. */
 const EMPTY_TRACKS: ObjectEvent[] = []
@@ -2626,24 +2607,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  /** The body is a STACK: the always-mounted timeline underneath, a panel
-   *  overlay (opaque host) on top when one is open. */
-  bodyStack: {
-    flex: 1,
-    minHeight: 0,
-    position: 'relative',
-  },
-  bodyLayer: {
-    flex: 1,
-    minHeight: 0,
-  },
-  panelLayer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
   /** `wide` lays the picture and the rail side by side. */
   wideRow: {
     flexDirection: 'row',
@@ -2652,10 +2615,5 @@ const styles = StyleSheet.create({
   wideRail: {
     minHeight: 0,
   },
-  /** The chrome, OFF. `display: 'none'` and not a zero height: the subtree must
-   *  take no space AND no touches, while its instance — scroll offset, zoom,
-   *  measured viewport — stays exactly where it was. */
-  chromeHidden: {
-    display: 'none',
-  },
+
 })

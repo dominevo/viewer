@@ -26,20 +26,25 @@ const SRC = join(process.cwd(), 'src')
 const read = (rel: string): string => readFileSync(join(SRC, rel), 'utf8')
 
 describe('a panel covers the timeline — it does not replace it', () => {
-  const timeline = read('components/camera/theater/TheaterTimeline.tsx')
+  const adapter = read('components/camera/theater/TheaterTimeline.tsx')
+  const timeline = read('components/camera/theater/core/TimelineBodyHost.tsx')
 
   it('the timeline layer is unconditional and the panel is the overlay', () => {
     // The base layer (TimelineView) must appear BEFORE the conditional panel
     // overlay in the body stack.
-    const viewAt = timeline.indexOf('<TimelineView')
-    const panelAt = timeline.indexOf('<TimelineBodyPanel')
-    expect(viewAt).toBeGreaterThan(-1)
+    // The adapter hands the host the timeline as its child and the panel as a
+    // prop; the host renders the child layer unconditionally.
+    expect(adapter).toContain('<TimelineBodyHost')
+    expect(adapter).toContain('<TimelineView')
+    const childAt = timeline.indexOf('{children}')
+    const panelAt = timeline.indexOf('{panel}')
+    expect(childAt).toBeGreaterThan(-1)
     expect(panelAt).toBeGreaterThan(-1)
-    expect(viewAt).toBeLessThan(panelAt)
+    expect(childAt).toBeLessThan(panelAt)
     // The old shape — panel OR timeline — must not come back.
-    expect(timeline).not.toMatch(/body\.kind === 'panel'\s*\?\s*\(\s*<TimelineBodyPanel/)
+    expect(timeline).not.toMatch(/panel === null\s*\?\s*\(?\s*children/)
     // The overlay layer is absolute, on top of the always-mounted timeline.
-    expect(timeline).toContain('<View style={styles.panelLayer}>')
+    expect(timeline).toContain('<View style={styles.panelLayer}>{panel}</View>')
     expect(timeline).toMatch(
       /panelLayer:\s*\{\s*position: 'absolute',\s*top: 0,\s*left: 0,\s*right: 0,\s*bottom: 0,\s*\}/,
     )
