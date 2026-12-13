@@ -1,8 +1,8 @@
 // i18n-ok-file: sample fixture text of the design gallery (planning#1208); never shown to an operator
 import React from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS } from '../../theme/tokens.js'
+import { RADIUS, SCREEN_GUTTER, SPACING } from '../../theme/tokens.js'
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 import { StreamOverlayControls } from '../../components/camera/StreamOverlayControls.js'
 import { OVERLAY_DEFAULTS } from '../../components/camera/overlay/overlay-config.js'
@@ -16,6 +16,12 @@ const C = 'src/components/camera/'
 const BAR_WIDTH = 390
 const STAGE_WIDTH = 360
 
+/** The room a block's stage has: the window less the page gutters and the block's padding, up to `max`. */
+function useRoom(max: number): number {
+  const { width } = useWindowDimensions()
+  return Math.min(max, width - 2 * (SCREEN_GUTTER + SPACING.lg))
+}
+
 interface BarFixtureProps {
   readonly mode: PlaybackMachineMode
   readonly rate?: number
@@ -26,9 +32,10 @@ interface BarFixtureProps {
 
 /** The playback band under the timeline's toolbar, at a phone's width. */
 function BarFixture({ mode, rate = 1, paused = false, loading = false, faulted = false }: BarFixtureProps): React.JSX.Element {
+  const room = useRoom(BAR_WIDTH)
   return (
-    <View style={{ width: BAR_WIDTH }}>
-      <TimelineScaleProvider availableWidth={BAR_WIDTH}>
+    <View style={{ width: room }}>
+      <TimelineScaleProvider availableWidth={room}>
         <TimelinePlaybackBar
           mode={mode} rate={rate} paused={paused} loading={loading} faulted={faulted}
           onTogglePause={noop} onJogBack={noop} onJogForward={noop} onSelectRate={noop} onGoLive={noop}
@@ -51,8 +58,9 @@ interface OverlayFixtureProps {
 /** The stream's on-video discs over a picture-shaped stage (no picture: the stage is a surface). */
 function OverlayFixture({ paused = false, muted = true, talking = false, fullscreen = false, hasTwoWayAudio = true, visible = true }: OverlayFixtureProps): React.JSX.Element {
   const { colors } = useTheme()
+  const room = useRoom(STAGE_WIDTH)
   return (
-    <View style={[styles.stage, { backgroundColor: colors.surface, width: STAGE_WIDTH, height: (STAGE_WIDTH * 9) / 16 }]}>
+    <View style={[styles.stage, { backgroundColor: colors.surface, width: room, height: (room * 9) / 16 }]}>
       <StreamOverlayControls
         frame={{ fit: 'contain', aspect: 16 / 9 }}
         layer={{ config: OVERLAY_DEFAULTS, onReserve: noop }}

@@ -17,6 +17,11 @@ import { STATUS_KINDS } from '../../components/ui/status-pill-model.js'
 import type { GalleryEntry } from '../gallery-types.js'
 
 const noop = (): void => undefined
+
+/** A control keeps its own width in the gallery: a stage would stretch it across the page and misdraw the component. */
+function Hug({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+  return <View style={styles.hug}>{children}</View>
+}
 const F = 'src/components/ui/'
 
 const KINDS: readonly ButtonKind[] = ['primary', 'secondary', 'danger']
@@ -24,9 +29,9 @@ const TONES: readonly BadgeTone[] = ['success', 'warning', 'danger', 'info', 'pr
 const LOOKS: readonly BadgeLook[] = ['fill', 'outline', 'tint']
 
 const buttons: readonly GalleryEntry[] = KINDS.flatMap((kind) => [
-  { file: `${F}Button.tsx`, component: 'Button', variant: kind, state: 'default', render: () => <Button label="Save" kind={kind} onPress={noop} /> },
-  { file: `${F}Button.tsx`, component: 'Button', variant: kind, state: 'disabled', render: () => <Button label="Save" kind={kind} disabled onPress={noop} /> },
-  { file: `${F}Button.tsx`, component: 'Button', variant: kind, state: 'busy', render: () => <Button label="Saving" kind={kind} busy onPress={noop} /> },
+  { file: `${F}Button.tsx`, component: 'Button', variant: kind, state: 'default', render: () => <Hug><Button label="Save" kind={kind} onPress={noop} /></Hug> },
+  { file: `${F}Button.tsx`, component: 'Button', variant: kind, state: 'disabled', render: () => <Hug><Button label="Save" kind={kind} disabled onPress={noop} /></Hug> },
+  { file: `${F}Button.tsx`, component: 'Button', variant: kind, state: 'busy', render: () => <Hug><Button label="Saving" kind={kind} busy onPress={noop} /></Hug> },
 ])
 
 const badges: readonly GalleryEntry[] = [
@@ -38,9 +43,9 @@ const badges: readonly GalleryEntry[] = [
       </View>
     ),
   })),
-  { file: `${F}Badge.tsx`, component: 'Badge', variant: 'small', state: 'default', render: () => <Badge label="Small" size="sm" tone="info" /> },
-  { file: `${F}Badge.tsx`, component: 'Badge', variant: 'icon', state: 'default', render: () => <Badge label="Muted" tone="warning" look="tint" renderIcon={(color, size) => <Bell size={size} color={color} />} /> },
-  { file: `${F}Badge.tsx`, component: 'Badge', variant: 'outline', state: 'dashed', render: () => <Badge label="Approximate" look="outline" dashed /> },
+  { file: `${F}Badge.tsx`, component: 'Badge', variant: 'small', state: 'default', render: () => <Hug><Badge label="Small" size="sm" tone="info" /></Hug> },
+  { file: `${F}Badge.tsx`, component: 'Badge', variant: 'icon', state: 'default', render: () => <Hug><Badge label="Muted" tone="warning" look="tint" renderIcon={(color, size) => <Bell size={size} color={color} />} /></Hug> },
+  { file: `${F}Badge.tsx`, component: 'Badge', variant: 'outline', state: 'dashed', render: () => <Hug><Badge label="Approximate" look="outline" dashed /></Hug> },
 ]
 
 const pills: readonly GalleryEntry[] = [
@@ -48,17 +53,17 @@ const pills: readonly GalleryEntry[] = [
     file: `${F}StatusPill.tsx`, component: 'StatusPill', variant: 'status', state: 'all',
     render: () => <View style={styles.wrap}>{STATUS_KINDS.map((s) => <StatusPill key={s} status={s} />)}</View>,
   },
-  { file: `${F}StatusPill.tsx`, component: 'StatusPill', variant: 'small', state: 'custom-label', render: () => <StatusPill status="online" size="sm" label="3 nodes up" /> },
-  { file: `${F}MediaBadge.tsx`, component: 'MediaBadge', variant: 'static', state: 'default', render: () => <MediaBadge label="00:42" /> },
-  { file: `${F}MediaBadge.tsx`, component: 'MediaBadge', variant: 'button', state: 'default', render: () => <MediaBadge label="Save" icon={Download} onPress={noop} /> },
-  { file: `${F}MediaBadge.tsx`, component: 'MediaBadge', variant: 'button', state: 'active', render: () => <MediaBadge label="Starred" icon={Star} active onPress={noop} /> },
+  { file: `${F}StatusPill.tsx`, component: 'StatusPill', variant: 'small', state: 'custom-label', render: () => <Hug><StatusPill status="online" size="sm" label="3 nodes up" /></Hug> },
+  { file: `${F}MediaBadge.tsx`, component: 'MediaBadge', variant: 'static', state: 'default', render: () => <Hug><MediaBadge label="00:42" /></Hug> },
+  { file: `${F}MediaBadge.tsx`, component: 'MediaBadge', variant: 'button', state: 'default', render: () => <Hug><MediaBadge label="Save" icon={Download} onPress={noop} /></Hug> },
+  { file: `${F}MediaBadge.tsx`, component: 'MediaBadge', variant: 'button', state: 'active', render: () => <Hug><MediaBadge label="Starred" icon={Star} active onPress={noop} /></Hug> },
 ]
 
 const chips: readonly GalleryEntry[] = [
-  { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'facet', state: 'default', render: () => <FilterChip label="Cameras" active={false} menu onPress={noop} /> },
-  { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'facet', state: 'active', render: () => <FilterChip label="Cameras" count={3} active menu onPress={noop} /> },
-  { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'facet', state: 'disabled', render: () => <FilterChip label="Reset" active={false} disabled onPress={noop} /> },
-  { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'answer', state: 'active', render: () => <FilterChip label="Types" value="All" active onPress={noop} /> },
+  { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'facet', state: 'default', render: () => <Hug><FilterChip label="Cameras" active={false} menu onPress={noop} /></Hug> },
+  { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'facet', state: 'active', render: () => <Hug><FilterChip label="Cameras" count={3} active menu onPress={noop} /></Hug> },
+  { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'facet', state: 'disabled', render: () => <Hug><FilterChip label="Reset" active={false} disabled onPress={noop} /></Hug> },
+  { file: `${F}FilterChip.tsx`, component: 'FilterChip', variant: 'answer', state: 'active', render: () => <Hug><FilterChip label="Types" value="All" active onPress={noop} /></Hug> },
   {
     file: `${F}FilterChips.tsx`, component: 'FilterChips', variant: 'multi', state: 'default',
     render: () => (
@@ -90,15 +95,15 @@ const chips: readonly GalleryEntry[] = [
 ]
 
 const glass: readonly GalleryEntry[] = [
-  { file: `${F}GlassButton.tsx`, component: 'GlassButton', variant: 'round', state: 'default', render: () => <GlassButton icon={Bell} label="Notifications" onPress={noop} /> },
-  { file: `${F}GlassButton.tsx`, component: 'GlassButton', variant: 'round', state: 'active', render: () => <GlassButton icon={Bell} label="Notifications" active onPress={noop} /> },
-  { file: `${F}GlassButton.tsx`, component: 'GlassButton', variant: 'round', state: 'disabled', render: () => <GlassButton icon={Bell} label="Notifications" disabled onPress={noop} /> },
-  { file: `${F}MenuRow.tsx`, component: 'MenuRow', variant: 'default', state: 'default', render: () => <MenuRow icon={Download} label="Download" onPress={noop} /> },
-  { file: `${F}MenuRow.tsx`, component: 'MenuRow', variant: 'default', state: 'selected', render: () => <MenuRow icon={Star} label="Starred" selected onPress={noop} /> },
-  { file: `${F}MenuRow.tsx`, component: 'MenuRow', variant: 'destructive', state: 'default', render: () => <MenuRow icon={Bell} label="Delete" destructive onPress={noop} /> },
-  { file: `${F}MenuRow.tsx`, component: 'MenuRow', variant: 'default', state: 'disabled', render: () => <MenuRow icon={Download} label="Download" disabled onPress={noop} /> },
+  { file: `${F}GlassButton.tsx`, component: 'GlassButton', variant: 'round', state: 'default', render: () => <Hug><GlassButton icon={Bell} label="Notifications" onPress={noop} /></Hug> },
+  { file: `${F}GlassButton.tsx`, component: 'GlassButton', variant: 'round', state: 'active', render: () => <Hug><GlassButton icon={Bell} label="Notifications" active onPress={noop} /></Hug> },
+  { file: `${F}GlassButton.tsx`, component: 'GlassButton', variant: 'round', state: 'disabled', render: () => <Hug><GlassButton icon={Bell} label="Notifications" disabled onPress={noop} /></Hug> },
+  { file: `${F}MenuRow.tsx`, component: 'MenuRow', variant: 'default', state: 'default', render: () => <Hug><MenuRow icon={Download} label="Download" onPress={noop} /></Hug> },
+  { file: `${F}MenuRow.tsx`, component: 'MenuRow', variant: 'default', state: 'selected', render: () => <Hug><MenuRow icon={Star} label="Starred" selected onPress={noop} /></Hug> },
+  { file: `${F}MenuRow.tsx`, component: 'MenuRow', variant: 'destructive', state: 'default', render: () => <Hug><MenuRow icon={Bell} label="Delete" destructive onPress={noop} /></Hug> },
+  { file: `${F}MenuRow.tsx`, component: 'MenuRow', variant: 'default', state: 'disabled', render: () => <Hug><MenuRow icon={Download} label="Download" disabled onPress={noop} /></Hug> },
 ]
 
 export const ACTION_ENTRIES: readonly GalleryEntry[] = [...buttons, ...badges, ...pills, ...chips, ...glass]
 
-const styles = StyleSheet.create({ wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.md } })
+const styles = StyleSheet.create({ hug: { alignSelf: 'flex-start' }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.md } })

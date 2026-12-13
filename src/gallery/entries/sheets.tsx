@@ -83,12 +83,17 @@ const OPTIONS = [
   { value: 'garden', label: 'Garden', disabled: true },
 ]
 
+/** A trigger keeps its own width: a stage would stretch the chip across the page. */
+function Hug({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+  return <View style={styles.hug}>{children}</View>
+}
+
 function SelectorFixture({ blockId, kind }: { readonly blockId: string; readonly kind: 'single' | 'multi' | 'menu' }): React.JSX.Element {
   const requested = useGalleryOpen()
   const [open, setOpen] = useState(requested === blockId)
-  if (kind === 'single') return <Selector kind="single" label="Camera" options={OPTIONS} value="front" onChange={noop} open={open} onOpenChange={setOpen} />
-  if (kind === 'multi') return <Selector kind="multi" label="Cameras" options={OPTIONS} value={['front', 'garage']} emptyMeans="all" onChange={noop} open={open} onOpenChange={setOpen} />
-  return <Selector kind="menu" label="Actions" options={OPTIONS} onAction={noop} open={open} onOpenChange={setOpen} />
+  if (kind === 'single') return <Hug><Selector kind="single" label="Camera" options={OPTIONS} value="front" onChange={noop} open={open} onOpenChange={setOpen} /></Hug>
+  if (kind === 'multi') return <Hug><Selector kind="multi" label="Cameras" options={OPTIONS} value={['front', 'garage']} emptyMeans="all" onChange={noop} open={open} onOpenChange={setOpen} /></Hug>
+  return <Hug><Selector kind="menu" label="Actions" options={OPTIONS} onAction={noop} open={open} onOpenChange={setOpen} /></Hug>
 }
 
 function FormFixture({ blockId }: { readonly blockId: string }): React.JSX.Element {
@@ -126,6 +131,7 @@ export const SHEET_ENTRIES: readonly GalleryEntry[] = [
 ]
 
 const styles = StyleSheet.create({
+  hug: { alignSelf: 'flex-start' },
   stack: { gap: SPACING.md, alignItems: 'flex-start' },
   body: { fontSize: TYPOGRAPHY.size.md },
 })
