@@ -20,7 +20,8 @@ describe('the bottom inset rule', () => {
 /** Tab route file -> the screen it mounts and the files whose scrollers it owns. */
 const TAB_ROOTS: Readonly<Record<string, readonly string[]>> = {
   'cameras.tsx': ['screens/CamerasScreen.tsx'],
-  'grids.tsx': ['screens/GridsScreen.tsx'],
+  'wall.tsx': ['screens/WallScreen.tsx'],
+  'grids.tsx': [],
   'events.tsx': [
     'components/events/gallery/EventsGallery.tsx',
     'screens/artifacts/ArtifactsScreen.tsx',

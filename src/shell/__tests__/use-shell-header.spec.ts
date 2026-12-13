@@ -72,7 +72,7 @@ describe("the Viewer declaration", () => {
   it("is built from the nav items: the four bar entries, the bell as a hidden root", () => {
     expect(viewerApp.sections[0]?.items.map((i) => i.id)).toEqual([
       "cameras",
-      "grids",
+      "wall",
       "events",
       "settings",
     ]);
@@ -88,9 +88,9 @@ describe("the Viewer declaration", () => {
     ["/cameras", "cameras"],
     ["/camera/12", "cameras"],
     ["/remote/12", "cameras"],
-    ["/grids", "grids"],
-    ["/grid/4", "grids"],
-    ["/grid/4/edit", "grids"],
+    ["/wall", "wall"],
+    ["/grid/4", "wall"],
+    ["/grid/4/edit", "wall"],
     ["/events", "events"],
     ["/artifacts", "events"],
     ["/exports", "events"],

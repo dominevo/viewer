@@ -46,6 +46,7 @@ import { GridBuilderScreen } from '../GridBuilderScreen.js'
 import { GridBuilderScreen as GridBuilderScreenWeb } from '../GridBuilderScreen.web.js'
 import { GridsScreen } from '../GridsScreen.js'
 import { GridViewScreen } from '../GridViewScreen.js'
+import { WallScreen } from '../WallScreen.js'
 import { LibraryScreen } from '../LibraryScreen.js'
 import { LoginScreen } from '../LoginScreen.js'
 import { AlarmSettingsScreen } from '../notifications/AlarmSettingsScreen.js'
@@ -248,6 +249,14 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
   'GridsScreen.tsx': {
     element: () => h(GridsScreen),
     expectKeyContent: () => seesFragment(GRID_NAME),
+  },
+  'WallScreen.tsx': {
+    element: () => h(WallScreen),
+    // The picker is declared into the shell bar; the tab itself opens on its
+    // skeletons until the stores and the first motion answer have settled.
+    expectKeyContent: async () => {
+      expect(await screen.findByTestId('wall-skeleton')).toBeTruthy()
+    },
   },
   'GridViewScreen.tsx': {
     element: () => h(GridViewScreen, { gridId: 'g1' }),

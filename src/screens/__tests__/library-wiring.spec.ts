@@ -134,10 +134,10 @@ describe('the tab bar says Library, not Events', () => {
 })
 
 describe('Notifications is a hidden tab route, entered from the HomeBar bell (#883)', () => {
-  it('is not a bottom-bar item: the bar is Cameras, Grids, Library, Settings', () => {
+  it('is not a bottom-bar item: the bar is Cameras, Wall, Library, Settings', () => {
     const src = read('src/navigation/nav-items.ts')
     const items = [...src.matchAll(/name:\s*'(\w+)'/g)].map((m) => m[1])
-    expect(items.slice(0, 4)).toEqual(['cameras', 'grids', 'events', 'settings'])
+    expect(items.slice(0, 4)).toEqual(['cameras', 'wall', 'events', 'settings'])
   })
 
   it('the tab file mounts the same Notification Center the stacked route did', () => {

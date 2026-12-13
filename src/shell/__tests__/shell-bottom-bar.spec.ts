@@ -56,7 +56,7 @@ const OLD_PREDICATE: Readonly<Record<string, boolean>> = {
   "/": true,
   "/cameras": true,
   "/events": true,
-  "/grids": true,
+  "/wall": true,
   "/notifications": true,
   "/settings": true,
   "/settings/cameras": true,
@@ -66,8 +66,8 @@ const OLD_PREDICATE: Readonly<Record<string, boolean>> = {
   "/media": false,
 };
 
-function pressGrids(view: ReturnType<typeof mountScreen>): void {
-  const [entry] = within(view.getByTestId("bottom-nav")).getAllByText("Grids");
+function pressWall(view: ReturnType<typeof mountScreen>): void {
+  const [entry] = within(view.getByTestId("bottom-nav")).getAllByText("Wall");
   if (entry === undefined) throw new Error("no Grids entry in the bar");
   fireEvent.click(entry);
 }
@@ -108,22 +108,22 @@ describe("the bottom bar belongs to the frame", () => {
 describe("a press on the bar", () => {
   it("on a non-active tab switches to it through the tab navigator", () => {
     const view = frame("/cameras");
-    pressGrids(view);
-    expect(tabSwitchCalls()).toEqual(["grids"]);
+    pressWall(view);
+    expect(tabSwitchCalls()).toEqual(["wall"]);
     expect(routerCalls().filter((c) => c.kind === "dismissTo")).toEqual([]);
   });
 
   it("on the active tab at its root does nothing", () => {
-    const view = frame("/grids");
-    pressGrids(view);
+    const view = frame("/wall");
+    pressWall(view);
     expect(tabSwitchCalls()).toEqual([]);
     expect(routerCalls().filter((c) => c.kind === "dismissTo")).toEqual([]);
   });
 
   it("a tab the navigator already focuses is not switched again", () => {
-    setTestFocusedTab("grids");
+    setTestFocusedTab("wall");
     const view = frame("/notifications");
-    pressGrids(view);
+    pressWall(view);
     expect(tabSwitchCalls()).toEqual([]);
   });
 });
@@ -133,21 +133,21 @@ describe("an entry is a real link on the web", () => {
   afterEach(() => setTestPlatform("ios"));
   function entryLink(view: ReturnType<typeof mountScreen>): HTMLAnchorElement {
     const link = within(view.getByTestId("bottom-nav"))
-      .getAllByText("Grids")[0]
+      .getAllByText("Wall")[0]
       ?.closest("a");
-    if (link == null) throw new Error("the Grids entry is not an anchor");
+    if (link == null) throw new Error("the Wall entry is not an anchor");
     return link;
   }
 
   it("carries the entry's route as its href", () => {
-    expect(entryLink(frame("/cameras")).getAttribute("href")).toBe("/grids");
+    expect(entryLink(frame("/cameras")).getAttribute("href")).toBe("/wall");
   });
 
   it("a plain click is claimed: in-app switch, default prevented", () => {
     const view = frame("/cameras");
     const notPrevented = fireEvent.click(entryLink(view));
     expect(notPrevented).toBe(false);
-    expect(tabSwitchCalls()).toEqual(["grids"]);
+    expect(tabSwitchCalls()).toEqual(["wall"]);
   });
 
   it.each([["metaKey"], ["ctrlKey"], ["shiftKey"]])(
@@ -180,14 +180,14 @@ describe("the press model off a root", () => {
   it("another tab from /settings/cameras goes there by dismissTo, not by the hidden tab switch", async () => {
     const { pressBarItem } = await import("../ShellBottomBar.js");
     const { routeItems } = await import("../../navigation/nav-items.js");
-    const grids = routeItems.find((i) => i.name === "grids");
-    if (grids === undefined) throw new Error("no grids entry");
+    const wall = routeItems.find((i) => i.name === "wall");
+    if (wall === undefined) throw new Error("no wall entry");
     const calls: unknown[] = [];
-    pressBarItem(grids, {
+    pressBarItem(wall, {
       pathname: "/settings/cameras",
       switcher: (name) => calls.push(`switch:${name}`),
       dismissTo: (href) => calls.push(href),
     });
-    expect(calls).toEqual(["/grids"]);
+    expect(calls).toEqual(["/wall"]);
   });
 });

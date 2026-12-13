@@ -61,9 +61,9 @@ afterEach(cleanup);
 
 describe("shell top bar: ONE bar per screen (planning#964)", () => {
   it("a section root: [avatar] Title, one heading, no second toolbar row", () => {
-    const view = frame("/grids");
+    const view = frame("/wall");
     const bar = view.getByTestId("shell-top-bar");
-    expect(bar.textContent).toContain("Grids");
+    expect(bar.textContent).toContain("Wall");
     expect(bar.textContent).not.toContain("Dominevo");
     expect(bar.contains(view.getByTestId("shell-avatar-button"))).toBe(true);
     expect(view.queryByTestId("screen-toolbar")).toBeNull();
@@ -72,7 +72,7 @@ describe("shell top bar: ONE bar per screen (planning#964)", () => {
   });
 
   it("there is no bell anywhere: not on a root, not on /notifications, not in media", () => {
-    for (const p of ["/cameras", "/grids", "/notifications", "/media", "/settings/cameras"]) {
+    for (const p of ["/cameras", "/wall", "/notifications", "/media", "/settings/cameras"]) {
       const view = frame(p);
       expect(view.queryByTestId("shell-top-bar-bell"), p).toBeNull();
       expect(view.container.querySelector('[aria-label="Notifications"]'), p).toBeNull();

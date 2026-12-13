@@ -44,6 +44,9 @@ import { useTranslation } from 'react-i18next'
 import { Stack, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useShellImmersive } from '../apps/use-shell.js'
+import { useBottomNavInset } from '../navigation/bottom-nav-inset.js'
+import { homeBarHeight, homeBarVariant } from '../navigation/bar-kind.js'
+import { useShellRailShown } from '../apps/use-shell.js'
 import { StatusBar } from 'expo-status-bar'
 import * as ScreenOrientation from 'expo-screen-orientation'
 import { ChevronLeft } from '../lib/icons.js'
@@ -141,6 +144,18 @@ interface GridViewScreenProps {
   readonly derivedKey?: string
   /** The derived grid's title (its translated name). */
   readonly derivedTitle?: string
+  /**
+   * Hosted by the Wall TAB instead of a pushed route: the shell's header and
+   * tab bar stay around the wall until `fullscreen` is on, and then the same
+   * wall — still mounted, so no camera reconnects — owns the window. The bar's
+   * Back leaves full screen.
+   */
+  readonly tab?: WallTabHosting
+}
+
+export interface WallTabHosting {
+  readonly fullscreen: boolean
+  readonly onToggleFullscreen: () => void
 }
 
 /** Local id stamped on the transient ad-hoc grid object (never persisted). */
@@ -152,9 +167,13 @@ export function GridViewScreen({
   originDeviceId = null,
   derivedKey,
   derivedTitle,
+  tab,
 }: GridViewScreenProps) {
-  // A grid wall owns the whole window: the shell rail steps aside while it is mounted.
-  useShellImmersive(true)
+  // A pushed wall owns the whole window: the shell rail steps aside while it is mounted. A wall in the
+  // Wall tab does so only in full screen.
+  const immersive = tab === undefined || tab.fullscreen
+  useShellImmersive(immersive)
+  const bottomNavInset = useBottomNavInset()
   const { t } = useTranslation()
   const { colors } = useTheme()
   const router = useRouter()
@@ -341,6 +360,7 @@ export function GridViewScreen({
   // `unlockAsync`. See `shouldRestorePortraitLock`.
   const screenMinSide = useScreenMinSide()
   useEffect(() => {
+    if (!immersive) return undefined
     void ScreenOrientation.unlockAsync()
     return () => {
       if (shouldRestorePortraitLock({ screenMinSide, isWeb: Platform.OS === 'web' })) {
@@ -349,14 +369,14 @@ export function GridViewScreen({
       }
       void ScreenOrientation.unlockAsync()
     }
-  }, [screenMinSide])
+  }, [screenMinSide, immersive])
 
   // The status bar is HIDDEN while the wall is the visible screen, on Android
   // and iOS alike (planning#797) — the expo component below states it for the
   // tree, this makes the native call so a bar a previous screen drew is gone
   // too. A hidden bar takes no room, so the wall's box does not subtract its
   // inset (`wall-bars`). The Android navigation bar is native and not touched.
-  const statusBarHidden = wallStatusBarHidden({ screenActive })
+  const statusBarHidden = immersive && wallStatusBarHidden({ screenActive })
   useEffect(() => {
     if (!statusBarHidden) return
     return hideStatusBar(RNStatusBar)
@@ -367,9 +387,11 @@ export function GridViewScreen({
   // bar draws no button — a control with one option is not rendered.
   const fullscreen = useStreamFullscreen()
   const fullscreenAction =
-    fullscreen.browserApi && fullscreen.offeredOnPlatform
-      ? { on: fullscreen.fullscreen, onToggle: fullscreen.toggle }
-      : undefined
+    tab !== undefined
+      ? { on: tab.fullscreen, onToggle: tab.onToggleFullscreen }
+      : fullscreen.browserApi && fullscreen.offeredOnPlatform
+        ? { on: fullscreen.fullscreen, onToggle: fullscreen.toggle }
+        : undefined
 
   const memberCameras = useMemo<readonly CameraInfo[]>(() => {
     if (!grid) return []
@@ -548,15 +570,20 @@ export function GridViewScreen({
    *    column. A PHONE gets no timeline at all, in either orientation, which is
    *    the same exclusion the deleted band's gate made.
    */
+  // In the Wall tab the header and the tab bar take their share of the window until full screen.
+  const railShown = useShellRailShown()
+  const tabChromeHeight =
+    immersive ? 0 : insets.top + homeBarHeight(homeBarVariant({ railShown })) + bottomNavInset
+  const wallH = Math.max(0, winH - tabChromeHeight)
   const viewportInput = useMemo(
     () => ({
       width: winW,
-      height: winH,
+      height: wallH,
       screenMinSide,
       isWeb: Platform.OS === 'web',
       fullscreen: false,
     }),
-    [winW, winH, screenMinSide],
+    [winW, wallH, screenMinSide],
   )
   const showTimeline = shouldMountGridTimeline(viewportInput) && wallCameras.length > 0
   /**
@@ -577,8 +604,8 @@ export function GridViewScreen({
   const [timelineOn, setTimelineOn] = useState(false)
   const timelineShape = resolveDetailLayoutMode(viewportInput)
   const wideSizes = useMemo(
-    () => computeWideDetailSizes({ containerWidth: winW, viewportHeight: winH }),
-    [winW, winH],
+    () => computeWideDetailSizes({ containerWidth: winW, viewportHeight: wallH }),
+    [winW, wallH],
   )
 
   // Where the toolbar sits: `auto` from the window (landscape → left rail,
@@ -610,6 +637,9 @@ export function GridViewScreen({
   const goEdit = gridId !== null ? (): void => router.push(`/grid/${gridId}/edit`) : undefined
   const goBack = (): void =>
     isAdhoc ? backFromAdhocGrid(router, originDeviceId) : backToCameras(router)
+  // In the Wall tab Back only leaves full screen; outside it the tab bar is the way out.
+  const barBack: (() => void) | undefined =
+    tab === undefined ? goBack : tab.fullscreen ? tab.onToggleFullscreen : undefined
   const title = derivedKey !== undefined
     ? (derivedTitle ?? t('v2.gridView.adhocTitle'))
     : isAdhoc
@@ -620,7 +650,7 @@ export function GridViewScreen({
   if (hydrated && !grid) {
     return (
       <View style={[styles.fill, { backgroundColor: colors.background, paddingTop: insets.top }]}>
-        <BackChip onPress={goBack} />
+        {tab === undefined ? <BackChip onPress={goBack} /> : null}
         <View style={styles.center}>
           <Text style={{ color: colors.foregroundMuted, fontSize: 15 }}>{t('v2.gridView.notFound')}</Text>
         </View>
@@ -630,7 +660,7 @@ export function GridViewScreen({
 
   const controlBar = (
     <GridControlBar
-      onBack={goBack}
+      onBack={barBack}
       onEdit={goEdit}
       anyPaused={anyPaused}
       onTogglePause={toggleMassPause}
@@ -696,12 +726,12 @@ export function GridViewScreen({
            on a grid that was full, until the list arrived and the whole
            subtree was swapped for the player. Wait instead. */
         <View style={[styles.center, { paddingTop: insets.top }]}>
-          <BackChip onPress={goBack} />
+          {tab === undefined ? <BackChip onPress={goBack} /> : null}
           <ActivityIndicator color={colors.foregroundMuted} />
         </View>
       ) : memberCameras.length === 0 ? (
         <View style={[styles.center, { paddingTop: insets.top }]}>
-          <BackChip onPress={goBack} />
+          {tab === undefined ? <BackChip onPress={goBack} /> : null}
           <Text style={{ color: colors.foregroundMuted, fontSize: 15 }}>{t('v2.gridView.emptyGrid')}</Text>
           <Pressable
             onPress={goEdit}
@@ -720,7 +750,7 @@ export function GridViewScreen({
         </View>
       ) : wallCameras.length === 0 ? (
         <View style={[styles.center, { paddingTop: insets.top }]}>
-          <BackChip onPress={goBack} />
+          {tab === undefined ? <BackChip onPress={goBack} /> : null}
           <Text style={{ color: colors.foregroundMuted, fontSize: 15, textAlign: 'center' }}>
             {t('v2.gridView.allHidden')}
           </Text>
@@ -761,12 +791,14 @@ export function GridViewScreen({
     </View>
   )
 
+  // ui-check-ok: video wall — live pictures sit on black in both themes
+  const wallSurface = { backgroundColor: '#000', paddingBottom: immersive ? 0 : bottomNavInset }
+
   return (
-    // ui-check-ok: video wall — live pictures sit on black in both themes
-    <View ref={fullscreen.ref} style={[styles.fill, { backgroundColor: '#000' }]}>
+    <View ref={fullscreen.ref} style={[styles.fill, wallSurface]}>
       {/* iOS decides through the screen's view controller, Android through the component. */}
-      <Stack.Screen options={WALL_STATUS_BAR} />
-      <StatusBar hidden style="light" />
+      {tab === undefined ? <Stack.Screen options={WALL_STATUS_BAR} /> : null}
+      {immersive ? <StatusBar hidden style="light" /> : null}
       {/* THE timeline, scoped to this grid's cameras — and the wall inside it.
           The wall is its child rather than its sibling because the timeline
           hosts the picture in every layout (`stream-slot.ts`), which is what

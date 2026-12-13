@@ -2,7 +2,7 @@
  * Which top bar a route wears — ONE pure map, so "does this screen have a bar"
  * is answered in one place and pinned by a spec instead of by each screen.
  *
- *   - `home`  the list pages (Cameras, Library, Grids, Notifications, Settings
+ *   - `home`  the list pages (Cameras, Library, the Wall, Notifications, Settings
  *             root): avatar · title · bell · Activity on a phone (48 px), the
  *             56 px top bar (title · bell · Activity) beside the shell rail.
  *   - `inner` a detail page that is read or edited (a settings sub-page, a rule,
@@ -19,7 +19,7 @@
 export type BarKind = 'home' | 'inner' | 'none'
 
 /** The tab routes, exactly (`/settings` is the root; `/settings/…` is inner). */
-const HOME_ROUTES: readonly string[] = ['/', '/cameras', '/events', '/grids', '/notifications', '/settings']
+const HOME_ROUTES: readonly string[] = ['/', '/cameras', '/events', '/wall', '/grids', '/notifications', '/settings']
 
 /** Stacked detail routes that read or edit something, matched by prefix. */
 const INNER_PREFIXES: readonly string[] = [

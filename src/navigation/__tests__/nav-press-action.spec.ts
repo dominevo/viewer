@@ -21,9 +21,9 @@ describe('navPressAction', () => {
     expect(navPressAction('/camera/101', '/cameras')).toBe('navigate')
   })
 
-  it('navigates from a grid wall back to the grids list', () => {
-    expect(activeNavSegment('/grid/3')).toBe('/grids')
-    expect(navPressAction('/grid/3', '/grids')).toBe('navigate')
+  it('navigates from a grid wall back to the Wall tab', () => {
+    expect(activeNavSegment('/grid/3')).toBe('/wall')
+    expect(navPressAction('/grid/3', '/wall')).toBe('navigate')
   })
 
   it('navigates to a DIFFERENT entry, as it always did', () => {

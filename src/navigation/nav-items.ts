@@ -26,7 +26,8 @@ export interface NavItem {
 
 export const navItems: readonly NavItem[] = [
   { name: 'cameras', href: '/cameras', key: 'cameras', segment: '/cameras', icon: Video },
-  { name: 'grids', href: '/grids', key: 'grids', segment: '/grids', icon: LayoutGrid },
+  // The Wall (planning#1199): today's grid wall with a picker on top. It replaced the Grids list.
+  { name: 'wall', href: '/wall', key: 'wall', segment: '/wall', icon: LayoutGrid },
   // Library — the route stays `/events` so shared deep links keep resolving;
   // only the label moved on (`nav.library`), because the tab now holds the
   // Artifacts gallery beside the events page.
@@ -49,8 +50,20 @@ export const notificationsItem: NavItem = {
   icon: Bell,
 }
 
+/**
+ * `/grids` — the retired Grids list. The route stays registered, hidden, so an old link or a stale
+ * notification lands on the Wall (its screen redirects) instead of a 404.
+ */
+export const legacyGridsItem: NavItem = {
+  name: 'grids',
+  href: '/grids' as Href,
+  key: 'grids',
+  segment: '/grids',
+  icon: LayoutGrid,
+}
+
 /** Every route the tab navigator registers: the bar's items plus the hidden ones. */
-export const routeItems: readonly NavItem[] = [...navItems, notificationsItem]
+export const routeItems: readonly NavItem[] = [...navItems, notificationsItem, legacyGridsItem]
 
 /** Active when the current path is exactly the segment or nested under it. */
 export function isItemActive(pathname: string, segment: string): boolean {
@@ -67,7 +80,7 @@ export function isItemActive(pathname: string, segment: string): boolean {
  */
 const DETAIL_HOME: Readonly<Record<string, string>> = Object.freeze({
   '/camera': '/cameras',
-  '/grid': '/grids',
+  '/grid': '/wall',
 })
 
 /**

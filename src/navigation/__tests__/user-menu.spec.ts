@@ -27,9 +27,9 @@ describe('the account menu', () => {
 })
 
 describe('the Viewer bottom bar, at every width', () => {
-  it('lists Cameras, Events, Grids and Settings (notifications is the bell, #883)', () => {
+  it('lists Cameras, Events, Wall and Settings (notifications is the bell, #883)', () => {
     expect(navItems.map((i) => i.name).sort()).toEqual(
-      ['cameras', 'events', 'grids', 'settings'].sort(),
+      ['cameras', 'events', 'wall', 'settings'].sort(),
     )
   })
 

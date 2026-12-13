@@ -79,7 +79,8 @@
     "events": "Eventi",
     "videoclips": "Videoclip",
     "list": "Lista",
-    "settings": "Impostazioni"
+    "settings": "Impostazioni",
+    "wall": "Wall"
   },
   "cameras": {
     "addCamera": "Aggiungi telecamera",
@@ -5131,6 +5132,21 @@
         "copy": "Copia",
         "copied": "Copiato"
       }
+    },
+    "wall": {
+      "favourites": "Preferiti",
+      "favouritesHint": "Aggiungi una telecamera ai preferiti",
+      "favouritesEmpty": "Nessun preferito. Aggiungi una telecamera ai preferiti per vederla qui.",
+      "motion": "Movimento",
+      "all": "Tutte",
+      "locations": "Zone",
+      "everything": "Tutto",
+      "myGrids": "Griglie proprie",
+      "newGrid": "Nuova griglia",
+      "pickGrid": "Scegli una griglia",
+      "emptyTitle": "Ancora nessuna telecamera",
+      "emptyBodyAdmin": "Le telecamere si aggiungono dall'amministrazione dell'hub. Compaiono qui appena una è collegata.",
+      "openAdmin": "Apri l'amministrazione dell'hub"
     }
   },
   "prototype": {

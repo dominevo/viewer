@@ -43,7 +43,7 @@ describe('a cold link to a tab or a settings page is not dropped (#708)', () => 
   beforeEach(() => _resetPendingDeepLink())
 
   it('keeps /grids and /settings/*, which the allow-list used to refuse', () => {
-    for (const href of ['/grids', '/settings', '/settings/cameras', '/settings/sign-in?x=1' /* alias of /account */, '/account']) {
+    for (const href of ['/grids', '/wall', '/wall?grid=motion', '/settings', '/settings/cameras', '/settings/sign-in?x=1' /* alias of /account */, '/account']) {
       expect(isStashableDeepLink(href), href).toBe(true)
     }
     stashPendingDeepLink('/settings/cameras')
