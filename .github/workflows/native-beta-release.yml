@@ -44,8 +44,26 @@ env:
   NODE_VERSION: "24.17.0"
 
 jobs:
+  # Android signing is optional until its keystore secrets exist: without them the
+  # android job (and so the APK release and the server pin) is skipped, not failed,
+  # and iOS still ships to TestFlight.
+  android-signing:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          echo "ready=$HAS_KEYSTORE" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_KEYSTORE" != "true" ]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set: the Android build, the APK release and the server pin are skipped"
+          fi
+
   android:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    needs: [android-signing]
+    if: ${{ needs.android-signing.outputs.ready == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     outputs:
