@@ -7,6 +7,7 @@ import {
   isShellRailShown,
   sheetHasApps,
   shellRows,
+  shellTileFace,
   webStripHeight,
   showsAppSelector,
   stripHasAvatar,
@@ -85,20 +86,43 @@ describe('the shell app list', () => {
 })
 
 describe('the shell rows', () => {
-  it('holds General settings only: the account, servers and launch choice live in Settings', () => {
-    expect(shellRows()).toEqual(['general-settings'])
+  it('the phone sheet leads to Server, Account and General settings (planning#1201)', () => {
+    expect(shellRows('full')).toEqual(['server', 'account', 'general-settings'])
+  })
+
+  it('the rail account menu holds General settings only', () => {
+    expect(shellRows('account')).toEqual(['general-settings'])
   })
 
   it('has no separate My access row: it is a section of Account', () => {
-    expect(shellRows()).not.toContain('my-access' as never)
+    expect(shellRows('full')).not.toContain('my-access' as never)
   })
 
   it('has no Reload row: Refresh is the web strip\'s', () => {
-    expect(shellRows()).not.toContain('reload-app' as never)
+    expect(shellRows('full')).not.toContain('reload-app' as never)
   })
 
   it('only the full sheet (the phone) holds the apps', () => {
     expect(sheetHasApps('full')).toBe(true)
     expect(sheetHasApps('account')).toBe(false)
+  })
+})
+
+describe('the bar tile face (planning#1201)', () => {
+  it('wears the Dominevo mark on the Viewer\'s own screens', () => {
+    const shell = buildShellApps({ catalog: answered(hosted, other), activeAppId: null, translate })
+    expect(shellTileFace(shell)).toEqual({ kind: 'mark' })
+  })
+
+  it('wears the open app\'s icon on any other app, and follows it', () => {
+    const on = (id: string) => shellTileFace(buildShellApps({ catalog: answered(hosted, other, admin), activeAppId: id, translate }))
+    const face = on('other')
+    expect(face.kind === 'app' && face.app.id).toBe('other')
+    const next = on('admin')
+    expect(next.kind === 'app' && next.app.id).toBe('admin')
+  })
+
+  it('claims no app while the list has not answered: the mark', () => {
+    expect(shellTileFace(buildShellApps({ catalog: { status: 'pending' }, activeAppId: 'other', translate }))).toEqual({ kind: 'mark' })
   })
 })

@@ -20,7 +20,7 @@ vi.mock('react-native', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   useWindowDimensions: () => ({ width: env.width, height: 844, scale: 1, fontScale: 1 }),
 }))
-vi.mock('../ShellAvatarButton.js', () => ({ ShellAvatarButton: () => null }))
+vi.mock('../ShellAppTile.js', () => ({ ShellAppTile: () => null }))
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 
 const action = (id: string): ShellActionDecl => ({ id, icon: Plus, label: id, onPress: () => undefined, testID: `act-${id}` })

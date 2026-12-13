@@ -10,7 +10,7 @@
  */
 import type { AppLabel } from '@dominevo/types'
 
-import { hostedAppOf, orderApps, type AppCatalog, type AppIcon, type AppInfo } from './app-catalog.js'
+import { hostedAppOf, isHostedEntry, orderApps, type AppCatalog, type AppIcon, type AppInfo } from './app-catalog.js'
 import type { AppId } from './app-launch.js'
 import type { ShellSheetKind } from './app-store.js'
 import { homeBarHeight, homeBarVariant } from '../navigation/bar-kind.js'
@@ -32,6 +32,8 @@ export interface ShellApp {
   readonly label: string
   readonly icon: AppIcon
   readonly selected: boolean
+  /** The app the shell hosts itself (the Viewer): its tile in the bar wears the Dominevo mark. */
+  readonly hosted: boolean
 }
 
 /**
@@ -74,6 +76,7 @@ export function buildShellApps({ catalog, activeAppId, translate }: ShellAppsInp
           label: translate(info.app.label),
           icon: info.app.icon,
           selected: info.app.id === activeId,
+          hosted: isHostedEntry(info.app.entry),
         }))
       : []
   return {
@@ -113,14 +116,27 @@ export function stripHasAvatar({ railShown }: { readonly railShown: boolean }): 
   return !railShown
 }
 
-export type ShellRowId = 'general-settings'
+/**
+ * What the bar's leading tile shows (planning#1201): the Dominevo mark on the Viewer's own screens (and
+ * while the list has not answered, so nothing is claimed), the open app's icon on any other app.
+ */
+export type TileFace = { readonly kind: 'mark' } | { readonly kind: 'app'; readonly app: ShellApp }
+
+export function shellTileFace(shell: ShellApps): TileFace {
+  const open = shell.apps.find((app) => app.selected)
+  return open === undefined || open.hosted ? { kind: 'mark' } : { kind: 'app', app: open }
+}
+
+export type ShellRowId = 'server' | 'account' | 'general-settings'
 
 /**
- * The account rows, top to bottom. The same in the rail's menu and the phone's sheet. One row: Settings holds the
- * account, the servers (switch, add, sign out, remove) and the launch choice now (planning#1118).
+ * The sheet's rows, top to bottom. The phone's sheet leads with the apps, then Server (that server's own page in Settings),
+ * Account (the active server's account page) and General settings; the rail's account menu holds General settings
+ * alone. Settings holds the account, the servers (switch, add, sign out, remove) and the launch choice
+ * (planning#1118): these rows only lead there.
  */
-export function shellRows(): readonly ShellRowId[] {
-  return ['general-settings']
+export function shellRows(kind: ShellSheetKind = 'account'): readonly ShellRowId[] {
+  return kind === 'full' ? ['server', 'account', 'general-settings'] : ['general-settings']
 }
 
 /** Only the phone's sheet holds the Activity centre: on a wide window it is the rail's own button. */

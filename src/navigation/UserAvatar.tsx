@@ -11,17 +11,20 @@ import { TYPOGRAPHY } from '../theme/tokens.js'
 import { userInitial } from './user-menu.js'
 
 export const AVATAR_SIZE = 34
+const SMALL_AVATAR = 24
 
 export interface UserAvatarProps {
   /** The signed-in user's name; `null` while it is not known (shows `?`). */
   readonly name: string | null
+  /** Diameter; the initial shrinks below a 24 pt disc. Default `AVATAR_SIZE`. */
+  readonly size?: number
 }
 
-export const UserAvatar = memo(function UserAvatar({ name }: UserAvatarProps): React.JSX.Element {
+export const UserAvatar = memo(function UserAvatar({ name, size = AVATAR_SIZE }: UserAvatarProps): React.JSX.Element {
   const { colors } = useTheme()
   return (
-    <View style={[styles.avatar, { backgroundColor: colors.surfaceHover, borderColor: colors.border }]}>
-      <Text style={[styles.initial, { color: colors.foreground }]}>{userInitial(name)}</Text>
+    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }, { backgroundColor: colors.surfaceHover, borderColor: colors.border }]}>
+      <Text style={[styles.initial, size < SMALL_AVATAR && styles.initialSmall, { color: colors.foreground }]}>{userInitial(name)}</Text>
     </View>
   )
 })
@@ -35,5 +38,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  initialSmall: { fontSize: TYPOGRAPHY.size.xs },
   initial: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.bold },
 })

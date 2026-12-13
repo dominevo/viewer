@@ -25,3 +25,9 @@ export function BrandLogo({ width = 200 }: BrandLogoProps) {
   const { mode } = useTheme()
   return <SvgXml xml={mode === 'light' ? LIGHT : DARK} width={width} height={width / ASPECT} />
 }
+
+/** The droplet-and-orbit mark alone (the wordmark cropped away): the shell tile's face on the Viewer's own screens. */
+export function BrandMark({ size = 24 }: { readonly size?: number }) {
+  const { mode } = useTheme()
+  return <SvgXml xml={mode === 'light' ? LIGHT : DARK} viewBox="0 0 64 64" width={size} height={size} />
+}

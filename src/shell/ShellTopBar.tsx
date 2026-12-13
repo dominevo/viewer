@@ -3,9 +3,9 @@
  * (planning#915, planning#964). It draws what the focused screen declared (`ScreenHeader` /
  * `useShellHeader`) in the shell bar and nothing else:
  *
- *   - a section ROOT: [avatar] Title … [actions] (beside the shell rail the avatar is the rail's,
+ *   - a section ROOT: [app tile] Title … [actions] (beside the shell rail the rail carries the apps,
  *     so the bar is just Title … [actions]); a root that declared no title wears its section's name;
- *   - a PUSHED page: [‹] Title … [actions], no avatar; a screen that declared no title (the
+ *   - a PUSHED page: [‹] Title … [actions], no app tile; a screen that declared no title (the
  *     camera's picture) is title-less, its left and right controls held in the bar.
  *
  * No bell: notifications are a standalone app. No second toolbar row under it. The frame decides
@@ -16,7 +16,7 @@ import React, { memo } from "react";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 
-import { ShellAvatarButton } from "../apps/ShellAvatarButton.js";
+import { ShellAppTile } from "../apps/ShellAppTile.js";
 import { GENERAL_SETTINGS_PATH } from "../apps/shell-model.js";
 import { useShellRailShown } from "../apps/use-shell.js";
 import { homeBarVariant } from "../navigation/bar-kind.js";
@@ -38,7 +38,7 @@ export const SHELL_ADMIN_SETTINGS_TEST_ID = "shell-admin-settings";
 export interface ShellTopBarProps {
   /** Current route path, for a root's own title. */
   readonly pathname: string;
-  /** `root` = avatar form, `inner` = Back form. */
+  /** `root` = app-tile form, `inner` = Back form. */
   readonly form: "root" | "inner";
 }
 
@@ -62,7 +62,7 @@ export const ShellTopBar = memo(function ShellTopBar({
         <ShellBackButton testID={SHELL_BACK_TEST_ID} onPress={onBack} style={BAR_BACK_STYLE} />
       )
     ) : adminFrame ? null : homeBarVariant({ railShown }) === "phone" ? (
-      <ShellAvatarButton kind="full" />
+      <ShellAppTile />
     ) : null;
   // Framed by the admin UI there is no avatar sheet: a gear on the roots opens the shell's settings (planning#1055).
   const gear: readonly ShellActionDecl[] =

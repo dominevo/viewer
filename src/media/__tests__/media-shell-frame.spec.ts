@@ -33,7 +33,7 @@ vi.mock('../../data/use-apps.js', () => ({
     catalog: {
       status: 'answered',
       apps: [
-        { addonId: 'addon-media', app: { id: 'media', label: { key: 'apps.media', fallback: 'Media' }, entry: { kind: 'native', route: '/media' } } },
+        { addonId: 'addon-media', app: { id: 'media', label: { key: 'apps.media', fallback: 'Media' }, icon: { kind: 'glyph', name: 'monitor' }, entry: { kind: 'native', route: '/media' } } },
       ],
     },
   }),

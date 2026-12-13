@@ -13,6 +13,9 @@ import { act, cleanup, fireEvent } from '@testing-library/react'
 
 import { mountScreen } from '../../testing/mount.js'
 import { sheetHasActivity } from '../../apps/shell-model.js'
+import { ShellAppTile } from '../../apps/ShellAppTile.js'
+import { ActivityHaloOverlay } from '../ActivityHalo.js'
+import { useActivitySignals } from '../use-activity-signals.js'
 import { ShellAvatarButton } from '../../apps/ShellAvatarButton.js'
 import { useActivityStore } from '../activity-instance.js'
 import { finishJob, queuedJob, startJob } from '../activity-jobs.js'
@@ -35,15 +38,40 @@ const runningJob = (): void => {
   useActivityStore.setState({ items: startJob([queued], 'job:1', Date.now()) })
 }
 
-describe('the avatar carries the Activity state', () => {
-  it('shows the running count on the phone avatar, and not on the rail avatar', async () => {
-    const phone = mountScreen(React.createElement(ShellAvatarButton, { kind: 'full' }))
-    expect(phone.getByTestId('shell-avatar-button').textContent).not.toContain('1')
+describe('the app tile carries the Activity state', () => {
+  it('shows the running count on the phone tile, and not on the rail avatar', async () => {
+    const phone = mountScreen(React.createElement(ShellAppTile))
+    expect(phone.getByTestId('shell-app-tile').textContent).not.toContain('1')
     await act(async () => runningJob())
-    expect(phone.getByTestId('shell-avatar-button').textContent).toContain('1')
+    expect(phone.getByTestId('shell-app-tile').textContent).toContain('1')
     cleanup()
-    const rail = mountScreen(React.createElement(ShellAvatarButton, { kind: 'account' }))
+    const rail = mountScreen(React.createElement(ShellAvatarButton))
     expect(rail.getByTestId('shell-avatar-button').textContent).not.toContain('1')
+  })
+})
+
+describe('the app tile draws no progress ring', () => {
+  const circles = (root: HTMLElement): number => root.querySelectorAll('[data-testid="stub-Circle"]').length
+
+  it('a running job adds the count, not a ring (a square has no ring form)', async () => {
+    const tile = mountScreen(React.createElement(ShellAppTile))
+    const before = circles(tile.getByTestId('shell-app-tile'))
+    await act(async () => runningJob())
+    expect(tile.getByTestId('shell-app-tile').textContent).toContain('1')
+    expect(circles(tile.getByTestId('shell-app-tile'))).toBe(before)
+  })
+
+  it('the control: the same overlay WITH its default ring does draw one', async () => {
+    const Overlay = ({ ring }: { readonly ring: boolean }): React.JSX.Element => {
+      const signals = useActivitySignals(false)
+      return React.createElement(ActivityHaloOverlay, { size: 34, signals, ring })
+    }
+    await act(async () => runningJob())
+    const withRing = mountScreen(React.createElement(Overlay, { ring: true }))
+    const drawn = circles(withRing.container)
+    cleanup()
+    const noRing = mountScreen(React.createElement(Overlay, { ring: false }))
+    expect(drawn).toBeGreaterThan(circles(noRing.container))
   })
 })
 
@@ -72,10 +100,10 @@ describe('the shell sheet\'s Activity section', () => {
     expect(useActivityStore.getState().items.every((item) => item.kind !== 'job' || item.dismissed)).toBe(true)
   })
 
-  it('is wired at the top of the sheet, above the apps', () => {
+  it('is wired under the apps, above the rows', () => {
     const sheet = read('apps/ShellSheet.tsx')
-    expect(sheet.indexOf('<ActivitySection />')).toBeGreaterThan(-1)
-    expect(sheet.indexOf('<ActivitySection />')).toBeLessThan(sheet.indexOf('shell-sheet-apps'))
+    expect(sheet.indexOf('shell-sheet-apps')).toBeLessThan(sheet.indexOf('<ActivitySection />'))
+    expect(sheet.indexOf('<ActivitySection />')).toBeLessThan(sheet.indexOf('shell-sheet-rows'))
   })
 })
 
@@ -89,6 +117,6 @@ describe('the wiring', () => {
 
   it('the ring, badge and dot are drawn once, in ActivityHalo', () => {
     expect(read('activity/ActivityButton.tsx')).not.toContain('<ActivityRing')
-    expect(read('apps/ShellAvatarButton.tsx')).toContain('ActivityHaloOverlay')
+    expect(read('apps/ShellAppTile.tsx')).toContain('ActivityHaloOverlay')
   })
 })

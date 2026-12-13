@@ -27,7 +27,7 @@ vi.mock('react-native-safe-area-context', async (orig) => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 0, left: 0, right: 0 }),
 }))
 vi.mock('../use-shell.js', async (orig) => ({ ...(await orig<typeof import('../use-shell.js')>()), useShellRailShown: () => env.rail }))
-vi.mock('../ShellAvatarButton.js', () => ({ ShellAvatarButton: () => null }))
+vi.mock('../ShellAppTile.js', () => ({ ShellAppTile: () => null }))
 vi.mock('../EmbeddedApp.js', () => ({ EmbeddedApp: () => null }))
 vi.mock('../../plugins/PluginAppFrame.js', () => ({ PluginAppFrame: () => null }))
 vi.mock('../../connection/use-live-hub-url.js', () => ({ useLiveHubUrl: () => 'http://hub' }))
