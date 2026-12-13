@@ -14,8 +14,6 @@
  */
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import React from 'react'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { render, cleanup, fireEvent } from '@testing-library/react'
 import { CLIP_PLAYBACK_OPTIONS } from '@dominevo/types'
 import { resolveClipControls } from '../../../../clips/clip-controls.js'
@@ -34,6 +32,7 @@ import {
   TimelinePlaybackBar,
   type TimelinePlaybackBarProps,
 } from '../TimelinePlaybackBar.js'
+import { headerQualityButton, playbackBarQualityProps } from '../playback-bar-bindings.js'
 import type { ToolbarDensity } from '../timeline-scale-tokens.js'
 
 afterEach(cleanup)
@@ -307,20 +306,82 @@ describe('the overflow menu rows', () => {
   })
 })
 
-describe('the wiring through the timeline and the camera screen', () => {
-  const theater = join(__dirname, '..')
-  const read = (...p: string[]): string => readFileSync(join(theater, ...p), 'utf8')
+describe('the host path: the header drops its quality button exactly while the bar holds the selector', () => {
+  interface HostProps {
+    readonly camera: { readonly quality: string } | undefined
+    readonly options: typeof OPTIONS
+    readonly onSelect: (value: string) => void
+    readonly width: number
+    readonly over?: Partial<TimelinePlaybackBarProps>
+  }
 
-  it('the header drops its quality button exactly while the bar holds the selector', () => {
-    const src = read('TheaterTimeline.tsx')
-    expect(src).toContain('onQualityMoved: setQualityMoved')
-    // A surface with NO bar (`transport` false) never mounts the callback, so its header keeps the button.
-    expect(src).toMatch(/qualityLabel: \(\s*singleCamera && !qualityMoved/)
-    expect(src).toMatch(/qualityBadge: \(\s*singleCamera && !qualityMoved/)
+  /** What `TheaterTimeline` does: one `moved` flag, the bindings helpers, the bar. */
+  function Host({ camera, options, onSelect, width, over = {} }: HostProps): React.ReactElement {
+    const [moved, setMoved] = React.useState(false)
+    const header = headerQualityButton(camera, moved, (q) => `label:${q}`, (q) => `badge:${q}`)
+    const props: TimelinePlaybackBarProps = {
+      mode: 'playback',
+      rate: 1,
+      paused: true,
+      loading: false,
+      onTogglePause: NOOP,
+      onJogBack: NOOP,
+      onJogForward: NOOP,
+      onStepFrame: NOOP,
+      onSelectRate: NOOP,
+      onGoLive: NOOP,
+      canWrap: true,
+      autoProfile: { state: 'known', profile: 'low', heightPx: 360 },
+      ...playbackBarQualityProps(camera, options, onSelect, (q) => OPTIONS.find((o) => o.value === q)?.label ?? q, setMoved),
+      ...over,
+    }
+    return React.createElement(
+      ThemeProvider,
+      null,
+      React.createElement('span', { 'data-testid': 'header-quality' }, header.qualityLabel ?? ''),
+      React.createElement(TimelineScaleProvider, {
+        availableWidth: width,
+        density: 'medium',
+        children: React.createElement(TimelinePlaybackBar, props),
+      }),
+    )
+  }
+
+  const mountHost = (over: Partial<HostProps> = {}): { root: HTMLElement; onSelect: ReturnType<typeof vi.fn> } => {
+    const onSelect = vi.fn()
+    const { container } = render(
+      React.createElement(Host, { camera: { quality: 'auto' }, options: OPTIONS, onSelect, width: 390, ...over }),
+    )
+    return { root: container, onSelect }
+  }
+  const headerText = (root: HTMLElement): string => byId(root, 'header-quality')?.textContent ?? 'missing'
+
+  it('the bar holds the selector, so the header shows none — and the chip selects through the header’s handler', () => {
+    const { root, onSelect } = mountHost()
+    expect(byId(root, QUALITY_TEST_ID)).not.toBeNull()
+    expect(headerText(root)).toBe('')
+    fireEvent.click(byId(root, QUALITY_TEST_ID)!)
+    fireEvent.click(document.body.querySelector('[role="menuitem"][aria-label="High"]')!)
+    expect(onSelect).toHaveBeenCalledWith('high')
   })
 
-  it('the chip hands the header’s own options and handler to the bar', () => {
-    const src = read('TheaterTimeline.tsx')
-    expect(src).toMatch(/options: qualityOptions,\s*onSelect: onSelectQuality/)
+  it('a single profile leaves nothing to move: the header keeps its button', () => {
+    const { root } = mountHost({ options: OPTIONS.slice(0, 1) })
+    expect(byId(root, QUALITY_TEST_ID)).toBeNull()
+    expect(headerText(root)).toBe('label:auto')
+  })
+
+  it('a surface with no single camera mounts no selector and no callback: the header is the host’s own', () => {
+    const { root } = mountHost({ camera: undefined })
+    expect(byId(root, QUALITY_TEST_ID)).toBeNull()
+    expect(headerText(root)).toBe('')
+  })
+
+  it('the header takes its button back when the bar unmounts', () => {
+    const { root } = mountHost()
+    expect(headerText(root)).toBe('')
+    cleanup()
+    const again = mountHost({ options: OPTIONS.slice(0, 1) })
+    expect(headerText(again.root)).toBe('label:auto')
   })
 })

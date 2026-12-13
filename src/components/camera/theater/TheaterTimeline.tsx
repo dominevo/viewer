@@ -64,6 +64,7 @@ import {
 } from '../../../screens/camera-detail/detail-layout.js'
 import { streamSlotStyle } from './stream-slot.js'
 import { qualityBadgeKey, qualityLabelKey, QUALITY_ORDER } from '../stream-quality-labels.js'
+import { headerQualityButton, playbackBarQualityProps } from './playback-bar-bindings.js'
 import { useTimelineFilter } from './use-timeline-filter.js'
 import { TimelineView } from './TimelineView.js'
 import { SendFrameToTrainingControl } from './SendFrameToTrainingControl.js'
@@ -2592,11 +2593,11 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
         ptzOpen: panel?.kind === 'ptz',
         qualityOpen,
         onToggleQuality: singleCamera ? toggleQuality : undefined,
-        qualityLabel: (
-          singleCamera && !qualityMoved ? t(qualityLabelKey(singleCamera.streamBinding.quality)) : undefined
-        ),
-        qualityBadge: (
-          singleCamera && !qualityMoved ? t(qualityBadgeKey(singleCamera.streamBinding.quality)) : undefined
+        ...headerQualityButton(
+          singleCamera?.streamBinding,
+          qualityMoved,
+          (quality) => t(qualityLabelKey(quality)),
+          (quality) => t(qualityBadgeKey(quality)),
         ),
         qualityOptions,
         qualityValue: singleCamera?.streamBinding.quality,
@@ -2642,17 +2643,13 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             servedTier: props.servedTier ?? null,
             autoProfile: props.autoProfile ?? null,
             // The header "Auto" button's own options and handler.
-            ...(singleCamera === undefined
-              ? {}
-              : {
-                  quality: {
-                    value: singleCamera.streamBinding.quality,
-                    options: qualityOptions,
-                    onSelect: onSelectQuality,
-                    label: t(qualityLabelKey(singleCamera.streamBinding.quality)),
-                  },
-                  onQualityMoved: setQualityMoved,
-                }),
+            ...playbackBarQualityProps(
+              singleCamera?.streamBinding,
+              qualityOptions,
+              onSelectQuality,
+              (quality) => t(qualityLabelKey(quality)),
+              setQualityMoved,
+            ),
             loading: props.loading,
             // A BOOLEAN: the ring is a status on this control. The reason and
             // the retry belong to the fault notice under the band.
