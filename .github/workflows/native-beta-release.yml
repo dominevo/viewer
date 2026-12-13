@@ -9,7 +9,11 @@ name: Native beta release
 # Secrets (names only; the operator steps are in
 # .claude/skills/dominevo-viewer-release/SKILL.md):
 #   Android: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
-#   iOS:     ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64 (App Store Connect API key, App Manager role)
+#   iOS:     ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64 (App Store Connect API key, ADMIN role:
+#            only Admin can create the cloud-managed distribution certificate)
+# A manual run (workflow_dispatch) is a DRY RUN by default: it builds and signs iOS only,
+# with no TestFlight upload, no GitHub release and no server dispatch. Pass dry_run=false
+# to publish for real.
 #   Release: SERVER_DISPATCH_TOKEN
 on:
   push:
@@ -21,6 +25,11 @@ on:
         description: "Release tag (beta-<version>); empty = beta-<package.json version> on the selected ref"
         required: false
         type: string
+      dry_run:
+        description: "true = build and sign iOS only: no Android, no TestFlight upload, no release, no server dispatch"
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -36,6 +45,7 @@ env:
 
 jobs:
   android:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     outputs:
@@ -88,8 +98,6 @@ jobs:
           echo "ANDROID_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
       - name: Generate the Android project
         run: npx expo prebuild -p android --no-install --clean
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
@@ -137,8 +145,8 @@ jobs:
           cache: npm
       - name: Select Xcode
         run: |
-          XCODE=$(ls -d /Applications/Xcode_${XCODE_MAJOR}*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XCODE" ]; then echo "::error::no Xcode $XCODE_MAJOR on this runner image"; ls -d /Applications/Xcode*; exit 1; fi
+          XCODE=$(find /Applications -maxdepth 1 -name "Xcode_${XCODE_MAJOR}*.app" 2>/dev/null | grep -Ev 'beta|Release_Candidate|_RC' | sort -V | tail -1)
+          if [ -z "$XCODE" ]; then echo "::error::no release (non-beta, non-RC) Xcode $XCODE_MAJOR on this runner image"; ls -d /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcodebuild -version
       - run: npm ci
@@ -218,6 +226,7 @@ jobs:
             | tail -n 100
           ls "$RUNNER_TEMP"/export/*.ipa
       - name: Upload to TestFlight
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

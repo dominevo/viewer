@@ -279,6 +279,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           codeSigningCertificate: "./certs/certificate.pem",
           codeSigningMetadata: { keyid: "main", alg: "rsa-v1_5-sha256" },
           disableAntiBrickingMeasures: true,
+          // EAS injected the channel from eas.json; without EAS Build it is set here.
+          requestHeaders: { "expo-channel-name": "production" },
         }
       : {}),
   },

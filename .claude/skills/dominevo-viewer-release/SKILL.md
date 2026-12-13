@@ -148,14 +148,20 @@ literal on purpose — it is the OTA compatibility pin.
     `SERVER_DISPATCH_TOKEN`. The Apple team id comes from `eas.json`
     `submit.production.ios.appleTeamId`.
   - Operator steps, once: (1) App Store Connect, Users and Access, Integrations,
-    create an API key with the App Manager role; store the key id, the issuer id
+    create an API key with the **Admin** role (only Admin can create the cloud-managed distribution certificate); store the key id, the issuer id
     and the `.p8` (base64, one line) as the three `ASC_*` secrets. (2) Download
     the existing Android upload keystore with `eas credentials` (Android,
     production, "Download existing keystore"), keep the alias and passwords it
     prints, and store them with the base64 keystore as the four `ANDROID_*`
-    secrets. Never paste a value into a file, a log or a chat.
+    secrets. Never paste a value into a file, a log or a chat. (3) Run
+    `eas env:list production` (names only) and confirm nothing beyond
+    `APP_VARIANT` / `EXPO_PUBLIC_*` that the workflow sets is needed by the build.
+  - Prove iOS signing before a real tag: `gh workflow run native-beta-release.yml
+    -f tag=beta-<existing version>` is a DRY RUN by default (iOS archive + export
+    only; no Android, TestFlight, release or server dispatch). A real re-run
+    needs `-f dry_run=false`.
   - The workflow refuses a tag that differs from `package.json`. Re-run by hand:
-    `gh workflow run native-beta-release.yml -f tag=beta-<version>` (the tag must
+    `gh workflow run native-beta-release.yml -f tag=beta-<version> -f dry_run=false` (the tag must
     exist); an existing release gets the APK replaced (`--clobber`).
 - Never bump `runtimeVersion` in an OTA; always in a native release. Usual
   cadence: one store build, then OTA patches until the next native change.
@@ -176,7 +182,7 @@ literal on purpose — it is the OTA compatibility pin.
   `native-beta-release.yml` run (`gh run view <id> --log-failed`). iOS: the
   archive and export tails are in the job log; a signing error names the target
   (app, or one of the two push-kit extensions) and the profile it could not make.
-  Re-run with `gh workflow run native-beta-release.yml -f tag=beta-<version>`.
+  Re-run with `gh workflow run native-beta-release.yml -f tag=beta-<version> -f dry_run=false`.
 
 ## 5. patch-package rot
 
