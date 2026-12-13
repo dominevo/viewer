@@ -736,6 +736,8 @@ export const NcMediaPolicySchema = z.object({
    * phone once wiped the media policy the admin UI had configured.
    */
   clipSpeed: z.number().min(1).max(8).optional(),
+  /** Also attach the event's audio, when the hub captured one. Mirrored so a save from the phone does not strip it. */
+  audio: z.boolean().optional(),
   /** Sensor rules only — see {@link NcLinkedCameraModeSchema}. */
   linkedCameras: NcLinkedCameraModeSchema.optional(),
   /**

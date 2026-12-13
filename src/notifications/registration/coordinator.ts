@@ -133,6 +133,11 @@ export interface CoordinatorDeps {
   readonly onState: (state: RegistrationState, hubKey: string | null) => void
   readonly onError: (message: string, error: unknown) => void
   readonly onInfo?: (message: string, detail: unknown) => void
+  /**
+   * Runs once after every sync pass that ended `registered` for a bound hub (so on every foreground): the app's
+   * other per-hub refreshes ride the same trigger. A throw is reported through `onError` and changes nothing.
+   */
+  readonly afterRegistered?: (hubKey: string) => Promise<void>
 }
 
 export interface RegistrationCoordinator {
@@ -426,6 +431,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const state = await registerAndKeep(hubKey, used)
     if (state.kind === 'registered' && hubKey !== null && used.provider !== null) {
       await syncCallToken(used.provider, hubKey).catch((e: unknown) => deps.onError('call token sync failed', e))
+      await deps.afterRegistered?.(hubKey).catch((e: unknown) => deps.onError('after-registered refresh failed', e))
     }
     return state
   }

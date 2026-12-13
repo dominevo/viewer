@@ -23,12 +23,14 @@ import {
 } from './coordinator.js'
 import { chosenDeviceName } from '../../personal-device/settings-store.js'
 import { createPersonalDeviceIdentity } from './device-identity.js'
+import { capQuery } from '../../data/cap-query.js'
 import { createHubPushApi } from './hub-push-calls.js'
 import { createHubRelayProvider } from './hub-relay-provider.js'
 import type { PushRegistrationProvider } from './provider.js'
 import { retryRemovedHubRevokes, revokeOnRemove, type RemovedHubDeps } from './removed-hub-revoke.js'
 import { createRemovedHubSession } from './removed-hub-wire.js'
 import { selectRegistrationProvider } from './provider-selection.js'
+import { createBucketCacheRefresher } from './bucket-cache.js'
 import type { RelayAttestPort, RelayFetch } from './relay-client.js'
 
 /** The legacy record from before registrations were per hub: kept readable only to be claimed by a hub. */
@@ -298,6 +300,30 @@ export function personalInstallationId(): Promise<string> {
   return createPersonalDeviceIdentity().installationId()
 }
 
+/**
+ * The service extension's bucket snapshot (planning#1042), refreshed from the connected hub on every registered
+ * sync. The viewer is connected to one hub at a time and the snapshot is replaced whole, so the last hub synced wins
+ * (system bucket ids are the same on every hub).
+ */
+const bucketCacheRefresher = createBucketCacheRefresher({
+  list: async () => {
+    const client = hubClientGetter?.() ?? null
+    return client === null ? null : capQuery(client, 'notificationBuckets', 'list', {})
+  },
+  write: async (entries) => {
+    try {
+      await (await import('dominevo-push-kit')).writeBucketCache(entries)
+    } catch {
+      // web or a binary without the module: nothing to cache for
+    }
+  },
+  onWarn: (message) => log.warn('notifications', message),
+})
+
+function refreshBucketCacheFromHub(): Promise<void> {
+  return bucketCacheRefresher.refresh()
+}
+
 let coordinator: RegistrationCoordinator | null = null
 
 function getCoordinator(): RegistrationCoordinator {
@@ -320,6 +346,7 @@ function getCoordinator(): RegistrationCoordinator {
     // the name the operator confirmed on the first-run screen wins: `register` would otherwise rename the record
     deviceName: () => chosenDeviceName() ?? defaultDeviceName(),
     onState: (state, hubKey) => useRegistrationStatus.setState({ state, hubKey }),
+    afterRegistered: refreshBucketCacheFromHub,
     onError: (message, error) => {
       log.warn('notifications', message, { error: error instanceof Error ? error.message : String(error) })
     },

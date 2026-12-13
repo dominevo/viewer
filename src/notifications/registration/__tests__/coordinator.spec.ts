@@ -155,6 +155,32 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
 }
 
 describe('registration coordinator', () => {
+  it('runs afterRegistered once per registered pass for the bound hub, never on a failed one', async () => {
+    const afterRegistered = vi.fn(async () => undefined)
+    const t = setup({ afterRegistered })
+    await t.coordinator.sync()
+    expect(afterRegistered).toHaveBeenCalledTimes(1)
+    expect(afterRegistered).toHaveBeenCalledWith('hub-a')
+    await t.coordinator.sync()
+    expect(afterRegistered).toHaveBeenCalledTimes(2)
+    const off = vi.fn(async () => undefined)
+    const t2 = setup({ afterRegistered: off, isEnabled: async () => false })
+    await t2.coordinator.sync()
+    expect(off).not.toHaveBeenCalled()
+  })
+
+  it('an afterRegistered that throws is reported and the state stays registered', async () => {
+    const onError = vi.fn()
+    const t = setup({
+      afterRegistered: async () => {
+        throw new Error('boom')
+      },
+      onError,
+    })
+    expect((await t.coordinator.sync()).kind).toBe('registered')
+    expect(onError).toHaveBeenCalledWith('after-registered refresh failed', expect.any(Error))
+  })
+
   it('registers once with the public key, commits it after the hub acknowledged, and stores no secret', async () => {
     const t = setup()
     const state = await t.coordinator.sync()
