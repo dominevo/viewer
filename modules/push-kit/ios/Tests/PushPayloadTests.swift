@@ -16,9 +16,8 @@ final class PushPayloadTests: XCTestCase {
     XCTAssertEqual(payload.body, "Person detected")
     XCTAssertEqual(payload.subtitle, "Camera 1")
     XCTAssertEqual(payload.notificationId, "3f2b8c1e-5d4a-4e7b-9a10-0c6d2e8f1a42")
-    XCTAssertEqual(payload.bucketId, "a1b2c3d4-0000-4000-8000-00000000b001")
+    XCTAssertNil(payload.bucketId, "a bucket id in the clear root is not the sealed identity")
     XCTAssertEqual(payload.deliveryType, 0)
-    XCTAssertEqual(payload.bucketIconURL, "https://hub.example.test/icon.png")
     XCTAssertEqual(
       payload.attachments,
       [PushAttachment(mediaType: "IMAGE", url: "https://hub.example.test/media/snap.jpg?sig=SIGNATURE-VALUE-1")])
@@ -100,7 +99,7 @@ final class PushPayloadTests: XCTestCase {
     XCTAssertEqual(sender.conversationId, sender.senderId)
     XCTAssertEqual(sender.displayName, "Front door")
     XCTAssertEqual(sender.messageText, "Camera 1\nPerson detected")
-    XCTAssertEqual(sender.avatarURL?.absoluteString, "https://hub.example.test/icon.png")
+    XCTAssertNil(sender.bucket, "the clear-root http `bi` is no avatar")
   }
 
   func testSenderDescriptorSkipsWhenAskedAndWhenThereIsNoIdentity() throws {
@@ -120,7 +119,7 @@ final class PushPayloadTests: XCTestCase {
     ) { _ in Data() }
     let sender = try XCTUnwrap(threaded.senderDescriptor())
     XCTAssertEqual(sender.senderId, "thread-7")
-    XCTAssertNil(sender.avatarURL)
+    XCTAssertNil(sender.bucket)
     XCTAssertEqual(sender.messageText, "B")
   }
 }

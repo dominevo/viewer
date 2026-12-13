@@ -71,6 +71,16 @@ export interface NativeLogEntry {
   readonly source: NativeLogSource
 }
 
+/** One bucket as the service extension shows it when a push dropped its look to fit the size limit. */
+export interface BucketCacheEntry {
+  readonly id: string
+  readonly name: string
+  /** `glyph:<name>`, as on the wire. */
+  readonly icon?: string
+  /** `#RRGGBB`. */
+  readonly color?: string
+}
+
 interface PushKitNative {
   /** Present (>= 1) only on a binary that keeps one key and registration per server. */
   readonly keySlotsVersion?: number
@@ -78,6 +88,8 @@ interface PushKitNative {
   readLogs?(source: NativeLogSource, afterSeq: number, limit: number | null): Promise<NativeLogEntry[]>
   /** Absent on a binary built before the intent store existed. */
   consumePendingIntent?(): Promise<PendingIntent | null>
+  /** Absent on a binary built before the bucket cache existed. */
+  writeBucketCache?(entries: BucketCacheEntry[]): Promise<void>
   writeRegistration(registration: PushRegistration & { hubKey?: string }): Promise<void>
   clearRegistration(options?: { hubKey?: string; all?: boolean }): Promise<void>
   /** Absent on a binary built before the on-device key existed. */
@@ -287,4 +299,13 @@ export async function startRingTalkService(callId: string, deviceId: number, nam
 export async function stopRingTalkService(): Promise<void> {
   if (ringNative === null || typeof ringNative.stopTalkService !== 'function') return
   await ringNative.stopTalkService()
+}
+
+/**
+ * Replaces the bucket snapshot the service extension reads for a push that carries only the bucket id. A binary
+ * without the cache does nothing. Not yet called by the app: the hub's bucket list is not in this client's API.
+ */
+export async function writeBucketCache(entries: readonly BucketCacheEntry[]): Promise<void> {
+  if (native === null || typeof native.writeBucketCache !== 'function') return
+  await native.writeBucketCache([...entries])
 }

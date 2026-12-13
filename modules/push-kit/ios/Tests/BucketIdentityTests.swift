@@ -1,0 +1,90 @@
+import XCTest
+
+@testable import PushKitCore
+
+final class BucketIdentityTests: XCTestCase {
+  private let bid = "5a7b0c1e-0000-4000-8000-000000000001"
+
+  private func sealed(_ plain: [String: Any], clear: [String: Any] = [:]) throws -> PushPayload {
+    var userInfo = clear
+    userInfo["enc"] = "sealed"
+    return try PushPayload.parse(userInfo: userInfo) { _ in
+      try JSONSerialization.data(withJSONObject: plain.merging(["bdy": "B"]) { mine, _ in mine })
+    }
+  }
+
+  private func cache(_ entries: [BucketCacheEntry]) -> BucketCache {
+    let suite = "bucket-cache-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.removePersistentDomain(forName: suite)
+    let cache = BucketCache(defaults: defaults, servicePrefix: "t")
+    cache.replace(with: entries)
+    return cache
+  }
+
+  func testSealedIdentityIsReadWhole() throws {
+    let payload = try sealed(["bid": bid, "bn": "Family", "bi": "glyph:home", "bc": "#10b981"])
+    let identity = try XCTUnwrap(payload.bucketIdentity(cache: nil))
+    XCTAssertEqual(identity, BucketIdentity(id: bid, name: "Family", glyph: .home, colorHex: "#10B981"))
+    XCTAssertEqual(identity.glyph?.symbolName, "house.fill")
+  }
+
+  func testShrunkPushTakesItsLookFromTheCache() throws {
+    let payload = try sealed(["bid": bid])
+    let stored = cache([BucketCacheEntry(id: bid, name: "Admin", icon: "glyph:shield", color: "#EF4444")])
+    let identity = try XCTUnwrap(payload.bucketIdentity(cache: stored))
+    XCTAssertEqual(identity.name, "Admin")
+    XCTAssertEqual(identity.glyph, .shield)
+    XCTAssertEqual(identity.colorHex, "#EF4444")
+  }
+
+  func testNameAloneKeepsTheDefaultColourAndNoGlyph() throws {
+    let identity = try XCTUnwrap(try sealed(["bid": bid, "bn": "Front"]).bucketIdentity(cache: nil))
+    XCTAssertNil(identity.glyph)
+    XCTAssertEqual(identity.colorHex, BucketIdentity.defaultColor)
+  }
+
+  func testIdOnlyWithNoCacheResolvesNothing() throws {
+    let payload = try sealed(["bid": bid])
+    XCTAssertNil(payload.bucketIdentity(cache: nil))
+    XCTAssertNil(payload.bucketIdentity(cache: cache([])))
+    XCTAssertNil(payload.bucketIdentity(cache: cache([BucketCacheEntry(id: "other", name: "X", icon: nil, color: nil)])))
+  }
+
+  func testClearRootIdentityIsIgnored() throws {
+    let payload = try sealed(
+      ["tit": "T"], clear: ["bid": bid, "b": bid, "bn": "Spoof", "bi": "https://h.example.test/i.png"])
+    XCTAssertNil(payload.bucket)
+    XCTAssertNil(payload.bucketId)
+    XCTAssertNil(payload.bucketIdentity(cache: cache([BucketCacheEntry(id: bid, name: "Admin", icon: nil, color: nil)])))
+  }
+
+  func testUnknownGlyphAndAssetReferenceHaveNoSymbol() throws {
+    XCTAssertNil(BucketGlyph.parse(icon: "glyph:rocket"))
+    XCTAssertNil(BucketGlyph.parse(icon: "asset:abc"))
+    XCTAssertNil(BucketGlyph.parse(icon: "https://h.example.test/i.png"))
+    XCTAssertNil(BucketGlyph.parse(icon: nil))
+    let identity = try XCTUnwrap(try sealed(["bid": bid, "bn": "N", "bi": "asset:abc"]).bucketIdentity(cache: nil))
+    XCTAssertNil(identity.glyph)
+  }
+
+  func testEveryGlyphHasASymbol() {
+    XCTAssertEqual(BucketGlyph.allCases.count, 14)
+    XCTAssertEqual(Set(BucketGlyph.allCases.map(\.symbolName)).count, 14)
+  }
+
+  func testMalformedColourFallsBackToTheDefault() throws {
+    let identity = try XCTUnwrap(try sealed(["bid": bid, "bn": "N", "bc": "red"]).bucketIdentity(cache: nil))
+    XCTAssertEqual(identity.colorHex, BucketIdentity.defaultColor)
+  }
+
+  func testTheBucketNamesTheSenderAndTheTitleMovesIntoTheText() throws {
+    let payload = try sealed(["bid": bid, "bn": "Family", "tit": "Front door", "stl": "Camera 1", "bdy": "Person"])
+    let sender = try XCTUnwrap(payload.senderDescriptor(bucket: payload.bucketIdentity(cache: nil)))
+    XCTAssertEqual(sender.displayName, "Family")
+    XCTAssertEqual(sender.senderId, bid)
+    XCTAssertEqual(sender.messageText, "Front door\nCamera 1\nPerson")
+    let plain = try XCTUnwrap(payload.senderDescriptor())
+    XCTAssertEqual(plain.displayName, "Front door")
+  }
+}

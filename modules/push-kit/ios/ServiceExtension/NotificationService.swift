@@ -95,8 +95,12 @@ final class NotificationService: UNNotificationServiceExtension {
     await attachFirstMedia(payload, to: content)
     dropCategoryIfEmpty(content)
 
-    guard let sender = payload.senderDescriptor() else { return content }
-    let avatar = await fetchAvatar(sender)
+    let bucket = payload.bucketIdentity(cache: BucketCache(config: config))
+    if payload.bucketId != nil, bucket == nil {
+      log.info("bucket not resolved: no name in the push and none cached")
+    }
+    guard let sender = payload.senderDescriptor(bucket: bucket) else { return content }
+    let avatar = sender.bucket.flatMap { BucketAvatar.pngData(for: $0) }
     return await CommunicationNotification.apply(to: content, sender: sender, avatar: avatar, log: log)
   }
 
@@ -259,18 +263,6 @@ final class NotificationService: UNNotificationServiceExtension {
       log.warning(
         "attachment was not added",
         ["type": first.mediaType, "host": url.host ?? "", "reason": "\(error)"])
-    }
-  }
-
-  private func fetchAvatar(_ sender: SenderDescriptor) async -> Data? {
-    guard let url = sender.avatarURL else { return nil }
-    do {
-      let downloaded = try await Downloader(byteCap: AttachmentPolicy.avatarCap).download(url)
-      defer { try? FileManager.default.removeItem(at: downloaded.fileURL.deletingLastPathComponent()) }
-      return try Data(contentsOf: downloaded.fileURL)
-    } catch {
-      log.warning("avatar was not loaded", ["host": url.host ?? "", "reason": "\(error)"])
-      return nil
     }
   }
 }

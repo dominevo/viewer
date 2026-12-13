@@ -15,10 +15,11 @@ public enum PushPayloadError: Error, Equatable {
 /// (`tit`, `bdy`, ...); both the short and the long spelling are read.
 public struct PushPayload: Equatable {
   public let notificationId: String?
-  public let bucketId: String?
+  /// The bucket the sealed part names; a clear-root `bid` is never read.
+  public let bucket: SealedBucket?
+  public var bucketId: String? { bucket?.id }
   public let messageId: String?
   public let deliveryType: Int?
-  public let bucketIconURL: String?
   public let skipSendMessageIntent: Bool
   public let selfDownload: Bool
   public let wasEncrypted: Bool
@@ -70,10 +71,9 @@ public struct PushPayload: Equatable {
     let tap = (sensitive["tap"] as? [String: Any]) ?? (sensitive["tp"] as? [String: Any])
     return PushPayload(
       notificationId: notificationId,
-      bucketId: normalizeUUID(string(root, "bid", "b")),
+      bucket: bucket(sensitive),
       messageId: normalizeUUID(string(root, "mid", "m")),
       deliveryType: ((root["dty"] ?? root["y"]) as? NSNumber)?.intValue,
-      bucketIconURL: string(root, "bi"),
       skipSendMessageIntent: (root["skipSendMessageIntent"] as? Bool) ?? false,
       selfDownload: (root["selfDownload"] as? Bool) ?? false,
       wasEncrypted: wasEncrypted,
@@ -86,6 +86,11 @@ public struct PushPayload: Equatable {
       actions: parsedActions,
       tags: (sensitive["tg"] as? [String]) ?? [],
       droppedActionCount: actionDictionaries.count - parsedActions.count)
+  }
+
+  private static func bucket(_ sealed: [String: Any]) -> SealedBucket? {
+    guard let id = normalizeUUID(string(sealed, "bid")) else { return nil }
+    return SealedBucket(id: id, name: string(sealed, "bn"), icon: string(sealed, "bi"), color: string(sealed, "bc"))
   }
 
   private static func string(_ dictionary: [String: Any], _ keys: String...) -> String? {
@@ -126,30 +131,31 @@ public struct PushPayload: Equatable {
 public struct SenderDescriptor: Equatable {
   public let senderId: String
   public let displayName: String
-  /// Remote icon to cache as the avatar; http(s) only.
-  public let avatarURL: URL?
+  /// The bucket the notification is shown as; the extension draws its avatar. Nil: no avatar.
+  public let bucket: BucketIdentity?
   /// One conversation per sender, so notifications of a bucket stack together.
   public let conversationId: String
-  /// Subtitle (when any) above the body, as the message text of the intent.
+  /// Title (when the bucket took the sender's place), subtitle and body, as the message text of the intent.
   public let messageText: String
 }
 
 extension PushPayload {
   /// nil means "deliver as a plain notification": the sender asked to skip the
   /// style, the content is a self-download stub, or there is no sender
-  /// identity (no bucket id, no thread id) or no name to show.
-  public func senderDescriptor() -> SenderDescriptor? {
+  /// identity (no bucket id, no thread id) or no name to show. A resolved
+  /// `bucket` names the sender; without one the title does, as before.
+  public func senderDescriptor(bucket resolved: BucketIdentity? = nil) -> SenderDescriptor? {
     guard !skipSendMessageIntent, !selfDownload else { return nil }
-    guard let senderId = bucketId ?? threadId, let name = title, !name.isEmpty else { return nil }
-    var text = body ?? ""
-    if let subtitle = subtitle, !subtitle.isEmpty { text = text.isEmpty ? subtitle : "\(subtitle)\n\(text)" }
-    var avatar: URL?
-    if let raw = bucketIconURL, let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-      url.host?.isEmpty == false
-    {
-      avatar = url
-    }
+    guard let senderId = bucketId ?? threadId else { return nil }
+    guard let name = resolved?.name ?? title, !name.isEmpty else { return nil }
+    var lines: [String] = []
+    if resolved != nil, let title = title, !title.isEmpty, title != name { lines.append(title) }
+    for part in [subtitle, body] { if let part = part, !part.isEmpty { lines.append(part) } }
     return SenderDescriptor(
-      senderId: senderId, displayName: name, avatarURL: avatar, conversationId: senderId, messageText: text)
+      senderId: senderId, displayName: name, bucket: resolved, conversationId: senderId,
+      messageText: lines.joined(separator: "\n"))
   }
+
+  /// The bucket as it would be shown: the sealed fields, completed from the cache.
+  public func bucketIdentity(cache: BucketCache?) -> BucketIdentity? { bucket?.resolve(cache: cache) }
 }

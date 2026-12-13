@@ -62,6 +62,18 @@ public final class PushKitModule: Module {
       return result
     }
 
+    // The id -> name, glyph, colour snapshot the service extension falls back on for a push whose look was shrunk away.
+    AsyncFunction("writeBucketCache") { (entries: [[String: Any]]) throws in
+      let config = try Self.config()
+      let parsed = entries.compactMap { raw -> BucketCacheEntry? in
+        guard let id = raw["id"] as? String, !id.isEmpty, let name = raw["name"] as? String, !name.isEmpty else {
+          return nil
+        }
+        return BucketCacheEntry(id: id, name: name, icon: raw["icon"] as? String, color: raw["color"] as? String)
+      }
+      BucketCache(config: config)?.replace(with: parsed)
+    }
+
     // What one source (app, nse or nce) logged after `afterSeq`, in seq order.
     AsyncFunction("readLogs") { (source: String, afterSeq: Double, limit: Int?) throws -> [[String: Any]] in
       guard let store = PushKitLogStore.shared() else { return [] }
