@@ -130,7 +130,7 @@ export function shellTileFace(shell: ShellApps): TileFace {
 export type ShellRowId = 'server' | 'account' | 'general-settings'
 
 /**
- * The sheet's rows, top to bottom. The phone's sheet leads with the apps, then Server (the server list in Settings),
+ * The sheet's rows, top to bottom. The phone's sheet leads with the apps, then Server (that server's own page in Settings),
  * Account (the active server's account page) and General settings; the rail's account menu holds General settings
  * alone. Settings holds the account, the servers (switch, add, sign out, remove) and the launch choice
  * (planning#1118): these rows only lead there.

@@ -14,6 +14,8 @@ import { act, cleanup, fireEvent } from '@testing-library/react'
 import { mountScreen } from '../../testing/mount.js'
 import { sheetHasActivity } from '../../apps/shell-model.js'
 import { ShellAppTile } from '../../apps/ShellAppTile.js'
+import { ActivityHaloOverlay } from '../ActivityHalo.js'
+import { useActivitySignals } from '../use-activity-signals.js'
 import { ShellAvatarButton } from '../../apps/ShellAvatarButton.js'
 import { useActivityStore } from '../activity-instance.js'
 import { finishJob, queuedJob, startJob } from '../activity-jobs.js'
@@ -45,6 +47,31 @@ describe('the app tile carries the Activity state', () => {
     cleanup()
     const rail = mountScreen(React.createElement(ShellAvatarButton))
     expect(rail.getByTestId('shell-avatar-button').textContent).not.toContain('1')
+  })
+})
+
+describe('the app tile draws no progress ring', () => {
+  const circles = (root: HTMLElement): number => root.querySelectorAll('[data-testid="stub-Circle"]').length
+
+  it('a running job adds the count, not a ring (a square has no ring form)', async () => {
+    const tile = mountScreen(React.createElement(ShellAppTile))
+    const before = circles(tile.getByTestId('shell-app-tile'))
+    await act(async () => runningJob())
+    expect(tile.getByTestId('shell-app-tile').textContent).toContain('1')
+    expect(circles(tile.getByTestId('shell-app-tile'))).toBe(before)
+  })
+
+  it('the control: the same overlay WITH its default ring does draw one', async () => {
+    const Overlay = ({ ring }: { readonly ring: boolean }): React.JSX.Element => {
+      const signals = useActivitySignals(false)
+      return React.createElement(ActivityHaloOverlay, { size: 34, signals, ring })
+    }
+    await act(async () => runningJob())
+    const withRing = mountScreen(React.createElement(Overlay, { ring: true }))
+    const drawn = circles(withRing.container)
+    cleanup()
+    const noRing = mountScreen(React.createElement(Overlay, { ring: false }))
+    expect(drawn).toBeGreaterThan(circles(noRing.container))
   })
 })
 

@@ -4352,7 +4352,6 @@
       "unavailable": "Apps are unavailable right now.",
       "loading": "Loading apps…",
       "generalSettings": "General settings",
-      "shellTitle": "Menu",
       "desktopView": {
         "failed": "The app did not load.",
         "closed": "The app window was closed.",

@@ -11,6 +11,7 @@ import React from 'react'
 import { mountScreen } from '../../testing/mount.js'
 import { routerCalls } from '../../testing/native-stubs/expo-router.js'
 import { useAppStore } from '../app-store.js'
+import { ShellAppTile } from '../ShellAppTile.js'
 import { ShellRail } from '../ShellRail.js'
 import { ShellSheet } from '../ShellSheet.js'
 
@@ -22,11 +23,14 @@ vi.mock('../../connection/ConnectionProvider.js', async () =>
 )
 
 // A saved server, so the Server row has a name to show (the harness saves none).
+const saved = vi.hoisted(() => ({
+  server: { id: 'srv-1', label: 'Home hub', serverUrl: 'http://hub.test:8080' } as { id: string; label: string; serverUrl: string } | null,
+}))
 vi.mock('../../app/ServerProvider.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../app/ServerProvider.js')>()
   return {
     ...actual,
-    useServer: () => ({ ...actual.useServer(), server: { id: 'srv-1', label: 'Home hub', serverUrl: 'http://hub.test:8080' } }),
+    useServer: () => ({ ...actual.useServer(), server: saved.server }),
   }
 })
 
@@ -55,9 +59,27 @@ const HUB = {
 beforeEach(() => {
   route.base = 'http://hub'
   route.channel = 'lan'
+  saved.server = { id: 'srv-1', label: 'Home hub', serverUrl: 'http://hub.test:8080' }
   useAppStore.getState().closeShellSheet()
 })
 afterEach(cleanup)
+
+describe('the app tile face', () => {
+  it('shows the Dominevo mark on a Viewer screen, no app icon', async () => {
+    const view = mountScreen(React.createElement(ShellAppTile), { hub: HUB })
+    await vi.waitFor(() => expect(view.getByTestId('shell-app-tile-mark')).toBeTruthy())
+    expect(view.queryByTestId('shell-app-tile-app')).toBeNull()
+  })
+
+  it('shows the open drawer app\'s icon instead of the mark', async () => {
+    const hub = { ...HUB, 'apps.listApps': [VIEWER, ADMIN, entry('series', { entry: { kind: 'web', path: '/series', auth: 'session-cookie' } })] }
+    useAppStore.getState().open({ appId: 'series' })
+    const view = mountScreen(React.createElement(ShellAppTile), { hub })
+    await vi.waitFor(() => expect(view.getByTestId('shell-app-tile-app')).toBeTruthy())
+    expect(view.queryByTestId('shell-app-tile-mark')).toBeNull()
+    useAppStore.getState().open({ appId: null })
+  })
+})
 
 describe('the shell rail', () => {
   it('holds general settings and the account avatar, and no search', () => {
@@ -171,6 +193,22 @@ describe('the shell sheet', () => {
     fireEvent.click(view.getByTestId('shell-row-account'))
     expect(useAppStore.getState().shellSheet).toBeNull()
     expect(routerCalls().some((c) => JSON.stringify(c.target).includes('/account'))).toBe(true)
+  })
+
+  it('the Server row opens THAT server\'s own Settings page, not the Settings list', () => {
+    useAppStore.getState().openShellSheet('full')
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    fireEvent.click(view.getByTestId('shell-row-server'))
+    expect(useAppStore.getState().shellSheet).toBeNull()
+    const targets = routerCalls().map((c) => JSON.stringify(c.target))
+    expect(targets.some((t) => t.includes('server:srv-1'))).toBe(true)
+  })
+
+  it('no Server row while no server is saved', () => {
+    saved.server = null
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    expect(view.queryByTestId('shell-row-server')).toBeNull()
+    expect(view.getByTestId('shell-row-account')).toBeTruthy()
   })
 
   it('a row that opens a destination closes the sheet', () => {

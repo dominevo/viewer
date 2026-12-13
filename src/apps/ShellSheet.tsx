@@ -45,7 +45,7 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
   const { catalog } = useAppCatalog()
   const shell = useShellApps()
   const local = useRouteBadge()
-  const { goApp, goGeneralSettings, goAccount } = useShellActions()
+  const { goApp, goGeneralSettings, goAccount, goServer } = useShellActions()
   const closeShellSheet = useAppStore((s) => s.closeShellSheet)
 
   const translate = useMemo(() => (label: AppLabel): string => t(label.key, { defaultValue: label.fallback }), [t])
@@ -61,8 +61,10 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
 
   const press = (id: ShellRowId): void => {
     hapticTap()
-    if (id === 'general-settings' || id === 'server') goGeneralSettings()
-    else goAccount()
+    if (id === 'general-settings') goGeneralSettings()
+    else if (id === 'server') {
+      if (server !== null) goServer(server.id)
+    } else goAccount()
   }
 
   const row = (id: ShellRowId): React.JSX.Element | null => {

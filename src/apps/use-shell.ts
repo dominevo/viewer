@@ -15,6 +15,7 @@ import { hapticTap } from '../lib/haptics.js'
 import { useShellRail } from '../hooks/use-responsive.js'
 import { findApp, hostedAppOf, isWebApp } from './app-catalog.js'
 import { useAppStore } from './app-store.js'
+import { pageHref } from '../screens/settings/settings-pages.js'
 import { ACCOUNT_PATH, GENERAL_SETTINGS_PATH, buildShellApps, isShellRailShown, type ShellApps } from './shell-model.js'
 
 /** Is the shell rail drawn right now: the window fits it and no screen owns the whole window. */
@@ -76,11 +77,15 @@ export interface ShellActions {
   readonly goGeneralSettings: () => void
   /** The active server's account page in Settings (`/account` redirects there). */
   readonly goAccount: () => void
+  /** Opens one saved server's own Settings page. */
+  readonly goServer: (serverId: string) => void
 }
 
 function hostedIdOf(catalog: ReturnType<typeof useAppCatalog>['catalog']): string | null {
   return hostedAppOf(catalog)?.app.id ?? null
 }
+
+type ShellDestination = string | ReturnType<typeof pageHref>
 
 export function useShellActions(): ShellActions {
   const router = useRouter()
@@ -109,7 +114,7 @@ export function useShellActions(): ShellActions {
     [catalog, storeAppId, pathname, openApp, remember, closeShellSheet, router],
   )
   const goShellScreen = useCallback(
-    (path: string): void => {
+    (path: ShellDestination): void => {
       hapticTap()
       closeShellSheet()
       openApp({ appId: null })
@@ -119,5 +124,6 @@ export function useShellActions(): ShellActions {
   )
   const goGeneralSettings = useCallback((): void => goShellScreen(GENERAL_SETTINGS_PATH), [goShellScreen])
   const goAccount = useCallback((): void => goShellScreen(ACCOUNT_PATH), [goShellScreen])
-  return { goApp, goGeneralSettings, goAccount }
+  const goServer = useCallback((serverId: string): void => goShellScreen(pageHref({ kind: 'server', serverId })), [goShellScreen])
+  return { goApp, goGeneralSettings, goAccount, goServer }
 }

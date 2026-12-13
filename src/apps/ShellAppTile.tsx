@@ -23,6 +23,8 @@ import { shellTileFace, type TileFace } from './shell-model.js'
 import { useShellApps } from './use-shell.js'
 
 export const SHELL_APP_TILE_TEST_ID = 'shell-app-tile'
+export const SHELL_APP_TILE_MARK_TEST_ID = 'shell-app-tile-mark'
+export const SHELL_APP_TILE_APP_TEST_ID = 'shell-app-tile-app'
 
 /** The tile is the bar's 34 pt control; a glyph sits at 20, an image at 24, the mark at 24. */
 export const TILE_SIZE = AVATAR_SIZE
@@ -31,15 +33,23 @@ const IMAGE_SIZE = 24
 
 function Face({ face }: { readonly face: TileFace }): React.JSX.Element {
   const { colors } = useTheme()
-  if (face.kind === 'mark') return <BrandMark size={IMAGE_SIZE} />
+  if (face.kind === 'mark') {
+    return (
+      <View testID={SHELL_APP_TILE_MARK_TEST_ID}>
+        <BrandMark size={IMAGE_SIZE} />
+      </View>
+    )
+  }
   const { app } = face
   return (
-    <AppIconView
-      icon={app.icon}
-      addonId={app.addonId}
-      size={app.icon.kind === 'image' ? IMAGE_SIZE : GLYPH_SIZE}
-      color={colors.primary}
-    />
+    <View testID={SHELL_APP_TILE_APP_TEST_ID}>
+      <AppIconView
+        icon={app.icon}
+        addonId={app.addonId}
+        size={app.icon.kind === 'image' ? IMAGE_SIZE : GLYPH_SIZE}
+        color={colors.primary}
+      />
+    </View>
   )
 }
 
