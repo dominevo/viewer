@@ -22,6 +22,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
   private var webView: WKWebView?
   private var liveOrigin: URL?
   private var liveLog: ((String) -> Void)?
+  private var audioSessionActive = false
   private(set) var kind: AttachmentPolicy.MediaKind?
 
   /// Called when a failed live load left nothing to show and the stage was emptied.
@@ -96,7 +97,10 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
       imageView.contentMode = .center
       if let player {
         let bar = VideoControls(player: player)
-        bar.onPlaybackChange = { [weak self] playing in self?.onPlaybackChange?(playing) }
+        bar.onPlaybackChange = { [weak self] playing in
+          self?.setAudioSession(active: playing)
+          self?.onPlaybackChange?(playing)
+        }
         addSubview(bar)
         controls = bar
       }
@@ -211,13 +215,33 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
   }
 
   func play() {
+    setAudioSession(active: true)
     player?.play()
     onPlaybackChange?(true)
   }
 
   func pause() {
     player?.pause()
+    setAudioSession(active: false)
     onPlaybackChange?(false)
+  }
+
+  /// Audio only, and only once playback is asked for (a tap): `.playback` plays with the ring switch on, `.duckOthers`
+  /// lowers the user's music instead of stopping it, and deactivating notifies the others so it comes back.
+  private func setAudioSession(active: Bool) {
+    guard kind == .audio, active != audioSessionActive else { return }
+    let session = AVAudioSession.sharedInstance()
+    do {
+      if active {
+        try session.setCategory(.playback, mode: .default, options: [.duckOthers])
+        try session.setActive(true)
+      } else {
+        try session.setActive(false, options: .notifyOthersOnDeactivation)
+      }
+      audioSessionActive = active
+    } catch {
+      audioSessionActive = false
+    }
   }
 
   override func layoutSubviews() {
@@ -238,6 +262,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
       forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
     ) { [weak self] _ in
       self?.player?.seek(to: .zero)
+      self?.setAudioSession(active: false)
       self?.onPlaybackChange?(false)
     }
   }
@@ -257,6 +282,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
     liveOrigin = nil
     liveLog = nil
     player?.pause()
+    setAudioSession(active: false)
     player = nil
     playerLayer?.removeFromSuperlayer()
     playerLayer = nil

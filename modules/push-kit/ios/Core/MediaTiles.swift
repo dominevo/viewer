@@ -75,7 +75,7 @@ public enum MediaHandOver {
       })
   }
 
-  /// One line per dropped entry: its kind, the reason and the position. Counts and kinds only, never a URL.
+  /// One line per dropped entry: its kind and the reason. Counts and kinds only, never a URL.
   public static func log(_ drops: [Drop], to log: PushKitLog) {
     for drop in drops {
       log.warning("media entry dropped", ["kind": drop.kind, "reason": drop.reason.rawValue])

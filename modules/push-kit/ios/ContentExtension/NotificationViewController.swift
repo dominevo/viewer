@@ -168,13 +168,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     controls?.reset(hasGrant: grantURL != nil)
     controlsFedID = nil
 
-    let parsed = MediaHandOver.parse(fromUserInfo: content.userInfo)
-    MediaHandOver.log(parsed.drops, to: log)
-    let items = parsed.items
+    // Drops are logged once, by the service extension; this list is what it already accepted.
+    let items = MediaHandOver.items(fromUserInfo: content.userInfo)
     let model = MediaTileModel.build(items: items, hasLive: liveURL != nil || grantURL != nil)
     legacyStill = items.isEmpty ? attachment : nil
     let prefetcher = MediaPrefetcher(appGroup: (try? PushKitConfig.load())?.appGroup, log: log)
-    prefetcher.prune()
+    prefetcher.prune(protected: Set(items.map(MediaCache.fileName(for:))))
     var preloaded: [String: URL] = [:]
     if let attachment, let tile = Self.tile(of: attachment.kind, in: model) { preloaded[tile] = attachment.url }
     let session = MediaSession(model: model, preloaded: preloaded, prefetcher: prefetcher, log: log)
