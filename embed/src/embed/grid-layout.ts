@@ -173,6 +173,158 @@ export function computeTilePlacements(
   return placements
 }
 
+// ── Justified rows: tiles keep their own aspect ──────────────────────────────
+
+/** One tile's rectangle inside the wall block, in the order the tiles were given. */
+export interface WallTileRect {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+}
+
+/** The auto wall: where every tile sits, and the block the page centres. */
+export interface AutoWall {
+  /** `justified` rows of differently sized tiles, or the `uniform` wall. */
+  readonly kind: 'uniform' | 'justified'
+  readonly wallW: number
+  readonly wallH: number
+  readonly tiles: readonly WallTileRect[]
+}
+
+/** Past this many tiles every contiguous partition is no longer enumerated
+ *  (2^(n-1) of them); balanced row counts are tried instead. */
+const MAX_EXHAUSTIVE_TILES = 12
+
+/** Partitions of `n` tiles, in order, into rows: each a list of row lengths. */
+function rowPartitions(n: number): readonly (readonly number[])[] {
+  const out: number[][] = []
+  if (n <= MAX_EXHAUSTIVE_TILES) {
+    for (let mask = 0; mask < 1 << (n - 1); mask++) {
+      const lens: number[] = []
+      let run = 1
+      for (let i = 0; i < n - 1; i++) {
+        if ((mask >> i) & 1) {
+          lens.push(run)
+          run = 1
+        } else run++
+      }
+      lens.push(run)
+      out.push(lens)
+    }
+    return out
+  }
+  for (let rows = 1; rows <= n; rows++) {
+    const base = Math.floor(n / rows)
+    const extra = n % rows
+    out.push(Array.from({ length: rows }, (_, i) => base + (i < extra ? 1 : 0)))
+  }
+  return out
+}
+
+/** Tie-break between two partitions of equal area: fewer rows, then the longer
+ *  rows FIRST (the bigger tiles belong to the earlier cameras). */
+function lessRows(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) return a.length < b.length
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] ?? 0
+    const y = b[i] ?? 0
+    if (x !== y) return x > y
+  }
+  return false
+}
+
+interface Justified {
+  readonly area: number
+  readonly lens: readonly number[]
+  readonly scale: number
+}
+
+/**
+ * Rows of tiles at their TRUE aspect: each row is scaled so its tiles exactly
+ * span the content width; when the rows stacked are taller than the box, the
+ * whole stack is scaled down (rows then end short of the width). The partition
+ * that maximises the summed tile area wins; ties go to fewer rows. Order is
+ * the caller's order — nothing is reshuffled to pack better.
+ */
+function bestJustified(aspects: readonly number[], w: number, h: number): Justified | null {
+  const n = aspects.length
+  let best: Justified | null = null
+  for (const lens of rowPartitions(n)) {
+    let i = 0
+    let totalH = 0
+    let areaUnscaled = 0
+    for (const len of lens) {
+      let sumA = 0
+      for (let k = 0; k < len; k++) sumA += aspects[i + k] ?? ASPECT
+      i += len
+      totalH += w / sumA
+      areaUnscaled += (w * w) / sumA
+    }
+    const scale = totalH > h ? h / totalH : 1
+    const area = areaUnscaled * scale * scale
+    if (best === null || area - best.area > best.area * AREA_EPSILON) best = { area, lens, scale }
+    else if (Math.abs(area - best.area) <= best.area * AREA_EPSILON && lessRows(lens, best.lens)) {
+      best = { area, lens, scale }
+    }
+  }
+  return best
+}
+
+/** The uniform wall's tile rectangles, partial last row centred. */
+function uniformTiles(n: number, layout: GridCellLayout): readonly WallTileRect[] {
+  const tiles: WallTileRect[] = []
+  for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / layout.cols)
+    const inRow = Math.min(layout.cols, n - row * layout.cols)
+    const offsetX = (layout.wallW - inRow * layout.cellW) / 2
+    tiles.push({ x: offsetX + (i % layout.cols) * layout.cellW, y: row * layout.cellH, w: layout.cellW, h: layout.cellH })
+  }
+  return tiles
+}
+
+/**
+ * The auto wall for tiles of the given aspects (w/h; a missing or invalid one
+ * is 16:9). No tile is ever cropped: justified rows when they show more tile
+ * area than the uniform 16:9 wall, else the uniform wall (n = 1, two side by
+ * side in landscape — it is kept whenever it is at least as good).
+ */
+export function computeAutoWall(aspects: readonly number[], contentW: number, contentH: number): AutoWall {
+  const n = aspects.length
+  if (n <= 0 || contentW <= 0 || contentH <= 0) return { kind: 'uniform', wallW: 0, wallH: 0, tiles: [] }
+  const clean = aspects.map((a) => (Number.isFinite(a) && a > 0 ? a : ASPECT))
+  const uniform = computeGridLayout(n, contentW, contentH, 'auto')
+  const uniformArea = n * uniform.cellW * uniform.cellH
+  const fallback: AutoWall = { kind: 'uniform', wallW: uniform.wallW, wallH: uniform.wallH, tiles: uniformTiles(n, uniform) }
+  const justified = bestJustified(clean, contentW, contentH)
+  if (justified === null || justified.area - uniformArea <= uniformArea * AREA_EPSILON) return fallback
+
+  const tiles: WallTileRect[] = []
+  const rowsGeo: { y: number; rowW: number; start: number; len: number; rowH: number }[] = []
+  let i = 0
+  let y = 0
+  let wallW = 0
+  for (const len of justified.lens) {
+    let sumA = 0
+    for (let k = 0; k < len; k++) sumA += clean[i + k] ?? ASPECT
+    const rowH = (contentW / sumA) * justified.scale
+    const rowW = contentW * justified.scale
+    rowsGeo.push({ y, rowW, start: i, len, rowH })
+    wallW = Math.max(wallW, rowW)
+    y += rowH
+    i += len
+  }
+  for (const r of rowsGeo) {
+    let x = (wallW - r.rowW) / 2
+    for (let k = 0; k < r.len; k++) {
+      const tw = (clean[r.start + k] ?? ASPECT) * r.rowH
+      tiles.push({ x, y: r.y, w: tw, h: r.rowH })
+      x += tw
+    }
+  }
+  return { kind: 'justified', wallW, wallH: y, tiles }
+}
+
 // ── Per-camera spans ─────────────────────────────────────────────────────────
 
 /**
@@ -202,9 +354,14 @@ export interface WallGeometry {
   readonly wallW: number
   readonly wallH: number
   readonly placements: readonly TilePlacement[]
+  /** Rows of differently sized tiles, each at its own aspect (see `computeAutoWall`). */
+  readonly justified: boolean
 }
 
-const EMPTY_WALL: WallGeometry = { wallW: 0, wallH: 0, placements: [] }
+/** Each camera's real stream aspect (w/h) by device id, once the tile knows it. */
+export type WallAspects = Readonly<Record<string, number>>
+
+const EMPTY_WALL: WallGeometry = { wallW: 0, wallH: 0, placements: [], justified: false }
 
 /** A span the wall can act on: whole, at least one track, and no wider than the
  *  wall. A nonsense value resolves to the default rather than dropping the
@@ -308,13 +465,36 @@ export function resolveWall(
   contentH: number,
   layout: 'auto' | number,
   spans?: WallSpans,
+  aspects?: WallAspects,
 ): WallGeometry {
+  if (layout === 'auto' && !hasCustomSpans(spans) && devices.length > 0) {
+    const auto = computeAutoWall(
+      devices.map((id) => aspects?.[String(id)] ?? ASPECT),
+      contentW,
+      contentH,
+    )
+    if (auto.kind === 'justified') {
+      return {
+        wallW: auto.wallW,
+        wallH: auto.wallH,
+        justified: true,
+        placements: devices.map((deviceId, i) => ({
+          deviceId,
+          x: auto.tiles[i]?.x ?? 0,
+          y: auto.tiles[i]?.y ?? 0,
+          w: auto.tiles[i]?.w ?? 0,
+          h: auto.tiles[i]?.h ?? 0,
+        })),
+      }
+    }
+  }
   const grid = computeGridLayout(devices.length, contentW, contentH, layout)
   if (!hasCustomSpans(spans) || grid.cols <= 0) {
     return {
       wallW: grid.wallW,
       wallH: grid.wallH,
       placements: computeTilePlacements(devices, grid),
+      justified: false,
     }
   }
   if (devices.length === 0 || contentW <= 0 || contentH <= 0) return EMPTY_WALL
@@ -339,5 +519,6 @@ export function resolveWall(
       w: c.cw * trackW,
       h: c.ch * trackH,
     })),
+    justified: false,
   }
 }

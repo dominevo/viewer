@@ -27,7 +27,7 @@
  * lines above; it contradicted its own docblock, and D483 nearly built a
  * cross-surface audio-ownership rule on it.)
  */
-import { useEffect, useMemo, useRef, useState} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SystemProvider, trpc } from '@dominevo/ui-library'
 import { createSystem, type System } from '@dominevo/sdk'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -41,7 +41,7 @@ import {
 } from '../embed/embed-grid-config'
 import { onHostCommand, useEmbedConfig } from '../embed/host-bridge'
 import { readGridUrlConfig } from '../embed/embed-url-config'
-import { resolveWall, type CellSpan, type WallSpans } from '../embed/grid-layout'
+import { resolveWall, type CellSpan, type WallAspects, type WallSpans } from '../embed/grid-layout'
 import { resolveTileLabels } from '../embed/tile-labels'
 import { tokenAllowsTalk } from '../embed/token-talk'
 import { useExclusiveIntercom } from '../embed/use-exclusive-intercom'
@@ -404,11 +404,21 @@ function Grid({ system, config }: GridProps) {
     [],
   )
 
+  // Each camera's real stream aspect, reported by its tile. A change under 1% is
+  // noise and never re-lays the wall out.
+  const [aspects, setAspects] = useState<WallAspects>({})
+  const reportAspect = useCallback((deviceId: number, aspect: number) => {
+    setAspects((prev) => {
+      const known = prev[String(deviceId)]
+      if (known !== undefined && Math.abs(known - aspect) / known < 0.01) return prev
+      return { ...prev, [String(deviceId)]: aspect }
+    })
+  }, [])
   // The wall, resolved. With no custom span this is the evenly distributed wall
   // that ships, value for value — see `resolveWall`.
   const wall = useMemo(
-    () => resolveWall(visibleDevices, box.w, box.h, layout, spans),
-    [visibleDevices, box.w, box.h, layout, spans],
+    () => resolveWall(visibleDevices, box.w, box.h, layout, spans, aspects),
+    [visibleDevices, box.w, box.h, layout, spans, aspects],
   )
   // Report tile layout to the host after paint so it can anchor native overlays.
   const wrapRef = useRef<HTMLDivElement | null>(null)
@@ -486,6 +496,8 @@ function Grid({ system, config }: GridProps) {
             // which of those the tile draws.
             cellW={cellW}
             cellH={cellH}
+            pictureAspect={wall.justified ? cellW / cellH : undefined}
+            onAspect={reportAspect}
             // Withheld when the host said it has nowhere to show those
             // panels: the tile draws the discs only when the callback exists.
             onCellPanel={

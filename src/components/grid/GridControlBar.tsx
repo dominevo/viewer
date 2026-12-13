@@ -32,6 +32,8 @@ export interface GridControlBarProps extends GridActionsInput {
   readonly placement?: ToolbarPlacement
   /** The bar was dragged and dropped: the side and where along it. */
   readonly onMoveToolbar?: (position: ToolbarAnchor['position'], offset: number) => void
+  /** The bar opened or collapsed to its handle (see `FloatingControlBar`). */
+  readonly onExpandedChange?: (expanded: boolean) => void
 }
 
 export function GridControlBar({
@@ -41,6 +43,7 @@ export function GridControlBar({
   docked,
   placement,
   onMoveToolbar,
+  onExpandedChange,
   ...input
 }: GridControlBarProps) {
   const { t } = useTranslation()
@@ -59,6 +62,7 @@ export function GridControlBar({
       onPanelKey={onPanelKey}
       placement={placement}
       onMove={onMoveToolbar}
+      onExpandedChange={onExpandedChange}
     />
   )
 }

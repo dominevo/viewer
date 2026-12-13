@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { computeGridLayout as viewerLayout, splitIntoRows as viewerRows } from '../auto-layout'
+import { computeAutoWall as viewerWall, computeGridLayout as viewerLayout, splitIntoRows as viewerRows } from '../auto-layout'
 import {
+  computeAutoWall as embedWall,
   computeGridLayout as embedLayout,
   splitIntoRows as embedRows,
 } from '../../../embed/src/embed/grid-layout'
@@ -75,6 +76,25 @@ describe('the native wall and the hosted wall agree', () => {
     const tiles = [1, 2, 3, 4, 5, 6, 7]
     for (const cols of [0, 1, 2, 3, 4, 8]) {
       expect(embedRows(tiles, cols)).toEqual(viewerRows(tiles, cols).map((r) => [...r]))
+    }
+  })
+
+  it('justifies the same rows for the same aspects', () => {
+    const MIXED = [16 / 9, 4 / 3, 16 / 9, 9 / 16, 16 / 9, 1, 16 / 9, 4 / 3, 16 / 9, 16 / 9, 3 / 2, 16 / 9, 16 / 9, 16 / 9]
+    for (const n of [...TILE_COUNTS, 13, 14]) {
+      for (const [w, h] of BOXES) {
+        const aspects = MIXED.slice(0, n).concat(Array(Math.max(0, n - MIXED.length)).fill(16 / 9))
+        const a = viewerWall(aspects, w, h)
+        const b = embedWall(aspects, w, h)
+        const where = `n=${n} box=${w}x${h}`
+        expect(b.kind, where).toBe(a.kind)
+        expect(b.wallW, where).toBeCloseTo(a.wallW, 6)
+        expect(b.wallH, where).toBeCloseTo(a.wallH, 6)
+        expect(b.tiles.length, where).toBe(a.tiles.length)
+        a.tiles.forEach((t, i) => {
+          for (const key of ['x', 'y', 'w', 'h'] as const) expect(b.tiles[i]?.[key], `${where} #${i}`).toBeCloseTo(t[key], 6)
+        })
+      }
     }
   })
 })

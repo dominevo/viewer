@@ -74,7 +74,7 @@ describe('the page implements the span command AND declares it', () => {
     // `config.spans` is what the document booted with and never changes; a page
     // that read it directly would ignore every later push.
     expect(PAGE).toMatch(/useState<WallSpans>\(\(\) => config\.spans \?\? \{\}\)/)
-    expect(PAGE).toMatch(/resolveWall\(visibleDevices, box\.w, box\.h, layout, spans\)/)
+    expect(PAGE).toMatch(/resolveWall\(visibleDevices, box\.w, box\.h, layout, spans, aspects\)/)
   })
 
   it('gives each cell its own span, and only lets cells edit an EDITABLE wall', () => {
@@ -106,7 +106,7 @@ describe('the cell posts intents and edits nothing itself', () => {
   it('inscribes the picture instead of filling the cell', () => {
     // `object-fit: cover` also fills a 32:9 cell and crops the sides off every
     // frame — the failure the operator ruled out, and the one nobody sees.
-    expect(TILE).toContain('fitInside(cellW ?? 0, cellH ?? 0, VIDEO_ASPECT)')
+    expect(TILE).toContain('fitInside(cellW ?? 0, cellH ?? 0, pictureAspect ?? VIDEO_ASPECT)')
     expect(TILE).toContain('const pictureStyle = measured')
   })
 })

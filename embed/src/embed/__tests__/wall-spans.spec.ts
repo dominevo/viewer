@@ -34,12 +34,28 @@ describe('no custom span: the wall that ships today, unchanged', () => {
   it('is value-identical to computeTilePlacements for every wall size', () => {
     for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 12]) {
       const devices = Array.from({ length: n }, (_, i) => i + 1)
-      const grid = computeGridLayout(n, 1194, 700, 'auto')
-      const wall = resolveWall(devices, 1194, 700, 'auto', NO_SPANS)
+      // A column count the operator picked is the uniform wall, untouched.
+      const grid = computeGridLayout(n, 1194, 700, 3)
+      const wall = resolveWall(devices, 1194, 700, 3, NO_SPANS)
       expect(wall.placements).toEqual(computeTilePlacements(devices, grid))
       expect(wall.wallW).toBe(grid.wallW)
       expect(wall.wallH).toBe(grid.wallH)
+      expect(wall.justified).toBe(false)
     }
+  })
+
+  it('auto: justified rows only where they show more than the uniform wall', () => {
+    const portrait = resolveWall([1, 2, 3], 390, 400, 'auto', NO_SPANS)
+    expect(portrait.justified).toBe(true)
+    expect(portrait.placements.map((p) => p.w)).toEqual([195, 195, 390])
+    const landscape = resolveWall([1], 1440, 900, 'auto', NO_SPANS)
+    expect(landscape.justified).toBe(false)
+  })
+
+  it('uses the camera aspect a tile reported', () => {
+    const wall = resolveWall([1, 2, 3], 390, 400, 'auto', NO_SPANS, { '1': 4 / 3 })
+    const first = wall.placements[0]
+    expect(first ? first.w / first.h : 0).toBeCloseTo(4 / 3, 6)
   })
 
   it('takes the same path when every span is the default 1×1', () => {

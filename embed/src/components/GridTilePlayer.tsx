@@ -67,6 +67,11 @@ interface GridTilePlayerProps {
    *  as their own buttons or collapse behind one "more" (see tile-controls). */
   readonly cellW?: number
   readonly cellH?: number
+  /** The aspect the cell was cut for, when it is not 16:9 (a justified wall
+   *  sizes each cell to its own camera). Defaults to 16:9. */
+  readonly pictureAspect?: number
+  /** Reports this camera's real stream aspect, so the wall can size its cell. */
+  readonly onAspect?: (deviceId: number, aspect: number) => void
   /** A secondary in-tile button (linked devices / view options) or the
    *  compact "more" button → the HOST mounts the matching panel. The tile
    *  hosts none of them: they are the app's components, not the page's. */
@@ -130,6 +135,8 @@ export function GridTilePlayer({
   onPtz,
   cellW,
   cellH,
+  pictureAspect,
+  onAspect,
   onCellPanel,
   highlight,
   showBoxes,
@@ -286,7 +293,10 @@ export function GridTilePlayer({
   }, [playback, deviceId, tilePlayback])
   const videoAspect = useVideoAspect(videoEl)
   const measured = cellW !== undefined && cellH !== undefined && cellW > 0 && cellH > 0
-  const picture = fitInside(cellW ?? 0, cellH ?? 0, VIDEO_ASPECT)
+  useEffect(() => {
+    onAspect?.(deviceId, videoAspect)
+  }, [onAspect, deviceId, videoAspect])
+  const picture = fitInside(cellW ?? 0, cellH ?? 0, pictureAspect ?? VIDEO_ASPECT)
   // The tile's indicators are the single view's: the grid's `showName` only
   // decides whether the shared name row is always there or follows the controls.
   const stackOverlay = useMemo(() => withTileName(overlay, { showName, name }), [overlay, showName, name])

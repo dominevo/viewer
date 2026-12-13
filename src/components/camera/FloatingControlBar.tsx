@@ -132,6 +132,9 @@ export interface FloatingControlBarProps {
   /** A drag of the placed bar ended: the side and the fraction along it. Absent
    *  ⇒ the bar cannot be dragged. */
   readonly onMove?: (position: ToolbarAnchor['position'], offset: number) => void
+  /** Told whenever the bar opens or collapses to its handle, so a host can show
+   *  its own controls on the same tap-to-show overlay. */
+  readonly onExpandedChange?: (expanded: boolean) => void
 }
 
 export function FloatingControlBar({
@@ -145,10 +148,14 @@ export function FloatingControlBar({
   docked = false,
   placement,
   onMove,
+  onExpandedChange,
 }: FloatingControlBarProps) {
   const { colors } = useTheme()
   const { width: winW, height: winH } = useViewportSize()
   const [expanded, setExpanded] = useState(true)
+  useEffect(() => {
+    onExpandedChange?.(expanded)
+  }, [expanded, onExpandedChange])
   // Every interaction bumps the epoch; the effect below (re)arms the auto-hide
   // timeout keyed on it. Pure state (no timer refs) so render-prop panels can
   // safely call `close` — and the countdown SUSPENDS while a popover is open.

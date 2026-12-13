@@ -15,7 +15,7 @@
  * as All or as empty.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import type { ViewInstance } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -37,6 +37,8 @@ import { stabilizeMotionMembers } from '../grid/wall-motion-members.js'
 import { useMotionRecency } from '../data/use-motion-recency.js'
 import { useUserScope } from '../hooks/use-user-scope.js'
 import { useViewportSize } from '../hooks/use-viewport-size.js'
+import { useScreenMinSide } from '../hooks/use-responsive.js'
+import { wallIsImmersive } from '../grid/wall-immersive.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { useCameraFavouritesStore } from '../store/camera-favourites-store.js'
@@ -70,7 +72,8 @@ export function WallScreen(): React.JSX.Element {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const navInset = useBottomNavInset()
-  const { width } = useViewportSize()
+  const { width, height } = useViewportSize()
+  const screenMinSide = useScreenMinSide()
   const { server } = useServer()
   const { isAdmin } = useUserScope()
   const params = useLocalSearchParams<{ grid?: string }>()
@@ -162,7 +165,13 @@ export function WallScreen(): React.JSX.Element {
     if (selectedKey !== null && lastKey === null && gridParam === null) rememberGrid(selectedKey)
   }, [selectedKey, lastKey, gridParam, rememberGrid])
 
-  const [fullscreen, setFullscreen] = useState(false)
+  const [fullscreenChosen, setFullscreen] = useState(false)
+  // A phone in landscape is full screen on its own (same decision as the camera view); the
+  // header, tab bar and grid picker then live on the wall's tap-to-show overlay.
+  const viewport = { width, height, screenMinSide, isWeb: Platform.OS === 'web' }
+  const fullscreen = wallIsImmersive({ ...viewport, fullscreen: fullscreenChosen })
+  const landscapeFull = wallIsImmersive({ ...viewport, fullscreen: false })
+  const [chromeShown, setChromeShown] = useState(true)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [anchor, setAnchor] = useState<AnchorRect | null>(null)
   const headerAnchor = useRef<ViewInstance>(null)
@@ -316,14 +325,19 @@ export function WallScreen(): React.JSX.Element {
           entry={selected}
           title={title ?? ''}
           fullscreen={fullscreen}
-          onToggleFullscreen={() => setFullscreen((v) => !v)}
+          // Rotation owns the landscape state: toggling there must not stick after rotating back.
+          onToggleFullscreen={() => (landscapeFull ? undefined : setFullscreen((v) => !v))}
+          onChromeExpanded={setChromeShown}
           onSaveAsGrid={saveAsGrid}
         />
       )}
-      {fullscreen ? (
+      {fullscreen && (chromeShown || pickerOpen) ? (
         <View
           pointerEvents="box-none"
-          style={[styles.floatPicker, { top: insets.top + SPACING.sm, left: SPACING.md }]}
+          style={[
+            styles.floatPicker,
+            { top: insets.top + SPACING.sm, left: Math.max(insets.left, SPACING.md) },
+          ]}
         >
           <Pressable
             ref={floatAnchor}
@@ -352,11 +366,12 @@ interface WallGridViewProps {
   readonly fullscreen: boolean
   readonly onToggleFullscreen: () => void
   readonly onSaveAsGrid: (cameraIds: readonly number[]) => void
+  readonly onChromeExpanded: (expanded: boolean) => void
 }
 
 /** The wall of one picker entry: a saved grid as itself, anything else as a derived grid. */
-function WallGridView({ entry, title, fullscreen, onToggleFullscreen, onSaveAsGrid }: WallGridViewProps): React.JSX.Element {
-  const tab = { fullscreen, onToggleFullscreen, onSaveAsGrid }
+function WallGridView({ entry, title, fullscreen, onToggleFullscreen, onSaveAsGrid, onChromeExpanded }: WallGridViewProps): React.JSX.Element {
+  const tab = { fullscreen, onToggleFullscreen, onSaveAsGrid, onChromeExpanded }
   if (entry.grid !== null) return <GridViewScreen gridId={entry.grid.id} tab={tab} />
   return (
     <GridViewScreen

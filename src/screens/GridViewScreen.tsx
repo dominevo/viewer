@@ -158,6 +158,8 @@ export interface WallTabHosting {
   readonly onToggleFullscreen: () => void
   /** Saves the derived / ad-hoc grid on screen as an own grid; the bar shows the button only then. */
   readonly onSaveAsGrid?: (cameraIds: readonly number[]) => void
+  /** The wall's tap-to-show bar opened or collapsed: the tab shows its grid picker with it. */
+  readonly onChromeExpanded?: (expanded: boolean) => void
 }
 
 /** Local id stamped on the transient ad-hoc grid object (never persisted). */
@@ -715,6 +717,7 @@ export function GridViewScreen({
       onSelectToolbarPosition={updateGridToolbar}
       placement={toolbarPlacement}
       onMoveToolbar={updateGridToolbar}
+      onExpandedChange={tab?.onChromeExpanded}
       panelKey={barPanelKey}
       onPanelKey={setBarPanelKey}
     />
