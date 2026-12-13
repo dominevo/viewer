@@ -40,6 +40,14 @@ final class NotificationService: UNNotificationServiceExtension {
 
   private func deliver(_ content: UNNotificationContent) {
     guard delivery.claim(), let handler = contentHandler else { return }
+    // What iOS will bind a content extension to: the category as delivered, not as intended.
+    let kinds = (content.userInfo[PushKitUserInfo.media] as? [[String: Any]])?.compactMap { $0["kind"] as? String }
+    log.info(
+      "delivering",
+      [
+        "category": content.categoryIdentifier.isEmpty ? "none" : content.categoryIdentifier,
+        "attachments": content.attachments.count, "mediaKinds": (kinds ?? []).joined(separator: ","),
+      ])
     // The process may be suspended the moment the handler runs: write the log first.
     log.flush()
     handler(content)
@@ -166,10 +174,14 @@ final class NotificationService: UNNotificationServiceExtension {
     let chosen: String
     switch plan {
     case .skip: return
-    case .reuseExisting(let id): chosen = id
+    case .reuseExisting(let id):
+      chosen = id
+      log.info("category reused", ["chosen": id, "registered": existing.map(\.identifier).sorted().joined(separator: ",")])
     case .register(let category):
       center.setNotificationCategories(CategoryMerge.merge(existing: existing, adding: category))
       chosen = category.identifier
+      let registered = await center.notificationCategories().map(\.identifier).sorted()
+      log.info("categories registered", ["chosen": chosen, "registered": registered.joined(separator: ",")])
     }
     categoryId = chosen
     content.categoryIdentifier = chosen
@@ -259,6 +271,7 @@ final class NotificationService: UNNotificationServiceExtension {
       try FileManager.default.moveItem(at: downloaded.fileURL, to: named)
       let attachment = try UNNotificationAttachment(identifier: "media", url: named, options: nil)
       commit(attachment, to: content)
+      log.info("attachment added", ["type": first.mediaType, "ext": fileExtension])
     } catch {
       log.warning(
         "attachment was not added",
