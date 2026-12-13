@@ -29,7 +29,7 @@
  * safe-area insets (no header now), then refined by `onLayout`, so it's never
  * blank on first paint.
  */
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   View,
   Text,
@@ -65,6 +65,7 @@ import {
 } from '../grid/grid-timeline-surface.js'
 import { resolveDetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
 import { computeWideDetailSizes } from '../screens/camera-detail/wide-detail-sizes.js'
+import { immersiveExitOrientation, immersiveSideInsets, type ImmersiveCause } from '../grid/wall-immersive.js'
 import { shouldRestorePortraitLock, useScreenMinSide } from '../hooks/use-responsive.js'
 import { GridLiveEmbed } from '../grid-embed/GridLiveEmbed.js'
 import { heldAsPosters, reconcileLive, swapLive, wallLiveBudget } from '../grid/wall-stream-budget.js'
@@ -156,6 +157,10 @@ interface GridViewScreenProps {
 export interface WallTabHosting {
   readonly fullscreen: boolean
   readonly onToggleFullscreen: () => void
+  /** Why the wall is full screen; absent = the operator's choice. A rotation-driven one never locks the app on exit. */
+  readonly immersiveCause?: ImmersiveCause
+  /** No full-screen button (rotation already owns it). */
+  readonly fullscreenHidden?: boolean
   /** Saves the derived / ad-hoc grid on screen as an own grid; the bar shows the button only then. */
   readonly onSaveAsGrid?: (cameraIds: readonly number[]) => void
   /** The wall's tap-to-show bar opened or collapsed: the tab shows its grid picker with it. */
@@ -363,17 +368,34 @@ export function GridViewScreen({
   // it stayed there: a detail screen still mounted never re-runs its own
   // `unlockAsync`. See `shouldRestorePortraitLock`.
   const screenMinSide = useScreenMinSide()
+  const immersiveCause: ImmersiveCause = tab?.immersiveCause ?? 'user'
+  const leavingRef = useRef(false)
+  const immersiveRef = useRef(immersive)
+  immersiveRef.current = immersive
+  // Declared BEFORE the orientation effect: on unmount cleanups run in order, so the flag is set first.
+  useEffect(
+    () => () => {
+      leavingRef.current = true
+    },
+    [],
+  )
   useEffect(() => {
     if (!immersive) return undefined
     void ScreenOrientation.unlockAsync()
     return () => {
+      const exit = immersiveExitOrientation({
+        cause: immersiveCause,
+        leaving: leavingRef.current,
+        stillImmersive: immersiveRef.current,
+      })
+      if (exit === 'none') return
       if (shouldRestorePortraitLock({ screenMinSide, isWeb: Platform.OS === 'web' })) {
         void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP)
         return
       }
       void ScreenOrientation.unlockAsync()
     }
-  }, [screenMinSide, immersive])
+  }, [screenMinSide, immersive, immersiveCause])
 
   // The status bar is HIDDEN while the wall is the visible screen, on Android
   // and iOS alike (planning#797) — the expo component below states it for the
@@ -392,7 +414,9 @@ export function GridViewScreen({
   const fullscreen = useStreamFullscreen()
   const fullscreenAction =
     tab !== undefined
-      ? { on: tab.fullscreen, onToggle: tab.onToggleFullscreen }
+      ? tab.fullscreenHidden
+        ? undefined
+        : { on: tab.fullscreen, onToggle: tab.onToggleFullscreen }
       : fullscreen.browserApi && fullscreen.offeredOnPlatform
         ? { on: fullscreen.fullscreen, onToggle: fullscreen.toggle }
         : undefined
@@ -560,15 +584,16 @@ export function GridViewScreen({
   // The wall is immersive: the status bar is hidden (above) and takes no room.
   // The bottom edge gives room back only where no bar sits there (see
   // `wallBottomBarHidden`).
+  const sideInsets = immersiveSideInsets(immersive, insets)
   const seedBox = useMemo(
     () =>
       wallSeedBox({
-        width: winW,
+        width: winW - sideInsets.left - sideInsets.right,
         height: winH,
         insets: { top: insets.top, bottom: insets.bottom },
         hidden: { top: statusBarHidden, bottom: wallBottomBarHidden(Platform.OS) },
       }),
-    [winW, winH, insets.top, insets.bottom, statusBarHidden],
+    [winW, winH, insets.top, insets.bottom, statusBarHidden, sideInsets.left, sideInsets.right],
   )
 
   /**
@@ -823,8 +848,13 @@ export function GridViewScreen({
     </View>
   )
 
-  // ui-check-ok: video wall — live pictures sit on black in both themes
-  const wallSurface = { backgroundColor: '#000', paddingBottom: immersive ? 0 : bottomNavInset }
+  const wallSurface = {
+    // ui-check-ok: video wall — live pictures sit on black in both themes
+    backgroundColor: '#000',
+    paddingBottom: immersive ? 0 : bottomNavInset,
+    paddingLeft: sideInsets.left,
+    paddingRight: sideInsets.right,
+  }
 
   return (
     <View ref={fullscreen.ref} style={[styles.fill, wallSurface]}>

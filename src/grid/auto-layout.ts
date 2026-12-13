@@ -274,6 +274,7 @@ function uniformTiles(n: number, layout: AutoLayout): readonly WallTileRect[] {
  * area than the uniform 16:9 wall, else the uniform wall (n = 1, two side by
  * side in landscape — it is kept whenever it is at least as good).
  */
+// Parity twin: no production caller (native renders the wall through the embed's WebView); `wall-layout-single-authority.spec` pins it to the embed copy.
 export function computeAutoWall(aspects: readonly number[], contentW: number, contentH: number): AutoWall {
   const n = aspects.length
   if (n <= 0 || contentW <= 0 || contentH <= 0) return { kind: 'uniform', wallW: 0, wallH: 0, tiles: [] }

@@ -38,7 +38,7 @@ import { useMotionRecency } from '../data/use-motion-recency.js'
 import { useUserScope } from '../hooks/use-user-scope.js'
 import { useViewportSize } from '../hooks/use-viewport-size.js'
 import { useScreenMinSide } from '../hooks/use-responsive.js'
-import { wallIsImmersive } from '../grid/wall-immersive.js'
+import { wallIsImmersive, type ImmersiveCause } from '../grid/wall-immersive.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { useCameraFavouritesStore } from '../store/camera-favourites-store.js'
@@ -327,6 +327,8 @@ export function WallScreen(): React.JSX.Element {
           fullscreen={fullscreen}
           // Rotation owns the landscape state: toggling there must not stick after rotating back.
           onToggleFullscreen={() => (landscapeFull ? undefined : setFullscreen((v) => !v))}
+          immersiveCause={fullscreenChosen ? 'user' : 'rotation'}
+          fullscreenHidden={landscapeFull}
           onChromeExpanded={setChromeShown}
           onSaveAsGrid={saveAsGrid}
         />
@@ -365,13 +367,15 @@ interface WallGridViewProps {
   readonly title: string
   readonly fullscreen: boolean
   readonly onToggleFullscreen: () => void
+  readonly immersiveCause: ImmersiveCause
+  readonly fullscreenHidden: boolean
   readonly onSaveAsGrid: (cameraIds: readonly number[]) => void
   readonly onChromeExpanded: (expanded: boolean) => void
 }
 
 /** The wall of one picker entry: a saved grid as itself, anything else as a derived grid. */
-function WallGridView({ entry, title, fullscreen, onToggleFullscreen, onSaveAsGrid, onChromeExpanded }: WallGridViewProps): React.JSX.Element {
-  const tab = { fullscreen, onToggleFullscreen, onSaveAsGrid, onChromeExpanded }
+function WallGridView({ entry, title, fullscreen, onToggleFullscreen, immersiveCause, fullscreenHidden, onSaveAsGrid, onChromeExpanded }: WallGridViewProps): React.JSX.Element {
+  const tab = { fullscreen, onToggleFullscreen, immersiveCause, fullscreenHidden, onSaveAsGrid, onChromeExpanded }
   if (entry.grid !== null) return <GridViewScreen gridId={entry.grid.id} tab={tab} />
   return (
     <GridViewScreen
