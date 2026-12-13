@@ -373,12 +373,13 @@ export function GridViewScreen({
   const immersiveRef = useRef(immersive)
   immersiveRef.current = immersive
   // Declared BEFORE the orientation effect: on unmount cleanups run in order, so the flag is set first.
-  useEffect(
-    () => () => {
+  // The body resets the flag: a dev remount (StrictMode, Fast Refresh) runs this cleanup without leaving.
+  useEffect(() => {
+    leavingRef.current = false
+    return () => {
       leavingRef.current = true
-    },
-    [],
-  )
+    }
+  }, [])
   useEffect(() => {
     if (!immersive) return undefined
     void ScreenOrientation.unlockAsync()
