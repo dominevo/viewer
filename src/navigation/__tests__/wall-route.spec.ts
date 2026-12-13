@@ -16,10 +16,9 @@ describe('the Wall tab replaces the Grids tab (#1199)', () => {
     expect(activeNavSegment('/grid/4')).toBe('/wall')
   })
 
-  it('/grids stays a hidden route that redirects, so an old link and bookmark still land', () => {
+  it('/grids stays a hidden route (the redirect itself is proved in `wall-route-redirect.spec.ts`)', () => {
     expect(routeItems.some((i) => i.name === 'grids')).toBe(true)
     expect(navItems.some((i) => i.href === '/grids')).toBe(false)
-    expect(readFileSync(path.join(ROOT, 'app/(app)/(tabs)/grids.tsx'), 'utf8')).toContain('<Redirect href="/wall" />')
   })
 
   it('a cold link to a named grid is kept: /wall?grid=<key>', () => {
