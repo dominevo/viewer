@@ -47,9 +47,9 @@ describe('the bar a route wears (#691)', () => {
 })
 
 describe('the home bar variant', () => {
-  it('no shell rail (a phone): 48 px', () => {
+  it('no shell rail (a phone): 52 px (a 44 pt hit plus 4 above and below)', () => {
     expect(homeBarVariant({ railShown: false })).toBe('phone')
-    expect(homeBarHeight('phone')).toBe(48)
+    expect(homeBarHeight('phone')).toBe(52)
   })
 
   it('a shell rail (a tablet or a wide window): 56 px (h-14, like the admin)', () => {

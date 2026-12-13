@@ -18,7 +18,7 @@
  * where this feature correctly does not exist.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent } from '@testing-library/react'
+import { act, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 
 import { mountScreen } from '../../../testing/mount.js'
@@ -82,9 +82,29 @@ function click(root: HTMLElement, selector: string): void {
   })
 }
 
+/**
+ * Open the camera panel. On a phone in portrait the switch lives behind the
+ * bar's `⋯` (planning#1197), so the menu row is the way in.
+ */
+async function openCameraPanel(root: HTMLElement): Promise<void> {
+  if (root.querySelector(`[aria-label="${SWITCH_CAMERA_LABEL}"]`) !== null) {
+    click(root, `[aria-label="${SWITCH_CAMERA_LABEL}"]`)
+    return
+  }
+  click(root, '[aria-label="More actions"]')
+  await waitFor(() => expect(document.body.textContent).toContain(SWITCH_CAMERA_LABEL))
+  const row = [...document.body.querySelectorAll<HTMLElement>('*')].find(
+    (el) => el.children.length === 0 && el.textContent?.trim() === SWITCH_CAMERA_LABEL,
+  )
+  if (row === undefined) throw new Error('the camera switch is neither in the bar nor in its menu')
+  act(() => {
+    fireEvent.click(row)
+  })
+}
+
 /** Open the camera panel and tick these cameras, by their row checkboxes. */
 async function selectCameras(root: HTMLElement, names: readonly string[]): Promise<void> {
-  click(root, `[aria-label="${SWITCH_CAMERA_LABEL}"]`)
+  await openCameraPanel(root)
   await act(async () => undefined)
   for (const name of names) click(root, `[aria-label="Select ${name}"]`)
 }

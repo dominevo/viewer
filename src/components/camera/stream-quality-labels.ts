@@ -21,6 +21,20 @@ export function qualityLabelKey(quality: StreamQuality): string {
   }
 }
 
+/** The short word a bar's quality badge wears ("HD", "SD", "Auto"). */
+export function qualityBadgeKey(quality: StreamQuality): string {
+  switch (quality) {
+    case 'auto':
+      return 'v2.theater.qualityBadgeAuto'
+    case 'high':
+      return 'v2.theater.qualityBadgeHigh'
+    case 'mid':
+      return 'v2.theater.qualityBadgeMid'
+    case 'low':
+      return 'v2.theater.qualityBadgeLow'
+  }
+}
+
 /**
  * The selectable tiers, in display order — the ONE list, read by every picker:
  * the timeline toolbar's chip, the grid wall's control bar, and the share

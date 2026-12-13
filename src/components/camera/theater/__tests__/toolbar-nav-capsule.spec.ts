@@ -95,10 +95,10 @@ describe('the three toolbar glass capsules', () => {
 })
 
 describe('the floating bottom tools bar', () => {
-  it('has the standard toolbar height and keeps a 44 pt target through hitSlop', () => {
+  it('is a 40 pt glass bar and keeps a 44 pt target through hitSlop (planning#1197)', () => {
     const src = readFileSync(join(__dirname, '..', 'TimelineFloatingTools.tsx'), 'utf8')
-    expect(src).toContain('TOOLBAR_CONTROL_SIZE')
-    expect(src).toContain('Math.ceil((FLOATING_TOOL_SIZE - TOOLBAR_CONTROL_SIZE) / 2)')
+    expect(src).toContain('FLOATING_BAR_HEIGHT')
+    expect(src).toContain('Math.ceil((FLOATING_TOOL_SIZE - FLOATING_BAR_HEIGHT) / 2)')
     expect(src).not.toMatch(/height: LANE_HEADER_HEIGHT_PX/)
     expect(src).toContain('<BarDivider />')
     expect(src).not.toContain('hitSlop={4}')

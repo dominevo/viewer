@@ -12,7 +12,7 @@ import { SPACING } from '../../../../theme/tokens.js'
 import { compactDateLabel } from '../../../../lib/friendly-date.js'
 import { fitCameraBar } from '../camera-bar-fit.js'
 
-const BADGE_ICON = 18
+const BADGE_ICON = 16
 const WIDTH_390 = 390 - 2 * SPACING.lg
 
 const decl = (id: string, priority?: number): ShellActionDecl => ({
@@ -22,8 +22,9 @@ const decl = (id: string, priority?: number): ShellActionDecl => ({
   onPress: () => undefined,
   ...(priority === undefined ? {} : { priority }),
 })
-const LEFT = [decl('date'), decl('camera')]
-const ACTIONS = [decl('linked', 1), decl('ptz', 3), decl('settings', 2), decl('quality', 4)]
+const LEFT = [{ ...decl('date'), appearance: 'pill' as const }]
+const CAMERA = decl('camera')
+const ACTIONS = [decl('linked', 1), decl('ptz', 3), decl('settings', 2), { ...decl('quality', 4), appearance: 'badge' as const }]
 const rightWidthOf = (badges: number): number =>
   badges === 0 ? 0 : badges * BADGE_ICON + (badges - 1) * SPACING.md
 
@@ -32,19 +33,15 @@ const day = (y: number, m: number, d: number): number => new Date(y, m, d).getTi
 const EN = { today: 'Today', yesterday: 'Yday' }
 const IT = { today: 'Oggi', yesterday: 'Ieri' }
 
-/** The old chip: the bar the day number was laid out with. */
+/** The bar the day number was laid out with: the quality badge is a control, always drawn. */
 function baseline(available: number, dayCaption: string, badges: number): readonly string[] {
   const left = LEFT.map((a) => (a.id === 'date' ? { ...a, caption: dayCaption } : a))
-  const withTier = fitBarActions({
+  const fit = fitBarActions({
     available,
     left,
-    actions: ACTIONS.map((a) => (a.id === 'quality' ? { ...a, caption: 'Auto' } : a)),
+    actions: ACTIONS.map((a) => (a.id === 'quality' ? { ...a, caption: 'HD' } : a)),
     rightWidth: rightWidthOf(badges),
   })
-  const fit =
-    withTier.overflow.length === 0
-      ? withTier
-      : fitBarActions({ available, left, actions: ACTIONS, rightWidth: rightWidthOf(badges) })
   return fit.overflow.map((a) => a.id)
 }
 
@@ -71,7 +68,7 @@ describe('the date caption never moves a control behind the menu', () => {
             available,
             left: LEFT,
             actions: ACTIONS,
-            qualityLabel: 'Auto',
+            qualityLabel: 'HD',
             rightWidth: rightWidthOf(badges),
             compactCaption: compactDateLabel(dayMs, NOW, locale, labels),
             dayCaption,
@@ -87,7 +84,7 @@ describe('the date caption never moves a control behind the menu', () => {
       available: WIDTH_390,
       left: LEFT,
       actions: ACTIONS,
-      qualityLabel: 'Auto',
+      qualityLabel: 'HD',
       rightWidth: 0,
       compactCaption: 'Yday',
       dayCaption: '7',
@@ -103,7 +100,7 @@ describe('the date caption never moves a control behind the menu', () => {
         available,
         left: LEFT,
         actions: ACTIONS,
-        qualityLabel: 'Auto',
+        qualityLabel: 'HD',
         rightWidth: rightWidthOf(3),
         compactCaption: '30 Sep',
         dayCaption: '30',
@@ -114,5 +111,44 @@ describe('the date caption never moves a control behind the menu', () => {
       }
     }
     expect(found).toBe(true)
+  })
+})
+
+describe('the camera switch and the quality badge (planning#1197)', () => {
+  it('the switch is pinned behind the menu: never an inline glyph, always last in the list', () => {
+    for (const badges of [0, 1, 3]) {
+      const layout = fitCameraBar({
+        available: WIDTH_390,
+        left: LEFT,
+        actions: ACTIONS,
+        qualityLabel: 'HD',
+        rightWidth: rightWidthOf(badges),
+        compactCaption: 'Today',
+        dayCaption: '8',
+        pinned: [CAMERA],
+      })
+      expect(layout.fit.inline.map((a) => a.id)).not.toContain('camera')
+      expect(layout.left.map((a) => a.id)).not.toContain('camera')
+      expect(layout.fit.overflow.map((a) => a.id).at(-1)).toBe('camera')
+    }
+  })
+
+  it('the quality badge wears its word and is the last control to leave the bar', () => {
+    for (let available = 120; available <= WIDTH_390; available += 6) {
+      const layout = fitCameraBar({
+        available,
+        left: LEFT,
+        actions: ACTIONS,
+        qualityLabel: 'HD',
+        rightWidth: rightWidthOf(1),
+        compactCaption: 'Today',
+        dayCaption: '8',
+        pinned: [CAMERA],
+      })
+      const left = layout.fit.inline.map((a) => a.id)
+      if (left.length > 0) expect(left).toContain('quality')
+      const quality = layout.fit.inline.find((a) => a.id === 'quality')
+      if (quality !== undefined) expect(quality.caption).toBe('HD')
+    }
   })
 })

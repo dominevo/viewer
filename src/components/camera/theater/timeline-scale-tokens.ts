@@ -77,6 +77,42 @@ export const TOOLBAR_DENSITY_FACTOR: Record<ToolbarDensity, number> = {
   large: 1.45,
 }
 
+/**
+ * The playback bar's one scale (planning#1197), at the reference width: 22 for the ±10 s
+ * jog, 20 for the frame step, 24 only for Play, 16 inside a chip; a transport hit of 44, a
+ * 52 Play disc with an 18 tier badge, 32 chips.
+ */
+export const TRANSPORT_HIT = 44
+export const PLAY_HIT = 52
+export const CHIP_HEIGHT = 32
+export const TIER_BADGE = 18
+export const GLYPH_JOG = 22
+export const GLYPH_STEP = 20
+export const GLYPH_PLAY = 24
+export const GLYPH_CHIP = 16
+
+/**
+ * The floating tools bar (planning#1197): 40 glass, 16 glyphs, a 13 pt word beside the glyph of
+ * the two entry points (Filters, Clips) and on the range label; the 44 pt hit comes from slop.
+ */
+export const FLOATING_BAR_HEIGHT = 40
+export const FLOATING_BAR_GLYPH = 16
+export const FLOATING_BAR_WORD = 13
+
+/** The platform touch floor: no control's hit area is under this, whatever its drawn size. */
+export const TOUCH_FLOOR = 44
+
+/** The `hitSlop` that lifts a control drawn at `size` to the touch floor — 0 on a larger one. */
+export function hitSlopFor(size: number): {
+  readonly top: number
+  readonly bottom: number
+  readonly left: number
+  readonly right: number
+} {
+  const slop = Number.isFinite(size) && size < TOUCH_FLOOR ? Math.ceil((TOUCH_FLOOR - size) / 2) : 0
+  return { top: slop, bottom: slop, left: slop, right: slop }
+}
+
 export interface TimelineScaleTokens {
   /** The raw factor, for a caller that must derive something not tokenised. */
   readonly scale: number
@@ -95,8 +131,21 @@ export interface TimelineScaleTokens {
     readonly button: number
     /** Toolbar chevron / stepper. */
     readonly arrow: number
-    /** The primary play/pause target — the one control that must stay big. */
+    /** The primary play/pause target — the one control that must stay big (52, planning#1197). */
     readonly primary: number
+    /** The playback bar's transport hit (±10 s, frame step): bare glyphs in a 44 pt box. */
+    readonly transport: number
+    /** The playback bar's chips (LIVE, record, speed, loop): 32 pt drawn, 44 pt hit via {@link hitSlopFor}. */
+    readonly chip: number
+    /** The tier badge on the play disc. */
+    readonly badge: number
+  }
+  /** Glyph sizes of the playback bar: 22 jog, 20 step, 24 play, 16 inside a chip or the lock. */
+  readonly glyph: {
+    readonly jog: number
+    readonly step: number
+    readonly play: number
+    readonly chip: number
   }
   /** Glyph sizes for icons drawn inside the controls above. */
   readonly icon: {
@@ -180,7 +229,16 @@ export function timelineTokens(
     control: {
       button: dim(30, scale),
       arrow: dim(28, scale),
-      primary: dim(40, scale),
+      primary: dim(PLAY_HIT, scale),
+      transport: dim(TRANSPORT_HIT, scale),
+      chip: dim(CHIP_HEIGHT, scale),
+      badge: dim(TIER_BADGE, scale),
+    },
+    glyph: {
+      jog: dim(GLYPH_JOG, scale),
+      step: dim(GLYPH_STEP, scale),
+      play: dim(GLYPH_PLAY, scale),
+      chip: dim(GLYPH_CHIP, scale),
     },
     icon: {
       xs: dim(11, scale),

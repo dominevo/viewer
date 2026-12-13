@@ -16,6 +16,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, RADIUS } from '../theme/tokens.js'
 import { SkeletonBox } from './ui/SkeletonBox.js'
 import { RecentReelBlock } from './events/track/RecentReelBlock.js'
+import { CARD_FOOTER_HEIGHT } from './camera-card-metrics.js'
 
 /** Rows of card skeletons to fill the viewport without measuring it. */
 const SKELETON_ROWS = 3
@@ -92,7 +93,8 @@ const styles = StyleSheet.create({
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.sm,
+    gap: SPACING.md,
+    minHeight: CARD_FOOTER_HEIGHT,
     paddingVertical: SPACING.md,
     paddingHorizontal: SPACING.lg,
   },

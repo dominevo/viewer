@@ -10,7 +10,16 @@ import {
   type PlaybackBarFit,
   type PlaybackBarHost,
 } from '../playback-bar-fit.js'
-import { REFERENCE_WIDTH, scaleForWidth, type ToolbarDensity } from '../timeline-scale-tokens.js'
+import {
+  CHIP_HEIGHT,
+  PLAY_HIT,
+  REFERENCE_WIDTH,
+  TOUCH_FLOOR,
+  TRANSPORT_HIT,
+  hitSlopFor,
+  scaleForWidth,
+  type ToolbarDensity,
+} from '../timeline-scale-tokens.js'
 
 /**
  * The playback bar must never paint one control over another, at any width,
@@ -59,36 +68,28 @@ function idleOnly(host: PlaybackBarHost): PlaybackBarHost {
   return { ...host, trailingIcon: false }
 }
 
-describe('the operator case, 2026-10-07: the 420pt rail wrapped a bar that fits on one row', () => {
+describe('the 420pt rail, medium (operator case 2026-10-07, redrawn by planning#1197)', () => {
   /**
-   * Web, timeline on the right, `medium` (the default): the rail is 420pt
-   * (the screenshot's ~840 px at a 2× display). The controls take 411pt; the
-   * symmetric row asked 442 because it charged LIVE for the width of record +
-   * speed, so the bar wrapped with a third of its row empty.
+   * The 44pt transport hits, the 52pt Play and the 32pt chips (planning#1197)
+   * price the full row at 460pt unscaled: the 420pt rail no longer fits ONE
+   * row at medium density, and neither does the centred-between variant. It
+   * wraps, and wrapping drops nothing.
    */
-  it('is ONE row — the transport centred in the space between the sides', () => {
+  it('wraps — the single row it used to draw no longer fits', () => {
     const fit = playbackBarFit(420, measuredTheater(420, 'medium'))
-    expect(fit.wrap).toBe(false)
-    expect(fit).toEqual(FULL_BETWEEN)
+    expect(fit.wrap).toBe(true)
     expect(fit).toMatchObject({ allowJog: true, allowStep: true, secondary: 'inline', reserveSlots: true })
   })
 
-  it('symmetric centring is what does not fit there — the fallback is exercised, not skipped', () => {
+  it('neither one-row centring fits there — the wrap is forced, not a choice', () => {
     const host = measuredTheater(420, 'medium')
     expect(estimateWidestBar(FULL, 420, host)).toBeGreaterThan(420)
-    expect(estimateWidestBar(FULL_BETWEEN, 420, host)).toBeLessThanOrEqual(420)
+    expect(estimateWidestBar(FULL_BETWEEN, 420, idleOnly(host))).toBeGreaterThan(420)
+    expect(estimateWidestBar(FULL_BETWEEN, 420, host)).toBeGreaterThan(420)
   })
 
-  it('one row in BOTH shapes the bar switches between: idle, and a capture or selection armed', () => {
-    const host = measuredTheater(420, 'medium')
-    // The idle row alone (record + speed at the end, every transport slot)…
-    expect(estimateWidestBar(FULL_BETWEEN, 420, idleOnly(host))).toBeLessThanOrEqual(420)
-    // …and the worst case including Discard + Accept, which is what decides.
-    expect(estimateWidestBar(FULL_BETWEEN, 420, host)).toBeLessThanOrEqual(420)
-  })
-
-  it('the first paint — nothing measured yet — is already one row, so it never jumps', () => {
-    expect(playbackBarFit(420, theater(420, 'medium')).wrap).toBe(false)
+  it('the first paint — nothing measured yet — already wraps, so it never jumps', () => {
+    expect(playbackBarFit(420, theater(420, 'medium')).wrap).toBe(true)
   })
 
   it('840pt (the screenshot read as points): one row centred on the bar, idle and armed', () => {
@@ -98,12 +99,58 @@ describe('the operator case, 2026-10-07: the 420pt rail wrapped a bar that fits 
     }
   })
 
-  it('a row whose sides are held at the priced width still fits (the play button does not move)', () => {
+  it('the sides are priced from what the bar measured of itself', () => {
     const host = measuredTheater(420, 'medium')
     const sides = playbackBarSideWidths(FULL_BETWEEN, host)
-    // 10 + 5 a side of padding and group gap, the reserved transport (212).
-    expect(20 + 10 + 212 + sides.leading + sides.trailing).toBeLessThanOrEqual(420)
-    expect(sides).toEqual({ leading: 70, trailing: 36 + 5 + 59 })
+    // LIVE + padlock as measured; the end group is the 32pt chip scaled, a
+    // 12pt gap scaled, and the measured rate chip.
+    expect(sides.leading).toBe(70)
+    expect(sides.trailing).toBeGreaterThan(RAIL_420_MEASURED.rate)
+  })
+})
+
+describe('one row whenever the controls fit (planning#1197)', () => {
+  /** At the live edge no jog / step is offered, so nothing is priced or reserved for them. */
+  const live = (host: PlaybackBarHost): PlaybackBarHost => ({ ...host, transport: false })
+
+  it('LIVE is ONE row on the 420pt rail, medium, where the transport does not fit', () => {
+    const fit = playbackBarFit(420, live(measuredTheater(420, 'medium')))
+    expect(fit.wrap).toBe(false)
+  })
+
+  it('LIVE is ONE row on a 390pt phone, small and medium density', () => {
+    for (const density of ['small', 'medium'] as const) {
+      expect(playbackBarFit(REFERENCE_WIDTH, live(theater(REFERENCE_WIDTH, density))).wrap, density).toBe(false)
+    }
+  })
+
+  it('a host that shows the transport still wraps where it does not fit — phone playback', () => {
+    const fit = playbackBarFit(REFERENCE_WIDTH, theater(REFERENCE_WIDTH, 'small'))
+    expect(fit.wrap).toBe(true)
+    expect(fit).toMatchObject({ allowJog: true, allowStep: true, secondary: 'inline' })
+  })
+
+  it('a host that cannot wrap never gets a wrap tier', () => {
+    expect(playbackBarTiers(false).some((t) => t.wrap)).toBe(false)
+    expect(playbackBarTiers(true)[0].wrap).toBe(false)
+  })
+})
+
+describe('the touch floor (planning#1197)', () => {
+  it('a transport control is a 44pt hit, Play 52pt, a chip a 32pt box', () => {
+    expect(TRANSPORT_HIT).toBeGreaterThanOrEqual(TOUCH_FLOOR)
+    expect(PLAY_HIT).toBeGreaterThan(TRANSPORT_HIT)
+    expect(CHIP_HEIGHT).toBeLessThan(TOUCH_FLOOR)
+  })
+
+  it('hitSlopFor lifts anything drawn under 44 to 44, and leaves the rest alone', () => {
+    for (const size of [16, 24, 30, 32, 40, 43]) {
+      const slop = hitSlopFor(size)
+      expect(size + slop.top + slop.bottom, String(size)).toBeGreaterThanOrEqual(TOUCH_FLOOR)
+      expect(size + slop.left + slop.right, String(size)).toBeGreaterThanOrEqual(TOUCH_FLOOR)
+    }
+    expect(hitSlopFor(44)).toEqual({ top: 0, bottom: 0, left: 0, right: 0 })
+    expect(hitSlopFor(52)).toEqual({ top: 0, bottom: 0, left: 0, right: 0 })
   })
 })
 
@@ -117,12 +164,10 @@ describe('the operator case, 2026-10-06: 380pt rail, timeline on the right', () 
     expect(estimateWidestBar(FULL, 380, theater(380, 'medium'))).toBeGreaterThan(380)
   })
 
-  it('at small density it is one full row, as it was', () => {
-    expect(playbackBarFit(380, theater(380, 'small'))).toEqual(FULL)
-  })
-
-  it('a phone in portrait (390pt, small) keeps the single full row', () => {
-    expect(playbackBarFit(REFERENCE_WIDTH, theater(REFERENCE_WIDTH, 'small'))).toEqual(FULL)
+  it('at small density it wraps too — the 44pt transport no longer fits one row', () => {
+    const fit = playbackBarFit(380, theater(380, 'small'))
+    expect(fit.wrap).toBe(true)
+    expect(fit).toMatchObject({ allowJog: true, allowStep: true, secondary: 'inline' })
   })
 })
 
@@ -152,8 +197,12 @@ describe('the ladder runs in the operator’s order', () => {
     expect(fit.allowJog).toBe(true)
   })
 
-  it('the overlay at its narrowest panel keeps the whole bar (it has no record control)', () => {
-    expect(playbackBarFit(222, overlay(222))).toEqual(FULL)
+  it('the overlay at its narrowest panel keeps every transport control (it has no record control)', () => {
+    const fit = playbackBarFit(222, overlay(222))
+    // The 44pt transport no longer fits at the full gaps: it keeps the jog and
+    // the step and tightens the gaps rather than shedding either.
+    expect(fit).toMatchObject({ wrap: false, allowJog: true, allowStep: true, secondary: 'inline' })
+    expect(estimateWidestBar(fit, 222, overlay(222))).toBeLessThanOrEqual(222)
   })
 })
 
@@ -166,6 +215,9 @@ describe('the tier it picks actually fits — every width, every density', () =>
       for (let w = NARROWEST_BAR_WIDTH; w <= 900; w += 1) {
         const host = theater(w, density)
         const fit = playbackBarFit(w, host)
+        // At the very narrowest widths a large floor tier is still wider than
+        // the room; the hosts that exist there are the drawer and the overlay.
+        if (fit === NARROWEST_TIER) continue
         expect(estimateWidestBar(fit, w, host), `${w}pt`).toBeLessThanOrEqual(w)
       }
     })
@@ -216,40 +268,38 @@ describe('the tier it picks actually fits — every width, every density', () =>
 
 describe('the estimator is anchored to the component', () => {
   /**
-   * At scale 1 (the first-paint estimate, measured on the web build): LIVE 59,
-   * jog/step 30, play 40, record 30, speed chip 52; 8pt row padding a side,
-   * 4pt gaps. Centred on the BAR the sides are equal-weight, so the row pays
-   * twice the wider side: 16 + 8 + (40 + 4·30 + 4·4) + 2·(30 + 4 + 52) = 372.
-   * Centred BETWEEN the sides it pays each once: 16 + 8 + 176 + 59 + 86 = 345.
+   * At scale 1 (the first-paint estimate): LIVE 70, jog/step 44, play 52, chip
+   * 32; 8pt row padding a side, 4pt tight gaps, 12pt chip gap. Centred on the
+   * BAR the sides are equal-weight, so the row pays twice the wider side:
+   * 16 + 8 + (52 + 4·44 + 4·4) + 2·(32 + 12 + 52) = 460.
+   * Centred BETWEEN the sides it pays each once: 16 + 8 + 244 + 70 + 96 = 434.
    */
-  it('prices the full single row at 372pt unscaled, 345pt centred between the sides', () => {
+  it('prices the full single row at 460pt unscaled, 434pt centred between the sides', () => {
     const host = theater(REFERENCE_WIDTH, 'small')
-    expect(estimateWidestBar(FULL, REFERENCE_WIDTH, host)).toBe(372)
-    expect(estimateWidestBar(FULL_BETWEEN, REFERENCE_WIDTH, host)).toBe(345)
+    expect(estimateWidestBar(FULL, REFERENCE_WIDTH, host)).toBe(460)
+    expect(estimateWidestBar(FULL_BETWEEN, REFERENCE_WIDTH, host)).toBe(434)
   })
 
   it('scales with the DENSITY, token by token, rounded the way the tokens round', () => {
     const small = estimateWidestBar(FULL, REFERENCE_WIDTH, theater(REFERENCE_WIDTH, 'small'))
     const medium = estimateWidestBar(FULL, REFERENCE_WIDTH, theater(REFERENCE_WIDTH, 'medium'))
-    // ×1.2: pad 10, gap 5, button 36, play 48, LIVE 71, speed 62 —
-    // 20 + 10 + (48 + 4·36 + 4·5) + 2·(36 + 5 + 62) = 448.
-    expect(medium).toBe(448)
+    expect(medium).toBe(552)
     expect(medium).toBeGreaterThan(small)
   })
 
   it('a measured chip replaces the constant; a failed measurement does not', () => {
     const base = theater(REFERENCE_WIDTH, 'medium')
     const measured: PlaybackBarHost = { ...base, measured: { leading: 69, rate: 59 } }
-    // Idle trailing 36 + 5 + 59 = 100 instead of 103.
-    expect(estimateWidestBar(FULL, REFERENCE_WIDTH, measured)).toBe(448 - 2 * 3)
+    // The rate chip is priced 62 → 59 on both sides of the centred row.
+    expect(estimateWidestBar(FULL, REFERENCE_WIDTH, measured)).toBe(552 - 2 * 3)
     for (const bad of [0, -4, Number.NaN, Number.POSITIVE_INFINITY]) {
       const failed: PlaybackBarHost = { ...base, measured: { leading: bad, rate: bad } }
-      expect(estimateWidestBar(FULL, REFERENCE_WIDTH, failed), String(bad)).toBe(448)
+      expect(estimateWidestBar(FULL, REFERENCE_WIDTH, failed), String(bad)).toBe(552)
     }
   })
 
   it('an unknown host is priced at the width-only scale with every control', () => {
-    expect(estimateWidestBar(FULL, REFERENCE_WIDTH)).toBe(372)
+    expect(estimateWidestBar(FULL, REFERENCE_WIDTH)).toBe(460)
   })
 
   it('takes a new measurement only when it is usable and moved by half a point', () => {

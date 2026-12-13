@@ -2,9 +2,8 @@
  * TimelineFloatingTools — the timeline's tools, floating over the list.
  *
  * Replaces the docked footer band. ONE glass bar at the BOTTOM of the tools
- * overlay, {@link TOOLBAR_CONTROL_SIZE} tall like every other toolbar of the
- * player (it was drawn at the lane header's 24 pt and read cropped, squashed
- * under the heatmap), centred in the card column between hour labels and
+ * overlay, {@link FLOATING_BAR_HEIGHT} (40) tall with 16 pt glyphs, the 44 pt hit coming
+ * from slop; Filters and Clips carry their word beside the glyph. Centred in the card column between hour labels and
  * activity lanes:
  *
  *   Filtri · Zona (if any) · `−` range `+` · Clip
@@ -31,7 +30,7 @@ import { SPACING } from '../../../theme/tokens.js'
 import { GlassSurface } from '../../ui/GlassSurface.js'
 import { GlassPressable } from '../../ui/GlassButton.js'
 import { LANE_HEADER_HEIGHT_PX } from './TimelineLaneHeader.js'
-import { TOOLBAR_CONTROL_SIZE } from './TimelineToolbarInline.js'
+import { FLOATING_BAR_GLYPH, FLOATING_BAR_HEIGHT, FLOATING_BAR_WORD, TOUCH_FLOOR } from './timeline-scale-tokens.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
 import { zoomSpanLabel, zoomIndicesByRange } from './mock-data.js'
 import { formatZoomSpan } from './zoom-range-label.js'
@@ -44,11 +43,11 @@ export type ZoomMenuValue = number | 'auto'
 export type { TimelineZoomMode }
 
 /** Minimum hit target (pt) of every floating control. */
-export const FLOATING_TOOL_SIZE = 44
+export const FLOATING_TOOL_SIZE = TOUCH_FLOOR
 
-/** Same glyph size as the lane-header icons beside this bar. */
-const TOOL_ICON_PX = 14
-const TOOL_HIT_SLOP = Math.ceil((FLOATING_TOOL_SIZE - TOOLBAR_CONTROL_SIZE) / 2)
+const TOOL_ICON_PX = FLOATING_BAR_GLYPH
+/** The bar is 40 tall; the slop lifts every control to the 44 pt floor. */
+const TOOL_HIT_SLOP = Math.ceil((FLOATING_TOOL_SIZE - FLOATING_BAR_HEIGHT) / 2)
 
 /**
  * Points the scroll content reserves above the axis: the lane-header row (the
@@ -64,7 +63,7 @@ export function floatingToolsTopInset(): number {
  * unreachable, there being nothing left to scroll.
  */
 export function floatingToolsBottomInset(): number {
-  return SPACING.sm + TOOLBAR_CONTROL_SIZE + SPACING.sm
+  return SPACING.sm + FLOATING_BAR_HEIGHT + SPACING.sm
 }
 
 export interface TimelineFloatingToolsProps {
@@ -151,6 +150,7 @@ export const TimelineFloatingTools = memo(function TimelineFloatingTools({
           <ToolPill
             icon={Filter}
             label={t('v2.theater.filterTitle')}
+            word={t('v2.theater.filterTitle')}
             active={filterActive}
             tint={activeTint}
             onPress={() => {
@@ -188,7 +188,7 @@ export const TimelineFloatingTools = memo(function TimelineFloatingTools({
             <Text
               numberOfLines={1}
               style={{
-                fontSize: 11,
+                fontSize: FLOATING_BAR_WORD,
                 fontWeight: '700',
                 fontVariant: ['tabular-nums'],
                 color: menuOpen ? colors.primary : colors.foreground,
@@ -207,6 +207,7 @@ export const TimelineFloatingTools = memo(function TimelineFloatingTools({
           <ToolPill
             icon={Clapperboard}
             label={t('v2.clips.title')}
+            word={t('v2.clips.title')}
             active={clipsActive}
             tint={activeTint}
             onPress={() => {
@@ -271,9 +272,11 @@ interface ToolPillProps {
   readonly active: boolean
   readonly tint: string
   readonly onPress: () => void
+  /** A word beside the glyph (the two entry points). Absent = icon only. */
+  readonly word?: string
 }
 
-function ToolPill({ icon: Icon, label, active, tint, onPress }: ToolPillProps) {
+function ToolPill({ icon: Icon, label, active, tint, onPress, word }: ToolPillProps) {
   const { colors } = useTheme()
   const ink = active ? colors.warningOn : colors.foreground
   return (
@@ -282,9 +285,14 @@ function ToolPill({ icon: Icon, label, active, tint, onPress }: ToolPillProps) {
       selected={active}
       onPress={onPress}
       hitSlop={TOOL_HIT_SLOP}
-      style={[styles.segment, active ? { backgroundColor: tint } : null]}
+      style={[styles.segment, word === undefined ? null : styles.segmentWord, active ? { backgroundColor: tint } : null]}
     >
       <Icon size={TOOL_ICON_PX} color={ink} />
+      {word === undefined ? null : (
+        <Text numberOfLines={1} style={[styles.word, { color: ink }]}>
+          {word}
+        </Text>
+      )}
     </GlassPressable>
   )
 }
@@ -326,30 +334,37 @@ const styles = StyleSheet.create({
   barRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: TOOLBAR_CONTROL_SIZE,
+    height: FLOATING_BAR_HEIGHT,
     paddingHorizontal: SPACING.sm,
     gap: SPACING.xs,
   },
   segment: {
-    minWidth: TOOLBAR_CONTROL_SIZE,
-    height: TOOLBAR_CONTROL_SIZE,
+    minWidth: FLOATING_BAR_HEIGHT,
+    height: FLOATING_BAR_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: TOOLBAR_CONTROL_SIZE / 2,
+    borderRadius: FLOATING_BAR_HEIGHT / 2,
   },
+  /** A segment with a word: the glyph, then the word, padded like a pill. */
+  segmentWord: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+  },
+  word: { fontSize: FLOATING_BAR_WORD, fontWeight: '600' },
   divider: {
     width: StyleSheet.hairlineWidth,
-    height: 12,
+    height: 16,
     marginHorizontal: SPACING.sm,
   },
   rangeButton: {
-    height: TOOLBAR_CONTROL_SIZE,
+    height: FLOATING_BAR_HEIGHT,
     paddingHorizontal: SPACING.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
   /** As tall as the bar, so the range menu (`bottom: '100%'`) opens ABOVE it. */
-  zoomAnchor: { position: 'relative', height: TOOLBAR_CONTROL_SIZE },
+  zoomAnchor: { position: 'relative', height: FLOATING_BAR_HEIGHT },
   menu: {
     position: 'absolute',
     bottom: '100%',

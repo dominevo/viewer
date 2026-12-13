@@ -49,7 +49,11 @@ describe('timelineTokens', () => {
     expect(ui.radius.lg).toBe(8)
     expect(ui.font.md).toBe(14)
     expect(ui.control.button).toBe(30)
-    expect(ui.control.primary).toBe(40)
+    expect(ui.control.primary).toBe(52)
+    expect(ui.control.transport).toBe(44)
+    expect(ui.control.chip).toBe(32)
+    expect(ui.control.badge).toBe(18)
+    expect(ui.glyph).toEqual({ jog: 22, step: 20, play: 24, chip: 16 })
     expect(ui.icon.md).toBe(18)
   })
 
@@ -90,7 +94,7 @@ describe('timelineTokens', () => {
 
   it('FULL_SIZE_TOKENS is the identity set used outside any provider', () => {
     expect(FULL_SIZE_TOKENS.scale).toBe(1)
-    expect(FULL_SIZE_TOKENS.control.primary).toBe(40)
+    expect(FULL_SIZE_TOKENS.control.primary).toBe(52)
   })
 })
 
@@ -101,7 +105,7 @@ describe('the tokens the landscape drawer actually resolves', () => {
     const ui = timelineTokens(drawerWidth(932))
     expect(ui.control.primary).toBeGreaterThanOrEqual(28)
     // …and materially smaller than full size, which is the whole point.
-    expect(ui.control.primary).toBeLessThan(40)
+    expect(ui.control.primary).toBeLessThan(52)
   })
 
   it('scales the drawer on a small phone too, not just the big one', () => {

@@ -14,6 +14,7 @@ import { join } from 'node:path'
 
 const SRC = join(process.cwd(), 'src')
 const CARD = join(SRC, 'components', 'CameraCard.tsx')
+const ACTIONS = join(SRC, 'components', 'CameraCardActions.tsx')
 const SCREEN = join(SRC, 'screens', 'CamerasScreen.tsx')
 const OVERLAY = join(SRC, 'components', 'camera', 'CameraControlsOverlay.tsx')
 
@@ -27,10 +28,12 @@ describe('the cameras-list card opens the shared overlay, not a copy', () => {
   it('the card takes an onOpenControls prop and calls it, stopping the navigate press', () => {
     const src = code(CARD)
     expect(src).toContain('onOpenControls: () => void')
-    expect(src).toContain('onOpenControls()')
-    // Nested inside the card's own navigate-Pressable — must not also
-    // navigate to the camera.
-    expect(src).toContain('e.stopPropagation()')
+    // The action bar (planning#1197) owns the press: it calls the prop, and — nested inside
+    // the card's own navigate-Pressable — stops it navigating to the camera.
+    expect(src).toContain('onOpenControls={onOpenControls}')
+    const actions = code(ACTIONS)
+    expect(actions).toContain('swallow(e, onOpenControls)')
+    expect(actions).toContain('event.stopPropagation()')
   })
 
   it('the card renders no accessory/switch control of its own', () => {

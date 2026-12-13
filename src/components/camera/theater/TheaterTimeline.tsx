@@ -63,7 +63,7 @@ import {
   type DetailLayoutMode,
 } from '../../../screens/camera-detail/detail-layout.js'
 import { streamSlotStyle } from './stream-slot.js'
-import { qualityLabelKey, QUALITY_ORDER } from '../stream-quality-labels.js'
+import { qualityBadgeKey, qualityLabelKey, QUALITY_ORDER } from '../stream-quality-labels.js'
 import { useTimelineFilter } from './use-timeline-filter.js'
 import { TimelineView } from './TimelineView.js'
 import { SendFrameToTrainingControl } from './SendFrameToTrainingControl.js'
@@ -2591,6 +2591,9 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
         onToggleQuality: singleCamera ? toggleQuality : undefined,
         qualityLabel: (
           singleCamera ? t(qualityLabelKey(singleCamera.streamBinding.quality)) : undefined
+        ),
+        qualityBadge: (
+          singleCamera ? t(qualityBadgeKey(singleCamera.streamBinding.quality)) : undefined
         ),
         qualityOptions,
         qualityValue: singleCamera?.streamBinding.quality,

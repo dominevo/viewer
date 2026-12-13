@@ -1,8 +1,8 @@
 /**
  * @vitest-environment jsdom
  *
- * The Cameras-page card footer: two glass buttons (PiP window, controls), no
- * child-device state icons.
+ * The Cameras-page card footer: ONE tonal action bar holding every action (the
+ * favourite heart, the PiP window, the controls), no child-device state icons.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent } from '@testing-library/react'
@@ -13,6 +13,13 @@ import { join } from 'node:path'
 import { mountScreen } from '../../testing/mount.js'
 import { SnapshotOverviewProvider } from '../../data/SnapshotOverviewProvider.js'
 import { CameraCard } from '../CameraCard.js'
+import {
+  CARD_ACTION_BAR_HEIGHT,
+  CARD_ACTION_HIT,
+  CARD_ACTION_WIDTH,
+  CARD_FOOTER_HEIGHT,
+} from '../camera-card-metrics.js'
+import { SPACING } from '../../theme/tokens.js'
 import type { CameraInfo } from '../../data/use-cameras.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
@@ -77,9 +84,64 @@ describe('camera card footer', () => {
     expect(h.onPress).not.toHaveBeenCalled()
   })
 
-  it('draws both footer actions as GlassButtons and no child-device state icons', () => {
+  it('draws every action in ONE bar: no GlassButton disc, no child-device state icons', () => {
+    const card = readFileSync(join(process.cwd(), 'src', 'components', 'CameraCard.tsx'), 'utf8')
+    const actions = readFileSync(join(process.cwd(), 'src', 'components', 'CameraCardActions.tsx'), 'utf8')
+    expect(card.match(/<CameraCardActions\b/g) ?? []).toHaveLength(1)
+    expect(card).not.toMatch(/<GlassButton\b|<Heart\b/)
+    expect(actions.match(/<GlassPressable\b/g) ?? []).toHaveLength(3)
+    expect(actions.match(/<GlassSurface\b/g) ?? []).toHaveLength(1)
+    expect(actions).not.toMatch(/<GlassButton\b/)
+    expect(card).not.toMatch(/ChildStateIcons|childStates|use-children-states|KIND_ICON/)
+  })
+
+  it('the favourite heart is in the footer bar, with its filled state and label', () => {
+    const toggles = vi.fn()
+    const { getByLabelText, container } = mountScreen(
+      React.createElement(SnapshotOverviewProvider, {
+        deviceIds: [DEVICE_ID],
+        enabled: true,
+        children: React.createElement(CameraCard, {
+          camera: CAMERA,
+          ...handlers(),
+          isFavourite: false,
+          onToggleFavourite: toggles,
+        }),
+      }),
+    )
+    const bar = container.querySelector('[data-testid="camera-card-actions"]')
+    const heart = getByLabelText('Add to favourites')
+    expect(bar?.contains(heart)).toBe(true)
+    fireEvent.click(heart)
+    expect(toggles).toHaveBeenCalledTimes(1)
+  })
+
+  it('a starred camera offers to remove the favourite', () => {
+    const { getByLabelText } = mountScreen(
+      React.createElement(SnapshotOverviewProvider, {
+        deviceIds: [DEVICE_ID],
+        enabled: true,
+        children: React.createElement(CameraCard, {
+          camera: CAMERA,
+          ...handlers(),
+          isFavourite: true,
+          onToggleFavourite: () => {},
+        }),
+      }),
+    )
+    expect(getByLabelText('Remove from favourites')).toBeTruthy()
+  })
+
+  it('the action bar scale: 40 tall, 44 wide segments, a hit over the 44 floor (planning#1197)', () => {
+    expect(CARD_ACTION_BAR_HEIGHT).toBe(40)
+    expect(CARD_ACTION_WIDTH).toBeGreaterThanOrEqual(44)
+    expect(CARD_ACTION_HIT).toBeGreaterThanOrEqual(44)
+    expect(CARD_FOOTER_HEIGHT).toBe(CARD_ACTION_BAR_HEIGHT + 2 * SPACING.md)
+  })
+
+  it('stacks the name over its badge line in one identity column', () => {
     const src = readFileSync(join(process.cwd(), 'src', 'components', 'CameraCard.tsx'), 'utf8')
-    expect(src.match(/<GlassButton\b/g) ?? []).toHaveLength(2)
-    expect(src).not.toMatch(/ChildStateIcons|childStates|use-children-states|KIND_ICON/)
+    expect(src).toMatch(/styles\.identity/)
+    expect(src).toMatch(/minHeight: CARD_FOOTER_HEIGHT/)
   })
 })

@@ -34,7 +34,9 @@ const CAMERAS = [
   { id: 5, name: 'Garden', isCamera: true, online: true },
 ]
 
-const LEFT = ['timeline-date-pill', 'timeline-nav-camera'] as const
+/** The camera switch is not a glyph on a phone: it lives behind `⋯` (planning#1197). */
+const LEFT = ['timeline-date-pill'] as const
+const QUALITY_BADGE = /^(Auto|HD|SD|LD)$/
 const RIGHT = ['timeline-action-linked', 'timeline-action-settings', 'timeline-action-quality'] as const
 
 /**
@@ -101,8 +103,11 @@ describe('a phone in portrait', () => {
     const back = byId(root, 'shell-back')
     expect(back).not.toBeNull()
     for (const id of [...LEFT, ...RIGHT]) expect(bar?.querySelector(`[data-testid="${id}"]`), id).not.toBeNull()
+    // The switch is one tap away behind ⋯, not a glyph.
+    expect(bar?.querySelector('[data-testid="timeline-nav-camera"]')).toBeNull()
+    expect(bar?.querySelector('[data-testid="shell-top-bar-overflow"]')).not.toBeNull()
     expect(before(back, byId(root, LEFT[0]))).toBe(true)
-    expect(before(byId(root, LEFT[1]), byId(root, RIGHT[0]))).toBe(true)
+    expect(before(byId(root, LEFT[0]), byId(root, RIGHT[0]))).toBe(true)
   })
 
   it('has no title: the camera name is not in the bar and no heading is drawn', async () => {
@@ -247,11 +252,10 @@ describe('room in the bar', () => {
   }
   const has = (root: HTMLElement, id: string): boolean => bar(root).querySelector(`[data-testid="${id}"]`) !== null
 
-  it('the quality button wears its tier word when there is room', async () => {
+  it('the quality button is a text badge: the tier in two letters', async () => {
     setTestViewport(IPHONE_PORTRAIT)
     const root = await open()
-    expect(byId(root, 'timeline-action-quality')?.textContent).toMatch(/^(Auto|High|Medium|Low)$/)
-    expect(byId(root, 'shell-top-bar-overflow')).toBeNull()
+    expect(byId(root, 'timeline-action-quality')?.textContent).toMatch(QUALITY_BADGE)
   })
 
   it('the worst case at 390 pt lays out as it did with the day number: the caption yields, no control moves', async () => {
@@ -261,8 +265,9 @@ describe('room in the bar', () => {
     // Date + camera at the left, all four controls and three badges: the compact caption does not
     // fit here, so the chip keeps the day number and every control the number kept stays.
     expect(byId(root, 'timeline-date-pill')?.textContent ?? '').toMatch(/^\d{1,2}$/)
-    expect(byId(root, 'timeline-action-quality')?.textContent).toBe('')
-    for (const id of ['timeline-date-pill', 'timeline-nav-camera', 'timeline-action-quality']) {
+    // The quality badge is never dropped for room: it is two letters, not a word.
+    expect(byId(root, 'timeline-action-quality')?.textContent).toMatch(QUALITY_BADGE)
+    for (const id of ['timeline-date-pill', 'timeline-action-quality']) {
       expect(has(root, id), id).toBe(true)
     }
     const labels = [...bar(root).querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? '')
@@ -275,7 +280,9 @@ describe('room in the bar', () => {
     const root = await open()
     await settle()
     expect(byId(root, 'timeline-date-pill')?.textContent).toBe('Today')
-    expect(byId(root, 'shell-top-bar-overflow')).toBeNull()
+    // ⋯ is there for the camera switch alone; nothing else moved for the caption.
+    expect(has(root, 'timeline-nav-camera')).toBe(false)
+    expect(has(root, 'shell-top-bar-overflow')).toBe(true)
     for (const id of [...LEFT, ...RIGHT]) expect(has(root, id), id).toBe(true)
   })
 
@@ -290,8 +297,8 @@ describe('room in the bar', () => {
     expect(has(root, 'shell-top-bar-overflow')).toBe(true)
     expect(has(root, 'timeline-action-linked')).toBe(false)
     expect(has(root, 'timeline-action-settings')).toBe(false)
-    // Short of room the chip is the day number.
-    expect(byId(root, 'timeline-date-pill')?.textContent ?? '').toMatch(/^\d{1,2}$/)
+    // The caption never costs a control a place: either wording keeps the same set.
+    expect(byId(root, 'timeline-date-pill')?.textContent ?? '').toMatch(/^(Today|\d{1,2})$/)
     // Behind ⋯ the control still works: the menu lists it.
     act(() => {
       fireEvent.click(byId(root, 'shell-top-bar-overflow') as Element)
@@ -300,6 +307,7 @@ describe('room in the bar', () => {
       await new Promise((r) => setTimeout(r, 60))
     })
     const rows = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)
+    expect(rows).toContain('Switch camera')
     expect(rows).toContain('Linked devices')
     expect(rows).toContain('View options')
   })

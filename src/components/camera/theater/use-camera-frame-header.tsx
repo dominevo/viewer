@@ -32,7 +32,7 @@ import { MenuRow } from '../../ui/MenuRow.js'
 import { Calendar, Check, Gauge, Lightbulb, Move, Settings, Video } from '../../../lib/icons.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { useShellRailShown } from '../../../apps/use-shell.js'
-import type { BarFit } from '../../../shell/bar-fit.js'
+import { BAR_CHIP_ICON, type BarFit } from '../../../shell/bar-fit.js'
 import { fitCameraBar } from './camera-bar-fit.js'
 import type { ShellActionDecl } from '../../../shell/shell-frame-types.js'
 import { useShellHeader } from '../../../shell/use-shell-header.js'
@@ -57,7 +57,7 @@ export const CAMERA_BAR_TEST_IDS = {
 const PRIORITY = { quality: 4, ptz: 3, settings: 2, linked: 1 } as const
 
 /** The status glyphs' size in the bar. */
-const BADGE_ICON = 18
+const BADGE_ICON = BAR_CHIP_ICON
 /** Height of one `MenuRow`, for placing the quality menu before it is measured. */
 const MENU_ROW_ESTIMATE = 48
 
@@ -90,6 +90,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
     qualityOpen,
     onToggleQuality,
     qualityLabel,
+    qualityBadge,
     qualityOptions,
     qualityValue,
     onSelectQuality,
@@ -126,22 +127,30 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
         icon: Calendar,
         label: t('v2.theater.selectDate'),
         caption: dateCaption,
+        appearance: 'pill',
         testID: CAMERA_BAR_TEST_IDS.date,
         onPress: onOpenDatePicker ?? noop,
       },
     ]
-    if (onPickCamera !== undefined) {
-      list.push({
-        id: 'camera',
-        icon: Video,
-        label: t('v2.cameraSwitcher.title'),
-        active: cameraPickerOpen === true,
-        testID: CAMERA_BAR_TEST_IDS.camera,
-        onPress: onPickCamera,
-      })
-    }
     return list
-  }, [t, dateCaption, onOpenDatePicker, onPickCamera, cameraPickerOpen])
+  }, [t, dateCaption, onOpenDatePicker])
+
+  // The switch is not a bar glyph on a phone (planning#1197): it sits behind `⋯`. A wide window
+  // keeps it as the second left action.
+  const cameraAction = useMemo(
+    (): ShellActionDecl | undefined =>
+      onPickCamera === undefined
+        ? undefined
+        : {
+            id: 'camera',
+            icon: Video,
+            label: t('v2.cameraSwitcher.title'),
+            active: cameraPickerOpen === true,
+            testID: CAMERA_BAR_TEST_IDS.camera,
+            onPress: onPickCamera,
+          },
+    [t, onPickCamera, cameraPickerOpen],
+  )
 
   const actions = useMemo((): readonly ShellActionDecl[] => {
     const list: ShellActionDecl[] = []
@@ -183,6 +192,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
         id: 'quality',
         icon: Gauge,
         label: `${t('v2.theater.quality', 'Quality')}: ${qualityLabel}`,
+        appearance: 'badge',
         active: qualityOpen === true,
         testID: CAMERA_BAR_TEST_IDS.quality,
         priority: PRIORITY.quality,
@@ -203,6 +213,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
     qualityOpen,
     onQualityPress,
   ])
+  const qualityWord = qualityBadge ?? qualityLabel
 
   const batteryShown = Boolean(battery)
   const linkShown = Boolean(networkLinkBadgeVisible(networkLink) && networkLink)
@@ -245,22 +256,24 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
   const { fit, left } = useMemo((): { readonly fit: BarFit; readonly left: readonly ShellActionDecl[] } => {
     if (!phone) {
       const captioned = actions.map((a) =>
-        a.id === 'quality' && qualityLabel !== undefined ? { ...a, caption: qualityLabel } : a,
+        a.id === 'quality' && qualityWord !== undefined ? { ...a, caption: qualityWord } : a,
       )
-      return { fit: { inline: captioned, overflow: [], used: 0 }, left: leftActions }
+      const wideLeft = cameraAction === undefined ? leftActions : [...leftActions, cameraAction]
+      return { fit: { inline: captioned, overflow: [], used: 0 }, left: wideLeft }
     }
     const dayCaption = dateDayLabel?.() ?? dateCaption
     const layout = fitCameraBar({
       available,
       left: leftActions,
       actions,
-      qualityLabel,
+      qualityLabel: qualityWord,
       rightWidth,
+      ...(cameraAction === undefined ? {} : { pinned: [cameraAction] }),
       compactCaption: dateCompactLabel?.() ?? dayCaption,
       dayCaption,
     })
     return { fit: layout.fit, left: layout.left }
-  }, [actions, qualityLabel, phone, available, leftActions, rightWidth, dateCompactLabel, dateDayLabel, dateCaption])
+  }, [actions, qualityWord, cameraAction, phone, available, leftActions, rightWidth, dateCompactLabel, dateDayLabel, dateCaption])
 
   useShellHeader(
     { back: onBack, leftActions: left, actions: fit.inline, overflowActions: fit.overflow, right },

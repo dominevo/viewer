@@ -4,12 +4,8 @@ import { useTranslation } from 'react-i18next'
 import {
   Moon,
   ImageOff,
-  Lightbulb,
-  PictureInPicture2,
   Clock,
-  Heart,
 } from '../lib/icons.js'
-import { hapticTap } from '../lib/haptics.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, RADIUS, withAlpha, type ColorTokens } from '../theme/tokens.js'
 import { FEATURE, type CameraInfo } from '../data/use-cameras.js'
@@ -34,12 +30,12 @@ import { useScreenActive } from '../hooks/use-screen-active.js'
 import { useCardSnapshotWidth } from '../hooks/use-responsive.js'
 import { SnapshotImage } from './camera/SnapshotImage.js'
 import { MotionBorder } from './camera/MotionBorder.js'
+import { CARD_FOOTER_HEIGHT } from './camera-card-metrics.js'
+import { CameraCardActions } from './CameraCardActions.js'
 import { CameraStatusDot } from './camera/CameraStatusDot.js'
 import { isLiveEdge, shouldRequestSnapshot, type TileCameraState } from './camera/tile-snapshot-gate.js'
 import { OccupancyBadge } from './camera/OccupancyBadge.js'
 import { OverlayStack } from './camera/overlay/OverlayStack.js'
-import { GlassButton } from './ui/GlassButton.js'
-import { GlassGroup } from './ui/GlassSurface.js'
 
 interface CameraCardProps {
   readonly camera: CameraInfo
@@ -230,32 +226,9 @@ export const CameraCard = React.memo(function CameraCard({
             current — old, asleep, offline, disabled — because the reason itself
             is already in the picture, drawn there by the service that composed
             it. */}
-        {/* TOP-LEFT, as ONE row. The heart was asked for in this corner and the
-            stale chip already lived here; stacking two absolutely-positioned
-            children in the same corner would overlap them exactly on the
-            cameras that need both. A row puts the heart first — the thing the
-            operator presses — and lets the chip follow only when it exists. */}
+        {/* TOP-LEFT: the frame's age, when the frame is not current. The favourite
+            heart left the picture for the footer's action bar (planning#1197). */}
         <View style={styles.topLeft} pointerEvents="box-none">
-          <Pressable
-            onPress={() => { hapticTap(); onToggleFavourite() }}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityState={{ selected: isFavourite }}
-            accessibilityLabel={
-              isFavourite
-                ? t('v2.cameras.unfavourite', 'Remove from favourites')
-                : t('v2.cameras.favourite', 'Add to favourites')
-            }
-            style={styles.heartChip}
-          >
-            {/* FILLED when starred: a heart that only changes colour is a
-                state two operators read differently in bright sun. */}
-            <Heart
-              size={13}
-              color={isFavourite ? colors.favourite : colors.onPicture}
-              fill={isFavourite ? colors.favourite : 'transparent'}
-            />
-          </Pressable>
           {showStaleChip ? (
             <View
               style={styles.staleChip}
@@ -320,6 +293,7 @@ export const CameraCard = React.memo(function CameraCard({
             />
           )}
         </View>
+        <View style={styles.identity}>
         <Text style={styles.name} numberOfLines={1}>
           {camera.name}
         </Text>
@@ -346,37 +320,17 @@ export const CameraCard = React.memo(function CameraCard({
             </StatusBadgeButton>
           ) : null}
         </View>
-        {/* Nested inside the card's own navigate-`Pressable`: a tap here must
-            not also open the camera, hence `stopPropagation`. */}
-        <GlassGroup style={styles.actions}>
-          <GlassButton
-            icon={PictureInPicture2}
-            size={FOOTER_BUTTON_SIZE}
-            label={t('v2.cameras.overlayA11y')}
-            testID="camera-card-overlay"
-            onPress={(e) => {
-              e.stopPropagation()
-              onOpenOverlay()
-            }}
-          />
-          <GlassButton
-            icon={Lightbulb}
-            size={FOOTER_BUTTON_SIZE}
-            label={t('v2.cameras.controlsA11y')}
-            testID="camera-card-controls"
-            onPress={(e) => {
-              e.stopPropagation()
-              onOpenControls()
-            }}
-          />
-        </GlassGroup>
+        </View>
+        <CameraCardActions
+          isFavourite={isFavourite}
+          onToggleFavourite={onToggleFavourite}
+          onOpenOverlay={onOpenOverlay}
+          onOpenControls={onOpenControls}
+        />
       </View>
     </Pressable>
   )
 })
-
-/** Diameter of the glass buttons in the card footer. */
-const FOOTER_BUTTON_SIZE = 28
 
 function makeStyles(colors: ColorTokens) {
   return StyleSheet.create({
@@ -416,14 +370,6 @@ function makeStyles(colors: ColorTokens) {
       alignItems: 'center',
       gap: 4,
     },
-    heartChip: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      backgroundColor: withAlpha(colors.mediaBlack, 0.35),
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
     staleChip: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -438,13 +384,15 @@ function makeStyles(colors: ColorTokens) {
     footer: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: SPACING.sm,
+      gap: SPACING.md,
+      minHeight: CARD_FOOTER_HEIGHT,
       paddingVertical: SPACING.md,
       paddingHorizontal: SPACING.lg,
     },
     dot: { width: 8, alignItems: 'center' },
-    name: { flex: 1, color: colors.foreground, fontSize: 15, fontWeight: '600' },
+    /** The name over the badge line (battery, link, stream); the line is absent without badges. */
+    identity: { flex: 1, minWidth: 0 },
+    name: { color: colors.foreground, fontSize: 15, fontWeight: '600' },
     hints: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
-    actions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   })
 }
