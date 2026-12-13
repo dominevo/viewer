@@ -63,8 +63,8 @@ export function StatTile({ label, value, unit, format, trend, icon, children, te
 
 const styles = StyleSheet.create({
   tile: { flex: 1, minWidth: 0, padding: SPACING.lg, gap: SPACING.sm, borderRadius: RADIUS.xl, borderWidth: StyleSheet.hairlineWidth },
-  labelRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
-  label: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, minWidth: 0 },
+  label: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium, flexShrink: 1 },
   valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: SPACING.sm },
   value: { fontSize: TYPOGRAPHY.size.lg * 1.5, fontWeight: TYPOGRAPHY.weight.bold },
   unit: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
