@@ -1,6 +1,6 @@
 ---
 name: dominevo-viewer-release
-description: Use when shipping the Dominevo viewer — an OTA (`npm run release:ota:patch`), a native iOS/Android store release (`release:native:*`), a version bump, the hub web bundle (`build:orchestrator`), or advancing the `dominevo/` submodule pin in dominevo-server. Also for red viewer CI, native build failures (GitHub-hosted runners), rotted patch-package patches, and the what's-new release notes.
+description: Use when shipping the Dominevo viewer — an OTA (`npm run release:ota:patch`), a native iOS/Android store release (`release:native:*`), a version bump, the hub web bundle (built by CI), or advancing the `dominevo/` submodule pin in dominevo-server. Also for red viewer CI, native build failures (GitHub-hosted runners), rotted patch-package patches, and the what's-new release notes.
 ---
 
 # Shipping the Dominevo viewer
@@ -75,42 +75,49 @@ shipped version until the entry is added. Commit the entry before shipping:
 
 ## 2. The ship chain (OTA)
 
+The whole chain is CI, end to end. There is no manual step in dominevo-server.
+
 ```bash
-# in the viewer checkout (clean, on main, up to date)
+# in the viewer checkout (clean, on main, up to date) — the only command you run
 npm run release:ota:patch       # gates → bump → lockfile sync → sync:embed → commit + push → tag ota-<version>
-                                # CI (ota-release.yml) then signs the hub tarballs and creates the GitHub release
-npm run build:orchestrator      # EXPO_PUBLIC_WEB_BASE_PATH=/viewer build:web + copy into the orchestrator
-# in dominevo-server
-dominevo deploy packages/addon-pipeline-orchestrator
-git add dominevo packages/addon-pipeline-orchestrator/assets/viewer   # pin + embedded web bundle
-git commit -m "chore: viewer v<version>" && git push
 ```
 
-- **No local `eas update`.** The `ota-<version>` tag starts
-  `.github/workflows/ota-release.yml`: it checks the tag against `package.json`,
-  builds and signs the per-platform hub tarballs (nothing goes to EAS), and creates GitHub release
-  `ota-<version>` (title "Dominevo update <version> (OTA)", NOT latest — latest
-  stays the native APK release). Notes: the `en` what's-new lines, the runtime it
-  reaches and the commit subjects since the previous
-  `ota-*`/`beta-*` tag (bump commits skipped), from `scripts/lib/release-notes.js ota`.
-  Watch the run (`gh run list --workflow ota-release.yml`) before building the
-  hub bundle. Re-run by hand: `gh workflow run ota-release.yml -f tag=ota-<version>`.
-- **The hub web bundle stays LOCAL.** `build:orchestrator` and
-  `ship-viewer.mjs` need the LAN hub, which CI cannot reach: run them from the
-  submodule checkout inside dominevo-server after the OTA run is green.
+1. **Viewer CI (`.github/workflows/ota-release.yml`, in dominevo/viewer).** The
+   `ota-<version>` tag checks the tag against `package.json`, runs `expo export`
+   for iOS and Android (reading the production environment with
+   `eas env:exec production`; nothing is published to EAS), builds and signs one
+   hub tarball per platform, verifies each signature, and creates GitHub release
+   `ota-<version>` (title "Dominevo update <version> (OTA)", NOT latest — latest
+   stays the native APK release). Notes come from `scripts/lib/release-notes.js ota`.
+   As its last step it sends `repository_dispatch` `viewer-released` (tag, version,
+   sha) to dominevo-server.
+2. **Server CI (`.github/workflows/viewer-pin.yml`, in dominevo-server).** Triggered
+   by that dispatch, it moves the `viewer/` submodule pin to the tag, builds the web
+   bundle into `packages/addon-pipeline-orchestrator/assets/viewer` (and the desktop
+   bundle), stages the native OTA bundles from the release, writes the changelog
+   line, pushes to main, and dispatches Publish Packages with `scope=forced` for
+   `@dominevo/addon-pipeline-orchestrator`.
+3. **The hub applies it.** The hub's auto-updater or `addons.updatePackage` installs
+   the published orchestrator package. A manual `dominevo deploy` of that package is
+   refused by the hub ("Payload Too Large", the package is about 60 MB) — do not try.
+
+Watch the two runs: `gh run list --workflow ota-release.yml` in the viewer repo, then
+`gh run list --workflow viewer-pin.yml` in dominevo-server. Re-run the OTA by hand with
+`gh workflow run ota-release.yml -f tag=ota-<version>`; re-run the pin with
+`gh workflow run viewer-pin.yml -f tag=ota-<version>` (idempotent: a pin already at the
+tag exits green).
+
 - `release-ota.js` refuses a checkout behind its upstream (an OTA bundles the working
   tree — a stale tree is a rollback for every device). `--allow-stale` is for a
   deliberate hotfix from an older tree.
-- `build:orchestrator` writes `../packages/addon-pipeline-orchestrator/assets/viewer/`
-  (relative to the viewer), so it only works from the submodule checkout inside
-  dominevo-server, and stamps `.viewer-version` there. There is no deployable
-  `addon-viewer-ui` package.
-- dominevo-server has `node scripts/ship-viewer.mjs` (does the whole chain and
-  verifies the hub serves the new version before pinning) and
-  `node scripts/ship-viewer.mjs --check` (verifies OTA, bundle and pin agree).
-  Use `--check` after any manual chain.
-- An OTA from a standalone clone does NOT move the pin. Pull the submodule to
-  the shipped commit before `build:orchestrator`, or the hub serves the old app.
+- `build:orchestrator` is a LOCAL dev and test tool only: it builds the web bundle with
+  the `/viewer` base path and copies it into the orchestrator assets, stamping
+  `.viewer-version`. The shipped bundle is the one viewer-pin.yml builds. Do not commit
+  its output by hand; a local copy is overwritten by the next pin.
+- dominevo-server `node scripts/ship-viewer.mjs --check` is the read-only agreement
+  check: OTA, bundle and pin must match what the hub serves. Run it after a
+  `viewer-pin.yml` run to confirm; it changes nothing. Running it with no argument
+  prints the release flow.
 
 ## 3. runtimeVersion: OTA vs native release
 
@@ -125,8 +132,8 @@ literal on purpose — it is the OTA compatibility pin.
   `app.config.ts`). Gate (what's-new, EAS project, App Store app id, tag free on
   origin) first, then it bumps `package.json` version, `runtimeVersion`, iOS
   `buildNumber` and Android `versionCode` together, writes
-  `public/native-release.json` (served by the hub after the next
-  `build:orchestrator`), syncs the lockfile, commits, pushes and pushes tag
+  `public/native-release.json` (served by the hub once viewer-pin.yml has built the
+  bundle), syncs the lockfile, commits, pushes and pushes tag
   `beta-<version>`. Nothing is built locally; on failure `app.config.ts` is
   restored from `.backup`.
   - The tag starts `.github/workflows/native-beta-release.yml`, on GitHub-hosted
@@ -216,15 +223,19 @@ server source.)
 `npm run build:web` exports a static SPA to `dist/`.
 `EXPO_PUBLIC_WEB_BASE_PATH=/viewer` makes `app.config.ts` set
 `experiments.baseUrl` to `/viewer/dominevo`, so every asset URL matches the
-hub mount; a build without it renders blank under the hub. Always ship the hub
-bundle through `npm run build:orchestrator`, which sets it. (`build:ha-addon`
+hub mount; a build without it renders blank under the hub. The shipped hub bundle
+is built by viewer-pin.yml, which sets it; `npm run build:orchestrator` sets it too
+for a local run. (`build:ha-addon`
 and `build:web:embedded` are legacy targets from the pre-hub app; they are not
 part of the ship chain.)
 
 ## Before you call it shipped
 
-- CI green on the commit you shipped (watched, not assumed).
+- Viewer CI green on the commit you shipped (watched, not assumed).
 - `node scripts/lib/check-whats-new.js --version <shipped>` passes.
 - The `ota-<version>` GitHub release carries both platform tarballs.
-- The hub serves the new `.viewer-version`; the submodule pin and the embedded
-  bundle are committed in dominevo-server (`node scripts/ship-viewer.mjs --check`).
+- The `viewer-pin.yml` run in dominevo-server for that tag is green, and its
+  Publish Packages run for `@dominevo/addon-pipeline-orchestrator` is green.
+- The hub serves the new `.viewer-version` and the pin in dominevo-server matches the
+  tag (`node scripts/ship-viewer.mjs --check` in dominevo-server, read-only).
+  Nothing is committed by hand to finish the chain.

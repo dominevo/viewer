@@ -17,7 +17,7 @@ Guidance for coding agents working in this repository. `CLAUDE.md` is a one-line
 
 ## Shipping a release
 
-**Shipping a release** (OTA `release:ota:*`, `release:native:*`, a version bump, `build:orchestrator`, the submodule pin): load `.claude/skills/dominevo-viewer-release/SKILL.md` first.
+**Shipping a release** (OTA `release:ota:*`, `release:native:*`, a version bump, the hub bundle, the submodule pin): load `.claude/skills/dominevo-viewer-release/SKILL.md` first.
 
 - **Write the `src/app/whats-new.ts` entry FIRST** — one short line per change, en + it, under 90 characters. The ship scripts run `scripts/lib/check-whats-new.js` and refuse to bump without it.
 - Check viewer CI (`gh run list --repo dominevo/viewer`) before shipping; a red CI does not stop an OTA.
@@ -64,13 +64,13 @@ file is not the CI gate.
 ```bash
 npm run build:web          # Export PWA to dist/
 npm run sync:embed         # Build web + self-contained OTA embed artifacts
-npm run build:orchestrator # Web build with /viewer base path + copy into addon-pipeline-orchestrator assets
+npm run build:orchestrator # LOCAL dev/test only: web build with /viewer base path + copy into addon-pipeline-orchestrator assets (CI builds the shipped bundle)
 npm run prebuild:clean     # Regenerate ios/ and android/ from scratch
-npm run release:ota:patch   # Bump patch, push, tag ota-<version>; CI signs the hub tarballs + GitHub release (no EAS)
+npm run release:ota:patch   # Bump patch, push, tag ota-<version>; CI signs the hub tarballs + GitHub release, then dispatches viewer-released to dominevo-server (no EAS publish)
 npm run release:native:patch  # iOS + Android: bump, push, tag beta-<version>; GitHub-hosted runners build both (no EAS Build) and publish the GitHub release
 ```
 
-The proven ship chain for an app change: whats-new entry → `npm run release:ota:patch` (OTA, CI) → `npm run build:orchestrator` → `dominevo deploy packages/addon-pipeline-orchestrator` (from dominevo-server) → commit the submodule pin + embedded bundle in dominevo-server and push. Details: `.claude/skills/dominevo-viewer-release/SKILL.md`.
+The ship chain for an app change is CI end to end: whats-new entry → `npm run release:ota:patch` → viewer CI signs the hub tarballs and dispatches `viewer-released` → dominevo-server's `viewer-pin.yml` moves the `viewer/` pin, builds the bundle, pushes main and dispatches Publish Packages for the orchestrator → the hub applies it. No `build:orchestrator`, `dominevo deploy` or hand-made pin commit is part of it. Details: `.claude/skills/dominevo-viewer-release/SKILL.md`.
 
 ## Architecture
 
