@@ -37,7 +37,8 @@ import {
   IPHONE_PORTRAIT,
   IPHONE_LANDSCAPE,
 } from '../../testing/viewport-control.js'
-import { resetWebViewStub } from '../../testing/webview-control.js'
+import { emitWebViewMessage, resetWebViewStub } from '../../testing/webview-control.js'
+import { GRID_PLAYBACK_COMMANDS } from '../../grid-embed/embed-messages.js'
 import { useGridStore, type Grid } from '../../store/grid-store.js'
 import { GridViewScreen } from '../GridViewScreen.js'
 import { detailShapeTestId } from '../camera-detail/detail-layout.js'
@@ -134,6 +135,13 @@ function seedGrid(grid: Partial<Grid>): void {
  * A phone has no button, so `showChrome` is skipped there; that is the same
  * absence gate 5 asserts.
  */
+/** The embed page reports ready and names the timeline verbs: only then is the clock drawn. */
+function pageReady(): void {
+  act(() => {
+    emitWebViewMessage({ type: 'state', state: 'ready', commands: ['setDevices', 'setSpans', ...GRID_PLAYBACK_COMMANDS] })
+  })
+}
+
 async function openGrid(
   hub: Readonly<Record<string, unknown>>,
   showChrome = true,
@@ -142,6 +150,8 @@ async function openGrid(
     React.createElement(GridViewScreen, { gridId: GRID_ID }),
     { hub },
   )
+  await act(async () => undefined)
+  pageReady()
   await act(async () => undefined)
   if (showChrome) {
     const clock = container.querySelector('[aria-label="Timeline"]')

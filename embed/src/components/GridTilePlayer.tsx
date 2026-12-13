@@ -23,6 +23,7 @@ import { useVideoAspect } from '../embed/use-video-aspect'
 import { ZoomPan } from './ZoomPan'
 import { posterUrlFromLinkRows, type SnapshotLinkRow } from './grid-tile-poster'
 import { createTileOfferBridge } from './grid-tile-offer'
+import { createTilePlayback, type WallPlayback } from '../playback/grid-tile-playback'
 
 /** How long the in-tile control overlay stays up after a tap (ms). */
 const OVERLAY_HIDE_MS = 3500
@@ -106,6 +107,8 @@ interface GridTilePlayerProps {
   /** The config's bearer, for `/adaptive-probe` only (D635): a `file://`
    *  page has no session cookie. Never logged. */
   readonly probeAuthToken?: string
+  /** The wall's playback registry: the tile registers the verbs the host's timeline sends. */
+  readonly playback?: WallPlayback
 }
 
 export function GridTilePlayer({
@@ -142,6 +145,7 @@ export function GridTilePlayer({
   onRemove,
   onResize,
   probeAuthToken,
+  playback,
 }: GridTilePlayerProps) {
   const {
     handleOffer,
@@ -259,6 +263,27 @@ export function GridTilePlayer({
   // name, the highlight border and the controls stay on the cell, which is the
   // camera's territory whatever shape it has.
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
+  // Recorded playback for THIS tile: one session on this tile's control channel.
+  const videoElRef = useRef<HTMLVideoElement | null>(null)
+  videoElRef.current = videoEl
+  const tilePlayback = useMemo(
+    () =>
+      createTilePlayback({
+        deviceId,
+        video: () => videoElRef.current,
+        onGap: () => {
+          /* the tile is live and the channel is not open yet: nothing to say to the viewer */
+        },
+      }),
+    [deviceId],
+  )
+  useEffect(() => {
+    const off = playback?.register(deviceId, tilePlayback.controller)
+    return () => {
+      off?.()
+      tilePlayback.dispose()
+    }
+  }, [playback, deviceId, tilePlayback])
   const videoAspect = useVideoAspect(videoEl)
   const measured = cellW !== undefined && cellH !== undefined && cellW > 0 && cellH > 0
   const picture = fitInside(cellW ?? 0, cellH ?? 0, VIDEO_ASPECT)
@@ -331,6 +356,7 @@ export function GridTilePlayer({
             getIceCandidates={getIceCandidates}
             closeSession={closeSession}
             onVideoElement={setVideoEl}
+            onControlChannel={tilePlayback.bindChannel}
             // The host's nonce and the watchdog's are summed: either can
             // rebuild the session, and neither can cancel the other out.
             reconnectSignal={(reconnectSignal ?? 0) + selfReconnect}

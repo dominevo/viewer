@@ -51,6 +51,7 @@ import {
   parseGridHostMessage,
   gridCommandScript,
   GRID_HOT_DEVICES_COMMAND,
+  pageSupportsPlayback,
   GRID_SPANS_COMMAND,
   type CellPanelRequest,
   type GridCellSpan,
@@ -117,6 +118,8 @@ interface GridLiveEmbedProps {
    *  owns the value; pushing the result back is what the page draws. */
   readonly onTileResize?: (deviceId: number, cw: number, ch: number) => void
   readonly onStateChange?: (state: GridReportState) => void
+  /** The page named the timeline verbs in its `ready` report (true), or an older page did not (false). */
+  readonly onPlaybackSupported?: (supported: boolean) => void
 }
 
 export function GridLiveEmbed({
@@ -145,6 +148,7 @@ export function GridLiveEmbed({
   onTileRemove,
   onTileResize,
   onStateChange,
+  onPlaybackSupported,
 }: GridLiveEmbedProps) {
   const { token } = useServer()
   const { colors } = useTheme()
@@ -382,6 +386,7 @@ export function GridLiveEmbed({
           // Absent = an older build; the host keeps reloading for it.
           if (msg.commands?.includes(GRID_HOT_DEVICES_COMMAND)) setHotDevices(true)
           if (msg.commands?.includes(GRID_SPANS_COMMAND)) setHotSpans(true)
+          if (msg.type === 'state' && msg.state === 'ready') onPlaybackSupported?.(pageSupportsPlayback(msg.commands))
           onStateChange?.(msg.state)
           break
         case 'tileTap':
@@ -434,6 +439,7 @@ export function GridLiveEmbed({
       onTileRemove,
       onTileResize,
       onStateChange,
+      onPlaybackSupported,
     ],
   )
 

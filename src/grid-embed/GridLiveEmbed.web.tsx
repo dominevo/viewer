@@ -26,6 +26,7 @@ import { hapticAlert } from '../lib/haptics.js'
 import {
   coerceGridHostMessage,
   GRID_HOT_DEVICES_COMMAND,
+  pageSupportsPlayback,
   GRID_SPANS_COMMAND,
   type CellPanelRequest,
   type GridCellSpan,
@@ -72,6 +73,8 @@ interface GridLiveEmbedProps {
   readonly onTileRemove?: (deviceId: number) => void
   readonly onTileResize?: (deviceId: number, cw: number, ch: number) => void
   readonly onStateChange?: (state: GridReportState) => void
+  /** The page named the timeline verbs in its `ready` report (true), or an older page did not (false). */
+  readonly onPlaybackSupported?: (supported: boolean) => void
 }
 
 export function GridLiveEmbed(props: GridLiveEmbedProps) {
@@ -139,6 +142,7 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
           setState(msg.state)
           if (msg.commands?.includes(GRID_HOT_DEVICES_COMMAND)) setHotDevices(true)
           if (msg.commands?.includes(GRID_SPANS_COMMAND)) setHotSpans(true)
+          if (msg.type === 'state' && msg.state === 'ready') props.onPlaybackSupported?.(pageSupportsPlayback(msg.commands))
           props.onStateChange?.(msg.state)
           break
         case 'tileTap':

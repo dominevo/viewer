@@ -602,6 +602,10 @@ export function GridViewScreen({
     [winW, wallH, screenMinSide],
   )
   const showTimeline = shouldMountGridTimeline(viewportInput) && wallCameras.length > 0
+  // The clock is drawn only for a page that names the timeline verbs: an older
+  // embed build takes a drag as a no-op, and a control that does nothing is
+  // worse than none. Held per mount, reset when the page reloads.
+  const [pagePlayback, setPagePlayback] = useState(false)
   /**
    * The clock button's state — SESSION state, and OFF at open.
    *
@@ -704,8 +708,8 @@ export function GridViewScreen({
       onToggleActiveOnly={() => updateGridOptions({ activeOnly: !activeOnly })}
       onShare={serverUrl !== null && !isAdhoc ? () => setShareOpen(true) : undefined}
       // No button at all on a phone: there is no timeline here to show.
-      timelineOn={showTimeline ? timelineOn : undefined}
-      onToggleTimeline={showTimeline ? () => setTimelineOn((v) => !v) : undefined}
+      timelineOn={showTimeline && pagePlayback ? timelineOn : undefined}
+      onToggleTimeline={showTimeline && pagePlayback ? () => setTimelineOn((v) => !v) : undefined}
       fullscreen={fullscreenAction}
       toolbarPosition={toolbarPosition}
       onSelectToolbarPosition={updateGridToolbar}
@@ -786,6 +790,7 @@ export function GridViewScreen({
             showName={options.showName}
             audioOnIds={audioOnArray}
             pausedIds={embedPausedIds}
+            onPlaybackSupported={setPagePlayback}
             highlight={highlightConfig}
             activeOnly={activeOnly}
             // The tile paints the changed-pixel regions and the detection
