@@ -9,6 +9,8 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { GridHighlightConfig, GridQuality, TileOverlayConfig } from '../embed/embed-grid-config'
 import { TileOverlayStacks } from './TileOverlayStacks'
 import { useStallWatchdog } from '../embed/use-stall-watchdog'
+import { emitDeviceLog } from '../embed/device-log'
+import { tileReconnectLog } from '../embed/tile-reconnect-log'
 import { drawsRemoveControl, resolveTileControls, type TileAction } from '../embed/tile-controls'
 import { fitInside, VIDEO_ASPECT } from '../embed/cell-fit'
 import { DEFAULT_OVERLAY_SIZE, overlayScale, scaleVarStyle } from '../embed/overlay-size'
@@ -186,11 +188,30 @@ export function GridTilePlayer({
   const watchdog = useStallWatchdog({
     containerRef: tileRef,
     playing: playerState === 'playing' && !paused,
-    onRecover: () => {
+    onRecover: (stall) => {
+      const line = tileReconnectLog({ reason: 'stall', ...stall })
+      emitDeviceLog(line.scope, line.msg, deviceId, line.data)
       setSelfReconnect((n) => n + 1)
       onStall?.(deviceId)
     },
   })
+
+  // The player rebuilds ITS OWN connection (ICE failed / closed) without the
+  // tile knowing why. Its state going down while it was streaming is the only
+  // signal that reaches this layer; log it so a reconnect is never invisible
+  // and Loki can tell it from a watchdog `stall`.
+  const wasPlayingRef = useRef(false)
+  useEffect(() => {
+    if (playerState === 'playing') {
+      wasPlayingRef.current = true
+      return
+    }
+    if (wasPlayingRef.current && (playerState === 'disconnected' || playerState === 'error')) {
+      wasPlayingRef.current = false
+      const line = tileReconnectLog({ reason: 'player', playerState })
+      emitDeviceLog(line.scope, line.msg, deviceId, line.data)
+    }
+  }, [playerState, deviceId])
 
   // Cold-start poster: the injected last-known snapshot wins (host-provided,
   // survives restarts); otherwise mint a signed link so a tile opens on the

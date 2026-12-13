@@ -172,6 +172,8 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   // A highlight trigger rising and what became of its vibration / tone, rate-limited
   // in the page; the host's own `live:highlight` lines are listed below.
   'embed:highlight',
+  // A grid tile rebuilt its connection, with the reason (stall vs the player's own reconnect).
+  'embed:grid-tile',
   'live:highlight',
   // Cold-start phase breakdown, once per connect. `LiveViewWebView` has always
   // forwarded this at `info` and it has never been listed here, so it has never

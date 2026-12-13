@@ -34,6 +34,8 @@ import {
   type TileRect,
 } from './embed-messages.js'
 import { useGridEmbedPlaybackSink } from './use-grid-embed-playback.js'
+import { createGridEmbedLogRouter } from './grid-embed-log.js'
+import { log } from '../lib/logger.js'
 import { useEmbedIframe } from '../live/use-embed-iframe.js'
 import { useScreenWakeLock } from '../live/use-screen-wake-lock.js'
 
@@ -133,6 +135,15 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
     [serverUrl, token, devices, showName, quality, layout, highlight, activeOnly, showBoxes, showMotion, audioOnIds, pausedIds, ptzIds, overlays, editable, spans, labels, kindLabels],
   )
 
+  const logRouter = useMemo(
+    () =>
+      createGridEmbedLogRouter({
+        info: (scope, msg, data) => log.info(scope, msg, data),
+        debug: (scope, msg, data) => log.debug(scope, msg, data),
+      }),
+    [],
+  )
+
   const onHostMessage = useCallback(
     (data: unknown): void => {
       const msg = coerceGridHostMessage(data)
@@ -177,11 +188,14 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
         case 'tileResize':
           props.onTileResize?.(msg.deviceId, msg.cw, msg.ch)
           break
+        case 'log':
+          logRouter.route(msg)
+          break
         case 'layout':
           break
       }
     },
-    [props],
+    [props, logRouter],
   )
 
   const { iframeRef, src, postCommand, reload } = useEmbedIframe({
