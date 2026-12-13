@@ -15,11 +15,14 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl.js'
 import { SegmentedTabs } from '../../components/ui/SegmentedTabs.js'
 import { Sparkline } from '../../components/ui/Sparkline.js'
 import { StatTile } from '../../components/ui/StatTile.js'
+import { ThumbnailImage } from '../../components/ui/ThumbnailImage.js'
 import type { GalleryEntry } from '../gallery-types.js'
 
 const noop = (): void => undefined
 const F = 'src/components/ui/'
 
+const THUMB_PX = 48
+const THUMB_URI = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill-opacity="0.5"/></svg>')}`
 const SERIES = [12, 18, 15, 30, 42, null, null, 35, 28, 40, 55, 48]
 const LOGS: readonly LogViewLine[] = [
   { id: '1', time: '2026-12-13T10:20:30.100Z', level: 'debug', message: 'poll tick', scope: 'scheduler' },
@@ -51,6 +54,7 @@ export const DATA_ENTRIES: readonly GalleryEntry[] = [
     file: `${F}SegmentedTabs.tsx`, component: 'SegmentedTabs', variant: 'four-labels', state: 'default',
     render: () => <SegmentedTabs options={['Overview', 'Logs', 'Events', 'State'].map((label) => ({ id: label, label }))} value="Overview" onChange={noop} />,
   },
+  { file: `${F}ThumbnailImage.tsx`, component: 'ThumbnailImage', variant: 'svg', state: 'default', render: () => <ThumbnailImage uri={THUMB_URI} mediaType="image/svg+xml" size={THUMB_PX} style={{ width: THUMB_PX, height: THUMB_PX }} onError={noop} /> },
   { file: `${F}SearchField.tsx`, component: 'SearchField', variant: 'default', state: 'empty', render: () => <SearchField value="" onChange={noop} placeholder="Search addons" /> },
   { file: `${F}SearchField.tsx`, component: 'SearchField', variant: 'default', state: 'filled', render: () => <SearchField value="pipeline" onChange={noop} placeholder="Search addons" /> },
   { file: `${F}SecretField.tsx`, component: 'SecretField', variant: 'stored', state: 'set', render: () => <SecretField label="API token" isSet change={{ kind: 'keep' }} onChange={noop} /> },
