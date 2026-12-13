@@ -13,6 +13,7 @@ import {
   zoneBucket,
   type LocationBucket,
 } from './camera-locations.js'
+import type { AreaFacet } from './camera-areas.js'
 import { locationIconFor, type DrawableLocationIcon } from './location-icons.js'
 
 /** The row of "every camera". Bucket strings are `fav`, `z:…`, `l:…`, so it cannot collide. */
@@ -32,6 +33,8 @@ export interface LocationFacetInput {
   readonly locations: readonly string[]
   readonly zones: readonly LocationFacetZone[]
   readonly favouriteCount: number
+  /** The hub's area rows. When present they REPLACE `zones` and `locations`. */
+  readonly areas?: AreaFacet
   readonly icons?: ReadonlyMap<string, DrawableLocationIcon>
   readonly labels: {
     readonly all: string
@@ -65,13 +68,22 @@ export function locationFacetGroups(input: LocationFacetInput): readonly Selecto
     },
     { value: LOCATION_ALL_VALUE, label: labels.all },
   ]
-  const zones: readonly SelectorOption[] = input.zones.flatMap((zone) => {
+  const asOption = (o: AreaFacet['zones'][number]): SelectorOption => ({
+    value: o.bucket,
+    label: o.label,
+    ...(o.icon === null ? {} : { iconId: o.icon }),
+  })
+  const zones: readonly SelectorOption[] = input.areas !== undefined
+    ? input.areas.zones.map(asOption)
+    : input.zones.flatMap((zone) => {
     const value = zoneBucket(zone.zoneKey)
     return value === null
       ? []
       : [{ value, label: zone.label, ...(zone.icon === null ? {} : { iconId: zone.icon }) }]
   })
-  const rooms: readonly SelectorOption[] = input.locations.flatMap((name) => {
+  const rooms: readonly SelectorOption[] = input.areas !== undefined
+    ? input.areas.rooms.map(asOption)
+    : input.locations.flatMap((name) => {
     const value = locationBucket(name)
     if (value === null) return []
     const icon = input.icons === undefined ? null : locationIconFor(input.icons, name)

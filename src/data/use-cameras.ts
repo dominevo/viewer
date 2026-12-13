@@ -53,6 +53,18 @@ export interface CameraInfo {
    * and only one of them is true.
    */
   readonly location: string | null
+  /**
+   * The hub's area for this camera (recursive area model, planning#961), or
+   * `null`. On such a hub `location` is always `null` and this is the only
+   * grouping fact; the id may name a room or a zone.
+   */
+  readonly areaId?: string | null
+}
+
+/** `areaId` is newer than the SDK's `DeviceInfo` type; read it at the boundary. */
+function readAreaId(d: DeviceInfo): string | null {
+  const raw = (d as { readonly areaId?: unknown }).areaId
+  return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : null
 }
 
 function toCamera(d: DeviceInfo): CameraInfo {
@@ -67,6 +79,7 @@ function toCamera(d: DeviceInfo): CameraInfo {
     originalName: serverName,
     hidden: false,
     location: d.location?.trim() ? d.location.trim() : null,
+    areaId: readAreaId(d),
   }
 }
 

@@ -6,10 +6,14 @@
  * this decides.
  */
 
+import { camerasInAreaBucket, isAreaBucket, type AreaView } from './camera-areas.js'
+
 /** A camera, reduced to what bucketing needs. */
 export interface LocatableCamera {
   readonly id: number
   readonly location: string | null
+  /** The hub's area for this camera (recursive area model); absent on an older hub. */
+  readonly areaId?: string | null
 }
 
 /**
@@ -96,9 +100,11 @@ export function camerasInBucket<T extends LocatableCamera>(
   bucket: LocationBucket,
   favourites: ReadonlySet<number>,
   zones: readonly ZoneView[] = [],
+  areas: readonly AreaView[] = [],
 ): readonly T[] {
   if (bucket === null) return cameras
   if (bucket === FAVOURITES_BUCKET) return cameras.filter((c) => favourites.has(c.id))
+  if (isAreaBucket(bucket)) return camerasInAreaBucket(cameras, bucket, areas)
   if (bucket.startsWith('z:')) {
     const zoneKey = bucket.slice(2)
     const zone = zones.find((z) => foldLabel(z.zoneKey) === zoneKey)

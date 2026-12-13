@@ -32,6 +32,8 @@ import {
 } from '../components/cameras/camera-locations.js'
 import { useLocationIcons } from '../data/use-location-icons.js'
 import { useSiteZones } from '../data/use-site-zones.js'
+import { useCameraAreas } from '../data/use-camera-areas.js'
+import { buildAreaFacet } from '../components/cameras/camera-areas.js'
 import { useMotionRecency } from '../data/use-motion-recency.js'
 import { orderByMotionRecency } from '../data/motion-recency.js'
 import { useCameraFavouritesStore } from '../store/camera-favourites-store.js'
@@ -79,15 +81,22 @@ export function CamerasScreen() {
   const [bucket, setBucket] = useState<LocationBucket>(null)
   const locationIcons = useLocationIcons()
   const siteZones = useSiteZones()
+  const cameraAreas = useCameraAreas()
   const favouriteIds = useCameraFavouritesStore((st) => st.ids)
   const toggleFavourite = useCameraFavouritesStore((st) => st.toggle)
   const hydrateFavourites = useCameraFavouritesStore((st) => st.hydrate)
   useEffect(() => { void hydrateFavourites() }, [hydrateFavourites])
   // The picker offers what the cameras HAVE; the list shows what it selects.
   const locations = useMemo(() => locationsOf(allCameras), [allCameras])
+  // The hub's area tree, when it has one and a camera sits on it; otherwise
+  // `null` and the label + site-zone rows below stay exactly as they were.
+  const areaFacet = useMemo(
+    () => (cameraAreas.data === undefined ? null : buildAreaFacet(allCameras, cameraAreas.data, locationIcons.data)),
+    [allCameras, cameraAreas.data, locationIcons.data],
+  )
   const bucketCameras = useMemo(
-    () => camerasInBucket(allCameras, bucket, favouriteIds, siteZones.data ?? []),
-    [allCameras, bucket, favouriteIds, siteZones.data],
+    () => camerasInBucket(allCameras, bucket, favouriteIds, siteZones.data ?? [], cameraAreas.data ?? []),
+    [allCameras, bucket, favouriteIds, siteZones.data, cameraAreas.data],
   )
   // The Motion chip: an ORDER toggle on top of the bucket — most recent motion
   // first, re-applied at most once per `MOTION_REORDER_INTERVAL_MS` so the
@@ -342,6 +351,7 @@ export function CamerasScreen() {
           favouriteCount={favouriteIds.size}
           icons={locationIcons.data}
           zones={siteZones.data}
+          areas={areaFacet}
           motionOrder={motionOrder}
           onToggleMotionOrder={toggleMotionOrder}
         />

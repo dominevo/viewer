@@ -6,6 +6,7 @@ import { Activity, Heart } from '../../lib/icons.js'
 import { SPACING } from '../../theme/tokens.js'
 import { FilterChip } from '../ui/FilterChip.js'
 import { Selector, type SelectorIconRenderer } from '../ui/selector/index.js'
+import type { AreaFacet } from './camera-areas.js'
 import { type LocationBucket } from './camera-locations.js'
 import { CatalogIcon } from '../CatalogIcon.js'
 import type { DrawableLocationIcon } from './location-icons.js'
@@ -45,6 +46,8 @@ export interface CameraLocationBarProps {
   /** The SITE ZONES, listed BEFORE the locations: a zone is the coarser
    *  question ("upstairs"). Empty on a hub that has none. */
   readonly zones?: readonly ZoneChip[]
+  /** The hub's area rows; when set they replace `zones` and `locations`. */
+  readonly areas?: AreaFacet | null
   /** The Motion ORDER toggle. Independent of the bucket: it orders whatever
    *  the selected row shows ("Esterno" + Motion = the outdoor cameras, most
    *  recent motion first), so pressing it never clears the selection. */
@@ -64,6 +67,7 @@ export const CameraLocationBar = memo(function CameraLocationBar({
   favouriteCount,
   icons,
   zones = [],
+  areas = null,
   motionOrder,
   onToggleMotionOrder,
 }: CameraLocationBarProps) {
@@ -75,6 +79,7 @@ export const CameraLocationBar = memo(function CameraLocationBar({
         locations,
         zones,
         favouriteCount,
+        ...(areas !== null ? { areas } : {}),
         ...(icons !== undefined ? { icons } : {}),
         labels: {
           all: t('v2.events.all', 'All'),
@@ -83,7 +88,7 @@ export const CameraLocationBar = memo(function CameraLocationBar({
           locations: t('v2.cameras.locationRooms', 'Locations'),
         },
       }),
-    [locations, zones, favouriteCount, icons, t],
+    [locations, zones, areas, favouriteCount, icons, t],
   )
   const renderIcon: SelectorIconRenderer = (iconId, color) =>
     iconId === FAVOURITES_ICON_ID ? (
