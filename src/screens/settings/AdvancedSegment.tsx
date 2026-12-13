@@ -19,6 +19,7 @@ import { readUpdateState } from '../../app/hub-updates-native.js'
 import { planHubUpdates } from '../../app/hub-updates.js'
 import { useSettings } from '../../data/use-settings.js'
 import { clearAppCache } from '../../data/clear-cache.js'
+import { useUpdateTrack } from '../../app/update-track-native.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { LogsModal } from './LogsModal.js'
 
@@ -35,7 +36,8 @@ export function DiagnosticsSection() {
   const setDebugMode = useDeviceSettingsStore((s) => s.setDebugMode)
   const { server } = useServer()
   const [logsOpen, setLogsOpen] = useState(false)
-  const updateState = readUpdateState(planHubUpdates({ serverUrl: server?.serverUrl }))
+  const { track } = useUpdateTrack()
+  const updateState = readUpdateState(planHubUpdates({ serverUrl: server?.serverUrl, track }))
 
   return (
     <>

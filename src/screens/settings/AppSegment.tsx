@@ -28,6 +28,8 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl.js'
 import { useNotice } from '../../components/ui/confirm.js'
 import { useLanguage, type LanguagePreference } from '../../data/use-language.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
+import { useServer } from '../../app/ServerProvider.js'
+import { planHubUpdates } from '../../app/hub-updates.js'
 import { describeTrackedUpdate } from '../../app/update-track.js'
 import { useUpdateTrack } from '../../app/update-track-native.js'
 import * as Updates from 'expo-updates'
@@ -107,6 +109,9 @@ export function AboutSection() {
   const versionRows = runningVersionRows()
   const desktopVersion = useDesktopShellVersion()
   const { track, automatic } = useUpdateTrack()
+  const { server } = useServer()
+  // The track travels only on the hub path: with no usable hub, EAS answers and ignores it.
+  const hubOtaActive = planHubUpdates({ serverUrl: server?.serverUrl, track }).kind === 'hub'
   const setTrackOverride = useDeviceSettingsStore((st) => st.setUpdatesTrackOverride)
   // Flipping back to what automatic would pick clears the override.
   const handleBetaToggle = (on: boolean): void => {
@@ -171,7 +176,7 @@ export function AboutSection() {
           <>
             <Row label={t('v2.settings.runtimeVersion')} value={versionValue(versionRows, 'runtime')} />
             <Row label={t('v2.settings.runningBundle')} value={versionValue(versionRows, 'update')} />
-            {track === null ? null : (
+            {track === null || !hubOtaActive ? null : (
               <>
                 <Row
                   label={t('v2.settings.updateTrack')}

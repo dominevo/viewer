@@ -10,6 +10,7 @@
 import { useEffect, useRef } from 'react'
 
 import { runUpdateCheck } from '../activity/app-update-activity.js'
+import { useDeviceSettingsStore } from '../store/device-settings-store.js'
 import { useServer } from './ServerProvider.js'
 import { applyHubUpdatesPlan } from './hub-updates-native.js'
 import { useUpdateTrack } from './update-track-native.js'
@@ -19,10 +20,13 @@ export function HubUpdatesBridge(): null {
   const { server, loading } = useServer()
   const serverUrl = server?.serverUrl ?? null
   const { track } = useUpdateTrack()
+  // The track comes from the device settings: applying before they are read would ask the hub
+  // (and check) with the default track, then again with the stored one.
+  const hydrated = useDeviceSettingsStore((s) => s.hydrated)
   const applied = useRef<HubUpdatesPlan | null>(null)
 
   useEffect(() => {
-    if (loading) return
+    if (loading || !hydrated) return
     const plan = planHubUpdates({ serverUrl, track })
     const action = decideHubUpdatesAction(plan, applied.current)
     if (action === 'none') return
@@ -30,7 +34,7 @@ export function HubUpdatesBridge(): null {
     if (outcome === 'unavailable' || outcome === 'failed') return
     applied.current = plan
     if (action === 'apply') void runUpdateCheck(false)
-  }, [loading, serverUrl, track])
+  }, [loading, hydrated, serverUrl, track])
 
   return null
 }

@@ -46,7 +46,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
 
   // ── device ─────────────────────────────────────────────────────────────────
   { key: '@dominevo/v2/settings', match: 'exact', level: 'device', what: 'settings, device half' },
-  { key: '@dominevo/v2/device-settings', match: 'exact', level: 'device', what: 'debug mode, overlay size' },
+  { key: '@dominevo/v2/device-settings', match: 'exact', level: 'device', what: 'debug mode, overlay size, OTA update track override (beta/stable)' },
   { key: '@dominevo/v2/app-switcher', match: 'exact', level: 'device', what: 'last app used (and per server), and the open-at-launch choice' },
   { key: '@dominevo/v2/install-id', match: 'exact', level: 'device', what: 'this install\'s id on account writes' },
   { key: '@dominevo/v2/grid-local', match: 'exact', level: 'device', what: 'per-grid layout, audio, tier' },
