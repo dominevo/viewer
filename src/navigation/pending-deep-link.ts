@@ -52,6 +52,7 @@ const DESTINATION_FAMILIES = [
   '/artifacts',
   '/exports',
   '/kit-showroom',
+  '/design-gallery',
   '/media',
 ] as const
 
