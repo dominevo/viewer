@@ -36,8 +36,13 @@ const CAMERAS = [
 
 /** The camera switch is not a glyph on a phone: it lives behind `⋯` (planning#1197). */
 const LEFT = ['timeline-date-pill'] as const
-const QUALITY_BADGE = /^(Auto|HD|SD|LD)$/
-const RIGHT = ['timeline-action-linked', 'timeline-action-settings', 'timeline-action-quality'] as const
+/**
+ * The stream quality is not a header button where the playback bar holds it (planning#1197): the
+ * bar's selector is the one place. The header keeps only the linked-devices and settings glyphs.
+ */
+const QUALITY_HEADER = 'timeline-action-quality'
+const QUALITY_BAR = 'playback-bar-quality'
+const RIGHT = ['timeline-action-linked', 'timeline-action-settings'] as const
 
 /**
  * The chip's width depends on the day number: a two-digit day ("10") is as wide as the compact
@@ -108,6 +113,9 @@ describe('a phone in portrait', () => {
     expect(bar?.querySelector('[data-testid="shell-top-bar-overflow"]')).not.toBeNull()
     expect(before(back, byId(root, LEFT[0]))).toBe(true)
     expect(before(byId(root, LEFT[0]), byId(root, RIGHT[0]))).toBe(true)
+    // The playback bar holds the quality selector, so the header does not draw its button.
+    expect(bar?.querySelector(`[data-testid="${QUALITY_HEADER}"]`)).toBeNull()
+    expect(byId(root, QUALITY_BAR)).not.toBeNull()
   })
 
   it('has no title: the camera name is not in the bar and no heading is drawn', async () => {
@@ -195,11 +203,11 @@ describe('each control keeps its gate', () => {
 })
 
 describe('the quality menu', () => {
-  it('opens from the bar button, picking a tier is applied, and the menu closes', async () => {
+  it('opens from the playback bar selector, picking a tier is applied, and the menu closes', async () => {
     setTestViewport(IPHONE_PORTRAIT)
     const root = await open()
     const button = (): Element => {
-      const el = byId(root, 'timeline-action-quality')
+      const el = byId(root, QUALITY_BAR)
       if (el === null) throw new Error('no quality button')
       return el
     }
@@ -252,24 +260,22 @@ describe('room in the bar', () => {
   }
   const has = (root: HTMLElement, id: string): boolean => bar(root).querySelector(`[data-testid="${id}"]`) !== null
 
-  it('the quality button is a text badge: the tier in two letters', async () => {
+  it('the quality choice is in the playback bar, never also in the header', async () => {
     setTestViewport(IPHONE_PORTRAIT)
     const root = await open()
-    expect(byId(root, 'timeline-action-quality')?.textContent).toMatch(QUALITY_BADGE)
+    expect(byId(root, QUALITY_BAR)?.textContent).toMatch(/Auto|High|Medium|Low/)
+    expect(has(root, QUALITY_HEADER)).toBe(false)
   })
 
   it('the worst case at 390 pt lays out as it did with the day number: the caption yields, no control moves', async () => {
     setTestViewport(PHONE_390)
     const root = await open(BUSY_CAMERA, BUSY_HUB)
     await settle()
-    // Date + camera at the left, all four controls and three badges: the compact caption does not
-    // fit here, so the chip keeps the day number and every control the number kept stays.
-    expect(byId(root, 'timeline-date-pill')?.textContent ?? '').toMatch(/^\d{1,2}$/)
-    // The quality badge is never dropped for room: it is two letters, not a word.
-    expect(byId(root, 'timeline-action-quality')?.textContent).toMatch(QUALITY_BADGE)
-    for (const id of ['timeline-date-pill', 'timeline-action-quality']) {
-      expect(has(root, id), id).toBe(true)
-    }
+    // Date + camera at the left, the controls and three badges: with the quality button gone from
+    // the header, either caption keeps every control a place.
+    expect(byId(root, 'timeline-date-pill')?.textContent ?? '').toMatch(/^(Today|\d{1,2})$/)
+    expect(has(root, 'timeline-date-pill')).toBe(true)
+    expect(has(root, QUALITY_HEADER)).toBe(false)
     const labels = [...bar(root).querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? '')
     expect(labels.some((l) => /^Battery/.test(l))).toBe(true)
     expect(labels.some((l) => /^Connection/.test(l))).toBe(true)
@@ -286,17 +292,15 @@ describe('room in the bar', () => {
     for (const id of [...LEFT, ...RIGHT]) expect(has(root, id), id).toBe(true)
   })
 
-  it('a narrower phone keeps the badges and quality and puts the rest behind ⋯', async () => {
+  it('a narrower phone keeps the badges and puts the rest behind ⋯', async () => {
     setTestViewport({ width: 340, height: 700 })
     const root = await open(BUSY_CAMERA, BUSY_HUB)
     await settle()
     const labels = [...bar(root).querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? '')
     expect(labels.some((l) => /^Battery/.test(l))).toBe(true)
     expect(labels.some((l) => /^Connection/.test(l))).toBe(true)
-    expect(has(root, 'timeline-action-quality')).toBe(true)
+    expect(has(root, QUALITY_HEADER)).toBe(false)
     expect(has(root, 'shell-top-bar-overflow')).toBe(true)
-    expect(has(root, 'timeline-action-linked')).toBe(false)
-    expect(has(root, 'timeline-action-settings')).toBe(false)
     // The caption never costs a control a place: either wording keeps the same set.
     expect(byId(root, 'timeline-date-pill')?.textContent ?? '').toMatch(/^(Today|\d{1,2})$/)
     // Behind ⋯ the control still works: the menu lists it.
@@ -309,6 +313,5 @@ describe('room in the bar', () => {
     const rows = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)
     expect(rows).toContain('Switch camera')
     expect(rows).toContain('Linked devices')
-    expect(rows).toContain('View options')
   })
 })

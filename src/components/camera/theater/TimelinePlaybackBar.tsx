@@ -52,13 +52,13 @@ import {
   autoProfileResolutionSuffix,
   type AutoProfileBadge,
 } from './auto-profile-badge.js'
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { View, Text, Pressable, StyleSheet, type LayoutChangeEvent } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useDockTransitions } from '../../../theme/motion.js'
 import { useTranslation } from 'react-i18next'
 import {
-  Play, Pause, RotateCcw, RotateCw, SkipBack, SkipForward, StepBack, StepForward, ChevronDown, ArrowUp,
+  Play, Pause, RotateCcw, RotateCw, SkipBack, SkipForward, StepBack, StepForward, ChevronDown, ArrowUp, Gauge,
   FastForward, Rewind, Lock, LockOpen, Check, X, Repeat, MoreHorizontal, Camera, Clapperboard, Trash2, Download,
 } from '../../../lib/icons.js'
 
@@ -74,10 +74,13 @@ import {
   acceptMeasuredWidth,
   playbackBarFit,
   playbackBarGapSet,
+  playbackBarQualityPlace,
+  QUALITY_LINE_HEIGHT_RATIO,
   playbackBarSideWidths,
   type PlaybackBarMeasured,
 } from './playback-bar-fit.js'
 import { PlaybackBarPopover } from './PlaybackBarPopover.js'
+import type { PlaybackBarQuality } from './playback-bar-bindings.js'
 import type { PopoverDirection } from './popover-placement.js'
 import { TransportSpinnerRing } from './TransportSpinnerRing.js'
 import { ClipProgressBar } from './ClipProgressBar.js'
@@ -257,6 +260,21 @@ export interface TimelinePlaybackBarProps {
    */
   readonly trainingCollect?: React.ReactNode
   /**
+   * The quality choice the camera header's "Auto" button used to carry, MOVED
+   * onto the bar in every tier (the SAME options and handler): a chip on the
+   * wrapped first row, else the first chip of the trailing side, else a row of
+   * the overflow menu. It shows the choice and the stream served, so the badge
+   * under Play is gone. Absent, or with a single option ⟺ no selector, and the
+   * badge keeps hanging under Play (nothing else says what is served).
+   */
+  readonly quality?: PlaybackBarQuality
+  /**
+   * Told whether the bar carries the quality selector (in any tier), so the
+   * camera header can drop its own "Auto" button while it does — the selector
+   * is never shown twice, and a surface with no bar keeps the header's.
+   */
+  readonly onQualityMoved?: (moved: boolean) => void
+  /**
    * The bar is docked OVER the video (the landscape / fill drawer): drawn as
    * glass, which lets the picture through, instead of the opaque `background`
    * it wears when it sits below the picture. Default false.
@@ -264,14 +282,28 @@ export interface TimelinePlaybackBarProps {
   readonly overlay?: boolean
 }
 
+/** What the wrapped bar's quality chip draws and speaks. */
+interface QualityChipSpec {
+  readonly choice: string
+  /** The stream actually served; null ⟺ the choice already says it. */
+  readonly served: string | null
+  readonly degraded: boolean
+  readonly label: string
+}
+
 /** Corner radius of the bar when it floats over the video as glass. */
 const OVERLAY_RADIUS = RADIUS.xl + RADIUS.lg
 
 /** Which of the bar's dropdowns is open — one at a time. */
-type OpenMenu = 'none' | 'rate' | 'overflow' | 'record'
+type OpenMenu = 'none' | 'rate' | 'overflow' | 'record' | 'quality'
 
 /** The overflow button that holds record + speed when the row has no room for them. */
 export const OVERFLOW_TEST_ID = 'playback-bar-overflow'
+
+/** The wrapped bar's quality chip. */
+export const QUALITY_TEST_ID = 'playback-bar-quality'
+export const QUALITY_ROW_TEST_ID = 'playback-bar-quality-row'
+export const OVERFLOW_DIVIDER_TEST_ID = 'playback-bar-overflow-divider'
 
 /** Start recording: a live capture at the live edge, a selection off it. ONE
  *  control and ONE test id, because there is exactly one way to arm either. */
@@ -308,6 +340,8 @@ export function TimelinePlaybackBar({
   clipControls = LEGACY_CONTROLS_VIEW,
   canWrap = false,
   trainingCollect = null,
+  quality,
+  onQualityMoved,
   overlay = false,
 }: TimelinePlaybackBarProps) {
   const { t } = useTranslation()
@@ -319,6 +353,7 @@ export function TimelinePlaybackBar({
   const rateAnchorRef = useRef<ViewInstance>(null)
   const overflowAnchorRef = useRef<ViewInstance>(null)
   const recordAnchorRef = useRef<ViewInstance>(null)
+  const qualityAnchorRef = useRef<ViewInstance>(null)
   const closeMenu = (): void => setOpenMenu('none')
   /**
    * The text-sized controls as they REALLY drew (`PlaybackBarMeasured`). The
@@ -339,6 +374,7 @@ export function TimelinePlaybackBar({
     }
   const onLeadingLayout = measure('leading')
   const onRateLayout = measure('rate')
+  const onQualityLayout = measure('quality')
 
   const layout = playbackBarLayout(
     mode,
@@ -365,6 +401,8 @@ export function TimelinePlaybackBar({
    * a meaning for it AND there is room. Neither half may resurrect what the
    * other withdrew.
    */
+  // The picker needs a choice: one profile is a label, not a control.
+  const qualityChipOffered = quality !== undefined && quality.options.length > 1
   const fitHost = {
     // The scale the tokens are REALLY drawn at — density included. Pricing at
     // the width-only scale is how a `medium` bar (×1.2) came to overlap.
@@ -373,6 +411,9 @@ export function TimelinePlaybackBar({
     trailingIcon: record !== undefined || clipLoop !== undefined,
     canStep: onStepFrame !== undefined,
     transport: layout.showJog || layout.showStep,
+    // What a wrapped first row has something to draw (planning#1197).
+    quality: qualityChipOffered,
+    recordActions: record !== undefined && layout.record !== 'hidden' && !record.active ? record.menu.length : 0,
     measured,
   }
   const fit = playbackBarFit(ui.width, fitHost)
@@ -397,10 +438,27 @@ export function TimelinePlaybackBar({
   const recordIdle = record !== undefined && layout.record !== 'hidden' && !record.active
   // The OVERFLOW only when it holds the speed list: a lone record dot (or
   // loop) is one icon button either way, and a menu of one row is a detour.
-  const overflow = fit.secondary === 'overflow' && rateOffered
+  const overflow = fit.secondary === 'overflow' && (rateOffered || qualityChipOffered)
   const showRate = rateOffered && !overflow
   const showLoop = loopOffered && !overflow
-  const showRecordDot = recordIdle && !overflow
+  // The expanded record actions: chips on the wrapped second row, in place of the dot.
+  const expandedRecord = recordIdle && !overflow && fit.wrap && fit.expandRecord
+  const showRecordDot = recordIdle && !overflow && !expandedRecord
+  // The wrapped first row's side controls — only on a rung that priced them.
+  const qualityPlace = playbackBarQualityPlace(fit)
+  const sidesOnRow = qualityPlace === 'row1' && qualityChipOffered
+  // The selector as a chip of the trailing side — also while a capture is armed
+  // (the fit priced Discard + Accept beside it), since a one-row rung has no
+  // other place for it and the header's button is gone.
+  const qualityInTrailing = qualityChipOffered && qualityPlace === 'trailing'
+  const qualityInOverflow = qualityChipOffered && qualityPlace === 'overflow'
+  // The header drops its button only while the selector is REACHABLE here: a
+  // chip on row 1 or the trailing side, or a row of an overflow menu that is drawn.
+  const qualityReachable = sidesOnRow || qualityInTrailing || (qualityInOverflow && overflow)
+  useEffect(() => {
+    onQualityMoved?.(qualityReachable)
+    return () => onQualityMoved?.(false)
+  }, [qualityReachable, onQualityMoved])
   // What the running thing is (a live clip, or a selection to export / delete)
   // is the BINDING's statement, not the layout's: the idle button is the same
   // in both modes and opens a menu either way.
@@ -462,7 +520,9 @@ export function TimelinePlaybackBar({
     (autoProfile !== undefined && autoProfile !== null) ||
     (mode !== 'live' && servedTier !== undefined && servedTier !== null)
   // The badge hangs under the disc, so the row that holds the disc grows by it.
-  const badgeRoom = badgeShown ? ui.control.badge + ui.space.xs : 0
+  // …unless the quality selector took its place (every tier carries it).
+  const badgeUnderPlay = badgeShown && !qualityChipOffered
+  const badgeRoom = badgeUnderPlay ? ui.control.badge + ui.space.xs : 0
   const tierBadgeBox = {
     minWidth: ui.control.badge,
     height: ui.control.badge,
@@ -569,6 +629,8 @@ export function TimelinePlaybackBar({
     onPress: () => void,
     selected = false,
     testID?: string,
+    /** The label's colour when it carries a status (a warning); a selected row keeps its own. */
+    tone?: string,
   ): React.ReactNode => (
     <Pressable
       key={key}
@@ -591,7 +653,10 @@ export function TimelinePlaybackBar({
       {icon}
       <Text
         numberOfLines={1}
-        style={{ fontSize: ui.font.sm, color: selected ? colors.primaryForeground : colors.foreground }}
+        style={{
+          fontSize: ui.font.sm,
+          color: selected ? colors.primaryForeground : (tone ?? colors.foreground),
+        }}
       >
         {label}
       </Text>
@@ -642,6 +707,23 @@ export function TimelinePlaybackBar({
         )
       }
     }
+    if (qualityInOverflow && qualityChipSpec !== null) {
+      // The selector as a row: it opens the SAME picker as the chip would.
+      verbs.push(
+        verbRow(
+          'quality',
+          `${t('v2.theater.quality', 'Quality')}: ${qualityChipSpec.choice}${
+            qualityChipSpec.served === null ? '' : ` · ${qualityChipSpec.served}`
+          }`,
+          <Gauge size={ui.glyph.chip} color={colors.foreground} />,
+          () => setOpenMenu('quality'),
+          false,
+          QUALITY_ROW_TEST_ID,
+          // Served lower than asked: the same warning the chip wears.
+          qualityChipSpec.degraded ? colors.warning : undefined,
+        ),
+      )
+    }
     if (loopOffered && clipLoop !== undefined) {
       verbs.push(
         verbRow(
@@ -653,14 +735,16 @@ export function TimelinePlaybackBar({
         ),
       )
     }
+    // A divider separates the verbs from the speed list: with no list under
+    // (the overflow is there only for the quality row) it would be a stray line.
     const divider =
-      verbs.length > 0 ? (
-        <View key="divider" style={[styles.menuDivider, { backgroundColor: colors.border }]} />
+      verbs.length > 0 && rateOffered ? (
+        <View key="divider" testID={OVERFLOW_DIVIDER_TEST_ID} style={[styles.menuDivider, { backgroundColor: colors.border }]} />
       ) : null
     // The verbs sit next to the button whichever way the menu opened.
     return direction === 'up' ? (
       <>
-        {rateRows(direction)}
+        {rateOffered ? rateRows(direction) : null}
         {divider}
         {verbs}
       </>
@@ -668,10 +752,155 @@ export function TimelinePlaybackBar({
       <>
         {verbs}
         {divider}
-        {rateRows(direction)}
+        {rateOffered ? rateRows(direction) : null}
       </>
     )
   }
+
+  /**
+   * What the quality chip says: the CHOICE (Auto, High, …) and, under it, the
+   * stream actually SERVED — the same data, spoken label and warm colour logic
+   * the badge under Play carried. `pending` is an ellipsis, never a guessed
+   * rung; a fixed choice served as itself says nothing more.
+   */
+  const qualityChipSpec = ((): QualityChipSpec | null => {
+    if (quality === undefined) return null
+    const auto = quality.value === 'auto'
+    const choice = quality.label
+    if (autoProfile !== undefined && autoProfile !== null) {
+      const known = autoProfile.state === 'known'
+      return {
+        choice,
+        served: autoProfileBadgeText(autoProfile, (tier) => t(`v2.playback.tier.${tier}`)),
+        degraded: false,
+        label: `${choice}. ${
+          known
+            ? t('v2.playback.autoProfile', {
+                tier: t(`v2.playback.tier.${autoProfile.profile}`),
+                resolution: autoProfileResolutionSuffix(autoProfile.heightPx),
+              })
+            : t('v2.playback.autoProfilePending')
+        }`,
+      }
+    }
+    if (mode !== 'live' && servedTier !== undefined && servedTier !== null) {
+      const same = servedTier.profile === servedTier.requested
+      const servedWord = t(`v2.playback.tier.${servedTier.profile}`)
+      return {
+        choice,
+        // Auto always names what it serves; a fixed choice only when it was served lower.
+        served: auto || !same ? servedWord : null,
+        degraded: !same,
+        label: `${choice}. ${
+          same
+            ? t('v2.playback.servedTier', { tier: servedWord })
+            : t('v2.playback.servedTierDegraded', {
+                served: servedWord,
+                requested: t(`v2.playback.tier.${servedTier.requested}`, {
+                  defaultValue: servedTier.requested,
+                }),
+              })
+        }`,
+      }
+    }
+    return { choice, served: null, degraded: false, label: choice }
+  })()
+
+  /** The quality choice — the header's options, its handler, one row each. */
+  const qualityRows = (): React.ReactNode =>
+    quality?.options.map((option) => {
+      const active = option.value === quality.value
+      return (
+        <Pressable
+          key={option.value}
+          onPress={() => {
+            hapticTap()
+            quality.onSelect(option.value)
+            closeMenu()
+          }}
+          style={[
+            styles.menuItem,
+            { paddingHorizontal: ui.space.lg, paddingVertical: ui.space.sm },
+            active ? { backgroundColor: colors.primary } : null,
+          ]}
+          accessibilityRole="menuitem"
+          accessibilityState={{ selected: active }}
+          accessibilityLabel={option.label}
+        >
+          <Text
+            style={[
+              styles.chipStrong,
+              { fontSize: ui.font.sm, color: active ? colors.primaryForeground : colors.foreground },
+            ]}
+          >
+            {option.label}
+          </Text>
+        </Pressable>
+      )
+    })
+
+  /** Wrapped row 1, right: the quality chip, in the badge's place. */
+  const qualityLine = Math.round(ui.font.xs * QUALITY_LINE_HEIGHT_RATIO)
+  const qualityEl =
+    qualityChipSpec === null || !qualityChipOffered ? null : (
+      <View style={styles.speedAnchor}>
+        {/* Measured on the CHIP, not its slot: the chip never shrinks
+            (`styles.chip`), so a slot squeezed by the row cannot feed a
+            clipped width back into the fit. */}
+        <Pressable
+          ref={qualityAnchorRef}
+          onLayout={onQualityLayout}
+          testID={QUALITY_TEST_ID}
+          onPress={() => setOpenMenu((m) => (m === 'quality' ? 'none' : 'quality'))}
+          style={[
+            styles.chip,
+            chip,
+            styles.bordered,
+            {
+              paddingHorizontal: ui.space.sm,
+              backgroundColor: colors.surfaceHover,
+              borderColor: qualityChipSpec.degraded ? colors.warning : colors.border,
+            },
+          ]}
+          hitSlop={chipHit}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: openMenu === 'quality' }}
+          accessibilityLabel={qualityChipSpec.label}
+        >
+          <View style={styles.qualityText}>
+            <Text
+              numberOfLines={1}
+              style={[styles.chipStrong, { fontSize: ui.font.xs, lineHeight: qualityLine, color: colors.foreground }]}
+            >
+              {qualityChipSpec.choice}
+            </Text>
+            {qualityChipSpec.served === null ? null : (
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.chipStrong,
+                  {
+                    fontSize: ui.font.xs,
+                    lineHeight: qualityLine,
+                    color: qualityChipSpec.degraded ? colors.warning : colors.foregroundMuted,
+                  },
+                ]}
+              >
+                {qualityChipSpec.served}
+              </Text>
+            )}
+          </View>
+          <ChevronDown size={ui.px(13)} color={colors.foregroundMuted} />
+        </Pressable>
+        <PlaybackBarPopover
+          open={openMenu === 'quality'}
+          onClose={closeMenu}
+          anchorRef={qualityAnchorRef}
+        >
+          {qualityRows}
+        </PlaybackBarPopover>
+      </View>
+    )
 
   const leadingEl = (
     <>
@@ -833,7 +1062,7 @@ export function TimelinePlaybackBar({
             <Pause size={ui.glyph.play} color={colors.primaryForeground} fill={colors.primaryForeground} />
           )}
         </Pressable>
-        {autoProfile !== undefined && autoProfile !== null ? (
+        {!badgeUnderPlay ? null : autoProfile !== undefined && autoProfile !== null ? (
           <View style={[styles.tierBadgeSlot, { marginTop: ui.space.xs }]} pointerEvents="none">
           <View
             accessibilityRole="text"
@@ -974,6 +1203,7 @@ export function TimelinePlaybackBar({
 
   const trailingEl = (
     <>
+      {qualityInTrailing ? qualityEl : null}
       {showRecordDot && record ? (
         <View style={styles.speedAnchor}>
           {/* Pressing REC opens its menu (snapshot / export / delete); nothing
@@ -998,6 +1228,27 @@ export function TimelinePlaybackBar({
           </PlaybackBarPopover>
         </View>
       ) : null}
+      {expandedRecord && record
+        ? record.menu.map((action) => (
+            /* The record menu's actions drawn OUT (wrapped bars with room,
+               `playback-bar-fit.ts`): the same actions, role and mode gating
+               and handlers as the menu rows — only the menu is skipped. */
+            <Pressable
+              key={action}
+              testID={`${RECORD_TEST_ID}-${action}`}
+              onPress={() => {
+                hapticTap()
+                record.onMenuAction(action)
+              }}
+              style={[styles.chip, iconBtn, styles.bordered]}
+              hitSlop={chipHit}
+              accessibilityRole="button"
+              accessibilityLabel={t(`v2.recordMenu.${action}`)}
+            >
+              {recordActionIcon(action)}
+            </Pressable>
+          ))
+        : null}
       {recording && record ? (
         <>
           {/* Discard first (left of Accept): the destructive-but-safe one is
@@ -1166,6 +1417,11 @@ export function TimelinePlaybackBar({
           <PlaybackBarPopover open={openMenu === 'overflow'} onClose={closeMenu} anchorRef={overflowAnchorRef}>
             {overflowRows}
           </PlaybackBarPopover>
+          {qualityInOverflow ? (
+            <PlaybackBarPopover open={openMenu === 'quality'} onClose={closeMenu} anchorRef={overflowAnchorRef}>
+              {qualityRows}
+            </PlaybackBarPopover>
+          ) : null}
         </View>
       ) : null}
     </>
@@ -1178,9 +1434,31 @@ export function TimelinePlaybackBar({
           {/* TWO rows (`playback-bar-fit.ts`): the transport alone, centred on
               the full width — the play button stays the centre of the bar —
               and LIVE + the secondaries under it. */}
-          <View style={[styles.row, styles.rowCentred, { paddingHorizontal: rowPad, paddingTop: ui.space.sm, paddingBottom: badgeRoom }]}>
-            {centreEl}
-          </View>
+          {sidesOnRow ? (
+            <View style={[styles.row, { paddingHorizontal: rowPad, paddingTop: ui.space.sm, paddingBottom: 0, gap }]}>
+              {/* Transport · quality (planning#1197). The start slot is empty:
+                  the mute lives on the video overlay only. Equal-weight
+                  sides keep the play button the bar's centre. */}
+              {fit.centring === 'between' ? (
+                // Each slot at its own width, Play centred in what they leave.
+                <>
+                  <View style={styles.group} />
+                  <View style={styles.centreSpace}>{centreEl}</View>
+                  <View style={styles.group}>{qualityEl}</View>
+                </>
+              ) : (
+                <>
+                  <View style={styles.side} />
+                  {centreEl}
+                  <View style={[styles.side, styles.sideEnd]}>{qualityEl}</View>
+                </>
+              )}
+            </View>
+          ) : (
+            <View style={[styles.row, styles.rowCentred, { paddingHorizontal: rowPad, paddingTop: ui.space.sm, paddingBottom: badgeRoom }]}>
+              {centreEl}
+            </View>
+          )}
           <View
             style={[
               styles.row,
@@ -1374,6 +1652,8 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     marginVertical: 2,
   },
+  /** The chip's two short lines: the choice, and the stream served under it. */
+  qualityText: { alignItems: 'center', justifyContent: 'center' },
   recDot: {
     width: 12,
     height: 12,
