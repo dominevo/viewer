@@ -64,7 +64,7 @@ public struct BucketIdentity: Equatable {
   }
 }
 
-/// What the sealed part of a push says about its bucket. The size shrink drops `bc`, then `bi`, then `bn`; the id
+/// What the sealed part of a push says about its bucket. The size shrink drops `bn`, `bi` and `bc` together; the id
 /// survives last, so every field but the id may be missing.
 public struct SealedBucket: Equatable {
   public let id: String
