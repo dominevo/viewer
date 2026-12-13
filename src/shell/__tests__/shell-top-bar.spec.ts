@@ -31,8 +31,8 @@ vi.mock("../../data/use-apps.js", () => ({
     catalog: {
       status: "answered",
       apps: [
-        { addonId: "addon-viewer", app: { id: "viewer", label: { key: "apps.viewer", fallback: "Dominevo" }, entry: { kind: "web", path: "/viewer/dominevo" } } },
-        { addonId: "addon-media", app: { id: "media", label: { key: "apps.media", fallback: "Media" }, entry: { kind: "native", route: "/media" } } },
+        { addonId: "addon-viewer", app: { id: "viewer", icon: { kind: "glyph", name: "monitor" }, label: { key: "apps.viewer", fallback: "Dominevo" }, entry: { kind: "web", path: "/viewer/dominevo" } } },
+        { addonId: "addon-media", app: { id: "media", icon: { kind: "glyph", name: "monitor" }, label: { key: "apps.media", fallback: "Media" }, entry: { kind: "native", route: "/media" } } },
       ],
     },
   }),
@@ -65,7 +65,7 @@ describe("shell top bar: ONE bar per screen (planning#964)", () => {
     const bar = view.getByTestId("shell-top-bar");
     expect(bar.textContent).toContain("Grids");
     expect(bar.textContent).not.toContain("Dominevo");
-    expect(bar.contains(view.getByTestId("shell-avatar-button"))).toBe(true);
+    expect(bar.contains(view.getByTestId("shell-app-tile"))).toBe(true);
     expect(view.queryByTestId("screen-toolbar")).toBeNull();
     expect(view.container.querySelectorAll('[role="heading"]')).toHaveLength(1);
     expect(view.getByTestId("slot")).toBeTruthy();
@@ -87,7 +87,7 @@ describe("shell top bar: ONE bar per screen (planning#964)", () => {
     expect(bar.textContent).toContain("Custom title");
     expect(bar.contains(view.getByTestId("shell-back"))).toBe(true);
     expect(view.queryByTestId("screen-toolbar")).toBeNull();
-    expect(bar.querySelector('[data-testid="shell-avatar-button"]')).toBeNull();
+    expect(bar.querySelector('[data-testid="shell-app-tile"]')).toBeNull();
   });
 
   it("an inner screen with no declared title is title-less: no heading", () => {
@@ -103,7 +103,7 @@ describe("shell top bar: ONE bar per screen (planning#964)", () => {
 
   it("the avatar opens the shell sheet", () => {
     const view = frame("/cameras");
-    fireEvent.click(view.getByTestId("shell-avatar-button"));
+    fireEvent.click(view.getByTestId("shell-app-tile"));
     expect(useAppStore.getState().shellSheet).toBe("full");
   });
 

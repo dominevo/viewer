@@ -36,6 +36,8 @@ export interface ActivityHaloProps {
   readonly signals: ActivitySignals
   /** Draw the hairline ring while idle (the button) or only while something runs (an overlay). */
   readonly idleRing: boolean
+  /** Draw the progress ring while work runs (default). A square carrier keeps only the count and the dot. */
+  readonly ring?: boolean
   readonly children?: React.ReactNode
 }
 
@@ -44,6 +46,7 @@ export const ActivityHalo = memo(function ActivityHalo({
   ringWidth,
   signals,
   idleRing,
+  ring = true,
   children,
 }: ActivityHaloProps): React.JSX.Element {
   const { colors } = useTheme()
@@ -84,7 +87,7 @@ export const ActivityHalo = memo(function ActivityHalo({
           bounce,
         ]}
       >
-        {idleRing || running > 0 ? (
+        {ring && (idleRing || running > 0) ? (
           <ActivityRing
             size={size}
             strokeWidth={ringWidth}
@@ -112,13 +115,15 @@ export interface ActivityHaloOverlayProps {
   /** Diameter of the face the halo surrounds. */
   readonly size: number
   readonly signals: ActivitySignals
+  /** Draw the progress ring (default). A square carrier passes `false`: count and ready dot only. */
+  readonly ring?: boolean
 }
 
 /** Lay the Activity signals (from `useActivitySignals`) around the parent (a positioned, `size`-wide circle). Touch passes through. */
-export const ActivityHaloOverlay = memo(function ActivityHaloOverlay({ size, signals }: ActivityHaloOverlayProps): React.JSX.Element {
+export const ActivityHaloOverlay = memo(function ActivityHaloOverlay({ size, signals, ring = true }: ActivityHaloOverlayProps): React.JSX.Element {
   return (
     <View pointerEvents="none" style={[styles.overlay, { top: -OVERLAY_GAP, left: -OVERLAY_GAP }]}>
-      <ActivityHalo size={size + 2 * OVERLAY_GAP} ringWidth={OVERLAY_RING_WIDTH} signals={signals} idleRing={false} />
+      <ActivityHalo size={size + 2 * OVERLAY_GAP} ringWidth={OVERLAY_RING_WIDTH} signals={signals} idleRing={false} ring={ring} />
     </View>
   )
 })

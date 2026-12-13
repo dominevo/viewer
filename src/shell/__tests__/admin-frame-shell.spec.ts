@@ -56,14 +56,14 @@ afterEach(() => {
 describe("shell pieces in the admin frame", () => {
   it("outside the mode: the avatar is drawn and there is no gear", () => {
     const view = frame("/cameras");
-    expect(view.getByTestId("shell-avatar-button")).toBeTruthy();
+    expect(view.getByTestId("shell-app-tile")).toBeTruthy();
     expect(view.queryByTestId("shell-admin-settings")).toBeNull();
   });
 
   it("in the mode: no avatar (no sheet), the bar and bottom tabs stay", () => {
     setAdminFrameForTest(true);
     const view = frame("/cameras");
-    expect(view.queryByTestId("shell-avatar-button")).toBeNull();
+    expect(view.queryByTestId("shell-app-tile")).toBeNull();
     expect(view.getByTestId("shell-top-bar")).toBeTruthy();
     expect(view.getByTestId("slot")).toBeTruthy();
   });

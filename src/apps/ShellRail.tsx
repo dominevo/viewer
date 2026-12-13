@@ -95,7 +95,7 @@ export function ShellRail(): React.JSX.Element {
           <Settings size={18} color={onGeneral ? colors.primary : colors.foregroundMuted} />
         </Pressable>
         <ActivityButton menuAlign="start" />
-        <ShellAvatarButton kind="account" />
+        <ShellAvatarButton />
       </View>
     </View>
   )

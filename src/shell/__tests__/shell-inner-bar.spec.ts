@@ -68,7 +68,7 @@ describe("an inner screen under the frame", () => {
     const bar = view.getByTestId("shell-top-bar");
     expect(bar.textContent).toContain("Manage cameras");
     expect(view.getByTestId("shell-back")).toBeTruthy();
-    expect(bar.querySelector('[data-testid="shell-avatar-button"]')).toBeNull();
+    expect(bar.querySelector('[data-testid="shell-app-tile"]')).toBeNull();
     expect(view.queryByTestId("header-menu-button")).toBeNull();
   });
 

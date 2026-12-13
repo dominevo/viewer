@@ -15,7 +15,7 @@ import { hapticTap } from '../lib/haptics.js'
 import { useShellRail } from '../hooks/use-responsive.js'
 import { findApp, hostedAppOf, isWebApp } from './app-catalog.js'
 import { useAppStore } from './app-store.js'
-import { GENERAL_SETTINGS_PATH, buildShellApps, isShellRailShown, type ShellApps } from './shell-model.js'
+import { ACCOUNT_PATH, GENERAL_SETTINGS_PATH, buildShellApps, isShellRailShown, type ShellApps } from './shell-model.js'
 
 /** Is the shell rail drawn right now: the window fits it and no screen owns the whole window. */
 export function useShellRailShown(): boolean {
@@ -74,6 +74,8 @@ export interface ShellActions {
   readonly goApp: (id: string) => void
   /** The shell's own General settings screen, over whatever is framed. */
   readonly goGeneralSettings: () => void
+  /** The active server's account page in Settings (`/account` redirects there). */
+  readonly goAccount: () => void
 }
 
 function hostedIdOf(catalog: ReturnType<typeof useAppCatalog>['catalog']): string | null {
@@ -116,5 +118,6 @@ export function useShellActions(): ShellActions {
     [openApp, closeShellSheet, router],
   )
   const goGeneralSettings = useCallback((): void => goShellScreen(GENERAL_SETTINGS_PATH), [goShellScreen])
-  return { goApp, goGeneralSettings }
+  const goAccount = useCallback((): void => goShellScreen(ACCOUNT_PATH), [goShellScreen])
+  return { goApp, goGeneralSettings, goAccount }
 }

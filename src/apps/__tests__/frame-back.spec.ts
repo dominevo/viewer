@@ -121,14 +121,14 @@ describe('the shell strip Back and reload', () => {
 
   it('puts Back to the right of the avatar when there is no rail', () => {
     const view = strip()
-    const avatar = view.getByTestId('shell-avatar-button')
+    const avatar = view.getByTestId('shell-app-tile')
     const back = view.getByTestId('app-strip-back')
     expect(avatar.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('draws no avatar when the shell rail already holds it', () => {
     const view = mountScreen(React.createElement(ShellStrip, { title: 'Admin', railShown: true, onReload }))
-    expect(view.queryByTestId('shell-avatar-button')).toBeNull()
+    expect(view.queryByTestId('shell-app-tile')).toBeNull()
     expect(view.getByTestId('app-strip-back')).toBeTruthy()
   })
 

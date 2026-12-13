@@ -37,7 +37,7 @@ vi.mock('../../app/ServerProvider.js', async (orig) => ({
 }))
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 vi.mock('../../data/use-apps.js', () => ({ useAppCatalog: () => ({ refetch: () => undefined, catalog: { status: 'answered', apps: [{ addonId: 'addon-media', app: { id: 'media', label: { key: 'apps.media', fallback: 'Media' }, entry: { kind: 'rn-plugin', version: '1' } } }] } }) }))
-vi.mock('../../apps/ShellAvatarButton.js', () => ({ ShellAvatarButton: () => React.createElement('div', { 'data-testid': 'shell-avatar-button' }) }))
+vi.mock('../../apps/ShellAppTile.js', () => ({ ShellAppTile: () => React.createElement('div', { 'data-testid': 'shell-app-tile' }) }))
 
 import { PluginAppFrame } from '../PluginAppFrame.js'
 

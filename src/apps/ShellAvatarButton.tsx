@@ -1,40 +1,25 @@
 /**
- * ShellAvatarButton — the user's avatar. It opens the ONE shell sheet: the phone's full one
- * (Activity, apps, General settings, account) from the home bar and the framed-app strip, the
- * account menu from the rail's foot. On a phone it also carries the Activity centre's state
- * (a progress ring while work runs, the running count, the "ready" dot): drawn by
- * `ActivityHaloOverlay`. On the rail the state is the
- * Activity button above it, so the rail's avatar carries only the route dot (local / remote).
+ * ShellAvatarButton — the user's avatar at the rail's foot. It opens the account menu (General settings); the Activity
+ * centre's state is the Activity button above it, so the avatar carries only the route dot (local / remote). The phone's
+ * bar leads with the open app's tile instead (`ShellAppTile`, planning#1201).
  */
 import React, { memo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
-import { ActivityHaloOverlay } from '../activity/ActivityHalo.js'
 import { useMe } from '../data/use-me.js'
 import { hapticTap } from '../lib/haptics.js'
 import { AVATAR_SIZE, UserAvatar } from '../navigation/UserAvatar.js'
-import { useActivitySignals } from '../activity/use-activity-signals.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { useAppStore, type ShellSheetKind } from './app-store.js'
+import { useAppStore } from './app-store.js'
 import { useRouteBadge } from './use-route-badge.js'
 
 export const SHELL_AVATAR_TEST_ID = 'shell-avatar-button'
 export const SHELL_AVATAR_ROUTE_DOT_TEST_ID = 'shell-avatar-route-dot'
 const ROUTE_DOT = 10
 
-export interface ShellAvatarButtonProps {
-  readonly kind: ShellSheetKind
-}
-
-/** The Activity state around the phone avatar (a rail avatar carries none, so it does not subscribe). */
-function ActivityState(): React.JSX.Element {
-  const signals = useActivitySignals(false)
-  return <ActivityHaloOverlay size={AVATAR_SIZE} signals={signals} />
-}
-
 /** The rail avatar's route dot: success = local, warning = remote, nothing without a live hub address. */
-function RouteDot(): React.JSX.Element | null {
+export function RouteDot(): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const local = useRouteBadge()
@@ -51,7 +36,7 @@ function RouteDot(): React.JSX.Element | null {
   )
 }
 
-export const ShellAvatarButton = memo(function ShellAvatarButton({ kind }: ShellAvatarButtonProps): React.JSX.Element {
+export const ShellAvatarButton = memo(function ShellAvatarButton(): React.JSX.Element {
   const { t } = useTranslation()
   const { data: me } = useMe()
   const open = useAppStore((s) => s.shellSheet !== null)
@@ -61,7 +46,7 @@ export const ShellAvatarButton = memo(function ShellAvatarButton({ kind }: Shell
       testID={SHELL_AVATAR_TEST_ID}
       onPress={() => {
         hapticTap()
-        openShellSheet(kind)
+        openShellSheet('account')
       }}
       hitSlop={6}
       accessibilityRole="button"
@@ -70,7 +55,7 @@ export const ShellAvatarButton = memo(function ShellAvatarButton({ kind }: Shell
       style={styles.hit}
     >
       <UserAvatar name={me?.username ?? null} />
-      {kind === 'full' ? <ActivityState /> : <RouteDot />}
+      <RouteDot />
     </Pressable>
   )
 })

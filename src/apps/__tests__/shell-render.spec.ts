@@ -9,6 +9,7 @@ import { cleanup, fireEvent, within } from '@testing-library/react'
 import React from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
+import { routerCalls } from '../../testing/native-stubs/expo-router.js'
 import { useAppStore } from '../app-store.js'
 import { ShellRail } from '../ShellRail.js'
 import { ShellSheet } from '../ShellSheet.js'
@@ -19,6 +20,15 @@ vi.mock('../../connection/use-route-channel.js', () => ({ useRouteChannel: () =>
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )
+
+// A saved server, so the Server row has a name to show (the harness saves none).
+vi.mock('../../app/ServerProvider.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../app/ServerProvider.js')>()
+  return {
+    ...actual,
+    useServer: () => ({ ...actual.useServer(), server: { id: 'srv-1', label: 'Home hub', serverUrl: 'http://hub.test:8080' } }),
+  }
+})
 
 const entry = (id: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
   addonId: `addon-${id}`,
@@ -85,15 +95,20 @@ describe('the rail avatar carries the route dot', () => {
 })
 
 describe('the route badge lives in the sheet, for every app', () => {
-  it.each(['account', 'full'] as const)('%s sheet: LOCAL on the local network', (kind) => {
-    const view = mountScreen(React.createElement(ShellSheet, { kind }), { hub: HUB })
+  it('account sheet: LOCAL on the local network, in the head', () => {
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
     expect(within(view.getByTestId('shell-sheet-who')).getByText('LOCAL')).toBeTruthy()
+  })
+
+  it('full sheet: LOCAL on the Server row', () => {
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    expect(within(view.getByTestId('shell-row-server')).getByText('LOCAL')).toBeTruthy()
   })
 
   it('REMOTE when the route is remote', () => {
     route.channel = 'public'
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
-    expect(within(view.getByTestId('shell-sheet-who')).getByText('REMOTE')).toBeTruthy()
+    expect(within(view.getByTestId('shell-row-server')).getByText('REMOTE')).toBeTruthy()
   })
 
   it('no badge while the live hub address is unknown', () => {
@@ -138,6 +153,26 @@ describe('the shell sheet', () => {
     expect(useAppStore.getState().shellSheet).toBeNull()
   })
 
+  it('the phone sheet: apps, then the Server, Account and General settings rows, no head', async () => {
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    const rows = view.getByTestId('shell-sheet-rows')
+    expect([...rows.querySelectorAll('[data-testid^="shell-row-"]')].map((n) => n.getAttribute('data-testid')).filter((id) => !id?.endsWith('-row'))).toEqual([
+      'shell-row-server',
+      'shell-row-account',
+      'shell-row-general-settings',
+    ])
+    expect(view.queryByTestId('shell-sheet-who')).toBeNull()
+    await vi.waitFor(() => expect(view.getByTestId('shell-row-account').textContent).toContain('operator'))
+  })
+
+  it('the Account row opens the account destination and closes the sheet', () => {
+    useAppStore.getState().openShellSheet('full')
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    fireEvent.click(view.getByTestId('shell-row-account'))
+    expect(useAppStore.getState().shellSheet).toBeNull()
+    expect(routerCalls().some((c) => JSON.stringify(c.target).includes('/account'))).toBe(true)
+  })
+
   it('a row that opens a destination closes the sheet', () => {
     useAppStore.getState().openShellSheet('full')
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
@@ -145,12 +180,11 @@ describe('the shell sheet', () => {
     expect(useAppStore.getState().shellSheet).toBeNull()
   })
 
-  it('the band has a section label, marks the active tile selected and selects the tapped app', async () => {
+  it('the band marks the active tile selected and selects the tapped app', async () => {
     useAppStore.setState({ active: { appId: 'viewer' } })
     useAppStore.getState().openShellSheet('full')
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
     const admin = await vi.waitFor(() => view.getByTestId('shell-sheet-app-admin'))
-    expect(view.getByTestId('shell-sheet-apps').textContent).toContain('Apps')
     expect(view.getByTestId('shell-sheet-app-viewer').getAttribute('aria-selected')).toBe('true')
     expect(admin.getAttribute('aria-selected')).toBe('false')
     fireEvent.click(admin)

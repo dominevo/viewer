@@ -40,8 +40,8 @@ vi.mock("../../data/use-apps.js", () => ({
     },
   }),
 }));
-vi.mock("../../apps/ShellAvatarButton.js", () => ({
-  ShellAvatarButton: () => React.createElement("div", { "data-testid": "shell-avatar-button" }),
+vi.mock("../../apps/ShellAppTile.js", () => ({
+  ShellAppTile: () => React.createElement("div", { "data-testid": "shell-app-tile" }),
 }));
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -71,7 +71,7 @@ describe("the frame draws the web strip", () => {
     expect(view.getAllByTestId("app-strip-back")).toHaveLength(1);
     expect(view.getAllByTestId("app-strip-reload")).toHaveLength(1);
     expect(view.getByText("Admin")).toBeTruthy();
-    expect(view.queryByTestId("shell-avatar-button")).toBeNull();
+    expect(view.queryByTestId("shell-app-tile")).toBeNull();
     expect(view.queryByTestId("shell-top-bar")).toBeNull();
   });
 
@@ -79,7 +79,7 @@ describe("the frame draws the web strip", () => {
     env.rail = false;
     const view = frame();
     expect(view.getAllByTestId("shell-strip")).toHaveLength(1);
-    expect(view.getAllByTestId("shell-avatar-button")).toHaveLength(1);
+    expect(view.getAllByTestId("shell-app-tile")).toHaveLength(1);
   });
 
   it("a plugin app wears it too", () => {

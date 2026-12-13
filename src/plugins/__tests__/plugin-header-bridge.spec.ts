@@ -24,10 +24,10 @@ vi.mock('../../app/ServerProvider.js', async (orig) => { const m = await orig<ty
 vi.mock('../../data/use-thumb-auth.js', () => ({ useThumbAuth: () => ({ serverUrl: 'http://hub' }) }))
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 vi.mock('../../data/use-apps.js', () => ({ useAppCatalog: () => ({ refetch: () => undefined, catalog: { status: 'answered', apps: [
-  { addonId: 'addon-media', app: { id: 'media', label: { key: 'apps.media', fallback: 'Media' }, entry: { kind: 'rn-plugin', version: '1' } } } ] } }) }))
+  { addonId: 'addon-media', app: { id: 'media', label: { key: 'apps.media', fallback: 'Media' }, icon: { kind: 'glyph', name: 'monitor' }, entry: { kind: 'rn-plugin', version: '1' } } } ] } }) }))
 import { PluginAppFrame } from '../PluginAppFrame.js'
 import { ShellFrame } from '../../shell/ShellFrame.js'
-const info = { addonId: 'addon-media', app: { id: 'media', label: { key: 'apps.media', fallback: 'Media' }, entry: { kind: 'rn-plugin', version: '1' } } } as never
+const info = { addonId: 'addon-media', app: { id: 'media', label: { key: 'apps.media', fallback: 'Media' }, icon: { kind: 'glyph', name: 'monitor' }, entry: { kind: 'rn-plugin', version: '1' } } } as never
 function Root(_p: PluginRootProps): null { useKitShellHeader({ title: 'Home', form: 'root', actions: [{ id: 's', icon: 'search', label: 'Search', onPress: () => undefined }] }); return null }
 beforeEach(() => setTestViewport(IPHONE_PORTRAIT))
 afterEach(cleanup)

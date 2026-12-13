@@ -39,8 +39,8 @@ vi.mock("../../data/use-apps.js", () => ({
     },
   }),
 }));
-vi.mock("../../apps/ShellAvatarButton.js", () => ({
-  ShellAvatarButton: () => React.createElement("div", { "data-testid": "shell-avatar-button" }),
+vi.mock("../../apps/ShellAppTile.js", () => ({
+  ShellAppTile: () => React.createElement("div", { "data-testid": "shell-app-tile" }),
 }));
 
 function frame(): ReturnType<typeof mountScreen> {

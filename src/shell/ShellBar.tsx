@@ -1,7 +1,7 @@
 /**
  * ShellBar — the shell's ONE top bar (planning#956, planning#964). One bar per screen, the same
- * height, colours and buttons everywhere: [avatar | ‹] Title … [actions]. A section root wears the
- * avatar (where no rail carries it), a pushed page wears Back; the title, Back and actions are
+ * height, colours and buttons everywhere: [app tile | ‹] Title … [actions]. A section root wears the
+ * app tile (where no rail carries it), a pushed page wears Back; the title, Back and actions are
  * the screen's own (`ScreenHeader` / `useShellHeader` declare them, the frame hands them in), and
  * the bar names the app only where the screen declared nothing (a web app's strip). There is no
  * second toolbar row under it, and no bell: notifications are a standalone app.
@@ -100,7 +100,7 @@ export interface ShellBarProps {
   readonly testID: string;
   /** The shell rail is drawn: the bar is the wide one and leaves the side inset to the rail. */
   readonly railShown: boolean;
-  /** Leading controls, in order: the avatar (a root, where no rail carries it) or Back. */
+  /** Leading controls, in order: the app tile (a root, where no rail carries it) or Back. */
   readonly leading?: React.ReactNode;
   /** The title; absent = title-less (a picture's bar holds no room for one). */
   readonly title?: string;
