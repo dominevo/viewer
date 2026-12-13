@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * The Cameras location facet opens the shared selector (planning#1093): one
- * chip, a single choice with Favourites / All / zones / locations, and the
+ * chip, a single choice with Favourites / All / the area sections / No area, and the
  * Motion order chip beside it.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,7 +13,17 @@ import { mountScreen } from '../../../testing/mount.js'
 import { setTestViewport } from '../../../testing/viewport-control.js'
 import '../../../app/i18n.js'
 import { CameraLocationBar } from '../CameraLocationBar.js'
-import { FAVOURITES_BUCKET, locationBucket, zoneBucket } from '../camera-locations.js'
+import { areaBucket, buildAreaFacet, NO_AREA_BUCKET } from '../camera-areas.js'
+import { FAVOURITES_BUCKET } from '../camera-locations.js'
+
+const AREAS = buildAreaFacet(
+  [{ areaId: 'r1' }, { areaId: 'y1' }, { areaId: null }],
+  [
+    { id: 'z1', name: 'Upstairs', parentId: null, icon: null, order: null },
+    { id: 'r1', name: 'Kitchen', parentId: 'z1', icon: null, order: null },
+    { id: 'y1', name: 'Garden', parentId: null, icon: null, order: null },
+  ],
+)
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../testing/connection-stub.js')).connectionStubModule(),
@@ -32,11 +42,10 @@ function mount(over: Partial<React.ComponentProps<typeof CameraLocationBar>> = {
   const onToggleMotionOrder = vi.fn()
   mountScreen(
     React.createElement(CameraLocationBar, {
-      locations: ['Garden', 'Kitchen'],
       bucket: null,
       onSelect,
       favouriteCount: 1,
-      zones: [{ zoneKey: 'upstairs', label: 'Upstairs', icon: null }],
+      areas: AREAS,
       motionOrder: false,
       onToggleMotionOrder,
       ...over,
@@ -59,16 +68,16 @@ describe('CameraLocationBar over the selector', () => {
     expect(chip('Garden')).toBeUndefined()
   })
 
-  it('opens the rows and picks a location, a zone, favourites; All clears to null', async () => {
+  it('opens the rows and picks an area, No area, favourites; All clears to null', async () => {
     setTestViewport(PHONE)
-    const { onSelect } = mount({ bucket: locationBucket('Garden') })
+    const { onSelect } = mount({ bucket: areaBucket('y1') })
     await openFacet()
-    expect(row(locationBucket('Garden') ?? '')?.getAttribute('aria-checked')).toBe('true')
-    fireEvent.click(row(locationBucket('Kitchen') ?? '') as Element)
-    expect(onSelect).toHaveBeenLastCalledWith(locationBucket('Kitchen'))
+    expect(row(areaBucket('y1'))?.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(row(areaBucket('r1')) as Element)
+    expect(onSelect).toHaveBeenLastCalledWith(areaBucket('r1'))
     await openFacet()
-    fireEvent.click(row(zoneBucket('upstairs') ?? '') as Element)
-    expect(onSelect).toHaveBeenLastCalledWith(zoneBucket('upstairs'))
+    fireEvent.click(row(NO_AREA_BUCKET) as Element)
+    expect(onSelect).toHaveBeenLastCalledWith(NO_AREA_BUCKET)
     await openFacet()
     fireEvent.click(row(FAVOURITES_BUCKET) as Element)
     expect(onSelect).toHaveBeenLastCalledWith(FAVOURITES_BUCKET)
@@ -79,7 +88,7 @@ describe('CameraLocationBar over the selector', () => {
 
   it('the chip names the picked row, and Motion toggles by itself', () => {
     setTestViewport(PHONE)
-    const { onSelect, onToggleMotionOrder } = mount({ bucket: locationBucket('Kitchen') })
+    const { onSelect, onToggleMotionOrder } = mount({ bucket: areaBucket('r1') })
     expect(chip('Location')?.textContent).toContain('Kitchen')
     fireEvent.click(chip('Motion') as Element)
     expect(onToggleMotionOrder).toHaveBeenCalledOnce()

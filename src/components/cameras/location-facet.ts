@@ -3,44 +3,30 @@
  * single choice offers, and how a row's value maps to the screen's bucket.
  *
  * The screen holds a {@link LocationBucket} (`null` = every camera); a selector
- * row needs a string, so "All" is the one value that is not a bucket. Favourites,
- * zones and locations keep their bucket strings, so `===` on state still works.
+ * row needs a string, so "All" is the one value that is not a bucket.
  */
 import type { SelectorGroup, SelectorOption } from '@dominevo/ui-library/headless'
+import { NO_AREA_BUCKET, type AreaFacet, type AreaOption } from './camera-areas.js'
 import {
   FAVOURITES_BUCKET,
-  locationBucket,
-  zoneBucket,
+  isKnownBucket,
   type LocationBucket,
 } from './camera-locations.js'
-import type { AreaFacet } from './camera-areas.js'
-import { locationIconFor, type DrawableLocationIcon } from './location-icons.js'
 
-/** The row of "every camera". Bucket strings are `fav`, `z:…`, `l:…`, so it cannot collide. */
+/** The row of "every camera". Bucket strings are `fav`, `a:…`, `no-area`, so it cannot collide. */
 export const LOCATION_ALL_VALUE = 'all'
 
 /** The glyph id of the Favourites row (not a catalog key; the renderer maps it to the heart). */
 export const FAVOURITES_ICON_ID = 'favourites'
 
-/** One zone, reduced to what the facet lists. */
-export interface LocationFacetZone {
-  readonly zoneKey: string
-  readonly label: string
-  readonly icon: DrawableLocationIcon | null
-}
-
 export interface LocationFacetInput {
-  readonly locations: readonly string[]
-  readonly zones: readonly LocationFacetZone[]
   readonly favouriteCount: number
-  /** The hub's area rows. When present they REPLACE `zones` and `locations`. */
-  readonly areas?: AreaFacet
-  readonly icons?: ReadonlyMap<string, DrawableLocationIcon>
+  /** The hub's area rows; `null`/absent while the tree is unanswered or empty. */
+  readonly areas?: AreaFacet | null
   readonly labels: {
     readonly all: string
     readonly favourites: string
-    readonly zones: string
-    readonly locations: string
+    readonly noArea: string
   }
 }
 
@@ -52,10 +38,18 @@ export function valueToBucket(value: string): LocationBucket {
   return value === LOCATION_ALL_VALUE ? null : value
 }
 
+const asOption = (o: AreaOption): SelectorOption => ({
+  value: o.bucket,
+  label: o.label,
+  ...(o.icon === null ? {} : { iconId: o.icon }),
+})
+
 /**
- * Rows in the strip's old order: Favourites (with its count — an empty
- * shortlist is worth knowing before pressing into it), All, the site zones
- * (the coarser question), then the locations. A group with no rows is dropped.
+ * Rows: Favourites (with its count — an empty shortlist is worth knowing
+ * before pressing into it), All, then one section per top-level area holding
+ * cameras (the area, then its sub-areas), the top-level areas without children,
+ * and "No area" last when some camera has none. Without an area tree only
+ * Favourites and All.
  */
 export function locationFacetGroups(input: LocationFacetInput): readonly SelectorGroup[] {
   const { labels } = input
@@ -68,36 +62,24 @@ export function locationFacetGroups(input: LocationFacetInput): readonly Selecto
     },
     { value: LOCATION_ALL_VALUE, label: labels.all },
   ]
-  // Area mode REPLACES the legacy zone/location rows: a hub on the area model
-  // derives a camera's location from its area, so the label buckets would be empty.
-  const asOption = (o: AreaFacet['zones'][number]): SelectorOption => ({
-    value: o.bucket,
-    label: o.label,
-    ...(o.icon === null ? {} : { iconId: o.icon }),
-  })
-  const zones: readonly SelectorOption[] = input.areas !== undefined
-    ? input.areas.zones.map(asOption)
-    : input.zones.flatMap((zone) => {
-    const value = zoneBucket(zone.zoneKey)
-    return value === null
-      ? []
-      : [{ value, label: zone.label, ...(zone.icon === null ? {} : { iconId: zone.icon }) }]
-  })
-  const rooms: readonly SelectorOption[] = input.areas !== undefined
-    ? input.areas.rooms.map(asOption)
-    : input.locations.flatMap((name) => {
-    const value = locationBucket(name)
-    if (value === null) return []
-    const icon = input.icons === undefined ? null : locationIconFor(input.icons, name)
-    return [{ value, label: name, ...(icon === null ? {} : { iconId: icon }) }]
-  })
   const groups: SelectorGroup[] = [{ id: 'main', title: '', options: first }]
-  if (zones.length > 0) groups.push({ id: 'zones', title: labels.zones, options: zones })
-  if (rooms.length > 0) groups.push({ id: 'locations', title: labels.locations, options: rooms })
-  return groups
+  const areas = input.areas ?? null
+  if (areas === null) return groups
+  const sections = areas.sections.map((s) => ({ id: s.id, title: s.title, options: s.options.map(asOption) }))
+  const noArea: SelectorOption = { value: NO_AREA_BUCKET, label: labels.noArea }
+  if (areas.hasNoArea) {
+    const last = sections[sections.length - 1]
+    // Joins the untitled trailing section; after a titled one it would read as that area's row.
+    if (last !== undefined && last.title === '') {
+      sections[sections.length - 1] = { ...last, options: [...last.options, noArea] }
+    } else {
+      sections.push({ id: 'area-none', title: '', options: [noArea] })
+    }
+  }
+  return [...groups, ...sections]
 }
 
-/** The chip's answer: the picked row's label, "All" at rest. */
+/** The chip's answer: the picked row's label, "All" at rest (and for a stale bucket). */
 export function locationFacetValue(groups: readonly SelectorGroup[], bucket: LocationBucket): string {
   const value = bucketToValue(bucket)
   for (const group of groups) {
@@ -107,7 +89,7 @@ export function locationFacetValue(groups: readonly SelectorGroup[], bucket: Loc
   return groups.flatMap((g) => g.options).find((o) => o.value === LOCATION_ALL_VALUE)?.label ?? ''
 }
 
-/** Whether the facet narrows: any bucket but "All". */
+/** Whether the facet narrows: any known bucket but "All". A stale one is "All". */
 export function locationFacetActive(bucket: LocationBucket): boolean {
-  return bucket !== null
+  return bucket !== null && isKnownBucket(bucket)
 }

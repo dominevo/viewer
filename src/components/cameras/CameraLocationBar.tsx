@@ -9,7 +9,6 @@ import { Selector, type SelectorIconRenderer } from '../ui/selector/index.js'
 import type { AreaFacet } from './camera-areas.js'
 import { type LocationBucket } from './camera-locations.js'
 import { CatalogIcon } from '../CatalogIcon.js'
-import type { DrawableLocationIcon } from './location-icons.js'
 import {
   FAVOURITES_ICON_ID,
   bucketToValue,
@@ -17,7 +16,6 @@ import {
   locationFacetGroups,
   locationFacetValue,
   valueToBucket,
-  type LocationFacetZone,
 } from './location-facet.js'
 
 /**
@@ -32,41 +30,25 @@ import {
  * anywhere. Rows keep the icon the operator chose for a zone or location.
  */
 export interface CameraLocationBarProps {
-  readonly locations: readonly string[]
   readonly bucket: LocationBucket
   readonly onSelect: (bucket: LocationBucket) => void
   /** How many cameras are starred — the Favourites row shows it, because an
    *  empty shortlist is worth knowing BEFORE pressing into an empty list. */
   readonly favouriteCount: number
-  /** The icon each location carries, keyed by its folded name. A location
-   *  missing from it draws no glyph at all — that is "nobody chose one", and
-   *  it must not look like a choice. An empty map is the whole feature off,
-   *  which is what an older hub gives us. */
-  readonly icons?: ReadonlyMap<string, DrawableLocationIcon>
-  /** The SITE ZONES, listed BEFORE the locations: a zone is the coarser
-   *  question ("upstairs"). Empty on a hub that has none. */
-  readonly zones?: readonly ZoneChip[]
-  /** The hub's area rows; when set they replace `zones` and `locations`. */
+  /** The hub's area rows; `null` until the tree answers (Favourites and All only). */
   readonly areas?: AreaFacet | null
   /** The Motion ORDER toggle. Independent of the bucket: it orders whatever
-   *  the selected row shows ("Esterno" + Motion = the outdoor cameras, most
-   *  recent motion first), so pressing it never clears the selection. */
+   *  the selected row shows, so pressing it never clears the selection. */
   readonly motionOrder: boolean
   readonly onToggleMotionOrder: () => void
 }
 
-/** One zone, reduced to what the facet lists. */
-export type ZoneChip = LocationFacetZone
-
 const ICON_SIZE = 16
 
 export const CameraLocationBar = memo(function CameraLocationBar({
-  locations,
   bucket,
   onSelect,
   favouriteCount,
-  icons,
-  zones = [],
   areas = null,
   motionOrder,
   onToggleMotionOrder,
@@ -76,19 +58,15 @@ export const CameraLocationBar = memo(function CameraLocationBar({
   const groups = useMemo(
     () =>
       locationFacetGroups({
-        locations,
-        zones,
         favouriteCount,
-        ...(areas !== null ? { areas } : {}),
-        ...(icons !== undefined ? { icons } : {}),
+        areas,
         labels: {
           all: t('v2.events.all', 'All'),
           favourites: t('v2.cameras.favourites', 'Favourites'),
-          zones: t('v2.cameras.locationZones', 'Zones'),
-          locations: t('v2.cameras.locationRooms', 'Locations'),
+          noArea: t('v2.cameras.locationNoArea', 'No area'),
         },
       }),
-    [locations, zones, areas, favouriteCount, icons, t],
+    [areas, favouriteCount, t],
   )
   const renderIcon: SelectorIconRenderer = (iconId, color) =>
     iconId === FAVOURITES_ICON_ID ? (

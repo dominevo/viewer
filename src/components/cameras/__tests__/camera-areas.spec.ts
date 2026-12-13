@@ -1,95 +1,125 @@
 /**
  * The Cameras filter on the hub's area tree (planning#1195). The fixture has
- * the live shape: `location` null on every camera, `areaId` set, rooms under
- * zones, and a camera sitting directly on a zone.
+ * the prod shape: no camera carries `location`, `areaId` is set, rooms sit
+ * under areas, one camera sits directly on a parent area, some have no area.
  */
 import { describe, expect, it } from 'vitest'
 
 import {
+  NO_AREA_BUCKET,
   areaBucket,
   buildAreaFacet,
   camerasInAreaBucket,
   type AreaView,
 } from '../camera-areas.js'
-import { camerasInBucket, locationsOf, type LocatableCamera } from '../camera-locations.js'
+import { camerasInBucket, type LocatableCamera } from '../camera-locations.js'
 import { locationFacetGroups } from '../location-facet.js'
 import { parseCameraAreas } from '../../../data/use-camera-areas.js'
 
 const area = (id: string, name: string, parentId: string | null = null, extra: Partial<AreaView> = {}): AreaView => ({
   id, name, parentId, icon: null, order: null, ...extra,
 })
-
-const AREAS: readonly AreaView[] = [
-  area('zone_a', 'Alpha wing'),
-  area('room_a1', 'Pantry', 'zone_a'),
-  area('room_a2', 'Study', 'zone_a'),
-  area('zone_b', 'Beta wing'),
-  area('zone_b1', 'Beta upper', 'zone_b'),
-  area('room_b1', 'Loft', 'zone_b1'),
-  area('room_empty', 'Unused'),
-]
-
-const CAMS: readonly LocatableCamera[] = [
-  { id: 1, location: null, areaId: 'room_a1' },
-  { id: 2, location: null, areaId: 'zone_a' },
-  { id: 3, location: null, areaId: 'room_b1' },
-  { id: 4, location: null, areaId: null },
-]
-
 const ids = (cams: readonly LocatableCamera[]) => cams.map((c) => c.id)
 
-describe('area facet rows', () => {
-  it('is what the old label path could not offer: no locations at all', () => {
-    expect(locationsOf(CAMS)).toEqual([])
+const AREAS: readonly AreaView[] = [
+  area('p_out', 'Outdoor', null, { order: 1 }),
+  area('r_garden', 'Garden', 'p_out'),
+  area('r_gate', 'Gate', 'p_out'),
+  area('p_cellar', 'Cellar zone', null, { order: 2 }),
+  area('r_cellar', 'Cellar', 'p_cellar'),
+  area('p_day', 'Day zone', null, { order: 3 }),
+  area('r_hall', 'Hall', 'p_day'),
+  area('r_lounge', 'Lounge', 'p_day'),
+  area('r_unused', 'Unused room', 'p_day'),
+  area('t_yard', 'Yard'),
+  area('t_garage', 'Garage'),
+  area('t_empty', 'Empty lot'),
+]
+const CAMS: readonly LocatableCamera[] = [
+  { id: 1, areaId: 'r_garden' },
+  { id: 2, areaId: 'r_cellar' },
+  { id: 3, areaId: 'p_cellar' },
+  { id: 4, areaId: 'r_hall' },
+  { id: 5, areaId: 'r_lounge' },
+  { id: 6, areaId: 't_yard' },
+  { id: 7, areaId: 't_garage' },
+  { id: 8, areaId: null },
+  { id: 9, areaId: 'gone_area' },
+]
+
+describe('the nested facet', () => {
+  const facet = buildAreaFacet(CAMS, AREAS)
+  const shape = facet?.sections.map((s) => [s.title, s.options.map((o) => o.label)])
+
+  it('one section per top-level area holding cameras: the area, then its sub-areas holding cameras', () => {
+    expect(shape).toEqual([
+      ['Outdoor', ['Outdoor', 'Garden']],
+      ['Cellar zone', ['Cellar zone', 'Cellar']],
+      ['Day zone', ['Day zone', 'Hall', 'Lounge']],
+      ['', ['Garage', 'Yard']],
+    ])
   })
 
-  it('splits parents (Zones) from leaves (Locations) and drops areas without cameras', () => {
-    const facet = buildAreaFacet(CAMS, AREAS)
-    expect(facet?.zones.map((z) => z.label)).toEqual(['Alpha wing', 'Beta upper', 'Beta wing'])
-    expect(facet?.rooms.map((r) => r.label)).toEqual(['Loft', 'Pantry'])
+  it('offers No area only when a camera has none or an unknown one', () => {
+    expect(facet?.hasNoArea).toBe(true)
+    expect(buildAreaFacet([{ areaId: 'r_garden' }], AREAS)?.hasNoArea).toBe(false)
+    expect(buildAreaFacet([{ areaId: 'gone_area' }], AREAS)).toEqual({ sections: [], hasNoArea: true })
   })
 
-  it('is null without areas or without a camera on one (older hub)', () => {
+  it('is null with no areas answered, so only Favourites and All remain', () => {
     expect(buildAreaFacet(CAMS, [])).toBeNull()
-    expect(buildAreaFacet([{ areaId: null }], AREAS)).toBeNull()
+    expect(locationFacetGroups({ favouriteCount: 0, areas: null, labels: { all: 'All', favourites: 'F', noArea: 'N' } }).map((g) => g.id)).toEqual(['main'])
+  })
+
+  it('never reads a kind from an id prefix: a "room_" id with children is a section', () => {
+    const odd = [area('room_x', 'Odd', null), area('zone_y', 'Leafy', 'room_x')]
+    expect(buildAreaFacet([{ areaId: 'zone_y' }], odd)?.sections.map((s) => s.title)).toEqual(['Odd'])
   })
 
   it('takes the area icon, falling back to the location icon by name', () => {
-    const icons = new Map([['pantry', 'utensils' as const]])
-    const withIcon = [...AREAS.filter((a) => a.id !== 'room_b1'), area('room_b1', 'Loft', 'zone_b1', { icon: 'bed-double' })]
-    const facet = buildAreaFacet(CAMS, withIcon, icons)
-    expect(facet?.rooms.find((r) => r.label === 'Loft')?.icon).toBe('bed-double')
-    expect(facet?.rooms.find((r) => r.label === 'Pantry')?.icon).toBe('utensils')
-  })
-
-  it('renders as the same two groups', () => {
-    const groups = locationFacetGroups({
-      locations: [], zones: [], favouriteCount: 0,
-      areas: buildAreaFacet(CAMS, AREAS) ?? { zones: [], rooms: [] },
-      labels: { all: 'All', favourites: 'Fav', zones: 'Zones', locations: 'Locations' },
-    })
-    expect(groups.map((g) => g.id)).toEqual(['main', 'zones', 'locations'])
-    expect(groups[1]?.options[0]?.value).toBe(areaBucket('zone_a'))
-  })
-})
-
-describe('what an area bucket selects', () => {
-  it('a room selects its own cameras', () => {
-    expect(ids(camerasInBucket(CAMS, areaBucket('room_a1'), new Set(), [], AREAS))).toEqual([1])
-  })
-
-  it('a zone selects descendants and cameras directly on it', () => {
-    expect(ids(camerasInAreaBucket(CAMS, areaBucket('zone_a'), AREAS))).toEqual([1, 2])
-    expect(ids(camerasInAreaBucket(CAMS, areaBucket('zone_b'), AREAS))).toEqual([3])
-  })
-
-  it('a vanished area selects nothing, not everything', () => {
-    expect(camerasInBucket(CAMS, areaBucket('gone'), new Set(), [], AREAS)).toEqual([])
+    const icons = new Map([['garden', 'sun' as const]])
+    const withIcon = AREAS.map((a) => (a.id === 'r_gate' ? { ...a, icon: 'bed-double' as const } : a))
+    const f = buildAreaFacet([{ areaId: 'r_gate' }, { areaId: 'r_garden' }], withIcon, icons)
+    const opts = f?.sections[0]?.options
+    expect(opts?.find((o) => o.label === 'Gate')?.icon).toBe('bed-double')
+    expect(opts?.find((o) => o.label === 'Garden')?.icon).toBe('sun')
   })
 
   it('survives a parentId cycle', () => {
     const cyc = [area('x', 'X', 'y'), area('y', 'Y', 'x')]
-    expect(ids(camerasInAreaBucket([{ id: 1, location: null, areaId: 'y' }], areaBucket('x'), cyc))).toEqual([1])
+    expect(ids(camerasInAreaBucket([{ id: 1, areaId: 'y' }], areaBucket('x'), cyc))).toEqual([1])
+    expect(buildAreaFacet([{ areaId: 'y' }], cyc)).toBeNull()
+  })
+})
+
+describe('what a bucket selects', () => {
+  const pick = (b: string | null) => ids(camerasInBucket(CAMS, b, new Set([2]), AREAS))
+
+  it('a room selects its own cameras', () => {
+    expect(pick(areaBucket('r_cellar'))).toEqual([2])
+  })
+
+  it('a parent selects its descendants and the camera sitting on itself', () => {
+    expect(pick(areaBucket('p_cellar'))).toEqual([2, 3])
+    expect(pick(areaBucket('p_day'))).toEqual([4, 5])
+  })
+
+  it('No area selects the cameras without an area or with an unknown one', () => {
+    expect(pick(NO_AREA_BUCKET)).toEqual([8, 9])
+  })
+
+  it('a vanished area selects nothing, not everything', () => {
+    expect(pick(areaBucket('gone'))).toEqual([])
+  })
+
+  it('favourites and All are unchanged', () => {
+    expect(pick('fav')).toEqual([2])
+    expect(pick(null)).toHaveLength(CAMS.length)
+  })
+
+  it('a selection from before the filter read areas resolves to All, not to an empty list', () => {
+    expect(pick('l:garden')).toHaveLength(CAMS.length)
+    expect(pick('z:upstairs')).toHaveLength(CAMS.length)
   })
 })
 
@@ -111,27 +141,5 @@ describe('parseCameraAreas', () => {
 
   it('answers [] for a non-list', () => {
     expect(parseCameraAreas({})).toEqual([])
-  })
-})
-
-describe('legacy buckets are unchanged with the default areas', () => {
-  const legacy: readonly LocatableCamera[] = [
-    { id: 1, location: 'Kitchen' },
-    { id: 2, location: 'Garden' },
-    { id: 3, location: null },
-  ]
-  const zones = [{ zoneKey: 'inside', label: 'Inside', locationKeys: ['kitchen'] }]
-
-  it('fav selects the starred cameras', () => {
-    expect(ids(camerasInBucket(legacy, 'fav', new Set([2, 3])))).toEqual([2, 3])
-  })
-
-  it('l:<x> selects by folded location', () => {
-    expect(ids(camerasInBucket(legacy, 'l:garden', new Set()))).toEqual([2])
-  })
-
-  it('z:<x> selects the zone members, and an unknown zone nothing', () => {
-    expect(ids(camerasInBucket(legacy, 'z:inside', new Set(), zones))).toEqual([1])
-    expect(camerasInBucket(legacy, 'z:gone', new Set(), zones)).toEqual([])
   })
 })

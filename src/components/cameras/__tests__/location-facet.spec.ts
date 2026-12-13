@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { FAVOURITES_BUCKET, locationBucket, zoneBucket } from '../camera-locations.js'
+import { areaBucket, NO_AREA_BUCKET, buildAreaFacet, type AreaView } from '../camera-areas.js'
+import { FAVOURITES_BUCKET } from '../camera-locations.js'
 import {
   FAVOURITES_ICON_ID,
   LOCATION_ALL_VALUE,
@@ -9,64 +10,58 @@ import {
   locationFacetGroups,
   locationFacetValue,
   valueToBucket,
-  type LocationFacetInput,
 } from '../location-facet.js'
 
-const labels = { all: 'All', favourites: 'Favourites', zones: 'Zones', locations: 'Locations' }
+const labels = { all: 'All', favourites: 'Favourites', noArea: 'No area' }
+const area = (id: string, name: string, parentId: string | null = null, order: number | null = null): AreaView => ({
+  id, name, parentId, icon: null, order,
+})
+const AREAS = [area('z1', 'Upstairs'), area('r1', 'Den', 'z1'), area('r2', 'Attic', 'z1'), area('y1', 'Yard')]
 
-const base: LocationFacetInput = {
-  locations: ['Garden', 'Kitchen'],
-  zones: [
-    { zoneKey: 'upstairs', label: 'Upstairs', icon: null },
-    { zoneKey: 'outside', label: 'Outside', icon: 'tree-pine' },
-  ],
-  favouriteCount: 2,
-  labels,
-}
-
-describe('location facet rows (the strip’s old chips, as one single choice)', () => {
-  it('lists Favourites and All first, then zones, then locations — in the strip’s old order', () => {
-    const groups = locationFacetGroups(base)
-    expect(groups.map((g) => g.id)).toEqual(['main', 'zones', 'locations'])
+describe('location facet rows', () => {
+  it('without an area tree it is Favourites and All only', () => {
+    const groups = locationFacetGroups({ favouriteCount: 2, labels })
+    expect(groups.map((g) => g.id)).toEqual(['main'])
     expect(groups[0]?.options.map((o) => o.value)).toEqual([FAVOURITES_BUCKET, LOCATION_ALL_VALUE])
-    expect(groups[1]?.options.map((o) => o.value)).toEqual([zoneBucket('upstairs'), zoneBucket('outside')])
-    expect(groups[2]?.options.map((o) => o.value)).toEqual([locationBucket('Garden'), locationBucket('Kitchen')])
+    expect(groups[0]?.options[0]?.iconId).toBe(FAVOURITES_ICON_ID)
   })
 
   it('Favourites states its count only when something is starred', () => {
-    expect(locationFacetGroups(base)[0]?.options[0]?.count).toBe(2)
-    expect(locationFacetGroups({ ...base, favouriteCount: 0 })[0]?.options[0]?.count).toBeUndefined()
+    expect(locationFacetGroups({ favouriteCount: 2, labels })[0]?.options[0]?.count).toBe(2)
+    expect(locationFacetGroups({ favouriteCount: 0, labels })[0]?.options[0]?.count).toBeUndefined()
   })
 
-  it('a hub with no zones, or no locations, draws no empty group', () => {
-    expect(locationFacetGroups({ ...base, zones: [] }).map((g) => g.id)).toEqual(['main', 'locations'])
-    expect(locationFacetGroups({ ...base, locations: [] }).map((g) => g.id)).toEqual(['main', 'zones'])
-  })
-
-  it('carries the icon the operator chose; a location with none draws none', () => {
-    const icons = new Map([['garden', 'sun' as const]])
-    const groups = locationFacetGroups({ ...base, icons })
-    expect(groups[0]?.options[0]?.iconId).toBe(FAVOURITES_ICON_ID)
-    expect(groups[1]?.options[1]?.iconId).toBe('tree-pine')
-    expect(groups[1]?.options[0]?.iconId).toBeUndefined()
-    expect(groups[2]?.options[0]?.iconId).toBe('sun')
-    expect(groups[2]?.options[1]?.iconId).toBeUndefined()
+  it('draws the sections, then No area after the area rows', () => {
+    const areas = buildAreaFacet(
+      [{ areaId: 'r1' }, { areaId: 'y1' }, { areaId: null }],
+      AREAS,
+    )
+    const groups = locationFacetGroups({ favouriteCount: 0, areas, labels })
+    expect(groups.map((g) => [g.id, g.title])).toEqual([
+      ['main', ''],
+      ['area-z1', 'Upstairs'],
+      ['area-other', ''],
+    ])
+    expect(groups[2]?.options.map((o) => o.value)).toEqual([areaBucket('y1'), NO_AREA_BUCKET])
   })
 
   it('a selector row maps to the screen’s bucket and back; All is null', () => {
     expect(valueToBucket(LOCATION_ALL_VALUE)).toBeNull()
     expect(bucketToValue(null)).toBe(LOCATION_ALL_VALUE)
-    for (const bucket of [FAVOURITES_BUCKET, locationBucket('Garden'), zoneBucket('upstairs')]) {
+    for (const bucket of [FAVOURITES_BUCKET, areaBucket('z1'), NO_AREA_BUCKET]) {
       expect(valueToBucket(bucketToValue(bucket))).toBe(bucket)
     }
   })
 
-  it('the chip says the picked row, All at rest, and narrows for anything else', () => {
-    const groups = locationFacetGroups(base)
+  it('the chip says the picked row, All at rest, and narrows for a known bucket only', () => {
+    const areas = buildAreaFacet([{ areaId: 'r1' }], AREAS)
+    const groups = locationFacetGroups({ favouriteCount: 0, areas, labels })
     expect(locationFacetValue(groups, null)).toBe('All')
-    expect(locationFacetValue(groups, locationBucket('Kitchen'))).toBe('Kitchen')
-    expect(locationFacetValue(groups, zoneBucket('upstairs'))).toBe('Upstairs')
-    expect(locationFacetActive(null)).toBe(false)
+    expect(locationFacetValue(groups, areaBucket('r1'))).toBe('Den')
     expect(locationFacetActive(FAVOURITES_BUCKET)).toBe(true)
+    expect(locationFacetActive(areaBucket('r1'))).toBe(true)
+    // A selection from before the filter read areas is All, not a narrowing.
+    expect(locationFacetActive('l:garden')).toBe(false)
+    expect(locationFacetValue(groups, 'z:upstairs')).toBe('All')
   })
 })

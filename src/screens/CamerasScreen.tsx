@@ -27,11 +27,9 @@ import { RecentReelBlock } from '../components/events/track/RecentReelBlock.js'
 import { CameraLocationBar } from '../components/cameras/CameraLocationBar.js'
 import {
   camerasInBucket,
-  locationsOf,
   type LocationBucket,
 } from '../components/cameras/camera-locations.js'
 import { useLocationIcons } from '../data/use-location-icons.js'
-import { useSiteZones } from '../data/use-site-zones.js'
 import { useCameraAreas } from '../data/use-camera-areas.js'
 import { buildAreaFacet } from '../components/cameras/camera-areas.js'
 import { useMotionRecency } from '../data/use-motion-recency.js'
@@ -80,23 +78,20 @@ export function CamerasScreen() {
   const { data: allCameras = [], error, isLoading, refetch } = useCameras()
   const [bucket, setBucket] = useState<LocationBucket>(null)
   const locationIcons = useLocationIcons()
-  const siteZones = useSiteZones()
   const cameraAreas = useCameraAreas()
   const favouriteIds = useCameraFavouritesStore((st) => st.ids)
   const toggleFavourite = useCameraFavouritesStore((st) => st.toggle)
   const hydrateFavourites = useCameraFavouritesStore((st) => st.hydrate)
   useEffect(() => { void hydrateFavourites() }, [hydrateFavourites])
-  // The picker offers what the cameras HAVE; the list shows what it selects.
-  const locations = useMemo(() => locationsOf(allCameras), [allCameras])
-  // The hub's area tree, when it has one and a camera sits on it; otherwise
-  // `null` and the label + site-zone rows below stay exactly as they were.
+  // The picker offers the hub's areas that hold cameras; the list shows what it
+  // selects. Until the tree answers (or when it fails) it is Favourites and All.
   const areaFacet = useMemo(
     () => (cameraAreas.data === undefined ? null : buildAreaFacet(allCameras, cameraAreas.data, locationIcons.data)),
     [allCameras, cameraAreas.data, locationIcons.data],
   )
   const bucketCameras = useMemo(
-    () => camerasInBucket(allCameras, bucket, favouriteIds, siteZones.data ?? [], cameraAreas.data ?? []),
-    [allCameras, bucket, favouriteIds, siteZones.data, cameraAreas.data],
+    () => camerasInBucket(allCameras, bucket, favouriteIds, cameraAreas.data ?? []),
+    [allCameras, bucket, favouriteIds, cameraAreas.data],
   )
   // The Motion chip: an ORDER toggle on top of the bucket — most recent motion
   // first, re-applied at most once per `MOTION_REORDER_INTERVAL_MS` so the
@@ -345,12 +340,9 @@ export function CamerasScreen() {
             scrolls with neither: the picker must stay reachable while the
             list below it is scrolled. */}
         <CameraLocationBar
-          locations={locations}
           bucket={bucket}
           onSelect={setBucket}
           favouriteCount={favouriteIds.size}
-          icons={locationIcons.data}
-          zones={siteZones.data}
           areas={areaFacet}
           motionOrder={motionOrder}
           onToggleMotionOrder={toggleMotionOrder}

@@ -11,11 +11,8 @@ import {
   motionEdgesFromStatuses,
   type MotionEdgeState,
 } from '../motion-recency.js'
-import {
-  camerasInBucket,
-  locationBucket,
-  zoneBucket,
-} from '../../components/cameras/camera-locations.js'
+import { areaBucket, type AreaView } from '../../components/cameras/camera-areas.js'
+import { camerasInBucket } from '../../components/cameras/camera-locations.js'
 
 const cams = (...ids: number[]) => ids.map((id) => ({ id }))
 const ids = (list: readonly { id: number }[]) => list.map((c) => c.id)
@@ -194,27 +191,31 @@ describe('reorderDelay', () => {
 })
 
 describe('Motion is an ORDER on top of the selected chip, not a bucket', () => {
+  const AREAS: readonly AreaView[] = [
+    { id: 'zone_out', name: 'Outside', parentId: null, icon: null, order: null },
+    { id: 'room_yard', name: 'Yard', parentId: 'zone_out', icon: null, order: null },
+    { id: 'room_kit', name: 'Kitchen', parentId: null, icon: null, order: null },
+  ]
   const CAMS = [
-    { id: 1, location: 'Esterno' },
-    { id: 2, location: 'Kitchen' },
-    { id: 3, location: 'Esterno' },
-    { id: 4, location: 'Camera' },
-    { id: 5, location: 'Esterno' },
+    { id: 1, areaId: 'room_yard' },
+    { id: 2, areaId: 'room_kit' },
+    { id: 3, areaId: 'zone_out' },
+    { id: 4, areaId: null },
+    { id: 5, areaId: 'room_yard' },
   ]
   // Camera 2 moved most recently of all, but is not in the selection.
   const recency = new Map([[2, 900], [5, 500], [3, 300]])
 
-  it('a zone + Motion = the zone’s cameras, most recent motion first', () => {
-    const zones = [{ zoneKey: 'fuori', label: 'Fuori', locationKeys: ['esterno'] }]
-    const zoneCams = camerasInBucket(CAMS, zoneBucket('fuori'), new Set(), zones)
+  it('an area + Motion = the area’s cameras, most recent motion first', () => {
+    const zoneCams = camerasInBucket(CAMS, areaBucket('zone_out'), new Set(), AREAS)
     expect(ids(orderByMotionRecency(zoneCams, recency))).toEqual([5, 3, 1])
   })
 
-  it('a location + Motion keeps the selection and only reorders it', () => {
-    const outdoor = camerasInBucket(CAMS, locationBucket('Esterno'), new Set())
-    const ordered = orderByMotionRecency(outdoor, recency)
-    expect(ids(ordered)).toEqual([5, 3, 1])
-    expect(new Set(ids(ordered))).toEqual(new Set(ids(outdoor)))
+  it('a room + Motion keeps the selection and only reorders it', () => {
+    const yard = camerasInBucket(CAMS, areaBucket('room_yard'), new Set(), AREAS)
+    const ordered = orderByMotionRecency(yard, recency)
+    expect(ids(ordered)).toEqual([5, 1])
+    expect(new Set(ids(ordered))).toEqual(new Set(ids(yard)))
   })
 })
 

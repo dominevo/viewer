@@ -1,19 +1,18 @@
 /**
  * The Cameras filter over the hub's AREA tree (planning#1195).
  *
- * A hub on the recursive area model reports no `location` label per camera:
- * a camera carries an `areaId`, and the areas form a tree (rooms under zones,
- * zones may be top-level, any depth). The picker offers an area when it or any
- * descendant holds a camera; an area that has children is a zone, a leaf a
- * location. Selecting an area selects its cameras AND every descendant's.
+ * A camera carries an `areaId`; areas form a tree through `parentId` (rooms
+ * under zones, zones top-level, any depth). There is no kind field, so what is
+ * a "zone" is only ever read from the tree: an area with children.
  *
- * Pure, so the rules are testable without a screen. An older hub (no
- * `listAreas`, or no camera with an `areaId`) never reaches this module's
- * output: {@link buildAreaFacet} answers `null` and the screen keeps the
- * label + site-zone path.
+ * The facet is one section per top-level area that holds cameras (itself or a
+ * descendant): the area first (it selects itself and its descendants), then its
+ * descendant areas that hold cameras, depth-first. After them one section of
+ * the top-level areas that have no children, and a "No area" row when a camera
+ * has none. Sorted by `order`, then name.
  *
- * Declared structurally here, not imported from `@dominevo/types` (see
- * `ZoneView` in `camera-locations.ts` for the trap).
+ * Pure, so the rules are testable without a screen. Declared structurally, not
+ * imported from `@dominevo/types` (see `location-icons.ts` for the trap).
  */
 import { locationIconFor, type DrawableLocationIcon } from './location-icons.js'
 
@@ -38,15 +37,25 @@ export interface AreaOption {
   readonly icon: DrawableLocationIcon | null
 }
 
-/** The rows the facet offers in area mode. */
+/** One titled run of rows. `title` is `''` for the untitled trailing section. */
+export interface AreaSection {
+  readonly id: string
+  readonly title: string
+  readonly options: readonly AreaOption[]
+}
+
+/** The rows the facet offers after Favourites and All. */
 export interface AreaFacet {
-  readonly zones: readonly AreaOption[]
-  readonly rooms: readonly AreaOption[]
+  readonly sections: readonly AreaSection[]
+  /** At least one camera has no area, or one this list does not know. */
+  readonly hasNoArea: boolean
 }
 
 const AREA_PREFIX = 'a:'
 
-/** Prefixed like `l:` / `z:`, so an area never collides with a label bucket. */
+/** The bucket of the cameras without a (known) area. Not `a:`-prefixed, so no area id can collide. */
+export const NO_AREA_BUCKET = 'no-area'
+
 export function areaBucket(areaId: string): string {
   return `${AREA_PREFIX}${areaId}`
 }
@@ -73,13 +82,8 @@ export function areaDescendants(areas: readonly AreaView[], areaId: string): Rea
   return out
 }
 
-/** Whether any camera sits on an area this list knows — area mode's gate. */
-export function hasAreaCameras(
-  cameras: readonly AreaLocatableCamera[],
-  areas: readonly AreaView[],
-): boolean {
-  const known = new Set(areas.map((a) => a.id))
-  return cameras.some((c) => c.areaId != null && known.has(c.areaId))
+function knownAreaIds(areas: readonly AreaView[]): ReadonlySet<string> {
+  return new Set(areas.map((a) => a.id))
 }
 
 /** The cameras an area bucket selects; an area this list no longer has selects NOTHING. */
@@ -93,6 +97,15 @@ export function camerasInAreaBucket<T extends AreaLocatableCamera>(
   return cameras.filter((c) => c.areaId != null && members.has(c.areaId))
 }
 
+/** The cameras with no area, or with one the list does not know. */
+export function camerasWithoutArea<T extends AreaLocatableCamera>(
+  cameras: readonly T[],
+  areas: readonly AreaView[],
+): readonly T[] {
+  const known = knownAreaIds(areas)
+  return cameras.filter((c) => c.areaId == null || !known.has(c.areaId))
+}
+
 function byOrderThenName(a: AreaView, b: AreaView): number {
   if (a.order !== null && b.order !== null && a.order !== b.order) return a.order - b.order
   if (a.order !== null && b.order === null) return -1
@@ -101,30 +114,65 @@ function byOrderThenName(a: AreaView, b: AreaView): number {
 }
 
 /**
- * The zone and location rows, or `null` when the area model is not in play
- * (no areas answered, or no camera sits on one) — the caller then keeps the
- * label + site-zone rows.
+ * The area sections, or `null` when there is nothing to offer (no areas
+ * answered) — the facet is then Favourites and All only.
  */
 export function buildAreaFacet(
   cameras: readonly AreaLocatableCamera[],
   areas: readonly AreaView[],
   icons?: ReadonlyMap<string, DrawableLocationIcon>,
 ): AreaFacet | null {
-  if (!hasAreaCameras(cameras, areas)) return null
+  if (areas.length === 0) return null
+  const known = knownAreaIds(areas)
   const holders = new Set<string>()
-  for (const c of cameras) if (c.areaId != null) holders.add(c.areaId)
-  const parents = new Set<string>()
-  for (const a of areas) if (a.parentId !== null) parents.add(a.parentId)
-  const zones: AreaOption[] = []
-  const rooms: AreaOption[] = []
-  for (const area of [...areas].sort(byOrderThenName)) {
-    const members = areaDescendants(areas, area.id)
-    if (![...members].some((id) => holders.has(id))) continue
-    const icon =
-      area.icon ?? (icons === undefined ? null : locationIconFor(icons, area.name))
-    const option: AreaOption = { bucket: areaBucket(area.id), label: area.name, icon }
-    if (parents.has(area.id)) zones.push(option)
-    else rooms.push(option)
+  for (const c of cameras) if (c.areaId != null && known.has(c.areaId)) holders.add(c.areaId)
+  const hasNoArea = camerasWithoutArea(cameras, areas).length > 0
+
+  const sorted = [...areas].sort(byOrderThenName)
+  const childrenOf = new Map<string, AreaView[]>()
+  const roots: AreaView[] = []
+  for (const area of sorted) {
+    if (area.parentId !== null && known.has(area.parentId) && area.parentId !== area.id) {
+      const list = childrenOf.get(area.parentId) ?? []
+      list.push(area)
+      childrenOf.set(area.parentId, list)
+    } else {
+      roots.push(area)
+    }
   }
-  return { zones, rooms }
+  const holds = (area: AreaView): boolean =>
+    [...areaDescendants(areas, area.id)].some((id) => holders.has(id))
+  const option = (area: AreaView): AreaOption => ({
+    bucket: areaBucket(area.id),
+    label: area.name,
+    icon: area.icon ?? (icons === undefined ? null : locationIconFor(icons, area.name)),
+  })
+  // Depth-first, children in order; an id is emitted once so a cycle cannot loop.
+  const descendantsHolding = (area: AreaView, seen: Set<string>): AreaOption[] => {
+    const out: AreaOption[] = []
+    for (const child of childrenOf.get(area.id) ?? []) {
+      if (seen.has(child.id)) continue
+      seen.add(child.id)
+      if (holds(child)) out.push(option(child), ...descendantsHolding(child, seen))
+    }
+    return out
+  }
+
+  const sections: AreaSection[] = []
+  const loose: AreaOption[] = []
+  for (const root of roots) {
+    if (!holds(root)) continue
+    if ((childrenOf.get(root.id) ?? []).length === 0) {
+      loose.push(option(root))
+      continue
+    }
+    sections.push({
+      id: `area-${root.id}`,
+      title: root.name,
+      options: [option(root), ...descendantsHolding(root, new Set([root.id]))],
+    })
+  }
+  if (loose.length > 0) sections.push({ id: 'area-other', title: '', options: loose })
+  if (sections.length === 0 && !hasNoArea) return null
+  return { sections, hasNoArea }
 }
