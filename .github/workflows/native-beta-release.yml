@@ -147,7 +147,10 @@ jobs:
           if-no-files-found: error
 
   ios:
-    runs-on: macos-15
+    # macos-26: its newest Xcode is 26.6; macos-15 stops at 26.3, whose Swift
+    # cannot build the ExpoModulesJSI xcframework phase of the Expo SDK 58 pods
+    # (the same archive passes on Xcode 26.6).
+    runs-on: macos-26
     timeout-minutes: 120
     env:
       # Xcode major version Apple requires for the store (picked below); the
@@ -216,7 +219,19 @@ jobs:
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            | tail -n 200
+            2>&1 | tee "$RUNNER_TEMP/archive.log" | tail -n 50 || {
+              # A script phase's own error sits far above the final summary: print
+              # the error lines, and keep the whole log as an artifact.
+              grep -E "error:|fatal:|\*\* .* FAILED|\[ExpoModulesJSI\]" "$RUNNER_TEMP/archive.log" | head -n 80
+              exit 1
+            }
+      - name: Upload the archive log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-archive-log
+          path: ${{ runner.temp }}/archive.log
+          if-no-files-found: ignore
       - name: Export the IPA
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
