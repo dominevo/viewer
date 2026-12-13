@@ -1455,9 +1455,20 @@ export function TimelinePlaybackBar({
               {/* Audio · transport · quality (planning#1197). Equal-weight
                   sides, so the play button stays the bar's centre whichever of
                   the two is absent. */}
-              <View style={styles.side}>{audioEl}</View>
-              {centreEl}
-              <View style={[styles.side, styles.sideEnd]}>{qualityEl}</View>
+              {fit.centring === 'between' ? (
+                // Each slot at its own width, Play centred in what they leave.
+                <>
+                  <View style={styles.group}>{audioEl}</View>
+                  <View style={styles.centreSpace}>{centreEl}</View>
+                  <View style={styles.group}>{qualityEl}</View>
+                </>
+              ) : (
+                <>
+                  <View style={styles.side}>{audioEl}</View>
+                  {centreEl}
+                  <View style={[styles.side, styles.sideEnd]}>{qualityEl}</View>
+                </>
+              )}
             </View>
           ) : (
             <View style={[styles.row, styles.rowCentred, { paddingHorizontal: rowPad, paddingTop: ui.space.sm, paddingBottom: badgeRoom }]}>

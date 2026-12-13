@@ -64,7 +64,11 @@
  *     second. The richest wrap rungs (planning#1197) add the audio switch and
  *     the quality selector either side of the transport (`sides`, priced
  *     twice the wider one so Play stays centred) and draw the record actions
- *     out as chips (`expandRecord`); each is chosen only when its price fits,
+ *     out as chips (`expandRecord`). Before row 1 gives the sides up it is
+ *     shed in steps — tight gaps, then Play centred between the slots at each
+ *     slot's own width (`between`), then without the frame-step pair — and
+ *     only then falls back to the transport alone. Each is chosen only when
+ *     its price fits,
  *     and the selector rides the trailing side (or the overflow menu) on every
  *     other rung — {@link playbackBarQualityPlace}. A host with a fixed chrome height (the on-demand overlay's
  *     `ONDEMAND_CHROME_HEIGHT`, the landscape drawer over the picture) never
@@ -303,12 +307,29 @@ function expandedActions(fit: PlaybackBarFit, host: PlaybackBarHost): number {
   return n !== undefined && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
 }
 
-/** The width of ONE side slot of a wrapped first row; 0 when it carries none. */
-function sideSlot(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): number {
-  if (playbackBarQualityPlace(fit) !== 'row1') return 0
-  const audio = host.audio === true ? d.chip : 0
-  const quality = host.quality === true ? d.quality : 0
-  return Math.max(audio, quality)
+/** What a wrapped first row's two side slots draw, in points; 0 for a slot with nothing. */
+interface RowOneSides {
+  readonly start: number
+  readonly end: number
+}
+
+function sideSlots(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): RowOneSides {
+  if (playbackBarQualityPlace(fit) !== 'row1') return { start: 0, end: 0 }
+  return {
+    start: host.audio === true ? d.chip : 0,
+    end: host.quality === true ? d.quality : 0,
+  }
+}
+
+/**
+ * What the side slots add to a wrapped first row. `bar` centring holds both at
+ * the wider one's width (Play stays the bar's centre); `between` lets each take
+ * only what it draws, so Play may sit a little off-centre.
+ */
+function sidesWidth(fit: PlaybackBarFit, d: BarDims, side: RowOneSides): number {
+  if (side.start <= 0 && side.end <= 0) return 0
+  if (fit.centring === 'bar') return 2 * (Math.max(side.start, side.end) + d.gap)
+  return (side.start > 0 ? side.start + d.gap : 0) + (side.end > 0 ? side.end + d.gap : 0)
 }
 
 function centreSlots(fit: PlaybackBarFit, host: PlaybackBarHost): number {
@@ -337,14 +358,14 @@ function rowWidth(
   d: BarDims,
   centre: number,
   trailing: number,
-  side = 0,
+  side: RowOneSides = { start: 0, end: 0 },
 ): number {
   const rowPad = d.pad * 2
   if (fit.wrap) {
-    // Row 1 is the transport alone, or the transport between two equal-weight
-    // side slots (the play button stays centred, so the row pays TWICE the
-    // wider one); row 2 is LIVE left, secondaries right.
-    const rowOne = rowPad + centre + (side > 0 ? 2 * (side + d.gap) : 0)
+    // Row 1 is the transport alone, or the transport between two side slots
+    // (`bar`: equal weight, the row pays TWICE the wider one; `between`: each
+    // at its own width); row 2 is LIVE left, secondaries right.
+    const rowOne = rowPad + centre + sidesWidth(fit, d, side)
     return Math.max(rowOne, rowPad + d.leading + d.gap * 2 + trailing)
   }
   // `bar`: equal-weight sides, each as wide as the wider of the two.
@@ -368,7 +389,7 @@ function rowWidth(
 export function estimateWidestBar(fit: PlaybackBarFit, width: number, host?: PlaybackBarHost): number {
   const h = host ?? defaultHost(width)
   const d = barDims(fit, h)
-  const side = sideSlot(fit, h, d)
+  const side = sideSlots(fit, h, d)
   const idle = rowWidth(fit, d, centreWidth(centreSlots(fit, h), d), idleTrailing(fit, h, d), side)
   const armed = h.trailingIcon
     ? rowWidth(fit, d, centreWidth(0, d), d.chip + d.chipGap + d.accept, side)
@@ -419,6 +440,20 @@ const WRAP_TIERS: readonly PlaybackBarFit[] = [
   { ...FULL, wrap: true, sides: true, expandRecord: true },
   // …the same without the expanded actions (the record dot stays collapsed)…
   { ...FULL, wrap: true, sides: true },
+  // …then the same row 1 shed in steps, before it gives the sides up: tighter
+  // gaps, then Play centred between the slots instead of on the bar, then
+  // without the frame-step pair (±10 s stays)…
+  { ...FULL, wrap: true, sides: true, gaps: 'tight' },
+  { ...FULL, wrap: true, sides: true, gaps: 'tight', centring: 'between' },
+  {
+    ...FULL,
+    wrap: true,
+    sides: true,
+    gaps: 'tight',
+    centring: 'between',
+    reserveSlots: false,
+    allowStep: false,
+  },
   // …and today's two rows: the transport alone, the badge under Play.
   { ...FULL, wrap: true },
   { ...FULL, wrap: true, reserveSlots: false, gaps: 'tight' },

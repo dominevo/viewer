@@ -10,8 +10,7 @@
  *
  * One-row tiers keep today's bar: no audio, no chip, the badge under Play.
  * jsdom has no layout, so which tier was chosen is `playback-bar-fit.spec.ts`;
- * here a width that fits (390 small) and one that does not (390 medium) stand
- * in for the two answers.
+ * here the two widths of a phone (390 small and medium) stand in for the answers.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import React from 'react'
@@ -187,9 +186,9 @@ describe('wrapped row 2: the record actions drawn out', () => {
 })
 
 describe('every other tier carries the selector too (planning#1197)', () => {
-  it('390pt medium: no sides fit, so the selector is the first chip of row 2 and no badge hangs under Play', () => {
+  it('390pt medium (the default phone): the row sheds its step pair and keeps audio and quality on row 1', () => {
     const { root, onQualityMoved } = mountBar(390, 'medium')
-    expect(byId(root, AUDIO_TEST_ID)).toBeNull()
+    expect(byId(root, AUDIO_TEST_ID)).not.toBeNull()
     expect(byId(root, QUALITY_TEST_ID)).not.toBeNull()
     expect(badgeUnderPlay(root)).toBeNull()
     expect(onQualityMoved).toHaveBeenLastCalledWith(true)
