@@ -111,11 +111,16 @@ export function WallScreen(): React.JSX.Element {
   // The Motion members are kept across motion updates: a newcomer takes a free
   // or the least recent slot, nothing on screen is reordered.
   const motionMembersRef = useRef<readonly number[]>([])
-  const motionMembers = useMemo(() => {
-    const next = stabilizeMotionMembers(motionMembersRef.current, motionRecency, new Set(allIds), budget)
-    motionMembersRef.current = next
-    return next
-  }, [motionRecency, allIds, budget])
+  const motionMembers = useMemo(
+    () => stabilizeMotionMembers(motionMembersRef.current, motionRecency, new Set(allIds), budget),
+    [motionRecency, allIds, budget],
+  )
+  // The ref is the memory of the last committed set; it is written after the
+  // commit, never during render, so a discarded or replayed render cannot
+  // change what Motion remembers. It advances whichever grid is shown.
+  useEffect(() => {
+    motionMembersRef.current = motionMembers
+  }, [motionMembers])
 
   const ownGrids = useMemo(() => gridsForServer(allGrids, serverId), [allGrids, serverId])
   const set = useMemo(
