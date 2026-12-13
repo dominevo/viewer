@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.85',
+    date: '2026-12-13',
+    notes: {
+      en: [
+        'The Wall fills the screen and keeps each camera uncropped',
+        'Phone in landscape: the Wall goes full screen, toolbar on tap',
+        'Beta updates switch in Settings → About, off by default',
+        'Design gallery of the app components, for administrators',
+      ],
+      it: [
+        'Il Wall riempie lo schermo e non ritaglia nessuna telecamera',
+        'Telefono in orizzontale: il Wall va a tutto schermo, toolbar al tocco',
+        'Interruttore Aggiornamenti beta in Impostazioni → Info, spento di default',
+        'Galleria del design dei componenti dell’app, per gli amministratori',
+      ],
+    },
+  },
+  {
     version: '0.1.84',
     date: '2026-12-13',
     notes: {
