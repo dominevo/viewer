@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../theme/theme-provider.js'
 import { CONTROL, ICON, RADIUS, SPACING, TYPOGRAPHY, type ColorTokens } from '../theme/tokens.js'
-import { GalleryBlock } from './GalleryBlock.js'
+import { GalleryBlock, GalleryGroup } from './GalleryBlock.js'
 import type { GalleryEntry } from './gallery-types.js'
 
 const TOKENS_FILE = 'src/theme/tokens.ts'
@@ -100,7 +100,7 @@ export function tokenEntries(mode: 'light' | 'dark'): readonly GalleryEntry[] {
 }
 
 export function TokensBlocks({ mode }: { readonly mode: 'light' | 'dark' }): React.JSX.Element {
-  return <>{tokenEntries(mode).map((entry) => <GalleryBlock key={entry.variant} entry={entry} />)}</>
+  return <GalleryGroup component="Tokens">{tokenEntries(mode).map((entry) => <GalleryBlock key={entry.variant} entry={entry} />)}</GalleryGroup>
 }
 
 const styles = StyleSheet.create({

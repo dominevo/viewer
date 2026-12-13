@@ -17,7 +17,8 @@ vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null })
 
 import { DesignGalleryScreen } from '../DesignGalleryScreen.js'
 import { GALLERY_SECTIONS } from '../gallery-registry.js'
-import { galleryId, galleryName } from '../gallery-naming.js'
+import { galleryId, galleryName, groupByComponent } from '../gallery-naming.js'
+import { tokenEntries } from '../TokensBlocks.js'
 
 afterEach(cleanup)
 
@@ -53,5 +54,25 @@ describe('design gallery screen', () => {
     mount()
     expect(screen.getAllByText('Light').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Dark').length).toBeGreaterThan(0)
+  })
+
+  it('names every variant frame and every component frame for the design file (data-figma-name)', () => {
+    mount()
+    const entries = [...GALLERY_SECTIONS.flatMap((s) => s.entries), ...tokenEntries('dark')]
+    for (const entry of entries) {
+      const name = galleryName(entry.component, entry.variant, entry.state)
+      const frame = document.querySelector(`[data-testid="${galleryId(name)}"]`)
+      expect(frame?.getAttribute('data-figma-name'), name).toBe(name)
+      // the value is exactly the visible label
+      expect(frame?.textContent?.startsWith(name), name).toBe(true)
+    }
+    for (const group of groupByComponent(entries)) {
+      const frames = [...document.querySelectorAll(`[data-figma-name="${group.component}"]`)]
+      expect(frames.length, group.component).toBeGreaterThan(0)
+      const variants = group.entries.map((e) => galleryId(galleryName(e.component, e.variant, e.state)))
+      for (const id of variants) expect(frames.some((f) => f.querySelector(`[data-testid="${id}"]`)), id).toBe(true)
+    }
+    const all = [...document.querySelectorAll('[data-figma-name]')]
+    expect(all.length).toBe(entries.length + new Set(entries.map((e) => e.component)).size)
   })
 })

@@ -15,7 +15,8 @@ import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { KeyboardAwareScrollView } from '../components/ui/KeyboardInset.js'
 import { SectionLabel } from '../components/ui/SectionLabel.js'
 import { SegmentedControl } from '../components/ui/SegmentedControl.js'
-import { GalleryBlock } from './GalleryBlock.js'
+import { GalleryBlock, GalleryGroup } from './GalleryBlock.js'
+import { groupByComponent } from './gallery-naming.js'
 import { GalleryOpenProvider } from './gallery-open.js'
 import { GALLERY_SECTIONS } from './gallery-registry.js'
 import { TokensBlocks } from './TokensBlocks.js'
@@ -59,8 +60,12 @@ export function DesignGalleryScreen(): React.JSX.Element {
         {GALLERY_SECTIONS.map((section) => (
           <View key={section.id} style={styles.section}>
             <SectionLabel>{sectionTitle(t, section.id)}</SectionLabel>
-            {section.entries.map((entry) => (
-              <GalleryBlock key={`${entry.component}/${entry.variant}/${entry.state}`} entry={entry} />
+            {groupByComponent(section.entries).map((group) => (
+              <GalleryGroup key={group.component} component={group.component}>
+                {group.entries.map((entry) => (
+                  <GalleryBlock key={`${entry.component}/${entry.variant}/${entry.state}`} entry={entry} />
+                ))}
+              </GalleryGroup>
             ))}
           </View>
         ))}
