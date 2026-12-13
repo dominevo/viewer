@@ -102,12 +102,6 @@ export const FLOATING_BAR_WORD = 13
 /** The platform touch floor: no control's hit area is under this, whatever its drawn size. */
 export const TOUCH_FLOOR = 44
 
-/**
- * A container this narrow or narrower (a phone column, a side rail) lays the playback bar out
- * on two rows by default: the centred transport on top, LIVE and the secondaries under it.
- */
-export const COMPACT_BAR_MAX_WIDTH = 480
-
 /** The `hitSlop` that lifts a control drawn at `size` to the touch floor — 0 on a larger one. */
 export function hitSlopFor(size: number): {
   readonly top: number

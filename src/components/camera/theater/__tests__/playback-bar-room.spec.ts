@@ -39,9 +39,10 @@ function mountBar(
   density: ToolbarDensity,
   canWrap: boolean,
   onMenuAction: RecordControlBinding['onMenuAction'] = NOOP,
+  mode: TimelinePlaybackBarProps['mode'] = 'playback',
 ): HTMLElement {
   const props: TimelinePlaybackBarProps = {
-    mode: 'playback',
+    mode,
     rate: 1,
     paused: true,
     loading: false,
@@ -99,7 +100,7 @@ describe('the operator’s rail — 380pt, medium density', () => {
 })
 
 describe('the operator’s wide rail — 420pt, medium density (2026-10-07)', () => {
-  it('is TWO rows with every control: the 44pt transport no longer fits one row', () => {
+  it('is TWO rows with every control while the transport is shown', () => {
     const root = mountBar(420, 'medium', true)
     expect(rows(root)).toBe(2)
     for (const label of ['−10s', 'Previous frame', 'Play', 'Next frame', '+10s', 'Playback speed']) {
@@ -107,6 +108,19 @@ describe('the operator’s wide rail — 420pt, medium density (2026-10-07)', ()
     }
     expect(byId(root, RECORD_TEST_ID)).not.toBeNull()
     expect(byId(root, OVERFLOW_TEST_ID)).toBeNull()
+  })
+})
+
+describe('the live edge (planning#1197)', () => {
+  it('is ONE row on the 420pt rail: LIVE, Play, record — no transport to fit', () => {
+    const root = mountBar(420, 'medium', true, NOOP, 'live')
+    expect(rows(root)).toBe(1)
+    expect(byLabel(root, '−10s')).toBeNull()
+    expect(byId(root, OVERFLOW_TEST_ID)).toBeNull()
+  })
+
+  it('is ONE row on a 390pt phone too', () => {
+    expect(rows(mountBar(390, 'small', true, NOOP, 'live'))).toBe(1)
   })
 })
 

@@ -65,7 +65,8 @@ export function useGlassPressAnimation(disabled = false): PressAnimation {
 }
 
 export interface GlassPressableProps {
-  readonly onPress?: () => void
+  /** Receives the press event, so a control nested in a pressable card can stop it bubbling. */
+  readonly onPress?: (event: GestureResponderEvent) => void
   readonly label: string
   readonly children: React.ReactNode
   readonly selected?: boolean
@@ -94,9 +95,9 @@ export function GlassPressable({
   return (
     <Pressable
       testID={testID}
-      onPress={() => {
+      onPress={(e) => {
         if (haptic) hapticTap()
-        onPress?.()
+        onPress?.(e)
       }}
       onPressIn={press.onPressIn}
       onPressOut={press.onPressOut}

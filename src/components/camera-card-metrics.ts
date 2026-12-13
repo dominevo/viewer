@@ -1,15 +1,19 @@
 /**
- * The camera card footer's one scale (planning#1197): 18 pt glyphs on 36 pt glass discs (the
- * disc is half glyph, `GlassButton`), a 44 pt hit through the button's own slop, the name over
- * a badge line, and the footer 44 -> 52 so the discs have their 8 pt of air.
+ * The camera card footer's one scale (planning#1197): every action lives in ONE tonal bar, the
+ * family of the floating Filters / Clips bar — 40 tall, 18 pt glyphs, segments a 44 pt hit wide
+ * with the slop lifting the height to 44 — and the footer holds the bar with `SPACING.md` of air.
  */
 import { SPACING } from '../theme/tokens.js'
 
-/** Diameter of the glass buttons in the card footer; the glyph is half of it (18). */
-export const FOOTER_BUTTON_SIZE = 36
-/** `GlassButton`'s slop on every side: 36 + 2 * 6 = 48, over the 44 pt floor. */
-export const FOOTER_BUTTON_SLOP = 6
-/** What the footer's hit area reaches: never under the 44 pt floor. */
-export const FOOTER_HIT = FOOTER_BUTTON_SIZE + 2 * FOOTER_BUTTON_SLOP
-/** The footer's own height: the disc and `SPACING.md` above and below. */
-export const CARD_FOOTER_HEIGHT = FOOTER_BUTTON_SIZE + 2 * SPACING.md
+/** The action bar's height (the floating tools bar's 40). */
+export const CARD_ACTION_BAR_HEIGHT = 40
+/** One action's width: the 44 pt floor, so neighbours never share a hit. */
+export const CARD_ACTION_WIDTH = 44
+/** Slop above and below a segment: 40 + 2 * 2 = 44. */
+export const CARD_ACTION_SLOP = 2
+/** What an action's hit area reaches vertically: never under the 44 pt floor. */
+export const CARD_ACTION_HIT = CARD_ACTION_BAR_HEIGHT + 2 * CARD_ACTION_SLOP
+/** The glyph drawn in an action. */
+export const CARD_ACTION_GLYPH = 18
+/** The footer's own height: the bar and `SPACING.md` above and below. */
+export const CARD_FOOTER_HEIGHT = CARD_ACTION_BAR_HEIGHT + 2 * SPACING.md

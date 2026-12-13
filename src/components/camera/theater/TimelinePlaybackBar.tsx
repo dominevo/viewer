@@ -72,7 +72,6 @@ import { GlassSurface } from '../../ui/GlassSurface.js'
 import { playbackBarLayout } from './timeline-layout.js'
 import {
   acceptMeasuredWidth,
-  isCompactBar,
   playbackBarFit,
   playbackBarGapSet,
   playbackBarSideWidths,
@@ -373,7 +372,7 @@ export function TimelinePlaybackBar({
     canWrap,
     trailingIcon: record !== undefined || clipLoop !== undefined,
     canStep: onStepFrame !== undefined,
-    compact: canWrap && isCompactBar(ui.width),
+    transport: layout.showJog || layout.showStep,
     measured,
   }
   const fit = playbackBarFit(ui.width, fitHost)
@@ -459,6 +458,11 @@ export function TimelinePlaybackBar({
     height: ui.control.transport,
     borderRadius: ui.control.transport / 2,
   }
+  const badgeShown =
+    (autoProfile !== undefined && autoProfile !== null) ||
+    (mode !== 'live' && servedTier !== undefined && servedTier !== null)
+  // The badge hangs under the disc, so the row that holds the disc grows by it.
+  const badgeRoom = badgeShown ? ui.control.badge + ui.space.xs : 0
   const tierBadgeBox = {
     minWidth: ui.control.badge,
     height: ui.control.badge,
@@ -488,7 +492,7 @@ export function TimelinePlaybackBar({
    *
    * A slot that HOLDS a control always has its width, reservation or not.
    */
-  const reserveSlots = fit.reserveSlots && !(recording && !captureFlow)
+  const reserveSlots = fit.reserveSlots && fitHost.transport && !(recording && !captureFlow)
   const slotFor = (shown: boolean): { width: number; height: number } => ({
     width: shown || reserveSlots ? ui.control.transport : 0,
     height: ui.control.transport,
@@ -830,6 +834,7 @@ export function TimelinePlaybackBar({
           )}
         </Pressable>
         {autoProfile !== undefined && autoProfile !== null ? (
+          <View style={[styles.tierBadgeSlot, { marginTop: ui.space.xs }]} pointerEvents="none">
           <View
             accessibilityRole="text"
             accessibilityLabel={
@@ -850,7 +855,9 @@ export function TimelinePlaybackBar({
               {autoProfileBadgeText(autoProfile, (tier) => t(`v2.playback.tier.${tier}`))}
             </Text>
           </View>
+          </View>
         ) : mode !== 'live' && servedTier !== undefined && servedTier !== null ? (
+          <View style={[styles.tierBadgeSlot, { marginTop: ui.space.xs }]} pointerEvents="none">
           <View
             accessibilityRole="text"
             accessibilityLabel={
@@ -890,6 +897,7 @@ export function TimelinePlaybackBar({
             >
               {servedTier.profile.charAt(0).toUpperCase()}
             </Text>
+          </View>
           </View>
         ) : null}
         {loading || faulted ? (
@@ -1170,7 +1178,7 @@ export function TimelinePlaybackBar({
           {/* TWO rows (`playback-bar-fit.ts`): the transport alone, centred on
               the full width — the play button stays the centre of the bar —
               and LIVE + the secondaries under it. */}
-          <View style={[styles.row, styles.rowCentred, { paddingHorizontal: rowPad, paddingTop: ui.space.sm }]}>
+          <View style={[styles.row, styles.rowCentred, { paddingHorizontal: rowPad, paddingTop: ui.space.sm, paddingBottom: badgeRoom }]}>
             {centreEl}
           </View>
           <View
@@ -1185,7 +1193,12 @@ export function TimelinePlaybackBar({
           </View>
         </>
       ) : fit.centring === 'between' || selectionArmed ? (
-        <View style={[styles.row, { paddingHorizontal: rowPad, paddingVertical: ui.space.sm, gap }]}>
+        <View
+          style={[
+            styles.row,
+            { paddingHorizontal: rowPad, paddingTop: ui.space.sm, paddingBottom: ui.space.sm + badgeRoom, gap },
+          ]}
+        >
           {/* One row, the sides as wide as they draw and the transport centred
               in what they leave (`playback-bar-fit.ts`): the play button sits
               a little off the bar's centre, which costs less than a row. */}
@@ -1196,7 +1209,12 @@ export function TimelinePlaybackBar({
           </View>
         </View>
       ) : (
-        <View style={[styles.row, { paddingHorizontal: rowPad, paddingVertical: ui.space.sm, gap }]}>
+        <View
+          style={[
+            styles.row,
+            { paddingHorizontal: rowPad, paddingTop: ui.space.sm, paddingBottom: ui.space.sm + badgeRoom, gap },
+          ]}
+        >
           {/* Leading: ONE control. At the live edge it is LIVE — carrying the
               lock when the surface binds one (tap toggles it), and a plain badge
               when it does not. Off live it is return-to-live, with no lock
@@ -1254,10 +1272,9 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.35 },
   /** Docked over video: no hairline, a gap to the drawer's edge. */
   overlayContainer: { borderBottomWidth: 0, margin: 8 },
+  /** The tier badge sits BELOW the Play disc, centred, clear of it. */
+  tierBadgeSlot: { position: 'absolute', left: 0, right: 0, top: '100%', alignItems: 'center' },
   tierBadge: {
-    position: 'absolute',
-    right: -6,
-    top: -4,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

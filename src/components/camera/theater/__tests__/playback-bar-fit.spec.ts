@@ -5,7 +5,6 @@ import {
   playbackBarSideWidths,
   acceptMeasuredWidth,
   estimateWidestBar,
-  isCompactBar,
   NARROWEST_BAR_WIDTH,
   NARROWEST_TIER,
   type PlaybackBarFit,
@@ -13,7 +12,6 @@ import {
 } from '../playback-bar-fit.js'
 import {
   CHIP_HEIGHT,
-  COMPACT_BAR_MAX_WIDTH,
   PLAY_HIT,
   REFERENCE_WIDTH,
   TOUCH_FLOOR,
@@ -111,35 +109,30 @@ describe('the 420pt rail, medium (operator case 2026-10-07, redrawn by planning#
   })
 })
 
-describe('the phone default is TWO rows (planning#1197)', () => {
-  it('a compact host starts the ladder on the wrap tiers', () => {
-    const compact = playbackBarTiers(true, true)
-    expect(compact[0].wrap).toBe(true)
-    expect(compact.some((t) => !t.wrap)).toBe(true)
-    // A host that cannot wrap never gets one, compact or not.
-    expect(playbackBarTiers(false, true).some((t) => t.wrap)).toBe(false)
-    // The regular ladder still tries the single row first.
-    expect(playbackBarTiers(true)[0].wrap).toBe(false)
+describe('one row whenever the controls fit (planning#1197)', () => {
+  /** At the live edge no jog / step is offered, so nothing is priced or reserved for them. */
+  const live = (host: PlaybackBarHost): PlaybackBarHost => ({ ...host, transport: false })
+
+  it('LIVE is ONE row on the 420pt rail, medium, where the transport does not fit', () => {
+    const fit = playbackBarFit(420, live(measuredTheater(420, 'medium')))
+    expect(fit.wrap).toBe(false)
   })
 
-  it('a compact host wraps even when the single row would fit', () => {
-    const wide = { ...theater(480, 'small'), compact: true }
-    expect(estimateWidestBar(FULL, 480, wide)).toBeLessThanOrEqual(480)
-    expect(playbackBarFit(480, wide).wrap).toBe(true)
-    expect(playbackBarFit(480, { ...wide, compact: false }).wrap).toBe(false)
+  it('LIVE is ONE row on a 390pt phone, small and medium density', () => {
+    for (const density of ['small', 'medium'] as const) {
+      expect(playbackBarFit(REFERENCE_WIDTH, live(theater(REFERENCE_WIDTH, density))).wrap, density).toBe(false)
+    }
   })
 
-  it('a phone in portrait (390pt, small) is two rows with every control', () => {
-    const fit = playbackBarFit(REFERENCE_WIDTH, { ...theater(REFERENCE_WIDTH, 'small'), compact: true })
+  it('a host that shows the transport still wraps where it does not fit — phone playback', () => {
+    const fit = playbackBarFit(REFERENCE_WIDTH, theater(REFERENCE_WIDTH, 'small'))
     expect(fit.wrap).toBe(true)
     expect(fit).toMatchObject({ allowJog: true, allowStep: true, secondary: 'inline' })
   })
 
-  it('compact is a phone-width thing: wider bars keep their single row', () => {
-    expect(isCompactBar(390)).toBe(true)
-    expect(isCompactBar(COMPACT_BAR_MAX_WIDTH)).toBe(true)
-    expect(isCompactBar(COMPACT_BAR_MAX_WIDTH + 1)).toBe(false)
-    expect(isCompactBar(840)).toBe(false)
+  it('a host that cannot wrap never gets a wrap tier', () => {
+    expect(playbackBarTiers(false).some((t) => t.wrap)).toBe(false)
+    expect(playbackBarTiers(true)[0].wrap).toBe(false)
   })
 })
 

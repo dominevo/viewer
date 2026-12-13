@@ -85,7 +85,6 @@
 import { SPACING } from '../../../theme/tokens.js'
 import {
   CHIP_HEIGHT,
-  COMPACT_BAR_MAX_WIDTH,
   PLAY_HIT,
   TRANSPORT_HIT,
   scaleDimension,
@@ -152,11 +151,13 @@ export interface PlaybackBarHost {
   /** The surface binds frame-step. */
   readonly canStep: boolean
   /**
-   * A narrow column (a phone, a side rail): the two-row layout is the DEFAULT, not the
-   * fallback a one-row bar is squeezed into (planning#1197). Wider hosts keep the ladder's
-   * order. Only a host that `canWrap` can have it.
+   * The mode offers the ±10 s / frame-step transport (anything but the live edge). Absent means
+   * it does: the price is the dearest one. At the live edge it is `false` — the row is LIVE ·
+   * Play · record and nothing is reserved for a transport that is not there — so a row that
+   * only needs that fits ONE row where it can, and wraps only when the transport is shown and
+   * does not fit (planning#1197).
    */
-  readonly compact?: boolean
+  readonly transport?: boolean
   /** What the bar has measured of its own text-sized controls. */
   readonly measured?: PlaybackBarMeasured
 }
@@ -251,6 +252,7 @@ function idleTrailing(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): n
 }
 
 function centreSlots(fit: PlaybackBarFit, host: PlaybackBarHost): number {
+  if (host.transport === false) return 0
   if (fit.reserveSlots) return 4
   return (fit.allowJog ? 2 : 0) + (fit.allowStep && host.canStep ? 2 : 0)
 }
@@ -344,18 +346,9 @@ const SINGLE_ROW_TIERS: readonly PlaybackBarFit[] = [
 ]
 
 /** The ladder for a host, richest first. Every entry is a complete answer. */
-export function playbackBarTiers(canWrap: boolean, compact = false): readonly PlaybackBarFit[] {
+export function playbackBarTiers(canWrap: boolean): readonly PlaybackBarFit[] {
   if (!canWrap) return [FULL, FULL_BETWEEN, ...SINGLE_ROW_TIERS]
-  // A compact host starts on two rows: the transport is a 44 pt hit now, and a phone row that
-  // squeezed it beside LIVE and the secondaries was the layout this redesign retires.
-  return compact
-    ? [...WRAP_TIERS, ...SINGLE_ROW_TIERS]
-    : [FULL, FULL_BETWEEN, ...WRAP_TIERS, ...SINGLE_ROW_TIERS]
-}
-
-/** Whether a host `width` points wide takes the two-row default. */
-export function isCompactBar(width: number): boolean {
-  return Number.isFinite(width) && width > 0 && width <= COMPACT_BAR_MAX_WIDTH
+  return [FULL, FULL_BETWEEN, ...WRAP_TIERS, ...SINGLE_ROW_TIERS]
 }
 
 /** The ladder of a fixed-height host — kept as a constant for its readers. */
@@ -399,7 +392,7 @@ export function acceptMeasuredWidth(current: number | undefined, next: number): 
 export function playbackBarFit(width: number, host?: PlaybackBarHost): PlaybackBarFit {
   if (!Number.isFinite(width) || width <= 0) return NARROWEST_TIER
   const h = host ?? defaultHost(width)
-  for (const tier of playbackBarTiers(h.canWrap, h.compact === true)) {
+  for (const tier of playbackBarTiers(h.canWrap)) {
     if (estimateWidestBar(tier, width, h) <= width) return tier
   }
   return NARROWEST_TIER
