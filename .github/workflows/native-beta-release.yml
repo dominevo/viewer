@@ -156,6 +156,9 @@ jobs:
       # Xcode major version Apple requires for the store (picked below); the
       # newest installed Xcode of that major wins.
       XCODE_MAJOR: "26"
+      # Read by the patched expo-modules-autolinking (patches/): the scan timeout
+      # of the Expo modules provider script phase, 5000 ms by default.
+      EXPO_MODULES_SCAN_TIMEOUT_MS: "120000"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -173,6 +176,10 @@ jobs:
       - run: npm ci
       - name: Generate the iOS project
         run: npx expo prebuild -p ios --no-install --clean
+      - name: Warm up the Expo modules scanner
+        # The build's scan gives the prebuilt binary 5 s; its first exec on a
+        # fresh runner can exceed that. Pay the cold start here, with no limit.
+        run: node scripts/ci/warm-expo-scanner.mjs
       - name: Cache CocoaPods
         uses: actions/cache@v4
         with:
