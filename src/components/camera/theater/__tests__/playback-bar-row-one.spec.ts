@@ -17,14 +17,18 @@ import React from 'react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { render, cleanup, fireEvent } from '@testing-library/react'
+import { CLIP_PLAYBACK_OPTIONS } from '@dominevo/types'
+import { resolveClipControls } from '../../../../clips/clip-controls.js'
 
 import { recordBinding } from '../../../../testing/record-binding.js'
-import { ThemeProvider } from '../../../../theme/theme-provider.js'
+import { ThemeProvider, useTheme } from '../../../../theme/theme-provider.js'
 import '../../../../app/i18n.js'
 import i18n from '../../../../app/i18n.js'
 import { TimelineScaleProvider } from '../TimelineScaleProvider.js'
 import {
+  OVERFLOW_DIVIDER_TEST_ID,
   OVERFLOW_TEST_ID,
+  QUALITY_ROW_TEST_ID,
   QUALITY_TEST_ID,
   RECORD_TEST_ID,
   TimelinePlaybackBar,
@@ -247,6 +251,59 @@ describe('an armed capture on a one-row rung keeps the quality picker reachable'
   it('reports the selector moved only while it is reachable: no selector offered, nothing moved', () => {
     const { onQualityMoved } = mountBar(840, 'medium', { record: armed }, { value: 'auto', options: OPTIONS.slice(0, 1) })
     expect(onQualityMoved).not.toHaveBeenCalledWith(true)
+  })
+})
+
+/** The warning colour of the live theme, as the DOM spells it. */
+function warningRgb(): string {
+  let hex = ''
+  const Probe = (): null => {
+    hex = useTheme().colors.warning
+    return null
+  }
+  const { unmount } = render(React.createElement(ThemeProvider, null, React.createElement(Probe)))
+  unmount()
+  const n = parseInt(hex.slice(1), 16)
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`
+}
+
+describe('the overflow menu rows', () => {
+  const lower = { autoProfile: null, servedTier: { profile: 'low', requested: 'high' } } as const
+  const HIGH = { value: 'high', options: OPTIONS }
+
+  it('a served-lower quality row wears the warning colour; one served as asked does not', () => {
+    const warn = warningRgb()
+    const bad = mountBar(240, 'small', { canWrap: false, ...lower }, HIGH)
+    fireEvent.click(byId(bad.root, OVERFLOW_TEST_ID)!)
+    const row = byId(document.body, QUALITY_ROW_TEST_ID)!
+    expect(row.textContent).toContain(i18n.t('v2.playback.tier.low'))
+    const color = (el: HTMLElement): string => getComputedStyle(el.querySelector('div[dir]') ?? el).color
+    expect(color(row)).toBe(warn)
+    cleanup()
+    const ok = mountBar(
+      240,
+      'small',
+      { canWrap: false, autoProfile: null, servedTier: { profile: 'high', requested: 'high' } },
+      HIGH,
+    )
+    fireEvent.click(byId(ok.root, OVERFLOW_TEST_ID)!)
+    expect(color(byId(document.body, QUALITY_ROW_TEST_ID)!)).not.toBe(warn)
+  })
+
+  const single = resolveClipControls('present', CLIP_PLAYBACK_OPTIONS.realtimeStream)
+  const oneRate = { presence: 'present', controls: { ...single.controls, rates: [1] } } as const
+
+  it('draws no divider when the quality row alone justifies the overflow (a camera with one rate: no speed list)', () => {
+    const { root } = mountBar(240, 'small', { canWrap: false, record: undefined, clipControls: oneRate })
+    fireEvent.click(byId(root, OVERFLOW_TEST_ID)!)
+    expect(byId(document.body, QUALITY_ROW_TEST_ID)).not.toBeNull()
+    expect(byId(document.body, OVERFLOW_DIVIDER_TEST_ID)).toBeNull()
+  })
+
+  it('keeps the divider between the verbs and the speed list', () => {
+    const { root } = mountBar(240, 'small', { canWrap: false })
+    fireEvent.click(byId(root, OVERFLOW_TEST_ID)!)
+    expect(byId(document.body, OVERFLOW_DIVIDER_TEST_ID)).not.toBeNull()
   })
 })
 

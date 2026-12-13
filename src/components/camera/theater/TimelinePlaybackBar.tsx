@@ -301,6 +301,8 @@ export const OVERFLOW_TEST_ID = 'playback-bar-overflow'
 
 /** The wrapped bar's quality chip. */
 export const QUALITY_TEST_ID = 'playback-bar-quality'
+export const QUALITY_ROW_TEST_ID = 'playback-bar-quality-row'
+export const OVERFLOW_DIVIDER_TEST_ID = 'playback-bar-overflow-divider'
 
 /** Start recording: a live capture at the live edge, a selection off it. ONE
  *  control and ONE test id, because there is exactly one way to arm either. */
@@ -626,6 +628,8 @@ export function TimelinePlaybackBar({
     onPress: () => void,
     selected = false,
     testID?: string,
+    /** The label's colour when it carries a status (a warning); a selected row keeps its own. */
+    tone?: string,
   ): React.ReactNode => (
     <Pressable
       key={key}
@@ -648,7 +652,10 @@ export function TimelinePlaybackBar({
       {icon}
       <Text
         numberOfLines={1}
-        style={{ fontSize: ui.font.sm, color: selected ? colors.primaryForeground : colors.foreground }}
+        style={{
+          fontSize: ui.font.sm,
+          color: selected ? colors.primaryForeground : (tone ?? colors.foreground),
+        }}
       >
         {label}
       </Text>
@@ -709,6 +716,10 @@ export function TimelinePlaybackBar({
           }`,
           <Gauge size={ui.glyph.chip} color={colors.foreground} />,
           () => setOpenMenu('quality'),
+          false,
+          QUALITY_ROW_TEST_ID,
+          // Served lower than asked: the same warning the chip wears.
+          qualityChipSpec.degraded ? colors.warning : undefined,
         ),
       )
     }
@@ -723,9 +734,11 @@ export function TimelinePlaybackBar({
         ),
       )
     }
+    // A divider separates the verbs from the speed list: with no list under
+    // (the overflow is there only for the quality row) it would be a stray line.
     const divider =
-      verbs.length > 0 ? (
-        <View key="divider" style={[styles.menuDivider, { backgroundColor: colors.border }]} />
+      verbs.length > 0 && rateOffered ? (
+        <View key="divider" testID={OVERFLOW_DIVIDER_TEST_ID} style={[styles.menuDivider, { backgroundColor: colors.border }]} />
       ) : null
     // The verbs sit next to the button whichever way the menu opened.
     return direction === 'up' ? (
