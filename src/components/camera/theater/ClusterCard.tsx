@@ -139,6 +139,27 @@ export interface ClusterCardProps {
    * which is why this is not a `progress?: number`.
    */
   readonly clipPlayback?: ClipRowPlayback
+  /**
+   * The picture inside a pill. The default is the camera's `EventThumb`; a
+   * timeline that draws something other than camera detections supplies its
+   * own. It fills `width` x `height` and carries no frame of its own: the pill
+   * owns the border, the caption bar and the press.
+   */
+  readonly renderThumb?: (args: ClusterCardThumbArgs) => React.JSX.Element
+  /** The caption text of a pill. Default: the event-kind caption (`thumbCaptionLabel`). */
+  readonly captionFor?: (event: ObjectEvent) => string
+}
+
+/** What a custom `renderThumb` is handed. */
+export interface ClusterCardThumbArgs {
+  readonly event: ObjectEvent
+  readonly width: number
+  readonly height: number
+}
+
+/** Today's picture: the event's media through `EventThumb`. */
+export function defaultRenderThumb({ event, width, height }: ClusterCardThumbArgs): React.JSX.Element {
+  return <EventThumb event={event} width={width} height={height} />
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -287,6 +308,8 @@ export const ClusterCard = memo(function ClusterCard({
   savingClip = false,
   saveClipRefusedReason,
   clipPlayback,
+  renderThumb = defaultRenderThumb,
+  captionFor,
 }: ClusterCardProps) {
   const { colors } = useTheme()
   const paint = useKindPaint()
@@ -323,10 +346,10 @@ export const ClusterCard = memo(function ClusterCard({
   const cameraCount = useMemo(() => clusterDeviceIds(cluster).length, [cluster])
   const playing = clipPlayback !== undefined
 
-  const renderThumb = (event: ObjectEvent, index: number, active: boolean): React.JSX.Element => {
+  const renderPill = (event: ObjectEvent, index: number, active: boolean): React.JSX.Element => {
     const rotation = index % 3 === 0 ? '-2deg' : index % 3 === 2 ? '2deg' : '0deg'
     const accent = paint(event.className)
-    const caption = thumbCaptionLabel(event, resolver)
+    const caption = captionFor === undefined ? thumbCaptionLabel(event, resolver) : captionFor(event)
     const cameraName = trackCameraName({ deviceId: event.deviceId, cameraName: '' }, cameras ?? []) ?? ''
     return (
       <ClusterPill
@@ -357,7 +380,7 @@ export const ClusterCard = memo(function ClusterCard({
           },
         ]}
       >
-        <EventThumb event={event} width={itemWidth} height={clipThumbHeight} />
+        {renderThumb({ event, width: itemWidth, height: clipThumbHeight })}
         <View style={[styles.caption, { backgroundColor: colors.background + 'E6' }]}>
           <View style={[styles.dot, { backgroundColor: accent }]} />
           <Text
@@ -403,7 +426,7 @@ export const ClusterCard = memo(function ClusterCard({
           horizontal
           data={events}
           keyExtractor={(event) => event.id}
-          renderItem={({ item, index }) => renderThumb(item, index, index === selectedIndex)}
+          renderItem={({ item, index }) => renderPill(item, index, index === selectedIndex)}
           extraData={selectedIndex}
           showsHorizontalScrollIndicator={false}
           initialScrollIndex={Math.max(selectedIndex, 0)}
@@ -417,7 +440,7 @@ export const ClusterCard = memo(function ClusterCard({
         />
       ) : (
         <View style={styles.clipBody}>
-          {renderThumb(events[0]!, 0, selectedIndex === 0 || selectedIndex < 0)}
+          {renderPill(events[0]!, 0, selectedIndex === 0 || selectedIndex < 0)}
         </View>
       )}
 
