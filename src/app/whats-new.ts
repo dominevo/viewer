@@ -34,8 +34,18 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.83',
     date: '2026-12-13',
     notes: {
-      en: ['Notifications show up to 8 media items, and audio plays in the strip'],
-      it: ["Le notifiche mostrano fino a 8 contenuti e l'audio si ascolta nella barra"],
+      en: [
+        'Filter cameras by area, with sub-areas nested under their zone',
+        'Live controls fit in one row; playback keeps two only when needed',
+        "A camera card's actions sit together in one bar",
+        'Apps can open a terminal and use the new admin building blocks',
+      ],
+      it: [
+        "Filtra le camere per area, con le sottoaree rientrate sotto la zona",
+        'I controlli live stanno su una riga; il playback ne usa due solo se serve',
+        'Le azioni della card camera stanno insieme in una sola barra',
+        'Le app possono aprire un terminale e usare i nuovi blocchi admin',
+      ],
     },
   },
   {
