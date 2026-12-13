@@ -13,11 +13,16 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
 import { log } from '../lib/logger.js'
+import { notePipReturn } from './pip-return-clock.js'
 import {
   decideForeground,
   needsReconnectAfterPipExit,
+  decideExitRequest,
+  PIP_EXIT_SETTLE_MS,
   PIP_MODE_ACTIVE,
+  PIP_RETURN_STRATEGY,
   PIP_RESTORE_FALLBACK_MS,
+  pipReturnPlan,
   PIP_RESTORE_SETTLE_MS,
 } from './pip-foreground.js'
 
@@ -42,7 +47,9 @@ export interface PipForegroundHandle {
 
 interface PendingRestore {
   settle: ReturnType<typeof setTimeout> | null
-  readonly fallback: ReturnType<typeof setTimeout>
+  /** The conditional exit request, `PIP_EXIT_SETTLE_MS` after `active`. */
+  exit: ReturnType<typeof setTimeout> | null
+  readonly fallback: ReturnType<typeof setTimeout> | null
 }
 
 export function usePipForeground(input: PipForegroundInput): PipForegroundHandle {
@@ -66,7 +73,8 @@ export function usePipForeground(input: PipForegroundInput): PipForegroundHandle
     const pending = pendingRef.current
     if (pending === null) return
     if (pending.settle !== null) clearTimeout(pending.settle)
-    clearTimeout(pending.fallback)
+    if (pending.exit !== null) clearTimeout(pending.exit)
+    if (pending.fallback !== null) clearTimeout(pending.fallback)
     pendingRef.current = null
   }, [])
 
@@ -95,6 +103,9 @@ export function usePipForeground(input: PipForegroundInput): PipForegroundHandle
       })
       if (next === 'background') {
         backgroundedRef.current = true
+        // Neither the settle-exit timer nor the fallback may fire while the
+        // app is backgrounded: the exit would be injected into a suspended page.
+        clearPending()
         return
       }
       if (next !== 'active') return
@@ -111,18 +122,40 @@ export function usePipForeground(input: PipForegroundInput): PipForegroundHandle
         peerReconnectRef.current?.()
         return
       }
-      log.info('live:pip', 'foreground in PiP — reconnect deferred, asking the page to leave PiP', {
+      notePipReturn(Date.now())
+      const plan = pipReturnPlan(PIP_RETURN_STRATEGY)
+      log.info('live:pip', 'foreground in PiP — reconnect deferred', {
         tags: { deviceId },
+        strategy: PIP_RETURN_STRATEGY,
       })
       clearPending()
+      // Rule (#1214): the exit is never injected in the tick of `active` — that
+      // overlapped WebKit's own PiP → inline restore. It is requested after the
+      // settle, and only if the page has not reported a non-PiP mode meanwhile;
+      // if it has, `noteMode` already runs the settle + finish path.
       pendingRef.current = {
         settle: null,
-        fallback: setTimeout(() => {
-          log.warn('live:pip', 'PiP never reported inline — fallback', { tags: { deviceId } })
-          finish('fallback')
-        }, PIP_RESTORE_FALLBACK_MS),
+        exit: plan.requestExit
+          ? setTimeout(() => {
+              const pending = pendingRef.current
+              if (pending !== null) pending.exit = null
+              if (decideExitRequest(lastPipModeRef.current) === 'request') {
+                exitPipRef.current()
+              } else {
+                log.info('live:pip', 'PiP exit skipped — page already left PiP', {
+                  tags: { deviceId },
+                  lastPipMode: lastPipModeRef.current,
+                })
+              }
+            }, PIP_EXIT_SETTLE_MS)
+          : null,
+        fallback: plan.armFallback
+          ? setTimeout(() => {
+              log.warn('live:pip', 'PiP never reported inline — fallback', { tags: { deviceId } })
+              finish('fallback')
+            }, PIP_RESTORE_FALLBACK_MS)
+          : null,
       }
-      exitPipRef.current()
     })
     return () => sub.remove()
   }, [deviceId, clearPending, finish])

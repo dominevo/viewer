@@ -182,3 +182,27 @@ export function parsePipModeReport(raw: string): PipModeReport | null {
   if (obj.type !== 'pipmode' || typeof obj.mode !== 'string') return null
   return { mode: obj.mode }
 }
+
+export interface PipExitReport {
+  readonly modeAtCall: string | null
+  readonly called: boolean
+  readonly ts: number
+}
+
+/** Narrow the exit script's reply (`PIP_EXIT_SCRIPT`) to a report, or null. */
+export function parsePipExitReport(raw: string): PipExitReport | null {
+  let data: unknown
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (typeof data !== 'object' || data === null) return null
+  const obj = data as Record<string, unknown>
+  if (obj.type !== 'pipexit' || typeof obj.called !== 'boolean') return null
+  return {
+    modeAtCall: typeof obj.modeAtCall === 'string' ? obj.modeAtCall : null,
+    called: obj.called,
+    ts: typeof obj.ts === 'number' ? obj.ts : 0,
+  }
+}

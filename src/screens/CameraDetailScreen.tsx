@@ -149,6 +149,7 @@ import {
 } from '@dominevo/ui-library/playback'
 import { evaluateDivergence } from '../recording/position-divergence.js'
 import { log } from '../lib/logger.js'
+import { inPipReturnWindow } from '../live/pip-return-clock.js'
 import { useSystemPip } from '../live/use-system-pip.js'
 import { shouldShowOverlayPlayPause } from './camera-detail/overlay-play-pause.js'
 import {
@@ -2379,11 +2380,24 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // Its absence is guarded by source text, so do not name the removed handler
   // here — the guard cannot tell a comment from a call, and it is right not to.
 
+  // #1214 probe: begin/finalize of each recogniser, only within 30 s of a PiP
+  // return, so a recogniser stuck in BEGAN since the PiP tap shows in the log.
+  const probeGesture = useCallback(
+    (name: string, phase: 'begin' | 'finalize', state: number): void => {
+      const now = Date.now()
+      if (!inPipReturnWindow(now)) return
+      log.info('live:pip', 'gesture ' + phase, { tags: { deviceId }, gesture: name, state })
+    },
+    [deviceId],
+  )
+
   const videoGesture = useMemo(() => {
     // Single tap → toggle controls; double tap → zoom (Exclusive so a double
     // never also fires a single).
     const singleTap = Gesture.Tap()
       .numberOfTaps(1)
+      .onBegin((e) => runOnJS(probeGesture)('singleTap', 'begin', e.state))
+      .onFinalize((e) => runOnJS(probeGesture)('singleTap', 'finalize', e.state))
       .onEnd(() => {
         runOnJS(onToggleControls)()
       })
@@ -2392,6 +2406,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     // returns to the whole picture.
     const doubleTap = Gesture.Tap()
       .numberOfTaps(2)
+      .onBegin((e) => runOnJS(probeGesture)('doubleTap', 'begin', e.state))
+      .onFinalize((e) => runOnJS(probeGesture)('doubleTap', 'finalize', e.state))
       .maxDistance(DOUBLE_TAP_MAX_DISTANCE)
       .maxDelay(DOUBLE_TAP_MAX_DELAY_MS)
       .onEnd((e) => {
@@ -2403,6 +2419,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     // ONE-finger downward fling → leave the screen. Nothing else: the operator
     // removed the finger-PiP, so this is the plain back affordance.
     const swipeToBack = Gesture.Pan()
+      .onBegin((e) => runOnJS(probeGesture)('swipeToBack', 'begin', e.state))
+      .onFinalize((e) => runOnJS(probeGesture)('swipeToBack', 'finalize', e.state))
       .minPointers(BACK_SWIPE_POINTERS)
       .maxPointers(BACK_SWIPE_POINTERS)
       .activeOffsetY(40)
@@ -2428,6 +2446,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     // overlay and the screen goes back. The overlay survives navigation, which
     // is what makes "overlay e torna indietro" one gesture instead of two.
     const swipeToOverlay = Gesture.Pan()
+      .onBegin((e) => runOnJS(probeGesture)('swipeToOverlay', 'begin', e.state))
+      .onFinalize((e) => runOnJS(probeGesture)('swipeToOverlay', 'finalize', e.state))
       .minPointers(OVERLAY_SWIPE_POINTERS)
       .maxPointers(OVERLAY_SWIPE_POINTERS)
       .activeOffsetY(40)
@@ -2451,7 +2471,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
       })
     // Everything runs simultaneously: pinch+pan (zoom), the tap pair, both flings.
     return Gesture.Simultaneous(zoom.composeWith(swipeToOverlay), swipeToBack, taps)
-  }, [zoom, onToggleControls, onSwipeBack, onSwipeToOverlay])
+  }, [zoom, onToggleControls, onSwipeBack, onSwipeToOverlay, probeGesture])
 
   // Debug: the tree is meant to be rebuilt almost never. A rebuild in the
   // middle of a pinch is the thing this line exists to catch.
