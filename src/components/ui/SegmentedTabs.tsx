@@ -3,13 +3,13 @@
  * share the width equally; more, or longer, scroll sideways. Each tab may carry a count and be
  * disabled. Covers the scraper's Segmented switch and a mode/filter strip in one component.
  */
-import React from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import React, { useState } from 'react'
+import { Pressable, type LayoutChangeEvent, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { hapticTap } from '../../lib/haptics.js'
 import { kitIconFor } from '../../plugins/kit-shell.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY } from '../../theme/tokens.js'
-import { shouldEmitTab, tabCountText, tabsScroll, type TabOption } from './segmented-tabs-model.js'
+import { shouldEmitTab, tabCountText, tabsScroll, tabsShowIcons, type TabOption } from './segmented-tabs-model.js'
 
 export interface SegmentedTabsProps<T extends string> {
   readonly options: readonly TabOption<T>[]
@@ -23,6 +23,9 @@ export interface SegmentedTabsProps<T extends string> {
 export function SegmentedTabs<T extends string>({ options, value, onChange, scrollable, testID }: SegmentedTabsProps<T>): React.JSX.Element {
   const { colors } = useTheme()
   const scroll = tabsScroll(options, scrollable)
+  const [width, setWidth] = useState<number | null>(null)
+  const icons = tabsShowIcons(options, width, scroll)
+  const onLayout = (e: LayoutChangeEvent): void => setWidth(Math.round(e.nativeEvent.layout.width))
   const tabs = options.map((option) => {
     const active = option.id === value
     const disabled = option.disabled === true
@@ -43,7 +46,7 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
         }}
         style={[styles.tab, scroll ? styles.tabScroll : styles.tabShare, { backgroundColor: active ? colors.primary : 'transparent' }]}
       >
-        {option.icon !== undefined ? <TabGlyph name={option.icon} color={ink} /> : null}
+        {icons && option.icon !== undefined ? <TabGlyph name={option.icon} color={ink} /> : null}
         <Text numberOfLines={1} style={[styles.label, { color: ink, fontWeight: active ? TYPOGRAPHY.weight.bold : TYPOGRAPHY.weight.regular }]}>
           {option.label}
         </Text>
@@ -54,7 +57,7 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
   const track = { backgroundColor: colors.background, borderColor: colors.border }
   if (scroll) {
     return (
-      <View accessibilityRole="tablist" testID={testID} style={[styles.track, styles.trackScroll, track]}>
+      <View accessibilityRole="tablist" onLayout={onLayout} testID={testID} style={[styles.track, styles.trackScroll, track]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
           {tabs}
         </ScrollView>
@@ -62,7 +65,7 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
     )
   }
   return (
-    <View accessibilityRole="tablist" testID={testID} style={[styles.track, styles.trackShare, track]}>
+    <View accessibilityRole="tablist" onLayout={onLayout} testID={testID} style={[styles.track, styles.trackShare, track]}>
       {tabs}
     </View>
   )

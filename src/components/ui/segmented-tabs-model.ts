@@ -28,3 +28,30 @@ export function tabsScroll(options: readonly TabOption[], force?: boolean): bool
 export function tabCountText(count: number | null | undefined): string | null {
   return count === null || count === undefined || !Number.isFinite(count) ? null : String(count)
 }
+
+const LABEL_CHAR_PX = 8
+const COUNT_CHAR_PX = 7
+const TAB_ICON_PX = 16
+const TAB_GAP_PX = 8
+const TAB_PAD_X_PX = 24
+const TRACK_INSET_PX = 6
+
+/**
+ * Labels beat icons: in a strip that shares its width, icons are drawn only while EVERY tab still fits
+ * its label (and count) next to its icon. Narrower, all icons drop and the labels stay; unmeasured
+ * (`null`) is "no icons yet" so a phone never flashes truncated labels. The width of the strip does not
+ * depend on the icons, so the decision cannot loop. A scrolling strip sizes tabs to content: always fits.
+ */
+export function tabsShowIcons(options: readonly TabOption[], width: number | null, scroll: boolean): boolean {
+  if (!options.some((o) => o.icon !== undefined)) return false
+  if (scroll) return true
+  if (width === null || width <= 0) return false
+  const share = (width - TRACK_INSET_PX - (options.length - 1) * 2) / options.length
+  return options.every((o) => {
+    const count = tabCountText(o.count)
+    const need =
+      TAB_PAD_X_PX + o.label.length * LABEL_CHAR_PX + (count !== null ? TAB_GAP_PX + count.length * COUNT_CHAR_PX : 0) +
+      (o.icon !== undefined ? TAB_ICON_PX + TAB_GAP_PX : 0)
+    return need <= share
+  })
+}

@@ -278,7 +278,7 @@ DataListThumbnail: { uri?; headers?; mediaType?: string /* 'image/svg+xml' when 
    // SVG (an addon logo) is fetched with `headers` and drawn on iOS / Android too; raster and SVG are fitted whole (contain), never cropped; a failed load falls back to `glyph`
 icon names (EmptyState.icon, MenuRow.icon, DataListRowBadge.icon, DataListMenuItem.icon, KitHeaderAction.icon, DataList empty.icon)
    // resolve through the full icon catalog (`users`, `server`, `shield`, …), not a short list; an unknown name is the neutral glyph
-SegmentedTabs option:   { id; label; count?; disabled?; icon?: string }
+SegmentedTabs option:   { id; label; count?; disabled?; icon?: string }   // labels beat icons: when any label would not fit beside its icon at the strip's width, ALL icons drop (never icon-only)
 StatTile(props):        { …; icon?: string }
 StatusPill(props):      { …; icon?: string }   // replaces the status glyph; the word still carries the meaning
 KeyValueCard item:      { key; label; value; unit?; mono?; icon?: string }
