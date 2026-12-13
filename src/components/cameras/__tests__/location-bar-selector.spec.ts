@@ -48,6 +48,10 @@ function mount(over: Partial<React.ComponentProps<typeof CameraLocationBar>> = {
       areas: AREAS,
       motionOrder: false,
       onToggleMotionOrder,
+      reelFilterActive: false,
+      onOpenReelFilter: vi.fn(),
+      showReset: false,
+      onReset: vi.fn(),
       ...over,
     }),
   )

@@ -18,6 +18,8 @@ const reelEmbed = read('components/events/track/TrackReel.tsx')
 const reelBlock = read('components/events/track/RecentReelBlock.tsx')
 const sheet = read('components/events/track/ReelFilterSheet.tsx')
 const camerasFab = read('components/cameras/useCamerasListMenu.tsx')
+const camerasBar = read('components/cameras/CameraLocationBar.tsx')
+const camerasScreen = read('screens/CamerasScreen.tsx')
 const eventsStore = read('store/events-filter-store.ts')
 const reelStore = read('store/reel-filter-store.ts')
 
@@ -42,22 +44,16 @@ describe('the filter reaches the request', () => {
 })
 
 describe('the condition is visible without opening anything', () => {
-  it('is drawn on the fan action that changes it', () => {
-    // One word for the active set — not "Recent events · Detections" (the
-    // strip title is a leftover; the menu names what is ON).
-    expect(camerasFab).toContain('label: reelSuffix')
-    expect(camerasFab).toContain("t('v2.cameras.reelFilterDefaultTag'")
-    expect(camerasFab).not.toContain('reelFilter ·')
+  it('is a chip of the Cameras filter bar, active while the reel is narrowed', () => {
+    expect(camerasBar).toContain("label={t('v2.cameras.reelFilter'")
+    expect(camerasBar).toContain('active={reelFilterActive}')
+    // The old homes are gone: no menu entry, no dot on the closed top-bar button.
+    expect(camerasFab).not.toContain('onReelFilter')
+    expect(camerasFab).not.toContain('REEL_FILTER_DOT_TEST_ID')
   })
 
-  it('is a dot on the CLOSED top-bar button, which is all the operator normally sees', () => {
-    // A speed-dial is shut almost all of the time, so the label alone would
-    // explain a short strip only to someone already looking for the reason.
-    expect(camerasFab).toContain('REEL_FILTER_DOT_TEST_ID')
-  })
-
-  it('counts the DEFAULT as narrowed on both of those', () => {
-    expect(camerasFab).toContain("const reelNarrowed = reelCondition.kind !== 'all'")
+  it('counts the DEFAULT as narrowed on the chip', () => {
+    expect(camerasScreen).toContain("reelFilterActive={reelCondition.kind !== 'all'}")
   })
 
   it('leaves the strip bare — the condition lives in the fan menu, not a caption', () => {

@@ -24,6 +24,7 @@ import {
 } from '../store/reel-filter-store.js'
 import { CameraControlsOverlay } from '../components/camera/CameraControlsOverlay.js'
 import { RecentReelBlock } from '../components/events/track/RecentReelBlock.js'
+import { camerasFiltersNarrowed } from '../components/cameras/location-facet.js'
 import { CameraLocationBar } from '../components/cameras/CameraLocationBar.js'
 import {
   camerasInBucket,
@@ -131,17 +132,22 @@ export function CamerasScreen() {
   const reelCardWidth = reelThumbSizePx(settings.events.reelThumbSize)
   const [displayOpen, setDisplayOpen] = useState(false)
   const [reelFilterOpen, setReelFilterOpen] = useState(false)
-  // The reel's OWN filter, so the fan action can say what it is doing
-  // before it is opened. A closed control cannot explain a short strip.
+  // The reel's OWN filter: a chip of the filter bar, active while it narrows the strip.
   const reelCondition = reelFilterCondition(useReelFilterStore((st) => st.filter))
-  // The list's options (appearance, reel filter, edit list) are ONE action of the section's toolbar, with a dot while the reel filter is narrowed; only while connected (they act on the
+  // The list's options (appearance, edit list) are ONE action of the section's toolbar; only while connected (they act on the
   // live camera list).
   const listMenu = useCamerasListMenu({
-    reelCondition,
     onAppearance: () => setDisplayOpen(true),
-    onReelFilter: () => setReelFilterOpen(true),
     onEditList: () => router.push('/settings/cameras'),
   })
+  // Reset: area -> All, Motion order off, the reel filter back to its default.
+  const filtersNarrowed = camerasFiltersNarrowed({ bucket, motionOrder, reelKind: reelCondition.kind })
+  const useDefaultReel = useReelFilterStore((st) => st.useDefault)
+  const resetFilters = useCallback(() => {
+    setBucket(null)
+    setMotionOrder(false)
+    useDefaultReel()
+  }, [useDefaultReel])
   const listActions = useMemo(() => (state === 'connected' ? [listMenu.action] : []), [listMenu.action, state])
 
   // Which camera's controls sheet is open, or none. ONE overlay instance for
@@ -346,6 +352,10 @@ export function CamerasScreen() {
           areas={areaFacet}
           motionOrder={motionOrder}
           onToggleMotionOrder={toggleMotionOrder}
+          reelFilterActive={reelCondition.kind !== 'all'}
+          onOpenReelFilter={() => setReelFilterOpen(true)}
+          showReset={filtersNarrowed}
+          onReset={resetFilters}
         />
         {/* The wrapper carries the marker: `FlatList` does not forward `testID`
             to the scroller it renders, and the placement test has to be able

@@ -25,7 +25,7 @@ vi.mock("../../connection/ConnectionProvider.js", async () =>
   (await import("../../testing/connection-stub.js")).connectionStubModule(),
 );
 
-const hubCameras: { id: number; name: string }[] = [];
+const hubCameras: { id: number; name: string; features?: string[]; online?: boolean; disabled?: boolean; originalName?: string; hidden?: boolean; location?: null; areaId?: null; type?: string }[] = [];
 vi.mock("../../data/use-cameras.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../data/use-cameras.js")>()),
   useCameras: () => ({ data: hubCameras, refetch: async () => undefined }),
@@ -63,19 +63,70 @@ describe("Cameras: the list options are one bar action", () => {
     expect(view.queryByTestId("cameras-list-menu-appearance")).toBeNull();
     fireEvent.click(action);
     expect(await view.findByTestId("cameras-list-menu-appearance")).toBeTruthy();
-    expect(view.getByTestId("cameras-list-menu-reel")).toBeTruthy();
+    // The reel filter is a chip of the filter bar now, not a menu entry.
+    expect(view.queryByTestId("cameras-list-menu-reel")).toBeNull();
     expect(view.getByTestId("cameras-list-menu-edit")).toBeTruthy();
   });
 
-  it("a dot sits on the bar button only while the reel filter is narrowed", () => {
-    useReelFilterStore.setState({ filter: ALL });
+  it("the bar button carries no reel-filter dot any more", () => {
+    useReelFilterStore.setState({ filter: DEFAULT_PRESET });
     const view = mountRoot("/cameras", React.createElement(CamerasScreen));
     expect(view.queryByTestId("cameras-reel-filter-dot")).toBeNull();
-    cleanup();
+  });
+});
+
+describe("Cameras: every filter is in one bar, with Reset first", () => {
+  const press = (el: HTMLElement | null | undefined): void => {
+    fireEvent.click(el as Element);
+  };
+  const chip = (view: ReturnType<typeof mountScreen>, text: string): HTMLElement | undefined =>
+    [...view.container.querySelectorAll<HTMLElement>('[role="button"]')].find((e) => e.textContent?.startsWith(text));
+  // The bar belongs to a hub that HAS cameras (it is not drawn over an empty fleet).
+  const mount = () => {
+    hubCameras.push({ id: 1, name: "Porch", features: [], online: true, disabled: false, originalName: "Porch", hidden: false, location: null, areaId: null, type: "camera" });
+    return mountRoot("/cameras", React.createElement(CamerasScreen));
+  };
+
+  it("Reset is hidden while everything is default", () => {
     useReelFilterStore.setState({ filter: DEFAULT_PRESET });
-    const narrowed = mountRoot("/cameras", React.createElement(CamerasScreen));
-    const dot = narrowed.getByTestId("cameras-reel-filter-dot");
-    expect(narrowed.getByTestId("cameras-list-menu").contains(dot)).toBe(true);
+    expect(chip(mount(), "Reset")).toBeUndefined();
+  });
+
+  it("the reel filter is a chip that opens its sheet; the reel narrowing shows Reset, and Reset restores the default", () => {
+    useReelFilterStore.setState({ filter: ALL });
+    const view = mount();
+    expect(chip(view, "Recent events")).toBeDefined();
+    press(chip(view, "Reset"));
+    expect(useReelFilterStore.getState().filter).toEqual(DEFAULT_PRESET);
+    expect(chip(view, "Reset")).toBeUndefined();
+  });
+
+  it("Reset turns Motion order off", () => {
+    useReelFilterStore.setState({ filter: DEFAULT_PRESET });
+    const view = mount();
+    press(chip(view, "Motion"));
+    expect(chip(view, "Reset")).toBeDefined();
+    press(chip(view, "Reset"));
+    expect(chip(view, "Reset")).toBeUndefined();
+  });
+
+  it("Reset puts the area selector back on All", async () => {
+    useReelFilterStore.setState({ filter: DEFAULT_PRESET });
+    const view = mount();
+    press(chip(view, "Location"));
+    press(await view.findByTestId("cameras-location-facet-option-fav"));
+    expect(chip(view, "Location")?.textContent).toContain("Favourites");
+    press(chip(view, "Reset"));
+    expect(chip(view, "Location")?.textContent).not.toContain("Favourites");
+    expect(chip(view, "Reset")).toBeUndefined();
+  });
+
+  it("Reset is the FIRST control of the bar, with its word", () => {
+    useReelFilterStore.setState({ filter: ALL });
+    const view = mount();
+    const bar = view.container.querySelector('[aria-label="Filter by location"]') as HTMLElement;
+    const first = bar.querySelector('[role="button"]') as HTMLElement;
+    expect(first.textContent).toBe("Reset");
   });
 });
 

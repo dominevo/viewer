@@ -93,3 +93,16 @@ export function locationFacetValue(groups: readonly SelectorGroup[], bucket: Loc
 export function locationFacetActive(bucket: LocationBucket): boolean {
   return bucket !== null && isKnownBucket(bucket)
 }
+
+/**
+ * Whether anything on the Cameras filter bar is off its default — the one
+ * condition that shows Reset. The reel's default is the preset (`default`);
+ * a stale area bucket counts as All, as everywhere else.
+ */
+export function camerasFiltersNarrowed(input: {
+  readonly bucket: LocationBucket
+  readonly motionOrder: boolean
+  readonly reelKind: 'all' | 'default' | 'selection'
+}): boolean {
+  return locationFacetActive(input.bucket) || input.motionOrder || input.reelKind !== 'default'
+}

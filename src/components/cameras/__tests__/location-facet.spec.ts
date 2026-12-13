@@ -6,6 +6,7 @@ import {
   FAVOURITES_ICON_ID,
   LOCATION_ALL_VALUE,
   bucketToValue,
+  camerasFiltersNarrowed,
   locationFacetActive,
   locationFacetGroups,
   locationFacetValue,
@@ -63,5 +64,21 @@ describe('location facet rows', () => {
     // A selection from before the filter read areas is All, not a narrowing.
     expect(locationFacetActive('l:garden')).toBe(false)
     expect(locationFacetValue(groups, 'z:upstairs')).toBe('All')
+  })
+})
+
+describe('when Reset is offered', () => {
+  const rest = { bucket: null, motionOrder: false, reelKind: 'default' as const }
+  it('not while everything is default', () => {
+    expect(camerasFiltersNarrowed(rest)).toBe(false)
+  })
+  it('for each of the three, alone', () => {
+    expect(camerasFiltersNarrowed({ ...rest, bucket: 'fav' })).toBe(true)
+    expect(camerasFiltersNarrowed({ ...rest, motionOrder: true })).toBe(true)
+    expect(camerasFiltersNarrowed({ ...rest, reelKind: 'all' })).toBe(true)
+    expect(camerasFiltersNarrowed({ ...rest, reelKind: 'selection' })).toBe(true)
+  })
+  it('a stale bucket is All, so it does not offer Reset', () => {
+    expect(camerasFiltersNarrowed({ ...rest, bucket: 'l:garden' })).toBe(false)
   })
 })

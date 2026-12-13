@@ -54,17 +54,6 @@ export const REEL_BLOCK_PADDING_BOTTOM = SPACING.sm
 export const RECENT_REEL_TEST_ID = 'cameras-recent-reel'
 
 /**
- * Marker on the dot the collapsed Cameras FAB draws when the reel is NARROWED.
- *
- * A closed speed-dial shows nothing, so without this the one bit of state that
- * changes what the strip contains would be invisible until the operator
- * happened to open the menu — the quiet short list this whole change set is
- * about. Its ABSENCE is the assertion that matters, which is why it is a node
- * and not a style.
- */
-export const REEL_FILTER_DOT_TEST_ID = 'cameras-reel-filter-dot'
-
-/**
  * Height of the whole "Recent" block on the Cameras page, loaded or not.
  *
  * Constant for a given card width by construction: every term is either a

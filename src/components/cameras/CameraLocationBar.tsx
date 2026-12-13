@@ -2,7 +2,7 @@ import React, { memo, useMemo } from 'react'
 import { ScrollView, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
-import { Activity, Heart } from '../../lib/icons.js'
+import { Activity, Heart, ListFilter, X } from '../../lib/icons.js'
 import { SPACING } from '../../theme/tokens.js'
 import { FilterChip } from '../ui/FilterChip.js'
 import { Selector, type SelectorIconRenderer } from '../ui/selector/index.js'
@@ -41,6 +41,12 @@ export interface CameraLocationBarProps {
    *  the selected row shows, so pressing it never clears the selection. */
   readonly motionOrder: boolean
   readonly onToggleMotionOrder: () => void
+  /** The reel filter chip: opens the reel filter sheet; `active` while the reel is narrowed. */
+  readonly reelFilterActive: boolean
+  readonly onOpenReelFilter: () => void
+  /** Reset, first in the bar, only while something is off its default. */
+  readonly showReset: boolean
+  readonly onReset: () => void
 }
 
 const ICON_SIZE = 16
@@ -52,6 +58,10 @@ export const CameraLocationBar = memo(function CameraLocationBar({
   areas = null,
   motionOrder,
   onToggleMotionOrder,
+  reelFilterActive,
+  onOpenReelFilter,
+  showReset,
+  onReset,
 }: CameraLocationBarProps) {
   const { t } = useTranslation()
 
@@ -88,6 +98,11 @@ export const CameraLocationBar = memo(function CameraLocationBar({
       contentContainerStyle={styles.row}
       accessibilityLabel={t('v2.cameras.locationFilter', 'Filter by location')}
     >
+      {/* FIRST, so it never moves under the thumb: the same chip as the Library's
+          Reset (`LibraryFilterBar`), icon and word. */}
+      {showReset ? (
+        <FilterChip label={t('common.reset')} icon={X} active={false} onPress={onReset} />
+      ) : null}
       <Selector
         kind="single"
         label={t('v2.cameras.locationFacet', 'Location')}
@@ -108,6 +123,12 @@ export const CameraLocationBar = memo(function CameraLocationBar({
         icon={Activity}
         active={motionOrder}
         onPress={onToggleMotionOrder}
+      />
+      <FilterChip
+        label={t('v2.cameras.reelFilter', 'Recent events')}
+        icon={ListFilter}
+        active={reelFilterActive}
+        onPress={onOpenReelFilter}
       />
     </ScrollView>
   )
