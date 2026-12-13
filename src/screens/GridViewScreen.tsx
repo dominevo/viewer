@@ -68,6 +68,7 @@ import { resolveDetailLayoutMode } from '../screens/camera-detail/detail-layout.
 import { computeWideDetailSizes } from '../screens/camera-detail/wide-detail-sizes.js'
 import { shouldRestorePortraitLock, useScreenMinSide } from '../hooks/use-responsive.js'
 import { GridLiveEmbed } from '../grid-embed/GridLiveEmbed.js'
+import { heldAsPosters, reconcileLive, swapLive, wallLiveBudget } from '../grid/wall-stream-budget.js'
 import { GridControlBar } from '../components/grid/GridControlBar.js'
 import { GridShareDialog } from '../components/grid/GridShareDialog.js'
 import { useServer } from '../app/ServerProvider.js'
@@ -511,12 +512,25 @@ export function GridViewScreen({
     if (screenActive) return pausedIds
     return new Set([...pausedIds, ...wallCameras.map((c) => c.id)])
   }, [screenActive, pausedIds, wallCameras])
+  // The Wall plays at most `budget` tiles live; the rest are posters until one
+  // is tapped (it then takes the slot of the tile live the longest). A grid
+  // opened on its own is not budgeted.
+  const liveBudget = tab === undefined ? Number.POSITIVE_INFINITY : wallLiveBudget(winW)
+  const [liveIds, setLiveIds] = useState<readonly number[]>([])
+  const wallLive = useMemo(() => reconcileLive(liveIds, wallIds, liveBudget), [liveIds, wallIds, liveBudget])
+  const posterIds = useMemo(() => heldAsPosters(wallIds, wallLive), [wallIds, wallLive])
   const embedPausedIds = useMemo(
-    () =>
-      heldTileIds(gateCameras, { pausedIds: wallPausedIds, startedIds }),
-    [gateCameras, wallPausedIds, startedIds],
+    () => {
+      const held = heldTileIds(gateCameras, { pausedIds: wallPausedIds, startedIds })
+      return posterIds.size === 0 ? held : [...new Set([...held, ...posterIds])]
+    },
+    [gateCameras, wallPausedIds, startedIds, posterIds],
   )
   const togglePauseTile = (id: number): void => {
+    if (posterIds.has(id)) {
+      setLiveIds(swapLive(wallLive, id, liveBudget))
+      return
+    }
     // ONE decision, taken in the gate: on a tile held by default (asleep or
     // not yet known) that has never run, this press means START (and wakes the
     // camera); everywhere else it is the ordinary pause/resume it always was.
