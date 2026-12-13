@@ -59,6 +59,7 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
         appId: request.appId,
         apnsToken: request.apnsToken,
         hubId: relay.hubId,
+        appVersion: deps.identity.describe().appVersion,
       })
       if (!registered.ok) return registered
       const { relayDeviceId, sendCredential, appAttestKeyId } = registered.value

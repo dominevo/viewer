@@ -94,6 +94,60 @@ describe('relay client: register', () => {
     expect(JSON.parse(t.calls[1]?.init.body ?? '')).not.toHaveProperty('hubId')
   })
 
+  it('carries the app version in the body when known, outside the attested string', async () => {
+    const t = setup([
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 201, body: REGISTERED },
+    ])
+    await t.client.register({ appId: 'app.example', apnsToken: 'ab12', hubId: 'hub-uuid-0001', appVersion: '1.4.2 (87)' })
+    expect(JSON.parse(t.calls[1]?.init.body ?? '')).toHaveProperty('appVersion', '1.4.2 (87)')
+    expect(t.hashes.attest[0]?.[1]).toBe(
+      b64Sha(canonicalRegistration({ challenge: CHALLENGE, appId: 'app.example', hubId: 'hub-uuid-0001', apnsToken: 'ab12' })),
+    )
+  })
+
+  it('omits an empty app version and truncates one past the relay limit', async () => {
+    const empty = setup([
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 201, body: REGISTERED },
+    ])
+    await empty.client.register({ appId: 'app.example', apnsToken: 'ab12', hubId: null, appVersion: '' })
+    expect(JSON.parse(empty.calls[1]?.init.body ?? '')).not.toHaveProperty('appVersion')
+    const long = setup([
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 201, body: REGISTERED },
+    ])
+    await long.client.register({ appId: 'app.example', apnsToken: 'ab12', hubId: null, appVersion: 'v'.repeat(100) })
+    expect(JSON.parse(long.calls[1]?.init.body ?? '').appVersion).toBe('v'.repeat(60))
+  })
+
+  it('carries the app version in the body when known, outside the attested string', async () => {
+    const t = setup([
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 201, body: REGISTERED },
+    ])
+    await t.client.register({ appId: 'app.example', apnsToken: 'ab12', hubId: 'hub-uuid-0001', appVersion: '1.4.2 (87)' })
+    expect(JSON.parse(t.calls[1]?.init.body ?? '')).toHaveProperty('appVersion', '1.4.2 (87)')
+    expect(t.hashes.attest[0]?.[1]).toBe(
+      b64Sha(canonicalRegistration({ challenge: CHALLENGE, appId: 'app.example', hubId: 'hub-uuid-0001', apnsToken: 'ab12' })),
+    )
+  })
+
+  it('omits an empty app version and truncates one past the relay limit', async () => {
+    const empty = setup([
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 201, body: REGISTERED },
+    ])
+    await empty.client.register({ appId: 'app.example', apnsToken: 'ab12', hubId: null, appVersion: '' })
+    expect(JSON.parse(empty.calls[1]?.init.body ?? '')).not.toHaveProperty('appVersion')
+    const long = setup([
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 201, body: REGISTERED },
+    ])
+    await long.client.register({ appId: 'app.example', apnsToken: 'ab12', hubId: null, appVersion: 'v'.repeat(100) })
+    expect(JSON.parse(long.calls[1]?.init.body ?? '').appVersion).toBe('v'.repeat(60))
+  })
+
   it.each([
     [404, 'unsupported'],
     [401, 'unauthorized'],

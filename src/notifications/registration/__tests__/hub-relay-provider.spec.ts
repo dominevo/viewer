@@ -86,7 +86,7 @@ describe('hub relay provider', () => {
       relay: { relayDeviceId: RELAY_ID, sendCredential: CREDENTIAL },
     })
     // the relay saw the hub's anonymous id in the attested registration
-    expect(JSON.parse(t.relayCalls[1]?.init.body ?? '')).toMatchObject({ hubId: 'hub-0001-aaaa', appId: 'app.test' })
+    expect(JSON.parse(t.relayCalls[1]?.init.body ?? '')).toMatchObject({ hubId: 'hub-0001-aaaa', appId: 'app.test', appVersion: '1.0' })
     expect(result).toEqual({
       ok: true,
       registration: { deviceId: '42', keyFingerprint: 'fp-one', relayDeviceId: RELAY_ID, appAttestKeyId: 'attest-key' },

@@ -52,8 +52,18 @@ export interface RelayRegistered {
   readonly appAttestKeyId: string
 }
 
+/** The relay's cap on the optional app version string (not part of the attested canonical string). */
+export const RELAY_APP_VERSION_MAX = 60
+
+export interface RelayRegisterInput {
+  readonly appId: string
+  readonly apnsToken: string
+  readonly hubId: string | null
+  readonly appVersion?: string
+}
+
 export interface RelayClient {
-  register(input: { appId: string; apnsToken: string; hubId: string | null }): Promise<RelayResult<RelayRegistered>>
+  register(input: RelayRegisterInput): Promise<RelayResult<RelayRegistered>>
   updateToken(input: { relayDeviceId: string; appAttestKeyId: string; apnsToken: string }): Promise<RelayResult<void>>
   /**
    * The phone's CALL token (PushKit), by assertion; `null` withdraws it. A separate call from the alert token: the
@@ -154,7 +164,7 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
   }
 
   return {
-    async register({ appId, apnsToken, hubId }) {
+    async register({ appId, apnsToken, hubId, appVersion }) {
       const issued = await challenge()
       if (!issued.ok) return issued
       let keyId: string
@@ -173,6 +183,7 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
         appId,
         apnsToken,
         ...(hubId === null ? {} : { hubId }),
+        ...(appVersion === undefined || appVersion === '' ? {} : { appVersion: appVersion.slice(0, RELAY_APP_VERSION_MAX) }),
       })
       const answer = await send(`${API_PREFIX}/devices`, {
         method: 'POST',
