@@ -75,21 +75,17 @@ import { useTimelinePanels } from './use-timeline-panels.js'
 import {
   clampZoomIndex,
   heatmapCursorFraction,
-  TIMELINE_ROW_HEIGHT,
 } from './mock-data.js'
-import { layoutAnchorMs, mappedEpochToOffset, type TimelineEpochMap } from './timeline-geometry.js'
+import { layoutAnchorMs } from './timeline-geometry.js'
 import { dayFractionToEpoch, epochToDayFraction } from './heatmap-scrub.js'
 import { useTimelineZoom } from './core/use-timeline-zoom.js'
+import { useTimelineCursorScroll } from './core/use-timeline-cursor-scroll.js'
+import { CLIP_AXIS_MIN_GAP_MS, useTimelineListAxis } from './core/use-timeline-list-axis.js'
 import { MAX_LOOKBACK_DAYS, useTimelineDayWindow } from './core/use-timeline-day-window.js'
 import { useTimelineCursorMotion } from './core/use-timeline-cursor-motion.js'
 import { beginAutoZoom, mapAutoZoomSample } from '../../../utils/auto-zoom-map.js'
 import type { TimelineZoomMode } from './timeline-zoom-mode.js'
 import { clipsModeDefaultFor } from './clips-mode-default.js'
-import {
-  cardCenterScrollOffsetPx,
-  holdsTapPlacement,
-  type TapPlacement,
-} from './timeline-card-centering.js'
 import { clipExitResumeMs } from '../../../clips/clip-exit-resume.js'
 import { useRecordingMode, useRecordingAvailability } from '../../../data/use-recording.js'
 import { useTimelineScrub } from './use-timeline-scrub.js'
@@ -185,9 +181,6 @@ import {
 import { clipAtEpoch, clipDayCoverage } from '../../../clips/clip-pick.js'
 import {
   buildClipAxis,
-  clipAxisEpochToOffset,
-  clipAxisOffsetToEpoch,
-  clipAxisTicks,
 } from '../../../clips/clip-axis.js'
 import {
   DEFAULT_END_GUARD_MS,
@@ -630,18 +623,6 @@ const MIN_CLUSTER_HEIGHT_PX = 8
  * stops looking for the render cost.
  */
 const CLUSTER_WINDOW_MARGIN_PX = 80
-
-/**
- * Shortest hole clips mode LABELS on its compressed axis.
- *
- * One constant for both readers: the axis decides which gaps are collapsed
- * time (and counts them into `collapsedMs`), and the scroller draws an
- * "⋯ 2h 14m" marker for exactly those. Two literals would eventually disagree,
- * and the visible result — a labelled gap the axis never collapsed, or a
- * collapsed one with no marker — reads as a rendering bug rather than a
- * mismatch of two numbers.
- */
-const CLIP_AXIS_MIN_GAP_MS = 2_000
 
 export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimelineProps) {
   const { t } = useTranslation()
@@ -1354,34 +1335,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     return eventClusters
   }, [clipAxis, derivedClips, eventClusters])
 
-  const epochMap = useMemo((): TimelineEpochMap | null => {
-    if (clipAxis === null) return null
-    return {
-      epochToOffset: (epochMs) => clipAxisEpochToOffset(clipAxis, epochMs),
-      offsetToEpoch: (offsetY) => clipAxisOffsetToEpoch(clipAxis, topMs, offsetY),
-      contentSpanPx: clipAxis.contentSpanPx,
-    }
-  }, [clipAxis, topMs])
-
-  const gapMarkers = useMemo(() => {
-    if (clipAxis === null) return undefined
-    return clipAxis.slots
-      .filter(
-        (s): s is Extract<typeof s, { kind: 'gap' }> =>
-          s.kind === 'gap' && s.durationMs >= CLIP_AXIS_MIN_GAP_MS,
-      )
-      .map((s) => ({ topPx: s.topPx, heightPx: s.heightPx, durationMs: s.durationMs }))
-  }, [clipAxis])
-
-  // Clips-mode ruler: "discontinuous is fine as long as it is continuous
-  // within one clip's interval" (operator). Regular hour ticks would lie on
-  // this compressed axis — `clipAxisTicks` derives ticks PER CLIP from that
-  // clip's own linear scale instead, and never inside a gap. Same target
-  // spacing as the linear axis's own row grid, for a comparable ruler density.
-  const clipTicks = useMemo(() => {
-    if (clipAxis === null) return undefined
-    return clipAxisTicks(clipAxis, { targetSpacingPx: TIMELINE_ROW_HEIGHT })
-  }, [clipAxis])
+  const { epochMap, gapMarkers, axisTicks: clipTicks } = useTimelineListAxis(clipAxis, topMs)
 
   // ─── Cursor proximity (playhead → cluster) ──────────────────────────────
   // This is a subtle selection cue only; cluster geometry never scales. LIVE is excluded to avoid permanent
@@ -1774,130 +1728,19 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   })
 
   const scrollListTo = scrub.scrollListTo
-  const onGoLive = props.onGoLive
-
-  // Keep the scrub/playhead epoch under the indicator when the range ladder
-  // moves (Auto or a manual pick). Without this the new pxPerHour leaves the
-  // same scroll offset pointing at a different moment.
-  const prevZoomForScrollRef = useRef(zoomIndex)
-  useEffect(() => {
-    if (prevZoomForScrollRef.current === zoomIndex) return
-    prevZoomForScrollRef.current = zoomIndex
-    const epoch = lastScrubEpochRef.current ?? props.activeEpoch ?? topMs
-    scrollListTo(mappedEpochToOffset(epoch, topMs, zoomIndex, epochMap), false)
-  }, [zoomIndex, topMs, epochMap, scrollListTo, props.activeEpoch])
-
-  // ─── "si centri per mostrarla in mezzo" ─────────────────────────────────
-  //
-  // > *"vorrei che al click su una clip la timeline si centri per mostrarla in
-  // > mezzo"* — the operator, 2026-09-23.
-  //
-  // ONE deliberate move, at the tap, and nothing afterwards. The rule and the
-  // geometry it is derived from are `timeline-card-centering.ts`; this is the
-  // dispatch, and it goes through `scrollListTo` for a reason that is the
-  // whole point of the file arm: it moves the LIST without touching the
-  // playback pointer. A file clip leaves `activeClipId` null and detaches the
-  // machine (D570), so an `onSeek` here would seek the recorded session behind
-  // the picture — the defect `clip-tap.ts` exists to prevent.
-  //
-  // `tapPlacementRef` is what makes the move survive on the SEEK arm: see the
-  // follower below.
-  const tapPlacementRef = useRef<TapPlacement | null>(null)
-  const cursorDrawn = clipsSurface.playhead
-  const centreTappedCard = useCallback(
-    (cluster: PositionedCluster): void => {
-      const offset = cardCenterScrollOffsetPx({
-        cardTopPx: cluster.topPx,
-        cardHeightPx: cluster.heightPx,
-        indicatorOffsetPx: indicatorPx,
-        viewportHeightPx: viewportHeight,
-        // The ONE authority on whether there is a mark on the glass (D606) —
-        // a body of files draws none, so "in mezzo" is the viewport's middle.
-        cursorDrawn,
-      })
-      // `null` = an unmeasured body. Do nothing rather than scroll to a
-      // position derived from a measurement that does not exist (D393).
-      if (offset === null) return
-      scrollListTo(offset, true)
-    },
-    [indicatorPx, viewportHeight, cursorDrawn, scrollListTo],
-  )
-
-  const handleGoToLive = useCallback(() => {
-    tapPlacementRef.current = null
-    scrollListTo(0, true)
-    onGoLive() // remount the player back to the live edge (not just scroll)
-  }, [onGoLive, scrollListTo])
-
-  // ─── Auto-follow: the machine moved the position (playback advancing / a seek
-  // landed) → scroll to it. Only during 'playback' — while 'seeking' the USER
-  // drives the list, and while 'live' offset 0 already tracks the advancing edge.
-  const mode = props.mode
-  useEffect(() => {
-    if (mode !== 'playback') return
-    if (activeEpoch === null) return
-    // …unless a tap has just PLACED the list and the playhead is still inside
-    // the clip that tap asked for. The follower's target is the epoch's
-    // offset, which for a clip's start IS the card's bottom edge — so without
-    // this the centring above would be undone on the first position report
-    // and read as a bounce, not a move. The hold is bounded by the clip's own
-    // window (`holdsTapPlacement`): the moment playback runs past it the
-    // sequencer, not the operator, chose what is on screen, and the follower
-    // takes the list back — which is what brings the next card into view.
-    if (holdsTapPlacement(tapPlacementRef.current, activeEpoch)) return
-    tapPlacementRef.current = null
-    scrollListTo(mappedEpochToOffset(activeEpoch, topMs, zoomIndex, epochMap), false)
-  }, [mode, activeEpoch, topMs, zoomIndex, scrollListTo, epochMap])
-
-  // ─── A held CLIP gets no follow, and its scroll commands nothing ────────
-  //
-  // > *"Rimuoviamo decisamente il cursore per la modalità clip e l'hook dello
-  // > scroll, anche verso il live, non deve fare alcuna azione"* — the
-  // > operator, 2026-09-23, after a day of it on his phone.
-  //
-  // There WAS a second follower here (`clip-follow.ts`, deleted with this
-  // note): while a native file held the frame the list scrolled itself so the
-  // running clip's instant sat on the cursor, a finger broke the hook, and the
-  // cursor pill offered it back. It worked as designed and the design was
-  // wrong — a follow that moves the list while the operator is reading it
-  // fights the one gesture the surface is for, which is finding the NEXT clip.
-  //
-  // So on this surface the list is inert in both directions: nothing scrolls
-  // it but the finger, and the finger commands nothing. The scrub was already
-  // refused at the source (`clipsSurface.scrub`); the live-edge SNAP is
-  // refused with it just below — scrolling to the top of a clip list must not
-  // remount the player onto the live stream, which is the "anche verso il
-  // live" half of the verdict.
-  //
-  // The effect ABOVE is untouched: a DERIVED clip is played by seeking our own
-  // footage, so it is the machine's `playback` follower on the epoch axis, and
-  // there a drag really is a seek.
-
-  // ─── Changing AXIS re-anchors the list on the current position ───────────
-  //
-  // The linear day and the compressed clips axis share no geometry: an offset
-  // that reads 14:07 on one is the oldest clip on the other, and the compressed
-  // axis is a few hundred px where the linear one is thousands. The surviving
-  // scroll offset is therefore CLAMPED by the ScrollView the instant the axis
-  // changes, which emits a scroll event that `use-timeline-scrub` cannot tell
-  // from a finger — so it began a scrub and committed a seek. Tapping the
-  // clapperboard while watching 14:07 threw the player onto last night's oldest
-  // clip; leaving clips mode threw it somewhere else again.
-  //
-  // `scrollListTo` marks the scroll as OURS, and that is the point: the clamp
-  // that follows is then not read as a scrub. Triggered on the AXIS, not on the
-  // mode flag — the axis is null until the first clip is derived, so a list
-  // that arrives after the toggle changes the geometry a second time.
-  const compressedAxis = epochMap !== null
-  const compressedAxisRef = useRef(compressedAxis)
-  useEffect(() => {
-    if (compressedAxisRef.current === compressedAxis) return
-    compressedAxisRef.current = compressedAxis
-    // The axis a tap placed the list on no longer exists; its offsets mean
-    // nothing here.
-    tapPlacementRef.current = null
-    scrollListTo(mappedEpochToOffset(activeEpoch ?? topMs, topMs, zoomIndex, epochMap), false)
-  }, [compressedAxis, activeEpoch, topMs, zoomIndex, epochMap, scrollListTo])
+  const { tapPlacementRef, centreTappedCard, handleGoToLive } = useTimelineCursorScroll({
+    mode: props.mode,
+    activeEpoch,
+    topMs,
+    zoomIndex,
+    epochMap,
+    scrollListTo,
+    onGoLive: props.onGoLive,
+    lastScrubEpochRef,
+    indicatorPx,
+    viewportHeight,
+    cursorDrawn: clipsSurface.playhead,
+  })
 
   // Tap a cluster card → seek to it. The machine arms the seek anchor, so the
   // feeder's snap-to-nearest-footage report only moves the playhead if it lands

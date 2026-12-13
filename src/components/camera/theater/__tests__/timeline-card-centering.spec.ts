@@ -243,10 +243,17 @@ describe('holdsTapPlacement — one deliberate move, and nothing afterwards', ()
  * five.
  */
 describe('TheaterTimeline runs the centring', () => {
-  const src = readFileSync(
+  const hostSrc = readFileSync(
     new URL('../TheaterTimeline.tsx', import.meta.url).pathname,
     'utf8',
   )
+  // The centring, the follower and the go-live snap live in the core hook the
+  // host calls; the tap handler that arms the placement stays in the host.
+  const coreSrc = readFileSync(
+    new URL('../core/use-timeline-cursor-scroll.ts', import.meta.url).pathname,
+    'utf8',
+  )
+  const src = `${hostSrc}\n${coreSrc}`
   /**
    * The same file with every comment removed.
    *
@@ -277,7 +284,7 @@ describe('TheaterTimeline runs the centring', () => {
   it('reads the cursor from the ONE authority that decides whether it is drawn', () => {
     // Not `clipsMode`, not `isLive`: the question is whether a mark is DRAWN,
     // and `resolveClipsSurface` is the only thing that answers it (D606).
-    expect(code).toContain('const cursorDrawn = clipsSurface.playhead')
+    expect(code).toContain('cursorDrawn: clipsSurface.playhead')
     const at = code.indexOf('cardCenterScrollOffsetPx({')
     expect(at).toBeGreaterThan(-1)
     expect(code.slice(at, at + 400)).toContain('cursorDrawn,')

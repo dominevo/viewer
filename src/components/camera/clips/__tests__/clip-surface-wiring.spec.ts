@@ -271,7 +271,8 @@ describe('switching the axis cannot commit a seek', () => {
     // content height changes, and `use-timeline-scrub` cannot tell that scroll
     // from a finger — so the clapperboard used to throw the player onto the
     // oldest clip. A programmatic scroll is not read as a scrub.
-    const src = code(THEATER)
+    // The re-anchor lives in the core hook the theater calls.
+    const src = code(join(SRC, 'components', 'camera', 'theater', 'core', 'use-timeline-cursor-scroll.ts'))
     expect(src).toContain('compressedAxisRef')
     expect(src).toContain('scrollListTo(mappedEpochToOffset(activeEpoch ?? topMs')
   })
