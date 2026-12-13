@@ -72,13 +72,10 @@ import {
   type TimelineSingleCameraBindings,
 } from './TimelineBodyPanel.js'
 import { useTimelinePanels } from './use-timeline-panels.js'
-import {
-  clampZoomIndex,
-  heatmapCursorFraction,
-} from './mock-data.js'
+import { clampZoomIndex } from './mock-data.js'
 import { layoutAnchorMs } from './timeline-geometry.js'
-import { dayFractionToEpoch, epochToDayFraction } from './heatmap-scrub.js'
 import { useTimelineZoom } from './core/use-timeline-zoom.js'
+import { useTimelineHeatmap } from './core/use-timeline-heatmap.js'
 import { useTimelineCursorScroll } from './core/use-timeline-cursor-scroll.js'
 import { CLIP_AXIS_MIN_GAP_MS, useTimelineListAxis } from './core/use-timeline-list-axis.js'
 import { MAX_LOOKBACK_DAYS, useTimelineDayWindow } from './core/use-timeline-day-window.js'
@@ -120,8 +117,7 @@ import {
   autoWalkVerdict,
   walkReadiness,
 } from './lookback-walk.js'
-import { composeHeatmapBins, filterDetectionsByKind } from './event-highlights.js'
-import { usePaletteView } from '../../../../shared/palette.js'
+import { filterDetectionsByKind } from './event-highlights.js'
 import { filterEventsByZone, resolveFrameSize, zonePillAction } from './zone-filter.js'
 import { collapseToMacro, expandSelectionToServerClasses } from '../../../data/event-kinds.js'
 import { dateCompactCaption, dateLabel } from '../../../recording/day-nav.js'
@@ -628,7 +624,6 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   const { t } = useTranslation()
   const dateLocale = useDateLocale()
   const { colors } = useTheme()
-  const palette = usePaletteView()
   // Live edge = real wall-clock now, ADVANCING every second — the SINGLE time
   // reference for the whole surface (live-edge tick, day window, heatmap bins +
   // cursor, indicator, go-live decision), so nothing freezes at mount and drifts
@@ -1549,16 +1544,6 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     setDismissedFaults((prev) => (prev.includes(source) ? prev : [...prev, source]))
   }, [])
 
-  // The heatmap + scrub geometry span the FULL day window, NOT the recorded
-  // span — so midnight is always the left edge. Coverage draws as bands within.
-  const cursorFraction = useMemo(() => {
-    const epoch = props.activeEpoch
-    if (epoch === null) return heatmapCursorFraction(nowMs)
-    // SAME mapping the tap-seek inverts (see `fractionToEpoch`) so a tap at f and
-    // the cursor for the resulting epoch land on the exact same pixel.
-    return epochToDayFraction(epoch, dayWindow.from, dayWindow.to)
-  }, [props.activeEpoch, dayWindow, nowMs])
-
   // ─── Scroll ⇄ playback plumbing ─────────────────────────────────────────
   // Press feedback for the vertical timeline's scrub is wired HERE rather than
   // inside `use-timeline-scrub`, and that placement is load-bearing: that module
@@ -2074,28 +2059,40 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     [props.mode, liveCapture, exportSelection, selectionView, isAdmin, props.onSnapshot],
   )
 
-  // Tap/scrub the heatmap → the EXACT pointed time over the day window. Natural
-  // navigation: never snapped to the nearest recorded segment.
-  const fractionToEpoch = useCallback(
-    (fraction: number): number => dayFractionToEpoch(fraction, dayWindow.from, dayWindow.to),
-    [dayWindow.from, dayWindow.to],
+  // Heatmap detections share the SAME filtered events as the vertical-timeline
+  // clusters, projected onto the VIEWED day — so density, markers and clusters
+  // always agree. The motion/audio chips gate them.
+  const showDetections = filterAll || filter.has('motion')
+  const showAudioActivity = filterAll || filter.has('audio')
+  const dayDetections = useMemo(
+    () => (showDetections ? filteredEvents : []),
+    [showDetections, filteredEvents],
   )
-  const onScrubBegin = props.onScrubBegin
-  const onScrubMove = props.onScrubMove
-  const onScrubCommit = props.onScrubCommit
-  const handleSeekFraction = useCallback(
-    (fraction: number): void => onSeek(fractionToEpoch(fraction), 'heatmap'),
-    [fractionToEpoch, onSeek],
-  )
-  const handleScrubStart = useCallback((): void => onScrubBegin('heatmap'), [onScrubBegin])
-  const handleScrubFraction = useCallback(
-    (fraction: number): void => onScrubMove(fractionToEpoch(fraction), 'heatmap'),
-    [fractionToEpoch, onScrubMove],
-  )
-  const handleScrubEndFraction = useCallback(
-    (fraction: number): void => onScrubCommit(fractionToEpoch(fraction), 'heatmap'),
-    [fractionToEpoch, onScrubCommit],
-  )
+
+  const {
+    cursorFraction,
+    fractionToEpoch,
+    handleSeekFraction,
+    handleScrubStart,
+    handleScrubFraction,
+    handleScrubEndFraction,
+    bins,
+  } = useTimelineHeatmap({
+    activeEpoch: props.activeEpoch,
+    nowMs,
+    dayWindow,
+    onSeek,
+    onScrubBegin: props.onScrubBegin,
+    onScrubMove: props.onScrubMove,
+    onScrubCommit: props.onScrubCommit,
+    detections: dayDetections,
+    motion: activity.motion,
+    audio: activity.audio,
+    showMotion: showDetections,
+    showAudio: showAudioActivity,
+    classToMacro,
+  })
+
 
   // ─── The day strip over a body of FILES ─────────────────────────────────
   //
@@ -2123,30 +2120,6 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
       openFileInFrame(clip)
     },
     [stripClips, fractionToEpoch, openFileInFrame],
-  )
-
-  // Heatmap detections share the SAME filtered events as the vertical-timeline
-  // clusters, projected onto the VIEWED day — so density, markers and clusters
-  // always agree. The motion/audio chips gate them.
-  const showDetections = filterAll || filter.has('motion')
-  const showAudioActivity = filterAll || filter.has('audio')
-  const dayDetections = useMemo(
-    () => (showDetections ? filteredEvents : []),
-    [showDetections, filteredEvents],
-  )
-  // The SAME composition the on-demand overlay's tape uses: a chip that is off
-  // supplies no buckets, which `composeHeatmapBins` treats exactly as an empty
-  // lane. The three lanes are not assembled twice in this app.
-  const bins = useMemo(
-    () =>
-      composeHeatmapBins({
-        dayStartMs: dayFrom,
-        detections: dayDetections,
-        motion: showDetections ? activity.motion : [],
-        audio: showAudioActivity ? activity.audio : [],
-        classToMacro,
-      }),
-    [dayDetections, dayFrom, showDetections, showAudioActivity, activity.audio, activity.motion, classToMacro, palette],
   )
 
   // The lanes the cursor actually meets at its time: only those get a dot.

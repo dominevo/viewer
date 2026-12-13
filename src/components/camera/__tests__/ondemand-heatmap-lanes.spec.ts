@@ -45,7 +45,10 @@ describe('the on-demand overlay feeds its tape the density lanes', () => {
 
 describe('and the composition is shared, not copied', () => {
   it('the theater builds its bins through the same one function', () => {
-    const theater = read('src/components/camera/theater/TheaterTimeline.tsx')
+    // The timeline core's heatmap hook is where the theater builds its bins.
+    const theater =
+      read('src/components/camera/theater/TheaterTimeline.tsx') +
+      read('src/components/camera/theater/core/use-timeline-heatmap.ts')
     expect(theater).toContain('composeHeatmapBins')
     // The inline three-step assembly is gone — two surfaces, one derivation.
     expect(theater).not.toContain('objectEventsToHeatmapBins(')
