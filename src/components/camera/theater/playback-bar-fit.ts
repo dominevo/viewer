@@ -215,8 +215,21 @@ const PRIMARY = PLAY_HIT
 const LEADING = 70
 /** The speed chip with a short label ("1×" draws 49). */
 const RATE_CHIP = 52
-/** The quality chip: two short lines (choice over served) and a chevron — first-paint estimate. */
-const QUALITY_CHIP = 52
+/**
+ * The quality chip: two short lines (the choice over the stream served) and a
+ * chevron — the first-paint estimate, until the bar measures the chip itself.
+ * The text is the widest label either catalogue has ("Medium", "Media",
+ * "Bassa": 6 characters of 11 pt bold at ~7 each, letter-spacing included),
+ * the rest is the chip's own padding, chevron, gap and border.
+ */
+const QUALITY_LABEL_WIDEST = 6 * 7
+const QUALITY_CHIP = QUALITY_LABEL_WIDEST + 2 * SPACING.sm + 13 + SPACING.xs + 2
+/**
+ * The two lines' line height, as a multiple of their font size. Set on both
+ * lines so the pair is 2 × this × the font and fits the chip's fixed height
+ * (`CHIP_HEIGHT`, less its border) at every scale — the spec walks them.
+ */
+export const QUALITY_LINE_HEIGHT_RATIO = 1.15
 /** Accept with its duration: "0:12" draws 62.5; room for a longer one. */
 const ACCEPT_CHIP = 72
 

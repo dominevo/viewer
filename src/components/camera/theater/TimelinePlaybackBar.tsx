@@ -75,6 +75,7 @@ import {
   playbackBarFit,
   playbackBarGapSet,
   playbackBarQualityPlace,
+  QUALITY_LINE_HEIGHT_RATIO,
   playbackBarSideWidths,
   type PlaybackBarMeasured,
 } from './playback-bar-fit.js'
@@ -839,11 +840,16 @@ export function TimelinePlaybackBar({
     })
 
   /** Wrapped row 1, right: the quality chip, in the badge's place. */
+  const qualityLine = Math.round(ui.font.xs * QUALITY_LINE_HEIGHT_RATIO)
   const qualityEl =
     qualityChipSpec === null || !qualityChipOffered ? null : (
-      <View style={styles.speedAnchor} onLayout={onQualityLayout}>
+      <View style={styles.speedAnchor}>
+        {/* Measured on the CHIP, not its slot: the chip never shrinks
+            (`styles.chip`), so a slot squeezed by the row cannot feed a
+            clipped width back into the fit. */}
         <Pressable
           ref={qualityAnchorRef}
+          onLayout={onQualityLayout}
           testID={QUALITY_TEST_ID}
           onPress={() => setOpenMenu((m) => (m === 'quality' ? 'none' : 'quality'))}
           style={[
@@ -864,7 +870,7 @@ export function TimelinePlaybackBar({
           <View style={styles.qualityText}>
             <Text
               numberOfLines={1}
-              style={[styles.chipStrong, { fontSize: ui.font.xs, color: colors.foreground }]}
+              style={[styles.chipStrong, { fontSize: ui.font.xs, lineHeight: qualityLine, color: colors.foreground }]}
             >
               {qualityChipSpec.choice}
             </Text>
@@ -875,6 +881,7 @@ export function TimelinePlaybackBar({
                   styles.chipStrong,
                   {
                     fontSize: ui.font.xs,
+                    lineHeight: qualityLine,
                     color: qualityChipSpec.degraded ? colors.warning : colors.foregroundMuted,
                   },
                 ]}

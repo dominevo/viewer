@@ -165,7 +165,7 @@ describe('wrapped, with room (390pt, small): transport · quality', () => {
 
 describe('wrapped row 2: the record actions drawn out', () => {
   it('draws one chip per menu action instead of the dot, and they call the menu’s handler', () => {
-    const { root, onMenuAction } = mountBar(390, 'small')
+    const { root, onMenuAction } = mountBar(420, 'small')
     expect(byId(root, RECORD_TEST_ID)).toBeNull()
     fireEvent.click(byId(root, `${RECORD_TEST_ID}-snapshot`)!)
     fireEvent.click(byId(root, `${RECORD_TEST_ID}-selectExport`)!)
@@ -173,7 +173,7 @@ describe('wrapped row 2: the record actions drawn out', () => {
   })
 
   it('an armed capture still shows Discard + Accept and no actions', () => {
-    const { root } = mountBar(390, 'small', { record: recordBinding({ active: true, kind: 'capture' }) })
+    const { root } = mountBar(420, 'small', { record: recordBinding({ active: true, kind: 'capture' }) })
     expect(byId(root, `${RECORD_TEST_ID}-snapshot`)).toBeNull()
   })
 })

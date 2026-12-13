@@ -5,6 +5,7 @@ import {
   playbackBarSideWidths,
   playbackBarQualityPlace,
   playbackBarGapSet,
+  QUALITY_LINE_HEIGHT_RATIO,
   acceptMeasuredWidth,
   estimateWidestBar,
   NARROWEST_BAR_WIDTH,
@@ -379,9 +380,20 @@ describe('the wrapped bar draws its first row and the record actions out (planni
     }
   })
 
-  it('a 390pt phone at small density carries the sides at the full gaps', () => {
-    const fit = playbackBarFit(phone, withRowOne(theater(phone, 'small')))
-    expect(fit).toMatchObject({ wrap: true, sides: true, gaps: 'normal', centring: 'bar', allowStep: true })
+  it('a 390pt phone at small density carries the sides with the step pair (tight gaps); 420pt has the full gaps', () => {
+    expect(playbackBarFit(phone, withRowOne(theater(phone, 'small')))).toMatchObject({
+      wrap: true,
+      sides: true,
+      allowStep: true,
+      reserveSlots: true,
+    })
+    expect(playbackBarFit(420, withRowOne(theater(420, 'small')))).toMatchObject({
+      wrap: true,
+      sides: true,
+      gaps: 'normal',
+      centring: 'bar',
+      allowStep: true,
+    })
   })
 
   it('390pt MEDIUM in playback keeps the quality chip on row 1 AND the frame-step pair (no audio slot to pay for)', () => {
@@ -437,6 +449,24 @@ describe('the wrapped bar draws its first row and the record actions out (planni
     expect(playbackBarFit(needed, { ...host, scale: scaleForWidth(needed, 'small') }).expandRecord).toBe(true)
     const many = { ...host, recordActions: 12 }
     expect(playbackBarFit(phone, many).expandRecord).toBe(false)
+  })
+
+  it('the first-paint estimate covers the widest label of either language, and two lines fit the chip', () => {
+    const rich = playbackBarTiers(true).find((t) => t.sides)!
+    const host = withRowOne(theater(phone, 'medium'))
+    // A chip measured at 6 characters of 11 pt bold + padding, chevron, gap, border (the widest "Medium"/"Bassa").
+    const scale = host.scale
+    const measuredWidest = scaleDimension(6 * 7 + 2 * 4 + 13 + 2 + 2, scale)
+    const withMeasured = estimateWidestBar(rich, phone, { ...host, measured: { quality: measuredWidest } })
+    expect(estimateWidestBar(rich, phone, host)).toBeGreaterThanOrEqual(withMeasured)
+    // Two lines of the chip's text, at the line height the bar sets, inside the fixed chip height less its border.
+    for (const density of DENSITIES) {
+      for (const width of [240, 320, 390, 480, 840]) {
+        const s = scaleForWidth(width, density)
+        const line = Math.round(scaleDimension(11, s) * QUALITY_LINE_HEIGHT_RATIO)
+        expect(2 * line, `${density} ${width}`).toBeLessThanOrEqual(scaleDimension(CHIP_HEIGHT, s) - 2)
+      }
+    }
   })
 
   it('a measured quality chip replaces the estimate', () => {
