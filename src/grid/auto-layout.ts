@@ -417,6 +417,9 @@ export function resolvePrimaryWallSpan(
   contentH: number,
   aspect: number = DEFAULT_ASPECT,
 ): PrimaryWallSpan {
+  // Judged against the UNIFORM 16:9 cell on purpose: a span tiles 16:9 tracks, and
+  // MIN_SECONDARY_AREA_FRACTION was measured on that baseline (primary-span.spec);
+  // against the justified wall's cells the same floor admits `n − 1` spans.
   const uniform = computeAutoLayout(n, contentW, contentH, aspect)
   if (n < 3 || contentW <= 0 || contentH <= 0 || uniform.cols <= 0) return uniformSpan(uniform)
 

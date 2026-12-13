@@ -738,7 +738,10 @@ export function GridViewScreen({
         onDismiss={dismissPanels}
         accessibilityLabel={t('v2.cameraDetail.close')}
       />
-      {controlBar}
+      {/* Edge to edge, the bar keeps clear of the notch and the home indicator. */}
+      <View pointerEvents="box-none" style={[styles.barLayer, immersive ? safeBarInsets(insets) : null]}>
+        {controlBar}
+      </View>
     </>
   )
 
@@ -888,7 +891,13 @@ function BackChip({ onPress }: { readonly onPress: () => void }) {
   )
 }
 
+/** The bar's layer, inset by the sides a screen drawn edge to edge shares with the system. */
+function safeBarInsets(insets: { readonly left: number; readonly right: number; readonly bottom: number }) {
+  return { left: insets.left, right: insets.right, bottom: insets.bottom }
+}
+
 const styles = StyleSheet.create({
+  barLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   fill: { flex: 1 },
   content: { flex: 1 },
   center: {

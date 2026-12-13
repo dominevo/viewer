@@ -19,8 +19,16 @@ describe('resolveToolbarPlacement', () => {
       orientation: 'vertical',
       offset: 0.5,
     })
-    // phone landscape
-    expect(resolveToolbarPlacement({ position: 'auto', width: 844, height: 390 }).edge).toBe('left')
+    // tablet landscape: tall enough for the whole rail
+    expect(resolveToolbarPlacement({ position: 'auto', width: 1194, height: 834 }).edge).toBe('left')
+  })
+
+  it('auto: a phone in landscape is too short for the rail, so the bar runs along the bottom', () => {
+    expect(resolveToolbarPlacement({ position: 'auto', width: 844, height: 390 })).toEqual({
+      edge: 'bottom',
+      orientation: 'horizontal',
+      offset: 0.5,
+    })
   })
 
   it('auto: a bottom bar in portrait, and on a square window', () => {

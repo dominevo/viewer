@@ -65,9 +65,16 @@ export function parseToolbarOffset(raw: unknown): number | null {
   return typeof raw === 'number' && Number.isFinite(raw) ? clampOffset(raw) : null
 }
 
-/** `auto` decided from the window: landscape → left rail, portrait → bottom. */
+/** A vertical rail of the full control set needs about this much height (a dozen
+ *  34 pt buttons, the gap, the badges and the padding). Shorter than that — a
+ *  phone in landscape — the rail would scroll and hide its last buttons. */
+export const RAIL_MIN_HEIGHT = 480
+
+/** `auto` decided from the window: a landscape window tall enough for the rail →
+ *  left rail; portrait, or a landscape window too short for it → bottom bar,
+ *  which has the whole width to run along. */
 export function autoEdge(width: number, height: number): ToolbarEdge {
-  return width > height ? 'left' : 'bottom'
+  return width > height && height >= RAIL_MIN_HEIGHT ? 'left' : 'bottom'
 }
 
 export function orientationOf(edge: ToolbarEdge): ToolbarOrientation {
