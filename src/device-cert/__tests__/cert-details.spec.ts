@@ -12,15 +12,15 @@ describe('parseCertificate', () => {
     const parsed = parseCertificate(PEM)
     if (parsed.kind !== 'ok') throw new Error('expected ok')
     const d = parsed.details
-    expect(d.serialNumber).toBe('79C218AF58DCCD2C5EC1F9914D0E43DA2EB2ACA0')
+    expect(d.serialNumber).toBe('4F01383537365C785342A1576483D600D04B376C')
     expect(d.fingerprintSha256).toBe(
-      'E6:27:E7:85:99:B1:A3:C1:FA:D1:0E:70:C0:BE:09:98:90:77:B5:A7:98:C5:EC:70:33:B1:BE:44:ED:65:F1:46',
+      '51:0D:5E:71:C4:ED:7E:6F:99:D7:CB:B3:E7:36:27:7A:34:4C:17:D1:9A:68:A9:8A:22:A4:6F:5C:72:37:B6:64',
     )
-    expect(d.subject).toBe("CN=wife's phone, O=CamStack")
-    expect(d.issuer).toBe('O=CamStack, CN=CamStack Device CA')
+    expect(d.subject).toBe("CN=wife's phone, O=Dominevo")
+    expect(d.issuer).toBe('O=Dominevo, CN=Dominevo Device CA')
     expect(d.notBefore).toBe(Date.UTC(2026, 9, 16, 7, 26, 46))
     expect(d.notAfter).toBe(Date.UTC(2027, 9, 16, 7, 26, 46))
-    expect(d.subjectAltNames).toEqual(['camstack:credential:cred-123', 'camstack:user:wife'])
+    expect(d.subjectAltNames).toEqual(['dominevo:credential:cred-123', 'dominevo:user:wife'])
     expect(d.extendedKeyUsage).toEqual(['clientAuth'])
     expect(d.publicKeyAlgorithm).toBe('EC')
     expect(d.curve).toBe('P-256')
@@ -43,10 +43,10 @@ describe('parseCertificate', () => {
     expect(d.serialNumber).toBe(want.serial)
     expect(d.fingerprintSha256).toBe(want.fp)
     expect(d.subject).toBe(`CN=${want.cred}`)
-    expect(d.issuer).toBe('CN=CamStack Device CA')
+    expect(d.issuer).toBe('CN=Dominevo Device CA')
     expect(d.notBefore).toBe(want.nb)
     expect(d.notAfter).toBe(want.na)
-    expect(d.subjectAltNames).toEqual([`camstack:credential:${want.cred}`, `camstack:user:${want.user}`])
+    expect(d.subjectAltNames).toEqual([`dominevo:credential:${want.cred}`, `dominevo:user:${want.user}`])
     expect(d.extendedKeyUsage).toEqual(['clientAuth'])
     expect(d.publicKeyAlgorithm).toBe('EC')
     expect(d.curve).toBe('P-256')

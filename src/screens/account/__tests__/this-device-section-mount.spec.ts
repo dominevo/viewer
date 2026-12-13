@@ -88,8 +88,8 @@ describe('This device section', () => {
     act(() => {
       fireEvent.click(screen.getByText('Certificate details'))
     })
-    expect(screen.getByText('79C218AF58DCCD2C5EC1F9914D0E43DA2EB2ACA0')).toBeTruthy()
-    expect(screen.getByText(/camstack:credential:cred-123\s+camstack:user:wife/)).toBeTruthy()
+    expect(screen.getByText('4F01383537365C785342A1576483D600D04B376C')).toBeTruthy()
+    expect(screen.getByText(/dominevo:credential:cred-123\s+dominevo:user:wife/)).toBeTruthy()
     expect(screen.getByText('EC P-256')).toBeTruthy()
     expect(screen.getByText('Secure Enclave')).toBeTruthy()
     expect(screen.queryByTestId('cert-unreadable')).toBeNull()

@@ -3068,11 +3068,11 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     notes: {
       en: [
         'Playback controls no longer overlap; the speed menu opens on top.',
-        'Sign-in names a wrong or non-CamStack address right away.',
+        'Sign-in names a wrong or non-Dominevo address right away.',
       ],
       it: [
         'I controlli di riproduzione non si sovrappongono; il menu velocità si apre sopra.',
-        "L'accesso segnala subito un indirizzo errato o non CamStack.",
+        "L'accesso segnala subito un indirizzo errato o non Dominevo.",
       ],
     },
   },
@@ -3841,10 +3841,10 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     date: '2026-09-21',
     notes: {
       en: [
-        'Clips from a camera\u2019s own storage play, instead of flashing for an instant and stopping. The hub was asking the wrong source for the file \u2014 CamStack\u2019s own recorder, which has no file behind a clip the camera wrote \u2014 because nothing said which source the clip came from.',
+        'Clips from a camera\u2019s own storage play, instead of flashing for an instant and stopping. The hub was asking the wrong source for the file \u2014 Dominevo\u2019s own recorder, which has no file behind a clip the camera wrote \u2014 because nothing said which source the clip came from.',
       ],
       it: [
-        'Le clip dall\u2019archivio della camera si riproducono, invece di lampeggiare un istante e fermarsi. L\u2019hub chiedeva il file alla sorgente sbagliata \u2014 il registratore di CamStack, che dietro una clip scritta dalla camera non ha alcun file \u2014 perché nessuno diceva da quale sorgente venisse la clip.',
+        'Le clip dall\u2019archivio della camera si riproducono, invece di lampeggiare un istante e fermarsi. L\u2019hub chiedeva il file alla sorgente sbagliata \u2014 il registratore di Dominevo, che dietro una clip scritta dalla camera non ha alcun file \u2014 perché nessuno diceva da quale sorgente venisse la clip.',
       ],
     },
   },
@@ -4085,10 +4085,10 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     date: '2026-09-20',
     notes: {
       en: [
-        'Cameras that keep their own recordings \u2014 on an SD card, or on a Reolink hub \u2014 now show those clips in the app. Pick the source under Timeline \u2192 Clip source; the row only appears on a camera that actually has more than one. Tapping a clip plays the camera\u2019s own file, at the small copy rather than the one thirty times its size, in the same player a saved export opens in. Leaving the setting on CamStack recordings keeps the timeline exactly as it was.',
+        'Cameras that keep their own recordings \u2014 on an SD card, or on a Reolink hub \u2014 now show those clips in the app. Pick the source under Timeline \u2192 Clip source; the row only appears on a camera that actually has more than one. Tapping a clip plays the camera\u2019s own file, at the small copy rather than the one thirty times its size, in the same player a saved export opens in. Leaving the setting on Dominevo keeps the timeline exactly as it was.',
       ],
       it: [
-        'Le camere che conservano registrazioni proprie \u2014 su scheda SD, o su un hub Reolink \u2014 ora mostrano quelle clip nell\u2019app. La sorgente si sceglie in Timeline \u2192 Sorgente clip, e la riga compare solo su una camera che ne ha davvero pi\u00f9 di una. Toccando una clip si riproduce il file della camera stessa, nella copia piccola invece di quella trenta volte pi\u00f9 pesante, nello stesso player con cui si apre un export salvato. Lasciando l\u2019impostazione su Registrazioni CamStack la timeline resta esattamente com\u2019era.',
+        'Le camere che conservano registrazioni proprie \u2014 su scheda SD, o su un hub Reolink \u2014 ora mostrano quelle clip nell\u2019app. La sorgente si sceglie in Timeline \u2192 Sorgente clip, e la riga compare solo su una camera che ne ha davvero pi\u00f9 di una. Toccando una clip si riproduce il file della camera stessa, nella copia piccola invece di quella trenta volte pi\u00f9 pesante, nello stesso player con cui si apre un export salvato. Lasciando l\u2019impostazione su Dominevo la timeline resta esattamente com\u2019era.',
       ],
     },
   },
