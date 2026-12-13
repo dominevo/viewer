@@ -315,8 +315,9 @@ function getCoordinator(): RegistrationCoordinator {
     },
     readCallToken: readVoipToken,
     appId: Constants.expoConfig?.ios?.bundleIdentifier ?? '',
-    // the name the operator confirmed on the first-run screen wins: `register` would otherwise rename the record
+    // the native binary's version, so the hub learns a native upgrade (planning#1172)
     appVersion: () => createPersonalDeviceIdentity().describe().appVersion,
+    // the name the operator confirmed on the first-run screen wins: `register` would otherwise rename the record
     deviceName: () => chosenDeviceName() ?? defaultDeviceName(),
     onState: (state, hubKey) => useRegistrationStatus.setState({ state, hubKey }),
     onError: (message, error) => {
