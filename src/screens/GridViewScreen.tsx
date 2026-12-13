@@ -93,6 +93,7 @@ import {
   findServerGrid,
 } from '../store/grid-store.js'
 import { useActiveServerId } from '../store/server-scope.js'
+import { derivedGridLocalId } from '../grid/wall-grids.js'
 import {
   EMPTY_GRID_LOCAL,
   resolveGridLayout,
@@ -125,18 +126,33 @@ import { backFromAdhocGrid } from '../navigation/adhoc-back.js'
 import { ShellBackButton } from '../shell/ShellBackButton.js'
 
 interface GridViewScreenProps {
-  /** Persisted grid id, or null for an ad-hoc (on-the-fly, unpersisted) grid. */
+  /** Persisted grid id, or null for an ad-hoc or DERIVED (unpersisted) grid. */
   readonly gridId: string | null
-  /** Camera ids for the ad-hoc grid (only read when `gridId` is null). */
+  /** The members of an ad-hoc or derived grid (only read when `gridId` is null). */
   readonly adhocCameraIds?: readonly number[]
   /** Ad-hoc only: the camera the link came from — Back returns to it. */
   readonly originDeviceId?: number | null
+  /**
+   * A DERIVED grid of the Wall (`grid/wall-grids`: Motion, a zone, All…): the
+   * same transient grid as the ad-hoc one, except that its device view (layout,
+   * quality, sound, bar position) is stored under `auto:<key>` so it survives a
+   * reopen. It never enters `grid-store`.
+   */
+  readonly derivedKey?: string
+  /** The derived grid's title (its translated name). */
+  readonly derivedTitle?: string
 }
 
 /** Local id stamped on the transient ad-hoc grid object (never persisted). */
 const ADHOC_GRID_ID = 'adhoc'
 
-export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }: GridViewScreenProps) {
+export function GridViewScreen({
+  gridId,
+  adhocCameraIds,
+  originDeviceId = null,
+  derivedKey,
+  derivedTitle,
+}: GridViewScreenProps) {
   // A grid wall owns the whole window: the shell rail steps aside while it is mounted.
   useShellImmersive(true)
   const { t } = useTranslation()
@@ -154,7 +170,9 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   // they never travel with the account, so a tablet signed in as the same
   // user keeps its own.
   const hydrateGridLocal = useGridLocalStore((s) => s.hydrate)
-  const storedLocal = useGridLocalStore((s) => (gridId === null ? undefined : s.local.byId[gridId]))
+  // The device view lives under the saved grid's id, or `auto:<key>` for a derived one.
+  const localId = gridId ?? (derivedKey === undefined ? null : derivedGridLocalId(derivedKey))
+  const storedLocal = useGridLocalStore((s) => (localId === null ? undefined : s.local.byId[localId]))
   const setGridAudioInitial = useGridLocalStore((s) => s.setGridAudioInitial)
   const setAllGridAudio = useGridLocalStore((s) => s.setAllGridAudio)
   const setGridQuality = useGridLocalStore((s) => s.setGridQuality)
@@ -185,12 +203,17 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
   // cameras, and this hub's camera with the same id is a different camera.
   const serverId = useActiveServerId()
   const grid = useMemo(
-    () => (isAdhoc ? adhocGrid : findServerGrid(grids, gridId, serverId)),
-    [isAdhoc, adhocGrid, grids, gridId, serverId],
+    () =>
+      isAdhoc
+        ? adhocCameraIds === undefined
+          ? adhocGrid
+          : { ...adhocGrid, cameraIds: adhocCameraIds }
+        : findServerGrid(grids, gridId, serverId),
+    [isAdhoc, adhocGrid, adhocCameraIds, grids, gridId, serverId],
   )
   // The ad-hoc wall's sound and tier: screen state, like the rest of it.
   const [adhocLocal, setAdhocLocal] = useState<GridLocal>(EMPTY_GRID_LOCAL)
-  const gridLocal: GridLocal = isAdhoc ? adhocLocal : (storedLocal ?? EMPTY_GRID_LOCAL)
+  const gridLocal: GridLocal = localId === null ? adhocLocal : (storedLocal ?? EMPTY_GRID_LOCAL)
 
   // One dispatcher per store writer: persisted grids go through the zustand
   // store; the ad-hoc grid applies the SAME pure reducer to the local copy.
@@ -206,26 +229,26 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
     else setGridHighlight(gridId, highlight)
   }
   const updateGridAudioInitial = (deviceId: number, on: boolean): void => {
-    if (gridId === null) setAdhocLocal((prev) => withGridAudioInitial(prev, deviceId, on))
-    else setGridAudioInitial(gridId, deviceId, on)
+    if (localId === null) setAdhocLocal((prev) => withGridAudioInitial(prev, deviceId, on))
+    else setGridAudioInitial(localId, deviceId, on)
   }
   const updateAllGridAudio = (deviceIds: readonly number[], on: boolean): void => {
-    if (gridId === null) setAdhocLocal((prev) => withAllGridAudio(prev, deviceIds, on))
-    else setAllGridAudio(gridId, deviceIds, on)
+    if (localId === null) setAdhocLocal((prev) => withAllGridAudio(prev, deviceIds, on))
+    else setAllGridAudio(localId, deviceIds, on)
   }
   const updateGridQuality = (quality: StreamQuality): void => {
-    if (gridId === null) setAdhocLocal((prev) => withGridQuality(prev, quality))
-    else setGridQuality(gridId, quality)
+    if (localId === null) setAdhocLocal((prev) => withGridQuality(prev, quality))
+    else setGridQuality(localId, quality)
   }
   const updateGridLayout = (layout: GridLayout): void => {
-    if (gridId === null) setAdhocLocal((prev) => withGridLayout(prev, layout))
-    else setGridLayout(gridId, layout)
+    if (localId === null) setAdhocLocal((prev) => withGridLayout(prev, layout))
+    else setGridLayout(localId, layout)
   }
   // Picking a side from the bar's menu centres the bar on it; a drag also
   // names where along the side it was dropped.
   const updateGridToolbar = (position: ToolbarPosition, offset?: number): void => {
-    if (gridId === null) setAdhocLocal((prev) => withGridToolbar(prev, position, offset))
-    else setGridToolbar(gridId, position, offset)
+    if (localId === null) setAdhocLocal((prev) => withGridToolbar(prev, position, offset))
+    else setGridToolbar(localId, position, offset)
   }
 
   // All grid display options are PER-GRID with built-in defaults — no global
@@ -583,11 +606,13 @@ export function GridViewScreen({ gridId, adhocCameraIds, originDeviceId = null }
     [highlightSettings, settings.highlight, settings.grid.motionHoldSec, settings.grid.detectionHoldSec],
   )
 
-  // Ad-hoc grids have no builder to edit — the action is hidden entirely.
+  // Ad-hoc and derived grids have no builder to edit — the action is hidden entirely.
   const goEdit = gridId !== null ? (): void => router.push(`/grid/${gridId}/edit`) : undefined
   const goBack = (): void =>
     isAdhoc ? backFromAdhocGrid(router, originDeviceId) : backToCameras(router)
-  const title = isAdhoc
+  const title = derivedKey !== undefined
+    ? (derivedTitle ?? t('v2.gridView.adhocTitle'))
+    : isAdhoc
     ? t('v2.gridView.adhocTitle')
     : (grid?.name ?? t('v2.gridView.fallbackTitle'))
 
