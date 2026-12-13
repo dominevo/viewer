@@ -494,8 +494,6 @@
       "reelFilterCount": "{{count}} tipi di evento mostrati",
       "reelFilterUseDefault": "Predefinito",
       "reelFilterShowAll": "Tutto",
-      "reelFilterDefaultTag": "Rilevamenti",
-      "reelFilterCountTag": "{{count}} tipi",
       "overlayA11y": "Apri nella finestra mobile",
       "favourites": "Preferite",
       "motionOrder": "Movimento",

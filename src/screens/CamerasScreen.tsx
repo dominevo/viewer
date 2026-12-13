@@ -28,6 +28,7 @@ import { camerasFiltersNarrowed } from '../components/cameras/location-facet.js'
 import { CameraLocationBar } from '../components/cameras/CameraLocationBar.js'
 import {
   camerasInBucket,
+  resolveBucket,
   type LocationBucket,
 } from '../components/cameras/camera-locations.js'
 import { useLocationIcons } from '../data/use-location-icons.js'
@@ -90,6 +91,8 @@ export function CamerasScreen() {
     () => (cameraAreas.data === undefined ? null : buildAreaFacet(allCameras, cameraAreas.data, locationIcons.data)),
     [allCameras, cameraAreas.data, locationIcons.data],
   )
+  // A selected area the hub no longer reports is All, for the chip and the list alike.
+  const activeBucket = useMemo(() => resolveBucket(bucket, cameraAreas.data ?? []), [bucket, cameraAreas.data])
   const bucketCameras = useMemo(
     () => camerasInBucket(allCameras, bucket, favouriteIds, cameraAreas.data ?? []),
     [allCameras, bucket, favouriteIds, cameraAreas.data],
@@ -141,7 +144,7 @@ export function CamerasScreen() {
     onEditList: () => router.push('/settings/cameras'),
   })
   // Reset: area -> All, Motion order off, the reel filter back to its default.
-  const filtersNarrowed = camerasFiltersNarrowed({ bucket, motionOrder, reelKind: reelCondition.kind })
+  const filtersNarrowed = camerasFiltersNarrowed({ bucket: activeBucket, motionOrder, reelKind: reelCondition.kind })
   const useDefaultReel = useReelFilterStore((st) => st.useDefault)
   const resetFilters = useCallback(() => {
     setBucket(null)
@@ -346,13 +349,13 @@ export function CamerasScreen() {
             scrolls with neither: the picker must stay reachable while the
             list below it is scrolled. */}
         <CameraLocationBar
-          bucket={bucket}
+          bucket={activeBucket}
           onSelect={setBucket}
           favouriteCount={favouriteIds.size}
           areas={areaFacet}
           motionOrder={motionOrder}
           onToggleMotionOrder={toggleMotionOrder}
-          reelFilterActive={reelCondition.kind !== 'all'}
+          reelFilterActive={reelCondition.kind !== 'default'}
           onOpenReelFilter={() => setReelFilterOpen(true)}
           showReset={filtersNarrowed}
           onReset={resetFilters}

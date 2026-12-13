@@ -44,7 +44,7 @@ describe('the filter reaches the request', () => {
 })
 
 describe('the condition is visible without opening anything', () => {
-  it('is a chip of the Cameras filter bar, active while the reel is narrowed', () => {
+  it('is a chip of the Cameras filter bar, active while the reel is off its default', () => {
     expect(camerasBar).toContain("label={t('v2.cameras.reelFilter'")
     expect(camerasBar).toContain('active={reelFilterActive}')
     // The old homes are gone: no menu entry, no dot on the closed top-bar button.
@@ -52,8 +52,8 @@ describe('the condition is visible without opening anything', () => {
     expect(camerasFab).not.toContain('REEL_FILTER_DOT_TEST_ID')
   })
 
-  it('counts the DEFAULT as narrowed on the chip', () => {
-    expect(camerasScreen).toContain("reelFilterActive={reelCondition.kind !== 'all'}")
+  it('lights the chip only when the reel is off its default — the same rule as Reset', () => {
+    expect(camerasScreen).toContain("reelFilterActive={reelCondition.kind !== 'default'}")
   })
 
   it('leaves the strip bare — the condition lives in the fan menu, not a caption', () => {

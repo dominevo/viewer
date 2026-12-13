@@ -8,6 +8,7 @@
 import {
   camerasInAreaBucket,
   camerasWithoutArea,
+  areaBucket,
   isAreaBucket,
   NO_AREA_BUCKET,
   type AreaView,
@@ -35,13 +36,25 @@ export function isKnownBucket(bucket: string): boolean {
 }
 
 /**
+ * The bucket as the screen should treat it: an area the hub no longer reports
+ * is "All" (`null`), exactly like a selection from before the filter read
+ * areas — the chip then reads "All" and the list agrees with it.
+ */
+export function resolveBucket(bucket: LocationBucket, areas: readonly AreaView[]): LocationBucket {
+  if (bucket === null) return null
+  if (!isKnownBucket(bucket)) return null
+  if (isAreaBucket(bucket) && !areas.some((a) => areaBucket(a.id) === bucket)) return null
+  return bucket
+}
+
+/**
  * The cameras a bucket selects.
  *
  * `null` gives all of them. Favourites gives the shortlist IN THE LIST'S ORDER
  * rather than the shortlist's, so the page does not reshuffle when a camera is
- * starred. An area the hub no longer reports selects NOTHING: falling through
- * to "all" would look like a cleared filter. A string that is not a bucket at
- * all (a selection from before the filter read areas) is "All".
+ * starred. An area the hub no longer reports, or a string that is not a bucket
+ * at all (a selection from before the filter read areas), is "All" — the chip
+ * says "All" for it, so the list must too.
  */
 export function camerasInBucket<T extends LocatableCamera>(
   cameras: readonly T[],
@@ -49,7 +62,9 @@ export function camerasInBucket<T extends LocatableCamera>(
   favourites: ReadonlySet<number>,
   areas: readonly AreaView[] = [],
 ): readonly T[] {
-  if (bucket === null) return cameras
+  const resolved = resolveBucket(bucket, areas)
+  if (resolved === null) return cameras
+  bucket = resolved
   if (bucket === FAVOURITES_BUCKET) return cameras.filter((c) => favourites.has(c.id))
   if (bucket === NO_AREA_BUCKET) return camerasWithoutArea(cameras, areas)
   if (isAreaBucket(bucket)) return camerasInAreaBucket(cameras, bucket, areas)

@@ -12,7 +12,7 @@ import {
   camerasInAreaBucket,
   type AreaView,
 } from '../camera-areas.js'
-import { camerasInBucket, type LocatableCamera } from '../camera-locations.js'
+import { camerasInBucket, resolveBucket, type LocatableCamera } from '../camera-locations.js'
 import { locationFacetGroups } from '../location-facet.js'
 import { parseCameraAreas } from '../../../data/use-camera-areas.js'
 
@@ -108,8 +108,10 @@ describe('what a bucket selects', () => {
     expect(pick(NO_AREA_BUCKET)).toEqual([8, 9])
   })
 
-  it('a vanished area selects nothing, not everything', () => {
-    expect(pick(areaBucket('gone'))).toEqual([])
+  it('a vanished area is All, as the chip says, not an empty list', () => {
+    expect(pick(areaBucket('gone'))).toHaveLength(CAMS.length)
+    expect(resolveBucket(areaBucket('gone'), AREAS)).toBeNull()
+    expect(resolveBucket(areaBucket('r_cellar'), AREAS)).toBe(areaBucket('r_cellar'))
   })
 
   it('favourites and All are unchanged', () => {

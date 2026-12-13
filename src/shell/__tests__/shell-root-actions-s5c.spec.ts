@@ -87,9 +87,11 @@ describe("Cameras: every filter is in one bar, with Reset first", () => {
     return mountRoot("/cameras", React.createElement(CamerasScreen));
   };
 
-  it("Reset is hidden while everything is default", () => {
+  it("Reset is hidden while everything is default, and the reel chip is not lit either", () => {
     useReelFilterStore.setState({ filter: DEFAULT_PRESET });
-    expect(chip(mount(), "Reset")).toBeUndefined();
+    const view = mount();
+    expect(chip(view, "Reset")).toBeUndefined();
+    expect(chip(view, "Recent events")?.getAttribute("aria-pressed") ?? chip(view, "Recent events")?.getAttribute("aria-selected")).not.toBe("true");
   });
 
   it("the reel filter is a chip that opens its sheet; the reel narrowing shows Reset, and Reset restores the default", () => {

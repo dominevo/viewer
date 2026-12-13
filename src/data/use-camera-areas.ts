@@ -4,12 +4,11 @@
  * Areas form a tree; a camera carries an `areaId`. The filter offers an area
  * when it or a descendant holds a camera (`camera-areas.ts`).
  *
- * ## An older hub
+ * ## A failed or unanswered query
  *
- * A hub without `deviceManager.listAreas` answers with an error; the query
- * fails and `data` stays undefined, which the screen reads as "area model not
- * in play" and keeps the label + site-zone rows. The failure is not rendered as
- * an empty answer.
+ * A hub without `deviceManager.listAreas` answers with an error, and a read in
+ * flight has no answer yet; either way `data` stays undefined and the filter
+ * offers Favourites and All only. A failure is not rendered as an empty tree.
  */
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 

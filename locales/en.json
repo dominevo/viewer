@@ -494,8 +494,6 @@
       "reelFilterCount": "{{count}} event types shown",
       "reelFilterUseDefault": "Default",
       "reelFilterShowAll": "Everything",
-      "reelFilterDefaultTag": "Detections",
-      "reelFilterCountTag": "{{count}} types",
       "overlayA11y": "Play in the movable window",
       "favourites": "Favourites",
       "motionOrder": "Motion",
