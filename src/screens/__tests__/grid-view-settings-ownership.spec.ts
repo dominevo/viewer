@@ -47,14 +47,14 @@ describe('the grid view switches live in the grid, not in the screen', () => {
 
   it('the timeline toggle is session-only, and it never decides the TREE', () => {
     // Two different questions, and keeping them apart is the whole safety of
-    // the feature. Whether this page HAS a timeline is a property of the
-    // viewport (`shouldMountGridTimeline`) and decides what is mounted; the
+    // the feature. Whether this page HAS a timeline (it does, whenever the wall
+    // has a camera, on every window) decides what is mounted; the
     // operator's clock button only says whether the mounted chrome is DRAWN.
     // Collapsing them back into one — mounting the host on the toggle — would
     // re-parent the wall and re-dial every peer on it, which is why the button
     // was deleted in the first place (`grid-timeline-toggle.spec.ts`).
     expect(screen).toContain('const [timelineOn, setTimelineOn] = useState(false)')
-    expect(screen).toContain('shouldMountGridTimeline(viewportInput)')
+    expect(screen).toContain('const showTimeline = wallCameras.length > 0')
     expect(screen).toContain('chromeHidden={!timelineOn}')
     // Session-only, like `pausedIds` above: nothing writes it to a store.
     expect(screen).not.toContain('setGridOptions(gridId, { timelineOn')

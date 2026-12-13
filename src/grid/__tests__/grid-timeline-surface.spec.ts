@@ -13,28 +13,7 @@ import {
   GRID_WALL_STACK_FRACTION,
   gridWallSlotStyle,
   gridWallStackHeight,
-  shouldMountGridTimeline,
 } from '../grid-timeline-surface.js'
-
-const NATIVE = { isWeb: false } as const
-const WEB = { isWeb: true } as const
-
-describe('shouldMountGridTimeline — every window gets one (planning#1199)', () => {
-  it('includes a phone in portrait AND in landscape', () => {
-    expect(shouldMountGridTimeline({ width: 430, height: 932, ...NATIVE })).toBe(true)
-    expect(shouldMountGridTimeline({ width: 932, height: 430, ...NATIVE })).toBe(true)
-  })
-
-  it('includes a tablet in both orientations', () => {
-    expect(shouldMountGridTimeline({ width: 834, height: 1194, ...NATIVE })).toBe(true)
-    expect(shouldMountGridTimeline({ width: 1194, height: 834, ...NATIVE })).toBe(true)
-  })
-
-  it('and a narrow or wide web window', () => {
-    expect(shouldMountGridTimeline({ width: 400, height: 1000, ...WEB })).toBe(true)
-    expect(shouldMountGridTimeline({ width: 1400, height: 900, ...WEB })).toBe(true)
-  })
-})
 
 describe('gridWallSlotStyle — the wall always has a box', () => {
   it('never returns a style with neither a height nor a flex', () => {

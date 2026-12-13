@@ -15,7 +15,7 @@
  * decisions of the old gate survive here because they were about the SURFACE,
  * not about that component:
  *
- *  1. **Every window gets the timeline, a phone included (planning#1199).**
+ *  1. **Every window has the timeline, a phone included (planning#1199), with no gate.**
  *     The Wall scrubs from it, and the phone is where it is wanted most. It
  *     costs the wall nothing until the operator draws it: the chrome is a
  *     hidden state of a host that stays mounted (the clock button flips it),
@@ -38,20 +38,7 @@
  */
 import type { ViewStyle } from 'react-native'
 
-import type { ViewportInput } from '../hooks/sidebar-rules.js'
 import type { DetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
-
-/**
- * Does the grid page lay out a timeline at all?
- *
- * Always: the Wall's scrub lives on it, on a phone as on a tablet. The input
- * stays in the signature so the one call site and its spec keep naming the
- * viewport this decision reads, and so the gate can come back without a
- * second signature.
- */
-export function shouldMountGridTimeline(_input: ViewportInput): boolean {
-  return true
-}
 
 /**
  * Fraction of the timeline column's height the WALL keeps in `stack`.

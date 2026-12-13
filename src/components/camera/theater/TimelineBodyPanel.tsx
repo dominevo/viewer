@@ -84,10 +84,8 @@ export interface TimelineClusterBinding {
  * never opened, and the button that would open it is not drawn — the type is
  * what says so, not a convention.
  *
- * The grid page omits it. Its timeline exists only above the tablet threshold
- * (`shouldMountGridTimeline`) and the button exists only BELOW it, so the two
- * gates leave nothing there to reach the panel with — and a binding nothing can
- * reach reads as a live feature.
+ * The grid page omits it: a wall of N cameras has no single camera to jump to,
+ * and a binding nothing can reach reads as a live feature.
  */
 export interface TimelineCameraJumpBinding {
   /** Switch the detail view to another camera (the screen re-routes). */

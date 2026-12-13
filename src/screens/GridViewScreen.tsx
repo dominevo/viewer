@@ -62,7 +62,6 @@ import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
 import { GridWallTimeline } from '../components/grid/GridWallTimeline.js'
 import {
   gridWallStackHeight,
-  shouldMountGridTimeline,
 } from '../grid/grid-timeline-surface.js'
 import { resolveDetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
 import { computeWideDetailSizes } from '../screens/camera-detail/wide-detail-sizes.js'
@@ -602,7 +601,7 @@ export function GridViewScreen({
     }),
     [winW, wallH, screenMinSide],
   )
-  const showTimeline = shouldMountGridTimeline(viewportInput) && wallCameras.length > 0
+  const showTimeline = wallCameras.length > 0
   // The clock is drawn only for a page that names the timeline verbs: an older
   // embed build takes a drag as a no-op, and a control that does nothing is
   // worse than none. Held per mount, reset when the page reloads.

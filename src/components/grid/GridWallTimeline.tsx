@@ -187,14 +187,8 @@ export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Elemen
         hasBattery: false,
         hasNetworkLink: false,
         hasNavigation: false,
-        // No `cameraJump` either, and it is not an omission. The footer's
-        // camera button exists only BELOW the tablet threshold (the operator,
-        // 2026-09-02: a tablet builds its view on the surface itself) and this
-        // timeline exists only ABOVE it (`shouldMountGridTimeline`), so nothing
-        // on this page can ever open the camera panel. The three callbacks that
-        // fed it are deleted rather than left wired: an unreachable binding
-        // reads as a live feature, which is the leftover this repo keeps
-        // paying for.
+        // No `cameraJump` either: a wall of N cameras has no single camera to
+        // jump to, so the footer's camera button is not drawn here.
       }}
       // No `singleCamera`: the quality chip, the view-options menu and the zone
       // button are per-camera by construction and this page has N. The grid's
