@@ -2846,7 +2846,11 @@
         "audio": "Audio",
         "recording": "Recording",
         "motion": "Motion"
-      }
+      },
+      "qualityBadgeAuto": "Auto",
+      "qualityBadgeHigh": "HD",
+      "qualityBadgeMid": "SD",
+      "qualityBadgeLow": "LD"
     },
     "mediaKind": {
       "crop": "Object crop",

@@ -13,24 +13,38 @@
 import { SPACING } from "../theme/tokens.js";
 import type { ShellActionDecl } from "./shell-frame-types.js";
 
-/** One icon button. */
-export const BAR_HIT = 40;
+/** One bar button: the 44 pt platform touch floor (planning#1197). */
+export const BAR_HIT = 44;
 /** The ‹ hit area. */
 export const BAR_BACK_HIT = 44;
 /** The inner bar's side padding is `SPACING.lg`; ‹ pulls `SPACING.sm` back into it. */
 export const BAR_BACK_PULL = SPACING.sm;
 /** The gap of the title-less bar. */
 export const BAR_TIGHT_GAP = SPACING.sm;
-/** A caption's average glyph width at `TYPOGRAPHY.size.sm` (rounded up: wrong on the safe side). */
+/**
+ * The bar's one scale (planning#1197): 20 for an action, 16 for an icon inside a chip, a 32 pt
+ * chip inside the 44 pt hit. Every bar glyph is read from here, never a literal at the site.
+ */
+export const BAR_ICON = 20;
+export const BAR_CHIP_ICON = 16;
+export const BAR_CHIP_HEIGHT = 32;
+/** The word on a pill / badge (the mockup's 13, between `TYPOGRAPHY.size.sm` and `md`). */
+export const BAR_CHIP_FONT = 13;
+/** The text badge never narrower than this, so a two-letter word is not a sliver. */
+export const BAR_BADGE_MIN_WIDTH = 36;
+/** A caption's average glyph width at the chip font (rounded up: wrong on the safe side). */
 const CAPTION_CHAR_PX = 8;
-/** A captioned button's own padding plus the gap between its icon and text. */
-const CAPTION_CHROME = 2 * SPACING.sm + SPACING.sm;
-const ICON = 22;
+/** A pill's own padding plus the gap between its icon and text. */
+const PILL_CHROME = 2 * SPACING.md + SPACING.sm + 2;
+/** A text badge's own padding and border. */
+const BADGE_CHROME = 2 * SPACING.md + 2;
 
 /** Width a button takes, caption included. */
 export function actionWidth(action: ShellActionDecl): number {
   if (action.caption === undefined) return BAR_HIT;
-  return Math.max(BAR_HIT, ICON + CAPTION_CHROME + action.caption.length * CAPTION_CHAR_PX);
+  const text = action.caption.length * CAPTION_CHAR_PX;
+  if (action.appearance === 'badge') return Math.max(BAR_BADGE_MIN_WIDTH, BADGE_CHROME + text);
+  return Math.max(BAR_HIT, BAR_CHIP_ICON + PILL_CHROME + text);
 }
 
 export interface BarFitInput {
@@ -42,6 +56,11 @@ export interface BarFitInput {
   readonly actions: readonly ShellActionDecl[];
   /** Width of the badges node after the actions (0 = none). */
   readonly rightWidth: number;
+  /**
+   * Actions that live behind `⋯` whatever the room (the camera switch on a phone): the menu is
+   * always drawn, and they close the overflow list after what the fit moved.
+   */
+  readonly pinned?: readonly ShellActionDecl[];
 }
 
 export interface BarFit {
@@ -79,15 +98,17 @@ function dropLowest(list: readonly ShellActionDecl[]): readonly ShellActionDecl[
 
 export function fitBarActions(input: BarFitInput): BarFit {
   const { available, left, actions, rightWidth } = input;
+  const pinned = input.pinned ?? [];
   let inline = actions;
   while (
     inline.length > 0 &&
-    barWidth(left, inline, inline.length < actions.length, rightWidth) > available
+    barWidth(left, inline, inline.length < actions.length || pinned.length > 0, rightWidth) >
+      available
   ) {
     inline = dropLowest(inline);
   }
-  // The menu lists what moved in the order the bar declared it.
-  const overflow = actions.filter((a) => !inline.includes(a));
+  // The menu lists what moved in the order the bar declared it, then what is pinned there.
+  const overflow = [...actions.filter((a) => !inline.includes(a)), ...pinned];
   return { inline, overflow, used: barWidth(left, inline, overflow.length > 0, rightWidth) };
 }
 

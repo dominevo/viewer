@@ -13,6 +13,12 @@ import { join } from 'node:path'
 import { mountScreen } from '../../testing/mount.js'
 import { SnapshotOverviewProvider } from '../../data/SnapshotOverviewProvider.js'
 import { CameraCard } from '../CameraCard.js'
+import {
+  CARD_FOOTER_HEIGHT,
+  FOOTER_BUTTON_SIZE,
+  FOOTER_HIT,
+} from '../camera-card-metrics.js'
+import { SPACING } from '../../theme/tokens.js'
 import type { CameraInfo } from '../../data/use-cameras.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
@@ -81,5 +87,18 @@ describe('camera card footer', () => {
     const src = readFileSync(join(process.cwd(), 'src', 'components', 'CameraCard.tsx'), 'utf8')
     expect(src.match(/<GlassButton\b/g) ?? []).toHaveLength(2)
     expect(src).not.toMatch(/ChildStateIcons|childStates|use-children-states|KIND_ICON/)
+  })
+
+  it('the footer scale: 36 discs, a hit over the 44 floor, a 52 footer (planning#1197)', () => {
+    expect(FOOTER_BUTTON_SIZE).toBe(36)
+    expect(FOOTER_HIT).toBeGreaterThanOrEqual(44)
+    expect(CARD_FOOTER_HEIGHT).toBe(52)
+    expect(CARD_FOOTER_HEIGHT).toBe(FOOTER_BUTTON_SIZE + 2 * SPACING.md)
+  })
+
+  it('stacks the name over its badge line in one identity column', () => {
+    const src = readFileSync(join(process.cwd(), 'src', 'components', 'CameraCard.tsx'), 'utf8')
+    expect(src).toMatch(/styles\.identity/)
+    expect(src).toMatch(/minHeight: CARD_FOOTER_HEIGHT/)
   })
 })

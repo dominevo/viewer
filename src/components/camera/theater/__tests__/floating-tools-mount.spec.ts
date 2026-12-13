@@ -22,7 +22,7 @@ import {
   floatingToolsBottomInset,
   type TimelineFloatingToolsProps,
 } from '../TimelineFloatingTools.js'
-import { TOOLBAR_CONTROL_SIZE } from '../TimelineToolbarInline.js'
+import { FLOATING_BAR_HEIGHT } from '../timeline-scale-tokens.js'
 
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 
@@ -75,6 +75,37 @@ describe('TimelineFloatingTools', () => {
     ]) {
       expect(screen.getByLabelText(name(key)), key).toBeTruthy()
     }
+  })
+
+  it('Filters and Clips carry their 13pt word; Zone and the range stay icon-only (planning#1197)', () => {
+    const { container } = render(
+      React.createElement(
+        ThemeProvider,
+        null,
+        React.createElement(TimelineScaleProvider, {
+          availableWidth: 390,
+          children: React.createElement(TimelineFloatingTools, {
+            zoomIndex: LADDER[2]!,
+            zoomMode: 'fixed',
+            onZoomIndexChange: vi.fn(),
+            onZoomModeChange: vi.fn(),
+            zoomEnabled: true,
+            onFilter: vi.fn(),
+            onZoneFilter: vi.fn(),
+            onOpenClips: vi.fn(),
+            clipsActive: false,
+            filterActive: false,
+            zoneActive: false,
+            leftReserve: 50,
+            rightReserve: 66,
+          }),
+        }),
+      ),
+    )
+    const text = container.textContent ?? ''
+    expect(text).toContain(name('v2.theater.filterTitle'))
+    expect(text).toContain(name('v2.clips.title'))
+    expect(text).not.toContain(name('v2.theater.zoneFilter'))
   })
 
   it('omits Zona when the surface has no single picture', () => {
@@ -133,9 +164,9 @@ describe('TimelineFloatingTools', () => {
   })
 
   it('the list reserves room under the last card for the bottom tools bar', () => {
-    // The bar is a standard toolbar control tall, not the 24 pt lane-header
+    // The bar is its 40 pt height tall, not the 24 pt lane-header
     // strip it was squashed to under the heatmap.
-    expect(floatingToolsBottomInset()).toBeGreaterThanOrEqual(TOOLBAR_CONTROL_SIZE)
+    expect(floatingToolsBottomInset()).toBeGreaterThanOrEqual(FLOATING_BAR_HEIGHT)
     expect(floatingToolsTopInset()).toBeLessThan(FLOATING_TOOL_SIZE)
   })
 })

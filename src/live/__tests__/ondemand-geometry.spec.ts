@@ -151,20 +151,25 @@ describe('the panel box', () => {
    * bar must still be on its FULL tier — a smallest window that silently drops
    * controls is the resize defect wearing a different hat.
    */
-  it('floors the panel where the full playback bar still fits', () => {
+  it('floors the panel where every control still fits', () => {
     const barWidth = onDemandChromeWidth(resolveOnDemandBox('compact', { width: 300, height: 900 }))
     // What the overlay really hands the bar: no record control, no frame-step,
     // a fixed chrome height (no second row), `small` density (no provider
     // density). Priced with the generic host — record, step — the full row
     // would not fit, which is why the host is stated rather than defaulted.
+    // The transport is a 44 pt hit now (planning#1197), so the courtesy slots
+    // reserved around Play are what the floor gives up; nothing the operator can
+    // press is dropped: the jog pair stays and speed stays in the row.
     const host = {
       scale: scaleForWidth(barWidth),
       canWrap: false,
       trailingIcon: false,
       canStep: false,
     }
-    expect(estimateWidestBar(PLAYBACK_BAR_TIERS[0], barWidth, host)).toBeLessThanOrEqual(barWidth)
-    expect(playbackBarFit(barWidth, host)).toEqual(PLAYBACK_BAR_TIERS[0])
+    const fit = playbackBarFit(barWidth, host)
+    expect(estimateWidestBar(fit, barWidth, host)).toBeLessThanOrEqual(barWidth)
+    expect(fit.allowJog).toBe(true)
+    expect(fit.secondary).toBe('inline')
   })
 
   it('never returns a negative box for a degenerate container', () => {

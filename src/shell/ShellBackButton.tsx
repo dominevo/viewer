@@ -10,9 +10,7 @@ import { useTranslation } from "react-i18next";
 import { hapticTap } from "../lib/haptics.js";
 import { ChevronLeft } from "../lib/icons.js";
 import { useTheme } from "../theme/theme-provider.js";
-import { BAR_BACK_HIT } from "./bar-fit.js";
-
-const ICON_SIZE = 22;
+import { BAR_BACK_HIT, BAR_ICON } from "./bar-fit.js";
 
 export function ShellBackButton({
   onPress,
@@ -44,7 +42,7 @@ export function ShellBackButton({
         style,
       ]}
     >
-      <ChevronLeft size={ICON_SIZE} color={colors.foreground} />
+      <ChevronLeft size={BAR_ICON} color={colors.foreground} />
     </Pressable>
   );
 }

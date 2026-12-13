@@ -90,18 +90,18 @@ describe('the operator’s rail — 380pt, medium density', () => {
     expect(byId(root, OVERFLOW_TEST_ID)).toBeNull()
   })
 
-  it('at small density it is the single full row it always was', () => {
+  it('at small density it wraps too — the 44pt transport no longer fits one row', () => {
     const root = mountBar(380, 'small', true)
-    expect(rows(root)).toBe(1)
+    expect(rows(root)).toBe(2)
     expect(byLabel(root, 'Playback speed')).not.toBeNull()
     expect(byId(root, OVERFLOW_TEST_ID)).toBeNull()
   })
 })
 
 describe('the operator’s wide rail — 420pt, medium density (2026-10-07)', () => {
-  it('is ONE row with every control: it fits once the transport is centred between the sides', () => {
+  it('is TWO rows with every control: the 44pt transport no longer fits one row', () => {
     const root = mountBar(420, 'medium', true)
-    expect(rows(root)).toBe(1)
+    expect(rows(root)).toBe(2)
     for (const label of ['−10s', 'Previous frame', 'Play', 'Next frame', '+10s', 'Playback speed']) {
       expect(byLabel(root, label), label).not.toBeNull()
     }

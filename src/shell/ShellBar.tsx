@@ -16,14 +16,24 @@ import { hapticTap } from "../lib/haptics.js";
 import { homeBarHeight, homeBarVariant } from "../navigation/bar-kind.js";
 import { useTheme } from "../theme/theme-provider.js";
 import { mediaScrim, RADIUS, SPACING, TYPOGRAPHY, type ColorTokens } from "../theme/tokens.js";
-import { BAR_HIT, inlineActionCount } from "./bar-fit.js";
+import {
+  BAR_BADGE_MIN_WIDTH,
+  BAR_CHIP_FONT,
+  BAR_CHIP_HEIGHT,
+  BAR_CHIP_ICON,
+  BAR_HIT,
+  BAR_ICON,
+  inlineActionCount,
+} from "./bar-fit.js";
 import { useHeaderOverflowMenu } from "../components/ui/HeaderOverflowMenu.js";
 import type { ShellActionDecl } from "./shell-frame-types.js";
 
 const HIT = BAR_HIT;
-const ICON_SIZE = 22;
 /** The dot a narrowed control carries on its closed button. */
 const BADGE_SIZE = 8;
+
+/** A 32 pt chip reaches the 44 pt floor: 6 above and below, and what a narrow badge lacks aside. */
+const CHIP_HIT_SLOP = { top: (BAR_HIT - BAR_CHIP_HEIGHT) / 2, bottom: (BAR_HIT - BAR_CHIP_HEIGHT) / 2, left: SPACING.sm, right: SPACING.sm } as const;
 
 /** One root action: the 40 px hit target, the icon, a tinted disc while its page is on screen. */
 export const RootActionButton = memo(function RootActionButton({
@@ -37,6 +47,9 @@ export const RootActionButton = memo(function RootActionButton({
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const active = action.active === true;
+  const badgeChip = action.appearance === "badge" && action.caption !== undefined;
+  const pill = !badgeChip && action.appearance === "pill" && action.caption !== undefined;
+  const chip = badgeChip || pill;
   return (
     <Pressable
       testID={action.testID}
@@ -44,7 +57,8 @@ export const RootActionButton = memo(function RootActionButton({
         hapticTap();
         action.onPress();
       }}
-      hitSlop={6}
+      // A 32 pt chip keeps the 44 pt touch floor through its slop.
+      hitSlop={chip ? CHIP_HIT_SLOP : 6}
       accessibilityRole="button"
       accessibilityLabel={action.label}
       disabled={action.disabled === true}
@@ -52,19 +66,24 @@ export const RootActionButton = memo(function RootActionButton({
       // Flattened: an `asChild` slot spreads the child's style, and an array becomes `{0:…,1:…}` (#919).
       style={StyleSheet.flatten([
         styles.hit,
-        action.caption !== undefined && styles.hitCaptioned,
-        active && styles.hitActive,
+        action.caption !== undefined && !chip && styles.hitCaptioned,
+        pill && styles.pill,
+        badgeChip && styles.badgeChip,
+        chip && active && styles.chipActive,
+        !chip && active && styles.hitActive,
         scrim && { backgroundColor: mediaScrim(colors), borderRadius: RADIUS.pill },
         action.disabled === true && styles.hitDisabled,
       ])}
     >
-      <action.icon
-        size={ICON_SIZE}
-        color={active ? colors.primary : colors.foregroundMuted}
-      />
+      {badgeChip ? null : (
+        <action.icon
+          size={pill ? BAR_CHIP_ICON : BAR_ICON}
+          color={active ? colors.primary : colors.foregroundMuted}
+        />
+      )}
       {action.caption === undefined ? null : (
         <Text
-          style={[styles.caption, active && styles.captionActive]}
+          style={[styles.caption, chip && styles.chipCaption, active && styles.captionActive]}
           numberOfLines={1}
         >
           {action.caption}
@@ -199,13 +218,40 @@ const createStyles = (colors: ColorTokens) =>
       justifyContent: "center",
     },
     hitDisabled: { opacity: 0.4 },
-    // An action that carries a caption grows to its text; the height is the same 40.
+    // An action that carries a caption grows to its text; the height is the bar's 44.
     hitCaptioned: {
       width: "auto",
       minWidth: HIT,
       flexDirection: "row",
       gap: SPACING.sm,
       paddingHorizontal: SPACING.sm,
+    },
+    pill: {
+      width: "auto",
+      height: BAR_CHIP_HEIGHT,
+      minWidth: BAR_CHIP_HEIGHT,
+      flexDirection: "row",
+      gap: SPACING.sm,
+      paddingHorizontal: SPACING.md,
+      borderRadius: RADIUS.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    badgeChip: {
+      width: "auto",
+      height: BAR_CHIP_HEIGHT,
+      minWidth: BAR_BADGE_MIN_WIDTH,
+      paddingHorizontal: SPACING.md,
+      borderRadius: RADIUS.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    chipActive: { borderColor: colors.primary },
+    chipCaption: {
+      fontSize: BAR_CHIP_FONT,
+      fontWeight: TYPOGRAPHY.weight.bold,
+      color: colors.foreground,
     },
     caption: {
       color: colors.foregroundMuted,

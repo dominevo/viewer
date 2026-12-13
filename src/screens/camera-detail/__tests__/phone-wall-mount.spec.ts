@@ -192,9 +192,29 @@ function click(root: HTMLElement, selector: string): void {
   })
 }
 
+/**
+ * Open the camera panel. On a phone in portrait the switch lives behind the
+ * bar's `⋯` (planning#1197), so the menu row is the way in.
+ */
+async function openCameraPanel(root: HTMLElement): Promise<void> {
+  if (root.querySelector(`[aria-label="${SWITCH_CAMERA_LABEL}"]`) !== null) {
+    click(root, `[aria-label="${SWITCH_CAMERA_LABEL}"]`)
+    return
+  }
+  click(root, '[aria-label="More actions"]')
+  await waitFor(() => expect(document.body.textContent).toContain(SWITCH_CAMERA_LABEL))
+  const row = [...document.body.querySelectorAll<HTMLElement>('*')].find(
+    (el) => el.children.length === 0 && el.textContent?.trim() === SWITCH_CAMERA_LABEL,
+  )
+  if (row === undefined) throw new Error('the camera switch is neither in the bar nor in its menu')
+  act(() => {
+    fireEvent.click(row)
+  })
+}
+
 /** Open the camera panel and tick these cameras, by their row checkboxes. */
 async function selectCameras(root: HTMLElement, names: readonly string[]): Promise<void> {
-  click(root, `[aria-label="${SWITCH_CAMERA_LABEL}"]`)
+  await openCameraPanel(root)
   await act(async () => undefined)
   for (const name of names) click(root, `[aria-label="Select ${name}"]`)
 }
@@ -328,7 +348,7 @@ describe('a phone in PORTRAIT: the confirm BUILDS the view in place (#700)', () 
 
   it('ADD: ticking one more camera and confirming grows the wall', async () => {
     const root = await openTheater(IPHONE_PORTRAIT, { members: [5], primaryId: 5 })
-    click(root, `[aria-label="${SWITCH_CAMERA_LABEL}"]`)
+    await openCameraPanel(root)
     await act(async () => undefined)
 
     click(root, '[aria-label="Select Retro"]')
@@ -341,7 +361,7 @@ describe('a phone in PORTRAIT: the confirm BUILDS the view in place (#700)', () 
 
   it('REMOVE: unticking a camera and confirming drops it, a cell remove updates the ticks', async () => {
     const root = await openTheater(IPHONE_PORTRAIT, { members: [5, 9], primaryId: 5 })
-    click(root, `[aria-label="${SWITCH_CAMERA_LABEL}"]`)
+    await openCameraPanel(root)
     await act(async () => undefined)
 
     click(root, '[aria-label="Select Garage"]')
@@ -366,7 +386,7 @@ describe('a phone in PORTRAIT: the confirm BUILDS the view in place (#700)', () 
 
   it('a cell removed from the wall keeps a tick the operator added and has not confirmed', async () => {
     const root = await openTheater(IPHONE_PORTRAIT, { members: [5, 9], primaryId: 5 })
-    click(root, `[aria-label="${SWITCH_CAMERA_LABEL}"]`)
+    await openCameraPanel(root)
     await act(async () => undefined)
     // Tick one more camera but do NOT confirm: 3 on the wall + 1 pending = 4.
     click(root, '[aria-label="Select Retro"]')
@@ -380,7 +400,7 @@ describe('a phone in PORTRAIT: the confirm BUILDS the view in place (#700)', () 
 
   it('unticking everything but the picture collapses the wall — it is not a navigation', async () => {
     const root = await openTheater(IPHONE_PORTRAIT, { members: [5], primaryId: 5 })
-    click(root, `[aria-label="${SWITCH_CAMERA_LABEL}"]`)
+    await openCameraPanel(root)
     await act(async () => undefined)
     resetRouterStub()
 

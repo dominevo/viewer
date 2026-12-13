@@ -91,6 +91,8 @@ export interface TimelineToolbarInlineProps {
   readonly qualityOpen?: boolean
   readonly onToggleQuality?: () => void
   readonly qualityLabel?: string
+  /** The short tier word the shell bar's quality badge wears ("HD"); absent = `qualityLabel`. */
+  readonly qualityBadge?: string
   readonly qualityOptions?: readonly QualityOption[]
   readonly qualityValue?: string
   readonly onSelectQuality?: (value: string) => void

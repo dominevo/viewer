@@ -31,6 +31,12 @@ export interface HeaderAction {
   /** A short text beside the icon (the date a picker is set to). Drawn by the toolbar. */
   readonly caption?: string
   /**
+   * How the button is drawn in the shell bar. `icon` (default): the glyph alone; `pill`: a 32 pt
+   * chip with a small glyph and the caption (the date); `badge`: the caption only, in a bordered
+   * chip (the quality tier word). The hit area stays 44 pt in every case.
+   */
+  readonly appearance?: 'icon' | 'pill' | 'badge'
+  /**
    * Which action stays in a bar that runs out of room (higher stays; default 0). The ones that
    * do not fit go behind `⋯` (`shell/bar-fit.ts`).
    */

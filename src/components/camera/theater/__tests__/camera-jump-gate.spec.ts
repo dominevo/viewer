@@ -22,7 +22,7 @@
  * and every viewport rule reads 0 as degenerate.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup } from '@testing-library/react'
+import { act, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 
 import { mountScreen } from '../../../../testing/mount.js'
@@ -82,10 +82,16 @@ async function openDetail(viewport: TestViewport): Promise<HTMLElement> {
 }
 
 describe('camera-detail — the phone keeps it', () => {
-  it('a phone in portrait draws the camera chip', async () => {
+  it('a phone in portrait keeps the camera switch — behind the bar\'s ⋯, not as a glyph (planning#1197)', async () => {
     const root = await openDetail(IPHONE_PORTRAIT)
     expect(root.querySelector(RANGE_CHIP)).not.toBeNull()
-    expect(root.querySelector(CAMERA_CHIP)).not.toBeNull()
+    // The bar holds 20 glyphs in 44 hits; the switch is not one of them…
+    expect(root.querySelector(CAMERA_CHIP)).toBeNull()
+    // …and it is still one open menu away.
+    const more = root.querySelector('[aria-label="More actions"]')
+    expect(more).not.toBeNull()
+    if (more !== null) fireEvent.click(more)
+    await waitFor(() => expect(document.body.textContent).toContain('Switch camera'))
   })
 
   it('a phone in LANDSCAPE keeps it too — the threshold is the DEVICE, not the window', async () => {

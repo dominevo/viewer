@@ -63,6 +63,7 @@ import {
 } from '../../../lib/icons.js'
 
 import { useTimelineScale } from './TimelineScaleProvider.js'
+import { hitSlopFor } from './timeline-scale-tokens.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { useKindPaint } from '../../../../shared/palette.js'
@@ -71,6 +72,7 @@ import { GlassSurface } from '../../ui/GlassSurface.js'
 import { playbackBarLayout } from './timeline-layout.js'
 import {
   acceptMeasuredWidth,
+  isCompactBar,
   playbackBarFit,
   playbackBarGapSet,
   playbackBarSideWidths,
@@ -371,12 +373,14 @@ export function TimelinePlaybackBar({
     canWrap,
     trailingIcon: record !== undefined || clipLoop !== undefined,
     canStep: onStepFrame !== undefined,
+    compact: canWrap && isCompactBar(ui.width),
     measured,
   }
   const fit = playbackBarFit(ui.width, fitHost)
   const gapSet = playbackBarGapSet(fit.gaps)
   const gap = ui.px(gapSet.gap)
   const rowPad = ui.px(gapSet.pad)
+  const chipGap = ui.px(gapSet.chipGap)
   const showJog = layout.showJog && fit.allowJog
   // The pair is drawn once; what it MEANS comes from the layout, so a visible
   // control that does nothing cannot be built out of two disagreeing flags.
@@ -436,17 +440,29 @@ export function TimelinePlaybackBar({
       : t('v2.streamBar.pause')
 
   const chip = {
-    height: ui.control.button,
+    height: ui.control.chip,
     borderRadius: ui.radius.lg,
     paddingHorizontal: ui.space.md,
     gap: ui.space.xs,
   }
+  const chipHit = hitSlopFor(ui.control.chip)
   const iconBtn = {
     ...chip,
-    width: ui.control.button,
+    width: ui.control.chip,
     paddingHorizontal: 0,
     backgroundColor: colors.surfaceHover,
     borderColor: colors.border,
+  }
+  /** The transport's ±10 s / frame step: a bare 44 pt hit, the glyph alone. */
+  const transportBtn = {
+    width: ui.control.transport,
+    height: ui.control.transport,
+    borderRadius: ui.control.transport / 2,
+  }
+  const tierBadgeBox = {
+    minWidth: ui.control.badge,
+    height: ui.control.badge,
+    borderRadius: ui.control.badge / 2,
   }
   const primary = {
     width: ui.control.primary,
@@ -474,8 +490,8 @@ export function TimelinePlaybackBar({
    */
   const reserveSlots = fit.reserveSlots && !(recording && !captureFlow)
   const slotFor = (shown: boolean): { width: number; height: number } => ({
-    width: shown || reserveSlots ? ui.control.button : 0,
-    height: ui.control.button,
+    width: shown || reserveSlots ? ui.control.transport : 0,
+    height: ui.control.transport,
   })
   // A `between` row holds its sides at the priced idle width, so the play
   // button stays put as the trailing side changes — the same courtesy, under
@@ -582,11 +598,11 @@ export function TimelinePlaybackBar({
   const recordActionIcon = (action: RecordMenuAction): React.ReactNode => {
     switch (action) {
       case 'snapshot':
-        return <Camera size={ui.px(15)} color={colors.foreground} />
+        return <Camera size={ui.glyph.chip} color={colors.foreground} />
       case 'selectExport':
-        return <Clapperboard size={ui.px(15)} color={colors.foreground} />
+        return <Clapperboard size={ui.glyph.chip} color={colors.foreground} />
       case 'deleteRecording':
-        return <Trash2 size={ui.px(15)} color={colors.danger} />
+        return <Trash2 size={ui.glyph.chip} color={colors.danger} />
       case 'recordLive':
         return <View style={[styles.recDot, { backgroundColor: colors.danger }]} />
     }
@@ -627,7 +643,7 @@ export function TimelinePlaybackBar({
         verbRow(
           'loop',
           clipLoop.enabled ? t('v2.clips.loopOn') : t('v2.clips.loopOff'),
-          <Repeat size={ui.px(15)} color={clipLoop.enabled ? colors.primaryForeground : colors.foreground} />,
+          <Repeat size={ui.glyph.chip} color={clipLoop.enabled ? colors.primaryForeground : colors.foreground} />,
           clipLoop.onToggle,
           clipLoop.enabled,
         ),
@@ -663,14 +679,14 @@ export function TimelinePlaybackBar({
             onGoLive()
           }}
           style={[styles.chip, chip, { backgroundColor: colors.danger }]}
-          hitSlop={4}
+          hitSlop={chipHit}
           accessibilityRole="button"
           accessibilityLabel={t('v2.theater.goToLive')}
         >
-          <ArrowUp size={ui.icon.sm} color={colors.primaryForeground} />
+          <ArrowUp size={ui.glyph.chip} color={colors.primaryForeground} />
           <Text
             numberOfLines={1}
-            style={[styles.chipStrong, { color: colors.primaryForeground, fontSize: ui.font.xs }]}
+            style={[styles.chipStrong, { color: colors.primaryForeground, fontSize: ui.font.sm }]}
           >
             {t('v2.theater.live')}
           </Text>
@@ -687,7 +703,7 @@ export function TimelinePlaybackBar({
         >
           <Text
             numberOfLines={1}
-            style={[styles.chipStrong, { color: colors.primaryForeground, fontSize: ui.font.xs }]}
+            style={[styles.chipStrong, { color: colors.primaryForeground, fontSize: ui.font.sm }]}
           >
             {t('v2.theater.live')}
           </Text>
@@ -706,21 +722,21 @@ export function TimelinePlaybackBar({
               ? { backgroundColor: colors.primary }
               : { backgroundColor: paint('live') },
           ]}
-          hitSlop={4}
+          hitSlop={chipHit}
           accessibilityRole="button"
           accessibilityState={{ selected: locked }}
           accessibilityLabel={locked ? t('v2.theater.liveLockOn') : t('v2.theater.liveLockOff')}
         >
           <Text
             numberOfLines={1}
-            style={[styles.chipStrong, { color: colors.primaryForeground, fontSize: ui.font.xs }]}
+            style={[styles.chipStrong, { color: colors.primaryForeground, fontSize: ui.font.sm }]}
           >
             {t('v2.theater.live')}
           </Text>
           {locked ? (
-            <Lock size={ui.px(15)} color={colors.primaryForeground} />
+            <Lock size={ui.glyph.chip} color={colors.primaryForeground} />
           ) : (
-            <LockOpen size={ui.px(15)} color={colors.primaryForeground} />
+            <LockOpen size={ui.glyph.chip} color={colors.primaryForeground} />
           )}
         </Pressable>
       )}
@@ -740,18 +756,17 @@ export function TimelinePlaybackBar({
             disabled={steppingClips && onClipPrev === null}
             style={[
               styles.chip,
-              iconBtn,
-              styles.bordered,
+              transportBtn,
               steppingClips && onClipPrev === null ? styles.disabled : null,
             ]}
-            hitSlop={4}
+            hitSlop={hitSlopFor(ui.control.transport)}
             accessibilityRole="button"
             accessibilityLabel={steppingClips ? t('v2.clips.previousClip') : '−10s'}
           >
             {steppingClips ? (
-              <SkipBack size={ui.px(15)} color={colors.foreground} />
+              <SkipBack size={ui.glyph.jog} color={colors.foreground} />
             ) : (
-              <RotateCcw size={ui.px(15)} color={colors.foreground} />
+              <RotateCcw size={ui.glyph.jog} color={colors.foreground} />
             )}
           </Pressable>
         ) : null}
@@ -771,17 +786,16 @@ export function TimelinePlaybackBar({
             disabled={stepBackDisabled}
             style={[
               styles.chip,
-              iconBtn,
-              styles.bordered,
+              transportBtn,
               stepBackDisabled ? styles.disabled : null,
             ]}
-            hitSlop={4}
+            hitSlop={hitSlopFor(ui.control.transport)}
             accessibilityRole="button"
             accessibilityState={{ disabled: stepBackDisabled }}
             accessibilityLabel={t('v2.playback.prevFrame')}
             {...(stepBackDisabled ? { accessibilityHint: t('v2.playback.stepBackUnavailable') } : {})}
           >
-            <StepBack size={ui.px(15)} color={colors.foreground} />
+            <StepBack size={ui.glyph.step} color={colors.foreground} />
           </Pressable>
         ) : null}
       </View>
@@ -800,19 +814,19 @@ export function TimelinePlaybackBar({
           }}
           disabled={scrubbing}
           style={[styles.chip, primary, { backgroundColor: colors.primary }]}
-          hitSlop={4}
+          hitSlop={hitSlopFor(ui.control.primary)}
           accessibilityRole="button"
           accessibilityState={{ disabled: scrubbing }}
           accessibilityLabel={primaryLabel}
         >
           {scrubDirection === 'forward' ? (
-            <FastForward size={ui.icon.md} color={colors.primaryForeground} fill={colors.primaryForeground} />
+            <FastForward size={ui.glyph.play} color={colors.primaryForeground} fill={colors.primaryForeground} />
           ) : scrubDirection === 'backward' ? (
-            <Rewind size={ui.icon.md} color={colors.primaryForeground} fill={colors.primaryForeground} />
+            <Rewind size={ui.glyph.play} color={colors.primaryForeground} fill={colors.primaryForeground} />
           ) : paused ? (
-            <Play size={ui.icon.md} color={colors.primaryForeground} fill={colors.primaryForeground} />
+            <Play size={ui.glyph.play} color={colors.primaryForeground} fill={colors.primaryForeground} />
           ) : (
-            <Pause size={ui.icon.md} color={colors.primaryForeground} fill={colors.primaryForeground} />
+            <Pause size={ui.glyph.play} color={colors.primaryForeground} fill={colors.primaryForeground} />
           )}
         </Pressable>
         {autoProfile !== undefined && autoProfile !== null ? (
@@ -828,6 +842,7 @@ export function TimelinePlaybackBar({
             }
             style={[
               styles.tierBadge,
+              tierBadgeBox,
               { backgroundColor: colors.backgroundElevated, borderColor: colors.border },
             ]}
           >
@@ -850,6 +865,7 @@ export function TimelinePlaybackBar({
             }
             style={[
               styles.tierBadge,
+              tierBadgeBox,
               {
                 // Opaque (#568): the badge sits on the accent disc's corner and,
                 // when the bar floats, over the picture — a fill-less badge was
@@ -901,12 +917,12 @@ export function TimelinePlaybackBar({
               hapticTap()
               onStepFrame?.(1)
             }}
-            style={[styles.chip, iconBtn, styles.bordered]}
-            hitSlop={4}
+            style={[styles.chip, transportBtn]}
+            hitSlop={hitSlopFor(ui.control.transport)}
             accessibilityRole="button"
             accessibilityLabel={t('v2.playback.nextFrame')}
           >
-            <StepForward size={ui.px(15)} color={colors.foreground} />
+            <StepForward size={ui.glyph.step} color={colors.foreground} />
           </Pressable>
         ) : null}
       </View>
@@ -922,18 +938,17 @@ export function TimelinePlaybackBar({
             disabled={steppingClips && onClipNext === null}
             style={[
               styles.chip,
-              iconBtn,
-              styles.bordered,
+              transportBtn,
               steppingClips && onClipNext === null ? styles.disabled : null,
             ]}
-            hitSlop={4}
+            hitSlop={hitSlopFor(ui.control.transport)}
             accessibilityRole="button"
             accessibilityLabel={steppingClips ? t('v2.clips.nextClip') : '+10s'}
           >
             {steppingClips ? (
-              <SkipForward size={ui.px(15)} color={colors.foreground} />
+              <SkipForward size={ui.glyph.jog} color={colors.foreground} />
             ) : (
-              <RotateCw size={ui.px(15)} color={colors.foreground} />
+              <RotateCw size={ui.glyph.jog} color={colors.foreground} />
             )}
           </Pressable>
         ) : null}
@@ -963,7 +978,7 @@ export function TimelinePlaybackBar({
               setOpenMenu((m) => (m === 'record' ? 'none' : 'record'))
             }}
             style={[styles.chip, iconBtn, styles.bordered]}
-            hitSlop={4}
+            hitSlop={chipHit}
             accessibilityRole="button"
             accessibilityState={{ expanded: openMenu === 'record' }}
             accessibilityLabel={t('v2.recordMenu.open')}
@@ -987,13 +1002,13 @@ export function TimelinePlaybackBar({
               record.onDiscard()
             }}
             style={[styles.chip, iconBtn, styles.bordered]}
-            hitSlop={4}
+            hitSlop={chipHit}
             accessibilityRole="button"
             accessibilityLabel={
               captureFlow ? t('v2.theater.discardClip') : t('v2.exportSelection.discard')
             }
           >
-            <X size={ui.px(15)} color={colors.foreground} />
+            <X size={ui.glyph.chip} color={colors.foreground} />
           </Pressable>
           <Pressable
             testID={RECORD_ACCEPT_TEST_ID}
@@ -1014,7 +1029,7 @@ export function TimelinePlaybackBar({
                     : { backgroundColor: colors.primary, borderColor: colors.primary }
                 : { backgroundColor: colors.surfaceHover, borderColor: colors.border },
             ]}
-            hitSlop={4}
+            hitSlop={chipHit}
             accessibilityRole="button"
             accessibilityState={{ disabled: !record.canAccept || record.busy }}
             accessibilityLabel={
@@ -1028,11 +1043,11 @@ export function TimelinePlaybackBar({
             }
           >
             {deleting ? (
-              <Trash2 size={ui.px(14)} color={acceptOn} />
+              <Trash2 size={ui.glyph.chip} color={acceptOn} />
             ) : captureFlow ? (
-              <Check size={ui.px(14)} color={acceptOn} />
+              <Check size={ui.glyph.chip} color={acceptOn} />
             ) : (
-              <Download size={ui.px(14)} color={acceptOn} />
+              <Download size={ui.glyph.chip} color={acceptOn} />
             )}
             <Text
               style={[styles.chipStrong, TABULAR, { fontSize: ui.font.sm, color: acceptOn }]}
@@ -1062,13 +1077,13 @@ export function TimelinePlaybackBar({
               ? { backgroundColor: colors.primary, borderColor: colors.primary }
               : null,
           ]}
-          hitSlop={4}
+          hitSlop={chipHit}
           accessibilityRole="button"
           accessibilityState={{ selected: clipLoop.enabled }}
           accessibilityLabel={clipLoop.enabled ? t('v2.clips.loopOn') : t('v2.clips.loopOff')}
         >
           <Repeat
-            size={ui.px(15)}
+            size={ui.glyph.chip}
             color={clipLoop.enabled ? colors.primaryForeground : colors.foreground}
           />
         </Pressable>
@@ -1086,7 +1101,7 @@ export function TimelinePlaybackBar({
                 ? { backgroundColor: colors.primary, borderColor: colors.primary }
                 : { backgroundColor: colors.surfaceHover, borderColor: colors.border },
             ]}
-            hitSlop={4}
+            hitSlop={chipHit}
             accessibilityRole="button"
             accessibilityState={{ expanded: rateMenuOpen }}
             accessibilityLabel={t('v2.playback.speed')}
@@ -1130,13 +1145,13 @@ export function TimelinePlaybackBar({
               styles.bordered,
               rateActive ? { backgroundColor: colors.primary, borderColor: colors.primary } : null,
             ]}
-            hitSlop={4}
+            hitSlop={chipHit}
             accessibilityRole="button"
             accessibilityState={{ expanded: openMenu === 'overflow' }}
             accessibilityLabel={t('v2.playback.moreControls')}
           >
             <MoreHorizontal
-              size={ui.px(15)}
+              size={ui.glyph.chip}
               color={rateActive ? colors.primaryForeground : colors.foreground}
             />
           </Pressable>
@@ -1166,7 +1181,7 @@ export function TimelinePlaybackBar({
             ]}
           >
             {leadingGroup}
-            <View style={[styles.group, { gap }]}>{trailingEl}</View>
+            <View style={[styles.group, { gap: chipGap }]}>{trailingEl}</View>
           </View>
         </>
       ) : fit.centring === 'between' || selectionArmed ? (
@@ -1176,7 +1191,7 @@ export function TimelinePlaybackBar({
               a little off the bar's centre, which costs less than a row. */}
           <View style={{ minWidth: heldSides.leading }}>{leadingGroup}</View>
           <View style={styles.centreSpace}>{centreEl}</View>
-          <View style={[styles.group, styles.sideEnd, { gap, minWidth: heldSides.trailing }]}>
+          <View style={[styles.group, styles.sideEnd, { gap: chipGap, minWidth: heldSides.trailing }]}>
             {trailingEl}
           </View>
         </View>
@@ -1193,7 +1208,7 @@ export function TimelinePlaybackBar({
               speed selector — or the overflow that holds them. The stream fault
               used to win this slot; it now reports in the fault notice under
               this bar, with every other failure. */}
-          <View style={[styles.side, styles.sideEnd, { gap }]}>{trailingEl}</View>
+          <View style={[styles.side, styles.sideEnd, { gap: chipGap }]}>{trailingEl}</View>
         </View>
       )}
       {/* The clip's own track, under the transport row, from the SAME flag
@@ -1243,9 +1258,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: -6,
     top: -4,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

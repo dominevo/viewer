@@ -34,6 +34,7 @@ import { useScreenActive } from '../hooks/use-screen-active.js'
 import { useCardSnapshotWidth } from '../hooks/use-responsive.js'
 import { SnapshotImage } from './camera/SnapshotImage.js'
 import { MotionBorder } from './camera/MotionBorder.js'
+import { CARD_FOOTER_HEIGHT, FOOTER_BUTTON_SIZE } from './camera-card-metrics.js'
 import { CameraStatusDot } from './camera/CameraStatusDot.js'
 import { isLiveEdge, shouldRequestSnapshot, type TileCameraState } from './camera/tile-snapshot-gate.js'
 import { OccupancyBadge } from './camera/OccupancyBadge.js'
@@ -320,6 +321,7 @@ export const CameraCard = React.memo(function CameraCard({
             />
           )}
         </View>
+        <View style={styles.identity}>
         <Text style={styles.name} numberOfLines={1}>
           {camera.name}
         </Text>
@@ -345,6 +347,7 @@ export const CameraCard = React.memo(function CameraCard({
               <StreamBadge colors={colors} />
             </StatusBadgeButton>
           ) : null}
+        </View>
         </View>
         {/* Nested inside the card's own navigate-`Pressable`: a tap here must
             not also open the camera, hence `stopPropagation`. */}
@@ -374,9 +377,6 @@ export const CameraCard = React.memo(function CameraCard({
     </Pressable>
   )
 })
-
-/** Diameter of the glass buttons in the card footer. */
-const FOOTER_BUTTON_SIZE = 28
 
 function makeStyles(colors: ColorTokens) {
   return StyleSheet.create({
@@ -438,12 +438,15 @@ function makeStyles(colors: ColorTokens) {
     footer: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: SPACING.sm,
+      gap: SPACING.md,
+      minHeight: CARD_FOOTER_HEIGHT,
       paddingVertical: SPACING.md,
       paddingHorizontal: SPACING.lg,
     },
     dot: { width: 8, alignItems: 'center' },
-    name: { flex: 1, color: colors.foreground, fontSize: 15, fontWeight: '600' },
+    /** The name over the badge line (battery, link, stream); the line is absent without badges. */
+    identity: { flex: 1, minWidth: 0 },
+    name: { color: colors.foreground, fontSize: 15, fontWeight: '600' },
     hints: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
     actions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   })

@@ -52,10 +52,10 @@ export function barKindForPath(pathname: string): BarKind {
   return 'none'
 }
 
-/** The home bar's two shapes: the phone's 48 px bar (it carries the avatar), the wide window's 56 px bar beside the shell rail. */
+/** The home bar's two shapes: the phone's 52 px bar (a 44 pt hit plus 4 above and below) (it carries the avatar), the wide window's 56 px bar beside the shell rail. */
 export type HomeBarVariant = 'phone' | 'wide'
 
-export const PHONE_BAR_HEIGHT = 48
+export const PHONE_BAR_HEIGHT = 52
 export const WIDE_BAR_HEIGHT = 56
 
 /** Beside the shell rail the bar is the wide one; with no rail it is the phone's bar, avatar included. */

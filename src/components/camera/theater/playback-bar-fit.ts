@@ -83,7 +83,14 @@
  */
 
 import { SPACING } from '../../../theme/tokens.js'
-import { scaleDimension, scaleForWidth } from './timeline-scale-tokens.js'
+import {
+  CHIP_HEIGHT,
+  COMPACT_BAR_MAX_WIDTH,
+  PLAY_HIT,
+  TRANSPORT_HIT,
+  scaleDimension,
+  scaleForWidth,
+} from './timeline-scale-tokens.js'
 
 /** Gap set for the row: the token gaps, or the next size down. */
 export type PlaybackBarGaps = 'normal' | 'tight'
@@ -144,6 +151,12 @@ export interface PlaybackBarHost {
   readonly trailingIcon: boolean
   /** The surface binds frame-step. */
   readonly canStep: boolean
+  /**
+   * A narrow column (a phone, a side rail): the two-row layout is the DEFAULT, not the
+   * fallback a one-row bar is squeezed into (planning#1197). Wider hosts keep the ladder's
+   * order. Only a host that `canWrap` can have it.
+   */
+  readonly compact?: boolean
   /** What the bar has measured of its own text-sized controls. */
   readonly measured?: PlaybackBarMeasured
 }
@@ -155,12 +168,14 @@ export interface PlaybackBarHost {
 // measures them and the measurement replaces these. The spec pins the full
 // bar's total so a change to either side has to be made on both.
 
-/** `ui.control.button` — every square icon button. */
-const BUTTON = 30
+/** `ui.control.transport` — the ±10 s / frame-step hit (bare glyphs in a 44 pt box). */
+const BUTTON = TRANSPORT_HIT
+/** `ui.control.chip` — the record / loop / overflow chip, 32 drawn (its hit is 44 via slop). */
+const CHIP = CHIP_HEIGHT
 /** `ui.control.primary` — the play/pause disc. */
-const PRIMARY = 40
-/** The leading chip: LIVE + padlock draws 58.3, Go-to-live 57.5. */
-const LEADING = 59
+const PRIMARY = PLAY_HIT
+/** The leading chip: LIVE + padlock at 32 tall, first-paint estimate (measured afterwards). */
+const LEADING = 70
 /** The speed chip with a short label ("1×" draws 49). */
 const RATE_CHIP = 52
 /** Accept with its duration: "0:12" draws 62.5; room for a longer one. */
@@ -171,11 +186,13 @@ interface GapSet {
   readonly pad: number
   /** Between the three groups, between the centre's children, inside a side. */
   readonly gap: number
+  /** Between the 32 pt chips of the trailing side: 12 tiles their 44 pt hits exactly. */
+  readonly chipGap: number
 }
 
 const GAP_SETS: Record<PlaybackBarGaps, GapSet> = {
-  normal: { pad: SPACING.md, gap: SPACING.sm },
-  tight: { pad: SPACING.sm, gap: SPACING.xs },
+  normal: { pad: SPACING.md, gap: SPACING.sm, chipGap: SPACING.lg },
+  tight: { pad: SPACING.sm, gap: SPACING.xs, chipGap: SPACING.sm },
 }
 
 /** The gap tokens a tier draws with, at scale 1 — the bar multiplies by `ui.px`. */
@@ -187,7 +204,9 @@ export function playbackBarGapSet(gaps: PlaybackBarGaps): GapSet {
 interface BarDims {
   readonly pad: number
   readonly gap: number
+  readonly chipGap: number
   readonly button: number
+  readonly chip: number
   readonly primary: number
   readonly leading: number
   readonly rate: number
@@ -207,7 +226,9 @@ function barDims(fit: PlaybackBarFit, h: PlaybackBarHost): BarDims {
   return {
     pad: px(g.pad),
     gap: px(g.gap),
+    chipGap: px(g.chipGap),
     button: px(BUTTON),
+    chip: px(CHIP),
     primary: px(PRIMARY),
     leading: usable(leading) ? leading : px(LEADING),
     rate: usable(rate) ? rate : px(RATE_CHIP),
@@ -224,8 +245,8 @@ function centreWidth(slots: number, d: BarDims): number {
 
 /** The trailing side while nothing is armed: record (or loop) and speed. */
 function idleTrailing(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): number {
-  if (fit.secondary === 'overflow') return d.button
-  const icon = host.trailingIcon ? d.button + d.gap : 0
+  if (fit.secondary === 'overflow') return d.chip
+  const icon = host.trailingIcon ? d.chip + d.chipGap : 0
   return icon + d.rate
 }
 
@@ -263,7 +284,7 @@ export function estimateWidestBar(fit: PlaybackBarFit, width: number, host?: Pla
   const h = host ?? defaultHost(width)
   const d = barDims(fit, h)
   const idle = rowWidth(fit, d, centreWidth(centreSlots(fit, h), d), idleTrailing(fit, h, d))
-  const armed = h.trailingIcon ? rowWidth(fit, d, centreWidth(0, d), d.button + d.gap + d.accept) : 0
+  const armed = h.trailingIcon ? rowWidth(fit, d, centreWidth(0, d), d.chip + d.chipGap + d.accept) : 0
   return Math.max(idle, armed)
 }
 
@@ -323,10 +344,18 @@ const SINGLE_ROW_TIERS: readonly PlaybackBarFit[] = [
 ]
 
 /** The ladder for a host, richest first. Every entry is a complete answer. */
-export function playbackBarTiers(canWrap: boolean): readonly PlaybackBarFit[] {
-  return canWrap
-    ? [FULL, FULL_BETWEEN, ...WRAP_TIERS, ...SINGLE_ROW_TIERS]
-    : [FULL, FULL_BETWEEN, ...SINGLE_ROW_TIERS]
+export function playbackBarTiers(canWrap: boolean, compact = false): readonly PlaybackBarFit[] {
+  if (!canWrap) return [FULL, FULL_BETWEEN, ...SINGLE_ROW_TIERS]
+  // A compact host starts on two rows: the transport is a 44 pt hit now, and a phone row that
+  // squeezed it beside LIVE and the secondaries was the layout this redesign retires.
+  return compact
+    ? [...WRAP_TIERS, ...SINGLE_ROW_TIERS]
+    : [FULL, FULL_BETWEEN, ...WRAP_TIERS, ...SINGLE_ROW_TIERS]
+}
+
+/** Whether a host `width` points wide takes the two-row default. */
+export function isCompactBar(width: number): boolean {
+  return Number.isFinite(width) && width > 0 && width <= COMPACT_BAR_MAX_WIDTH
 }
 
 /** The ladder of a fixed-height host — kept as a constant for its readers. */
@@ -341,7 +370,7 @@ export const NARROWEST_TIER: PlaybackBarFit = SINGLE_ROW_TIERS[SINGLE_ROW_TIERS.
  * is the floor, and nothing in it can be dropped. Every real host is wider —
  * the landscape drawer bottoms out at 240pt, the overlay's bar at 222pt.
  */
-export const NARROWEST_BAR_WIDTH = 180
+export const NARROWEST_BAR_WIDTH = 190
 
 /** A host about which nothing is known: no wrap, every control, width-only scale. */
 function defaultHost(width: number): PlaybackBarHost {
@@ -370,7 +399,7 @@ export function acceptMeasuredWidth(current: number | undefined, next: number): 
 export function playbackBarFit(width: number, host?: PlaybackBarHost): PlaybackBarFit {
   if (!Number.isFinite(width) || width <= 0) return NARROWEST_TIER
   const h = host ?? defaultHost(width)
-  for (const tier of playbackBarTiers(h.canWrap)) {
+  for (const tier of playbackBarTiers(h.canWrap, h.compact === true)) {
     if (estimateWidestBar(tier, width, h) <= width) return tier
   }
   return NARROWEST_TIER
