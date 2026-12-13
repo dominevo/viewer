@@ -21,22 +21,25 @@ import { RECONCILE_MS } from './reconcile.js'
 
 export const CAMERA_AREAS_KEY = 'camera-areas'
 
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null
+}
+
 /** Reads the server's rows, skipping anything that is not a usable area.
  *  Exported for its own test: the parse is where a wire change would bite. */
 export function parseCameraAreas(raw: unknown): readonly AreaView[] {
   if (!Array.isArray(raw)) return []
   const out: AreaView[] = []
   for (const row of raw) {
-    if (typeof row !== 'object' || row === null) continue
-    const rec = row as Record<string, unknown>
-    const { id, name, parentId, order } = rec
+    if (!isRecord(row)) continue
+    const { id, name, parentId, order } = row
     if (typeof id !== 'string' || id.length === 0) continue
     if (typeof name !== 'string' || name.trim().length === 0) continue
     out.push({
       id,
       name: name.trim(),
       parentId: typeof parentId === 'string' && parentId.length > 0 ? parentId : null,
-      icon: drawableIcon(rec.icon),
+      icon: drawableIcon(row.icon),
       order: typeof order === 'number' && Number.isFinite(order) ? order : null,
     })
   }

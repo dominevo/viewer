@@ -68,6 +68,8 @@ export function locationFacetGroups(input: LocationFacetInput): readonly Selecto
     },
     { value: LOCATION_ALL_VALUE, label: labels.all },
   ]
+  // Area mode REPLACES the legacy zone/location rows: a hub on the area model
+  // derives a camera's location from its area, so the label buckets would be empty.
   const asOption = (o: AreaFacet['zones'][number]): SelectorOption => ({
     value: o.bucket,
     label: o.label,

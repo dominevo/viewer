@@ -113,3 +113,25 @@ describe('parseCameraAreas', () => {
     expect(parseCameraAreas({})).toEqual([])
   })
 })
+
+describe('legacy buckets are unchanged with the default areas', () => {
+  const legacy: readonly LocatableCamera[] = [
+    { id: 1, location: 'Kitchen' },
+    { id: 2, location: 'Garden' },
+    { id: 3, location: null },
+  ]
+  const zones = [{ zoneKey: 'inside', label: 'Inside', locationKeys: ['kitchen'] }]
+
+  it('fav selects the starred cameras', () => {
+    expect(ids(camerasInBucket(legacy, 'fav', new Set([2, 3])))).toEqual([2, 3])
+  })
+
+  it('l:<x> selects by folded location', () => {
+    expect(ids(camerasInBucket(legacy, 'l:garden', new Set()))).toEqual([2])
+  })
+
+  it('z:<x> selects the zone members, and an unknown zone nothing', () => {
+    expect(ids(camerasInBucket(legacy, 'z:inside', new Set(), zones))).toEqual([1])
+    expect(camerasInBucket(legacy, 'z:gone', new Set(), zones)).toEqual([])
+  })
+})
