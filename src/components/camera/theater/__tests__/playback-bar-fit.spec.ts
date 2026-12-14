@@ -2,9 +2,11 @@ import { describe, it, expect } from 'vitest'
 import {
   playbackBarFit,
   playbackBarTiers,
-  playbackBarSideWidths,
   playbackBarQualityPlace,
   playbackBarGapSet,
+  CAPTURE_BLOCK_UNITS,
+  CAPTURE_SEGMENT,
+  CAPTURE_SEGMENTS,
   QUALITY_LINE_HEIGHT_RATIO,
   acceptMeasuredWidth,
   estimateWidestBar,
@@ -55,13 +57,12 @@ function fixedFull(width: number, density: ToolbarDensity): PlaybackBarHost {
 }
 
 const FULL = playbackBarTiers(true)[0]
-const FULL_BETWEEN = playbackBarTiers(true)[1]
 
 /**
  * What the bar measured of itself on the web build at the 420pt rail, `medium`
  * (2026-10-07): LIVE + padlock 70, Go-to-live 69, the "1×" speed chip 59.
  */
-const RAIL_420_MEASURED = { leading: 70, rate: 59 }
+const RAIL_420_MEASURED = { rate: 59 }
 
 function measuredTheater(width: number, density: ToolbarDensity): PlaybackBarHost {
   return { ...theater(width, density), measured: RAIL_420_MEASURED }
@@ -85,11 +86,9 @@ describe('the 420pt rail, medium (operator case 2026-10-07, redrawn by planning#
     expect(fit).toMatchObject({ allowJog: true, allowStep: true, secondary: 'inline', reserveSlots: true })
   })
 
-  it('neither one-row centring fits there — the wrap is forced, not a choice', () => {
+  it('the one centred row does not fit there — the wrap is forced, not a choice', () => {
     const host = measuredTheater(420, 'medium')
     expect(estimateWidestBar(FULL, 420, host)).toBeGreaterThan(420)
-    expect(estimateWidestBar(FULL_BETWEEN, 420, idleOnly(host))).toBeGreaterThan(420)
-    expect(estimateWidestBar(FULL_BETWEEN, 420, host)).toBeGreaterThan(420)
   })
 
   it('the first paint — nothing measured yet — already wraps, so it never jumps', () => {
@@ -103,32 +102,22 @@ describe('the 420pt rail, medium (operator case 2026-10-07, redrawn by planning#
     }
   })
 
-  it('the sides are priced from what the bar measured of itself', () => {
-    const host = measuredTheater(420, 'medium')
-    const sides = playbackBarSideWidths(FULL_BETWEEN, host)
-    // LIVE + padlock as measured; the end group is the 32pt chip scaled, a
-    // 12pt gap scaled, and the measured rate chip.
-    expect(sides.leading).toBe(70)
-    expect(sides.trailing).toBeGreaterThan(RAIL_420_MEASURED.rate)
+  it('a measured rate chip never prices BELOW the estimate (the leading side holds Go-live + the speed chip)', () => {
+    const base = theater(420, 'medium')
+    const measured = measuredTheater(420, 'medium')
+    expect(estimateWidestBar(FULL, 420, measured)).toBe(estimateWidestBar(FULL, 420, base))
   })
 })
 
-describe('one row whenever the controls fit (planning#1197)', () => {
-  /** At the live edge no jog / step is offered, so nothing is priced or reserved for them. */
-  const live = (host: PlaybackBarHost): PlaybackBarHost => ({ ...host, transport: false })
-
-  it('LIVE is ONE row on the 420pt rail, medium, where the transport does not fit', () => {
-    const fit = playbackBarFit(420, live(measuredTheater(420, 'medium')))
-    expect(fit.wrap).toBe(false)
-  })
-
-  it('LIVE is ONE row on a 390pt phone, small and medium density', () => {
-    for (const density of ['small', 'medium'] as const) {
-      expect(playbackBarFit(REFERENCE_WIDTH, live(theater(REFERENCE_WIDTH, density))).wrap, density).toBe(false)
+describe('the rung does not depend on the state (planning#1216)', () => {
+  it('every rung is the equal-weight bar shape: there is no `between` centring any more', () => {
+    for (const tier of playbackBarTiers(true)) {
+      expect('centring' in tier).toBe(false)
+      expect('expandRecord' in tier).toBe(false)
     }
   })
 
-  it('a host that shows the transport still wraps where it does not fit — phone playback', () => {
+  it('a phone wraps where the one row does not fit, at every state', () => {
     const fit = playbackBarFit(REFERENCE_WIDTH, theater(REFERENCE_WIDTH, 'small'))
     expect(fit.wrap).toBe(true)
     expect(fit).toMatchObject({ allowJog: true, allowStep: true, secondary: 'inline' })
@@ -176,23 +165,38 @@ describe('the operator case, 2026-10-06: 380pt rail, timeline on the right', () 
 })
 
 describe('the ladder runs in the operator’s order', () => {
-  it('centred → centred between the sides → wrap → compressed gaps → overflow → shed transport', () => {
+  it('centred → wrap (sides, gaps, step) → wrap → compressed gaps → one capture button → overflow → shed transport', () => {
     const wrapLadder = playbackBarTiers(true)
     expect(wrapLadder.map((t) => t.wrap)).toEqual([
-      false, false, true, true, true, true, true, true, true, false, false, false, false,
+      false, true, true, true, true, true, true, false, false, false, false, false,
     ])
-    expect(wrapLadder.slice(0, 2).map((t) => t.centring)).toEqual(['bar', 'between'])
     const fixed = playbackBarTiers(false)
     // Never a wrap where the host cannot grow.
     expect(fixed.some((t) => t.wrap)).toBe(false)
-    expect(fixed.map((t) => [t.centring, t.gaps, t.secondary, t.allowStep, t.allowJog])).toEqual([
-      ['bar', 'normal', 'inline', true, true],
-      ['between', 'normal', 'inline', true, true],
-      ['bar', 'tight', 'inline', true, true],
-      ['bar', 'tight', 'overflow', true, true],
-      ['bar', 'tight', 'overflow', false, true],
-      ['bar', 'tight', 'overflow', false, false],
+    expect(fixed.map((t) => [t.reserveSlots, t.gaps, t.capture, t.secondary, t.allowStep, t.allowJog])).toEqual([
+      [true, 'normal', 'block', 'inline', true, true],
+      [false, 'tight', 'block', 'inline', true, true],
+      [false, 'tight', 'menu', 'inline', true, true],
+      [false, 'tight', 'menu', 'overflow', true, true],
+      [false, 'tight', 'menu', 'overflow', false, true],
+      [false, 'tight', 'menu', 'overflow', false, false],
     ])
+  })
+
+  it('the capture block is priced as a constant: three 36pt segments, discard + accept the same', () => {
+    expect(CAPTURE_SEGMENT * CAPTURE_SEGMENTS).toBe(CAPTURE_BLOCK_UNITS)
+    expect(CAPTURE_BLOCK_UNITS).toBe(108)
+  })
+
+  it('the block gives way to ONE capture button before any transport control goes', () => {
+    const ladder = playbackBarTiers(false)
+    const menu = ladder.findIndex((t) => t.capture === 'menu')
+    expect(menu).toBeGreaterThan(0)
+    for (const tier of ladder.slice(0, menu)) expect(tier.capture).toBe('block')
+    expect(ladder[menu]).toMatchObject({ allowJog: true, allowStep: true, secondary: 'inline' })
+    // The menu rung never costs more than the block rung it replaces.
+    const host = fixedFull(300, 'small')
+    expect(estimateWidestBar(ladder[menu], 300, host)).toBeLessThanOrEqual(estimateWidestBar(ladder[menu - 1], 300, host))
   })
 
   it('a fixed-height host moves record + speed into the overflow before shedding any transport', () => {
@@ -200,14 +204,12 @@ describe('the ladder runs in the operator’s order', () => {
     const fit = playbackBarFit(260, fixedFull(260, 'medium'))
     expect(fit.wrap).toBe(false)
     expect(fit.secondary).toBe('overflow')
-    expect(fit.allowJog).toBe(true)
+    expect(fit.capture).toBe('menu')
   })
 
-  it('the overlay at its narrowest panel keeps every transport control (it has no record control)', () => {
+  it('the overlay at its narrowest panel keeps the jog and the step (it has no record control)', () => {
     const fit = playbackBarFit(222, overlay(222))
-    // The 44pt transport no longer fits at the full gaps: it keeps the jog and
-    // the step and tightens the gaps rather than shedding either.
-    expect(fit).toMatchObject({ wrap: false, allowJog: true, allowStep: true, secondary: 'inline' })
+    expect(fit).toMatchObject({ wrap: false, allowJog: true, allowStep: true })
     expect(estimateWidestBar(fit, 222, overlay(222))).toBeLessThanOrEqual(222)
   })
 })
@@ -232,7 +234,7 @@ describe('the tier it picks actually fits — every width, every density', () =>
       // A measurement that comes back wider than the constant (a longer rate
       // label, a translated LIVE) is priced as it is — never the constant.
       for (let w = NARROWEST_BAR_WIDTH; w <= 900; w += 1) {
-        const host: PlaybackBarHost = { ...theater(w, density), measured: { leading: 110, rate: 95 } }
+        const host: PlaybackBarHost = { ...theater(w, density), measured: { rate: 95 } }
         const fit = playbackBarFit(w, host)
         // Chips this wide cannot fit the floor at the narrowest widths; every
         // tier ABOVE the floor that is chosen must.
@@ -274,38 +276,41 @@ describe('the tier it picks actually fits — every width, every density', () =>
 
 describe('the estimator is anchored to the component', () => {
   /**
-   * At scale 1 (the first-paint estimate): LIVE 70, jog/step 44, play 52, chip
-   * 32; 8pt row padding a side, 4pt tight gaps, 12pt chip gap. Centred on the
-   * BAR the sides are equal-weight, so the row pays twice the wider side:
-   * 16 + 8 + (52 + 4·44 + 4·4) + 2·(32 + 12 + 52) = 460.
-   * Centred BETWEEN the sides it pays each once: 16 + 8 + 244 + 70 + 96 = 434.
+   * The row is priced on the BAR: equal-weight sides, each as wide as the
+   * wider one (the leading Go-live + speed, or the 108pt capture block), so
+   * the play button is the bar's centre in every state.
    */
-  it('prices the full single row at 460pt unscaled, 434pt centred between the sides', () => {
+  it('prices the full single row as 16 + 8 + transport + twice the wider side', () => {
     const host = theater(REFERENCE_WIDTH, 'small')
-    expect(estimateWidestBar(FULL, REFERENCE_WIDTH, host)).toBe(460)
-    expect(estimateWidestBar(FULL_BETWEEN, REFERENCE_WIDTH, host)).toBe(434)
+    const priced = estimateWidestBar(FULL, REFERENCE_WIDTH, host)
+    expect(priced).toBe(488)
+    // The capture block (108) is not what sets the width: Go-live + the speed chip is wider.
+    const menu = playbackBarTiers(false).find((t) => t.capture === 'menu')!
+    expect(estimateWidestBar({ ...FULL, capture: 'menu' }, REFERENCE_WIDTH, host)).toBeLessThanOrEqual(priced)
+    expect(menu.capture).toBe('menu')
   })
 
   it('scales with the DENSITY, token by token, rounded the way the tokens round', () => {
     const small = estimateWidestBar(FULL, REFERENCE_WIDTH, theater(REFERENCE_WIDTH, 'small'))
     const medium = estimateWidestBar(FULL, REFERENCE_WIDTH, theater(REFERENCE_WIDTH, 'medium'))
-    expect(medium).toBe(552)
+    expect(medium).toBe(588)
     expect(medium).toBeGreaterThan(small)
   })
 
-  it('a measured chip replaces the constant; a failed measurement does not', () => {
+  it('a measured chip that is WIDER than the estimate replaces it; a smaller or failed one does not', () => {
     const base = theater(REFERENCE_WIDTH, 'medium')
-    const measured: PlaybackBarHost = { ...base, measured: { leading: 69, rate: 59 } }
-    // The rate chip is priced 62 → 59 on both sides of the centred row.
-    expect(estimateWidestBar(FULL, REFERENCE_WIDTH, measured)).toBe(552 - 2 * 3)
+    const wide: PlaybackBarHost = { ...base, measured: { rate: 150 } }
+    expect(estimateWidestBar(FULL, REFERENCE_WIDTH, wide)).toBeGreaterThan(588)
+    const small: PlaybackBarHost = { ...base, measured: { rate: 59 } }
+    expect(estimateWidestBar(FULL, REFERENCE_WIDTH, small)).toBe(588)
     for (const bad of [0, -4, Number.NaN, Number.POSITIVE_INFINITY]) {
-      const failed: PlaybackBarHost = { ...base, measured: { leading: bad, rate: bad } }
-      expect(estimateWidestBar(FULL, REFERENCE_WIDTH, failed), String(bad)).toBe(552)
+      const failed: PlaybackBarHost = { ...base, measured: { rate: bad } }
+      expect(estimateWidestBar(FULL, REFERENCE_WIDTH, failed), String(bad)).toBe(588)
     }
   })
 
   it('an unknown host is priced at the width-only scale with every control', () => {
-    expect(estimateWidestBar(FULL, REFERENCE_WIDTH)).toBe(460)
+    expect(estimateWidestBar(FULL, REFERENCE_WIDTH)).toBe(488)
   })
 
   it('takes a new measurement only when it is usable and moved by half a point', () => {
@@ -328,40 +333,25 @@ describe('the wrapped bar draws its first row and the record actions out (planni
   const withRowOne = (host: PlaybackBarHost): PlaybackBarHost => ({
     ...host,
     quality: true,
-    recordActions: 3,
   })
 
-  it('the new rungs sit ABOVE today’s wrap rungs, and one-row tiers carry neither', () => {
+  it('the wrap rungs with the sides sit ABOVE the plain wrap rungs, and one-row tiers carry none', () => {
     const ladder = playbackBarTiers(true)
     const firstWrap = ladder.findIndex((t) => t.wrap)
-    expect(ladder[firstWrap]).toMatchObject({ sides: true, expandRecord: true })
-    expect(ladder[firstWrap + 1]).toMatchObject({ sides: true, expandRecord: false })
-    // Row 1 is shed in the operator's order BEFORE it gives the sides up: tight
-    // gaps, then `between` centring, then no frame-step pair (±10 s stays).
-    expect(ladder[firstWrap + 2]).toMatchObject({ sides: true, gaps: 'tight', centring: 'bar', allowStep: true })
-    expect(ladder[firstWrap + 3]).toMatchObject({ sides: true, gaps: 'tight', centring: 'between', allowStep: true })
-    expect(ladder[firstWrap + 4]).toMatchObject({
-      sides: true,
-      gaps: 'tight',
-      centring: 'between',
-      allowStep: false,
-      allowJog: true,
-    })
-    expect(ladder[firstWrap + 5]).toMatchObject({ sides: false, expandRecord: false })
-    for (const tier of ladder.filter((t) => !t.wrap)) {
-      expect(tier.sides).toBe(false)
-      expect(tier.expandRecord).toBe(false)
-    }
+    expect(ladder[firstWrap]).toMatchObject({ sides: true, gaps: 'normal', allowStep: true })
+    // Row 1 is shed in order BEFORE it gives the sides up: tight gaps, then no frame-step pair (±10 s stays).
+    expect(ladder[firstWrap + 1]).toMatchObject({ sides: true, gaps: 'tight', allowStep: true })
+    expect(ladder[firstWrap + 2]).toMatchObject({ sides: true, gaps: 'tight', allowStep: false, allowJog: true })
+    expect(ladder[firstWrap + 3]).toMatchObject({ sides: false, allowStep: true })
+    for (const tier of ladder.filter((t) => !t.wrap)) expect(tier.sides).toBe(false)
   })
 
-  it('prices the side slots twice (the play button stays centred) and the actions as chips', () => {
+  it('prices the side slots twice (the play button stays centred)', () => {
     const host = withRowOne(theater(phone, 'small'))
     const wrapped = playbackBarTiers(true).filter((t) => t.wrap)
-    const [rich, sidesOnly] = wrapped
+    const sidesOnly = wrapped.find((t) => t.sides)!
     const today = wrapped.find((t) => !t.sides)!
-    const base = estimateWidestBar(today, phone, host)
-    expect(estimateWidestBar(sidesOnly, phone, host)).toBeGreaterThan(base)
-    expect(estimateWidestBar(rich, phone, host)).toBeGreaterThanOrEqual(estimateWidestBar(sidesOnly, phone, host))
+    expect(estimateWidestBar(sidesOnly, phone, host)).toBeGreaterThan(estimateWidestBar(today, phone, host))
     // A host with nothing for row 1 pays nothing for it.
     expect(estimateWidestBar(sidesOnly, phone, theater(phone, 'small'))).toBe(
       estimateWidestBar(today, phone, theater(phone, 'small')),
@@ -373,7 +363,7 @@ describe('the wrapped bar draws its first row and the record actions out (planni
       for (let width = 300; width <= 700; width += 5) {
         const host = withRowOne(theater(width, density))
         const fit = playbackBarFit(width, host)
-        if (fit.wrap && (fit.sides || fit.expandRecord)) {
+        if (fit.wrap && fit.sides) {
           expect(estimateWidestBar(fit, width, host), `${density} ${width}`).toBeLessThanOrEqual(width)
         }
       }
@@ -384,31 +374,24 @@ describe('the wrapped bar draws its first row and the record actions out (planni
     expect(playbackBarFit(phone, withRowOne(theater(phone, 'small')))).toMatchObject({
       wrap: true,
       sides: true,
+      gaps: 'tight',
       allowStep: true,
       reserveSlots: true,
+      capture: 'block',
     })
     expect(playbackBarFit(420, withRowOne(theater(420, 'small')))).toMatchObject({
       wrap: true,
       sides: true,
       gaps: 'normal',
-      centring: 'bar',
       allowStep: true,
     })
   })
 
-  it('390pt MEDIUM in playback keeps the quality chip on row 1 AND the frame-step pair (no audio slot to pay for)', () => {
-    for (const measured of [undefined, { leading: 80, rate: 60, quality: 60 }]) {
+  it('390pt MEDIUM keeps the quality chip on row 1 and the ±10 s jog; the step pair gives way first', () => {
+    for (const measured of [undefined, { rate: 60, quality: 60 }]) {
       const host = { ...withRowOne(theater(phone, 'medium')), measured }
       const fit = playbackBarFit(phone, host)
-      expect(fit).toMatchObject({
-        wrap: true,
-        sides: true,
-        gaps: 'tight',
-        centring: 'between',
-        allowStep: true,
-        allowJog: true,
-        reserveSlots: true,
-      })
+      expect(fit).toMatchObject({ wrap: true, sides: true, allowJog: true, capture: 'block' })
       expect(playbackBarQualityPlace(fit)).toBe('row1')
       expect(estimateWidestBar(fit, phone, host)).toBeLessThanOrEqual(phone)
       // The rungs above it were each priced and refused.
@@ -421,34 +404,14 @@ describe('the wrapped bar draws its first row and the record actions out (planni
     }
   })
 
-  it('`between` row 1 pays each side at its own width, not twice the wider one', () => {
-    const host = withRowOne(theater(phone, 'medium'))
-    const tight = playbackBarTiers(true).filter((t) => t.wrap && t.sides && t.gaps === 'tight' && t.allowStep)
-    const [bar, between] = tight
-    expect(bar.centring).toBe('bar')
-    expect(between.centring).toBe('between')
-    expect(estimateWidestBar(between, phone, host)).toBeLessThan(estimateWidestBar(bar, phone, host))
-  })
-
-  it('row 1 pays the two gaps of its three rendered children, on either centring', () => {
-    const host = { ...withRowOne(theater(phone, 'medium')), measured: { leading: 70, rate: 50, quality: 100 } }
+  it('row 1 pays the two gaps of its three rendered children', () => {
+    const host = { ...withRowOne(theater(phone, 'medium')), measured: { rate: 50, quality: 100 } }
     const bare = { ...host, quality: false }
-    for (const centring of ['bar', 'between'] as const) {
-      const tier = playbackBarTiers(true).find((t) => t.sides && t.centring === centring && t.gaps === 'tight')!
-      const gap = scaleDimension(playbackBarGapSet('tight').gap, host.scale)
-      const added = estimateWidestBar(tier, phone, host) - estimateWidestBar(tier, phone, bare)
-      // `bar`: both slots held at the chip's width; `between`: the chip alone. Two gaps either way.
-      expect(added).toBe((centring === 'bar' ? 2 : 1) * 100 + 2 * gap)
-    }
-  })
-
-  it('expands the record actions only where they fit, and collapses to the dot otherwise', () => {
-    const rich = playbackBarTiers(true).find((t) => t.expandRecord)!
-    const host = { ...theater(phone, 'small'), recordActions: 3 }
-    const needed = estimateWidestBar(rich, phone, host)
-    expect(playbackBarFit(needed, { ...host, scale: scaleForWidth(needed, 'small') }).expandRecord).toBe(true)
-    const many = { ...host, recordActions: 12 }
-    expect(playbackBarFit(phone, many).expandRecord).toBe(false)
+    const tier = playbackBarTiers(true).find((t) => t.sides && t.gaps === 'tight')!
+    const gap = scaleDimension(playbackBarGapSet('tight').gap, host.scale)
+    const added = estimateWidestBar(tier, phone, host) - estimateWidestBar(tier, phone, bare)
+    // Both slots held at the chip's width, plus two gaps.
+    expect(added).toBe(2 * 100 + 2 * gap)
   })
 
   it('the first-paint estimate covers the widest label of either language, and two lines fit the chip', () => {
@@ -493,8 +456,11 @@ describe('the quality selector is priced on every rung (planning#1197)', () => {
     const host = fixedFull(840, 'small')
     const [full] = playbackBarTiers(false)
     expect(estimateWidestBar(full, 840, withQuality(host))).toBeGreaterThan(estimateWidestBar(full, 840, host))
+    // The overflow rung keeps the selector in the menu; only the armed pair may draw it.
     const overflow = playbackBarTiers(false).find((t) => t.secondary === 'overflow')!
-    expect(estimateWidestBar(overflow, 300, withQuality(host))).toBe(estimateWidestBar(overflow, 300, host))
+    expect(estimateWidestBar(overflow, 300, withQuality(host))).toBeGreaterThanOrEqual(
+      estimateWidestBar(overflow, 300, host),
+    )
   })
 
   it('a wrapped rung without sides pays for it on the second row', () => {
@@ -540,5 +506,52 @@ describe('the quality selector is priced on every rung (planning#1197)', () => {
     expect(estimateWidestBar(full, 840, { ...host, measured: { quality: 180 } })).toBeGreaterThan(
       estimateWidestBar(full, 840, host),
     )
+  })
+})
+
+describe('a non-wrap host with the quality chip prices the armed pair AND the menu button that holds the selector (planning#1216)', () => {
+  const host = (width: number, density: ToolbarDensity): PlaybackBarHost => ({
+    ...fixedFull(width, density),
+    quality: true,
+  })
+
+  it('the armed pair is priced WITH the overflow button that holds the selector, and the fit holds at 320, 360 and 390', () => {
+    for (const width of [320, 360, 390]) {
+      const h = host(width, 'small')
+      const fit = playbackBarFit(width, h)
+      expect(fit.secondary, String(width)).toBe('overflow')
+      expect(estimateWidestBar(fit, width, h), String(width)).toBeLessThanOrEqual(width)
+      // The jog gives way before the selector does: that is the price of keeping it reachable armed.
+      expect(fit.allowJog, String(width)).toBe(false)
+    }
+  })
+
+  it('every width from the drawer up picks a rung that fits (or the floor), medium and large too', () => {
+    for (const density of DENSITIES) {
+      for (const width of [240, 320, 360, 390]) {
+        const h = host(width, density)
+        const fit = playbackBarFit(width, h)
+        if (fit === NARROWEST_TIER) continue
+        expect(estimateWidestBar(fit, width, h), `${density} ${width}`).toBeLessThanOrEqual(width)
+      }
+    }
+  })
+})
+
+describe('the jog on a non-wrap host, small density, no selector (planning#1216)', () => {
+  it('is kept from 320pt up while the frame-step pair goes first (first-paint estimates)', () => {
+    for (const width of [320, 360, 390]) {
+      const fit = playbackBarFit(width, fixedFull(width, 'small'))
+      expect(fit.allowJog, String(width)).toBe(true)
+      expect(fit.allowStep, String(width)).toBe(false)
+    }
+  })
+
+  it('a measured speed chip wider than the estimate moves the edge up: the fit still holds', () => {
+    for (const width of [320, 360, 390]) {
+      const host: PlaybackBarHost = { ...fixedFull(width, 'small'), measured: { rate: 120 } }
+      const fit = playbackBarFit(width, host)
+      if (fit !== NARROWEST_TIER) expect(estimateWidestBar(fit, width, host), String(width)).toBeLessThanOrEqual(width)
+    }
   })
 })

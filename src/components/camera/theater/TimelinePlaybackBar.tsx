@@ -59,7 +59,7 @@ import { useDockTransitions } from '../../../theme/motion.js'
 import { useTranslation } from 'react-i18next'
 import {
   Play, Pause, RotateCcw, RotateCw, SkipBack, SkipForward, StepBack, StepForward, ChevronDown, ArrowUp, Gauge,
-  FastForward, Rewind, Lock, LockOpen, Check, X, Repeat, MoreHorizontal, Camera, Clapperboard, Trash2, Download,
+  FastForward, Rewind, Lock, LockOpen, Check, X, Repeat, MoreHorizontal, Camera, Clapperboard, Trash2, Download, GraduationCap,
 } from '../../../lib/icons.js'
 
 import { useTimelineScale } from './TimelineScaleProvider.js'
@@ -76,10 +76,10 @@ import {
   playbackBarGapSet,
   playbackBarQualityPlace,
   QUALITY_LINE_HEIGHT_RATIO,
-  playbackBarSideWidths,
   type PlaybackBarMeasured,
 } from './playback-bar-fit.js'
 import { PlaybackBarPopover } from './PlaybackBarPopover.js'
+import { CaptureBlock, CaptureSegment } from './CaptureBlock.js'
 import type { PlaybackBarQuality } from './playback-bar-bindings.js'
 import type { PopoverDirection } from './popover-placement.js'
 import { TransportSpinnerRing } from './TransportSpinnerRing.js'
@@ -102,6 +102,20 @@ import {
   LEGACY_CONTROLS_VIEW,
   type ClipControlsView,
 } from '../../../clips/clip-controls.js'
+
+/** What the bar hands the host's training control to draw itself with. */
+export interface TrainingCollectView {
+  readonly appearance: 'segment' | 'hidden'
+  readonly enabled: boolean
+  readonly openRef: { current: (() => void) | null }
+  readonly onAvailable: (available: boolean) => void
+}
+
+export interface TrainingCollect {
+  /** The frame can be sent now: recorded, paused, nothing armed. */
+  readonly enabled: boolean
+  readonly render: (view: TrainingCollectView) => React.ReactNode
+}
 
 export interface TimelinePlaybackBarProps {
   /** Machine mode — decides which controls the band carries. */
@@ -255,10 +269,12 @@ export interface TimelinePlaybackBarProps {
    */
   readonly canWrap?: boolean
   /**
-   * Admin training collect, beside the leading Live / go-live control.
-   * Absent ⟺ hidden — never an empty reservation.
+   * "Send this frame to training": the third segment of the capture block, or
+   * a row of the capture menu on a host where the block does not fit. The host
+   * supplies the control and whether it can be used NOW (recorded, paused);
+   * the bar supplies where it is drawn. Absent ⟺ none.
    */
-  readonly trainingCollect?: React.ReactNode
+  readonly trainingCollect?: TrainingCollect
   /**
    * The quality choice the camera header's "Auto" button used to carry, MOVED
    * onto the bar in every tier (the SAME options and handler): a chip on the
@@ -339,7 +355,7 @@ export function TimelinePlaybackBar({
   record,
   clipControls = LEGACY_CONTROLS_VIEW,
   canWrap = false,
-  trainingCollect = null,
+  trainingCollect,
   quality,
   onQualityMoved,
   overlay = false,
@@ -372,7 +388,6 @@ export function TimelinePlaybackBar({
         acceptMeasuredWidth(current[key], next) ? { ...current, [key]: next } : current,
       )
     }
-  const onLeadingLayout = measure('leading')
   const onRateLayout = measure('rate')
   const onQualityLayout = measure('quality')
 
@@ -408,12 +423,12 @@ export function TimelinePlaybackBar({
     // the width-only scale is how a `medium` bar (×1.2) came to overlap.
     scale: ui.scale,
     canWrap,
-    trailingIcon: record !== undefined || clipLoop !== undefined,
+    trailingIcon: record !== undefined || clipLoop !== undefined || trainingCollect !== undefined,
     canStep: onStepFrame !== undefined,
-    transport: layout.showJog || layout.showStep,
+    // A held clip with no record binding: the loop switch is the one chip.
+    loopOnly: record === undefined && (clipLoop !== undefined || trainingCollect !== undefined),
     // What a wrapped first row has something to draw (planning#1197).
     quality: qualityChipOffered,
-    recordActions: record !== undefined && layout.record !== 'hidden' && !record.active ? record.menu.length : 0,
     measured,
   }
   const fit = playbackBarFit(ui.width, fitHost)
@@ -436,14 +451,23 @@ export function TimelinePlaybackBar({
   const loopOffered = steppingClips && clipLoop !== undefined
   const recording = record !== undefined && layout.record !== 'hidden' && record.active
   const recordIdle = record !== undefined && layout.record !== 'hidden' && !record.active
+  // The capture verbs have a place whenever the surface can record at all — a
+  // paused live frame or a held clip changes what each segment MEANS, never
+  // where it is (planning#1216). A held clip's trailing slot is the loop's.
+  const captureShown = record !== undefined && !loopOffered
+  const captureBlock = captureShown && fit.capture === 'block'
+  const captureMenu = captureShown && fit.capture === 'menu'
   // The OVERFLOW only when it holds the speed list: a lone record dot (or
   // loop) is one icon button either way, and a menu of one row is a detour.
-  const overflow = fit.secondary === 'overflow' && (rateOffered || qualityChipOffered)
+  // While a capture or a selection runs the pair takes the trailing side
+  // (`playback-bar-fit.ts#armedTrailing`): the overflow stays only when it holds
+  // the quality selector, since speed is withdrawn then. It is not priced beside
+  // the pair (the rung's own width, as before the capture block): the selector
+  // must stay reachable on a narrow host.
+  const overflow =
+    fit.secondary === 'overflow' && (qualityChipOffered || (rateOffered && !recording))
   const showRate = rateOffered && !overflow
   const showLoop = loopOffered && !overflow
-  // The expanded record actions: chips on the wrapped second row, in place of the dot.
-  const expandedRecord = recordIdle && !overflow && fit.wrap && fit.expandRecord
-  const showRecordDot = recordIdle && !overflow && !expandedRecord
   // The wrapped first row's side controls — only on a rung that priced them.
   const qualityPlace = playbackBarQualityPlace(fit)
   const sidesOnRow = qualityPlace === 'row1' && qualityChipOffered
@@ -464,20 +488,22 @@ export function TimelinePlaybackBar({
   // in both modes and opens a menu either way.
   const captureFlow = record?.kind === 'capture'
   const deleting = record?.kind === 'delete'
-  // An armed SELECTION keeps the jog beside a wider confirm chip ("Save 1m20s").
-  // The `bar` shape gives both sides the width of the wider one, which at phone
-  // width would push the chip off the row — so while armed the transport is
-  // centred in what the sides leave (`between`) instead. Only while armed: the
-  // idle bar keeps the shape its tier chose.
-  const selectionArmed = recording && !captureFlow
+  // The record segment: one verb is pressed outright, several open a menu.
+  // Snapshot has a segment of its own.
+  const recordVerbs = record === undefined ? [] : record.menu.filter((action) => action !== 'snapshot')
+  const snapshotOffered = record !== undefined && record.menu.includes('snapshot')
+  const [trainingAvailable, setTrainingAvailable] = useState(false)
+  const trainingOpenRef = useRef<(() => void) | null>(null)
   // The confirm chip is filled (accent, or danger for a delete) only when it can
   // be pressed and nothing is off; a partial selection or a busy one is outlined.
   const acceptable = record !== undefined && record.canAccept && !record.busy
   const acceptOn =
-    acceptable && record !== undefined && !record.warn
-      ? deleting
-        ? colors.dangerOn
-        : colors.primaryForeground
+    acceptable && record !== undefined
+      ? record.warn
+        ? colors.warning
+        : deleting
+          ? colors.dangerOn
+          : colors.primaryForeground
       : colors.foreground
   const locked = layout.liveLock === 'locked'
   const rateActive = rate !== 1
@@ -537,30 +563,20 @@ export function TimelinePlaybackBar({
    * Reserved footprint for a control that comes and goes with the mode, so the
    * band never reflows around the play button.
    *
-   * The reservation exists so the band does not reflow around the play button
-   * as a mode CHANGES UNDER the operator (loading→playing, paused→playing).
-   * It is withdrawn in exactly two cases, and both are "there is no room for a
-   * courtesy":
-   *
-   *  - while a selection is ARMED — a deliberate press that visibly repurposes
-   *    the whole row, and in landscape the drawer is 240pt at its narrowest
-   *    (`landscape-drawer-geometry.ts`), where four empty reservations plus a
-   *    two-control trailing side is what would push Save off the end;
-   *  - when the bar is already SHEDDING controls (`fit.reserveSlots`) — space
-   *    held for a control that is not there is indefensible on a row that is
-   *    dropping controls it has.
+   * Held in EVERY state (planning#1216) — the live edge, a running capture and
+   * an armed selection included. The reservation used to be withdrawn at the
+   * live edge and while a selection was armed, and the slots collapsing is
+   * what moved the neighbours (and, on a row shaped to its content, the play
+   * button itself). It is withdrawn only when the bar is already SHEDDING
+   * controls (`fit.reserveSlots`): space held for a control that is not there
+   * is indefensible on a row that is dropping controls it has.
    *
    * A slot that HOLDS a control always has its width, reservation or not.
    */
-  const reserveSlots = fit.reserveSlots && fitHost.transport && !(recording && !captureFlow)
   const slotFor = (shown: boolean): { width: number; height: number } => ({
-    width: shown || reserveSlots ? ui.control.transport : 0,
+    width: shown || fit.reserveSlots ? ui.control.transport : 0,
     height: ui.control.transport,
   })
-  // A `between` row holds its sides at the priced idle width, so the play
-  // button stays put as the trailing side changes — the same courtesy, under
-  // the same condition, as the reserved slots.
-  const heldSides = reserveSlots ? playbackBarSideWidths(fit, fitHost) : { leading: 0, trailing: 0 }
   const jogSlot = slotFor(showJog)
   const stepSlot = slotFor(showStep)
 
@@ -677,36 +693,45 @@ export function TimelinePlaybackBar({
     }
   }
 
-  /** The REC button's menu: one row per action the mode and role allow. */
-  const recordRows = (): React.ReactNode =>
-    record?.menu.map((action) =>
-      verbRow(
-        action,
-        t(`v2.recordMenu.${action}`),
-        recordActionIcon(action),
-        () => record.onMenuAction(action),
-        false,
-        `${RECORD_TEST_ID}-${action}`,
-      ),
-    )
-
-  /** Record + loop + speed, when the row had no room for them. */
-  const overflowRows = (direction: PopoverDirection): React.ReactNode => {
-    const verbs: React.ReactNode[] = []
-    if (recordIdle && record !== undefined) {
-      for (const action of record.menu) {
-        verbs.push(
+  /**
+   * The capture menu: one row per action the mode and role allow. Behind the
+   * record segment it holds the record verbs (export, delete); behind the one
+   * capture button of a narrow host (`fit.capture === 'menu'`) it holds every
+   * capture verb, snapshot and training included — the same actions the block
+   * draws as segments, with the same bindings.
+   */
+  const recordRows = (): React.ReactNode => {
+    if (record === undefined) return null
+    const actions = captureMenu ? record.menu : recordVerbs
+    return (
+      <>
+        {actions.map((action) =>
           verbRow(
-            `record-${action}`,
+            action,
             t(`v2.recordMenu.${action}`),
             recordActionIcon(action),
             () => record.onMenuAction(action),
             false,
             `${RECORD_TEST_ID}-${action}`,
           ),
-        )
-      }
-    }
+        )}
+        {captureMenu && trainingCollect !== undefined && trainingAvailable
+          ? verbRow(
+              'training',
+              t('v2.theater.training.addFrame', 'Add frame to collection'),
+              <GraduationCap size={ui.glyph.chip} color={colors.foreground} />,
+              () => trainingOpenRef.current?.(),
+              false,
+              'theater-send-frame-to-training-row',
+            )
+          : null}
+      </>
+    )
+  }
+
+  /** Quality + loop + speed, when the row had no room for them. */
+  const overflowRows = (direction: PopoverDirection): React.ReactNode => {
+    const verbs: React.ReactNode[] = []
     if (qualityInOverflow && qualityChipSpec !== null) {
       // The selector as a row: it opens the SAME picker as the chip would.
       verbs.push(
@@ -1193,130 +1218,234 @@ export function TimelinePlaybackBar({
     </View>
   )
 
-  /** The leading control at the width it draws — measured, in every layout. */
+  /** Accept with its duration: two segments wide, filled when it can be pressed. */
+  const acceptSegment = (r: RecordControlBinding): React.ReactNode => (
+    <CaptureSegment
+      span={2}
+      testID={RECORD_ACCEPT_TEST_ID}
+      disabled={!r.canAccept || r.busy}
+      onPress={() => {
+        hapticTap()
+        r.onAccept()
+      }}
+      fill={
+        acceptable
+          ? r.warn
+            ? { backgroundColor: colors.surfaceHover }
+            : deleting
+              ? { backgroundColor: colors.danger }
+              : { backgroundColor: colors.primary }
+          : undefined
+      }
+      label={
+        captureFlow
+          ? t('v2.theater.keepClip')
+          : deleting
+            ? t('v2.deleteSelection.confirmA11y', { span: r.spanLabel })
+            : t(r.warn ? 'v2.exportSelection.savePartialA11y' : 'v2.exportSelection.saveA11y', {
+                span: r.spanLabel,
+              })
+      }
+    >
+      {deleting ? (
+        <Trash2 size={ui.glyph.chip} color={acceptOn} />
+      ) : captureFlow ? (
+        <Check size={ui.glyph.chip} color={acceptOn} />
+      ) : (
+        <Download size={ui.glyph.chip} color={acceptOn} />
+      )}
+      <Text numberOfLines={1} style={[styles.chipStrong, TABULAR, { fontSize: ui.font.sm, color: acceptOn }]}>
+        {/* No verb: the icon and the colour say which act, the figure says how
+            much (the full meaning is the accessibility label). */}
+        {captureFlow ? r.durationLabel : r.spanLabel}
+      </Text>
+    </CaptureSegment>
+  )
+
+  /** The speed chip: beside Go-live on the leading side (planning#1216), where it never shares a side with the capture block. */
+  const rateEl = (
+showRate ? (
+      <View style={styles.speedAnchor} onLayout={onRateLayout}>
+        <Pressable
+          ref={rateAnchorRef}
+          onPress={() => setOpenMenu((m) => (m === 'rate' ? 'none' : 'rate'))}
+          style={[
+            styles.chip,
+            chip,
+            styles.bordered,
+            rateActive
+              ? { backgroundColor: colors.primary, borderColor: colors.primary }
+              : { backgroundColor: colors.surfaceHover, borderColor: colors.border },
+          ]}
+          hitSlop={chipHit}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: rateMenuOpen }}
+          accessibilityLabel={t('v2.playback.speed')}
+        >
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.chipStrong,
+              TABULAR,
+              {
+                fontSize: ui.font.sm,
+                color: rateActive ? colors.primaryForeground : colors.foreground,
+              },
+            ]}
+          >
+            {formatRateLabel(rate)}
+          </Text>
+          <ChevronDown
+            size={ui.px(13)}
+            color={rateActive ? colors.primaryForeground : colors.foregroundMuted}
+          />
+        </Pressable>
+        <PlaybackBarPopover open={rateMenuOpen} onClose={closeMenu} anchorRef={rateAnchorRef}>
+          {rateRows}
+        </PlaybackBarPopover>
+      </View>
+    ) : null
+  )
+
+  /** The leading side: LIVE, or Go-live with the speed chip beside it. */
   const leadingGroup = (
-    <View style={[styles.group, { gap: ui.space.xs }]} onLayout={onLeadingLayout}>
+    <View style={[styles.group, { gap: ui.space.xs }]}>
       {leadingEl}
-      {trainingCollect}
+      {rateEl}
     </View>
   )
 
   const trailingEl = (
     <>
       {qualityInTrailing ? qualityEl : null}
-      {showRecordDot && record ? (
+      {captureBlock && record ? (
+        <CaptureBlock>
+          {recording ? (
+            <>
+              {/* Discard first (left of Accept): the destructive-but-safe one is
+                  the one a thumb reaches by accident, and here that is the one
+                  that keeps nothing. One segment + two = the block's own width. */}
+              <CaptureSegment
+                first
+                testID={RECORD_DISCARD_TEST_ID}
+                onPress={() => {
+                  hapticTap()
+                  record.onDiscard()
+                }}
+                label={captureFlow ? t('v2.theater.discardClip') : t('v2.exportSelection.discard')}
+              >
+                <X size={ui.glyph.chip} color={colors.foreground} />
+              </CaptureSegment>
+              {acceptSegment(record)}
+            </>
+          ) : (
+            <>
+              <CaptureSegment
+                first
+                testID={RECORD_TEST_ID}
+                disabled={!recordIdle || recordVerbs.length === 0}
+                expanded={recordVerbs.length > 1 ? openMenu === 'record' : undefined}
+                onPress={() => {
+                  hapticTap()
+                  const only = recordVerbs[0]
+                  if (recordVerbs.length === 1 && only !== undefined) record.onMenuAction(only)
+                  else setOpenMenu((m) => (m === 'record' ? 'none' : 'record'))
+                }}
+                label={
+                  recordVerbs.length === 1 && recordVerbs[0] !== undefined
+                    ? t(`v2.recordMenu.${recordVerbs[0]}`)
+                    : t('v2.recordMenu.open')
+                }
+              >
+                <View ref={recordAnchorRef} style={[styles.recDot, { backgroundColor: colors.danger }]} />
+              </CaptureSegment>
+              <CaptureSegment
+                testID={`${RECORD_TEST_ID}-snapshot`}
+                disabled={!recordIdle || !snapshotOffered}
+                onPress={() => {
+                  hapticTap()
+                  record.onMenuAction('snapshot')
+                }}
+                label={t('v2.recordMenu.snapshot')}
+              >
+                <Camera size={ui.glyph.chip} color={colors.foreground} />
+              </CaptureSegment>
+              {trainingCollect?.render({
+                appearance: 'segment',
+                enabled: recordIdle && trainingCollect.enabled,
+                openRef: trainingOpenRef,
+                onAvailable: setTrainingAvailable,
+              })}
+            </>
+          )}
+        </CaptureBlock>
+      ) : null}
+      {captureMenu && record ? (
         <View style={styles.speedAnchor}>
-          {/* Pressing REC opens its menu (snapshot / export / delete); nothing
-              starts on the press itself. The dot stays where it always was. */}
-          <Pressable
-            ref={recordAnchorRef}
-            testID={RECORD_TEST_ID}
-            onPress={() => {
-              hapticTap()
-              setOpenMenu((m) => (m === 'record' ? 'none' : 'record'))
-            }}
-            style={[styles.chip, iconBtn, styles.bordered]}
-            hitSlop={chipHit}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: openMenu === 'record' }}
-            accessibilityLabel={t('v2.recordMenu.open')}
-          >
-            <View style={[styles.recDot, { backgroundColor: colors.danger }]} />
-          </Pressable>
-          <PlaybackBarPopover open={openMenu === 'record'} onClose={closeMenu} anchorRef={recordAnchorRef}>
-            {recordRows}
-          </PlaybackBarPopover>
+          {/* One capture button for a host where the block does not fit: the
+              same actions, behind the same menu the record dot always had. */}
+          {recording ? (
+            <CaptureBlock>
+              <CaptureSegment
+                first
+                testID={RECORD_DISCARD_TEST_ID}
+                onPress={() => {
+                  hapticTap()
+                  record.onDiscard()
+                }}
+                label={captureFlow ? t('v2.theater.discardClip') : t('v2.exportSelection.discard')}
+              >
+                <X size={ui.glyph.chip} color={colors.foreground} />
+              </CaptureSegment>
+              {acceptSegment(record)}
+            </CaptureBlock>
+          ) : (
+            <>
+              <Pressable
+                ref={recordAnchorRef}
+                testID={RECORD_TEST_ID}
+                disabled={!recordIdle}
+                onPress={() => {
+                  hapticTap()
+                  setOpenMenu((m) => (m === 'record' ? 'none' : 'record'))
+                }}
+                style={[styles.chip, iconBtn, styles.bordered, recordIdle ? null : styles.disabled]}
+                hitSlop={chipHit}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: openMenu === 'record', disabled: !recordIdle }}
+                accessibilityLabel={t('v2.recordMenu.open')}
+              >
+                <View style={[styles.recDot, { backgroundColor: colors.danger }]} />
+              </Pressable>
+              {/* No trigger of its own: the menu's row opens its sheet. */}
+              {trainingCollect?.render({
+                appearance: 'hidden',
+                enabled: recordIdle && trainingCollect.enabled,
+                openRef: trainingOpenRef,
+                onAvailable: setTrainingAvailable,
+              })}
+            </>
+          )}
         </View>
       ) : null}
-      {expandedRecord && record
-        ? record.menu.map((action) => (
-            /* The record menu's actions drawn OUT (wrapped bars with room,
-               `playback-bar-fit.ts`): the same actions, role and mode gating
-               and handlers as the menu rows — only the menu is skipped. */
-            <Pressable
-              key={action}
-              testID={`${RECORD_TEST_ID}-${action}`}
-              onPress={() => {
-                hapticTap()
-                record.onMenuAction(action)
-              }}
-              style={[styles.chip, iconBtn, styles.bordered]}
-              hitSlop={chipHit}
-              accessibilityRole="button"
-              accessibilityLabel={t(`v2.recordMenu.${action}`)}
-            >
-              {recordActionIcon(action)}
-            </Pressable>
-          ))
-        : null}
-      {recording && record ? (
-        <>
-          {/* Discard first (left of Accept): the destructive-but-safe one is
-              the one a thumb reaches by accident, and here that is the one
-              that keeps nothing. */}
-          <Pressable
-            testID={RECORD_DISCARD_TEST_ID}
-            onPress={() => {
-              hapticTap()
-              record.onDiscard()
-            }}
-            style={[styles.chip, iconBtn, styles.bordered]}
-            hitSlop={chipHit}
-            accessibilityRole="button"
-            accessibilityLabel={
-              captureFlow ? t('v2.theater.discardClip') : t('v2.exportSelection.discard')
-            }
-          >
-            <X size={ui.glyph.chip} color={colors.foreground} />
-          </Pressable>
-          <Pressable
-            testID={RECORD_ACCEPT_TEST_ID}
-            disabled={!record.canAccept || record.busy}
-            onPress={() => {
-              hapticTap()
-              record.onAccept()
-            }}
-            style={[
-              styles.chip,
-              chip,
-              styles.bordered,
-              acceptable
-                ? record.warn
-                  ? { backgroundColor: colors.surfaceHover, borderColor: colors.warning }
-                  : deleting
-                    ? { backgroundColor: colors.danger, borderColor: colors.danger }
-                    : { backgroundColor: colors.primary, borderColor: colors.primary }
-                : { backgroundColor: colors.surfaceHover, borderColor: colors.border },
-            ]}
-            hitSlop={chipHit}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !record.canAccept || record.busy }}
-            accessibilityLabel={
-              captureFlow
-                ? t('v2.theater.keepClip')
-                : deleting
-                  ? t('v2.deleteSelection.confirmA11y', { span: record.spanLabel })
-                  : t(record.warn ? 'v2.exportSelection.savePartialA11y' : 'v2.exportSelection.saveA11y', {
-                      span: record.spanLabel,
-                    })
-            }
-          >
-            {deleting ? (
-              <Trash2 size={ui.glyph.chip} color={acceptOn} />
-            ) : captureFlow ? (
-              <Check size={ui.glyph.chip} color={acceptOn} />
-            ) : (
-              <Download size={ui.glyph.chip} color={acceptOn} />
-            )}
-            <Text
-              style={[styles.chipStrong, TABULAR, { fontSize: ui.font.sm, color: acceptOn }]}
-            >
-              {/* No verb: the icon and the colour say which act, the figure says
-                  how much (the full meaning is the accessibility label). */}
-              {captureFlow ? record.durationLabel : record.spanLabel}
-            </Text>
-          </Pressable>
-        </>
+      {captureShown && recordIdle ? (
+        <PlaybackBarPopover open={openMenu === 'record'} onClose={closeMenu} anchorRef={recordAnchorRef}>
+          {recordRows}
+        </PlaybackBarPopover>
+      ) : null}
+      {!captureShown && trainingCollect !== undefined ? (
+        /* No capture block to hold it (an empty menu, or a held clip): the
+           training segment stands alone, so it stays reachable. */
+        <View style={trainingAvailable ? null : styles.hidden}>
+          <CaptureBlock>
+            {trainingCollect.render({
+              appearance: 'segment',
+              enabled: trainingCollect.enabled && !recording,
+              openRef: trainingOpenRef,
+              onAvailable: setTrainingAvailable,
+            })}
+          </CaptureBlock>
+        </View>
       ) : null}
       {showLoop && clipLoop !== undefined ? (
         /* In the slot the record control occupies off a clip — the two are
@@ -1346,47 +1475,6 @@ export function TimelinePlaybackBar({
             color={clipLoop.enabled ? colors.primaryForeground : colors.foreground}
           />
         </Pressable>
-      ) : null}
-      {showRate ? (
-        <View style={styles.speedAnchor} onLayout={onRateLayout}>
-          <Pressable
-            ref={rateAnchorRef}
-            onPress={() => setOpenMenu((m) => (m === 'rate' ? 'none' : 'rate'))}
-            style={[
-              styles.chip,
-              chip,
-              styles.bordered,
-              rateActive
-                ? { backgroundColor: colors.primary, borderColor: colors.primary }
-                : { backgroundColor: colors.surfaceHover, borderColor: colors.border },
-            ]}
-            hitSlop={chipHit}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: rateMenuOpen }}
-            accessibilityLabel={t('v2.playback.speed')}
-          >
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.chipStrong,
-                TABULAR,
-                {
-                  fontSize: ui.font.sm,
-                  color: rateActive ? colors.primaryForeground : colors.foreground,
-                },
-              ]}
-            >
-              {formatRateLabel(rate)}
-            </Text>
-            <ChevronDown
-              size={ui.px(13)}
-              color={rateActive ? colors.primaryForeground : colors.foregroundMuted}
-            />
-          </Pressable>
-          <PlaybackBarPopover open={rateMenuOpen} onClose={closeMenu} anchorRef={rateAnchorRef}>
-            {rateRows}
-          </PlaybackBarPopover>
-        </View>
       ) : null}
       {overflow ? (
         <View style={styles.speedAnchor}>
@@ -1439,20 +1527,9 @@ export function TimelinePlaybackBar({
               {/* Transport · quality (planning#1197). The start slot is empty:
                   the mute lives on the video overlay only. Equal-weight
                   sides keep the play button the bar's centre. */}
-              {fit.centring === 'between' ? (
-                // Each slot at its own width, Play centred in what they leave.
-                <>
-                  <View style={styles.group} />
-                  <View style={styles.centreSpace}>{centreEl}</View>
-                  <View style={styles.group}>{qualityEl}</View>
-                </>
-              ) : (
-                <>
-                  <View style={styles.side} />
-                  {centreEl}
-                  <View style={[styles.side, styles.sideEnd]}>{qualityEl}</View>
-                </>
-              )}
+              <View style={styles.side} />
+              {centreEl}
+              <View style={[styles.side, styles.sideEnd]}>{qualityEl}</View>
             </View>
           ) : (
             <View style={[styles.row, styles.rowCentred, { paddingHorizontal: rowPad, paddingTop: ui.space.sm, paddingBottom: badgeRoom }]}>
@@ -1470,22 +1547,6 @@ export function TimelinePlaybackBar({
             <View style={[styles.group, { gap: chipGap }]}>{trailingEl}</View>
           </View>
         </>
-      ) : fit.centring === 'between' || selectionArmed ? (
-        <View
-          style={[
-            styles.row,
-            { paddingHorizontal: rowPad, paddingTop: ui.space.sm, paddingBottom: ui.space.sm + badgeRoom, gap },
-          ]}
-        >
-          {/* One row, the sides as wide as they draw and the transport centred
-              in what they leave (`playback-bar-fit.ts`): the play button sits
-              a little off the bar's centre, which costs less than a row. */}
-          <View style={{ minWidth: heldSides.leading }}>{leadingGroup}</View>
-          <View style={styles.centreSpace}>{centreEl}</View>
-          <View style={[styles.group, styles.sideEnd, { gap: chipGap, minWidth: heldSides.trailing }]}>
-            {trailingEl}
-          </View>
-        </View>
       ) : (
         <View
           style={[
@@ -1500,10 +1561,11 @@ export function TimelinePlaybackBar({
           <View style={styles.side}>{leadingGroup}</View>
           {/* Centre: the transport cluster. */}
           {centreEl}
-          {/* Trailing: the ONE record control (dot, or Discard + Accept) and the
-              speed selector — or the overflow that holds them. The stream fault
-              used to win this slot; it now reports in the fault notice under
-              this bar, with every other failure. */}
+          {/* Trailing: the capture block (record, snapshot, training — or Discard
+              + Accept in its place) — or the one capture button, and the overflow
+              that holds speed and quality. The stream fault used to win this
+              slot; it now reports in the fault notice under this bar, with
+              every other failure. */}
           <View style={[styles.side, styles.sideEnd, { gap: chipGap }]}>{trailingEl}</View>
         </View>
       )}
@@ -1548,6 +1610,7 @@ const styles = StyleSheet.create({
   dockGlass: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   /** A clip verb with nowhere to go — drawn, and visibly not pressable. */
   disabled: { opacity: 0.35 },
+  hidden: { display: 'none' },
   /** Docked over video: no hairline, a gap to the drawer's edge. */
   overlayContainer: { borderBottomWidth: 0, margin: 8 },
   /** The tier badge sits BELOW the Play disc, centred, clear of it. */
@@ -1595,13 +1658,6 @@ const styles = StyleSheet.create({
   group: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  /** `between`: the room the sides leave, with the transport centred in it. */
-  centreSpace: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   centre: {
     flexDirection: 'row',

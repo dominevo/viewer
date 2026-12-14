@@ -83,37 +83,58 @@ describe('a surface with no record binding draws no record control', () => {
   })
 })
 
-describe('there is exactly ONE REC button, and pressing it opens a menu', () => {
+describe('the capture block: one record segment, one snapshot segment (planning#1216)', () => {
   for (const mode of ['live', 'playback', 'seeking', 'gap', 'error'] as const) {
-    it(`${mode}: one control; the press starts nothing, the menu row does`, () => {
-      const bind = binding({
-        menu: mode === 'live' ? ['snapshot', 'recordLive'] : ['selectExport', 'snapshot'],
-      })
+    it(`${mode}: ONE record node; one verb is pressed outright, snapshot has its own segment`, () => {
+      const only = mode === 'live' ? 'recordLive' : 'selectExport'
+      const bind = binding({ menu: mode === 'live' ? ['snapshot', 'recordLive'] : ['selectExport', 'snapshot'] })
       const root = mountBar(bind, { mode })
       // ONE node with the record id — not a rec dot beside an arm chip.
       expect(root.querySelectorAll(`[data-testid="${RECORD_TEST_ID}"]`)).toHaveLength(1)
-      fireEvent.click(byId(root, RECORD_TEST_ID)!)
-      expect(bind.onMenuAction).not.toHaveBeenCalled()
-      const rows = [...root.querySelectorAll('[role="menuitem"]')].map((el) => el.getAttribute('aria-label'))
-      expect(rows).toEqual(
-        mode === 'live' ? ['Snapshot', 'Record'] : ['Export', 'Snapshot'],
+      // One tap performs the verb, so the label NAMES it (not "Recording actions").
+      expect(byId(root, RECORD_TEST_ID)!.getAttribute('aria-label')).toBe(
+        mode === 'live' ? 'Record' : 'Export',
       )
-      fireEvent.click(byId(root, `${RECORD_TEST_ID}-snapshot`)!)
+      fireEvent.click(byId(root, RECORD_TEST_ID)!)
       expect(bind.onMenuAction).toHaveBeenCalledTimes(1)
-      expect(bind.onMenuAction).toHaveBeenCalledWith('snapshot')
+      expect(bind.onMenuAction).toHaveBeenLastCalledWith(only)
+      // No menu for a single verb.
+      expect(root.querySelectorAll('[role="menuitem"]')).toHaveLength(0)
+      fireEvent.click(byId(root, `${RECORD_TEST_ID}-snapshot`)!)
+      expect(bind.onMenuAction).toHaveBeenCalledTimes(2)
+      expect(bind.onMenuAction).toHaveBeenLastCalledWith('snapshot')
     })
   }
 
-  it('live: a snapshot-only menu still draws the button', () => {
-    const bind = binding({ menu: ['snapshot'] })
-    const root = mountBar(bind, { mode: 'live' })
+  it('an admin on a recording: the record segment opens Export and Delete, and both act', () => {
+    const bind = binding({ menu: ['selectExport', 'snapshot', 'deleteRecording'] })
+    const root = mountBar(bind, { mode: 'playback' })
     fireEvent.click(byId(root, RECORD_TEST_ID)!)
-    expect(root.querySelectorAll('[role="menuitem"]')).toHaveLength(1)
+    expect(bind.onMenuAction).not.toHaveBeenCalled()
+    const rows = [...root.querySelectorAll('[role="menuitem"]')].map((el) => el.getAttribute('aria-label'))
+    expect(rows).toEqual(['Export', 'Delete'])
+    fireEvent.click(byId(root, `${RECORD_TEST_ID}-deleteRecording`)!)
+    expect(bind.onMenuAction).toHaveBeenCalledWith('deleteRecording')
   })
 
-  it('a PAUSED live surface has no picture to record, so it has no control', () => {
+  it('live: a snapshot-only menu keeps the record segment in place, disabled', () => {
+    const bind = binding({ menu: ['snapshot'] })
+    const root = mountBar(bind, { mode: 'live' })
+    expect(byId(root, RECORD_TEST_ID)!.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(byId(root, `${RECORD_TEST_ID}-snapshot`)!)
+    expect(bind.onMenuAction).toHaveBeenCalledWith('snapshot')
+  })
+
+  it('a PAUSED live surface has no picture to record: every segment stays, disabled', () => {
     const root = mountBar(binding(), { mode: 'live', paused: true })
+    expect(byId(root, RECORD_TEST_ID)!.getAttribute('aria-disabled')).toBe('true')
+    expect(byId(root, `${RECORD_TEST_ID}-snapshot`)!.getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('a wall of N (no record binding) draws no block at all', () => {
+    const root = mountBar(undefined, { mode: 'playback' })
     expect(byId(root, RECORD_TEST_ID)).toBeNull()
+    expect(byId(root, `${RECORD_TEST_ID}-snapshot`)).toBeNull()
   })
 })
 
@@ -176,10 +197,9 @@ describe('the pair has the same shape in both modes', () => {
 /**
  * Landscape: the drawer is 240pt at its narrowest
  * (`landscape-drawer-geometry.ts` clamps it there), and the bar is the widest
- * fixed row inside it. While a selection is armed the trailing side carries TWO
- * controls instead of one, so the transport's reserved-but-empty slots have to
- * give their width back — otherwise Accept is pushed past the panel's edge on
- * the one surface where the operator is most likely to be scrubbing.
+ * fixed row inside it. While a selection is armed the capture block is replaced
+ * IN PLACE by Discard + Accept at the same width, and what would land the player
+ * (speed, frame-step) is withdrawn; the jog stays, to trim the span.
  */
 describe('the armed bar gives back the width it no longer uses', () => {
   it('drops the speed chip and the frame-step, and KEEPS the jog that trims the span', () => {

@@ -6,7 +6,7 @@
  *  - row 1: transport · quality chip. The chip is the camera
  *    header's "Auto" selector MOVED here — choice plus the stream served — and
  *    the badge under Play is gone; the header drops its own button meanwhile;
- *  - row 2: LIVE · the record actions drawn out as chips · speed.
+ *  - row 2: LIVE · speed · the capture block (record, snapshot, training).
  *
  * One-row tiers keep today's bar: no chip on row 1, the badge under Play.
  * jsdom has no layout, so which tier was chosen is `playback-bar-fit.spec.ts`;
@@ -33,7 +33,8 @@ import {
   type TimelinePlaybackBarProps,
 } from '../TimelinePlaybackBar.js'
 import { headerQualityButton, playbackBarQualityProps } from '../playback-bar-bindings.js'
-import type { ToolbarDensity } from '../timeline-scale-tokens.js'
+import { estimateWidestBar, playbackBarFit } from '../playback-bar-fit.js'
+import { scaleForWidth, type ToolbarDensity } from '../timeline-scale-tokens.js'
 
 afterEach(cleanup)
 
@@ -162,16 +163,15 @@ describe('wrapped, with room (390pt, small): transport · quality', () => {
   })
 })
 
-describe('wrapped row 2: the record actions drawn out', () => {
-  it('draws one chip per menu action instead of the dot, and they call the menu’s handler', () => {
+describe('wrapped row 2: the capture block', () => {
+  it('draws record and snapshot as segments, and they call the menu’s handler', () => {
     const { root, onMenuAction } = mountBar(420, 'small')
-    expect(byId(root, RECORD_TEST_ID)).toBeNull()
     fireEvent.click(byId(root, `${RECORD_TEST_ID}-snapshot`)!)
-    fireEvent.click(byId(root, `${RECORD_TEST_ID}-selectExport`)!)
+    fireEvent.click(byId(root, RECORD_TEST_ID)!)
     expect(onMenuAction.mock.calls).toEqual([['snapshot'], ['selectExport']])
   })
 
-  it('an armed capture still shows Discard + Accept and no actions', () => {
+  it('an armed capture swaps the block for Discard + Accept in place', () => {
     const { root } = mountBar(420, 'small', { record: recordBinding({ active: true, kind: 'capture' }) })
     expect(byId(root, `${RECORD_TEST_ID}-snapshot`)).toBeNull()
   })
@@ -245,6 +245,35 @@ describe('an armed capture on a one-row rung keeps the quality picker reachable'
     fireEvent.click(document.body.querySelector('[role="menuitem"][aria-label="Low"]')!)
     expect(onSelect).toHaveBeenCalledWith('low')
     expect(onQualityMoved).toHaveBeenLastCalledWith(true)
+  })
+
+  it('a non-wrap host at 320 and 390 with the selector offered: the rung chosen fits ARMED, the selector stays a menu row', () => {
+    for (const width of [320, 390]) {
+      const { root, onSelect } = mountBar(width, 'small', { canWrap: false, record: armed })
+      const fit = playbackBarFit(width, {
+        scale: scaleForWidth(width, 'small'),
+        canWrap: false,
+        trailingIcon: true,
+        canStep: true,
+        quality: true,
+      })
+      expect(estimateWidestBar(fit, width, {
+        scale: scaleForWidth(width, 'small'),
+        canWrap: false,
+        trailingIcon: true,
+        canStep: true,
+        quality: true,
+      }), String(width)).toBeLessThanOrEqual(width)
+      // What the bar draws is what the fit allows: the jog goes before the selector does.
+      expect(root.querySelector('[aria-label="−10s"]') !== null, `jog ${width}`).toBe(fit.allowJog)
+      expect(byId(root, 'playback-bar-record-discard')).not.toBeNull()
+      expect(byId(root, OVERFLOW_TEST_ID)).not.toBeNull()
+      fireEvent.click(byId(root, OVERFLOW_TEST_ID)!)
+      fireEvent.click(document.body.querySelector('[role="menuitem"][aria-label^="Stream quality"]')!)
+      fireEvent.click(document.body.querySelector('[role="menuitem"][aria-label="Low"]')!)
+      expect(onSelect).toHaveBeenCalledWith('low')
+      cleanup()
+    }
   })
 
   it('reports the selector moved only while it is reachable: no selector offered, nothing moved', () => {

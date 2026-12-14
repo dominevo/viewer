@@ -2341,21 +2341,25 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             liveLocked: props.liveLocked,
             onToggleLiveLock: props.onToggleLiveLock,
             record: recordBinding,
-            // Hidden while a selection is armed: the bar then carries Save /
+            // The third segment of the capture block: drawn in every state,
+            // dimmed unless the frame can be sent — recorded and paused, and
+            // never while a selection is armed (the bar then carries Save /
             // Delete and the jog, and a training collect beside them is a
-            // second act on a frame the operator is no longer looking at.
-            trainingCollect:
-              trainingCollectVisible({
+            // second act on a frame the operator is no longer looking at).
+            trainingCollect: {
+              enabled: trainingCollectVisible({
                 isLive,
                 paused: props.paused,
                 selectionArmed: selectionView.armed,
-              }) ? (
+              }),
+              render: (view) => (
                 <SendFrameToTrainingControl
-                  appearance="bar"
+                  {...view}
                   deviceId={props.deviceId}
                   epochMs={props.activeEpoch ?? null}
                 />
-              ) : null,
+              ),
+            },
           }}
           heatmap={{
             bins,

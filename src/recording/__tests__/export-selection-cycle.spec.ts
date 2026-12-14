@@ -155,7 +155,7 @@ function Harness({ onMachine }: { readonly onMachine: (m: PlaybackMachine) => vo
 interface Mounted {
   readonly root: HTMLElement
   readonly press: (testId: string) => Promise<void>
-  /** REC → the menu row that arms an EXPORT selection. */
+  /** REC → arms an EXPORT selection (a non-admin: the press itself; an admin: its menu row). */
   readonly arm: () => Promise<void>
   /** REC → the menu row that arms a DELETE selection. */
   readonly armDelete: () => Promise<void>
@@ -193,7 +193,9 @@ async function mountCycle(options: { readonly admin?: boolean } = {}): Promise<M
   }
   const arm = async (): Promise<void> => {
     await press(RECORD_TEST_ID)
-    await press(`${RECORD_TEST_ID}-selectExport`)
+    // With Delete on offer the record segment opens a menu; with Export alone
+    // there is nothing to choose and the press arms it.
+    if (ADMIN) await press(`${RECORD_TEST_ID}-selectExport`)
   }
   const armDelete = async (): Promise<void> => {
     await press(RECORD_TEST_ID)
@@ -331,18 +333,23 @@ describe('a zero-length selection cannot be saved', () => {
   })
 })
 
-describe('the REC press only opens a menu — nothing is armed until a row is chosen', () => {
-  it('pressing REC arms nothing; the menu row does', async () => {
-    const { press } = await mountCycle()
+describe('the record segment: a menu only where there is a choice to make', () => {
+  it('an admin: pressing REC arms nothing; the menu row does', async () => {
+    const { press } = await mountCycle({ admin: true })
     await press(RECORD_TEST_ID)
     expect(machine!.state.selectionAnchor).toBeNull()
     await press(`${RECORD_TEST_ID}-selectExport`)
     expect(machine!.state.selectionAnchor).toBe(ANCHOR)
   })
 
-  it('Download snapshot reaches the snapshot flow and arms nothing', async () => {
-    const { press } = await mountCycle()
+  it('a non-admin has Export alone, so the press arms it', async () => {
+    const { press } = await mountCycle({ admin: false })
     await press(RECORD_TEST_ID)
+    expect(machine!.state.selectionAnchor).toBe(ANCHOR)
+  })
+
+  it('the snapshot segment reaches the snapshot flow and arms nothing', async () => {
+    const { press } = await mountCycle()
     await press(`${RECORD_TEST_ID}-snapshot`)
     expect(snapshotCalls).toEqual(['snapshot'])
     expect(machine!.state.selectionAnchor).toBeNull()
@@ -399,9 +406,11 @@ describe('delete mode', () => {
   it('a non-admin has no Delete entry and cannot reach deleteFootprint at all', async () => {
     const { press, root } = await mountCycle({ admin: false })
     await act(async () => undefined)
+    // Export alone: the press arms an EXPORT, and there is no Delete row anywhere.
     await press(RECORD_TEST_ID)
     expect(root.querySelector(`[data-testid="${RECORD_TEST_ID}-deleteRecording"]`)).toBeNull()
+    expect(document.body.querySelector(`[data-testid="${RECORD_TEST_ID}-deleteRecording"]`)).toBeNull()
     expect(deletes()).toHaveLength(0)
-    expect(machine!.state.selectionAnchor).toBeNull()
+    expect(machine!.state.selectionAnchor).toBe(ANCHOR)
   })
 })
