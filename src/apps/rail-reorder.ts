@@ -26,9 +26,22 @@ export function dropIndexFor(slots: readonly RailSlot[], draggedIndex: number, d
   return best
 }
 
-/** Where the drop indicator line sits: above the target when moving up, below it when moving down. */
-export function indicatorY(slots: readonly RailSlot[], draggedIndex: number, targetIndex: number): number | null {
-  const target = slots[targetIndex]
-  if (target === undefined || targetIndex === draggedIndex) return null
-  return targetIndex > draggedIndex ? target.y + target.height : target.y
+/** The distance from one slot's top to the next one's (the entry plus the gap between entries). */
+export function slotStride(slots: readonly RailSlot[]): number {
+  const first = slots[0]
+  const second = slots[1]
+  if (first === undefined) return 0
+  return second === undefined ? first.height : second.y - first.y
+}
+
+/**
+ * How far entry `index` moves, while one entry is carried from `from` toward `target`, to open the gap
+ * where it would land: the entries it passes step one slot back the way it came, so the list stays
+ * whole and nothing sits under the carried entry but the gap.
+ */
+export function shiftFor(index: number, from: number, target: number, stride: number): number {
+  if (index === from) return 0
+  if (target > from && index > from && index <= target) return -stride
+  if (target < from && index >= target && index < from) return stride
+  return 0
 }

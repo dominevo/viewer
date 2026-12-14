@@ -6,7 +6,7 @@
  * must not also select the app (`consumedClick`), and a mouse that holds still must not open the sheet
  * from the long press (`allowsLongPress`): the right click opens it there.
  */
-import { dropIndexFor, indicatorY, type RailSlot } from './rail-reorder.js'
+import { dropIndexFor, slotStride, type RailSlot } from './rail-reorder.js'
 
 export const DRAG_THRESHOLD = 6
 /** How long the click that follows a drag is still ignored. */
@@ -14,8 +14,13 @@ export const CLICK_SWALLOW_MS = 300
 
 export interface RailDragState {
   readonly id: string
+  /** How far the pointer has carried the entry from its slot. */
   readonly dy: number
-  readonly indicator: number | null
+  /** Where the entry sits in the list, and where it would land. */
+  readonly from: number
+  readonly target: number
+  /** One slot's height plus the gap: how far the entries it passes step aside. */
+  readonly stride: number
 }
 
 export interface RailDomEvent {
@@ -90,7 +95,7 @@ export function createRailDrag(options: RailDragOptions): RailDragController {
         if (!dragging && Math.abs(dy) < DRAG_THRESHOLD) return
         dragging = true
         const { index, list } = geometry()
-        onChange({ id, dy, indicator: indicatorY(list, index, dropIndexFor(list, index, dy)) })
+        onChange({ id, dy, from: index, target: dropIndexFor(list, index, dy), stride: slotStride(list) })
       }
       const up = (ev: RailDomEvent): void => {
         const wasDragging = dragging

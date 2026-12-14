@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dropIndexFor, indicatorY } from '../rail-reorder.js'
+import { dropIndexFor, shiftFor, slotStride } from '../rail-reorder.js'
 
 const SLOTS = [0, 56, 112, 168].map((y) => ({ y, height: 48 }))
 
@@ -11,8 +11,19 @@ describe('dropIndexFor', () => {
   it('an unknown index stays', () => expect(dropIndexFor(SLOTS, 9, 50)).toBe(9))
 })
 
-describe('indicatorY', () => {
-  it('none when the target is the origin', () => expect(indicatorY(SLOTS, 1, 1)).toBeNull())
-  it('below the target when moving down', () => expect(indicatorY(SLOTS, 0, 2)).toBe(160))
-  it('above the target when moving up', () => expect(indicatorY(SLOTS, 3, 1)).toBe(56))
+describe('slotStride', () => {
+  it('is the distance between two slots, gap included', () => expect(slotStride(SLOTS)).toBe(56))
+  it('a lone slot is its own height', () => expect(slotStride([{ y: 0, height: 48 }])).toBe(48))
+})
+
+describe('shiftFor', () => {
+  it('moving down, the entries passed step up and the rest stay', () => {
+    expect([0, 1, 2, 3].map((i) => shiftFor(i, 0, 2, 56))).toEqual([0, -56, -56, 0])
+  })
+  it('moving up, the entries passed step down and the rest stay', () => {
+    expect([0, 1, 2, 3].map((i) => shiftFor(i, 3, 1, 56))).toEqual([0, 56, 56, 0])
+  })
+  it('over its own slot nothing moves', () => {
+    expect([0, 1, 2, 3].map((i) => shiftFor(i, 1, 1, 56))).toEqual([0, 0, 0, 0])
+  })
 })

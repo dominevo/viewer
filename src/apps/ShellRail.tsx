@@ -24,6 +24,7 @@ import { useAppStore } from './app-store.js'
 import { useEditAppsStore } from './edit-apps-store.js'
 import { moveVisibleApp } from './app-prefs.js'
 import { bindContextMenu } from './rail-drag-controller.js'
+import { shiftFor } from './rail-reorder.js'
 import { useRailDrag, type RailPointerEvent } from './use-rail-drag.js'
 import { useAppPrefsStore } from '../store/app-prefs-store.js'
 import { AppIncompatMark } from './AppIncompatMark.js'
@@ -53,10 +54,12 @@ interface RailEntryProps {
   readonly onContextMenu?: () => void
   /** Carried by the pointer, `dy` from its slot. */
   readonly liftedBy?: number
+  /** Stepped aside to open the gap the carried entry would land in. */
+  readonly shiftBy?: number
 }
 
 /** One rail entry: the icon alone when collapsed, icon beside name when expanded. */
-function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role, onPress, onLongPress, icon, mark, onLayout, onPointerDown, onContextMenu, liftedBy }: RailEntryProps): React.JSX.Element {
+function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role, onPress, onLongPress, icon, mark, onLayout, onPointerDown, onContextMenu, liftedBy, shiftBy }: RailEntryProps): React.JSX.Element {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
   const color = selected ? colors.primaryFill : colors.foregroundMuted
@@ -90,7 +93,8 @@ function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role
       style={[
         expanded ? styles.entryRow : styles.entryColumn,
         selected ? styles.lit : null,
-        lifted ? [styles.lifted, { transform: [{ translateY: liftedBy }, { scale: 1.04 }] }] : null,
+        lifted ? [styles.lifted, { transform: [{ translateY: liftedBy }] }] : null,
+        shiftBy !== undefined && shiftBy !== 0 ? { transform: [{ translateY: shiftBy }] } : null,
       ]}
     >
       <View style={styles.glyph}>
@@ -170,8 +174,7 @@ export function ShellRail(): React.JSX.Element {
           </View>
         ) : (
           <View style={styles.column} accessibilityRole="tablist">
-            {railDrag.drag?.indicator != null ? <View testID="shell-rail-drop" pointerEvents="none" style={[styles.dropLine, { top: railDrag.drag.indicator - 1 }]} /> : null}
-            {shell.apps.map((app) => {
+            {shell.apps.map((app, index) => {
               const lit = app.selected && !onGeneral
               return (
                 <RailEntry
@@ -192,6 +195,7 @@ export function ShellRail(): React.JSX.Element {
                   onPointerDown={Platform.OS === 'web' ? (e) => railDrag.onPointerDown(app.id, e) : undefined}
                   onContextMenu={Platform.OS === 'web' ? openEditApps : undefined}
                   liftedBy={railDrag.drag?.id === app.id ? railDrag.drag.dy : undefined}
+                  shiftBy={railDrag.drag === null || railDrag.drag.id === app.id ? undefined : shiftFor(index, railDrag.drag.from, railDrag.drag.target, railDrag.drag.stride)}
                   icon={(color) => <AppIconView icon={app.icon} addonId={app.addonId} size={SHELL_RAIL_ICON_SIZE} color={color} />}
                   mark={app.needsAppUpdate ? <AppIncompatMark size={10} /> : null}
                 />
@@ -262,13 +266,8 @@ const createStyles = (colors: ColorTokens) =>
     },
     // The bottom bar's lit state: a wash of the accent, with the `primaryFill` face.
     lit: { backgroundColor: withAlpha(colors.primary, 0.2) },
-    lifted: {
-      zIndex: 10,
-      backgroundColor: colors.surfaceHover,
-      borderWidth: 1,
-      borderColor: colors.primary,
-    },
-    dropLine: { position: 'absolute', left: 0, right: 0, height: 2, borderRadius: RADIUS.sm, backgroundColor: colors.primary, zIndex: 11 },
+    // The carried entry looks as it does at rest (its selection kept, same width and inset, so the rail never clips it) and rides above its neighbours.
+    lifted: { zIndex: 10 },
     glyph: { width: SHELL_RAIL_ICON_SIZE, height: SHELL_RAIL_ICON_SIZE, alignItems: 'center', justifyContent: 'center' },
     nameText: { flex: 1, fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
   })
