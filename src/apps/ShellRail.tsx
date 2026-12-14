@@ -23,6 +23,7 @@ import { AppIconView } from './AppIconView.js'
 import { useAppStore } from './app-store.js'
 import { useEditAppsStore } from './edit-apps-store.js'
 import { moveVisibleApp } from './app-prefs.js'
+import { bindContextMenu } from './rail-drag-controller.js'
 import { useRailDrag, type RailPointerEvent } from './use-rail-drag.js'
 import { useAppPrefsStore } from '../store/app-prefs-store.js'
 import { AppIncompatMark } from './AppIncompatMark.js'
@@ -64,12 +65,7 @@ function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role
     // A right click is a DOM event the native View props do not carry: hear it on the node itself.
     const node: unknown = ref.current
     if (Platform.OS !== 'web' || onContextMenu === undefined || typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return
-    const handler = (ev: Event): void => {
-      ev.preventDefault()
-      onContextMenu()
-    }
-    node.addEventListener('contextmenu', handler)
-    return () => node.removeEventListener('contextmenu', handler)
+    return bindContextMenu(node, onContextMenu)
   }, [onContextMenu])
   const lifted = liftedBy !== undefined
   const draggable = onPointerDown !== undefined
@@ -190,7 +186,7 @@ export function ShellRail(): React.JSX.Element {
                     if (!railDrag.consumedClick()) goApp(app.id)
                   }}
                   onLongPress={() => {
-                    if (!railDrag.consumedClick()) openEditApps()
+                    if (railDrag.allowsLongPress() && !railDrag.consumedClick()) openEditApps()
                   }}
                   onLayout={(e) => railDrag.onLayout(app.id, e)}
                   onPointerDown={Platform.OS === 'web' ? (e) => railDrag.onPointerDown(app.id, e) : undefined}
