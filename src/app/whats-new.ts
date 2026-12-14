@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.87',
+    date: '2026-12-14',
+    notes: {
+      en: [
+        'Tabs fit their labels, never truncated',
+        'Plugin apps show their logo in the top bar',
+        'Live view keeps its audio after a camera reconnects',
+      ],
+      it: [
+        'Le schede si adattano alle etichette, mai troncate',
+        'Le app plugin mostrano il loro logo nella barra superiore',
+        'La vista live mantiene l’audio dopo la riconnessione della telecamera',
+      ],
+    },
+  },
+  {
     version: '0.1.86',
     date: '2026-12-13',
     notes: {
