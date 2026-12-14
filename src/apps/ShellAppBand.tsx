@@ -11,6 +11,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { AppIconView } from './AppIconView.js'
 import type { ShellApp } from './shell-model.js'
+import { AppIncompatMark } from './AppIncompatMark.js'
 
 export const APP_TILE_WIDTH = 96
 const APP_TILE_ICON_SIZE = 52
@@ -37,7 +38,7 @@ export function ShellAppBand({ apps, onSelect }: ShellAppBandProps): React.JSX.E
           testID={`shell-sheet-app-${app.id}`}
           onPress={() => onSelect(app.id)}
           accessibilityRole="button"
-          accessibilityLabel={app.label}
+          accessibilityLabel={app.needsAppUpdate ? `${app.label}, ${t('v2.versions.needsUpdate')}` : app.label}
           aria-selected={app.selected}
         >
           <View
@@ -50,6 +51,7 @@ export function ShellAppBand({ apps, onSelect }: ShellAppBandProps): React.JSX.E
             <Text numberOfLines={1} style={[styles.label, { color: app.selected ? colors.foreground : colors.foregroundMuted }]}>
               {app.label}
             </Text>
+            {app.needsAppUpdate ? <AppIncompatMark /> : null}
           </View>
         </Pressable>
       ))}

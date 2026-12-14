@@ -18,6 +18,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, type ColorTokens } from '../theme/tokens.js'
 import { AppIconView } from './AppIconView.js'
 import { useAppStore } from './app-store.js'
+import { AppIncompatMark } from './AppIncompatMark.js'
 import { SHELL_RAIL_WIDTH } from './shell-rail-metrics.js'
 import { GENERAL_SETTINGS_PATH, showsAppSelector } from './shell-model.js'
 import { ShellAvatarButton } from './ShellAvatarButton.js'
@@ -69,11 +70,12 @@ export function ShellRail(): React.JSX.Element {
                   testID={`shell-app-${app.id}`}
                   onPress={() => goApp(app.id)}
                   accessibilityRole="tab"
-                  accessibilityLabel={app.label}
+                  accessibilityLabel={app.needsAppUpdate ? `${app.label}, ${t('v2.versions.needsUpdate')}` : app.label}
                   accessibilityState={{ selected: lit }}
                   style={[styles.button, lit ? styles.selected : null]}
                 >
                   <AppIconView icon={app.icon} addonId={app.addonId} size={18} color={lit ? colors.primary : colors.foregroundMuted} />
+                  {app.needsAppUpdate ? <AppIncompatMark size={10} /> : null}
                 </Pressable>
               )
             })}

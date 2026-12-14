@@ -27,6 +27,7 @@ import { log } from '../lib/logger.js'
 import { TopInsetSpentContext } from '../navigation/shell-top-inset.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { chromeSpendsTopInset, usePluginChrome } from './plugin-chrome.js'
+import { loadedFromOf, useAppInfoStore } from '../apps/app-info-store.js'
 import { runHostBack } from './host-back.js'
 import { hostRequire } from './host-modules.js'
 import { pluginCache } from './plugin-cache.js'
@@ -69,6 +70,7 @@ export function PluginAppFrame({ info, title, initialPath = '/' }: PluginAppFram
     void loadPlugin(ref, { fetchText: (uri, headers) => fetchPluginText(uri, entry.version, headers, fetch), cache: pluginCache(), require: hostRequire() }).then((result) => {
       if (!alive) return
       if (result.status !== 'ok') log.warn('plugin', `${info.app.id} did not load`, { status: result.status, ...('message' in result ? { error: result.message } : {}) })
+      if (result.status === 'ok') useAppInfoStore.getState().publishLoadedFrom(info.app.id, loadedFromOf(result.from))
       setState(result)
     })
     return () => {

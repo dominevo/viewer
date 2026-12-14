@@ -1,6 +1,7 @@
 import { PHONE_BAR_HEIGHT, WIDE_BAR_HEIGHT } from '../../navigation/bar-kind.js'
 import { describe, expect, it } from 'vitest'
 
+import { HOST_API } from '../../plugins/host-registry.js'
 import { parseAppInfos, type AppCatalog } from '../app-catalog.js'
 import {
   buildShellApps,
@@ -49,6 +50,17 @@ describe('the shell app list', () => {
       ['other', true],
     ])
     expect(shell.selectorState).toBe('ready')
+  })
+
+  it('only a plugin built for a NEWER host API than this app is marked as needing an update', () => {
+    const plugin = (id: string, hostApi: number): Record<string, unknown> =>
+      app(id, { entry: { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi, version: '0.1.1+abc123def456' } })
+    const shell = buildShellApps({
+      catalog: answered(hosted, other, plugin('same', HOST_API), plugin('older', HOST_API - 1), plugin('newer', HOST_API + 1)),
+      activeAppId: null,
+      translate,
+    })
+    expect(Object.fromEntries(shell.apps.map((a) => [a.id, a.needsAppUpdate]))).toEqual({ shell: false, other: false, same: false, older: false, newer: true })
   })
 
   it('the hosted app is selected while the shell itself is on screen', () => {

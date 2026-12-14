@@ -10,6 +10,8 @@
  */
 import type { AppLabel } from '@dominevo/types'
 
+import { HOST_API } from '../plugins/host-registry.js'
+import { appCompat } from './app-versions.js'
 import { hostedAppOf, isHostedEntry, orderApps, type AppCatalog, type AppIcon, type AppInfo } from './app-catalog.js'
 import type { AppId } from './app-launch.js'
 import type { ShellSheetKind } from './app-store.js'
@@ -34,6 +36,8 @@ export interface ShellApp {
   readonly selected: boolean
   /** The app the shell hosts itself (the Viewer): its tile in the bar wears the Dominevo mark. */
   readonly hosted: boolean
+  /** The plugin was built for a newer host API than this app implements: it cannot run until the app is updated. */
+  readonly needsAppUpdate: boolean
 }
 
 /**
@@ -77,6 +81,7 @@ export function buildShellApps({ catalog, activeAppId, translate }: ShellAppsInp
           icon: info.app.icon,
           selected: info.app.id === activeId,
           hosted: isHostedEntry(info.app.entry),
+          needsAppUpdate: appCompat(info.app.entry, HOST_API) === 'needs-app-update',
         }))
       : []
   return {

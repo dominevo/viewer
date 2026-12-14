@@ -6,13 +6,15 @@
  * Back is not charged for one.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
 import React from 'react'
 
 import { Plus } from '../../lib/icons.js'
 import { mountScreen } from '../../testing/mount.js'
 import type { ShellActionDecl, ShellHeaderSpec } from '../../shell/shell-frame-types.js'
 import { ShellStrip } from '../ShellStrip.js'
+import { useAppInfoStore } from '../app-info-store.js'
+import { useAppStore } from '../app-store.js'
 
 const env = vi.hoisted(() => ({ width: 390 }))
 
@@ -40,7 +42,11 @@ function strip(width: number, actions: readonly string[], opts: { back?: boolean
   )
 }
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  useAppStore.setState({ active: { appId: null } })
+  useAppInfoStore.setState({ openAppId: null })
+})
 
 describe('ShellStrip fit', () => {
   it('moves reload behind the overflow when the row is narrow, keeping the title its room', () => {
@@ -65,5 +71,29 @@ describe('ShellStrip fit', () => {
     const noBack = strip(280, ['a', 'b'])
     expect(noBack.queryByTestId('shell-strip-overflow') !== null).toBe(false)
     expect(backOverflow).toBe(true)
+  })
+
+  describe('About this app', () => {
+    it('is behind ⋯ even when everything else fits, and the app on screen is what it opens', async () => {
+      useAppStore.setState({ active: { appId: 'plug' } })
+      const view = strip(900, ['a', 'b'])
+      expect(view.queryByTestId('app-strip-about')).toBeNull()
+      expect(view.queryByTestId('app-strip-reload')).not.toBeNull()
+      fireEvent.click(view.getByTestId('shell-strip-overflow'))
+      fireEvent.click(await screen.findByTestId('app-strip-about'))
+      expect(useAppInfoStore.getState().openAppId).toBe('plug')
+    })
+
+    it('charges the ⋯ it needs to the row, so the title keeps its room on a narrow bar', () => {
+      useAppStore.setState({ active: { appId: 'plug' } })
+      const view = strip(320, ['a', 'b', 'c'], { back: true })
+      expect(view.queryByTestId('app-strip-reload')).toBeNull()
+      expect(view.queryByTestId('shell-strip-overflow')).not.toBeNull()
+    })
+
+    it('is not offered when no app is on screen', () => {
+      const view = strip(900, [])
+      expect(view.queryByTestId('shell-strip-overflow')).toBeNull()
+    })
   })
 })

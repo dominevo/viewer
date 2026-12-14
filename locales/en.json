@@ -5174,6 +5174,24 @@
       "tokensControl": "Control and icon sizes",
       "typeSample": "The quick brown fox",
       "opensWith": "Sheets open from their button, or on load with ?open=<block id>."
+    },
+    "versions": {
+      "hub": "Hub",
+      "hubName": "Server",
+      "apps": "Apps",
+      "aboutApp": "About this app",
+      "version": "Version",
+      "build": "Build",
+      "builtFor": "Built for host API",
+      "hostApi": "This app's host API",
+      "addonVersion": "Addon version",
+      "providedBy": "Provided by",
+      "loadedFrom": "Loaded from",
+      "fromCache": "cache",
+      "needsUpdate": "Needs app update",
+      "needsUpdateDetail": "Built for host API {{required}}, this app has {{host}}.",
+      "fromHub": "hub",
+      "unknown": "Unknown"
     }
   },
   "prototype": {

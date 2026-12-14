@@ -35,6 +35,11 @@ import { useUpdateTrack } from '../../app/update-track-native.js'
 import * as Updates from 'expo-updates'
 import { useSettings } from '../../data/use-settings.js'
 import { SPACING } from '../../theme/tokens.js'
+import { useAppCatalog } from '../../data/use-apps.js'
+import { useHubVersion } from '../../data/use-hub-version.js'
+import { serverLabelOf } from '../../connection/server-name.js'
+import { useAppInfoStore } from '../../apps/app-info-store.js'
+import { AppsVersionRows, HubVersionRows } from './VersionSections.js'
 import { AppIconRow } from './AppIconRow.js'
 import { useDesktopShellVersion } from './use-desktop-shell-version.js'
 import { NATIVE_BINARY, runningVersionRows, versionValue } from './running-version.js'
@@ -110,6 +115,9 @@ export function AboutSection() {
   const desktopVersion = useDesktopShellVersion()
   const { track, automatic } = useUpdateTrack()
   const { server } = useServer()
+  const hubVersion = useHubVersion()
+  const { catalog } = useAppCatalog()
+  const openAppInfo = useAppInfoStore((st) => st.openAppInfo)
   // The track travels only on the hub path: with no usable hub, EAS answers and ignores it.
   const hubOtaActive = planHubUpdates({ serverUrl: server?.serverUrl, track }).kind === 'hub'
   const setTrackOverride = useDeviceSettingsStore((st) => st.setUpdatesTrackOverride)
@@ -222,6 +230,8 @@ export function AboutSection() {
           />
         ) : null}
       </Section>
+      <HubVersionRows name={server === null ? null : serverLabelOf(server)} version={hubVersion} />
+      <AppsVersionRows catalog={catalog} shellVersion={Constants.expoConfig?.version ?? null} onOpen={openAppInfo} />
       <WhatsNewModal
         visible={whatsNew !== null}
         latest={whatsNew?.latest ?? null}

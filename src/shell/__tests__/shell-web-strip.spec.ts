@@ -16,6 +16,7 @@ import { useAppStore } from "../../apps/app-store.js";
 import { frameController } from "../../apps/frame-controller.js";
 import { useWebStripStore } from "../../apps/web-strip-store.js";
 import { mountScreen } from "../../testing/mount.js";
+import { IPAD_LANDSCAPE, setTestViewport } from "../../testing/viewport-control.js";
 import { resetRouterStub, setTestPathname } from "../../testing/native-stubs/expo-router.js";
 import { ShellFrame } from "../ShellFrame.js";
 
@@ -55,6 +56,8 @@ function frame(): ReturnType<typeof mountScreen> {
 
 beforeEach(() => {
   resetRouterStub();
+  // A desktop-wide window: the strip's ⋯ (About this app) is always there, so Refresh needs the room to stay inline.
+  setTestViewport(IPAD_LANDSCAPE);
   env.rail = true;
   useWebStripStore.setState({ reloadable: true });
   useAppStore.setState({ active: { appId: "admin" } });

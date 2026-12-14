@@ -14,6 +14,7 @@ import { useAppStore } from '../app-store.js'
 import { ShellAppTile } from '../ShellAppTile.js'
 import { ShellRail } from '../ShellRail.js'
 import { ShellSheet } from '../ShellSheet.js'
+import { HOST_API } from '../../plugins/host-registry.js'
 
 const route = vi.hoisted(() => ({ base: 'http://hub' as string | null, channel: 'lan' as string }))
 vi.mock('../../connection/use-live-hub-url.js', () => ({ useLiveHubUrl: () => route.base }))
@@ -238,5 +239,26 @@ describe('the shell sheet', () => {
   it('the sheet has no Reload row: the web strip owns Refresh', () => {
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
     expect(view.queryByTestId('shell-row-reload-app')).toBeNull()
+  })
+})
+
+describe('the incompatible-plugin marker (planning#1220)', () => {
+  const plugin = (id: string, hostApi: number): Record<string, unknown> =>
+    entry(id, { entry: { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi, version: '0.1.1+abc123def456' } })
+  const hub = { ...HUB, 'apps.listApps': [VIEWER, plugin('fine', HOST_API), plugin('ahead', HOST_API + 1)] }
+
+  it('the rail marks only the app built for a newer host API', async () => {
+    const view = mountScreen(React.createElement(ShellRail), { hub })
+    await vi.waitFor(() => expect(view.getByTestId('shell-app-ahead')).toBeTruthy())
+    expect(within(view.getByTestId('shell-app-ahead')).queryByTestId('app-incompat-mark')).not.toBeNull()
+    expect(within(view.getByTestId('shell-app-fine')).queryByTestId('app-incompat-mark')).toBeNull()
+    expect(within(view.getByTestId('shell-app-viewer')).queryByTestId('app-incompat-mark')).toBeNull()
+  })
+
+  it('the phone band marks it too', async () => {
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub })
+    await vi.waitFor(() => expect(view.getByTestId('shell-sheet-app-ahead')).toBeTruthy())
+    expect(within(view.getByTestId('shell-sheet-app-ahead')).queryByTestId('app-incompat-mark')).not.toBeNull()
+    expect(within(view.getByTestId('shell-sheet-app-fine')).queryByTestId('app-incompat-mark')).toBeNull()
   })
 })
