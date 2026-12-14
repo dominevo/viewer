@@ -215,13 +215,11 @@ describe('the shell sheet', () => {
     expect(targets.some((t) => t.includes('/account'))).toBe(false)
   })
 
-  it('no saved server: the merged row is a label, nothing to open', () => {
+  it('no saved server: the merged row is not shown, General settings still is', () => {
     saved.server = null
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
-    expect(view.getByTestId('shell-row-me')).toBeTruthy()
-    useAppStore.getState().openShellSheet('full')
-    fireEvent.click(view.getByTestId('shell-row-me'))
-    expect(useAppStore.getState().shellReturn).toBeNull()
+    expect(view.queryByTestId('shell-row-me')).toBeNull()
+    expect(view.getByTestId('shell-row-general-settings')).toBeTruthy()
   })
 
   it('a row that opens a destination closes the sheet', () => {

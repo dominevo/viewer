@@ -8,8 +8,7 @@
  */
 import { useQuery } from '@tanstack/react-query'
 import { useServer } from '../app/ServerProvider.js'
-import { raceDeps } from './role-origin.js'
-import { probeServerReachability, type ServerReachability } from './server-reachability.js'
+import { identityProbeDeps, probeServerReachability, type ServerReachability } from './server-reachability.js'
 
 export const SERVER_REACH_STALE_MS = 30_000
 
@@ -22,7 +21,7 @@ export function useServerReachability(serverId: string, enabled: boolean = true)
     staleTime: SERVER_REACH_STALE_MS,
     refetchOnMount: true,
     refetchOnWindowFocus: true,
-    queryFn: async () => probeServerReachability(await serverCandidates(serverId), raceDeps()),
+    queryFn: async () => probeServerReachability(await serverCandidates(serverId), identityProbeDeps()),
   })
   return { reachability: query.data ?? 'unknown', refetch: () => void query.refetch() }
 }

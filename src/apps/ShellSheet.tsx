@@ -46,7 +46,8 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
   const { goApp, goGeneralSettings, goServer } = useShellActions()
   const closeShellSheet = useAppStore((s) => s.closeShellSheet)
 
-  const rows = shellRows(kind)
+  // No saved server, nowhere for the merged row to go: it is not shown.
+  const rows = shellRows(kind).filter((id) => id !== 'me' || server !== null)
   const serverName =
     server === null ? '' : server.name !== undefined ? serverLabelOf(server) : server.label !== '' ? server.label : serverDisplayName(server.serverUrl)
 
@@ -61,7 +62,6 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
   const press = (id: ShellRowId): void => {
     hapticTap()
     if (id === 'general-settings') goGeneralSettings()
-    // No saved server, nowhere to go: the row is only a label then.
     else if (server !== null) goServer(server.id)
   }
 

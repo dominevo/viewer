@@ -10,6 +10,7 @@ import {
   type SwitchOutcome,
 } from '../connection/server-switch.js'
 import { secureKvStore } from './kv-secure-storage.js'
+import { identityProbeDeps, verifyServerCandidates } from '../connection/server-reachability.js'
 import { renewAcrossCandidates } from '../auth/renew-across-candidates.js'
 import { log } from '../lib/logger.js'
 import { clearHubSession } from '../auth/hub-session-exchange.js'
@@ -443,7 +444,12 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
         // The hub refused the token it was sent: it is not usable, whatever its `exp` says.
         isTokenUsable: opts?.renew === true ? () => false : isTokenUsable,
         // Not only the saved address: a hub reachable at another cached one must renew too.
-        renew: () => renewAcrossCandidates(candidates, (serverUrl) => renewer.renew(targetId, { serverUrl, currentToken: stored, client: null })),
+        // The refresh token goes only to addresses that answered as a Dominevo hub, never to a stale address now held by another device.
+        renew: async () =>
+          renewAcrossCandidates(
+            (await verifyServerCandidates(candidates, identityProbeDeps())).map((c) => c.url),
+            (serverUrl) => renewer.renew(targetId, { serverUrl, currentToken: stored, client: null }),
+          ),
       })
       if (fresh.status !== 'ready') return null
       return { token: fresh.token, candidates }

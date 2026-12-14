@@ -58,6 +58,7 @@ function stubFetch(): void {
       if (url.endsWith('/auth.getServerName')) return new Response('{}', { status: 404 })
       const hub = hubs[host]
       if (hub === null || hub === undefined) throw new Error('network down')
+      if (url.endsWith('/api/release-identity')) return new Response(JSON.stringify({ productVersion: null, serverVersion: '0.1.89' }), { status: 200 })
       const procedure = url.slice(url.lastIndexOf('/') + 1).split('?')[0]
       const data = procedure === 'auth.me' ? hub.me : procedure === 'auth.logout' || procedure === 'auth.revokeSession' ? { success: true } : []
       return new Response(JSON.stringify({ result: { data: { json: data } } }), { status: 200 })

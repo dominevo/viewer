@@ -1,24 +1,33 @@
 import { describe, expect, it } from 'vitest'
 
-import type { CandidateProbeDeps } from '../candidate-probe.js'
-import { probeServerReachability, SERVER_REACH_TIMEOUT_MS } from '../server-reachability.js'
+import {
+  parseHubIdentity,
+  probeServerReachability,
+  SERVER_REACH_TIMEOUT_MS,
+  verifyServerCandidates,
+  type IdentityProbeDeps,
+} from '../server-reachability.js'
 
 const LAN = 'http://192.0.2.9:4480'
 const PUBLIC = 'https://hub.example.com'
+const HUB_BODY = { productVersion: '1.2.0', serverVersion: '0.1.89' }
 
-function deps(up: readonly string[], seen: { url: string; init: object }[] = []): CandidateProbeDeps {
+type Seen = { url: string; init: object }
+
+/** `hubs` answer with a release identity, `foreign` answer 200 with an unrelated body, the rest fail. */
+function deps(hubs: readonly string[], seen: Seen[] = [], foreign: readonly string[] = []): IdentityProbeDeps {
   return {
-    now: () => 0,
     fetchImpl: async (url, init) => {
       seen.push({ url, init })
-      if (up.some((u) => url.startsWith(u))) return { status: 200 }
+      if (hubs.some((u) => url.startsWith(u))) return { status: 200, json: async () => HUB_BODY }
+      if (foreign.some((u) => url.startsWith(u))) return { status: 200, json: async () => ({ ok: true }) }
       throw new Error('Network request failed')
     },
   }
 }
 
 describe('probeServerReachability (planning#1223)', () => {
-  it('one saved address answering is reachable, whichever it is', async () => {
+  it('one saved address answering as a hub is reachable, whichever it is', async () => {
     expect(await probeServerReachability([LAN, PUBLIC], deps([PUBLIC]))).toBe('reachable')
   })
 
@@ -26,21 +35,38 @@ describe('probeServerReachability (planning#1223)', () => {
     expect(await probeServerReachability([LAN, PUBLIC], deps([]))).toBe('unreachable')
   })
 
+  it('a foreign host answering 200 with an unrelated body is NOT reachable', async () => {
+    expect(await probeServerReachability([LAN], deps([], [], [LAN]))).toBe('unreachable')
+    expect(await verifyServerCandidates([LAN, PUBLIC], deps([PUBLIC], [], [LAN]))).toEqual([{ url: PUBLIC, identity: parseHubIdentity(HUB_BODY) }])
+  })
+
+  it('a non-2xx or a non-JSON answer is not a hub', async () => {
+    const notFound: IdentityProbeDeps = { fetchImpl: async () => ({ status: 404, json: async () => HUB_BODY }) }
+    const html: IdentityProbeDeps = { fetchImpl: async () => ({ status: 200, json: async () => { throw new Error('Unexpected token <') } }) }
+    expect(await probeServerReachability([LAN], notFound)).toBe('unreachable')
+    expect(await probeServerReachability([LAN], html)).toBe('unreachable')
+  })
+
   it('no address at all is unreachable, with nothing probed', async () => {
-    const seen: { url: string; init: object }[] = []
+    const seen: Seen[] = []
     expect(await probeServerReachability([], deps([], seen))).toBe('unreachable')
     expect(seen).toEqual([])
   })
 
-  it('asks the auth-free /health only: no authorization, no tRPC path', async () => {
-    const seen: { url: string; init: object }[] = []
+  it('asks the auth-free release identity only: no authorization, no tRPC path', async () => {
+    const seen: Seen[] = []
     await probeServerReachability([LAN, PUBLIC], deps([LAN], seen))
-    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.length).toBe(2)
     for (const { url, init } of seen) {
-      expect(url.endsWith('/health')).toBe(true)
+      expect(url.endsWith('/api/release-identity')).toBe(true)
       expect(url).not.toContain('trpc')
       expect(Object.keys(init)).toEqual(['signal'])
     }
+  })
+
+  it('keeps the server version of the verified hub, without rendering it', async () => {
+    const [hub] = await verifyServerCandidates([LAN], deps([LAN]))
+    expect(hub?.identity.serverVersion).toBe('0.1.89')
   })
 
   it('is bounded at 1.5 s, like the discovery pick', () => {
@@ -48,14 +74,25 @@ describe('probeServerReachability (planning#1223)', () => {
   })
 
   it('an answer in the future is not an answer yet: the caller holds `unknown` until the promise settles', async () => {
-    let release: (v: { status: number }) => void = () => undefined
-    const slow: CandidateProbeDeps = { now: () => 0, fetchImpl: () => new Promise((resolve) => (release = resolve)) }
+    let release: (v: { status: number; json: () => Promise<unknown> }) => void = () => undefined
+    const slow: IdentityProbeDeps = { fetchImpl: () => new Promise((resolve) => (release = resolve)) }
     let settled: string | null = null
     const pending = probeServerReachability([LAN], slow).then((r) => (settled = r))
     await Promise.resolve()
     expect(settled).toBeNull()
-    release({ status: 200 })
+    release({ status: 200, json: async () => HUB_BODY })
     await pending
     expect(settled).toBe('reachable')
+  })
+})
+
+describe('parseHubIdentity', () => {
+  it('accepts nulls (a dev workspace) and strings, refuses anything else', () => {
+    expect(parseHubIdentity({ productVersion: null, serverVersion: null })).toEqual({ productVersion: null, serverVersion: null })
+    expect(parseHubIdentity({})).toBeNull()
+    expect(parseHubIdentity({ ok: true })).toBeNull()
+    expect(parseHubIdentity({ productVersion: 1, serverVersion: null })).toBeNull()
+    expect(parseHubIdentity(null)).toBeNull()
+    expect(parseHubIdentity('hub')).toBeNull()
   })
 })

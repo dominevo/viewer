@@ -52,6 +52,7 @@ function stubWire(): void {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/api/release-identity')) return new Response(JSON.stringify({ productVersion: null, serverVersion: null }), { status: 200 })
       if (url.endsWith('/auth.getServerName')) return new Response('{}', { status: 404 })
       const headers = (init?.headers ?? {}) as Record<string, string>
       const procedure = url.slice(url.lastIndexOf('/') + 1).split('?')[0] ?? ''
