@@ -509,26 +509,20 @@ describe('the quality selector is priced on every rung (planning#1197)', () => {
   })
 })
 
-describe('a non-wrap host with the quality chip prices the armed pair, not the pair plus a menu button (planning#1216)', () => {
+describe('a non-wrap host with the quality chip prices the armed pair AND the menu button that holds the selector (planning#1216)', () => {
   const host = (width: number, density: ToolbarDensity): PlaybackBarHost => ({
     ...fixedFull(width, density),
     quality: true,
   })
 
-  it('small density keeps the ±10 s jog from 320pt up, and the fit holds at 320, 360 and 390', () => {
+  it('the armed pair is priced WITH the overflow button that holds the selector, and the fit holds at 320, 360 and 390', () => {
     for (const width of [320, 360, 390]) {
       const h = host(width, 'small')
       const fit = playbackBarFit(width, h)
-      expect(fit.allowJog, String(width)).toBe(true)
+      expect(fit.secondary, String(width)).toBe('overflow')
       expect(estimateWidestBar(fit, width, h), String(width)).toBeLessThanOrEqual(width)
-    }
-  })
-
-  it('the landscape drawer (240pt) is priced at the pair, never the 360pt of pair + button', () => {
-    for (const density of DENSITIES) {
-      const h = host(240, density)
-      const fit = playbackBarFit(240, h)
-      expect(estimateWidestBar(fit, 240, h), density).toBeLessThan(300)
+      // The jog gives way before the selector does: that is the price of keeping it reachable armed.
+      expect(fit.allowJog, String(width)).toBe(false)
     }
   })
 

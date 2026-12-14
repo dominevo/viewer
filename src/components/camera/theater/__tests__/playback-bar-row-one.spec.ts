@@ -33,7 +33,8 @@ import {
   type TimelinePlaybackBarProps,
 } from '../TimelinePlaybackBar.js'
 import { headerQualityButton, playbackBarQualityProps } from '../playback-bar-bindings.js'
-import type { ToolbarDensity } from '../timeline-scale-tokens.js'
+import { estimateWidestBar, playbackBarFit } from '../playback-bar-fit.js'
+import { scaleForWidth, type ToolbarDensity } from '../timeline-scale-tokens.js'
 
 afterEach(cleanup)
 
@@ -244,6 +245,35 @@ describe('an armed capture on a one-row rung keeps the quality picker reachable'
     fireEvent.click(document.body.querySelector('[role="menuitem"][aria-label="Low"]')!)
     expect(onSelect).toHaveBeenCalledWith('low')
     expect(onQualityMoved).toHaveBeenLastCalledWith(true)
+  })
+
+  it('a non-wrap host at 320 and 390 with the selector offered: the rung chosen fits ARMED, the selector stays a menu row', () => {
+    for (const width of [320, 390]) {
+      const { root, onSelect } = mountBar(width, 'small', { canWrap: false, record: armed })
+      const fit = playbackBarFit(width, {
+        scale: scaleForWidth(width, 'small'),
+        canWrap: false,
+        trailingIcon: true,
+        canStep: true,
+        quality: true,
+      })
+      expect(estimateWidestBar(fit, width, {
+        scale: scaleForWidth(width, 'small'),
+        canWrap: false,
+        trailingIcon: true,
+        canStep: true,
+        quality: true,
+      }), String(width)).toBeLessThanOrEqual(width)
+      // What the bar draws is what the fit allows: the jog goes before the selector does.
+      expect(root.querySelector('[aria-label="−10s"]') !== null, `jog ${width}`).toBe(fit.allowJog)
+      expect(byId(root, 'playback-bar-record-discard')).not.toBeNull()
+      expect(byId(root, OVERFLOW_TEST_ID)).not.toBeNull()
+      fireEvent.click(byId(root, OVERFLOW_TEST_ID)!)
+      fireEvent.click(document.body.querySelector('[role="menuitem"][aria-label^="Stream quality"]')!)
+      fireEvent.click(document.body.querySelector('[role="menuitem"][aria-label="Low"]')!)
+      expect(onSelect).toHaveBeenCalledWith('low')
+      cleanup()
+    }
   })
 
   it('reports the selector moved only while it is reachable: no selector offered, nothing moved', () => {

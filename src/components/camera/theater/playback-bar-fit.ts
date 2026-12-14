@@ -75,16 +75,18 @@
  *  6. then frame-step (the rarest verb, drawn only while paused), then the
  *     ±10s jog (the day tape still scrubs).
  *
- * The LIVE chip's WORD is deliberately NOT on that ladder: the lockless badge
- * IS the word, so a glyph-only tier would draw an empty coloured pill.
- *
- * ## Why the tiers are MEASURED and not chosen
- *
- * Each tier is priced from the component's own dimensions by
- * {@link estimateWidestBar} — the WORST case over every mode the bar can be
- * switched into without a resize — and {@link playbackBarFit} returns the
- * richest one that fits. The spec walks every width and density and asserts
- * the chosen tier fits at each. Pure — no React, no `Dimensions`.
+ * That is the order of the RUNGS. What a host actually keeps is also bounded
+ * by the two sides, each priced at the wider of the leading side (Go-live +
+ * the speed chip, the operator-chosen position) and the trailing one (the
+ * capture block or button, plus the overflow button where the quality
+ * selector lives — armed too, so it stays reachable while a clip is taken).
+ * On a host that cannot wrap, the jog and the step therefore go BEFORE the
+ * speed chip or the capture does, and the order is by MODE: idle, the jog
+ * survives down to about 320 pt (small density) without the selector offered;
+ * with the selector offered, and while a capture or selection is armed (the
+ * pair plus the overflow button holding the selector), a non-wrap host sheds
+ * the jog at 390 pt and below. The play button stays centred in every case:
+ * the sides are equal-weight.
  */
 
 import { SPACING } from '../../../theme/tokens.js'
@@ -330,14 +332,15 @@ function idleTrailing(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): n
 /**
  * The trailing side while a capture or a selection RUNS: Discard + Accept in
  * the capture block's place — the block's own width on every rung. The
- * overflow button, when it holds the selector, is drawn beside the pair but
- * NOT priced: pricing it made a narrow non-wrap host shed the jog where the
- * rung without it fits, and the idle side already carries a menu button.
+ * overflow button stays, and is PRICED, when it holds the quality selector
+ * (which must remain reachable while a clip is being taken); what else it
+ * holds (speed) is withdrawn while a selection is armed.
  */
 function armedTrailing(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): number {
   if (!host.trailingIcon || host.loopOnly === true) return 0
   const pair = CAPTURE_SEGMENTS * d.segment
-  return qualityShare(fit, host, d, pair) + pair
+  const overflow = host.quality === true ? overflowShare(fit, d, pair) : 0
+  return qualityShare(fit, host, d, pair) + pair + overflow
 }
 
 /** What a wrapped first row's end slot draws, in points; 0 for a rung without sides or a host without a selector. */
