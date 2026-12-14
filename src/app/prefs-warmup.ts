@@ -35,6 +35,7 @@ import { useSettingsStore } from '../store/settings-store.js'
 import { watchDetectionHoldSeed } from '../store/detection-hold-seed.js'
 import { useLanguageStore } from '../store/language-store.js'
 import { useReelFilterStore } from '../store/reel-filter-store.js'
+import { useAppPrefsStore } from '../store/app-prefs-store.js'
 import { useReelHighlightStore } from '../store/reel-highlight-store.js'
 import { useAppStore } from '../apps/app-store.js'
 import { useEventsFilterStore } from '../store/events-filter-store.js'
@@ -64,6 +65,7 @@ void useLanguageStore.getState().hydrate()
 void useReelFilterStore.getState().hydrate()
 void useReelHighlightStore.getState().hydrate()
 void useEventsFilterStore.getState().hydrate()
+void useAppPrefsStore.getState().hydrate()
 
 // The app the launch opens (`apps/app-store.ts`): read before the first render so the
 // shell never paints the Viewer and then flips to the designated app.

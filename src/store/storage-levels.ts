@@ -39,6 +39,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'dominevo.v2.reel-filter', match: 'per-hub', level: 'account', what: 'Recent reel filter (viewer.app)' },
   { key: 'dominevo.v2.reel-highlight', match: 'per-hub', level: 'account', what: 'reel highlight (viewer.app)' },
   { key: 'dominevo.v2.events-filter', match: 'per-hub', level: 'account', what: 'events parked rows (viewer.app)' },
+  { key: 'dominevo.v2.app-prefs', match: 'per-hub', level: 'account', what: 'order and hidden apps of the shell (viewer.app)' },
   { key: '@dominevo/v2/camera-prefs', match: 'per-hub', level: 'account', what: 'camera names, order, highlight, sources (viewer.cameras)' },
   { key: 'dominevo.v2.overlay-config', match: 'per-hub', level: 'account', what: 'the one global overlay document (viewer.app)' },
   // One list; every grid carries its hub (`Grid.serverId`).

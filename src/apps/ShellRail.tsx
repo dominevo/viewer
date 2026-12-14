@@ -21,6 +21,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY, withAlpha, type ColorTokens } from '../theme/tokens.js'
 import { AppIconView } from './AppIconView.js'
 import { useAppStore } from './app-store.js'
+import { useEditAppsStore } from './edit-apps-store.js'
 import { AppIncompatMark } from './AppIncompatMark.js'
 import { SHELL_RAIL_ICON_SIZE, shellRailWidth } from './shell-rail-metrics.js'
 import { GENERAL_SETTINGS_PATH, showsAppSelector } from './shell-model.js'
@@ -35,6 +36,8 @@ interface RailEntryProps {
   readonly selected: boolean
   readonly role: 'tab' | 'button'
   readonly onPress: () => void
+  /** A long press (the app entries: opens "Edit apps"). */
+  readonly onLongPress?: () => void
   /** The glyph, drawn at the bottom bar's size in the colour it is handed. */
   readonly icon: (color: string) => React.ReactNode
   /** A mark on the glyph's corner (the incompatible-app warning). */
@@ -42,7 +45,7 @@ interface RailEntryProps {
 }
 
 /** One rail entry: the icon alone when collapsed, icon beside name when expanded. */
-function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role, onPress, icon, mark }: RailEntryProps): React.JSX.Element {
+function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role, onPress, onLongPress, icon, mark }: RailEntryProps): React.JSX.Element {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
   const color = selected ? colors.primaryFill : colors.foregroundMuted
@@ -50,6 +53,7 @@ function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role
     <Pressable
       testID={testID}
       onPress={onPress}
+      onLongPress={onLongPress}
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected }}
@@ -76,6 +80,7 @@ export function ShellRail(): React.JSX.Element {
   const pathname = usePathname()
   const shell = useShellApps()
   const { goApp, goGeneralSettings } = useShellActions()
+  const openEditApps = useEditAppsStore((s) => s.openSheet)
   const hostedOnScreen = useAppStore((s) => s.active.appId === null)
   const onGeneral = hostedOnScreen && pathname.startsWith(GENERAL_SETTINGS_PATH)
   const expanded = useShellRailStore(selectRailExpanded)
@@ -137,6 +142,7 @@ export function ShellRail(): React.JSX.Element {
                   selected={lit}
                   role="tab"
                   onPress={() => goApp(app.id)}
+                  onLongPress={openEditApps}
                   icon={(color) => <AppIconView icon={app.icon} addonId={app.addonId} size={SHELL_RAIL_ICON_SIZE} color={color} />}
                   mark={app.needsAppUpdate ? <AppIncompatMark size={10} /> : null}
                 />

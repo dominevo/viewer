@@ -15,6 +15,7 @@ import { appCompat } from './app-versions.js'
 import { hostedAppOf, isHostedEntry, orderApps, type AppCatalog, type AppIcon, type AppInfo } from './app-catalog.js'
 import type { AppId } from './app-launch.js'
 import type { ShellSheetKind } from './app-store.js'
+import { APP_PREFS_DEFAULTS, isAppHidden, orderAllApps, orderVisibleApps, type AppPrefs } from './app-prefs.js'
 import { homeBarHeight, homeBarVariant } from '../navigation/bar-kind.js'
 
 export type Translate = (label: AppLabel) => string
@@ -41,6 +42,8 @@ export interface ShellApp {
   readonly hosted: boolean
   /** The plugin was built for a newer host API than this app implements: it cannot run until the app is updated. */
   readonly needsAppUpdate: boolean
+  /** The operator hid it from the rail and the strip (the hosted app never is). */
+  readonly hidden: boolean
 }
 
 /**
@@ -51,8 +54,10 @@ export type SelectorState = 'pending' | 'unknown' | 'ready'
 
 export interface ShellApps {
   readonly selectorState: SelectorState
-  /** Every offered app, in order, the active one selected. */
+  /** The apps the rail and the strip draw: the operator's order, hidden ones left out, the active one selected. */
   readonly apps: readonly ShellApp[]
+  /** Every offered app in the same order, hidden ones included (Settings, the edit sheet, the bar's tile). */
+  readonly allApps: readonly ShellApp[]
   /** The active app's id once the list answered; `null` while it is not known. */
   readonly activeId: string | null
 }
@@ -62,6 +67,8 @@ export interface ShellAppsInput {
   /** The app on screen; `null` is the app the shell hosts itself. */
   readonly activeAppId: AppId
   readonly translate: Translate
+  /** The operator's order and hidden set (planning#1238); absent = the hub's order, nothing hidden. */
+  readonly prefs?: AppPrefs
 }
 
 function activeOf(catalog: AppCatalog, activeAppId: AppId): AppInfo | null {
@@ -73,9 +80,9 @@ function activeOf(catalog: AppCatalog, activeAppId: AppId): AppInfo | null {
   return hostedAppOf(catalog)
 }
 
-export function buildShellApps({ catalog, activeAppId, translate }: ShellAppsInput): ShellApps {
+export function buildShellApps({ catalog, activeAppId, translate, prefs = APP_PREFS_DEFAULTS }: ShellAppsInput): ShellApps {
   const activeId = activeOf(catalog, activeAppId)?.app.id ?? null
-  const apps: readonly ShellApp[] =
+  const hubApps: readonly ShellApp[] =
     catalog.status === 'answered'
       ? orderApps(catalog.apps).map((info) => ({
           id: info.app.id,
@@ -85,11 +92,15 @@ export function buildShellApps({ catalog, activeAppId, translate }: ShellAppsInp
           selected: info.app.id === activeId,
           hosted: isHostedEntry(info.app.entry),
           needsAppUpdate: appCompat(info.app.entry, HOST_API) === 'needs-app-update',
+          hidden: false,
         }))
       : []
+  // The one ordering both the rail and the strip draw (planning#1238): hidden apps drop out of `apps` only.
+  const allApps = orderAllApps(hubApps, prefs).map((app) => ({ ...app, hidden: isAppHidden(app, prefs) }))
   return {
     selectorState: catalog.status === 'answered' ? 'ready' : catalog.status,
-    apps,
+    apps: orderVisibleApps(allApps, prefs),
+    allApps,
     activeId,
   }
 }
@@ -131,7 +142,7 @@ export function stripHasAvatar({ railShown }: { readonly railShown: boolean }): 
 export type TileFace = { readonly kind: 'mark' } | { readonly kind: 'app'; readonly app: ShellApp }
 
 export function shellTileFace(shell: ShellApps): TileFace {
-  const open = shell.apps.find((app) => app.selected)
+  const open = shell.allApps.find((app) => app.selected)
   return open === undefined || open.hosted ? { kind: 'mark' } : { kind: 'app', app: open }
 }
 

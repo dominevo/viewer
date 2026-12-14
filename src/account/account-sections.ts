@@ -4,7 +4,7 @@
  *
  *   viewer.app      settings (account half) · language · reelFilter ·
  *                   reelHighlight · eventsView · overlays (the one global
- *                   overlay document)
+ *                   overlay document) · appPrefs (order and hidden apps)
  *   viewer.cameras  prefs (names, hidden, order, highlight,
  *                   clip / recording source, accessories)
  *   viewer.grids    grids (definitions; the layout is per device)
@@ -32,6 +32,8 @@ import {
   eventsViewPrefsOf,
   useEventsFilterStore,
 } from '../store/events-filter-store.js'
+import { APP_PREFS_STORAGE_KEY, useAppPrefsStore } from '../store/app-prefs-store.js'
+import { APP_PREFS_DEFAULTS } from '../apps/app-prefs.js'
 import { OVERLAY_CONFIG_STORAGE_KEY, useOverlayConfigStore } from '../store/overlay-config-store.js'
 import { OVERLAY_DEFAULTS } from '../components/camera/overlay/overlay-config.js'
 import { CAMERA_PREFS_STORAGE_KEY, useCameraPrefsStore } from '../store/camera-prefs-store.js'
@@ -144,6 +146,16 @@ export function buildAccountSections(): readonly AccountSection[] {
       read: (s) => s.overlay,
       apply: (v) => useOverlayConfigStore.getState().applyAccount(v),
       readCached: (id) => cachedJson(OVERLAY_CONFIG_STORAGE_KEY, id, OVERLAY_DEFAULTS),
+    }),
+    section({
+      namespace: 'viewer.app',
+      name: 'appPrefs',
+      store: useAppPrefsStore,
+      slice: (s) => s.prefs,
+      scope: (s) => (s.hydrated ? s.serverId : null),
+      read: (s) => s.prefs,
+      apply: (v) => useAppPrefsStore.getState().applyAccount(v),
+      readCached: (id) => cachedJson(APP_PREFS_STORAGE_KEY, id, APP_PREFS_DEFAULTS),
     }),
     section({
       namespace: 'viewer.cameras',

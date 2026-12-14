@@ -52,6 +52,19 @@ describe('the shell app list', () => {
     expect(shell.selectorState).toBe('ready')
   })
 
+  it('the operator\'s order and hidden set shape the rail and the strip, never the full list', () => {
+    const prefs = { order: ['other', 'admin'], hidden: ['admin', 'shell'] }
+    const shell = buildShellApps({ catalog: answered(hosted, admin, other), activeAppId: 'admin', translate, prefs })
+    expect(shell.apps.map((a) => a.id)).toEqual(['other', 'shell'])
+    expect(shell.allApps.map((a) => [a.id, a.hidden])).toEqual([
+      ['other', false],
+      ['admin', true],
+      ['shell', false],
+    ])
+    // A hidden app that is open still lights the bar's tile.
+    expect(shellTileFace(shell)).toEqual({ kind: 'app', app: expect.objectContaining({ id: 'admin' }) })
+  })
+
   it('only a plugin built for a NEWER host API than this app is marked as needing an update', () => {
     const plugin = (id: string, hostApi: number): Record<string, unknown> =>
       app(id, { entry: { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi, version: '0.1.1+abc123def456' } })

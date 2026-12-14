@@ -14,6 +14,7 @@ import { useAppCatalog } from '../data/use-apps.js'
 import { hapticTap } from '../lib/haptics.js'
 import { useShellRail } from '../hooks/use-responsive.js'
 import { findApp, hostedAppOf, isWebApp } from './app-catalog.js'
+import { useAppPrefsStore } from '../store/app-prefs-store.js'
 import { useAppStore } from './app-store.js'
 import { pageHref } from '../screens/settings/settings-pages.js'
 import { GENERAL_SETTINGS_PATH, buildShellApps, isShellRailShown, type ShellApps } from './shell-model.js'
@@ -67,7 +68,8 @@ export function useShellApps(): ShellApps {
   const pathname = usePathname()
   const activeAppId = effectiveAppId(catalog, storeAppId, pathname)
   const translate = useMemo(() => (label: AppLabel): string => t(label.key, { defaultValue: label.fallback }), [t])
-  return useMemo(() => buildShellApps({ catalog, activeAppId, translate }), [catalog, activeAppId, translate])
+  const prefs = useAppPrefsStore((s) => s.prefs)
+  return useMemo(() => buildShellApps({ catalog, activeAppId, translate, prefs }), [catalog, activeAppId, translate, prefs])
 }
 
 export interface ShellActions {

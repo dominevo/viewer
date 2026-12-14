@@ -40,6 +40,7 @@ import { useAppInfoStore } from '../../apps/app-info-store.js'
 import { HubVersionRows } from './VersionSections.js'
 import { NativeVersionsSection, WebVersionsSection } from './VersionsSection.js'
 import { AppIconRow } from './AppIconRow.js'
+import { AppsRow } from './AppsRow.js'
 import { useDesktopShellVersion } from './use-desktop-shell-version.js'
 import { NATIVE_BINARY, runningVersionRows, versionValue } from './running-version.js'
 
@@ -71,6 +72,7 @@ export function GeneralSection() {
         </Text>
         <SegmentedControl options={languageOptions} value={langPreference} onChange={setLangPreference} />
       </View>
+      <AppsRow />
       <AppIconRow />
       <ToggleRow
         icon={Vibrate}

@@ -4372,7 +4372,21 @@
           "noWindow": "The desktop window is not available.",
           "generic": "The desktop app could not show this app."
         }
-      }
+      },
+      "editApps": "Edit apps",
+      "editAppsHint": "Choose which apps the bar shows and in what order.",
+      "editAppsRow": "Apps",
+      "editAppsRowHidden": "Hidden: {{count}}",
+      "editAppsRowOrder": "Order and visibility",
+      "hiddenApps": "Hidden apps",
+      "moveUp": "Move {{name}} up",
+      "moveDown": "Move {{name}} down",
+      "dragHandle": "Drag {{name}} to reorder",
+      "showApp": "Show {{name}}",
+      "alwaysShown": "Always shown",
+      "resetToDefault": "Reset to default",
+      "editAppsDone": "Done",
+      "editAppsCancel": "Cancel"
     },
     "recordMenu": {
       "open": "Recording actions",

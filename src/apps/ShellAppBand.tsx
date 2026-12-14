@@ -9,6 +9,8 @@ import { useTranslation } from 'react-i18next'
 
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
+import { useAppStore } from './app-store.js'
+import { useEditAppsStore } from './edit-apps-store.js'
 import { AppIconView } from './AppIconView.js'
 import type { ShellApp } from './shell-model.js'
 import { AppIncompatMark } from './AppIncompatMark.js'
@@ -24,6 +26,13 @@ export interface ShellAppBandProps {
 export function ShellAppBand({ apps, onSelect }: ShellAppBandProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
+  const openSheet = useEditAppsStore((s) => s.openSheet)
+  const closeShellSheet = useAppStore((s) => s.closeShellSheet)
+  // The edit sheet replaces the shell sheet it was opened from.
+  const openEditApps = (): void => {
+    closeShellSheet()
+    openSheet()
+  }
   return (
     <ScrollView
       horizontal
@@ -37,6 +46,7 @@ export function ShellAppBand({ apps, onSelect }: ShellAppBandProps): React.JSX.E
           key={app.id}
           testID={`shell-sheet-app-${app.id}`}
           onPress={() => onSelect(app.id)}
+          onLongPress={openEditApps}
           accessibilityRole="button"
           accessibilityLabel={app.needsAppUpdate ? `${app.label}, ${t('v2.versions.needsUpdate')}` : app.label}
           aria-selected={app.selected}

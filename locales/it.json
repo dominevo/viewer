@@ -4372,7 +4372,21 @@
           "noWindow": "La finestra desktop non è disponibile.",
           "generic": "L’app desktop non è riuscita a mostrare questa app."
         }
-      }
+      },
+      "editApps": "Modifica app",
+      "editAppsHint": "Scegli quali app mostra la barra e in che ordine.",
+      "editAppsRow": "App",
+      "editAppsRowHidden": "Nascoste: {{count}}",
+      "editAppsRowOrder": "Ordine e visibilità",
+      "hiddenApps": "App nascoste",
+      "moveUp": "Sposta {{name}} in su",
+      "moveDown": "Sposta {{name}} in giù",
+      "dragHandle": "Trascina {{name}} per riordinare",
+      "showApp": "Mostra {{name}}",
+      "alwaysShown": "Sempre visibile",
+      "resetToDefault": "Ripristina predefinito",
+      "editAppsDone": "Fine",
+      "editAppsCancel": "Annulla"
     },
     "recordMenu": {
       "open": "Azioni di registrazione",
