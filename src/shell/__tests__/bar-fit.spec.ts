@@ -12,6 +12,7 @@ import {
   fitBarActions,
   type BarFitInput,
 } from '../bar-fit.js'
+import { SPACING } from '../../theme/tokens.js'
 import type { ShellActionDecl } from '../shell-frame-types.js'
 
 const act = (id: string, priority: number, caption?: string): ShellActionDecl => ({
@@ -92,5 +93,30 @@ describe('fitBarActions', () => {
     const narrow = fitBarActions({ ...PHONE, available: 320, actions: RIGHT })
     expect(narrow.overflow.length).toBeGreaterThanOrEqual(wide.overflow.length)
     expect(narrow.used).toBeLessThanOrEqual(320)
+  })
+})
+
+describe('pill mode (planning#1219): actions, ⋯ and badges share one glass pill', () => {
+  it('costs the pill padding once and no gaps inside it', () => {
+    const plain = fitBarActions({ ...PHONE, available: 1000, actions: RIGHT.slice(0, 3), rightWidth: 0 })
+    const pill = fitBarActions({ ...PHONE, available: 1000, actions: RIGHT.slice(0, 3), rightWidth: 0, pill: true })
+    // 3 actions: 2 inner gaps (16) vanish, 2 * SPACING.sm of padding is added.
+    expect(pill.used).toBe(plain.used - 2 * 8 + 16)
+  })
+
+  it('still moves the lowest priorities behind ⋯ and never overflows the line', () => {
+    const fit = fitBarActions({ ...PHONE, available: 340 - 24, actions: RIGHT, pill: true })
+    expect(fit.overflow.length).toBeGreaterThan(0)
+    expect(fit.used).toBeLessThanOrEqual(340 - 24)
+  })
+
+  it('a word-only badge costs the segment floor (44) in the pill, not the loose chip\'s 36', () => {
+    // A one-glyph word: narrower than the pill segment floor, so the floor is what binds.
+    const badge = [{ ...act('quality', 4, ''), appearance: 'badge' as const }]
+    const base = { ...PHONE, available: 1000, rightWidth: 0 }
+    const loose = fitBarActions({ ...base, actions: badge })
+    const pill = fitBarActions({ ...base, actions: badge, pill: true })
+    // loose: the chip is 36 wide; pill: 44 + the pill padding (2 * SPACING.sm), and no gap inside the pill.
+    expect(pill.used - loose.used).toBe(BAR_HIT - BAR_BADGE_MIN_WIDTH + 2 * SPACING.sm)
   })
 })

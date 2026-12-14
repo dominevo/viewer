@@ -1,5 +1,7 @@
 /**
- * The glyph a camera gets when it has NEITHER a battery nor a link to report.
+ * The glyph the camera detail's bar gets when the camera has NEITHER a battery nor a link to
+ * report. The Cameras list no longer draws it (planning#1219): no player is mounted there, so
+ * its card always read "No measurement yet".
  *
  * The status card is where the stream numbers live, and the card is opened by
  * pressing a badge. A wired camera that reports no battery and no link showed
@@ -35,7 +37,7 @@ export function StreamBadge({ colors, size = 14, neutral = 'foregroundMuted' }: 
 
 /**
  * Whether the fallback belongs on this camera: only when neither of the other
- * two badges is drawn. Exported so both hosts decide it the same way — the
+ * two badges is drawn. Exported so every host decides it the same way — the
  * rule is "neither", and two copies of it would drift the first time one of
  * the other badges changed its own visibility rule.
  */

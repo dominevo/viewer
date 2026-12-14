@@ -60,6 +60,11 @@ export interface ShellHeaderSpec {
   /** Actions drawn at the LEFT, right after Back (a picture's navigation / context). */
   readonly leftActions?: readonly ShellActionDecl[];
   readonly actions?: readonly ShellActionDecl[];
+  /**
+   * `bar`: the actions, their `⋯` and `right` are drawn in one glass pill (`GlassActionBar`),
+   * the one of the Cameras list cards (planning#1219). Absent = loose glyphs, every other screen.
+   */
+  readonly actionsStyle?: "bar";
   /** Actions that did not fit the bar: drawn behind its `⋯` menu, after `actions`. */
   readonly overflowActions?: readonly ShellActionDecl[];
   /** Non-button content after the actions (a text label, a status). */

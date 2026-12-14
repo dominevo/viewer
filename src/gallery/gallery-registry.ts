@@ -34,6 +34,7 @@ export const GALLERY_ALLOWLIST: Readonly<Record<string, string>> = {
   'src/components/ui/FaceConfidenceBadge.tsx': 'reads the hub face model for its tint bands',
   'src/components/ui/FaceSuggestionRow.tsx': 'draws hub face crops; needs the hub',
   'src/components/ui/FolderSheet.tsx': 'browses folders through a PathSource, a hub call',
+  'src/components/ui/GlassActionBar.tsx': 'drawn by the Cameras card footer and the camera detail top bar (CameraCardActions, ShellBar actionsStyle bar)',
   'src/components/ui/GlassSurface.tsx': 'the glass fill the other glass components draw on (GlassButton, GlassPanel)',
   'src/components/ui/HeaderOverflowMenu.tsx': 'an anchored menu in the screen header',
   'src/components/ui/IconButtonGroup.tsx': 'a row of GlassButton',
