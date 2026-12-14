@@ -32,3 +32,11 @@ final class ContentSizingTests: XCTestCase {
     XCTAssertEqual(ContentSizing.totalHeight(parts: []), 0)
   }
 }
+
+extension ContentSizingTests {
+  func testGapAndPaddingAreTheSharedConstants() {
+    // The controller's stack spacing is `ContentSizing.spacing`; two parts add exactly one gap and the padding.
+    XCTAssertEqual(
+      ContentSizing.totalHeight(parts: [10, 10]), 20 + ContentSizing.spacing + ContentSizing.bottomPadding)
+  }
+}

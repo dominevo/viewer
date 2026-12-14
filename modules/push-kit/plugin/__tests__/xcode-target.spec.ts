@@ -1,0 +1,113 @@
+import { createRequire } from 'node:module'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { extensionSpecs, resolveOptions } from '../options'
+
+const require = createRequire(import.meta.url)
+const xcode = require('xcode')
+const { addExtensionTarget } = require('../xcode-target')
+
+const ios = { bundleIdentifier: 'app.example.viewer', appleTeamId: 'TEAM123456' }
+const KIT = path.resolve(__dirname, '../../ios')
+
+/** A fresh project the way a bare prebuild leaves it: an app target and nothing else. */
+function minimalProject(dir: string) {
+  const file = path.join(dir, 'project.pbxproj')
+  fs.writeFileSync(
+    file,
+    `// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 46; objects = {
+/* Begin PBXBuildFile section */
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXResourcesBuildPhase section */
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+/* End XCBuildConfiguration section */
+
+/* Begin PBXTargetDependency section */
+/* End PBXTargetDependency section */
+
+/* Begin PBXContainerItemProxy section */
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXVariantGroup section */
+/* End PBXVariantGroup section */
+
+/* Begin PBXNativeTarget section */
+ A1 /* App */ = {isa = PBXNativeTarget; buildConfigurationList = C1; buildPhases = (); buildRules = (); dependencies = (); name = App; productName = App; productType = "com.apple.product-type.application"; };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+ P1 /* Project object */ = {isa = PBXProject; buildConfigurationList = C1; compatibilityVersion = "Xcode 3.2"; mainGroup = G1; targets = (A1 /* App */); attributes = {TargetAttributes = {A1 = {CreatedOnToolsVersion = 15.0;};};}; };
+/* End PBXProject section */
+
+/* Begin PBXGroup section */
+ G1 = {isa = PBXGroup; children = (); sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin XCConfigurationList section */
+ C1 /* list */ = {isa = XCConfigurationList; buildConfigurations = (); };
+/* End XCConfigurationList section */
+ };
+ rootObject = P1; }
+`,
+  )
+  const project = xcode.project(file)
+  project.parseSync()
+  return project
+}
+
+describe('the content extension target in the project', () => {
+  const options = resolveOptions({ ios })
+  const spec = extensionSpecs(options).find((s) => s.name === options.contentExtensionName)
+
+  it('puts the storyboard in ITS Resources phase, typed as a storyboard, in the generated group', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-'))
+    const project = minimalProject(dir)
+    addExtensionTarget(project, { options, spec, iosRoot: dir, kitIosDir: KIT, version: '1.0.0', buildNumber: '1' })
+    const objects = project.hash.project.objects
+    const refs = objects.PBXFileReference
+    const refKey = Object.keys(refs).find((k) => !k.endsWith('_comment') && [refs[k].path, refs[k].name].some((v: string) => v?.replace(/"/g, '') === 'MainInterface.storyboard'))
+    expect(refKey).toBeDefined()
+    expect(refs[refKey!].lastKnownFileType).toBe('file.storyboard')
+    const target = project.pbxTargetByName(`"${options.contentExtensionName}"`)
+    const phase = target.buildPhases
+      .map((p: { value: string }) => objects.PBXResourcesBuildPhase[p.value])
+      .find(Boolean)
+    const built = phase.files.map((f: { value: string }) => objects.PBXBuildFile[f.value].fileRef)
+    expect(built).toContain(refKey)
+    const group = Object.values(objects.PBXGroup).find(
+      (g) => typeof g === 'object' && (g as { name?: string }).name === options.contentExtensionName,
+    ) as { children: { value: string }[] }
+    expect(group.children.map((c) => c.value)).toContain(refKey)
+  })
+
+  it('reuses a storyboard reference the project already has instead of throwing', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-'))
+    const project = minimalProject(dir)
+    project.addFile('MainInterface.storyboard', project.getFirstProject().firstProject.mainGroup)
+    expect(() =>
+      addExtensionTarget(project, { options, spec, iosRoot: dir, kitIosDir: KIT, version: '1.0.0', buildNumber: '1' }),
+    ).not.toThrow()
+    const objects = project.hash.project.objects
+    const target = project.pbxTargetByName(`"${options.contentExtensionName}"`)
+    const phase = target.buildPhases.map((p: { value: string }) => objects.PBXResourcesBuildPhase[p.value]).find(Boolean)
+    expect(phase.files).toHaveLength(1)
+  })
+})

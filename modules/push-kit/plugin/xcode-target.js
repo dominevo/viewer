@@ -42,11 +42,7 @@ function addExtensionTarget(project, { options, spec, iosRoot, kitIosDir, versio
   if (spec.storyboard) {
     // The storyboard is a RESOURCE of this target: without it in the Resources phase the bundle has no
     // MainInterface and the extension never instantiates its controller.
-    const storyboard = project.addResourceFile(spec.storyboard.fileName, { target: target.uuid }, generatedGroup);
-    // The `xcode` library types a storyboard as "unknown", and Xcode copies an unknown file instead of
-    // compiling it: the bundle would then hold a source .storyboard the system cannot load.
-    const reference = project.pbxFileReferenceSection()[storyboard.fileRef];
-    reference.lastKnownFileType = "file.storyboard";
+    addStoryboard(project, spec.storyboard.fileName, generatedGroup, target.uuid);
   }
   attachToMainGroup(project, generatedGroup, name);
 
@@ -110,6 +106,32 @@ function addSource(project, file, group, targetUuid) {
   entry.uuid = project.generateUuid();
   project.addToPbxBuildFileSection(entry);
   project.addToPbxSourcesBuildPhase(entry);
+}
+
+/**
+ * Puts the storyboard in THIS target's Resources phase, typed `file.storyboard`. The `xcode` library types it
+ * "unknown" and Xcode copies an unknown file instead of compiling it, so the bundle would hold a source
+ * storyboard the system cannot load. It returns `false` for a path the project already references (the app's own
+ * MainInterface, say); the reference is then reused and only this target gets a build file.
+ */
+function addStoryboard(project, fileName, group, targetUuid) {
+  const added = project.addResourceFile(fileName, { target: targetUuid }, group);
+  const references = project.pbxFileReferenceSection();
+  if (added) {
+    references[added.fileRef].lastKnownFileType = "file.storyboard";
+    return;
+  }
+  const refKey = Object.keys(references).find(
+    (key) => !key.endsWith("_comment") && [fileName, `"${fileName}"`].includes(references[key].path),
+  );
+  if (!refKey) throw new Error(`push-kit: no file reference for ${fileName}`);
+  references[refKey].lastKnownFileType = "file.storyboard";
+  const entry = new PBXFile(fileName, { target: targetUuid });
+  entry.fileRef = refKey;
+  entry.target = targetUuid;
+  entry.uuid = project.generateUuid();
+  project.addToPbxBuildFileSection(entry);
+  project.addToPbxResourcesBuildPhase(entry);
 }
 
 function attachToMainGroup(project, groupKey, comment) {

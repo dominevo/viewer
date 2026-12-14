@@ -12,7 +12,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
   private static let maxPixels = 1024
   private static let gifQueue = DispatchQueue(label: "push-kit.gif-decode", qos: .userInitiated)
   /// Bumped on every `reset`: a GIF decoded for a previous pane is dropped, never shown.
-  private var gifGeneration = 0
+  private var gifGeneration = StaleGuard()
 
   private let imageView = UIImageView()
   private let notice = UILabel()
@@ -80,11 +80,11 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
       // The still first (one thumbnail), so the pane has a picture and a height at once; the frames are
       // decoded off the main thread and swapped in when ready.
       imageView.image = MediaView.downsampled(fileURL, maxPixels: GifDecodePlan.maxSide)
-      let generation = gifGeneration
+      let generation = gifGeneration.current
       MediaView.gifQueue.async { [weak self] in
         let animated = MediaView.animated(fileURL)
         DispatchQueue.main.async {
-          guard let self = self, self.gifGeneration == generation, self.kind == .gif, let animated else { return }
+          guard let self = self, self.gifGeneration.isCurrent(generation), self.kind == .gif, let animated else { return }
           self.imageView.image = animated
           self.onContentChange?()
         }
@@ -279,7 +279,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
   }
 
   private func reset() {
-    gifGeneration += 1
+    gifGeneration.advance()
     notice.removeFromSuperview()
     spinner.stopAnimating()
     spinner.removeFromSuperview()

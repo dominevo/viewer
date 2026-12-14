@@ -78,7 +78,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     self.controls = controls
 
     stack.axis = .vertical
-    stack.spacing = 8
+    stack.spacing = CGFloat(ContentSizing.spacing)
     stack.addArrangedSubview(header)
     stack.addArrangedSubview(mediaView)
     stack.addArrangedSubview(strip)
@@ -89,8 +89,6 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       stack.topAnchor.constraint(equalTo: view.topAnchor),
       stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      // Pinned from below too, so the stack's extent is the view's and never undefined.
-      stack.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor),
     ])
   }
 
@@ -109,7 +107,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func refreshSize() {
     let width = view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width
     let media = mediaView.kind == nil ? 0 : mediaView.preferredHeight(forWidth: width)
-    mediaHeight?.constant = media
+    if mediaHeight?.constant != media { mediaHeight?.constant = media }
     mediaView.isHidden = mediaView.kind == nil
     let fit = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
     func fitted(_ part: UIView) -> Double? {
