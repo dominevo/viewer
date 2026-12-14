@@ -286,6 +286,8 @@ export interface GridEmbedConfig {
   /** Per-device track spans, keyed by device id (string). Absent ⇒ the evenly
    *  distributed wall. */
   readonly spans?: Readonly<Record<string, GridCellSpan>>
+  /** Per-device size factors for the `custom` layout, keyed by device id. */
+  readonly sizes?: Readonly<Record<string, number>>
   /** The page's words, already translated (`tile-labels.ts`). Absent ⇒ the page
    *  draws the English it ships with — which is what an older host, and any
    *  external iframe writing its own config, must keep getting. */
@@ -334,6 +336,8 @@ export interface BuildGridEmbedConfigInput {
   readonly editable?: boolean
   /** Per-device track spans (see {@link GridCellSpan}). */
   readonly spans?: Readonly<Record<string, GridCellSpan>>
+  /** Per-device size factors for the `custom` layout. */
+  readonly sizes?: Readonly<Record<string, number>>
   /** The page's words, already translated (see {@link buildTileLabels}). */
   readonly labels?: TileLabelsEmbedConfig
   /** The app's translated kind dictionary, once for every tile. */
@@ -372,6 +376,7 @@ export function buildGridEmbedConfig(input: BuildGridEmbedConfigInput): GridEmbe
     // make the compat story impossible to reason about.
     ...(input.editable === true ? { editable: true } : {}),
     ...(input.spans && Object.keys(input.spans).length > 0 ? { spans: input.spans } : {}),
+    ...(input.sizes && Object.keys(input.sizes).length > 0 ? { sizes: input.sizes } : {}),
     // Omitted when empty, like every optional field above: a caller that sends
     // no words must produce the config that shipped, byte for byte, so the
     // page's English fallback is reached by absence rather than by an empty map.

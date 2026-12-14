@@ -244,6 +244,8 @@ export type GridCommand =
   // the first geometry the host is allowed to state at all — see
   // {@link GridCellSpan} for the line it must not cross.
   | { readonly kind: 'setSpans'; readonly value: Readonly<Record<string, GridCellSpan>> }
+  // Per-camera size FACTORS for the Custom layout (a number per device id).
+  | { readonly kind: 'setSizes'; readonly value: Readonly<Record<string, number>> }
   | { readonly kind: 'fit'; readonly w: number; readonly h: number }
   // Fast reconnect (no WebView reload) — keeps the last decoded frame on every
   // tile. Fired on a NetInfo connectivity change / foreground resume.
@@ -322,6 +324,15 @@ export interface GridCellSpan {
  * reload there would blank every peer to deliver a preference.
  */
 export const GRID_SPANS_COMMAND = 'setSpans'
+
+/**
+ * The command a page must name before the host asks it for the Custom layout.
+ *
+ * A page without it would reject `layout: 'custom'` (its config schema does not
+ * know the word), so the host keeps such a page on `auto` and sends nothing: the
+ * evenly justified wall is a correct wall, just not the sized one.
+ */
+export const GRID_SIZES_COMMAND = 'setSizes'
 
 /**
  * The timeline verbs a page must name before the host draws the timeline clock.

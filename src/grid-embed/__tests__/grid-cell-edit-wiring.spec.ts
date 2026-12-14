@@ -74,7 +74,7 @@ describe('the page implements the span command AND declares it', () => {
     // `config.spans` is what the document booted with and never changes; a page
     // that read it directly would ignore every later push.
     expect(PAGE).toMatch(/useState<WallSpans>\(\(\) => config\.spans \?\? \{\}\)/)
-    expect(PAGE).toMatch(/resolveWall\(visibleDevices, box\.w, box\.h, layout, spans, aspects\)/)
+    expect(PAGE).toMatch(/resolveWall\(visibleDevices, box\.w, box\.h, layout, spans, aspects, sizes\)/)
   })
 
   it('gives each cell its own span, and only lets cells edit an EDITABLE wall', () => {

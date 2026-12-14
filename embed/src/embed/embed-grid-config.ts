@@ -26,8 +26,9 @@ import { requireTokenUnlessTransportAuthenticated } from './transport-auth'
 export const gridQualitySchema = z.enum(['auto', 'high', 'mid', 'low']).catch('auto')
 export type GridQuality = z.infer<typeof gridQualitySchema>
 
-/** Layout: 'auto' (area-maximizing) or a fixed column count (>=1). */
-export const gridLayoutSchema = z.union([z.literal('auto'), z.number().int().min(1)])
+/** Layout: 'auto' (area-maximizing), a fixed column count (>=1), or 'custom'
+ *  (the operator's per-camera size factors, `sizes`). */
+export const gridLayoutSchema = z.union([z.literal('auto'), z.literal('custom'), z.number().int().min(1)])
 export type GridLayout = z.infer<typeof gridLayoutSchema>
 
 /** Per-grid highlight config (host-injected). `enabled` is the bar's master
@@ -222,6 +223,9 @@ export const gridConfigSchema = z.object({
   /** Per-device track spans, keyed by device id (string). Pushed at runtime via
    *  setSpans. Absent (or all 1×1) ⇒ the evenly distributed wall. */
   spans: z.record(z.string(), cellSpanSchema).optional(),
+  /** Per-device size factors (1x-3x), keyed by device id (string), for the
+   *  `custom` layout. Pushed at runtime via setSizes. */
+  sizes: z.record(z.string(), z.number()).optional(),
   /**
    * The page's words, ALREADY TRANSLATED by the host — it has resolved the
    * operator's language and owns the app's locale files, and a second set of

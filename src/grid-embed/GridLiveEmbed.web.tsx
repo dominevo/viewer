@@ -28,6 +28,7 @@ import {
   GRID_HOT_DEVICES_COMMAND,
   pageSupportsPlayback,
   GRID_SPANS_COMMAND,
+  GRID_SIZES_COMMAND,
   type CellPanelRequest,
   type GridCellSpan,
   type GridReportState,
@@ -72,6 +73,8 @@ interface GridLiveEmbedProps {
   /** Per-camera size in TRACKS, keyed by device id (string). Reaches the page
    *  only once it has named the command — see {@link GRID_SPANS_COMMAND}. */
   readonly spans?: Readonly<Record<string, GridCellSpan>>
+  /** Size factors of the Custom layout; sent only to a page that named {@link GRID_SIZES_COMMAND}. */
+  readonly sizes?: Readonly<Record<string, number>>
   readonly onTileRemove?: (deviceId: number) => void
   readonly onTileResize?: (deviceId: number, cw: number, ch: number) => void
   readonly onStateChange?: (state: GridReportState) => void
@@ -80,7 +83,7 @@ interface GridLiveEmbedProps {
 }
 
 export function GridLiveEmbed(props: GridLiveEmbedProps) {
-  const { devices, quality, layout, showName, audioOnIds, pausedIds, highlight, activeOnly, showBoxes, showMotion, ptzIds, editable, spans, overlays, deviceInfo } = props
+  const { devices, quality, layout, showName, audioOnIds, pausedIds, highlight, activeOnly, showBoxes, showMotion, ptzIds, editable, spans, sizes, overlays, deviceInfo } = props
   const { token } = useServer()
   const { colors } = useTheme()
   const { t } = useTranslation()
@@ -95,6 +98,8 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
   /** Whether the page named the SPAN command. Its absence is NOT a reload — an
    *  evenly distributed wall is a correct wall. */
   const [hotSpans, setHotSpans] = useState(false)
+  /** Whether the page can draw the Custom layout; until then it stays on `auto`. */
+  const [hotSizes, setHotSizes] = useState(false)
   const [reloadNonce, setReloadNonce] = useState(0)
 
   // The page's words, translated HERE — the embed has no i18n and is not
@@ -115,7 +120,7 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
             serverUrl,
             token: token ?? '',
             deviceIds: devices,
-            options: { showName, quality, layout },
+            options: { showName, quality, layout: layout === 'custom' ? 'auto' : layout },
             muted: true,
             paused: false,
             highlight,
@@ -153,6 +158,7 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
           setState(msg.state)
           if (msg.commands?.includes(GRID_HOT_DEVICES_COMMAND)) setHotDevices(true)
           if (msg.commands?.includes(GRID_SPANS_COMMAND)) setHotSpans(true)
+          if (msg.commands?.includes(GRID_SIZES_COMMAND)) setHotSizes(true)
           if (msg.type === 'state' && msg.state === 'ready') props.onPlaybackSupported?.(pageSupportsPlayback(msg.commands))
           props.onStateChange?.(msg.state)
           break
@@ -248,7 +254,14 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
   useEffect(() => postCommand({ kind: 'setAudioOn', value: audioOnIds }), [audioKey]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => postCommand({ kind: 'setPaused', value: pausedIds }), [pausedKey]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => postCommand({ kind: 'setQuality', value: quality }), [quality, postCommand])
-  useEffect(() => postCommand({ kind: 'setLayout', value: layout }), [layout, postCommand])
+  const sizesKey = JSON.stringify(sizes ?? {})
+  useEffect(() => {
+    if (!hotSizes) return
+    postCommand({ kind: 'setSizes', value: sizes ?? {} })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sizesKey, hotSizes])
+  const pageLayout = layout === 'custom' && !hotSizes ? 'auto' : layout
+  useEffect(() => postCommand({ kind: 'setLayout', value: pageLayout }), [pageLayout, postCommand])
   useEffect(() => postCommand({ kind: 'setShowName', value: showName }), [showName, postCommand])
   useEffect(() => {
     if (highlight) postCommand({ kind: 'setHighlight', value: highlight })

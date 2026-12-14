@@ -29,6 +29,8 @@
  * a layer rather than a rewrite on purpose: with no custom span it delegates to
  * `computeTilePlacements` and the wall is value-identical to the one that ships.
  */
+import { packCustomWall, type TileSizes } from './tile-sizes'
+
 export interface GridCellLayout {
   readonly cols: number
   readonly rows: number
@@ -463,10 +465,15 @@ export function resolveWall(
   devices: readonly number[],
   contentW: number,
   contentH: number,
-  layout: 'auto' | number,
+  layout: 'auto' | 'custom' | number,
   spans?: WallSpans,
   aspects?: WallAspects,
+  sizes?: TileSizes,
 ): WallGeometry {
+  if (layout === 'custom' && devices.length > 0 && contentW > 0 && contentH > 0) {
+    const custom = packCustomWall(devices, aspects ?? {}, sizes ?? {}, contentW, contentH)
+    return { wallW: custom.wallW, wallH: custom.wallH, placements: custom.placements, justified: true }
+  }
   if (layout === 'auto' && !hasCustomSpans(spans) && devices.length > 0) {
     const auto = computeAutoWall(
       devices.map((id) => aspects?.[String(id)] ?? ASPECT),
@@ -488,7 +495,8 @@ export function resolveWall(
       }
     }
   }
-  const grid = computeGridLayout(devices.length, contentW, contentH, layout)
+  const forced = layout === 'custom' ? 'auto' : layout
+  const grid = computeGridLayout(devices.length, contentW, contentH, forced)
   if (!hasCustomSpans(spans) || grid.cols <= 0) {
     return {
       wallW: grid.wallW,

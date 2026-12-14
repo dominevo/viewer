@@ -30,6 +30,7 @@ import {
   type OverlayLayer,
 } from '../components/camera/overlay/overlay-config.js'
 import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
+import type { StoredTileSizes } from './grid-tile-sizes.js'
 import { renameStoredGridLocalIds } from './grid-local-store.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
 import {
@@ -95,6 +96,13 @@ export interface GridOptions {
    * Absent = off.
    */
   readonly deviceInfo?: OverlayPosition
+  /**
+   * The Custom wall's per-camera size factors, one map per ORIENTATION (a
+   * phone held upright and on its side are two different walls). Account level
+   * — it travels with the saved grid. Edited only in the size editor; read
+   * through `grid-tile-sizes.ts`, which normalises on read.
+   */
+  readonly tileSizes?: StoredTileSizes
 }
 
 /**
@@ -149,8 +157,9 @@ export interface StoredGridOptions extends GridOptions {
 export type { StreamQuality as GridQuality } from './settings-store.js'
 
 /** A grid's wall layout: 'auto' picks the column split that maximizes per-tile
- *  area; a positive integer forces that many columns. */
-export type GridLayout = 'auto' | number
+ *  area; a positive integer forces that many columns; 'custom' applies the
+ *  grid's stored per-camera size factors (`options.tileSizes`). */
+export type GridLayout = 'auto' | 'custom' | number
 
 /** Audio-highlight trigger mode (mirrors V1): off, binary presence ('sensor'),
  *  or dBFS-level threshold ('level'). */
@@ -282,7 +291,7 @@ export const GRIDS_STORAGE_KEY = '@dominevo/v2/grids'
 
 /** A grid's options as a wall renders them: the account options resolved, plus
  *  the layout THIS device keeps for it (`grid-local-store`). */
-export type ResolvedGridOptions = Omit<Required<GridOptions>, 'overlay'> & {
+export type ResolvedGridOptions = Omit<Required<GridOptions>, 'overlay' | 'tileSizes'> & {
   readonly layout: GridLayout
   readonly overlay: OverlayConfig
 }
@@ -630,12 +639,13 @@ function isGridOptions(value: unknown): boolean {
   const layersOk =
     o.layers === undefined ||
     (Array.isArray(o.layers) && o.layers.every((l) => OVERLAY_LAYERS.some((k) => k === l)))
-  return showNameOk && highlightOnOk && activeOnlyOk && legacyBoxesOk && layersOk
+  const tileSizesOk = o.tileSizes === undefined || (typeof o.tileSizes === 'object' && o.tileSizes !== null)
+  return showNameOk && highlightOnOk && activeOnlyOk && legacyBoxesOk && layersOk && tileSizesOk
 }
 
 /** A valid persisted `layout`: absent, the literal 'auto', or an integer ≥ 1. */
 export function isGridLayout(value: unknown): boolean {
-  if (value === undefined || value === 'auto') return true
+  if (value === undefined || value === 'auto' || value === 'custom') return true
   return typeof value === 'number' && Number.isFinite(value) && value >= 1
 }
 

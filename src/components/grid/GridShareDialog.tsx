@@ -266,7 +266,8 @@ function ShareDialogBody({ grid, local, onClose }: ShareDialogBodyProps) {
   )
 }
 
-function layoutToChoice(layout: 'auto' | number): LayoutChoice {
+// A shared link has no size editor behind it, so a Custom wall is shared as Auto.
+function layoutToChoice(layout: 'auto' | 'custom' | number): LayoutChoice {
   if (layout === 2) return '2'
   if (layout === 3) return '3'
   if (layout === 4) return '4'

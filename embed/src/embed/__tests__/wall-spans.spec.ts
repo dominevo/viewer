@@ -164,3 +164,20 @@ describe('a span the wall cannot honour literally', () => {
     expect(wall.placements[0].w).toBeCloseTo(wall.placements[1].w, 9)
   })
 })
+
+describe('resolveWall: the custom layout', () => {
+  it('draws tiles at their own aspect, sized by factor, from the shared packer', () => {
+    const wall = resolveWall([1, 2, 3, 4, 5], 1600, 900, 'custom', undefined, undefined, { '1': 2 })
+    expect(wall.placements).toHaveLength(5)
+    const big = wall.placements[0]!
+    const small = wall.placements[1]!
+    expect((big.w * big.h) / (small.w * small.h)).toBeCloseTo(4, 6)
+    for (const p of wall.placements) expect(p.w / p.h).toBeCloseTo(16 / 9, 6)
+  })
+
+  it('with no sizes every tile is 1x', () => {
+    const wall = resolveWall([1, 2, 3, 4], 1440, 900, 'custom')
+    const areas = wall.placements.map((p) => p.w * p.h)
+    expect(Math.max(...areas) / Math.min(...areas)).toBeLessThan(1.0001)
+  })
+})

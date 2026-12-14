@@ -53,6 +53,7 @@ import {
   GRID_HOT_DEVICES_COMMAND,
   pageSupportsPlayback,
   GRID_SPANS_COMMAND,
+  GRID_SIZES_COMMAND,
   type CellPanelRequest,
   type GridCellSpan,
   type GridCommand,
@@ -114,6 +115,8 @@ interface GridLiveEmbedProps {
   /** Per-camera size in TRACKS, keyed by device id (string). Reaches the page
    *  only once it has named the command — see {@link GRID_SPANS_COMMAND}. */
   readonly spans?: Readonly<Record<string, GridCellSpan>>
+  /** Size factors of the Custom layout; sent only to a page that named {@link GRID_SIZES_COMMAND}. */
+  readonly sizes?: Readonly<Record<string, number>>
   /** A cell's remove control → drop THIS camera and keep the others. */
   readonly onTileRemove?: (deviceId: number) => void
   /** A cell's resize grip → this camera should be `cw × ch` tracks. The host
@@ -147,6 +150,7 @@ export function GridLiveEmbed({
   onCellPanelOpen,
   editable,
   spans,
+  sizes,
   onTileRemove,
   onTileResize,
   onStateChange,
@@ -181,6 +185,8 @@ export function GridLiveEmbed({
    *  reload: an evenly distributed wall is a correct wall, and blanking every
    *  peer to deliver an arrangement would cost more than the arrangement. */
   const [hotSpans, setHotSpans] = useState(false)
+  /** Whether the page can draw the Custom layout; until then it stays on `auto`. */
+  const [hotSizes, setHotSizes] = useState(false)
   const [reloadNonce, setReloadNonce] = useState(0)
   /** The set the document on screen right now was booted or updated with. */
   const bootedDevicesRef = useRef(devicesKey)
@@ -201,7 +207,7 @@ export function GridLiveEmbed({
             serverUrl,
             token: token ?? '',
             deviceIds: devices,
-            options: { showName, quality, layout },
+            options: { showName, quality, layout: layout === 'custom' ? 'auto' : layout },
             // Audio is driven by audioOnIds; pause by pausedIds. The legacy
             // `muted`/`paused` flags are ignored by the embed (config-shape compat).
             muted: true,
@@ -259,9 +265,18 @@ export function GridLiveEmbed({
   useEffect(() => {
     webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setQuality', value: quality }))
   }, [quality])
+  // The sizes go in BEFORE the layout that reads them, and a page that cannot
+  // draw them stays on `auto` (`GRID_SIZES_COMMAND`).
+  const sizesKey = JSON.stringify(sizes ?? {})
   useEffect(() => {
-    webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setLayout', value: layout }))
-  }, [layout])
+    if (!hotSizes) return
+    webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setSizes', value: sizes ?? {} }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sizesKey, hotSizes])
+  const pageLayout = layout === 'custom' && !hotSizes ? 'auto' : layout
+  useEffect(() => {
+    webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setLayout', value: pageLayout }))
+  }, [pageLayout])
   useEffect(() => {
     webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setShowName', value: showName }))
   }, [showName])
@@ -397,6 +412,7 @@ export function GridLiveEmbed({
           // Absent = an older build; the host keeps reloading for it.
           if (msg.commands?.includes(GRID_HOT_DEVICES_COMMAND)) setHotDevices(true)
           if (msg.commands?.includes(GRID_SPANS_COMMAND)) setHotSpans(true)
+          if (msg.commands?.includes(GRID_SIZES_COMMAND)) setHotSizes(true)
           if (msg.type === 'state' && msg.state === 'ready') onPlaybackSupported?.(pageSupportsPlayback(msg.commands))
           onStateChange?.(msg.state)
           break

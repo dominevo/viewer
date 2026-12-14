@@ -29,6 +29,7 @@ import { log } from '../lib/logger.js'
 import { isStreamQuality, type StreamQuality } from './settings-store.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
 import { isGridLayout, type GridLayout } from './grid-store.js'
+import type { Orientation } from './grid-tile-sizes.js'
 import {
   TOOLBAR_OFFSET_DEFAULT,
   clampOffset,
@@ -43,8 +44,10 @@ export interface GridLocal {
   readonly audioOnIds?: readonly number[]
   /** Stream quality hint for the wall's tiles. Absent ⇒ 'auto'. */
   readonly quality?: StreamQuality
-  /** Wall layout on this screen. Absent ⇒ 'auto'. */
+  /** Wall layout on this screen (landscape). Absent ⇒ 'auto'. */
   readonly layout?: GridLayout
+  /** The same, held upright — each orientation keeps its own mode. Absent ⇒ 'auto'. */
+  readonly layoutPortrait?: GridLayout
   /** Toolbar position on this device. Absent ⇒ 'auto'. */
   readonly toolbar?: ToolbarPosition
   /** Where along the pinned side the bar was dropped, 0..1. Absent ⇒ centred. */
@@ -77,6 +80,7 @@ interface MutableGridLocal {
   audioOnIds?: readonly number[]
   quality?: StreamQuality
   layout?: GridLayout
+  layoutPortrait?: GridLayout
   toolbar?: ToolbarPosition
   toolbarOffset?: number
 }
@@ -86,6 +90,7 @@ function compact(entry: GridLocal): GridLocal {
   if (entry.audioOnIds && entry.audioOnIds.length > 0) next.audioOnIds = entry.audioOnIds
   if (entry.quality) next.quality = entry.quality
   if (entry.layout !== undefined && entry.layout !== 'auto') next.layout = entry.layout
+  if (entry.layoutPortrait !== undefined && entry.layoutPortrait !== 'auto') next.layoutPortrait = entry.layoutPortrait
   if (entry.toolbar !== undefined && entry.toolbar !== 'auto') {
     next.toolbar = entry.toolbar
     const offset = entry.toolbarOffset === undefined ? TOOLBAR_OFFSET_DEFAULT : clampOffset(entry.toolbarOffset)
@@ -114,8 +119,8 @@ export function withGridQuality(entry: GridLocal, quality: StreamQuality): GridL
 }
 
 /** Set the wall's layout ('auto' is stored as absence). */
-export function withGridLayout(entry: GridLocal, layout: GridLayout): GridLocal {
-  return compact({ ...entry, layout })
+export function withGridLayout(entry: GridLocal, layout: GridLayout, orientation: Orientation = 'landscape'): GridLocal {
+  return compact(orientation === 'portrait' ? { ...entry, layoutPortrait: layout } : { ...entry, layout })
 }
 
 /** Set the toolbar position ('auto' is stored as absence) and where along the
@@ -140,8 +145,8 @@ export function resolveGridToolbarOffset(entry: GridLocal | undefined): number {
 }
 
 /** The wall's effective layout on this device: the stored pick, or 'auto'. */
-export function resolveGridLayout(entry: GridLocal | undefined): GridLayout {
-  return entry?.layout ?? 'auto'
+export function resolveGridLayout(entry: GridLocal | undefined, orientation: Orientation = 'landscape'): GridLayout {
+  return (orientation === 'portrait' ? entry?.layoutPortrait : entry?.layout) ?? 'auto'
 }
 
 /** The wall's effective tier: the stored pick, or the default. */
@@ -167,6 +172,13 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
+/** A stored layout: 'custom' or a column count; 'auto' is absence. */
+function parseStoredLayout(value: unknown): GridLayout | null {
+  if (value === 'custom') return 'custom'
+  if (typeof value === 'number' && isGridLayout(value)) return Math.floor(value)
+  return null
+}
+
 /** One stored entry, validated; null when nothing survives. A stored quality
  *  this build no longer has (the retired `medium`) is dropped → the default. */
 export function parseGridLocalEntry(raw: unknown): GridLocal | null {
@@ -177,7 +189,10 @@ export function parseGridLocalEntry(raw: unknown): GridLocal | null {
     if (ids.length > 0) next.audioOnIds = ids
   }
   if (isStreamQuality(raw.quality)) next.quality = raw.quality
-  if (typeof raw.layout === 'number' && isGridLayout(raw.layout)) next.layout = Math.floor(raw.layout)
+  const layout = parseStoredLayout(raw.layout)
+  if (layout !== null) next.layout = layout
+  const layoutPortrait = parseStoredLayout(raw.layoutPortrait)
+  if (layoutPortrait !== null) next.layoutPortrait = layoutPortrait
   const toolbar = parseToolbarPosition(raw.toolbar)
   if (toolbar !== null && toolbar !== 'auto') {
     next.toolbar = toolbar
@@ -229,7 +244,7 @@ interface GridLocalState {
   /** Quick mute/unmute-all. */
   setAllGridAudio: (gridId: string, deviceIds: readonly number[], on: boolean) => void
   setGridQuality: (gridId: string, quality: StreamQuality) => void
-  setGridLayout: (gridId: string, layout: GridLayout) => void
+  setGridLayout: (gridId: string, layout: GridLayout, orientation?: Orientation) => void
   setGridToolbar: (gridId: string, toolbar: ToolbarPosition, offset?: number) => void
   /** Re-read from disk — after `two-levels-migration.ts` moved layouts in. */
   reload: () => Promise<void>
@@ -275,7 +290,7 @@ export const useGridLocalStore = create<GridLocalState>((set, get) => {
       apply(gridId, (e) => withGridAudioInitial(e, deviceId, on)),
     setAllGridAudio: (gridId, deviceIds, on) => apply(gridId, (e) => withAllGridAudio(e, deviceIds, on)),
     setGridQuality: (gridId, quality) => apply(gridId, (e) => withGridQuality(e, quality)),
-    setGridLayout: (gridId, layout) => apply(gridId, (e) => withGridLayout(e, layout)),
+    setGridLayout: (gridId, layout, orientation) => apply(gridId, (e) => withGridLayout(e, layout, orientation)),
     setGridToolbar: (gridId, toolbar, offset) => apply(gridId, (e) => withGridToolbar(e, toolbar, offset)),
     reload: async () => {
       try {
