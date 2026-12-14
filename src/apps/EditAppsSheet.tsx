@@ -179,7 +179,7 @@ export function EditAppsSheet(): React.JSX.Element | null {
       <SheetHeader title={t('v2.apps.editApps')} onClose={close} />
       <Text style={[styles.hint, { color: colors.foregroundMuted }]}>{t('v2.apps.editAppsHint')}</Text>
       <DraggableFlatList
-        data={rows as ShellApp[]}
+        data={rows}
         keyExtractor={(app) => app.id}
         renderItem={renderItem}
         onDragEnd={onDragEnd}
