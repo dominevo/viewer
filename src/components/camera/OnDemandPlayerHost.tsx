@@ -70,6 +70,7 @@ import { usePathname } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useShellRailShown } from '../../apps/use-shell.js'
 import { shellRailFootprint } from '../../apps/shell-rail-metrics.js'
+import { useShellRailStore } from '../../store/shell-rail-store.js'
 import { onDemandInsets } from '../../live/ondemand-insets.js'
 import { useCameras } from '../../data/use-cameras.js'
 import { useViewportSize } from '../../hooks/use-viewport-size.js'
@@ -98,10 +99,11 @@ export function OnDemandPlayerHost(): React.JSX.Element | null {
   const safe = useSafeAreaInsets()
   const pathname = usePathname()
   const railShown = useShellRailShown()
+  const railExpanded = useShellRailStore((s) => s.expanded)
   // The player lives in the content box, which starts after the rail.
   const container = useMemo(
-    () => ({ ...viewport, width: viewport.width - shellRailFootprint({ visible: railShown, insetLeft: safe.left }) }),
-    [viewport, railShown, safe.left],
+    () => ({ ...viewport, width: viewport.width - shellRailFootprint({ visible: railShown, insetLeft: safe.left, expanded: railExpanded }) }),
+    [viewport, railShown, safe.left, railExpanded],
   )
   const insets = useMemo(() => onDemandInsets({ pathname, safe, railShown }), [pathname, safe, railShown])
   // `includeHidden` matches what the layout's own snapshot bridge asks for, so

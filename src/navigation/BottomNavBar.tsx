@@ -36,6 +36,7 @@ import type { LucideIcon } from '../lib/icons.js'
 import { CAMERAS_TAB_HREF } from './back-to-cameras.js'
 import { resolveCamerasPress } from './cameras-press.js'
 import { useLastCameraStore } from '../store/last-camera-store.js'
+import { BOTTOM_NAV_ICON_SIZE, BOTTOM_NAV_LABEL_SIZE } from './bottom-nav-metrics.js'
 import { BottomNavCapsule, bottomNavItemStyle } from './BottomNavCapsule.js'
 import { NavAccountCluster } from './NavAccountCluster.js'
 import { NavItemLink } from './NavItemLink.js'
@@ -196,7 +197,7 @@ export function TabFace({
   // Same weight in both layers: they are stacked, so any width difference would double the text.
   const layer = (color: string): React.JSX.Element => (
     <>
-      <Icon size={22} color={color} />
+      <Icon size={BOTTOM_NAV_ICON_SIZE} color={color} />
       <Text style={[pillStyles.label, { color }]} numberOfLines={1}>
         {label}
       </Text>
@@ -214,5 +215,5 @@ export function TabFace({
 
 const pillStyles = StyleSheet.create({
   face: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  label: { fontSize: 10 },
+  label: { fontSize: BOTTOM_NAV_LABEL_SIZE },
 })

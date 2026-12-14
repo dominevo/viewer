@@ -4360,6 +4360,9 @@
       "unavailable": "Apps are unavailable right now.",
       "loading": "Loading apps…",
       "generalSettings": "General settings",
+      "generalSettingsShort": "Settings",
+      "collapseRail": "Collapse the sidebar",
+      "expandRail": "Expand the sidebar",
       "desktopView": {
         "failed": "The app did not load.",
         "closed": "The app window was closed.",

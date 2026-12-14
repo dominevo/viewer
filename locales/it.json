@@ -4360,6 +4360,9 @@
       "unavailable": "Le app non sono disponibili al momento.",
       "loading": "Caricamento app…",
       "generalSettings": "Impostazioni generali",
+      "generalSettingsShort": "Impostazioni",
+      "collapseRail": "Comprimi la barra laterale",
+      "expandRail": "Espandi la barra laterale",
       "desktopView": {
         "failed": "L’app non si è caricata.",
         "closed": "La finestra dell’app è stata chiusa.",

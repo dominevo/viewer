@@ -240,6 +240,7 @@ import {
   keepsPanelOpen,
   resolveCameraSelection,
 } from './camera-detail/camera-selection.js'
+import { useShellRailStore } from '../store/shell-rail-store.js'
 import { useWorkspaceStore } from '../store/workspace-store.js'
 import { detailFrameTop } from './camera-detail/frame-top.js'
 import { GridCellPanelOverlay } from '../components/grid/GridCellPanelOverlay.js'
@@ -1763,6 +1764,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // Same gate the tab navigator uses, so "wide enough for the rail" has one
   // answer app-wide and the detail cannot disagree with the screen it came from.
   const railShown = useShellRailShown()
+  const railExpanded = useShellRailStore((s) => s.expanded)
   const layoutInput = {
     width: winWidth,
     height: winHeight,
@@ -1923,8 +1925,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     [rootPass, winWidth, winHeight],
   )
   const shellRail = useMemo(
-    () => ({ visible: railShown && !fill, insetLeft: insets.left }),
-    [railShown, fill, insets.left],
+    () => ({ visible: railShown && !fill, insetLeft: insets.left, expanded: railExpanded }),
+    [railShown, fill, insets.left, railExpanded],
   )
   const containerWidth = resolveContainerWidth({
     measured: measuredWidth,

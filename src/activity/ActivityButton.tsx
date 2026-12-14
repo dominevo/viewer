@@ -11,7 +11,7 @@
  */
 import type { ViewInstance } from 'react-native'
 import React, { memo, useRef, useState, type RefObject } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 
 import { hapticTap } from '../lib/haptics.js'
 import { Activity } from '../lib/icons.js'
@@ -30,9 +30,11 @@ export interface ActivityButtonProps {
   readonly menuAlign?: 'start' | 'end'
   /** The block the popover hangs from; the button itself when absent. */
   readonly anchorRef?: RefObject<ViewInstance | null>
+  /** A caption drawn with the button (the shell rail); it exists only while the button does. */
+  readonly caption?: { readonly text: string; readonly rowStyle: StyleProp<ViewStyle>; readonly textStyle: StyleProp<TextStyle> }
 }
 
-export const ActivityButton = memo(function ActivityButton({ menuAlign = 'end', anchorRef: blockRef }: ActivityButtonProps): React.JSX.Element {
+export const ActivityButton = memo(function ActivityButton({ menuAlign = 'end', anchorRef: blockRef, caption }: ActivityButtonProps): React.JSX.Element {
   const { colors } = useTheme()
   const [open, setOpen] = useState(false)
   const anchorRef = useRef<ViewInstance>(null)
@@ -44,7 +46,7 @@ export const ActivityButton = memo(function ActivityButton({ menuAlign = 'end', 
 
   return (
     <>
-      <View ref={anchorRef} collapsable={false}>
+      <View ref={anchorRef} collapsable={false} style={caption?.rowStyle}>
         <Pressable
           testID={ACTIVITY_BUTTON_TEST_ID}
           onPress={() => {
@@ -64,6 +66,11 @@ export const ActivityButton = memo(function ActivityButton({ menuAlign = 'end', 
             <Activity size={18} color={signals.running > 0 ? colors.foreground : colors.foregroundMuted} />
           </ActivityHalo>
         </Pressable>
+        {caption === undefined ? null : (
+          <Text numberOfLines={1} style={caption.textStyle}>
+            {caption.text}
+          </Text>
+        )}
       </View>
       <ActivityPopover visible={open} onClose={() => setOpen(false)} anchor={anchor} menuAlign={menuAlign} />
     </>
