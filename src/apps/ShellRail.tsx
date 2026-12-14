@@ -6,8 +6,8 @@
  * foot, in every app. No search, no viewer navigation: the Viewer's own tabs are its bottom bar.
  * The app selector is not drawn while a list that answered offers a single app.
  */
-import React, { useEffect, useMemo } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import React, { useCallback, useEffect, useMemo, useRef } from 'react'
+import { Platform, Pressable, type LayoutChangeEvent, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { usePathname } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -22,6 +22,9 @@ import { RADIUS, SPACING, TYPOGRAPHY, withAlpha, type ColorTokens } from '../the
 import { AppIconView } from './AppIconView.js'
 import { useAppStore } from './app-store.js'
 import { useEditAppsStore } from './edit-apps-store.js'
+import { moveVisibleApp } from './app-prefs.js'
+import { useRailDrag, type RailPointerEvent } from './use-rail-drag.js'
+import { useAppPrefsStore } from '../store/app-prefs-store.js'
 import { AppIncompatMark } from './AppIncompatMark.js'
 import { SHELL_RAIL_ICON_SIZE, shellRailWidth } from './shell-rail-metrics.js'
 import { GENERAL_SETTINGS_PATH, showsAppSelector } from './shell-model.js'
@@ -42,22 +45,57 @@ interface RailEntryProps {
   readonly icon: (color: string) => React.ReactNode
   /** A mark on the glyph's corner (the incompatible-app warning). */
   readonly mark?: React.ReactNode
+  /** Drag to reorder (desktop web): the entry is measured, and a pointer press may lift it. */
+  readonly onLayout?: (e: LayoutChangeEvent) => void
+  readonly onPointerDown?: (e: RailPointerEvent) => void
+  /** Right click (desktop web). */
+  readonly onContextMenu?: () => void
+  /** Carried by the pointer, `dy` from its slot. */
+  readonly liftedBy?: number
 }
 
 /** One rail entry: the icon alone when collapsed, icon beside name when expanded. */
-function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role, onPress, onLongPress, icon, mark }: RailEntryProps): React.JSX.Element {
+function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role, onPress, onLongPress, icon, mark, onLayout, onPointerDown, onContextMenu, liftedBy }: RailEntryProps): React.JSX.Element {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
   const color = selected ? colors.primaryFill : colors.foregroundMuted
+  const ref = useRef<React.ComponentRef<typeof Pressable>>(null)
+  useEffect(() => {
+    // A right click is a DOM event the native View props do not carry: hear it on the node itself.
+    const node: unknown = ref.current
+    if (Platform.OS !== 'web' || onContextMenu === undefined || typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return
+    const handler = (ev: Event): void => {
+      ev.preventDefault()
+      onContextMenu()
+    }
+    node.addEventListener('contextmenu', handler)
+    return () => node.removeEventListener('contextmenu', handler)
+  }, [onContextMenu])
+  const lifted = liftedBy !== undefined
+  const draggable = onPointerDown !== undefined
+  useEffect(() => {
+    // The drag affordance: an open hand over an entry, a closed one while it is carried (RN's cursor style has no grab).
+    const node: unknown = ref.current
+    if (Platform.OS !== 'web' || !draggable || typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return
+    node.style.cursor = lifted ? 'grabbing' : 'grab'
+    node.style.userSelect = 'none'
+  }, [draggable, lifted])
   return (
     <Pressable
+      ref={ref}
       testID={testID}
+      onLayout={onLayout}
+      onPointerDown={onPointerDown}
       onPress={onPress}
       onLongPress={onLongPress}
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected }}
-      style={[expanded ? styles.entryRow : styles.entryColumn, selected ? styles.lit : null]}
+      style={[
+        expanded ? styles.entryRow : styles.entryColumn,
+        selected ? styles.lit : null,
+        lifted ? [styles.lifted, { transform: [{ translateY: liftedBy }, { scale: 1.04 }] }] : null,
+      ]}
     >
       <View style={styles.glyph}>
         {icon(color)}
@@ -87,6 +125,12 @@ export function ShellRail(): React.JSX.Element {
   const hydrated = useShellRailStore((s) => s.hydrated)
   const toggle = useShellRailStore((s) => s.toggle)
   const hydrate = useShellRailStore((s) => s.hydrate)
+  const prefs = useAppPrefsStore((s) => s.prefs)
+  const setPrefs = useAppPrefsStore((s) => s.setPrefs)
+  const appIds = useMemo(() => shell.apps.map((app) => app.id), [shell.apps])
+  // A drop saves at once, per account, through the same store "Edit apps" saves to.
+  const onDrop = useCallback((id: string, to: number) => setPrefs(moveVisibleApp(shell.allApps, prefs, id, to)), [shell.allApps, prefs, setPrefs])
+  const railDrag = useRailDrag(appIds, onDrop)
   useEffect(() => {
     void hydrate()
   }, [hydrate])
@@ -130,6 +174,7 @@ export function ShellRail(): React.JSX.Element {
           </View>
         ) : (
           <View style={styles.column} accessibilityRole="tablist">
+            {railDrag.drag?.indicator != null ? <View testID="shell-rail-drop" pointerEvents="none" style={[styles.dropLine, { top: railDrag.drag.indicator - 1 }]} /> : null}
             {shell.apps.map((app) => {
               const lit = app.selected && !onGeneral
               return (
@@ -141,8 +186,16 @@ export function ShellRail(): React.JSX.Element {
                   expanded={expanded}
                   selected={lit}
                   role="tab"
-                  onPress={() => goApp(app.id)}
-                  onLongPress={openEditApps}
+                  onPress={() => {
+                    if (!railDrag.consumedClick()) goApp(app.id)
+                  }}
+                  onLongPress={() => {
+                    if (!railDrag.consumedClick()) openEditApps()
+                  }}
+                  onLayout={(e) => railDrag.onLayout(app.id, e)}
+                  onPointerDown={Platform.OS === 'web' ? (e) => railDrag.onPointerDown(app.id, e) : undefined}
+                  onContextMenu={Platform.OS === 'web' ? openEditApps : undefined}
+                  liftedBy={railDrag.drag?.id === app.id ? railDrag.drag.dy : undefined}
                   icon={(color) => <AppIconView icon={app.icon} addonId={app.addonId} size={SHELL_RAIL_ICON_SIZE} color={color} />}
                   mark={app.needsAppUpdate ? <AppIncompatMark size={10} /> : null}
                 />
@@ -213,6 +266,13 @@ const createStyles = (colors: ColorTokens) =>
     },
     // The bottom bar's lit state: a wash of the accent, with the `primaryFill` face.
     lit: { backgroundColor: withAlpha(colors.primary, 0.2) },
+    lifted: {
+      zIndex: 10,
+      backgroundColor: colors.surfaceHover,
+      borderWidth: 1,
+      borderColor: colors.primary,
+    },
+    dropLine: { position: 'absolute', left: 0, right: 0, height: 2, borderRadius: RADIUS.sm, backgroundColor: colors.primary, zIndex: 11 },
     glyph: { width: SHELL_RAIL_ICON_SIZE, height: SHELL_RAIL_ICON_SIZE, alignItems: 'center', justifyContent: 'center' },
     nameText: { flex: 1, fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
   })
