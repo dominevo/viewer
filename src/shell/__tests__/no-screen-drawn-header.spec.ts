@@ -165,11 +165,14 @@ describe("no screen draws its own header", () => {
   it("every bar renders through ShellBar, and neither bar nor toolbar centres a title", () => {
     for (const rel of ["shell/ShellTopBar.tsx", "apps/ShellStrip.tsx"])
       expect(readFileSync(path.join(SRC, rel), "utf8"), rel).toContain("<ShellBar");
-    for (const rel of ["shell/ShellBar.tsx", "components/ui/ScreenToolbar.tsx"]) {
+    // The title block is ONE piece, `BarTitle`, drawn by both the bar and the toolbar.
+    for (const rel of ["shell/ShellBar.tsx", "components/ui/ScreenToolbar.tsx"])
+      expect(code(path.join(SRC, rel)), rel).toContain("<BarTitle");
+    for (const rel of ["shell/ShellBar.tsx", "components/ui/ScreenToolbar.tsx", "shell/BarTitle.tsx"]) {
       const src = code(path.join(SRC, rel));
       expect(src, rel).not.toMatch(/textAlign:\s*["']center|justifyContent:\s*["']center[^}]*\btitle|centreTitle|position:\s*["']absolute,[^}]*title/i);
-      expect(src, rel).toMatch(/title[A-Za-z]*:\s*\{[^}]*flex:\s*1/);
     }
+    expect(code(path.join(SRC, "shell/BarTitle.tsx")), "shell/BarTitle.tsx").toMatch(/title[A-Za-z]*:\s*\{[^}]*flex:\s*1/);
   });
 
   it("the shell's Back is the one chevron: the toolbar, the strip and the grid chip draw ShellBackButton", () => {

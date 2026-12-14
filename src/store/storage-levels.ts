@@ -103,6 +103,8 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'dominevo.v2.nc-rules-strip', match: 'exact', level: 'retired', what: 'Rules strip tab (ephemeral now)' },
   { key: 'dominevo.v2.device-picker.group-by', match: 'per-hub', level: 'retired', what: 'device picker grouping (the picker that offered it was replaced)' },
   // ── device: personal-device reporting (this phone's own switches; never synced) ─────
+  // A plugin app's own entries (`useKitStorage`): the key carries the hub AND the user, `<hub>:<user>:<namespace>:<key>`.
+  { key: 'dominevo.v2.kit-storage.', match: 'prefix', level: 'device', what: 'a plugin app\'s own entries, per hub and signed-in user (useKitStorage)' },
   { key: 'dominevo.v2.personal-device', match: 'per-hub', level: 'device', what: 'personal-device reporting settings of this phone, per hub' },
   { key: 'dominevo.v2.personal-device.active-hub', match: 'exact', level: 'device', what: 'the hub whose personal-device settings a background wake uses' },
 ]

@@ -6,15 +6,16 @@
  * under it), the actions and the ones that did not fit behind `⋯`, laid out exactly as the bar.
  */
 import React, { useMemo } from 'react'
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { StyleSheet, useWindowDimensions, View } from 'react-native'
 
 import { BAR_BACK_HIT, inlineActionCount } from '../../shell/bar-fit.js'
 import { BAR_BACK_STYLE, RootActionButton } from '../../shell/ShellBar.js'
+import { BarTitle } from '../../shell/BarTitle.js'
 import { ShellBackButton } from '../../shell/ShellBackButton.js'
 import type { ShellActionDecl } from '../../shell/shell-frame-types.js'
 import { useScreenTopInset } from '../../navigation/shell-top-inset.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { SPACING, TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
+import { SPACING, type ColorTokens } from '../../theme/tokens.js'
 import { useHeaderOverflowMenu } from './HeaderOverflowMenu.js'
 
 export const SCREEN_TOOLBAR_TEST_ID = 'screen-toolbar'
@@ -39,6 +40,10 @@ export interface ScreenToolbarProps {
   readonly leftActions?: readonly ShellActionDecl[]
   /** Host API 6: an app's own logo, between Back and the title. */
   readonly logo?: React.ReactNode
+  /** Host API 9: the title is a button. */
+  readonly onTitlePress?: () => void
+  /** Host API 9: a count after the title. */
+  readonly titleBadge?: number | null
 }
 
 export function ScreenToolbar({
@@ -50,6 +55,8 @@ export function ScreenToolbar({
   right,
   leftActions = [],
   logo,
+  onTitlePress,
+  titleBadge,
 }: ScreenToolbarProps): React.JSX.Element {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
@@ -83,16 +90,7 @@ export function ScreenToolbar({
       ))}
       {logo}
       {hasTitle ? (
-        <View style={styles.titleBlock}>
-          <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
-            {title}
-          </Text>
-          {subtitle ? (
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
+        <BarTitle title={title} subtitle={subtitle} badge={titleBadge} onPress={onTitlePress} />
       ) : (
         <View style={styles.spacer} />
       )}
@@ -120,11 +118,4 @@ const createStyles = (colors: ColorTokens) =>
       borderBottomColor: colors.border,
     },
     spacer: { flex: 1 },
-    titleBlock: { flex: 1, minWidth: 0 },
-    title: {
-      color: colors.foreground,
-      fontSize: TYPOGRAPHY.size.lg,
-      fontWeight: TYPOGRAPHY.weight.bold,
-    },
-    subtitle: { color: colors.foregroundSubtle, fontSize: TYPOGRAPHY.size.sm },
   })

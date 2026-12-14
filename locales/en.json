@@ -5155,6 +5155,10 @@
       "code": {
         "copy": "Copy",
         "copied": "Copied"
+      },
+      "tabs": {
+        "close": "Close {{label}}",
+        "add": "Add tab"
       }
     },
     "wall": {

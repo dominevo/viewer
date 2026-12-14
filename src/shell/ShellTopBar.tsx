@@ -90,6 +90,8 @@ export const ShellTopBar = memo(function ShellTopBar({
       right={declared?.right}
       actionsStyle={declared?.actionsStyle}
       logo={declared?.logo}
+      onTitlePress={declared?.onTitlePress}
+      titleBadge={declared?.titleBadge}
     />
   );
 });

@@ -3,10 +3,12 @@
  * share the width in proportion to their labels; more, or longer, scroll sideways. Each tab may carry a count and be
  * disabled. Covers the scraper's Segmented switch and a mode/filter strip in one component.
  */
-import React, { useState } from 'react'
-import { Pressable, type LayoutChangeEvent, ScrollView, StyleSheet, Text, View } from 'react-native'
+import React, { useEffect, useRef, useState } from 'react'
+import { Pressable, type LayoutChangeEvent, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
 import { hapticTap } from '../../lib/haptics.js'
 import { kitIconFor } from '../../plugins/kit-shell.js'
+import { Plus, X } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TABULAR, TYPOGRAPHY } from '../../theme/tokens.js'
 import { shouldEmitTab, tabCountText, tabGrow, tabsScrollAt, tabsShowIcons, type TabOption } from './segmented-tabs-model.js'
@@ -17,13 +19,25 @@ export interface SegmentedTabsProps<T extends string> {
   readonly onChange: (id: T) => void
   /** Force scrolling on or off; default decided by the number and length of the labels. */
   readonly scrollable?: boolean
+  /** Host API 9: give every tab a × that calls this with the tab's id (the strip then always scrolls). Closing is the caller's to decide; the active tab stays until the caller changes `value`. */
+  readonly onClose?: (id: T) => void
+  /** Host API 9: a "+" after the strip, pinned at the right, outside the scroll. */
+  readonly onAdd?: () => void
   readonly testID?: string
 }
 
-export function SegmentedTabs<T extends string>({ options, value, onChange, scrollable, testID }: SegmentedTabsProps<T>): React.JSX.Element {
+export function SegmentedTabs<T extends string>({ options, value, onChange, scrollable, onClose, onAdd, testID }: SegmentedTabsProps<T>): React.JSX.Element {
   const { colors } = useTheme()
+  const { t } = useTranslation()
   const [width, setWidth] = useState<number | null>(null)
-  const scroll = tabsScrollAt(options, width, scrollable)
+  const closable = onClose !== undefined
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const [activeX, setActiveX] = useState<number | null>(null)
+  // A closable strip keeps the selected tab (and its x) in view: a half-cut selection hides the control.
+  useEffect(() => {
+    if (activeX !== null) scrollRef.current?.scrollTo({ x: Math.max(0, activeX - SPACING.lg), animated: false })
+  }, [activeX, value])
+  const scroll = tabsScrollAt(options, width, closable ? true : scrollable)
   const icons = tabsShowIcons(options, width, scroll)
   const onLayout = (e: LayoutChangeEvent): void => setWidth(Math.round(e.nativeEvent.layout.width))
   const tabs = options.map((option) => {
@@ -31,9 +45,10 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
     const disabled = option.disabled === true
     const count = tabCountText(option.count)
     const ink = active ? colors.primaryForeground : disabled ? colors.foregroundDisabled : colors.foregroundMuted
-    return (
+    const closeLabel = t('v2.kit.tabs.close', { label: option.label, defaultValue: 'Close {{label}}' })
+    const tab = (
       <Pressable
-        key={option.id}
+        key={closable ? undefined : option.id}
         testID={testID !== undefined ? `${testID}-${option.id}` : undefined}
         accessibilityRole="tab"
         accessibilityLabel={count !== null ? `${option.label}, ${count}` : option.label}
@@ -44,7 +59,7 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
           hapticTap()
           onChange(option.id)
         }}
-        style={[styles.tab, scroll ? styles.tabScroll : styles.tabShare, scroll ? null : { flexGrow: tabGrow(option, icons) }, { backgroundColor: active ? colors.primary : 'transparent' }]}
+        style={[styles.tab, closable ? styles.tabClosable : null, scroll ? styles.tabScroll : styles.tabShare, scroll ? null : { flexGrow: tabGrow(option, icons) }, { backgroundColor: closable ? 'transparent' : active ? colors.primary : 'transparent' }]}
       >
         {icons && option.icon !== undefined ? <TabGlyph name={option.icon} color={ink} /> : null}
         <Text numberOfLines={1} style={[styles.label, { color: ink, fontWeight: active ? TYPOGRAPHY.weight.bold : TYPOGRAPHY.weight.regular }]}>
@@ -53,14 +68,55 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
         {count !== null ? <Text style={[styles.count, TABULAR, { color: ink }]}>{count}</Text> : null}
       </Pressable>
     )
+    if (!closable) return tab
+    return (
+      <View
+        key={option.id}
+        onLayout={active ? (e: LayoutChangeEvent) => setActiveX(Math.round(e.nativeEvent.layout.x)) : undefined}
+        style={[styles.closableTab, { backgroundColor: active ? colors.primary : 'transparent' }]}
+      >
+        {tab}
+        <Pressable
+          testID={testID !== undefined ? `${testID}-${option.id}-close` : undefined}
+          accessibilityRole="button"
+          accessibilityLabel={closeLabel}
+          hitSlop={SPACING.sm}
+          onPress={() => {
+            hapticTap()
+            onClose(option.id)
+          }}
+          style={styles.close}
+        >
+          <X size={TAB_ICON_SIZE} color={ink} />
+        </Pressable>
+      </View>
+    )
   })
   const track = { backgroundColor: colors.background, borderColor: colors.border }
   if (scroll) {
-    return (
-      <View accessibilityRole="tablist" onLayout={onLayout} testID={testID} style={[styles.track, styles.trackScroll, track]}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+    const strip = (
+      <View accessibilityRole="tablist" onLayout={onLayout} testID={testID} style={[styles.track, styles.trackScroll, onAdd !== undefined ? styles.trackWithAdd : null, track]}>
+        <ScrollView ref={scrollRef} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
           {tabs}
         </ScrollView>
+      </View>
+    )
+    if (onAdd === undefined) return strip
+    return (
+      <View style={styles.withAdd}>
+        {strip}
+        <Pressable
+          testID={testID !== undefined ? `${testID}-add` : undefined}
+          accessibilityRole="button"
+          accessibilityLabel={t('v2.kit.tabs.add', { defaultValue: 'Add tab' })}
+          onPress={() => {
+            hapticTap()
+            onAdd()
+          }}
+          style={[styles.add, track]}
+        >
+          <Plus size={TAB_ICON_SIZE} color={colors.foregroundMuted} />
+        </Pressable>
       </View>
     )
   }
@@ -77,12 +133,20 @@ function TabGlyph({ name, color }: { readonly name: string; readonly color: stri
 }
 
 const TAB_ICON_SIZE = 16
+/** The "+" square matches the strip's height: a tab's padding twice, the label line and the track inset. */
+const ADD_SIZE = 44
 
 const styles = StyleSheet.create({
   track: { borderRadius: RADIUS.lg, borderWidth: 1, padding: SPACING.xs },
   trackShare: { flexDirection: 'row', gap: SPACING.xs },
   trackScroll: { overflow: 'hidden' },
   scrollContent: { gap: SPACING.xs },
+  withAdd: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  trackWithAdd: { flex: 1, minWidth: 0 },
+  add: { alignItems: 'center', justifyContent: 'center', minWidth: ADD_SIZE, minHeight: ADD_SIZE, borderRadius: RADIUS.lg, borderWidth: 1 },
+  closableTab: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, borderRadius: RADIUS.md },
+  tabClosable: { paddingRight: SPACING.sm },
+  close: { alignItems: 'center', justifyContent: 'center', padding: SPACING.md, paddingLeft: SPACING.xs },
   tab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACING.md, paddingVertical: SPACING.md, paddingHorizontal: SPACING.lg, borderRadius: RADIUS.md, minWidth: 0 },
   tabShare: { flexBasis: 0, flexShrink: 1 },
   tabScroll: { flexShrink: 0 },

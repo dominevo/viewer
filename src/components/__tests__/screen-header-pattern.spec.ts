@@ -95,7 +95,10 @@ describe('one header pattern', () => {
 
   it('the toolbar is left-aligned: the title block follows Back and takes the row, never centred', () => {
     const toolbar = readFileSync(path.join(SRC, 'components/ui/ScreenToolbar.tsx'), 'utf8')
-    expect(toolbar).toMatch(/titleBlock:\s*\{\s*flex:\s*1/)
+    const title = readFileSync(path.join(SRC, 'shell/BarTitle.tsx'), 'utf8')
+    expect(toolbar).toContain('<BarTitle')
+    expect(title).toMatch(/titleBlock:\s*\{\s*flex:\s*1/)
+    expect(title).not.toMatch(/textAlign:\s*['"]center|justifyContent:\s*['"]center|position:\s*['"]absolute/)
     expect(toolbar).not.toMatch(/textAlign:\s*['"]center|justifyContent:\s*['"]center|position:\s*['"]absolute/)
   })
 })

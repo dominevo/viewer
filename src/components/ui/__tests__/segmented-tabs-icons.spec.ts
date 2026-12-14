@@ -6,6 +6,7 @@
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, waitFor } from '@testing-library/react'
+import '../../../app/i18n.js'
 import { ThemeProvider } from '../../../theme/theme-provider.js'
 import { SegmentedTabs } from '../SegmentedTabs.js'
 

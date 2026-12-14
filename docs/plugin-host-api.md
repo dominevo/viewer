@@ -1,9 +1,9 @@
-# Plugin host API (version 5)
+# Plugin host API (version 9)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 7 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 7 and refuses 8 with
-the "update the app" screen; a bundle declaring 7 on a host that only knows 6 is refused the same way. An app
+Versions 2 to 9 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 9 and refuses 10 with
+the "update the app" screen; a bundle declaring 9 on a host that only knows 8 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
 ## App entry
@@ -255,7 +255,7 @@ toStatusKind(raw: string | null | undefined): StatusKind     // server words and
 StatTile(props: { label; value: number|string|null|undefined; unit?; format?: { decimals? }; trend?: { delta: number|null; goodWhen?: 'up'|'down'; label? }; children? })
 KeyValueCard(props: { title?; items: { key; label; value; unit?; mono? }[] })
 Sparkline(props: { samples: (number|null)[]; label: string; width?; height?; tone? })   // null = a gap in the line
-SegmentedTabs<T>(props: { options: { id: T; label; count?: number|null; disabled? }[]; value: T; onChange; scrollable? })
+SegmentedTabs<T>(props: { options: { id: T; label; count?: number|null; disabled? }[]; value: T; onChange; scrollable?; onClose?; onAdd? /* API 9 */ })
 SearchField(props: { value; onChange; placeholder?; autoFocus? })
 FilterChips(props: { options: { id; label; disabled? }[]; selected: string[]; onChange; mode?: 'single'|'multi' })
 matchesQuery(text, query): boolean   toggleChip(selected, id, mode): string[]
@@ -315,3 +315,28 @@ kitScrollBottomPadding(base: number, inset: number): number   // base + inset: a
 ```
 
 `AppSections` no longer shortens the app's body: the body runs to the window edge and the bar floats over it. A kit `DataList` and the Settings page add the inset themselves; a hand-rolled `ScrollView` / `FlatList` pads its bottom with `kitScrollBottomPadding(base, useKitBottomInset())` so the last row clears the bar.
+
+## Host API 9
+
+API 9 adds no module id: it widens the kit, additively (planning#1247). An app that uses any of the following declares `hostApi: 9`, so an older viewer refuses it by version instead of drawing it half.
+
+```
+useKitStorage(namespace: string): { ready: boolean; getItem(key): Promise<string | null>; setItem(key, value): Promise<void>; removeItem(key): Promise<void> }
+   // a small key-value store on this device, keyed by the active hub AND the signed-in user: two hubs or two people never share an entry.
+   // `ready` is false until both are known, and every call rejects until then. Values are strings: serialise your own.
+SegmentedTabs(props):   { …; onClose?: (id) => void; onAdd?: () => void }
+   // onClose gives every tab a × (spoken "Close <label>") and makes the strip scroll; onAdd draws a "+" after the strip, outside the scroll.
+   // Closing is the app's decision: the active tab stays until the app changes `value`.
+KIT_WIDE_BREAKPOINT:    720      // window width from which a kit table shows real columns; use it for your own wide layouts
+AppSections(props):     { …; persistent?: ReactNode }
+   // stays mounted whichever section is active, fills the area above the sections and below the bar (touches pass through
+   // where it draws nothing), reads the bar's footprint with useKitBottomInset(), and may call useAppSectionsHidden like a pushed screen.
+useKitKeepFrame(enabled = true): void   // call from the app's root: ask the shell to keep this app's frame mounted (hidden) when the user switches app
+useKitFrameActive(): boolean            // true while this frame is the app on screen AND the application is in the foreground
+ScreenToolbar(props):   { …; onTitlePress?: () => void; titleBadge?: number }
+   // the title becomes a button (announced as one; the badge is part of its spoken label); titleBadge draws a count after the title (99+ above 99).
+```
+
+**Keeping a frame.** The shell keeps ONE plugin frame alive: the app the user just switched away from, if it called `useKitKeepFrame`. The frame stays mounted behind the next app (`display: none`), so its state, sockets and sessions survive. It is released, and comes back as a fresh mount, after 10 minutes hidden, on a memory warning, on a server change, or when another app that opted in takes the slot. A deep link into the app also opens it fresh. While hidden the frame claims no shell header, no immersive mode and no Back, and the bar of the app on screen is untouched; stop your own timers, polling and streams while `useKitFrameActive()` is false.
+
+**Gating on the additions.** The viewer refuses a bundle whose `hostApi` is higher than its own, so an app built for 9 never runs on a shell without these exports: declare `hostApi: 9` in the bundle and use them freely.

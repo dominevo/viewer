@@ -1,0 +1,127 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The frame host keeps ONE plugin frame mounted (hidden) when its app opted in and the user switches
+ * app, and releases it on the bound, a memory warning, or another opted-in app (planning#1247).
+ * Without the host change a switch unmounts the frame: the `unmounts` tally below is then 1.
+ */
+import { act, cleanup } from '@testing-library/react'
+import React from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { emitMemoryWarning } from '../../testing/app-state-control.js'
+import { mountScreen } from '../../testing/mount.js'
+import { resetStubConnection } from '../../testing/connection-stub.js'
+import { setTestPlatform } from '../../testing/platform-control.js'
+import { setAdminFrameForTest } from '../../shell/admin-frame.js'
+import { useAppStore } from '../app-store.js'
+import { AppHost } from '../AppHost.js'
+import { KEPT_FRAME_TTL_MS } from '../kept-frame-model.js'
+import { useKeepAliveStore } from '../kept-frame-store.js'
+
+vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
+const plugin = (id: string) => ({
+  addonId: `addon-${id}`,
+  app: { id, label: { key: `apps.${id}`, fallback: id }, entry: { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi: 9, version: '1' } },
+})
+vi.mock('../../data/use-apps.js', () => ({
+  useAppCatalog: () => ({ refetch: () => undefined, catalog: { status: 'answered', apps: [plugin('p1'), plugin('p2')] } }),
+}))
+
+const tally = vi.hoisted(() => ({ mounts: [] as string[], unmounts: [] as string[], visible: new Map<string, boolean>() }))
+vi.mock('../../plugins/PluginAppFrame.js', async () => {
+  const { createElement, useEffect } = await import('react')
+  return {
+    PluginAppFrame: ({ info, visible = true }: { info: { app: { id: string } }; visible?: boolean }) => {
+      const id = info.app.id
+      tally.visible.set(id, visible)
+      useEffect(() => {
+        tally.mounts.push(id)
+        return () => void tally.unmounts.push(id)
+      }, [id])
+      return createElement('div', { 'data-testid': `frame-${id}` }, id)
+    },
+  }
+})
+
+/** The host loads the plugin frame lazily: wait for the import before counting mounts. */
+async function mountHost() {
+  const view = mountScreen(React.createElement(AppHost))
+  await act(async () => {
+    await vi.dynamicImportSettled()
+  })
+  return view
+}
+
+function open(appId: string | null): void {
+  act(() => useAppStore.getState().open({ appId }))
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  resetStubConnection()
+  setTestPlatform('web')
+  setAdminFrameForTest(false)
+  tally.mounts.length = 0
+  tally.unmounts.length = 0
+  tally.visible.clear()
+  useKeepAliveStore.setState({ optedIn: [] })
+  useAppStore.setState({ hydrated: true, launchSettled: true, launchPreference: 'last', lastApp: null, active: { appId: 'p1' }, carried: null })
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  setAdminFrameForTest(null)
+  useKeepAliveStore.setState({ optedIn: [] })
+})
+
+describe('AppHost kept plugin frame', () => {
+  it('unmounts a frame that did not opt in when the user switches away', async () => {
+    await mountHost()
+    expect(tally.mounts).toEqual(['p1'])
+    open(null)
+    expect(tally.unmounts).toEqual(['p1'])
+  })
+
+  it('keeps an opted-in frame mounted and hidden, and shows the same mount again', async () => {
+    useKeepAliveStore.setState({ optedIn: ['p1'] })
+    const view = await mountHost()
+    open(null)
+    expect(tally.unmounts).toEqual([])
+    expect(view.queryByTestId('app-host-plugin-kept')).not.toBeNull()
+    expect(tally.visible.get('p1')).toBe(false)
+    open('p1')
+    expect(tally.mounts).toEqual(['p1'])
+    expect(tally.unmounts).toEqual([])
+    expect(tally.visible.get('p1')).toBe(true)
+    expect(view.queryByTestId('app-host-plugin-kept')).toBeNull()
+  })
+
+  it('releases the hidden frame after ten minutes', async () => {
+    useKeepAliveStore.setState({ optedIn: ['p1'] })
+    await mountHost()
+    open(null)
+    expect(tally.unmounts).toEqual([])
+    act(() => void vi.advanceTimersByTime(KEPT_FRAME_TTL_MS))
+    expect(tally.unmounts).toEqual(['p1'])
+  })
+
+  it('releases the hidden frame on a memory warning', async () => {
+    useKeepAliveStore.setState({ optedIn: ['p1'] })
+    await mountHost()
+    open(null)
+    expect(tally.unmounts).toEqual([])
+    act(() => emitMemoryWarning())
+    expect(tally.unmounts).toEqual(['p1'])
+  })
+
+  it('releases it when another opted-in app takes the slot', async () => {
+    useKeepAliveStore.setState({ optedIn: ['p1', 'p2'] })
+    await mountHost()
+    open('p2')
+    expect(tally.unmounts).toEqual([])
+    open(null)
+    expect(tally.unmounts).toEqual(['p1'])
+    expect(tally.visible.get('p2')).toBe(false)
+  })
+})

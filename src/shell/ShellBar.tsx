@@ -27,6 +27,7 @@ import {
 } from "./bar-fit.js";
 import { GlassActionBar } from "../components/ui/GlassActionBar.js";
 import { useHeaderOverflowMenu } from "../components/ui/HeaderOverflowMenu.js";
+import { BarTitle } from "./BarTitle.js";
 import type { ShellActionDecl } from "./shell-frame-types.js";
 
 const HIT = BAR_HIT;
@@ -122,6 +123,10 @@ export interface ShellBarProps {
   readonly actionsStyle?: "bar";
   /** An app's own logo, between the leading controls and the title. */
   readonly logo?: React.ReactNode;
+  /** Host API 9: the title is a button. */
+  readonly onTitlePress?: () => void;
+  /** Host API 9: a count after the title. */
+  readonly titleBadge?: number | null;
   /** Menus the bar hosts. */
   readonly trailing?: React.ReactNode;
 }
@@ -141,6 +146,8 @@ export const ShellBar = memo(function ShellBar({
   right,
   actionsStyle,
   logo,
+  onTitlePress,
+  titleBadge,
   trailing,
 }: ShellBarProps): React.JSX.Element {
   const { colors } = useTheme();
@@ -184,16 +191,7 @@ export const ShellBar = memo(function ShellBar({
       ))}
       {logo}
       {hasTitle ? (
-        <View style={styles.titleBlock}>
-          <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
-            {title}
-          </Text>
-          {subtitle ? (
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
+        <BarTitle title={title} subtitle={subtitle} badge={titleBadge} onPress={onTitlePress} />
       ) : (
         <View style={styles.spacer} />
       )}
@@ -284,11 +282,4 @@ const createStyles = (colors: ColorTokens) =>
     },
     hitActive: { backgroundColor: colors.surface, borderRadius: RADIUS.lg },
     spacer: { flex: 1 },
-    titleBlock: { flex: 1, minWidth: 0 },
-    title: {
-      color: colors.foreground,
-      fontSize: TYPOGRAPHY.size.lg,
-      fontWeight: TYPOGRAPHY.weight.bold,
-    },
-    subtitle: { color: colors.foregroundSubtle, fontSize: TYPOGRAPHY.size.sm },
   });

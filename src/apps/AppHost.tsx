@@ -28,6 +28,7 @@ import { webStripHeight } from './shell-model.js'
 import { useShellRailShown } from './use-shell.js'
 import { usePluginChrome } from '../plugins/plugin-chrome.js'
 import { EmbeddedApp } from './EmbeddedApp.js'
+import { useKeptFrame } from './use-kept-frame.js'
 import { applyServerChange } from './server-transition.js'
 import { ServerSwitchLoader } from './ServerSwitchLoader.js'
 
@@ -113,6 +114,19 @@ export function AppHost(): React.JSX.Element {
 
   const info = activeId === null ? null : findApp(catalog, activeId)
   const plugin = info !== null && info.app.entry.kind === 'rn-plugin' ? { ...info, app: { ...info.app, entry: info.app.entry } } : null
+  // One plugin frame an app asked to keep stays mounted, hidden, behind the app on screen (`use-kept-frame.ts`).
+  const freshEntry = entryPath !== null && entryPath !== '/'
+  const { slot, release: releaseKept } = useKeptFrame(activeId, freshEntry, serverId)
+  const keptInfo = slot.kept === null || slot.kept === activeId ? null : findApp(catalog, slot.kept)
+  const keptPlugin = keptInfo !== null && keptInfo.app.entry.kind === 'rn-plugin' ? { ...keptInfo, app: { ...keptInfo.app, entry: keptInfo.app.entry } } : null
+  // The kept frame first, the visible one after it: the visible frame draws over it.
+  const pluginFrames = [
+    ...(keptPlugin === null ? [] : [{ info: keptPlugin, visible: false }]),
+    ...(plugin === null ? [] : [{ info: plugin, visible: true }]),
+  ]
+  useEffect(() => {
+    if (slot.kept !== null && catalog.status === 'answered' && keptPlugin === null && slot.kept !== activeId) releaseKept()
+  }, [slot.kept, catalog.status, keptPlugin, activeId, releaseKept])
   const framed = plugin === null && isWebApp(info)
   // The frame draws the web strip over every web app; the app starts right below it.
   const railShown = useShellRailShown()
@@ -170,13 +184,23 @@ export function AppHost(): React.JSX.Element {
           <EmbeddedApp key={info.app.id} info={info} title={t(info.app.label.key, { defaultValue: info.app.label.fallback })} />
         </View>
       ) : null}
-      {plugin !== null ? (
-        <View style={[styles.overlay, { top: pluginTop, backgroundColor: colors.background }]} testID="app-host-plugin">
-          <Suspense fallback={<ActivityIndicator color={colors.primary} />}>
-            <PluginAppFrame key={plugin.app.id} info={plugin} initialPath={entryPath ?? '/'} title={t(plugin.app.label.key, { defaultValue: plugin.app.label.fallback })} />
+      {pluginFrames.map(({ info: frame, visible }) => (
+        <View
+          key={`${frame.app.id}:${String(slot.epoch)}`}
+          style={visible ? [styles.overlay, { top: pluginTop, backgroundColor: colors.background }] : [styles.overlay, styles.keptHidden]}
+          pointerEvents={visible ? 'auto' : 'none'}
+          testID={visible ? 'app-host-plugin' : 'app-host-plugin-kept'}
+        >
+          <Suspense fallback={visible ? <ActivityIndicator color={colors.primary} /> : null}>
+            <PluginAppFrame
+              info={frame}
+              visible={visible}
+              {...(visible ? { initialPath: entryPath ?? '/' } : {})}
+              title={t(frame.app.label.key, { defaultValue: frame.app.label.fallback })}
+            />
           </Suspense>
         </View>
-      ) : null}
+      ))}
       <ServerSwitchLoader />
     </>
   )
@@ -184,5 +208,6 @@ export function AppHost(): React.JSX.Element {
 
 const styles = StyleSheet.create({
   overlay: { ...StyleSheet.absoluteFill, zIndex: 40 },
+  keptHidden: { display: 'none' },
   loader: { alignItems: 'center', justifyContent: 'center' },
 })

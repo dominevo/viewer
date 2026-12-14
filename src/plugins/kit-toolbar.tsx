@@ -13,6 +13,7 @@ import { TopInsetSpentContext } from '../navigation/shell-top-inset.js'
 import { PLUGIN_HEADER_PREFIX } from '../shell/shell-header-store.js'
 import { useShellHeader } from '../shell/use-shell-header.js'
 import type { ShellActionDecl } from '../shell/shell-frame-types.js'
+import { useFrameVisible } from './kit-frame.js'
 import { kitIconFor, type KitHeaderAction } from './kit-shell.js'
 import { splitToolbarActions } from './kit-toolbar-model.js'
 
@@ -26,9 +27,13 @@ export interface KitToolbarProps {
   readonly actions?: readonly KitHeaderAction[]
   /** Host API 6: the app's own logo (an `<Image>`, a `<SvgXml>`, an `<Icon>`), drawn between Back and the title. Keep it about 24-28 pt square. */
   readonly logo?: React.ReactNode
+  /** Host API 9: the title becomes a button (a host picker, a switcher); announced as a button. */
+  readonly onTitlePress?: () => void
+  /** Host API 9: a count drawn after the title (hosts open, items waiting). Absent or not a number = none. */
+  readonly titleBadge?: number
 }
 
-export function ScreenToolbar({ title, subtitle, onBack, actions, logo }: KitToolbarProps): React.JSX.Element | null {
+export function ScreenToolbar({ title, subtitle, onBack, actions, logo, onTitlePress, titleBadge }: KitToolbarProps): React.JSX.Element | null {
   const { visible, overflow } = useMemo(() => {
     const decl = (a: KitHeaderAction): ShellActionDecl => ({
       id: a.id,
@@ -52,12 +57,16 @@ export function ScreenToolbar({ title, subtitle, onBack, actions, logo }: KitToo
       ...(title !== undefined ? { title } : {}),
       ...(subtitle !== undefined ? { subtitle } : {}),
       ...(logo !== undefined ? { logo } : {}),
+      ...(onTitlePress !== undefined ? { onTitlePress } : {}),
+      ...(titleBadge !== undefined ? { titleBadge } : {}),
       actions: visible,
       ...(overflow !== undefined ? { overflowActions: overflow } : {}),
     }),
-    [title, subtitle, onBack, logo, visible, overflow],
+    [title, subtitle, onBack, logo, onTitlePress, titleBadge, visible, overflow],
   )
-  useShellHeader(spec, barDrawn, PLUGIN_HEADER_PREFIX)
+  // A kept (hidden) frame claims no bar: the app on screen owns it.
+  const frameVisible = useFrameVisible()
+  useShellHeader(spec, barDrawn && frameVisible, PLUGIN_HEADER_PREFIX)
   if (barDrawn) return null
-  return <Toolbar title={title} subtitle={subtitle} onBack={onBack} actions={visible} overflowActions={overflow} logo={logo} />
+  return <Toolbar title={title} subtitle={subtitle} onBack={onBack} actions={visible} overflowActions={overflow} logo={logo} onTitlePress={onTitlePress} titleBadge={titleBadge} />
 }
