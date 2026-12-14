@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.98',
+    date: '2026-12-14',
+    notes: {
+      en: ['Appliance notification rules keep their minimum cycle length and energy when saved from the app.'],
+      it: ["Le regole di notifica degli elettrodomestici mantengono durata ed energia minime salvando dall'app."],
+    },
+  },
+  {
     version: '0.1.97',
     date: '2026-12-14',
     notes: {
