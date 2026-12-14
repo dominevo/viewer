@@ -119,3 +119,23 @@ export function applyPrefsDraft<T extends PrefApp>(hubApps: readonly T[], previo
   ]
   return parseAppPrefs({ order, hidden })
 }
+
+/**
+ * The prefs after dragging one VISIBLE app to a new place among the visible apps (the rail). Hidden apps
+ * keep their own slots in the full order, so a drag never reshuffles what the operator switched off, and
+ * an id the hub does not offer is carried over by {@link applyPrefsDraft}. The hosted app (the Viewer)
+ * moves like any other. An unknown id, or a drop where it already is, returns `previous` itself.
+ */
+export function moveVisibleApp<T extends PrefApp>(hubApps: readonly T[], previous: AppPrefs, id: string, toVisibleIndex: number): AppPrefs {
+  const all = orderAllApps(hubApps, previous)
+  const visible = all.filter((app) => !isAppHidden(app, previous)).map((app) => app.id)
+  const from = visible.indexOf(id)
+  const to = Math.max(0, Math.min(visible.length - 1, toVisibleIndex))
+  if (from < 0 || from === to) return previous
+  const reordered = [...visible]
+  reordered.splice(from, 1)
+  reordered.splice(to, 0, id)
+  let next = 0
+  const order = all.map((app) => (isAppHidden(app, previous) ? app.id : (reordered[next++] ?? app.id)))
+  return applyPrefsDraft(hubApps, previous, { order, hidden: draftOf(hubApps, previous).hidden })
+}

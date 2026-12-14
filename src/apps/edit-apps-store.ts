@@ -12,6 +12,7 @@ interface EditAppsState {
 
 export const useEditAppsStore = create<EditAppsState>((set) => ({
   open: false,
-  openSheet: () => set({ open: true }),
+  // Idempotent: a touch long press fires both the contextmenu and the long press, and the sheet opens once.
+  openSheet: () => set((s) => (s.open ? s : { open: true })),
   closeSheet: () => set({ open: false }),
 }))

@@ -4,6 +4,7 @@ import {
   applyPrefsDraft,
   draftOf,
   moveInDraft,
+  moveVisibleApp,
   orderAllApps,
   orderVisibleApps,
   parseAppPrefs,
@@ -71,5 +72,28 @@ describe('the edit draft', () => {
   })
   it('a draft equal to the hub order saves as the defaults', () => {
     expect(applyPrefsDraft(HUB, APP_PREFS_DEFAULTS, { order: [], hidden: [] })).toBe(APP_PREFS_DEFAULTS)
+  })
+})
+
+describe('moveVisibleApp', () => {
+  const none = APP_PREFS_DEFAULTS
+  it('moves a visible app to a new visible place', () => {
+    expect(ids(orderVisibleApps(HUB, moveVisibleApp(HUB, none, 'ai', 0)))).toEqual(['ai', 'viewer', 'media', 'admin'])
+  })
+  it('hidden apps keep their slot and survive the drag', () => {
+    const prefs = { order: [], hidden: ['media'] }
+    const next = moveVisibleApp(HUB, prefs, 'viewer', 2)
+    expect(ids(orderVisibleApps(HUB, next))).toEqual(['admin', 'ai', 'viewer'])
+    expect(next.hidden).toEqual(['media'])
+    expect(ids(orderAllApps(HUB, next))).toEqual(['admin', 'media', 'ai', 'viewer'])
+  })
+  it('keeps an id the hub no longer offers', () => {
+    const next = moveVisibleApp(HUB, { order: ['gone'], hidden: ['gone-hidden'] }, 'ai', 0)
+    expect(next.order).toContain('gone')
+    expect(next.hidden).toEqual(['gone-hidden'])
+  })
+  it('a drop where it already is, or an unknown id, changes nothing', () => {
+    expect(moveVisibleApp(HUB, none, 'media', 1)).toBe(none)
+    expect(moveVisibleApp(HUB, none, 'nope', 0)).toBe(none)
   })
 })
