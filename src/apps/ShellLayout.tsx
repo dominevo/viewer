@@ -10,6 +10,7 @@ import { StyleSheet, View } from 'react-native'
 import { useAppStore } from './app-store.js'
 import { isAdminFrame } from '../shell/admin-frame.js'
 import { ShellFrame } from '../shell/ShellFrame.js'
+import { AppInfoSheet } from './AppInfoSheet.js'
 import { ShellRail } from './ShellRail.js'
 import { ShellSheet } from './ShellSheet.js'
 import { useShellRailShown } from './use-shell.js'
@@ -31,6 +32,7 @@ export function ShellLayout({ children, overlays }: ShellLayoutProps): React.JSX
         <ShellFrame overlays={overlays}>{children}</ShellFrame>
       </View>
       {sheet !== null && !isAdminFrame() ? <ShellSheet kind={sheet} /> : null}
+      <AppInfoSheet />
     </View>
   )
 }

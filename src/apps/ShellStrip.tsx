@@ -13,12 +13,14 @@ import { useWindowDimensions } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 
-import { RotateCw } from '../lib/icons.js'
+import { Info, RotateCw } from '../lib/icons.js'
 import { backOrCameras } from '../navigation/back-or-cameras.js'
 import { inlineActionCount } from '../shell/bar-fit.js'
 import { BAR_BACK_STYLE, ShellBar } from '../shell/ShellBar.js'
 import { ShellBackButton } from '../shell/ShellBackButton.js'
 import type { ShellActionDecl, ShellHeaderSpec } from '../shell/shell-frame-types.js'
+import { useAppInfoStore } from './app-info-store.js'
+import { useAppStore } from './app-store.js'
 import { frameController } from './frame-controller.js'
 import { stripHasAvatar } from './shell-model.js'
 import { ShellAppTile } from './ShellAppTile.js'
@@ -48,6 +50,9 @@ export function ShellStrip({ title, railShown, back = true, onReload, header = n
     })
   }
   const { width } = useWindowDimensions()
+  // The app on screen: its "About this app" is the LAST entry behind ⋯ (planning#1220).
+  const appId = useAppStore((s) => s.active.appId)
+  const openAppInfo = useAppInfoStore((s) => s.openAppInfo)
   const declaredActions = header?.actions
   const declaredOverflow = header?.overflowActions
   const hasLeading = stripHasAvatar({ railShown }) || back || onHeaderBack !== undefined
@@ -60,10 +65,12 @@ export function ShellStrip({ title, railShown, back = true, onReload, header = n
         ? []
         : [{ id: 'reload', icon: RotateCw, label: t('v2.apps.reload'), onPress: onReload, testID: 'app-strip-reload' }]),
     ]
-    const extra = declaredOverflow ?? []
+    const about: readonly ShellActionDecl[] =
+      appId === null ? [] : [{ id: 'about-app', icon: Info, label: t('v2.versions.aboutApp'), onPress: () => openAppInfo(appId), testID: 'app-strip-about' }]
+    const extra = [...(declaredOverflow ?? []), ...about]
     const count = inlineActionCount({ width, actions: all.length + (extra.length > 0 ? 1 : 0), hasBack: hasLeading, hasLeft: 0 })
     return { inline: all.slice(0, count), moved: [...all.slice(count), ...extra] }
-  }, [declaredActions, declaredOverflow, onReload, t, width, hasLeading])
+  }, [declaredActions, declaredOverflow, onReload, t, width, hasLeading, appId, openAppInfo])
   return (
     <ShellBar
       testID="shell-strip"

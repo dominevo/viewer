@@ -46,6 +46,8 @@ export type ShellAppEntry = AppEntry | RnPluginEntry
 export type AppDeclaration = Omit<WireAppDeclaration, 'icon' | 'takesSharedSearch' | 'entry'> & { readonly icon: AppIcon; readonly entry: ShellAppEntry }
 export interface AppInfo {
   readonly addonId: string
+  /** The version of the addon that ships the app; absent when the hub predates the field. */
+  readonly addonVersion?: string
   readonly app: AppDeclaration
 }
 
@@ -189,7 +191,8 @@ export function parseAppInfos(raw: unknown): readonly AppInfo[] | null {
     if (!isRecord(entry)) continue
     const addonId = str(entry.addonId)
     const app = parseDeclaration(entry.app)
-    if (addonId !== null && app !== null) infos.push({ addonId, app })
+    const addonVersion = str(entry.addonVersion)
+    if (addonId !== null && app !== null) infos.push({ addonId, ...(addonVersion !== null && addonVersion !== '' ? { addonVersion } : {}), app })
   }
   return infos
 }

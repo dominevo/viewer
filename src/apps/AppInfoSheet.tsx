@@ -1,0 +1,94 @@
+/**
+ * AppInfoSheet — "About this app": the ONE sheet that tells which version of an app is running
+ * (planning#1220). Opened from the web strip's ⋯ and from the app rows of Settings → About; mounted
+ * once in the shell. It reads the catalog, so a hub that stops listing the app closes it.
+ */
+import React from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import Constants from 'expo-constants'
+import { useTranslation } from 'react-i18next'
+
+import { useAppCatalog } from '../data/use-apps.js'
+import { PickerSheet, PickerSheetButton } from '../components/ui/PickerSheet.js'
+import { Row } from '../components/ui/Row.js'
+import { Section } from '../components/ui/Section.js'
+import { X } from '../lib/icons.js'
+import { HOST_API } from '../plugins/host-registry.js'
+import { useTheme } from '../theme/theme-provider.js'
+import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
+import { shown } from '../screens/settings/VersionSections.js'
+import { findApp, type AppInfo } from './app-catalog.js'
+import { useAppInfoStore } from './app-info-store.js'
+import { appCompat, appVersionRows, type AppVersionRowId, type LoadedFrom } from './app-versions.js'
+
+const ROW_LABEL_KEY: Readonly<Record<AppVersionRowId, string>> = {
+  version: 'v2.versions.version',
+  build: 'v2.versions.build',
+  builtFor: 'v2.versions.builtFor',
+  hostApi: 'v2.versions.hostApi',
+  addonVersion: 'v2.versions.addonVersion',
+  providedBy: 'v2.versions.providedBy',
+  loadedFrom: 'v2.versions.loadedFrom',
+}
+
+export interface AppInfoSheetViewProps {
+  readonly info: AppInfo
+  readonly shellVersion: string | null
+  readonly loadedFrom: LoadedFrom | null
+  readonly onClose: () => void
+}
+
+/** The sheet over one app's facts; `AppInfoSheet` feeds it from the catalog and the stores. */
+export function AppInfoSheetView({ info, shellVersion, loadedFrom, onClose }: AppInfoSheetViewProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  const rows = appVersionRows({ info, shellVersion, hostApi: HOST_API, loadedFrom })
+  const needsUpdate = appCompat(info.app.entry, HOST_API) === 'needs-app-update'
+  const required = info.app.entry.kind === 'rn-plugin' ? info.app.entry.hostApi : HOST_API
+  return (
+    <PickerSheet
+      title={t(info.app.label.key, { defaultValue: info.app.label.fallback })}
+      onClose={onClose}
+      testID="app-info-sheet"
+      headerRight={
+        <PickerSheetButton label={t('v2.common.close')} onPress={onClose}>
+          <X size={18} color={colors.foreground} />
+        </PickerSheetButton>
+      }
+    >
+      <View style={styles.body}>
+        {needsUpdate ? (
+          <Text testID="app-info-needs-update" style={[styles.warning, { color: colors.warning }]}>
+            {t('v2.versions.needsUpdateDetail', { required, host: HOST_API })}
+          </Text>
+        ) : null}
+        <Section>
+          {rows.map((row, index) => (
+            <Row
+              key={row.id}
+              testID={`app-info-${row.id}`}
+              label={t(ROW_LABEL_KEY[row.id])}
+              value={row.id === 'loadedFrom' && (row.value === 'cache' || row.value === 'hub') ? t(row.value === 'cache' ? 'v2.versions.fromCache' : 'v2.versions.fromHub') : shown(row.value, t)}
+              last={index === rows.length - 1}
+            />
+          ))}
+        </Section>
+      </View>
+    </PickerSheet>
+  )
+}
+
+export function AppInfoSheet(): React.JSX.Element | null {
+  const { catalog } = useAppCatalog()
+  const appId = useAppInfoStore((s) => s.openAppId)
+  const loadedFrom = useAppInfoStore((s) => (appId === null ? null : (s.loadedFrom[appId] ?? null)))
+  const close = useAppInfoStore((s) => s.closeAppInfo)
+  const info = appId === null ? null : findApp(catalog, appId)
+  if (info === null) return null
+  return <AppInfoSheetView info={info} shellVersion={Constants.expoConfig?.version ?? null} loadedFrom={loadedFrom} onClose={close} />
+}
+
+const styles = StyleSheet.create({
+  body: { gap: SPACING.lg, paddingHorizontal: SPACING.xl, paddingBottom: SPACING.xl },
+  warning: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.medium },
+})

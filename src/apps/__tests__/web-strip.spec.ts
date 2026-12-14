@@ -10,6 +10,7 @@ import React from 'react'
 import { Platform } from 'react-native'
 
 import { mountScreen } from '../../testing/mount.js'
+import { IPAD_LANDSCAPE, setTestViewport } from '../../testing/viewport-control.js'
 import { resetRouterStub, setTestPathname } from '../../testing/native-stubs/expo-router.js'
 import { ShellFrame } from '../../shell/ShellFrame.js'
 import { useAppStore } from '../app-store.js'
@@ -59,6 +60,8 @@ function frame(child: React.ReactElement): ReturnType<typeof mountScreen> {
 
 beforeEach(() => {
   resetRouterStub()
+  // A desktop-wide window: the strip's ⋯ (About this app) is always there, so Refresh needs the room to stay inline.
+  setTestViewport(IPAD_LANDSCAPE)
   env.rail = true
   useWebStripStore.setState(IDLE)
   useAppStore.setState({ hydrated: true, launchSettled: true, launchPreference: 'last', active: { appId: 'admin' } })

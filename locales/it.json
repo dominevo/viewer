@@ -5174,6 +5174,24 @@
       "tokensControl": "Dimensioni di controlli e icone",
       "typeSample": "Ma la volpe col suo balzo",
       "opensWith": "I fogli si aprono dal loro pulsante, o al caricamento con ?open=<id blocco>."
+    },
+    "versions": {
+      "hub": "Hub",
+      "hubName": "Server",
+      "apps": "App",
+      "aboutApp": "Informazioni sull'app",
+      "version": "Versione",
+      "build": "Build",
+      "builtFor": "Creata per host API",
+      "hostApi": "Host API di questa app",
+      "addonVersion": "Versione addon",
+      "providedBy": "Fornita da",
+      "loadedFrom": "Caricata da",
+      "fromCache": "cache",
+      "needsUpdate": "Richiede aggiornamento app",
+      "needsUpdateDetail": "Creata per host API {{required}}, questa app ha {{host}}.",
+      "fromHub": "hub",
+      "unknown": "Sconosciuta"
     }
   },
   "prototype": {
