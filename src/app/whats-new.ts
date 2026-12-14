@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.91',
+    date: '2026-12-14',
+    notes: {
+      en: [
+        'The menu shows you and your server in one row, with a LAN or Remote badge.',
+        'The app icon shows the connection state and a bell when notifications are on.',
+        'Saved servers you are not connected to show whether they are reachable.',
+        'Going back from General settings reopens the menu.',
+      ],
+      it: [
+        'Il menu mostra te e il server in una sola riga, con il badge LAN o Remoto.',
+        'L’icona dell’app mostra lo stato della connessione e una campanella per le notifiche.',
+        'I server salvati a cui non sei connesso mostrano se sono raggiungibili.',
+        'Tornando indietro dalle Impostazioni generali il menu si riapre.',
+      ],
+    },
+  },
+  {
     version: '0.1.90',
     date: '2026-12-14',
     notes: {
