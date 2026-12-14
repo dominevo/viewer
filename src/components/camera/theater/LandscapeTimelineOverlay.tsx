@@ -113,6 +113,10 @@ const styles = StyleSheet.create({
    * not left to two literals in two files.
    */
   root: {
+    // Clip to the box: closed, the panel sits just past the right edge, and a
+    // parent with side padding (the wall's notch inset) would show its left
+    // part as a strip of timeline beside the picture.
+    overflow: 'hidden',
     zIndex: DRAWER_OVERLAY_Z,
     elevation: DRAWER_OVERLAY_Z,
   },

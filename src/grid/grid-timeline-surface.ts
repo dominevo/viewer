@@ -39,6 +39,7 @@
 import type { ViewStyle } from 'react-native'
 
 import type { DetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
+import { drawerWidth } from '../components/camera/theater/landscape-drawer-geometry.js'
 
 /**
  * Fraction of the timeline column's height the WALL keeps in `stack`.
@@ -70,6 +71,7 @@ export function gridWallSlotStyle(
   shape: DetailLayoutMode,
   stackHeight: number,
   chromeHidden = false,
+  fillPush = 0,
 ): ViewStyle {
   // Chrome off — the wall takes the whole surface in every shape. `stack` is
   // the one that would otherwise get this wrong: its box is a FIXED fraction of
@@ -82,8 +84,43 @@ export function gridWallSlotStyle(
     case 'stack':
       return { width: '100%', height: stackHeight }
     case 'fill':
-      return { flex: 1, minHeight: 0, width: '100%' }
+      // The drawer floats over the slot, so the wall gives its width back
+      // explicitly: `fillPush` is 0 while the drawer is closed (the wall has the
+      // whole screen) and the panel's width while it is open.
+      return fillPush > 0
+        ? { flex: 1, minHeight: 0, minWidth: 0, marginRight: fillPush }
+        : { flex: 1, minHeight: 0, width: '100%' }
   }
+}
+
+/**
+ * How much of the window's width the wall gives up to the timeline: nothing
+ * while the chrome is hidden (only the handle floats at the edge), the panel's
+ * width while it is open. `wide` has a real rail (a sibling, so the wall's
+ * `flex: 1` already takes the rest); `fill` has the drawer, which floats over
+ * the slot and is the shape that needs the wall to be pushed; `stack` is a band
+ * below, not a width.
+ */
+export function gridWallPush(input: {
+  readonly shape: DetailLayoutMode
+  readonly chromeHidden: boolean
+  readonly windowWidth: number
+  readonly railWidth: number
+}): number {
+  if (input.chromeHidden) return 0
+  switch (input.shape) {
+    case 'wide':
+      return input.railWidth
+    case 'fill':
+      return drawerWidth(input.windowWidth)
+    case 'stack':
+      return 0
+  }
+}
+
+/** The width the wall keeps: the window minus {@link gridWallPush}. */
+export function gridWallWidth(input: Parameters<typeof gridWallPush>[0]): number {
+  return Math.max(0, input.windowWidth - gridWallPush(input))
 }
 
 /**

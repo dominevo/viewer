@@ -58,8 +58,9 @@ import { useWallTransport } from '../../recording/use-wall-transport.js'
 import { useScopeExportSelection } from '../../recording/use-export-selection.js'
 import type { SelectionTarget } from '../../recording/selection-commit.js'
 import type { DetailLayoutMode } from '../../screens/camera-detail/detail-layout.js'
-import { GRID_WALL_SLOT_TEST_ID, gridWallSlotStyle } from '../../grid/grid-timeline-surface.js'
+import { GRID_WALL_SLOT_TEST_ID, gridWallPush, gridWallSlotStyle } from '../../grid/grid-timeline-surface.js'
 import { View } from 'react-native'
+import { useViewportSize } from '../../hooks/use-viewport-size.js'
 import { log } from '../../lib/logger.js'
 import { VIEWER_PLAYBACK_TELEMETRY } from '../../recording/playback-telemetry.js'
 
@@ -147,9 +148,16 @@ export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Elemen
   const exportSelection = useScopeExportSelection(targets, playback)
 
   const primaryId = deviceIds[0] ?? NO_CAMERA
+  // `fill` is the landscape phone: the timeline is a drawer floating over the
+  // wall. Closed, the wall has the whole screen; open, the wall is pushed aside
+  // by the panel's width instead of being covered by it.
+  const { width: windowWidth } = useViewportSize()
+  const fillPush = layoutMode === 'fill'
+    ? gridWallPush({ shape: layoutMode, chromeHidden, windowWidth, railWidth: railWidth ?? 0 })
+    : 0
   const wallSlot = useMemo(
-    () => gridWallSlotStyle(layoutMode, wallStackHeight, chromeHidden),
-    [layoutMode, wallStackHeight, chromeHidden],
+    () => gridWallSlotStyle(layoutMode, wallStackHeight, chromeHidden, fillPush),
+    [layoutMode, wallStackHeight, chromeHidden, fillPush],
   )
 
   return (
@@ -158,6 +166,10 @@ export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Elemen
       railWidth={railWidth}
       chromeHidden={chromeHidden}
       hideBack={hideBack}
+      // The `fill` drawer follows the same flag as every other shape's chrome,
+      // and sits BESIDE the wall (the wall was pushed aside), not over it.
+      drawerExpanded={!chromeHidden}
+      drawerBeside
       // The wall, in the slot the player would occupy on camera-detail. Wrapped
       // in a box because the slot's own style was written for a fixed-size
       // picture (`stream-slot.ts`): in `wide` it centres its child and in
