@@ -22,9 +22,14 @@ describe('testPushInput', () => {
       cameraDeviceId: 12,
     })
   })
-  it('never sends live, which is not available yet', () => {
-    expect(testPushInput(7, 'inst', { kinds: ['live'], cameraDeviceId: 12 })).toEqual({ deviceId: 7, installationId: 'inst' })
-    expect(sendableKinds(['live', 'gif'])).toEqual(['gif'])
+  it('sends live like any other kind', () => {
+    expect(testPushInput(7, 'inst', { kinds: ['live'], cameraDeviceId: 12 })).toEqual({
+      deviceId: 7,
+      installationId: 'inst',
+      mediaKinds: ['live'],
+      cameraDeviceId: 12,
+    })
+    expect(sendableKinds(['live', 'gif'])).toEqual(['gif', 'live'])
   })
   it('omits the camera when none is picked', () => {
     expect(testPushInput(7, 'inst', { kinds: ['gif'], cameraDeviceId: null })).not.toHaveProperty('cameraDeviceId')
@@ -32,10 +37,10 @@ describe('testPushInput', () => {
 })
 
 describe('draft', () => {
-  it('toggles a kind on and off and ignores live', () => {
+  it('toggles a kind on and off, live included', () => {
     expect(toggleKind([], 'gif')).toEqual(['gif'])
     expect(toggleKind(['gif'], 'gif')).toEqual([])
-    expect(toggleKind(['gif'], 'live')).toEqual(['gif'])
+    expect(toggleKind(['gif'], 'live')).toEqual(['gif', 'live'])
   })
   it('needs a camera only when a kind is asked', () => {
     expect(testPushReady({ kinds: [], cameraDeviceId: null })).toBe(true)

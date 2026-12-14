@@ -22,7 +22,6 @@ import { getBoundHubClient } from '../../notifications/registration/runtime.js'
 import {
   KIND_LABEL_KEYS,
   TEST_PUSH_KINDS,
-  TEST_PUSH_PENDING_KINDS,
   TEST_PUSH_TIMEOUT_MS,
   mediaLines,
   statusKey,
@@ -58,7 +57,6 @@ export function TestPushPanel(): React.JSX.Element {
   const options: readonly ChipOption<TestPushKind>[] = TEST_PUSH_KINDS.map((kind) => ({
     value: kind,
     label: t(KIND_LABEL_KEYS[kind]),
-    disabled: TEST_PUSH_PENDING_KINDS.includes(kind),
   }))
 
   const send = async (): Promise<void> => {
@@ -92,7 +90,6 @@ export function TestPushPanel(): React.JSX.Element {
           onToggle={(kind) => setKinds(toggleKind(kinds, kind))}
           disabled={sending}
         />
-        <Text style={{ color: colors.foregroundSubtle, fontSize: TYPOGRAPHY.size.sm }}>{t('v2.testPush.liveSoon')}</Text>
         <Text style={{ color: colors.foreground, fontSize: TYPOGRAPHY.size.md }}>{t('v2.testPush.cameraLabel')}</Text>
         <DeviceValueField
           kind="device"

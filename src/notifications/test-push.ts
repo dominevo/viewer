@@ -7,9 +7,6 @@ import type { CapInput, CapOutput } from '../data/cap-types.js'
 export const TEST_PUSH_KINDS = ['image', 'gif', 'video', 'live'] as const
 export type TestPushKind = (typeof TEST_PUSH_KINDS)[number]
 
-/** Kinds shown but not sendable yet (the hub cannot attach a live page to a push). */
-export const TEST_PUSH_PENDING_KINDS: readonly TestPushKind[] = ['live']
-
 /** The UI waits this long for the hub: a gif or a video is rendered before the send (the hub says 5 to 15 s). */
 export const TEST_PUSH_TIMEOUT_MS = 30_000
 
@@ -29,14 +26,13 @@ export const KIND_LABEL_KEYS: Readonly<Record<TestPushKind, string>> = {
   live: 'v2.testPush.kindLive',
 }
 
-/** The kinds that can really be sent, in the fixed order of {@link TEST_PUSH_KINDS}. */
+/** The picked kinds, in the fixed order of {@link TEST_PUSH_KINDS}. */
 export function sendableKinds(kinds: readonly TestPushKind[]): readonly TestPushKind[] {
-  return TEST_PUSH_KINDS.filter((kind) => kinds.includes(kind) && !TEST_PUSH_PENDING_KINDS.includes(kind))
+  return TEST_PUSH_KINDS.filter((kind) => kinds.includes(kind))
 }
 
-/** Flip one kind in the draft; a pending kind never enters it. */
+/** Flip one kind in the draft. */
 export function toggleKind(kinds: readonly TestPushKind[], kind: TestPushKind): readonly TestPushKind[] {
-  if (TEST_PUSH_PENDING_KINDS.includes(kind)) return kinds
   return sendableKinds(kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind])
 }
 
