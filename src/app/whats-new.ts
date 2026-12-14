@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.99',
+    date: '2026-12-14',
+    notes: {
+      en: [
+        'Reorder and hide the apps in the side bar: long press it, or Settings → Apps.',
+        'Walls get a Custom layout: make a camera bigger in the new size editor.',
+      ],
+      it: [
+        'Riordina e nascondi le app nella barra: tieni premuto, o Impostazioni → App.',
+        'Le griglie hanno un layout Personalizzato: ingrandisci una camera nel nuovo editor.',
+      ],
+    },
+  },
+  {
     version: '0.1.98',
     date: '2026-12-14',
     notes: {
