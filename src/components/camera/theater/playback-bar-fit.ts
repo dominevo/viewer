@@ -81,12 +81,13 @@
  * capture block or button, plus the overflow button where the quality
  * selector lives — armed too, so it stays reachable while a clip is taken).
  * On a host that cannot wrap, the jog and the step therefore go BEFORE the
- * speed chip or the capture does, and the order is by MODE: idle, the jog
- * survives down to about 320 pt (small density) without the selector offered;
- * with the selector offered, and while a capture or selection is armed (the
- * pair plus the overflow button holding the selector), a non-wrap host sheds
- * the jog at 390 pt and below. The play button stays centred in every case:
- * the sides are equal-weight.
+ * speed chip or the capture does. The fit takes the worst of the idle and the
+ * armed side, so it is the same in every state. Without the selector (small
+ * density, no wrap, first-paint estimates) the jog is kept down to about 300 pt
+ * and the step is shed first; a MEASURED speed chip wider than the estimate
+ * moves that edge up. With the selector offered the jog is shed at 390 pt and
+ * below. The 240 pt drawer overflows its floor rung at any density, as before.
+ * The play button stays centred in every case: the sides are equal-weight.
  */
 
 import { SPACING } from '../../../theme/tokens.js'

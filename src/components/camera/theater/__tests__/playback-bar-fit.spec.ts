@@ -537,3 +537,21 @@ describe('a non-wrap host with the quality chip prices the armed pair AND the me
     }
   })
 })
+
+describe('the jog on a non-wrap host, small density, no selector (planning#1216)', () => {
+  it('is kept from 320pt up while the frame-step pair goes first (first-paint estimates)', () => {
+    for (const width of [320, 360, 390]) {
+      const fit = playbackBarFit(width, fixedFull(width, 'small'))
+      expect(fit.allowJog, String(width)).toBe(true)
+      expect(fit.allowStep, String(width)).toBe(false)
+    }
+  })
+
+  it('a measured speed chip wider than the estimate moves the edge up: the fit still holds', () => {
+    for (const width of [320, 360, 390]) {
+      const host: PlaybackBarHost = { ...fixedFull(width, 'small'), measured: { rate: 120 } }
+      const fit = playbackBarFit(width, host)
+      if (fit !== NARROWEST_TIER) expect(estimateWidestBar(fit, width, host), String(width)).toBeLessThanOrEqual(width)
+    }
+  })
+})
