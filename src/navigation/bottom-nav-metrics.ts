@@ -32,10 +32,10 @@
  */
 export const BOTTOM_NAV_ROW_HEIGHT = 60
 
-/** Glyph size (pt) of an entry. The shell rail draws its entries with the same two numbers. */
+/** Glyph size (pt) of a bottom bar entry. The shell rail has its own, larger size (`SHELL_RAIL_ICON_SIZE`). */
 export const BOTTOM_NAV_ICON_SIZE = 22
 
-/** Label font size (pt) under the glyph; the shell rail's labels read the same constant. */
+/** Label font size (pt) under a bottom bar glyph. */
 export const BOTTOM_NAV_LABEL_SIZE = 10
 
 /** Gap under the capsule when the device reports no bottom inset. */
