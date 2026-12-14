@@ -4,6 +4,7 @@
  * `GridLiveEmbed.tsx`; uses the web postMessage bridge instead of RN
  * injectedJavaScript. Reconnect self-heals on browser online/visibility events.
  */
+import { initialPageLayout, livePageLayout } from './custom-layout-gate.js'
 import { useLiveHubUrl } from '../connection/use-live-hub-url.js'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, ActivityIndicator, Pressable, StyleSheet } from 'react-native'
@@ -120,7 +121,7 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
             serverUrl,
             token: token ?? '',
             deviceIds: devices,
-            options: { showName, quality, layout: layout === 'custom' ? 'auto' : layout },
+            options: { showName, quality, layout: initialPageLayout(layout) },
             muted: true,
             paused: false,
             highlight,
@@ -260,7 +261,7 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
     postCommand({ kind: 'setSizes', value: sizes ?? {} })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sizesKey, hotSizes])
-  const pageLayout = layout === 'custom' && !hotSizes ? 'auto' : layout
+  const pageLayout = livePageLayout(layout, hotSizes)
   useEffect(() => postCommand({ kind: 'setLayout', value: pageLayout }), [pageLayout, postCommand])
   useEffect(() => postCommand({ kind: 'setShowName', value: showName }), [showName, postCommand])
   useEffect(() => {

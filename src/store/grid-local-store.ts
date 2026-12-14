@@ -46,7 +46,7 @@ export interface GridLocal {
   readonly quality?: StreamQuality
   /** Wall layout on this screen (landscape). Absent ⇒ 'auto'. */
   readonly layout?: GridLayout
-  /** The same, held upright — each orientation keeps its own mode. Absent ⇒ 'auto'. */
+  /** The same, held upright — each orientation keeps its own mode. Absent ⇒ the landscape pick. */
   readonly layoutPortrait?: GridLayout
   /** Toolbar position on this device. Absent ⇒ 'auto'. */
   readonly toolbar?: ToolbarPosition
@@ -90,7 +90,12 @@ function compact(entry: GridLocal): GridLocal {
   if (entry.audioOnIds && entry.audioOnIds.length > 0) next.audioOnIds = entry.audioOnIds
   if (entry.quality) next.quality = entry.quality
   if (entry.layout !== undefined && entry.layout !== 'auto') next.layout = entry.layout
-  if (entry.layoutPortrait !== undefined && entry.layoutPortrait !== 'auto') next.layoutPortrait = entry.layoutPortrait
+  // Portrait falls back to the landscape pick when absent, so an explicit
+  // 'auto' must survive while landscape holds a non-auto mode.
+  const landscapePinned = next.layout !== undefined
+  if (entry.layoutPortrait !== undefined && (entry.layoutPortrait !== 'auto' || landscapePinned)) {
+    next.layoutPortrait = entry.layoutPortrait
+  }
   if (entry.toolbar !== undefined && entry.toolbar !== 'auto') {
     next.toolbar = entry.toolbar
     const offset = entry.toolbarOffset === undefined ? TOOLBAR_OFFSET_DEFAULT : clampOffset(entry.toolbarOffset)
@@ -120,7 +125,11 @@ export function withGridQuality(entry: GridLocal, quality: StreamQuality): GridL
 
 /** Set the wall's layout ('auto' is stored as absence). */
 export function withGridLayout(entry: GridLocal, layout: GridLayout, orientation: Orientation = 'landscape'): GridLocal {
-  return compact(orientation === 'portrait' ? { ...entry, layoutPortrait: layout } : { ...entry, layout })
+  if (orientation === 'portrait') return compact({ ...entry, layoutPortrait: layout })
+  // Copy-on-write: an entry that has only a landscape pick is shared by both
+  // orientations, so pin portrait to it before landscape moves.
+  const pinned = entry.layoutPortrait === undefined && entry.layout !== undefined ? entry.layout : entry.layoutPortrait
+  return compact({ ...entry, layout, ...(pinned !== undefined ? { layoutPortrait: pinned } : {}) })
 }
 
 /** Set the toolbar position ('auto' is stored as absence) and where along the
@@ -146,7 +155,8 @@ export function resolveGridToolbarOffset(entry: GridLocal | undefined): number {
 
 /** The wall's effective layout on this device: the stored pick, or 'auto'. */
 export function resolveGridLayout(entry: GridLocal | undefined, orientation: Orientation = 'landscape'): GridLayout {
-  return (orientation === 'portrait' ? entry?.layoutPortrait : entry?.layout) ?? 'auto'
+  if (orientation === 'portrait') return entry?.layoutPortrait ?? entry?.layout ?? 'auto'
+  return entry?.layout ?? 'auto'
 }
 
 /** The wall's effective tier: the stored pick, or the default. */
@@ -191,7 +201,7 @@ export function parseGridLocalEntry(raw: unknown): GridLocal | null {
   if (isStreamQuality(raw.quality)) next.quality = raw.quality
   const layout = parseStoredLayout(raw.layout)
   if (layout !== null) next.layout = layout
-  const layoutPortrait = parseStoredLayout(raw.layoutPortrait)
+  const layoutPortrait = raw.layoutPortrait === 'auto' ? 'auto' : parseStoredLayout(raw.layoutPortrait)
   if (layoutPortrait !== null) next.layoutPortrait = layoutPortrait
   const toolbar = parseToolbarPosition(raw.toolbar)
   if (toolbar !== null && toolbar !== 'auto') {

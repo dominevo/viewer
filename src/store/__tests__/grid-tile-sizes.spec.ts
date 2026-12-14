@@ -59,4 +59,19 @@ describe('the layout mode is per orientation too', () => {
     const e = withGridLayout(withGridLayout({}, 'custom', 'landscape'), 'auto', 'landscape')
     expect(resolveGridLayout(e, 'landscape')).toBe('auto')
   })
+  it('an old entry with only `layout: 3` is 3 in portrait too', () => {
+    const doc = parseGridLocal(JSON.stringify({ byId: { g: { layout: 3 } } }))
+    expect(resolveGridLayout(doc.byId.g, 'portrait')).toBe(3)
+    expect(resolveGridLayout(doc.byId.g, 'landscape')).toBe(3)
+  })
+  it('a write to one orientation never changes the other (copy-on-write)', () => {
+    const old = { layout: 3 as const }
+    const landscapeMoved = withGridLayout(old, 4, 'landscape')
+    expect(resolveGridLayout(landscapeMoved, 'portrait')).toBe(3)
+    const portraitAuto = withGridLayout(old, 'auto', 'portrait')
+    expect(resolveGridLayout(portraitAuto, 'portrait')).toBe('auto')
+    expect(resolveGridLayout(portraitAuto, 'landscape')).toBe(3)
+    const doc = parseGridLocal(JSON.stringify({ byId: { g: portraitAuto } }))
+    expect(resolveGridLayout(doc.byId.g, 'portrait')).toBe('auto')
+  })
 })

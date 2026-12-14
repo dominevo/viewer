@@ -14,6 +14,7 @@
  * TLS caveat (same as LiveViewWebView): WKWebView rejects untrusted certs — the
  * operator must use a trusted cert (or http) for the hub origin.
  */
+import { initialPageLayout, livePageLayout } from './custom-layout-gate.js'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toAppStateStatus } from '../lib/app-state-status.js'
 import {
@@ -207,7 +208,7 @@ export function GridLiveEmbed({
             serverUrl,
             token: token ?? '',
             deviceIds: devices,
-            options: { showName, quality, layout: layout === 'custom' ? 'auto' : layout },
+            options: { showName, quality, layout: initialPageLayout(layout) },
             // Audio is driven by audioOnIds; pause by pausedIds. The legacy
             // `muted`/`paused` flags are ignored by the embed (config-shape compat).
             muted: true,
@@ -273,7 +274,7 @@ export function GridLiveEmbed({
     webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setSizes', value: sizes ?? {} }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sizesKey, hotSizes])
-  const pageLayout = layout === 'custom' && !hotSizes ? 'auto' : layout
+  const pageLayout = livePageLayout(layout, hotSizes)
   useEffect(() => {
     webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setLayout', value: pageLayout }))
   }, [pageLayout])

@@ -23,7 +23,7 @@
  * setState-in-effect re-seeding.
  */
 import React, { useState } from 'react'
-import { Platform, Text, StyleSheet } from 'react-native'
+import { Platform, Text, StyleSheet, useWindowDimensions } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { Zap, Filter, Tag, SquareDashed } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
@@ -39,6 +39,8 @@ import {
 import { buildGridShareUrl, type GridShareParams, type ShareHighlight } from '../../grid-embed/share-url.js'
 import { fillTokenPlaceholder, withTokenPlaceholder } from '../../data/account-tokens.js'
 import { gridCardYaml } from '../../data/share-snippets.js'
+import { orientationOf } from '../../store/grid-tile-sizes.js'
+import { layoutToChoice, type LayoutChoice } from './share-layout.js'
 import { useServer } from '../../app/ServerProvider.js'
 import { useSettings } from '../../data/use-settings.js'
 import {
@@ -59,7 +61,6 @@ import { QUALITY_ORDER, qualityLabelKey } from '../camera/stream-quality-labels.
 import { Button } from '../ui/Button.js'
 
 /** Layout choices as segmented-control string values ('auto' | column count). */
-type LayoutChoice = 'auto' | '2' | '3' | '4'
 
 /** What the snippet is: the embed link, or the Home Assistant card. */
 type SnippetFormat = 'link' | 'ha'
@@ -99,12 +100,13 @@ function ShareDialogBody({ grid, local, onClose }: ShareDialogBodyProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const { server } = useServer()
+  const { width, height } = useWindowDimensions()
   const { settings } = useSettings()
   const serverUrl = server?.serverUrl ?? null
 
   const storedLocal = useGridLocalStore((s) => s.local.byId[grid.id])
   const gridLocal = local ?? storedLocal ?? EMPTY_GRID_LOCAL
-  const seed = resolveGridOptions(grid.options, resolveGridLayout(gridLocal))
+  const seed = resolveGridOptions(grid.options, resolveGridLayout(gridLocal, orientationOf(width, height)))
 
   // Share-time view snapshot, seeded from the grid's persisted settings.
   // Edits here never write back to the grid.
@@ -264,14 +266,6 @@ function ShareDialogBody({ grid, local, onClose }: ShareDialogBodyProps) {
       <Button label={t('v2.tokens.done')} kind="secondary" onPress={onClose} testID="grid-share-close" />
     </KeyboardAwareScrollView>
   )
-}
-
-// A shared link has no size editor behind it, so a Custom wall is shared as Auto.
-function layoutToChoice(layout: 'auto' | 'custom' | number): LayoutChoice {
-  if (layout === 2) return '2'
-  if (layout === 3) return '3'
-  if (layout === 4) return '4'
-  return 'auto'
 }
 
 function choiceToLayout(choice: LayoutChoice): 'auto' | number {
