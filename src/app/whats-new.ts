@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.93',
+    date: '2026-12-14',
+    notes: {
+      en: [
+        'Sign-in shows every address of a hub; pick LAN, http or public.',
+        'About lists every component with its version and update state.',
+        'The desktop app installs viewer updates again.',
+      ],
+      it: [
+        "L'accesso mostra tutti gli indirizzi di un hub: scegli LAN, http o pubblico.",
+        'Informazioni elenca ogni componente con versione e stato di aggiornamento.',
+        "L'app desktop installa di nuovo gli aggiornamenti del viewer.",
+      ],
+    },
+  },
+  {
     version: '0.1.92',
     date: '2026-12-14',
     notes: {
