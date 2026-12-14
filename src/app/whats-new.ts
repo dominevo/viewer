@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.92',
+    date: '2026-12-14',
+    notes: {
+      en: ['On iPhone, the expanded notification shows its photos and clips again.'],
+      it: ['Su iPhone la notifica espansa mostra di nuovo foto e clip.'],
+    },
+  },
+  {
     version: '0.1.91',
     date: '2026-12-14',
     notes: {
