@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.90',
+    date: '2026-12-14',
+    notes: {
+      en: [
+        'Settings → About lists the hub version and the version of every app.',
+        'Each app has an About sheet in its ⋯ menu.',
+        'An app tile shows a mark when the app needs a newer viewer.',
+      ],
+      it: [
+        'Impostazioni → Info mostra la versione dell’hub e di ogni app.',
+        'Ogni app ha una scheda Info nel suo menu ⋯.',
+        'Il riquadro di un’app mostra un segno se serve un viewer più recente.',
+      ],
+    },
+  },
+  {
     version: '0.1.89',
     date: '2026-12-14',
     notes: {
