@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.88',
+    date: '2026-12-14',
+    notes: {
+      en: [
+        'Long-press a notification to see its picture or clip again.',
+        'Notifications show the picture first; if it fails, the clip is used.',
+      ],
+      it: [
+        'Tieni premuta una notifica per rivedere la sua foto o clip.',
+        'Le notifiche mostrano prima la foto; se fallisce, usano la clip.',
+      ],
+    },
+  },
+  {
     version: '0.1.87',
     date: '2026-12-14',
     notes: {
