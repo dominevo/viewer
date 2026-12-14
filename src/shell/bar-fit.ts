@@ -61,6 +61,11 @@ export interface BarFitInput {
    * always drawn, and they close the overflow list after what the fit moved.
    */
   readonly pinned?: readonly ShellActionDecl[];
+  /**
+   * The right-hand actions, `⋯` and badges are drawn in ONE glass pill (`actionsStyle: 'bar'`,
+   * planning#1219): no gap between them, and the pill's own padding is added once.
+   */
+  readonly pill?: boolean;
 }
 
 export interface BarFit {
@@ -70,13 +75,29 @@ export interface BarFit {
   readonly used: number;
 }
 
+/** The glass pill's side padding (`GlassActionBar`), both sides, and the badges' own inset in it. */
+const PILL_CHROME_X = 2 * SPACING.sm;
+const PILL_BADGES_INSET = 2 * SPACING.sm;
+
 /** What the bar needs in a row, spacer included at its 0 minimum. */
 export function barWidth(
   left: readonly ShellActionDecl[],
   inline: readonly ShellActionDecl[],
   hasOverflow: boolean,
   rightWidth: number,
+  pill = false,
 ): number {
+  if (pill) {
+    const leading = [BAR_BACK_HIT - BAR_BACK_PULL, ...left.map(actionWidth)];
+    const group = [
+      ...inline.map(actionWidth),
+      ...(hasOverflow ? [BAR_HIT] : []),
+      ...(rightWidth > 0 ? [rightWidth + PILL_BADGES_INSET] : []),
+    ];
+    const groupWidth = group.length === 0 ? 0 : group.reduce((sum, w) => sum + w, 0) + PILL_CHROME_X;
+    const all = group.length === 0 ? leading : [...leading, groupWidth];
+    return all.reduce((sum, w) => sum + w, 0) + (all.length - 1) * BAR_TIGHT_GAP;
+  }
   const widths = [
     BAR_BACK_HIT - BAR_BACK_PULL,
     ...left.map(actionWidth),
@@ -98,18 +119,19 @@ function dropLowest(list: readonly ShellActionDecl[]): readonly ShellActionDecl[
 
 export function fitBarActions(input: BarFitInput): BarFit {
   const { available, left, actions, rightWidth } = input;
+  const pill = input.pill === true;
   const pinned = input.pinned ?? [];
   let inline = actions;
   while (
     inline.length > 0 &&
-    barWidth(left, inline, inline.length < actions.length || pinned.length > 0, rightWidth) >
+    barWidth(left, inline, inline.length < actions.length || pinned.length > 0, rightWidth, pill) >
       available
   ) {
     inline = dropLowest(inline);
   }
   // The menu lists what moved in the order the bar declared it, then what is pinned there.
   const overflow = [...actions.filter((a) => !inline.includes(a)), ...pinned];
-  return { inline, overflow, used: barWidth(left, inline, overflow.length > 0, rightWidth) };
+  return { inline, overflow, used: barWidth(left, inline, overflow.length > 0, rightWidth, pill) };
 }
 
 /** The title keeps at least this much room before an action moves behind `⋯`. */

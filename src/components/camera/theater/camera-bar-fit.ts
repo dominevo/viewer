@@ -24,6 +24,8 @@ export interface CameraBarFitInput {
   readonly dayCaption: string
   /** Actions that sit behind `⋯` on a phone whatever the room (the camera switch). */
   readonly pinned?: readonly ShellActionDecl[]
+  /** The actions and badges share one glass pill (planning#1219). */
+  readonly pill?: boolean
 }
 
 export interface CameraBarLayout {
@@ -38,12 +40,12 @@ function withDateCaption(left: readonly ShellActionDecl[], caption: string): rea
 }
 
 function layout(input: CameraBarFitInput, caption: string): CameraBarLayout {
-  const { available, actions, qualityLabel, rightWidth, pinned } = input
+  const { available, actions, qualityLabel, rightWidth, pinned, pill } = input
   const left = withDateCaption(input.left, caption)
   const captioned = actions.map((a) =>
     a.id === 'quality' && qualityLabel !== undefined ? { ...a, caption: qualityLabel } : a,
   )
-  const fit = fitBarActions({ available, left, actions: captioned, rightWidth, ...(pinned === undefined ? {} : { pinned }) })
+  const fit = fitBarActions({ available, left, actions: captioned, rightWidth, ...(pinned === undefined ? {} : { pinned }), ...(pill === true ? { pill } : {}) })
   return { fit, left, dateCaption: caption }
 }
 

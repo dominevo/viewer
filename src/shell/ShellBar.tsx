@@ -25,6 +25,7 @@ import {
   BAR_ICON,
   inlineActionCount,
 } from "./bar-fit.js";
+import { GlassActionBar } from "../components/ui/GlassActionBar.js";
 import { useHeaderOverflowMenu } from "../components/ui/HeaderOverflowMenu.js";
 import type { ShellActionDecl } from "./shell-frame-types.js";
 
@@ -117,6 +118,8 @@ export interface ShellBarProps {
   readonly overflowActions?: readonly ShellActionDecl[];
   /** Non-button content after the actions (status badges). */
   readonly right?: React.ReactNode;
+  /** `bar`: actions, `⋯` and `right` share ONE glass pill (the Cameras card's bar). Absent = loose. */
+  readonly actionsStyle?: "bar";
   /** An app's own logo, between the leading controls and the title. */
   readonly logo?: React.ReactNode;
   /** Menus the bar hosts. */
@@ -136,6 +139,7 @@ export const ShellBar = memo(function ShellBar({
   actions,
   overflowActions,
   right,
+  actionsStyle,
   logo,
   trailing,
 }: ShellBarProps): React.JSX.Element {
@@ -193,12 +197,18 @@ export const ShellBar = memo(function ShellBar({
       ) : (
         <View style={styles.spacer} />
       )}
-      {shown.map((action) => (
-        <View key={action.id} ref={action.anchorRef} collapsable={false}>
-          <RootActionButton action={action} />
-        </View>
-      ))}
-      {right}
+      {actionsStyle === "bar" && (shown.length > 0 || (right !== undefined && right !== null)) ? (
+        <GlassActionBar testID={`${testID}-actions`} items={shown} trailing={right} />
+      ) : (
+        <>
+          {shown.map((action) => (
+            <View key={action.id} ref={action.anchorRef} collapsable={false}>
+              <RootActionButton action={action} />
+            </View>
+          ))}
+          {right}
+        </>
+      )}
       {moved.length > 0 ? overflow.menu : null}
       {trailing}
     </View>

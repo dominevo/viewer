@@ -22,7 +22,6 @@ import {
   useStatusDetail,
 } from './camera/StatusDetailPopover.js'
 import { batteryDetailLines, networkLinkDetailLines } from './camera/status-detail-lines.js'
-import { StreamBadge, streamBadgeVisible } from './camera/StreamBadge.js'
 import { networkLinkAskable, useNetworkLink } from '../data/use-network-link.js'
 import { useDeviceCapNames } from '../data/use-device-cap-names.js'
 import { useMotionHighlight } from '../data/use-motion.js'
@@ -306,17 +305,6 @@ export const CameraCard = React.memo(function CameraCard({
           {networkLinkBadgeVisible(networkLink) && networkLink ? (
             <StatusBadgeButton subject="link" lines={networkLinkDetailLines(networkLink)} controller={status}>
               <NetworkLinkBadge link={networkLink} colors={colors} />
-            </StatusBadgeButton>
-          ) : null}
-          {/* Neither of the two above: the card would have no way to be opened,
-              and with it the stream numbers would be unreachable on exactly the
-              cameras most likely to be debugged — the wired ones. */}
-          {streamBadgeVisible({
-            batteryVisible: Boolean(isBattery && battery),
-            linkVisible: Boolean(networkLinkBadgeVisible(networkLink) && networkLink),
-          }) ? (
-            <StatusBadgeButton subject="stream" lines={[]} controller={status}>
-              <StreamBadge colors={colors} />
             </StatusBadgeButton>
           ) : null}
         </View>

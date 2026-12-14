@@ -268,6 +268,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
       actions,
       qualityLabel: qualityWord,
       rightWidth,
+      pill: true,
       ...(cameraAction === undefined ? {} : { pinned: [cameraAction] }),
       compactCaption: dateCompactLabel?.() ?? dayCaption,
       dayCaption,
@@ -276,7 +277,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
   }, [actions, qualityWord, cameraAction, phone, available, leftActions, rightWidth, dateCompactLabel, dateDayLabel, dateCaption])
 
   useShellHeader(
-    { back: onBack, leftActions: left, actions: fit.inline, overflowActions: fit.overflow, right },
+    { back: onBack, leftActions: left, actions: fit.inline, actionsStyle: 'bar', overflowActions: fit.overflow, right },
     enabled,
   )
 

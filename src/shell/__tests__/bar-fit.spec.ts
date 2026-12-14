@@ -94,3 +94,18 @@ describe('fitBarActions', () => {
     expect(narrow.used).toBeLessThanOrEqual(320)
   })
 })
+
+describe('pill mode (planning#1219): actions, ⋯ and badges share one glass pill', () => {
+  it('costs the pill padding once and no gaps inside it', () => {
+    const plain = fitBarActions({ ...PHONE, available: 1000, actions: RIGHT.slice(0, 3), rightWidth: 0 })
+    const pill = fitBarActions({ ...PHONE, available: 1000, actions: RIGHT.slice(0, 3), rightWidth: 0, pill: true })
+    // 3 actions: 2 inner gaps (16) vanish, 2 * SPACING.sm of padding is added.
+    expect(pill.used).toBe(plain.used - 2 * 8 + 16)
+  })
+
+  it('still moves the lowest priorities behind ⋯ and never overflows the line', () => {
+    const fit = fitBarActions({ ...PHONE, available: 340 - 24, actions: RIGHT, pill: true })
+    expect(fit.overflow.length).toBeGreaterThan(0)
+    expect(fit.used).toBeLessThanOrEqual(340 - 24)
+  })
+})

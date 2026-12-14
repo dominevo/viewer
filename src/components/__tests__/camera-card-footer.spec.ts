@@ -89,9 +89,9 @@ describe('camera card footer', () => {
     const actions = readFileSync(join(process.cwd(), 'src', 'components', 'CameraCardActions.tsx'), 'utf8')
     expect(card.match(/<CameraCardActions\b/g) ?? []).toHaveLength(1)
     expect(card).not.toMatch(/<GlassButton\b|<Heart\b/)
-    expect(actions.match(/<GlassPressable\b/g) ?? []).toHaveLength(3)
-    expect(actions.match(/<GlassSurface\b/g) ?? []).toHaveLength(1)
-    expect(actions).not.toMatch(/<GlassButton\b/)
+    // The bar is the shared GlassActionBar (also the camera detail's top bar, planning#1219).
+    expect(actions.match(/<GlassActionBar\b/g) ?? []).toHaveLength(1)
+    expect(actions).not.toMatch(/<GlassButton\b|<GlassSurface\b/)
     expect(card).not.toMatch(/ChildStateIcons|childStates|use-children-states|KIND_ICON/)
   })
 
@@ -137,6 +137,14 @@ describe('camera card footer', () => {
     expect(CARD_ACTION_WIDTH).toBeGreaterThanOrEqual(44)
     expect(CARD_ACTION_HIT).toBeGreaterThanOrEqual(44)
     expect(CARD_FOOTER_HEIGHT).toBe(CARD_ACTION_BAR_HEIGHT + 2 * SPACING.md)
+  })
+
+  it('draws no stream-diagnostics badge under the name: no player is mounted in the list (planning#1219)', () => {
+    const { container } = mountScreen(card(handlers()))
+    // A wired camera (no battery, no link) used to get the Activity fallback glyph.
+    expect(container.querySelector('[data-testid="status-badge-stream"]')).toBeNull()
+    const src = readFileSync(join(process.cwd(), 'src', 'components', 'CameraCard.tsx'), 'utf8')
+    expect(src).not.toMatch(/StreamBadge|streamBadgeVisible|subject="stream"/)
   })
 
   it('stacks the name over its badge line in one identity column', () => {
