@@ -304,3 +304,14 @@ MediaViewer(props):     the viewer's media modal: { visible; title; media: Viewe
 ```
 
 `Timeline` draws newest at the top, scrolling down goes back in time; it fills the height its parent gives it (`flex: 1`). A failed or unanswered read is the consumer's to say through `overlay`: an empty axis alone means nothing was found.
+
+## Host API 8
+
+API 8 adds no module id: it widens the kit, additively. An app that uses it declares `hostApi: 8`.
+
+```
+useKitBottomInset():    number   // points the floating bottom bar covers; 0 outside AppSections' bar
+kitScrollBottomPadding(base: number, inset: number): number   // base + inset: a scroller's bottom padding
+```
+
+`AppSections` no longer shortens the app's body: the body runs to the window edge and the bar floats over it. A kit `DataList` and the Settings page add the inset themselves; a hand-rolled `ScrollView` / `FlatList` pads its bottom with `kitScrollBottomPadding(base, useKitBottomInset())` so the last row clears the bar.

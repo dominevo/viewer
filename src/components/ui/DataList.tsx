@@ -21,6 +21,7 @@ import { SkeletonBox } from './SkeletonBox.js'
 import { EmptyState } from './EmptyState.js'
 import { LibraryFilterBar } from './LibraryFilterBar.js'
 import { MenuRow } from './MenuRow.js'
+import { scrollBottomPadding, useBottomNavInset } from '../../navigation/bottom-nav-inset.js'
 import { PickerSearchRow, PickerSheet, PickerSheetButton } from './PickerSheet.js'
 import {
   buildFacets,
@@ -111,6 +112,7 @@ export function DataList<Row>({
   const { t } = useTranslation()
   const { height, width } = useWindowDimensions()
   const listMode = resolveListMode(mode, width)
+  const bottomInset = useBottomNavInset()
   const wide = listMode === 'columns' && width >= WIDE_TABLE_MIN_WIDTH
   const fold = useMemo(() => foldColumns(columns ?? []), [columns])
   if (isDev() && columns !== undefined && fold.problems.length > 0) throw new Error(`DataList: ${fold.problems.join('; ')}`)
@@ -273,7 +275,7 @@ export function DataList<Row>({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         ItemSeparatorComponent={Separator}
-        contentContainerStyle={[styles.content, wide ? styles.contentWide : null]}
+        contentContainerStyle={[styles.content, wide ? styles.contentWide : null, { paddingBottom: scrollBottomPadding(SPACING['3xl'], bottomInset) }]}
         onEndReached={onEndReached}
         onEndReachedThreshold={0.4}
         ListEmptyComponent={

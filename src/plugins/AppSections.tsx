@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 
 import { hapticTap } from '../lib/haptics.js'
 import { log } from '../lib/logger.js'
+import { BottomNavInsetProvider, scrollBottomPadding, useBottomNavInset } from '../navigation/bottom-nav-inset.js'
 import { bottomNavFootprint } from '../navigation/bottom-nav-metrics.js'
 import { TabFace } from '../navigation/BottomNavBar.js'
 import { BottomNavCapsule, bottomNavItemStyle } from '../navigation/BottomNavCapsule.js'
@@ -154,7 +155,9 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
   return (
     <SectionsContext.Provider value={ctx}>
       <View style={[styles.root, { backgroundColor: colors.background }]} testID="app-sections">
-        <View style={[styles.content, { paddingBottom: footprint }]}>{body}</View>
+        <BottomNavInsetProvider inset={footprint}>
+          <View style={styles.content}>{body}</View>
+        </BottomNavInsetProvider>
         {chrome.nav === 'bottom' ? (
           <SectionsBottomBar entries={entries} sections={kept} active={current} insetBottom={insets.bottom} onSelect={select} />
         ) : null}
@@ -165,10 +168,11 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
 
 function SettingsView({ settings, isAdmin, onBack }: { readonly settings: KitAppSettings | undefined; readonly isAdmin: boolean; readonly onBack: (() => void) | undefined }): React.JSX.Element {
   const { t } = useTranslation()
+  const inset = useBottomNavInset()
   return (
     <View style={styles.content}>
       <ScreenToolbar title={t('v2.appSections.settings')} {...(onBack === undefined ? {} : { onBack })} />
-      <ScrollView contentContainerStyle={styles.settingsBody} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.settingsBody, { paddingBottom: scrollBottomPadding(SPACING.lg, inset) }]} keyboardShouldPersistTaps="handled">
         {settings?.render?.()}
         {settings?.schema !== undefined && isAdmin ? <SettingsSchemaForm addonId={settings.schema.addonId} cap={settings.schema.cap} {...(settings.schema.sectionIds === undefined ? {} : { sectionIds: settings.schema.sectionIds })} /> : null}
       </ScrollView>

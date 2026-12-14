@@ -125,3 +125,14 @@ describe('AppSections', () => {
     expect(screen.getByTestId('open-settings')).toBeTruthy()
   })
 })
+
+describe('AppSections bottom inset (planning#1241)', () => {
+  it('runs the body to the window edge and hands the bar footprint to scrollers', async () => {
+    const { useBottomNavInset } = await import('../../navigation/bottom-nav-inset.js')
+    const Probe = (): React.ReactElement => React.createElement(Text, { testID: 'probe' }, String(useBottomNavInset()))
+    sections({ sections: [{ id: 'a', label: 'A', icon: 'film', render: () => React.createElement(Probe) }, sec('b')] })
+    expect(Number(screen.getByTestId('probe').textContent)).toBeGreaterThanOrEqual(60)
+    const content = screen.getByTestId('probe').parentElement
+    expect(content?.style.paddingBottom ?? '').toBe('')
+  })
+})

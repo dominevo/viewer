@@ -195,3 +195,39 @@ describe('DataList legacy callers', () => {
     expect(order()).toEqual(['row-1', 'row-2', 'row-3'])
   })
 })
+
+describe('DataList bottom inset (planning#1241)', () => {
+  const padOf = (): number => {
+    const row = screen.getAllByTestId(/^row-/)[0]
+    let el: HTMLElement | null = row ?? null
+    while (el !== null) {
+      const pb = parseFloat(getComputedStyle(el).paddingBottom)
+      if (pb >= 30) return pb
+      el = el.parentElement
+    }
+    return 0
+  }
+  it('adds the floating bar inset to the list bottom padding, and nothing outside a provider', async () => {
+    const { BottomNavInsetProvider } = await import('../../../navigation/bottom-nav-inset.js')
+    list({ columns })
+    const bare = padOf()
+    cleanup()
+    render(
+      React.createElement(
+        ThemeProvider,
+        null,
+        React.createElement(
+          BottomNavInsetProvider,
+          { inset: 100, children: React.createElement(DataList<R>, {
+            table: controller(),
+            sortColumns: [{ id: 'name', label: 'Name' }],
+            keyExtractor: (r: R) => r.id,
+            renderRow: (r: R) => React.createElement(DataListRow, { title: r.name, testID: `row-${r.id}` }),
+            columns,
+          }) },
+        ),
+      ),
+    )
+    expect(padOf()).toBe(bare + 100)
+  })
+})

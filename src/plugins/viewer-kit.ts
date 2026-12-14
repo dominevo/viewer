@@ -76,6 +76,8 @@ export { Timeline, type TimelineProps, type TimelineWindow, type TimelineThumbAr
 export type { TimelineItem, TimelineItemThumbnail } from '../components/camera/theater/timeline-item.js'
 export { useMediaDownload, type MediaDownloadRequest, type MediaDownloader } from '../components/media/use-media-download.js'
 export { MediaViewerModal as MediaViewer, type MediaViewerModalProps as MediaViewerProps, type ViewerMedia, type ViewerMetaRow } from '../components/media/MediaViewerModal.js'
+// Host API 8: the inset a scroller adds to clear the bottom bar (planning#1241).
+export { useBottomNavInset as useKitBottomInset, scrollBottomPadding as kitScrollBottomPadding } from '../navigation/bottom-nav-inset.js'
 export { useKitShellHeader, useKitShellImmersive, useKitShellTopInset, type KitHeaderAction, type KitHeaderSpec, type KitIconName } from './kit-shell.js'
 
 export interface KitTheme {
