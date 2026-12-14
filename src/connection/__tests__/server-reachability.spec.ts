@@ -86,6 +86,32 @@ describe('probeServerReachability (planning#1223)', () => {
   })
 })
 
+describe('an older hub without the identity route', () => {
+  const answer = (identity: { status: number; json: () => Promise<unknown> }, health: { status: number; json: () => Promise<unknown> }): IdentityProbeDeps => ({
+    fetchImpl: async (url) => (url.endsWith('/api/release-identity') ? identity : health),
+  })
+  const html = async (): Promise<unknown> => {
+    throw new Error('Unexpected token <')
+  }
+  it('identity 404 + /health {ok:true} is reachable', async () => {
+    expect(await probeServerReachability([LAN], answer({ status: 404, json: html }, { status: 200, json: async () => ({ ok: true }) }))).toBe('reachable')
+  })
+  it('identity 404 + /health HTML is unreachable', async () => {
+    expect(await probeServerReachability([LAN], answer({ status: 404, json: html }, { status: 200, json: html }))).toBe('unreachable')
+  })
+  it('identity as HTML (a web app fallback) + /health {ok:true} is reachable', async () => {
+    expect(await probeServerReachability([LAN], answer({ status: 200, json: html }, { status: 200, json: async () => ({ ok: true }) }))).toBe('reachable')
+  })
+  it('/health must be strictly {ok:true}: ok:false or extra keys fail', async () => {
+    for (const body of [{ ok: false }, { ok: true, extra: 1 }, [], 'ok']) {
+      expect(await probeServerReachability([LAN], answer({ status: 404, json: html }, { status: 200, json: async () => body }))).toBe('unreachable')
+    }
+  })
+  it('a 200 JSON body that is not an identity never falls back', async () => {
+    expect(await probeServerReachability([LAN], answer({ status: 200, json: async () => ({ ok: true }) }, { status: 200, json: async () => ({ ok: true }) }))).toBe('unreachable')
+  })
+})
+
 describe('parseHubIdentity', () => {
   it('accepts nulls (a dev workspace) and strings, refuses anything else', () => {
     expect(parseHubIdentity({ productVersion: null, serverVersion: null })).toEqual({ productVersion: null, serverVersion: null })

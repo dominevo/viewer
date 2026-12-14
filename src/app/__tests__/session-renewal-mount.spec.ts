@@ -45,6 +45,8 @@ function stubWire(answer: (procedure: string) => { status: number; json?: unknow
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
+      // The hub's own identity: a refusal counts only when the refusing address proves to be the hub.
+      if (url.endsWith('/api/release-identity')) return new Response(JSON.stringify({ productVersion: null, serverVersion: null }), { status: 200 })
       // The name query is not part of the session wire under test.
       if (url.endsWith('/auth.getServerName')) {
         return serverNameAnswer === null

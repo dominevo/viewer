@@ -10,7 +10,8 @@ import {
   type SwitchOutcome,
 } from '../connection/server-switch.js'
 import { secureKvStore } from './kv-secure-storage.js'
-import { identityProbeDeps, verifyServerCandidates } from '../connection/server-reachability.js'
+import { REFUSAL_PROBE_TIMEOUT_MS } from '../auth/guard-refusal.js'
+import { identityProbeDeps, probeIdentity, verifyServerCandidates } from '../connection/server-reachability.js'
 import { renewAcrossCandidates } from '../auth/renew-across-candidates.js'
 import { log } from '../lib/logger.js'
 import { clearHubSession } from '../auth/hub-session-exchange.js'
@@ -156,6 +157,8 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     () =>
       createSessionRenewer({
         vault: store,
+        // A refusal signs out only when the refusing address proves to be the hub (a stale address may belong to another device).
+        verifyHub: async (serverUrl) => (await probeIdentity(serverUrl, REFUSAL_PROBE_TIMEOUT_MS, identityProbeDeps())) !== null,
         // A refresh bound to a device certificate feeds the revocation counter (D855).
         onDeviceAnswer: (serverId, serverUrl, answer) => noteDeviceRefreshAnswer(serverId, serverUrl, answer),
       }),
@@ -445,6 +448,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
         isTokenUsable: opts?.renew === true ? () => false : isTokenUsable,
         // Not only the saved address: a hub reachable at another cached one must renew too.
         // The refresh token goes only to addresses that answered as a Dominevo hub, never to a stale address now held by another device.
+        // The identity probe (1.5 s, in parallel) shares the 4 s `FRESHEN_TIMEOUT_MS` with the renewal: it leaves 2.5 s for the renewal itself.
         renew: async () =>
           renewAcrossCandidates(
             (await verifyServerCandidates(candidates, identityProbeDeps())).map((c) => c.url),

@@ -20,6 +20,7 @@ import { Platform } from 'react-native'
 import { log } from '../lib/logger.js'
 import type { SessionWrite } from '../connection/server-store.js'
 import { hasCredentialClaim, isJwtExpired } from './session-token.js'
+import { guardRefusal, type VerifyHub } from './guard-refusal.js'
 import { renewSession, type RenewInput, type RenewOutcome } from './refresh-session.js'
 
 /** Where a server's credentials live (the `ServerStore` fits). */
@@ -57,6 +58,8 @@ export interface SessionRenewerDeps {
   readonly crossTab?: boolean
   /** The cross-tab lock; default `navigator.locks.request` when the browser has it. */
   readonly withLock?: <T>(name: string, fn: () => Promise<T>) => Promise<T>
+  /** Whether an address that refused is the hub; when given, a refusal from anything else is a transient failure. */
+  readonly verifyHub?: VerifyHub
   /** Injected for tests. */
   readonly renew?: (input: RenewInput) => Promise<RenewOutcome>
 }
@@ -68,7 +71,8 @@ function browserLock<T>(name: string, fn: () => Promise<T>): Promise<T> {
 }
 
 export function createSessionRenewer(deps: SessionRenewerDeps): SessionRenewer {
-  const renew = deps.renew ?? renewSession
+  const base = deps.renew ?? renewSession
+  const renew = deps.verifyHub === undefined ? base : guardRefusal(base, deps.verifyHub)
   const inflight = new Map<string, Promise<RenewOutcome>>()
   /** Rotations the vault refused to store; they outrank the vault's copy. */
   const unsaved = new Map<string, string | null>()
