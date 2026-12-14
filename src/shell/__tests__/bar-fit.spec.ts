@@ -12,6 +12,7 @@ import {
   fitBarActions,
   type BarFitInput,
 } from '../bar-fit.js'
+import { SPACING } from '../../theme/tokens.js'
 import type { ShellActionDecl } from '../shell-frame-types.js'
 
 const act = (id: string, priority: number, caption?: string): ShellActionDecl => ({
@@ -107,5 +108,15 @@ describe('pill mode (planning#1219): actions, ⋯ and badges share one glass pil
     const fit = fitBarActions({ ...PHONE, available: 340 - 24, actions: RIGHT, pill: true })
     expect(fit.overflow.length).toBeGreaterThan(0)
     expect(fit.used).toBeLessThanOrEqual(340 - 24)
+  })
+
+  it('a word-only badge costs the segment floor (44) in the pill, not the loose chip\'s 36', () => {
+    // A one-glyph word: narrower than the pill segment floor, so the floor is what binds.
+    const badge = [{ ...act('quality', 4, ''), appearance: 'badge' as const }]
+    const base = { ...PHONE, available: 1000, rightWidth: 0 }
+    const loose = fitBarActions({ ...base, actions: badge })
+    const pill = fitBarActions({ ...base, actions: badge, pill: true })
+    // loose: the chip is 36 wide; pill: 44 + the pill padding (2 * SPACING.sm), and no gap inside the pill.
+    expect(pill.used - loose.used).toBe(BAR_HIT - BAR_BADGE_MIN_WIDTH + 2 * SPACING.sm)
   })
 })

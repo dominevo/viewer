@@ -90,7 +90,8 @@ export function barWidth(
   if (pill) {
     const leading = [BAR_BACK_HIT - BAR_BACK_PULL, ...left.map(actionWidth)];
     const group = [
-      ...inline.map(actionWidth),
+      // A pill segment is never narrower than its 44 pt hit (a word-only badge included).
+      ...inline.map((a) => Math.max(BAR_HIT, actionWidth(a))),
       ...(hasOverflow ? [BAR_HIT] : []),
       ...(rightWidth > 0 ? [rightWidth + PILL_BADGES_INSET] : []),
     ];

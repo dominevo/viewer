@@ -198,7 +198,7 @@ export const ShellBar = memo(function ShellBar({
         <View style={styles.spacer} />
       )}
       {actionsStyle === "bar" && (shown.length > 0 || (right !== undefined && right !== null)) ? (
-        <GlassActionBar testID={`${testID}-actions`} items={shown} trailing={right} />
+        <GlassActionBar testID={`${testID}-actions`} items={shown.map((a) => ({ ...a, onPress: () => { hapticTap(); a.onPress(); } }))} trailing={right} />
       ) : (
         <>
           {shown.map((action) => (

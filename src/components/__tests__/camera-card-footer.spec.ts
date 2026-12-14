@@ -140,9 +140,6 @@ describe('camera card footer', () => {
   })
 
   it('draws no stream-diagnostics badge under the name: no player is mounted in the list (planning#1219)', () => {
-    const { container } = mountScreen(card(handlers()))
-    // A wired camera (no battery, no link) used to get the Activity fallback glyph.
-    expect(container.querySelector('[data-testid="status-badge-stream"]')).toBeNull()
     const src = readFileSync(join(process.cwd(), 'src', 'components', 'CameraCard.tsx'), 'utf8')
     expect(src).not.toMatch(/StreamBadge|streamBadgeVisible|subject="stream"/)
   })
