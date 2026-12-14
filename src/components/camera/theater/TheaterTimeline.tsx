@@ -2196,6 +2196,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
           qualityMoved,
           (quality) => t(qualityLabelKey(quality)),
           (quality) => t(qualityBadgeKey(quality)),
+          (word) => t('v2.theater.qualityRemote', { word }),
         ),
         qualityOptions,
         qualityValue: singleCamera?.streamBinding.quality,

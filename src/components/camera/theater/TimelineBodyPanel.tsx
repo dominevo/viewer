@@ -139,6 +139,8 @@ export interface TimelineDeviceBinding {
 export interface TimelineStreamBinding {
   readonly quality: StreamQuality
   readonly onSelectQuality: (quality: StreamQuality) => void
+  /** `auto` is pinned to `low` because the route is remote — the chip says so. */
+  readonly remoteClamped?: boolean
 }
 
 /**

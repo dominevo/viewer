@@ -115,6 +115,25 @@ describe('wrapped, with room (390pt, small): transport · quality', () => {
     expect(chip.textContent).toContain(i18n.t('v2.playback.tier.low'))
   })
 
+  it('a clamped auto (remote route) says "Low (remote)" in warning colour; unclamped says nothing of it', () => {
+    const { root } = mountBar(390, 'small', { quality: { value: 'auto', options: OPTIONS, label: 'Auto', onSelect: NOOP, clamped: true } })
+    const chip = byId(root, QUALITY_TEST_ID)!
+    expect(chip.textContent).toContain('Auto')
+    expect(chip.textContent).toContain(i18n.t('v2.theater.qualityRemoteLow'))
+    expect(chip.getAttribute('aria-label')).toContain(i18n.t('v2.theater.qualityRemoteLow'))
+    cleanup()
+    const plain = mountBar(390, 'small')
+    expect(byId(plain.root, QUALITY_TEST_ID)!.textContent).not.toContain(i18n.t('v2.theater.qualityRemoteLow'))
+  })
+
+  it('the header word carries the remote note only while clamped', () => {
+    const remote = (w: string): string => `${w} (remote)`
+    const on = headerQualityButton({ quality: 'auto', remoteClamped: true }, false, () => 'Auto', () => 'Auto', remote)
+    expect(on.qualityLabel).toBe('Auto (remote)')
+    const off = headerQualityButton({ quality: 'high', remoteClamped: false }, false, () => 'High', () => 'HD', remote)
+    expect(off.qualityLabel).toBe('High')
+  })
+
   it('pending names no rung', () => {
     const { root } = mountBar(390, 'small', { autoProfile: { state: 'pending' } })
     const chip = byId(root, QUALITY_TEST_ID)!

@@ -792,6 +792,11 @@ export function TimelinePlaybackBar({
     if (quality === undefined) return null
     const auto = quality.value === 'auto'
     const choice = quality.label
+    // `auto` pinned to `low` on a remote route: say so, whatever else is known.
+    if (quality.clamped === true) {
+      const remote = t('v2.theater.qualityRemoteLow')
+      return { choice, served: remote, degraded: true, label: `${choice} · ${remote}` }
+    }
     if (autoProfile !== undefined && autoProfile !== null) {
       const known = autoProfile.state === 'known'
       return {

@@ -20,12 +20,12 @@ describe('remote playback quality wiring', () => {
     const detail = src('screens/CameraDetailScreen.tsx')
     expect(detail).toContain('useRouteChannel')
     expect(detail).toContain('qualityToTargetForRoute')
-    // The stream is clamped via `liveTarget`; the chip shows the preference so
-    // a pick off-LAN still updates the selector (the clamp is not "your pick
-    // failed").
+    // `auto` is clamped via `liveTarget`; an explicit pick is not. The chip
+    // shows the preference plus `remoteClamped`, which says "(remote)" only
+    // while the clamp applies.
     // The single picture's binding; with the wall up the chip binds the wall's
     // session tier instead (`wallQualityPick ?? quality`), still a preference.
-    expect(detail).toContain(': { quality, onSelectQuality: onQualityChange }')
+    expect(detail).toContain('onSelectQuality: onQualityChange, remoteClamped: isRemoteClamped(quality, routeChannel)')
     expect(detail).toContain('{ quality: wallQualityPick ?? quality, onSelectQuality: onWallQualityChange }')
     expect(detail).toContain('qualityToTargetForRoute(quality, routeChannel)')
   })

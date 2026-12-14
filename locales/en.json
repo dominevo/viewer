@@ -2852,7 +2852,9 @@
       "qualityBadgeAuto": "Auto",
       "qualityBadgeHigh": "HD",
       "qualityBadgeMid": "SD",
-      "qualityBadgeLow": "LD"
+      "qualityBadgeLow": "LD",
+      "qualityRemoteLow": "Low (remote)",
+      "qualityRemote": "{{word}} (remote)"
     },
     "mediaKind": {
       "crop": "Object crop",

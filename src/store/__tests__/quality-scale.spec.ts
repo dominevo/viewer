@@ -30,6 +30,7 @@ import { parseGrids, resolveGridOptions } from '../grid-store.js'
 import { GRID_QUALITY_DEFAULT, parseGridLocalEntry, resolveGridQuality } from '../grid-local-store.js'
 import { QUALITY_ORDER, qualityLabelKey } from '../../components/camera/stream-quality-labels.js'
 import {
+  isRemoteClamped,
   qualityForRoute,
   qualityToTarget,
   qualityToTargetForRoute,
@@ -138,7 +139,7 @@ describe('nothing translates on the way to the broker', () => {
   })
 })
 
-describe('off the local network the ask is always low', () => {
+describe('off the local network only `auto` is clamped to low (planning#1218)', () => {
   it('keeps the preference on LAN and loopback', () => {
     expect(qualityForRoute('high', 'lan')).toBe('high')
     expect(qualityForRoute('auto', 'loopback')).toBe('auto')
@@ -146,19 +147,34 @@ describe('off the local network the ask is always low', () => {
     expect(qualityToTargetForRoute('auto', 'loopback')).toEqual({ kind: 'adaptive' })
   })
 
-  it('pins low on a public or unknown route — never adaptive', () => {
+  it('pins `auto` to low on a public or unknown route — never adaptive', () => {
     // Adaptive enters on low then climbs from a probe; pinning prevents the climb.
     for (const channel of ['public', 'unknown'] as const) {
-      expect(qualityForRoute('high', channel), channel).toBe('low')
       expect(qualityForRoute('auto', channel), channel).toBe('low')
-      expect(qualityToTargetForRoute('high', channel), channel).toEqual({
-        kind: 'profile',
-        profile: 'low',
-      })
       expect(qualityToTargetForRoute('auto', channel), channel).toEqual({
         kind: 'profile',
         profile: 'low',
       })
+      expect(isRemoteClamped('auto', channel), channel).toBe(true)
+    }
+  })
+
+  it('an explicit profile passes through on a public or unknown route', () => {
+    for (const channel of ['public', 'unknown'] as const) {
+      for (const profile of CamProfileSchema.options) {
+        expect(qualityForRoute(profile, channel), `${profile}/${channel}`).toBe(profile)
+        expect(qualityToTargetForRoute(profile, channel), `${profile}/${channel}`).toEqual({
+          kind: 'profile',
+          profile,
+        })
+        expect(isRemoteClamped(profile, channel)).toBe(false)
+      }
+    }
+  })
+
+  it('`auto` is not clamped on the local routes', () => {
+    for (const channel of ['lan', 'loopback'] as const) {
+      expect(isRemoteClamped('auto', channel), channel).toBe(false)
     }
   })
 })

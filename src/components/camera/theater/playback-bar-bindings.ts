@@ -12,6 +12,8 @@ export interface PlaybackBarQuality {
   readonly onSelect: (value: string) => void
   /** What the chip says when no badge text exists (live, nothing resolved yet). */
   readonly label: string
+  /** `auto` is pinned to `low` on a remote route: the chip adds the note, in warning colour. */
+  readonly clamped?: boolean
 }
 
 /** One quality option of the camera header's list. */
@@ -24,7 +26,7 @@ export type PlaybackBarQualityOption = PlaybackBarQuality['options'][number]
  * the bar mounts no callback and the header keeps its own button.
  */
 export function playbackBarQualityProps<Q extends string>(
-  camera: { readonly quality: Q } | undefined,
+  camera: { readonly quality: Q; readonly remoteClamped?: boolean } | undefined,
   options: readonly PlaybackBarQualityOption[],
   onSelect: (value: string) => void,
   labelOf: (quality: Q) => string,
@@ -32,7 +34,13 @@ export function playbackBarQualityProps<Q extends string>(
 ): { readonly quality?: PlaybackBarQuality; readonly onQualityMoved?: (moved: boolean) => void } {
   if (camera === undefined) return {}
   return {
-    quality: { value: camera.quality, options, onSelect, label: labelOf(camera.quality) },
+    quality: {
+      value: camera.quality,
+      options,
+      onSelect,
+      label: labelOf(camera.quality),
+      clamped: camera.remoteClamped === true,
+    },
     onQualityMoved: onMoved,
   }
 }
@@ -42,11 +50,17 @@ export function playbackBarQualityProps<Q extends string>(
  * NOT hold the selector, nothing once it does (never shown twice).
  */
 export function headerQualityButton<Q extends string>(
-  camera: { readonly quality: Q } | undefined,
+  camera: { readonly quality: Q; readonly remoteClamped?: boolean } | undefined,
   barHoldsSelector: boolean,
   labelOf: (quality: Q) => string,
   badgeOf: (quality: Q) => string,
+  remoteOf: (label: string) => string = (label) => label,
 ): { readonly qualityLabel?: string; readonly qualityBadge?: string } {
   if (camera === undefined || barHoldsSelector) return {}
-  return { qualityLabel: labelOf(camera.quality), qualityBadge: badgeOf(camera.quality) }
+  const label = labelOf(camera.quality)
+  const badge = badgeOf(camera.quality)
+  // Clamped: both words carry the remote note (the header has no colour slot).
+  return camera.remoteClamped === true
+    ? { qualityLabel: remoteOf(label), qualityBadge: remoteOf(badge) }
+    : { qualityLabel: label, qualityBadge: badge }
 }

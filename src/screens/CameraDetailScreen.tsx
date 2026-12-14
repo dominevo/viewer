@@ -297,7 +297,7 @@ import { placeOverlay } from '../components/camera/overlay/overlay-config.js'
 import { useCameraViewOptions } from '../hooks/use-camera-view-options.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
 import { buildHighlightEmbedConfig, type GridHighlightEmbedConfig } from '../grid-embed/embed-config.js'
-import { qualityToTargetForRoute } from '../live/quality-target.js'
+import { isRemoteClamped, qualityToTargetForRoute } from '../live/quality-target.js'
 import { useRouteChannel } from '../connection/use-route-channel.js'
 import type { StreamQuality } from '../store/settings-store.js'
 import { VIEWER_PLAYBACK_TELEMETRY } from '../recording/playback-telemetry.js'
@@ -502,10 +502,10 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     qualityApplied.current = true
     if (storedQuality !== undefined) setQuality(storedQuality)
   }, [prefsHydrated, storedQuality])
-  // Off the LAN / loopback the player asks for `low` regardless of the stored
-  // preference — recorded scrub/playback and the live edge share one target, so
-  // the clamp covers both without a second path. Preference is kept for home
-  // (and for the quality chip — the clamp must not look like a failed pick).
+  // Off the LAN / loopback an `auto` preference is pinned to `low` — recorded
+  // scrub/playback and the live edge share one target, so the clamp covers both
+  // without a second path. An explicit High / Mid / Low is never clamped. The
+  // chip keeps the PREFERENCE and says "(remote)" while the clamp applies.
   const routeChannel = useRouteChannel()
   const liveTarget = useMemo(
     () => qualityToTargetForRoute(quality, routeChannel),
@@ -3361,16 +3361,17 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
       // omits it entirely (`TimelineSingleCameraBindings`).
       singleCamera={{
         // The chip shows the PREFERENCE the operator picked — not
-        // `effectiveQuality`. Off the LAN the stream is clamped to `low`
-        // (`liveTarget` / `qualityForRoute`); showing the clamp on the chip
-        // made every pick look like it failed ("stays on the previous value").
+        // `effectiveQuality`. Off the LAN `auto` is clamped to `low`
+        // (`liveTarget` / `qualityForRoute`); the chip then adds "(remote)"
+        // (`remoteClamped`). An explicit pick is never clamped, so it never
+        // wears the note.
         //
         // With the wall up the chip states the WALL's tier — the same session
         // value the wall's bar sets, so the two can never disagree, and never
         // written into this camera's preferences (`workspace-wall-options.ts`).
         streamBinding: wallShowing
           ? { quality: wallQualityPick ?? quality, onSelectQuality: onWallQualityChange }
-          : { quality, onSelectQuality: onQualityChange },
+          : { quality, onSelectQuality: onQualityChange, remoteClamped: isRemoteClamped(quality, routeChannel) },
         viewOptionsBinding: {
           highlight: cameraHighlight,
           onSetHighlight: onSetCameraHighlight,
