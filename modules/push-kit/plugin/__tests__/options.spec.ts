@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   appEntitlements,
   contentExtensionInfoPlist,
+  contentExtensionStoryboard,
   extensionEntitlements,
   extensionSpecs,
   extensionInfoPlist,
@@ -105,15 +106,31 @@ describe('push kit plugin options', () => {
       const plist = contentExtensionInfoPlist(options)
       const ext = plist.NSExtension as {
         NSExtensionPointIdentifier: string
-        NSExtensionPrincipalClass: string
+        NSExtensionPrincipalClass?: string
+        NSExtensionMainStoryboard?: string
         NSExtensionAttributes: Record<string, unknown>
       }
       expect(ext.NSExtensionPointIdentifier).toBe('com.apple.usernotifications.content-extension')
-      expect(ext.NSExtensionPrincipalClass).toBe('$(PRODUCT_MODULE_NAME).NotificationViewController')
+      expect(ext.NSExtensionMainStoryboard).toBe('MainInterface')
+      expect(ext.NSExtensionPrincipalClass).toBeUndefined()
       expect(ext.NSExtensionAttributes.UNNotificationExtensionCategory).toEqual(['app-dynamic', 'app-dynamic-media'])
       expect(ext.NSExtensionAttributes.UNNotificationExtensionDefaultContentHidden).toBe(true)
       expect(ext.NSExtensionAttributes.UNNotificationExtensionUserInteractionEnabled).toBe(true)
-      expect(ext.NSExtensionAttributes.UNNotificationExtensionMediaPlayback).toBe(true)
+      expect(ext.NSExtensionAttributes.UNNotificationExtensionMediaPlayback).toBeUndefined()
+    })
+
+    it('leaves no build variable in the NSExtension dictionary for the system to resolve', () => {
+      const text = JSON.stringify(contentExtensionInfoPlist(options).NSExtension)
+      expect(text).not.toContain('$(')
+    })
+
+    it('ships the storyboard the extension launches from, naming the target module', () => {
+      const spec = extensionSpecs(options).find((s) => s.name === options.contentExtensionName)
+      expect(spec?.storyboard?.fileName).toBe('MainInterface.storyboard')
+      expect(contentExtensionStoryboard(options)).toContain(
+        `customClass="NotificationViewController" customModule="${options.contentExtensionName}"`,
+      )
+      expect(extensionSpecs(options).find((s) => s.name === options.extensionName)?.storyboard).toBeUndefined()
     })
 
     it('binds the media category too, and a custom one replaces the derived default', () => {

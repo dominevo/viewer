@@ -62,6 +62,9 @@ function withPushKit(config, props) {
       const extensionDir = path.join(iosRoot, spec.name);
       fs.mkdirSync(extensionDir, { recursive: true });
       fs.writeFileSync(path.join(extensionDir, "Info.plist"), plist.build(spec.infoPlist));
+      if (spec.storyboard) {
+        fs.writeFileSync(path.join(extensionDir, spec.storyboard.fileName), spec.storyboard.contents);
+      }
       fs.writeFileSync(
         path.join(extensionDir, `${spec.name}.entitlements`),
         plist.build(extensionEntitlements(options)),

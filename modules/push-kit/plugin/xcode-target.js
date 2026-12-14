@@ -39,6 +39,15 @@ function addExtensionTarget(project, { options, spec, iosRoot, kitIosDir, versio
   const generatedGroup = project.pbxCreateGroup(name, name);
   project.addFile("Info.plist", generatedGroup);
   project.addFile(`${name}.entitlements`, generatedGroup);
+  if (spec.storyboard) {
+    // The storyboard is a RESOURCE of this target: without it in the Resources phase the bundle has no
+    // MainInterface and the extension never instantiates its controller.
+    const storyboard = project.addResourceFile(spec.storyboard.fileName, { target: target.uuid }, generatedGroup);
+    // The `xcode` library types a storyboard as "unknown", and Xcode copies an unknown file instead of
+    // compiling it: the bundle would then hold a source .storyboard the system cannot load.
+    const reference = project.pbxFileReferenceSection()[storyboard.fileRef];
+    reference.lastKnownFileType = "file.storyboard";
+  }
   attachToMainGroup(project, generatedGroup, name);
 
   // One group per source folder, pointing OUT of ios/ at the kit: the files

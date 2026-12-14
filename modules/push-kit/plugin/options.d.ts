@@ -66,7 +66,10 @@ export interface ExtensionSpec {
   bundleSuffix: string
   folders: string[]
   infoPlist: Record<string, unknown>
+  /** Only the content extension: the storyboard it launches from. */
+  storyboard?: { fileName: string; contents: string }
 }
+export function contentExtensionStoryboard(options: PushKitOptions): string
 export function extensionSpecs(options: PushKitOptions): ExtensionSpec[]
 export const INTENT_ACTIVITY: string
 export const COMMUNICATION_ENTITLEMENT: string
