@@ -83,6 +83,18 @@ describe('appShortVersion', () => {
     expect(appShortVersion({ ...base, info: info({ kind: 'native', route: '/media' }) })).toBe('—')
     expect(appShortVersion({ ...base, info: info({ kind: 'native', route: '/media' }, { addonVersion: '1.2.3' }) })).toBe('1.2.3')
   })
+  it('never shows the addon id as a version, for any non-plugin entry kind', () => {
+    const entries = [
+      { kind: 'web', path: '/docs', auth: 'handoff' },
+      { kind: 'addon-page', pageId: 'admin' },
+      { kind: 'native', route: '/media' },
+    ] as const
+    for (const entry of entries) {
+      const shown = appShortVersion({ ...base, info: info(entry, { addonId: 'addon-admin' }) })
+      expect(shown).toBe('—')
+      expect(shown).not.toContain('addon-')
+    }
+  })
 })
 
 describe('hubVersionOf / parseAppInfos', () => {
