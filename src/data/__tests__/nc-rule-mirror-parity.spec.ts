@@ -108,6 +108,11 @@ function lines(schema: unknown): string[] {
  * fails the suite until the entry is removed, so it cannot outlive its reason.
  */
 const AHEAD_OF_PUBLISHED: readonly string[] = [
+  // planning#1224: appliance-cycle floor (keep-only, lenient) and the verbatim scheduled send.
+  '$.conditions?.applianceCycle?: object',
+  '$.conditions?.applianceCycle?.minDurationSec?: number',
+  '$.conditions?.applianceCycle?.minEnergyKwh?: number',
+  '$.systemEventDelivery?|2.onSchedule?.verbatim?: boolean',
   // planning#1234: lock user / method conditions, keep-only mirror (items lenient on purpose).
   '$.conditions?.lockMethods?[]: string',
   '$.conditions?.lockUsers?[]: object',

@@ -375,7 +375,14 @@ export const NcSystemEventDeliverySchema = z.discriminatedUnion('mode', [
     mode: z.literal('modes'),
     onActivation: z.boolean(),
     onDeactivation: z.boolean(),
-    onSchedule: z.object({ schedule: NcScheduleSchema, grouping: NcStateSummarySplitSchema }).optional(),
+    onSchedule: z
+      .object({
+        schedule: NcScheduleSchema,
+        grouping: NcStateSummarySplitSchema,
+        /** planning#1224: the scheduled send is the rule's own title and body, no summary appended. Kept so a save does not strip it. */
+        verbatim: z.boolean().optional(),
+      })
+      .optional(),
   }),
 ])
 export type NcSystemEventDelivery = z.infer<typeof NcSystemEventDeliverySchema>
@@ -545,7 +552,7 @@ export type NcAudioCondition = z.infer<typeof NcAudioConditionSchema>
  * Mirrored conditions with no descriptor and no editor in this build: the save prune keeps them even when
  * the served catalogue lists no (or an undecodable) descriptor for them.
  */
-export const NC_KEEP_ONLY_CONDITION_KEYS: ReadonlySet<string> = new Set(['lockUsers', 'lockMethods'])
+export const NC_KEEP_ONLY_CONDITION_KEYS: ReadonlySet<string> = new Set(['lockUsers', 'lockMethods', 'applianceCycle'])
 
 /** The P1 condition set — a flat AND of groups; absent group = pass. */
 export const NcConditionsSchema = z.object({
@@ -637,6 +644,15 @@ export const NcConditionsSchema = z.object({
    * schedule, unknown); here it is a plain string so a method the hub adds later never drops the rule.
    */
   lockMethods: z.array(z.string().min(1)).optional(),
+  /**
+   * planning#1224 KEEP-ONLY mirror: the per-rule appliance-cycle floor. A finished cycle shorter than
+   * `minDurationSec` or using less than `minEnergyKwh` is not announced (unknown energy is never held back).
+   * Mirrored because a phone save re-emits `conditions` whole: an unmirrored `applianceCycle` was STRIPPED and
+   * the operator's floor vanished. No editor, and deliberately lenient: a loose object of two optional numbers,
+   * so a field the hub adds later never drops the rule. Its catalogue descriptor (`valueType: 'applianceCycle'`)
+   * is not decodable here, hence {@link NC_KEEP_ONLY_CONDITION_KEYS}.
+   */
+  applianceCycle: z.looseObject({ minDurationSec: z.number().optional(), minEnergyKwh: z.number().optional() }).optional(),
   packagePhase: z.enum(['delivered', 'picked-up', 'both']).optional(),
   systemEvent: NcSystemEventConditionSchema.optional(),
   /**
