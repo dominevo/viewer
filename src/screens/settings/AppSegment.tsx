@@ -39,7 +39,8 @@ import { useAppCatalog } from '../../data/use-apps.js'
 import { useHubVersion } from '../../data/use-hub-version.js'
 import { serverLabelOf } from '../../connection/server-name.js'
 import { useAppInfoStore } from '../../apps/app-info-store.js'
-import { AppsVersionRows, HubVersionRows } from './VersionSections.js'
+import { HubVersionRows } from './VersionSections.js'
+import { NativeVersionsSection, WebVersionsSection } from './VersionsSection.js'
 import { AppIconRow } from './AppIconRow.js'
 import { useDesktopShellVersion } from './use-desktop-shell-version.js'
 import { NATIVE_BINARY, runningVersionRows, versionValue } from './running-version.js'
@@ -231,7 +232,11 @@ export function AboutSection() {
         ) : null}
       </Section>
       <HubVersionRows name={server === null ? null : serverLabelOf(server)} version={hubVersion} />
-      <AppsVersionRows catalog={catalog} shellVersion={Constants.expoConfig?.version ?? null} onOpen={openAppInfo} />
+      {NATIVE_BINARY ? (
+        <NativeVersionsSection catalog={catalog} onOpenApp={openAppInfo} />
+      ) : (
+        <WebVersionsSection catalog={catalog} onOpenApp={openAppInfo} />
+      )}
       <WhatsNewModal
         visible={whatsNew !== null}
         latest={whatsNew?.latest ?? null}

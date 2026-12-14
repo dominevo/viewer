@@ -8,7 +8,20 @@ export const checkForUpdateAsync = (): Promise<{ isAvailable: boolean }> =>
   Promise.resolve({ isAvailable: false })
 export const fetchUpdateAsync = (): Promise<{ isNew: boolean }> => Promise.resolve({ isNew: false })
 export const reloadAsync = (): Promise<void> => Promise.resolve()
-export const useUpdates = (): { isUpdateAvailable: boolean; isUpdatePending: boolean } => ({
+export const useUpdates = (): {
+  isChecking: boolean
+  isDownloading: boolean
+  isUpdateAvailable: boolean
+  isUpdatePending: boolean
+  downloadProgress: number | undefined
+  checkError: { message?: string } | undefined
+  downloadError: { message?: string } | undefined
+} => ({
+  isChecking: false,
+  isDownloading: false,
   isUpdateAvailable: false,
   isUpdatePending: false,
+  downloadProgress: undefined,
+  checkError: undefined,
+  downloadError: undefined,
 })

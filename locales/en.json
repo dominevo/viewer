@@ -5196,7 +5196,41 @@
       "needsUpdate": "Needs app update",
       "needsUpdateDetail": "Built for host API {{required}}, this app has {{host}}.",
       "fromHub": "hub",
-      "unknown": "Unknown"
+      "unknown": "Unknown",
+      "title": "Versions",
+      "shell": "App (native shell)",
+      "bundle": "Viewer bundle",
+      "viewer": "Viewer",
+      "actions": "Actions for {{name}}",
+      "sub": {
+        "shell": "Installed from the store",
+        "bundle": "Delivered by the hub",
+        "hostedApp": "Hosted app",
+        "viewer": "This build"
+      },
+      "column": {
+        "component": "Component",
+        "installed": "Installed",
+        "available": "Available",
+        "state": "State"
+      },
+      "action": {
+        "check": "Check now",
+        "redownload": "Re-download",
+        "restart": "Restart to update"
+      },
+      "state": {
+        "upToDate": "Up to date",
+        "checking": "Checking…",
+        "downloading": "Downloading",
+        "downloadingPct": "Downloading {{pct}}%",
+        "restart": "Restart to update",
+        "available": "Update available",
+        "storeNewer": "Update in the store",
+        "failed": "Update failed",
+        "disabled": "Updates are off",
+        "unknown": "Unknown"
+      }
     },
     "hubAddress": {
       "lanHttps": "LAN https",

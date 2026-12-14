@@ -5196,7 +5196,41 @@
       "needsUpdate": "Richiede aggiornamento app",
       "needsUpdateDetail": "Creata per host API {{required}}, questa app ha {{host}}.",
       "fromHub": "hub",
-      "unknown": "Sconosciuta"
+      "unknown": "Sconosciuta",
+      "title": "Versioni",
+      "shell": "App (shell nativa)",
+      "bundle": "Bundle del viewer",
+      "viewer": "Viewer",
+      "actions": "Azioni per {{name}}",
+      "sub": {
+        "shell": "Installata dallo store",
+        "bundle": "Fornito dall'hub",
+        "hostedApp": "App ospitata",
+        "viewer": "Questa versione"
+      },
+      "column": {
+        "component": "Componente",
+        "installed": "Installata",
+        "available": "Disponibile",
+        "state": "Stato"
+      },
+      "action": {
+        "check": "Controlla ora",
+        "redownload": "Scarica di nuovo",
+        "restart": "Riavvia per aggiornare"
+      },
+      "state": {
+        "upToDate": "Aggiornata",
+        "checking": "Controllo…",
+        "downloading": "Download",
+        "downloadingPct": "Download {{pct}}%",
+        "restart": "Riavvia per aggiornare",
+        "available": "Aggiornamento disponibile",
+        "storeNewer": "Aggiornamento nello store",
+        "failed": "Aggiornamento non riuscito",
+        "disabled": "Aggiornamenti disattivati",
+        "unknown": "Sconosciuto"
+      }
     },
     "hubAddress": {
       "lanHttps": "LAN https",
