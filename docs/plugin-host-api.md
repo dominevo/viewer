@@ -2,8 +2,8 @@
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 5 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 5 and refuses 6 with
-the "update the app" screen; a bundle declaring 5 on a host that only knows 4 is refused the same way. An app
+Versions 2 to 7 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 7 and refuses 8 with
+the "update the app" screen; a bundle declaring 7 on a host that only knows 6 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
 ## App entry
@@ -16,7 +16,7 @@ fetched once, then read from disk / the Cache API). A `hostApi` above the app's 
 ## Bundle
 
 Plain JS source, evaluated as `new Function('require', 'module', 'exports', source)`. It sets
-`module.exports.default` (the root component) and `module.exports.hostApi` (a number, `<= 4` here).
+`module.exports.default` (the root component) and `module.exports.hostApi` (a number, `<= 7` here).
 Root props: `{ appId: string, initialPath: string }`. The root is mounted inside
 `NavigationIndependentTree`: it brings its own navigator.
 
