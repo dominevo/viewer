@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.100',
+    date: '2026-12-14',
+    notes: {
+      en: [
+        'On desktop, drag an app in the side bar to move it.',
+        'Viewer settings now live only inside the Viewer app.',
+      ],
+      it: [
+        'Su desktop, trascina un\'app nella barra laterale per spostarla.',
+        'Le impostazioni del Viewer ora sono solo dentro l\'app Viewer.',
+      ],
+    },
+  },
+  {
     version: '0.1.99',
     date: '2026-12-14',
     notes: {
