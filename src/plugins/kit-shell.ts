@@ -34,6 +34,7 @@ import {
 } from '../lib/icons.js'
 import { PLUGIN_IMMERSIVE_PREFIX } from './plugin-chrome.js'
 import { runHostBack } from './host-back.js'
+import { useFrameVisible } from './kit-frame.js'
 
 /** A header icon by name: the glyphs a bar action needs, then the app glyph set (`appIconFor`). */
 export type KitIconName = string
@@ -109,7 +110,8 @@ export function useKitShellHeader(spec: (KitHeaderSpec & { readonly overlay?: bo
       ...(resolved !== undefined ? { actions: resolved } : {}),
     }
   }, [title, subtitle, actions, inner, leaveBack])
-  useShellHeader(shellSpec, present, PLUGIN_HEADER_PREFIX)
+  const frameVisible = useFrameVisible()
+  useShellHeader(shellSpec, present && frameVisible, PLUGIN_HEADER_PREFIX)
 }
 
 /** No shell bars / rail while `on` (a player, a full-bleed page). Focus-guarded like the header. */
@@ -118,12 +120,13 @@ export function useKitShellImmersive(on: boolean): void {
   const focused = useIsFocused()
   const claim = useAppStore((s) => s.claimImmersive)
   const release = useAppStore((s) => s.releaseImmersive)
+  const frameVisible = useFrameVisible()
   useLayoutEffect(() => {
-    if (!on || !focused) return undefined
+    if (!on || !focused || !frameVisible) return undefined
     const owner = `${PLUGIN_IMMERSIVE_PREFIX}${id}`
     claim(owner)
     return () => release(owner)
-  }, [on, focused, id, claim, release])
+  }, [on, focused, frameVisible, id, claim, release])
 }
 
 /** The top inset the page must still spend itself: 0 while a bar spent it, the real inset under an overlay or immersive. */

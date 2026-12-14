@@ -24,7 +24,9 @@ export function sameSpec(a: ShellHeaderSpec, b: ShellHeaderSpec): boolean {
     a.actionsStyle === b.actionsStyle &&
     a.overflowActions === b.overflowActions &&
     a.right === b.right &&
-    a.logo === b.logo
+    a.logo === b.logo &&
+    a.onTitlePress === b.onTitlePress &&
+    a.titleBadge === b.titleBadge
   );
 }
 

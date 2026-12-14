@@ -136,3 +136,40 @@ describe('AppSections bottom inset (planning#1241)', () => {
     expect(content?.style.paddingBottom ?? '').toBe('')
   })
 })
+
+describe('AppSections persistent slot (host API 9)', () => {
+  it('stays mounted across section switches: one mount, state kept', () => {
+    let mounts = 0
+    const Persistent = (): React.ReactElement => {
+      const [count] = React.useState(() => ++mounts)
+      return React.createElement(Text, { testID: 'persistent-probe' }, `mount-${String(count)}`)
+    }
+    sections({ sections: [sec('a'), sec('b')], persistent: React.createElement(Persistent) })
+    expect(screen.getByTestId('persistent-probe').textContent).toBe('mount-1')
+    fireEvent.click(screen.getByTestId('app-section-b'))
+    fireEvent.click(screen.getByTestId('app-section-a'))
+    expect(screen.getByText('body-a')).toBeTruthy()
+    expect(mounts).toBe(1)
+    expect(screen.getByTestId('persistent-probe').textContent).toBe('mount-1')
+  })
+
+  it('receives the bottom bar footprint and can hide the bar through useAppSectionsHidden', async () => {
+    const { useBottomNavInset } = await import('../../navigation/bottom-nav-inset.js')
+    let hide = false
+    const Persistent = (): React.ReactElement => {
+      useAppSectionsHidden(hide)
+      return React.createElement(Text, { testID: 'persistent-inset' }, String(useBottomNavInset()))
+    }
+    const view = sections({ sections: [sec('a'), sec('b')], persistent: React.createElement(Persistent) })
+    expect(Number(screen.getByTestId('persistent-inset').textContent)).toBeGreaterThanOrEqual(60)
+    expect(screen.getByTestId('app-sections-bar')).toBeTruthy()
+    hide = true
+    view.rerender(React.createElement(ThemeProvider, null, React.createElement(AppSections, { sections: [sec('a'), sec('b')], persistent: React.createElement(Persistent) })))
+    expect(screen.queryByTestId('app-sections-bar')).toBeNull()
+  })
+
+  it('draws no slot when none is given', () => {
+    sections({ sections: [sec('a'), sec('b')] })
+    expect(screen.queryByTestId('app-sections-persistent')).toBeNull()
+  })
+})

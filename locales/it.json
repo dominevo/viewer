@@ -5154,6 +5154,10 @@
       "code": {
         "copy": "Copia",
         "copied": "Copiato"
+      },
+      "tabs": {
+        "close": "Chiudi {{label}}",
+        "add": "Aggiungi scheda"
       }
     },
     "wall": {

@@ -58,3 +58,18 @@ export function emitAppState(next: TestAppStateStatus): void {
   status = next
   for (const handler of [...handlers]) handler(next)
 }
+
+const memoryWarningHandlers = new Set<() => void>()
+
+/** Wire one `AppState.addEventListener('memoryWarning', …)`; returns the remover. */
+export function subscribeTestMemoryWarning(handler: () => void): () => void {
+  memoryWarningHandlers.add(handler)
+  return () => {
+    memoryWarningHandlers.delete(handler)
+  }
+}
+
+/** The OS asked for memory back (`UIApplicationDidReceiveMemoryWarning`). Wrap the call in `act()`. */
+export function emitMemoryWarning(): void {
+  for (const handler of [...memoryWarningHandlers]) handler()
+}

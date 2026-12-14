@@ -3,7 +3,7 @@
  * export wraps existing viewer code; the contract (names and signatures) is `docs/plugin-host-api.md`.
  * A change here that is not backwards compatible raises `HOST_API`.
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback } from 'react'
 import { Platform } from 'react-native'
 import { keepPreviousData, useMutation, useQuery, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
 import { optionalModule } from '../device-cert/optional-module.js'
@@ -24,7 +24,6 @@ import { shouldAttachSnapshotBearer } from '../data/snapshot-image-auth.js'
 import { useThumbAuth } from '../data/use-thumb-auth.js'
 import { hapticAction, hapticDetent, hapticResult, hapticTap } from '../lib/haptics.js'
 import { log } from '../lib/logger.js'
-import { registerHostBack } from './host-back.js'
 import { pluginCapMutate, pluginCapQuery } from './kit-cap-client.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY, type ColorTokens, type ThemeMode } from '../theme/tokens.js'
@@ -211,18 +210,13 @@ export function useT(): (key: string, fallback: string) => string {
 
 export const logger = log
 
-/**
- * Answer the shell strip's Back while this component is mounted. Return `true` when the plugin went
- * back inside itself, `false` to let the strip leave the app. Optional: a plugin without it always leaves.
- */
-export function useHostBack(handler: () => boolean): void {
-  const latest = useRef(handler)
-  useEffect(() => {
-    latest.current = handler
-  })
-  useEffect(() => registerHostBack(() => latest.current()), [])
-}
-
+export { useHostBack } from './kit-host-back.js'
+// Host API 9: plugin storage, the tab strip, a kept frame, the toolbar title (planning#1247).
+export { useKitStorage } from './kit-storage.js'
+export { useKitFrameActive, useKitKeepFrame } from './kit-frame.js'
+export type { KitStorage } from './kit-storage-model.js'
+/** The window width from which a kit table shows real columns and a page may use a side-by-side layout (720). */
+export { WIDE_TABLE_MIN_WIDTH as KIT_WIDE_BREAKPOINT } from '../components/ui/data-list-table-model.js'
 export { useNonRestorableRoute } from './remembering-navigation.js'
 
 /** The viewer's language setting: the stored preference (`system` | `en` | `it`) and what it resolves to now. Re-renders on change. */

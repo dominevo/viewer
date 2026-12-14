@@ -31,6 +31,7 @@ import {
   type SectionDecl,
 } from './app-sections-model.js'
 import { registerHostBack } from './host-back.js'
+import { useFrameVisible } from './kit-frame.js'
 import { kitIconFor, type KitHeaderAction, type KitIconName } from './kit-shell.js'
 import { SettingsSchemaForm } from './kit-settings-form.js'
 import { ScreenToolbar } from './kit-toolbar.js'
@@ -64,6 +65,13 @@ export interface AppSectionsProps {
   readonly onChange?: (id: string) => void
   /** Where the active section is kept between mounts; default `app`. Give each app its own when several are open. */
   readonly stateKey?: string
+  /**
+   * Host API 9: a node that stays mounted whichever section is active (a terminal, a player, a session
+   * strip). It fills the area above the sections and below the bottom bar, takes touches only where it
+   * draws something (`box-none`), reads the bar's footprint through `useKitBottomInset()`, and may call
+   * `useAppSectionsHidden` like a pushed screen. It decides itself what to draw in each section.
+   */
+  readonly persistent?: React.ReactNode
 }
 
 interface SectionsContextValue {
@@ -92,7 +100,7 @@ export function useAppSectionsSettingsAction(): KitHeaderAction | null {
   return useContext(SectionsContext)?.settingsAction ?? null
 }
 
-export function AppSections({ sections, initial, settings, onChange, stateKey = 'app' }: AppSectionsProps): React.JSX.Element {
+export function AppSections({ sections, initial, settings, onChange, stateKey = 'app', persistent }: AppSectionsProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
@@ -134,7 +142,8 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
   const ctx = useMemo<SectionsContextValue>(() => ({ setHidden, settingsAction }), [setHidden, settingsAction])
 
   // A one-section app's Settings is a pushed screen: Back returns to the section.
-  const inSingleSettings = single && current === SETTINGS_SECTION_ID
+  const frameVisible = useFrameVisible()
+  const inSingleSettings = single && current === SETTINGS_SECTION_ID && frameVisible
   useEffect(() => {
     if (!inSingleSettings) return undefined
     return registerHostBack(() => {
@@ -157,6 +166,11 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
       <View style={[styles.root, { backgroundColor: colors.background }]} testID="app-sections">
         <BottomNavInsetProvider inset={footprint}>
           <View style={styles.content}>{body}</View>
+          {persistent === undefined || persistent === null ? null : (
+            <View style={styles.persistent} pointerEvents="box-none" testID="app-sections-persistent">
+              {persistent}
+            </View>
+          )}
         </BottomNavInsetProvider>
         {chrome.nav === 'bottom' ? (
           <SectionsBottomBar entries={entries} sections={kept} active={current} insetBottom={insets.bottom} onSelect={select} />
@@ -227,6 +241,7 @@ function SectionsBottomBar({ entries, sections, active, insetBottom, onSelect }:
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { flex: 1 },
+  persistent: { ...StyleSheet.absoluteFill },
   settingsBody: { padding: SPACING.lg, gap: SPACING.lg },
   badge: { position: 'absolute', top: SPACING.xs, right: '28%', minWidth: 8, height: 8, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
   badgeText: { fontSize: 9 },

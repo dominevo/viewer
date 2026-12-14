@@ -32,6 +32,7 @@ import { currentTestPlatform, type TestPlatformOS } from '../platform-control.js
 import {
   currentTestAppState,
   subscribeTestAppState,
+  subscribeTestMemoryWarning,
   type TestAppStateHandler,
   type TestAppStateStatus,
 } from '../app-state-control.js'
@@ -95,6 +96,7 @@ export const AppState = {
     type: string,
     handler: TestAppStateHandler,
   ): { remove: () => void } {
+    if (type === 'memoryWarning') return { remove: subscribeTestMemoryWarning(() => handler('active')) }
     if (type !== 'change') return { remove: (): void => undefined }
     const unsubscribe = subscribeTestAppState(handler)
     return { remove: unsubscribe }

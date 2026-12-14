@@ -5,7 +5,9 @@
  * NavigationContainer is built from the entry path at mount, so coming back landed on the app's home.
  * The host hands the plugin its `@react-navigation/native` (`host-modules.ts`), so the container the
  * plugin renders is the one in `remembering-navigation.tsx`: it stores every state change here and
- * starts from the stored state on the next mount. Nothing stays mounted while another app is open.
+ * starts from the stored state on the next mount. Nothing stays mounted while another app is open,
+ * except ONE frame an app asked to keep (`useKitKeepFrame`, `apps/kept-frame-model.ts`): that one keeps its
+ * whole state and only falls back to this memory once it is released.
  *
  * A route can say "do not bring me back" (`useNonRestorableRoute`, or a `Video` mounted in it): the
  * screen that starts playback on its own must not restart when the operator returns. Those routes
