@@ -19,7 +19,12 @@ export function useKeptFrame(activeId: string | null, freshEntry: boolean, sessi
   const optedIn = useKeepAliveStore((s) => s.optedIn)
   const [stored, setStored] = useState<KeptSlot>(EMPTY_SLOT)
   // Derived while rendering: the frame must still be in THIS render's tree, or it unmounts before an effect could keep it.
-  const slot = advanceSlot(stored, activeId, optedIn, freshEntry)
+  // A session change is judged in the same render: the old server's frame never reaches the tree again.
+  const [session, setSession] = useState<string | null>(sessionKey)
+  const sessionChanged = session !== sessionKey
+  if (sessionChanged) setSession(sessionKey)
+  const base = sessionChanged ? EMPTY_SLOT : stored
+  const slot = advanceSlot(base, activeId, optedIn, freshEntry)
   if (slot !== stored) setStored(slot)
   const release = useCallback(() => setStored((s) => releaseSlot(s)), [])
   const kept = slot.kept
@@ -32,6 +37,5 @@ export function useKeptFrame(activeId: string | null, freshEntry: boolean, sessi
       warning.remove()
     }
   }, [kept, release])
-  useEffect(() => release(), [sessionKey, release])
   return { slot, release }
 }

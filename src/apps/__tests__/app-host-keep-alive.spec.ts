@@ -19,13 +19,19 @@ import { AppHost } from '../AppHost.js'
 import { KEPT_FRAME_TTL_MS } from '../kept-frame-model.js'
 import { useKeepAliveStore } from '../kept-frame-store.js'
 
+const serverCtl = vi.hoisted(() => ({ id: 'hub-a' }))
+vi.mock('../../app/ServerProvider.js', async (orig) => {
+  const m = await orig<typeof import('../../app/ServerProvider.js')>()
+  return { ...m, useServer: () => ({ ...m.useServer(), server: { id: serverCtl.id } as never }) }
+})
+const catalogCtl = vi.hoisted(() => ({ ids: ['p1', 'p2'] }))
 vi.mock('../../connection/ConnectionProvider.js', async () => (await import('../../testing/connection-stub.js')).connectionStubModule())
 const plugin = (id: string) => ({
   addonId: `addon-${id}`,
   app: { id, label: { key: `apps.${id}`, fallback: id }, entry: { kind: 'rn-plugin', native: 'n.js', web: 'w.js', hostApi: 9, version: '1' } },
 })
 vi.mock('../../data/use-apps.js', () => ({
-  useAppCatalog: () => ({ refetch: () => undefined, catalog: { status: 'answered', apps: [plugin('p1'), plugin('p2')] } }),
+  useAppCatalog: () => ({ refetch: () => undefined, catalog: { status: 'answered', apps: catalogCtl.ids.map(plugin) } }),
 }))
 
 const tally = vi.hoisted(() => ({ mounts: [] as string[], unmounts: [] as string[], visible: new Map<string, boolean>() }))
@@ -45,8 +51,19 @@ vi.mock('../../plugins/PluginAppFrame.js', async () => {
 })
 
 /** The host loads the plugin frame lazily: wait for the import before counting mounts. */
+const bump = vi.hoisted(() => ({ run: () => undefined as void }))
+function Host(): React.ReactElement {
+  const [, setN] = React.useState(0)
+  bump.run = () => setN((n) => n + 1)
+  return React.createElement(AppHost)
+}
+/** Re-render the host from the top, as the app does when the server or the catalog changes under it. */
+function rerenderHost(): void {
+  act(() => bump.run())
+}
+
 async function mountHost() {
-  const view = mountScreen(React.createElement(AppHost))
+  const view = mountScreen(React.createElement(Host))
   await act(async () => {
     await vi.dynamicImportSettled()
   })
@@ -65,6 +82,8 @@ beforeEach(() => {
   tally.mounts.length = 0
   tally.unmounts.length = 0
   tally.visible.clear()
+  serverCtl.id = 'hub-a'
+  catalogCtl.ids = ['p1', 'p2']
   useKeepAliveStore.setState({ optedIn: [] })
   useAppStore.setState({ hydrated: true, launchSettled: true, launchPreference: 'last', lastApp: null, active: { appId: 'p1' }, carried: null })
 })
@@ -123,5 +142,30 @@ describe('AppHost kept plugin frame', () => {
     open(null)
     expect(tally.unmounts).toEqual(['p1'])
     expect(tally.visible.get('p2')).toBe(false)
+  })
+
+  it('releases it in the same commit the server changes: the old hub frame is never drawn again', async () => {
+    useKeepAliveStore.setState({ optedIn: ['p1'] })
+    const view = await mountHost()
+    open(null)
+    expect(view.queryByTestId('app-host-plugin-kept')).not.toBeNull()
+    tally.visible.clear()
+    serverCtl.id = 'hub-b'
+    rerenderHost()
+    // No render of the hidden old-hub frame at all after the switch (an effect-based release draws it once more).
+    expect(tally.visible.has('p1')).toBe(false)
+    expect(view.queryByTestId('app-host-plugin-kept')).toBeNull()
+    expect(tally.unmounts).toEqual(['p1'])
+  })
+
+  it('releases it when its app leaves the catalog', async () => {
+    useKeepAliveStore.setState({ optedIn: ['p1'] })
+    const view = await mountHost()
+    open(null)
+    expect(tally.unmounts).toEqual([])
+    catalogCtl.ids = ['p2']
+    rerenderHost()
+    expect(tally.unmounts).toEqual(['p1'])
+    expect(view.queryByTestId('app-host-plugin-kept')).toBeNull()
   })
 })

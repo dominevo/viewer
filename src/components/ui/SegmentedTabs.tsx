@@ -65,7 +65,14 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
         <Text numberOfLines={1} style={[styles.label, { color: ink, fontWeight: active ? TYPOGRAPHY.weight.bold : TYPOGRAPHY.weight.regular }]}>
           {option.label}
         </Text>
-        {count !== null ? <Text style={[styles.count, TABULAR, { color: ink }]}>{count}</Text> : null}
+        {count === null ? null : closable ? (
+          // A closable tab sits beside its ×: the count is a pill so it never reads as part of the label.
+          <View style={[styles.countPill, { backgroundColor: active ? colors.background : colors.surface }]}>
+            <Text style={[styles.count, TABULAR, { color: active ? colors.foreground : colors.foregroundMuted }]}>{count}</Text>
+          </View>
+        ) : (
+          <Text style={[styles.count, TABULAR, { color: ink }]}>{count}</Text>
+        )}
       </Pressable>
     )
     if (!closable) return tab
@@ -151,5 +158,6 @@ const styles = StyleSheet.create({
   tabShare: { flexBasis: 0, flexShrink: 1 },
   tabScroll: { flexShrink: 0 },
   label: { fontSize: TYPOGRAPHY.size.md },
+  countPill: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs, borderRadius: RADIUS.pill },
   count: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.bold },
 })
