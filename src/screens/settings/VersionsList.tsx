@@ -26,7 +26,7 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { UNKNOWN_VERSION } from '../../apps/app-versions.js'
 import { actionDisabled, bundleActions, bundleAvailable, type RowAction, type RowState, type VersionRowModel } from './version-list-model.js'
-import { bundleState, checkNow, redownload, type ActionOutcome, type BundleState, type UpdatesCalls } from './update-state.js'
+import { bundleState, checkNow, redownload, restartNow, type ActionOutcome, type BundleState, type UpdatesCalls } from './update-state.js'
 import { shown } from './VersionSections.js'
 
 const CALLS: UpdatesCalls = {
@@ -243,11 +243,11 @@ export function useBundleControl(installed: string): {
     downloadError: status.downloadError,
   })
   // An action that failed before expo-updates recorded an error (a restart that threw) is still told.
-  const state: BundleState = flagsState.kind === 'upToDate' && failure?.kind === 'failed' ? { kind: 'failed', reason: failure.reason } : flagsState
+  const state: BundleState = (flagsState.kind === 'upToDate' || flagsState.kind === 'restart') && failure?.kind === 'failed' ? { kind: 'failed', reason: failure.reason } : flagsState
   const run = (action: RowAction): void => {
     setFailure(null)
     if (action === 'restart') {
-      void reloadRuntimeForUpdate('about-versions')
+      void restartNow(CALLS).then(setFailure)
       return
     }
     setBusy(true)

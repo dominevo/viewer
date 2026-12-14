@@ -920,10 +920,6 @@
       "betaUpdates": "Aggiornamenti beta",
       "betaUpdatesHint": "Build in anteprima prima che arrivino a tutti.",
       "runningBundle": "Bundle in esecuzione",
-      "checkUpdates": "Controlla aggiornamenti",
-      "checkingUpdates": "Controllo…",
-      "updateUpToDate": "Sei già all'ultima versione.",
-      "updatesDisabled": "Gli aggiornamenti sono disattivati in questa build.",
       "listOverlays": "Schede videocamere",
       "listMotionBorder": "Anello movimento",
       "listMotionBorderHint": "Pulsa un anello attorno alla scheda mentre la videocamera vede movimento.",
@@ -5183,7 +5179,6 @@
     "versions": {
       "hub": "Hub",
       "hubName": "Server",
-      "apps": "App",
       "aboutApp": "Informazioni sull'app",
       "version": "Versione",
       "build": "Build",

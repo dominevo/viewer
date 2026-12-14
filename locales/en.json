@@ -922,10 +922,6 @@
       "betaUpdates": "Beta updates",
       "betaUpdatesHint": "Early builds before they reach everyone.",
       "runningBundle": "Running bundle",
-      "checkUpdates": "Check for updates",
-      "checkingUpdates": "Checking…",
-      "updateUpToDate": "You're on the latest version.",
-      "updatesDisabled": "Updates are disabled in this build.",
       "listOverlays": "Camera cards",
       "listMotionBorder": "Motion ring",
       "listMotionBorderHint": "Pulse a ring around a card while the camera sees motion.",
@@ -5183,7 +5179,6 @@
     "versions": {
       "hub": "Hub",
       "hubName": "Server",
-      "apps": "Apps",
       "aboutApp": "About this app",
       "version": "Version",
       "build": "Build",

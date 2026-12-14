@@ -12,20 +12,18 @@ import React, { useState } from 'react'
 import { Linking, Platform, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import Constants from 'expo-constants'
-import { Info, RefreshCcw, Vibrate } from '../../lib/icons.js'
+import { Info, Vibrate } from '../../lib/icons.js'
 import { nativeReleaseState, storeUrlFor } from '../../app/native-release.js'
 import { runningBuildNumber } from '../../app/running-bundle.js'
 import { whatsNewHistory, type WhatsNewHistory } from '../../app/whats-new.js'
 import { WhatsNewModal } from '../../app/WhatsNewModal.js'
 import { useNativeRelease } from '../../data/use-native-release.js'
-import { runUpdateCheck } from '../../activity/app-update-activity.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import type { ThemePreference } from '../../theme/resolve-theme.js'
 import { Section } from '../../components/ui/Section.js'
 import { Row } from '../../components/ui/Row.js'
 import { ToggleRow } from '../../components/ui/ToggleRow.js'
 import { SegmentedControl } from '../../components/ui/SegmentedControl.js'
-import { useNotice } from '../../components/ui/confirm.js'
 import { useLanguage, type LanguagePreference } from '../../data/use-language.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { useServer } from '../../app/ServerProvider.js'
@@ -109,8 +107,6 @@ export function SettingsFooterNote() {
 
 export function AboutSection() {
   const { t } = useTranslation()
-  const notice = useNotice()
-  const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [whatsNew, setWhatsNew] = useState<WhatsNewHistory | null>(null)
   const versionRows = runningVersionRows()
   const desktopVersion = useDesktopShellVersion()
@@ -148,24 +144,6 @@ export function AboutSection() {
       Constants.expoConfig?.ios?.bundleIdentifier ?? '',
     )
     if (url !== null) void Linking.openURL(url)
-  }
-
-  /**
-   * Ask the update server RIGHT NOW instead of waiting for the launch check.
-   * Only "disabled" and "up to date" need words here; a download, its progress,
-   * "restart now" and a failure all show in the Activity (no modal).
-   */
-  const handleCheckForUpdates = (): void => {
-    setCheckingUpdate(true)
-    void (async () => {
-      try {
-        const outcome = await runUpdateCheck(true)
-        if (outcome === 'disabled') notice({ title: t('v2.settings.updatesDisabled') })
-        else if (outcome === 'up-to-date') notice({ title: t('v2.settings.updateUpToDate') })
-      } finally {
-        setCheckingUpdate(false)
-      }
-    })()
   }
 
   return (
@@ -213,11 +191,6 @@ export function AboutSection() {
         <Row
           label={t('v2.updates.whatsNewRow')}
           onPress={() => setWhatsNew(whatsNewHistory(Constants.expoConfig?.version ?? null))}
-        />
-        <Row
-          icon={RefreshCcw}
-          label={checkingUpdate ? t('v2.settings.checkingUpdates') : t('v2.settings.checkUpdates')}
-          onPress={handleCheckForUpdates}
           last={!NATIVE_BINARY}
         />
         {/* The native build is the one thing an OTA cannot deliver. Meaningless

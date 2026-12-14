@@ -121,11 +121,15 @@ export function parseHubAddresses(raw: unknown): HubAddressesAnswer | null {
 }
 
 /** Ask the hub (public query). `null` for an older hub without the procedure, offline, or an unreadable answer. */
+/** A hub that hangs must leave no request pending behind the field. */
+export const HUB_ADDRESSES_TIMEOUT_MS = 4000
+
 export async function fetchHubAddresses(serverUrl: string, fetchFn: FetchLike = fetch): Promise<HubAddressesAnswer | null> {
   try {
     const response = await fetchFn(`${serverUrl.replace(/\/+$/, '')}/trpc/auth.getHubAddresses`, {
       method: 'GET',
       headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(HUB_ADDRESSES_TIMEOUT_MS),
     })
     if (!response.ok) return null
     const envelope = WireSchema.safeParse(await response.json())

@@ -11,6 +11,7 @@ import {
   allChips,
   defaultChipUrl,
   fetchHubAddresses,
+  HUB_ADDRESSES_TIMEOUT_MS,
   parseHubAddresses,
   selectedChipUrl,
   type Reach,
@@ -130,4 +131,18 @@ describe('fetchHubAddresses', () => {
     expect(await fetchHubAddresses('https://hub.example.com', answer({ result: { data: { json: 'x' } } }))).toBeNull()
     expect(await fetchHubAddresses('https://hub.example.com', answer('<html>'))).toBeNull()
   })
+
+  it('bounds the request: a hub that hangs is abandoned, not left pending', async () => {
+    let signal: AbortSignal | null | undefined
+    await fetchHubAddresses('https://hub.example.com', async (_url, init) => {
+      signal = init?.signal
+      throw new Error('stop')
+    })
+    expect(signal).toBeInstanceOf(AbortSignal)
+    expect(signal?.aborted).toBe(false)
+    // The hung fetch settles to "no chips" the moment the signal fires.
+    const hung = fetchHubAddresses('https://hub.example.com', (_url, init) => new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))))
+    const raced = await Promise.race([hung, new Promise((r) => setTimeout(() => r('pending'), HUB_ADDRESSES_TIMEOUT_MS + 1500))])
+    expect(raced).toBeNull()
+  }, 10_000)
 })

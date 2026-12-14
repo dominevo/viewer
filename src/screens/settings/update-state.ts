@@ -79,6 +79,16 @@ export async function checkNow(calls: UpdatesCalls): Promise<ActionOutcome> {
   }
 }
 
+/** Restart into the bundle already downloaded. A restart that throws is told, not dropped. */
+export async function restartNow(calls: UpdatesCalls): Promise<ActionOutcome> {
+  try {
+    await calls.reload()
+    return { kind: 'done', available: false }
+  } catch (e) {
+    return failure(e)
+  }
+}
+
 /** Fetch the bundle again, then restart into it. A failed fetch restarts nothing. */
 export async function redownload(calls: UpdatesCalls): Promise<ActionOutcome> {
   try {
