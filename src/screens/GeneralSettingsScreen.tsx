@@ -30,7 +30,6 @@ import { LaunchPreferenceRow } from './settings/LaunchPreferenceRow.js'
 import { ServerPage } from './settings/ServerPage.js'
 import { SettingsGrid } from './settings/SettingsGrid.js'
 import { SettingsList } from './settings/SettingsList.js'
-import { ViewingSegment } from './settings/ViewingSegment.js'
 import { SETTINGS_TWO_COL_MIN } from './settings/settings-grid.js'
 import {
   APP_PAGE_LABEL_KEYS,
@@ -121,8 +120,6 @@ function SettingsPageBody({ page }: { readonly page: SettingsPage }): React.JSX.
           <LaunchPreferenceRow />
         </SettingsGrid>
       )
-    case 'viewing':
-      return <ViewingSegment />
     case 'diagnostics':
       return (
         <SettingsGrid>

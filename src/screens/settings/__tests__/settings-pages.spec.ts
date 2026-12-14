@@ -22,7 +22,9 @@ describe('settings pages', () => {
   it('a server that is no longer saved resolves to no page', () => {
     expect(resolvePage('server:gone', ['a'])).toBeNull()
     expect(resolvePage('server:a', ['a'])).toEqual({ kind: 'server', serverId: 'a' })
-    expect(resolvePage('app:viewing', [])).toEqual({ kind: 'app', id: 'viewing' })
+    expect(resolvePage('app:about', [])).toEqual({ kind: 'app', id: 'about' })
+    // The Viewer's own settings live in the Viewer app, never on a shell page (planning#1118 leftover).
+    expect(resolvePage('app:viewing', [])).toBeNull()
   })
 
   it('lists the active server first, then the most recently used', () => {

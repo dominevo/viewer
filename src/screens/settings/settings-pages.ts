@@ -11,13 +11,12 @@ import { orderServers } from '../../navigation/user-menu.js'
 export const SETTINGS_PATH = '/general-settings'
 export const PAGE_PARAM = 'page'
 
-export const APP_PAGES = ['general', 'viewing', 'diagnostics', 'about'] as const
+export const APP_PAGES = ['general', 'diagnostics', 'about'] as const
 export type AppPageId = (typeof APP_PAGES)[number]
 
 /** i18n key of each App page's row. */
 export const APP_PAGE_LABEL_KEYS: Readonly<Record<AppPageId, string>> = {
   general: 'v2.settingsHome.pageGeneral',
-  viewing: 'v2.settingsHome.pageViewing',
   diagnostics: 'v2.settingsHome.pageDiagnostics',
   about: 'v2.settingsHome.pageAbout',
 }

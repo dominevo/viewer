@@ -207,8 +207,10 @@ describe('the shell General settings and the Viewer tab', () => {
     expect(shell).not.toContain('settingsSegment')
     expect(shell).toContain('<SettingsList')
     expect(shell).toContain('<ServerPage')
-    const order = ['<GeneralSection', '<ViewingSegment', '<DiagnosticsSection', '<DataSection', '<AboutSection', '<SettingsFooterNote']
+    const order = ['<GeneralSection', '<DiagnosticsSection', '<DataSection', '<AboutSection', '<SettingsFooterNote']
     for (const mark of order) expect(shell, `the shell lost ${mark}`).toContain(mark)
+    // The Viewer is a sub-app: its settings live in its own tab only, never on a shell page.
+    expect(shell, 'the shell renders the Viewer settings').not.toContain('<ViewingSegment')
   })
 
   it('each segment owns its sections', () => {
