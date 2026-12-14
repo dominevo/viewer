@@ -236,6 +236,9 @@ function extensionSpecs(options) {
       folders: ["Core", "ContentExtension"],
       infoPlist: contentExtensionInfoPlist(options),
       storyboard: { fileName: `${STORYBOARD_NAME}.storyboard`, contents: contentExtensionStoryboard(options) },
+      // The binary uses only the ObjC protocol UNNotificationContentExtension, so Swift auto-linking drops
+      // UserNotificationsUI and the system crashes at XPC accept; link it explicitly.
+      linkFrameworks: ["UserNotificationsUI", "UserNotifications"],
     },
   ];
 }

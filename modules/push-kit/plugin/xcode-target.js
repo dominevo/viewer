@@ -79,6 +79,12 @@ function addExtensionTarget(project, { options, spec, iosRoot, kitIosDir, versio
     if (typeof entry !== "object" || !entry.buildSettings) continue;
     if (entry.buildSettings.PRODUCT_NAME !== q(name)) continue;
     Object.assign(entry.buildSettings, common);
+    if (spec.linkFrameworks) {
+      entry.buildSettings.OTHER_LDFLAGS = [
+        q("$(inherited)"),
+        ...spec.linkFrameworks.flatMap((framework) => [q("-framework"), q(framework)]),
+      ];
+    }
     if (entry.name === "Debug") {
       entry.buildSettings.SWIFT_ACTIVE_COMPILATION_CONDITIONS = q("DEBUG $(inherited)");
       entry.buildSettings.SWIFT_OPTIMIZATION_LEVEL = q("-Onone");

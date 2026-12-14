@@ -110,4 +110,18 @@ describe('the content extension target in the project', () => {
     const phase = target.buildPhases.map((p: { value: string }) => objects.PBXResourcesBuildPhase[p.value]).find(Boolean)
     expect(phase.files).toHaveLength(1)
   })
+  it('links UserNotificationsUI and UserNotifications explicitly in every configuration', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-'))
+    const project = minimalProject(dir)
+    addExtensionTarget(project, { options, spec, iosRoot: dir, kitIosDir: KIT, version: '1.0.0', buildNumber: '1' })
+    const configs = Object.values(project.pbxXCBuildConfigurationSection()).filter(
+      (c) => typeof c === 'object' && (c as { buildSettings?: { PRODUCT_NAME?: string } }).buildSettings?.PRODUCT_NAME === `"${options.contentExtensionName}"`,
+    ) as { buildSettings: { OTHER_LDFLAGS?: string[] } }[]
+    expect(configs.length).toBeGreaterThanOrEqual(2)
+    for (const config of configs) {
+      const flags = (config.buildSettings.OTHER_LDFLAGS ?? []).map((f) => f.replace(/"/g, ''))
+      expect(flags).toEqual(expect.arrayContaining(['-framework', 'UserNotificationsUI', 'UserNotifications']))
+      expect(flags[0]).toBe('$(inherited)')
+    }
+  })
 })

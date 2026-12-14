@@ -68,6 +68,8 @@ export interface ExtensionSpec {
   infoPlist: Record<string, unknown>
   /** Only the content extension: the storyboard it launches from. */
   storyboard?: { fileName: string; contents: string }
+  /** Only the content extension: system frameworks linked explicitly (OTHER_LDFLAGS), as auto-linking drops them. */
+  linkFrameworks?: string[]
 }
 export function contentExtensionStoryboard(options: PushKitOptions): string
 export function extensionSpecs(options: PushKitOptions): ExtensionSpec[]
