@@ -166,17 +166,59 @@ function contentExtensionInfoPlist(options) {
     ...baseExtensionPlist(options, options.contentExtensionName),
     NSExtension: {
       NSExtensionPointIdentifier: "com.apple.usernotifications.content-extension",
-      NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationViewController",
+      // Loaded from a storyboard (the system's own launch path for a content extension), never by principal class.
+      NSExtensionMainStoryboard: STORYBOARD_NAME,
       NSExtensionAttributes: {
         UNNotificationExtensionCategory: [options.categoryId, options.mediaCategoryId],
         UNNotificationExtensionDefaultContentHidden: true,
         UNNotificationExtensionUserInteractionEnabled: true,
-        UNNotificationExtensionMediaPlayback: true,
         UNNotificationExtensionInitialContentSizeRatio: 0.2,
         UNNotificationExtensionOverridesDefaultTitle: false,
       },
     },
   };
+}
+
+const STORYBOARD_NAME = "MainInterface";
+
+/**
+ * The storyboard the content extension launches from: one scene, the controller by class name and the target's
+ * module. The controller draws everything in `viewDidLoad`, so the scene carries a bare view.
+ */
+function contentExtensionStoryboard(options) {
+  const module = options.contentExtensionName;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="22155" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="M4Y-Lb-cyx">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="22131"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="System colors in document" minToolsVersion="11.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="cwh-vc-ff4">
+            <objects>
+                <viewController id="M4Y-Lb-cyx" customClass="NotificationViewController" customModule="${module}" customModuleProvider="target" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" simulatedAppContext="notificationCenter" id="S3S-Oj-5AN">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="280"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="vXp-U4-Rya" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="139" y="154"/>
+        </scene>
+    </scenes>
+    <resources>
+        <systemColor name="systemBackgroundColor">
+            <color red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </systemColor>
+    </resources>
+</document>
+`;
 }
 
 /** One entry per extension target the plugin adds. */
@@ -193,6 +235,7 @@ function extensionSpecs(options) {
       bundleSuffix: options.contentExtensionBundleSuffix,
       folders: ["Core", "ContentExtension"],
       infoPlist: contentExtensionInfoPlist(options),
+      storyboard: { fileName: `${STORYBOARD_NAME}.storyboard`, contents: contentExtensionStoryboard(options) },
     },
   ];
 }
@@ -210,6 +253,7 @@ module.exports = {
   extensionEntitlements,
   extensionInfoPlist,
   contentExtensionInfoPlist,
+  contentExtensionStoryboard,
   extensionSpecs,
   INTENT_ACTIVITY,
   COMMUNICATION_ENTITLEMENT,

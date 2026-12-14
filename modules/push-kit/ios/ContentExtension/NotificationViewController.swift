@@ -56,7 +56,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     header.onTap = { [weak self] in self?.openApp() }
 
     mediaView.translatesAutoresizingMaskIntoConstraints = false
-    mediaView.onStageCollapsed = { [weak self] in self?.view.setNeedsLayout() }
+    mediaView.onStageCollapsed = { [weak self] in self?.refreshSize() }
+    mediaView.onContentChange = { [weak self] in self?.refreshSize() }
     mediaView.onPlaybackChange = { [weak self] playing in
       if playing { self?.extensionContext?.mediaPlayingStarted() } else { self?.extensionContext?.mediaPlayingPaused() }
     }
@@ -73,11 +74,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     controlsRow.isHidden = true
     controlsRow.onOpenApp = { [weak self] in self?.openApp() }
     let controls = ControlsCoordinator(row: controlsRow, log: log)
-    controls.onChange = { [weak self] in self?.view.setNeedsLayout() }
+    controls.onChange = { [weak self] in self?.refreshSize() }
     self.controls = controls
 
     stack.axis = .vertical
-    stack.spacing = 8
+    stack.spacing = CGFloat(ContentSizing.spacing)
     stack.addArrangedSubview(header)
     stack.addArrangedSubview(mediaView)
     stack.addArrangedSubview(strip)
@@ -98,13 +99,26 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
-    let width = view.bounds.width
-    mediaHeight?.constant = mediaView.kind == nil ? 0 : mediaView.preferredHeight(forWidth: width)
+    refreshSize()
+  }
+
+  /// The height is set explicitly (iOS opens the container at the Info.plist ratio and grows it only from here),
+  /// at every state change: content applied, media loaded or failed, tile switched, controls changed.
+  private func refreshSize() {
+    let width = view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width
+    let media = mediaView.kind == nil ? 0 : mediaView.preferredHeight(forWidth: width)
+    if mediaHeight?.constant != media { mediaHeight?.constant = media }
     mediaView.isHidden = mediaView.kind == nil
-    let fitted = stack.systemLayoutSizeFitting(
-      CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
-      withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
-    preferredContentSize = CGSize(width: width, height: fitted.height + 8)
+    let fit = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
+    func fitted(_ part: UIView) -> Double? {
+      part.isHidden ? nil : Double(part.systemLayoutSizeFitting(fit, withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height)
+    }
+    let total = ContentSizing.totalHeight(parts: [
+      fitted(header), mediaView.kind == nil ? nil : Double(media), strip.isHidden ? nil : Double(MediaStrip.height),
+      fitted(controlsRow),
+    ])
+    let size = CGSize(width: width, height: CGFloat(total))
+    if preferredContentSize != size { preferredContentSize = size }
   }
 
   // MARK: UNNotificationContentExtension
@@ -126,7 +140,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     header.apply(title: content.title, subtitle: content.subtitle, body: content.body)
     ActionBar.apply(userInfo: content.userInfo, to: extensionContext)
     showMedia(of: content, id: notification.request.identifier)
-    view.setNeedsLayout()
+    refreshSize()
   }
 
   func didReceive(
@@ -245,7 +259,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     if let selected = session.selectedID, selected == id || session.model.tile(id: selected)?.posterID == id {
       display(selected)
     }
-    view.setNeedsLayout()
+    refreshSize()
   }
 
   /// The still file of the notification, the poster of whatever is not loaded.
@@ -259,6 +273,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
   private func display(_ id: String) {
     guard let session, let tile = session.model.tile(id: id) else { return }
+    defer { refreshSize() }
     let poster = posterFile()
     let state = session.states[id]
     let signature = "\(id)|\(String(describing: state))|\(poster?.lastPathComponent ?? "-")"
@@ -327,7 +342,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
           // The viewer chose another tile while the exchange ran: the live view waits for the next tap.
           guard self.session?.selectedID == "live" else { return }
           self.mediaView.showLive(url: live, stillFileURL: self.posterFile()) { [log = self.log] in log.warning($0) }
-          self.view.setNeedsLayout()
+          self.refreshSize()
         } else if let failure = outcome.failure, announceFailure {
           let text = LiveGrant.message(for: failure)
           if self.mediaView.kind == nil {
@@ -335,7 +350,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
           } else {
             self.mediaView.showNotice(text)
           }
-          self.view.setNeedsLayout()
+          self.refreshSize()
         }
       }
     }

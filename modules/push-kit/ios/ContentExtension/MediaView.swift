@@ -8,9 +8,11 @@ import WebKit
 /// original: a black stage, the media fitted inside it, system play/pause
 /// overlay supplied by the extension context.
 final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
-  /// Frames kept of an animated GIF and the longest side they are decoded at.
-  private static let maxGifFrames = 90
+  /// The longest side of a still. An animated GIF is bounded by `GifDecodePlan` (frames, side, bytes).
   private static let maxPixels = 1024
+  private static let gifQueue = DispatchQueue(label: "push-kit.gif-decode", qos: .userInitiated)
+  /// Bumped on every `reset`: a GIF decoded for a previous pane is dropped, never shown.
+  private var gifGeneration = StaleGuard()
 
   private let imageView = UIImageView()
   private let notice = UILabel()
@@ -27,6 +29,9 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
 
   /// Called when a failed live load left nothing to show and the stage was emptied.
   var onStageCollapsed: (() -> Void)?
+
+  /// Called when the pane's content changed in a way that can change its height (the animated GIF arrived).
+  var onContentChange: (() -> Void)?
 
   /// Called with `true` when playback starts and `false` when it ends or pauses.
   var onPlaybackChange: ((Bool) -> Void)?
@@ -59,15 +64,10 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
   /// Height for the media at the given width: the picture's own ratio, never
   /// taller than the content a notification can reasonably show.
   func preferredHeight(forWidth width: CGFloat) -> CGFloat {
-    switch kind {
-    case .image, .gif:
-      guard let size = imageView.image?.size, size.width > 0 else { return 200 }
-      return min(max(width * size.height / size.width, 120), 360)
-    case .video: return min(width * 9 / 16, 360)
-    case .audio: return 96
-    case .live: return min(width * 9 / 16, 360)
-    case nil: return 0
-    }
+    let size = imageView.image?.size
+    return CGFloat(
+      ContentSizing.mediaHeight(
+        kind: kind, width: Double(width), imageSize: size.map { (Double($0.width), Double($0.height)) }))
   }
 
   func show(fileURL: URL, kind: AttachmentPolicy.MediaKind) {
@@ -77,7 +77,18 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
     case .image:
       imageView.image = MediaView.downsampled(fileURL)
     case .gif:
-      imageView.image = MediaView.animated(fileURL)
+      // The still first (one thumbnail), so the pane has a picture and a height at once; the frames are
+      // decoded off the main thread and swapped in when ready.
+      imageView.image = MediaView.downsampled(fileURL, maxPixels: GifDecodePlan.maxSide)
+      let generation = gifGeneration.current
+      MediaView.gifQueue.async { [weak self] in
+        let animated = MediaView.animated(fileURL)
+        DispatchQueue.main.async {
+          guard let self = self, self.gifGeneration.isCurrent(generation), self.kind == .gif, let animated else { return }
+          self.imageView.image = animated
+          self.onContentChange?()
+        }
+      }
     case .video:
       attachPlayer(fileURL)
       let layer = AVPlayerLayer(player: player)
@@ -268,6 +279,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
   }
 
   private func reset() {
+    gifGeneration.advance()
     notice.removeFromSuperview()
     spinner.stopAnimating()
     spinner.removeFromSuperview()
@@ -300,20 +312,28 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
     return thumbnail(source, index: 0, maxPixels: maxPixels).map { UIImage(cgImage: $0) }
   }
 
+  /// Decodes a bounded set of frames (`GifDecodePlan`); the duration is the whole clip's, so the speed is kept.
   private static func animated(_ url: URL) -> UIImage? {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-    let count = min(CGImageSourceGetCount(source), maxGifFrames)
-    guard count > 1 else { return downsampled(url) }
-    var frames: [UIImage] = []
+    let total = CGImageSourceGetCount(source)
+    guard total > 1 else { return downsampled(url, maxPixels: GifDecodePlan.maxSide) }
+    let first = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+    let plan = GifDecodePlan(
+      sourceFrameCount: total, width: (first?[kCGImagePropertyPixelWidth] as? Int) ?? GifDecodePlan.maxSide,
+      height: (first?[kCGImagePropertyPixelHeight] as? Int) ?? GifDecodePlan.maxSide)
     var duration: TimeInterval = 0
-    for index in 0..<count {
-      guard let frame = thumbnail(source, index: index) else { continue }
-      frames.append(UIImage(cgImage: frame))
+    for index in 0..<total {
       let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
       let gif = properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
       let delay = (gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double) ?? (gif?[kCGImagePropertyGIFDelayTime] as? Double)
       duration += max(delay ?? 0.1, 0.02)
     }
+    var frames: [UIImage] = []
+    for index in plan.frameIndices {
+      guard let frame = thumbnail(source, index: index, maxPixels: plan.maxPixelSize) else { continue }
+      frames.append(UIImage(cgImage: frame))
+    }
+    guard frames.count > 1 else { return frames.first }
     return UIImage.animatedImage(with: frames, duration: duration)
   }
 
