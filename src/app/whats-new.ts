@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.96',
+    date: '2026-12-14',
+    notes: {
+      en: ['App pages now scroll under the bottom bar instead of stopping above it.'],
+      it: ['Le pagine delle app ora scorrono sotto la barra in basso, senza fermarsi sopra.'],
+    },
+  },
+  {
     version: '0.1.95',
     date: '2026-12-14',
     notes: {
