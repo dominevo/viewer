@@ -6,14 +6,16 @@
  * stays on the admin Retrain page — this surface only freezes the playhead
  * instant, picks or creates a collection, and asks the hub to copy the still.
  *
- * Draws nothing without the feature or when `epochMs` is null. The parent shows
- * this only in recorded playback while paused; a button that 403s is worse
- * than no button.
+ * Draws nothing without the feature: a button that 403s is worse than no
+ * button. It is ENABLED only in recorded playback while paused (`enabled`),
+ * and drawn dimmed otherwise, so the capture block keeps its shape.
  *
- * `appearance="bar"`: icon chip sized for {@link TimelinePlaybackBar}, placed
- * beside the Live / go-live control.
+ * `appearance="segment"`: the third segment of the playback bar's capture
+ * block (`CaptureBlock.tsx`). `appearance="hidden"`: no trigger of its own —
+ * the bar's capture menu has a row for it and opens the sheet through
+ * `openRef`.
  */
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -40,19 +42,29 @@ import { PickerSheet } from '../../ui/PickerSheet.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../../theme/tokens.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
+import { CaptureSegment } from './CaptureBlock.js'
 
 export interface SendFrameToTrainingControlProps {
   readonly deviceId: number
   /** Playhead instant, or `null` while live / unknown. */
   readonly epochMs: number | null
-  /** `bar` — playback bar icon chip; default compact strip (unused in product). */
-  readonly appearance?: 'bar' | 'strip'
+  /** `segment` — the capture block's third segment; `hidden` — no trigger (a menu row opens the sheet); default compact strip (unused in product). */
+  readonly appearance?: 'segment' | 'hidden' | 'strip'
+  /** The frame can be sent now (recorded, paused, nothing armed). False draws the segment dimmed. */
+  readonly enabled?: boolean
+  /** Set to the function that opens the sheet, while it can be opened; null otherwise. */
+  readonly openRef?: { current: (() => void) | null }
+  /** Whether this account can send a frame at all (the feature is held). */
+  readonly onAvailable?: (available: boolean) => void
 }
 
 export function SendFrameToTrainingControl({
   deviceId,
   epochMs,
   appearance = 'strip',
+  enabled = true,
+  openRef,
+  onAvailable,
 }: SendFrameToTrainingControlProps): React.JSX.Element | null {
   const canRetrain = useHasFeature('analytics.retrain')
   const { t } = useTranslation()
@@ -146,35 +158,34 @@ export function SendFrameToTrainingControl({
     }
   }, [collectionId, instant, send, deviceId, list, notice, t])
 
+  const openable = canRetrain && enabled && epochMs !== null
+  useEffect(() => {
+    if (openRef !== undefined) openRef.current = openable ? onOpen : null
+    return () => {
+      if (openRef !== undefined) openRef.current = null
+    }
+  }, [openRef, openable, onOpen])
+  useEffect(() => {
+    onAvailable?.(canRetrain)
+    return () => onAvailable?.(false)
+  }, [canRetrain, onAvailable])
+
   if (!canRetrain) return null
-  if (epochMs === null) return null
+  if (epochMs === null && appearance !== 'segment') return null
 
   const busy = send.isPending || create.isPending
   const addLabel = t('v2.theater.training.addFrame', 'Add frame to collection')
 
   const trigger =
-    appearance === 'bar' ? (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={addLabel}
-        disabled={busy}
+    appearance === 'hidden' ? null : appearance === 'segment' ? (
+      <CaptureSegment
+        label={addLabel}
+        disabled={busy || !openable}
         onPress={onOpen}
         testID="theater-send-frame-to-training"
-        hitSlop={4}
-        style={[
-          styles.barChip,
-          {
-            width: ui.control.button,
-            height: ui.control.button,
-            borderRadius: ui.radius.lg,
-            backgroundColor: colors.surfaceHover,
-            borderColor: colors.border,
-            opacity: busy ? 0.45 : 1,
-          },
-        ]}
       >
-        <GraduationCap size={ui.px(15)} color={colors.foreground} />
-      </Pressable>
+        <GraduationCap size={ui.glyph.chip} color={colors.foreground} />
+      </CaptureSegment>
     ) : (
       <Pressable
         accessibilityRole="button"
@@ -337,11 +348,6 @@ export function SendFrameToTrainingControl({
 }
 
 const styles = StyleSheet.create({
-  barChip: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -55,6 +55,9 @@ function mountBar(clipControls: ClipControlsView | undefined, paused = true): HT
         onStepFrame: NOOP,
         onSelectRate: NOOP,
         onGoLive: NOOP,
+        // Speed sits beside Go-live now; a one-row host at the default width
+        // folds it into the overflow, so this suite mounts the wrapping host.
+        canWrap: true,
         ...(clipControls === undefined ? {} : { clipControls }),
       }),
     ),

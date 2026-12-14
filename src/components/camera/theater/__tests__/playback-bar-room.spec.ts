@@ -113,38 +113,48 @@ describe('the operator’s wide rail — 420pt, medium density (2026-10-07)', ()
   })
 })
 
-describe('the live edge (planning#1197)', () => {
-  it('is ONE row on the 420pt rail: LIVE, Play, record — no transport to fit', () => {
-    const root = mountBar(420, 'medium', true, NOOP, 'live')
-    expect(rows(root)).toBe(1)
-    expect(byLabel(root, '−10s')).toBeNull()
-    expect(byId(root, OVERFLOW_TEST_ID)).toBeNull()
+describe('the live edge (planning#1216)', () => {
+  // The rung is judged on the WORST case over every mode, so the live edge
+  // draws the skeleton the recorded modes draw: the same rows, the transport's
+  // slots held, so the play button does not move when the mode changes.
+  it('is the same TWO rows as playback on the 420pt rail, the empty slots held', () => {
+    const live = mountBar(420, 'medium', true, NOOP, 'live')
+    expect(rows(live)).toBe(rows(mountBar(420, 'medium', true)))
+    expect(rows(live)).toBe(2)
+    expect(byLabel(live, '−10s')).toBeNull()
+    expect(byId(live, OVERFLOW_TEST_ID)).toBeNull()
   })
 
-  it('is ONE row on a 390pt phone too', () => {
-    expect(rows(mountBar(390, 'small', true, NOOP, 'live'))).toBe(1)
+  it('is the same rows as playback on a 390pt phone too', () => {
+    expect(rows(mountBar(390, 'small', true, NOOP, 'live'))).toBe(rows(mountBar(390, 'small', true)))
   })
 })
 
 describe('a host that cannot grow a row', () => {
-  it('moves record + speed behind ONE overflow button, and keeps the transport', () => {
-    const root = mountBar(300, 'medium', false)
+  it('folds the capture block into ONE capture button, speed behind ONE overflow, and keeps the ±10 s jog', () => {
+    const root = mountBar(460, 'medium', false)
     expect(rows(root)).toBe(1)
     expect(byId(root, OVERFLOW_TEST_ID)).not.toBeNull()
     expect(byLabel(root, 'Playback speed')).toBeNull()
-    expect(byId(root, RECORD_TEST_ID)).toBeNull()
+    // One capture button: no snapshot segment beside it.
+    expect(byId(root, RECORD_TEST_ID)).not.toBeNull()
+    expect(byId(root, `${RECORD_TEST_ID}-snapshot`)).toBeNull()
     expect(byLabel(root, '−10s')).not.toBeNull()
     expect(byLabel(root, '+10s')).not.toBeNull()
   })
 
-  it('the overflow menu carries every rate and the record actions, which still act', () => {
+  it('the overflow menu carries every rate; the capture menu carries the actions, which still act', () => {
     const onMenuAction = vi.fn()
-    const root = mountBar(300, 'medium', false, onMenuAction)
+    const root = mountBar(460, 'medium', false, onMenuAction)
+    fireEvent.click(byId(root, OVERFLOW_TEST_ID)!)
+    const rates = [...root.querySelectorAll('[role="menuitem"]')].map((el) => el.getAttribute('aria-label'))
+    expect(rates).toContain('1×')
     fireEvent.click(byId(root, OVERFLOW_TEST_ID)!)
 
+    fireEvent.click(byId(root, RECORD_TEST_ID)!)
     const items = [...root.querySelectorAll('[role="menuitem"]')].map((el) => el.getAttribute('aria-label'))
-    expect(items).toContain('1×')
     expect(items).toContain('Export')
+    expect(items).toContain('Snapshot')
 
     fireEvent.click(byId(root, `${RECORD_TEST_ID}-selectExport`)!)
     expect(onMenuAction).toHaveBeenCalledWith('selectExport')

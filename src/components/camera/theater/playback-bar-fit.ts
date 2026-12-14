@@ -49,33 +49,29 @@
  *
  * ## The ladder
  *
- * In the order the operator ranked the remedies — one row with the play button
- * centred, one row with the transport centred in what the sides leave, wrap,
- * compress gaps, move the secondary controls (record, speed) into an overflow
- * — and only then shed transport:
+ * Two rules come before any rung (planning#1216). The rung is chosen from the
+ * WORST case over every mode, never from the mode on screen, so a state change
+ * cannot re-fit the bar; and the shape is always `bar` — equal-weight sides —
+ * so the play button is the bar's centre in every state. A `between` shape
+ * (centred in what the sides leave) is gone: it moved play by the difference
+ * of the two sides.
+ *
+ * In the order the operator ranked the remedies:
  *
  *  1. one row, everything, the empty slots reserved (the play button never
- *     moves as the mode changes), the transport centred on the BAR;
- *  2. the same row with the transport centred in the space BETWEEN the side
- *     groups (`centring: 'between'`) — the play button sits a little off the
- *     bar's centre, which costs less than a second row;
- *  3. TWO rows, where the host can grow (`canWrap`): the transport on the
- *     first, centred on the full width; LIVE and the secondaries on the
- *     second. The richest wrap rungs (planning#1197) add the quality
- *     selector right of the transport (`sides`, priced
- *     twice the wider one so Play stays centred) and draw the record actions
- *     out as chips (`expandRecord`). Before row 1 gives the sides up it is
- *     shed in steps — tight gaps, then Play centred between the slots at each
- *     slot's own width (`between`), then without the frame-step pair — and
- *     only then falls back to the transport alone. Each is chosen only when
- *     its price fits,
- *     and the selector rides the trailing side (or the overflow menu) on every
- *     other rung — {@link playbackBarQualityPlace}. A host with a fixed chrome height (the on-demand overlay's
- *     `ONDEMAND_CHROME_HEIGHT`, the landscape drawer over the picture) never
- *     gets this rung, and goes straight on;
- *  4. tighter gaps and no reservations;
- *  5. record + speed behind ONE overflow button — nothing is lost, the menu
- *     carries both;
+ *     moves as the mode changes), the capture block (record, snapshot,
+ *     training) at the end;
+ *  2. TWO rows, where the host can grow (`canWrap`): the transport on the
+ *     first, centred on the full width; LIVE (and the speed chip) and the
+ *     capture block on the second. The richest wrap rungs (planning#1197) add
+ *     the quality selector right of the transport (`sides`, priced twice the
+ *     wider one so Play stays centred). A host with a fixed chrome height (the
+ *     on-demand overlay's `ONDEMAND_CHROME_HEIGHT`) never gets this rung;
+ *  3. tighter gaps and no reservations;
+ *  4. the capture block folds into ONE capture button that opens the same
+ *     actions in a menu (`capture: 'menu'`) — the 240 pt landscape drawer and
+ *     any host where the 108 pt block does not fit;
+ *  5. speed and quality behind ONE overflow button;
  *  6. then frame-step (the rarest verb, drawn only while paused), then the
  *     ±10s jog (the day tape still scrubs).
  *
@@ -107,15 +103,14 @@ export type PlaybackBarGaps = 'normal' | 'tight'
 export type PlaybackBarSecondary = 'inline' | 'overflow'
 
 /**
- * What a ONE-ROW bar centres the transport on:
+ * How the capture verbs (record, snapshot, training) are drawn:
  *
- *  - `bar` — the bar itself: the side groups are equal-weight (`flex: 1`), so
- *    the row pays twice the wider side and the play button is the bar's centre;
- *  - `between` — the room the side groups leave: each side takes only what it
- *    draws, and the transport is centred between them. The row pays each side
- *    once. Meaningless on a wrapped bar, whose transport row is alone.
+ *  - `block` — ONE fixed-width cluster of three segments ({@link CAPTURE_BLOCK_UNITS}),
+ *    swapped in place by Discard + Accept while something is running;
+ *  - `menu`  — ONE capture button opening the same actions in a menu, for a
+ *    host where the block does not fit.
  */
-export type PlaybackBarCentring = 'bar' | 'between'
+export type PlaybackBarCapture = 'block' | 'menu'
 
 /** Which layout the available WIDTH can carry. */
 export interface PlaybackBarFit {
@@ -133,7 +128,8 @@ export interface PlaybackBarFit {
   readonly wrap: boolean
   readonly gaps: PlaybackBarGaps
   readonly secondary: PlaybackBarSecondary
-  readonly centring: PlaybackBarCentring
+  /** How the capture verbs are drawn: the fixed block, or one button + menu. */
+  readonly capture: PlaybackBarCapture
   /**
    * WRAPPED rows only (planning#1197): the first row carries the quality
    * selector right of the transport, in a side slot held so the play button
@@ -141,11 +137,6 @@ export interface PlaybackBarFit {
    * transport is alone on its row and the selector rides the second row.
    */
   readonly sides: boolean
-  /**
-   * WRAPPED rows only: the record control's menu actions are drawn inline as
-   * individual chips on the second row, instead of behind the record dot.
-   */
-  readonly expandRecord: boolean
 }
 
 /**
@@ -155,8 +146,6 @@ export interface PlaybackBarFit {
  * positive finite number is a measurement that failed, never "zero wide".
  */
 export interface PlaybackBarMeasured {
-  /** The leading chip: LIVE (with or without the padlock) or Go-to-live. */
-  readonly leading?: number
   /** The speed chip, with the label it currently shows. */
   readonly rate?: number
   /** The quality chip on the wrapped first row, with the text it shows. */
@@ -174,13 +163,12 @@ export interface PlaybackBarHost {
   /** The surface binds frame-step. */
   readonly canStep: boolean
   /**
-   * The mode offers the ±10 s / frame-step transport (anything but the live edge). Absent means
-   * it does: the price is the dearest one. At the live edge it is `false` — the row is LIVE ·
-   * Play · record and nothing is reserved for a transport that is not there — so a row that
-   * only needs that fits ONE row where it can, and wraps only when the transport is shown and
-   * does not fit (planning#1197).
+   * The only trailing icon is the clip loop switch (a held clip, no record
+   * binding): one chip, not the capture block. Absent ⟺ the record control.
+   * Never a function of the mode on screen: the rung is the WORST case over
+   * every mode, so a state change cannot re-fit the bar (planning#1216).
    */
-  readonly transport?: boolean
+  readonly loopOnly?: boolean
   /**
    * The quality selector is drawn (bound, and more than one profile). It rides
    * the trailing side before record and speed, on a wrapped first row when the
@@ -188,12 +176,6 @@ export interface PlaybackBarHost {
    * ({@link playbackBarQualityPlace}). Absent ⟺ none.
    */
   readonly quality?: boolean
-  /**
-   * How many actions the idle record menu holds (snapshot, export, …), for a
-   * rung that draws them inline. Absent or 0 ⟺ nothing to expand — the record
-   * dot (or no record control at all) is priced as before.
-   */
-  readonly recordActions?: number
   /** What the bar has measured of its own text-sized controls. */
   readonly measured?: PlaybackBarMeasured
 }
@@ -211,8 +193,10 @@ const BUTTON = TRANSPORT_HIT
 const CHIP = CHIP_HEIGHT
 /** `ui.control.primary` — the play/pause disc. */
 const PRIMARY = PLAY_HIT
-/** The leading chip: LIVE + padlock at 32 tall, first-paint estimate (measured afterwards). */
+/** The leading chip: LIVE + padlock at 32 tall. The wider of the two leading chips. */
 const LEADING = 70
+/** The Go-live chip (arrow + word), which carries the speed chip beside it. */
+const GO_LIVE_CHIP = 54
 /** The speed chip with a short label ("1×" draws 49). */
 const RATE_CHIP = 52
 /**
@@ -232,6 +216,16 @@ const QUALITY_CHIP = QUALITY_LABEL_WIDEST + 2 * SPACING.sm + 13 + SPACING.xs + 2
 export const QUALITY_LINE_HEIGHT_RATIO = 1.15
 /** Accept with its duration: "0:12" draws 62.5; room for a longer one. */
 const ACCEPT_CHIP = 72
+
+/**
+ * One segment of the capture block, at scale 1. Three of them are the block
+ * (108 pt), and Discard (one segment) + Accept (two) are the same 108 pt, so
+ * the block is replaced IN PLACE at the same width (planning#1216).
+ */
+export const CAPTURE_SEGMENT = 36
+export const CAPTURE_SEGMENTS = 3
+/** The capture block's width at scale 1: a constant, never measured. */
+export const CAPTURE_BLOCK_UNITS = CAPTURE_SEGMENT * CAPTURE_SEGMENTS
 
 interface GapSet {
   /** `styles.row` horizontal padding, each side. */
@@ -261,8 +255,10 @@ interface BarDims {
   readonly chip: number
   readonly primary: number
   readonly leading: number
+  readonly goLive: number
   readonly rate: number
   readonly accept: number
+  readonly segment: number
   readonly quality: number
 }
 
@@ -274,7 +270,6 @@ function usable(width: number | undefined): width is number {
 function barDims(fit: PlaybackBarFit, h: PlaybackBarHost): BarDims {
   const px = (value: number): number => scaleDimension(value, h.scale)
   const g = GAP_SETS[fit.gaps]
-  const leading = h.measured?.leading
   const rate = h.measured?.rate
   const quality = h.measured?.quality
   return {
@@ -284,9 +279,13 @@ function barDims(fit: PlaybackBarFit, h: PlaybackBarHost): BarDims {
     button: px(BUTTON),
     chip: px(CHIP),
     primary: px(PRIMARY),
-    leading: usable(leading) ? leading : px(LEADING),
-    rate: usable(rate) ? rate : px(RATE_CHIP),
+    leading: px(LEADING),
+    goLive: px(GO_LIVE_CHIP),
+    // A measured chip never prices BELOW the estimate: the speed chip is drawn
+    // in recorded modes only, and the fit must not depend on the mode on screen.
+    rate: usable(rate) ? Math.max(rate, px(RATE_CHIP)) : px(RATE_CHIP),
     accept: px(ACCEPT_CHIP),
+    segment: px(CAPTURE_SEGMENT),
     quality: usable(quality) ? quality : px(QUALITY_CHIP),
   }
 }
@@ -298,24 +297,49 @@ function centreWidth(slots: number, d: BarDims): number {
   return d.primary + d.button * slots + d.gap * 4
 }
 
-/** The trailing side while nothing is armed: record (or loop) and speed. */
-function idleTrailing(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): number {
-  if (fit.secondary === 'overflow') return d.chip
-  // The selector rides the trailing side, ahead of record and speed; while a
-  // capture is armed the armed price below replaces this one (the bar hides it).
-  const quality =
-    host.quality === true && playbackBarQualityPlace(fit) === 'trailing' ? d.quality + d.chipGap : 0
-  const actions = expandedActions(fit, host)
-  if (actions > 0) return quality + actions * (d.chip + d.chipGap) + d.rate
-  const icon = host.trailingIcon ? d.chip + d.chipGap : 0
-  return quality + icon + d.rate
+/**
+ * What the capture verbs draw, in points: the fixed block, the one capture
+ * button, or just the loop chip of a held clip. 0 ⟺ the host has none.
+ */
+function captureWidth(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): number {
+  if (!host.trailingIcon) return 0
+  if (host.loopOnly === true) return d.chip
+  return fit.capture === 'block' ? 3 * d.segment : d.chip
 }
 
-/** How many record chips the row draws inline: only a wrapped rung that asks for it. */
-function expandedActions(fit: PlaybackBarFit, host: PlaybackBarHost): number {
-  if (!fit.wrap || !fit.expandRecord) return 0
-  const n = host.recordActions
-  return n !== undefined && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+/** The overflow button's share of the trailing side (it follows its neighbour by a gap). */
+function overflowShare(fit: PlaybackBarFit, d: BarDims, beside: number): number {
+  if (fit.secondary !== 'overflow') return 0
+  return beside > 0 ? d.chip + d.chipGap : d.chip
+}
+
+/** The selector as the first chip of the trailing side, with the gap that follows it. */
+function qualityShare(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims, beside: number): number {
+  if (host.quality !== true || playbackBarQualityPlace(fit) !== 'trailing') return 0
+  return beside > 0 ? d.quality + d.chipGap : d.quality
+}
+
+/** The trailing side while nothing runs: the selector, the capture verbs, the overflow. */
+function idleTrailing(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): number {
+  const capture = captureWidth(fit, host, d)
+  return qualityShare(fit, host, d, capture) + capture + overflowShare(fit, d, capture)
+}
+
+/**
+ * The trailing side while a capture or a selection RUNS: Discard + Accept in
+ * the capture block's place — one segment and two, the block's own width on
+ * every rung (the narrow capture button is replaced by the same pair). The
+ * overflow button is not drawn then unless it holds the quality selector: what
+ * else it holds (speed) is withdrawn while a selection is armed, and a row that
+ * must keep the play button centred has no width to spare for an empty menu.
+ */
+function armedTrailing(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): number {
+  if (!host.trailingIcon || host.loopOnly === true) return 0
+  const pair = CAPTURE_SEGMENTS * d.segment
+  // The overflow stays only when it holds the selector, which must remain
+  // reachable while a clip is being taken.
+  const overflow = host.quality === true ? overflowShare(fit, d, pair) : 0
+  return qualityShare(fit, host, d, pair) + pair + overflow
 }
 
 /** What a wrapped first row's end slot draws, in points; 0 for a rung without sides or a host without a selector. */
@@ -326,21 +350,15 @@ function endSlot(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): number
 
 /**
  * What the side slots add to a wrapped first row. The bar renders THREE
- * children on it (start slot, transport, end slot), so two gaps are paid on
- * either shape; the start slot is empty (the mute lives on the video overlay
- * only) but still rendered.
- * `bar` centring holds both slots at the end slot's width (Play stays the
- * bar's centre); `between` lets the end slot take only what it draws, so Play
- * may sit a little off-centre.
+ * children on it (start slot, transport, end slot), so two gaps are paid; both
+ * slots are held at the end slot's width so Play stays the bar's centre. The
+ * start slot is empty (the mute lives on the video overlay only) but rendered.
  */
-function sidesWidth(fit: PlaybackBarFit, d: BarDims, end: number): number {
-  if (end <= 0) return 0
-  if (fit.centring === 'bar') return 2 * (end + d.gap)
-  return end + 2 * d.gap
+function sidesWidth(d: BarDims, end: number): number {
+  return end <= 0 ? 0 : 2 * (end + d.gap)
 }
 
 function centreSlots(fit: PlaybackBarFit, host: PlaybackBarHost): number {
-  if (host.transport === false) return 0
   if (fit.reserveSlots) return 4
   return (fit.allowJog ? 2 : 0) + (fit.allowStep && host.canStep ? 2 : 0)
 }
@@ -359,6 +377,16 @@ export function playbackBarQualityPlace(fit: PlaybackBarFit): PlaybackBarQuality
   return 'trailing'
 }
 
+/**
+ * The leading side: LIVE (the wider chip), or Go-live with the speed chip
+ * beside it. Priced at the wider of the two so the answer does not depend on
+ * which mode is on screen.
+ */
+function leadingWidth(fit: PlaybackBarFit, d: BarDims): number {
+  if (fit.secondary === 'overflow') return d.leading
+  return Math.max(d.leading, d.goLive + d.gap + d.rate)
+}
+
 /** One row (or a wrapped pair of rows) holding `centre` and `trailing`. */
 function rowWidth(
   fit: PlaybackBarFit,
@@ -368,67 +396,32 @@ function rowWidth(
   end = 0,
 ): number {
   const rowPad = d.pad * 2
+  const leading = leadingWidth(fit, d)
   if (fit.wrap) {
     // Row 1 is the transport alone, or the transport between two side slots
-    // (`bar`: equal weight, the row pays TWICE the end slot; `between`: the
-    // end slot at its own width); row 2 is LIVE left, secondaries right.
-    const rowOne = rowPad + centre + sidesWidth(fit, d, end)
-    return Math.max(rowOne, rowPad + d.leading + d.gap * 2 + trailing)
+    // held at equal weight (the row pays TWICE the end slot); row 2 is LIVE
+    // (and the speed chip) left, the capture verbs right.
+    const rowOne = rowPad + centre + sidesWidth(d, end)
+    return Math.max(rowOne, rowPad + leading + d.gap * 2 + trailing)
   }
-  // `bar`: equal-weight sides, each as wide as the wider of the two.
-  // `between`: each side as wide as it draws; the transport takes the rest.
-  const sides = fit.centring === 'bar' ? 2 * Math.max(d.leading, trailing) : d.leading + trailing
-  return rowPad + d.gap * 2 + centre + sides
+  // Equal-weight sides, each as wide as the wider of the two: the play button
+  // is the bar's centre.
+  return rowPad + d.gap * 2 + centre + 2 * Math.max(leading, trailing)
 }
 
 /**
- * The WIDEST this fit can render — the worst case over the two shapes the bar
- * can be switched into without a resize, at the host's real token scale, in
- * points:
- *
- *  - IDLE: the transport cluster this tier carries, record + speed (or the
- *    overflow button) at the end;
- *  - ARMED: a capture or a selection running — Discard + Accept at the end
- *    (behind the selector's chip, on a rung that carries it there),
- *    and no jog or step in the centre (the layout withdraws them). An empty
- *    reservation may be overlapped by the wider trailing side without hiding
- *    anything, so it is not priced here.
+ * The WIDEST this fit can render — the worst case over every mode and every
+ * state the bar can be switched into without a resize, at the host's real
+ * token scale, in points: the idle trailing side, or the armed one (Discard +
+ * Accept), whichever is wider, beside a transport cluster that is priced the
+ * same in every state (the slots are held — planning#1216).
  */
 export function estimateWidestBar(fit: PlaybackBarFit, width: number, host?: PlaybackBarHost): number {
   const h = host ?? defaultHost(width)
   const d = barDims(fit, h)
   const end = endSlot(fit, h, d)
-  const idle = rowWidth(fit, d, centreWidth(centreSlots(fit, h), d), idleTrailing(fit, h, d), end)
-  // The selector stays on the trailing side while a capture is armed — it is
-  // the only place a one-row rung has for it, and nothing else (the header's
-  // button is gone) could change the quality of a clip being taken.
-  const armedQuality =
-    h.quality === true && playbackBarQualityPlace(fit) === 'trailing' ? d.quality + d.chipGap : 0
-  const armed = h.trailingIcon
-    ? rowWidth(fit, d, centreWidth(0, d), armedQuality + d.chip + d.chipGap + d.accept, end)
-    : 0
-  return Math.max(idle, armed)
-}
-
-/** The width each side group is held at in a `between` row, in points. */
-export interface PlaybackBarSideWidths {
-  readonly leading: number
-  readonly trailing: number
-}
-
-/**
- * What a `between` row holds each side group at, so the play button does not
- * move when the trailing side changes under the operator (live → playback
- * brings the speed chip; the record dot comes and goes) — the reservation
- * the `bar` shape gets from its equal-weight sides. Both are exactly what
- * {@link estimateWidestBar} priced for the IDLE row, so holding them can never
- * push the row past the width it was judged to fit. The ARMED trailing side
- * (Discard + Accept) may be wider; the bar drops the hold while it is up, as
- * it drops every reservation then.
- */
-export function playbackBarSideWidths(fit: PlaybackBarFit, host: PlaybackBarHost): PlaybackBarSideWidths {
-  const d = barDims(fit, host)
-  return { leading: d.leading, trailing: idleTrailing(fit, host, d) }
+  const trailing = Math.max(idleTrailing(fit, h, d), armedTrailing(fit, h, d))
+  return rowWidth(fit, d, centreWidth(centreSlots(fit, h), d), trailing, end)
 }
 
 const FULL: PlaybackBarFit = {
@@ -438,49 +431,43 @@ const FULL: PlaybackBarFit = {
   wrap: false,
   gaps: 'normal',
   secondary: 'inline',
-  centring: 'bar',
+  capture: 'block',
   sides: false,
-  expandRecord: false,
 }
-
-/** Still one full row: the transport centred in what the side groups leave. */
-const FULL_BETWEEN: PlaybackBarFit = { ...FULL, centring: 'between' }
 
 /** Rungs only a host that can grow a second row may use. */
 const WRAP_TIERS: readonly PlaybackBarFit[] = [
-  // The richest wrap (planning#1197): the quality selector beside the transport,
-  // the record actions drawn out on the second row…
-  { ...FULL, wrap: true, sides: true, expandRecord: true },
-  // …the same without the expanded actions (the record dot stays collapsed)…
+  // The richest wrap (planning#1197): the quality selector beside the transport…
   { ...FULL, wrap: true, sides: true },
-  // …then the same row 1 shed in steps, before it gives the sides up: tighter
-  // gaps, then Play centred between the slots instead of on the bar, then
-  // without the frame-step pair (±10 s stays)…
+  // …the same row 1 with tighter gaps, then without the frame-step pair (±10 s
+  // stays)…
   { ...FULL, wrap: true, sides: true, gaps: 'tight' },
-  { ...FULL, wrap: true, sides: true, gaps: 'tight', centring: 'between' },
-  {
-    ...FULL,
-    wrap: true,
-    sides: true,
-    gaps: 'tight',
-    centring: 'between',
-    reserveSlots: false,
-    allowStep: false,
-  },
-  // …and today's two rows: the transport alone, the badge under Play.
+  { ...FULL, wrap: true, sides: true, gaps: 'tight', reserveSlots: false, allowStep: false },
+  // …and the two rows with the transport alone, the badge under Play.
   { ...FULL, wrap: true },
   { ...FULL, wrap: true, reserveSlots: false, gaps: 'tight' },
+  // The block does not fit the row: ONE capture button and its menu.
+  { ...FULL, wrap: true, reserveSlots: false, gaps: 'tight', capture: 'menu' },
 ]
 
 /** Every host, after (or instead of) the wrap rungs. */
 const SINGLE_ROW_TIERS: readonly PlaybackBarFit[] = [
   { ...FULL, reserveSlots: false, gaps: 'tight' },
-  { ...FULL, reserveSlots: false, gaps: 'tight', secondary: 'overflow' },
-  { ...FULL, reserveSlots: false, gaps: 'tight', secondary: 'overflow', allowStep: false },
+  { ...FULL, reserveSlots: false, gaps: 'tight', capture: 'menu' },
+  { ...FULL, reserveSlots: false, gaps: 'tight', capture: 'menu', secondary: 'overflow' },
   {
     ...FULL,
     reserveSlots: false,
     gaps: 'tight',
+    capture: 'menu',
+    secondary: 'overflow',
+    allowStep: false,
+  },
+  {
+    ...FULL,
+    reserveSlots: false,
+    gaps: 'tight',
+    capture: 'menu',
     secondary: 'overflow',
     allowStep: false,
     allowJog: false,
@@ -489,8 +476,8 @@ const SINGLE_ROW_TIERS: readonly PlaybackBarFit[] = [
 
 /** The ladder for a host, richest first. Every entry is a complete answer. */
 export function playbackBarTiers(canWrap: boolean): readonly PlaybackBarFit[] {
-  if (!canWrap) return [FULL, FULL_BETWEEN, ...SINGLE_ROW_TIERS]
-  return [FULL, FULL_BETWEEN, ...WRAP_TIERS, ...SINGLE_ROW_TIERS]
+  if (!canWrap) return [FULL, ...SINGLE_ROW_TIERS]
+  return [FULL, ...WRAP_TIERS, ...SINGLE_ROW_TIERS]
 }
 
 /** The ladder of a fixed-height host — kept as a constant for its readers. */

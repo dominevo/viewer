@@ -6,7 +6,7 @@
  *  - row 1: transport · quality chip. The chip is the camera
  *    header's "Auto" selector MOVED here — choice plus the stream served — and
  *    the badge under Play is gone; the header drops its own button meanwhile;
- *  - row 2: LIVE · the record actions drawn out as chips · speed.
+ *  - row 2: LIVE · speed · the capture block (record, snapshot, training).
  *
  * One-row tiers keep today's bar: no chip on row 1, the badge under Play.
  * jsdom has no layout, so which tier was chosen is `playback-bar-fit.spec.ts`;
@@ -162,16 +162,15 @@ describe('wrapped, with room (390pt, small): transport · quality', () => {
   })
 })
 
-describe('wrapped row 2: the record actions drawn out', () => {
-  it('draws one chip per menu action instead of the dot, and they call the menu’s handler', () => {
+describe('wrapped row 2: the capture block', () => {
+  it('draws record and snapshot as segments, and they call the menu’s handler', () => {
     const { root, onMenuAction } = mountBar(420, 'small')
-    expect(byId(root, RECORD_TEST_ID)).toBeNull()
     fireEvent.click(byId(root, `${RECORD_TEST_ID}-snapshot`)!)
-    fireEvent.click(byId(root, `${RECORD_TEST_ID}-selectExport`)!)
+    fireEvent.click(byId(root, RECORD_TEST_ID)!)
     expect(onMenuAction.mock.calls).toEqual([['snapshot'], ['selectExport']])
   })
 
-  it('an armed capture still shows Discard + Accept and no actions', () => {
+  it('an armed capture swaps the block for Discard + Accept in place', () => {
     const { root } = mountBar(420, 'small', { record: recordBinding({ active: true, kind: 'capture' }) })
     expect(byId(root, `${RECORD_TEST_ID}-snapshot`)).toBeNull()
   })
