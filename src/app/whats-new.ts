@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.95',
+    date: '2026-12-14',
+    notes: {
+      en: [
+        'The side bar is wider, with bigger icons, and opens to show app names.',
+        'Wall: a closed timeline leaves the screen to the grid; an open one makes room.',
+      ],
+      it: [
+        'La barra laterale è più larga, con icone più grandi, e si apre con i nomi.',
+        'Wall: la timeline chiusa lascia lo schermo alla griglia; aperta fa spazio.',
+      ],
+    },
+  },
+  {
     version: '0.1.94',
     date: '2026-12-14',
     notes: {
