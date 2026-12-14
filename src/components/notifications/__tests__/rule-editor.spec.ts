@@ -24,6 +24,7 @@ import type {
 import {
   NC_SNOOZE_MAX_MINUTES,
   NcConditionDescriptorSchema,
+  NC_KEEP_ONLY_CONDITION_KEYS,
   NcConditionsSchema,
   NcMediaPolicySchema,
   NcRuleSchema,
@@ -905,7 +906,8 @@ describe('condition-key narrowing', () => {
  * instead of silently rendering a blank widget in `ConditionField`.
  */
 describe('whitelist ↔ NcConditionsSchema exhaustiveness', () => {
-  const schemaKeys = Object.keys(NcConditionsSchema.shape)
+  // Keep-only mirrors have no widget by design, so the whitelists must not list them.
+  const schemaKeys = Object.keys(NcConditionsSchema.shape).filter((key) => !NC_KEEP_ONLY_CONDITION_KEYS.has(key))
   const accepts = (key: string, value: unknown): boolean => NcConditionsSchema.safeParse({ [key]: value }).success
 
   /** A field that accepts a string array but rejects a number array. */

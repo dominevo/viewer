@@ -67,6 +67,7 @@ import {
   type NcSummaryFormProblem,
 } from './system-event-delivery.js'
 import {
+  NC_KEEP_ONLY_CONDITION_KEYS,
   NcConditionsSchema,
   type NcCamProfile,
   type NcConditionDescriptor,
@@ -576,7 +577,7 @@ export function buildConditions(
         )
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(conditions)) {
-    if (applicableIds !== null && !applicableIds.has(key)) continue
+    if (applicableIds !== null && !applicableIds.has(key) && !NC_KEEP_ONLY_CONDITION_KEYS.has(key)) continue
     if (isConditionValueEmpty(value) && !isAuthoredEmptyScope(key, value)) continue
     out[key] = value
   }

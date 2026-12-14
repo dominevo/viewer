@@ -541,6 +541,12 @@ export const NcAudioConditionSchema = z.object({
 })
 export type NcAudioCondition = z.infer<typeof NcAudioConditionSchema>
 
+/**
+ * Mirrored conditions with no descriptor and no editor in this build: the save prune keeps them even when
+ * the served catalogue lists no (or an undecodable) descriptor for them.
+ */
+export const NC_KEEP_ONLY_CONDITION_KEYS: ReadonlySet<string> = new Set(['lockUsers', 'lockMethods'])
+
 /** The P1 condition set — a flat AND of groups; absent group = pass. */
 export const NcConditionsSchema = z.object({
   deviceState: NcDeviceStateConditionSchema.optional(),
@@ -617,6 +623,20 @@ export const NcConditionsSchema = z.object({
    * {@link sensorTransition}. Kept so a save from the phone does not strip it; this app only shows it.
    */
   sensorDwell: NcSensorDwellSchema.optional(),
+  /**
+   * planning#1234 KEEP-ONLY mirror: "only these lock users". Mirrored because a phone save re-emits
+   * `conditions` whole: an unmirrored `lockUsers` was STRIPPED and "only these people" became "anyone".
+   * No editor, and deliberately lenient: the hub shape is `{ name?, ref?: { deviceId, userRef } }` refined
+   * to carry one of the two, but a member this build cannot decode DROPS the whole rule, so items stay
+   * loose objects (extra fields pass through) with no refine.
+   */
+  lockUsers: z.array(z.looseObject({ name: z.string().optional(), ref: z.looseObject({}).optional() })).optional(),
+  /**
+   * planning#1234 KEEP-ONLY mirror: which unlock methods fire the rule. The hub validates against its
+   * `DevicePrincipalMethod` enum (pin, rfid, fingerprint, finger-vein, face, biometric, manual, remote, auto,
+   * schedule, unknown); here it is a plain string so a method the hub adds later never drops the rule.
+   */
+  lockMethods: z.array(z.string().min(1)).optional(),
   packagePhase: z.enum(['delivered', 'picked-up', 'both']).optional(),
   systemEvent: NcSystemEventConditionSchema.optional(),
   /**

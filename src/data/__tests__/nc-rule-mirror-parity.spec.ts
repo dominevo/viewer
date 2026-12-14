@@ -107,7 +107,13 @@ function lines(schema: unknown): string[] {
  * be ABSENT from the published types: the day the release lands, this list
  * fails the suite until the entry is removed, so it cannot outlive its reason.
  */
-const AHEAD_OF_PUBLISHED: readonly string[] = []
+const AHEAD_OF_PUBLISHED: readonly string[] = [
+  // planning#1234: lock user / method conditions, keep-only mirror (items lenient on purpose).
+  '$.conditions?.lockMethods?[]: string',
+  '$.conditions?.lockUsers?[]: object',
+  '$.conditions?.lockUsers?[].name?: string',
+  '$.conditions?.lockUsers?[].ref?: object',
+]
 
 /** Published lines an AHEAD entry REPLACES. Action ids (planning #473) replace sequence bindings and inline steps. */
 const SUPERSEDED_BY_AHEAD: readonly string[] = []
