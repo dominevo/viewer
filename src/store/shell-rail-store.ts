@@ -13,8 +13,7 @@ export const SHELL_RAIL_STORAGE_KEY = 'dominevo.v2.shell-rail'
 
 /** Reads a stored blob; anything that is not `{ expanded: true }` is collapsed. */
 export function parseShellRailExpanded(raw: unknown): boolean {
-  if (typeof raw !== 'object' || raw === null) return false
-  return (raw as Record<string, unknown>)['expanded'] === true
+  return typeof raw === 'object' && raw !== null && 'expanded' in raw && raw.expanded === true
 }
 
 interface ShellRailState {
@@ -28,6 +27,9 @@ interface ShellRailState {
 function persist(expanded: boolean): void {
   void AsyncStorage.setItem(SHELL_RAIL_STORAGE_KEY, JSON.stringify({ expanded })).catch(() => {})
 }
+
+/** What every surface asks: the stored choice, collapsed until it has been read. */
+export const selectRailExpanded = (s: Pick<ShellRailState, 'expanded' | 'hydrated'>): boolean => s.hydrated && s.expanded
 
 export const useShellRailStore = create<ShellRailState>((set, get) => ({
   expanded: false,
@@ -47,3 +49,6 @@ export const useShellRailStore = create<ShellRailState>((set, get) => ({
   },
   toggle: () => get().setExpanded(!get().expanded),
 }))
+
+// Read the choice as soon as the module loads, well before the shell mounts.
+void useShellRailStore.getState().hydrate()

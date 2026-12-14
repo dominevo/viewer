@@ -11,8 +11,9 @@
  */
 import type { ViewInstance } from 'react-native'
 import React, { memo, useRef, useState, type RefObject } from 'react'
-import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 
+import type { RailCaption } from '../apps/rail-caption.js'
 import { hapticTap } from '../lib/haptics.js'
 import { Activity } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -31,7 +32,7 @@ export interface ActivityButtonProps {
   /** The block the popover hangs from; the button itself when absent. */
   readonly anchorRef?: RefObject<ViewInstance | null>
   /** A caption drawn with the button (the shell rail); it exists only while the button does. */
-  readonly caption?: { readonly text: string; readonly rowStyle: StyleProp<ViewStyle>; readonly textStyle: StyleProp<TextStyle> }
+  readonly caption?: RailCaption
 }
 
 export const ActivityButton = memo(function ActivityButton({ menuAlign = 'end', anchorRef: blockRef, caption }: ActivityButtonProps): React.JSX.Element {
@@ -46,7 +47,7 @@ export const ActivityButton = memo(function ActivityButton({ menuAlign = 'end', 
 
   return (
     <>
-      <View ref={anchorRef} collapsable={false} style={caption?.rowStyle}>
+      <View ref={anchorRef} collapsable={false}>
         <Pressable
           testID={ACTIVITY_BUTTON_TEST_ID}
           onPress={() => {
@@ -60,17 +61,17 @@ export const ActivityButton = memo(function ActivityButton({ menuAlign = 'end', 
           accessibilityRole="button"
           accessibilityLabel={signals.label}
           hitSlop={6}
-          style={styles.hit}
+          style={caption === undefined ? styles.hit : caption.rowStyle}
         >
           <ActivityHalo size={SIZE} ringWidth={RING_WIDTH} signals={signals} idleRing>
             <Activity size={18} color={signals.running > 0 ? colors.foreground : colors.foregroundMuted} />
           </ActivityHalo>
+          {caption === undefined ? null : (
+            <Text numberOfLines={1} style={caption.textStyle}>
+              {caption.text}
+            </Text>
+          )}
         </Pressable>
-        {caption === undefined ? null : (
-          <Text numberOfLines={1} style={caption.textStyle}>
-            {caption.text}
-          </Text>
-        )}
       </View>
       <ActivityPopover visible={open} onClose={() => setOpen(false)} anchor={anchor} menuAlign={menuAlign} />
     </>

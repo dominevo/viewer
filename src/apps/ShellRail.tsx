@@ -1,7 +1,6 @@
 /**
  * ShellRail — the shell rail of a tablet and a desktop window. Collapsed (72 px) every entry is an
- * icon with a small label under it, drawn with the floating bottom bar's glyph and label sizes and
- * its lit state; expanded (260 px, a toggle at the top, remembered per device) it is icon + name in
+ * icon alone (its name is the accessibility label), lit like the floating bottom bar's entry; expanded (260 px, a toggle at the top, remembered per device) it is icon + name in
  * one row and PUSHES the content. Apps at the top (the hub's list, the active one lit), General
  * settings, the Activity button (while the centre has something to show) and the avatar at the
  * foot, in every app. No search, no viewer navigation: the Viewer's own tabs are its bottom bar.
@@ -17,13 +16,13 @@ import { ActivityButton } from '../activity/ActivityButton.js'
 import { GlassSurface } from '../components/ui/GlassSurface.js'
 import { hapticTap } from '../lib/haptics.js'
 import { Layers, PanelLeftClose, PanelLeftOpen, Settings } from '../lib/icons.js'
-import { useShellRailStore } from '../store/shell-rail-store.js'
+import { selectRailExpanded, useShellRailStore } from '../store/shell-rail-store.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY, withAlpha, type ColorTokens } from '../theme/tokens.js'
 import { AppIconView } from './AppIconView.js'
 import { useAppStore } from './app-store.js'
 import { AppIncompatMark } from './AppIncompatMark.js'
-import { SHELL_RAIL_ICON_SIZE, SHELL_RAIL_LABEL_SIZE, shellRailWidth } from './shell-rail-metrics.js'
+import { SHELL_RAIL_ICON_SIZE, shellRailWidth } from './shell-rail-metrics.js'
 import { GENERAL_SETTINGS_PATH, showsAppSelector } from './shell-model.js'
 import { ShellAvatarButton } from './ShellAvatarButton.js'
 import { useShellActions, useShellApps } from './use-shell.js'
@@ -42,7 +41,7 @@ interface RailEntryProps {
   readonly mark?: React.ReactNode
 }
 
-/** One rail entry: icon over label when collapsed, icon beside name when expanded. */
+/** One rail entry: the icon alone when collapsed, icon beside name when expanded. */
 function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role, onPress, icon, mark }: RailEntryProps): React.JSX.Element {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
@@ -60,24 +59,12 @@ function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role
         {icon(color)}
         {mark}
       </View>
-      <Text numberOfLines={1} style={[expanded ? styles.nameText : styles.labelText, { color }]}>
-        {label}
-      </Text>
+      {expanded ? (
+        <Text numberOfLines={1} style={[styles.nameText, { color }]}>
+          {label}
+        </Text>
+      ) : null}
     </Pressable>
-  )
-}
-
-/** The foot's Activity button and avatar keep their own controls; a label sits beside or under each. */
-function FootControl({ expanded, label, children }: { readonly expanded: boolean; readonly label: string; readonly children: React.ReactNode }): React.JSX.Element {
-  const { colors } = useTheme()
-  const styles = useMemo(() => createStyles(colors), [colors])
-  return (
-    <View style={expanded ? styles.entryRow : styles.entryColumn}>
-      {children}
-      <Text numberOfLines={1} style={[expanded ? styles.nameText : styles.labelText, { color: colors.foregroundMuted }]}>
-        {label}
-      </Text>
-    </View>
   )
 }
 
@@ -91,13 +78,17 @@ export function ShellRail(): React.JSX.Element {
   const { goApp, goGeneralSettings } = useShellActions()
   const hostedOnScreen = useAppStore((s) => s.active.appId === null)
   const onGeneral = hostedOnScreen && pathname.startsWith(GENERAL_SETTINGS_PATH)
-  const expanded = useShellRailStore((s) => s.expanded)
+  const expanded = useShellRailStore(selectRailExpanded)
+  const hydrated = useShellRailStore((s) => s.hydrated)
   const toggle = useShellRailStore((s) => s.toggle)
   const hydrate = useShellRailStore((s) => s.hydrate)
   useEffect(() => {
     void hydrate()
   }, [hydrate])
   const ToggleIcon = expanded ? PanelLeftClose : PanelLeftOpen
+  // Until the stored choice has been read the rail is an empty box at the width everything else
+  // subtracts, so a stored "expanded" never flashes through the collapsed layout.
+  if (!hydrated) return <View testID="shell-rail-pending-width" style={{ width: shellRailWidth(false) + insets.left }} />
 
   return (
     <GlassSurface
@@ -170,22 +161,26 @@ export function ShellRail(): React.JSX.Element {
         />
         <ActivityButton
           menuAlign="start"
-          caption={{
-            text: t('v2.activity.title'),
-            rowStyle: expanded ? styles.entryRow : styles.entryColumn,
-            textStyle: [expanded ? styles.nameText : styles.labelText, { color: colors.foregroundMuted }],
-          }}
+          caption={
+            expanded
+              ? { text: t('v2.activity.title'), rowStyle: styles.entryRow, textStyle: [styles.nameText, { color: colors.foregroundMuted }] }
+              : undefined
+          }
         />
-        <FootControl expanded={expanded} label={t('v2.apps.account')}>
-          <ShellAvatarButton />
-        </FootControl>
+        <ShellAvatarButton
+          caption={
+            expanded
+              ? { text: t('v2.apps.account'), rowStyle: styles.entryRow, textStyle: [styles.nameText, { color: colors.foregroundMuted }] }
+              : undefined
+          }
+        />
       </View>
     </GlassSurface>
   )
 }
 
-/** Entry box: wide enough for a 10 pt label under a 22 pt glyph, row-high when expanded. */
-const ENTRY_HEIGHT = 52
+/** Entry box: a 28 pt glyph with room around it, row-high when expanded. */
+const ENTRY_HEIGHT = 48
 const ROW_HEIGHT = 44
 
 const createStyles = (colors: ColorTokens) =>
@@ -200,8 +195,6 @@ const createStyles = (colors: ColorTokens) =>
       minHeight: ENTRY_HEIGHT,
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 3,
-      paddingHorizontal: SPACING.xs,
       borderRadius: RADIUS.xl,
     },
     entryRow: {
@@ -215,6 +208,5 @@ const createStyles = (colors: ColorTokens) =>
     // The bottom bar's lit state: a wash of the accent, with the `primaryFill` face.
     lit: { backgroundColor: withAlpha(colors.primary, 0.2) },
     glyph: { width: SHELL_RAIL_ICON_SIZE, height: SHELL_RAIL_ICON_SIZE, alignItems: 'center', justifyContent: 'center' },
-    labelText: { fontSize: SHELL_RAIL_LABEL_SIZE, maxWidth: '100%' },
     nameText: { flex: 1, fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
   })

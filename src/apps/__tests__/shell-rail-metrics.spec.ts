@@ -1,14 +1,13 @@
 /**
- * The shell rail is 72 pt collapsed (icon + label, the bottom bar's glyph and label sizes) and 260 pt
+ * The shell rail is 72 pt collapsed (icons only) and 260 pt
  * expanded, and the window it takes out is the same number everywhere that sizes itself against it.
  */
 import { describe, expect, it } from 'vitest'
 
-import { BOTTOM_NAV_ICON_SIZE, BOTTOM_NAV_LABEL_SIZE } from '../../navigation/bottom-nav-metrics.js'
+import { BOTTOM_NAV_ICON_SIZE } from '../../navigation/bottom-nav-metrics.js'
 import {
   SHELL_RAIL_EXPANDED_WIDTH,
   SHELL_RAIL_ICON_SIZE,
-  SHELL_RAIL_LABEL_SIZE,
   SHELL_RAIL_WIDTH,
   shellRailFootprint,
   shellRailWidth,
@@ -47,9 +46,9 @@ describe('shellRailFootprint', () => {
   })
 })
 
-describe('the rail is the bottom bar family', () => {
-  it('reads the bottom bar glyph and label sizes, never its own', () => {
-    expect(SHELL_RAIL_ICON_SIZE).toBe(BOTTOM_NAV_ICON_SIZE)
-    expect(SHELL_RAIL_LABEL_SIZE).toBe(BOTTOM_NAV_LABEL_SIZE)
+describe('the rail icons', () => {
+  it('are 28 pt in the rail while the bottom bar keeps its own 22', () => {
+    expect(SHELL_RAIL_ICON_SIZE).toBe(28)
+    expect(BOTTOM_NAV_ICON_SIZE).toBe(22)
   })
 })

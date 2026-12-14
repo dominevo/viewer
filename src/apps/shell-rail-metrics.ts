@@ -10,20 +10,17 @@
  * `insets.left` is added on the device (the notch in landscape) and is NOT
  * part of the constant: it is a runtime value the caller already has.
  */
-import { BOTTOM_NAV_ICON_SIZE, BOTTOM_NAV_LABEL_SIZE } from '../navigation/bottom-nav-metrics.js'
-
 /**
- * The collapsed rail's width: an icon with its label underneath, the way an entry of the floating
- * bottom bar is drawn. The same on a tablet and on a desktop window.
+ * The collapsed rail's width: icons only (the app name is the accessibility label). The same on a
+ * tablet and on a desktop window.
  */
 export const SHELL_RAIL_WIDTH = 72
 
 /** The expanded rail's width: icon and name in one row. It PUSHES the content. */
 export const SHELL_RAIL_EXPANDED_WIDTH = 260
 
-/** Glyph and label sizes are the bottom bar's, so the two surfaces read as one family. */
-export const SHELL_RAIL_ICON_SIZE = BOTTOM_NAV_ICON_SIZE
-export const SHELL_RAIL_LABEL_SIZE = BOTTOM_NAV_LABEL_SIZE
+/** Glyph size (pt) of a rail entry, collapsed and expanded (operator, planning#1127). The bottom bar keeps its own 22. */
+export const SHELL_RAIL_ICON_SIZE = 28
 
 export interface ShellRailFootprintInput {
   /** Is the rail on screen at all? A phone has none. */

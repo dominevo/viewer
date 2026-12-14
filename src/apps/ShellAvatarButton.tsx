@@ -5,7 +5,7 @@
  * app's tile instead (`ShellAppTile`, planning#1201); it wears the same two marks.
  */
 import React, { memo, useEffect } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
 import { useTranslation } from 'react-i18next'
 
@@ -15,6 +15,7 @@ import { Bell } from '../lib/icons.js'
 import { AVATAR_SIZE, UserAvatar } from '../navigation/UserAvatar.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { useAppStore } from './app-store.js'
+import type { RailCaption } from './rail-caption.js'
 import type { ShellTone } from './shell-status.js'
 import { useShellStatus } from './use-shell-status.js'
 
@@ -87,7 +88,7 @@ export function NotificationsMark(): React.JSX.Element | null {
   )
 }
 
-export const ShellAvatarButton = memo(function ShellAvatarButton(): React.JSX.Element {
+export const ShellAvatarButton = memo(function ShellAvatarButton({ caption }: { readonly caption?: RailCaption }): React.JSX.Element {
   const { t } = useTranslation()
   const { data: me } = useMe()
   const open = useAppStore((s) => s.shellSheet !== null)
@@ -103,11 +104,18 @@ export const ShellAvatarButton = memo(function ShellAvatarButton(): React.JSX.El
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
       accessibilityLabel={t('v2.apps.openMenu')}
-      style={styles.hit}
+      style={caption === undefined ? styles.hit : caption.rowStyle}
     >
-      <UserAvatar name={me?.username ?? null} />
-      <RouteDot />
-      <NotificationsMark />
+      <View style={styles.hit}>
+        <UserAvatar name={me?.username ?? null} />
+        <RouteDot />
+        <NotificationsMark />
+      </View>
+      {caption === undefined ? null : (
+        <Text numberOfLines={1} style={caption.textStyle}>
+          {caption.text}
+        </Text>
+      )}
     </Pressable>
   )
 })

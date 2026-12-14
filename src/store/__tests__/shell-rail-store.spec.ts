@@ -18,6 +18,7 @@ describe('parseShellRailExpanded', () => {
     expect(parseShellRailExpanded({ expanded: 'yes' })).toBe(false)
     expect(parseShellRailExpanded(null)).toBe(false)
     expect(parseShellRailExpanded('x')).toBe(false)
+    expect(parseShellRailExpanded({})).toBe(false)
   })
 })
 
