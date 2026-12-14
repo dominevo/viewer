@@ -5197,6 +5197,16 @@
       "needsUpdateDetail": "Built for host API {{required}}, this app has {{host}}.",
       "fromHub": "hub",
       "unknown": "Unknown"
+    },
+    "hubAddress": {
+      "lanHttps": "LAN https",
+      "lanHttp": "LAN http",
+      "public": "Public",
+      "reachable": "Reachable",
+      "notReachable": "Not reachable",
+      "notChecked": "Not checked",
+      "moreAddresses": "{{count}} more addresses",
+      "selected": "Selected"
     }
   },
   "prototype": {

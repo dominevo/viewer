@@ -15,6 +15,7 @@ import { raceCandidates, type CandidateProbeDeps } from './candidate-probe.js'
 import { hubCandidateUrls, type DiscoveredHub } from './hub-discovery-model.js'
 import { isMixedContentUrl } from './endpoint-discovery.js'
 import { originOf } from './hub-origin.js'
+import { firstAnswered } from './hub-addresses.js'
 
 /** Each probe is bounded: a LAN answers in tens of ms, a dead address must not stall the pick. */
 export const HUB_PICK_TIMEOUT_MS = 1500
@@ -34,8 +35,7 @@ export async function chooseHubUrl(
   if (urls.length <= 1) return urls[0] ?? hub.url
   const outcome = await raceCandidates(urls, timeoutMs, deps)
   // Priority order, not speed: the https LAN first, the http twin next.
-  const answered = urls.find((u) => outcome.results.some((r) => r.ok && r.url === u))
-  return answered ?? hub.url
+  return firstAnswered(urls, (u) => outcome.results.some((r) => r.ok && r.url === u), hub.url)
 }
 
 /**

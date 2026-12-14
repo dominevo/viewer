@@ -37,6 +37,8 @@ import i18n from '../app/i18n.js'
 import { log } from '../lib/logger.js'
 import { importMigratedHubs, migratedHubSuggestions, prefillUrl, verifyMigratedHubUrls } from '../auth/migrated-hubs.js'
 import { HubSuggestions } from '../components/HubSuggestions.js'
+import { TypedHubAddresses } from '../components/TypedHubAddresses.js'
+import { addressChips, allChips, fetchHubAddresses, type HubAddressesAnswer } from '../connection/hub-addresses.js'
 import { announcedHttpTwin, chooseHubUrl } from '../connection/hub-reach.js'
 import type { CandidateProbeDeps } from '../connection/candidate-probe.js'
 import { desktopHubBrowserFactory } from '../connection/desktop-hub-browser.js'
@@ -157,6 +159,11 @@ function hubProbeDeps(): CandidateProbeDeps {
 
 /** The hub's passkey belongs to ONE origin (its relying party): the in-page
  *  ceremony works only from a page served by that very origin. */
+/** An answer about a hub speaks for the address it was asked at, and for every address it lists. */
+function typedHubCovers(typed: { readonly forUrl: string; readonly answer: HubAddressesAnswer }, url: string): boolean {
+  return sameHubOrigin(typed.forUrl, url) || allChips(addressChips(typed.answer.addresses, null)).some((c) => sameHubOrigin(c.url, url))
+}
+
 function pageIsHubOrigin(hubUrl: string): boolean {
   try {
     return typeof window !== 'undefined' && window.location.origin === new URL(hubUrl).origin
@@ -302,6 +309,24 @@ export function LoginScreen({
   const methods = found?.url === trimmedUrl ? found.views : null
   const hasDeviceCert = found?.url === trimmedUrl && found.hasDeviceCert
   const hubName = found?.url === trimmedUrl ? found.hubName : null
+  // The addresses the typed hub says it answers on (an older hub has no such query: no chips, as before).
+  const [typedHub, setTypedHub] = useState<{ readonly forUrl: string; readonly answer: HubAddressesAnswer } | null>(null)
+  useEffect(() => {
+    if (!isValidServerUrl(trimmedUrl)) return undefined
+    // A chip chosen from the answer rewrites the field; the answer already covers that address.
+    if (typedHub !== null && typedHubCovers(typedHub, trimmedUrl)) return undefined
+    let cancelled = false
+    const timer = setTimeout(() => {
+      void fetchHubAddresses(trimmedUrl).then((answer) => {
+        if (!cancelled) setTypedHub(answer === null ? null : { forUrl: trimmedUrl, answer })
+      })
+    }, 500)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked when the typed address changes; `typedHub` only tells whether this address is already covered
+  }, [trimmedUrl])
   // The hub's own name heads the sign-in; a caller's heading (the add flow) wins.
   const shownHeading = heading ?? (hubName !== null ? t('v2.login.signInTo', { name: hubName }) : undefined)
   const credentialsReady = trimmedUrl.length > 0 && username.trim().length > 0 && password.length > 0
@@ -778,15 +803,26 @@ export function LoginScreen({
               <HubSuggestions
                 status={hubSearch.status}
                 hubs={[...hubSearch.hubs, ...migratedCandidates.filter((hub) => aliveMigrated.includes(hub.url))]}
-                onPick={(hub) => {
+                onPick={(hub, url) => {
                   setUrlSeeded(true)
-                  // The https LAN address first, the announced http twin when the
-                  // phone does not trust the hub's CA (hub-reach.ts).
-                  void chooseHubUrl(hub, currentPageProtocol(), hubProbeDeps()).then((url) => {
-                    setServerUrl(url)
-                    setPickedUrl(url)
-                  })
+                  const use = (chosenUrl: string): void => {
+                    setServerUrl(chosenUrl)
+                    setPickedUrl(chosenUrl)
+                  }
+                  if (url !== null) {
+                    use(url)
+                    return
+                  }
+                  // Probes not settled and no chip chosen: the https LAN address first, the
+                  // announced http twin when the phone does not trust the hub's CA (hub-reach.ts).
+                  void chooseHubUrl(hub, currentPageProtocol(), hubProbeDeps()).then(use)
                 }}
+                onSelect={(_hub, url) => {
+                  setUrlSeeded(true)
+                  setServerUrl(url)
+                }}
+                probeDeps={hubProbeDeps()}
+                pageProtocol={currentPageProtocol()}
                 onSearchAgain={hubSearch.searchAgain}
               />
             )}
@@ -802,6 +838,18 @@ export function LoginScreen({
                 canSubmit={credentialsReady}
                 focusUsernameTick={focusUsernameTick}
                 onChangeServerUrl={setServerUrl}
+                belowServerUrl={
+                  typedHub === null || !typedHubCovers(typedHub, trimmedUrl) ? null : (
+                    <TypedHubAddresses
+                      name={hubName ?? serverDisplayName(typedHub.forUrl)}
+                      answer={typedHub.answer}
+                      typedUrl={trimmedUrl}
+                      pageProtocol={currentPageProtocol()}
+                      probeDeps={hubProbeDeps()}
+                      onSelect={setServerUrl}
+                    />
+                  )
+                }
                 onChangeUsername={setUsername}
                 onChangePassword={setPassword}
                 onToggleShowPassword={() => setShowPassword((v) => !v)}
@@ -938,6 +986,8 @@ function inputStyle(colors: ColorTokens) {
 }
 
 interface CredentialsFormProps {
+  /** The typed hub's address chips, under the field; `null` when the hub offers none. */
+  belowServerUrl: React.ReactNode
   colors: ColorTokens
   serverUrl: string
   username: string
@@ -997,6 +1047,7 @@ function CredentialsForm({
   submitting,
   canSubmit,
   onChangeServerUrl,
+  belowServerUrl,
   onChangeUsername,
   onChangePassword,
   onToggleShowPassword,
@@ -1028,6 +1079,7 @@ function CredentialsForm({
           style={inputStyle(colors)}
         />
       </View>
+      {belowServerUrl}
 
       {hubSignIn !== undefined ? (
         <PrimaryButton
