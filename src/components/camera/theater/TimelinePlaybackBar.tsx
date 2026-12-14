@@ -423,10 +423,10 @@ export function TimelinePlaybackBar({
     // the width-only scale is how a `medium` bar (×1.2) came to overlap.
     scale: ui.scale,
     canWrap,
-    trailingIcon: record !== undefined || clipLoop !== undefined,
+    trailingIcon: record !== undefined || clipLoop !== undefined || trainingCollect !== undefined,
     canStep: onStepFrame !== undefined,
     // A held clip with no record binding: the loop switch is the one chip.
-    loopOnly: record === undefined && clipLoop !== undefined,
+    loopOnly: record === undefined && (clipLoop !== undefined || trainingCollect !== undefined),
     // What a wrapped first row has something to draw (planning#1197).
     quality: qualityChipOffered,
     measured,
@@ -460,8 +460,10 @@ export function TimelinePlaybackBar({
   // The OVERFLOW only when it holds the speed list: a lone record dot (or
   // loop) is one icon button either way, and a menu of one row is a detour.
   // While a capture or a selection runs the pair takes the trailing side
-  // (`playback-bar-fit.ts#armedTrailing`): the overflow is drawn only if it holds
-  // the quality selector, since speed is withdrawn then.
+  // (`playback-bar-fit.ts#armedTrailing`): the overflow stays only when it holds
+  // the quality selector, since speed is withdrawn then. It is not priced beside
+  // the pair (the rung's own width, as before the capture block): the selector
+  // must stay reachable on a narrow host.
   const overflow =
     fit.secondary === 'overflow' && (qualityChipOffered || (rateOffered && !recording))
   const showRate = rateOffered && !overflow
@@ -1431,6 +1433,20 @@ showRate ? (
           {recordRows}
         </PlaybackBarPopover>
       ) : null}
+      {!captureShown && trainingCollect !== undefined ? (
+        /* No capture block to hold it (an empty menu, or a held clip): the
+           training segment stands alone, so it stays reachable. */
+        <View style={trainingAvailable ? null : styles.hidden}>
+          <CaptureBlock>
+            {trainingCollect.render({
+              appearance: 'segment',
+              enabled: trainingCollect.enabled && !recording,
+              openRef: trainingOpenRef,
+              onAvailable: setTrainingAvailable,
+            })}
+          </CaptureBlock>
+        </View>
+      ) : null}
       {showLoop && clipLoop !== undefined ? (
         /* In the slot the record control occupies off a clip — the two are
            mutually exclusive by `playbackBarLayout` (a held clip is not
@@ -1594,6 +1610,7 @@ const styles = StyleSheet.create({
   dockGlass: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   /** A clip verb with nowhere to go — drawn, and visibly not pressable. */
   disabled: { opacity: 0.35 },
+  hidden: { display: 'none' },
   /** Docked over video: no hairline, a gap to the drawer's edge. */
   overlayContainer: { borderBottomWidth: 0, margin: 8 },
   /** The tier badge sits BELOW the Play disc, centred, clear of it. */

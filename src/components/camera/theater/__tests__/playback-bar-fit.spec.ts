@@ -508,3 +508,38 @@ describe('the quality selector is priced on every rung (planning#1197)', () => {
     )
   })
 })
+
+describe('a non-wrap host with the quality chip prices the armed pair, not the pair plus a menu button (planning#1216)', () => {
+  const host = (width: number, density: ToolbarDensity): PlaybackBarHost => ({
+    ...fixedFull(width, density),
+    quality: true,
+  })
+
+  it('small density keeps the ±10 s jog from 320pt up, and the fit holds at 320, 360 and 390', () => {
+    for (const width of [320, 360, 390]) {
+      const h = host(width, 'small')
+      const fit = playbackBarFit(width, h)
+      expect(fit.allowJog, String(width)).toBe(true)
+      expect(estimateWidestBar(fit, width, h), String(width)).toBeLessThanOrEqual(width)
+    }
+  })
+
+  it('the landscape drawer (240pt) is priced at the pair, never the 360pt of pair + button', () => {
+    for (const density of DENSITIES) {
+      const h = host(240, density)
+      const fit = playbackBarFit(240, h)
+      expect(estimateWidestBar(fit, 240, h), density).toBeLessThan(300)
+    }
+  })
+
+  it('every width from the drawer up picks a rung that fits (or the floor), medium and large too', () => {
+    for (const density of DENSITIES) {
+      for (const width of [240, 320, 360, 390]) {
+        const h = host(width, density)
+        const fit = playbackBarFit(width, h)
+        if (fit === NARROWEST_TIER) continue
+        expect(estimateWidestBar(fit, width, h), `${density} ${width}`).toBeLessThanOrEqual(width)
+      }
+    }
+  })
+})

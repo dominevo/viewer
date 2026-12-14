@@ -91,6 +91,10 @@ describe('the capture block: one record segment, one snapshot segment (planning#
       const root = mountBar(bind, { mode })
       // ONE node with the record id — not a rec dot beside an arm chip.
       expect(root.querySelectorAll(`[data-testid="${RECORD_TEST_ID}"]`)).toHaveLength(1)
+      // One tap performs the verb, so the label NAMES it (not "Recording actions").
+      expect(byId(root, RECORD_TEST_ID)!.getAttribute('aria-label')).toBe(
+        mode === 'live' ? 'Record' : 'Export',
+      )
       fireEvent.click(byId(root, RECORD_TEST_ID)!)
       expect(bind.onMenuAction).toHaveBeenCalledTimes(1)
       expect(bind.onMenuAction).toHaveBeenLastCalledWith(only)

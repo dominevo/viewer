@@ -303,7 +303,9 @@ function centreWidth(slots: number, d: BarDims): number {
  */
 function captureWidth(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): number {
   if (!host.trailingIcon) return 0
-  if (host.loopOnly === true) return d.chip
+  // No capture verbs: the loop switch, then the training segment the bar keeps
+  // reachable where there is no block to hold it (a constant, held either way).
+  if (host.loopOnly === true) return d.chip + d.chipGap + d.segment
   return fit.capture === 'block' ? 3 * d.segment : d.chip
 }
 
@@ -327,19 +329,15 @@ function idleTrailing(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): n
 
 /**
  * The trailing side while a capture or a selection RUNS: Discard + Accept in
- * the capture block's place — one segment and two, the block's own width on
- * every rung (the narrow capture button is replaced by the same pair). The
- * overflow button is not drawn then unless it holds the quality selector: what
- * else it holds (speed) is withdrawn while a selection is armed, and a row that
- * must keep the play button centred has no width to spare for an empty menu.
+ * the capture block's place — the block's own width on every rung. The
+ * overflow button, when it holds the selector, is drawn beside the pair but
+ * NOT priced: pricing it made a narrow non-wrap host shed the jog where the
+ * rung without it fits, and the idle side already carries a menu button.
  */
 function armedTrailing(fit: PlaybackBarFit, host: PlaybackBarHost, d: BarDims): number {
   if (!host.trailingIcon || host.loopOnly === true) return 0
   const pair = CAPTURE_SEGMENTS * d.segment
-  // The overflow stays only when it holds the selector, which must remain
-  // reachable while a clip is being taken.
-  const overflow = host.quality === true ? overflowShare(fit, d, pair) : 0
-  return qualityShare(fit, host, d, pair) + pair + overflow
+  return qualityShare(fit, host, d, pair) + pair
 }
 
 /** What a wrapped first row's end slot draws, in points; 0 for a rung without sides or a host without a selector. */
