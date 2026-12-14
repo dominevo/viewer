@@ -22,7 +22,10 @@ export type Translate = (label: AppLabel) => string
 /** The shell's own screen for what every app shares: theme, language, updates, network, diagnostics, data. */
 export const GENERAL_SETTINGS_PATH = '/general-settings'
 
-/** The shell's own screen for the signed-in user's access: tokens, sessions, passkeys. */
+/**
+ * `/account` is only a redirect to the active server's page in Settings (the account lives there); no shell row opens it
+ * any more, but a deep link or an older notification still can, so the route stays.
+ */
 export const ACCOUNT_PATH = '/account'
 
 /** The Admin page where a user manages their own access (tokens, sessions, passkeys). */
@@ -132,16 +135,17 @@ export function shellTileFace(shell: ShellApps): TileFace {
   return open === undefined || open.hosted ? { kind: 'mark' } : { kind: 'app', app: open }
 }
 
-export type ShellRowId = 'server' | 'account' | 'general-settings'
+export type ShellRowId = 'me' | 'general-settings'
 
 /**
- * The sheet's rows, top to bottom. The phone's sheet leads with the apps, then Server (that server's own page in Settings),
- * Account (the active server's account page) and General settings; the rail's account menu holds General settings
- * alone. Settings holds the account, the servers (switch, add, sign out, remove) and the launch choice
- * (planning#1118): these rows only lead there.
+ * The sheet's rows, top to bottom (planning#1223). The user and the server are ONE row (`me`: avatar, "user · role", the
+ * server's name, the route; it opens that server's page in Settings, where the account lives): the phone's sheet follows it
+ * with General settings, the rail's account menu holds the merged row alone because the rail already has the General settings
+ * button. Settings holds the account, the servers (switch, add, sign out, remove) and the launch choice (planning#1118):
+ * these rows only lead there.
  */
 export function shellRows(kind: ShellSheetKind = 'account'): readonly ShellRowId[] {
-  return kind === 'full' ? ['server', 'account', 'general-settings'] : ['general-settings']
+  return kind === 'full' ? ['me', 'general-settings'] : ['me']
 }
 
 /** Only the phone's sheet holds the Activity centre: on a wide window it is the rail's own button. */

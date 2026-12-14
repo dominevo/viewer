@@ -15,15 +15,12 @@ import { Row } from '../../components/ui/Row.js'
 import { Section } from '../../components/ui/Section.js'
 import { ServerScopeProvider, useServerScope } from '../../connection/server-scope.js'
 import { ChevronRight, Plus } from '../../lib/icons.js'
-import { notificationsSupported } from '../../notifications/native-support.js'
-import { hubRegistrationView, notificationsRowState, NOTIFICATIONS_ROW_SUBTITLE_KEYS } from '../../notifications/notifications-row.js'
-import { useNotificationsStore } from '../../notifications/notifications-store.js'
-import { useRegistrationStatus } from '../../notifications/registration/runtime.js'
+import { NOTIFICATIONS_ROW_SUBTITLE_KEYS } from '../../notifications/notifications-row.js'
+import { useNotificationsRowState } from '../../notifications/use-notifications-row-state.js'
 import { isAdminFrame } from '../../shell/admin-frame.js'
-import { useActiveServerId } from '../../store/server-scope.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING } from '../../theme/tokens.js'
-import { APP_PAGES, APP_PAGE_LABEL_KEYS, STATUS_KEYS, serversForList, statusDotLit, statusKind, type SettingsPage } from './settings-pages.js'
+import { APP_PAGES, APP_PAGE_LABEL_KEYS, STATUS_KEYS, serversForList, statusDotHollow, statusDotLit, statusKind, type SettingsPage } from './settings-pages.js'
 
 export interface SettingsListProps {
   readonly selected: SettingsPage | null
@@ -70,12 +67,8 @@ export function SettingsList({ selected, onOpen }: SettingsListProps): React.JSX
 
 /** The notifications state of THIS phone at the active hub, or `null` where notifications cannot work. */
 function useNotificationsStateKey(): string | null {
-  const hubKey = useActiveServerId()
-  const permission = useNotificationsStore((s) => s.permission)
-  const enabled = useNotificationsStore((s) => s.enabled)
-  const registration = useRegistrationStatus()
-  if (!notificationsSupported()) return null
-  return NOTIFICATIONS_ROW_SUBTITLE_KEYS[notificationsRowState(permission, enabled, hubRegistrationView(registration, hubKey))]
+  const state = useNotificationsRowState()
+  return state === null ? null : NOTIFICATIONS_ROW_SUBTITLE_KEYS[state]
 }
 
 interface ServerRowProps {
@@ -98,7 +91,8 @@ function ServerRow({ serverId, selected, onOpen, last }: ServerRowProps): React.
   // Only the active server's notification registration is known on this phone; another server's role is its own.
   const notificationsText = scope.active && notifications !== null ? t('v2.settingsHome.notificationsState', { state: t(notifications) }) : null
   const facts = [role, notificationsText].filter((part): part is string => part !== null).join(' · ')
-  const subtitle = kind === 'connected' && facts !== '' ? facts : t(STATUS_KEYS[kind])
+  // An unanswered server says nothing: not-yet-known must never read as "not reachable".
+  const subtitle = kind === 'unknown' ? undefined : kind === 'connected' && facts !== '' ? facts : t(STATUS_KEYS[kind])
   return (
     <Row
       leading={
@@ -107,7 +101,8 @@ function ServerRow({ serverId, selected, onOpen, last }: ServerRowProps): React.
             width: SPACING.md,
             height: SPACING.md,
             borderRadius: SPACING.md / 2,
-            backgroundColor: statusDotLit(kind) ? colors.success : colors.foregroundDisabled,
+            backgroundColor: statusDotLit(kind) ? colors.success : statusDotHollow(kind) ? 'transparent' : colors.foregroundDisabled,
+            ...(statusDotHollow(kind) ? { borderWidth: 1.5, borderColor: colors.foregroundSubtle } : {}),
           }}
         />
       }

@@ -10,6 +10,7 @@ import {
   type SwitchOutcome,
 } from '../connection/server-switch.js'
 import { secureKvStore } from './kv-secure-storage.js'
+import { renewAcrossCandidates } from '../auth/renew-across-candidates.js'
 import { log } from '../lib/logger.js'
 import { clearHubSession } from '../auth/hub-session-exchange.js'
 import { browserStorage, clearSeededSession } from '../device-embed/seeded-session.js'
@@ -110,6 +111,8 @@ export interface ServerContextValue {
    * when the hub merely cannot be reached.
    */
   serverSession: (serverId: string, opts?: { readonly renew?: boolean }) => Promise<ServerSession | null>
+  /** The addresses a saved server is reachable at (the saved one first among its cached endpoints); `[]` when unknown. */
+  serverCandidates: (serverId: string) => Promise<readonly string[]>
   /**
    * Sign out of ONE saved server (planning#1118): ends its session on the hub (best effort), drops its tokens and
    * keeps the server saved. The active server goes through `signOut`; any other keeps being what it was.
@@ -433,17 +436,27 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       const target = (await store.getServers()).find((s) => s.id === targetId)
       const stored = await store.getToken(targetId)
       if (target === undefined || stored === null) return null
+      const candidates = endpointsToCandidates(await store.getEndpoints(targetId), target.serverUrl)
       const fresh = await freshenStoredSession({
         token: stored,
         hasRefreshToken: (await store.getRefreshToken(targetId)) !== null,
         // The hub refused the token it was sent: it is not usable, whatever its `exp` says.
         isTokenUsable: opts?.renew === true ? () => false : isTokenUsable,
-        renew: () => renewer.renew(targetId, { serverUrl: target.serverUrl, currentToken: stored, client: null }),
+        // Not only the saved address: a hub reachable at another cached one must renew too.
+        renew: () => renewAcrossCandidates(candidates, (serverUrl) => renewer.renew(targetId, { serverUrl, currentToken: stored, client: null })),
       })
       if (fresh.status !== 'ready') return null
-      return { token: fresh.token, candidates: endpointsToCandidates(await store.getEndpoints(targetId), target.serverUrl) }
+      return { token: fresh.token, candidates }
     },
     [store, renewer],
+  )
+
+  const serverCandidates = useCallback(
+    async (targetId: string): Promise<readonly string[]> => {
+      const target = (await store.getServers()).find((s) => s.id === targetId)
+      return target === undefined ? [] : endpointsToCandidates(await store.getEndpoints(targetId), target.serverUrl)
+    },
+    [store],
   )
 
   const signOutServer = useCallback(
@@ -637,6 +650,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       removeServer,
       signOut,
       serverSession,
+      serverCandidates,
       signOutServer,
       switchToCertificateSession: switchToCertificate,
       renewSession,
@@ -665,6 +679,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
       removeServer,
       signOut,
       serverSession,
+      serverCandidates,
       signOutServer,
       switchToCertificate,
       renewSession,

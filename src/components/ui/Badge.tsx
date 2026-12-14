@@ -23,6 +23,8 @@ export interface BadgeProps {
   readonly renderIcon?: (color: string, size: number) => ReactNode
   /** Dashed border (outline only) — "approximate" / provisional. */
   readonly dashed?: boolean
+  /** Set the label in capitals (the strings stay in normal case, the style does the shouting). */
+  readonly uppercase?: boolean
 }
 
 const ICON_SIZE: Readonly<Record<BadgeSize, number>> = { sm: 10, md: 12 }
@@ -34,6 +36,7 @@ export const Badge = memo(function Badge({
   size = 'md',
   renderIcon,
   dashed = false,
+  uppercase = false,
 }: BadgeProps) {
   const { colors } = useTheme()
   const c = badgeColors(colors, tone, look)
@@ -57,6 +60,7 @@ export const Badge = memo(function Badge({
         style={[
           styles.text,
           { color: c.text, fontSize: small ? TYPOGRAPHY.size.xs - 1 : TYPOGRAPHY.size.xs },
+          uppercase ? styles.upper : null,
         ]}
         numberOfLines={1}
       >
@@ -78,4 +82,5 @@ const styles = StyleSheet.create({
   small: { paddingHorizontal: SPACING.sm, paddingVertical: 1 },
   medium: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs },
   text: { fontWeight: TYPOGRAPHY.weight.bold },
+  upper: { textTransform: 'uppercase' },
 })

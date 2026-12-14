@@ -21,6 +21,8 @@ export interface MenuRowProps {
   /** A drawn leading icon, in place of `icon` (the caller sizes it to `MENU_ROW_ICON_SIZE`). */
   readonly leading?: React.ReactNode
   readonly label: string
+  /** A second, muted line under the label (the merged user row names its server there). */
+  readonly description?: string
   readonly onPress: () => void
   /** Colours the row as destructive; the structure is unchanged. */
   readonly destructive?: boolean
@@ -34,7 +36,7 @@ export interface MenuRowProps {
 
 export const MENU_ROW_ICON_SIZE = 18
 
-export function MenuRow({ icon: Icon, leading, label, onPress, destructive = false, trailing, selected, testID, disabled = false }: MenuRowProps): React.JSX.Element {
+export function MenuRow({ icon: Icon, leading, label, description, onPress, destructive = false, trailing, selected, testID, disabled = false }: MenuRowProps): React.JSX.Element {
   const { colors } = useTheme()
   return (
     <Pressable
@@ -46,9 +48,16 @@ export function MenuRow({ icon: Icon, leading, label, onPress, destructive = fal
     >
       <View style={styles.row} testID={testID === undefined ? undefined : `${testID}-row`}>
         {leading ?? (Icon === undefined ? null : <Icon size={MENU_ROW_ICON_SIZE} color={disabled ? colors.foregroundDisabled : destructive ? colors.danger : colors.foregroundMuted} />)}
-        <Text numberOfLines={1} style={[styles.label, { color: disabled ? colors.foregroundDisabled : destructive ? colors.danger : colors.foreground }]}>
-          {label}
-        </Text>
+        <View style={styles.text}>
+          <Text numberOfLines={1} style={[styles.label, { color: disabled ? colors.foregroundDisabled : destructive ? colors.danger : colors.foreground }]}>
+            {label}
+          </Text>
+          {description === undefined || description === '' ? null : (
+            <Text numberOfLines={1} style={[styles.description, { color: colors.foregroundMuted }]}>
+              {description}
+            </Text>
+          )}
+        </View>
         {trailing}
       </View>
     </Pressable>
@@ -65,5 +74,7 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
     borderRadius: RADIUS.md,
   },
-  label: { flex: 1, fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.regular, textAlign: 'left' },
+  text: { flex: 1, gap: 1 },
+  description: { fontSize: TYPOGRAPHY.size.sm, textAlign: 'left' },
+  label: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.regular, textAlign: 'left' },
 })

@@ -1,9 +1,8 @@
 /**
- * user-menu — the saved-server and avatar rules, pure.
+ * user-menu — the saved-server ordering and avatar rules, pure.
  *
- * The saved servers are managed in the drawer's server sheet (current one
- * marked, tap another to switch, add a server, remove one); the drawer row that
- * opens it is always drawn, because the sheet also holds "Add server".
+ * The saved servers are managed in Settings → Servers (switch, add, sign out, remove); the shell sheet's merged user row
+ * leads to the active server's page there. The current server comes first, then the most recently used.
  */
 export interface ServerListItem {
   readonly id: string

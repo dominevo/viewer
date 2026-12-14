@@ -34,6 +34,15 @@ export interface ActiveApp {
  */
 export type ShellSheetKind = 'account' | 'full'
 
+/**
+ * Where the shell sheet sent the user (planning#1223): the sheet it came from, and the Settings screen that took it over
+ * (`owner`, `null` until one claims it). Popping that screen reopens the sheet; any other navigation clears it.
+ */
+export interface ShellReturn {
+  readonly kind: ShellSheetKind
+  readonly owner: string | null
+}
+
 export interface PersistedAppSwitcher {
   readonly lastApp: AppId
   readonly launchPreference: LaunchPreference
@@ -90,6 +99,8 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   readonly carried: { readonly appId: AppId } | null
   /** The shell sheet on screen, or `null`. */
   readonly shellSheet: ShellSheetKind | null
+  /** Where a sheet row's navigation came from, so popping Settings reopens that sheet. */
+  readonly shellReturn: ShellReturn | null
   /** The server being switched to, while `switchServer` runs: a full-page loader names it. */
   readonly serverSwitch: { readonly name: string } | null
   /** A screen owns the whole window (fullscreen camera, grid wall): the shell rail steps aside. */
@@ -124,6 +135,14 @@ interface AppSwitcherState extends PersistedAppSwitcher {
   setFailedApp: (appId: AppId | null) => void
   openShellSheet: (kind: ShellSheetKind) => void
   closeShellSheet: () => void
+  /** A sheet row navigates away: remember which sheet it was. */
+  recordShellReturn: (kind: ShellSheetKind) => void
+  /** The Settings screen that opened from the sheet takes the return; a second screen finds it taken. */
+  claimShellReturn: (owner: string) => void
+  /** `owner` was popped: the sheet to reopen when it held the return (the return is spent either way), else `null`. */
+  popShellReturn: (owner: string) => ShellSheetKind | null
+  /** Any other navigation: nothing to return to. */
+  clearShellReturn: () => void
   setServerSwitch: (target: { readonly name: string } | null) => void
   claimImmersive: (owner: string) => void
   releaseImmersive: (owner: string) => void
@@ -147,6 +166,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   serverId: null,
   carried: null,
   shellSheet: null,
+  shellReturn: null,
   serverSwitch: null,
   immersiveOwners: [],
   framePath: null,
@@ -164,7 +184,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
   open: (app, entryPath) => {
     const { serverId, lastAppByServer, launchPreference } = get()
     const byServer = serverId === null ? lastAppByServer : { ...lastAppByServer, [serverId]: app.appId }
-    set({ active: app, lastApp: app.appId, lastAppByServer: byServer, failedApp: null, shellSheet: null, entryPath: entryPath ?? null, framePath: null })
+    set({ active: app, lastApp: app.appId, lastAppByServer: byServer, failedApp: null, shellSheet: null, shellReturn: null, entryPath: entryPath ?? null, framePath: null })
     persist({ lastApp: app.appId, launchPreference, lastAppByServer: byServer })
   },
   remember: (appId) => {
@@ -210,11 +230,21 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
       framePath: null,
       launchSettled: false,
       shellSheet: null,
+      shellReturn: null,
     })
     persist({ lastApp, launchPreference, lastAppByServer: byServer })
   },
   openShellSheet: (shellSheet) => set({ shellSheet }),
   closeShellSheet: () => set({ shellSheet: null }),
+  recordShellReturn: (kind) => set({ shellReturn: { kind, owner: null } }),
+  claimShellReturn: (owner) => set((s) => (s.shellReturn === null || s.shellReturn.owner !== null ? s : { shellReturn: { ...s.shellReturn, owner } })),
+  popShellReturn: (owner) => {
+    const held = get().shellReturn
+    if (held === null || held.owner !== owner) return null
+    set({ shellReturn: null })
+    return held.kind
+  },
+  clearShellReturn: () => set((s) => (s.shellReturn === null ? s : { shellReturn: null })),
   setServerSwitch: (serverSwitch) => set({ serverSwitch }),
   claimImmersive: (owner) =>
     set((s) => (s.immersiveOwners.includes(owner) ? s : { immersiveOwners: [...s.immersiveOwners, owner] })),
@@ -233,6 +263,7 @@ export const useAppStore = create<AppSwitcherState>((set, get) => ({
       launchSettled: replayed,
       carried: null,
       shellSheet: null,
+      shellReturn: null,
       replayedLink: null,
     })
   },

@@ -19,6 +19,9 @@ import { HOST_API } from '../../plugins/host-registry.js'
 const route = vi.hoisted(() => ({ base: 'http://hub' as string | null, channel: 'lan' as string }))
 vi.mock('../../connection/use-live-hub-url.js', () => ({ useLiveHubUrl: () => route.base }))
 vi.mock('../../connection/use-route-channel.js', () => ({ useRouteChannel: () => route.channel }))
+// Whether this phone receives push at the hub (the bell): the real hook needs the native registration runtime.
+const push = vi.hoisted(() => ({ state: null as string | null }))
+vi.mock('../../notifications/use-notifications-row-state.js', () => ({ useNotificationsRowState: () => push.state }))
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )
@@ -60,6 +63,8 @@ const HUB = {
 beforeEach(() => {
   route.base = 'http://hub'
   route.channel = 'lan'
+  push.state = null
+  useAppStore.setState({ shellReturn: null })
   saved.server = { id: 'srv-1', label: 'Home hub', serverUrl: 'http://hub.test:8080' }
   useAppStore.getState().closeShellSheet()
 })
@@ -100,54 +105,65 @@ describe('the shell rail', () => {
 describe('the rail avatar carries the route dot', () => {
   const dot = (view: ReturnType<typeof mountScreen>): HTMLElement | null => view.queryByTestId('shell-avatar-route-dot')
 
-  it('LOCAL on the local network', () => {
+  it('LAN on the local network', () => {
     const view = mountScreen(React.createElement(ShellRail), { hub: HUB })
-    expect(dot(view)?.getAttribute('aria-label')).toBe('LOCAL')
+    expect(dot(view)?.getAttribute('aria-label')).toBe('LAN')
   })
 
-  it('REMOTE when the route is remote', () => {
+  it('Remote when the route is remote', () => {
     route.channel = 'public'
     const view = mountScreen(React.createElement(ShellRail), { hub: HUB })
-    expect(dot(view)?.getAttribute('aria-label')).toBe('REMOTE')
+    expect(dot(view)?.getAttribute('aria-label')).toBe('Remote')
   })
 
-  it('no dot while the live hub address is unknown', () => {
+  it('a hollow dot, not a claim, while the live hub address is unknown', () => {
     route.base = null
-    expect(dot(mountScreen(React.createElement(ShellRail), { hub: HUB }))).toBeNull()
+    const view = mountScreen(React.createElement(ShellRail), { hub: HUB })
+    expect(dot(view)?.getAttribute('aria-label')).toBe('Connected')
   })
 })
 
-describe('the route badge lives in the sheet, for every app', () => {
-  it('account sheet: LOCAL on the local network, in the head', () => {
-    const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
-    expect(within(view.getByTestId('shell-sheet-who')).getByText('LOCAL')).toBeTruthy()
+describe('the tile carries the route dot and the notifications mark (planning#1223)', () => {
+  it('the bell appears only while push is registered at this hub', () => {
+    push.state = 'unregistered'
+    expect(mountScreen(React.createElement(ShellAppTile), { hub: HUB }).queryByTestId('shell-notifications-mark')).toBeNull()
+    cleanup()
+    push.state = 'on'
+    const view = mountScreen(React.createElement(ShellAppTile), { hub: HUB })
+    expect(view.getByTestId('shell-notifications-mark').getAttribute('aria-label')).toBe('Notifications on')
+    expect(view.getByTestId('shell-avatar-route-dot')).toBeTruthy()
   })
+})
 
-  it('full sheet: LOCAL on the Server row', () => {
+describe('the sheet: one status line and the route on the merged row', () => {
+  it('the status line names the connection, the route and the notifications', () => {
+    push.state = 'on'
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
-    expect(within(view.getByTestId('shell-row-server')).getByText('LOCAL')).toBeTruthy()
+    expect(view.getByTestId('shell-sheet-status').textContent).toBe('Connected \u00b7 LAN \u00b7 Notifications on')
   })
 
-  it('REMOTE when the route is remote', () => {
+  it('the merged row carries the LAN badge, REMOTE when remote, none when the route is unnamed', () => {
+    const lan = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    expect(within(lan.getByTestId('shell-row-me')).getByText('LAN')).toBeTruthy()
+    cleanup()
     route.channel = 'public'
-    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
-    expect(within(view.getByTestId('shell-row-server')).getByText('REMOTE')).toBeTruthy()
-  })
-
-  it('no badge while the live hub address is unknown', () => {
+    const remote = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    expect(within(remote.getByTestId('shell-row-me')).getByText('Remote')).toBeTruthy()
+    cleanup()
     route.base = null
-    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
-    expect(view.queryByText('LOCAL')).toBeNull()
-    expect(view.queryByText('REMOTE')).toBeNull()
+    const unnamed = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    expect(unnamed.queryByText('LAN')).toBeNull()
+    expect(unnamed.queryByText('Remote')).toBeNull()
   })
 })
 
 describe('the shell sheet', () => {
-  it('the account sheet has General settings only (planning#1118) and no apps section', async () => {
+  it('the rail account sheet is the merged row alone: no General settings (the rail has the button), no apps', async () => {
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'account' }), { hub: HUB })
-    expect(view.getByTestId('shell-row-general-settings')).toBeTruthy()
+    expect(view.getByTestId('shell-row-me')).toBeTruthy()
+    expect(view.queryByTestId('shell-row-general-settings')).toBeNull()
     expect(view.queryByTestId('shell-row-my-access')).toBeNull()
-    for (const gone of ['account', 'switch-server', 'open-at-launch', 'sign-out']) {
+    for (const gone of ['server', 'account', 'switch-server', 'open-at-launch', 'sign-out']) {
       expect(view.queryByTestId(`shell-row-${gone}`)).toBeNull()
     }
     expect(view.queryByTestId('shell-sheet-apps')).toBeNull()
@@ -176,40 +192,36 @@ describe('the shell sheet', () => {
     expect(useAppStore.getState().shellSheet).toBeNull()
   })
 
-  it('the phone sheet: apps, then the Server, Account and General settings rows, no head', async () => {
+  it('the phone sheet: apps, then the merged row and General settings, no head', async () => {
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
     const rows = view.getByTestId('shell-sheet-rows')
     expect([...rows.querySelectorAll('[data-testid^="shell-row-"]')].map((n) => n.getAttribute('data-testid')).filter((id) => !id?.endsWith('-row'))).toEqual([
-      'shell-row-server',
-      'shell-row-account',
+      'shell-row-me',
       'shell-row-general-settings',
     ])
     expect(view.queryByTestId('shell-sheet-who')).toBeNull()
-    await vi.waitFor(() => expect(view.getByTestId('shell-row-account').textContent).toContain('operator'))
+    await vi.waitFor(() => expect(view.getByTestId('shell-row-me').textContent).toContain('operator \u00b7 Admin'))
+    expect(view.getByTestId('shell-row-me').textContent).toContain('Home hub')
   })
 
-  it('the Account row opens the account destination and closes the sheet', () => {
+  it('the merged row opens THAT server\'s own Settings page, closes the sheet and records where it came from', () => {
     useAppStore.getState().openShellSheet('full')
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
-    fireEvent.click(view.getByTestId('shell-row-account'))
+    fireEvent.click(view.getByTestId('shell-row-me'))
     expect(useAppStore.getState().shellSheet).toBeNull()
-    expect(routerCalls().some((c) => JSON.stringify(c.target).includes('/account'))).toBe(true)
-  })
-
-  it('the Server row opens THAT server\'s own Settings page, not the Settings list', () => {
-    useAppStore.getState().openShellSheet('full')
-    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
-    fireEvent.click(view.getByTestId('shell-row-server'))
-    expect(useAppStore.getState().shellSheet).toBeNull()
+    expect(useAppStore.getState().shellReturn).toEqual({ kind: 'full', owner: null })
     const targets = routerCalls().map((c) => JSON.stringify(c.target))
     expect(targets.some((t) => t.includes('server:srv-1'))).toBe(true)
+    expect(targets.some((t) => t.includes('/account'))).toBe(false)
   })
 
-  it('no Server row while no server is saved', () => {
+  it('no saved server: the merged row is a label, nothing to open', () => {
     saved.server = null
     const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
-    expect(view.queryByTestId('shell-row-server')).toBeNull()
-    expect(view.getByTestId('shell-row-account')).toBeTruthy()
+    expect(view.getByTestId('shell-row-me')).toBeTruthy()
+    useAppStore.getState().openShellSheet('full')
+    fireEvent.click(view.getByTestId('shell-row-me'))
+    expect(useAppStore.getState().shellReturn).toBeNull()
   })
 
   it('a row that opens a destination closes the sheet', () => {

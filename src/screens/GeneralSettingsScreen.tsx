@@ -8,7 +8,8 @@
  * A wide window shows the list on the left and the chosen page on the right; a phone pushes the page, so the back
  * button returns to the list. The open page is the `page` route parameter (`settings-pages.ts`).
  *
- * Reached from the shell rail (tablet, desktop) or the avatar sheet (phone), the one entry the avatar menu keeps.
+ * Reached from the shell rail (tablet, desktop) or the app tile's sheet (phone); a sheet row that opened it gets the sheet
+ * back when this screen is popped (`useShellReturn`).
  * The Viewer's own Settings tab keeps only the viewer's settings.
  */
 import React, { useState } from 'react'
@@ -17,6 +18,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 
 import { useServer } from '../app/ServerProvider.js'
+import { useShellReturn } from '../apps/use-shell-return.js'
 import { serverTitle } from '../apps/use-switch-to-server.js'
 import { ScreenHeader } from '../components/ScreenHeader.js'
 import { KeyboardAwareScrollView } from '../components/ui/KeyboardInset.js'
@@ -47,6 +49,8 @@ export function GeneralSettingsScreen(): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const router = useRouter()
+  // Popped from a sheet row: give the sheet back (planning#1223).
+  useShellReturn()
   const params = useLocalSearchParams<{ page?: string }>()
   const { servers } = useServer()
   const [width, setWidth] = useState(0)

@@ -1,9 +1,10 @@
 /**
  * ShellAppTile — the phone bar's leading button (planning#1201): the icon of the app on screen in the
- * tile shape the rail's buttons wear. It opens the ONE shell sheet (the apps, then Server, Account and
- * General settings). On the Viewer's own screens it wears the Dominevo mark, on any other app that
+ * tile shape the rail's buttons wear. It opens the ONE shell sheet (the apps, then the merged user and
+ * server row and General settings). On the Viewer's own screens it wears the Dominevo mark, on any other app that
  * app's icon (`shellTileFace`). It carries the Activity centre's state — the running count and the
- * "ready" dot, no progress ring: a square has no ring form — and the route dot (local / remote).
+ * "ready" dot, no progress ring: a square has no ring form — then the route dot (bottom right: LAN, remote, connecting,
+ * offline) and, where push is registered at the hub, the notifications bell (top left).
  */
 import React, { memo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
@@ -18,7 +19,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS } from '../theme/tokens.js'
 import { AppIconView } from './AppIconView.js'
 import { useAppStore } from './app-store.js'
-import { RouteDot } from './ShellAvatarButton.js'
+import { NotificationsMark, RouteDot } from './ShellAvatarButton.js'
 import { shellTileFace, type TileFace } from './shell-model.js'
 import { useShellApps } from './use-shell.js'
 
@@ -78,6 +79,7 @@ export const ShellAppTile = memo(function ShellAppTile(): React.JSX.Element {
       </View>
       <ActivityHaloOverlay size={TILE_SIZE} signals={signals} ring={false} />
       <RouteDot />
+      <NotificationsMark />
     </Pressable>
   )
 })

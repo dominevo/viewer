@@ -98,12 +98,12 @@ describe('the shell app list', () => {
 })
 
 describe('the shell rows', () => {
-  it('the phone sheet leads to Server, Account and General settings (planning#1201)', () => {
-    expect(shellRows('full')).toEqual(['server', 'account', 'general-settings'])
+  it('the phone sheet leads with ONE user-and-server row, then General settings (planning#1223)', () => {
+    expect(shellRows('full')).toEqual(['me', 'general-settings'])
   })
 
-  it('the rail account menu holds General settings only', () => {
-    expect(shellRows('account')).toEqual(['general-settings'])
+  it('the rail account menu is the merged row alone: the rail already has the General settings button', () => {
+    expect(shellRows('account')).toEqual(['me'])
   })
 
   it('has no separate My access row: it is a section of Account', () => {

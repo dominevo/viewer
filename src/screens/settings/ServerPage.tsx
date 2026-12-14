@@ -81,7 +81,7 @@ export function ServerPageBody(): React.JSX.Element {
             {serverTitle(server)}
           </Text>
           <Text style={{ color: colors.foregroundMuted, fontSize: TYPOGRAPHY.size.sm }} numberOfLines={1} testID="server-page-status">
-            {`${serverDisplayName(server.serverUrl)} · ${t(STATUS_KEYS[status])}`}
+            {status === 'unknown' ? serverDisplayName(server.serverUrl) : `${serverDisplayName(server.serverUrl)} · ${t(STATUS_KEYS[status])}`}
           </Text>
         </View>
       )}
@@ -149,7 +149,7 @@ function ReachGate({ children }: { readonly children: React.ReactNode }): React.
   const scope = useServerScope()
   const { server } = scope
   if (scope.active || scope.reach === 'reachable') return <>{children}</>
-  if (scope.reach === 'checking') {
+  if (scope.reach === 'checking' || scope.reach === 'unknown') {
     return (
       <Section>
         <Row icon={RefreshCcw} label={t('v2.settingsHome.checking')} last testID="server-page-checking" />

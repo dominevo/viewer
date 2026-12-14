@@ -75,14 +75,16 @@ export function serversForList<T extends { readonly id: string; readonly lastUse
 }
 
 /** What the connection state of a server's page and row says. */
-export type ServerStatusKind = 'connected' | 'connecting' | 'unreachable' | 'signed-out'
+export type ServerStatusKind = 'connected' | 'connecting' | 'unknown' | 'unreachable' | 'signed-out'
 
-export function statusKind(reach: 'checking' | 'reachable' | 'unreachable' | 'signed-out'): ServerStatusKind {
+export function statusKind(reach: 'checking' | 'unknown' | 'reachable' | 'unreachable' | 'signed-out'): ServerStatusKind {
   switch (reach) {
     case 'reachable':
       return 'connected'
     case 'checking':
       return 'connecting'
+    case 'unknown':
+      return 'unknown'
     case 'unreachable':
       return 'unreachable'
     case 'signed-out':
@@ -95,8 +97,16 @@ export function statusDotLit(kind: ServerStatusKind): boolean {
   return kind === 'connected'
 }
 
-/** i18n key of the connection state, as the page header and the row subtitle say it. */
-export const STATUS_KEYS: Readonly<Record<ServerStatusKind, string>> = {
+/** A server nobody has asked yet is a hollow dot: neither lit nor the grey of "not reachable". */
+export function statusDotHollow(kind: ServerStatusKind): boolean {
+  return kind === 'unknown'
+}
+
+/**
+ * i18n key of the connection state, as the page header and the row subtitle say it. `unknown` has NO key: a server
+ * nobody has asked yet is not claimed absent, so it is drawn as a hollow dot and says nothing.
+ */
+export const STATUS_KEYS: Readonly<Record<Exclude<ServerStatusKind, 'unknown'>, string>> = {
   connected: 'v2.settingsHome.statusConnected',
   connecting: 'v2.settingsHome.statusConnecting',
   unreachable: 'v2.settingsHome.statusUnreachable',

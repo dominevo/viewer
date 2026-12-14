@@ -17,6 +17,7 @@ import React, { createContext, useCallback, useContext, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useServer, type ServerSession } from '../app/ServerProvider.js'
 import { useConnection } from './ConnectionProvider.js'
+import { useServerReachability } from './use-server-reachability.js'
 import { createWireClient, HubUnreachableError } from './wire-client.js'
 import { log } from '../lib/logger.js'
 import { isUnauthorizedError } from '../auth/unauthorized.js'
@@ -26,7 +27,11 @@ import type { ServerConfig } from './server-store.js'
 import type { LogoutOutcome } from '../auth/hub-logout.js'
 
 /** Whether the hub of the scoped server answered. */
-export type ServerReach = 'checking' | 'reachable' | 'unreachable' | 'signed-out'
+/**
+ * `checking` = the active server's link is coming up; `unknown` = a saved server nobody has asked yet (or the answer
+ * is still on its way): neither claims the hub is absent. `signed-out` is the stored session's, not the network's.
+ */
+export type ServerReach = 'checking' | 'unknown' | 'reachable' | 'unreachable' | 'signed-out'
 
 export interface ServerScopeValue {
   /** The saved server this scope is about; `null` only for an active scope before a server is loaded. */
@@ -77,39 +82,47 @@ function useActiveScope(): ServerScopeValue {
 }
 
 interface Probe {
-  readonly reach: ServerReach
+  readonly signedOut: boolean
   readonly user: SessionUser | null
   readonly token: string | null
 }
 
-/** A saved server that is not the active one: its session, then who it is — one bounded probe, no retry loop. */
+/**
+ * A saved server that is not the active one. Whether its hub ANSWERS is the auth-free `/health` race
+ * (`useServerReachability`); "signed out" is the stored session. `auth.me` runs only once the hub answered, only for
+ * the account details, and its failure never turns a reachable hub into an unreachable one.
+ */
 function useRemoteScope(serverId: string): ServerScopeValue {
   const { servers, serverSession, signOutServer } = useServer()
   const server = servers.find((s) => s.id === serverId) ?? null
+  const storedSignedOut = server !== null && !server.signedIn
   const session = useCallback(async (opts?: { readonly renew?: boolean }): Promise<ServerSession | null> => serverSession(serverId, opts), [serverSession, serverId])
   const wire = useMemo(() => createWireClient<AuthSelfServiceClient>({ session }), [session])
+  const { reachability, refetch: recheck } = useServerReachability(serverId, server !== null && !storedSignedOut)
   const probe = useQuery<Probe>({
     queryKey: ['v2', 'server-scope', serverId, server?.serverUrl ?? null, server?.signedIn ?? false],
-    enabled: server !== null,
+    enabled: server !== null && !storedSignedOut && reachability === 'reachable',
     retry: false,
     staleTime: 0,
     gcTime: 0,
     queryFn: async (): Promise<Probe> => {
       const current = await session()
-      if (current === null) return { reach: 'signed-out', user: null, token: null }
+      if (current === null) return { signedOut: true, user: null, token: null }
       try {
-        const user = toSessionUser(await wire.auth.me.query())
-        return { reach: 'reachable', user, token: current.token }
+        return { signedOut: false, user: toSessionUser(await wire.auth.me.query()), token: current.token }
       } catch (err) {
-        if (isUnauthorizedError(err)) return { reach: 'signed-out', user: null, token: null }
-        // A hub that did not answer (HubUnreachableError) and one that answered something unreadable read the same.
+        if (isUnauthorizedError(err)) return { signedOut: true, user: null, token: null }
         if (!(err instanceof HubUnreachableError)) log.warn('server-scope', 'auth.me probe failed', { serverId, message: err instanceof Error ? err.message : String(err) })
-        return { reach: 'unreachable', user: null, token: current.token }
+        return { signedOut: false, user: null, token: current.token }
       }
     },
   })
-  const reach: ServerReach = probe.data?.reach ?? (server !== null && !server.signedIn ? 'signed-out' : 'checking')
-  const retry = probe.refetch
+  const reach: ServerReach = storedSignedOut || probe.data?.signedOut === true ? 'signed-out' : reachability
+  const refetchMe = probe.refetch
+  const retry = useCallback(() => {
+    recheck()
+    if (reachability === 'reachable') void refetchMe()
+  }, [recheck, refetchMe, reachability])
   const signOut = useCallback((options?: { readonly everywhere?: boolean }) => signOutServer(serverId, options), [signOutServer, serverId])
   return useMemo(
     () => ({
@@ -119,7 +132,7 @@ function useRemoteScope(serverId: string): ServerScopeValue {
       user: probe.data?.user ?? null,
       sessionToken: probe.data?.token ?? null,
       client: () => wire,
-      retry: () => void retry(),
+      retry,
       signOut,
     }),
     [server, reach, probe.data, wire, retry, signOut],

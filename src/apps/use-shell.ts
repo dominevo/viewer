@@ -16,7 +16,7 @@ import { useShellRail } from '../hooks/use-responsive.js'
 import { findApp, hostedAppOf, isWebApp } from './app-catalog.js'
 import { useAppStore } from './app-store.js'
 import { pageHref } from '../screens/settings/settings-pages.js'
-import { ACCOUNT_PATH, GENERAL_SETTINGS_PATH, buildShellApps, isShellRailShown, type ShellApps } from './shell-model.js'
+import { GENERAL_SETTINGS_PATH, buildShellApps, isShellRailShown, type ShellApps } from './shell-model.js'
 
 /** Is the shell rail drawn right now: the window fits it and no screen owns the whole window. */
 export function useShellRailShown(): boolean {
@@ -75,8 +75,6 @@ export interface ShellActions {
   readonly goApp: (id: string) => void
   /** The shell's own General settings screen, over whatever is framed. */
   readonly goGeneralSettings: () => void
-  /** The active server's account page in Settings (`/account` redirects there). */
-  readonly goAccount: () => void
   /** Opens one saved server's own Settings page. */
   readonly goServer: (serverId: string) => void
 }
@@ -95,6 +93,7 @@ export function useShellActions(): ShellActions {
   const openApp = useAppStore((s) => s.open)
   const remember = useAppStore((s) => s.remember)
   const closeShellSheet = useAppStore((s) => s.closeShellSheet)
+  const recordShellReturn = useAppStore((s) => s.recordShellReturn)
 
   const goApp = useCallback(
     (id: string): void => {
@@ -116,14 +115,16 @@ export function useShellActions(): ShellActions {
   const goShellScreen = useCallback(
     (path: ShellDestination): void => {
       hapticTap()
+      // A row of an open sheet: popping Settings reopens that sheet. `openApp` clears any earlier return first.
+      const from = useAppStore.getState().shellSheet
       closeShellSheet()
       openApp({ appId: null })
+      if (from !== null) recordShellReturn(from)
       router.push(path)
     },
-    [openApp, closeShellSheet, router],
+    [openApp, closeShellSheet, recordShellReturn, router],
   )
   const goGeneralSettings = useCallback((): void => goShellScreen(GENERAL_SETTINGS_PATH), [goShellScreen])
-  const goAccount = useCallback((): void => goShellScreen(ACCOUNT_PATH), [goShellScreen])
   const goServer = useCallback((serverId: string): void => goShellScreen(pageHref({ kind: 'server', serverId })), [goShellScreen])
-  return { goApp, goGeneralSettings, goAccount, goServer }
+  return { goApp, goGeneralSettings, goServer }
 }
