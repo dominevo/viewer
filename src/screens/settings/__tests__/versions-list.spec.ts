@@ -12,6 +12,7 @@ import { mountScreen } from '../../../testing/mount.js'
 import { IPAD_LANDSCAPE, IPHONE_PORTRAIT, setTestViewport } from '../../../testing/viewport-control.js'
 import { VersionsList } from '../VersionsList.js'
 import { WebVersionsSection } from '../VersionsSection.js'
+import { VIEWER_WEB_MOUNT, parseAppInfos } from '../../../apps/app-catalog.js'
 import type { VersionRowModel } from '../version-list-model.js'
 
 vi.mock('../../../connection/ConnectionProvider.js', async () =>
@@ -56,7 +57,26 @@ describe('VersionsList on a wide screen', () => {
   })
 })
 
+describe('VersionsList columns', () => {
+  it('hides the Available and State columns when no row reports a state (the web build)', () => {
+    setTestViewport(IPAD_LANDSCAPE)
+    mountScreen(React.createElement(VersionsList, { rows: [rows[1]!], onAction: vi.fn(), busyRow: null, appsStatus: 'answered' }), { hub: {} })
+    expect(screen.getByText('Installed')).toBeTruthy()
+    expect(screen.queryByText('Available')).toBeNull()
+    expect(screen.queryByText('State')).toBeNull()
+  })
+})
+
 describe('the web build', () => {
+  it('lists the hosted viewer app once: the same build as "This build" is not shown twice', () => {
+    setTestViewport(IPHONE_PORTRAIT)
+    const hosted = { addonId: 'addon-viewer', app: { id: 'viewer', label: { key: 'apps.viewer', fallback: 'Viewer' }, icon: { kind: 'glyph', name: 'monitor' }, entry: { kind: 'web', path: VIEWER_WEB_MOUNT, auth: 'session-cookie' }, reach: { kind: 'hub' }, adminOnly: false, nav: [], settings: null } }
+    const apps = parseAppInfos([hosted]) ?? []
+    expect(apps).toHaveLength(1)
+    mountScreen(React.createElement(WebVersionsSection, { catalog: { status: 'answered', apps }, onOpenApp: vi.fn() }), { hub: {} })
+    expect(screen.getAllByText('Viewer')).toHaveLength(1)
+  })
+
   it('lists the viewer read-only: its installed version, no state, no actions', () => {
     setTestViewport(IPHONE_PORTRAIT)
     mountScreen(React.createElement(WebVersionsSection, { catalog: { status: 'answered', apps: [] }, onOpenApp: vi.fn() }), { hub: {} })

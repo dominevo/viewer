@@ -91,13 +91,15 @@ export function VersionsList({ rows, onAction, busyRow, appsStatus }: VersionsLi
   const { t } = useTranslation()
   const { width } = useWindowDimensions()
   const wide = width >= WIDE_TABLE_MIN_WIDTH
+  // No row reports a state (the web build): the Available and State columns would be empty headers.
+  const status = rows.some((row) => row.state.kind !== 'none')
   const [menuRow, setMenuRow] = useState<string | null>(null)
   const menu = rows.find((r) => r.id === menuRow) ?? null
   return (
     <Section title={t('v2.versions.title')} testID="about-apps">
-      {wide ? <ColumnHeader /> : null}
+      {wide ? <ColumnHeader status={status} /> : null}
       {rows.map((row, index) => (
-        <Row key={row.id} row={row} wide={wide} last={index === rows.length - 1 && appsStatus === 'answered'} busy={busyRow === row.id} onAction={onAction} onMenu={() => setMenuRow(row.id)} />
+        <Row key={row.id} row={row} wide={wide} status={status} last={index === rows.length - 1 && appsStatus === 'answered'} busy={busyRow === row.id} onAction={onAction} onMenu={() => setMenuRow(row.id)} />
       ))}
       {appsStatus === 'answered' ? null : (
         <View style={{ padding: SPACING.xl }}>
@@ -143,7 +145,7 @@ function LoadingNote({ status }: { readonly status: 'pending' | 'unknown' | 'ans
 
 const COLUMN = { installed: 110, available: 110, state: 190 } as const
 
-function ColumnHeader(): React.JSX.Element {
+function ColumnHeader({ status }: { readonly status: boolean }): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const style = { color: colors.foregroundSubtle, fontSize: 12, fontWeight: '600' } as const
@@ -151,8 +153,8 @@ function ColumnHeader(): React.JSX.Element {
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACING.lg, paddingHorizontal: SPACING.xl, paddingTop: SPACING.lg, paddingBottom: SPACING.md }}>
       <Text style={[style, { flex: 1 }]}>{t('v2.versions.column.component')}</Text>
       <Text style={[style, { width: COLUMN.installed }]}>{t('v2.versions.column.installed')}</Text>
-      <Text style={[style, { width: COLUMN.available }]}>{t('v2.versions.column.available')}</Text>
-      <Text style={[style, { width: COLUMN.state }]}>{t('v2.versions.column.state')}</Text>
+      {status ? <Text style={[style, { width: COLUMN.available }]}>{t('v2.versions.column.available')}</Text> : null}
+      {status ? <Text style={[style, { width: COLUMN.state }]}>{t('v2.versions.column.state')}</Text> : null}
       <View style={{ width: 150 }} />
     </View>
   )
@@ -161,13 +163,15 @@ function ColumnHeader(): React.JSX.Element {
 interface RowProps {
   readonly row: VersionRowModel
   readonly wide: boolean
+  /** The Available and State columns exist (some row reports a state). */
+  readonly status: boolean
   readonly last: boolean
   readonly busy: boolean
   readonly onAction: (rowId: string, action: RowAction) => void
   readonly onMenu: () => void
 }
 
-function Row({ row, wide, last, busy, onAction, onMenu }: RowProps): React.JSX.Element {
+function Row({ row, wide, status, last, busy, onAction, onMenu }: RowProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const installed = shown(row.installed, t)
@@ -190,8 +194,8 @@ function Row({ row, wide, last, busy, onAction, onMenu }: RowProps): React.JSX.E
     <View style={[frame, { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.lg }]}>
       {name}
       <Text style={{ width: COLUMN.installed, color: colors.foreground, fontSize: 14 }}>{installed}</Text>
-      <Text style={{ width: COLUMN.available, color: colors.foreground, fontSize: 14 }}>{available}</Text>
-      <View style={{ width: COLUMN.state }}><StateCell state={row.state} /></View>
+      {status ? <Text style={{ width: COLUMN.available, color: colors.foreground, fontSize: 14 }}>{available}</Text> : null}
+      {status ? <View style={{ width: COLUMN.state }}><StateCell state={row.state} /></View> : null}
       <View style={{ width: 150, gap: SPACING.md, alignItems: 'stretch' }}>
         {row.actions.map((action) => (
           <Button key={action} testID={`version-action-${row.id}-${action}`} label={t(ACTION_KEY[action])} kind={action === 'restart' ? 'primary' : 'secondary'} busy={busy && action !== 'restart'} disabled={actionDisabled(action, row.state, busy)} onPress={() => onAction(row.id, action)} />

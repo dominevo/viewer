@@ -5201,7 +5201,8 @@
         "shell": "Installata dallo store",
         "bundle": "Fornito dall'hub",
         "hostedApp": "App ospitata",
-        "viewer": "Questa versione"
+        "viewer": "Questa versione",
+        "hostedViewer": "Ospitata dall'hub, versione diversa da questa build"
       },
       "column": {
         "component": "Componente",

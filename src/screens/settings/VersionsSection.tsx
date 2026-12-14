@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import Constants from 'expo-constants'
 
 import type { AppCatalog } from '../../apps/app-catalog.js'
-import { orderApps } from '../../apps/app-catalog.js'
+import { isHostedEntry, orderApps } from '../../apps/app-catalog.js'
 import { UNKNOWN_VERSION, appShortVersion } from '../../apps/app-versions.js'
 import { nativeReleaseState } from '../../app/native-release.js'
 import { runningBuildNumber } from '../../app/running-bundle.js'
@@ -25,15 +25,17 @@ interface VersionsSectionProps {
 
 const BUNDLE_ID = 'viewer-bundle'
 
-function useAppRows(catalog: AppCatalog, onOpenApp: (appId: string) => void): readonly VersionRowModel[] {
+/** `sameBuild`: the version of this build; the hosted viewer app at that version is the build itself and is not listed twice. */
+function useAppRows(catalog: AppCatalog, onOpenApp: (appId: string) => void, sameBuild: string | null = null): readonly VersionRowModel[] {
   const { t } = useTranslation()
   if (catalog.status !== 'answered') return []
   const shellVersion = Constants.expoConfig?.version ?? null
-  return orderApps(catalog.apps).map((info) =>
+  const listed = orderApps(catalog.apps).filter((info) => sameBuild === null || !isHostedEntry(info.app.entry) || appShortVersion({ info, shellVersion }) !== sameBuild)
+  return listed.map((info) =>
     appRowModel({
       id: info.app.id,
       label: t(info.app.label.key, { defaultValue: info.app.label.fallback }),
-      sub: t('v2.versions.sub.hostedApp'),
+      sub: t(sameBuild !== null && isHostedEntry(info.app.entry) ? 'v2.versions.sub.hostedViewer' : 'v2.versions.sub.hostedApp'),
       installed: appShortVersion({ info, shellVersion }),
       onOpen: () => onOpenApp(info.app.id),
     }),
@@ -78,7 +80,7 @@ export function NativeVersionsSection({ catalog, onOpenApp }: VersionsSectionPro
 export function WebVersionsSection({ catalog, onOpenApp }: VersionsSectionProps): React.JSX.Element {
   const { t } = useTranslation()
   const app = versionValue(runningVersionRows(), 'app')
-  const apps = useAppRows(catalog, onOpenApp)
+  const apps = useAppRows(catalog, onOpenApp, app)
   const list: readonly VersionRowModel[] = [
     { id: 'app-web', label: t('v2.versions.viewer'), sub: t('v2.versions.sub.viewer'), installed: app, available: UNKNOWN_VERSION, state: { kind: 'none' }, actions: [] },
     ...apps,
