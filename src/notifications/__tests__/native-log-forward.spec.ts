@@ -13,7 +13,7 @@ vi.mock('../../lib/logger.js', () => ({
   },
 }))
 
-const { forwardNativeLogs, NATIVE_LOG_CURSOR_KEY } = await import('../native-log-forward.js')
+const { forwardNativeLogs, forwardNativeLogsOnce, NATIVE_LOG_CURSOR_KEY } = await import('../native-log-forward.js')
 const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
 
 const entry = (seq: number, source = 'nse', level = 'info', ts = seq) => ({
@@ -86,7 +86,11 @@ describe('forwardNativeLogs', () => {
       if (items[0]?.[0] === 'info') throw new Error('logger down')
       return original(...items)
     }
-    expect(await forwardNativeLogs()).toBe(0)
+    try {
+      expect(await forwardNativeLogs()).toBe(0)
+    } finally {
+      calls.push = original
+    }
     expect(await AsyncStorage.getItem(NATIVE_LOG_CURSOR_KEY)).toBeNull()
   })
 
@@ -101,5 +105,16 @@ describe('forwardNativeLogs', () => {
     expect(await forwardNativeLogs()).toBe(0)
     expect(readLogs).not.toHaveBeenCalled()
     expect(await AsyncStorage.getItem(NATIVE_LOG_CURSOR_KEY)).toBeNull()
+  })
+})
+
+describe('forwardNativeLogsOnce (app start)', () => {
+  it('forwards the lines the extensions wrote while the app was in the background, and only once per process', async () => {
+    serve({ nse: [entry(10), entry(20)] })
+    expect(await forwardNativeLogsOnce()).toBe(2)
+    expect(calls.map((c) => c[2])).toEqual(['[nse:t] m10', '[nse:t] m20'])
+    readLogs.mockClear()
+    expect(await forwardNativeLogsOnce()).toBe(0)
+    expect(readLogs).not.toHaveBeenCalled()
   })
 })

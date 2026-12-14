@@ -75,3 +75,16 @@ export function forwardNativeLogs(): Promise<number> {
   })
   return running
 }
+
+let startForwarded = false
+
+/**
+ * Once per process, at start, whatever the app state: a launch in the background (a push woke
+ * the app) never reaches the foreground effect, so the extensions' lines would stay stranded.
+ * Later calls are no-ops; the foreground forward still runs on every return.
+ */
+export function forwardNativeLogsOnce(): Promise<number> {
+  if (startForwarded) return Promise.resolve(0)
+  startForwarded = true
+  return forwardNativeLogs()
+}
