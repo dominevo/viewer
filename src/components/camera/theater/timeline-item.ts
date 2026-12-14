@@ -7,7 +7,8 @@
  * shape, plus the pure adapters from the camera types, so a consumer maps its
  * own data to an item once and never touches `ObjectEvent`.
  *
- * Nothing consumes it yet: the camera timeline keeps drawing its own types.
+ * The camera timeline keeps drawing its own types; the core `Timeline` (a plugin's
+ * entry point) takes items and maps them back with {@link timelineItemToEvent}.
  */
 import type { ObjectEvent, PositionedCluster } from './event-cluster.js'
 
@@ -66,5 +67,24 @@ export function clusterToItem(cluster: PositionedCluster): TimelineItem {
     atMs: cluster.anchorMs,
     endMs: cluster.endMs,
     members: cluster.events.map(objectEventToItem),
+  }
+}
+
+/**
+ * The inverse of {@link objectEventToItem}, for the scroller that still draws
+ * events: an item becomes one event carrying its kind, caption and picture
+ * address, and keeps its id so a press resolves back to the item.
+ */
+export function timelineItemToEvent(item: TimelineItem): ObjectEvent {
+  return {
+    id: item.id,
+    deviceId: item.deviceId,
+    timestamp: item.atMs,
+    ...(item.endMs === undefined ? {} : { endTimestamp: item.endMs }),
+    className: item.kind,
+    ...(item.caption === null ? {} : { label: item.caption }),
+    ...(item.thumbnail?.url === undefined ? {} : { thumbnailUrl: item.thumbnail.url }),
+    ...(item.thumbnail?.mintUrl === undefined ? {} : { thumbnailMintUrl: item.thumbnail.mintUrl }),
+    ...(item.thumbnail?.fallbackId === undefined ? {} : { mediaFallbackId: item.thumbnail.fallbackId }),
   }
 }

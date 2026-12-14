@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { clusterToItem, objectEventToItem } from '../timeline-item.js'
+import { clusterToItem, objectEventToItem, timelineItemToEvent } from '../timeline-item.js'
 import type { ObjectEvent, PositionedCluster } from '../event-cluster.js'
 
 const EVENT: ObjectEvent = { id: 'e1', deviceId: 5, timestamp: 1_000, className: 'person' }
@@ -57,5 +57,16 @@ describe('clusterToItem', () => {
     expect(item.atMs).toBe(1_000)
     expect(item.endMs).toBe(2_000)
     expect(item.members.map((m) => m.id)).toEqual(['e1', 'e2'])
+  })
+})
+
+describe('timelineItemToEvent', () => {
+  it('is the inverse of objectEventToItem for what an item carries', () => {
+    const event: ObjectEvent = { ...EVENT, endTimestamp: 4_000, label: 'adult', thumbnailUrl: 't', thumbnailMintUrl: 'mint', mediaFallbackId: 'fb' }
+    expect(timelineItemToEvent(objectEventToItem(event))).toEqual(event)
+  })
+
+  it('keeps the id, so a press resolves back to the item', () => {
+    expect(timelineItemToEvent(objectEventToItem(EVENT)).id).toBe('e1')
   })
 })

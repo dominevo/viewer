@@ -288,3 +288,19 @@ FormFieldSpec:          kind 'boolean' (value 'true' | 'false' in `values`), 'se
 ```
 
 `SecretField` and `FormSheet` never receive a stored secret: the hub tells the app only whether one is set (`isSet`), and the field reports a change (keep / replace / clear), not a value. `secretPayload` turns it into the write: `undefined` leaves the secret alone, a string replaces it, `null` removes it.
+
+## Host API 7
+
+API 7 adds no module id: it widens the kit, all additive (an app built for API 6 draws exactly as before). An app that uses any of the following declares `hostApi: 7`, so an older viewer refuses it by version.
+
+```
+Timeline(props):        { items: TimelineItem[]; window: { fromMs; toMs }; merge?: boolean /* default false: one card per item */;
+                          renderThumb?(args: { item; width; height }): ReactElement; captionFor?(item): string; onItemPress?(item);
+                          filters?: { label; active; render(close): ReactNode } /* the Filters chip and the panel it opens over the timeline */;
+                          zoomIndex?: number; overlay?: ReactNode /* over the empty axis: loading / empty / failed */ }
+TimelineItem:           { id; atMs; endMs?; kind; deviceId; caption: string | null; thumbnail: { url?; mintUrl?; fallbackId? } | null; members }
+useMediaDownload():     (request: { url; fileName; mime; headers? }) => Promise<boolean>   // false: the operator got nothing
+MediaViewer(props):     the viewer's media modal: { visible; title; media: ViewerMedia; metaRows; actions?; beforeMeta?; footerHint?; accent; mediaId; onMediaError; closeLabel; onClose }
+```
+
+`Timeline` draws newest at the top, scrolling down goes back in time; it fills the height its parent gives it (`flex: 1`). A failed or unanswered read is the consumer's to say through `overlay`: an empty axis alone means nothing was found.

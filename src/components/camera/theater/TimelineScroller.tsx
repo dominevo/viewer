@@ -53,7 +53,7 @@ import {
   type MountBand,
 } from './timeline-window.js'
 
-import { ClusterCard } from './ClusterCard.js'
+import { ClusterCard, type ClusterCardProps } from './ClusterCard.js'
 import type { ClipRowPlayback } from '../../../clips/clip-row-playback.js'
 import { ActivityLanes } from './ActivityLanes.js'
 import type { LaneSelection } from './activity-view-types.js'
@@ -234,6 +234,10 @@ export interface TimelineScrollerProps {
    * through" stay two answers (`clip-row-playback.ts`).
    */
   readonly clipPlaybackByCardId?: ReadonlyMap<string, ClipRowPlayback>
+  /** The picture inside every card; default is the camera's `EventThumb`. Keep it stable (the slot is memoised). */
+  readonly renderThumb?: ClusterCardProps['renderThumb']
+  /** The caption of every card; default is the event-kind caption. Keep it stable. */
+  readonly captionFor?: ClusterCardProps['captionFor']
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -309,6 +313,8 @@ export const TimelineScroller = memo(
       clipEndByCardId,
       clipSaveByCardId,
       clipPlaybackByCardId,
+      renderThumb,
+      captionFor,
     },
     ref,
   ): React.ReactElement {
@@ -596,6 +602,8 @@ export const TimelineScroller = memo(
             clipEndMs={clipEndByCardId?.get(cluster.id)}
             clipSave={clipSaveByCardId?.get(cluster.id)}
             clipPlayback={clipPlaybackByCardId?.get(cluster.id)}
+            renderThumb={renderThumb}
+            captionFor={captionFor}
           />
         ))}
 
@@ -666,6 +674,8 @@ const ClusterSlot = memo(function ClusterSlot({
   clipEndMs,
   clipSave,
   clipPlayback,
+  renderThumb,
+  captionFor,
 }: {
   readonly cluster: PositionedCluster
   readonly top: number
@@ -680,6 +690,8 @@ const ClusterSlot = memo(function ClusterSlot({
   readonly clipSave?: ClipSaveBinding
   /** This row's clip is running, and how far through — absent when it is not. */
   readonly clipPlayback?: ClipRowPlayback
+  readonly renderThumb: ClusterCardProps['renderThumb'] | undefined
+  readonly captionFor: ClusterCardProps['captionFor'] | undefined
 }): React.ReactElement {
   const handlePress = useCallback(
     (event: ObjectEvent): void => {
@@ -710,6 +722,8 @@ const ClusterSlot = memo(function ClusterSlot({
           clipStartMs={clipStartMs}
           clipEndMs={clipEndMs}
           clipPlayback={clipPlayback}
+          {...(renderThumb === undefined ? {} : { renderThumb })}
+          {...(captionFor === undefined ? {} : { captionFor })}
           {...(clipSave !== undefined
             ? {
                 onSaveClip: clipSave.onSave,

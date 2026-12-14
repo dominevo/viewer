@@ -26,6 +26,8 @@ import { StatusPill } from '../../components/ui/StatusPill.js'
 import { STATUS_KINDS } from '../../components/ui/status-pill-model.js'
 import type { SecretChange } from '../../components/ui/secret-field-model.js'
 import type { LogViewLine } from '../../components/ui/log-view-model.js'
+import { Timeline, type TimelineThumbArgs } from '../../components/camera/theater/core/Timeline.js'
+import type { TimelineItem } from '../../components/camera/theater/timeline-item.js'
 
 const SERIES = [12, 18, 15, 30, 42, null, null, 35, 28, 40, 55, 48]
 const LOGS: readonly LogViewLine[] = [
@@ -35,6 +37,35 @@ const LOGS: readonly LogViewLine[] = [
   { id: '4', time: '2026-12-13T10:20:33.400Z', level: 'error', message: 'update failed: EACCES /data/addons/@dominevo/pipeline', scope: 'updater' },
   { id: '5', time: '2026-12-13T10:20:34.500Z', level: 'info', message: 'retrying in 5 s', scope: 'updater' },
 ]
+
+const TIMELINE_NOW = Date.UTC(2026, 11, 13, 12, 0, 0)
+const TIMELINE_MIN = 60_000
+const timelineItem = (id: string, minutesAgo: number, kind: string, caption: string): TimelineItem => ({
+  id,
+  atMs: TIMELINE_NOW - minutesAgo * TIMELINE_MIN,
+  kind,
+  deviceId: 0,
+  caption,
+  thumbnail: null,
+  members: [],
+})
+const TIMELINE_ITEMS: readonly TimelineItem[] = [
+  timelineItem('t1', 4, 'person', 'Front door'),
+  timelineItem('t2', 6, 'vehicle', 'Driveway'),
+  timelineItem('t3', 38, 'person', 'Garden'),
+  timelineItem('t4', 95, 'animal', 'Back yard'),
+  timelineItem('t5', 180, 'person', 'Hallway'),
+]
+const TIMELINE_WINDOW = { fromMs: TIMELINE_NOW - 6 * 60 * TIMELINE_MIN, toMs: TIMELINE_NOW }
+
+function TimelineThumb({ item, width, height }: TimelineThumbArgs): React.JSX.Element {
+  const { colors } = useTheme()
+  return (
+    <View style={[styles.thumb, { width, height, backgroundColor: colors.surfaceHover }]}>
+      <Text style={{ color: colors.foregroundMuted, fontSize: TYPOGRAPHY.size.sm }}>{item.kind}</Text>
+    </View>
+  )
+}
 
 function Block({ title, children }: { readonly title: string; readonly children: React.ReactNode }): React.JSX.Element {
   const { colors } = useTheme()
@@ -169,6 +200,19 @@ export function KitShowroomScreen(): React.JSX.Element {
         />
       </Block>
 
+      <Block title="Timeline">
+        <View style={styles.timeline}>
+          <Timeline
+            items={TIMELINE_ITEMS}
+            window={TIMELINE_WINDOW}
+            zoomIndex={2}
+            renderThumb={TimelineThumb}
+            captionFor={(item) => item.caption ?? item.kind}
+            filters={{ label: 'Filters', active: false, render: (close) => <Button label="Close filters" kind="secondary" onPress={close} /> }}
+          />
+        </View>
+      </Block>
+
       <Block title="CodeBlock">
         <CodeBlock code={{ node: 'hub-main', runners: [{ id: 'pipeline', state: 'running', restarts: 0 }], note: 'a long line that must scroll sideways instead of wrapping around the card' }} />
       </Block>
@@ -183,4 +227,6 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.md },
   row: { flexDirection: 'row', gap: SPACING.lg, alignItems: 'flex-start' },
   logs: { height: 220 },
+  timeline: { height: 420 },
+  thumb: { alignItems: 'center', justifyContent: 'center' },
 })
