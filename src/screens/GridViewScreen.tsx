@@ -40,6 +40,7 @@ import {
   StatusBar as RNStatusBar,
 } from 'react-native'
 import { useViewportSize } from '../hooks/use-viewport-size.js'
+import { orientationOf, resolveTileSizes } from '../store/grid-tile-sizes.js'
 import { useTranslation } from 'react-i18next'
 import { Stack, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -268,9 +269,11 @@ export function GridViewScreen({
     if (localId === null) setAdhocLocal((prev) => withGridQuality(prev, quality))
     else setGridQuality(localId, quality)
   }
+  // The layout mode and the per-camera sizes are kept PER ORIENTATION (planning#1211).
+  const orientation = orientationOf(winW, winH)
   const updateGridLayout = (layout: GridLayout): void => {
-    if (localId === null) setAdhocLocal((prev) => withGridLayout(prev, layout))
-    else setGridLayout(localId, layout)
+    if (localId === null) setAdhocLocal((prev) => withGridLayout(prev, layout, orientation))
+    else setGridLayout(localId, layout, orientation)
   }
   // Picking a side from the bar's menu centres the bar on it; a drag also
   // names where along the side it was dropped.
@@ -282,8 +285,9 @@ export function GridViewScreen({
   // All grid display options are PER-GRID with built-in defaults — no global
   // grid settings — so the builder and the wall resolve identically. The layout
   // is this device's (`grid-local-store`).
-  const wallLayout = resolveGridLayout(gridLocal)
+  const wallLayout = resolveGridLayout(gridLocal, orientation)
   const options = useMemo(() => resolveGridOptions(grid?.options, wallLayout), [grid?.options, wallLayout])
+  const tileSizes = useMemo(() => resolveTileSizes(grid?.options, orientation), [grid?.options, orientation])
   const quality = resolveGridQuality(gridLocal)
   const toolbarPosition = resolveGridToolbar(gridLocal)
   const toolbarOffset = resolveGridToolbarOffset(gridLocal)
@@ -683,6 +687,9 @@ export function GridViewScreen({
 
   // Ad-hoc and derived grids have no builder to edit — the action is hidden entirely.
   const goEdit = gridId !== null ? (): void => router.push(`/grid/${gridId}/edit`) : undefined
+  // Custom sizes belong to a SAVED grid: an automatic grid (area, Motion) gets
+  // them only after "Save as grid".
+  const goEditSizes = gridId !== null ? (): void => router.push(`/grid/${gridId}/sizes`) : undefined
   const goBack = (): void =>
     isAdhoc ? backFromAdhocGrid(router, originDeviceId) : backToCameras(router)
   // In the Wall tab Back only leaves full screen; outside it the tab bar is the way out.
@@ -726,6 +733,7 @@ export function GridViewScreen({
       onSelectQuality={updateGridQuality}
       layout={options.layout}
       onSelectLayout={updateGridLayout}
+      onEditSizes={goEditSizes}
       overlay={gridOverlay}
       onChangeOverlay={(next) => updateGridOptions({ overlay: next, layers: next.layers })}
       deviceInfo={options.deviceInfo}
@@ -819,6 +827,7 @@ export function GridViewScreen({
             devices={wallCameras.map((c) => c.id)}
             quality={quality}
             layout={options.layout}
+            sizes={tileSizes}
             showName={options.showName}
             audioOnIds={audioOnArray}
             pausedIds={embedPausedIds}

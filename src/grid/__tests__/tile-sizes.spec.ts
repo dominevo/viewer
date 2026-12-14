@@ -53,12 +53,17 @@ describe('packSizedWall: no crop, true aspect', () => {
 })
 
 describe('packSizedWall: f² area ratios', () => {
-  it('gives a 2× tile four times the area of the 1× tiles when the wall can hold it (block)', () => {
+  it('gives a 2× tile four times the area of the 1× tiles when the wall can hold it', () => {
     const wall = packSizedWall([tile(2), tile(1), tile(1), tile(1), tile(1)], 1600, 900)
-    expect(wall.kind).toBe('block')
     expect(wall.error).toBeLessThan(1e-6)
     const big = area(wall.tiles[0]!)
     for (const r of wall.tiles.slice(1)) expect(big / area(r)).toBeCloseTo(4, 6)
+  })
+
+  it('gives a 2× and a 1× camera exactly 4:1, side by side (a weighted row)', () => {
+    const wall = packSizedWall([tile(2), tile(1)], 1352, 790)
+    expect(wall.error).toBeLessThan(1e-6)
+    expect(area(wall.tiles[0]!) / area(wall.tiles[1]!)).toBeCloseTo(4, 6)
   })
 
   it('gives 1.5× 2.25 times the area in rows', () => {

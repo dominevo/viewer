@@ -63,6 +63,9 @@ export interface GridActionsInput {
   readonly onSelectQuality: (q: GridQuality) => void
   readonly layout: GridLayout
   readonly onSelectLayout: (l: GridLayout) => void
+  /** Custom sizes (planning#1211): present only for a saved grid. Adds the
+   *  Custom layout and the "Edit sizes" row, which opens the size editor. */
+  readonly onEditSizes?: () => void
   /** This grid's copy of the single view's overlay document + its writer —
    *  the ONE Overlay menu (elements, positions, box layers). */
   readonly overlay: OverlayConfig
@@ -111,6 +114,8 @@ const LAYOUT_OPTIONS: readonly Option<GridLayout>[] = [
   { value: 3, label: '3' },
   { value: 4, label: '4' },
 ]
+/** The menu of a saved grid: the same options plus Custom (stored sizes). */
+const CUSTOM_LAYOUT_OPTIONS: readonly Option<GridLayout>[] = [...LAYOUT_OPTIONS, { value: 'custom', label: 'custom' }]
 /**
  * The badge letter per tier — one entry per member of the SYSTEM enum plus
  * `auto`, so a tier added upstream is a type error here rather than a blank
@@ -197,17 +202,27 @@ export function buildGridControlActions(
       group: 'view',
       icon: LayoutGrid,
       tip: t('v2.gridBar.layout'),
-      badge: layout === 'auto' ? 'A' : String(layout),
+      badge: layout === 'auto' ? 'A' : layout === 'custom' ? 'C' : String(layout),
       panel: (close) => (
         <>
-          {LAYOUT_OPTIONS.map((o) => (
+          {(input.onEditSizes ? CUSTOM_LAYOUT_OPTIONS : LAYOUT_OPTIONS).map((o) => (
             <ControlBarOption
               key={String(o.value)}
-              label={o.value === 'auto' ? t('v2.gridControls.layoutAuto') : o.label}
+              label={o.value === 'auto' ? t('v2.gridControls.layoutAuto') : o.value === 'custom' ? t('v2.gridControls.layoutCustom') : o.label}
               selected={o.value === layout}
               onPress={() => { hapticTap(); input.onSelectLayout(o.value); close() }}
             />
           ))}
+          {input.onEditSizes ? (
+            <>
+              <ControlBarDivider />
+              <ControlBarLeadRow
+                icon={Maximize2}
+                label={t('v2.gridBar.editSizes')}
+                onPress={() => { hapticAction(); close(); input.onEditSizes?.() }}
+              />
+            </>
+          ) : null}
         </>
       ),
     },

@@ -44,6 +44,7 @@ import { EventsScreen } from '../EventsScreen.js'
 import { FaceReviewScreen } from '../faces/FaceReviewScreen.js'
 import { GridBuilderScreen } from '../GridBuilderScreen.js'
 import { GridBuilderScreen as GridBuilderScreenWeb } from '../GridBuilderScreen.web.js'
+import { GridSizesScreen } from '../GridSizesScreen.js'
 import { GridViewScreen } from '../GridViewScreen.js'
 import { WallScreen } from '../WallScreen.js'
 import { LibraryScreen } from '../LibraryScreen.js'
@@ -243,6 +244,10 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
       await seesText(t('v2.gridBuilder.title'))
       await seesFragment(CAMERA_NAME)
     },
+  },
+  'GridSizesScreen.tsx': {
+    element: () => h(GridSizesScreen, { gridId: 'g1' }),
+    expectKeyContent: () => seesText(t('v2.gridSizes.resetAll')),
   },
   'WallScreen.tsx': {
     element: () => h(WallScreen),

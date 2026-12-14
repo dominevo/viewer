@@ -656,7 +656,8 @@
       "positionBottom": "Bottom",
       "fullscreen": "Fullscreen",
       "exitFullscreen": "Exit fullscreen",
-      "saveAs": "Save as grid"
+      "saveAs": "Save as grid",
+      "editSizes": "Edit sizes"
     },
     "gridShare": {
       "title": "Share \"{{name}}\"",
@@ -681,7 +682,8 @@
       "unmute": "Unmute",
       "quality": "Quality",
       "layout": "Layout",
-      "layoutAuto": "Auto"
+      "layoutAuto": "Auto",
+      "layoutCustom": "Custom"
     },
     "events": {
       "comingSoon": "Events — coming soon",
@@ -5253,6 +5255,23 @@
       "notChecked": "Not checked",
       "moreAddresses": "{{count}} more addresses",
       "selected": "Selected"
+    },
+    "gridSizes": {
+      "title": "Edit sizes",
+      "editing": "Editing {{orientation}} sizes",
+      "landscape": "landscape",
+      "portrait": "portrait",
+      "resetAll": "Reset all sizes",
+      "cancel": "Cancel",
+      "done": "Done",
+      "copyFromLandscape": "Copy from landscape",
+      "copyFromPortrait": "Copy from portrait",
+      "larger": "Larger",
+      "smaller": "Smaller",
+      "sizeLabel": "{{name}}, size {{factor}}×",
+      "tooWide": "Too wide for this screen",
+      "resize": "Resize {{name}}",
+      "empty": "This grid has no cameras to resize."
     }
   },
   "prototype": {

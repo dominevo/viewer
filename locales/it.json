@@ -656,7 +656,8 @@
       "positionBottom": "In basso",
       "fullscreen": "Schermo intero",
       "exitFullscreen": "Esci dallo schermo intero",
-      "saveAs": "Salva come griglia"
+      "saveAs": "Salva come griglia",
+      "editSizes": "Modifica dimensioni"
     },
     "gridShare": {
       "title": "Condividi \"{{name}}\"",
@@ -681,7 +682,8 @@
       "unmute": "Riattiva audio",
       "quality": "Qualità",
       "layout": "Layout",
-      "layoutAuto": "Auto"
+      "layoutAuto": "Auto",
+      "layoutCustom": "Personalizzata"
     },
     "events": {
       "comingSoon": "Eventi — in arrivo",
@@ -5253,6 +5255,23 @@
       "notChecked": "Non verificato",
       "moreAddresses": "Altri {{count}} indirizzi",
       "selected": "Selezionato"
+    },
+    "gridSizes": {
+      "title": "Modifica dimensioni",
+      "editing": "Dimensioni in orientamento {{orientation}}",
+      "landscape": "orizzontale",
+      "portrait": "verticale",
+      "resetAll": "Reimposta tutte le dimensioni",
+      "cancel": "Annulla",
+      "done": "Fatto",
+      "copyFromLandscape": "Copia da orizzontale",
+      "copyFromPortrait": "Copia da verticale",
+      "larger": "Più grande",
+      "smaller": "Più piccola",
+      "sizeLabel": "{{name}}, dimensione {{factor}}×",
+      "tooWide": "Troppo larga per questo schermo",
+      "resize": "Ridimensiona {{name}}",
+      "empty": "Questa griglia non ha telecamere da ridimensionare."
     }
   },
   "prototype": {

@@ -236,7 +236,13 @@ function totalArea(tiles: readonly SizedTileRect[]): number {
   return tiles.reduce((a, t) => a + t.w * t.h, 0)
 }
 
-/** Justified rows over ALL tiles, in order. */
+/**
+ * Weighted justified rows over ALL tiles, in order. A row is as wide as the
+ * box; inside it a tile of factor `f` is `f` times as tall as a 1× tile
+ * (`h = f·h0`, `h0 = W / Σ aspect·f`), so its area is exactly `f²` of a 1×
+ * tile's and nothing is cropped. A row's height is its tallest tile; smaller
+ * tiles sit at the top. Equal factors in a row are the plain justified row.
+ */
 function rowsCandidate(
   aspects: readonly number[],
   factors: readonly number[],
@@ -244,10 +250,20 @@ function rowsCandidate(
   boxW: number,
   boxH: number,
 ): Candidate {
+  const rowUnit: number[] = []
   const heights: number[] = []
   let i = 0
   for (const len of lens) {
-    heights.push(boxW / sumAspects(aspects, i, len))
+    let weighted = 0
+    let tallest = 0
+    for (let k = 0; k < len; k++) {
+      const f = factors[i + k] ?? 1
+      weighted += (aspects[i + k] ?? DEFAULT_ASPECT) * f
+      tallest = Math.max(tallest, f)
+    }
+    const h0 = boxW / weighted
+    rowUnit.push(h0)
+    heights.push(h0 * tallest)
     i += len
   }
   const total = heights.reduce((a, b) => a + b, 0)
@@ -256,14 +272,15 @@ function rowsCandidate(
   let y = 0
   i = 0
   lens.forEach((len, r) => {
-    const rowH = (heights[r] ?? 0) * scale
+    const unit = (rowUnit[r] ?? 0) * scale
     let x = 0
     for (let k = 0; k < len; k++) {
-      const w = (aspects[i + k] ?? DEFAULT_ASPECT) * rowH
-      tiles.push({ x, y, w, h: rowH })
+      const h = unit * (factors[i + k] ?? 1)
+      const w = (aspects[i + k] ?? DEFAULT_ASPECT) * h
+      tiles.push({ x, y, w, h })
       x += w
     }
-    y += rowH
+    y += (heights[r] ?? 0) * scale
     i += len
   })
   return {
