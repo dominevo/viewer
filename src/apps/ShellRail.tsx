@@ -266,8 +266,8 @@ const createStyles = (colors: ColorTokens) =>
     },
     // The bottom bar's lit state: a wash of the accent, with the `primaryFill` face.
     lit: { backgroundColor: withAlpha(colors.primary, 0.2) },
-    // The carried entry looks as it does at rest (its selection kept, same width and inset, so the rail never clips it) and rides above its neighbours.
-    lifted: { zIndex: 10 },
+    // The carried entry looks as it does at rest (its selection kept, same width and inset, so the rail never clips it) and rides above its neighbours on a soft shadow (`mediaBlack`, the drop-shadow token).
+    lifted: { zIndex: 10, boxShadow: `0 4px 10px ${withAlpha(colors.mediaBlack, 0.35)}` },
     glyph: { width: SHELL_RAIL_ICON_SIZE, height: SHELL_RAIL_ICON_SIZE, alignItems: 'center', justifyContent: 'center' },
     nameText: { flex: 1, fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
   })
