@@ -37,10 +37,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       en: [
         'Long-press a notification to see its picture or clip again.',
         'Notifications show the picture first; if it fails, the clip is used.',
+        'Play stays in place; record, snapshot and training sit in one block.',
       ],
       it: [
         'Tieni premuta una notifica per rivedere la sua foto o clip.',
         'Le notifiche mostrano prima la foto; se fallisce, usano la clip.',
+        'Il play resta fermo; registra, foto e training in un unico blocco.',
       ],
     },
   },
