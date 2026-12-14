@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.89',
+    date: '2026-12-14',
+    notes: {
+      en: [
+        'A quality you pick is kept away from home; only Auto drops to Low remotely.',
+        'The camera page buttons sit in the same glass bar as the Cameras list.',
+        'The empty connection button under camera names in the list is gone.',
+      ],
+      it: [
+        'La qualità scelta resta anche fuori casa; solo Auto scende a Bassa.',
+        'I pulsanti della pagina camera usano la barra glass della lista Camere.',
+        'Tolto il pulsante connessione vuoto sotto il nome nella lista camere.',
+      ],
+    },
+  },
+  {
     version: '0.1.88',
     date: '2026-12-14',
     notes: {
