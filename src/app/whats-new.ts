@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.86',
+    date: '2026-12-13',
+    notes: {
+      en: [
+        'Back from Picture in Picture, the app responds to touch again',
+        'Cameras: Appearance and Edit list are chips in the filter row',
+        'Notifications: extra diagnostics for the expanded view',
+        'Grid: a camera that reconnects now reports why',
+      ],
+      it: [
+        'Tornando dal Picture in Picture l’app risponde di nuovo al tocco',
+        'Telecamere: Aspetto e Modifica elenco sono chip nella riga filtri',
+        'Notifiche: diagnostica aggiuntiva per la vista estesa',
+        'Griglia: una telecamera che si riconnette ora ne segnala il motivo',
+      ],
+    },
+  },
+  {
     version: '0.1.85',
     date: '2026-12-13',
     notes: {

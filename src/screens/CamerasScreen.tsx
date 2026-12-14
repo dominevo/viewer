@@ -37,7 +37,6 @@ import { buildAreaFacet } from '../components/cameras/camera-areas.js'
 import { useMotionRecency } from '../data/use-motion-recency.js'
 import { orderByMotionRecency } from '../data/motion-recency.js'
 import { useCameraFavouritesStore } from '../store/camera-favourites-store.js'
-import { useCamerasListMenu } from '../components/cameras/useCamerasListMenu.js'
 import { ScreenHeader } from '../components/ScreenHeader.js'
 import { CAMERAS_LIST_TEST_ID } from './cameras-reel-placement.js'
 import { useCameras, type CameraInfo } from '../data/use-cameras.js'
@@ -137,12 +136,6 @@ export function CamerasScreen() {
   const [reelFilterOpen, setReelFilterOpen] = useState(false)
   // The reel's OWN filter: a chip of the filter bar, active while it narrows the strip.
   const reelCondition = reelFilterCondition(useReelFilterStore((st) => st.filter))
-  // The list's options (appearance, edit list) are ONE action of the section's toolbar; only while connected (they act on the
-  // live camera list).
-  const listMenu = useCamerasListMenu({
-    onAppearance: () => setDisplayOpen(true),
-    onEditList: () => router.push('/settings/cameras'),
-  })
   // Reset: area -> All, Motion order off, the reel filter back to its default.
   const filtersNarrowed = camerasFiltersNarrowed({ bucket: activeBucket, motionOrder, reelKind: reelCondition.kind })
   const useDefaultReel = useReelFilterStore((st) => st.useDefault)
@@ -151,7 +144,6 @@ export function CamerasScreen() {
     setMotionOrder(false)
     useDefaultReel()
   }, [useDefaultReel])
-  const listActions = useMemo(() => (state === 'connected' ? [listMenu.action] : []), [listMenu.action, state])
 
   // Which camera's controls sheet is open, or none. ONE overlay instance for
   // the whole screen (mounted below) rather than one per card — see
@@ -314,7 +306,7 @@ export function CamerasScreen() {
   return (
     <CameraBadgesProvider deviceIds={badgeIds} enabled={screenActive}>
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScreenHeader title={t('nav.cameras')} actions={listActions} />
+      <ScreenHeader title={t('nav.cameras')} />
       <CamerasDisplaySheet visible={displayOpen} onClose={() => setDisplayOpen(false)} />
       <ReelFilterSheet visible={reelFilterOpen} onClose={() => setReelFilterOpen(false)} />
       {/* PTZ / linked devices / function switches for ONE camera at a time —
@@ -357,6 +349,8 @@ export function CamerasScreen() {
           onToggleMotionOrder={toggleMotionOrder}
           reelFilterActive={reelCondition.kind !== 'default'}
           onOpenReelFilter={() => setReelFilterOpen(true)}
+          onAppearance={() => setDisplayOpen(true)}
+          onEditList={state === 'connected' ? () => router.push('/settings/cameras') : undefined}
           showReset={filtersNarrowed}
           onReset={resetFilters}
         />
@@ -475,7 +469,6 @@ export function CamerasScreen() {
         </Centered>
       )}
 
-      {state === 'connected' ? listMenu.menu : null}
     </View>
     </CameraBadgesProvider>
   )

@@ -17,6 +17,7 @@ import { HighlightTonePlayer } from '../live/HighlightTonePlayer.js'
 import { LoggerBridge } from './LoggerBridge.js'
 import { createQueryClient } from './query-client.js'
 import { bindQueryFocusToAppState } from './query-focus.js'
+import { useRootTouchProbe } from './use-root-touch-probe.js'
 import { RootErrorBoundary } from './RootErrorBoundary.js'
 import { ConfirmProvider } from '../components/ui/confirm.js'
 import { AppState, Platform } from 'react-native'
@@ -69,9 +70,10 @@ bindExitMarkerToAppState(AppState)
  *  `useNotice` resolve from any screen. Both hooks throw without it rather than
  *  falling back to a no-op — see `components/ui/confirm.tsx`. */
 export function RootProviders({ children }: { children: React.ReactNode }) {
+  const onRootTouchCapture = useRootTouchProbe()
   return (
     <RootErrorBoundary>
-      <GestureHandlerRootView style={{ flex: 1 }}>
+      <GestureHandlerRootView style={{ flex: 1 }} onStartShouldSetResponderCapture={onRootTouchCapture}>
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
           <QueryClientProvider client={queryClient}>
             <ThemeProvider>

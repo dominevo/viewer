@@ -38,6 +38,9 @@ const EMBED_INFO_SCOPES: ReadonlySet<string> = new Set([
   // reason it was skipped. Rate-limited in the page; without it "did not fire"
   // and "fired silently" look the same (planning#936).
   'highlight',
+  // A grid tile reconnecting, with the reason (watchdog stall vs the player's own
+  // reconnect) — one line per rebuild, backed off by the watchdog (planning#1215).
+  'grid-tile',
 ])
 
 /** The level `embed:<scope>` must be logged at by the native host bridge. */
