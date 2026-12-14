@@ -6,7 +6,7 @@ import { useServer } from '../app/ServerProvider.js'
 import { sameHubOrigin } from '../connection/hub-origin.js'
 import { log } from '../lib/logger.js'
 import { useAppForeground } from '../hooks/use-screen-active.js'
-import { forwardNativeLogs } from './native-log-forward.js'
+import { forwardNativeLogs, forwardNativeLogsOnce } from './native-log-forward.js'
 import { installNotificationResponseRouting } from './response-routing.js'
 
 /**
@@ -16,7 +16,11 @@ import { installNotificationResponseRouting } from './response-routing.js'
 export function NotificationRouting(): null {
   const navigationKey = useRootNavigationState()?.key
   const foreground = useAppForeground()
-  // On start and on every return to the foreground: what the extensions logged meanwhile.
+  // At start whatever the app state (a background launch never reaches the foreground), then on every
+  // return to the foreground: what the extensions logged meanwhile.
+  useEffect(() => {
+    void forwardNativeLogsOnce()
+  }, [])
   useEffect(() => {
     if (foreground) void forwardNativeLogs()
   }, [foreground])

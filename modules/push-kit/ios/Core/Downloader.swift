@@ -4,7 +4,25 @@ enum DownloadError: Error, Equatable {
   case notDownloadable
   case badStatus(Int)
   case tooLarge
-  case failed
+  case timeout
+  case cancelled
+  /// The transfer failed below HTTP: the `URLError` code (0 when it was not a `URLError`).
+  case network(Int)
+  /// The file could not be created, moved or protected after the transfer finished.
+  case fileSystem(String)
+
+  /// The precise cause, written to the log as `reason`.
+  var reason: String {
+    switch self {
+    case .notDownloadable: return "not-downloadable"
+    case .badStatus(let status): return "http-status-\(status)"
+    case .tooLarge: return "byte-cap-exceeded"
+    case .timeout: return "timeout"
+    case .cancelled: return "cancelled"
+    case .network(let code): return "network-error-\(code)"
+    case .fileSystem(let detail): return "file-error: \(detail)"
+    }
+  }
 }
 
 struct Downloaded {
@@ -81,12 +99,18 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
         [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: destination.path)
       finish(.success(Downloaded(fileURL: destination, mimeType: downloadTask.response?.mimeType)))
     } catch {
-      finish(.failure(DownloadError.failed))
+      finish(.failure(DownloadError.fileSystem("\(error)")))
     }
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-    guard error != nil else { return }
-    finish(.failure(overCap ? DownloadError.tooLarge : DownloadError.failed))
+    guard let error = error else { return }
+    if overCap { return finish(.failure(DownloadError.tooLarge)) }
+    let code = (error as? URLError)?.code
+    switch code {
+    case .some(.timedOut): finish(.failure(DownloadError.timeout))
+    case .some(.cancelled): finish(.failure(DownloadError.cancelled))
+    default: finish(.failure(DownloadError.network(code?.rawValue ?? 0)))
+    }
   }
 }

@@ -248,36 +248,56 @@ final class NotificationService: UNNotificationServiceExtension {
     log.info("media list handed over", ["count": value.count, "kinds": value.compactMap { $0["kind"] }.joined(separator: ",")])
   }
 
+  /// The collapsed picture: the images first, then a GIF, then another capped item (never audio), each tried
+  /// in turn until one attaches, within `AttachmentPlan.budget`.
   private func attachFirstMedia(_ payload: PushPayload, to content: UNMutableNotificationContent) async {
+    let candidates = AttachmentPlan.candidates(from: payload.attachments)
+    guard !candidates.isEmpty else { return }
+    let outcome = await AttachmentPlan.firstAttachment(
+      of: candidates,
+      attempt: { candidate, timeout in try await self.fetchAttachment(candidate, timeout: timeout) },
+      onFailure: { attempt, candidate, failure in
+        log.warning(
+          "attachment was not added",
+          ["attempt": attempt, "of": candidates.count, "type": candidate.mediaType, "reason": failure.reason])
+      })
+    guard let outcome = outcome else { return }
+    commit(outcome.value.attachment, to: content)
+    log.info(
+      "attachment added",
+      ["attempt": outcome.attempt, "of": candidates.count, "type": outcome.candidate.mediaType,
+        "ext": outcome.value.fileExtension])
+  }
+
+  private func fetchAttachment(_ candidate: AttachmentCandidate, timeout: TimeInterval) async throws
+    -> FetchedAttachment
+  {
+    guard let url = URL(string: candidate.url) else { throw AttachmentFailure.invalidURL }
+    let downloaded: Downloaded
+    do {
+      downloaded = try await Downloader(byteCap: candidate.byteCap, timeout: timeout).download(url)
+    } catch let error as DownloadError {
+      throw AttachmentFailure.download(error)
+    }
     guard
-      // The still first: a GIF or a clip is never the collapsed picture while a still exists.
-      let first = payload.attachments.first(where: { $0.mediaType == MediaItem.Kind.image.rawValue })
-        // Audio is never the collapsed picture: it reaches the strip through the hand-over only.
-        ?? payload.attachments.first(where: {
-          $0.mediaType != MediaItem.Kind.audio.rawValue && AttachmentPolicy.byteCap(mediaType: $0.mediaType) != nil
-        })
-    else { return }
-    guard let url = URL(string: first.url), let cap = AttachmentPolicy.byteCap(mediaType: first.mediaType) else {
-      log.warning("attachment URL is not valid", ["type": first.mediaType])
-      return
+      let fileExtension = AttachmentPolicy.fileExtension(
+        mediaType: candidate.mediaType, urlPath: url.path, mimeType: downloaded.mimeType)
+    else { throw AttachmentFailure.unsupportedType }
+    let named = downloaded.fileURL.deletingLastPathComponent().appendingPathComponent("media.\(fileExtension)")
+    do { try FileManager.default.moveItem(at: downloaded.fileURL, to: named) } catch {
+      throw AttachmentFailure.fileMove("\(error)")
     }
     do {
-      let downloaded = try await Downloader(byteCap: cap).download(url)
-      guard
-        let fileExtension = AttachmentPolicy.fileExtension(
-          mediaType: first.mediaType, urlPath: url.path, mimeType: downloaded.mimeType)
-      else { return }
-      let named = downloaded.fileURL.deletingLastPathComponent().appendingPathComponent("media.\(fileExtension)")
-      try FileManager.default.moveItem(at: downloaded.fileURL, to: named)
-      let attachment = try UNNotificationAttachment(identifier: "media", url: named, options: nil)
-      commit(attachment, to: content)
-      log.info("attachment added", ["type": first.mediaType, "ext": fileExtension])
-    } catch {
-      log.warning(
-        "attachment was not added",
-        ["type": first.mediaType, "host": url.host ?? "", "reason": "\(error)"])
-    }
+      return FetchedAttachment(
+        attachment: try UNNotificationAttachment(identifier: "media", url: named, options: nil),
+        fileExtension: fileExtension)
+    } catch { throw AttachmentFailure.attachmentInit("\(error)") }
   }
+}
+
+private struct FetchedAttachment {
+  let attachment: UNNotificationAttachment
+  let fileExtension: String
 }
 
 /// The handler may be called once. Expiry and completion race; the first wins.
