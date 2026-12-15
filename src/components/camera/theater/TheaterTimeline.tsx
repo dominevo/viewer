@@ -49,6 +49,7 @@ import { lanesActiveAt } from './timeline-lanes-layout.js'
 import { trainingCollectVisible } from '../../../recording/record-menu.js'
 import { useNetworkLink } from '../../../data/use-network-link.js'
 import { useTranslation } from 'react-i18next'
+import { compactBottomInset, compactCardHeight, compactTopInset } from './compact-timeline.js'
 import { floatingToolsBottomInset, floatingToolsTopInset } from './TimelineFloatingTools.js'
 
 import { useTheme } from '../../../theme/theme-provider.js'
@@ -393,6 +394,14 @@ export interface TheaterTimelineProps {
    * the screen and has never been optional.
    */
   readonly chromeHidden?: boolean
+  /**
+   * The Wall's compact panel (planning#1260): one control bar in place of the
+   * toolbar row, the transport band, the LIVE / training row and the floating
+   * tools, a thin day strip and one-line rows. The body — the list scrolling
+   * through time under the playhead — is the same engine. Only the Wall passes
+   * it; absent ⇒ the full timeline, which is camera-detail.
+   */
+  readonly compact?: boolean
   // ── Playback machine surface (the single owner of playhead + live/mode) ──
   /** Current machine mode — drives the LIVE pill + indicator color. `live` ⟺
    *  the live edge; every other mode renders the recorded/red indicator. */
@@ -1024,7 +1033,11 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   // The gallery panel's height (`clusterCardHeight`). This same height is the
   // clustering absorption window: a shorter card covers less time, so it holds
   // fewer events.
-  const cardHeight = useMemo(() => clusterCardHeight(cardWidth, clipsMode), [cardWidth, clipsMode])
+  const compact = props.compact === true
+  const cardHeight = useMemo(
+    () => (compact ? compactCardHeight(cardWidth) : clusterCardHeight(cardWidth, clipsMode)),
+    [cardWidth, clipsMode, compact],
+  )
 
   const { sizePx, gapPx } = useMemo(() => {
     const size = Math.max(MIN_CLUSTER_HEIGHT_PX, cardHeight)
@@ -2211,7 +2224,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     ...toolbarProps,
     enabled: barInFrame,
   })
-  const toolbarEl = barInFrame ? null : <TimelineToolbarInline {...toolbarProps} hideBack={props.hideBack} />
+  const toolbarEl = barInFrame || compact ? null : <TimelineToolbarInline {...toolbarProps} hideBack={props.hideBack} />
 
   // A panel COVERS the timeline — it never replaces it. The timeline layer is
   // ALWAYS mounted, so the scroller's offset, the zoom, the measured viewport
@@ -2284,6 +2297,26 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     >
         <TimelineView
           onBodyLayout={handleBodyLayout}
+          compact={compact}
+          compactBar={{
+            paused: props.paused,
+            onTogglePause: props.onTogglePlayPause,
+            isLive,
+            onGoLive: handleGoToLive,
+            dayLabel: dateCompactCaption(dayFrom, nowMs, t, dateLocale),
+            onOpenDay: handleOpenPicker,
+            zoomIndex,
+            zoomMode,
+            zoomEnabled: !clipsMode,
+            onPickZoom: (index) => {
+              handleZoomModeChange('fixed')
+              handleZoomIndexChange(index)
+            },
+            onFilter: toggleFilter,
+            filterActive: activityFilter.filterActive,
+            onOpenClips: openClips,
+            clipsActive: clipsMode,
+          }}
           scrollerRef={scrub.scrollerRef}
           playback={{
             // Over the video (the fill drawer) the bar is glass, not opaque.
@@ -2404,8 +2437,9 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             // so they cannot disagree with each other; the scrub keeps real now.
             topMs: layoutTopMs,
             zoomIndex,
-            contentTopInset: floatingToolsTopInset(),
-            contentBottomInset: floatingToolsBottomInset(),
+            contentTopInset: compact ? compactTopInset() : floatingToolsTopInset(),
+            contentBottomInset: compact ? compactBottomInset() : floatingToolsBottomInset(),
+            denseCards: compact,
             // Extended (back-scroll) window so contentHeight + tick generation
             // reach further into the past; the heatmap stays single-day.
             dayWindow: scrollerWindow,

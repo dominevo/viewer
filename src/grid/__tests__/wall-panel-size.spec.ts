@@ -16,7 +16,9 @@ import {
   clampDrawerWidth,
   clampPanelHeight,
   clampPanelWidth,
+  isWallPanelCompact,
   parseWallPanelSizes,
+  WALL_PANEL_COMPACT_BELOW,
   wallGridInputs,
   wallStackHeightFor,
 } from '../wall-panel-size.js'
@@ -136,5 +138,33 @@ describe('the phone-landscape drawer (fill)', () => {
     expect(src('components', 'grid', 'GridWallTimeline.tsx')).toMatch(/layoutMode === 'fill'/)
     expect(src('components', 'camera', 'theater', 'LandscapeTimelineOverlay.tsx')).toContain('width?: number')
     expect(src('screens', 'GridViewScreen.tsx')).toContain('clampDrawerWidth(')
+  })
+})
+
+describe('compact timeline threshold (planning#1260)', () => {
+  it('is compact strictly below 360 on the drag axis, in every shape the panel takes', () => {
+    for (const shape of ['stack', 'wide', 'fill'] as const) {
+      expect(isWallPanelCompact(shape, WALL_PANEL_COMPACT_BELOW - 1), shape).toBe(true)
+      expect(isWallPanelCompact(shape, WALL_PANEL_COMPACT_BELOW), shape).toBe(false)
+      expect(isWallPanelCompact(shape, 900), shape).toBe(false)
+    }
+    expect(WALL_PANEL_COMPACT_BELOW).toBe(360)
+  })
+
+  it('the panel minimum is inside the compact range, so the smallest panel is never a cramped full timeline', () => {
+    expect(PANEL_MIN_HEIGHT).toBeLessThan(WALL_PANEL_COMPACT_BELOW)
+    expect(PANEL_MIN_WIDTH).toBeLessThan(WALL_PANEL_COMPACT_BELOW)
+  })
+
+  it('an unmeasured size, or a shape without a panel, is the full timeline', () => {
+    expect(isWallPanelCompact('stack', undefined)).toBe(false)
+    expect(isWallPanelCompact('stack', Number.NaN)).toBe(false)
+    expect(isWallPanelCompact('stack', 0)).toBe(false)
+    expect(isWallPanelCompact('portrait' as never, 200)).toBe(false)
+  })
+
+  it('the Wall passes the grip size, and nothing else does', () => {
+    expect(src('components/grid/GridWallTimeline.tsx')).toContain('compact={isWallPanelCompact(layoutMode, resize?.size)}')
+    expect(src('screens/CameraDetailScreen.tsx')).not.toMatch(/compact=\{/)
   })
 })

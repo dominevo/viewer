@@ -240,6 +240,8 @@ export interface TimelineScrollerProps {
   readonly captionFor?: ClusterCardProps['captionFor']
   /** Plain cards: no tilt, neutral border (`ClusterCard.flat`). */
   readonly flatCards?: boolean
+  /** One-line rows (the Wall's compact timeline, planning#1260): `ClusterCard.dense`; the band is filled. */
+  readonly denseCards?: boolean
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -318,6 +320,7 @@ export const TimelineScroller = memo(
       renderThumb,
       captionFor,
       flatCards = false,
+      denseCards = false,
     },
     ref,
   ): React.ReactElement {
@@ -463,7 +466,7 @@ export const TimelineScroller = memo(
       leftReserve: SPACING.md + TICK_LABEL_WIDTH + SPACING.sm,
       rightReserve: hideActivity ? SPACING.sm : ACTIVITY_RIGHT_INSET + RIGHT_COL_WIDTH,
       preferredWidth: cardWidth,
-      compact: ui.scale < 1,
+      compact: ui.scale < 1 || denseCards,
     })
     const cardLeft = cardBand.left
     const cardBoxWidth = cardBand.width
@@ -608,6 +611,7 @@ export const TimelineScroller = memo(
             renderThumb={renderThumb}
             captionFor={captionFor}
             flat={flatCards}
+            dense={denseCards}
           />
         ))}
 
@@ -681,6 +685,7 @@ const ClusterSlot = memo(function ClusterSlot({
   renderThumb,
   captionFor,
   flat,
+  dense,
 }: {
   readonly cluster: PositionedCluster
   readonly top: number
@@ -698,6 +703,7 @@ const ClusterSlot = memo(function ClusterSlot({
   readonly renderThumb: ClusterCardProps['renderThumb'] | undefined
   readonly captionFor: ClusterCardProps['captionFor'] | undefined
   readonly flat: boolean
+  readonly dense: boolean
 }): React.ReactElement {
   const handlePress = useCallback(
     (event: ObjectEvent): void => {
@@ -731,6 +737,7 @@ const ClusterSlot = memo(function ClusterSlot({
           {...(renderThumb === undefined ? {} : { renderThumb })}
           {...(captionFor === undefined ? {} : { captionFor })}
           flat={flat}
+          dense={dense}
           {...(clipSave !== undefined
             ? {
                 onSaveClip: clipSave.onSave,

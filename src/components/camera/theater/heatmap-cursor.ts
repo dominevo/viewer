@@ -67,11 +67,17 @@ export interface HeatmapCursorGeometry {
   readonly centeringOffsetPx: number
 }
 
+/** The compact strip (the Wall's small panel, planning#1260): a thinner tape and a tighter label row, ~30 tall in all. */
+export const HEATMAP_COMPACT_TAPE_HEIGHT_PX = 12
+export const HEATMAP_COMPACT_HOUR_LABELS_HEIGHT_PX = 10
+
 /** The one place the marker's numbers are related to each other. Pure. */
-export function heatmapCursorGeometry(): HeatmapCursorGeometry {
-  const markerHeightPx = HEATMAP_BAND_HEIGHT_PX + 2 * HEATMAP_CURSOR_OVERSHOOT_PX
+export function heatmapCursorGeometry(compact = false): HeatmapCursorGeometry {
+  const tapePx = compact ? HEATMAP_COMPACT_TAPE_HEIGHT_PX : HEATMAP_BAND_HEIGHT_PX
+  const labelsPx = compact ? HEATMAP_COMPACT_HOUR_LABELS_HEIGHT_PX : HEATMAP_HOUR_LABELS_HEIGHT_PX
+  const markerHeightPx = tapePx + 2 * HEATMAP_CURSOR_OVERSHOOT_PX
   return {
-    stripHeightPx: markerHeightPx + HEATMAP_HOUR_LABELS_HEIGHT_PX,
+    stripHeightPx: markerHeightPx + labelsPx,
     bandInsetPx: HEATMAP_CURSOR_OVERSHOOT_PX,
     markerHeightPx,
     stemWidthPx: HEATMAP_CURSOR_STEM_WIDTH_PX,

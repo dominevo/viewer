@@ -22,6 +22,8 @@ import {
   HEATMAP_BAND_HEIGHT_PX,
   HEATMAP_HOUR_LABELS_HEIGHT_PX,
   HEATMAP_HOUR_MARKS,
+  HEATMAP_COMPACT_TAPE_HEIGHT_PX,
+  HEATMAP_COMPACT_HOUR_LABELS_HEIGHT_PX,
 } from './heatmap-cursor.js'
 import { heatmapBinLayers } from './event-highlights.js'
 import { hapticTap } from '../../../lib/haptics.js'
@@ -35,7 +37,9 @@ const AUDIO_PEAK_SHADOW_ALPHA = 0.35
 
 /** Every dimension of the strip and its marker, from the one module that owns
  *  their relationship. Constant — resolved once, not per render. */
-const CURSOR = heatmapCursorGeometry()
+const FULL_CURSOR = heatmapCursorGeometry()
+const COMPACT_CURSOR = heatmapCursorGeometry(true)
+const CURSOR = FULL_CURSOR
 
 
 /** A real recorded-coverage interval (epoch ms), from recording.getAvailability. */
@@ -103,6 +107,8 @@ export interface HeatmapBarProps {
   readonly onScrubStart?: () => void
   readonly onScrubFraction?: (fraction: number) => void
   readonly onScrubEnd?: (fraction: number) => void
+  /** The Wall's compact panel: a thinner tape and label row (~30 tall). The tape reads the same. */
+  readonly compact?: boolean
 }
 
 interface RecordedBand {
@@ -167,8 +173,11 @@ export const HeatmapBar = memo(function HeatmapBar({
   onScrubStart,
   onScrubFraction,
   onScrubEnd,
+  compact = false,
 }: HeatmapBarProps) {
   const { colors } = useTheme()
+  const geo = compact ? COMPACT_CURSOR : FULL_CURSOR
+  const bandHeightPx = compact ? HEATMAP_COMPACT_TAPE_HEIGHT_PX : HEATMAP_BAND_HEIGHT_PX
   const paint = useKindPaint()
   const widthRef = useRef(0)
   const startXRef = useRef(0)
@@ -270,7 +279,7 @@ export const HeatmapBar = memo(function HeatmapBar({
       onResponderRelease={onRelease}
       onResponderTerminationRequest={onTerminationRequest}
       onResponderTerminate={onTerminate}
-      style={[styles.bar, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}
+      style={[styles.bar, { backgroundColor: colors.surface, borderBottomColor: colors.border }, compact ? { height: geo.stripHeightPx } : null]}
     >
       {/* ALL visuals are pointer-INERT (`pointerEvents="none"`): the touch
           TARGET must always be the strip container itself. On native,
@@ -317,7 +326,7 @@ export const HeatmapBar = memo(function HeatmapBar({
           styles.tape,
           {
             top: CURSOR.bandInsetPx,
-            height: HEATMAP_BAND_HEIGHT_PX,
+            height: bandHeightPx,
             backgroundColor: colors.background,
           },
         ]}
@@ -368,7 +377,7 @@ export const HeatmapBar = memo(function HeatmapBar({
               left: `${band.leftPct}%`,
               width: `${band.widthPct}%`,
               top: CURSOR.bandInsetPx,
-              height: HEATMAP_BAND_HEIGHT_PX,
+              height: bandHeightPx,
               backgroundColor: selectionKind === 'delete' ? colors.danger : colors.primary,
               borderColor: selectionKind === 'delete' ? colors.danger : colors.primary,
             },
@@ -376,13 +385,14 @@ export const HeatmapBar = memo(function HeatmapBar({
         />
       ))}
 
-      <View pointerEvents="none" style={styles.hours}>
+      <View pointerEvents="none" style={[styles.hours, compact ? { height: HEATMAP_COMPACT_HOUR_LABELS_HEIGHT_PX } : null]}>
         {HEATMAP_HOUR_MARKS.map((hour) => (
           <Text
             key={hour}
             style={[
               styles.hourLabel,
               { left: `${(hour / 24) * 100}%`, color: colors.foregroundMuted },
+              compact ? styles.hourLabelCompact : null,
             ]}
           >
             {padHour(hour)}
@@ -401,7 +411,7 @@ export const HeatmapBar = memo(function HeatmapBar({
           by hue. */}
       <View
         pointerEvents="none"
-        style={[styles.cursor, { left: `${cursorFraction * 100}%` }]}
+        style={[styles.cursor, { left: `${cursorFraction * 100}%` }, compact ? { height: geo.markerHeightPx } : null]}
       >
         {/* Legibility outline: separates the stem from whatever it crosses in a
             dense region, and stays out of the way in an empty one. */}
@@ -487,6 +497,7 @@ const styles = StyleSheet.create({
     lineHeight: 12,
     fontVariant: ['tabular-nums'],
   },
+  hourLabelCompact: { top: 0, lineHeight: HEATMAP_COMPACT_HOUR_LABELS_HEIGHT_PX },
   // ── Current-moment marker ────────────────────────────────────────────────
   // Height is the tape + overshoots, NOT the hour labels — those sit below.
   cursor: {

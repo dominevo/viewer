@@ -154,7 +154,17 @@ export interface ClusterCardProps {
    * tilted, kind-coloured frame reads as decoration. Default off: the camera timeline is unchanged.
    */
   readonly flat?: boolean
+  /**
+   * One line instead of a gallery panel (the Wall's compact timeline,
+   * planning#1260): kind dot, time, what was seen, camera. The tap seeks the
+   * cluster's first subject, exactly as a tap on the panel's first thumbnail
+   * does; the lens, save and the carousel belong to the full card.
+   */
+  readonly dense?: boolean
 }
+
+/** Marker for the one-line card, so a mount test reads which shape drew. */
+export const CLUSTER_DENSE_ROW_TEST_ID = 'cluster-dense-row'
 
 /** What a custom `renderThumb` is handed. */
 export interface ClusterCardThumbArgs {
@@ -317,6 +327,7 @@ export const ClusterCard = memo(function ClusterCard({
   renderThumb = defaultRenderThumb,
   captionFor,
   flat = false,
+  dense = false,
 }: ClusterCardProps) {
   const { colors } = useTheme()
   const paint = useKindPaint()
@@ -352,6 +363,42 @@ export const ClusterCard = memo(function ClusterCard({
         clusterCardEndLabel(clipEndMs, clipStartMs)
   const cameraCount = useMemo(() => clusterDeviceIds(cluster).length, [cluster])
   const playing = clipPlayback !== undefined
+
+  if (dense) {
+    const lead = events[0] ?? cluster.anchorEvent
+    const shown = cluster.importantEvent
+    const caption = captionFor === undefined ? thumbCaptionLabel(shown, resolver) : captionFor(shown)
+    const cameraName = trackCameraName({ deviceId: lead.deviceId, cameraName: '' }, cameras ?? []) ?? ''
+    const more = events.length > 1 ? ` +${events.length - 1}` : ''
+    return (
+      <Pressable
+        testID={CLUSTER_DENSE_ROW_TEST_ID}
+        onPress={() => onPress(lead)}
+        accessibilityRole="button"
+        accessibilityLabel={`${formatHHMM(lead.timestamp)} ${caption}`}
+        style={[
+          styles.denseRow,
+          {
+            width,
+            height: cluster.heightPx,
+            backgroundColor: selected || playing ? colors.surface : 'transparent',
+            borderBottomColor: colors.borderSubtle,
+          },
+        ]}
+      >
+        <View style={[styles.dot, styles.denseDot, { backgroundColor: paint(shown.className) }]} />
+        <Text numberOfLines={1} style={[styles.denseTime, TABULAR, { color: colors.foreground }]}>
+          {clipLabel ?? formatHHMM(lead.timestamp)}
+        </Text>
+        <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.denseWhat, { color: colors.foreground }]}>
+          {caption + more}
+        </Text>
+        <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.denseCamera, { color: colors.foregroundMuted }]}>
+          {cameraName}
+        </Text>
+      </Pressable>
+    )
+  }
 
   const renderPill = (event: ObjectEvent, index: number, active: boolean): React.JSX.Element => {
     const rotation = clusterPillRotation(index, flat)
@@ -510,6 +557,17 @@ export const ClusterCard = memo(function ClusterCard({
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  denseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    paddingHorizontal: SPACING.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  denseDot: { width: 7, height: 7, borderRadius: 4 },
+  denseTime: { fontSize: 11, fontWeight: '600', flexShrink: 0 },
+  denseWhat: { fontSize: 11, flexShrink: 1 },
+  denseCamera: { fontSize: 11, marginLeft: 'auto', flexShrink: 2, textAlign: 'right' },
   container: {
     borderWidth: 1,
     borderRadius: RADIUS.lg,

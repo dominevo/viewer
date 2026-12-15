@@ -60,6 +60,7 @@ import type { SelectionTarget } from '../../recording/selection-commit.js'
 import type { DetailLayoutMode } from '../../screens/camera-detail/detail-layout.js'
 import { GRID_WALL_SLOT_TEST_ID, gridWallPush, gridWallSlotStyle } from '../../grid/grid-timeline-surface.js'
 import { View } from 'react-native'
+import { isWallPanelCompact } from '../../grid/wall-panel-size.js'
 import { WallPanelResizeHandle, type WallPanelResizeHandleProps } from './WallPanelResizeHandle.js'
 import { useViewportSize } from '../../hooks/use-viewport-size.js'
 import { log } from '../../lib/logger.js'
@@ -170,6 +171,7 @@ export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Elemen
   return (
     <TheaterTimeline
       layoutMode={layoutMode}
+      compact={isWallPanelCompact(layoutMode, resize?.size)}
       railWidth={railWidth}
       chromeHidden={chromeHidden}
       hideBack={hideBack}

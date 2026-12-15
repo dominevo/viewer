@@ -21,6 +21,25 @@ export const DRAWER_MIN_WIDTH = 240
 export const PANEL_MIN_HEIGHT = 200
 export const WALL_MIN_HEIGHT = 180
 
+/**
+ * Below this size on the panel's DRAG axis the Wall's timeline is drawn compact
+ * (planning#1260): one control bar and a dense list. The axis is the panel's
+ * height at the bottom (`stack`) and its width at the side (`wide` / `fill`),
+ * which is also what the grip resizes, so dragging across the threshold flips it.
+ */
+export const WALL_PANEL_COMPACT_BELOW = 360
+
+/**
+ * Whether the Wall panel of this shape and size is compact. `size` is the panel's
+ * extent on its drag axis; an unmeasured size (undefined, non-finite) is the full
+ * timeline — compact is only ever a claim about a size we know.
+ */
+export function isWallPanelCompact(shape: DetailLayoutMode, size: number | undefined): boolean {
+  if (shape !== 'stack' && shape !== 'wide' && shape !== 'fill') return false
+  if (size === undefined || !Number.isFinite(size) || size <= 0) return false
+  return size < WALL_PANEL_COMPACT_BELOW
+}
+
 /** Kept per layout mode: a rail WIDTH (`wide`), a drawer WIDTH (`fill`), a band HEIGHT (`stack`) are different quantities. */
 export type WallPanelSizes = Partial<Record<DetailLayoutMode, number>>
 

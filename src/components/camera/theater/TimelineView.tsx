@@ -34,6 +34,8 @@ import { SPACING } from '../../../theme/tokens.js'
 import { HeatmapBar, type HeatmapBarProps } from './HeatmapBar.js'
 import { TimelineScroller, type TimelineScrollerProps, type TimelineScrollHandle } from './TimelineScroller.js'
 import { TimelinePlaybackBar, type TimelinePlaybackBarProps } from './TimelinePlaybackBar.js'
+import { TimelineCompactBar, type TimelineCompactBarProps } from './TimelineCompactBar.js'
+import { timelineChromeFor } from './compact-timeline.js'
 import { TimelineFloatingTools, type TimelineFloatingToolsProps } from './TimelineFloatingTools.js'
 import { TimelineFaultNotice } from './TimelineFaultNotice.js'
 import { TimelineClipIncompleteNotice } from './TimelineClipIncompleteNotice.js'
@@ -195,6 +197,15 @@ export interface TimelineViewProps {
    * own strip and the transport band's progress bar.
    */
   readonly playhead?: boolean
+  /**
+   * The Wall's compact panel (planning#1260): the transport band, the floating
+   * tools and the lane header give way to `compactBar`, and the day strip is
+   * drawn thin. The body — scroller, playhead, clusters — is the same.
+   * Default false: every existing caller is exactly what it was.
+   */
+  readonly compact?: boolean
+  /** The compact bar's own binding; read only while {@link compact}. */
+  readonly compactBar?: TimelineCompactBarProps
   /** The body's measured box — feeds the caller's indicator + cluster geometry. */
   readonly onBodyLayout: (e: LayoutChangeEvent) => void
 }
@@ -215,6 +226,8 @@ export function TimelineView({
   dayStrip = true,
   transport = true,
   playhead = true,
+  compact = false,
+  compactBar,
   onBodyLayout,
 }: TimelineViewProps): React.JSX.Element {
   // The cursor's transition, shared by both indicator layers and identical to
@@ -222,14 +235,16 @@ export function TimelineView({
   // supplies none gets a zero translate.
   // The lanes exist on the time axis only: over a list of files (`hideActivity`)
   // there is nothing for an icon to name and nothing for the cursor to cross.
-  const lanesShown = playhead && scroller.hideActivity !== true
+  const chrome = timelineChromeFor(compact)
+  const lanesShown = chrome.laneHeader && playhead && scroller.hideActivity !== true
   const shiftPx = indicator.shiftPx
   const indicatorShift = useAnimatedStyle(() => ({
     transform: [{ translateY: shiftPx ? shiftPx.get() : 0 }],
   }))
   return (
     <View style={styles.container}>
-      {transport ? <TimelinePlaybackBar {...playback} /> : null}
+      {transport && chrome.transportBand ? <TimelinePlaybackBar {...playback} /> : null}
+      {chrome.compactBar && compactBar !== undefined ? <TimelineCompactBar {...compactBar} /> : null}
 
       {/* Directly UNDER the bar, and above everything else: one slot for every
           load that failed — the stream, the recordings, the events. It is the
@@ -263,7 +278,7 @@ export function TimelineView({
         overflowIds={scope.overflowIds}
       />
 
-      {dayStrip ? <HeatmapBar {...heatmap} /> : null}
+      {dayStrip ? <HeatmapBar {...heatmap} compact={compact} /> : null}
 
       {/* Vertical timeline. No touch/wheel gate: the ScrollView's onScroll is the
           sole transport (wheel + drag + touch + momentum on ALL platforms), and
@@ -325,11 +340,13 @@ export function TimelineView({
 
         {/* Last, so it is above everything, and OUTSIDE the scroller's content
             so nothing can clip it. The scroller reserves its footprint. */}
-        <TimelineFloatingTools
-          {...tools}
-          leftReserve={SPACING.md + TICK_LABEL_WIDTH + SPACING.sm}
-          rightReserve={scroller.hideActivity === true ? SPACING.sm : LANES_RESERVE_PX}
-        />
+        {chrome.floatingTools ? (
+          <TimelineFloatingTools
+            {...tools}
+            leftReserve={SPACING.md + TICK_LABEL_WIDTH + SPACING.sm}
+            rightReserve={scroller.hideActivity === true ? SPACING.sm : LANES_RESERVE_PX}
+          />
+        ) : null}
       </View>
     </View>
   )
