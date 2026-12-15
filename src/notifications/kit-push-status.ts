@@ -6,11 +6,13 @@
 import type { NotificationPermission } from './permission.js'
 import type { HubRegistrationView } from './notifications-row.js'
 
-export type KitPushState = 'unsupported' | 'not-asked' | 'denied' | 'registering' | 'registered' | 'error'
+export type KitPushState = 'unsupported' | 'unknown' | 'not-asked' | 'denied' | 'registering' | 'registered' | 'error'
 
 export interface KitPushFacts {
   /** The binary can do notifications at all (`notificationsSupported`). */
   readonly supported: boolean
+  /** The permission and the local switch have been read at least once (`useNotificationsStore.loaded`). */
+  readonly loaded: boolean
   readonly permission: NotificationPermission
   /** The local "Receive notifications" flag. */
   readonly enabled: boolean
@@ -18,11 +20,15 @@ export interface KitPushFacts {
 }
 
 /**
+ * `unknown` is the answer until the permission has been read: an unread state is never reported as `not-asked`.
  * `not-asked` also covers a granted phone whose local switch is off: nothing registers it until the person
- * turns it on, which `requestPermission` opens. `registering` is granted + on + no answer from the hub yet.
+ * turns it on, which `requestPermission` opens. `registering` is granted + on + no registration on screen for
+ * the hub in use: the hub has not answered yet, this phone never synced with it, or the last sync's state belongs
+ * to another hub.
  */
-export function kitPushState({ supported, permission, enabled, registration }: KitPushFacts): KitPushState {
+export function kitPushState({ supported, loaded, permission, enabled, registration }: KitPushFacts): KitPushState {
   if (!supported) return 'unsupported'
+  if (!loaded) return 'unknown'
   if (permission === 'denied') return 'denied'
   if (permission !== 'granted' || !enabled) return 'not-asked'
   if (registration === 'registered') return 'registered'
@@ -42,6 +48,7 @@ export function kitPushAction(state: KitPushState): KitPushAction {
       return 'register'
     case 'registered':
     case 'unsupported':
+    case 'unknown':
       return 'none'
   }
 }
@@ -58,6 +65,7 @@ export function kitPushDetailKey(state: KitPushState): string | null {
     case 'error':
     case 'registered':
     case 'unsupported':
+    case 'unknown':
       return null
   }
 }

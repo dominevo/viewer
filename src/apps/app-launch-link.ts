@@ -5,9 +5,10 @@
  *
  * The route (`app/(app)/apps/[appId].tsx`) opens the app (`useAppStore.open`) with the query carried as the
  * plugin's entry path, `/?<query>`; the app reads the query through `useKitLaunchParams()`. The same string works
- * as a deep link, a push-tap target or a hub-built link. Values are strings; an empty value or key is dropped; a
+ * as a deep link. Values are strings; an empty value or key is dropped; a
  * repeated key keeps its first value. No params: `/apps/<appId>` opens the app at its root as a drawer tap does.
  */
+import type { ConnState } from '../connection/recheck-policy.js'
 import type { AppCatalog } from './app-catalog.js'
 
 export const APP_LINK_FAMILY = '/apps'
@@ -61,7 +62,8 @@ export type AppLinkDecision =
   | { readonly kind: 'open'; readonly entryPath: string }
 
 export interface AppLinkContext {
-  readonly connected: boolean
+  /** The hub connection: only a `disconnected` one will never answer the catalog. */
+  readonly connection: ConnState
   /** The bounded wait for the catalog is over. */
   readonly waitedOut: boolean
 }
@@ -71,7 +73,7 @@ export interface AppLinkContext {
  * does not offer, or one that is not an `rn-plugin`, never gets a plugin entry path: the link lands on the home.
  */
 export function appLinkDecision(catalog: AppCatalog, appId: string, params: LaunchParams, context: AppLinkContext): AppLinkDecision {
-  if (catalog.status === 'pending') return context.connected && !context.waitedOut ? { kind: 'wait' } : { kind: 'home' }
+  if (catalog.status === 'pending') return context.connection !== 'disconnected' && !context.waitedOut ? { kind: 'wait' } : { kind: 'home' }
   if (catalog.status === 'unknown') return { kind: 'home' }
   const info = catalog.apps.find((candidate) => candidate.app.id === appId)
   if (info === undefined || info.app.entry.kind !== 'rn-plugin') return { kind: 'home' }

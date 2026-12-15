@@ -38,18 +38,34 @@ export interface KitPushStatus {
   readonly requestPermission: () => void
 }
 
+/**
+ * One permission re-read + registration sync at a time: the status hook and the test-push hook both mount in the
+ * Notifications app and each asks on foreground; a second ask while one runs joins it.
+ */
+let refreshing: Promise<void> | null = null
+function refreshAndSync(refresh: () => Promise<void>): void {
+  if (refreshing !== null) return
+  refreshing = refresh()
+    .then(() => syncPushRegistration())
+    .then(() => undefined)
+    .finally(() => {
+      refreshing = null
+    })
+}
+
 function usePushState(): KitPushState {
   const hubKey = useActiveServerId()
   const foreground = useAppForeground()
   const permission = useNotificationsStore((s) => s.permission)
   const enabled = useNotificationsStore((s) => s.enabled)
+  const loaded = useNotificationsStore((s) => s.loaded)
   const refresh = useNotificationsStore((s) => s.refresh)
   const registrationStatus = useRegistrationStatus()
   // The permission may have changed in the phone's Settings while the app was away: read it again on return.
   useEffect(() => {
-    if (foreground && notificationsSupported()) void refresh().then(() => syncPushRegistration())
+    if (foreground && notificationsSupported()) refreshAndSync(refresh)
   }, [foreground, refresh, hubKey])
-  return kitPushState({ supported: notificationsSupported(), permission, enabled, registration: hubRegistrationView(registrationStatus, hubKey) })
+  return kitPushState({ supported: notificationsSupported(), loaded, permission, enabled, registration: hubRegistrationView(registrationStatus, hubKey) })
 }
 
 export function useKitPushStatus(): KitPushStatus {

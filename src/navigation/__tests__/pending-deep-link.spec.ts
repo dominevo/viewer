@@ -7,6 +7,7 @@ import {
   stashPendingDeepLink,
   takePendingDeepLink,
   isStashableDeepLink,
+  deepLinkLanding,
   _resetPendingDeepLink,
 } from '../pending-deep-link.js'
 
@@ -36,6 +37,24 @@ describe('pending deep link', () => {
   it('stashing a non-destination is a no-op', () => {
     stashPendingDeepLink('/cameras')
     expect(takePendingDeepLink()).toBeNull()
+  })
+})
+
+describe('a cold /apps link (planning#1252)', () => {
+  beforeEach(() => _resetPendingDeepLink())
+
+  it('is a destination: stashed across the auth gate and consumed once', () => {
+    expect(isStashableDeepLink('/apps/notifications?section=history')).toBe(true)
+    expect(isStashableDeepLink('/apps/x?a=b')).toBe(true)
+    stashPendingDeepLink('/apps/x?a=b')
+    expect(deepLinkLanding('/apps/x?a=b')).toBe('/apps/x?a=b')
+    expect(takePendingDeepLink()).toBe('/apps/x?a=b')
+    expect(takePendingDeepLink()).toBeNull()
+  })
+
+  it('does not treat a longer first segment as the family', () => {
+    expect(isStashableDeepLink('/apps-evil')).toBe(false)
+    expect(isStashableDeepLink('/apps-evil/x?a=b')).toBe(false)
   })
 })
 

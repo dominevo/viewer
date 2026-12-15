@@ -4,7 +4,7 @@ import { kitPushAction, kitPushDetailKey, kitPushState, type KitPushState } from
 import type { HubRegistrationView } from '../notifications-row.js'
 import type { NotificationPermission } from '../permission.js'
 
-const facts = (permission: NotificationPermission, enabled: boolean, registration: HubRegistrationView, supported = true) => ({ supported, permission, enabled, registration })
+const facts = (permission: NotificationPermission, enabled: boolean, registration: HubRegistrationView, supported = true, loaded = true) => ({ supported, loaded, permission, enabled, registration })
 
 describe('kitPushState (host API 10)', () => {
   it('maps every state', () => {
@@ -15,6 +15,14 @@ describe('kitPushState (host API 10)', () => {
     expect(kitPushState(facts('granted', true, 'none'))).toBe('registering')
     expect(kitPushState(facts('granted', true, 'registered'))).toBe('registered')
     expect(kitPushState(facts('granted', true, 'failed'))).toBe('error')
+  })
+
+  it('a permission that was not read yet is unknown, never not-asked', () => {
+    expect(kitPushState(facts('undetermined', false, 'none', true, false))).toBe('unknown')
+    expect(kitPushState(facts('granted', true, 'registered', true, false))).toBe('unknown')
+    expect(kitPushState(facts('undetermined', false, 'none', false, false))).toBe('unsupported')
+    expect(kitPushAction('unknown')).toBe('none')
+    expect(kitPushDetailKey('unknown')).toBeNull()
   })
 
   it('a registration that is not on screen never counts for a phone the system or the person switched off', () => {
@@ -35,19 +43,20 @@ describe('kitPushState (host API 10)', () => {
   it('names what requestPermission does in each state', () => {
     const actions: Record<KitPushState, string> = {
       unsupported: kitPushAction('unsupported'),
+      unknown: kitPushAction('unknown'),
       'not-asked': kitPushAction('not-asked'),
       denied: kitPushAction('denied'),
       registering: kitPushAction('registering'),
       registered: kitPushAction('registered'),
       error: kitPushAction('error'),
     }
-    expect(actions).toEqual({ unsupported: 'none', 'not-asked': 'permission-screen', denied: 'permission-screen', registering: 'register', registered: 'none', error: 'register' })
+    expect(actions).toEqual({ unsupported: 'none', unknown: 'none', 'not-asked': 'permission-screen', denied: 'permission-screen', registering: 'register', registered: 'none', error: 'register' })
   })
 
   it('explains the states that need it, and none else', () => {
     expect(kitPushDetailKey('not-asked')).toBe('v2.notifications.rowOff')
     expect(kitPushDetailKey('denied')).toBe('v2.notifications.rowDenied')
     expect(kitPushDetailKey('registering')).toBe('v2.notifications.rowUnregistered')
-    for (const quiet of ['registered', 'unsupported', 'error'] as const) expect(kitPushDetailKey(quiet)).toBeNull()
+    for (const quiet of ['registered', 'unsupported', 'error', 'unknown'] as const) expect(kitPushDetailKey(quiet)).toBeNull()
   })
 })

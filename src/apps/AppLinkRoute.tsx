@@ -26,15 +26,14 @@ export function AppLinkRoute(): React.JSX.Element {
   const router = useRouter()
   const { colors } = useTheme()
   const { state } = useConnection()
-  const connected = state === 'connected'
   const [waitedOut, setWaitedOut] = useState(false)
   const pending = catalog.status === 'pending'
   useEffect(() => {
-    if (!pending || !connected) return undefined
+    if (!pending || state === 'disconnected') return undefined
     const timer = setTimeout(() => setWaitedOut(true), LAUNCH_COVER_MAX_MS)
     return () => clearTimeout(timer)
-  }, [pending, connected])
-  const decision = appLinkDecision(catalog, appId, params, { connected, waitedOut })
+  }, [pending, state])
+  const decision = appLinkDecision(catalog, appId, params, { connection: state, waitedOut })
   const handled = useRef(false)
   useEffect(() => {
     if (decision.kind === 'wait' || handled.current) return

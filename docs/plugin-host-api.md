@@ -346,10 +346,11 @@ ScreenToolbar(props):   { …; onTitlePress?: () => void; titleBadge?: number }
 API 10 adds no module id: it widens the kit, additively (planning#1252). An app that uses any of the following declares `hostApi: 10`; an app that wants to run on an older viewer detects each export by its presence (`typeof kit.useKitPushStatus === 'function'`, evaluated once at module level) and hides what it cannot do.
 
 ```
-useKitPushStatus():     { state: 'unsupported' | 'not-asked' | 'denied' | 'registering' | 'registered' | 'error';
+useKitPushStatus():     { state: 'unsupported' | 'unknown' | 'not-asked' | 'denied' | 'registering' | 'registered' | 'error';
                           detail: string | null; deviceName: string | null; requestPermission: () => void }
    // push on THIS phone, from the viewer's own registration runtime (the Settings "Receive notifications" row reads the same facts).
-   // detail is localized; deviceName is this phone's name on the hub once registered. requestPermission opens the viewer's
+   // 'unknown' = the phone's permission has not been read yet: show nothing, never "not asked". 'registering' also covers a phone that
+   // never synced with this hub. detail is localized; deviceName is this phone's name on the hub once registered. requestPermission opens the viewer's
    // pre-permission screen (not asked, blocked) or retries the registration (registering, error); it does nothing otherwise.
 useKitSendTestPush():   { available: boolean; send: (input: { media: ('image' | 'gif' | 'video' | 'live')[]; cameraId: number | null })
                           => Promise<{ ok: true } | { ok: false; error: string }> }

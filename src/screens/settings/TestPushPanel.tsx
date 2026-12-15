@@ -15,7 +15,7 @@ import { ChipMultiselect, type ChipOption } from '../../components/ui/ChipMultis
 import { Row } from '../../components/ui/Row.js'
 import { Section } from '../../components/ui/Section.js'
 import { Send } from '../../lib/icons.js'
-import { sendSelfTestPush } from '../../notifications/send-test-push.js'
+import { selfTestPushHubReady, sendSelfTestPush } from '../../notifications/send-test-push.js'
 import {
   KIND_LABEL_KEYS,
   TEST_PUSH_KINDS,
@@ -53,6 +53,7 @@ export function TestPushPanel(): React.JSX.Element {
   }))
 
   const send = async (): Promise<void> => {
+    if (!selfTestPushHubReady()) return setOutcome({ kind: 'error', key: 'v2.testPush.notConnected' })
     setOutcome({ kind: 'sending' })
     const sent = await sendSelfTestPush(draft)
     setOutcome(

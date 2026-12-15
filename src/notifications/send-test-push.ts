@@ -39,6 +39,11 @@ export function liveSelfTestPushDeps(): SelfTestPushDeps {
   }
 }
 
+/** Whether there is a hub to ask: the panel checks this before it shows "sending". */
+export function selfTestPushHubReady(): boolean {
+  return getBoundHubClient() !== null && registrationDeps() !== null
+}
+
 export async function sendSelfTestPush(draft: TestPushDraft, deps: SelfTestPushDeps = liveSelfTestPushDeps()): Promise<SelfTestPushOutcome> {
   try {
     const own = await deps.own()

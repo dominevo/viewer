@@ -35,11 +35,16 @@ const PENDING: AppCatalog = { status: 'pending' }
 const UNKNOWN: AppCatalog = { status: 'unknown' }
 
 describe('appLinkDecision', () => {
-  const up = { connected: true, waitedOut: false }
+  const up = { connection: 'connected', waitedOut: false } as const
+  const connecting = { connection: 'connecting', waitedOut: false } as const
   it('opens an offered plugin at the query, waits for a pending catalog, and falls home otherwise', () => {
     expect(appLinkDecision(answered('notifications'), 'notifications', { section: 'rules' }, up)).toEqual({ kind: 'open', entryPath: '/?section=rules' })
     expect(appLinkDecision(PENDING, 'notifications', {}, up)).toEqual({ kind: 'wait' })
-    expect(appLinkDecision(PENDING, 'notifications', {}, { connected: true, waitedOut: true })).toEqual({ kind: 'home' })
+    expect(appLinkDecision(PENDING, 'notifications', {}, { connection: 'connected', waitedOut: true })).toEqual({ kind: 'home' })
+    // a cold start: the connection is still being made, the catalog cannot have answered yet
+    expect(appLinkDecision(PENDING, 'notifications', { a: 'b' }, connecting)).toEqual({ kind: 'wait' })
+    expect(appLinkDecision(PENDING, 'notifications', {}, { connection: 'connecting', waitedOut: true })).toEqual({ kind: 'home' })
+    expect(appLinkDecision(PENDING, 'notifications', {}, { connection: 'disconnected', waitedOut: false })).toEqual({ kind: 'home' })
     expect(appLinkDecision(UNKNOWN, 'notifications', {}, up)).toEqual({ kind: 'home' })
     expect(appLinkDecision(answered('media'), 'notifications', {}, up)).toEqual({ kind: 'home' })
     expect(appLinkDecision(answered('native'), 'native', {}, up)).toEqual({ kind: 'home' })
