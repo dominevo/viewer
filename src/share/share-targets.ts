@@ -45,3 +45,12 @@ export function shareTargets(apps: readonly AppInfo[], files: readonly Pick<Shar
 export function shareEntryPath(route: string, inboxId: string): string {
   return `${route}?${SHARE_PARAM}=${encodeURIComponent(inboxId)}`
 }
+
+/**
+ * The app to open without asking: exactly one app takes files AND every file fits it. Zero apps, two or more, or a
+ * single app the size limit refuses all keep the sheet, so the person sees the choice (or the reason).
+ */
+export function soleTarget(targets: readonly ShareTarget[]): ShareTarget | undefined {
+  const only = targets.length === 1 ? targets[0] : undefined
+  return only !== undefined && only.tooBig.length === 0 ? only : undefined
+}

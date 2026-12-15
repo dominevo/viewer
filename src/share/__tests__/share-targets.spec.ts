@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { parseAppInfos } from '../../apps/app-catalog.js'
-import { filesOverLimit, shareEntryPath, shareTargets } from '../share-targets.js'
+import { filesOverLimit, shareEntryPath, shareTargets, soleTarget } from '../share-targets.js'
 
 function app(id: string, entry: Record<string, unknown>): Record<string, unknown> {
   return { addonId: `addon-${id}`, app: { id, label: { key: `apps.${id}`, fallback: id }, icon: { kind: 'glyph', name: 'layers' }, entry, reach: { kind: 'hub' }, adminOnly: false, nav: [], settings: null } }
@@ -55,5 +55,27 @@ describe('filesOverLimit', () => {
 describe('shareEntryPath', () => {
   it('opens the plugin at its route with the inbox id', () => {
     expect(shareEntryPath('/upload', '3f2b8c1e-5d4a')).toBe('/upload?share=3f2b8c1e-5d4a')
+  })
+})
+
+describe('soleTarget', () => {
+  const accepting = (id: string, maxBytes?: number) =>
+    app(id, { ...plugin, acceptsFiles: maxBytes === undefined ? { route: `/${id}` } : { route: `/${id}`, maxBytes } })
+  const pick = (files: typeof FILES, ...rows: Record<string, unknown>[]) => soleTarget(shareTargets(catalog(...rows), files))
+
+  it('is the one app when it is the only one and every file fits', () => {
+    expect(pick(FILES, accepting('media', 20_000), app('other', plugin))?.appId).toBe('media')
+  })
+  it('keeps the sheet with zero accepting apps', () => {
+    expect(pick(FILES, app('other', plugin))).toBeUndefined()
+  })
+  it('keeps the sheet with two or more accepting apps', () => {
+    expect(pick(FILES, accepting('media'), accepting('docs'))).toBeUndefined()
+  })
+  it('keeps the sheet when the only accepting app is excluded by size, so the person sees why', () => {
+    expect(pick(FILES, accepting('media', 5_000))).toBeUndefined()
+  })
+  it('keeps the sheet when a second app is refused by size (the person sees it)', () => {
+    expect(pick(FILES, accepting('media'), accepting('docs', 5_000))).toBeUndefined()
   })
 })

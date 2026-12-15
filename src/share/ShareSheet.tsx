@@ -4,7 +4,7 @@
  * The files are only READ here (names and sizes); the app a person picks adopts them (`useKitSharedFiles`) and owns
  * their lifetime. Closing the sheet without a pick deletes the inbox: nothing else would.
  */
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
@@ -19,7 +19,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import { SPACING } from '../theme/tokens.js'
 import { deleteInbox, readInbox, type InboxFile } from './share-inbox.js'
 import { formatLimit } from './format-limit.js'
-import { shareEntryPath, shareTargets, type ShareTarget } from './share-targets.js'
+import { shareEntryPath, shareTargets, soleTarget, type ShareTarget } from './share-targets.js'
 
 export interface ShareSheetProps {
   readonly inboxId: string
@@ -52,6 +52,9 @@ export function ShareSheet({ inboxId, onDone }: ShareSheetProps): React.JSX.Elem
     [files, catalog],
   )
 
+  const sole = soleTarget(targets)
+  const opened = useRef(false)
+
   const close = (): void => {
     void deleteInbox(inboxId)
     onDone()
@@ -60,6 +63,14 @@ export function ShareSheet({ inboxId, onDone }: ShareSheetProps): React.JSX.Elem
     useAppStore.getState().open({ appId: target.appId }, shareEntryPath(target.route, inboxId))
     onDone()
   }
+
+  // One app takes everything: no choice to offer, open it (the app adopts the inbox).
+  useEffect(() => {
+    if (sole === undefined || opened.current) return
+    opened.current = true
+    send(sole)
+  })
+  if (sole !== undefined) return <></>
 
   return (
     <PickerSheet
