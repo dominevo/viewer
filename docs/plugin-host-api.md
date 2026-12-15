@@ -420,3 +420,16 @@ Timeline(props):  { …; loadDay?(dayStartMs: number): Promise<TimelineItem[]>; 
 - Clustering needs no new prop: `merge: true` already folds items by the camera timeline's rule (`clusterByZoom`: one card covers the span its height spans at the zoom, members page in the card's carousel through `renderThumb` / `captionFor`). `flat` is only the plain look (no tilt, neutral border); it never changed placement.
 - `loadDay` is called with a LOCAL midnight when the scroll comes within one viewport of the oldest end of the axis. The first call is for the day just before `window.fromMs` (that day itself when `fromMs` is mid-day; repeated ids are dropped, the consumer's own items win). Its items join `items` and the axis grows to that midnight. At most one call is in flight; each day is asked once; at most 30 days are paged.
 - A new `loadDay` identity is a new query (a filter changed): paged days are dropped and paging starts over, so memoise it. A rejected day (or a `loadDay` that throws) is not retried until then; the viewer logs it, `onLoadDayError` says which one failed (an error it throws is contained), and the app decides whether to show it through `overlay`.
+
+## Host API 13
+
+API 13 adds no module id: it adds the kit export `KitScreenScroll`, a ScrollView for a screen of an addon app (planning#1268). An app that uses it declares `hostApi: 13`; an older viewer has no such export.
+
+```
+KitScreenScroll(props):  every ScrollView prop (contentContainerStyle, refreshControl, keyboardShouldPersistTaps …)
+```
+
+- Under `AppSections` the floating bottom bar is drawn over the screens, so a plain `ScrollView` ends behind it and its last rows cannot be reached. `KitScreenScroll` adds the bar's inset to the content's bottom padding on its own.
+- The padding you declare is the base: `contentContainerStyle` `paddingBottom`, else `paddingVertical`, else `padding`, else 0. The result is `base + inset`; every other style key is kept. Outside `AppSections` (and whenever the side rail is shown) the inset is 0 and the padding is exactly yours.
+- Use it for every screen-level scroller instead of `ScrollView` and do not add the inset yourself (`useKitBottomInset` / `kitScrollBottomPadding` stay for lists that are not a ScrollView, such as a `FlatList`: pass `kitScrollBottomPadding(base, useKitBottomInset())` there).
+- The host's own Settings section renders through it, so there is one rendering.

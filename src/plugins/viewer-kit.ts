@@ -77,6 +77,8 @@ export { useMediaDownload, type MediaDownloadRequest, type MediaDownloader } fro
 export { MediaViewerModal as MediaViewer, type MediaViewerModalProps as MediaViewerProps, type ViewerMedia, type ViewerMetaRow } from '../components/media/MediaViewerModal.js'
 // Host API 8: the inset a scroller adds to clear the bottom bar (planning#1241).
 export { useBottomNavInset as useKitBottomInset, scrollBottomPadding as kitScrollBottomPadding } from '../navigation/bottom-nav-inset.js'
+// Host API 13: a screen scroller that clears the bottom bar by itself (planning#1268).
+export { KitScreenScroll, type KitScreenScrollProps } from '../components/ui/KitScreenScroll.js'
 export { useKitShellHeader, useKitShellImmersive, useKitShellTopInset, type KitHeaderAction, type KitHeaderSpec, type KitIconName } from './kit-shell.js'
 
 export interface KitTheme {

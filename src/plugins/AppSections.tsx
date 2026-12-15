@@ -5,13 +5,14 @@
  * is mounted (`useAppSectionsHidden`) and keeps the active section in memory per `stateKey` so a remount returns to it (lost on app restart; never written to disk).
  */
 import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
 
+import { KitScreenScroll } from '../components/ui/KitScreenScroll.js'
 import { hapticTap } from '../lib/haptics.js'
 import { log } from '../lib/logger.js'
-import { BottomNavInsetProvider, scrollBottomPadding, useBottomNavInset } from '../navigation/bottom-nav-inset.js'
+import { BottomNavInsetProvider } from '../navigation/bottom-nav-inset.js'
 import { bottomNavFootprint } from '../navigation/bottom-nav-metrics.js'
 import { TabFace } from '../navigation/BottomNavBar.js'
 import { BottomNavCapsule, bottomNavItemStyle } from '../navigation/BottomNavCapsule.js'
@@ -182,14 +183,13 @@ export function AppSections({ sections, initial, settings, onChange, stateKey = 
 
 function SettingsView({ settings, isAdmin, onBack }: { readonly settings: KitAppSettings | undefined; readonly isAdmin: boolean; readonly onBack: (() => void) | undefined }): React.JSX.Element {
   const { t } = useTranslation()
-  const inset = useBottomNavInset()
   return (
     <View style={styles.content}>
       <ScreenToolbar title={t('v2.appSections.settings')} {...(onBack === undefined ? {} : { onBack })} />
-      <ScrollView contentContainerStyle={[styles.settingsBody, { paddingBottom: scrollBottomPadding(SPACING.lg, inset) }]} keyboardShouldPersistTaps="handled">
+      <KitScreenScroll contentContainerStyle={styles.settingsBody} keyboardShouldPersistTaps="handled">
         {settings?.render?.()}
         {settings?.schema !== undefined && isAdmin ? <SettingsSchemaForm addonId={settings.schema.addonId} cap={settings.schema.cap} {...(settings.schema.sectionIds === undefined ? {} : { sectionIds: settings.schema.sectionIds })} /> : null}
-      </ScrollView>
+      </KitScreenScroll>
     </View>
   )
 }
