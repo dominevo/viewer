@@ -20,7 +20,6 @@ import { selectRailExpanded, useShellRailStore } from '../store/shell-rail-store
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY, withAlpha, type ColorTokens } from '../theme/tokens.js'
 import { AppIconView } from './AppIconView.js'
-import { useAppStore } from './app-store.js'
 import { useEditAppsStore } from './edit-apps-store.js'
 import { moveVisibleApp } from './app-prefs.js'
 import { bindContextMenu } from './rail-drag-controller.js'
@@ -132,8 +131,8 @@ export function ShellRail(): React.JSX.Element {
   const shell = useShellApps()
   const { goApp, goGeneralSettings } = useShellActions()
   const openEditApps = useEditAppsStore((s) => s.openSheet)
-  const hostedOnScreen = useAppStore((s) => s.active.appId === null)
-  const onGeneral = hostedOnScreen && pathname.startsWith(GENERAL_SETTINGS_PATH)
+  // General settings is the shell's own page: lit whichever app it is open over (planning#1267).
+  const onGeneral = pathname.startsWith(GENERAL_SETTINGS_PATH)
   const expanded = useShellRailStore(selectRailExpanded)
   const hydrated = useShellRailStore((s) => s.hydrated)
   const toggle = useShellRailStore((s) => s.toggle)

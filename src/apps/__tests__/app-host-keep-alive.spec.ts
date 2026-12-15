@@ -18,6 +18,7 @@ import { useAppStore } from '../app-store.js'
 import { AppHost } from '../AppHost.js'
 import { KEPT_FRAME_TTL_MS } from '../kept-frame-model.js'
 import { useKeepAliveStore } from '../kept-frame-store.js'
+import { resetRouterStub, setTestPathname } from '../../testing/native-stubs/expo-router.js'
 
 const serverCtl = vi.hoisted(() => ({ id: 'hub-a' }))
 vi.mock('../../app/ServerProvider.js', async (orig) => {
@@ -95,6 +96,22 @@ afterEach(() => {
 })
 
 describe('AppHost kept plugin frame', () => {
+  it('hides the framed app under a shell page and shows the same mount again after it (planning#1267)', async () => {
+    resetRouterStub()
+    setTestPathname('/cameras')
+    await mountHost()
+    expect(tally.visible.get('p1')).toBe(true)
+    setTestPathname('/general-settings')
+    rerenderHost()
+    expect(useAppStore.getState().active.appId).toBe('p1')
+    expect(tally.visible.get('p1')).toBe(false)
+    setTestPathname('/cameras')
+    rerenderHost()
+    expect(tally.visible.get('p1')).toBe(true)
+    expect(tally.mounts).toEqual(['p1'])
+    expect(tally.unmounts).toEqual([])
+  })
+
   it('unmounts a frame that did not opt in when the user switches away', async () => {
     await mountHost()
     expect(tally.mounts).toEqual(['p1'])

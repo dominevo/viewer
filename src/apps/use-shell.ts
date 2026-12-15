@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { AppLabel } from '@dominevo/types'
 
 import { isAdminFrame } from '../shell/admin-frame.js'
-import { effectiveAppId, planGoApp } from './native-route.js'
+import { effectiveAppId, isShellScreenPath, planGoApp } from './native-route.js'
 import { useAppCatalog } from '../data/use-apps.js'
 import { hapticTap } from '../lib/haptics.js'
 import { useShellRail } from '../hooks/use-responsive.js'
@@ -35,8 +35,11 @@ export function useActiveWebApp(): { readonly title: string; readonly plugin: bo
   const { t } = useTranslation()
   const { catalog } = useAppCatalog()
   const appId = useAppStore((s) => s.active.appId)
+  const pathname = usePathname()
   // The admin UI frames the viewer alone: no web-app strip (planning#1055).
   if (isAdminFrame()) return null
+  // A shell page over the app wears the shell's own bar, not the app's strip (planning#1267).
+  if (isShellScreenPath(pathname)) return null
   const info = appId === null ? null : findApp(catalog, appId)
   if (!isWebApp(info)) return null
   return { title: t(info.app.label.key, { defaultValue: info.app.label.fallback }), plugin: info.app.entry.kind === 'rn-plugin' }
@@ -95,6 +98,7 @@ export function useShellActions(): ShellActions {
   const openApp = useAppStore((s) => s.open)
   const remember = useAppStore((s) => s.remember)
   const closeShellSheet = useAppStore((s) => s.closeShellSheet)
+  const clearShellReturn = useAppStore((s) => s.clearShellReturn)
   const recordShellReturn = useAppStore((s) => s.recordShellReturn)
 
   const goApp = useCallback(
@@ -117,14 +121,15 @@ export function useShellActions(): ShellActions {
   const goShellScreen = useCallback(
     (path: ShellDestination): void => {
       hapticTap()
-      // A row of an open sheet: popping Settings reopens that sheet. `openApp` clears any earlier return first.
+      // A row of an open sheet: popping Settings reopens that sheet. Any earlier return is dropped first.
+      // The page opens OVER the app on screen: `active.appId` is left alone, so closing returns to it (planning#1267).
       const from = useAppStore.getState().shellSheet
       closeShellSheet()
-      openApp({ appId: null })
+      clearShellReturn()
       if (from !== null) recordShellReturn(from)
       router.push(path)
     },
-    [openApp, closeShellSheet, recordShellReturn, router],
+    [closeShellSheet, clearShellReturn, recordShellReturn, router],
   )
   const goGeneralSettings = useCallback((): void => goShellScreen(GENERAL_SETTINGS_PATH), [goShellScreen])
   const goServer = useCallback((serverId: string): void => goShellScreen(pageHref({ kind: 'server', serverId })), [goShellScreen])

@@ -23,7 +23,7 @@ import { findApp, isWebApp, nativeRouteOf } from './app-catalog.js'
 import { type AppId, DEFAULT_APP, LAUNCH_COVER_MAX_MS, launchCoversViewer, launchResolvable, offeredLaunchPreferences, resolveLaunchApp, resolveSwitchApp, switchResolvable } from './app-launch.js'
 import { isAdminFrame } from '../shell/admin-frame.js'
 import { useAppStore } from './app-store.js'
-import { effectiveAppId, isOnRoute, launchRestoreRoute } from './native-route.js'
+import { effectiveAppId, isOnRoute, isShellScreenPath, launchRestoreRoute } from './native-route.js'
 import { webStripHeight } from './shell-model.js'
 import { useShellRailShown } from './use-shell.js'
 import { usePluginChrome } from '../plugins/plugin-chrome.js'
@@ -112,6 +112,8 @@ export function AppHost(): React.JSX.Element {
     }
   }, [activeId, catalog])
 
+  // A shell page (General settings, a server's Settings) is drawn over the framed app: the app stays mounted, hidden.
+  const overShell = isShellScreenPath(pathname)
   const info = activeId === null ? null : findApp(catalog, activeId)
   const plugin = info !== null && info.app.entry.kind === 'rn-plugin' ? { ...info, app: { ...info.app, entry: info.app.entry } } : null
   // One plugin frame an app asked to keep stays mounted, hidden, behind the app on screen (`use-kept-frame.ts`).
@@ -122,7 +124,7 @@ export function AppHost(): React.JSX.Element {
   // The kept frame first, the visible one after it: the visible frame draws over it.
   const pluginFrames = [
     ...(keptPlugin === null ? [] : [{ info: keptPlugin, visible: false }]),
-    ...(plugin === null ? [] : [{ info: plugin, visible: true }]),
+    ...(plugin === null ? [] : [{ info: plugin, visible: !overShell }]),
   ]
   useEffect(() => {
     if (slot.kept !== null && catalog.status === 'answered' && keptPlugin === null && slot.kept !== activeId) releaseKept()
@@ -153,6 +155,7 @@ export function AppHost(): React.JSX.Element {
   // Which app was used last follows the route (back gesture included), once the launch is spent.
   useEffect(() => {
     if (!hydrated || !settled || catalog.status !== 'answered' || !restoreChecked.current || activeId !== null) return
+    if (isShellScreenPath(pathname)) return
     if (pendingRoute.current !== null) {
       if (!isOnRoute(pathname, pendingRoute.current)) return
       pendingRoute.current = null
@@ -180,7 +183,9 @@ export function AppHost(): React.JSX.Element {
         </View>
       ) : null}
       {framed ? (
-        <View style={[styles.overlay, { top: belowStrip, backgroundColor: colors.background }]} testID="app-host-frame">
+        <View style={[styles.overlay, { top: belowStrip, backgroundColor: colors.background }, overShell ? styles.keptHidden : null]}
+          pointerEvents={overShell ? 'none' : 'auto'}
+          testID="app-host-frame">
           <EmbeddedApp key={info.app.id} info={info} title={t(info.app.label.key, { defaultValue: info.app.label.fallback })} />
         </View>
       ) : null}
