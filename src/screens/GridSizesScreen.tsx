@@ -20,10 +20,11 @@ import { EmptyState } from '../components/ui/EmptyState.js'
 import { SizeEditorTile } from '../components/grid/SizeEditorTile.js'
 import { useCameras } from '../data/use-cameras.js'
 import { findServerGrid, useGridStore } from '../store/grid-store.js'
+import { resolveGridLayout, useGridLocalStore } from '../store/grid-local-store.js'
 import { useActiveServerId } from '../store/server-scope.js'
 import { copyTileSizes, orientationOf, resolveTileSizes, withTileSizes } from '../store/grid-tile-sizes.js'
 import { maxFactorFor, packCustomWall } from '../grid/tile-sizes.js'
-import { isDirty, openDraft, replaceDraft, resetAll, setFactor, settleDraft, type SizeDraft } from '../grid/tile-size-draft.js'
+import { isDirty, layoutAfterDone, openDraft, replaceDraft, resetAll, setFactor, settleDraft, type SizeDraft } from '../grid/tile-size-draft.js'
 
 interface GridSizesScreenProps {
   readonly gridId: string
@@ -40,13 +41,17 @@ export function GridSizesScreen({ gridId }: GridSizesScreenProps) {
   const grids = useGridStore((s) => s.grids)
   const hydrate = useGridStore((s) => s.hydrate)
   const setGridOptions = useGridStore((s) => s.setGridOptions)
+  const setGridLayout = useGridLocalStore((s) => s.setGridLayout)
+  const hydrateLocal = useGridLocalStore((s) => s.hydrate)
+  const currentLayout = useGridLocalStore((s) => resolveGridLayout(s.local.byId[gridId], orientation))
   const serverId = useActiveServerId()
   const grid = useMemo(() => findServerGrid(grids, gridId, serverId), [grids, gridId, serverId])
   const { data: cameras = [] } = useCameras()
 
   useEffect(() => {
     void hydrate()
-  }, [hydrate])
+    void hydrateLocal()
+  }, [hydrate, hydrateLocal])
 
   const members = useMemo(() => {
     const hidden = new Set(grid?.hiddenCameraIds ?? [])
@@ -84,6 +89,11 @@ export function GridSizesScreen({ gridId }: GridSizesScreenProps) {
     if (state) {
       const { write } = settleDraft(state, action)
       if (write !== null) setGridOptions(gridId, { tileSizes: withTileSizes(grid?.options, orientation, write) })
+      // The sizes are drawn only on a Custom wall: Done switches this orientation to it (Reset all, back to Auto).
+      if (action === 'done') {
+        const layout = layoutAfterDone(currentLayout, state.draft)
+        if (layout !== null) setGridLayout(gridId, layout, orientation)
+      }
     }
     router.back()
   }
@@ -126,7 +136,7 @@ export function GridSizesScreen({ gridId }: GridSizesScreenProps) {
         <Button kind="secondary" label={t('v2.gridSizes.resetAll')} disabled={Object.keys(draft).length === 0} onPress={() => state && setState(resetAll(state))} />
         <View style={styles.spacer} />
         <Button kind="secondary" label={t('v2.gridSizes.cancel')} onPress={() => settle('cancel')} />
-        <Button label={t('v2.gridSizes.done')} disabled={state === null || !isDirty(state)} onPress={() => settle('done')} />
+        <Button label={t('v2.gridSizes.done')} disabled={state === null || !(isDirty(state) || layoutAfterDone(currentLayout, state.draft) !== null)} onPress={() => settle('done')} />
       </View>
     </View>
   )

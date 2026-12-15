@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { immersiveExitOrientation, immersiveSideInsets, wallIsImmersive } from '../wall-immersive'
+import { immersiveExitOrientation, wallIsImmersive } from '../wall-immersive'
 
 const portrait = { width: 390, height: 844, screenMinSide: 390, isWeb: false, fullscreen: false }
 const landscape = { ...portrait, width: 844, height: 390 }
@@ -51,9 +52,17 @@ describe('immersive wiring', () => {
   })
 })
 
-describe('immersiveSideInsets', () => {
-  it('insets the box by the notch sides only in full screen', () => {
-    expect(immersiveSideInsets(true, { left: 47, right: 47 })).toEqual({ left: 47, right: 47 })
-    expect(immersiveSideInsets(false, { left: 47, right: 47 })).toEqual({ left: 0, right: 0 })
+describe('immersive wall surface (planning#1258)', () => {
+  const screen = readFileSync(join(__dirname, '..', '..', 'screens', 'GridViewScreen.tsx'), 'utf8')
+
+  it('the picture ignores the side safe-area insets: no padding on the surface, nothing taken off the seed box', () => {
+    expect(screen).not.toMatch(/paddingLeft:\s*sideInsets/)
+    expect(screen).not.toMatch(/paddingRight:\s*sideInsets/)
+    expect(screen).not.toMatch(/winW\s*-\s*sideInsets/)
+    expect(screen).not.toContain('immersiveSideInsets')
+  })
+
+  it('the controls keep their insets', () => {
+    expect(screen).toContain('safeBarInsets(insets)')
   })
 })

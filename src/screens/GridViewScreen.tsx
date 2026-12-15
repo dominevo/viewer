@@ -29,7 +29,7 @@
  * safe-area insets (no header now), then refined by `onLayout`, so it's never
  * blank on first paint.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   View,
   Text,
@@ -61,12 +61,11 @@ import { wallSeedBox, wallStatusBarHidden, wallBottomBarHidden, hideStatusBar } 
 import { resolveToolbarPlacement, type ToolbarPosition } from '../grid/grid-toolbar-placement.js'
 import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
 import { GridWallTimeline } from '../components/grid/GridWallTimeline.js'
-import {
-  gridWallStackHeight,
-} from '../grid/grid-timeline-surface.js'
 import { resolveDetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
 import { computeWideDetailSizes } from '../screens/camera-detail/wide-detail-sizes.js'
-import { immersiveExitOrientation, immersiveSideInsets, type ImmersiveCause } from '../grid/wall-immersive.js'
+import { useWallPanelStore } from '../store/wall-panel-store.js'
+import { clampPanelHeight, clampPanelWidth, wallGridInputs, wallStackHeightFor } from '../grid/wall-panel-size.js'
+import { immersiveExitOrientation, type ImmersiveCause } from '../grid/wall-immersive.js'
 import { shouldRestorePortraitLock, useScreenMinSide } from '../hooks/use-responsive.js'
 import { GridLiveEmbed } from '../grid-embed/GridLiveEmbed.js'
 import { heldAsPosters, reconcileLive, swapLive, wallLiveBudget } from '../grid/wall-stream-budget.js'
@@ -589,16 +588,16 @@ export function GridViewScreen({
   // The wall is immersive: the status bar is hidden (above) and takes no room.
   // The bottom edge gives room back only where no bar sits there (see
   // `wallBottomBarHidden`).
-  const sideInsets = immersiveSideInsets(immersive, insets)
+  // The picture goes edge to edge (planning#1258): only the controls keep the side insets.
   const seedBox = useMemo(
     () =>
       wallSeedBox({
-        width: winW - sideInsets.left - sideInsets.right,
+        width: winW,
         height: winH,
         insets: { top: insets.top, bottom: insets.bottom },
         hidden: { top: statusBarHidden, bottom: wallBottomBarHidden(Platform.OS) },
       }),
-    [winW, winH, insets.top, insets.bottom, statusBarHidden, sideInsets.left, sideInsets.right],
+    [winW, winH, insets.top, insets.bottom, statusBarHidden],
   )
 
   /**
@@ -659,6 +658,30 @@ export function GridViewScreen({
     () => computeWideDetailSizes({ containerWidth: winW, viewportHeight: wallH }),
     [winW, wallH],
   )
+
+  // The timeline panel's size (planning#1258): what the operator dragged on this
+  // device for this orientation, else the old defaults. `liveSize` follows the
+  // finger; the store is written once, on release.
+  const panelOpen = timelineOn && wallCameras.length > 0
+  const storedPanel = useWallPanelStore((s) => s.sizes[orientation])
+  const hydratePanel = useWallPanelStore((s) => s.hydrate)
+  const setPanelSize = useWallPanelStore((s) => s.setSize)
+  useEffect(() => {
+    void hydratePanel()
+  }, [hydratePanel])
+  const [liveSize, setLiveSize] = useState<number | null>(null)
+  const panelSize = liveSize ?? storedPanel
+  const railWidth = timelineShape === 'wide' ? clampPanelWidth(panelSize ?? wideSizes.railWidth, winW) : wideSizes.railWidth
+  const wallStackHeight = wallStackHeightFor(timelineShape === 'stack' ? panelSize : undefined, seedBox.height)
+  const resizePanel = useCallback(
+    (size: number, final: boolean): void => {
+      const next = timelineShape === 'wide' ? clampPanelWidth(size, winW) : clampPanelHeight(size, seedBox.height)
+      setLiveSize(final ? null : next)
+      if (final) setPanelSize(orientation, next)
+    },
+    [timelineShape, winW, seedBox.height, orientation, setPanelSize],
+  )
+  const gridInputs = wallGridInputs(options.layout, tileSizes, panelOpen)
 
   // Where the toolbar sits: `auto` from the window (landscape → left rail,
   // portrait → bottom bar) or the side and spot the operator dragged it to.
@@ -826,8 +849,8 @@ export function GridViewScreen({
           <GridLiveEmbed
             devices={wallCameras.map((c) => c.id)}
             quality={quality}
-            layout={options.layout}
-            sizes={tileSizes}
+            layout={gridInputs.layout}
+            sizes={gridInputs.sizes}
             showName={options.showName}
             audioOnIds={audioOnArray}
             pausedIds={embedPausedIds}
@@ -862,8 +885,6 @@ export function GridViewScreen({
     // ui-check-ok: video wall — live pictures sit on black in both themes
     backgroundColor: '#000',
     paddingBottom: immersive ? 0 : bottomNavInset,
-    paddingLeft: sideInsets.left,
-    paddingRight: sideInsets.right,
   }
 
   return (
@@ -885,8 +906,9 @@ export function GridViewScreen({
           title={title}
           onBack={goBack}
           layoutMode={timelineShape}
-          railWidth={wideSizes.railWidth}
-          wallStackHeight={gridWallStackHeight(seedBox.height)}
+          railWidth={railWidth}
+          wallStackHeight={wallStackHeight}
+          resize={{ size: timelineShape === 'wide' ? railWidth : seedBox.height - wallStackHeight, onResize: resizePanel }}
           chromeHidden={!timelineOn}
           // The control bar over the wall already owns Back on this page — the
           // same reason the wide theater hides it, arrived at from the other

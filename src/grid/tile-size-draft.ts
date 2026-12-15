@@ -8,6 +8,7 @@
  * never persists from a per-row control (the Save/Discard rule).
  */
 import { normalizeFactor, type TileSizes } from './tile-sizes.js'
+import type { GridLayout } from '../store/grid-store.js'
 
 export interface SizeDraft {
   /** What the grid stored when the editor opened — Cancel goes back to it. */
@@ -78,4 +79,16 @@ export function settleDraft(state: SizeDraft, action: 'done' | 'cancel'): Settle
   if (action === 'cancel') return { next: { saved: state.saved, draft: state.saved }, write: null }
   if (!isDirty(state)) return { next: state, write: null }
   return { next: { saved: state.draft, draft: state.draft }, write: state.draft }
+}
+
+/**
+ * The layout mode Done leaves an orientation on (planning#1258): the sizes are
+ * drawn only in `custom`, so any factor above 1x switches to it, and a Reset
+ * all that leaves none takes a `custom` orientation back to `auto`.
+ * `null` = leave the layout as it is.
+ */
+export function layoutAfterDone(current: GridLayout, sizes: TileSizes): GridLayout | null {
+  const any = Object.keys(clean(sizes)).length > 0
+  if (any) return current === 'custom' ? null : 'custom'
+  return current === 'custom' ? 'auto' : null
 }

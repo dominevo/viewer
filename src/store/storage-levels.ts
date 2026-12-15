@@ -50,6 +50,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: '@dominevo/v2/device-settings', match: 'exact', level: 'device', what: 'debug mode, overlay size, OTA update track override (beta/stable)' },
   { key: '@dominevo/v2/app-switcher', match: 'exact', level: 'device', what: 'last app used (and per server), and the open-at-launch choice' },
   { key: '@dominevo/v2/install-id', match: 'exact', level: 'device', what: 'this install\'s id on account writes' },
+  { key: '@dominevo/v2/wall-panel', match: 'exact', level: 'device', what: 'the Wall timeline panel size (width in landscape, height in portrait)' },
   { key: '@dominevo/v2/grid-local', match: 'exact', level: 'device', what: 'per-grid layout (per orientation), audio, tier' },
   { key: '@dominevo/v2/camera-local', match: 'per-hub', level: 'device', what: 'per-camera tier, audio memory' },
   { key: 'dominevo.camera-favourites.v1', match: 'per-hub', level: 'device', what: 'favourite cameras' },

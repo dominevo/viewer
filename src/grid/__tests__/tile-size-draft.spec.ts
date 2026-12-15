@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isDirty, openDraft, replaceDraft, resetAll, setFactor, settleDraft } from '../tile-size-draft.js'
+import { isDirty, layoutAfterDone, openDraft, replaceDraft, resetAll, setFactor, settleDraft } from '../tile-size-draft.js'
 
 describe('tile size draft', () => {
   it('opens clean on the stored factors, dropping 1× and hostile values', () => {
@@ -52,5 +54,30 @@ describe('tile size draft', () => {
     const s = replaceDraft(openDraft({ '1': 2 }), { '5': 3, '6': 1 })
     expect(s.draft).toEqual({ '5': 3 })
     expect(s.saved).toEqual({ '1': 2 })
+  })
+})
+
+describe('layoutAfterDone (planning#1258)', () => {
+  it('any factor above 1x puts the orientation on custom, from auto or a column count', () => {
+    expect(layoutAfterDone('auto', { '7': 2 })).toBe('custom')
+    expect(layoutAfterDone(3, { '7': 1.5 })).toBe('custom')
+  })
+  it('leaves custom alone while a factor remains', () => {
+    expect(layoutAfterDone('custom', { '7': 2 })).toBeNull()
+  })
+  it('Reset all (every factor 1x) takes a custom orientation back to auto', () => {
+    expect(layoutAfterDone('custom', {})).toBe('auto')
+  })
+  it('does not touch a non-custom layout when no factor is set', () => {
+    expect(layoutAfterDone('auto', {})).toBeNull()
+    expect(layoutAfterDone(2, {})).toBeNull()
+  })
+})
+
+describe('GridSizesScreen wiring (planning#1258)', () => {
+  it('Done applies the layout the sizes need', () => {
+    const screen = readFileSync(join(__dirname, '..', '..', 'screens', 'GridSizesScreen.tsx'), 'utf8')
+    expect(screen).toContain('layoutAfterDone(currentLayout, state.draft)')
+    expect(screen).toContain('setGridLayout(gridId, layout, orientation)')
   })
 })

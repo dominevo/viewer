@@ -564,6 +564,9 @@
       "missingCount_other": "{{count}} non disponibili"
     },
     "gridView": {
+      "resizePanel": "Ridimensiona il pannello della timeline",
+      "panelLarger": "Pannello della timeline più grande",
+      "panelSmaller": "Pannello della timeline più piccolo",
       "showBack": "Mostra il pulsante indietro",
       "editA11y": "Modifica griglia",
       "fallbackTitle": "Griglia",

@@ -60,6 +60,7 @@ import type { SelectionTarget } from '../../recording/selection-commit.js'
 import type { DetailLayoutMode } from '../../screens/camera-detail/detail-layout.js'
 import { GRID_WALL_SLOT_TEST_ID, gridWallPush, gridWallSlotStyle } from '../../grid/grid-timeline-surface.js'
 import { View } from 'react-native'
+import { WallPanelResizeHandle, type WallPanelResizeHandleProps } from './WallPanelResizeHandle.js'
 import { useViewportSize } from '../../hooks/use-viewport-size.js'
 import { log } from '../../lib/logger.js'
 import { VIEWER_PLAYBACK_TELEMETRY } from '../../recording/playback-telemetry.js'
@@ -96,6 +97,8 @@ export interface GridWallTimelineProps {
   readonly chromeHidden: boolean
   /** Hide the toolbar's back arrow — the app sidebar is already on screen. */
   readonly hideBack?: boolean
+  /** The grip on the divider (planning#1258); drawn only while the panel is open, in `wide` and `stack`. */
+  readonly resize?: Omit<WallPanelResizeHandleProps, 'axis'>
 }
 
 /** Never mounted without cameras (`GridViewScreen` renders the empty states),
@@ -114,6 +117,7 @@ export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Elemen
     wallStackHeight,
     chromeHidden,
     hideBack,
+    resize,
   } = props
 
   // The bus is the ONLY player surface this page has. `broadcast` returns how
@@ -184,6 +188,9 @@ export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Elemen
           style={wallSlot}
         >
           {wall}
+          {resize && !chromeHidden && (layoutMode === 'wide' || layoutMode === 'stack') ? (
+            <WallPanelResizeHandle axis={layoutMode} size={resize.size} onResize={resize.onResize} />
+          ) : null}
         </View>
       }
       deviceId={primaryId}

@@ -39,11 +39,3 @@ export function immersiveExitOrientation(input: ImmersiveExitInput): 'restore' |
   if (input.stillImmersive) return 'none'
   return input.cause === 'user' ? 'restore' : 'none'
 }
-
-/** Side insets the wall box gives up in full screen, so no tile sits under a notch. */
-export function immersiveSideInsets(
-  immersive: boolean,
-  insets: { readonly left: number; readonly right: number },
-): { readonly left: number; readonly right: number } {
-  return immersive ? { left: insets.left, right: insets.right } : { left: 0, right: 0 }
-}

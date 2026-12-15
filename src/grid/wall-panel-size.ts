@@ -1,0 +1,72 @@
+/**
+ * wall-panel-size — the Wall's timeline panel: how big the operator made it,
+ * the clamps that keep both the wall and the panel usable, and the grid inputs
+ * while the panel is open (planning#1258).
+ *
+ * The size is per DEVICE and per ORIENTATION (a phone upright and sideways are
+ * two layouts): the panel's WIDTH in landscape (side rail), its HEIGHT in
+ * portrait (band below the wall).
+ *
+ * Pure — the store glue is `store/wall-panel-store.ts`.
+ */
+import type { GridLayout } from '../store/grid-store.js'
+import type { TileSizes } from './tile-sizes.js'
+import type { Orientation } from '../store/grid-tile-sizes.js'
+import { GRID_WALL_STACK_FRACTION } from './grid-timeline-surface.js'
+
+export const PANEL_MIN_WIDTH = 280
+export const WALL_MIN_WIDTH = 320
+export const PANEL_MIN_HEIGHT = 200
+export const WALL_MIN_HEIGHT = 180
+
+export type WallPanelSizes = Partial<Record<Orientation, number>>
+
+/** The panel's width, kept inside [panel minimum, window − wall minimum]. */
+export function clampPanelWidth(width: number, windowWidth: number): number {
+  const max = Math.max(PANEL_MIN_WIDTH, windowWidth - WALL_MIN_WIDTH)
+  return Math.round(Math.min(max, Math.max(PANEL_MIN_WIDTH, width)))
+}
+
+/** The panel's height, kept inside [panel minimum, available − wall minimum]. */
+export function clampPanelHeight(height: number, availableHeight: number): number {
+  const max = Math.max(PANEL_MIN_HEIGHT, availableHeight - WALL_MIN_HEIGHT)
+  return Math.round(Math.min(max, Math.max(PANEL_MIN_HEIGHT, height)))
+}
+
+/** The wall's height in the stacked shape: the old fraction until the operator drags, then what the panel leaves. */
+export function wallStackHeightFor(panelHeight: number | undefined, availableHeight: number): number {
+  if (!(availableHeight > 0)) return 0
+  if (panelHeight === undefined) return Math.round(availableHeight * GRID_WALL_STACK_FRACTION)
+  return availableHeight - clampPanelHeight(panelHeight, availableHeight)
+}
+
+/**
+ * What the grid is given: while the panel is open the wall re-packs into the
+ * remaining area (`custom` → `auto`, no forced sizes); the stored sizes return
+ * when it closes.
+ */
+export function wallGridInputs(
+  layout: GridLayout,
+  sizes: TileSizes,
+  panelOpen: boolean,
+): { readonly layout: GridLayout; readonly sizes: TileSizes } {
+  if (!panelOpen) return { layout, sizes }
+  return { layout: layout === 'custom' ? 'auto' : layout, sizes: {} }
+}
+
+/** The stored document, validated: only finite positive numbers per orientation. */
+export function parseWallPanelSizes(raw: string | null): WallPanelSizes {
+  if (raw === null) return {}
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (typeof value !== 'object' || value === null) return {}
+    const out: { landscape?: number; portrait?: number } = {}
+    for (const [key, v] of Object.entries(value)) {
+      if (key !== 'landscape' && key !== 'portrait') continue
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[key] = v
+    }
+    return out
+  } catch {
+    return {}
+  }
+}

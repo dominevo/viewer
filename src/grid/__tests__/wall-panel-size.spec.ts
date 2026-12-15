@@ -1,0 +1,88 @@
+/**
+ * planning#1258 — the Wall's timeline panel is resizable, remembered per
+ * orientation, and while it is open the grid re-packs without forced sizes.
+ */
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import {
+  PANEL_MIN_HEIGHT,
+  PANEL_MIN_WIDTH,
+  WALL_MIN_HEIGHT,
+  WALL_MIN_WIDTH,
+  clampPanelHeight,
+  clampPanelWidth,
+  parseWallPanelSizes,
+  wallGridInputs,
+  wallStackHeightFor,
+} from '../wall-panel-size.js'
+
+const src = (...p: string[]): string => readFileSync(join(__dirname, '..', '..', ...p), 'utf8')
+
+describe('panel clamps', () => {
+  it('the width never leaves the wall less than its minimum, nor the panel less than its own', () => {
+    expect(clampPanelWidth(9999, 1200)).toBe(1200 - WALL_MIN_WIDTH)
+    expect(clampPanelWidth(10, 1200)).toBe(PANEL_MIN_WIDTH)
+    expect(clampPanelWidth(400, 1200)).toBe(400)
+  })
+  it('a window too small for both minimums keeps the panel minimum (never negative)', () => {
+    expect(clampPanelWidth(400, 500)).toBe(PANEL_MIN_WIDTH)
+  })
+  it('the height is clamped the same way', () => {
+    expect(clampPanelHeight(9999, 800)).toBe(800 - WALL_MIN_HEIGHT)
+    expect(clampPanelHeight(5, 800)).toBe(PANEL_MIN_HEIGHT)
+  })
+})
+
+describe('wallStackHeightFor', () => {
+  it('without a stored size it is the old fixed fraction', () => {
+    expect(wallStackHeightFor(undefined, 1000)).toBe(620)
+  })
+  it('a stored panel height leaves the rest to the wall, clamped', () => {
+    expect(wallStackHeightFor(500, 1000)).toBe(500)
+    expect(wallStackHeightFor(5000, 1000)).toBe(WALL_MIN_HEIGHT)
+  })
+})
+
+describe('wallGridInputs — the grid while the panel is open', () => {
+  const sizes = { '3': 2 }
+  it('closed: the stored layout and sizes', () => {
+    expect(wallGridInputs('custom', sizes, false)).toEqual({ layout: 'custom', sizes })
+  })
+  it('open: custom becomes auto and no size is forced', () => {
+    expect(wallGridInputs('custom', sizes, true)).toEqual({ layout: 'auto', sizes: {} })
+  })
+  it('open: a column count stays', () => {
+    expect(wallGridInputs(3, sizes, true).layout).toBe(3)
+  })
+})
+
+describe('stored sizes', () => {
+  it('keeps finite positive numbers per orientation and drops the rest', () => {
+    expect(parseWallPanelSizes(JSON.stringify({ landscape: 420, portrait: 'x', extra: 1 }))).toEqual({ landscape: 420 })
+    expect(parseWallPanelSizes('nope')).toEqual({})
+    expect(parseWallPanelSizes(null)).toEqual({})
+  })
+})
+
+describe('wiring', () => {
+  const screen = src('screens', 'GridViewScreen.tsx')
+  it('the screen uses the stored size, the resolved grid inputs and the handle', () => {
+    expect(screen).toContain('wallGridInputs(')
+    expect(src('components', 'grid', 'GridWallTimeline.tsx')).toContain('<WallPanelResizeHandle')
+    expect(screen).toContain('wallStackHeightFor(')
+    expect(screen).not.toMatch(/wallStackHeight=\{gridWallStackHeight\(/)
+    expect(screen).not.toMatch(/layout=\{options\.layout\}\s*\n\s*sizes=\{tileSizes\}/)
+  })
+  it('the stored key is declared as a device-level key', () => {
+    expect(src('store', 'storage-levels.ts')).toMatch(/@dominevo\/v2\/wall-panel.*level: 'device'/)
+  })
+  it('the handle has an accessible label and both locales carry the strings', () => {
+    expect(src('components', 'grid', 'WallPanelResizeHandle.tsx')).toContain('accessibilityLabel')
+    for (const l of ['en', 'it']) {
+      const json = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'locales', `${l}.json`), 'utf8')) as Record<string, unknown>
+      expect(JSON.stringify(json)).toContain('resizePanel')
+    }
+  })
+})
