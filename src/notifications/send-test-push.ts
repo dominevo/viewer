@@ -1,6 +1,5 @@
 /**
- * send-test-push — the one path of "send a test notification to THIS phone": the Settings panel and the kit hook
- * (host API 10) both call it. The phone's `deviceId` / `installationId` are filled in HERE, from the hub's record of
+ * send-test-push — the one path of "send a test notification to THIS phone": the kit hook (host API 10) calls it. The phone's `deviceId` / `installationId` are filled in HERE, from the hub's record of
  * this installation; a caller supplies only the kinds and the camera.
  */
 import { capMutateOrThrow } from '../data/cap-query.js'
@@ -37,11 +36,6 @@ export function liveSelfTestPushDeps(): SelfTestPushDeps {
       return withQueryDeadline(capMutateOrThrow(client, 'personalDeviceApp', 'sendSelfTestPush', input), 'personalDeviceApp.sendSelfTestPush', TEST_PUSH_TIMEOUT_MS)
     },
   }
-}
-
-/** Whether there is a hub to ask: the panel checks this before it shows "sending". */
-export function selfTestPushHubReady(): boolean {
-  return getBoundHubClient() !== null && registrationDeps() !== null
 }
 
 export async function sendSelfTestPush(draft: TestPushDraft, deps: SelfTestPushDeps = liveSelfTestPushDeps()): Promise<SelfTestPushOutcome> {

@@ -178,13 +178,14 @@ describe('the tabs of the page', () => {
     expect(screen.queryByTestId('server-page-danger')).toBeNull()
   })
 
-  it('Notifications holds the test push group (native)', async () => {
+  it('Notifications holds the notifications section and no second test push (native)', async () => {
     nativePresent = true
     setTestPlatform('ios')
     await seed()
     await mountPage(A.id)
     openTab('Notifications')
-    await waitFor(() => expect(screen.getByTestId('test-push-panel')).toBeTruthy())
+    await waitFor(() => expect(screen.getByTestId('notifications-section')).toBeTruthy())
+    expect(screen.queryByTestId('test-push-panel')).toBeNull()
   })
 
   it('Network holds the network group', async () => {

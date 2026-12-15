@@ -4996,18 +4996,7 @@
       "notificationsUnsupported": "Notifications are available in the phone app."
     },
     "testPush": {
-      "title": "Test notification",
-      "kindsLabel": "Attach to the test",
-      "kindImage": "Image",
-      "kindGif": "GIF",
-      "kindVideo": "Video",
-      "kindLive": "Live",
-      "cameraLabel": "Camera",
-      "cameraNone": "No camera picked",
       "needsCamera": "Pick a camera for the media you chose.",
-      "send": "Send test notification",
-      "sending": "Sending…",
-      "attached": "attached",
       "notConnected": "This server is not connected.",
       "notRegistered": "This phone is not registered with this server yet.",
       "timeout": "The server did not answer in time. The notification may still arrive.",
@@ -5020,22 +5009,6 @@
         "refused": "The server refused the test.",
         "notSendable": "This phone cannot receive notifications.",
         "failed": "The test could not be sent."
-      },
-      "reason": {
-        "cameraNotFound": "camera not found",
-        "notACamera": "this device is not a camera",
-        "noAccess": "you have no access to this camera",
-        "noSnapshot": "the camera has no snapshot",
-        "noClipRing": "the camera keeps no recent footage",
-        "clipEmpty": "no footage in the last moments",
-        "renderFailed": "the media could not be rendered",
-        "noPublicUrl": "the server has no public address",
-        "notSupported": "not supported on this phone",
-        "producerUnavailable": "the media service is not available",
-        "trimmed": "left out to fit the size limit",
-        "busy": "the server is busy",
-        "notSent": "not sent",
-        "unknown": "not attached"
       }
     },
     "kit": {

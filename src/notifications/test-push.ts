@@ -1,5 +1,5 @@
 /**
- * The "test notification" panel's model (planning#1129): which media kinds the operator asked for, the input of
+ * The test notification's model (planning#1129): which media kinds the operator asked for, the input of
  * `personalDeviceApp.sendSelfTestPush`, and what the hub answered per kind. Pure, so the mapping is pinned in a spec.
  */
 import type { CapInput, CapOutput } from '../data/cap-types.js'
@@ -19,21 +19,9 @@ export interface TestPushDraft {
   readonly cameraDeviceId: number | null
 }
 
-export const KIND_LABEL_KEYS: Readonly<Record<TestPushKind, string>> = {
-  image: 'v2.testPush.kindImage',
-  gif: 'v2.testPush.kindGif',
-  video: 'v2.testPush.kindVideo',
-  live: 'v2.testPush.kindLive',
-}
-
 /** The picked kinds, in the fixed order of {@link TEST_PUSH_KINDS}. */
 export function sendableKinds(kinds: readonly TestPushKind[]): readonly TestPushKind[] {
   return TEST_PUSH_KINDS.filter((kind) => kinds.includes(kind))
-}
-
-/** Flip one kind in the draft. */
-export function toggleKind(kinds: readonly TestPushKind[], kind: TestPushKind): readonly TestPushKind[] {
-  return sendableKinds(kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind])
 }
 
 /** No kind picked: the input carries neither field, so the push is the plain one it always was. */
@@ -48,45 +36,6 @@ export function testPushInput(deviceId: number, installationId: string, draft: T
 /** A kind needs a camera to render from. */
 export function testPushReady(draft: TestPushDraft): boolean {
   return sendableKinds(draft.kinds).length === 0 || draft.cameraDeviceId !== null
-}
-
-const REASON_KEYS: ReadonlyMap<string, string> = new Map([
-  ['camera-not-found', 'v2.testPush.reason.cameraNotFound'],
-  ['not-a-camera', 'v2.testPush.reason.notACamera'],
-  ['no-access', 'v2.testPush.reason.noAccess'],
-  ['no-snapshot', 'v2.testPush.reason.noSnapshot'],
-  ['no-clip-ring', 'v2.testPush.reason.noClipRing'],
-  ['clip-empty', 'v2.testPush.reason.clipEmpty'],
-  ['render-failed', 'v2.testPush.reason.renderFailed'],
-  ['no-public-url', 'v2.testPush.reason.noPublicUrl'],
-  ['not-supported', 'v2.testPush.reason.notSupported'],
-  ['producer-unavailable', 'v2.testPush.reason.producerUnavailable'],
-  ['trimmed', 'v2.testPush.reason.trimmed'],
-  ['busy', 'v2.testPush.reason.busy'],
-  ['not-sent', 'v2.testPush.reason.notSent'],
-])
-
-export const REASON_FALLBACK_KEY = 'v2.testPush.reason.unknown'
-
-/** The text of a reason; a hub newer than this app may name one it does not know. */
-export function mediaReasonKey(reason: string): string {
-  return REASON_KEYS.get(reason) ?? REASON_FALLBACK_KEY
-}
-
-export interface MediaLine {
-  readonly kind: TestPushKind
-  readonly attached: boolean
-  readonly reasonKey: string | null
-}
-
-/** One line per kind the hub answered for; a hub without a `media` field answers none. */
-export function mediaLines(media: TestPushResult['media']): readonly MediaLine[] {
-  if (media === undefined) return []
-  return media.map((m) =>
-    m.status === 'attached'
-      ? { kind: m.kind, attached: true, reasonKey: null }
-      : { kind: m.kind, attached: false, reasonKey: mediaReasonKey(m.reason) },
-  )
 }
 
 const STATUS_KEYS: ReadonlyMap<string, string> = new Map([

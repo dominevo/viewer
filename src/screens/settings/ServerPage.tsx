@@ -49,7 +49,6 @@ import { PersonalDeviceSection } from './PersonalDeviceSection.js'
 import { ReauthProvider } from './sign-in/ReauthSheet.js'
 import { SettingsGrid } from './SettingsGrid.js'
 import { SETTINGS_PATH, STATUS_KEYS, statusKind } from './settings-pages.js'
-import { TestPushPanel } from './TestPushPanel.js'
 import { SERVER_PAGE_TABS, serverPageTabLabelKey, type ServerPageTab } from './server-page-tabs.js'
 
 export interface ServerPageProps {
@@ -129,7 +128,6 @@ function ServerTabs(): React.JSX.Element {
         ) : tab === 'notifications' ? (
           <SettingsGrid>
             <NotificationsGroup />
-            <TestPushGroup />
           </SettingsGrid>
         ) : (
           <SettingsGrid>
@@ -252,17 +250,6 @@ function NotificationsGroup(): React.JSX.Element {
   return (
     <ActiveOnlySection title={t('v2.settingsHome.notificationsTitle')}>
       <NotificationsSection title={t('v2.settingsHome.notificationsTitle')} />
-    </ActiveOnlySection>
-  )
-}
-
-/** The test push goes to this phone through the active hub's connection: nothing to show for a saved other server. */
-function TestPushGroup(): React.JSX.Element | null {
-  const { t } = useTranslation()
-  if (!notificationsSupported()) return null
-  return (
-    <ActiveOnlySection title={t('v2.testPush.title')}>
-      <TestPushPanel />
     </ActiveOnlySection>
   )
 }
