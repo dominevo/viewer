@@ -5,10 +5,11 @@ import Foundation
 /// them to the row and the hub. A pass is never logged: a line carries a status or a count.
 @MainActor
 final class ControlsCoordinator {
-  private let row: ControlChipRow
+  private let row: ControlGridView
   private let transport: CameraControls.Transport
   private let log: PushKitLog
   private let now: () -> Date
+  private let isLocked: () -> Bool
   private var pass: LivePass?
   private var chips: [ControlChip] = []
   private var arm = ConfirmArm()
@@ -23,9 +24,10 @@ final class ControlsCoordinator {
   var onChange: (() -> Void)?
 
   init(
-    row: ControlChipRow, transport: CameraControls.Transport = URLSessionControlsTransport(), log: PushKitLog,
-    now: @escaping () -> Date = Date.init
+    row: ControlGridView, transport: CameraControls.Transport = URLSessionControlsTransport(), log: PushKitLog,
+    now: @escaping () -> Date = Date.init, isLocked: @escaping () -> Bool = DeviceLockProbe.isLocked
   ) {
+    self.isLocked = isLocked
     self.row = row
     self.transport = transport
     self.log = log
@@ -86,6 +88,11 @@ final class ControlsCoordinator {
     guard let chip = chips.first(where: { $0.key == key }), let target = chip.target, !degraded,
       !running.contains(key)
     else { return }
+    // A guarded control on a locked device is the app's to run: it opens the app, whose unlock is the check.
+    if chip.isGuarded, isLocked() {
+      row.onOpenApp?()
+      return
+    }
     switch arm.tap(key: key, needsConfirm: chip.needsConfirm, now: now()) {
     case .armed:
       armTimer?.cancel()
@@ -142,20 +149,20 @@ final class ControlsCoordinator {
 
   private func present() {
     let at = now()
+    let locked = isLocked()
     let rendered = chips.map { chip in
-      RenderedChip(
-        key: chip.key, title: chip.title,
-        subtitle: arm.isArmed(key: chip.key, now: at)
-          ? ControlChips.text(.confirm) : [chip.state, chip.verb].compactMap { $0 }.joined(separator: " · ").nilIfEmpty,
-        enabled: chip.isEnabled && !degraded, armed: arm.isArmed(key: chip.key, now: at),
-        busy: running.contains(chip.key))
+      let armed = arm.isArmed(key: chip.key, now: at)
+      let line: String?
+      if armed { line = ControlChips.text(.confirm) }
+      else if chip.isGuarded && locked && chip.isEnabled { line = ControlChips.text(.unlockToUse) }
+      else { line = chip.actionLine }
+      return RenderedChip(
+        key: chip.key, title: chip.title, actionLine: line,
+        symbol: ControlGlyph.symbol(family: chip.family, active: chip.isActive), active: chip.isActive,
+        guarded: chip.isGuarded, enabled: chip.isEnabled && !degraded, armed: armed, busy: running.contains(chip.key))
     }
     row.render(rendered, openAppTitle: degraded ? ControlChips.text(.openApp) : nil)
     row.isHidden = rendered.isEmpty && !degraded
     onChange?()
   }
-}
-
-private extension String {
-  var nilIfEmpty: String? { isEmpty ? nil : self }
 }

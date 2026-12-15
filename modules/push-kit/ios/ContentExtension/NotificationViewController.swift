@@ -19,7 +19,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private let header = HeaderView()
   private let mediaView = MediaView()
   private let strip = MediaStrip()
-  private let controlsRow = ControlChipRow()
+  private let controlsRow = ControlGridView()
   private var controls: ControlsCoordinator?
   /// The notification whose pass already reached the chips: a second answer for it (expand, then LIVE) is not fed again.
   private var controlsFedID: String?

@@ -47,13 +47,21 @@ public struct ControlChip: Equatable {
   public let verb: String?
   public let needsConfirm: Bool
   public let target: CameraControls.Target?
+  /// The device family ("lock", "light"…), "action" for an action: picks the glyph.
+  public let family: String
+  /// The raw state value ("on", "locked"…); nil when unknown or for an action.
+  public let rawState: String?
 
   public var isEnabled: Bool { target != nil }
+  public var isActive: Bool { ControlGlyph.isActive(state: rawState) }
+  public var isGuarded: Bool { ControlGlyph.isGuarded(family: family, needsConfirm: needsConfirm) }
+  /// What the cell's second line says at rest: the verb, else the state.
+  public var actionLine: String? { verb ?? state }
 }
 
 /// Entries to chips, and the texts the row shows. Two languages, like `FallbackText`: the extension has no catalog.
 public enum ControlChips {
-  public enum Label { case confirm, openApp, refreshing }
+  public enum Label { case confirm, openApp, refreshing, unlockToUse }
 
   /// Actions that ask for input are the app's; a device with no control is shown as state only.
   public static func chips(from entries: [CameraControls.Entry], preferredLanguages: [String] = Locale.preferredLanguages)
@@ -65,14 +73,15 @@ public enum ControlChips {
         guard !action.needsInput else { return nil }
         return ControlChip(
           key: "action:\(action.actionID)", title: action.name, state: nil, verb: nil, needsConfirm: false,
-          target: .action(id: action.actionID))
+          target: .action(id: action.actionID), family: "action", rawState: nil)
       case .device(let device):
         return ControlChip(
           key: "device:\(device.deviceID)", title: device.name,
           state: device.state.map { stateText($0, preferredLanguages) },
           verb: device.control.map { verbText($0, preferredLanguages) },
           needsConfirm: device.confirm,
-          target: device.control.map { .device(id: device.deviceID, control: $0.actionID) })
+          target: device.control.map { .device(id: device.deviceID, control: $0.actionID) },
+          family: device.family, rawState: device.state)
       }
     }
   }
@@ -118,6 +127,7 @@ public enum ControlChips {
     case .confirm: return it ? "Tocca ancora per confermare" : "Tap again to confirm"
     case .openApp: return it ? "Apri nell'app" : "Open in app"
     case .refreshing: return it ? "Aggiornamento…" : "Updating…"
+    case .unlockToUse: return it ? "Sblocca per usare" : "Unlock to use"
     }
   }
 
