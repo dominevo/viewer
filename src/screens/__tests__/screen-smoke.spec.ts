@@ -57,7 +57,6 @@ import { RuleSectionScreen } from '../notifications/rule-editor/RuleSectionScree
 import { RuleSummaryScreen } from '../notifications/rule-editor/RuleSummaryScreen.js'
 import { SummaryEditorScreen } from '../notifications/rule-editor/SummaryEditorScreen.js'
 import { TimelapseEditorScreen } from '../notifications/rule-editor/TimelapseEditorScreen.js'
-import { RuleHistoryScreen } from '../notifications/RuleHistoryScreen.js'
 import { PlateReviewScreen } from '../plates/PlateReviewScreen.js'
 import { RemoteScreen } from '../RemoteScreen.js'
 import { RetrainEditorScreen } from '../retrain/editor/RetrainEditorScreen.js'
@@ -290,8 +289,8 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
     element: () => h(NotificationCenterScreen),
     expectKeyContent: async () => {
       await seesText(t('v2.nc.title'))
-      // History is the default tab (planning#1071): its label, not a rule name.
-      await seesText(t('v2.nc.tabs.history'))
+      // Rules is the default tab: its label, not a rule name.
+      await seesText(t('v2.nc.tabs.rules'))
     },
   },
   'notifications/rule-editor/KindPickerScreen.tsx': {
@@ -313,10 +312,6 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
   'notifications/rule-editor/TimelapseEditorScreen.tsx': {
     element: () => h(TimelapseEditorScreen, { id: 'new' }),
     expectKeyContent: () => seesText(t('v2.nc.timelapse.createTitle')),
-  },
-  'notifications/RuleHistoryScreen.tsx': {
-    element: () => h(RuleHistoryScreen, { id: RULE.id, name: RULE_NAME }),
-    expectKeyContent: () => seesFragment(RULE_NAME),
   },
   'plates/PlateReviewScreen.tsx': {
     element: () => h(PlateReviewScreen),

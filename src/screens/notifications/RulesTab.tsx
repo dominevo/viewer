@@ -90,7 +90,7 @@ import {
 import { FamilyRuleRow } from '../../components/notifications/FamilyRuleRow.js'
 import {
   createRuleHref,
-  ruleHistoryHref,
+  notificationsHistoryHref,
   ruleHref,
   summaryRuleHref,
   timelapseRuleHref,
@@ -194,12 +194,12 @@ export function RulesTab() {
   const systemRules = sections.system
 
   const openRule = (rule: NcViewerRule): void => router.push(ruleHref(rule.id))
-  /** The last-run line of one card, and its door to the rule's history. */
-  const historyFor = (ruleId: string, name: string): RuleTitleHistory | undefined => {
+  /** The last-run line of one card, and its door to the Notifications app's History. */
+  const historyFor = (ruleId: string): RuleTitleHistory | undefined => {
     const line = ruleLastRunLine(lastRuns, ruleId)
     return line === undefined
       ? undefined
-      : { line, nowMs, onOpen: () => router.push(ruleHistoryHref(ruleId, name)) }
+      : { line, nowMs, onOpen: () => router.push(notificationsHistoryHref()) }
   }
   /** The row's Enabled switch: resolves once the hub's answer is in the list,
    *  rejects when it was refused or not applied (the row says why). */
@@ -253,7 +253,7 @@ export function RulesTab() {
               enabled={rule.enabled}
               deviceCount={rule.deviceIds.length}
               generatedAt={rule.lastGeneratedAt}
-              history={historyFor(rule.id, rule.name)}
+              history={historyFor(rule.id)}
               onEdit={() => router.push(timelapseRuleHref(rule.id))}
               onSetEnabled={(enabled) => setTimelapseEnabled.mutateAsync({ ruleId: rule.id, enabled })}
               onDelete={() => deleteTimelapse.mutate({ ruleId: rule.id })}
@@ -299,7 +299,7 @@ export function RulesTab() {
               enabled={rule.enabled}
               deviceCount={rule.deviceIds.length}
               generatedAt={rule.generatedAt}
-              history={historyFor(rule.id, rule.name)}
+              history={historyFor(rule.id)}
               onEdit={() => router.push(summaryRuleHref(rule.id))}
               onSetEnabled={(enabled) => setSummaryEnabled.mutateAsync({ ruleId: rule.id, enabled })}
               onDelete={() => deleteSummary.mutate({ ruleId: rule.id })}
@@ -342,7 +342,7 @@ export function RulesTab() {
                   rule={rule}
                   ownTargets={ownTargets}
                   ownTargetsState={ownTargetsState}
-                  history={historyFor(rule.id, rule.name)}
+                  history={historyFor(rule.id)}
                   actions={listedActions}
                   onEdit={openRule}
                   onDelete={deleteOne}
@@ -366,7 +366,7 @@ export function RulesTab() {
                   rule={rule}
                   ownTargets={ownTargets}
                   ownTargetsState={ownTargetsState}
-                  history={historyFor(rule.id, rule.name)}
+                  history={historyFor(rule.id)}
                   actions={listedActions}
                   onEdit={openRule}
                   onDelete={deleteOne}
@@ -390,7 +390,7 @@ export function RulesTab() {
                   rule={rule}
                   ownTargets={ownTargets}
                   ownTargetsState={ownTargetsState}
-                  history={historyFor(rule.id, rule.name)}
+                  history={historyFor(rule.id)}
                   actions={listedActions}
                   onEdit={openRule}
                   onDelete={deleteOne}

@@ -33,7 +33,6 @@ import { ScopeBar } from '../../components/ui/ScopeBar.js'
 import { useAdminVerdict } from '../../data/use-me.js'
 import { SCREEN_GUTTER, SPACING } from '../../theme/tokens.js'
 import { useTabScrollPadding } from '../../navigation/bottom-nav-inset.js'
-import { HistoryTab } from './HistoryTab.js'
 import { RulesTab } from './RulesTab.js'
 import { SnoozeTab } from './SnoozeTab.js'
 import { TargetsTab } from './TargetsTab.js'
@@ -87,7 +86,7 @@ export function NotificationCenterScreen({ embedded = false }: NotificationCente
                 gap: SPACING.xl,
               }}
             >
-              <SectionBody section={key} visible={key === tab} />
+              <SectionBody section={key} />
             </KeyboardAwareScrollView>
           </View>
         ))}
@@ -95,10 +94,8 @@ export function NotificationCenterScreen({ embedded = false }: NotificationCente
   )
 }
 
-function SectionBody({ section, visible }: { readonly section: NcTabKey; readonly visible: boolean }) {
+function SectionBody({ section }: { readonly section: NcTabKey }) {
   switch (section) {
-    case 'history':
-      return <HistoryTab visible={visible} />
     case 'rules':
       return <RulesTab />
     case 'targets':

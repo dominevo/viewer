@@ -11,7 +11,7 @@
  *    "Not in the last …" — a FORBIDDEN must not read as an absence (D315);
  *  - pending claims nothing, failed says "—" plus a hint;
  *  - the timelapse / digest cards carry the same line (shared `RuleTitle`);
- *  - the line opens the rule's history route.
+ *  - the line opens the Notifications app's History.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -204,14 +204,11 @@ describe('last run on the rule card', () => {
     expect(lastRunCalls()).toBe(1)
   })
 
-  it('the line opens the rule history route', async () => {
+  it('the line opens the History of the Notifications app', async () => {
     mountScreen(React.createElement(RulesTab), { hub: hub(true, ANSWER) })
     await dom.findByText('Not in the last 7 days')
     fireEvent.click(dom.getByTestId('rule-history-open-ran'))
     const pushed = routerCalls().filter((call) => call.kind === 'push')
-    expect(pushed.at(-1)?.target).toEqual({
-      pathname: '/notifications/rule/[id]/history',
-      params: { id: 'ran', name: 'Front door' },
-    })
+    expect(pushed.at(-1)?.target).toBe('/apps/notifications?section=history')
   })
 })

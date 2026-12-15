@@ -953,7 +953,6 @@
     "nc": {
       "title": "Notifiche",
       "tabs": {
-        "history": "Storico",
         "rules": "Regole",
         "targets": "Destinazioni",
         "snooze": "Silenzia",
@@ -1922,17 +1921,7 @@
           }
         },
         "history": {
-          "action": "Storico",
-          "title": "Invii di {{name}}",
-          "titleFallback": "Invii della regola",
-          "empty": "Nessun invio per questa regola",
-          "error": "Impossibile caricare lo storico",
-          "deviceById": "Dispositivo #{{id}}",
-          "noImage": "Nessuna immagine al momento",
-          "target": "Destinazione",
-          "adminOnly": "Solo un amministratore può vedere gli invii di una regola",
-          "verdictUnknown": "Impossibile verificare il tuo accesso agli invii di questa regola",
-          "stateSummary": "Riepilogo di stato"
+          "action": "Storico"
         },
         "summaryDelivery": {
           "label": "Riepilogo · {{when}}",
@@ -2553,13 +2542,6 @@
         "packageSearch": "Cerca per nome del pacchetto",
         "nodeNoMatches": "Nessun nodo corrisponde.",
         "packageNoMatches": "Nessun pacchetto corrisponde."
-      },
-      "history": {
-        "scopeMine": "Mie",
-        "scopeEveryone": "Tutti",
-        "empty": "Nessuna notifica inviata finora.",
-        "error": "Impossibile caricare lo storico.",
-        "loadMore": "Carica precedenti"
       }
     },
     "login": {

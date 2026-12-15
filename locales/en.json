@@ -953,7 +953,6 @@
     "nc": {
       "title": "Notifications",
       "tabs": {
-        "history": "History",
         "rules": "Rules",
         "targets": "Targets",
         "snooze": "Snooze",
@@ -1922,17 +1921,7 @@
           }
         },
         "history": {
-          "action": "History",
-          "title": "Deliveries of {{name}}",
-          "titleFallback": "Rule deliveries",
-          "empty": "No deliveries for this rule",
-          "error": "History could not be loaded",
-          "deviceById": "Device #{{id}}",
-          "noImage": "No image right now",
-          "target": "Target",
-          "adminOnly": "Only an administrator can see a rule’s deliveries",
-          "verdictUnknown": "Could not check your access to this rule’s deliveries",
-          "stateSummary": "State summary"
+          "action": "History"
         },
         "summaryDelivery": {
           "label": "Summary · {{when}}",
@@ -2553,13 +2542,6 @@
         "packageSearch": "Search by package name",
         "nodeNoMatches": "No node matches.",
         "packageNoMatches": "No package matches."
-      },
-      "history": {
-        "scopeMine": "Mine",
-        "scopeEveryone": "Everyone",
-        "empty": "No notifications sent yet.",
-        "error": "Couldn't load the history.",
-        "loadMore": "Load older"
       }
     },
     "login": {

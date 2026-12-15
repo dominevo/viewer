@@ -13,7 +13,7 @@
  * full colour — dimming alone reads as "loading".
  *
  * For an ADMIN viewer the title also carries the rule's LAST RUN
- * ({@link RuleLastRunRow}), which doubles as the door to its delivery history.
+ * ({@link RuleLastRunRow}), which doubles as the door to the Notifications app's History.
  * It sits here, in the part both cards share, so a detection card and a
  * timelapse card answer "when did this last fire?" the same way; it is a
  * sibling of the title's pressable, never nested inside it.

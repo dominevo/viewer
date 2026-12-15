@@ -1,9 +1,9 @@
 /**
  * RuleLastRunRow — the "last run" line under a rule card's title, and the door
- * to that rule's delivery history.
+ * to the Notifications app's History.
  *
  * The line IS the "History" action: pressing it opens
- * `/notifications/rule/[id]/history`. That keeps the card's ONE action row
+ * `/apps/notifications?section=history`. That keeps the card's ONE action row
  * (Enabled · Edit · Delete) as it is, and it puts the action exactly where the
  * question it answers is asked — "when did this last fire?" → "show me".
  * It exists only for an admin viewer (both reads are admin), so a non-admin's

@@ -62,7 +62,6 @@ describe('one header pattern', () => {
     'screens/GeneralSettingsScreen.tsx',
     'screens/artifacts/ArtifactsScreen.tsx',
     'screens/notifications/NotificationCenterScreen.tsx',
-    'screens/notifications/RuleHistoryScreen.tsx',
   ]
   for (const rel of MIGRATED) {
     it(`${rel} uses ScreenHeader`, () => {

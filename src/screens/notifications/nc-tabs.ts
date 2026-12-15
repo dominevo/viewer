@@ -3,8 +3,6 @@
  * out as a pure (RN-free) module so it is unit-testable in the repo's node test
  * environment. The screen renders a `ScopeBar` from {@link buildNcTabs}.
  *
- *   • History — the caller's own deliveries, newest first; an admin can switch to
- *               everyone's (planning#1071).
  *   • Rules   — admin/global rules (read-only) + the caller's personal rules (B4).
  *   • Targets — the caller's own delivery destinations (B3).
  *   • Snooze  — the windows silencing the caller, and the control to open one.
@@ -14,23 +12,23 @@
  *               hidden, as the entry row it replaces did (every `nc.*Alarm*`
  *               action is admin-only).
  *
- * History is the default tab (first in {@link NC_TAB_ORDER}).
+ * Rules is the default tab (first in {@link NC_TAB_ORDER}). The delivery History lives in the
+ * Notifications app (`/apps/notifications?section=history`), not here.
  */
 import type { SegmentOption } from '../../components/ui/SegmentedControl.js'
 import type { AdminVerdict } from '../../data/use-me.js'
 
 /** Discriminant for the Notification Center's sections. */
-export type NcTabKey = 'history' | 'rules' | 'targets' | 'snooze' | 'alarm'
+export type NcTabKey = 'rules' | 'targets' | 'snooze' | 'alarm'
 
-/** Ordered tabs — History first, so it is the default segment on open. */
-export const NC_TAB_ORDER: readonly NcTabKey[] = ['history', 'rules', 'targets', 'snooze', 'alarm']
+/** Ordered tabs — Rules first, so it is the default segment on open. */
+export const NC_TAB_ORDER: readonly NcTabKey[] = ['rules', 'targets', 'snooze', 'alarm']
 
 /** The tab shown when the screen first opens. */
-export const DEFAULT_NC_TAB: NcTabKey = 'history'
+export const DEFAULT_NC_TAB: NcTabKey = 'rules'
 
 /** i18n label key for each tab. */
 export const NC_TAB_LABEL_KEYS: Readonly<Record<NcTabKey, string>> = {
-  history: 'v2.nc.tabs.history',
   rules: 'v2.nc.tabs.rules',
   targets: 'v2.nc.tabs.targets',
   snooze: 'v2.nc.tabs.snooze',

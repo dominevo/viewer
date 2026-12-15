@@ -9,6 +9,7 @@
  */
 import type { Href } from 'expo-router'
 import type { NcRuleEditorSectionKey, NcRuleKind } from '@dominevo/types'
+import { appLaunchPath } from '../apps/app-launch-link.js'
 
 export type RuleHref = Href
 
@@ -55,9 +56,10 @@ export function summaryRuleHref(id: RuleRouteId): RuleHref {
 }
 
 /**
- * A rule's delivery history. `name` rides along so the title can name the
- * rule before — and whether or not — any delivery row has answered.
+ * The Notifications app's History, where a rule's deliveries are read. A hub
+ * that does not offer the app lands the visitor on the viewer home
+ * (`AppLinkRoute`), never on a dead screen.
  */
-export function ruleHistoryHref(id: string, name: string): RuleHref {
-  return { pathname: '/notifications/rule/[id]/history', params: { id, name } }
+export function notificationsHistoryHref(): RuleHref {
+  return appLaunchPath('notifications', { section: 'history' })
 }
