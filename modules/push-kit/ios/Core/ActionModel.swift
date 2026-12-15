@@ -66,6 +66,8 @@ public enum ResolvedAction: Equatable {
   case backgroundCall(BackgroundCall)
   /// A notification-service API action; only produced when a token is present.
   case api(type: ActionType, value: String)
+  /// A typed action answered by the hub's push-action route with the notification's capability.
+  case hubAction(type: ActionType, minutes: Int?)
   /// The action cannot run here; the reason is safe to log.
   case unavailable(Reason)
 
@@ -73,6 +75,7 @@ public enum ResolvedAction: Equatable {
     case tokenRequired = "token-required"
     case malformedValue = "malformed-value"
     case missingValue = "missing-value"
+    case hubAccessRequired = "hub-access-required"
   }
 }
 
@@ -86,11 +89,18 @@ public struct ActionModel: Equatable {
   /// `authenticationRequired`; an older `authRequired` is read as the same
   /// thing. Default false: a button the sender did not lock is not locked.
   public let authenticationRequired: Bool
+  /// A short typed action (`{"t":"SNOOZE","v":30}`): no URL, no title on the wire. It is answered by the hub with
+  /// the notification's own capability, not with a stored token.
+  public let typed: Bool
+  /// The delay of a typed SNOOZE / POSTPONE.
+  public let minutes: Int?
 
   public init(
     type: ActionType, value: String?, title: String? = nil, icon: String? = nil,
-    destructive: Bool = false, authenticationRequired: Bool = false
+    destructive: Bool = false, authenticationRequired: Bool = false, typed: Bool = false, minutes: Int? = nil
   ) {
+    self.typed = typed
+    self.minutes = minutes
     self.type = type
     self.value = value
     self.title = title
@@ -101,9 +111,16 @@ public struct ActionModel: Equatable {
 
   /// Reads either the expanded (`type`/`value`) or the compact (`t`/`v`) form.
   /// A fixed-value type may omit its value; the hub drops it to save bytes.
-  public init?(raw: [String: Any], notificationId: String?) {
+  public init?(raw: [String: Any], notificationId: String?, language: String = ActionTitles.currentLanguage) {
     let type: ActionType
-    if let name = raw["type"] as? String,
+    var typed = false
+    if let name = raw["t"] as? String,
+      let parsed = ActionType(rawValue: name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()),
+      ActionModel.typedTypes.contains(parsed)
+    {
+      type = parsed
+      typed = true
+    } else if let name = raw["type"] as? String,
       let parsed = ActionType(rawValue: name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased())
     {
       type = parsed
@@ -114,6 +131,11 @@ public struct ActionModel: Equatable {
     }
 
     var value = ActionModel.nonEmpty((raw["value"] as? String) ?? (raw["v"] as? String))
+    var minutes: Int?
+    if typed, type == .snooze || type == .postpone {
+      guard let parsed = ActionModel.minutes(raw["v"]), parsed > 0 else { return nil }
+      minutes = parsed
+    }
     if value == nil {
       switch type {
       case .openNotification: value = notificationId
@@ -126,13 +148,25 @@ public struct ActionModel: Equatable {
     let flag = (raw["authenticationRequired"] as? Bool) ?? (raw["authRequired"] as? Bool) ?? false
     self.init(
       type: type, value: value,
-      title: ActionModel.nonEmpty(raw["title"] as? String),
+      title: ActionModel.nonEmpty(raw["title"] as? String)
+        ?? (typed ? ActionTitles.title(for: type, minutes: minutes, language: language) : nil),
       icon: ActionModel.nonEmpty(raw["icon"] as? String),
-      destructive: (raw["destructive"] as? Bool) ?? false,
-      authenticationRequired: flag)
+      destructive: (raw["destructive"] as? Bool) ?? (typed && type == .delete),
+      authenticationRequired: flag, typed: typed, minutes: minutes)
   }
 
-  public func resolve(hasToken: Bool) -> ResolvedAction {
+  /// Types the hub may send by name; their titles are local.
+  static let typedTypes: Set<ActionType> = [.snooze, .postpone, .delete, .markAsRead, .openNotification]
+
+  private static func minutes(_ raw: Any?) -> Int? {
+    if let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() { return number.intValue }
+    return (raw as? String).flatMap { Int($0) }
+  }
+
+  public func resolve(hasToken: Bool, hasHubAccess: Bool = false) -> ResolvedAction {
+    if typed, type != .openNotification {
+      return hasHubAccess ? .hubAction(type: type, minutes: minutes) : .unavailable(.hubAccessRequired)
+    }
     if type.requiresToken && !hasToken { return .unavailable(.tokenRequired) }
     guard let value = value else {
       return .unavailable(.missingValue)

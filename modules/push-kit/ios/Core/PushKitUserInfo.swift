@@ -19,4 +19,8 @@ public enum PushKitUserInfo {
   public static let bucket = "pushKitBucket"
   /// The key slot that opened the push: its endpoint and token serve the buttons.
   public static let slot = "pushKitSlot"
+  /// The hub's https base a typed action is sent to (`PushPayload.hub`).
+  public static let hub = "pushKitHub"
+  /// The notification's capability a typed action presents (`PushPayload.capability`); a credential.
+  public static let capability = "pushKitKey"
 }

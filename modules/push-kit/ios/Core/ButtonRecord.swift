@@ -23,7 +23,8 @@ public struct ButtonRecord: Equatable {
       action: ActionModel(
         type: type, value: raw["value"] as? String, title: raw["title"] as? String,
         destructive: (raw["destructive"] as? Bool) ?? false,
-        authenticationRequired: (raw["authenticationRequired"] as? Bool) ?? false))
+        authenticationRequired: (raw["authenticationRequired"] as? Bool) ?? false,
+        typed: (raw["typed"] as? Bool) ?? false, minutes: (raw["minutes"] as? NSNumber)?.intValue))
   }
 
   public static func decode(userInfo: [AnyHashable: Any]) -> [ButtonRecord] {

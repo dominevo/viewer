@@ -12,9 +12,26 @@ public enum ActionOutcome: Equatable {
   public var forwardsToApp: Bool { self == .openApp }
 }
 
+public struct HTTPResponse: Equatable {
+  public let status: Int
+  public let body: Data
+  public init(status: Int, body: Data) {
+    self.status = status
+    self.body = body
+  }
+}
+
 public protocol HTTPSending {
   /// The HTTP status code; throws when no response arrived.
   func send(_ request: URLRequest) async throws -> Int
+  /// Status and body. A sender that only knows `send` answers with an empty body.
+  func exchange(_ request: URLRequest) async throws -> HTTPResponse
+}
+
+extension HTTPSending {
+  public func exchange(_ request: URLRequest) async throws -> HTTPResponse {
+    HTTPResponse(status: try await send(request), body: Data())
+  }
 }
 
 public struct URLSessionHTTP: HTTPSending {
@@ -33,8 +50,12 @@ public struct URLSessionHTTP: HTTPSending {
   }
 
   public func send(_ request: URLRequest) async throws -> Int {
-    let (_, response) = try await session.data(for: request)
-    return (response as? HTTPURLResponse)?.statusCode ?? 0
+    try await exchange(request).status
+  }
+
+  public func exchange(_ request: URLRequest) async throws -> HTTPResponse {
+    let (data, response) = try await session.data(for: request)
+    return HTTPResponse(status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: data)
   }
 }
 
@@ -61,11 +82,15 @@ public final class ActionExecutor {
   private let credentialsForSlot: ((PushSlot) -> ApiCredentials?)?
   private let log: PushKitLog?
   private let now: () -> Date
+  /// Takes delivered notifications off the screen by request id.
+  private let removeDelivered: ([String]) -> Void
 
   public init(
     intents: PendingIntentStore?, http: HTTPSending, credentials: ApiCredentials?, log: PushKitLog? = nil,
-    now: @escaping () -> Date = Date.init, credentialsForSlot: ((PushSlot) -> ApiCredentials?)? = nil
+    now: @escaping () -> Date = Date.init, credentialsForSlot: ((PushSlot) -> ApiCredentials?)? = nil,
+    removeDelivered: @escaping ([String]) -> Void = { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: $0) }
   ) {
+    self.removeDelivered = removeDelivered
     self.credentialsForSlot = credentialsForSlot
     self.intents = intents
     self.http = http
@@ -119,13 +144,18 @@ public final class ActionExecutor {
       }
       return await execute(
         button.action, notificationId: notificationId, tapURL: tapURL, requestIdentifier: requestIdentifier,
-        actionIdentifier: actionIdentifier, slot: (userInfo[PushKitUserInfo.slot] as? String).map { PushSlot(id: $0) })
+        actionIdentifier: actionIdentifier, slot: (userInfo[PushKitUserInfo.slot] as? String).map { PushSlot(id: $0) },
+        pushAction: PushActionAccess(userInfo: userInfo))
     }
   }
 
   public func execute(_ action: ActionModel, notificationId: String?, tapURL: String?, requestIdentifier: String? = nil,
-    actionIdentifier: String? = nil, slot: PushSlot? = nil
+    actionIdentifier: String? = nil, slot: PushSlot? = nil, pushAction: PushActionAccess? = nil
   ) async -> ActionOutcome {
+    if action.typed, action.type != .openNotification {
+      return await executeTyped(
+        action, notificationId: notificationId, access: pushAction, requestIdentifier: requestIdentifier)
+    }
     // A notification that names its slot is served by that slot's token or by none, never by another's.
     let credentials = slot.flatMap { named in credentialsForSlot?(named) ?? nil } ?? (slot == nil ? self.credentials : nil)
     switch action.resolve(hasToken: credentials != nil) {
@@ -145,9 +175,58 @@ public final class ActionExecutor {
         return .ignored("unsupported")
       }
       return await run(request, label: type.rawValue, host: credentials.endpoint.host)
+    case .hubAction:
+      return .ignored(ResolvedAction.Reason.hubAccessRequired.rawValue)
     case .unavailable(let reason):
       log?.warning("an action is unavailable", ["type": action.type.rawValue, "reason": reason.rawValue])
       return .ignored(reason.rawValue)
+    }
+  }
+
+  /// A typed action: one POST to the hub with the notification's own capability, no stored token.
+  private func executeTyped(
+    _ action: ActionModel, notificationId: String?, access: PushActionAccess?, requestIdentifier: String?
+  ) async -> ActionOutcome {
+    let outcome = await sendTyped(action, notificationId: notificationId, access: access)
+    // The notification goes whatever the call said: a delete the hub refused must not leave a dead banner.
+    if action.type == .delete, let id = requestIdentifier { removeDelivered([id]) }
+    return outcome
+  }
+
+  private func sendTyped(_ action: ActionModel, notificationId: String?, access: PushActionAccess?) async
+    -> ActionOutcome
+  {
+    guard let access = access, let notificationId = notificationId,
+      case .hubAction(let type, let minutes) = action.resolve(hasToken: false, hasHubAccess: true),
+      let url = URL(string: access.hub + PushActionRoute.path)
+    else {
+      log?.warning("a typed action cannot run here", ["type": action.type.rawValue, "reason": ResolvedAction.Reason.hubAccessRequired.rawValue])
+      return .ignored(ResolvedAction.Reason.hubAccessRequired.rawValue)
+    }
+    var body: [String: Any] = ["n": notificationId, "k": access.key, "t": type.rawValue]
+    if let minutes = minutes, type == .snooze || type == .postpone { body["v"] = minutes }
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+    do {
+      let response = try await http.exchange(request)
+      log?.info("action finished", ["action": type.rawValue, "host": url.host ?? "", "status": response.status])
+      guard (200..<300).contains(response.status) else {
+        log?.warning("the hub refused a typed action", ["action": type.rawValue, "status": response.status])
+        // A rate limit is a transient refusal, handled like a lost connection.
+        return .failed(response.status == 429 ? "network" : "http-\(response.status)")
+      }
+      let answer = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any]
+      if answer?["ok"] as? Bool == false {
+        let reason = (answer?["reason"] as? String) ?? "unknown"
+        log?.warning("the hub did not apply a typed action", ["action": type.rawValue, "reason": reason])
+        return .failed("rejected-\(reason)")
+      }
+      return .completed
+    } catch {
+      log?.warning("action request failed", ["action": type.rawValue, "host": url.host ?? "", "reason": PushActionAccess.category(of: error)])
+      return .failed("network")
     }
   }
 
@@ -207,5 +286,39 @@ public final class ActionExecutor {
 
   static func notificationId(_ userInfo: [AnyHashable: Any]) -> String? {
     ((userInfo["nid"] ?? userInfo["n"]) as? String).flatMap { $0.isEmpty ? nil : PushPayload.normalizeUUID($0) }
+  }
+}
+
+/// Where and with what a typed action is sent: both travel in the notification's `userInfo`.
+public struct PushActionAccess: Equatable {
+  public let hub: String
+  public let key: String
+
+  public init?(hub: String?, key: String?) {
+    guard let hub = hub, let key = key, !key.isEmpty, let url = URL(string: hub), url.scheme?.lowercased() == "https",
+      url.host?.isEmpty == false
+    else { return nil }
+    self.hub = hub.hasSuffix("/") ? String(hub.dropLast()) : hub
+    self.key = key
+  }
+
+  /// A reason category for the log; the error text itself may carry a URL.
+  public static func category(of error: Error) -> String {
+    guard let code = (error as? URLError)?.code else { return "other" }
+    switch code {
+    case .timedOut: return "timeout"
+    case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+      .dataNotAllowed, .internationalRoamingOff:
+      return "offline"
+    case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+      .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .clientCertificateRejected,
+      .clientCertificateRequired:
+      return "tls"
+    default: return "other"
+    }
+  }
+
+  public init?(userInfo: [AnyHashable: Any]) {
+    self.init(hub: userInfo[PushKitUserInfo.hub] as? String, key: userInfo[PushKitUserInfo.capability] as? String)
   }
 }

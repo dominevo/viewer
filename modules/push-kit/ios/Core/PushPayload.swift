@@ -37,12 +37,18 @@ public struct PushPayload: Equatable {
   /// Actions on the wire that did not parse (an unknown type); the extension
   /// logs the count so a button that never appears is not a silent loss.
   public let droppedActionCount: Int
+  /// Absolute https base of the hub, no trailing slash: where a typed action is sent.
+  public let hub: String?
+  /// The per-notification capability (base64url) a typed action presents.
+  public let capability: String?
+  /// Present when the push was trimmed: the full payload is fetched from this https URL.
+  public let more: String?
 
   /// `decrypt` receives the sealed string and returns the plaintext JSON bytes.
   /// A payload with a sealed part that cannot be opened throws: the caller
   /// decides what to show, this never hands back a half-filled payload.
   public static func parse(
-    userInfo: [AnyHashable: Any], decrypt: (String) throws -> Data
+    userInfo: [AnyHashable: Any], language: String = ActionTitles.currentLanguage, decrypt: (String) throws -> Data
   ) throws -> PushPayload {
     let root = userInfo.reduce(into: [String: Any]()) { result, pair in
       if let key = pair.key as? String { result[key] = pair.value }
@@ -67,7 +73,7 @@ public struct PushPayload: Equatable {
     var actionDictionaries = actionList(sensitive)
     if wasEncrypted { actionDictionaries += publicActions }
 
-    let parsedActions = actionDictionaries.compactMap { ActionModel(raw: $0, notificationId: notificationId) }
+    let parsedActions = actionDictionaries.compactMap { ActionModel(raw: $0, notificationId: notificationId, language: language) }
     let tap = (sensitive["tap"] as? [String: Any]) ?? (sensitive["tp"] as? [String: Any])
     return PushPayload(
       notificationId: notificationId,
@@ -82,10 +88,11 @@ public struct PushPayload: Equatable {
       body: string(sensitive, "bdy"),
       subtitle: string(sensitive, "stl"),
       attachments: attachments(sensitive["att"]),
-      tapAction: tap.flatMap { ActionModel(raw: $0, notificationId: notificationId) },
+      tapAction: tap.flatMap { ActionModel(raw: $0, notificationId: notificationId, language: language) },
       actions: parsedActions,
       tags: (sensitive["tg"] as? [String]) ?? [],
-      droppedActionCount: actionDictionaries.count - parsedActions.count)
+      droppedActionCount: actionDictionaries.count - parsedActions.count,
+      hub: string(sensitive, "h"), capability: string(sensitive, "k"), more: string(sensitive, "more"))
   }
 
   private static func bucket(_ sealed: [String: Any]) -> SealedBucket? {
@@ -140,6 +147,17 @@ public struct SenderDescriptor: Equatable {
 }
 
 extension PushPayload {
+  /// This payload with the hub base and capability of `other` where it has none of its own.
+  func inheritingHubAccess(from other: PushPayload) -> PushPayload {
+    guard hub == nil, capability == nil, other.hub != nil || other.capability != nil else { return self }
+    return PushPayload(
+      notificationId: notificationId, bucket: bucket, messageId: messageId, deliveryType: deliveryType,
+      skipSendMessageIntent: skipSendMessageIntent, selfDownload: selfDownload, wasEncrypted: wasEncrypted,
+      threadId: threadId, title: title, body: body, subtitle: subtitle, attachments: attachments,
+      tapAction: tapAction, actions: actions, tags: tags, droppedActionCount: droppedActionCount,
+      hub: other.hub, capability: other.capability, more: more)
+  }
+
   /// nil means "deliver as a plain notification": the sender asked to skip the
   /// style, the content is a self-download stub, or there is no sender
   /// identity (no bucket id) or no name to show. A resolved
