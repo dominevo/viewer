@@ -6,6 +6,8 @@
  * down to the panel minimum, the dense row's long-press / save / progress, and
  * the motion chip behind Filters.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -23,11 +25,11 @@ import {
   compactZoomOptionTestId,
   type TimelineCompactBarProps,
 } from '../TimelineCompactBar.js'
-import { compactMoreRows, type CompactMoreInput, type CompactMoreRow } from '../compact-more-menu.js'
+import { compactMoreRows, withFoldedClips, type CompactMoreInput, type CompactMoreRow } from '../compact-more-menu.js'
 import { compactBarLayout, compactBarNeededWidth } from '../compact-timeline.js'
 import { applyZoomPick, zoomMenuOptions, type ZoomMenuValue } from '../zoom-menu.js'
 import { TimelineFilterPanel } from '../TimelineFilterPanel.js'
-import { WALL_PANEL_COMPACT_BELOW } from '../../../../grid/wall-panel-size.js'
+import { DRAWER_MIN_WIDTH, PANEL_MIN_WIDTH, WALL_PANEL_COMPACT_BELOW } from '../../../../grid/wall-panel-size.js'
 import { LEGACY_CONTROLS_VIEW } from '../../../../clips/clip-controls.js'
 import type { RecordControlBinding } from '../../../../recording/record-control.js'
 import { ClusterCard, CLUSTER_DENSE_ROW_TEST_ID, CLUSTER_DENSE_SAVE_TEST_ID } from '../ClusterCard.js'
@@ -198,29 +200,50 @@ describe('the More menu', () => {
 })
 
 describe('the bar at the panel minimum', () => {
-  it('degrades in order: day caption, zoom steppers, Clips word', () => {
-    const widths = [600, 340, 300, 270]
-    const layouts = widths.map((w) => compactBarLayout(w))
-    expect(layouts[0]).toEqual({ dayCaption: true, zoomSteppers: true, clipsCaption: true })
-    expect(layouts[1]).toEqual({ dayCaption: false, zoomSteppers: true, clipsCaption: true })
-    expect(layouts[2]).toEqual({ dayCaption: false, zoomSteppers: false, clipsCaption: true })
-    expect(layouts[3]).toEqual({ dayCaption: false, zoomSteppers: false, clipsCaption: false })
+  const FULL = { dayCaption: true, zoomSteppers: true, clipsCaption: true, clipsInMore: false }
+  it('degrades in order: day caption, zoom steppers, Clips word, Clips into More', () => {
+    const layouts = [600, 340, 300, 270, 240].map((w) => compactBarLayout(w))
+    expect(layouts[0]).toEqual(FULL)
+    expect(layouts[1]).toEqual({ ...FULL, dayCaption: false })
+    expect(layouts[2]).toEqual({ ...FULL, dayCaption: false, zoomSteppers: false })
+    expect(layouts[3]).toEqual({ dayCaption: false, zoomSteppers: false, clipsCaption: false, clipsInMore: false })
+    expect(layouts[4]).toEqual({ dayCaption: false, zoomSteppers: false, clipsCaption: false, clipsInMore: true })
   })
 
   it('an unmeasured bar and the phone portrait width draw everything', () => {
-    expect(compactBarLayout(undefined).dayCaption).toBe(true)
-    expect(compactBarLayout(390)).toEqual({ dayCaption: true, zoomSteppers: true, clipsCaption: true })
+    expect(compactBarLayout(undefined)).toEqual(FULL)
+    expect(compactBarLayout(390)).toEqual(FULL)
   })
 
-  it('the barest layout fits the narrowest Wall side panel (287) with room to spare', () => {
-    const barest = compactBarLayout(287)
-    expect(compactBarNeededWidth(barest)).toBeLessThanOrEqual(287)
-    expect(compactBarNeededWidth(compactBarLayout(WALL_PANEL_COMPACT_BELOW - 1))).toBeLessThanOrEqual(WALL_PANEL_COMPACT_BELOW - 1)
+  it('fits the real minimum widths of the Wall panel and the fill drawer, right padding included', () => {
+    for (const width of [PANEL_MIN_WIDTH, DRAWER_MIN_WIDTH, WALL_PANEL_COMPACT_BELOW - 1]) {
+      expect(compactBarNeededWidth(compactBarLayout(width)), String(width)).toBeLessThanOrEqual(width)
+    }
   })
 
   it('each step needs less width than the one before it', () => {
-    const needs = [600, 340, 300, 270].map((w) => compactBarNeededWidth(compactBarLayout(w)))
+    const needs = [600, 340, 300, 270, 240].map((w) => compactBarNeededWidth(compactBarLayout(w)))
     expect([...needs].sort((a, b) => b - a)).toEqual(needs)
+    expect(new Set(needs).size).toBe(needs.length)
+  })
+
+  it('at the narrowest step Clips is a More row on the same clips toggle; wider, the rows are untouched', () => {
+    const onOpen = vi.fn()
+    const clips = { label: 'Clips', active: false, onOpen }
+    const base = compactMoreRows(moreInput())
+    expect(withFoldedClips(base, compactBarLayout(390).clipsInMore, clips)).toBe(base)
+    const folded = withFoldedClips(base, compactBarLayout(DRAWER_MIN_WIDTH).clipsInMore, clips)
+    actionRow(folded, 'clips').onPress()
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    expect(folded[0]?.id).toBe('clips')
+  })
+})
+
+describe('the host wires the compact bar', () => {
+  it('passes the shared zoom pick and the More rows', () => {
+    const host = readFileSync(join(process.cwd(), 'src/components/camera/theater/TheaterTimeline.tsx'), 'utf8')
+    expect(host).toContain('onPickZoom: (value) => applyZoomPick(value, handleZoomModeChange, handleZoomIndexChange)')
+    expect(host).toContain('moreRows: compactMore')
   })
 })
 

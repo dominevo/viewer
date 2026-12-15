@@ -73,6 +73,8 @@ export interface CompactBarLayout {
   readonly zoomSteppers: boolean
   /** The Clips button carries its word; false = the glyph alone. */
   readonly clipsCaption: boolean
+  /** The Clips button is gone from the bar and is a row of the More menu (the same clips-mode toggle). */
+  readonly clipsInMore: boolean
 }
 
 const BAR_GLYPH = 14
@@ -84,6 +86,8 @@ const BAR_CHIP_PAD = SPACING.md * 2
 const BAR_ROUND = COMPACT_CONTROL_HEIGHT
 /** The bar always draws: play, LIVE, day, zoom, Filters, Clips, More — seven controls, six gaps plus the spacer's. */
 const BAR_GAPS = BAR_GAP * 7
+/** Estimates run short of real text metrics; this much is kept free so nothing touches the right edge. */
+const BAR_SLACK = SPACING.md
 
 const DAY_CAPTION_CHARS = 5
 const ZOOM_LABEL_CHARS = 4
@@ -97,16 +101,32 @@ function barWidth(layout: CompactBarLayout): number {
   const zoom = layout.zoomSteppers
     ? BAR_CHIP_PAD + BAR_GLYPH * 2 + SPACING.md * 2 + zoomLabel
     : BAR_CHIP_PAD + zoomLabel
-  const clips = layout.clipsCaption ? BAR_CHIP_PAD + BAR_GLYPH + BAR_GAP + CLIPS_CHARS * BAR_CHAR : BAR_ROUND
-  return BAR_PAD + BAR_ROUND + live + day + zoom + BAR_ROUND + clips + BAR_ROUND + BAR_GAPS
+  const clips = layout.clipsInMore
+    ? 0
+    : layout.clipsCaption
+      ? BAR_CHIP_PAD + BAR_GLYPH + BAR_GAP + CLIPS_CHARS * BAR_CHAR
+      : BAR_ROUND
+  return (
+    BAR_PAD +
+    BAR_ROUND +
+    live +
+    day +
+    zoom +
+    BAR_ROUND +
+    clips +
+    BAR_ROUND +
+    (layout.clipsInMore ? BAR_GAPS - BAR_GAP : BAR_GAPS) +
+    BAR_SLACK
+  )
 }
 
 /** From the most to the least dressed: the order the bar degrades in as it narrows. */
 const BAR_LAYOUTS: readonly CompactBarLayout[] = [
-  { dayCaption: true, zoomSteppers: true, clipsCaption: true },
-  { dayCaption: false, zoomSteppers: true, clipsCaption: true },
-  { dayCaption: false, zoomSteppers: false, clipsCaption: true },
-  { dayCaption: false, zoomSteppers: false, clipsCaption: false },
+  { dayCaption: true, zoomSteppers: true, clipsCaption: true, clipsInMore: false },
+  { dayCaption: false, zoomSteppers: true, clipsCaption: true, clipsInMore: false },
+  { dayCaption: false, zoomSteppers: false, clipsCaption: true, clipsInMore: false },
+  { dayCaption: false, zoomSteppers: false, clipsCaption: false, clipsInMore: false },
+  { dayCaption: false, zoomSteppers: false, clipsCaption: false, clipsInMore: true },
 ]
 
 /**

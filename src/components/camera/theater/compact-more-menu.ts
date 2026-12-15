@@ -111,3 +111,16 @@ export function compactAcceptLabel(
     span: record.spanLabel,
   })
 }
+
+/**
+ * The More rows, with Clips folded in first when the bar is too narrow to draw
+ * its own button: the row calls the SAME clips-mode toggle the button does.
+ */
+export function withFoldedClips(
+  rows: readonly CompactMoreRow[],
+  fold: boolean,
+  clips: { readonly label: string; readonly active: boolean; readonly onOpen: () => void },
+): readonly CompactMoreRow[] {
+  if (!fold) return rows
+  return [{ kind: 'action', id: 'clips', label: clips.label, selected: clips.active, onPress: clips.onOpen }, ...rows]
+}

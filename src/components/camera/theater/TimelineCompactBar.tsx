@@ -36,7 +36,7 @@ import { formatZoomSpan } from './zoom-range-label.js'
 import { stepZoomIndex, type ZoomStepDirection } from './timeline-zoom-step.js'
 import type { TimelineZoomMode } from './timeline-zoom-mode.js'
 import { zoomMenuOptions, zoomMenuValue, type ZoomMenuValue } from './zoom-menu.js'
-import type { CompactMoreRow } from './compact-more-menu.js'
+import { withFoldedClips, type CompactMoreRow } from './compact-more-menu.js'
 import { COMPACT_BAR_HEIGHT, COMPACT_CONTROL_HEIGHT, compactBarLayout } from './compact-timeline.js'
 
 export const COMPACT_BAR_TEST_ID = 'timeline-compact-bar'
@@ -119,6 +119,12 @@ export const TimelineCompactBar = memo(function TimelineCompactBar({
 
   const [barWidth, setBarWidth] = useState<number | undefined>(undefined)
   const layout = compactBarLayout(barWidth)
+  // Below the narrowest step Clips folds into More: the SAME clips-mode toggle.
+  const shownMoreRows = withFoldedClips(moreRows, layout.clipsInMore, {
+    label: t('v2.clips.title'),
+    active: clipsActive,
+    onOpen: onOpenClips,
+  })
   const chip = { backgroundColor: colors.surface }
   return (
     <View
@@ -261,40 +267,42 @@ export const TimelineCompactBar = memo(function TimelineCompactBar({
         <Filter size={GLYPH} color={filterActive ? colors.warningOn : colors.foreground} />
       </Pressable>
 
-      <Pressable
-        testID={COMPACT_CLIPS_TEST_ID}
-        onPress={onOpenClips}
-        hitSlop={HIT_SLOP}
-        style={[
-          styles.control,
-          layout.clipsCaption ? styles.word : styles.round,
-          clipsActive ? { backgroundColor: colors.warningFill } : chip,
-        ]}
-        accessibilityRole="button"
-        accessibilityState={{ selected: clipsActive }}
-        accessibilityLabel={t('v2.clips.title')}
-      >
-        <Clapperboard size={GLYPH} color={clipsActive ? colors.warningOn : colors.foreground} />
-        {layout.clipsCaption ? (
-          <Text
-            numberOfLines={1}
-            style={[styles.wordText, { color: clipsActive ? colors.warningOn : colors.foreground }]}
-          >
-            {t('v2.clips.title')}
-          </Text>
-        ) : null}
-      </Pressable>
+      {layout.clipsInMore ? null : (
+        <Pressable
+          testID={COMPACT_CLIPS_TEST_ID}
+          onPress={onOpenClips}
+          hitSlop={HIT_SLOP}
+          style={[
+            styles.control,
+            layout.clipsCaption ? styles.word : styles.round,
+            clipsActive ? { backgroundColor: colors.warningFill } : chip,
+          ]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: clipsActive }}
+          accessibilityLabel={t('v2.clips.title')}
+        >
+          <Clapperboard size={GLYPH} color={clipsActive ? colors.warningOn : colors.foreground} />
+          {layout.clipsCaption ? (
+            <Text
+              numberOfLines={1}
+              style={[styles.wordText, { color: clipsActive ? colors.warningOn : colors.foreground }]}
+            >
+              {t('v2.clips.title')}
+            </Text>
+          ) : null}
+        </Pressable>
+      )}
 
       <BarMenu
         testID={COMPACT_MORE_TEST_ID}
         menuTestID={COMPACT_MORE_MENU_TEST_ID}
         label={t('v2.library.moreActions')}
-        rows={moreRows.length}
+        rows={shownMoreRows.length}
         style={[styles.control, styles.round, chip]}
         trigger={<MoreHorizontal size={GLYPH} color={colors.foreground} />}
       >
         {(close) =>
-          moreRows.map((row) =>
+          shownMoreRows.map((row) =>
             row.kind === 'heading' ? (
               <Text key={row.id} style={[styles.heading, { color: colors.foregroundMuted }]}>
                 {row.label}
