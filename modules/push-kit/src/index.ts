@@ -90,6 +90,10 @@ interface PushKitNative {
   consumePendingIntent?(): Promise<PendingIntent | null>
   /** Absent on a binary built before the bucket cache existed. */
   writeBucketCache?(entries: BucketCacheEntry[]): Promise<void>
+  /** Absent on a binary built before bucket images existed. */
+  writeBucketImage?(hash: string, base64: string): Promise<void>
+  listBucketImages?(): Promise<string[]>
+  pruneBucketImages?(keep: string[]): Promise<number>
   writeRegistration(registration: PushRegistration & { hubKey?: string }): Promise<void>
   clearRegistration(options?: { hubKey?: string; all?: boolean }): Promise<void>
   /** Absent on a binary built before the on-device key existed. */
@@ -308,4 +312,22 @@ export async function stopRingTalkService(): Promise<void> {
 export async function writeBucketCache(entries: readonly BucketCacheEntry[]): Promise<void> {
   if (native === null || typeof native.writeBucketCache !== 'function') return
   await native.writeBucketCache([...entries])
+}
+
+/** The bucket images on the device (content hashes); empty on a binary without them. */
+export async function listBucketImages(): Promise<string[]> {
+  if (native === null || typeof native.listBucketImages !== 'function') return []
+  return native.listBucketImages()
+}
+
+/** Stores one bucket image (a base64 PNG) under its 12-hex content hash; the extensions draw it. */
+export async function writeBucketImage(hash: string, base64: string): Promise<void> {
+  if (native === null || typeof native.writeBucketImage !== 'function') return
+  await native.writeBucketImage(hash, base64)
+}
+
+/** Deletes every stored bucket image whose hash is not in `keep`. */
+export async function pruneBucketImages(keep: readonly string[]): Promise<void> {
+  if (native === null || typeof native.pruneBucketImages !== 'function') return
+  await native.pruneBucketImages([...keep])
 }

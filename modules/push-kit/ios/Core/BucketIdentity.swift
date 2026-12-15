@@ -1,7 +1,7 @@
 import Foundation
 
-/// The closed glyph list a bucket may carry (`bi` = `glyph:<name>`). `asset:<id>` is reserved and an unknown name is
-/// not guessed at: both resolve to no glyph, and the notification keeps the app icon.
+/// The closed glyph list a bucket may carry (`bi` = `glyph:<name>`). `asset:<hash>` is an image (`BucketAssetIcon`) and an unknown
+/// name is not guessed at: neither resolves to a glyph.
 public enum BucketGlyph: String, CaseIterable, Equatable {
   case bell, shield, alarm, home, camera, door, package, car, flame, droplet, thermometer, users, star, megaphone, gear
 
@@ -32,7 +32,16 @@ public enum BucketGlyph: String, CaseIterable, Equatable {
   }
 }
 
-/// A bucket as the notification shows it: a name, an optional glyph and a fill colour.
+/// `asset:<hash>` of a bucket icon: the image the app downloaded for the hub's 12-hex content hash.
+public enum BucketAssetIcon {
+  public static func hash(icon: String?) -> String? {
+    guard let icon = icon, icon.hasPrefix("asset:") else { return nil }
+    let hash = String(icon.dropFirst("asset:".count))
+    return BucketImageStore.isValidHash(hash) ? hash : nil
+  }
+}
+
+/// A bucket as the notification shows it: a name, an optional glyph or downloaded image and a fill colour.
 public struct BucketIdentity: Equatable {
   public static let defaultColor = "#3B82F6"
 
@@ -41,12 +50,15 @@ public struct BucketIdentity: Equatable {
   public let glyph: BucketGlyph?
   /// `#RRGGBB`.
   public let colorHex: String
+  /// Content hash of the bucket's own image (`asset:<hash>`); drawn when the app has that file, else the glyph.
+  public let assetHash: String?
 
-  public init(id: String, name: String, glyph: BucketGlyph?, colorHex: String) {
+  public init(id: String, name: String, glyph: BucketGlyph?, colorHex: String, assetHash: String? = nil) {
     self.id = id
     self.name = name
     self.glyph = glyph
     self.colorHex = colorHex
+    self.assetHash = assetHash
   }
 
   /// `#RRGGBB` or nil: a malformed colour is never drawn.
@@ -70,6 +82,7 @@ extension BucketIdentity {
   public var userInfoValue: [String: String] {
     var value = ["n": name, "c": colorHex]
     if let glyph = glyph { value["g"] = glyph.rawValue }
+    if let assetHash = assetHash { value["a"] = assetHash }
     return value
   }
 
@@ -79,7 +92,8 @@ extension BucketIdentity {
     else { return nil }
     self.init(
       id: "", name: name, glyph: value["g"].flatMap { BucketGlyph(rawValue: $0) },
-      colorHex: BucketIdentity.validColor(value["c"]) ?? BucketIdentity.defaultColor)
+      colorHex: BucketIdentity.validColor(value["c"]) ?? BucketIdentity.defaultColor,
+      assetHash: value["a"].flatMap { BucketImageStore.isValidHash($0) ? $0 : nil })
   }
 }
 
@@ -103,9 +117,11 @@ public struct SealedBucket: Equatable {
   public func resolve(cache: BucketCache?) -> BucketIdentity? {
     let cached = cache?.entry(for: id)
     guard let name = nonEmpty(name) ?? nonEmpty(cached?.name) else { return nil }
-    let glyph = icon == nil ? BucketGlyph.parse(icon: cached?.icon) : BucketGlyph.parse(icon: icon)
+    let wireIcon = icon ?? cached?.icon
+    let glyph = BucketGlyph.parse(icon: wireIcon)
     let color = BucketIdentity.validColor(color) ?? BucketIdentity.validColor(cached?.color) ?? BucketIdentity.defaultColor
-    return BucketIdentity(id: id, name: name, glyph: glyph, colorHex: color)
+    return BucketIdentity(
+      id: id, name: name, glyph: glyph, colorHex: color, assetHash: BucketAssetIcon.hash(icon: wireIcon))
   }
 
   private func nonEmpty(_ value: String?) -> String? {
@@ -117,7 +133,7 @@ public struct SealedBucket: Equatable {
 public struct BucketCacheEntry: Equatable {
   public let id: String
   public let name: String
-  /// `glyph:<name>`, as on the wire.
+  /// `glyph:<name>` or `asset:<hash>`, as on the wire.
   public let icon: String?
   public let color: String?
 

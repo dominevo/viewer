@@ -62,9 +62,17 @@ final class HeaderView: UIStackView {
     ])
   }
 
-  /// The bucket's glyph on its colour when the push has a resolved bucket face with a glyph, else the app icon.
+  /// The bucket's own image when the app downloaded it, else its glyph on its colour when the push has a resolved bucket face with a glyph, else the app icon.
   private func applyIcon(bucket: BucketIdentity?) {
-    if let bucket = bucket, let glyph = bucket.glyph,
+    if let bucket = bucket, let hash = bucket.assetHash,
+      let file = (try? PushKitConfig.load()).flatMap({ BucketImageStore(config: $0) })?.url(for: hash),
+      let picture = UIImage(contentsOfFile: file.path)
+    {
+      iconView.backgroundColor = .clear
+      glyphView.image = nil
+      iconView.image = picture
+      iconView.isHidden = false
+    } else if let bucket = bucket, let glyph = bucket.glyph,
       let symbol = UIImage(systemName: glyph.symbolName, withConfiguration: UIImage.SymbolConfiguration(weight: .semibold))
     {
       let rgb = bucket.rgb

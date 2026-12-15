@@ -117,7 +117,7 @@ final class NotificationService: UNNotificationServiceExtension {
     }
     if let bucket = bucket { content.userInfo[PushKitUserInfo.bucket] = bucket.userInfoValue }
     guard let sender = payload.senderDescriptor(bucket: bucket) else { return content }
-    let avatar = sender.bucket.flatMap { BucketAvatar.pngData(for: $0) }
+    let avatar = sender.bucket.flatMap { BucketAvatar.pngData(for: $0, store: BucketImageStore(config: config)) }
     return await CommunicationNotification.apply(to: content, sender: sender, avatar: avatar, log: log)
   }
 

@@ -31,6 +31,7 @@ import { retryRemovedHubRevokes, revokeOnRemove, type RemovedHubDeps } from './r
 import { createRemovedHubSession } from './removed-hub-wire.js'
 import { selectRegistrationProvider } from './provider-selection.js'
 import { createBucketCacheRefresher } from './bucket-cache.js'
+import { createBucketImageDownloader, type HubHttpSession } from './bucket-image-download.js'
 import type { RelayAttestPort, RelayFetch } from './relay-client.js'
 
 /** The legacy record from before registrations were per hub: kept readable only to be claimed by a hub. */
@@ -226,6 +227,13 @@ export function bindPushHubClient(getter: (() => HubClient | null) | null, serve
   hubServerId = getter === null ? null : serverId
 }
 
+let hubHttpGetter: (() => HubHttpSession | null) | null = null
+
+/** The connected hub's address and live session token for plain HTTP (bucket images); `null` unbinds it. */
+export function bindPushHubHttp(getter: (() => HubHttpSession | null) | null): void {
+  hubHttpGetter = getter
+}
+
 /** The saved server the bound client talks to, or null when nothing is bound. */
 export function getBoundHubServerId(): string | null {
   return hubServerId
@@ -309,6 +317,16 @@ const bucketCacheRefresher = createBucketCacheRefresher({
   list: async () => {
     const client = hubClientGetter?.() ?? null
     return client === null ? null : capQuery(client, 'notificationBuckets', 'list', {})
+  },
+  images: {
+    local: async () => (await import('dominevo-push-kit')).listBucketImages(),
+    download: createBucketImageDownloader({
+      session: () => hubHttpGetter?.() ?? null,
+      fetch: (url, init) => fetch(url, init),
+      onWarn: (message) => log.warn('notifications', message),
+    }),
+    write: async (hash, base64) => (await import('dominevo-push-kit')).writeBucketImage(hash, base64),
+    prune: async (keep) => (await import('dominevo-push-kit')).pruneBucketImages(keep),
   },
   write: async (entries) => {
     try {

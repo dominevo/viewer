@@ -3,12 +3,19 @@
  * (name, glyph, colour) was shrunk away to fit the size limit (planning#1042).
  */
 import type { CapOutput } from '../../data/cap-types.js';
+import {
+  bucketImageHash,
+  syncBucketImages,
+  type BucketImageRow,
+  type BucketImageSyncDeps,
+} from './bucket-images.js';
 
 type BucketRow = CapOutput<'notificationBuckets', 'list'>['buckets'][number];
 
 /** A hub row as read here: the look fields are optional so an answer that omits one passes through as absent. */
 export type BucketRowLike = Pick<BucketRow, 'id' | 'name' | 'customName'> &
-  Partial<Pick<BucketRow, 'glyph' | 'color'>>;
+  Partial<Pick<BucketRow, 'glyph' | 'color'>> &
+  BucketImageRow;
 
 /** One bucket as the extension shows it (mirrors the push kit's `BucketCacheEntry`). */
 export interface BucketCacheEntryLike {
@@ -18,17 +25,28 @@ export interface BucketCacheEntryLike {
   readonly color?: string;
 }
 
-/** id -> name (the caller's own name wins over the bucket's), `glyph:<name>` and colour; a missing look stays absent. */
+/**
+ * id -> name (the caller's own name wins over the bucket's), icon and colour; a missing look stays absent. The icon is
+ * `asset:<hash12>` when the bucket's image is on the device (`present`), else `glyph:<name>`.
+ */
 export function bucketCacheEntries(
   rows: readonly BucketRowLike[],
+  present: ReadonlySet<string> = new Set(),
 ): BucketCacheEntryLike[] {
   const byId = new Map<string, BucketCacheEntryLike>();
   for (const row of rows) {
     const customName = row.customName ?? '';
+    const hash = bucketImageHash(row);
+    const icon =
+      hash !== null && present.has(hash)
+        ? `asset:${hash}`
+        : row.glyph === undefined
+          ? undefined
+          : `glyph:${row.glyph}`;
     byId.set(row.id, {
       id: row.id,
       name: customName !== '' ? customName : row.name,
-      ...(row.glyph === undefined ? {} : { icon: `glyph:${row.glyph}` }),
+      ...(icon === undefined ? {} : { icon }),
       ...(row.color === undefined || row.color === ''
         ? {}
         : { color: row.color }),
@@ -43,6 +61,8 @@ export interface BucketCacheRefresherDeps {
     readonly buckets: readonly BucketRowLike[];
   } | null>;
   readonly write: (entries: BucketCacheEntryLike[]) => Promise<void>;
+  /** Where the bucket images live on the device; absent on a binary or platform without them. */
+  readonly images?: Omit<BucketImageSyncDeps, 'onWarn'>;
   readonly onWarn: (message: string) => void;
 }
 
@@ -73,7 +93,14 @@ export function createBucketCacheRefresher(
         return;
       }
       warned = false;
-      await deps.write(bucketCacheEntries(answer.buckets));
+      const present =
+        deps.images === undefined
+          ? new Set<string>()
+          : await syncBucketImages(answer.buckets, {
+              ...deps.images,
+              onWarn: deps.onWarn,
+            });
+      await deps.write(bucketCacheEntries(answer.buckets, present));
     },
   };
 }
