@@ -4,6 +4,7 @@ import {
   createBucketCacheRefresher,
   type BucketRowLike,
 } from '../bucket-cache.js';
+import { createBucketImageDownloader } from '../bucket-image-download.js';
 import { syncBucketImages, type BucketImageSyncDeps } from '../bucket-images.js';
 
 const row = (over: Partial<BucketRowLike> & { id: string }): BucketRowLike => ({
@@ -155,5 +156,83 @@ describe('bucket images', () => {
     expect(write).toHaveBeenCalledWith([
       expect.objectContaining({ icon: `asset:${hash}` }),
     ]);
+  });
+});
+
+describe('bucket image download through the hub session', () => {
+  const hash = 'abcdef012345';
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  const answer = (status: number) => ({
+    status,
+    arrayBuffer: async () => png.buffer as ArrayBuffer,
+  });
+  const make = (status: number) => {
+    const fetchMock = vi.fn(async () => answer(status));
+    const onWarn = vi.fn();
+    const download = createBucketImageDownloader({
+      session: () => ({ serverUrl: 'https://hub.example/', token: 'tok' }),
+      fetch: fetchMock,
+      onWarn,
+    });
+    return { fetchMock, onWarn, download };
+  };
+  const rows = [row({ id: 'a', glyph: 'star', image: { hash } })];
+
+  it('carries the bearer to the bucket-asset route', async () => {
+    const { fetchMock, download } = make(200);
+    expect(await download(hash)).toBe(btoa('\x89PNG'));
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://hub.example/addon/provider-personal-devices/bucket-asset/${hash}`,
+      { headers: { Authorization: 'Bearer tok' } },
+    );
+  });
+
+  it('404 leaves the glyph', async () => {
+    const { download, onWarn } = make(404);
+    const write = vi.fn(async () => {});
+    const refresher = createBucketCacheRefresher({
+      list: async () => ({ buckets: rows }),
+      write,
+      images: { local: async () => [], download, write: async () => {}, prune: async () => {} },
+      onWarn,
+    });
+    await refresher.refresh();
+    expect(write).toHaveBeenCalledWith([expect.objectContaining({ icon: 'glyph:star' })]);
+  });
+
+  it('401 leaves the glyph and logs', async () => {
+    const { download, onWarn } = make(401);
+    const write = vi.fn(async () => {});
+    const refresher = createBucketCacheRefresher({
+      list: async () => ({ buckets: rows }),
+      write,
+      images: { local: async () => [], download, write: async () => {}, prune: async () => {} },
+      onWarn,
+    });
+    await refresher.refresh();
+    expect(write).toHaveBeenCalledWith([expect.objectContaining({ icon: 'glyph:star' })]);
+    expect(onWarn).toHaveBeenCalledWith(expect.stringContaining('401'));
+  });
+
+  it('success stores the image, then emits the asset icon', async () => {
+    const { download } = make(200);
+    const order: string[] = [];
+    const refresher = createBucketCacheRefresher({
+      list: async () => ({ buckets: rows }),
+      write: async (entries) => {
+        order.push(`cache:${entries[0]?.icon}`);
+      },
+      images: {
+        local: async () => [],
+        download,
+        write: async (h) => {
+          order.push(`image:${h}`);
+        },
+        prune: async () => {},
+      },
+      onWarn: () => {},
+    });
+    await refresher.refresh();
+    expect(order).toEqual([`image:${hash}`, `cache:asset:${hash}`]);
   });
 });
