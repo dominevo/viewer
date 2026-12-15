@@ -12,8 +12,8 @@
  * the same axis without one — newest entry at the top, scroll down to go back
  * in time, no cursor.
  */
-import React, { useCallback, useMemo, useState } from 'react'
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 
 import { useTheme } from '../../../../theme/theme-provider.js'
 import { SPACING } from '../../../../theme/tokens.js'
@@ -25,6 +25,7 @@ import { DEFAULT_ZOOM_INDEX, clampZoomIndex } from '../mock-data.js'
 import { TimelineScroller } from '../TimelineScroller.js'
 import { timelineItemToEvent, type TimelineItem } from '../timeline-item.js'
 import { TimelineBodyHost } from './TimelineBodyHost.js'
+import { dayToLoad, mergePagedItems } from './timeline-day-paging.js'
 import { placeCards } from './timeline-placement.js'
 
 /** The stretch of time the axis spans: `toMs` is the top edge, `fromMs` the bottom. */
@@ -67,6 +68,16 @@ export interface TimelineProps {
   readonly zoomIndex?: number
   /** Drawn over the empty axis (loading, empty, failed): the consumer says which. */
   readonly overlay?: React.ReactNode
+  /**
+   * Day paging. Called with a local midnight when the scroll comes within a viewport of the oldest
+   * end, for the day just older than the axis (the first call is for the day before `window.fromMs`).
+   * The items it returns join `items` and the axis grows by that day, so the consumer needs no
+   * window of its own beyond the first page. Once per day, never twice at once, at most 30 days.
+   * A new function identity means a new query: the paged days are dropped and paging starts over,
+   * so memoise it. A rejected day is not asked for again until then; `onLoadDayError` says so.
+   */
+  readonly loadDay?: (dayStartMs: number) => Promise<readonly TimelineItem[]>
+  readonly onLoadDayError?: (dayStartMs: number, error: unknown) => void
 }
 
 const MIN_CARD_PX = 8
@@ -84,6 +95,8 @@ export function Timeline({
   filters,
   zoomIndex = DEFAULT_ZOOM_INDEX,
   overlay,
+  loadDay,
+  onLoadDayError,
 }: TimelineProps): React.JSX.Element {
   const { colors } = useTheme()
   const [box, setBox] = useState({ width: 0, height: 0 })
@@ -95,8 +108,69 @@ export function Timeline({
     setBox((prev) => (prev.width === width && prev.height === height ? prev : { width, height }))
   }, [])
 
-  const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
-  const events = useMemo(() => items.map(timelineItemToEvent), [items])
+  // Day paging: the days `loadDay` has answered, keyed by their local midnight; the latch keeps one
+  // request per day and a generation drops an answer that belongs to a previous query.
+  const [paged, setPaged] = useState<ReadonlyMap<number, readonly TimelineItem[]>>(() => new Map())
+  const requestedRef = useRef(new Set<number>())
+  const inFlightRef = useRef(false)
+  const generationRef = useRef(0)
+  const offsetRef = useRef(0)
+  const onLoadDayErrorRef = useRef(onLoadDayError)
+  onLoadDayErrorRef.current = onLoadDayError
+  useEffect(() => {
+    generationRef.current += 1
+    requestedRef.current = new Set()
+    inFlightRef.current = false
+    setPaged(new Map())
+  }, [loadDay])
+
+  const oldestEdgeMs = useMemo(
+    () => (paged.size === 0 ? window.fromMs : Math.min(window.fromMs, ...paged.keys())),
+    [paged, window.fromMs],
+  )
+  const allItems = useMemo(() => mergePagedItems(items, paged), [items, paged])
+  const byId = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems])
+  const events = useMemo(() => allItems.map(timelineItemToEvent), [allItems])
+
+  const maybeLoadDay = useCallback((): void => {
+    if (loadDay === undefined || inFlightRef.current) return
+    const day = dayToLoad({
+      offsetY: offsetRef.current,
+      viewportHeightPx: box.height,
+      topMs: window.toMs,
+      zoomIndex: zoom,
+      oldestEdgeMs,
+      pagedDays: paged.size,
+    })
+    if (day === null || requestedRef.current.has(day)) return
+    requestedRef.current.add(day)
+    inFlightRef.current = true
+    const generation = generationRef.current
+    loadDay(day).then(
+      (loaded) => {
+        if (generation !== generationRef.current) return
+        inFlightRef.current = false
+        setPaged((prev) => new Map(prev).set(day, loaded))
+      },
+      (error: unknown) => {
+        if (generation !== generationRef.current) return
+        inFlightRef.current = false
+        onLoadDayErrorRef.current?.(day, error)
+      },
+    )
+  }, [loadDay, box.height, window.toMs, zoom, oldestEdgeMs, paged.size])
+
+  const onScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>): void => {
+      offsetRef.current = e.nativeEvent.contentOffset.y
+      maybeLoadDay()
+    },
+    [maybeLoadDay],
+  )
+  // A short axis never scrolls: ask again whenever the geometry or the paged set changes.
+  useEffect(() => {
+    maybeLoadDay()
+  }, [maybeLoadDay])
 
   const cardWidth = box.width > 0 ? Math.round(box.width * CARD_WIDTH_FRACTION) : 0
   // These cards are clips-mode cards (one 16:9 picture plus its caption strip), so the slot is sized for that:
@@ -137,9 +211,8 @@ export function Timeline({
     [byId, onItemPress],
   )
   const closePanel = useCallback((): void => setPanelOpen(false), [])
-  const noop = useCallback((): void => undefined, [])
 
-  const dayWindow = useMemo(() => ({ from: window.fromMs, to: window.toMs }), [window.fromMs, window.toMs])
+  const dayWindow = useMemo(() => ({ from: oldestEdgeMs, to: window.toMs }), [oldestEdgeMs, window.toMs])
 
   return (
     <View style={styles.root}>
@@ -176,7 +249,7 @@ export function Timeline({
             isLive
             hideActivity
             enableClusterActions={false}
-            onScroll={noop}
+            onScroll={onScroll}
             onClusterPress={handlePress}
             renderThumb={handleThumb}
             captionFor={handleCaption}

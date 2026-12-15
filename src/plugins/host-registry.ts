@@ -8,9 +8,9 @@
  */
 
 /** The contract version this build of the viewer implements. A bundle built for a newer one is refused. */
-export const HOST_API = 11
+export const HOST_API = 12
 
-/** The ids a plugin may require at host API 2 to 11 (API 1 bundles use the first ten; API 3, 4, 6, 7, 8, 9, 10 and 11 add no id, only kit exports; API 5 adds `react-native-webview`, native only). */
+/** The ids a plugin may require at host API 2 to 12 (API 1 bundles use the first ten; API 3, 4, 6, 7, 8, 9, 10, 11 and 12 add no id, only kit exports; API 5 adds `react-native-webview`, native only). */
 export const HOST_MODULE_IDS = [
   'react',
   'react-native',

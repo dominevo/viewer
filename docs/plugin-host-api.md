@@ -2,7 +2,7 @@
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 10 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 10 and refuses 11 with
+Versions 2 to 12 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 12 and refuses 13 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -408,3 +408,15 @@ KitDropZone(props):  { onFiles(files: KitPickedFile[]): void; disabled?: boolean
 ```
 
 An app built for 11 never runs on a shell without these exports: the viewer refuses a bundle whose `hostApi` is higher than its own.
+
+## Host API 12
+
+API 12 adds no module id: it widens the core `Timeline` with day paging, additively (planning#1270). An app that passes `loadDay` declares `hostApi: 12`; an older viewer ignores an unknown prop and would show only the first page, so the app must not rely on it.
+
+```
+Timeline(props):  { …; loadDay?(dayStartMs: number): Promise<TimelineItem[]>; onLoadDayError?(dayStartMs: number, error: unknown): void }
+```
+
+- Clustering needs no new prop: `merge: true` already folds items by the camera timeline's rule (`clusterByZoom`: one card covers the span its height spans at the zoom, members page in the card's carousel through `renderThumb` / `captionFor`). `flat` is only the plain look (no tilt, neutral border); it never changed placement.
+- `loadDay` is called with a LOCAL midnight when the scroll comes within one viewport of the oldest end of the axis. The first call is for the day just before `window.fromMs` (that day itself when `fromMs` is mid-day; repeated ids are dropped, the consumer's own items win). Its items join `items` and the axis grows to that midnight. At most one call is in flight; each day is asked once; at most 30 days are paged.
+- A new `loadDay` identity is a new query (a filter changed): paged days are dropped and paging starts over, so memoise it. A rejected day is not retried until then; `onLoadDayError` says which one failed, and the app decides whether to show it through `overlay`.
