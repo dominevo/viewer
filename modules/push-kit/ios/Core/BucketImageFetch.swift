@@ -39,7 +39,11 @@ public enum BucketImageFetch {
       log?.warning("bucket image not fetched", ["reason": reason])
       return .failed(reason)
     }
-    guard let credentials = credentials else { return fail("no-credentials") }
+    // No credential in the slot is the normal state until the hub issues one (planning#1285): info, not a warning.
+    guard let credentials = credentials else {
+      log?.info("bucket image not fetched", ["reason": "no-credentials"])
+      return .failed("no-credentials")
+    }
     guard let request = request(hash: hash, credentials: credentials) else { return fail("bad-request") }
     let response: HTTPResponse
     do { response = try await http.exchange(request) } catch { return fail(PushActionAccess.category(of: error)) }
