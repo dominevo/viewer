@@ -86,4 +86,18 @@ describe('a shell page over a framed app', () => {
     expect(useAppStore.getState().active.appId).toBeNull()
     expect(routerCalls()[0]?.target).toBe('/general-settings')
   })
+
+  it('the framed app\'s own tile over a shell page closes the page and keeps the app', () => {
+    setTestPathname('/general-settings')
+    const { result } = hook()
+    act(() => result.current.actions.goApp('net-tools'))
+    expect(useAppStore.getState().active.appId).toBe('net-tools')
+    expect(routerCalls().map((c) => [c.kind, c.target])).toEqual([['replace', '/cameras']])
+  })
+
+  it('the same tile with no shell page open is a no-op', () => {
+    const { result } = hook()
+    act(() => result.current.actions.goApp('net-tools'))
+    expect(routerCalls()).toEqual([])
+  })
 })

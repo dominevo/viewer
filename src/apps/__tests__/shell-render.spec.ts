@@ -95,6 +95,23 @@ describe('the shell rail', () => {
     expect(view.container.querySelector('[data-testid*="search"]')).toBeNull()
   })
 
+  it('over a framed app General settings is lit and the app tile is not; on the app itself the app is (planning#1267)', async () => {
+    // The lit entry wears one extra style class; read each entry's class in both states.
+    const classes = async (path: string): Promise<{ general: string; app: string }> => {
+      useAppStore.setState({ active: { appId: 'admin' } })
+      const view = mountScreen(React.createElement(ShellRail), { hub: HUB, pathname: path })
+      const app = await vi.waitFor(() => view.getByTestId('shell-app-admin'))
+      const out = { general: view.getByTestId('shell-general-settings').outerHTML, app: app.outerHTML }
+      view.unmount()
+      return out
+    }
+    const onApp = await classes('/cameras')
+    const overShell = await classes('/general-settings')
+    expect(overShell.general).not.toBe(onApp.general)
+    expect(overShell.app).not.toBe(onApp.app)
+    useAppStore.setState({ active: { appId: null } })
+  })
+
   it('the avatar opens the account sheet, not the full one', () => {
     const view = mountScreen(React.createElement(ShellRail), { hub: HUB })
     fireEvent.click(view.getByTestId('shell-avatar-button'))

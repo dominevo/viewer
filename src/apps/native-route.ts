@@ -86,7 +86,8 @@ export function planGoApp({ catalog, target, storeAppId, pathname }: GoAppInput)
     if (storeAppId === null && !onNative) return null
     return { appId: null, move: onNative ? { kind: 'replace', route: VIEWER_HOME_ROUTE } : null }
   }
-  if (storeAppId === target) return null
+  // Over a shell page the framed app's own tile closes the page and reveals the app (planning#1267).
+  if (storeAppId === target) return isShellScreenPath(pathname) ? { appId: target, move: { kind: 'replace', route: VIEWER_HOME_ROUTE } } : null
   return { appId: target, move: onNative ? { kind: 'replace', route: VIEWER_HOME_ROUTE } : null }
 }
 

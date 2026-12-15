@@ -16,6 +16,7 @@ import { frameOriginOf, type AppFrameProps } from './app-frame-types.js'
 import { bridgeChannel } from './bridge-channel.js'
 import { frameController } from './frame-controller.js'
 import { goBackInFrame } from './frame-back.js'
+import { useFrameShown } from './use-frame-shown.js'
 
 export function AppFrame({ uri, reloadKey, testID, onAppMessage, onFrameLoad }: AppFrameProps): React.JSX.Element {
   const { colors } = useTheme()
@@ -23,6 +24,8 @@ export function AppFrame({ uri, reloadKey, testID, onAppMessage, onFrameLoad }: 
   const origin = frameOriginOf(uri)
   const onMessage = useRef(onAppMessage)
   onMessage.current = onAppMessage
+  // Hidden under a shell page the frame answers no Back (planning#1267).
+  const shown = useFrameShown()
 
   useEffect(() => {
     if (origin === null) return undefined
@@ -32,13 +35,19 @@ export function AppFrame({ uri, reloadKey, testID, onAppMessage, onFrameLoad }: 
     }
     window.addEventListener('message', listener)
     const release = bridgeChannel.attach((message) => frame.current?.contentWindow?.postMessage(message, origin))
-    const releaseBack = frameController.attach(({ navigatedSinceLoad }) => goBackInFrame(frame.current?.contentWindow ?? null, navigatedSinceLoad))
     return () => {
       window.removeEventListener('message', listener)
       release()
-      releaseBack()
     }
   }, [origin])
+
+  useEffect(
+    () =>
+      shown
+        ? frameController.attach(({ navigatedSinceLoad }) => goBackInFrame(frame.current?.contentWindow ?? null, navigatedSinceLoad))
+        : undefined,
+    [shown],
+  )
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]} testID={testID}>

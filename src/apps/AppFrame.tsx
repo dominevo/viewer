@@ -19,23 +19,26 @@ import { useTheme } from '../theme/theme-provider.js'
 import { deliverToPageScript, frameOriginOf, navigationDecision, originGuardedScript, pathOnly, type AppFrameProps } from './app-frame-types.js'
 import { bridgeChannel } from './bridge-channel.js'
 import { frameController } from './frame-controller.js'
+import { useFrameShown } from './use-frame-shown.js'
 
 export function AppFrame({ uri, appId, injectedBefore, reloadKey, testID, onUnhandled, onAppMessage, onFrameLoad }: AppFrameProps): React.JSX.Element {
   const { colors } = useTheme()
   const ref = useRef<React.ComponentRef<typeof WebView>>(null)
   const canGoBack = useRef(false)
+  // Hidden under a shell page the frame answers no Back (planning#1267).
+  const shown = useFrameShown()
   const frameOrigin = useMemo(() => frameOriginOf(uri), [uri])
   const guardedInjection = useMemo(() => originGuardedScript(injectedBefore, frameOrigin), [injectedBefore, frameOrigin])
 
   useEffect(() => {
-    if (Platform.OS !== 'android') return undefined
+    if (Platform.OS !== 'android' || !shown) return undefined
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!canGoBack.current) return false
       ref.current?.goBack()
       return true
     })
     return () => sub.remove()
-  }, [])
+  }, [shown])
 
   // The drawer reaches the page through the channel while this frame is mounted.
   useEffect(
@@ -46,12 +49,14 @@ export function AppFrame({ uri, appId, injectedBefore, reloadKey, testID, onUnha
   // The top strip's Back walks the page's own history.
   useEffect(
     () =>
-      frameController.attach(async () => {
-        if (!canGoBack.current) return false
-        ref.current?.goBack()
-        return true
-      }),
-    [],
+      shown
+        ? frameController.attach(async () => {
+            if (!canGoBack.current) return false
+            ref.current?.goBack()
+            return true
+          })
+        : undefined,
+    [shown],
   )
 
   const external = useCallback(
