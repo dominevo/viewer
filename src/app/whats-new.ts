@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.105',
+    date: '2026-12-15',
+    notes: {
+      en: [
+        'Library: the Media tab is gone; exports and artifacts open the Library.',
+        'Notification history now lives in the Notifications app, per rule.',
+      ],
+      it: [
+        'Libreria: la scheda Media non c’è più; esportazioni e artefatti aprono la Libreria.',
+        'Lo storico delle notifiche ora è nell’app Notifiche, per regola.',
+      ],
+    },
+  },
+  {
     version: '0.1.104',
     date: '2026-12-15',
     notes: {
