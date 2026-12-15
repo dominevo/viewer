@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.107',
+    date: '2026-12-15',
+    notes: {
+      en: ['App timelines load the previous day as you scroll back.'],
+      it: ['Le timeline delle app caricano il giorno precedente mentre scorri indietro.'],
+    },
+  },
+  {
     version: '0.1.106',
     date: '2026-12-15',
     notes: {
