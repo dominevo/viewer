@@ -28,10 +28,9 @@ Rules worth knowing:
 
 An intent with no response to match is dropped on purpose: every writer (the extension, the app delegate) acts on a response, and expo-notifications replays that response on launch, so a real launch always has one; an intent without it is stale. The extension writes the intent under the request identifier iOS delivers to the app and marks the action handled, so the app's own copy of the forwarded response does not overwrite it. A `hub=` on a tap link survives only when it names a hub already saved in the app; otherwise it is dropped, so a payload can never reach the add-hub login.
 
-## Bucket images and the slim push (planning#1233)
+## Bucket images (planning#1233)
 
 - **Bucket image.** A push names a bucket's own image as `bi = asset:<hash12>` (the hub's 12-hex content hash of its normalised PNG). The app downloads the images it lacks on every bucket sync (`src/notifications/registration/bucket-images.ts`), writes them with `writeBucketImage` into the app group (`BucketImageStore`, `bucket-images/<hash>.png`, extensions read only) and prunes the ones no bucket names. `BucketAvatar` (communication-style avatar) and the content-extension header draw the file; a missing file falls back to the glyph. The bucket cache names `asset:` only for an image that is on the device, so a failed download never costs the glyph. Android: not done (no messaging-service reader yet).
-- **Slim push.** A notification over the relay budget travels with `fx = { u: [https addresses], k: ticket }` in its sealed part (`FetchTicket`). The service extension POSTs `{ k }` to each address in turn (Bearer = the slot's access token; `FullNotificationFetcher`, 10 s budget) and expects `{ e: <sealed envelope of the full payload> }`, which it opens with the same key as any push. 401/403/404/409/410 end the walk (the ticket will not improve elsewhere); any failure shows the slim content, logs the reason and marks `userInfo[pushKitSlim]`.
 
 ## Live attachment
 

@@ -70,18 +70,16 @@ final class NotificationService: UNNotificationServiceExtension {
     let candidates = loadCandidates(config: config, fingerprint: fingerprint)
     let hasSealedPart = Self.hasSealedPart(request.content.userInfo)
     var openedBy: PushSlot?
-    var openedPlaintext: Data?
 
     if hasSealedPart && candidates.isEmpty {
       return fallback(content, reason: .missingKey, flag: failureFlag)
     }
 
-    var payload: PushPayload
+    let payload: PushPayload
     do {
       payload = try PushPayload.parse(userInfo: request.content.userInfo) { sealed in
         let opened = try PushKeyResolver.decrypt(sealed, candidates: candidates)
         openedBy = opened.slot
-        openedPlaintext = opened.data
         return opened.data
       }
     } catch {
@@ -92,17 +90,13 @@ final class NotificationService: UNNotificationServiceExtension {
     let slot = openedBy ?? candidates.first?.slot ?? .legacy
     content.userInfo[PushKitUserInfo.slot] = slot.id
     let registration = RegistrationStore(config: config, slot: slot)
-    let token = (try? registration.accessToken()) ?? nil
-    if let ticket = openedPlaintext.flatMap(FetchTicket.parse(sealedPlaintext:)) {
-      payload = await expandSlim(
-        payload, ticket: ticket, token: token, request: request, candidates: candidates, content: content)
-    }
     log.info(LogRedaction.summary(of: payload))
     if payload.droppedActionCount > 0 {
       log.warning("actions with an unknown type were dropped", ["count": payload.droppedActionCount])
     }
 
     apply(payload, to: content)
+    let token = (try? registration.accessToken()) ?? nil
     await registerButtons(payload, config: config, token: token, content: content)
     handOverLive(payload, to: content)
     handOverMedia(payload, to: content)
@@ -117,33 +111,6 @@ final class NotificationService: UNNotificationServiceExtension {
     guard let sender = payload.senderDescriptor(bucket: bucket) else { return content }
     let avatar = sender.bucket.flatMap { BucketAvatar.pngData(for: $0, store: BucketImageStore(config: config)) }
     return await CommunicationNotification.apply(to: content, sender: sender, avatar: avatar, log: log)
-  }
-
-  /// A slim push stands for a notification too big for the relay: the full one is fetched from the hub with the
-  /// ticket. Any failure leaves the slim content on screen and says why; the app can still open the full one.
-  private func expandSlim(
-    _ slim: PushPayload, ticket: FetchTicket, token: String?, request: UNNotificationRequest,
-    candidates: [PushKeyCandidate], content: UNMutableNotificationContent
-  ) async -> PushPayload {
-    switch await FullNotificationFetcher.live().fetch(ticket, token: token) {
-    case .failure(let failure):
-      log.warning("full notification not fetched; showing the slim one", ["reason": failure.reason])
-      content.userInfo[PushKitUserInfo.slim] = true
-      return slim
-    case .success(let sealed):
-      var info = request.content.userInfo
-      info["enc"] = sealed
-      info.removeValue(forKey: "e")
-      do {
-        let full = try PushPayload.parse(userInfo: info) { try PushKeyResolver.decrypt($0, candidates: candidates).data }
-        log.info("full notification fetched", ["hosts": ticket.urls.count])
-        return full
-      } catch {
-        log.warning("full notification could not be opened; showing the slim one", ["error": "\(error)"])
-        content.userInfo[PushKitUserInfo.slim] = true
-        return slim
-      }
-    }
   }
 
   private static func hasSealedPart(_ userInfo: [AnyHashable: Any]) -> Bool {

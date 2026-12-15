@@ -17,9 +17,6 @@ public enum PushKitUserInfo {
   public static let media = "pushKitMedia"
   /// `[String: String]`, the resolved bucket face (`BucketIdentity.userInfoValue`): the content extension draws its icon.
   public static let bucket = "pushKitBucket"
-  /// `true` when the full notification could not be fetched and the slim one is shown (planning#1233); the app can
-  /// still open the full one from the hub.
-  public static let slim = "pushKitSlim"
   /// The key slot that opened the push: its endpoint and token serve the buttons.
   public static let slot = "pushKitSlot"
 }
