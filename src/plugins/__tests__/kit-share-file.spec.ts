@@ -13,6 +13,7 @@ const ctl = vi.hoisted(() => ({
   accept: true,
   written: [] as { uri: string; text: string }[],
   writeFails: false,
+  ops: [] as string[],
 }))
 
 vi.mock('react-native', () => ({ Platform: { get OS() { return ctl.os } } }))
@@ -24,6 +25,8 @@ vi.mock('../../lib/share-file.js', () => ({
 vi.mock('expo-file-system/legacy', () => ({
   cacheDirectory: 'file:///cache/',
   EncodingType: { UTF8: 'utf8' },
+  deleteAsync: async (uri: string) => void ctl.ops.push(`delete ${uri}`),
+  makeDirectoryAsync: async (uri: string) => void ctl.ops.push(`mkdir ${uri}`),
   writeAsStringAsync: async (uri: string, text: string) => {
     if (ctl.writeFails) throw new Error('disk full')
     ctl.written.push({ uri, text })
@@ -39,6 +42,7 @@ beforeEach(() => {
   ctl.saved.length = 0
   ctl.shared.length = 0
   ctl.written.length = 0
+  ctl.ops.length = 0
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:test', revokeObjectURL: () => undefined }))
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -53,8 +57,9 @@ describe('shareKitFile', () => {
   it('writes a cache file and opens the share sheet on the phone', async () => {
     ctl.os = 'ios'
     expect(await shareKitFile({ name: 'rules.csv', mimeType: 'text/csv', text: 'a,b' })).toBe('shared')
-    expect(ctl.written).toEqual([{ uri: 'file:///cache/rules.csv', text: 'a,b' }])
-    expect(ctl.shared).toEqual([{ uri: 'file:///cache/rules.csv', mime: 'text/csv', fileName: 'rules.csv' }])
+    expect(ctl.written).toEqual([{ uri: 'file:///cache/kit-share/rules.csv', text: 'a,b' }])
+    expect(ctl.ops).toEqual(['delete file:///cache/kit-share/', 'mkdir file:///cache/kit-share/'])
+    expect(ctl.shared).toEqual([{ uri: 'file:///cache/kit-share/rules.csv', mime: 'text/csv', fileName: 'rules.csv' }])
   })
 
   it('says failed when the share sheet or the download refuses, or the file cannot be written', async () => {

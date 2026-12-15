@@ -131,7 +131,7 @@ function inlineRuns(text: string, style: Style, into: KitRichRun[]): void {
 function trimRuns(runs: readonly KitRichRun[]): KitRichRun[] {
   const out = runs.map((run) => ({ ...run }))
   while (out.length > 0 && out[0] !== undefined && /^\s*$/.test(out[0].text)) out.shift()
-  while (out.length > 0 && out[out.length - 1] !== undefined && /^\s*$/.test((out[out.length - 1] as KitRichRun).text)) out.pop()
+  for (let tail = out[out.length - 1]; tail !== undefined && /^\s*$/.test(tail.text); tail = out[out.length - 1]) out.pop()
   const first = out[0]
   if (first !== undefined) out[0] = { ...first, text: first.text.replace(/^\s+/, '') }
   const lastRun = out[out.length - 1]

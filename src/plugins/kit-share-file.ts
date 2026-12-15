@@ -31,6 +31,9 @@ export function safeFileName(name: string): string {
   return cleaned === '' ? 'file' : cleaned.slice(0, 120)
 }
 
+/** The cache subfolder shared files are written to. */
+const SHARE_FOLDER = 'kit-share/'
+
 /** How long a web blob address stays valid after the download starts. */
 const BLOB_URL_LIFETIME_MS = 10_000
 
@@ -46,7 +49,11 @@ async function shareOnWeb({ name, mimeType, text }: KitShareFileRequest): Promis
 
 async function shareOnNative({ name, mimeType, text }: KitShareFileRequest): Promise<KitShareFileResult> {
   const fileName = safeFileName(name)
-  const uri = `${FileSystem.cacheDirectory ?? ''}${fileName}`
+  const folder = `${FileSystem.cacheDirectory ?? ''}${SHARE_FOLDER}`
+  // Earlier shared files are not kept: the folder is emptied before each write.
+  await FileSystem.deleteAsync(folder, { idempotent: true })
+  await FileSystem.makeDirectoryAsync(folder, { intermediates: true })
+  const uri = `${folder}${fileName}`
   await FileSystem.writeAsStringAsync(uri, text, { encoding: FileSystem.EncodingType.UTF8 })
   return (await shareFile({ uri, mime: mimeType, fileName })) ? 'shared' : 'failed'
 }

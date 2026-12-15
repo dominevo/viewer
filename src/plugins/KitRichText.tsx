@@ -19,7 +19,7 @@ export interface KitRichTextProps {
   readonly size?: number
   /** Draw in the muted foreground instead of the strong one. */
   readonly muted?: boolean
-  /** Cut the text at this many lines (the first paragraph or list item that does not fit); absent = no cut. */
+  /** Cut each paragraph and each list item at this many lines (it is not a limit on the whole body); absent = no cut. */
   readonly numberOfLines?: number
   readonly selectable?: boolean
   /** Called instead of opening the link, with its address. */
