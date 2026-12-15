@@ -42,6 +42,8 @@ function resolveOptions(expoConfig, props = {}) {
     watchDisplayName: props.watchDisplayName || "Dominevo",
     watchBundleSuffix: props.watchBundleSuffix || "watchkitapp",
     watchDeploymentTarget: props.watchDeploymentTarget || "11.0",
+    // The 1024 px icon the watch AppIcon is derived from, relative to the project root.
+    watchIcon: props.watchIcon || "./assets/images/icon.png",
   };
 
   if (!["production", "development", "none"].includes(options.appAttestEnvironment)) {
@@ -276,6 +278,20 @@ function watchSpec(options) {
     bundleSuffix: options.watchBundleSuffix,
     folders: ["Watch"],
     infoPlist: watchInfoPlist(options),
+    assetCatalog: WATCH_ASSET_CATALOG,
+  };
+}
+
+const WATCH_ASSET_CATALOG = "Assets.xcassets";
+
+/** The catalog's two Contents.json files: a single-size 1024 watchOS AppIcon (no alpha, written by the plugin). */
+function watchAssetContents(iconFileName) {
+  return {
+    catalog: { info: { author: "xcode", version: 1 } },
+    appIcon: {
+      images: [{ filename: iconFileName, idiom: "universal", platform: "watchos", size: "1024x1024" }],
+      info: { author: "xcode", version: 1 },
+    },
   };
 }
 
@@ -317,6 +333,8 @@ module.exports = {
   contentExtensionStoryboard,
   extensionSpecs,
   watchSpec,
+  watchAssetContents,
+  WATCH_ASSET_CATALOG,
   watchInfoPlist,
   watchEntitlements,
   INTENT_ACTIVITY,

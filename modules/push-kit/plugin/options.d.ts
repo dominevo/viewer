@@ -30,6 +30,8 @@ export interface PushKitPluginProps {
   watchBundleSuffix?: string
   /** Default `11.0`. */
   watchDeploymentTarget?: string
+  /** 1024 px source of the watch AppIcon, relative to the project root. Default `./assets/images/icon.png`. */
+  watchIcon?: string
   /** The caller name when a ring names no camera. Default `Doorbell`. */
   ringCallerLabel?: string
 }
@@ -58,6 +60,7 @@ export interface PushKitOptions {
   watchDisplayName: string
   watchBundleSuffix: string
   watchDeploymentTarget: string
+  watchIcon: string
 }
 
 export type Entitlements = Record<string, unknown>
@@ -74,6 +77,11 @@ export function extensionEntitlements(options: PushKitOptions): Entitlements
 export function extensionInfoPlist(options: PushKitOptions): Record<string, unknown>
 export function contentExtensionInfoPlist(options: PushKitOptions): Record<string, unknown>
 export function watchSpec(options: PushKitOptions): ExtensionSpec | null
+export const WATCH_ASSET_CATALOG: string
+export function watchAssetContents(iconFileName: string): {
+  catalog: Record<string, unknown>
+  appIcon: Record<string, unknown>
+}
 export function watchInfoPlist(options: PushKitOptions): Record<string, unknown>
 export function watchEntitlements(options: PushKitOptions): Entitlements
 export interface ExtensionSpec {

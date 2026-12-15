@@ -14,6 +14,7 @@
 const fs = require("fs");
 const path = require("path");
 const plist = require("@expo/plist").default;
+const sharp = require("sharp");
 const {
   withEntitlementsPlist,
   withInfoPlist,
@@ -29,6 +30,7 @@ const {
   extensionSpecs,
   watchSpec,
   watchEntitlements,
+  watchAssetContents,
   INTENT_ACTIVITY,
   unique,
 } = require("./options");
@@ -58,7 +60,7 @@ function withPushKit(config, props) {
     return cfg;
   });
 
-  config = withXcodeProject(config, (cfg) => {
+  config = withXcodeProject(config, async (cfg) => {
     const iosRoot = cfg.modRequest.platformProjectRoot;
     for (const spec of extensionSpecs(options)) {
       const extensionDir = path.join(iosRoot, spec.name);
@@ -88,6 +90,7 @@ function withPushKit(config, props) {
       fs.mkdirSync(watchDir, { recursive: true });
       fs.writeFileSync(path.join(watchDir, "Info.plist"), plist.build(watch.infoPlist));
       fs.writeFileSync(path.join(watchDir, `${watch.name}.entitlements`), plist.build(watchEntitlements(options)));
+      await writeWatchAssets(watchDir, watch, path.resolve(cfg.modRequest.projectRoot, options.watchIcon));
       addWatchTarget(cfg.modResults, {
         options,
         spec: watch,
@@ -109,6 +112,17 @@ function appIconSource(cfg) {
   if (typeof icon !== "string" || !icon.toLowerCase().endsWith(".png")) return undefined;
   const resolved = path.resolve(cfg.modRequest.projectRoot, icon);
   return fs.existsSync(resolved) ? resolved : undefined;
+}
+
+/** The AppIcon is the app's own 1024 px icon with the alpha channel dropped (store validation refuses one). */
+async function writeWatchAssets(watchDir, watch, iconPath) {
+  if (!fs.existsSync(iconPath)) throw new Error(`push-kit: watch icon not found: ${iconPath}`);
+  const iconSet = path.join(watchDir, watch.assetCatalog, "AppIcon.appiconset");
+  fs.mkdirSync(iconSet, { recursive: true });
+  const contents = watchAssetContents("icon.png");
+  fs.writeFileSync(path.join(watchDir, watch.assetCatalog, "Contents.json"), JSON.stringify(contents.catalog, null, 2));
+  fs.writeFileSync(path.join(iconSet, "Contents.json"), JSON.stringify(contents.appIcon, null, 2));
+  await sharp(iconPath).resize(1024, 1024).removeAlpha().png().toFile(path.join(iconSet, "icon.png"));
 }
 
 /** EAS must know each extra App ID to create its profile. */
@@ -137,3 +151,4 @@ function withEasExtension(config, options) {
 }
 
 module.exports = withPushKit;
+module.exports.withEasExtension = withEasExtension;

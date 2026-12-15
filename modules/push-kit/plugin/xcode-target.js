@@ -175,6 +175,7 @@ function addWatchTarget(project, { options, spec, iosRoot, kitIosDir, version, b
   const generatedGroup = project.pbxCreateGroup(name, name);
   project.addFile("Info.plist", generatedGroup);
   project.addFile(`${name}.entitlements`, generatedGroup);
+  if (spec.assetCatalog) addAssetCatalog(project, spec.assetCatalog, generatedGroup, target.uuid);
   attachToMainGroup(project, generatedGroup, name);
 
   const relativeKit = path.relative(iosRoot, kitIosDir).split(path.sep).join("/");
@@ -187,6 +188,9 @@ function addWatchTarget(project, { options, spec, iosRoot, kitIosDir, version, b
   }
 
   const common = {
+    ASSETCATALOG_COMPILER_APPICON_NAME: "AppIcon",
+    // The project-level list names the iOS app's alternate icons; this catalog has none of them.
+    ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: q(""),
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "YES",
     CODE_SIGN_ENTITLEMENTS: q(`${name}/${name}.entitlements`),
     CODE_SIGN_STYLE: "Automatic",
@@ -217,6 +221,13 @@ function addWatchTarget(project, { options, spec, iosRoot, kitIosDir, version, b
   }
 
   project.addTargetAttribute("DevelopmentTeam", options.teamId, target);
+}
+
+/** The catalog is a RESOURCE of the watch target, typed as a catalog so Xcode compiles it (and its AppIcon). */
+function addAssetCatalog(project, fileName, group, targetUuid) {
+  const added = project.addResourceFile(fileName, { target: targetUuid }, group);
+  if (!added) throw new Error(`push-kit: no file reference for ${fileName}`);
+  project.pbxFileReferenceSection()[added.fileRef].lastKnownFileType = "folder.assetcatalog";
 }
 
 function attachToMainGroup(project, groupKey, comment) {

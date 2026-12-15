@@ -169,6 +169,11 @@ describe('the watch app target in the project', () => {
     }
     const sources = target.buildPhases.map((p: { value: string }) => objects.PBXSourcesBuildPhase[p.value]).find(Boolean)
     expect(sources.files.length).toBeGreaterThan(0)
+    const catalog = Object.values(objects.PBXFileReference).find(
+      (r) => typeof r === 'object' && String((r as { path?: string }).path).includes('Assets.xcassets'),
+    ) as { lastKnownFileType: string }
+    expect(catalog.lastKnownFileType).toBe('folder.assetcatalog')
+    expect(configs.every((c) => c.buildSettings.ASSETCATALOG_COMPILER_APPICON_NAME === 'AppIcon')).toBe(true)
   })
 
   it('is embedded in the iOS app through the Watch content phase', () => {
@@ -183,11 +188,25 @@ describe('the watch app target in the project', () => {
     expect(embed.files).toHaveLength(1)
   })
 
-  it('does nothing the second time', () => {
-    const project = build()
-    const count = () => Object.keys(project.hash.project.objects.PBXNativeTarget).length
-    const before = count()
-    addWatchTarget(project, { options, spec, iosRoot: os.tmpdir(), kitIosDir: KIT, version: '1.0.0', buildNumber: '1' })
-    expect(count()).toBe(before)
+  it('adds exactly one target and one embed phase when run again on the written, re-parsed project', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-watch-'))
+    const first = minimalProject(dir)
+    const input = { options, spec, iosRoot: dir, kitIosDir: KIT, version: '1.0.0', buildNumber: '1' }
+    addWatchTarget(first, input)
+    const file = path.join(dir, 'project.pbxproj')
+    fs.writeFileSync(file, first.writeSync())
+    const second = xcode.project(file)
+    second.parseSync()
+    addWatchTarget(second, input)
+    const objects = second.hash.project.objects
+    const unquote = (v: unknown) => String(v).replace(/"/g, '')
+    const targets = Object.entries(objects.PBXNativeTarget).filter(
+      ([k, t]) => !k.endsWith('_comment') && unquote((t as { name: string }).name) === options.watchName,
+    )
+    expect(targets).toHaveLength(1)
+    const embeds = Object.entries(objects.PBXCopyFilesBuildPhase).filter(
+      ([k, p]) => !k.endsWith('_comment') && unquote((p as { name: string }).name) === 'Embed Watch Content',
+    )
+    expect(embeds).toHaveLength(1)
   })
 })

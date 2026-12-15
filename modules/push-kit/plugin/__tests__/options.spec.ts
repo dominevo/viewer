@@ -14,6 +14,9 @@ import {
   watchInfoPlist,
   watchSpec,
 } from '../options'
+import { createRequire } from 'node:module'
+
+const { withEasExtension } = createRequire(import.meta.url)('../index')
 
 const ios = { bundleIdentifier: 'app.example.viewer', appleTeamId: 'TEAM123456' }
 
@@ -226,6 +229,39 @@ describe('push kit plugin options', () => {
     it('refuses a target name or suffix that would collide with an extension', () => {
       expect(() => resolveOptions({ ios }, { watch: true, watchName: 'PushKitNotificationService' })).toThrow(/target name/)
       expect(() => resolveOptions({ ios }, { watch: true, watchBundleSuffix: 'PushKitNotificationContent' })).toThrow(/suffix/)
+    })
+  })
+
+  describe('the EAS extension list', () => {
+    type EasEntry = { targetName: string; bundleIdentifier: string; entitlements: unknown }
+    const entriesOf = (config: { extra: { eas: { build: { experimental: { ios: { appExtensions: EasEntry[] } } } } } }) =>
+      config.extra.eas.build.experimental.ios.appExtensions
+
+    it('lists only the two extensions when the watch is off', () => {
+      const options = resolveOptions({ ios })
+      const entries = entriesOf(withEasExtension({}, options))
+      expect(entries.map((e) => e.targetName)).toEqual([options.extensionName, options.contentExtensionName])
+      expect(entries.map((e) => e.bundleIdentifier)).toEqual([
+        'app.example.viewer.PushKitNotificationService',
+        'app.example.viewer.PushKitNotificationContent',
+      ])
+      expect(JSON.stringify(entries)).not.toContain('watchkitapp')
+    })
+
+    it('adds the watch App ID with the shared entitlements when the watch is on, and keeps the rest unchanged', () => {
+      const off = resolveOptions({ ios })
+      const on = resolveOptions({ ios }, { watch: true })
+      const base = { name: 'x', extra: { other: 1 } }
+      const offOut = withEasExtension(base, off)
+      const onOut = withEasExtension(base, on)
+      expect(onOut.extra.other).toBe(1)
+      const watchEntry = entriesOf(onOut).find((e) => e.targetName === on.watchName)
+      expect(watchEntry).toEqual({
+        targetName: 'DominevoWatch',
+        bundleIdentifier: 'app.example.viewer.watchkitapp',
+        entitlements: watchEntitlements(on),
+      })
+      expect(entriesOf(onOut).filter((e) => e.targetName !== on.watchName)).toEqual(entriesOf(offOut))
     })
   })
 })
