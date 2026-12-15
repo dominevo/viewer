@@ -147,6 +147,17 @@ public struct SenderDescriptor: Equatable {
 }
 
 extension PushPayload {
+  /// This payload with the hub base and capability of `other` where it has none of its own.
+  func inheritingHubAccess(from other: PushPayload) -> PushPayload {
+    guard hub == nil, capability == nil, other.hub != nil || other.capability != nil else { return self }
+    return PushPayload(
+      notificationId: notificationId, bucket: bucket, messageId: messageId, deliveryType: deliveryType,
+      skipSendMessageIntent: skipSendMessageIntent, selfDownload: selfDownload, wasEncrypted: wasEncrypted,
+      threadId: threadId, title: title, body: body, subtitle: subtitle, attachments: attachments,
+      tapAction: tapAction, actions: actions, tags: tags, droppedActionCount: droppedActionCount,
+      hub: other.hub, capability: other.capability, more: more)
+  }
+
   /// nil means "deliver as a plain notification": the sender asked to skip the
   /// style, the content is a self-download stub, or there is no sender
   /// identity (no bucket id) or no name to show. A resolved

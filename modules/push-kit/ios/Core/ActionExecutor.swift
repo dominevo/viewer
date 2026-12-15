@@ -214,7 +214,8 @@ public final class ActionExecutor {
       log?.info("action finished", ["action": type.rawValue, "host": url.host ?? "", "status": response.status])
       guard (200..<300).contains(response.status) else {
         log?.warning("the hub refused a typed action", ["action": type.rawValue, "status": response.status])
-        return .failed("http-\(response.status)")
+        // A rate limit is a transient refusal, handled like a lost connection.
+        return .failed(response.status == 429 ? "network" : "http-\(response.status)")
       }
       let answer = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any]
       if answer?["ok"] as? Bool == false {
@@ -224,7 +225,7 @@ public final class ActionExecutor {
       }
       return .completed
     } catch {
-      log?.warning("action request failed", ["action": type.rawValue, "host": url.host ?? "", "reason": "\(error)"])
+      log?.warning("action request failed", ["action": type.rawValue, "host": url.host ?? "", "reason": PushActionAccess.category(of: error)])
       return .failed("network")
     }
   }
@@ -299,6 +300,22 @@ public struct PushActionAccess: Equatable {
     else { return nil }
     self.hub = hub.hasSuffix("/") ? String(hub.dropLast()) : hub
     self.key = key
+  }
+
+  /// A reason category for the log; the error text itself may carry a URL.
+  public static func category(of error: Error) -> String {
+    guard let code = (error as? URLError)?.code else { return "other" }
+    switch code {
+    case .timedOut: return "timeout"
+    case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+      .dataNotAllowed, .internationalRoamingOff:
+      return "offline"
+    case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+      .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .clientCertificateRejected,
+      .clientCertificateRequired:
+      return "tls"
+    default: return "other"
+    }
   }
 
   public init?(userInfo: [AnyHashable: Any]) {

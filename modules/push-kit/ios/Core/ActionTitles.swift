@@ -26,6 +26,5 @@ public enum ActionTitles {
 
 /// The hub route a typed action is posted to.
 public enum PushActionRoute {
-  /// Pending the hub route: the path is not final until the hub ships it.
-  public static let path = "/api/push/action"
+  public static let path = "/addon/provider-personal-devices/action"
 }

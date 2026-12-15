@@ -233,4 +233,96 @@ final class PushActionTests: XCTestCase {
     XCTAssertEqual(result, payload)
     XCTAssertTrue(http.requests.isEmpty)
   }
+
+  // MARK: review follow-ups
+
+  func testRoutePathIsTheHubsFinalRoute() {
+    XCTAssertEqual(PushActionRoute.path, "/addon/provider-personal-devices/action")
+  }
+
+  func testRateLimitIsTreatedLikeANetworkFailure() async throws {
+    let http = BodyHTTP()
+    http.status = 429
+    let o = await executor(http).outcome(actionIdentifier: "pk.0", userInfo: try tapInfo(["t": "SNOOZE", "v": 5]))
+    XCTAssertEqual(o, .failed("network"))
+    http.status = 400
+    let bad = await executor(http).outcome(actionIdentifier: "pk.0", userInfo: try tapInfo(["t": "SNOOZE", "v": 5]))
+    XCTAssertEqual(bad, .failed("http-400"))
+  }
+
+  func testNetworkErrorCategoriesNeverCarryTheErrorText() {
+    XCTAssertEqual(PushActionAccess.category(of: URLError(.timedOut)), "timeout")
+    XCTAssertEqual(PushActionAccess.category(of: URLError(.notConnectedToInternet)), "offline")
+    XCTAssertEqual(PushActionAccess.category(of: URLError(.serverCertificateUntrusted)), "tls")
+    XCTAssertEqual(PushActionAccess.category(of: URLError(.badURL)), "other")
+    XCTAssertEqual(PushActionAccess.category(of: PushPayloadError.decryptionFailed), "other")
+  }
+
+  func testMoreSupersedesEverythingIncludingTheTrimmedActions() async throws {
+    let blob = try JSONSerialization.data(
+      withJSONObject: ["tit": "short", "more": moreURL, "act": [["t": "DELETE"]]])
+    let info: [AnyHashable: Any] = ["e": "t", "n": n, "f": "FP", "act": [["t": "MARK_AS_READ"]]]
+    let payload = try PushPayload.parse(userInfo: info) { _ in blob }
+    XCTAssertEqual(payload.actions.map(\.type), [.delete, .markAsRead])
+    let http = BodyHTTP()
+    http.body = Data(#"{"e":"full-sealed"}"#.utf8)
+    let seen = EventLog()
+    let result = await PushMore.resolve(payload, userInfo: info, http: http, open: { sealed in
+      seen.add(sealed)
+      return try JSONSerialization.data(withJSONObject: ["tit": "Full", "act": [["t": "SNOOZE", "v": 10]]])
+    })
+    XCTAssertEqual(result.title, "Full")
+    XCTAssertEqual(result.actions.map(\.type), [.snooze])
+    XCTAssertEqual(result.notificationId, n)
+  }
+
+  func testTrimmedHubAndKeySurviveAFullPayloadWithoutThem() async throws {
+    let blob = try JSONSerialization.data(
+      withJSONObject: ["more": moreURL, "h": "https://hub.example.test", "k": "KEY"])
+    let info: [AnyHashable: Any] = ["e": "t", "n": n]
+    let payload = try PushPayload.parse(userInfo: info) { _ in blob }
+    let http = BodyHTTP()
+    http.body = Data(#"{"e":"x"}"#.utf8)
+    let without = await PushMore.resolve(payload, userInfo: info, http: http, open: { _ in
+      try JSONSerialization.data(withJSONObject: ["tit": "Full"])
+    })
+    XCTAssertEqual(without.title, "Full")
+    XCTAssertEqual(without.hub, "https://hub.example.test")
+    XCTAssertEqual(without.capability, "KEY")
+    let own = await PushMore.resolve(payload, userInfo: info, http: http, open: { _ in
+      try JSONSerialization.data(withJSONObject: ["h": "https://other.example.test", "k": "K2"])
+    })
+    XCTAssertEqual(own.hub, "https://other.example.test")
+    XCTAssertEqual(own.capability, "K2")
+  }
+
+  func testOversizedOrEmptyMoreBodiesFallBack() async throws {
+    let (payload, info) = try trimmed()
+    let big = BodyHTTP()
+    big.body = Data(#"{"e":"full-sealed","pad":""#.utf8) + Data(repeating: 0x61, count: 256 * 1024) + Data(#""}"#.utf8)
+    let r1 = await PushMore.resolve(payload, userInfo: info, http: big, open: { try self.full($0) })
+    XCTAssertEqual(r1, payload)
+    let empty = BodyHTTP()
+    empty.body = Data(#"{"e":""}"#.utf8)
+    let r2 = await PushMore.resolve(payload, userInfo: info, http: empty, open: { _ in try self.full("full-sealed") })
+    XCTAssertEqual(r2, payload)
+  }
+
+  func testHttpHubDropsTypedActions() throws {
+    XCTAssertNil(PushActionAccess(hub: "http://hub.example.test", key: "K"))
+    let p = try parse(["h": "http://hub.example.test", "k": "K", "act": [["t": "SNOOZE", "v": 5]]])
+    let built = ActionCategoryBuilder.build(
+      categoryId: "C", actions: p.actions, hasToken: false,
+      hasHubAccess: PushActionAccess(hub: p.hub, key: p.capability) != nil)
+    XCTAssertEqual(built.dropped, [DroppedAction(type: .snooze, reason: "hub-access-required")])
+  }
+
+  func testNavigateRuleButtonIsUnchanged() throws {
+    let p = try parse(["act": [["t": 4, "v": "https://viewer.example.test/c/1", "title": "Open camera"]]])
+    XCTAssertEqual(p.actions.count, 1)
+    XCTAssertFalse(p.actions[0].typed)
+    XCTAssertEqual(p.actions[0].resolve(hasToken: false), .navigate(destination: "https://viewer.example.test/c/1"))
+    let named = try parse(["act": [["t": "NAVIGATE", "v": "https://viewer.example.test/c/1", "title": "x"]]])
+    XCTAssertEqual(named.droppedActionCount, 1, "NAVIGATE is not a typed action name")
+  }
 }
