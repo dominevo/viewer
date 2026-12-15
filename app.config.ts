@@ -217,8 +217,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         // A doorbell press rings as a system call (planning#972): call-push registration and the `voip` background
         // mode. Every call push is reported to the system as a call, so only a real ring is ever sent on that class.
         ring: true,
-        // Off until the watch App ID credentials exist (planning#1242); then true: `<bundle id>.watchkitapp`.
-        watch: false,
+        // The watchOS app `<bundle id>.watchkitapp` (planning#1242): its App ID and profile exist only for the production bundle id, not the `.dev` variant.
+        watch: !bundleIdentifier.endsWith(".dev"),
       },
     ],
     // The system share sheet as an entry (planning#1264): an iOS Share Extension (bundle id `<bundle id>.ShareTarget`,
