@@ -142,11 +142,12 @@ public struct SenderDescriptor: Equatable {
 extension PushPayload {
   /// nil means "deliver as a plain notification": the sender asked to skip the
   /// style, the content is a self-download stub, or there is no sender
-  /// identity (no bucket id, no thread id) or no name to show. A resolved
+  /// identity (no bucket id) or no name to show. A resolved
   /// `bucket` names the sender; without one the title does, as before.
   public func senderDescriptor(bucket resolved: BucketIdentity? = nil) -> SenderDescriptor? {
     guard !skipSendMessageIntent, !selfDownload else { return nil }
-    guard let senderId = bucketId ?? threadId else { return nil }
+    // Only a bucket makes a sender: a push with no bucket id (a per-phone push) stays a plain notification.
+    guard let senderId = bucketId else { return nil }
     guard let name = resolved?.name ?? title, !name.isEmpty else { return nil }
     var lines: [String] = []
     if resolved != nil, let title = title, !title.isEmpty, title != name { lines.append(title) }

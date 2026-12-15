@@ -3,7 +3,7 @@ import Foundation
 /// The closed glyph list a bucket may carry (`bi` = `glyph:<name>`). `asset:<id>` is reserved and an unknown name is
 /// not guessed at: both resolve to no glyph, and the notification keeps the app icon.
 public enum BucketGlyph: String, CaseIterable, Equatable {
-  case bell, shield, alarm, home, camera, door, package, car, flame, droplet, thermometer, users, star, megaphone
+  case bell, shield, alarm, home, camera, door, package, car, flame, droplet, thermometer, users, star, megaphone, gear
 
   public var symbolName: String {
     switch self {
@@ -21,6 +21,7 @@ public enum BucketGlyph: String, CaseIterable, Equatable {
     case .users: return "person.2.fill"
     case .star: return "star.fill"
     case .megaphone: return "megaphone.fill"
+    case .gear: return "gearshape.fill"
     }
   }
 
@@ -61,6 +62,24 @@ public struct BucketIdentity: Equatable {
     let digits = colorHex.dropFirst()
     let value = UInt32(digits, radix: 16) ?? 0x3B82F6
     return (Double((value >> 16) & 0xFF) / 255, Double((value >> 8) & 0xFF) / 255, Double(value & 0xFF) / 255)
+  }
+}
+
+extension BucketIdentity {
+  /// The `userInfo` value the service extension hands the content extension (the payload is sealed there).
+  public var userInfoValue: [String: String] {
+    var value = ["n": name, "c": colorHex]
+    if let glyph = glyph { value["g"] = glyph.rawValue }
+    return value
+  }
+
+  /// The bucket a service extension left in `userInfo`; nil when none, or without a name.
+  public init?(userInfo: [AnyHashable: Any]) {
+    guard let value = userInfo[PushKitUserInfo.bucket] as? [String: String], let name = value["n"], !name.isEmpty
+    else { return nil }
+    self.init(
+      id: "", name: name, glyph: value["g"].flatMap { BucketGlyph(rawValue: $0) },
+      colorHex: BucketIdentity.validColor(value["c"]) ?? BucketIdentity.defaultColor)
   }
 }
 

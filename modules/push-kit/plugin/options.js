@@ -180,6 +180,7 @@ function contentExtensionInfoPlist(options) {
 }
 
 const STORYBOARD_NAME = "MainInterface";
+const APP_ICON_FILE = "PushKitAppIcon.png";
 
 /**
  * The storyboard the content extension launches from: one scene, the controller by class name and the target's
@@ -236,6 +237,9 @@ function extensionSpecs(options) {
       folders: ["Core", "ContentExtension"],
       infoPlist: contentExtensionInfoPlist(options),
       storyboard: { fileName: `${STORYBOARD_NAME}.storyboard`, contents: contentExtensionStoryboard(options) },
+      // The expanded header's icon when the push has no bucket face: an extension bundles no AppIcon, so the app's
+      // own PNG icon is copied in at prebuild (see `withPushKit`).
+      appIcon: { fileName: APP_ICON_FILE },
       // The binary uses only the ObjC protocol UNNotificationContentExtension, so Swift auto-linking drops
       // UserNotificationsUI and the system crashes at XPC accept; link it explicitly.
       linkFrameworks: ["UserNotificationsUI", "UserNotifications"],
@@ -259,6 +263,7 @@ module.exports = {
   contentExtensionStoryboard,
   extensionSpecs,
   INTENT_ACTIVITY,
+  APP_ICON_FILE,
   COMMUNICATION_ENTITLEMENT,
   APP_ATTEST_ENTITLEMENT,
   unique,

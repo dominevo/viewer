@@ -44,6 +44,10 @@ function addExtensionTarget(project, { options, spec, iosRoot, kitIosDir, versio
     // MainInterface and the extension never instantiates its controller.
     addStoryboard(project, spec.storyboard.fileName, generatedGroup, target.uuid);
   }
+  if (spec.appIcon) {
+    // A plain resource of THIS target: the header reads it from the extension bundle.
+    project.addResourceFile(spec.appIcon.fileName, { target: target.uuid }, generatedGroup);
+  }
   attachToMainGroup(project, generatedGroup, name);
 
   // One group per source folder, pointing OUT of ios/ at the kit: the files

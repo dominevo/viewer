@@ -137,7 +137,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       return
     }
     let content = notification.request.content
-    header.apply(title: content.title, subtitle: content.subtitle, body: content.body)
+    header.apply(
+      title: content.title, subtitle: content.subtitle, body: content.body,
+      bucket: BucketIdentity(userInfo: content.userInfo))
     ActionBar.apply(userInfo: content.userInfo, to: extensionContext)
     showMedia(of: content, id: notification.request.identifier)
     refreshSize()

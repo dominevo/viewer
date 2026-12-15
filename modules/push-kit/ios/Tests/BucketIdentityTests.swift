@@ -69,8 +69,22 @@ final class BucketIdentityTests: XCTestCase {
   }
 
   func testEveryGlyphHasASymbol() {
-    XCTAssertEqual(BucketGlyph.allCases.count, 14)
-    XCTAssertEqual(Set(BucketGlyph.allCases.map(\.symbolName)).count, 14)
+    XCTAssertEqual(BucketGlyph.allCases.count, 15)
+    XCTAssertEqual(Set(BucketGlyph.allCases.map(\.symbolName)).count, 15)
+  }
+
+  func testGearGlyphParsesToTheGearSymbol() throws {
+    let glyph = try XCTUnwrap(BucketGlyph.parse(icon: "glyph:gear"))
+    XCTAssertEqual(glyph.symbolName, "gearshape.fill")
+  }
+
+  func testTheBucketFaceSurvivesTheUserInfoHandOver() throws {
+    let identity = BucketIdentity(id: bid, name: "Admin", glyph: .gear, colorHex: "#EF4444")
+    let restored = try XCTUnwrap(BucketIdentity(userInfo: [PushKitUserInfo.bucket: identity.userInfoValue]))
+    XCTAssertEqual(restored.name, "Admin")
+    XCTAssertEqual(restored.glyph, .gear)
+    XCTAssertEqual(restored.colorHex, "#EF4444")
+    XCTAssertNil(BucketIdentity(userInfo: [:]))
   }
 
   func testMalformedColourFallsBackToTheDefault() throws {

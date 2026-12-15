@@ -94,12 +94,8 @@ final class PushPayloadTests: XCTestCase {
   // MARK: sender descriptor (communication style)
 
   func testSenderDescriptorFromASealedPayload() throws {
-    let sender = try XCTUnwrap(try parse("dominevo-actions").senderDescriptor())
-    XCTAssertEqual(sender.senderId, "a1b2c3d4-0000-4000-8000-00000000b001")
-    XCTAssertEqual(sender.conversationId, sender.senderId)
-    XCTAssertEqual(sender.displayName, "Front door")
-    XCTAssertEqual(sender.messageText, "Camera 1\nPerson detected")
-    XCTAssertNil(sender.bucket, "the clear-root http `bi` is no avatar")
+    // The vector carries a thread id and no bucket id: a plain notification.
+    XCTAssertNil(try parse("dominevo-actions").senderDescriptor())
   }
 
   func testSenderDescriptorSkipsWhenAskedAndWhenThereIsNoIdentity() throws {
@@ -113,13 +109,19 @@ final class PushPayloadTests: XCTestCase {
     XCTAssertNotNil(try payload([:]).senderDescriptor())
   }
 
-  func testSenderFallsBackToTheThreadAndRejectsNonHttpAvatars() throws {
+  func testAThreadIdAloneIsAPlainNotification() throws {
     let threaded = try PushPayload.parse(
-      userInfo: ["tit": "T", "bdy": "B", "aps": ["thread-id": "thread-7"], "bi": "ftp://h.example.test/i.png"]
+      userInfo: ["tit": "T", "bdy": "B", "aps": ["thread-id": "thread-7"]]
     ) { _ in Data() }
-    let sender = try XCTUnwrap(threaded.senderDescriptor())
-    XCTAssertEqual(sender.senderId, "thread-7")
-    XCTAssertNil(sender.bucket)
-    XCTAssertEqual(sender.messageText, "B")
+    XCTAssertNil(threaded.senderDescriptor(), "no bucket id: no communication style")
+  }
+
+  func testABucketIdKeepsTheCommunicationStyle() throws {
+    let bucketed = try PushPayload.parse(
+      userInfo: ["tit": "T", "bdy": "B", "bid": "b-1", "aps": ["thread-id": "thread-7"]]
+    ) { _ in Data() }
+    let sender = try XCTUnwrap(bucketed.senderDescriptor())
+    XCTAssertEqual(sender.senderId, "b-1")
+    XCTAssertEqual(sender.displayName, "T")
   }
 }

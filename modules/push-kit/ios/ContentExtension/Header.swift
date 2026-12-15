@@ -6,6 +6,14 @@ final class HeaderView: UIStackView {
   private let titleLabel = UILabel()
   private let subtitleLabel = UILabel()
   private let bodyLabel = UILabel()
+  private let iconView = UIImageView()
+  private let glyphView = UIImageView()
+  private let titleRow = UIStackView()
+  private static let iconSide: CGFloat = 20
+  /// The app icon the plugin copies into the extension at prebuild; absent, the row shows no icon.
+  private static let appIcon = Bundle.main.path(forResource: "PushKitAppIcon", ofType: "png").flatMap {
+    UIImage(contentsOfFile: $0)
+  }
 
   /// A tap on the text opens the app, like a tap on the collapsed notification.
   var onTap: (() -> Void)?
@@ -18,10 +26,14 @@ final class HeaderView: UIStackView {
       label.font = .systemFont(ofSize: 12)
       label.textColor = .secondaryLabel
     }
-    for label in [titleLabel, subtitleLabel, bodyLabel] {
-      label.numberOfLines = 0
-      addArrangedSubview(label)
-    }
+    for label in [titleLabel, subtitleLabel, bodyLabel] { label.numberOfLines = 0 }
+    configureIcon()
+    titleRow.axis = .horizontal
+    titleRow.alignment = .center
+    titleRow.spacing = 8
+    titleRow.addArrangedSubview(iconView)
+    titleRow.addArrangedSubview(titleLabel)
+    for row in [titleRow, subtitleLabel, bodyLabel] { addArrangedSubview(row) }
     axis = .vertical
     spacing = 2
     isLayoutMarginsRelativeArrangement = true
@@ -31,7 +43,45 @@ final class HeaderView: UIStackView {
 
   required init(coder: NSCoder) { fatalError("not used") }
 
-  func apply(title: String, subtitle: String, body: String) {
+  private func configureIcon() {
+    iconView.translatesAutoresizingMaskIntoConstraints = false
+    iconView.contentMode = .scaleAspectFill
+    iconView.clipsToBounds = true
+    iconView.layer.cornerRadius = Self.iconSide * 0.22
+    glyphView.translatesAutoresizingMaskIntoConstraints = false
+    glyphView.tintColor = .white
+    glyphView.contentMode = .scaleAspectFit
+    iconView.addSubview(glyphView)
+    NSLayoutConstraint.activate([
+      iconView.widthAnchor.constraint(equalToConstant: Self.iconSide),
+      iconView.heightAnchor.constraint(equalToConstant: Self.iconSide),
+      glyphView.centerXAnchor.constraint(equalTo: iconView.centerXAnchor),
+      glyphView.centerYAnchor.constraint(equalTo: iconView.centerYAnchor),
+      glyphView.widthAnchor.constraint(equalToConstant: Self.iconSide * 0.6),
+      glyphView.heightAnchor.constraint(equalToConstant: Self.iconSide * 0.6),
+    ])
+  }
+
+  /// The bucket's glyph on its colour when the push has a resolved bucket face with a glyph, else the app icon.
+  private func applyIcon(bucket: BucketIdentity?) {
+    if let bucket = bucket, let glyph = bucket.glyph,
+      let symbol = UIImage(systemName: glyph.symbolName, withConfiguration: UIImage.SymbolConfiguration(weight: .semibold))
+    {
+      let rgb = bucket.rgb
+      iconView.image = nil
+      iconView.backgroundColor = UIColor(red: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1)
+      glyphView.image = symbol
+      iconView.isHidden = false
+    } else {
+      iconView.backgroundColor = .clear
+      glyphView.image = nil
+      iconView.image = Self.appIcon
+      iconView.isHidden = Self.appIcon == nil
+    }
+  }
+
+  func apply(title: String, subtitle: String, body: String, bucket: BucketIdentity?) {
+    applyIcon(bucket: bucket)
     titleLabel.text = title
     subtitleLabel.text = subtitle
     subtitleLabel.isHidden = subtitle.isEmpty

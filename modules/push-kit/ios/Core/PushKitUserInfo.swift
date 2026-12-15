@@ -15,6 +15,8 @@ public enum PushKitUserInfo {
   /// `[[String: String]]`, the ordered media of the push: `{"kind": "IMAGE|GIF|VIDEO", "url": "<http(s) url>"}` (see
   /// `MediaHandOver`). The first still is also the notification attachment.
   public static let media = "pushKitMedia"
+  /// `[String: String]`, the resolved bucket face (`BucketIdentity.userInfoValue`): the content extension draws its icon.
+  public static let bucket = "pushKitBucket"
   /// The key slot that opened the push: its endpoint and token serve the buttons.
   public static let slot = "pushKitSlot"
 }

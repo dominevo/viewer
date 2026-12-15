@@ -65,13 +65,15 @@ function withPushKit(config, props) {
       if (spec.storyboard) {
         fs.writeFileSync(path.join(extensionDir, spec.storyboard.fileName), spec.storyboard.contents);
       }
+      const iconSource = spec.appIcon && appIconSource(cfg);
+      if (iconSource) fs.copyFileSync(iconSource, path.join(extensionDir, spec.appIcon.fileName));
       fs.writeFileSync(
         path.join(extensionDir, `${spec.name}.entitlements`),
         plist.build(extensionEntitlements(options)),
       );
       addExtensionTarget(cfg.modResults, {
         options,
-        spec,
+        spec: iconSource ? spec : { ...spec, appIcon: undefined },
         iosRoot,
         kitIosDir: KIT_IOS_DIR,
         version: cfg.version,
@@ -82,6 +84,14 @@ function withPushKit(config, props) {
   });
 
   return withEasExtension(config, options);
+}
+
+/** The app's PNG icon (`icon`; an Icon Composer bundle in `ios.icon` is no image file), or undefined. */
+function appIconSource(cfg) {
+  const icon = cfg.icon;
+  if (typeof icon !== "string" || !icon.toLowerCase().endsWith(".png")) return undefined;
+  const resolved = path.resolve(cfg.modRequest.projectRoot, icon);
+  return fs.existsSync(resolved) ? resolved : undefined;
 }
 
 /** EAS must know each extra App ID to create its profile. */

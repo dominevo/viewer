@@ -77,6 +77,22 @@ describe('the content extension target in the project', () => {
   const options = resolveOptions({ ios })
   const spec = extensionSpecs(options).find((s) => s.name === options.contentExtensionName)
 
+  it('bundles the app icon PNG in the content extension Resources phase', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-'))
+    const project = minimalProject(dir)
+    addExtensionTarget(project, { options, spec, iosRoot: dir, kitIosDir: KIT, version: '1.0.0', buildNumber: '1' })
+    const objects = project.hash.project.objects
+    const refs = objects.PBXFileReference
+    const refKey = Object.keys(refs).find((k) => !k.endsWith('_comment') && [refs[k].path, refs[k].name].some((v: string) => v?.replace(/"/g, '') === 'PushKitAppIcon.png'))
+    expect(refKey).toBeDefined()
+    const target = project.pbxTargetByName(`"${options.contentExtensionName}"`)
+    const built = target.buildPhases
+      .map((p: { value: string }) => objects.PBXResourcesBuildPhase[p.value])
+      .filter(Boolean)
+      .flatMap((phase: { files: { value: string }[] }) => phase.files.map((f) => objects.PBXBuildFile[f.value].fileRef))
+    expect(built).toContain(refKey)
+  })
+
   it('puts the storyboard in ITS Resources phase, typed as a storyboard, in the generated group', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-'))
     const project = minimalProject(dir)
@@ -108,7 +124,7 @@ describe('the content extension target in the project', () => {
     const objects = project.hash.project.objects
     const target = project.pbxTargetByName(`"${options.contentExtensionName}"`)
     const phase = target.buildPhases.map((p: { value: string }) => objects.PBXResourcesBuildPhase[p.value]).find(Boolean)
-    expect(phase.files).toHaveLength(1)
+    expect(phase.files).toHaveLength(2) // the reused storyboard + the app icon
   })
   it('links UserNotificationsUI and UserNotifications explicitly in every configuration', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-'))
