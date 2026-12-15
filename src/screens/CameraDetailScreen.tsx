@@ -222,7 +222,7 @@ import { resolveReelInstant } from '../live/ondemand-player.js'
 import { atParam, viewedInstant } from '../recording/viewed-instant.js'
 import { focusOnDemandCamera, openOnDemandPlayer } from '../store/ondemand-player-store.js'
 import { WorkspaceStage } from './camera-detail/WorkspaceStage.js'
-import { gateLiveHighlight, type WorkspaceWallPrimary } from './camera-detail/workspace-wall-options.js'
+import { gateLiveHighlight, WALL_DEFAULT_QUALITY, type WorkspaceWallPrimary } from './camera-detail/workspace-wall-options.js'
 import { shouldShowCameraShelf } from './camera-detail/camera-shelf.js'
 import {
   resolvePortraitColumnSplit,
@@ -1432,9 +1432,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   )
 
   /**
-   * The manual toggle of THIS view. Manual toggles in a grid / wall also write
-   * the remembered choice (`live/manual-audio-memory`); this is the only writer
-   * inside this screen. Every automatic mute (opening, a camera swap) is deliberately
+   * The manual toggle of THIS view. A grid / wall keeps its own audio and never
+   * writes this remembered choice (planning#1260); this is its only writer. Every automatic mute (opening, a camera swap) is deliberately
    * silent here: remembering those would make the memory a copy of the last
    * RESOLUTION instead of the last decision, and `last-selected` would
    * eventually just mean "muted".
@@ -2731,8 +2730,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // ungated — `WorkspaceStage` merges the bar's session choices over them and
   // applies the same live-edge gate (`workspace-wall-options.ts`).
   const wallPrimary = useMemo<WorkspaceWallPrimary>(
-    () => ({ quality, highlight: embedHighlight, overlay, deviceInfo: deviceInfoPosition }),
-    [quality, embedHighlight, overlay, deviceInfoPosition],
+    () => ({ highlight: embedHighlight, overlay, deviceInfo: deviceInfoPosition }),
+    [embedHighlight, overlay, deviceInfoPosition],
   )
 
   // ── ONE transport state, TWO affordances ──────────────────────────────────
@@ -3372,7 +3371,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         // value the wall's bar sets, so the two can never disagree, and never
         // written into this camera's preferences (`workspace-wall-options.ts`).
         streamBinding: wallShowing
-          ? { quality: wallQualityPick ?? quality, onSelectQuality: onWallQualityChange }
+          ? { quality: wallQualityPick ?? WALL_DEFAULT_QUALITY, onSelectQuality: onWallQualityChange }
           : { quality, onSelectQuality: onQualityChange, remoteClamped: isRemoteClamped(quality, routeChannel) },
         viewOptionsBinding: {
           highlight: cameraHighlight,

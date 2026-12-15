@@ -24,9 +24,9 @@ describe('remote playback quality wiring', () => {
     // shows the preference plus `remoteClamped`, which says "(remote)" only
     // while the clamp applies.
     // The single picture's binding; with the wall up the chip binds the wall's
-    // session tier instead (`wallQualityPick ?? quality`), still a preference.
+    // session tier instead (`wallQualityPick ?? WALL_DEFAULT_QUALITY`), still a preference.
     expect(detail).toContain('onSelectQuality: onQualityChange, remoteClamped: isRemoteClamped(quality, routeChannel)')
-    expect(detail).toContain('{ quality: wallQualityPick ?? quality, onSelectQuality: onWallQualityChange }')
+    expect(detail).toContain('{ quality: wallQualityPick ?? WALL_DEFAULT_QUALITY, onSelectQuality: onWallQualityChange }')
     expect(detail).toContain('qualityToTargetForRoute(quality, routeChannel)')
   })
 

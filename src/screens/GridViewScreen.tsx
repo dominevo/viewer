@@ -82,8 +82,6 @@ import {
   type OverlayLayer,
 } from '../components/camera/overlay/overlay-config.js'
 import { useCameraPrefsStore } from '../store/camera-prefs-store.js'
-import { useCameraLocalStore } from '../store/camera-local-store.js'
-import { massAudioWrites, singleAudioWrites, type CameraAudioWrite } from '../live/manual-audio-memory.js'
 import { SPACING, RADIUS } from '../theme/tokens.js'
 import {
   useGridStore,
@@ -343,16 +341,10 @@ export function GridViewScreen({
   const storedAudioOnIds = gridLocal.audioOnIds
   const audioOnIds = useMemo(() => new Set(storedAudioOnIds ?? []), [storedAudioOnIds])
   const audioOnArray = useMemo(() => [...(storedAudioOnIds ?? [])], [storedAudioOnIds])
-  // A manual toggle also updates the camera's own remembered choice, so the
-  // single view opens as the operator left it here. Opening / restoring never
-  // comes through these two.
-  const rememberAudio = (writes: readonly CameraAudioWrite[]): void => {
-    const { setCameraAudioOn } = useCameraLocalStore.getState()
-    for (const w of writes) setCameraAudioOn(w.id, w.on)
-  }
+  // The wall's audio is the wall's: it never writes a camera's own remembered
+  // choice (planning#1260).
   const toggleAudio = (id: number): void => {
     updateGridAudioInitial(id, !audioOnIds.has(id))
-    rememberAudio(singleAudioWrites(id, audioOnIds.has(id)))
   }
 
   useEffect(() => {
@@ -583,7 +575,6 @@ export function GridViewScreen({
   const toggleMassAudio = (): void => {
     const visibleIds = wallCameras.map((c) => c.id)
     updateAllGridAudio(anyAudioOn ? [] : visibleIds, !anyAudioOn)
-    rememberAudio(massAudioWrites(anyAudioOn, visibleIds))
   }
 
   // The wall is immersive: the status bar is hidden (above) and takes no room.

@@ -3,7 +3,6 @@ import {
   CameraStreamPlayer,
   type PlayerConnectionState,
   useDeviceWebrtc,
-  type WebrtcTarget,
 } from '@dominevo/ui-library'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { GridHighlightConfig, GridQuality, TileOverlayConfig } from '../embed/embed-grid-config'
@@ -25,21 +24,11 @@ import { useVideoAspect } from '../embed/use-video-aspect'
 import { ZoomPan } from './ZoomPan'
 import { posterUrlFromLinkRows, type SnapshotLinkRow } from './grid-tile-poster'
 import { createTileOfferBridge } from './grid-tile-offer'
+import { isProfileUnassignedError, isTileEnlarged, wallTileStream } from '../embed/wall-tile-target'
 import { createTilePlayback, type WallPlayback } from '../playback/grid-tile-playback'
 
 /** How long the in-tile control overlay stays up after a tap (ms). */
 const OVERLAY_HIDE_MS = 3500
-
-/**
- * Map the grid-wide quality hint to the player's WebrtcTarget.
- *
- * No translation any more: the hint IS the system's profile enum, so `auto`
- * (the absence of a request) is the only member that is not passed through.
- */
-function qualityToTarget(quality: GridQuality): WebrtcTarget {
-  if (quality === 'auto') return { kind: 'adaptive' }
-  return { kind: 'profile', profile: quality }
-}
 
 interface GridTilePlayerProps {
   readonly system: System
@@ -241,14 +230,35 @@ export function GridTilePlayer({
   }, [posterUrl, paused, system, deviceId, cellW])
   const effectivePoster = posterUrl ?? fetchedPoster
 
-  const webrtcTarget = useMemo<WebrtcTarget>(() => qualityToTarget(quality), [quality])
-  const key = `grid:${deviceId}:${quality}`
+  // `auto` on a wall is the camera's LOW stream until the tile is enlarged
+  // (planning#1260). The verdict is a boolean, so a resize tick that does not
+  // cross it changes neither the target nor the key. A camera with no low
+  // profile is refused by the hub (a profile target has no fallback): the tile
+  // then asks adaptive, and stays there.
+  const enlarged = isTileEnlarged(cellW, cellH, span)
+  const [lowMissing, setLowMissing] = useState(false)
+  const { target: webrtcTarget, mode } = useMemo(
+    () => wallTileStream(quality, enlarged, lowMissing),
+    [quality, enlarged, lowMissing],
+  )
+  const key = `grid:${deviceId}:${mode}`
+  const guardedOffer = useMemo<typeof handleOffer>(
+    () => async (target, ...rest) => {
+      try {
+        return await handleOffer(target, ...rest)
+      } catch (err) {
+        if (quality === 'auto' && isProfileUnassignedError(err)) setLowMissing(true)
+        throw err
+      }
+    },
+    [handleOffer, quality],
+  )
 
   // The player hands its auto-derived client hints as the LAST argument; the
   // bridge forwards them. See `grid-tile-offer.ts` for what dropping them cost.
   const offerBridge = useMemo(
-    () => createTileOfferBridge(handleOffer, webrtcTarget),
-    [handleOffer, webrtcTarget],
+    () => createTileOfferBridge(guardedOffer, webrtcTarget),
+    [guardedOffer, webrtcTarget],
   )
 
   // ── Control overlay (tap to reveal, auto-hide) ────────────────────────────
@@ -398,7 +408,7 @@ export function GridTilePlayer({
             // Feed the broker's adaptive ladder the client's live conditions
             // (only for 'auto' — a pinned tier ignores the ladder).
             onClientNetworkSample={
-              quality === 'auto'
+              mode === 'auto-adaptive'
                 ? (sample) => {
                     void system.trpcClient.networkQuality.reportClientStats
                       .mutate({ deviceId, ...sample })

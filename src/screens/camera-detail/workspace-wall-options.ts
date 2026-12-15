@@ -59,11 +59,18 @@ export interface WorkspaceWallOptions {
   readonly activeOnly?: boolean
 }
 
+/** A wall's own starting tier: `auto`, never the camera's pick. */
+export const WALL_DEFAULT_QUALITY: StreamQuality = 'auto'
+
 export const NO_WALL_OPTIONS: WorkspaceWallOptions = {}
 
-/** What the wall showed before the bar — the primary's documents. */
+/**
+ * What the wall showed before the bar — the primary's documents. Not its
+ * stream quality or audio: those are the single view's own settings and never
+ * reach a wall (planning#1260); the wall starts on `auto` and the bar's pick
+ * lives in the session view.
+ */
 export interface WorkspaceWallPrimary {
-  readonly quality: StreamQuality
   /** The primary's highlight config, NOT yet gated on the live edge. */
   readonly highlight: GridHighlightEmbedConfig
   /** The primary's overlay document (the single view's). */
@@ -128,7 +135,7 @@ export function resolveWorkspaceWall(
   const overlay = options.overlay ?? primary.overlay
   const layers = overlay.layers
   return {
-    quality: options.quality ?? primary.quality,
+    quality: options.quality ?? WALL_DEFAULT_QUALITY,
     layout: options.layout ?? 'auto',
     highlightSettings,
     highlight: gateLiveHighlight(

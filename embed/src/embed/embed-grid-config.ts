@@ -13,7 +13,8 @@ import { requireTokenUnlessTransportAuthenticated } from './transport-auth'
  *
  * The system's profile enum (`CamProfileSchema` in `@dominevo/types`:
  * `high|mid|low`) plus `auto`, which is not a profile — it is "you pick", and
- * `qualityToTarget` maps it to `{ kind: 'adaptive' }` instead of to a tier.
+ * a wall tile maps it to the camera's low stream, or to the adaptive ladder once
+ * enlarged (`wall-tile-target.ts`), instead of to a tier.
  *
  * It used to say `medium`, a word only the viewer's grid path spelled, and both
  * this page and the host carried a translation to `mid` on the way to the

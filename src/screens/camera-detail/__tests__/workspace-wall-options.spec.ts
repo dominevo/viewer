@@ -25,22 +25,29 @@ const HIGHLIGHT: GridHighlightEmbedConfig = {
   detection: true,
 }
 const OVERLAY = { ...parseOverlayConfig({}), layers: ['objects' as const] }
-const PRIMARY: WorkspaceWallPrimary = { quality: 'high', highlight: HIGHLIGHT, overlay: OVERLAY, deviceInfo: 'off' }
+const PRIMARY: WorkspaceWallPrimary = { highlight: HIGHLIGHT, overlay: OVERLAY, deviceInfo: 'off' }
 
 afterEach(() => {
   useWorkspaceStore.setState({ workspace: EMPTY_WORKSPACE, wallOptions: NO_WALL_OPTIONS })
 })
 
 describe('an untouched bar draws the primary', () => {
-  it('tier, highlight and boxes are the primary documents; layout auto; active-only off', () => {
+  it('highlight and boxes are the primary documents; tier auto (never the camera\'s); layout auto; active-only off', () => {
     const wall = resolveWorkspaceWall(PRIMARY, NO_WALL_OPTIONS, true)
-    expect(wall.quality).toBe('high')
+    expect(wall.quality).toBe('auto')
     expect(wall.highlight).toEqual(HIGHLIGHT)
     expect(wall.overlay).toBe(OVERLAY)
     expect(wall.layers).toEqual(['objects'])
     expect(wall.showBoxes).toBe(true)
     expect(wall.layout).toBe('auto')
     expect(wall.activeOnly).toBe(false)
+  })
+})
+
+describe("the camera's own stream settings never reach the wall (planning#1260)", () => {
+  it('a primary that carries a quality (an older caller) does not seed the wall tier', () => {
+    const withQuality = { ...PRIMARY, quality: 'high' }
+    expect(resolveWorkspaceWall(withQuality, NO_WALL_OPTIONS, true).quality).toBe('auto')
   })
 })
 

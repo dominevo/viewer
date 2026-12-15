@@ -42,8 +42,6 @@ import React, { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useWorkspaceStore } from '../../store/workspace-store.js'
-import { useCameraLocalStore } from '../../store/camera-local-store.js'
-import { massAudioWrites, singleAudioWrites, type CameraAudioWrite } from '../../live/manual-audio-memory.js'
 import { useCameras, type CameraInfo } from '../../data/use-cameras.js'
 import {
   defaultHeldIds,
@@ -169,26 +167,17 @@ export function WorkspaceStage({
     [heldByDefaultIds],
   )
 
-  // A manual toggle also updates each camera's own remembered choice (the
-  // single view opens as it was left). The state updater stays pure: the
-  // write happens beside it, from the render's `audioOnIds`.
-  const rememberAudio = useCallback((writes: readonly CameraAudioWrite[]) => {
-    const { setCameraAudioOn } = useCameraLocalStore.getState()
-    for (const w of writes) setCameraAudioOn(w.id, w.on)
-  }, [])
   const onAudioToggle = useCallback(
     (deviceId: number) => {
-      rememberAudio(singleAudioWrites(deviceId, audioOnIds.includes(deviceId)))
       setAudioOnIds((prev) =>
         prev.includes(deviceId) ? prev.filter((id) => id !== deviceId) : [...prev, deviceId],
       )
     },
-    [audioOnIds, rememberAudio],
+    [],
   )
   const onToggleMassAudio = useCallback(() => {
-    rememberAudio(massAudioWrites(audioOnIds.length > 0, devices))
     setAudioOnIds((prev) => toggleWallAudio(prev, devices))
-  }, [audioOnIds, devices, rememberAudio])
+  }, [devices])
 
   const onResize = useCallback(
     (deviceId: number, cw: number, ch: number) => resize(deviceId, { cw, ch }),
