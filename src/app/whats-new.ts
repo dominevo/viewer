@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.111',
+    date: '2026-12-15',
+    notes: {
+      en: ['In an expanded notification the icon now has its own column on the left.'],
+      it: ['Nella notifica espansa l’icona ha ora una colonna tutta sua a sinistra.'],
+    },
+  },
+  {
     version: '0.1.110',
     date: '2026-12-15',
     notes: {

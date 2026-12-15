@@ -1,15 +1,16 @@
 import UIKit
 
 /// Title, subtitle and text of the expanded notification. The default content is hidden (Info.plist), so
-/// everything shown is drawn here, in the system's own colours.
+/// everything shown is drawn here, in the system's own colours. The icon is a column of its own on the
+/// left, centred against the whole text block.
 final class HeaderView: UIStackView {
   private let titleLabel = UILabel()
   private let subtitleLabel = UILabel()
   private let bodyLabel = UILabel()
   private let iconView = UIImageView()
   private let glyphView = UIImageView()
-  private let titleRow = UIStackView()
-  private static let iconSide: CGFloat = 20
+  private let textColumn = UIStackView()
+  private static let iconSide: CGFloat = 44
   /// The app icon the plugin copies into the extension at prebuild; absent, the row shows no icon.
   private static let appIcon = Bundle.main.path(forResource: "PushKitAppIcon", ofType: "png").flatMap {
     UIImage(contentsOfFile: $0)
@@ -28,14 +29,14 @@ final class HeaderView: UIStackView {
     }
     for label in [titleLabel, subtitleLabel, bodyLabel] { label.numberOfLines = 0 }
     configureIcon()
-    titleRow.axis = .horizontal
-    titleRow.alignment = .center
-    titleRow.spacing = 8
-    titleRow.addArrangedSubview(iconView)
-    titleRow.addArrangedSubview(titleLabel)
-    for row in [titleRow, subtitleLabel, bodyLabel] { addArrangedSubview(row) }
-    axis = .vertical
-    spacing = 2
+    textColumn.axis = .vertical
+    textColumn.spacing = 2
+    for row in [titleLabel, subtitleLabel, bodyLabel] { textColumn.addArrangedSubview(row) }
+    addArrangedSubview(iconView)
+    addArrangedSubview(textColumn)
+    axis = .horizontal
+    alignment = .center
+    spacing = 12
     isLayoutMarginsRelativeArrangement = true
     layoutMargins = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
     addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
@@ -46,6 +47,8 @@ final class HeaderView: UIStackView {
   private func configureIcon() {
     iconView.translatesAutoresizingMaskIntoConstraints = false
     iconView.contentMode = .scaleAspectFill
+    iconView.setContentHuggingPriority(.required, for: .horizontal)
+    iconView.setContentCompressionResistancePriority(.required, for: .horizontal)
     iconView.clipsToBounds = true
     iconView.layer.cornerRadius = Self.iconSide * 0.22
     glyphView.translatesAutoresizingMaskIntoConstraints = false
