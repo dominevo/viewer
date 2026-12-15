@@ -29,12 +29,12 @@ export function TileSmall({ visual, title, subtitle, action, testID }: Pick<Tile
       style={({ pressed }) => [styles.cell, { opacity: pressed ? 0.85 : 1, backgroundColor: colors.surface }]}
     >
       <View style={styles.glyph}><TileGlyph visual={visual} size={SMALL_GLYPH} /></View>
-      <TileText title={title} line={line} />
+      <TileText title={title} line={line} accent={action !== undefined && action.label.length > 0} />
     </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
-  cell: { flexDirection: 'row', alignItems: 'center', gap: SPACING.lg, minHeight: SMALL_ROW_HEIGHT, paddingHorizontal: SPACING.lg, minWidth: 0 },
+  cell: { flexDirection: 'row', alignItems: 'center', gap: SPACING.lg, minHeight: SMALL_ROW_HEIGHT, paddingHorizontal: SPACING.lg, minWidth: 0, maxWidth: '100%', overflow: 'hidden' },
   glyph: { flexShrink: 0 },
 })

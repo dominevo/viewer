@@ -29,7 +29,7 @@ const STATES: Readonly<Record<string, TileProps>> = {
 }
 
 function Stage({ width, children }: { readonly width?: number; readonly children: React.ReactNode }): React.JSX.Element {
-  return <View style={width === undefined ? styles.hug : { width }}>{children}</View>
+  return <View style={width === undefined ? styles.hug : [styles.fit, { width }]}>{children}</View>
 }
 
 const entries = (component: string, file: string, draw: (p: TileProps) => React.ReactNode, width?: number): readonly GalleryEntry[] =>
@@ -49,4 +49,4 @@ export const TILE_ENTRIES: readonly GalleryEntry[] = [
   ...entries('TileWide', 'TileWide.tsx', (p) => <TileWide {...p} />, WIDTH_WIDE),
 ]
 
-const styles = StyleSheet.create({ hug: { alignSelf: 'flex-start', padding: SPACING.md } })
+const styles = StyleSheet.create({ fit: { maxWidth: '100%' }, hug: { alignSelf: 'flex-start', padding: SPACING.md } })

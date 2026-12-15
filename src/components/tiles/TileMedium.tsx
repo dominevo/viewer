@@ -13,7 +13,7 @@ const MEDIUM_GLYPH = 36
 export function TileMedium({ visual, title, subtitle, action, pills, testID }: TileProps): React.JSX.Element {
   const { colors } = useTheme()
   return (
-    <View testID={testID} accessible accessibilityLabel={tileAccessibilityLabel(title, subtitle)} style={[tileStyles.card, styles.card, { backgroundColor: colors.surface }]}>
+    <View testID={testID} accessible accessibilityLabel={tileAccessibilityLabel(title, subtitle)} style={[tileStyles.card, styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <TileGlyph visual={visual} size={MEDIUM_GLYPH} />
       <TileText title={title} line={subtitle} />
       <TilePills pills={pills} />

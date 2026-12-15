@@ -13,7 +13,8 @@ export function TileChip({ visual, title, subtitle, testID }: Pick<TileProps, 'v
   const { colors } = useTheme()
   return (
     <View testID={testID} accessible accessibilityLabel={tileAccessibilityLabel(title, subtitle)} style={styles.chip}>
-      <TileGlyph visual={visual} size={CHIP_GLYPH} />
+      {/* At 20 pt the badge is a dot nobody can read, so a chip omits it; the name carries the meaning. */}
+      <TileGlyph visual={{ ...visual, badge: undefined }} size={CHIP_GLYPH} />
       <Text {...TILE_TRUNCATE} style={[styles.name, { color: colors.foreground }]}>{title}</Text>
     </View>
   )

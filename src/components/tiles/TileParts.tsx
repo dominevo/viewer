@@ -10,12 +10,12 @@ import type { TileAction, TilePill } from './tile-types.js'
 
 const PILL_ICON = 12
 
-export function TileText({ title, line }: { readonly title: string; readonly line: string }): React.JSX.Element {
+export function TileText({ title, line, accent = false }: { readonly title: string; readonly line: string; readonly accent?: boolean }): React.JSX.Element {
   const { colors } = useTheme()
   return (
     <View style={styles.text}>
       <Text {...TILE_TRUNCATE} style={[styles.title, { color: colors.foreground }]}>{title}</Text>
-      <Text {...TILE_TRUNCATE} style={[styles.line, { color: colors.foregroundMuted }]}>{line}</Text>
+      <Text {...TILE_TRUNCATE} style={[styles.line, { color: accent ? colors.primary : colors.foregroundMuted }]}>{line}</Text>
     </View>
   )
 }
@@ -42,11 +42,11 @@ export function TileActionButton({ action }: { readonly action: TileAction | und
 }
 
 export const tileStyles = StyleSheet.create({
-  card: { borderRadius: RADIUS.xl, padding: SPACING.lg },
+  card: { borderRadius: RADIUS.xl, padding: SPACING.lg, borderWidth: StyleSheet.hairlineWidth, maxWidth: '100%', overflow: 'hidden' },
 })
 
 const styles = StyleSheet.create({
-  text: { flexShrink: 1, minWidth: 0 },
+  text: { flexShrink: 1, minWidth: 0, alignSelf: 'stretch' },
   title: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
   line: { fontSize: TYPOGRAPHY.size.sm },
   pills: { flexDirection: 'row', gap: SPACING.md, minWidth: 0 },

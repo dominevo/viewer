@@ -13,7 +13,7 @@ const WIDE_GLYPH = 36
 export function TileWide({ visual, title, subtitle, action, pills, testID }: TileProps): React.JSX.Element {
   const { colors } = useTheme()
   return (
-    <View testID={testID} accessible accessibilityLabel={tileAccessibilityLabel(title, subtitle)} style={[tileStyles.card, styles.card, { backgroundColor: colors.surface }]}>
+    <View testID={testID} accessible accessibilityLabel={tileAccessibilityLabel(title, subtitle)} style={[tileStyles.card, styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <TileGlyph visual={visual} size={WIDE_GLYPH} />
       <View style={styles.text}><TileText title={title} line={subtitle} /></View>
       <View style={styles.pills}><TilePills pills={pills} /></View>
