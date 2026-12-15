@@ -21,7 +21,7 @@ import React, { memo, type ReactNode } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import Video from 'react-native-video'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { X } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
@@ -67,10 +67,15 @@ export interface MediaViewerModalProps {
 export const MediaViewerModal = memo(function MediaViewerModal(props: MediaViewerModalProps) {
   return (
     <Modal visible={props.visible} animationType="slide" transparent supportedOrientations={MODAL_ORIENTATIONS} onRequestClose={props.onClose}>
-      {/* Dialogs raised while this modal is open are presented from ITS window. */}
-      <DialogWindow>
-        {props.visible ? <MediaViewerBody {...props} /> : null}
-      </DialogWindow>
+      {/* A Modal is its own native window: the insets the root provider measured are not the ones this
+          window has (0 when it is presented over a sheet), so the close control sat under the status
+          bar. The provider inside the Modal measures THIS window, as the library prescribes. */}
+      <SafeAreaProvider>
+        {/* Dialogs raised while this modal is open are presented from ITS window. */}
+        <DialogWindow>
+          {props.visible ? <MediaViewerBody {...props} /> : null}
+        </DialogWindow>
+      </SafeAreaProvider>
     </Modal>
   )
 })
