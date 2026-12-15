@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.108',
+    date: '2026-12-15',
+    notes: {
+      en: ['App screens keep their last row clear of the bottom bar.'],
+      it: ["Le schermate delle app non nascondono più l'ultima riga sotto la barra in basso."],
+    },
+  },
+  {
     version: '0.1.107',
     date: '2026-12-15',
     notes: {
