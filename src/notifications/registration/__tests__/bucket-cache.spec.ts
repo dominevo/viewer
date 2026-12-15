@@ -4,6 +4,7 @@ import {
   createBucketCacheRefresher,
   type BucketRowLike,
 } from '../bucket-cache.js';
+import { syncBucketImages, type BucketImageSyncDeps } from '../bucket-images.js';
 
 const row = (over: Partial<BucketRowLike> & { id: string }): BucketRowLike => ({
   name: 'Front',
@@ -74,5 +75,85 @@ describe('bucket cache refresher', () => {
     await r.refresh();
     expect(write).not.toHaveBeenCalled();
     expect(onWarn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('bucket images', () => {
+  const hash = 'abcdef012345';
+  const withImage = (over: Partial<BucketRowLike> = {}) =>
+    row({ id: 'a', glyph: 'star', image: { hash: `${hash}ffff0000` }, ...over });
+
+  it('names the asset only when the image is on the device, else the glyph', () => {
+    expect(bucketCacheEntries([withImage()], new Set([hash]))[0]?.icon).toBe(
+      `asset:${hash}`,
+    );
+    expect(bucketCacheEntries([withImage()], new Set())[0]?.icon).toBe(
+      'glyph:star',
+    );
+    expect(bucketCacheEntries([withImage()])[0]?.icon).toBe('glyph:star');
+  });
+
+  it('a malformed hash is no image', () => {
+    const entry = bucketCacheEntries(
+      [withImage({ image: { hash: 'NOT-HEX-xxxxxx' } })],
+      new Set(['NOT-HEX-xxxx']),
+    )[0];
+    expect(entry?.icon).toBe('glyph:star');
+  });
+
+  const deps = (over: Partial<BucketImageSyncDeps> = {}): BucketImageSyncDeps => ({
+    local: async () => [],
+    download: async () => 'UE5H',
+    write: async () => {},
+    prune: async () => {},
+    onWarn: () => {},
+    ...over,
+  });
+
+  it('downloads only what the device lacks and prunes to what buckets name', async () => {
+    const download = vi.fn(async () => 'UE5H');
+    const write = vi.fn(async () => {});
+    const prune = vi.fn(async () => {});
+    const other = 'aaaaaaaaaaaa';
+    const present = await syncBucketImages(
+      [withImage(), row({ id: 'b', image: { hash: other } })],
+      deps({ local: async () => [other, 'zzzzzzzzzzzz'], download, write, prune }),
+    );
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(download).toHaveBeenCalledWith(hash);
+    expect(write).toHaveBeenCalledWith(hash, 'UE5H');
+    expect(prune).toHaveBeenCalledWith([hash, other]);
+    expect(present).toEqual(new Set([hash, other]));
+  });
+
+  it('a failed or missing download leaves that bucket on its glyph and never throws', async () => {
+    const onWarn = vi.fn();
+    const present = await syncBucketImages(
+      [withImage()],
+      deps({
+        download: async () => {
+          throw new Error('offline');
+        },
+        onWarn,
+      }),
+    );
+    expect(present.size).toBe(0);
+    expect(onWarn).toHaveBeenCalled();
+    const none = await syncBucketImages([withImage()], deps({ download: async () => null }));
+    expect(none.size).toBe(0);
+  });
+
+  it('the refresher writes asset icons for the images it holds', async () => {
+    const write = vi.fn(async () => {});
+    const r = createBucketCacheRefresher({
+      list: async () => ({ buckets: [withImage()] }),
+      write,
+      images: deps(),
+      onWarn: () => {},
+    });
+    await r.refresh();
+    expect(write).toHaveBeenCalledWith([
+      expect.objectContaining({ icon: `asset:${hash}` }),
+    ]);
   });
 });

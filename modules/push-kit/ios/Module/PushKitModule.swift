@@ -74,6 +74,22 @@ public final class PushKitModule: Module {
       BucketCache(config: config)?.replace(with: parsed)
     }
 
+    // The bucket images the extensions draw (planning#1233): the app writes one PNG per content hash.
+    AsyncFunction("writeBucketImage") { (hash: String, base64: String) throws in
+      guard let data = Data(base64Encoded: base64), let store = BucketImageStore(config: try Self.config()) else {
+        throw BucketImageError.notPNG
+      }
+      try store.write(data, hash: hash)
+    }
+
+    AsyncFunction("listBucketImages") { () throws -> [String] in
+      BucketImageStore(config: try Self.config())?.hashes() ?? []
+    }
+
+    AsyncFunction("pruneBucketImages") { (keep: [String]) throws -> Int in
+      BucketImageStore(config: try Self.config())?.prune(keeping: Set(keep)) ?? 0
+    }
+
     // What one source (app, nse or nce) logged after `afterSeq`, in seq order.
     AsyncFunction("readLogs") { (source: String, afterSeq: Double, limit: Int?) throws -> [[String: Any]] in
       guard let store = PushKitLogStore.shared() else { return [] }
