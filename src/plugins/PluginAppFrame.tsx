@@ -30,6 +30,8 @@ import { chromeSpendsTopInset, usePluginChrome } from './plugin-chrome.js'
 import { loadedFromOf, useAppInfoStore } from '../apps/app-info-store.js'
 import { runHostBack } from './host-back.js'
 import { KitFrameContext } from './kit-frame.js'
+import { KitLaunchContext } from './kit-launch.js'
+import { NO_LAUNCH_PARAMS, nextLaunchParams } from '../apps/app-launch-link.js'
 import { hostRequire } from './host-modules.js'
 import { pluginCache } from './plugin-cache.js'
 import { PluginNavMemoryContext } from './remembering-navigation.js'
@@ -127,10 +129,14 @@ export function PluginAppFrame({ info, title, initialPath = '/', visible = true 
   }, [appId])
 
   const frame = useMemo(() => ({ appId: info.app.id, visible }), [info.app.id, visible])
+  // The query this launch carries (`/apps/<id>?…`); a hidden frame keeps its params, a relaunch replaces them.
+  const launchParams = useRef(NO_LAUNCH_PARAMS)
+  launchParams.current = nextLaunchParams(launchParams.current, initialPath, visible)
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]} testID="plugin-app-frame">
       {visible ? <FrameControls onReload={retry} /> : null}
       <KitFrameContext.Provider value={frame}>
+      <KitLaunchContext.Provider value={launchParams.current}>
       <TopInsetSpentContext.Provider value={spent}>
       <SafeAreaInsetsContext.Provider value={pluginInsets}>
         <View style={styles.fill}>
@@ -140,6 +146,7 @@ export function PluginAppFrame({ info, title, initialPath = '/', visible = true 
         </View>
       </SafeAreaInsetsContext.Provider>
       </TopInsetSpentContext.Provider>
+      </KitLaunchContext.Provider>
       </KitFrameContext.Provider>
     </View>
   )
