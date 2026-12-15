@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.104',
+    date: '2026-12-15',
+    notes: {
+      en: [
+        'Each notification shows its group: Admin, Alarm, Detections or Home.',
+        'An expanded notification shows the group or app icon in its header.',
+      ],
+      it: [
+        'Ogni notifica mostra il suo gruppo: Admin, Allarme, Rilevamenti o Casa.',
+        'Una notifica espansa mostra l’icona del gruppo o dell’app nell’intestazione.',
+      ],
+    },
+  },
+  {
     version: '0.1.103',
     date: '2026-12-15',
     notes: {
