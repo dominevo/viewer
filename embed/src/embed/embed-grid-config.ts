@@ -221,6 +221,12 @@ export const gridConfigSchema = z.object({
    * 2026-09-07).
    */
   cellPanels: z.boolean().optional(),
+  /**
+   * `watch` = the tile is for WATCHING (the notification content extension): the video and the speaker, and
+   * nothing else the tile would draw on top of it — no camera name (not faded in either), no linked-devices
+   * button, no PTZ. Absent ⇒ the full tile. Carried by the share URL as `chrome=watch`.
+   */
+  chrome: z.literal('watch').optional(),
   /** Per-device track spans, keyed by device id (string). Pushed at runtime via
    *  setSpans. Absent (or all 1×1) ⇒ the evenly distributed wall. */
   spans: z.record(z.string(), cellSpanSchema).optional(),

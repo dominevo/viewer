@@ -103,3 +103,19 @@ describe('parseGridUrlConfig', () => {
     expect(result).toEqual({ ok: false, error: 'invalid or missing devices list' })
   })
 })
+
+describe('chrome=watch', () => {
+  const q = '?mode=grid&v=1&devices=7&layout=auto&q=auto&names=0'
+  it('is carried into the grid config', () => {
+    const r = parseGridUrlConfig(`${q}&chrome=watch`, '#t=tok_tok', ORIGIN)
+    expect(r).toMatchObject({ ok: true, config: { chrome: 'watch', showName: false } })
+  })
+  it('is absent by default, and names=0 keeps its meaning', () => {
+    const r = parseGridUrlConfig(q, '#t=tok_tok', ORIGIN)
+    expect(r).toMatchObject({ ok: true })
+    expect(r && r.ok && r.config.chrome).toBeUndefined()
+  })
+  it('rejects an unknown chrome value', () => {
+    expect(parseGridUrlConfig(`${q}&chrome=nope`, '#t=tok_tok', ORIGIN)).toMatchObject({ ok: false })
+  })
+})

@@ -34,3 +34,13 @@ export function withTileName(
     ...(fade.length > 0 ? { fade } : {}),
   }
 }
+
+/**
+ * The `chrome=watch` tile: the camera's name is never drawn — not always, not faded in on reveal, not from a
+ * per-camera overlay's own placement or text.
+ */
+export function withoutTileName(overlay: TileOverlayConfig | undefined): TileOverlayConfig {
+  const { cameraName: _anchor, cameraNameText: _text, fade, ...rest } = overlay ?? {}
+  const others = (fade ?? []).filter((id) => id !== 'cameraName')
+  return others.length > 0 ? { ...rest, fade: others } : rest
+}

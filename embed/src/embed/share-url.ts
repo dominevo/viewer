@@ -4,7 +4,7 @@
  *
  * A share link is:
  *   <serverUrl>/viewer/dominevo/embed/index.html?mode=grid&v=1&devices=1,5,9
- *     &layout=auto&q=auto&names=0[&audio=1,5][&activeOnly=1][&boxes=1]
+ *     &layout=auto&q=auto&names=0[&audio=1,5][&activeOnly=1][&boxes=1][&chrome=watch]
  *     [&hl=<base64url JSON>]
  *   #t=<share token — a minted token whose only scope is a share-view grant>
  *
@@ -89,6 +89,9 @@ export const gridShareParamsSchema = z.object({
   boxes: z.boolean().optional(),
   /** Frozen highlight config (`hl=`; optional). */
   highlight: shareHighlightSchema.optional(),
+  /** The tile's chrome (`chrome=watch`; optional): the video and the speaker only — no name, no linked-devices
+   *  button, no PTZ. Absent = the full tile. `names=` keeps its own meaning. */
+  chrome: z.literal('watch').optional(),
 })
 export type GridShareParams = z.infer<typeof gridShareParamsSchema>
 
@@ -221,6 +224,7 @@ export function encodeGridShareQuery(params: GridShareParams): string {
   if (params.activeOnly === true) parts.push('activeOnly=1')
   if (params.boxes === true) parts.push('boxes=1')
   if (params.highlight !== undefined) parts.push(`hl=${encodeBase64UrlJson(params.highlight)}`)
+  if (params.chrome === 'watch') parts.push('chrome=watch')
   return parts.join('&')
 }
 
@@ -329,6 +333,11 @@ export function decodeGridShareUrl(search: string, hash: string): GridShareDecod
   }
   const boxes = boxesRaw === '1'
 
+  const chromeRaw = q.get('chrome')
+  if (chromeRaw !== null && chromeRaw !== 'watch') {
+    return decodeError(`invalid chrome "${chromeRaw}"`)
+  }
+
   const hlRaw = q.get('hl')
   let highlight: ShareHighlight | undefined
   if (hlRaw !== null) {
@@ -347,6 +356,7 @@ export function decodeGridShareUrl(search: string, hash: string): GridShareDecod
     ...(activeOnly ? { activeOnly: true } : {}),
     ...(boxes ? { boxes: true } : {}),
     ...(highlight !== undefined ? { highlight } : {}),
+    ...(chromeRaw === 'watch' ? { chrome: 'watch' as const } : {}),
   }
   const params = gridShareParamsSchema.safeParse(candidate)
   if (!params.success) {

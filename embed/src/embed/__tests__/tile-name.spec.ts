@@ -76,3 +76,15 @@ describe('a paused tile', () => {
   })
 })
 
+
+describe('withoutTileName (chrome=watch)', () => {
+  it('drops the name row, its text and its fade flag; keeps the other indicators', async () => {
+    const { withoutTileName } = await import('../tile-name')
+    const o = withoutTileName({ cameraName: 'bottom-left', cameraNameText: 'Porch', fade: ['cameraName', 'doorbell'], doorbell: 'top-right' } as TileOverlayConfig)
+    expect(o).not.toHaveProperty('cameraName')
+    expect(o).not.toHaveProperty('cameraNameText')
+    expect(o.fade).toEqual(['doorbell'])
+    expect(o.doorbell).toBe('top-right')
+    expect(withoutTileName(undefined)).toEqual({})
+  })
+})

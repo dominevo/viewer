@@ -52,6 +52,7 @@ export function parseGridUrlConfig(
     ...(p.highlight !== undefined ? { highlight: p.highlight } : {}),
     ...(p.activeOnly === true ? { activeOnly: true } : {}),
     ...(p.boxes === true ? { showBoxes: true } : {}),
+    ...(p.chrome === 'watch' ? { chrome: 'watch' as const } : {}),
     ...(p.audioOnIds !== undefined && p.audioOnIds.length > 0
       ? { audioOnIds: [...p.audioOnIds] }
       : {}),

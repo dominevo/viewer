@@ -493,6 +493,7 @@ function Grid({ system, config }: GridProps) {
             muted={!audioOnIds.has(deviceId)}
             paused={pausedIds.has(deviceId)}
             showName={showName}
+            chrome={config.chrome}
             audioActive={audioOnIds.has(deviceId)}
             micActive={intercom.activeMicId === deviceId}
             talkAllowed={tokenAllowsTalk(config.token)}

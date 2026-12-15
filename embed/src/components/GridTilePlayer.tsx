@@ -20,7 +20,7 @@ import { useTileHighlight } from '../embed/use-tile-highlight'
 import { THEME } from '../../../src/theme/tokens'
 import { TileBoxLayers } from './TileBoxLayers'
 import { TileHighlightBorder } from './TileHighlightBorder'
-import { withTileName } from '../embed/tile-name'
+import { withTileName, withoutTileName } from '../embed/tile-name'
 import { useVideoAspect } from '../embed/use-video-aspect'
 import { ZoomPan } from './ZoomPan'
 import { posterUrlFromLinkRows, type SnapshotLinkRow } from './grid-tile-poster'
@@ -43,6 +43,8 @@ interface GridTilePlayerProps {
   readonly muted: boolean
   readonly paused: boolean
   readonly showName: boolean
+  /** `watch`: only the video and the speaker — no name row, no PTZ, no linked-devices button. */
+  readonly chrome?: 'watch'
   /** This tile currently owns the (exclusive) audio. */
   readonly audioActive: boolean
   /** This tile currently owns the (exclusive) mic — wired in F3 (intercom). */
@@ -119,6 +121,7 @@ export function GridTilePlayer({
   muted,
   paused,
   showName,
+  chrome,
   audioActive,
   micActive,
   talkAllowed = true,
@@ -334,7 +337,11 @@ export function GridTilePlayer({
   const picture = fitInside(cellW ?? 0, cellH ?? 0, pictureAspect ?? VIDEO_ASPECT)
   // The tile's indicators are the single view's: the grid's `showName` only
   // decides whether the shared name row is always there or follows the controls.
-  const stackOverlay = useMemo(() => withTileName(overlay, { showName, name }), [overlay, showName, name])
+  const watching = chrome === 'watch'
+  const stackOverlay = useMemo(
+    () => (watching ? withoutTileName(overlay) : withTileName(overlay, { showName, name })),
+    [overlay, showName, name, watching],
+  )
   const stackScale = overlayScale(measured ? picture.width : (cellW ?? 0), overlay?.size ?? DEFAULT_OVERLAY_SIZE)
   const pictureStyle = measured
     ? {
@@ -540,7 +547,7 @@ export function GridTilePlayer({
               disc that stops fitting). Without a host that can show that list
               (`onCellPanel`) it stays put: a button that vanishes with no way
               back is worse than a cramped row. */}
-          {ptzSupported && onPtz && (!onCellPanel || !secondary.overflow) ? (
+          {!watching && ptzSupported && onPtz && (!onCellPanel || !secondary.overflow) ? (
             <OverlayButton
               label={labels.ptz}
               enabled={controlsOn}
@@ -556,7 +563,7 @@ export function GridTilePlayer({
               by the app (the same component the single-camera view uses). On a cell too small to carry two more
               discs they collapse behind one "more" that opens the same panels
               as a list. */}
-          {onCellPanel
+          {onCellPanel && !watching
             ? secondary.inline.map((action) => (
                 <OverlayButton
                   key={action}
@@ -571,7 +578,7 @@ export function GridTilePlayer({
                 </OverlayButton>
               ))
             : null}
-          {onCellPanel && secondary.overflow ? (
+          {onCellPanel && !watching && secondary.overflow ? (
             <OverlayButton
               label={labels.moreActions}
               enabled={controlsOn}
