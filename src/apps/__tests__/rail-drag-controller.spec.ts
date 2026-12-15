@@ -50,6 +50,29 @@ function setup() {
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
+describe('a second drag after a reorder (planning#1238)', () => {
+  it('lands where the gap is drawn: the slots are read at the press, not remembered from the first layout', () => {
+    const target = new FakeTarget()
+    const drops: Array<[string, number]> = []
+    let ids = ['a', 'b', 'c', 'd']
+    // The DOM reorders the entries but never re-lays them out, so the remembered slots stay as first measured.
+    const rail = createRailDrag({
+      target,
+      getIds: () => ids,
+      onDrop: (id, to) => drops.push([id, to]),
+      onChange: () => undefined,
+      measure: (id) => ({ y: ids.indexOf(id) * 56, height: 48 }),
+    })
+    ;['a', 'b', 'c', 'd'].forEach((id, i) => rail.setSlot(id, { y: i * 56, height: 48 }))
+    ids = ['a', 'c', 'd', 'b']
+    // b now sits last (y 168); carry it up by two slots: it must land at index 1, between a and c.
+    rail.pointerDown('b', { clientY: 192, pointerType: 'mouse', button: 0 })
+    target.fire('pointermove', 192 - 112)
+    target.fire('pointerup', 192 - 112)
+    expect(drops).toEqual([['b', 1]])
+  })
+})
+
 describe('a mouse drag', () => {
   it('lifts past the threshold and drops on the slot under the pointer', () => {
     const { target, drops, states, rail } = setup()

@@ -16,6 +16,8 @@ export interface RailPointerEvent {
 export interface RailDrag {
   readonly drag: RailDragState | null
   readonly onLayout: (id: string, e: LayoutChangeEvent) => void
+  /** The entry's DOM node, read at the press for its current slot. */
+  readonly onNode: (id: string, node: unknown) => void
   readonly onPointerDown: (id: string, e: RailPointerEvent) => void
   readonly consumedClick: () => boolean
   readonly allowsLongPress: () => boolean
@@ -27,6 +29,7 @@ export function useRailDrag(ids: readonly string[], onDrop: (id: string, toIndex
   idsRef.current = ids
   const onDropRef = useRef(onDrop)
   onDropRef.current = onDrop
+  const nodes = useRef(new Map<string, HTMLElement>())
   const controller = useRef<RailDragController | null>(null)
   const get = useCallback((): RailDragController => {
     if (controller.current === null) {
@@ -35,6 +38,10 @@ export function useRailDrag(ids: readonly string[], onDrop: (id: string, toIndex
         getIds: () => idsRef.current,
         onDrop: (id, to) => onDropRef.current(id, to),
         onChange: setDrag,
+        measure: (id) => {
+          const node = nodes.current.get(id)
+          return node === undefined ? undefined : { y: node.offsetTop, height: node.offsetHeight }
+        },
       })
     }
     return controller.current
@@ -46,10 +53,14 @@ export function useRailDrag(ids: readonly string[], onDrop: (id: string, toIndex
     const { y, height } = e.nativeEvent.layout
     get().setSlot(id, { y, height })
   }, [get])
+  const onNode = useCallback((id: string, node: unknown) => {
+    if (typeof HTMLElement !== 'undefined' && node instanceof HTMLElement) nodes.current.set(id, node)
+    else nodes.current.delete(id)
+  }, [])
   const onPointerDown = useCallback((id: string, e: RailPointerEvent) => {
     if (Platform.OS === 'web') get().pointerDown(id, e.nativeEvent)
   }, [get])
   const consumedClick = useCallback(() => controller.current?.consumedClick() ?? false, [])
   const allowsLongPress = useCallback(() => controller.current?.allowsLongPress() ?? true, [])
-  return useMemo(() => ({ drag, onLayout, onPointerDown, consumedClick, allowsLongPress }), [drag, onLayout, onPointerDown, consumedClick, allowsLongPress])
+  return useMemo(() => ({ drag, onLayout, onNode, onPointerDown, consumedClick, allowsLongPress }), [drag, onLayout, onNode, onPointerDown, consumedClick, allowsLongPress])
 }

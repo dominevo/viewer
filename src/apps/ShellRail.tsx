@@ -6,7 +6,7 @@
  * foot, in every app. No search, no viewer navigation: the Viewer's own tabs are its bottom bar.
  * The app selector is not drawn while a list that answered offers a single app.
  */
-import React, { useCallback, useEffect, useMemo, useRef } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Platform, Pressable, type LayoutChangeEvent, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { usePathname } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -49,6 +49,8 @@ interface RailEntryProps {
   readonly mark?: React.ReactNode
   /** Drag to reorder (desktop web): the entry is measured, and a pointer press may lift it. */
   readonly onLayout?: (e: LayoutChangeEvent) => void
+  /** The rendered node, so a press can read where the entry sits now. */
+  readonly onNode?: (node: unknown) => void
   readonly onPointerDown?: (e: RailPointerEvent) => void
   /** Right click (desktop web). */
   readonly onContextMenu?: () => void
@@ -59,7 +61,7 @@ interface RailEntryProps {
 }
 
 /** One rail entry: the icon alone when collapsed, icon beside name when expanded. */
-function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role, onPress, onLongPress, icon, mark, onLayout, onPointerDown, onContextMenu, liftedBy, shiftBy }: RailEntryProps): React.JSX.Element {
+function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role, onPress, onLongPress, icon, mark, onLayout, onNode, onPointerDown, onContextMenu, liftedBy, shiftBy }: RailEntryProps): React.JSX.Element {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
   const color = selected ? colors.primaryFill : colors.foregroundMuted
@@ -70,6 +72,17 @@ function RailEntry({ testID, label, accessibilityLabel, expanded, selected, role
     if (Platform.OS !== 'web' || onContextMenu === undefined || typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return
     return bindContextMenu(node, onContextMenu)
   }, [onContextMenu])
+  useEffect(() => {
+    onNode?.(ref.current)
+    return () => onNode?.(null)
+  }, [onNode])
+  const gliding = shiftBy !== undefined
+  useLayoutEffect(() => {
+    // The neighbours glide one slot while an entry is carried (RN's style types carry no transition); the carried one follows the pointer untransitioned, and the glide is off before the drop reorders them so they do not replay it.
+    const node: unknown = ref.current
+    if (Platform.OS !== 'web' || typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return
+    node.style.transition = gliding ? 'transform 120ms ease-out' : ''
+  }, [gliding])
   const lifted = liftedBy !== undefined
   const draggable = onPointerDown !== undefined
   useEffect(() => {
@@ -192,6 +205,7 @@ export function ShellRail(): React.JSX.Element {
                     if (railDrag.allowsLongPress() && !railDrag.consumedClick()) openEditApps()
                   }}
                   onLayout={(e) => railDrag.onLayout(app.id, e)}
+                  onNode={(node) => railDrag.onNode(app.id, node)}
                   onPointerDown={Platform.OS === 'web' ? (e) => railDrag.onPointerDown(app.id, e) : undefined}
                   onContextMenu={Platform.OS === 'web' ? openEditApps : undefined}
                   liftedBy={railDrag.drag?.id === app.id ? railDrag.drag.dy : undefined}

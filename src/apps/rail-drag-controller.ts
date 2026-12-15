@@ -45,6 +45,11 @@ export interface RailDragOptions {
   readonly getIds: () => readonly string[]
   readonly onDrop: (id: string, toIndex: number) => void
   readonly onChange: (state: RailDragState | null) => void
+  /**
+   * Where an entry sits right now. A reorder moves the DOM nodes without laying them out again, so the
+   * slots remembered from `setSlot` go stale after the first drop; the press reads them afresh.
+   */
+  readonly measure?: (id: string) => RailSlot | undefined
 }
 
 export interface RailDragController {
@@ -58,7 +63,7 @@ export interface RailDragController {
 }
 
 export function createRailDrag(options: RailDragOptions): RailDragController {
-  const { target, getIds, onDrop, onChange } = options
+  const { target, getIds, onDrop, onChange, measure } = options
   const slots = new Map<string, RailSlot>()
   let stop: (() => void) | null = null
   let dragging = false
@@ -86,6 +91,12 @@ export function createRailDrag(options: RailDragOptions): RailDragController {
       if (clientY === undefined || pointerType === 'touch' || (button !== undefined && button !== 0)) return
       stop?.()
       const startY = clientY
+      if (measure !== undefined) {
+        for (const key of getIds()) {
+          const fresh = measure(key)
+          if (fresh !== undefined) slots.set(key, fresh)
+        }
+      }
       const geometry = (): { index: number; list: RailSlot[] } => {
         const ids = getIds()
         return { index: ids.indexOf(id), list: ids.map((key) => slots.get(key) ?? { y: 0, height: 0 }) }
