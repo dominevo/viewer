@@ -108,23 +108,24 @@ final class NotificationService: UNNotificationServiceExtension {
     await registerButtons(payload, config: config, token: token, content: content)
     handOverLive(payload, to: content)
     handOverMedia(payload, to: content)
-    await attachFirstMedia(payload, to: content)
-    dropCategoryIfEmpty(content)
 
     let bucket = payload.bucketIdentity(cache: BucketCache(config: config))
-    if payload.bucketId != nil, bucket == nil {
-      log.info("bucket not resolved: no name in the push and none cached")
-    }
-    if let bucket = bucket { content.userInfo[PushKitUserInfo.bucket] = bucket.userInfoValue }
-    guard let sender = payload.senderDescriptor(bucket: bucket) else { return content }
+    // Small, so it goes before the media budget: a cache miss fetches the image the app has not synced yet.
     let imageStore = BucketImageStore(config: config)
-    if let hash = sender.bucket?.assetHash, let imageStore = imageStore {
-      // A cache miss: the app has not synced this image yet. Reads the stored credentials only, as the buttons do.
+    if let hash = bucket?.assetHash, let imageStore = imageStore {
       await BucketImageFetch.ensure(
         hash: hash, store: imageStore, credentials: ApiCredentials.stored(config: config, slot: slot),
         http: URLSessionHTTP(session: URLSessionHTTP.makeSession(request: BucketImageFetch.timeout, resource: BucketImageFetch.timeout)),
         log: log)
     }
+    await attachFirstMedia(payload, to: content)
+    dropCategoryIfEmpty(content)
+
+    if payload.bucketId != nil, bucket == nil {
+      log.info("bucket not resolved: no name in the push and none cached")
+    }
+    if let bucket = bucket { content.userInfo[PushKitUserInfo.bucket] = bucket.userInfoValue }
+    guard let sender = payload.senderDescriptor(bucket: bucket) else { return content }
     let avatar = sender.bucket.flatMap { BucketAvatar.pngData(for: $0, store: imageStore) }
     return await CommunicationNotification.apply(to: content, sender: sender, avatar: avatar, log: log)
   }

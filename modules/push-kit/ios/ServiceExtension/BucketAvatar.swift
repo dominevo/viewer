@@ -5,10 +5,15 @@ import UIKit
 enum BucketAvatar {
   static func pngData(for bucket: BucketIdentity, store: BucketImageStore? = nil, side: CGFloat = 120) -> Data? {
     let size = CGSize(width: side, height: side)
-    guard let plan = BucketAvatarPlan.plan(for: bucket, store: store) else { return nil }
+    guard var plan = BucketAvatarPlan.plan(for: bucket, store: store) else { return nil }
+    if case .picture(let file) = plan, UIImage(contentsOfFile: file.path) == nil {
+      // A cached file that will not decode: the glyph when the bucket has one, else the initial.
+      guard let next = BucketAvatarPlan.plan(for: bucket, store: store, skippingPicture: true) else { return nil }
+      plan = next
+    }
     switch plan {
     case .picture(let file):
-      guard let picture = UIImage(contentsOfFile: file.path) else { return disc(bucket, side: side, draw: nil) }
+      guard let picture = UIImage(contentsOfFile: file.path) else { return nil }
       return UIGraphicsImageRenderer(size: size).image { _ in
         UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).addClip()
         picture.draw(in: aspectFill(picture.size, in: size))

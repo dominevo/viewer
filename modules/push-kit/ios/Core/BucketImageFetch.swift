@@ -62,8 +62,11 @@ public enum BucketAvatarPlan: Equatable {
   case glyph(BucketGlyph)
   case initial(Character)
 
-  public static func plan(for bucket: BucketIdentity, store: BucketImageStore?) -> BucketAvatarPlan? {
-    if let hash = bucket.assetHash, let file = store?.url(for: hash) { return .picture(file) }
+  /// `skippingPicture` is the second pass after the cached file would not decode.
+  public static func plan(for bucket: BucketIdentity, store: BucketImageStore?, skippingPicture: Bool = false)
+    -> BucketAvatarPlan?
+  {
+    if !skippingPicture, let hash = bucket.assetHash, let file = store?.url(for: hash) { return .picture(file) }
     if let glyph = bucket.glyph { return .glyph(glyph) }
     guard let first = bucket.name.first(where: { !$0.isWhitespace }) else { return nil }
     return .initial(String(first).uppercased().first ?? first)

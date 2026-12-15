@@ -78,4 +78,13 @@ final class BucketImageFetchTests: XCTestCase {
     XCTAssertEqual(BucketAvatarPlan.plan(for: glyph, store: nil), .glyph(.home))
     XCTAssertNil(BucketAvatarPlan.plan(for: BucketIdentity(id: "b", name: " ", glyph: nil, colorHex: "#24292F"), store: nil))
   }
+
+  func testAnUndecodablePictureFallsBackToTheGlyphThenTheInitial() throws {
+    let images = store()
+    try images.write(png, hash: assetHash)
+    let withGlyph = BucketIdentity(id: "b", name: "Home", glyph: .home, colorHex: "#24292F", assetHash: assetHash)
+    XCTAssertEqual(BucketAvatarPlan.plan(for: withGlyph, store: images, skippingPicture: true), .glyph(.home))
+    let bare = BucketIdentity(id: "b", name: "home", glyph: nil, colorHex: "#24292F", assetHash: assetHash)
+    XCTAssertEqual(BucketAvatarPlan.plan(for: bare, store: images, skippingPicture: true), .initial("H"))
+  }
 }
