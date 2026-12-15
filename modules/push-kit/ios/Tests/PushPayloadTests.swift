@@ -93,7 +93,7 @@ final class PushPayloadTests: XCTestCase {
 
   // MARK: sender descriptor (communication style)
 
-  func testSenderDescriptorFromASealedPayload() throws {
+  func testSenderDescriptorIsNilForAThreadOnlySealedPayload() throws {
     // The vector carries a thread id and no bucket id: a plain notification.
     XCTAssertNil(try parse("dominevo-actions").senderDescriptor())
   }
