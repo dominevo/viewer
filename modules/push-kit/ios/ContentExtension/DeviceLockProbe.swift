@@ -11,7 +11,7 @@ enum DeviceLockProbe {
     kSecAttrAccount as String: "probe",
   ]
 
-  static func isLocked() -> Bool {
+  static func isLocked(log: PushKitLog) -> Bool {
     var read = query
     read[kSecReturnAttributes as String] = true
     var status = SecItemCopyMatching(read as CFDictionary, nil)
@@ -20,6 +20,9 @@ enum DeviceLockProbe {
       var add = query
       add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
       status = SecItemAdd(add as CFDictionary, nil)
+    }
+    if status != errSecSuccess, status != errSecItemNotFound, status != errSecDuplicateItem, status != -25308 {
+      log.info("lock probe unexpected status", ["status": Int(status)])
     }
     return DeviceLock.isLocked(keychainStatus: status)
   }

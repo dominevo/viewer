@@ -25,9 +25,9 @@ final class ControlsCoordinator {
 
   init(
     row: ControlGridView, transport: CameraControls.Transport = URLSessionControlsTransport(), log: PushKitLog,
-    now: @escaping () -> Date = Date.init, isLocked: @escaping () -> Bool = DeviceLockProbe.isLocked
+    now: @escaping () -> Date = Date.init, isLocked: (() -> Bool)? = nil
   ) {
-    self.isLocked = isLocked
+    self.isLocked = isLocked ?? { DeviceLockProbe.isLocked(log: log) }
     self.row = row
     self.transport = transport
     self.log = log
@@ -89,7 +89,7 @@ final class ControlsCoordinator {
       !running.contains(key)
     else { return }
     // A guarded control on a locked device is the app's to run: it opens the app, whose unlock is the check.
-    if chip.isGuarded, isLocked() {
+    if ControlTap.decide(guarded: chip.isGuarded, locked: isLocked()) == .openApp {
       row.onOpenApp?()
       return
     }

@@ -38,6 +38,11 @@ final class ControlGridTests: XCTestCase {
 
   func testGuardedFamiliesAndTheHubFlag() {
     XCTAssertTrue(ControlGlyph.isGuarded(family: "lock", needsConfirm: false))
+    XCTAssertTrue(ControlGlyph.isGuarded(family: "gate", needsConfirm: false))
+    XCTAssertTrue(ControlGlyph.isGuarded(family: "garage", needsConfirm: false))
+    XCTAssertTrue(ControlGlyph.isGuarded(family: "alarm", needsConfirm: false))
+    XCTAssertFalse(ControlGlyph.isGuarded(family: "cover", needsConfirm: false), "a plain blind is not guarded")
+    XCTAssertTrue(ControlGlyph.isGuarded(family: "cover", needsConfirm: true), "unless the hub asks for a confirm")
     XCTAssertTrue(ControlGlyph.isGuarded(family: "light", needsConfirm: true))
     XCTAssertFalse(ControlGlyph.isGuarded(family: "light", needsConfirm: false))
   }
@@ -47,5 +52,19 @@ final class ControlGridTests: XCTestCase {
     XCTAssertFalse(DeviceLock.isLocked(keychainStatus: 0))
     XCTAssertFalse(DeviceLock.isLocked(keychainStatus: -25299))
     XCTAssertFalse(DeviceLock.isLocked(keychainStatus: -25300))
+  }
+
+  func testRowHeightIsAParameterAndClamped() {
+    XCTAssertEqual(ControlGrid.height(count: 4, width: 390, rowHeight: 70), 2 * 70 + 6 + 8)
+    XCTAssertEqual(ControlGrid.clampedRowHeight(scaled: 40), 52)
+    XCTAssertEqual(ControlGrid.clampedRowHeight(scaled: 60), 60)
+    XCTAssertEqual(ControlGrid.clampedRowHeight(scaled: 200), 52 * 1.6, accuracy: 0.001)
+  }
+
+  func testLockedGuardedTapOpensTheAppAndNothingElseDoes() {
+    XCTAssertEqual(ControlTap.decide(guarded: true, locked: true), .openApp)
+    XCTAssertEqual(ControlTap.decide(guarded: true, locked: false), .proceed)
+    XCTAssertEqual(ControlTap.decide(guarded: false, locked: true), .proceed)
+    XCTAssertEqual(ControlTap.decide(guarded: false, locked: false), .proceed)
   }
 }

@@ -61,7 +61,7 @@ public struct ControlChip: Equatable {
 
 /// Entries to chips, and the texts the row shows. Two languages, like `FallbackText`: the extension has no catalog.
 public enum ControlChips {
-  public enum Label { case confirm, openApp, refreshing, unlockToUse }
+  public enum Label { case confirm, openApp, refreshing, unlockToUse, protected }
 
   /// Actions that ask for input are the app's; a device with no control is shown as state only.
   public static func chips(from entries: [CameraControls.Entry], preferredLanguages: [String] = Locale.preferredLanguages)
@@ -127,6 +127,7 @@ public enum ControlChips {
     case .confirm: return it ? "Tocca ancora per confermare" : "Tap again to confirm"
     case .openApp: return it ? "Apri nell'app" : "Open in app"
     case .refreshing: return it ? "Aggiornamento…" : "Updating…"
+    case .protected: return it ? "Protetto" : "Protected"
     case .unlockToUse: return it ? "Sblocca per usare" : "Unlock to use"
     }
   }

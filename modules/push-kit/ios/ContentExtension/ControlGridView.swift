@@ -42,11 +42,13 @@ private final class ControlCell: UIControl {
     badge.layer.cornerRadius = 7
     badge.clipsToBounds = true
 
-    nameLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+    nameLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold))
+    nameLabel.adjustsFontForContentSizeCategory = true
     nameLabel.textColor = .label
     nameLabel.numberOfLines = 1
     nameLabel.lineBreakMode = .byTruncatingTail
-    actionLabel.font = .systemFont(ofSize: 11)
+    actionLabel.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11))
+    actionLabel.adjustsFontForContentSizeCategory = true
     actionLabel.numberOfLines = 1
     actionLabel.lineBreakMode = .byTruncatingTail
 
@@ -87,27 +89,54 @@ private final class ControlCell: UIControl {
     didSet { alpha = isHighlighted ? 0.6 : 1 }
   }
 
+  private var chip: RenderedChip?
+
   func apply(_ chip: RenderedChip) {
+    self.chip = chip
     nameLabel.text = chip.title
     actionLabel.text = chip.actionLine
     actionLabel.isHidden = chip.actionLine == nil
-    actionLabel.textColor = chip.armed ? .systemOrange : tintColor
     symbolView.image = UIImage(systemName: chip.symbol)
-    symbolView.tintColor = chip.active ? .white : .secondaryLabel
-    glyph.backgroundColor = chip.active ? (chip.armed ? .systemOrange : tintColor) : .clear
-    glyph.layer.borderColor = (chip.armed ? UIColor.systemOrange : UIColor.systemGray3).cgColor
-    glyph.layer.borderWidth = chip.active ? 0 : 1.5
-    backgroundColor = chip.armed ? UIColor.systemOrange.withAlphaComponent(0.12) : .clear
     badge.isHidden = !chip.guarded
     symbolView.isHidden = chip.busy
     if chip.busy { spinner.startAnimating() } else { spinner.stopAnimating() }
     isEnabled = chip.enabled && !chip.busy
-    alpha = chip.enabled ? 1 : 0.45
+    alpha = chip.enabled && !chip.busy ? 1 : 0.45
+    refreshColors()
+
+    // One element per cell: the name, then what it says and does; the padlock is spoken, not drawn-only.
+    isAccessibilityElement = true
+    accessibilityLabel = chip.title
+    let spoken = chip.busy ? ControlChips.text(.refreshing) : chip.actionLine
+    accessibilityValue = [spoken, chip.guarded ? ControlChips.text(.protected) : nil].compactMap { $0 }.joined(separator: ", ")
+    accessibilityTraits = isEnabled ? .button : [.button, .notEnabled]
+  }
+
+  /// Colours that depend on the appearance: resolved again when light/dark changes and when the cell lands in a window.
+  private func refreshColors() {
+    guard let chip else { return }
+    let accent = chip.armed ? UIColor.systemOrange : tintColor ?? .systemBlue
+    actionLabel.textColor = chip.armed ? .systemOrange : tintColor
+    symbolView.tintColor = chip.active ? .white : .secondaryLabel
+    glyph.backgroundColor = chip.active ? accent : .clear
+    glyph.layer.borderColor = (chip.armed ? UIColor.systemOrange : UIColor.systemGray3).resolvedColor(with: traitCollection).cgColor
+    glyph.layer.borderWidth = chip.active ? 0 : 1.5
+    backgroundColor = chip.armed ? UIColor.systemOrange.withAlphaComponent(0.12) : .clear
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    refreshColors()
+  }
+
+  override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+    super.traitCollectionDidChange(previous)
+    refreshColors()
   }
 
   override func tintColorDidChange() {
     super.tintColorDidChange()
-    if !actionLabel.isHidden, actionLabel.textColor != .systemOrange { actionLabel.textColor = tintColor }
+    refreshColors()
   }
 }
 
@@ -166,8 +195,22 @@ final class ControlGridView: UIView {
     setNeedsLayout()
   }
 
+  /// 52 pt at the default text size, scaled with Dynamic Type up to the cap in `ControlGrid`.
+  private var rowHeight: Double {
+    ControlGrid.clampedRowHeight(
+      scaled: Double(UIFontMetrics(forTextStyle: .footnote).scaledValue(for: CGFloat(ControlGrid.rowHeight), compatibleWith: traitCollection)))
+  }
+
   private func gridHeight(width: CGFloat) -> CGFloat {
-    CGFloat(ControlGrid.height(count: cells.count, width: Double(width)))
+    CGFloat(ControlGrid.height(count: cells.count, width: Double(width), rowHeight: rowHeight))
+  }
+
+  override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+    super.traitCollectionDidChange(previous)
+    if previous?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+      invalidateIntrinsicContentSize()
+      setNeedsLayout()
+    }
   }
 
   override func layoutSubviews() {
@@ -179,8 +222,8 @@ final class ControlGridView: UIView {
       let row = index / columns, column = index % columns
       cell.frame = CGRect(
         x: CGFloat(ControlGrid.horizontalPadding) + CGFloat(column) * (cellWidth + CGFloat(ControlGrid.columnGap)),
-        y: CGFloat(ControlGrid.verticalPadding) + CGFloat(row) * CGFloat(ControlGrid.rowHeight + ControlGrid.rowGap),
-        width: cellWidth, height: CGFloat(ControlGrid.rowHeight))
+        y: CGFloat(ControlGrid.verticalPadding) + CGFloat(row) * CGFloat(rowHeight + ControlGrid.rowGap),
+        width: cellWidth, height: CGFloat(rowHeight))
     }
     let top = gridHeight(width: bounds.width)
     messageLabel.frame = CGRect(x: CGFloat(ControlGrid.horizontalPadding) - 4, y: top, width: bounds.width, height: messageHeight)
