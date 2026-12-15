@@ -25,6 +25,7 @@ export const GALLERY_ALLOWLIST: Readonly<Record<string, string>> = {
   'src/components/ui/ColorPickerRow.tsx': 'a row over a native colour picker module',
   'src/components/ui/confirm.tsx': 'a provider and hooks (useConfirm, useNotice, usePrompt); the dialog is a SheetModal',
   'src/components/ui/ConnectingIndicator.tsx': 'an absolute overlay driven by the live connection state',
+  'src/components/ui/KitScreenScroll.tsx': 'a ScrollView with the bottom-bar inset added to its padding; no look of its own',
   'src/components/ui/DataList.tsx': 'a plugin list over hub rows; its row is the DataListRow look',
   'src/components/ui/DataListRow.tsx': 'drawn only inside DataList, from plugin data',
   'src/components/ui/DataListRowMenu.tsx': 'the menu of a DataList row, an anchored popover',

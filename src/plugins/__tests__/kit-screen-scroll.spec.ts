@@ -22,7 +22,7 @@ function paddingBottomOf(container: HTMLElement): string {
 function mount(inset: number | null, style: object): HTMLElement {
   const h = React.createElement
   const scroll = h(KitScreenScroll, { contentContainerStyle: style }, h('span', { 'data-testid': 'body' }))
-  const { container } = render(inset === null ? scroll : h(BottomNavInsetProvider, { inset }, scroll))
+  const { container } = render(inset === null ? scroll : h(BottomNavInsetProvider, { inset, children: scroll }))
   return container
 }
 
