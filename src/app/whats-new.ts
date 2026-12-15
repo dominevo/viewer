@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.109',
+    date: '2026-12-15',
+    notes: {
+      en: [
+        'Notification buttons run their action straight from the notification.',
+        'Long notifications load their full text when opened.',
+        'Notification groups can show their own image.',
+      ],
+      it: [
+        "I pulsanti delle notifiche eseguono l'azione direttamente dalla notifica.",
+        'Le notifiche lunghe caricano il testo completo quando le apri.',
+        'I gruppi di notifiche possono mostrare la loro immagine.',
+      ],
+    },
+  },
+  {
     version: '0.1.108',
     date: '2026-12-15',
     notes: {
