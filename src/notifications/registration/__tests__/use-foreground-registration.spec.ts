@@ -4,22 +4,23 @@
  * The registration pass runs once per foreground at the app root: native only, connected only, debounced.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 
-const h = vi.hoisted(() => ({ os: 'ios', state: 'connected', foreground: true, hub: 'hub-a' as string | null, sync: vi.fn(async () => ({ kind: 'not-registered' })) }))
+const h = vi.hoisted(() => ({ os: 'ios', state: 'connected', foreground: true, hub: 'hub-a' as string | null, bound: 'hub-a' as string | null, sync: vi.fn(async (): Promise<{ kind: string }> => ({ kind: 'not-registered' })) }))
 vi.mock('react-native', () => ({ Platform: { get OS() { return h.os } } }))
 vi.mock('../../../connection/ConnectionProvider.js', () => ({ useConnection: () => ({ state: h.state }) }))
 vi.mock('../../../hooks/use-screen-active.js', () => ({ useAppForeground: () => h.foreground }))
 vi.mock('../../../store/server-scope.js', () => ({ useActiveServerId: () => h.hub }))
-vi.mock('../runtime.js', () => ({ syncPushRegistration: h.sync }))
+vi.mock('../runtime.js', () => ({ syncPushRegistration: h.sync, getBoundHubServerId: () => h.bound }))
 
-import { FOREGROUND_REGISTRATION_MIN_GAP_MS, useForegroundRegistration } from '../use-foreground-registration.js'
+import { FOREGROUND_REGISTRATION_MIN_GAP_MS, FOREGROUND_REGISTRATION_RETRY_GAP_MS, useForegroundRegistration } from '../use-foreground-registration.js'
 
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-16T10:00:00Z'))
-  Object.assign(h, { os: 'ios', state: 'connected', foreground: true, hub: 'hub-a' })
-  h.sync.mockClear()
+  Object.assign(h, { os: 'ios', state: 'connected', foreground: true, hub: 'hub-a', bound: 'hub-a' })
+  h.sync.mockReset()
+  h.sync.mockResolvedValue({ kind: 'not-registered' })
 })
 afterEach(() => {
   cleanup()
@@ -61,6 +62,7 @@ describe('useForegroundRegistration', () => {
     rerender()
     expect(h.sync).toHaveBeenCalledTimes(1)
     h.hub = 'hub-b'
+    h.bound = 'hub-b'
     rerender()
     expect(h.sync).toHaveBeenCalledTimes(2)
     h.foreground = false
@@ -69,5 +71,35 @@ describe('useForegroundRegistration', () => {
     h.foreground = true
     rerender()
     expect(h.sync).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not run, nor stamp the debounce, while no hub is bound; runs when the bind lands', () => {
+    h.bound = null
+    const { rerender } = renderHook(() => useForegroundRegistration())
+    expect(h.sync).not.toHaveBeenCalled()
+    h.bound = 'hub-a'
+    h.state = 'connecting'
+    rerender()
+    h.state = 'connected'
+    rerender()
+    expect(h.sync).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries a failed pass after the short gap, not before', async () => {
+    h.sync.mockResolvedValue({ kind: 'failed' })
+    const { rerender } = renderHook(() => useForegroundRegistration())
+    await act(async () => {})
+    expect(h.sync).toHaveBeenCalledTimes(1)
+    h.foreground = false
+    rerender()
+    h.foreground = true
+    rerender()
+    expect(h.sync).toHaveBeenCalledTimes(1)
+    h.foreground = false
+    rerender()
+    vi.setSystemTime(Date.now() + FOREGROUND_REGISTRATION_RETRY_GAP_MS + 1)
+    h.foreground = true
+    rerender()
+    expect(h.sync).toHaveBeenCalledTimes(2)
   })
 })

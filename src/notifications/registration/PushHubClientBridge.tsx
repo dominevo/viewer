@@ -18,8 +18,6 @@ export function PushHubClientBridge(): null {
   const tokenRef = useRef(token)
   tokenRef.current = token
   const serverUrl = server?.serverUrl ?? null
-  // Once per foreground, so a native upgrade reaches the hub without a visit to Settings.
-  useForegroundRegistration()
   useEffect(() => {
     bindPushHubHttp(() => {
       const url = controller.getSystem()?.serverUrl ?? serverUrl
@@ -35,5 +33,8 @@ export function PushHubClientBridge(): null {
     }, serverId)
     return () => bindPushHubClient(null)
   }, [controller, serverId])
+  // AFTER the bind effects (effects run in order): a pass never sees an unbound hub.
+  // Once per foreground, so a native upgrade reaches the hub without a visit to Settings.
+  useForegroundRegistration()
   return null
 }

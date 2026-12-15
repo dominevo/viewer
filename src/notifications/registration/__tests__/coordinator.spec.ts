@@ -355,6 +355,7 @@ describe('registration coordinator', () => {
     t.provider.failNextWith({ ok: false, reason: 'unreachable' })
     expect(await t.coordinator.sync()).toEqual({ kind: 'failed', reason: 'unreachable' })
     expect(onError).toHaveBeenCalledWith('push registration failed', 'unreachable')
+    expect(onError.mock.calls.filter(([m]) => m === 'push registration failed')).toHaveLength(1)
   })
 
   it('a relay that is not switched on is the quiet not-registered state, not a failure', async () => {

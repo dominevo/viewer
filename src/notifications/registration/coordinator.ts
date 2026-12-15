@@ -335,7 +335,6 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
         return NOT_REGISTERED
       }
       deps.onError('push registration failed', result.reason)
-      deps.onError('push registration failed', result.reason)
       return { kind: 'failed', reason: result.reason }
     }
     const { registration } = result
