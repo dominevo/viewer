@@ -75,7 +75,7 @@ final class NotificationService: UNNotificationServiceExtension {
       return fallback(content, reason: .missingKey, flag: failureFlag)
     }
 
-    let payload: PushPayload
+    var payload: PushPayload
     do {
       payload = try PushPayload.parse(userInfo: request.content.userInfo) { sealed in
         let opened = try PushKeyResolver.decrypt(sealed, candidates: candidates)
@@ -88,6 +88,14 @@ final class NotificationService: UNNotificationServiceExtension {
     }
     // The slot that opened the push serves its attachments and buttons; an unsealed push belongs to the one `f` names.
     let slot = openedBy ?? candidates.first?.slot ?? .legacy
+    if payload.more != nil {
+      // The full payload is sealed for the same key: only the slot that opened the trimmed one may open it.
+      let sameSlot = candidates.filter { $0.slot == slot }
+      payload = await PushMore.resolve(
+        payload, userInfo: request.content.userInfo, http: URLSessionHTTP(), open: { sealed in
+          try PushKeyResolver.decrypt(sealed, candidates: sameSlot).data
+        }, log: log)
+    }
     content.userInfo[PushKitUserInfo.slot] = slot.id
     let registration = RegistrationStore(config: config, slot: slot)
     log.info(LogRedaction.summary(of: payload))
@@ -157,8 +165,13 @@ final class NotificationService: UNNotificationServiceExtension {
   private func registerButtons(
     _ payload: PushPayload, config: PushKitConfig, token: String?, content: UNMutableNotificationContent
   ) async {
+    let hubAccess = PushActionAccess(hub: payload.hub, key: payload.capability)
     let built = ActionCategoryBuilder.build(
-      categoryId: config.categoryId, actions: payload.actions, hasToken: token != nil)
+      categoryId: config.categoryId, actions: payload.actions, hasToken: token != nil, hasHubAccess: hubAccess != nil)
+    if let hubAccess = hubAccess {
+      content.userInfo[PushKitUserInfo.hub] = hubAccess.hub
+      content.userInfo[PushKitUserInfo.capability] = hubAccess.key
+    }
     for dropped in built.dropped {
       log.warning("an action was not shown", ["type": dropped.type.rawValue, "reason": dropped.reason])
     }

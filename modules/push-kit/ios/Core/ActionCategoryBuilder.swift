@@ -24,25 +24,20 @@ public struct BuiltCategory {
 public enum ActionCategoryBuilder {
   public static let identifierPrefix = "pk."
 
-  /// iOS shows at most four buttons.
-  public static let maxButtons = 4
-
-  public static func build(categoryId: String, actions: [ActionModel], hasToken: Bool) -> BuiltCategory {
+  public static func build(categoryId: String, actions: [ActionModel], hasToken: Bool, hasHubAccess: Bool = false)
+    -> BuiltCategory
+  {
     var buttons: [ButtonDescriptor] = []
     var notificationActions: [UNNotificationAction] = []
     var dropped: [DroppedAction] = []
     for action in actions {
-      let resolved = action.resolve(hasToken: hasToken)
+      let resolved = action.resolve(hasToken: hasToken, hasHubAccess: hasHubAccess)
       if case .unavailable(let reason) = resolved {
         dropped.append(DroppedAction(type: action.type, reason: reason.rawValue))
         continue
       }
       guard let title = action.title else {
         dropped.append(DroppedAction(type: action.type, reason: "missing-title"))
-        continue
-      }
-      if notificationActions.count >= maxButtons {
-        dropped.append(DroppedAction(type: action.type, reason: "too-many"))
         continue
       }
       let identifier = "\(identifierPrefix)\(notificationActions.count)"
@@ -66,6 +61,8 @@ public enum ActionCategoryBuilder {
       ]
       if let value = button.action.value { entry["value"] = value }
       if let title = button.action.title { entry["title"] = title }
+      if button.action.typed { entry["typed"] = true }
+      if let minutes = button.action.minutes { entry["minutes"] = minutes }
       return entry
     }
   }
