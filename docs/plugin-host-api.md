@@ -430,6 +430,6 @@ KitScreenScroll(props):  every ScrollView prop (contentContainerStyle, refreshCo
 ```
 
 - Under `AppSections` the floating bottom bar is drawn over the screens, so a plain `ScrollView` ends behind it and its last rows cannot be reached. `KitScreenScroll` adds the bar's inset to the content's bottom padding on its own.
-- The padding you declare is the base: `contentContainerStyle` `paddingBottom`, else `paddingVertical`, else `padding`, else 0. The result is `base + inset`; every other style key is kept. Outside `AppSections` (and whenever the side rail is shown) the inset is 0 and the padding is exactly yours.
+- The padding you declare is the base: `contentContainerStyle` `paddingBottom`, else `paddingVertical`, else `padding`, else 0. The result is `base + inset`; every other style key is kept. Outside `AppSections`, inside a sheet (it covers the bar), and whenever the side rail is shown, the inset is 0 and the padding is exactly yours.
 - Use it for every screen-level scroller instead of `ScrollView` and do not add the inset yourself (`useKitBottomInset` / `kitScrollBottomPadding` stay for lists that are not a ScrollView, such as a `FlatList`: pass `kitScrollBottomPadding(base, useKitBottomInset())` there).
 - The host's own Settings section renders through it, so there is one rendering.

@@ -59,6 +59,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { RADIUS } from '../../theme/tokens.js'
 import { KeyboardInsetView } from './KeyboardInset.js'
 import { DialogWindow } from './DialogHost.js'
+import { BottomNavInsetProvider } from '../../navigation/bottom-nav-inset.js'
 import {
   clampDrag,
   DRAG_ACTIVATION,
@@ -265,9 +266,11 @@ export function SheetModal({
       }
     })
 
+  // A sheet covers the bottom bar, so nothing inside it clears the bar's footprint.
+  const insetFreeChildren = <BottomNavInsetProvider inset={0}>{children}</BottomNavInsetProvider>
   const card = isDialog ? (
     <View testID={testID} role="dialog" aria-modal style={[sheetStyle, DIALOG_FRAME]}>
-      {children}
+      {insetFreeChildren}
     </View>
   ) : (
     <GestureDetector gesture={closeDrag}>
@@ -278,7 +281,7 @@ export function SheetModal({
           cardHeight.value = e.nativeEvent.layout.height
         }}
       >
-        {children}
+        {insetFreeChildren}
       </Animated.View>
     </GestureDetector>
   )

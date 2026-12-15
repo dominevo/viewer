@@ -11,6 +11,7 @@ import React from 'react'
 import { screenScrollContentStyle } from '../../components/ui/kit-screen-scroll-model.js'
 import { KitScreenScroll } from '../../components/ui/KitScreenScroll.js'
 import { BottomNavInsetProvider } from '../../navigation/bottom-nav-inset.js'
+import { SheetModal } from '../../components/ui/SheetModal.js'
 
 afterEach(cleanup)
 
@@ -46,5 +47,13 @@ describe('KitScreenScroll', () => {
 
   it('is only the base padding outside AppSections', () => {
     expect(paddingBottomOf(mount(null, { padding: 16 }))).toBe('16px')
+  })
+
+  it('is only the base padding inside a sheet, which covers the bar', () => {
+    const h = React.createElement
+    const scroll = h(KitScreenScroll, { contentContainerStyle: { padding: 16 } }, h('span', { 'data-testid': 'body' }))
+    const sheet = h(SheetModal, { visible: true, onClose: () => undefined, backdropLabel: 'close', children: scroll })
+    render(h(BottomNavInsetProvider, { inset: 72, children: sheet }))
+    expect(paddingBottomOf(document.body)).toBe('16px')
   })
 })
