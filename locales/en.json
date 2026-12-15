@@ -5179,6 +5179,16 @@
       "tooWide": "Too wide for this screen",
       "resize": "Resize {{name}}",
       "empty": "This grid has no cameras to resize."
+    },
+    "share": {
+      "title": "Send to…",
+      "subtitle_one": "{{count}} file",
+      "subtitle_other": "{{count}} files",
+      "noApps": "No app on this hub accepts files",
+      "tooBig": "Too big for this app (max {{max}}): {{names}}",
+      "loading": "Reading the shared files…",
+      "gone": "These files are no longer available.",
+      "noCatalog": "Connect to your hub to choose where to send them."
     }
   },
   "prototype": {

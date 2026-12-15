@@ -5179,6 +5179,16 @@
       "tooWide": "Troppo larga per questo schermo",
       "resize": "Ridimensiona {{name}}",
       "empty": "Questa griglia non ha telecamere da ridimensionare."
+    },
+    "share": {
+      "title": "Invia a…",
+      "subtitle_one": "{{count}} file",
+      "subtitle_other": "{{count}} file",
+      "noApps": "Nessuna app di questo hub accetta file",
+      "tooBig": "Troppo grande per questa app (max {{max}}): {{names}}",
+      "loading": "Lettura dei file condivisi…",
+      "gone": "Questi file non sono più disponibili.",
+      "noCatalog": "Collegati al tuo hub per scegliere dove inviarli."
     }
   },
   "prototype": {

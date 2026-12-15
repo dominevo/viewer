@@ -57,6 +57,7 @@ const DESTINATION_FAMILIES = [
   '/design-gallery',
   '/media',
   '/apps',
+  '/share',
 ] as const
 
 let pending: string | null = null

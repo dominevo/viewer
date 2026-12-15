@@ -1,8 +1,8 @@
-# Plugin host API (version 11)
+# Plugin host API (version 15)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 14 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 14 and refuses 15 with
+Versions 2 to 15 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 15 and refuses 16 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -451,3 +451,18 @@ Selector(props):  kind 'single' | 'multi' | 'menu', label, options | groups, val
 - `collapsible` folds groups with a chevron (several groups only; one of 8 rows or more starts folded unless it holds a tick or a search runs; Select all still reaches folded rows); `searching` tells it the owner's own search is running.
 - `toolbar` is drawn under the search row and `footer` under the list (filter chips, a count, a note): the owner narrows `groups` itself and runs its own search with `searchable: false`.
 - Older host: an app that wants the selector tests for the export (`typeof kit.Selector === 'function'`, never a version number) and keeps its own `PickerSheet` list otherwise. Declare the `hostApi` you already had: the bundle then still loads on a host at 13.
+
+## Host API 15
+
+API 15 adds no module id: it adds the kit export `useKitSharedFiles`, the files a person sent to an app from the system share sheet (planning#1264). An app that uses it declares `hostApi: 15`; an older viewer has no such export (detect it by presence, as for `useKitFileUpload`).
+
+```
+useKitSharedFiles(inboxId: string | null): { files: readonly KitPickedFile[]; status: 'loading' | 'ready' | 'gone' }
+```
+
+- How an app gets files: the app entry declares `acceptsFiles?: { route: string; maxBytes?: number }` (a PROPOSED server field; the viewer lists no app without it, and ignores a value it cannot read). The viewer's "Send to…" sheet lists those apps, refuses (by file name) an app whose `maxBytes` a file exceeds, and opens the picked one at `route?share=<inboxId>`. The app reads the id with `useKitLaunchParams().share` and passes it to the hook.
+- `files` are `KitPickedFile` descriptors (`name`, `size`, `mimeType`, `handle`) in the order they were shared. The handles are the SAME kind `useKitFileUpload().pickFiles` returns: `uploadFile(handle, request)` and `release(handle)` take them unchanged. Any file type is accepted; what to do with it is the app's concern.
+- `status`: `loading` until the inbox is read; `ready` with at least one file; `gone` when the inbox does not exist (released, older than 24 h, never written) or `inboxId` is `null`. `gone` has no files.
+- Lifetime: the inbox folder is deleted when every handle of it is released, and any inbox older than 24 h is deleted when the app starts. Release what the app has finished with (uploaded or dismissed). Calling the hook twice for one inbox answers the same handles.
+- Not available on the web: a share target needs the native app, so `status` is `gone` there.
+

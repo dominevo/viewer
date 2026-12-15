@@ -89,6 +89,19 @@ function register(source: Source): string {
   return handle
 }
 
+/** A file already on the phone's disk (the share inbox's copy) as a handle `uploadFile` and `release` accept. */
+export function adoptNativeFile(file: { readonly uri: string; readonly name: string; readonly size: number | null; readonly mimeType: string | null }): KitPickedFile {
+  return { name: file.name, size: file.size, mimeType: file.mimeType, handle: register({ kind: 'native', uri: file.uri }) }
+}
+
+const releaseListeners = new Set<(handle: string) => void>()
+
+/** Told after every release, with the handle. The shared inbox uses it to delete its folder with the last file. */
+export function onKitFileReleased(listener: (handle: string) => void): () => void {
+  releaseListeners.add(listener)
+  return () => releaseListeners.delete(listener)
+}
+
 /** Test seam: forget every handle. */
 export function resetKitFileHandles(): void {
   sources.clear()
@@ -238,12 +251,12 @@ export async function uploadKitFile(handle: string, request: KitUploadRequest, o
 export async function releaseKitFile(handle: string): Promise<void> {
   const source = sources.get(handle)
   sources.delete(handle)
-  if (source?.kind !== 'native') return
   try {
-    await FileSystem.deleteAsync(source.uri, { idempotent: true })
+    if (source?.kind === 'native') await FileSystem.deleteAsync(source.uri, { idempotent: true })
   } catch (error) {
     log.warn('kit-file-upload', 'release failed', { error: error instanceof Error ? error.message : String(error) })
   }
+  for (const listener of releaseListeners) listener(handle)
 }
 
 const KIT_FILE_UPLOAD: KitFileUpload = {

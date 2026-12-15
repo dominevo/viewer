@@ -12,6 +12,7 @@ import type { AppDeclaration as WireAppDeclaration, AppEntry, AppLabel, AppNavIt
 import type { ViewerFeatureId } from '../hooks/viewer-features.js'
 
 import { isRecord } from '../data/cap-query.js'
+import { parseAcceptsFiles, type AcceptsFiles } from '../share/accepts-files.js'
 
 /**
  * An app's icon, as `AppDeclaration.icon` in `@dominevo/types` (server 0.1.24+,
@@ -38,6 +39,8 @@ export interface RnPluginEntry {
   readonly web: string
   readonly hostApi: number
   readonly version: string
+  /** Takes files from the share sheet (planning#1264). PROPOSED server field: absent or invalid means the app is not offered. */
+  readonly acceptsFiles?: AcceptsFiles
 }
 
 /** What an app's entry can be: the published kinds, and the plugin. */
@@ -119,7 +122,8 @@ function parseEntry(raw: unknown): ShellAppEntry | null {
     const version = str(raw.version)
     const hostApi = typeof raw.hostApi === 'number' && Number.isInteger(raw.hostApi) ? raw.hostApi : null
     if (native === null || native === '' || web === null || web === '' || version === null || version === '' || hostApi === null) return null
-    return { kind: 'rn-plugin', native, web, hostApi, version }
+    const acceptsFiles = parseAcceptsFiles(raw.acceptsFiles)
+    return { kind: 'rn-plugin', native, web, hostApi, version, ...(acceptsFiles !== null ? { acceptsFiles } : {}) }
   }
   return null
 }
