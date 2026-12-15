@@ -1,14 +1,9 @@
 // Auth gate. Branches on the persisted active-server state: loading spinner →
 // login → redirect into the bottom-tab navigator. Relative imports (the `@v2/*`
 // tsconfig alias is type-only; Metro resolves paths at runtime).
-import { useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { Redirect, type Href } from "expo-router";
-import {
-  peekPendingDeepLinkHub,
-  takePendingDeepLink,
-} from "../src/navigation/pending-deep-link";
-import { useAppStore } from "../src/apps/app-store";
+import { peekPendingDeepLinkHub } from "../src/navigation/pending-deep-link";
+import { PendingLinkLanding } from "../src/navigation/PendingLinkLanding";
 import { useServer } from "../src/app/ServerProvider";
 import { useTheme } from "../src/theme/theme-provider";
 import { isAdminFrame } from "../src/shell/admin-frame";
@@ -19,18 +14,6 @@ import {
   canReuseHubSession,
   unauthenticatedGate,
 } from "../src/auth/HubSessionBootstrap";
-
-/**
- * Replays the stashed link into the app store once the gate has redirected to it, so a framed
- * app restored by the launch cannot hide the route (planning#1013). An effect: no store write
- * during another component's render.
- */
-function ReplayedLink({ href }: { readonly href: string }) {
-  useEffect(() => {
-    useAppStore.getState().replayIncomingLink(href);
-  }, [href]);
-  return null;
-}
 
 export default function Index() {
   const { loading, server, token } = useServer();
@@ -69,21 +52,7 @@ export default function Index() {
     return linkHub !== null ? <LoginScreen initialServerUrl={linkHub} /> : <LoginScreen />;
   }
 
-  // A cold start that was OPENING a deep link resumes it here, once —
-  // otherwise the default tab. See src/navigation/pending-deep-link.ts.
-  //
-  // Documented type boundary: the stash holds a runtime URL that
-  // isStashableDeepLink has already constrained to this app's route families;
-  // expo-router's Href is a template-literal union no runtime string can
-  // satisfy structurally.
-  const pending = takePendingDeepLink();
-  if (pending !== null) {
-    return (
-      <>
-        <ReplayedLink href={pending} />
-        <Redirect href={pending as Href} />
-      </>
-    );
-  }
-  return <Redirect href="/cameras" />;
+  // A cold start that was OPENING a deep link resumes it there — otherwise the default tab.
+  // See src/navigation/pending-deep-link.ts.
+  return <PendingLinkLanding />;
 }

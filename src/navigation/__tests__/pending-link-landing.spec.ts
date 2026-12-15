@@ -1,0 +1,72 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The signed-in index lands on the link the cold start was opening. The index renders and mounts the
+ * landing more than once before the link's route is up, so the link must survive a re-render AND a remount, and
+ * is spent only when the connected subtree mounts.
+ */
+import { act, cleanup, render } from '@testing-library/react'
+import React from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const redirects: string[] = []
+vi.mock('expo-router', () => ({
+  Redirect: ({ href }: { href: string }) => {
+    redirects.push(href)
+    return null
+  },
+}))
+vi.mock('../../apps/app-store.js', () => ({ useAppStore: { getState: () => ({ replayIncomingLink: () => undefined }) } }))
+
+import { PendingLinkLanding, PendingLinkSpent } from '../PendingLinkLanding.js'
+import { _resetPendingDeepLink, stashPendingDeepLink } from '../pending-deep-link.js'
+
+let bump: () => void = () => undefined
+function Shell(): React.JSX.Element {
+  const [, setN] = React.useState(0)
+  bump = () => setN((n) => n + 1)
+  return React.createElement(PendingLinkLanding)
+}
+
+afterEach(() => {
+  cleanup()
+  redirects.length = 0
+  _resetPendingDeepLink()
+})
+
+describe('PendingLinkLanding', () => {
+  it('keeps the stashed link across a re-render', () => {
+    stashPendingDeepLink('/apps/notifications?section=rules')
+    render(React.createElement(Shell))
+    act(() => bump())
+    act(() => bump())
+    expect(new Set(redirects)).toEqual(new Set(['/apps/notifications?section=rules']))
+  })
+
+  it('keeps the stashed link across an unmount and a fresh mount', () => {
+    stashPendingDeepLink('/apps/notifications?section=rules')
+    render(React.createElement(PendingLinkLanding)).unmount()
+    render(React.createElement(PendingLinkLanding))
+    expect(redirects).toEqual(['/apps/notifications?section=rules', '/apps/notifications?section=rules'])
+  })
+
+  it('is spent once the connected subtree is mounted after the hand-out', () => {
+    stashPendingDeepLink('/settings')
+    render(React.createElement(PendingLinkLanding)).unmount()
+    render(React.createElement(PendingLinkSpent))
+    render(React.createElement(PendingLinkLanding))
+    expect(redirects).toEqual(['/settings', '/cameras'])
+  })
+
+  it('is not spent by a connected mount that came before the hand-out (the gate flips once before its redirect)', () => {
+    stashPendingDeepLink('/settings')
+    render(React.createElement(PendingLinkSpent))
+    render(React.createElement(PendingLinkLanding))
+    expect(redirects).toEqual(['/settings'])
+  })
+
+  it('lands on the cameras with nothing stashed', () => {
+    render(React.createElement(Shell))
+    expect(redirects).toEqual(['/cameras'])
+  })
+})

@@ -58,6 +58,8 @@ const DESTINATION_FAMILIES = [
 ] as const
 
 let pending: string | null = null
+/** The landing sent the person to the link: only a route mounted AFTER that spends it. */
+let handedOut = false
 
 export function isStashableDeepLink(href: string): boolean {
   const path = href.split(/[?#]/, 1)[0] ?? href
@@ -67,6 +69,7 @@ export function isStashableDeepLink(href: string): boolean {
 export function stashPendingDeepLink(href: string): void {
   if (!isStashableDeepLink(href)) return
   pending = href
+  handedOut = false
 }
 
 /**
@@ -87,6 +90,23 @@ export function deepLinkLanding(href: unknown): string {
   return typeof href === 'string' && isStashableDeepLink(href) ? href : '/cameras'
 }
 
+/**
+ * The link the landing redirects to. NOT consuming: the index renders and mounts more than once before the link's
+ * route is up, and the gate may mount the connected subtree once before its own redirect lands. Spent by
+ * `clearPendingDeepLink` from a route mounted after this call.
+ */
+export function handOutPendingDeepLink(): string | null {
+  if (pending !== null) handedOut = true
+  return pending
+}
+
+/** Spent: the link's route is mounted behind the gate. A mount that came before the hand-out does not count. */
+export function clearPendingDeepLink(): void {
+  if (!handedOut) return
+  pending = null
+  handedOut = false
+}
+
 /** Read AND clear — a pending link is consumed exactly once. */
 export function takePendingDeepLink(): string | null {
   const link = pending
@@ -97,4 +117,5 @@ export function takePendingDeepLink(): string | null {
 /** Test seam. */
 export function _resetPendingDeepLink(): void {
   pending = null
+  handedOut = false
 }

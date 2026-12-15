@@ -11,6 +11,7 @@ import { useTheme } from "../../src/theme/theme-provider";
 import { themeStatusBarStyle } from "../../src/app/status-bar-options";
 import { useServer } from "../../src/app/ServerProvider";
 import { stashPendingDeepLink } from "../../src/navigation/pending-deep-link";
+import { PendingLinkSpent } from "../../src/navigation/PendingLinkLanding";
 import { HubParamOffer } from "../../src/navigation/HubParamOffer";
 import { ConnectionProvider } from "../../src/connection/ConnectionProvider";
 import { HubConnectionOverlay } from "../../src/components/HubConnectionOverlay";
@@ -157,6 +158,7 @@ export default function AppLayout() {
       attachSystem={attachSystem}
     >
       <AppPhaseTracer />
+      <PendingLinkSpent />
       <LiveLogShipping />
       <HubParamOffer href={`${pathname}${searchQueryString(params)}`} params={params} />
       <LiveInvalidationBridge />
