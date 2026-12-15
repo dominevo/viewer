@@ -32,13 +32,13 @@ import { GlassPressable } from '../../ui/GlassButton.js'
 import { LANE_HEADER_HEIGHT_PX } from './TimelineLaneHeader.js'
 import { FLOATING_BAR_GLYPH, FLOATING_BAR_HEIGHT, FLOATING_BAR_WORD, TOUCH_FLOOR } from './timeline-scale-tokens.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
-import { zoomSpanLabel, zoomIndicesByRange } from './mock-data.js'
+import { zoomSpanLabel } from './mock-data.js'
 import { formatZoomSpan } from './zoom-range-label.js'
+import { applyZoomPick, zoomMenuOptions, zoomMenuValue, type ZoomMenuValue } from './zoom-menu.js'
 import { stepZoomIndex, type ZoomStepDirection } from './timeline-zoom-step.js'
 import type { TimelineZoomMode } from './timeline-zoom-mode.js'
 
-/** Fixed span indices, or the Auto mode row. */
-export type ZoomMenuValue = number | 'auto'
+export type { ZoomMenuValue }
 
 export type { TimelineZoomMode }
 
@@ -104,29 +104,13 @@ export const TimelineFloatingTools = memo(function TimelineFloatingTools({
   const ui = useTimelineScale()
   const [menuOpen, setMenuOpen] = useState(false)
 
-  const zoomOptions = useMemo(
-    () => [
-      { value: 'auto' as ZoomMenuValue, label: t('v2.theater.zoomAuto') },
-      ...zoomIndicesByRange().map((index) => ({
-        value: index as ZoomMenuValue,
-        label: formatZoomSpan(zoomSpanLabel(index), t),
-      })),
-    ],
-    [t],
-  )
-  const menuValue: ZoomMenuValue = zoomMode === 'auto' ? 'auto' : zoomIndex
+  const zoomOptions = useMemo(() => zoomMenuOptions(t('v2.theater.zoomAuto'), t), [t])
+  const menuValue = zoomMenuValue(zoomMode, zoomIndex)
   const rangeLabel =
     zoomMode === 'auto' ? t('v2.theater.zoomAuto') : formatZoomSpan(zoomSpanLabel(zoomIndex), t)
 
   const pick = useCallback(
-    (value: ZoomMenuValue): void => {
-      if (value === 'auto') {
-        onZoomModeChange('auto')
-        return
-      }
-      onZoomModeChange('fixed')
-      onZoomIndexChange(value)
-    },
+    (value: ZoomMenuValue): void => applyZoomPick(value, onZoomModeChange, onZoomIndexChange),
     [onZoomIndexChange, onZoomModeChange],
   )
   const shorter = zoomEnabled ? stepZoomIndex(zoomIndex, 'shorter') : null

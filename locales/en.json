@@ -2750,6 +2750,10 @@
       "filter_motion": "Motion",
       "filter_audio": "Audio",
       "goToLive": "Go to live",
+      "compactMore": {
+        "selectRange": "Select range",
+        "liveLock": "Live lock"
+      },
       "liveLockOn": "Live lock on — browsing keeps the picture live",
       "liveLockOff": "Live lock off — browsing plays the recording",
       "recordLive": "Record live",

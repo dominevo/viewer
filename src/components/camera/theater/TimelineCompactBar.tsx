@@ -9,20 +9,35 @@
  *
  * Presentational: every state arrives as a prop.
  */
-import React, { memo } from 'react'
-import { View, Text, Pressable, StyleSheet } from 'react-native'
+import React, { memo, useCallback, useMemo, useRef, useState } from 'react'
+import { View, Text, Pressable, StyleSheet, type ViewInstance } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
-import { Calendar, ChevronDown, Clapperboard, Filter, Minus, Pause, Play, Plus } from '../../../lib/icons.js'
+import {
+  Calendar,
+  ChevronDown,
+  Clapperboard,
+  Filter,
+  Minus,
+  MoreHorizontal,
+  Pause,
+  Play,
+  Plus,
+} from '../../../lib/icons.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { controlHitSlop, ICON, RADIUS, SPACING } from '../../../theme/tokens.js'
 import { useKindPaint } from '../../../../shared/palette.js'
+import { AnchoredMenu } from '../../ui/AnchoredMenu.js'
+import { MenuRow } from '../../ui/MenuRow.js'
+import type { AnchorRect } from '../../ui/dropdown-placement.js'
 import { zoomSpanLabel } from './mock-data.js'
 import { formatZoomSpan } from './zoom-range-label.js'
 import { stepZoomIndex, type ZoomStepDirection } from './timeline-zoom-step.js'
 import type { TimelineZoomMode } from './timeline-zoom-mode.js'
-import { COMPACT_BAR_HEIGHT, COMPACT_CONTROL_HEIGHT } from './compact-timeline.js'
+import { zoomMenuOptions, zoomMenuValue, type ZoomMenuValue } from './zoom-menu.js'
+import type { CompactMoreRow } from './compact-more-menu.js'
+import { COMPACT_BAR_HEIGHT, COMPACT_CONTROL_HEIGHT, compactBarLayout } from './compact-timeline.js'
 
 export const COMPACT_BAR_TEST_ID = 'timeline-compact-bar'
 export const COMPACT_PLAY_TEST_ID = 'timeline-compact-play'
@@ -33,6 +48,16 @@ export const COMPACT_ZOOM_LONGER_TEST_ID = 'timeline-compact-zoom-longer'
 export const COMPACT_ZOOM_VALUE_TEST_ID = 'timeline-compact-zoom-value'
 export const COMPACT_FILTERS_TEST_ID = 'timeline-compact-filters'
 export const COMPACT_CLIPS_TEST_ID = 'timeline-compact-clips'
+export const COMPACT_ZOOM_MENU_TEST_ID = 'timeline-compact-zoom-menu'
+export const COMPACT_MORE_TEST_ID = 'timeline-compact-more'
+export const COMPACT_MORE_MENU_TEST_ID = 'timeline-compact-more-menu'
+/** Row test id of a zoom preset (`auto` or the span index). */
+export const compactZoomOptionTestId = (value: ZoomMenuValue): string => `timeline-compact-zoom-option-${value}`
+/** Row test id of a More-menu row. */
+export const compactMoreRowTestId = (id: string): string => `timeline-compact-more-${id}`
+
+/** Height of one menu row, for placing a menu before it is measured. */
+const MENU_ROW_ESTIMATE = 40
 
 const GLYPH = ICON.sm
 const HIT_SLOP = controlHitSlop(COMPACT_CONTROL_HEIGHT)
@@ -49,12 +74,14 @@ export interface TimelineCompactBarProps {
   readonly zoomIndex: number
   readonly zoomMode: TimelineZoomMode
   readonly zoomEnabled: boolean
-  /** Picks a fixed span: the caller sets the mode and the index, as the floating tools do. */
-  readonly onPickZoom: (index: number) => void
+  /** Picks a preset span or Auto: the caller applies it with the floating tools' own rule (`applyZoomPick`). */
+  readonly onPickZoom: (value: ZoomMenuValue) => void
   readonly onFilter: () => void
   readonly filterActive: boolean
   readonly onOpenClips: () => void
   readonly clipsActive: boolean
+  /** The trailing More menu's rows (`compactMoreRows`). */
+  readonly moreRows: readonly CompactMoreRow[]
 }
 
 export const TimelineCompactBar = memo(function TimelineCompactBar({
@@ -72,6 +99,7 @@ export const TimelineCompactBar = memo(function TimelineCompactBar({
   filterActive,
   onOpenClips,
   clipsActive,
+  moreRows,
 }: TimelineCompactBarProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
@@ -85,14 +113,24 @@ export const TimelineCompactBar = memo(function TimelineCompactBar({
     hapticTap()
     onPickZoom(next)
   }
-  const zoomLabel =
-    zoomMode === 'auto' ? t('v2.theater.zoomAuto') : formatZoomSpan(zoomSpanLabel(zoomIndex), t)
+  const zoomOptions = useMemo(() => zoomMenuOptions(t('v2.theater.zoomAuto'), t), [t])
+  const menuValue = zoomMenuValue(zoomMode, zoomIndex)
+  const zoomLabel = zoomMode === 'auto' ? t('v2.theater.zoomAuto') : formatZoomSpan(zoomSpanLabel(zoomIndex), t)
 
+  const [barWidth, setBarWidth] = useState<number | undefined>(undefined)
+  const layout = compactBarLayout(barWidth)
   const chip = { backgroundColor: colors.surface }
   return (
     <View
       testID={COMPACT_BAR_TEST_ID}
-      style={[styles.bar, { backgroundColor: colors.background, borderBottomColor: colors.border }]}
+      onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
+      style={[
+        styles.bar,
+        {
+          backgroundColor: colors.background,
+          borderBottomColor: colors.border,
+        },
+      ]}
     >
       <Pressable
         testID={COMPACT_PLAY_TEST_ID}
@@ -134,50 +172,81 @@ export const TimelineCompactBar = memo(function TimelineCompactBar({
         testID={COMPACT_DAY_TEST_ID}
         onPress={onOpenDay}
         hitSlop={HIT_SLOP}
-        style={[styles.control, styles.word, chip]}
+        style={[styles.control, layout.dayCaption ? styles.word : styles.round, chip]}
         accessibilityRole="button"
         accessibilityLabel={t('v2.theater.selectDate')}
       >
         <Calendar size={GLYPH} color={colors.foreground} />
-        <Text numberOfLines={1} style={[styles.wordText, { color: colors.foreground }]}>
-          {dayLabel}
-        </Text>
-        <ChevronDown size={GLYPH} color={colors.foregroundMuted} />
+        {layout.dayCaption ? (
+          <>
+            <Text numberOfLines={1} style={[styles.wordText, { color: colors.foreground }]}>
+              {dayLabel}
+            </Text>
+            <ChevronDown size={GLYPH} color={colors.foregroundMuted} />
+          </>
+        ) : null}
       </Pressable>
 
       <View style={styles.spacer} />
 
       <View style={[styles.control, styles.zoom, chip]}>
-        <Pressable
-          testID={COMPACT_ZOOM_SHORTER_TEST_ID}
-          onPress={() => step('shorter')}
-          disabled={shorter === null}
-          hitSlop={HIT_SLOP}
-          style={{ opacity: shorter === null ? 0.35 : 1 }}
-          accessibilityRole="button"
-          accessibilityLabel={t('v2.theater.zoomShorter')}
-        >
-          <Minus size={GLYPH} color={colors.foreground} />
-        </Pressable>
-        <Text
+        {layout.zoomSteppers ? (
+          <Pressable
+            testID={COMPACT_ZOOM_SHORTER_TEST_ID}
+            onPress={() => step('shorter')}
+            disabled={shorter === null}
+            hitSlop={HIT_SLOP}
+            style={{ opacity: shorter === null ? 0.35 : 1 }}
+            accessibilityRole="button"
+            accessibilityLabel={t('v2.theater.zoomShorter')}
+          >
+            <Minus size={GLYPH} color={colors.foreground} />
+          </Pressable>
+        ) : null}
+        <BarMenu
           testID={COMPACT_ZOOM_VALUE_TEST_ID}
-          numberOfLines={1}
-          accessibilityLabel={t('v2.theater.zoomRange')}
-          style={[styles.wordText, styles.zoomValue, { color: colors.foreground, opacity: zoomEnabled ? 1 : 0.4 }]}
+          menuTestID={COMPACT_ZOOM_MENU_TEST_ID}
+          disabled={!zoomEnabled}
+          label={t('v2.theater.zoomRange')}
+          rows={zoomOptions.length}
+          trigger={
+            <Text
+              numberOfLines={1}
+              style={[styles.wordText, styles.zoomValue, { color: colors.foreground, opacity: zoomEnabled ? 1 : 0.4 }]}
+            >
+              {zoomLabel}
+            </Text>
+          }
         >
-          {zoomLabel}
-        </Text>
-        <Pressable
-          testID={COMPACT_ZOOM_LONGER_TEST_ID}
-          onPress={() => step('longer')}
-          disabled={longer === null}
-          hitSlop={HIT_SLOP}
-          style={{ opacity: longer === null ? 0.35 : 1 }}
-          accessibilityRole="button"
-          accessibilityLabel={t('v2.theater.zoomLonger')}
-        >
-          <Plus size={GLYPH} color={colors.foreground} />
-        </Pressable>
+          {(close) =>
+            zoomOptions.map((option) => (
+              <MenuRow
+                key={String(option.value)}
+                testID={compactZoomOptionTestId(option.value)}
+                label={option.label}
+                selected={option.value === menuValue}
+                onPress={() => {
+                  hapticTap()
+                  onPickZoom(option.value)
+                  close()
+                }}
+              />
+            ))
+          }
+        </BarMenu>
+        {layout.zoomSteppers ? (
+          <Pressable
+            testID={COMPACT_ZOOM_LONGER_TEST_ID}
+            onPress={() => step('longer')}
+            disabled={longer === null}
+            hitSlop={HIT_SLOP}
+            style={{ opacity: longer === null ? 0.35 : 1 }}
+            accessibilityRole="button"
+            accessibilityLabel={t('v2.theater.zoomLonger')}
+          >
+            <Plus size={GLYPH} color={colors.foreground} />
+          </Pressable>
+        ) : null}
       </View>
 
       <Pressable
@@ -196,19 +265,123 @@ export const TimelineCompactBar = memo(function TimelineCompactBar({
         testID={COMPACT_CLIPS_TEST_ID}
         onPress={onOpenClips}
         hitSlop={HIT_SLOP}
-        style={[styles.control, styles.word, clipsActive ? { backgroundColor: colors.warningFill } : chip]}
+        style={[
+          styles.control,
+          layout.clipsCaption ? styles.word : styles.round,
+          clipsActive ? { backgroundColor: colors.warningFill } : chip,
+        ]}
         accessibilityRole="button"
         accessibilityState={{ selected: clipsActive }}
         accessibilityLabel={t('v2.clips.title')}
       >
         <Clapperboard size={GLYPH} color={clipsActive ? colors.warningOn : colors.foreground} />
-        <Text numberOfLines={1} style={[styles.wordText, { color: clipsActive ? colors.warningOn : colors.foreground }]}>
-          {t('v2.clips.title')}
-        </Text>
+        {layout.clipsCaption ? (
+          <Text
+            numberOfLines={1}
+            style={[styles.wordText, { color: clipsActive ? colors.warningOn : colors.foreground }]}
+          >
+            {t('v2.clips.title')}
+          </Text>
+        ) : null}
       </Pressable>
+
+      <BarMenu
+        testID={COMPACT_MORE_TEST_ID}
+        menuTestID={COMPACT_MORE_MENU_TEST_ID}
+        label={t('v2.library.moreActions')}
+        rows={moreRows.length}
+        style={[styles.control, styles.round, chip]}
+        trigger={<MoreHorizontal size={GLYPH} color={colors.foreground} />}
+      >
+        {(close) =>
+          moreRows.map((row) =>
+            row.kind === 'heading' ? (
+              <Text key={row.id} style={[styles.heading, { color: colors.foregroundMuted }]}>
+                {row.label}
+              </Text>
+            ) : (
+              <MenuRow
+                key={row.id}
+                testID={compactMoreRowTestId(row.id)}
+                label={row.label}
+                {...(row.selected === undefined ? {} : { selected: row.selected })}
+                {...(row.disabled === undefined ? {} : { disabled: row.disabled })}
+                onPress={() => {
+                  hapticTap()
+                  row.onPress()
+                  close()
+                }}
+              />
+            ),
+          )
+        }
+      </BarMenu>
     </View>
   )
 })
+
+interface BarMenuProps {
+  readonly testID: string
+  readonly menuTestID: string
+  readonly label: string
+  readonly rows: number
+  readonly disabled?: boolean
+  readonly style?: React.ComponentProps<typeof Pressable>['style']
+  readonly trigger: React.ReactNode
+  readonly children: (close: () => void) => React.ReactNode
+}
+
+/** A bar control that opens the kit's anchored menu under itself. */
+function BarMenu({
+  testID,
+  menuTestID,
+  label,
+  rows,
+  disabled = false,
+  style,
+  trigger,
+  children,
+}: BarMenuProps): React.JSX.Element {
+  const ref = useRef<ViewInstance>(null)
+  const [anchor, setAnchor] = useState<AnchorRect | null>(null)
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
+  const openMenu = (): void => {
+    hapticTap()
+    ref.current?.measureInWindow((x, y, width, height) => {
+      setAnchor({ x, y, width, height })
+      setOpen(true)
+    })
+  }
+  return (
+    <>
+      <View ref={ref} collapsable={false}>
+        <Pressable
+          testID={testID}
+          onPress={openMenu}
+          disabled={disabled}
+          hitSlop={HIT_SLOP}
+          style={style}
+          accessibilityRole="button"
+          accessibilityState={{ disabled, expanded: open }}
+          accessibilityLabel={label}
+        >
+          {trigger}
+        </Pressable>
+      </View>
+      <AnchoredMenu
+        visible={open}
+        onRequestClose={close}
+        anchor={anchor}
+        align="end"
+        minWidth={160}
+        estimatedHeight={rows * MENU_ROW_ESTIMATE + SPACING.md}
+      >
+        <View testID={menuTestID}>{children(close)}</View>
+      </AnchoredMenu>
+    </>
+  )
+}
 
 const styles = StyleSheet.create({
   bar: {
@@ -227,9 +400,23 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   round: { width: COMPACT_CONTROL_HEIGHT },
-  word: { flexDirection: 'row', gap: SPACING.sm, paddingHorizontal: SPACING.md },
+  word: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+  },
   wordText: { fontSize: 11, fontWeight: '600' },
   spacer: { flex: 1, minWidth: 0 },
-  zoom: { flexDirection: 'row', gap: SPACING.md, paddingHorizontal: SPACING.md },
+  zoom: {
+    flexDirection: 'row',
+    gap: SPACING.md,
+    paddingHorizontal: SPACING.md,
+  },
+  heading: {
+    fontSize: 11,
+    fontWeight: '600',
+    paddingHorizontal: SPACING.md,
+    paddingTop: SPACING.sm,
+  },
   zoomValue: { fontVariant: ['tabular-nums'] },
 })

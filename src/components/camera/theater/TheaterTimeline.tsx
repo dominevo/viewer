@@ -50,6 +50,9 @@ import { trainingCollectVisible } from '../../../recording/record-menu.js'
 import { useNetworkLink } from '../../../data/use-network-link.js'
 import { useTranslation } from 'react-i18next'
 import { compactBottomInset, compactCardHeight, compactTopInset } from './compact-timeline.js'
+import { compactAcceptLabel, compactMoreRows } from './compact-more-menu.js'
+import { applyZoomPick } from './zoom-menu.js'
+import { LEGACY_CONTROLS_VIEW } from '../../../clips/clip-controls.js'
 import { floatingToolsBottomInset, floatingToolsTopInset } from './TimelineFloatingTools.js'
 
 import { useTheme } from '../../../theme/theme-provider.js'
@@ -2080,6 +2083,30 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
     [props.mode, liveCapture, exportSelection, selectionView, isAdmin, props.onSnapshot],
   )
 
+  // The compact bar's More menu: the SAME selection binding, rate select and
+  // live lock the full transport band calls (planning#1260).
+  const compactMore = useMemo(
+    () =>
+      compactMoreRows({
+        record: recordBinding,
+        clipControls: props.clipControls ?? LEGACY_CONTROLS_VIEW,
+        rateOffered: !isLive,
+        rate: props.playbackRate,
+        onSelectRate: props.onSelectRate,
+        liveLocked: props.liveLocked,
+        onToggleLiveLock: props.onToggleLiveLock,
+        labels: {
+          selectRange: t('v2.theater.compactMore.selectRange'),
+          accept: recordBinding === undefined ? '' : compactAcceptLabel(recordBinding, t),
+          discard:
+            recordBinding?.kind === 'capture' ? t('v2.theater.discardClip') : t('v2.exportSelection.discard'),
+          speed: t('v2.playback.speed'),
+          liveLock: t('v2.theater.compactMore.liveLock'),
+        },
+      }),
+    [recordBinding, props.clipControls, isLive, props.playbackRate, props.onSelectRate, props.liveLocked, props.onToggleLiveLock, t],
+  )
+
   // Heatmap detections share the SAME filtered events as the vertical-timeline
   // clusters, projected onto the VIEWED day — so density, markers and clusters
   // always agree. The motion/audio chips gate them.
@@ -2308,14 +2335,12 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             zoomIndex,
             zoomMode,
             zoomEnabled: !clipsMode,
-            onPickZoom: (index) => {
-              handleZoomModeChange('fixed')
-              handleZoomIndexChange(index)
-            },
+            onPickZoom: (value) => applyZoomPick(value, handleZoomModeChange, handleZoomIndexChange),
             onFilter: toggleFilter,
             filterActive: activityFilter.filterActive,
             onOpenClips: openClips,
             clipsActive: clipsMode,
+            moreRows: compactMore,
           }}
           scrollerRef={scrub.scrollerRef}
           playback={{

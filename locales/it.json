@@ -2750,6 +2750,10 @@
       "filter_motion": "Movimento",
       "filter_audio": "Audio",
       "goToLive": "Vai al live",
+      "compactMore": {
+        "selectRange": "Seleziona intervallo",
+        "liveLock": "Blocco live"
+      },
       "liveLockOn": "Blocco live attivo — navigando l'immagine resta in diretta",
       "liveLockOff": "Blocco live disattivo — navigando parte la registrazione",
       "recordLive": "Registra live",

@@ -105,10 +105,14 @@ describe('the ACTIVE range is readable without opening the selector', () => {
   })
 
   it('Auto is a menu row and exits when a fixed span is picked', () => {
+    // The preset list and the pick rule live in `zoom-menu.ts`, shared with the
+    // compact bar; the floating tools must go through it.
     const bar = read('TimelineFloatingTools.tsx')
-    expect(bar).toContain("value: 'auto'")
-    expect(bar).toContain("t('v2.theater.zoomAuto')")
-    expect(bar).toContain("onZoomModeChange('fixed')")
+    const menu = read('zoom-menu.ts')
+    expect(menu).toContain("value: 'auto'")
+    expect(menu).toContain("setMode('fixed')")
+    expect(bar).toContain("zoomMenuOptions(t('v2.theater.zoomAuto'), t)")
+    expect(bar).toContain('applyZoomPick(value, onZoomModeChange, onZoomIndexChange)')
   })
 })
 

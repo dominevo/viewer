@@ -165,6 +165,7 @@ export interface ClusterCardProps {
 
 /** Marker for the one-line card, so a mount test reads which shape drew. */
 export const CLUSTER_DENSE_ROW_TEST_ID = 'cluster-dense-row'
+export const CLUSTER_DENSE_SAVE_TEST_ID = 'cluster-dense-save'
 
 /** What a custom `renderThumb` is handed. */
 export interface ClusterCardThumbArgs {
@@ -374,6 +375,7 @@ export const ClusterCard = memo(function ClusterCard({
       <Pressable
         testID={CLUSTER_DENSE_ROW_TEST_ID}
         onPress={() => onPress(lead)}
+        {...(onOpenDetail === undefined ? {} : { onLongPress: () => onOpenDetail(lead) })}
         accessibilityRole="button"
         accessibilityLabel={`${formatHHMM(lead.timestamp)} ${caption}`}
         style={[
@@ -396,6 +398,29 @@ export const ClusterCard = memo(function ClusterCard({
         <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.denseCamera, { color: colors.foregroundMuted }]}>
           {cameraName}
         </Text>
+        {onSaveClip !== undefined ? (
+          <Pressable
+            testID={CLUSTER_DENSE_SAVE_TEST_ID}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: onSaveClip === null }}
+            accessibilityLabel={
+              onSaveClip === null
+                ? (saveClipRefusedReason ?? t('v2.clips.saveUnavailable'))
+                : t('v2.clips.saveClip')
+            }
+            disabled={onSaveClip === null || savingClip}
+            onPress={() => onSaveClip?.()}
+            hitSlop={8}
+            style={{ opacity: onSaveClip === null ? 0.4 : 1 }}
+          >
+            {savingClip ? (
+              <ActivityIndicator size="small" color={colors.foreground} />
+            ) : (
+              <Download size={14} color={colors.foreground} />
+            )}
+          </Pressable>
+        ) : null}
+        {playing ? <ClipRowProgress playback={clipPlayback} width={width} /> : null}
       </Pressable>
     )
   }

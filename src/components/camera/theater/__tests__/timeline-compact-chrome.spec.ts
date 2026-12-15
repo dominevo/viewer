@@ -42,6 +42,8 @@ import {
   heatmapCursorGeometry,
 } from '../heatmap-cursor.js'
 import { clusterCardHeight } from '../cluster-frame-box.js'
+import type { ZoomMenuValue } from '../zoom-menu.js'
+import { resolveTimelineCursor } from '../timeline-cursor.js'
 import { TimelineView, type TimelineViewProps } from '../TimelineView.js'
 
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
@@ -95,6 +97,7 @@ function barProps(over: Partial<TimelineCompactBarProps> = {}): TimelineCompactB
     filterActive: false,
     onOpenClips: vi.fn(),
     clipsActive: false,
+    moreRows: [],
     ...over,
   }
 }
@@ -109,15 +112,51 @@ function wrap(node: React.ReactElement): React.ReactElement {
 
 function viewProps(over: Partial<TimelineViewProps> = {}): TimelineViewProps {
   return {
-    playback: {} as TimelineViewProps['playback'],
-    heatmap: {} as TimelineViewProps['heatmap'],
-    scroller: { hideActivity: false } as TimelineViewProps['scroller'],
+    playback: {
+      mode: 'playback',
+      rate: 1,
+      paused: false,
+      loading: false,
+      onTogglePause: vi.fn(),
+      onJogBack: vi.fn(),
+      onJogForward: vi.fn(),
+      onSelectRate: vi.fn(),
+      onGoLive: vi.fn(),
+    },
+    heatmap: { bins: [], cursorFraction: 0 },
+    scroller: {
+      topMs: 0,
+      zoomIndex: LADDER[2]!,
+      dayWindow: { from: 0, to: 1 },
+      clusters: [],
+      activity: { recording: [], motion: [], audio: [] },
+      showMotionLane: true,
+      showAudioLane: true,
+      cardWidth: 200,
+      viewportHeight: 300,
+      indicatorOffsetPx: 0,
+      isLive: false,
+      onScroll: vi.fn(),
+      onClusterPress: vi.fn(),
+      hideActivity: false,
+    },
     scrollerRef: { current: null },
-    indicator: { offsetPx: 0, measured: false, cursor: {} as TimelineViewProps['indicator']['cursor'] },
-    tools: {} as TimelineViewProps['tools'],
+    indicator: { offsetPx: 0, measured: false, cursor: resolveTimelineCursor({ isLive: false }) },
+    tools: {
+      zoomIndex: LADDER[2]!,
+      zoomMode: 'fixed',
+      onZoomIndexChange: vi.fn(),
+      onZoomModeChange: vi.fn(),
+      zoomEnabled: true,
+      onFilter: vi.fn(),
+      onOpenClips: vi.fn(),
+      clipsActive: false,
+      filterActive: false,
+      zoneActive: false,
+    },
     faults: { faults: [], onRetry: vi.fn(), onDismiss: vi.fn() },
     history: { visible: false, loading: false, onLoadMore: vi.fn() },
-    scope: { unknownIds: [], overflowIds: [] } as unknown as TimelineViewProps['scope'],
+    scope: { unknownIds: [], overflowIds: [] },
     onBodyLayout: vi.fn(),
     ...over,
   }
@@ -130,14 +169,12 @@ describe('the chrome table', () => {
       compactBar: true,
       floatingTools: false,
       laneHeader: false,
-      trainingCollect: false,
     })
     expect(timelineChromeFor(false)).toEqual({
       transportBand: true,
       compactBar: false,
       floatingTools: true,
       laneHeader: true,
-      trainingCollect: true,
     })
   })
 
@@ -202,11 +239,11 @@ describe('TimelineCompactBar', () => {
   })
 
   it('zoom − and + each pick a step of the ladder, in opposite directions', () => {
-    const p = barProps()
-    render(wrap(React.createElement(TimelineCompactBar, p)))
+    const onPickZoom = vi.fn<(value: ZoomMenuValue) => void>()
+    render(wrap(React.createElement(TimelineCompactBar, barProps({ onPickZoom }))))
     fireEvent.click(screen.getByTestId(COMPACT_ZOOM_SHORTER_TEST_ID))
     fireEvent.click(screen.getByTestId(COMPACT_ZOOM_LONGER_TEST_ID))
-    const calls = (p.onPickZoom as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0] as number)
+    const calls = onPickZoom.mock.calls.map((c) => c[0])
     expect(calls).toHaveLength(2)
     expect(calls[0]).not.toBe(calls[1])
   })
@@ -225,7 +262,9 @@ describe('TimelineCompactBar', () => {
 
   it('every label it uses has an English and an Italian string', () => {
     const get = (root: unknown, key: string): unknown =>
-      key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], root)
+      key
+        .split('.')
+        .reduce<unknown>((o, k) => (typeof o === 'object' && o !== null && k in o ? Reflect.get(o, k) : undefined), root)
     for (const key of [
       'v2.streamBar.play',
       'v2.streamBar.pause',
@@ -238,6 +277,10 @@ describe('TimelineCompactBar', () => {
       'v2.theater.zoomAuto',
       'v2.theater.filterTitle',
       'v2.clips.title',
+      'v2.library.moreActions',
+      'v2.playback.speed',
+      'v2.theater.compactMore.selectRange',
+      'v2.theater.compactMore.liveLock',
     ]) {
       expect(typeof get(enLocale, key), `en ${key}`).toBe('string')
       expect(typeof get(itLocale, key), `it ${key}`).toBe('string')
