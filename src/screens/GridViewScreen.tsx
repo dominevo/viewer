@@ -661,10 +661,10 @@ export function GridViewScreen({
   )
 
   // The timeline panel's size (planning#1258): what the operator dragged on this
-  // device for this orientation, else the old defaults. `liveSize` follows the
+  // device for this layout mode, else the old defaults. `liveSize` follows the
   // finger; the store is written once, on release.
   const panelOpen = timelineOn && wallCameras.length > 0
-  const storedPanel = useWallPanelStore((s) => s.sizes[orientation])
+  const storedPanel = useWallPanelStore((s) => s.sizes[timelineShape])
   const hydratePanel = useWallPanelStore((s) => s.hydrate)
   const setPanelSize = useWallPanelStore((s) => s.setSize)
   useEffect(() => {
@@ -684,9 +684,9 @@ export function GridViewScreen({
             ? clampPanelWidth(size, winW)
             : clampPanelHeight(size, seedBox.height)
       setLiveSize(final ? null : next)
-      if (final) setPanelSize(orientation, next)
+      if (final) setPanelSize(timelineShape, next)
     },
-    [timelineShape, winW, seedBox.height, orientation, setPanelSize],
+    [timelineShape, winW, seedBox.height, setPanelSize],
   )
   const gridInputs = wallGridInputs(options.layout, tileSizes, panelOpen)
 

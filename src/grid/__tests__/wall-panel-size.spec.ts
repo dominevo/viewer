@@ -2,7 +2,7 @@
  * planning#1258 — the Wall's timeline panel is resizable, remembered per
  * orientation, and while it is open the grid re-packs without forced sizes.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -62,10 +62,37 @@ describe('wallGridInputs — the grid while the panel is open', () => {
 })
 
 describe('stored sizes', () => {
-  it('keeps finite positive numbers per orientation and drops the rest', () => {
-    expect(parseWallPanelSizes(JSON.stringify({ landscape: 420, portrait: 'x', extra: 1 }))).toEqual({ landscape: 420 })
+  it('keeps finite positive numbers per layout mode and ignores the old per-orientation keys', () => {
+    expect(parseWallPanelSizes(JSON.stringify({ wide: 420, fill: 'x', stack: 300, landscape: 500, extra: 1 }))).toEqual({ wide: 420, stack: 300 })
     expect(parseWallPanelSizes('nope')).toEqual({})
     expect(parseWallPanelSizes(null)).toEqual({})
+  })
+})
+
+describe('drag to persist (store round trip)', () => {
+  it('a released drag is written once and read back per layout mode, never across modes', async () => {
+    const mem = new Map<string, string>()
+    vi.resetModules()
+    vi.doMock('@react-native-async-storage/async-storage', () => ({
+      default: {
+        getItem: async (k: string) => mem.get(k) ?? null,
+        setItem: async (k: string, v: string) => void mem.set(k, v),
+      },
+    }))
+    const { useWallPanelStore, WALL_PANEL_STORAGE_KEY } = await import('../../store/wall-panel-store.js')
+    useWallPanelStore.getState().setSize('wide', 410)
+    useWallPanelStore.getState().setSize('stack', 260)
+    await Promise.resolve()
+    expect(JSON.parse(mem.get(WALL_PANEL_STORAGE_KEY) ?? '{}')).toEqual({ wide: 410, stack: 260 })
+
+    vi.resetModules()
+    const again = await import('../../store/wall-panel-store.js')
+    await again.useWallPanelStore.getState().hydrate()
+    const sizes = again.useWallPanelStore.getState().sizes
+    expect(sizes.wide).toBe(410)
+    expect(sizes.stack).toBe(260)
+    expect(sizes.fill).toBeUndefined()
+    vi.doUnmock('@react-native-async-storage/async-storage')
   })
 })
 
@@ -80,6 +107,11 @@ describe('wiring', () => {
   })
   it('the stored key is declared as a device-level key', () => {
     expect(src('store', 'storage-levels.ts')).toMatch(/@dominevo\/v2\/wall-panel.*level: 'device'/)
+  })
+  it('the handle keeps one gesture through a drag (size and callback read through refs)', () => {
+    const h = src('components', 'grid', 'WallPanelResizeHandle.tsx')
+    expect(h).toContain('sizeRef.current')
+    expect(h).toMatch(/\[vertical\],/)
   })
   it('the handle has an accessible label and both locales carry the strings', () => {
     expect(src('components', 'grid', 'WallPanelResizeHandle.tsx')).toContain('accessibilityLabel')

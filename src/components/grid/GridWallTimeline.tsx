@@ -97,9 +97,9 @@ export interface GridWallTimelineProps {
   readonly chromeHidden: boolean
   /** Hide the toolbar's back arrow — the app sidebar is already on screen. */
   readonly hideBack?: boolean
-  /** The grip on the divider (planning#1258); drawn only while the panel is open, in `wide` and `stack`. */
   /** The `fill` drawer's width, when the operator dragged it. */
   readonly drawerPanelWidth?: number
+  /** The grip on the divider (planning#1258); drawn only while the panel is open, in `wide` and `stack`. */
   readonly resize?: Omit<WallPanelResizeHandleProps, 'axis'>
 }
 

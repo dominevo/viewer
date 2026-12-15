@@ -11,7 +11,7 @@
  */
 import type { GridLayout } from '../store/grid-store.js'
 import type { TileSizes } from './tile-sizes.js'
-import type { Orientation } from '../store/grid-tile-sizes.js'
+import type { DetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
 import { GRID_WALL_STACK_FRACTION } from './grid-timeline-surface.js'
 
 export const PANEL_MIN_WIDTH = 280
@@ -21,7 +21,8 @@ export const DRAWER_MIN_WIDTH = 240
 export const PANEL_MIN_HEIGHT = 200
 export const WALL_MIN_HEIGHT = 180
 
-export type WallPanelSizes = Partial<Record<Orientation, number>>
+/** Kept per layout mode: a rail WIDTH (`wide`), a drawer WIDTH (`fill`), a band HEIGHT (`stack`) are different quantities. */
+export type WallPanelSizes = Partial<Record<DetailLayoutMode, number>>
 
 /** The panel's width, kept inside [panel minimum, window − wall minimum]. */
 export function clampPanelWidth(width: number, windowWidth: number): number {
@@ -62,15 +63,15 @@ export function wallGridInputs(
   return { layout: layout === 'custom' ? 'auto' : layout, sizes: {} }
 }
 
-/** The stored document, validated: only finite positive numbers per orientation. */
+/** The stored document, validated: only finite positive numbers per layout mode. */
 export function parseWallPanelSizes(raw: string | null): WallPanelSizes {
   if (raw === null) return {}
   try {
     const value: unknown = JSON.parse(raw)
     if (typeof value !== 'object' || value === null) return {}
-    const out: { landscape?: number; portrait?: number } = {}
+    const out: { wide?: number; fill?: number; stack?: number } = {}
     for (const [key, v] of Object.entries(value)) {
-      if (key !== 'landscape' && key !== 'portrait') continue
+      if (key !== 'wide' && key !== 'fill' && key !== 'stack') continue
       if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[key] = v
     }
     return out

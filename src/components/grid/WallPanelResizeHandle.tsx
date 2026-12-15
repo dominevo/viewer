@@ -31,6 +31,12 @@ export interface WallPanelResizeHandleProps {
 export function WallPanelResizeHandle({ axis, size, onResize }: WallPanelResizeHandleProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
+  // The gesture object must stay the same through a drag: `size` and the
+  // callback move on every update, so they are read through refs.
+  const sizeRef = useRef(size)
+  sizeRef.current = size
+  const resizeRef = useRef(onResize)
+  resizeRef.current = onResize
   const start = useRef(size)
   const vertical = axis === 'wide'
 
@@ -39,11 +45,11 @@ export function WallPanelResizeHandle({ axis, size, onResize }: WallPanelResizeH
       Gesture.Pan()
         .runOnJS(true)
         .onBegin(() => {
-          start.current = size
+          start.current = sizeRef.current
         })
-        .onUpdate((e) => onResize(start.current - (vertical ? e.translationX : e.translationY), false))
-        .onEnd((e) => onResize(start.current - (vertical ? e.translationX : e.translationY), true)),
-    [size, vertical, onResize],
+        .onUpdate((e) => resizeRef.current(start.current - (vertical ? e.translationX : e.translationY), false))
+        .onEnd((e) => resizeRef.current(start.current - (vertical ? e.translationX : e.translationY), true)),
+    [vertical],
   )
 
   return (

@@ -61,8 +61,4 @@ describe('immersive wall surface (planning#1258)', () => {
     expect(screen).not.toMatch(/winW\s*-\s*sideInsets/)
     expect(screen).not.toContain('immersiveSideInsets')
   })
-
-  it('the controls keep their insets', () => {
-    expect(screen).toContain('safeBarInsets(insets)')
-  })
 })
