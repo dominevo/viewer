@@ -10,10 +10,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { act, cleanup, render } from '@testing-library/react'
+import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native'
 
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
 import '../../../../app/i18n.js'
 import { dayBounds, shiftLocalDay } from '../../../../lib/local-day.js'
+import { log } from '../../../../lib/logger.js'
 import { Timeline, type TimelineProps } from '../core/Timeline.js'
 import { dayToLoad, mergePagedItems, nextDayStartMs } from '../core/timeline-day-paging.js'
 import { epochToOffset } from '../timeline-geometry.js'
@@ -70,10 +72,43 @@ function scroller(): TimelineScrollerProps {
   if (seen.props === null) throw new Error('the scroller was not mounted')
   return seen.props
 }
+function scrollEvent(offsetY: number): NativeSyntheticEvent<NativeScrollEvent> {
+  const noop = (): void => undefined
+  return {
+    nativeEvent: {
+      contentOffset: { x: 0, y: offsetY },
+      contentSize: { width: 400, height: 1e6 },
+      layoutMeasurement: { width: 400, height: VIEWPORT },
+      contentInset: { top: 0, left: 0, bottom: 0, right: 0 },
+      zoomScale: 1,
+    },
+    bubbles: false,
+    cancelable: false,
+    currentTarget: 0,
+    defaultPrevented: false,
+    dispatchConfig: { registrationName: 'onScroll' },
+    eventPhase: 0,
+    isTrusted: false,
+    target: 0,
+    timeStamp: 0,
+    type: 'scroll',
+    preventDefault: noop,
+    isDefaultPrevented: () => false,
+    stopPropagation: noop,
+    isPropagationStopped: () => false,
+    persist: noop,
+  }
+}
 function scrollTo(offsetY: number): void {
   act(() => {
-    scroller().onScroll({ nativeEvent: { contentOffset: { x: 0, y: offsetY } } } as never)
+    scroller().onScroll(scrollEvent(offsetY))
   })
+}
+function deferred<T>(): { promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void } {
+  let resolve: (value: T) => void = () => undefined
+  let reject: (error: unknown) => void = () => undefined
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
 }
 const AT_OLDEST = epochToOffset(TODAY, NOW, DEFAULT_ZOOM_INDEX)
 
@@ -105,8 +140,8 @@ describe('Timeline core: loadDay', () => {
     await flush()
     scrollTo(AT_OLDEST)
     scrollTo(AT_OLDEST)
-    expect(loadDay).toHaveBeenCalledTimes(1)
     await flush()
+    expect(loadDay).toHaveBeenCalledTimes(1)
     scrollTo(epochToOffset(YESTERDAY, NOW, DEFAULT_ZOOM_INDEX))
     await flush()
     expect(loadDay.mock.calls.map((c) => c[0])).toEqual([YESTERDAY, TWO_DAYS_AGO])
@@ -141,6 +176,118 @@ describe('Timeline core: loadDay', () => {
     await flush()
     expect(scroller().clusters).toHaveLength(2)
     expect(scroller().clusters.find((c) => c.events.length === 2)).toBeDefined()
+  })
+})
+
+function rerender(r: ReturnType<typeof mount>, props: Partial<TimelineProps>): void {
+  r.rerender(h(ThemeProvider, null, h(Timeline, { items: [item('a', NOW - 1_000)], window: WINDOW, ...props })))
+}
+
+describe('Timeline core: loadDay lifecycle', () => {
+  it('a new loadDay identity drops the paged days and the next ask is the first older day again', async () => {
+    const first = vi.fn(async (day: number) => [item(`f${day}`, day + 1_000)])
+    const r = mount({ loadDay: first })
+    await flush()
+    scrollTo(AT_OLDEST)
+    await flush()
+    scrollTo(epochToOffset(YESTERDAY, NOW, DEFAULT_ZOOM_INDEX))
+    await flush()
+    expect(first.mock.calls.map((c) => c[0])).toEqual([YESTERDAY, TWO_DAYS_AGO])
+    expect(scroller().dayWindow.from).toBe(TWO_DAYS_AGO)
+
+    const second = vi.fn(async (day: number) => [item(`s${day}`, day + 1_000)])
+    rerender(r, { loadDay: second })
+    await flush()
+    expect(second).not.toHaveBeenCalled()
+    expect(scroller().dayWindow.from).toBe(TODAY)
+    expect(scroller().clusters.map((c) => c.id)).toEqual(['a'])
+    scrollTo(AT_OLDEST)
+    await flush()
+    expect(second.mock.calls.map((c) => c[0])).toEqual([YESTERDAY])
+  })
+
+  it('a loadDay that throws before returning a promise is reported and does not wedge the paging', async () => {
+    const onLoadDayError = vi.fn()
+    const boom = vi.fn((_day: number): Promise<readonly TimelineItem[]> => { throw new Error('sync') })
+    const r = mount({ loadDay: boom, onLoadDayError })
+    await flush()
+    scrollTo(AT_OLDEST)
+    await flush()
+    expect(onLoadDayError).toHaveBeenCalledWith(YESTERDAY, expect.any(Error))
+    // the latch is free again: the next query is asked at once
+    const ok = vi.fn(async (_day: number) => [])
+    rerender(r, { loadDay: ok, onLoadDayError })
+    await flush()
+    scrollTo(AT_OLDEST)
+    await flush()
+    expect(ok).toHaveBeenCalledTimes(1)
+  })
+
+  it('an answer that lands after unmount reaches neither the state nor onLoadDayError', async () => {
+    const onLoadDayError = vi.fn()
+    const warn = vi.spyOn(log, 'warn')
+    const pending = deferred<readonly TimelineItem[]>()
+    const loadDay = vi.fn(() => pending.promise)
+    const r = mount({ loadDay, onLoadDayError })
+    await flush()
+    scrollTo(AT_OLDEST)
+    await flush()
+    expect(loadDay).toHaveBeenCalledTimes(1)
+    r.unmount()
+    pending.reject(new Error('late'))
+    await flush()
+    expect(onLoadDayError).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('a failure without onLoadDayError is logged with its day, and a throwing handler is contained', async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+    const loadDay = vi.fn(async (_day: number): Promise<readonly TimelineItem[]> => { throw new Error('down') })
+    mount({ loadDay })
+    await flush()
+    scrollTo(AT_OLDEST)
+    await flush()
+    expect(warn).toHaveBeenCalledWith('timeline', 'loadDay failed', expect.objectContaining({ dayStartMs: YESTERDAY }))
+    cleanup()
+    warn.mockClear()
+    const thrower = vi.fn(() => { throw new Error('handler') })
+    mount({ loadDay, onLoadDayError: thrower })
+    await flush()
+    scrollTo(AT_OLDEST)
+    await flush()
+    expect(thrower).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith('timeline', 'onLoadDayError threw', expect.objectContaining({ dayStartMs: YESTERDAY }))
+  })
+
+  it('never asks for two days at once: only the in-flight latch holds back a different day', async () => {
+    const first = deferred<readonly TimelineItem[]>()
+    const loadDay = vi.fn((day: number) => (day === YESTERDAY ? first.promise : Promise.resolve([])))
+    const r = mount({ loadDay })
+    await flush()
+    scrollTo(AT_OLDEST)
+    await flush()
+    expect(loadDay.mock.calls.map((c) => c[0])).toEqual([YESTERDAY])
+    // the consumer moves its own window a day older while the first call is pending:
+    // the next day to ask is a DIFFERENT one, so the requested-days set cannot be what holds it back
+    rerender(r, { loadDay, window: { fromMs: YESTERDAY, toMs: NOW } })
+    await flush()
+    scrollTo(epochToOffset(YESTERDAY, NOW, DEFAULT_ZOOM_INDEX))
+    await flush()
+    expect(loadDay.mock.calls.map((c) => c[0])).toEqual([YESTERDAY])
+    first.resolve([])
+    await flush()
+    expect(loadDay.mock.calls.map((c) => c[0])).toEqual([YESTERDAY, TWO_DAYS_AGO])
+  })
+
+  it('stops after 30 paged days', async () => {
+    const loadDay = vi.fn(async (_day: number) => [])
+    mount({ loadDay })
+    await flush()
+    for (let i = 0; i < 34; i += 1) {
+      scrollTo(1e9)
+      await flush()
+    }
+    expect(loadDay).toHaveBeenCalledTimes(30)
   })
 })
 

@@ -15,6 +15,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 
+import { log } from '../../../../lib/logger.js'
 import { useTheme } from '../../../../theme/theme-provider.js'
 import { SPACING } from '../../../../theme/tokens.js'
 import { FilterChip } from '../../../ui/FilterChip.js'
@@ -80,6 +81,20 @@ export interface TimelineProps {
   readonly onLoadDayError?: (dayStartMs: number, error: unknown) => void
 }
 
+interface PagedState {
+  /** The `loadDay` these days answer. */
+  readonly owner: TimelineProps['loadDay']
+  readonly days: ReadonlyMap<number, readonly TimelineItem[]>
+}
+interface PagingSession {
+  readonly owner: TimelineProps['loadDay']
+  readonly requested: Set<number>
+  inFlight: boolean
+  /** The query changed or the timeline unmounted: nothing this session started may land. */
+  dead: boolean
+}
+const NO_PAGED_DAYS: ReadonlyMap<number, readonly TimelineItem[]> = new Map()
+
 const MIN_CARD_PX = 8
 const CARD_WIDTH_FRACTION = 0.7
 const GAP_FRACTION = 0.08
@@ -108,21 +123,21 @@ export function Timeline({
     setBox((prev) => (prev.width === width && prev.height === height ? prev : { width, height }))
   }, [])
 
-  // Day paging: the days `loadDay` has answered, keyed by their local midnight; the latch keeps one
-  // request per day and a generation drops an answer that belongs to a previous query.
-  const [paged, setPaged] = useState<ReadonlyMap<number, readonly TimelineItem[]>>(() => new Map())
-  const requestedRef = useRef(new Set<number>())
-  const inFlightRef = useRef(false)
-  const generationRef = useRef(0)
+  // Day paging. The paged days belong to the `loadDay` that asked for them (`owner`), so a new
+  // query reads as empty in the SAME render it arrives in, and the latches live in a session that
+  // is replaced with it: a stale answer or request can never reach the new axis.
+  const [pagedState, setPagedState] = useState<PagedState>(() => ({ owner: undefined, days: new Map() }))
+  const paged = pagedState.owner === loadDay ? pagedState.days : NO_PAGED_DAYS
+  const sessionRef = useRef<PagingSession | null>(null)
   const offsetRef = useRef(0)
   const onLoadDayErrorRef = useRef(onLoadDayError)
   onLoadDayErrorRef.current = onLoadDayError
   useEffect(() => {
-    generationRef.current += 1
-    requestedRef.current = new Set()
-    inFlightRef.current = false
-    setPaged(new Map())
-  }, [loadDay])
+    if (sessionRef.current !== null) sessionRef.current.dead = false
+    return () => {
+      if (sessionRef.current !== null) sessionRef.current.dead = true
+    }
+  }, [])
 
   const oldestEdgeMs = useMemo(
     () => (paged.size === 0 ? window.fromMs : Math.min(window.fromMs, ...paged.keys())),
@@ -133,7 +148,15 @@ export function Timeline({
   const events = useMemo(() => allItems.map(timelineItemToEvent), [allItems])
 
   const maybeLoadDay = useCallback((): void => {
-    if (loadDay === undefined || inFlightRef.current) return
+    if (loadDay === undefined) return
+    let session = sessionRef.current
+    if (session === null || session.owner !== loadDay) {
+      if (session !== null) session.dead = true
+      session = { owner: loadDay, requested: new Set(), inFlight: false, dead: false }
+      sessionRef.current = session
+      offsetRef.current = 0
+    }
+    if (session.inFlight) return
     const day = dayToLoad({
       offsetY: offsetRef.current,
       viewportHeightPx: box.height,
@@ -142,22 +165,33 @@ export function Timeline({
       oldestEdgeMs,
       pagedDays: paged.size,
     })
-    if (day === null || requestedRef.current.has(day)) return
-    requestedRef.current.add(day)
-    inFlightRef.current = true
-    const generation = generationRef.current
-    loadDay(day).then(
-      (loaded) => {
-        if (generation !== generationRef.current) return
-        inFlightRef.current = false
-        setPaged((prev) => new Map(prev).set(day, loaded))
-      },
-      (error: unknown) => {
-        if (generation !== generationRef.current) return
-        inFlightRef.current = false
-        onLoadDayErrorRef.current?.(day, error)
-      },
-    )
+    if (day === null || session.requested.has(day)) return
+    const own = session
+    own.requested.add(day)
+    own.inFlight = true
+    // `Promise.resolve().then`: a loadDay that throws before returning a promise rejects too.
+    Promise.resolve()
+      .then(() => loadDay(day))
+      .then(
+        (loaded) => {
+          if (own.dead) return
+          own.inFlight = false
+          setPagedState((prev) => ({
+            owner: loadDay,
+            days: new Map(prev.owner === loadDay ? prev.days : NO_PAGED_DAYS).set(day, loaded),
+          }))
+        },
+        (error: unknown) => {
+          if (own.dead) return
+          own.inFlight = false
+          log.warn('timeline', 'loadDay failed', { dayStartMs: day, error: String(error) })
+          try {
+            onLoadDayErrorRef.current?.(day, error)
+          } catch (handlerError) {
+            log.warn('timeline', 'onLoadDayError threw', { dayStartMs: day, error: String(handlerError) })
+          }
+        },
+      )
   }, [loadDay, box.height, window.toMs, zoom, oldestEdgeMs, paged.size])
 
   const onScroll = useCallback(
