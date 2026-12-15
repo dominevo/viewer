@@ -44,7 +44,6 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.accessoryPanel.iconCategories.*", values: ["home","accessibility","account","animals","arrows","brands","buildings","charts","communication","connectivity","cursors","design","development","devices","emoji","files","finance","food-beverage","gaming","layout","mail","math","medical","multimedia","nature","navigation","notifications","people","photography","science","seasons","security","shapes","shopping","social","sports","sustainability","text","time","tools","transportation","travel","weather"] },
   { pattern: "v2.activity.hubKind.*", values: { open: "hub job kinds (hub-sent identifier, `defaultValue` shows the raw kind when untranslated)" } },
   { pattern: "v2.activity.state.*", values: {"file":"src/activity/activity-present.ts","symbol":"ActivityRowState"} },
-  { pattern: "v2.artifacts.kind.*", values: ["timelapse","event-gif","event-clip","summary-mosaic","timelapse-preview","event-still"] },
   { pattern: "v2.cameraMenu.density_*", values: {"file":"src/store/settings-store.ts","symbol":"TimelineDensityPreset"} },
   { pattern: "v2.capability.*", values: { open: "hub capability names (`defaultValue` = the capability name)" } },
   { pattern: "v2.clips.export.failure.*", values: { open: "hub export failure codes (the detail is drawn beside it)" } },

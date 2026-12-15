@@ -2,11 +2,8 @@
  * MediaViewerModal — the full-screen viewer for ONE piece of stored media, and
  * the only place this app plays one.
  *
- * Extracted from `ArtifactDetailModal` on 2026-09-13, when exports joined the
- * artifacts gallery: an export is an mp4 with a retention window and a download,
- * which is the artifact viewer's job description word for word. Writing a second
- * viewer for it would have been two components answering "show me this file",
- * and the one that fell behind would be the one an operator happened to open
+ * An export is an mp4 with a retention window and a download; one viewer answers "show me this
+ * file" for every kind, so the one that fell behind is never the one an operator happened to open
  * (D62).
  *
  *   • `video` → `react-native-video` with native controls.

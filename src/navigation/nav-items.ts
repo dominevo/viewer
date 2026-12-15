@@ -29,8 +29,8 @@ export const navItems: readonly NavItem[] = [
   // The Wall (planning#1199): today's grid wall with a picker on top. It replaced the Grids list.
   { name: 'wall', href: '/wall', key: 'wall', segment: '/wall', icon: LayoutGrid },
   // Library — the route stays `/events` so shared deep links keep resolving;
-  // only the label moved on (`nav.library`), because the tab now holds the
-  // Artifacts gallery beside the events page.
+  // only the label moved on (`nav.library`), because the tab holds the events page
+  // and the review sections.
   { name: 'events', href: '/events', key: 'library', segment: '/events', icon: Zap },
   // Settings is a bar entry at every width: the viewer's own settings (the shell's
   // general settings are the rail's / the avatar sheet's).

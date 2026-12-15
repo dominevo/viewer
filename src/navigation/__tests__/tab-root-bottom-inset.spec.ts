@@ -24,7 +24,6 @@ const TAB_ROOTS: Readonly<Record<string, readonly string[]>> = {
   'grids.tsx': [],
   'events.tsx': [
     'components/events/gallery/EventsGallery.tsx',
-    'screens/artifacts/ArtifactsScreen.tsx',
     'screens/faces/FaceReviewScreen.tsx',
     'screens/retrain/RetrainScreen.tsx',
   ],

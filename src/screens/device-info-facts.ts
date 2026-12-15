@@ -4,7 +4,7 @@
  * device id and the reachability are always present: an unanswered
  * reachability is a value (Unknown), not a blank.
  */
-import { capturedLabel } from '../data/nc-artifact-format.js'
+import { capturedLabel } from '../data/captured-label.js'
 import type { Translate } from '../data/export-format.js'
 import type { DeviceReachability, DeviceSeenAt } from '../data/device-identity-fields.js'
 import { identifierRows, type DeviceIdentifierKey } from '../data/device-identifiers.js'

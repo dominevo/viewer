@@ -11,8 +11,8 @@
  *     the renderer switch; both features are gone (the hub-hosted embed is now
  *     THE events renderer, see `events-embed-wiring.spec.ts`).
  *  2. **Cameras** — deleted whole. Both its rows were duplicates: the Cameras
- *     page opens `/settings/cameras` itself, and Artifacts is a Library
- *     section. The ROUTES stay — old deep links use them — so this file
+ *     page opens `/settings/cameras` itself, and Artifacts was a Library
+ *     section (gone since 2026-12-15). The ROUTES stay — old deep links use them — so this file
  *     asserts the routes survive as loudly as it asserts the rows are gone.
  *  3. **Timeline + Stream defaults** — merged into one section. Presentation
  *     only: every row must still be there, under one title.
@@ -91,7 +91,7 @@ describe('Manage cameras is reachable from Settings → Viewing (2026-10-08)', (
     expect(existsSync(join(ROOT, 'app/(app)/artifacts.tsx'))).toBe(true)
   })
 
-  it('keeps the Cameras page entry point, and Artifacts stays a Library section only', () => {
+  it('keeps the Cameras page entry point, and Settings never links Artifacts', () => {
     expect(read('src/screens/CamerasScreen.tsx')).toContain("router.push('/settings/cameras')")
     expect(SETTINGS()).not.toContain("t('v2.artifacts.settingsHint')")
   })

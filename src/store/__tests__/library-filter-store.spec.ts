@@ -45,7 +45,7 @@ describe('library filter store', () => {
     const s = useLibraryFilterStore.getState()
     s.write('faces', { statuses: ['assigned'], deviceIds: [101], sort: { key: 'date', direction: 'asc' } })
     s.write('plates', { statuses: ['suggested'], deviceIds: [102], sort: { key: 'certainty', direction: 'asc' } })
-    s.write('artifacts', { kinds: ['export'], deviceIds: [] })
+    s.write('timeline', { deviceIds: [] })
     s.write('retrain', { deviceId: 101, collectionId: 'c1' })
     await settle()
 
@@ -57,7 +57,7 @@ describe('library filter store', () => {
       sort: { key: 'date', direction: 'asc' },
     })
     expect(parseReviewRemembered(values.plates).deviceIds).toEqual([102])
-    expect(values.artifacts).toEqual({ kinds: ['export'], deviceIds: [] })
+    expect(values.timeline).toEqual({ deviceIds: [] })
     expect(values.retrain).toEqual({ deviceId: 101, collectionId: 'c1' })
   })
 
@@ -71,14 +71,14 @@ describe('library filter store', () => {
   it('clear forgets the section, on disk too — the next launch opens on the defaults', async () => {
     const s = useLibraryFilterStore.getState()
     s.write('retrain', { deviceId: 101, collectionId: null })
-    s.write('artifacts', { kinds: ['export'], deviceIds: [101] })
+    s.write('timeline', { deviceIds: [101] })
     await settle()
     useLibraryFilterStore.getState().clear('retrain')
     await settle()
     expect(await disk(scopedStorageKey('dominevo.v2.library-filter.retrain', 'hub-a'))).toBeNull()
     await restartLibrary()
     expect(useLibraryFilterStore.getState().values.retrain).toBeUndefined()
-    expect(useLibraryFilterStore.getState().values.artifacts).toEqual({ kinds: ['export'], deviceIds: [101] })
+    expect(useLibraryFilterStore.getState().values.timeline).toEqual({ deviceIds: [101] })
   })
 
   it('another hub has its own copy', async () => {

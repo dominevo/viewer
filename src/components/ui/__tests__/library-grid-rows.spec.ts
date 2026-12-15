@@ -50,7 +50,6 @@ function Grid({ ids }: { readonly ids: readonly string[] }): React.JSX.Element {
 const SCREENS = [
   'src/screens/faces/FaceReviewScreen.tsx',
   'src/screens/plates/PlateReviewScreen.tsx',
-  'src/screens/artifacts/ArtifactsScreen.tsx',
   'src/screens/retrain/RetrainScreen.tsx',
 ]
 

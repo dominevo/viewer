@@ -60,7 +60,6 @@ describe('one header pattern', () => {
     'screens/GridBuilderScreen.tsx',
     'screens/retrain/editor/RetrainEditorScreen.tsx',
     'screens/GeneralSettingsScreen.tsx',
-    'screens/artifacts/ArtifactsScreen.tsx',
     'screens/notifications/NotificationCenterScreen.tsx',
   ]
   for (const rel of MIGRATED) {

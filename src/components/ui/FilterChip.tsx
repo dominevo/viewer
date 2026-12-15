@@ -6,8 +6,7 @@
  * filters the SAME way rather than a vaguely similar way. It is the shape the
  * operator asked for by name: every selected point visible and split out, one
  * chip per question, the answer on the chip. A single "Filters" button hiding a
- * full-page sheet — which is what the artifacts gallery used to draw — states
- * only how MANY facets are narrowed, never which, and the two screens then
+ * full-page sheet states only how MANY facets are narrowed, never which, and the two screens then
  * disagreed about what a filter even looks like.
  *
  * The chip owns the anchor View: an {@link AnchoredMenu} measures the control it

@@ -18,7 +18,7 @@ import type { NcRuleLastRuns } from '@dominevo/types'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { BULK_QUERY_DEADLINE_MS, capQuery } from './cap-query.js'
 import { ncNotConnectedError } from './nc-errors.js'
-import { useAdminVerdict } from './use-me.js'
+import { useAdminVerdict, type AdminVerdict } from './use-me.js'
 import type { RuleLastRunsRead } from '../components/notifications/rule-last-run.js'
 
 const CAP = 'notificationRules'

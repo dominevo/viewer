@@ -3,11 +3,8 @@
  * hands", once.
  *
  * The recipe (fetch to the cache dir + `Sharing.shareAsync` on native, open the
- * URL on web) was written out three times: the snapshot path, `ExportsScreen`
- * and `ArtifactDetailModal`. They had already drifted — the export copy sent the
- * session Bearer and hardcoded `video/mp4`, the artifact copy sent the artifact
- * plane's headers and the record's own mime. One of them was going to be wrong
- * for the merged gallery, where both kinds of file sit in one list.
+ * URL on web) lives here once, so the snapshot, export and activity paths cannot drift
+ * on the headers they send or the mime they claim.
  *
  * Returns whether the file was DELIVERED, so the caller can say so: a download
  * that silently did nothing is the failure mode this replaces.

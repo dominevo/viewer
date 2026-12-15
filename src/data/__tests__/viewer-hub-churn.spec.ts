@@ -135,7 +135,6 @@ describe('no new numeric refetchInterval under 60s in src/data without listing i
       'use-timeline-activity.ts',
       'use-recording.ts',
       'use-storage-management.ts',
-      'use-nc-artifacts.ts',
       'use-face-gallery.ts',
       'use-track-detail-media.ts',
       'use-track-by-id.ts',

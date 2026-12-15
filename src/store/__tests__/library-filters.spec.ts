@@ -5,13 +5,10 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  ARTIFACTS_REMEMBERED_DEFAULTS,
   REVIEW_REMEMBERED_DEFAULTS,
   RETRAIN_REMEMBERED_DEFAULTS,
-  parseArtifactsRemembered,
   parseRetrainRemembered,
   parseReviewRemembered,
-  pruneArtifactsRemembered,
   pruneKnownIds,
   pruneRetrainRemembered,
   pruneReviewRemembered,
@@ -49,14 +46,6 @@ describe('parsers', () => {
     expect(parseReviewRemembered({ statuses: 'assigned' }).statuses).toEqual(REVIEW_REMEMBERED_DEFAULTS.statuses)
   })
 
-  it('artifacts: known kinds only, cameras as integers', () => {
-    expect(parseArtifactsRemembered({ kinds: ['export', 'MARK-kind'], deviceIds: [3, null] })).toEqual({
-      kinds: ['export'],
-      deviceIds: [3],
-    })
-    expect(parseArtifactsRemembered('garbage')).toEqual(ARTIFACTS_REMEMBERED_DEFAULTS)
-  })
-
   it('timeline: an absent document is no cameras, and only integer ids are kept', () => {
     expect(parseTimelineRemembered(undefined)).toEqual(TIMELINE_REMEMBERED_DEFAULTS)
     expect(parseTimelineRemembered({ deviceIds: [3, '4', 3, 5.5] })).toEqual({ deviceIds: [3] })
@@ -70,7 +59,6 @@ describe('parsers', () => {
 
   it('never remembers the day', () => {
     expect(parseReviewRemembered({ dayMs: 123 })).not.toHaveProperty('dayMs')
-    expect(parseArtifactsRemembered({ dayOffset: 3 })).not.toHaveProperty('dayOffset')
   })
 })
 
@@ -80,7 +68,6 @@ describe('stale ids', () => {
   it('drops an id the hub no longer has', () => {
     expect(pruneKnownIds([7, 99], known)).toEqual([7])
     expect(pruneReviewRemembered({ ...REVIEW_REMEMBERED_DEFAULTS, deviceIds: [99] }, known).deviceIds).toEqual([])
-    expect(pruneArtifactsRemembered({ kinds: [], deviceIds: [8, 99] }, known).deviceIds).toEqual([8])
     expect(pruneTimelineRemembered({ deviceIds: [7, 99] }, known).deviceIds).toEqual([7])
     expect(pruneRetrainRemembered({ deviceId: 99, collectionId: 'gone' }, known, new Set(['c1']))).toEqual({
       deviceId: null,
@@ -98,18 +85,18 @@ describe('stale ids', () => {
   })
 
   it('returns the SAME value when nothing was dropped (no write-back loop)', () => {
-    const value = { kinds: [], deviceIds: [7] }
-    expect(pruneArtifactsRemembered(value, known)).toBe(value)
+    const value = { deviceIds: [7] }
+    expect(pruneTimelineRemembered(value, known)).toBe(value)
   })
 })
 
 describe('levels', () => {
   it('every section is a DEVICE key, one copy per hub', () => {
-    for (const section of ['events', 'artifacts', 'faces', 'plates', 'retrain', 'timeline']) {
+    for (const section of ['events', 'faces', 'plates', 'retrain', 'timeline']) {
       const entry = storageLevelOf(`dominevo.v2.library-filter.${section}@hub-a`)
       expect(entry?.level, section).toBe('device')
       expect(entry?.match, section).toBe('per-hub')
     }
-    expect(STORAGE_KEY_LEVELS.filter((e) => e.key.startsWith('dominevo.v2.library-filter.'))).toHaveLength(6)
+    expect(STORAGE_KEY_LEVELS.filter((e) => e.key.startsWith('dominevo.v2.library-filter.'))).toHaveLength(5)
   })
 })

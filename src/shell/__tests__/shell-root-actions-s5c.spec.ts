@@ -15,7 +15,6 @@ import { useAppStore } from "../../apps/app-store.js";
 import { useReelFilterStore, type ReelFilter } from "../../store/reel-filter-store.js";
 import { CamerasScreen } from "../../screens/CamerasScreen.js";
 import { FaceReviewScreen } from "../../screens/faces/FaceReviewScreen.js";
-import { ArtifactsScreen } from "../../screens/artifacts/ArtifactsScreen.js";
 import { mountScreen } from "../../testing/mount.js";
 import { resetRouterStub, routerCalls, setTestPathname } from "../../testing/native-stubs/expo-router.js";
 import { ShellFrame } from "../ShellFrame.js";
@@ -142,29 +141,4 @@ describe("Library: the primary '+' is in the bar once, not in the filter row", (
     expect(view.getByTestId("shell-top-bar").contains(all[0] as HTMLElement)).toBe(true);
     expect(view.getByTestId("face-review-filter-bar").contains(all[0] as HTMLElement)).toBe(false);
   });
-
-  for (const [name, pathname, element] of [
-    ["embedded in the Library", "/events", React.createElement(ArtifactsScreen, { embedded: true })],
-    ["as a stacked route", "/artifacts", React.createElement(ArtifactsScreen)],
-  ] as const) {
-    it(`Artifacts ${name}: the bar '+' is there once, opens the camera options, and a pick creates the export`, async () => {
-      hubCameras.push({ id: 7, name: "Garden" });
-      const view = mountRoot(pathname, element);
-      const all = view.getAllByTestId("artifacts-action-create-export");
-      expect(all).toHaveLength(1);
-      const plus = all[0] as HTMLElement;
-      expect(view.getByTestId("shell-top-bar").contains(plus)).toBe(true);
-      expect(view.getByTestId("artifacts-filter-bar").contains(plus)).toBe(false);
-      if (pathname === "/artifacts") {
-        expect(view.getByTestId("shell-top-bar").textContent).toContain("Media");
-      }
-      expect(view.queryByText("Garden")).toBeNull();
-      fireEvent.click(plus);
-      const option = await view.findByText("Garden");
-      fireEvent.click(option);
-      await waitFor(() =>
-        expect(JSON.stringify(routerCalls().map((c) => c.target))).toContain('"pathname":"/camera/[id]","params":{"id":"7"'),
-      );
-    });
-  }
 });

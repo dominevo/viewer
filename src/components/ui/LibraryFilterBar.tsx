@@ -11,7 +11,7 @@
  * that open their menu — the review pages' eye holds the order) and its `⋯` menu
  * (`HeaderOverflowMenu`). The page's ONE primary action ("+") is NOT in this row (planning#915
  * S5c): the page declares it into the shell's top bar (`useShellHeader`). A plain press needs
- * nothing from this bar; a primary that opens a menu (Artifacts' New export) passes `primary` with
+ * nothing from this bar; a primary that opens a menu passes `primary` with
  * its `inShell` handshake, and the bar opens that menu anchored to the bar button. The pages used to spend three rows on this (a header with
  * ⋯ + the labelled action, a lone sort row, the chips) before the first tile.
  *

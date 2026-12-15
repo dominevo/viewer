@@ -11,15 +11,13 @@
  *   section    persists                                  not persisted
  *   events     cameras, classes, Faces/Plates, the marks  the day, the search text
  *              (`events-filter-store`; parked rows stay an ACCOUNT setting)
- *   artifacts  cameras, kinds                             the day
  *   faces      cameras, status, the sort                  the day
  *   plates     cameras, status, the sort                  the day
  *   retrain    camera, collection                         —
  *   timeline   cameras                                    —
  *
  * The DAY is never remembered: a picked day is a question about that day, and
- * a page that reopened tomorrow on yesterday (or, for Media, on "N days back"
- * from a different today) would show an answer to a question nobody asked.
+ * a page that reopened tomorrow on yesterday would show an answer to a question nobody asked.
  * Every page opens on its default day. What a TILE shows (the eye's switches)
  * is already an ACCOUNT setting (`settings.review`, `settings.events`).
  *
@@ -35,14 +33,12 @@ import {
   type FaceReviewSortDirection,
 } from '../data/face-review-filters.js'
 import type { FaceReviewStatus } from '../data/face-cluster-review.js'
-import { LIBRARY_KIND_ORDER, type LibraryItemKind } from '../screens/artifacts/library-items.js'
 
 /** The Library pages with a remembered filter bar besides Events (whose filter
  *  is `events-filter-store`'s). */
-export type LibraryFilterSection = 'artifacts' | 'faces' | 'plates' | 'retrain' | 'timeline'
+export type LibraryFilterSection = 'faces' | 'plates' | 'retrain' | 'timeline'
 
 export const LIBRARY_FILTER_SECTIONS: readonly LibraryFilterSection[] = [
-  'artifacts',
   'faces',
   'plates',
   'retrain',
@@ -50,14 +46,12 @@ export const LIBRARY_FILTER_SECTIONS: readonly LibraryFilterSection[] = [
 ]
 
 // One base key per section, each stored per hub (`storage-levels.ts`, device).
-export const ARTIFACTS_FILTER_STORAGE_KEY = 'dominevo.v2.library-filter.artifacts'
 export const FACES_FILTER_STORAGE_KEY = 'dominevo.v2.library-filter.faces'
 export const PLATES_FILTER_STORAGE_KEY = 'dominevo.v2.library-filter.plates'
 export const RETRAIN_FILTER_STORAGE_KEY = 'dominevo.v2.library-filter.retrain'
 export const TIMELINE_FILTER_STORAGE_KEY = 'dominevo.v2.library-filter.timeline'
 
 export const LIBRARY_FILTER_STORAGE_KEYS: Readonly<Record<LibraryFilterSection, string>> = {
-  artifacts: ARTIFACTS_FILTER_STORAGE_KEY,
   faces: FACES_FILTER_STORAGE_KEY,
   plates: PLATES_FILTER_STORAGE_KEY,
   retrain: RETRAIN_FILTER_STORAGE_KEY,
@@ -65,12 +59,6 @@ export const LIBRARY_FILTER_STORAGE_KEYS: Readonly<Record<LibraryFilterSection, 
 }
 
 // ── Shapes ────────────────────────────────────────────────────────────────────
-
-/** Media (artifacts): the remembered half of `ArtifactFilterState`. */
-export interface ArtifactsRemembered {
-  readonly kinds: readonly LibraryItemKind[]
-  readonly deviceIds: readonly number[]
-}
 
 /** People and Plates: the remembered half of `FaceReviewFilterState`, plus the sort. */
 export interface ReviewRemembered {
@@ -84,8 +72,6 @@ export interface RetrainRemembered {
   readonly deviceId: number | null
   readonly collectionId: string | null
 }
-
-export const ARTIFACTS_REMEMBERED_DEFAULTS: ArtifactsRemembered = Object.freeze({ kinds: [], deviceIds: [] })
 
 export const REVIEW_REMEMBERED_DEFAULTS: ReviewRemembered = Object.freeze({
   statuses: DEFAULT_FACE_REVIEW_FILTERS.statuses,
@@ -134,11 +120,6 @@ function parseSort(raw: unknown): FaceReviewSort {
   return { key, direction }
 }
 
-export function parseArtifactsRemembered(raw: unknown): ArtifactsRemembered {
-  if (!isRecord(raw)) return ARTIFACTS_REMEMBERED_DEFAULTS
-  return { kinds: tokens(raw['kinds'], LIBRARY_KIND_ORDER), deviceIds: cameraIds(raw['deviceIds']) }
-}
-
 export function parseReviewRemembered(raw: unknown): ReviewRemembered {
   if (!isRecord(raw)) return REVIEW_REMEMBERED_DEFAULTS
   return {
@@ -185,14 +166,6 @@ export function pruneKnownIds<T>(ids: readonly T[], known: ReadonlySet<T> | unde
 export function pruneKnownId<T>(id: T | null, known: ReadonlySet<T> | undefined): T | null {
   if (id === null || known === undefined) return id
   return known.has(id) ? id : null
-}
-
-export function pruneArtifactsRemembered(
-  value: ArtifactsRemembered,
-  knownCameras: ReadonlySet<number> | undefined,
-): ArtifactsRemembered {
-  const deviceIds = pruneKnownIds(value.deviceIds, knownCameras)
-  return deviceIds === value.deviceIds ? value : { ...value, deviceIds }
 }
 
 export function pruneReviewRemembered(

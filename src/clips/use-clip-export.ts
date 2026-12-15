@@ -10,8 +10,8 @@
  *  - the bytes are produced by the addon that owns the camera and pulled ONCE,
  *    by handle, by the recorder — never streamed through this device;
  *  - what comes out is an `ExportRecord`: it survives, it has a lifetime, it is
- *    collectable later and from another phone, and it is listed in the Library
- *    beside every other artifact;
+ *    collectable later and from another phone, and it is listed in the Activity
+ *    list beside every other export;
  *  - and the progress is the RECORD's, so it is the same on web and native and
  *    it keeps going when the modal is dismissed.
  *

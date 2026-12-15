@@ -3217,7 +3217,6 @@
       "title": "Libreria",
       "sections": {
         "events": "Eventi",
-        "artifacts": "Media",
         "review": "Persone",
         "retrain": "Riaddestra",
         "plates": "Targhe",
@@ -3248,71 +3247,12 @@
       "allDates": "Tutte le date"
     },
     "artifacts": {
-      "title": "Media",
-      "empty": "Nessun file.",
-      "emptyFiltered": "Nessun file corrisponde a questi filtri.",
-      "loadError": "Impossibile caricare i media.",
-      "gone": "Questo file non è più sull'hub.",
-      "expired": "Scaduto",
-      "expiredBody": "La finestra di conservazione è terminata e il file è stato rimosso.",
-      "expiresInDays": "Scade tra {{count}}g",
-      "expiresInHours": "Scade tra {{count}}h",
-      "expiresInMinutes": "Scade tra {{count}}m",
-      "retentionHint": "Conservato fino a 14 giorni. I file possono essere rimossi prima se l'hub raggiunge i limiti di spazio.",
-      "byRule": "Regola: {{name}}",
-      "allCameras": "Tutte le telecamere",
-      "cameraPlus": "{{name}} +{{count}}",
-      "close": "Chiudi",
-      "downloadAction": "Scarica",
-      "downloadUnavailable": "Download non disponibile.",
-      "downloadFailed": "Download non riuscito.",
-      "deleteAction": "Elimina",
-      "deleteConfirmTitle": "Eliminare questo file?",
-      "deleteConfirmBody": "Viene rimosso definitivamente dall'hub.",
-      "deleteRefused": "L'hub non ha rimosso questo file. Potrebbe non esserci più, oppure appartenere a tutta la casa: in quel caso solo un amministratore può eliminarlo.",
-      "deleteFailed": "Impossibile eliminare il file.",
-      "kind": {
-        "timelapse": "Timelapse",
-        "timelapse-preview": "Anteprima timelapse",
-        "summary-mosaic": "Mosaico riepilogo",
-        "event-gif": "GIF",
-        "event-clip": "MP4",
-        "event-still": "Foto",
-        "export": "Esportazione"
-      },
       "time": {
         "now": "Adesso",
         "minutesAgo": "{{count}}m fa",
         "hoursAgo": "{{count}}h fa",
         "daysAgo": "{{count}}g fa"
-      },
-      "range": {
-        "all": "Tutto",
-        "day": "24h",
-        "week": "7g",
-        "month": "30g"
-      },
-      "filters": {
-        "toggle": "Filtri",
-        "kind": "Tipo",
-        "camera": "Telecamera",
-        "range": "Periodo",
-        "clear": "Azzera filtri",
-        "rule": "Regola",
-        "searchRules": "Cerca regole"
-      },
-      "detail": {
-        "kind": "Tipo",
-        "cameras": "Telecamere",
-        "rule": "Regola",
-        "captured": "Ripreso il",
-        "created": "Prodotto il",
-        "size": "Dimensione",
-        "format": "Formato",
-        "expiry": "Scadenza"
-      },
-      "count_one": "{{count}} elemento",
-      "count_other": "{{count}} elementi"
+      }
     },
     "streamBar": {
       "play": "Riproduci",
@@ -3516,7 +3456,6 @@
       "export": {
         "title": "Salva clip",
         "close": "Chiudi",
-        "pickHint": "Scegli la copia da tenere. L'hub la prepara e finisce nella Libreria.",
         "pickHintActivity": "Scegli la copia da tenere. L'hub la prepara e compare in Attività.",
         "profile": {
           "high": "Qualità alta",
@@ -3527,7 +3466,6 @@
         "working": "Preparazione dell'export…",
         "workingHint": "Puoi chiudere — il lavoro continua.",
         "ready": "Pronto",
-        "readyHint": "Lo trovi nella Libreria.",
         "readyHintActivity": "Lo trovi in Attività.",
         "failed": "Export fallito",
         "failure": {

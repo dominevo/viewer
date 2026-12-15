@@ -3217,7 +3217,6 @@
       "title": "Library",
       "sections": {
         "events": "Events",
-        "artifacts": "Media",
         "review": "People",
         "retrain": "Retrain",
         "plates": "Plates",
@@ -3248,71 +3247,12 @@
       "allDates": "All dates"
     },
     "artifacts": {
-      "title": "Media",
-      "empty": "No media yet.",
-      "emptyFiltered": "No media matches these filters.",
-      "loadError": "Could not load the media.",
-      "gone": "This file is no longer on the hub.",
-      "expired": "Expired",
-      "expiredBody": "The retention window closed and the file was removed.",
-      "expiresInDays": "Expires in {{count}}d",
-      "expiresInHours": "Expires in {{count}}h",
-      "expiresInMinutes": "Expires in {{count}}m",
-      "retentionHint": "Kept for up to 14 days. Files may be removed sooner when the hub reaches its storage limits.",
-      "byRule": "Rule: {{name}}",
-      "allCameras": "All cameras",
-      "cameraPlus": "{{name}} +{{count}}",
-      "close": "Close",
-      "downloadAction": "Download",
-      "downloadUnavailable": "Download not available.",
-      "downloadFailed": "Download failed.",
-      "deleteAction": "Delete",
-      "deleteConfirmTitle": "Delete this file?",
-      "deleteConfirmBody": "This removes it from the hub for good.",
-      "deleteRefused": "The hub did not remove this file. It may already be gone, or it may belong to the whole household — only an administrator can remove those.",
-      "deleteFailed": "Could not delete the file.",
-      "kind": {
-        "timelapse": "Timelapse",
-        "timelapse-preview": "Timelapse preview",
-        "summary-mosaic": "Summary mosaic",
-        "event-gif": "GIF",
-        "event-clip": "MP4",
-        "event-still": "Still",
-        "export": "Export"
-      },
       "time": {
         "now": "Just now",
         "minutesAgo": "{{count}}m ago",
         "hoursAgo": "{{count}}h ago",
         "daysAgo": "{{count}}d ago"
-      },
-      "range": {
-        "all": "All",
-        "day": "24h",
-        "week": "7d",
-        "month": "30d"
-      },
-      "filters": {
-        "toggle": "Filters",
-        "kind": "Type",
-        "camera": "Camera",
-        "range": "Period",
-        "clear": "Clear filters",
-        "rule": "Rule",
-        "searchRules": "Search rules"
-      },
-      "detail": {
-        "kind": "Type",
-        "cameras": "Cameras",
-        "rule": "Rule",
-        "captured": "Captured",
-        "created": "Produced",
-        "size": "Size",
-        "format": "Format",
-        "expiry": "Expires"
-      },
-      "count_one": "{{count}} item",
-      "count_other": "{{count}} items"
+      }
     },
     "streamBar": {
       "play": "Play",
@@ -3516,7 +3456,6 @@
       "export": {
         "title": "Save clip",
         "close": "Close",
-        "pickHint": "Pick the copy to keep. The hub renders it and it lands in the Library.",
         "pickHintActivity": "Pick the copy to keep. The hub renders it and it shows up in Activity.",
         "profile": {
           "high": "High quality",
@@ -3527,7 +3466,6 @@
         "working": "Preparing the export…",
         "workingHint": "You can close this — the job keeps running.",
         "ready": "Ready",
-        "readyHint": "Collect it from the Library.",
         "readyHintActivity": "Collect it from Activity.",
         "failed": "The export failed",
         "failure": {

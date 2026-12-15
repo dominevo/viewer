@@ -19,27 +19,17 @@ const SETTINGS_FILES = [
 ] as const
 const readSettings = (): string => SETTINGS_FILES.map(read).join('\n')
 
-describe('the Library shell owns both subsections', () => {
-  it('LibraryScreen mounts Events and Artifacts — and no Exports page', () => {
-    // Exports were merged INTO Artifacts on 2026-09-13: one list of stored
-    // media, one filter, one answer to "what may I do with this file".
+describe('the Library shell owns the Events subsection and the feature ones', () => {
+  it('LibraryScreen mounts Events — and no Media gallery or Exports page', () => {
+    // The Media gallery left the app on 2026-12-15 (the Notifications app's Activity lists every
+    // export and notification file); a leftover that still describes it reads as verification.
     const src = read('src/screens/LibraryScreen.tsx')
     expect(src).toContain('<EventsScreen')
-    expect(src).toContain('<ArtifactsScreen')
+    expect(src).not.toContain('ArtifactsScreen')
     expect(src).not.toContain('<ExportsScreen')
-  })
-
-  it('leaves no ExportsScreen behind — a merged-away page is DELETED, not orphaned', () => {
-    // A leftover that still describes the design we moved away from reads as
-    // verification. This repo has been bitten by exactly that three times.
     expect(existsSync(join(ROOT, 'src/screens/ExportsScreen.tsx'))).toBe(false)
-  })
-
-  it('the Artifacts gallery is mounted EMBEDDED, so it grows no back button', () => {
-    // `router.back()` from a tab pops out of the tab entirely — the stacked
-    // page's chrome cannot come along into the shell.
-    const src = read('src/screens/LibraryScreen.tsx')
-    expect(src).toMatch(/<ArtifactsScreen\s+embedded/)
+    expect(existsSync(join(ROOT, 'src/screens/artifacts'))).toBe(false)
+    expect(existsSync(join(ROOT, 'src/components/artifacts'))).toBe(false)
   })
 
   it('the Events page draws no header of its own: the Library scope bar spent the inset', () => {
@@ -67,34 +57,16 @@ describe('the routes that already exist keep resolving', () => {
     expect(src).not.toContain('EventsScreen')
   })
 
-  it('/artifacts stays an alias of the standalone gallery (deep links / bookmarks)', () => {
-    const src = read('app/(app)/artifacts.tsx')
-    expect(src).toContain('<ArtifactsScreen />')
-    // …behind the Media flag: off, it redirects instead of rendering the gallery.
-    expect(src).toContain('mediaRouteRedirect()')
-    expect(src).toContain('<Redirect href={redirect} />')
+  it('/artifacts and /exports redirect to the Library — a bookmark or an old deep link does not 404', () => {
+    for (const route of ['app/(app)/artifacts.tsx', 'app/(app)/exports.tsx']) {
+      const src = read(route)
+      expect(src, route).toContain('<Redirect href="/events" />')
+      expect(src, route).not.toContain('Screen')
+    }
   })
 
-  it('/exports stays an alias — onto the gallery the exports were merged into', () => {
-    // Same shape as `/artifacts`: a stacked route that still resolves, so a
-    // bookmark or an old deep link does not 404. It now lands on the merged
-    // gallery, which is where those exports actually are — a route that
-    // resolved to a page listing nothing would be worse than a 404.
-    const src = read('app/(app)/exports.tsx')
-    expect(src).toContain('<ArtifactsScreen />')
-    expect(src).toContain('mediaRouteRedirect()')
-    expect(src).toContain('<Redirect href={redirect} />')
-  })
-
-  it('Settings no longer BOOKMARKS Artifacts — the Library section is the way in', () => {
-    // The Settings row was deleted on 2026-08-18 with the rest of the Cameras
-    // section: it was a second door onto a page the Library tab already lists,
-    // and the comment above it ("Artifacts stays here as a Settings bookmark")
-    // was the leftover that made the duplication look deliberate. The ROUTE is
-    // untouched — asserted above — so every bookmark and deep link still lands.
-    const src = readSettings()
-    expect(src).not.toContain("router.push('/artifacts')")
-    expect(read('src/screens/library-sections.ts')).toContain("'artifacts'")
+  it('Settings does not link Artifacts', () => {
+    expect(readSettings()).not.toContain("router.push('/artifacts')")
   })
 
   it('Settings no longer lists Exports — that page now lives in the Library', () => {
@@ -214,130 +186,6 @@ describe('LibraryScreen wires the feature-gated Review tab (D921)', () => {
   })
 })
 
-describe('the merged gallery carries the whole Exports feature across', () => {
-  it('lists exports beside artifacts, and cards them with ExportCard', () => {
-    const src = read('src/screens/artifacts/ArtifactsScreen.tsx')
-    expect(src).toContain('useExportsList')
-    expect(src).toContain('<ExportCard')
-    expect(src).toContain('mergeLibraryItems')
-  })
-
-  it('keeps every export ACTION the deleted page had — cancel, delete, download', () => {
-    // The merge must not quietly cost the operator a control. Each of these had
-    // a button on the old page; losing one would look like a bug in the hub.
-    const src = read('src/screens/artifacts/ArtifactsScreen.tsx')
-    expect(src).toContain('useCancelExport')
-    expect(src).toContain('useDeleteExport')
-    expect(src).toContain('useResolveDownloadUrl')
-    expect(src).toContain('useExportEvents')
-  })
-
-  it('adds the one an export never had: playback, through the SHARED viewer', () => {
-    const src = read('src/components/artifacts/ExportDetailModal.tsx')
-    expect(src).toContain("from '../media/MediaViewerModal.js'")
-    expect(src).toContain('<MediaViewerModal')
-  })
-
-  it('answers "what can I do with this" in ONE place for both kinds of element', () => {
-    // D62: a second control that disagrees with the one owning the function is
-    // worse than no control. The card, the viewer and the screen all ask
-    // `libraryItemActions` rather than re-deriving a state machine each.
-    for (const file of [
-      'src/components/artifacts/ExportCard.tsx',
-      'src/components/artifacts/ExportDetailModal.tsx',
-    ]) {
-      expect(read(file)).toContain('libraryItemActions')
-    }
-    // …and the ARTIFACT card asks the same function, now that it too has a
-    // delete to draw.
-    expect(read('src/components/artifacts/ArtifactCard.tsx')).toContain('libraryItemActions')
-  })
-})
-
-describe('an artifact can be deleted (nc.deleteArtifact, 2026-09-13)', () => {
-  it('calls it over the SAME addons.custom bridge as the other nc.* artifact actions', () => {
-    // A second calling convention for one addon is how two clients end up
-    // disagreeing about auth and about what an error means.
-    const src = read('src/data/nc-artifacts.ts')
-    expect(src).toContain("call('nc.deleteArtifact', { artifactId }, NcDeleteArtifactResultSchema)")
-    expect(src).toContain('NcDeleteArtifactResultSchema')
-  })
-
-  it('drops every id the hub REPORTS removed, not only the one asked for', () => {
-    // Deleting a video takes its poster still with it: `removedIds` can hold
-    // two ids for one card, and a poster row that outlives its video keeps a
-    // thumbnail pointing at bytes the hub no longer has.
-    const src = read('src/data/use-nc-artifacts.ts')
-    expect(src).toContain('new Set([artifactId, ...result.removedIds])')
-    expect(src).toContain('removeQueries')
-  })
-
-  it('surfaces `deleted: false` as a REFUSAL — not an error, not a success', () => {
-    // The hub answers `false` for unknown / expired / not yours / global-and-
-    // not-admin and deliberately does not say which, so neither does the app.
-    const src = read('src/screens/artifacts/ArtifactsScreen.tsx')
-    expect(src).toContain('if (!result.deleted)')
-    expect(src).toContain("t('v2.artifacts.deleteRefused')")
-    expect(src).toContain("t('v2.artifacts.deleteFailed')")
-    // …behind the SAME confirm the export delete uses, never a second pattern.
-    expect(src).toMatch(/deleteConfirmTitle[\s\S]*?destructive: true/)
-  })
-
-  it('says nothing about WHICH reason the hub refused for', () => {
-    const en = read('locales/en.json')
-    expect(en).toContain('"deleteRefused"')
-    expect(en).not.toContain('"deleteNotFound"')
-    expect(en).not.toContain('"deleteNotYours"')
-  })
-
-  it('asks `libraryItemActions` whether to draw the button, in both surfaces', () => {
-    for (const file of [
-      'src/components/artifacts/ArtifactCard.tsx',
-      'src/components/artifacts/ArtifactDetailModal.tsx',
-    ]) {
-      expect(read(file)).toContain('libraryItemActions')
-      expect(read(file)).toContain('actions.delete')
-    }
-  })
-
-  it('leaves no comment claiming artifacts cannot be deleted', () => {
-    // The leftover this replaces read as verification for a limitation that
-    // had already been lifted on the hub.
-    const src = read('src/screens/artifacts/library-items.ts')
-    expect(src).not.toContain('There is no `nc.deleteArtifact` on the')
-    expect(src).toContain('nc.deleteArtifact')
-  })
-})
-
-describe('the section the operator sees is called Media', () => {
-  it('labels the segment Media in both locales, while the KEY stays `artifacts`', () => {
-    // The key is the `?section=` value and the `/artifacts` route that
-    // bookmarks already carry — renaming it would break links for a word.
-    const en = JSON.parse(read('locales/en.json')) as Record<string, never>
-    const it = JSON.parse(read('locales/it.json')) as Record<string, never>
-    const label = (tree: unknown): unknown =>
-      ['v2', 'library', 'sections', 'artifacts'].reduce<unknown>(
-        (node, part) => (node != null && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined),
-        tree,
-      )
-    expect(label(en)).toBe('Media')
-    expect(label(it)).toBe('Media')
-    expect(read('src/screens/library-sections.ts')).toContain("'artifacts'")
-  })
-
-  it('leaves no user-facing "Artifacts" in the gallery\'s own strings', () => {
-    // The screen title, the empty states and the load error all named the old
-    // section. A half-done rename is how a tab and its own page disagree.
-    const en = JSON.parse(read('locales/en.json')) as Record<string, never>
-    const strings = ['v2', 'artifacts'].reduce<unknown>(
-      (node, part) => (node != null && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined),
-      en,
-    )
-    const flat = JSON.stringify(strings)
-    expect(flat).not.toMatch(/artifact/i)
-  })
-})
-
 describe('co-moving track groups are DELETED, not kill-switched (D330)', () => {
   it('leaves no Groups screen, component folder or data layer behind', () => {
     expect(existsSync(join(ROOT, 'src/screens/groups'))).toBe(false)
@@ -358,62 +206,6 @@ describe('co-moving track groups are DELETED, not kill-switched (D330)', () => {
     const client = read('embed/src/embed/events-client.ts')
     expect(client).not.toContain('listGroups')
     expect(client).not.toContain('getGroup')
-  })
-})
-
-describe('ArtifactsScreen is embeddable', () => {
-  it('takes an `embedded` flag and drops the stacked-page header for it', () => {
-    const src = read('src/screens/artifacts/ArtifactsScreen.tsx')
-    expect(src).toContain('embedded')
-    // The header (and the frame's Back) exists only on the stacked route.
-    expect(src).toMatch(/embedded\s*\?\s*null\s*:\s*\(?\s*<ScreenHeader/)
-  })
-
-  it('keeps the filter affordance reachable when embedded', () => {
-    // Hiding the header must not take the filter bar with it: every filter
-    // narrows the SERVER query, so it is the only way to page a big gallery.
-    const src = read('src/screens/artifacts/ArtifactsScreen.tsx')
-    expect(src).toContain('<LibraryFilterBar')
-  })
-
-  it('filters the way Events does — a chip per facet, not one button over a sheet', () => {
-    // The operator asked for the selected points to be VISIBLE and split out.
-    // A single "Filters" pill can only say how many facets are narrowed, never
-    // which, and the sheet behind it was the dimmed modal the rest of this app
-    // has already moved away from.
-    const src = read('src/screens/artifacts/ArtifactsScreen.tsx')
-    expect(src).not.toContain('ArtifactFilterSheet')
-    expect(existsSync(join(ROOT, 'src/components/artifacts/ArtifactFilterSheet.tsx'))).toBe(false)
-    expect(existsSync(join(ROOT, 'src/components/artifacts/ArtifactFilterPanel.tsx'))).toBe(false)
-  })
-
-  it('REUSES the Events bar\'s chip and menu rather than drawing lookalikes', () => {
-    // ONE Library filter bar: the chip and the selector (its surface and its
-    // list of rows) are the shared kit, and both Events and Media draw that
-    // bar — a copy would let the two drift on the next change to either.
-    const bar = read('src/components/ui/LibraryFilterBar.tsx')
-    expect(bar).toContain("from './FilterChip.js'")
-    expect(bar).toContain("from './selector/index.js'")
-    expect(bar).toContain('<SelectorSurface')
-    expect(bar).toContain('<SelectorList')
-    expect(existsSync(join(ROOT, 'src/components/artifacts/LibraryFilterBar.tsx'))).toBe(false)
-    expect(read('src/screens/artifacts/ArtifactsScreen.tsx')).toContain(
-      "from '../../components/ui/LibraryFilterBar.js'",
-    )
-    expect(read('src/components/events/EventsFilterBar.tsx')).toContain(
-      "from '../ui/LibraryFilterBar.js'",
-    )
-  })
-
-  it('routes "new export" to the flow that already creates one, never a second form', () => {
-    // The component that creates an export is the camera timeline's selection
-    // flow (`useExportSelection` + `TheaterTimeline`), where the range is drawn
-    // against the coverage that exists. A create modal used to exist beside it
-    // and was deleted; re-growing one here would be the second answer to "what
-    // range?" that the deletion removed.
-    const src = read('src/screens/artifacts/ArtifactsScreen.tsx')
-    expect(src).toContain("pathname: '/camera/[id]'")
-    expect(src).not.toContain('useCreateExport')
   })
 })
 

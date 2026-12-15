@@ -116,7 +116,6 @@ describe('every Library grid uses the one rule', () => {
     'src/screens/faces/FaceReviewScreen.tsx',
     'src/screens/plates/PlateReviewScreen.tsx',
     'src/screens/retrain/RetrainScreen.tsx',
-    'src/screens/artifacts/ArtifactsScreen.tsx',
   ])('%s solves its columns through useLibraryGrid, with no target width of its own', (path) => {
     const src = read(path)
     expect(src).toMatch(/useLibraryGrid\((columnRule)?\)/)
@@ -126,8 +125,6 @@ describe('every Library grid uses the one rule', () => {
   it.each([
     'src/components/review/ReviewTile.tsx',
     'src/screens/retrain/RetrainFrameThumb.tsx',
-    'src/components/artifacts/ArtifactCard.tsx',
-    'src/components/artifacts/ExportCard.tsx',
   ])('%s is drawn as the shared LibraryTile', (path) => {
     expect(read(path)).toContain('<LibraryTile')
   })
@@ -147,15 +144,12 @@ describe('People is the events tile; the other Library grids stay 16:9', () => {
   })
   it.each([
     'src/screens/retrain/RetrainFrameThumb.tsx',
-    'src/components/artifacts/ArtifactCard.tsx',
-    'src/components/artifacts/ExportCard.tsx',
   ])('%s keeps the 16:9 frame', (path) => {
     expect(read(path)).not.toContain('shape="square"')
   })
   it.each([
     'src/screens/plates/PlateReviewScreen.tsx',
     'src/screens/retrain/RetrainScreen.tsx',
-    'src/screens/artifacts/ArtifactsScreen.tsx',
   ])('%s keeps the Library column rule', (path) => {
     expect(read(path)).toContain('useLibraryGrid()')
   })

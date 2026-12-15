@@ -31,7 +31,6 @@ import { useGridStore, type Grid } from '../../store/grid-store.js'
 import { deviceSearchHub } from '../../testing/device-search-hub.js'
 
 import { AddServerScreen } from '../AddServerScreen.js'
-import { ArtifactsScreen } from '../artifacts/ArtifactsScreen.js'
 import { CallScreen } from '../CallScreen.js'
 import { CameraDetailScreen } from '../CameraDetailScreen.js'
 import { CamerasManageScreen } from '../CamerasManageScreen.js'
@@ -48,7 +47,6 @@ import { GridSizesScreen } from '../GridSizesScreen.js'
 import { GridViewScreen } from '../GridViewScreen.js'
 import { WallScreen } from '../WallScreen.js'
 import { LibraryScreen } from '../LibraryScreen.js'
-import { mediaSectionOffered } from '../library-sections.js'
 import { LoginScreen } from '../LoginScreen.js'
 import { AlarmSettingsScreen } from '../notifications/AlarmSettingsScreen.js'
 import { NotificationCenterScreen } from '../notifications/NotificationCenterScreen.js'
@@ -173,13 +171,6 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
       await seesText(t('v2.login.serverUrl'))
     },
   },
-  'artifacts/ArtifactsScreen.tsx': {
-    element: () => h(ArtifactsScreen),
-    expectKeyContent: async () => {
-      await seesText(t('v2.artifacts.title'))
-      await seesTestId('artifacts-filter-bar')
-    },
-  },
   'CallScreen.tsx': {
     // Opened by hand (no answered ring): the picture and Hang up, the microphone stays closed.
     element: () => h(CallScreen, { deviceId: 1 }),
@@ -268,10 +259,8 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
   'LibraryScreen.tsx': {
     element: () => h(LibraryScreen),
     expectKeyContent: async () => {
-      await seesText(t('v2.library.sections.events'))
-      // Media is behind `FEATURE_FLAGS.mediaLibrary`: off, the segment is not drawn at all.
-      if (mediaSectionOffered()) await seesText(t('v2.library.sections.artifacts'))
-      else expect(screen.queryAllByText(t('v2.library.sections.artifacts'))).toHaveLength(0)
+      // No feature section for this session: the Library opens on Events with no one-segment bar.
+      expect(screen.queryAllByText(t('v2.library.sections.events'))).toHaveLength(0)
     },
   },
   'LoginScreen.tsx': {

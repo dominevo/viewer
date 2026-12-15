@@ -6,7 +6,7 @@
  * fallback to the raw token would attach a credential the rule withheld.
  *
  * A `<video>` element cannot carry headers. The viewer's other video surfaces
- * (clips, artifacts) hand `react-native-video` the same Bearer, which native
+ * (clips) hand `react-native-video` the same Bearer, which native
  * honours and web silently drops, so on web the hub is reached only through
  * the same-origin session cookie. A web viewer pointed at ANOTHER origin has no
  * credential a video can send: the player says so instead of a silent 401.

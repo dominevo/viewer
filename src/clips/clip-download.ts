@@ -33,7 +33,7 @@
  *
  *  - a record that survives, with a lifetime and a janitor;
  *  - something collectable later, and from another phone;
- *  - an entry in the Library beside every other artifact;
+ *  - an entry in the Activity list beside every other export;
  *  - progress that is the same on web and native, and that keeps running when
  *    the surface that started it is dismissed.
  *

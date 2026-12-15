@@ -31,10 +31,8 @@
  * ## What it does not promise
  *
  * It does not hand over a file. A finished export is collected from the
- * Library's Media section, which owns the download plane, the retention and
- * the janitor — or, while that section is off, from the Activity list, where
- * every export started here is a row with Download and Share. The ready state
- * says where it went (`clipExportHintKeys`) and stops there.
+ * Activity list, where every export started here is a row with Download and Share.
+ * The ready state says where it went and stops there.
  */
 
 import React, { memo } from 'react'
@@ -50,12 +48,8 @@ import { ProgressStrip } from '../../ui/ProgressStrip.js'
 import type { ClipProfile } from '../../../clips/clip-quality.js'
 import type { ClipQualityOption } from '../../../clips/clip-export-quality.js'
 import type { ClipExportPhase } from '../../../clips/clip-export-progress.js'
-import { clipExportHintKeys } from '../../../clips/clip-export-hints.js'
 import { MODAL_ORIENTATIONS } from '../../ui/modal-orientations.js'
 import { DialogWindow } from '../../ui/DialogHost.js'
-
-/** Where the dialog says the file is collected from: a build-time choice. */
-const HINTS = clipExportHintKeys()
 
 export const CLIP_EXPORT_OPTION_TEST_ID = 'clip-export-option'
 export const CLIP_EXPORT_PROGRESS_TEST_ID = 'clip-export-progress'
@@ -110,7 +104,7 @@ export const ClipExportModal = memo(function ClipExportModal({
             {picking ? (
               <>
                 <Text style={[styles.hint, { color: colors.foregroundMuted }]}>
-                  {t(HINTS.pick)}
+                  {t('v2.clips.export.pickHintActivity')}
                 </Text>
                 {options.map((option) => (
                   <QualityRow
@@ -182,7 +176,7 @@ function PhaseBody({ phase }: { readonly phase: ClipExportPhase }): React.ReactE
           {t('v2.clips.export.ready')}
         </Text>
         <Text style={[styles.hint, { color: colors.foregroundMuted }]}>
-          {t(HINTS.ready)}
+          {t('v2.clips.export.readyHintActivity')}
         </Text>
       </>
     )

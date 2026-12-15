@@ -10,7 +10,6 @@ import { render, cleanup, fireEvent } from '@testing-library/react'
 
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
 import '../../../../app/i18n.js'
-import { FEATURE_FLAGS } from '../../../../app/feature-flags.js'
 import {
   ClipExportModal,
   CLIP_EXPORT_OPTION_TEST_ID,
@@ -155,11 +154,10 @@ describe('a failure', () => {
 
 describe('what it does NOT promise', () => {
   it('never offers a download — it names where the file is collected from', () => {
-    // The Library while its Media section is offered, the Activity list while it
-    // is off (`clipExportHintKeys`): never a section the app does not show.
+    // The Activity list: never a section the app does not show.
     const el = mount({ kind: 'ready', exportId: 'exp-1', fileBytes: 1 })
-    expect(el.textContent).toContain(FEATURE_FLAGS.mediaLibrary ? 'Library' : 'Activity')
-    expect(el.textContent).not.toContain(FEATURE_FLAGS.mediaLibrary ? 'Activity' : 'Library')
+    expect(el.textContent).toContain('Activity')
+    expect(el.textContent).not.toContain('Library')
     expect(el.textContent?.toLowerCase()).not.toContain('download')
   })
 })

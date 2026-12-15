@@ -61,7 +61,6 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   // The Library pages' filter bars, one per section (`library-filters.ts`,
   // `events-filter-store.ts`); per hub because camera ids are.
   { key: 'dominevo.v2.library-filter.events', match: 'per-hub', level: 'device', what: 'Events filter bar (cameras, classes, marks)' },
-  { key: 'dominevo.v2.library-filter.artifacts', match: 'per-hub', level: 'device', what: 'Media filter bar (cameras, kinds)' },
   { key: 'dominevo.v2.library-filter.faces', match: 'per-hub', level: 'device', what: 'People filter bar and sort' },
   { key: 'dominevo.v2.library-filter.plates', match: 'per-hub', level: 'device', what: 'Plates filter bar and sort' },
   { key: 'dominevo.v2.library-filter.retrain', match: 'per-hub', level: 'device', what: 'Retrain camera and collection' },
