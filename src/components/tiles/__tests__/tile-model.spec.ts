@@ -41,5 +41,7 @@ describe('tile caps', () => {
   it('labels a tile for a screen reader', () => {
     expect(tileAccessibilityLabel('Gate', 'Closed')).toBe('Gate, Closed')
     expect(tileAccessibilityLabel('Gate', '')).toBe('Gate')
+    expect(tileAccessibilityLabel('Front door', 'Locked', 'Unlock')).toBe('Front door, Locked, Unlock')
+    expect(tileAccessibilityLabel('Front door', 'Locked', undefined)).toBe('Front door, Locked')
   })
 })

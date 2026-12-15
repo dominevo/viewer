@@ -5,15 +5,16 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { CatalogIcon } from '../CatalogIcon.js'
 import { Button } from '../ui/Button.js'
-import { capPills, TILE_TRUNCATE } from './tile-model.js'
+import { capPills, tileAccessibilityLabel, TILE_TRUNCATE } from './tile-model.js'
 import type { TileAction, TilePill } from './tile-types.js'
 
 const PILL_ICON = 12
 
-export function TileText({ title, line, accent = false }: { readonly title: string; readonly line: string; readonly accent?: boolean }): React.JSX.Element {
+export function TileText({ title, line, accent = false, grouped = false }: { readonly title: string; readonly line: string; readonly accent?: boolean; readonly grouped?: boolean }): React.JSX.Element {
   const { colors } = useTheme()
   return (
-    <View style={styles.text}>
+    // `grouped`: title and state are ONE screen-reader element, so the sibling action stays focusable on its own.
+    <View style={styles.text} accessible={grouped} accessibilityLabel={grouped ? tileAccessibilityLabel(title, line) : undefined}>
       <Text {...TILE_TRUNCATE} style={[styles.title, { color: colors.foreground }]}>{title}</Text>
       <Text {...TILE_TRUNCATE} style={[styles.line, { color: accent ? colors.primary : colors.foregroundMuted }]}>{line}</Text>
     </View>

@@ -6,7 +6,7 @@ import React from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING } from '../../theme/tokens.js'
-import { tileAccessibilityLabel, tileStatusLine } from './tile-model.js'
+import { tileAccessibilityLabel, tileStatusLine, TILE_PRESSED_OPACITY } from './tile-model.js'
 import { TileGlyph } from './TileGlyph.js'
 import { TileText } from './TileParts.js'
 import type { TileProps } from './tile-types.js'
@@ -22,11 +22,11 @@ export function TileSmall({ visual, title, subtitle, action, testID }: Pick<Tile
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={tileAccessibilityLabel(title, line)}
+      accessibilityLabel={tileAccessibilityLabel(title, subtitle, action?.label)}
       accessibilityState={{ disabled: inert, busy: action?.busy === true }}
       disabled={inert}
       onPress={action?.onPress}
-      style={({ pressed }) => [styles.cell, { opacity: pressed ? 0.85 : 1, backgroundColor: colors.surface }]}
+      style={({ pressed }) => [styles.cell, { opacity: pressed ? TILE_PRESSED_OPACITY : 1, backgroundColor: colors.surface }]}
     >
       <View style={styles.glyph}><TileGlyph visual={visual} size={SMALL_GLYPH} /></View>
       <TileText title={title} line={line} accent={action !== undefined && action.label.length > 0} />

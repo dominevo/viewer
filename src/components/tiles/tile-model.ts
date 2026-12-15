@@ -12,6 +12,16 @@ export const TILE_TRUNCATE = { numberOfLines: 1, ellipsizeMode: 'tail' } as cons
 export const GLYPH_ICON_FRACTION = 0.56
 export const GLYPH_BADGE_FRACTION = 0.52
 export const GLYPH_BORDER_WIDTH = 1.5
+/** Icon stroke: heavier on a solid fill, lighter inside a ring. */
+export const GLYPH_STROKE_SOLID = 2.4
+export const GLYPH_STROKE_RING = 1.8
+/** The badge: ring in the page colour around it, its own icon's size and stroke, and its overhang past the glyph. */
+export const GLYPH_BADGE_RING = 1.5
+export const GLYPH_BADGE_ICON_FRACTION = 0.62
+export const GLYPH_BADGE_STROKE = 2.6
+export const GLYPH_BADGE_OFFSET_FRACTION = -0.18
+/** A pressed small tile dims to this. */
+export const TILE_PRESSED_OPACITY = 0.85
 
 export type TileColors = Pick<
   ColorTokens,
@@ -71,7 +81,7 @@ export function tileStatusLine(subtitle: string, actionLabel: string | undefined
   return actionLabel !== undefined && actionLabel.length > 0 ? actionLabel : subtitle
 }
 
-/** What a screen reader hears for a tile. */
-export function tileAccessibilityLabel(title: string, subtitle: string): string {
-  return subtitle.length > 0 ? `${title}, ${subtitle}` : title
+/** What a screen reader hears for a tile: the title, then each non-empty part (state, action), comma-separated. */
+export function tileAccessibilityLabel(title: string, ...parts: readonly (string | undefined)[]): string {
+  return [title, ...parts.filter((p): p is string => p !== undefined && p.length > 0)].join(', ')
 }

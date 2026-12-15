@@ -13,15 +13,13 @@ import { useReducedMotion } from '../../theme/motion.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { CatalogIcon } from '../CatalogIcon.js'
 import {
-  GLYPH_BADGE_FRACTION, GLYPH_ICON_FRACTION, resolveGlyphPaint,
+  GLYPH_BADGE_FRACTION, GLYPH_BADGE_ICON_FRACTION, GLYPH_BADGE_OFFSET_FRACTION, GLYPH_BADGE_RING, GLYPH_BADGE_STROKE,
+  GLYPH_ICON_FRACTION, GLYPH_STROKE_RING, GLYPH_STROKE_SOLID, resolveGlyphPaint,
 } from './tile-model.js'
 import type { TileVisual } from './tile-types.js'
 
 /** One turn of a spinning icon. */
 const SPIN_MS = 2400
-const BADGE_OFFSET_FRACTION = -0.18
-const BADGE_RING = 1.5
-const BADGE_ICON_FRACTION = 0.62
 
 export interface TileGlyphProps {
   readonly visual: TileVisual
@@ -71,7 +69,7 @@ export const TileGlyph = memo(function TileGlyph({ visual, size = 28, testID }: 
       ]}
     >
       <Animated.View style={turning}>
-        <CatalogIcon iconKey={visual.icon} size={iconSize} color={paint.iconColor} strokeWidth={visual.fill === 'solid' ? 2.4 : 1.8} />
+        <CatalogIcon iconKey={visual.icon} size={iconSize} color={paint.iconColor} strokeWidth={visual.fill === 'solid' ? GLYPH_STROKE_SOLID : GLYPH_STROKE_RING} />
       </Animated.View>
       {visual.badge !== undefined ? (
         <View
@@ -81,14 +79,14 @@ export const TileGlyph = memo(function TileGlyph({ visual, size = 28, testID }: 
               width: badgeSize,
               height: badgeSize,
               borderRadius: badgeSize / 2,
-              right: size * BADGE_OFFSET_FRACTION,
-              bottom: size * BADGE_OFFSET_FRACTION,
+              right: size * GLYPH_BADGE_OFFSET_FRACTION,
+              bottom: size * GLYPH_BADGE_OFFSET_FRACTION,
               backgroundColor: colors.foreground,
               borderColor: colors.background,
             },
           ]}
         >
-          <BadgeIcon size={Math.round(badgeSize * BADGE_ICON_FRACTION)} color={colors.background} strokeWidth={2.6} />
+          <BadgeIcon size={Math.round(badgeSize * GLYPH_BADGE_ICON_FRACTION)} color={colors.background} strokeWidth={GLYPH_BADGE_STROKE} />
         </View>
       ) : null}
     </View>
@@ -97,5 +95,5 @@ export const TileGlyph = memo(function TileGlyph({ visual, size = 28, testID }: 
 
 const styles = StyleSheet.create({
   glyph: { alignItems: 'center', justifyContent: 'center' },
-  badge: { position: 'absolute', alignItems: 'center', justifyContent: 'center', borderWidth: BADGE_RING },
+  badge: { position: 'absolute', alignItems: 'center', justifyContent: 'center', borderWidth: GLYPH_BADGE_RING },
 })
