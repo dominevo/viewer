@@ -25,21 +25,23 @@ interface RowProps {
   readonly leading?: React.ReactNode
   /** The row is the one open beside a list (master-detail): drawn on the hover surface. */
   readonly selected?: boolean
+  /** Not available: label and icon muted, never pressable, announced as disabled. The description stays (it says why). */
+  readonly disabled?: boolean
   readonly testID?: string
 }
 
 /** A single settings row inside a `Section` card: leading icon + label on the
  *  left, an optional muted value / custom right slot, and a chevron when the row
  *  is pressable. Themed; draws a bottom hairline unless `last`. */
-export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, testID }: RowProps) {
+export function Row({ label, description, value, icon: Icon, onPress, danger = false, right, last = false, leading, selected = false, disabled = false, testID }: RowProps) {
   const { colors } = useTheme()
-  const labelColor = danger ? colors.danger : colors.foreground
-  const iconColor = danger ? colors.danger : colors.foregroundMuted
-  const pressable = typeof onPress === 'function'
+  const labelColor = disabled ? colors.foregroundSubtle : danger ? colors.danger : colors.foreground
+  const iconColor = disabled ? colors.foregroundSubtle : danger ? colors.danger : colors.foregroundMuted
+  const pressable = typeof onPress === 'function' && !disabled
 
   const content = (
     <View
-      testID={pressable ? undefined : testID}
+      testID={pressable || disabled ? undefined : testID}
       style={{
         backgroundColor: selected ? colors.surfaceHover : 'transparent',
         flexDirection: 'row',
@@ -77,6 +79,13 @@ export function Row({ label, description, value, icon: Icon, onPress, danger = f
     </View>
   )
 
+  if (disabled) {
+    return (
+      <View testID={testID} accessible accessibilityRole="button" accessibilityState={{ disabled: true }} aria-disabled>
+        {content}
+      </View>
+    )
+  }
   if (!pressable) return content
 
   return (

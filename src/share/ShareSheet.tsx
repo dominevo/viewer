@@ -14,11 +14,11 @@ import { PickerSheet } from '../components/ui/PickerSheet.js'
 import { Row } from '../components/ui/Row.js'
 import { SheetIconButton } from '../components/ui/SheetHeader.js'
 import { useAppCatalog } from '../data/use-apps.js'
-import { formatBytes } from '../data/export-format.js'
 import { X } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING } from '../theme/tokens.js'
 import { deleteInbox, readInbox, type InboxFile } from './share-inbox.js'
+import { formatLimit } from './format-limit.js'
 import { shareEntryPath, shareTargets, type ShareTarget } from './share-targets.js'
 
 export interface ShareSheetProps {
@@ -87,10 +87,11 @@ export function ShareSheet({ inboxId, onDone }: ShareSheetProps): React.JSX.Elem
               description={
                 target.tooBig.length === 0
                   ? undefined
-                  : t('v2.share.tooBig', { max: formatBytes(target.maxBytes), names: target.tooBig.join(', ') })
+                  : t('v2.share.tooBig', { max: formatLimit(target.maxBytes), names: target.tooBig.join(', ') })
               }
               leading={<AppIconView icon={target.app.icon} addonId={target.addonId} size={22} color={colors.foregroundMuted} />}
-              onPress={target.tooBig.length === 0 ? () => send(target) : undefined}
+              disabled={target.tooBig.length > 0}
+              onPress={() => send(target)}
               last={index === targets.length - 1}
             />
           ))
