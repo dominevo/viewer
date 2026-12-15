@@ -10,8 +10,7 @@ import { Redirect, Stack, useGlobalSearchParams, usePathname } from "expo-router
 import { useTheme } from "../../src/theme/theme-provider";
 import { themeStatusBarStyle } from "../../src/app/status-bar-options";
 import { useServer } from "../../src/app/ServerProvider";
-import { stashPendingDeepLink } from "../../src/navigation/pending-deep-link";
-import { PendingLinkSpent } from "../../src/navigation/PendingLinkLanding";
+import { PendingLinkSpent, useStashAtGate } from "../../src/navigation/PendingLinkLanding";
 import { HubParamOffer } from "../../src/navigation/HubParamOffer";
 import { ConnectionProvider } from "../../src/connection/ConnectionProvider";
 import { HubConnectionOverlay } from "../../src/components/HubConnectionOverlay";
@@ -136,13 +135,15 @@ export default function AppLayout() {
     [serverUrl, sessionToken, getLiveToken, refreshCredential, initialCandidates, initialPinnedRouteUrl, onEndpointsDiscovered, onProfileAddress],
   );
 
+  const connected = Boolean(server && token && config);
+  // Preserve the URL this cold start was OPENING (a notification tap, a
+  // Universal Link) across the auth gate — the index resumes it after login
+  // instead of defaulting to /cameras. Stashed during render on purpose: this
+  // subtree unmounts with the Redirect, there is no later lifecycle moment.
+  // A layout that was connected and signed out does not stash. See
+  // src/navigation/pending-deep-link.ts.
+  useStashAtGate(connected, `${pathname}${searchQueryString(params)}`);
   if (!server || !token || !config) {
-    // Preserve the URL this cold start was OPENING (a notification tap, a
-    // Universal Link) across the auth gate — the index consumes it after
-    // login instead of defaulting to /cameras. Stashed during render on
-    // purpose: this subtree unmounts with the Redirect, there is no later
-    // lifecycle moment. See src/navigation/pending-deep-link.ts.
-    stashPendingDeepLink(`${pathname}${searchQueryString(params)}`);
     return <Redirect href="/" />;
   }
 

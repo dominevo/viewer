@@ -7,11 +7,11 @@
  * subtree is mounted behind it. Taking it in the first render lost it, and the next one redirected to the cameras: a cold
  * `/apps/<id>` or `/settings` page load ended on `/cameras`.
  */
-import React, { useEffect } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { Redirect, type Href } from 'expo-router'
 
 import { useAppStore } from '../apps/app-store.js'
-import { clearPendingDeepLink, discardPendingDeepLink, handOutPendingDeepLink, wasHandedOut as handOutState } from './pending-deep-link.js'
+import { clearPendingDeepLink, discardPendingDeepLink, handOutPendingDeepLink, stashPendingDeepLink, wasHandedOut } from './pending-deep-link.js'
 
 /** Replays the link into the app store once the gate redirected to it, so a restored framed app cannot hide the route (planning#1013). */
 function ReplayedLink({ href }: { readonly href: string }): null {
@@ -39,12 +39,12 @@ export const STALE_STASH_MS = 1500
 
 /**
  * Mounted inside the connected subtree. After the hand-out it spends the link (it is on screen). Before it, the gate
- * rendered connected once ahead of its own redirect, which unmounts this at once; a mount that is still there after
- * `STALE_STASH_MS` means no redirect is coming, so the stash is stale and is dropped.
+ * rendered connected once ahead of its own redirect, which unmounts this at once; a mount that is still mounted
+ * `STALE_STASH_MS` after the stash, with no hand-out, was not followed by the redirect, so the stash is dropped.
  */
 export function PendingLinkSpent(): null {
   useEffect(() => {
-    if (handOutState()) {
+    if (wasHandedOut()) {
       clearPendingDeepLink()
       return undefined
     }
@@ -52,4 +52,18 @@ export function PendingLinkSpent(): null {
     return () => clearTimeout(timer)
   }, [])
   return null
+}
+
+/**
+ * The (app) layout's gate: stash the URL this render was OPENING, for the index to resume after login.
+ *
+ * Only an instance that has not been connected does it. A layout that WAS connected and lost its session (sign-out,
+ * an expired session) re-renders unauthenticated at the page the person signed out from; stashing that page would
+ * send the next login, perhaps another user's, back to it. Every later logged-out tap mounts a fresh layout, which
+ * has never been connected, so a link opened while signed out is still kept.
+ */
+export function useStashAtGate(connected: boolean, href: string): void {
+  const wasConnected = useRef(false)
+  if (connected) wasConnected.current = true
+  else if (!wasConnected.current) stashPendingDeepLink(href)
 }

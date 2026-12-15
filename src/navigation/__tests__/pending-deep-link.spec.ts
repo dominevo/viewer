@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url'
 
 import {
   stashPendingDeepLink,
-  takePendingDeepLink,
+  handOutPendingDeepLink,
+  clearPendingDeepLink,
   isStashableDeepLink,
   deepLinkLanding,
   _resetPendingDeepLink,
@@ -14,14 +15,15 @@ import {
 describe('pending deep link', () => {
   beforeEach(() => _resetPendingDeepLink())
 
-  it('a deep link survives the auth redirect and is consumed ONCE', () => {
+  it('a deep link survives the auth redirect and is handed out until its route is up, then spent', () => {
     // The (app) guard used to do a bare Redirect href="/" — the URL a
     // notification tap was opening died there, and the operator landed on the
     // camera list concluding the link was broken (§3.4.1 of the click-actions
     // design — the single most important viewer-side gap).
     stashPendingDeepLink('/camera/101?at=1787067304462')
-    expect(takePendingDeepLink()).toBe('/camera/101?at=1787067304462')
-    expect(takePendingDeepLink()).toBeNull()
+    expect(handOutPendingDeepLink()).toBe('/camera/101?at=1787067304462')
+    clearPendingDeepLink()
+    expect(handOutPendingDeepLink()).toBeNull()
   })
 
   it('only real destinations are stashable — defaults and auth are not', () => {
@@ -36,7 +38,7 @@ describe('pending deep link', () => {
 
   it('stashing a non-destination is a no-op', () => {
     stashPendingDeepLink('/cameras')
-    expect(takePendingDeepLink()).toBeNull()
+    expect(handOutPendingDeepLink()).toBeNull()
   })
 })
 
@@ -48,8 +50,9 @@ describe('a cold /apps link (planning#1252)', () => {
     expect(isStashableDeepLink('/apps/x?a=b')).toBe(true)
     stashPendingDeepLink('/apps/x?a=b')
     expect(deepLinkLanding('/apps/x?a=b')).toBe('/apps/x?a=b')
-    expect(takePendingDeepLink()).toBe('/apps/x?a=b')
-    expect(takePendingDeepLink()).toBeNull()
+    expect(handOutPendingDeepLink()).toBe('/apps/x?a=b')
+    clearPendingDeepLink()
+    expect(handOutPendingDeepLink()).toBeNull()
   })
 
   it('does not treat a longer first segment as the family', () => {
@@ -66,7 +69,7 @@ describe('a cold link to a tab or a settings page is not dropped (#708)', () => 
       expect(isStashableDeepLink(href), href).toBe(true)
     }
     stashPendingDeepLink('/settings/cameras')
-    expect(takePendingDeepLink()).toBe('/settings/cameras')
+    expect(handOutPendingDeepLink()).toBe('/settings/cameras')
   })
 
   it('does not treat a longer first segment as the same family', () => {

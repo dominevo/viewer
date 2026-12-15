@@ -76,8 +76,9 @@ export function stashPendingDeepLink(href: string): void {
 
 /**
  * The hub a pending link named (`?hub=`), passed through the link gate — the
- * login prefills it. Read-only: the link itself is still consumed after login,
- * where `HubParamOffer` asks about the hub if the operator signed in elsewhere.
+ * login prefills it. Read-only: the link itself is handed out after login (and
+ * spent once its route is mounted), where `HubParamOffer` asks about the hub if the
+ * operator signed in elsewhere.
  */
 export function peekPendingDeepLinkHub(): string | null {
   if (pending === null) return null
@@ -117,13 +118,6 @@ export function wasHandedOut(): boolean {
 export function discardPendingDeepLink(): void {
   pending = null
   handedOut = false
-}
-
-/** Test seam: read AND clear. The app hands the link out instead (`handOutPendingDeepLink`). */
-export function takePendingDeepLink(): string | null {
-  const link = pending
-  pending = null
-  return link
 }
 
 /** Test seam. */

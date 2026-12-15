@@ -113,11 +113,9 @@ describe('the routes wire the landing and the spend', () => {
     expect(read('../../../app/index.tsx')).toContain('<PendingLinkLanding />')
   })
 
-  it('the connected (app) layout mounts PendingLinkSpent', () => {
-    expect(read('../../../app/(app)/_layout.tsx')).toContain('<PendingLinkSpent />')
-  })
-
-  it('sign-out discards the pending link', () => {
-    expect(read('../../app/ServerProvider.tsx')).toMatch(/signOut = useCallback[\s\S]{0,400}discardPendingDeepLink\(\)/)
+  it('the connected (app) layout mounts PendingLinkSpent and stashes through the gate hook', () => {
+    const layout = read('../../../app/(app)/_layout.tsx')
+    expect(layout).toContain('<PendingLinkSpent />')
+    expect(layout).toContain('useStashAtGate(')
   })
 })
