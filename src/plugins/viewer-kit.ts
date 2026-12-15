@@ -225,6 +225,8 @@ export { useKitLaunchParams } from './kit-launch.js'
 export { KitRichText, type KitRichTextProps } from './KitRichText.js'
 export { useKitClipboard, type KitClipboard } from './kit-clipboard.js'
 export { useKitShareFile, type KitShareFile, type KitShareFileRequest, type KitShareFileResult } from './kit-share-file.js'
+export { useKitFileUpload, type KitFileUpload, type KitPickKind, type KitPickOptions, type KitPickedFile, type KitUploadRequest, type KitUploadProgress, type KitUploadOptions, type KitUploadFailure, type KitUploadResult } from './kit-file-upload.js'
+export { KitDropZone, type KitDropZoneProps } from './KitDropZone.js'
 
 /** The viewer's language setting: the stored preference (`system` | `en` | `it`) and what it resolves to now. Re-renders on change. */
 export function useKitLanguage(): { preference: string; resolved: string } {

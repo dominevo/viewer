@@ -1,4 +1,4 @@
-# Plugin host API (version 10)
+# Plugin host API (version 11)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
@@ -383,3 +383,28 @@ useKitShareFile():      { share(file: { name: string; mimeType: string; text: st
 ```
 
 The shell opens the app and passes the query as the app's entry path `/?<query>` (`initialPath`) and through `useKitLaunchParams()`. A link with no query (`/apps/<appId>`) opens the app at its root. An app the hub does not offer, or one that is not an `rn-plugin`, lands on the Viewer home. Values are strings; empty ones are dropped. Deep links, push taps and the hub's link builder use this shape (`src/apps/app-launch-link.ts`).
+
+## Host API 11
+
+API 11 adds no module id: it widens the kit, additively (planning#1264). An app that uploads a person's file declares `hostApi: 11`; an app that wants to run on an older viewer detects the export by presence (`typeof kit.useKitFileUpload === 'function'`, evaluated once at module level) and hides the control.
+
+```
+useKitFileUpload():  {
+  pickFiles(options?: { kinds?: 'documents' | 'media' | 'any'; multiple?: boolean }): Promise<{ name: string; size: number | null; mimeType: string | null; handle: string }[]>
+  uploadFile(handle: string, request: { url: string; method?: 'PUT' | 'POST'; headers?: Record<string, string> },
+             options?: { onProgress?(p: { sent: number; total: number }): void; signal?: AbortSignal }):
+    Promise<{ ok: true; status: number; body: string } | { ok: false; failure: 'http' | 'network' | 'cancelled' | 'unknown-handle'; status: number | null; body: string }>
+  release(handle: string): Promise<void>
+  adoptFiles(files: File[]): { name; size; mimeType; handle }[]   // web and Electron: files dropped on the page
+}
+   // pickFiles: the system document picker (a hidden file input on the web); [] when the person cancels or the picker fails. 'any' is the default.
+   // uploadFile: phone: the file streams from disk through the native upload task as a binary body; web: the browser streams the File through XMLHttpRequest.
+   // Neither ever puts the bytes in JS as a string. total is 0 while unknown. A 2xx is ok; any other status is failure 'http' with the answer's body (a hub refusal's
+   // { reason } JSON), so the app reads the reason there. Never throws. Pass the headers from useAuthHeaders(url) and the URL from useHubUrl().
+   // release: forget the handle and delete the phone's cache copy; call it when the upload is done or abandoned.
+KitDropZone(props):  { onFiles(files: KitPickedFile[]): void; disabled?: boolean; style?; children: (state: { active: boolean }) => ReactNode }
+   // web and Electron: wrap a list; `active` is true while a FILE is dragged over it (a text selection does not count). Dropped files arrive already registered:
+   // give each handle to uploadFile. Draws nothing of its own. On the phone it renders the children untouched and never calls onFiles.
+```
+
+An app built for 11 never runs on a shell without these exports: the viewer refuses a bundle whose `hostApi` is higher than its own.
