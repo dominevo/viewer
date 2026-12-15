@@ -26,6 +26,9 @@ import { StatusPill } from '../../components/ui/StatusPill.js'
 import { STATUS_KINDS } from '../../components/ui/status-pill-model.js'
 import type { SecretChange } from '../../components/ui/secret-field-model.js'
 import type { LogViewLine } from '../../components/ui/log-view-model.js'
+import { KitRichText } from '../KitRichText.js'
+import { useKitClipboard } from '../kit-clipboard.js'
+import { useKitShareFile } from '../kit-share-file.js'
 import { Timeline, type TimelineThumbArgs } from '../../components/camera/theater/core/Timeline.js'
 import type { TimelineItem } from '../../components/camera/theater/timeline-item.js'
 
@@ -77,7 +80,13 @@ function Block({ title, children }: { readonly title: string; readonly children:
   )
 }
 
+const RICH_SAMPLE = 'A <b>person</b> was seen at the <i>front door</i>.<br>See <a href="https://example.test/clip">the clip</a> or **markdown** with `code`.\n\n- first item\n- second item\n\n<ol><li>one</li><li>two</li></ol><script>run()</script>'
+
 export function KitShowroomScreen(): React.JSX.Element {
+  const clipboard = useKitClipboard()
+  const file = useKitShareFile()
+  const [actionResult, setActionResultText] = useState('')
+  const setActionResult = (what: string, outcome: boolean | string): void => setActionResultText(`${what}: ${String(outcome)}`)
   const { colors } = useTheme()
   useShellHeader({ title: 'Kit showroom', back: 'auto' })
   const [tab, setTab] = useState('nodes')
@@ -206,11 +215,25 @@ export function KitShowroomScreen(): React.JSX.Element {
             items={TIMELINE_ITEMS}
             window={TIMELINE_WINDOW}
             zoomIndex={2}
+            flat
             renderThumb={TimelineThumb}
             captionFor={(item) => item.caption ?? item.kind}
             filters={{ label: 'Filters', active: false, render: (close) => <Button label="Close filters" kind="secondary" onPress={close} /> }}
           />
         </View>
+      </Block>
+
+      <Block title="KitRichText">
+        <KitRichText text={RICH_SAMPLE} />
+        <KitRichText muted numberOfLines={2} text="A muted body cut at two lines: <b>Person</b> at the front door, then a vehicle in the driveway, then the garden camera saw an animal near the gate." />
+      </Block>
+
+      <Block title="Clipboard and share file">
+        <View style={styles.wrap}>
+          <Button label="Copy text" kind="secondary" onPress={() => void clipboard.copy('Kit showroom text').then((ok) => setActionResult('copy', ok))} />
+          <Button label="Share a file" kind="secondary" onPress={() => void file.share({ name: 'kit-showroom.txt', mimeType: 'text/plain', text: 'Kit showroom file' }).then((outcome) => setActionResult('share', outcome))} />
+        </View>
+        <Text style={{ color: colors.foregroundMuted, fontSize: TYPOGRAPHY.size.sm }}>{actionResult}</Text>
       </Block>
 
       <Block title="CodeBlock">

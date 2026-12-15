@@ -221,6 +221,10 @@ export { useNonRestorableRoute } from './remembering-navigation.js'
 // Host API 10: this phone's push status, a test push to it, and the place an app was opened at (planning#1252).
 export { useKitPushStatus, useKitSendTestPush, KIT_TEST_PUSH_MEDIA, type KitPushState, type KitPushStatus, type KitTestPushMedia, type KitTestPushInput, type KitTestPushResult, type KitSendTestPush } from './kit-push.js'
 export { useKitLaunchParams } from './kit-launch.js'
+// Added to host API 10 without a bump (planning#1198): an app detects each by presence (`typeof kit.KitRichText === 'function'`).
+export { KitRichText, type KitRichTextProps } from './KitRichText.js'
+export { useKitClipboard, type KitClipboard } from './kit-clipboard.js'
+export { useKitShareFile, type KitShareFile, type KitShareFileRequest, type KitShareFileResult } from './kit-share-file.js'
 
 /** The viewer's language setting: the stored preference (`system` | `en` | `it`) and what it resolves to now. Re-renders on change. */
 export function useKitLanguage(): { preference: string; resolved: string } {

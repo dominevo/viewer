@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { clusterCardFrame } from '../cluster-card-frame.js'
+import { clusterCardFrame, clusterPillBorder, clusterPillRotation } from '../cluster-card-frame.js'
 
 describe('clips mode: one tilted frame around the selected clip', () => {
   it('a selected clip lights the pill only', () => {
@@ -44,5 +44,19 @@ describe('the event gallery keeps its two levels', () => {
       card: false,
       pill: true,
     })
+  })
+})
+
+describe('the pill look: tilt and border', () => {
+  it('tilts -2 / 0 / +2 degrees by position on the camera timeline and not at all when flat', () => {
+    expect([0, 1, 2, 3].map((i) => clusterPillRotation(i, false))).toEqual(['-2deg', '0deg', '2deg', '-2deg'])
+    expect([0, 1, 2, 3].map((i) => clusterPillRotation(i, true))).toEqual(['0deg', '0deg', '0deg', '0deg'])
+  })
+
+  it('wears the kind colour, a neutral line when flat, and the accent when framed either way', () => {
+    expect(clusterPillBorder({ framed: false, flat: false })).toBe('kind')
+    expect(clusterPillBorder({ framed: false, flat: true })).toBe('neutral')
+    expect(clusterPillBorder({ framed: true, flat: false })).toBe('accent')
+    expect(clusterPillBorder({ framed: true, flat: true })).toBe('accent')
   })
 })

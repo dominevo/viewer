@@ -198,3 +198,19 @@ describe('host API 10 (planning#1252)', () => {
   })
 })
 
+describe('host API 10 additions without a bump (planning#1198)', () => {
+  const kit = read('../viewer-kit.ts')
+  const doc = read('../../../docs/plugin-host-api.md')
+
+  it('exports KitRichText, useKitClipboard and useKitShareFile, and the doc names each and the Timeline flat prop', () => {
+    expect(kit).toMatch(/export \{ KitRichText,[^}]*\} from '.\/KitRichText.js'/)
+    expect(kit).toMatch(/export \{ useKitClipboard,[^}]*\} from '.\/kit-clipboard.js'/)
+    expect(kit).toMatch(/export \{ useKitShareFile,[^}]*\} from '.\/kit-share-file.js'/)
+    for (const name of ['KitRichText(props)', 'useKitClipboard():', 'useKitShareFile():', 'flat?: boolean']) expect(doc).toContain(name)
+  })
+
+  it('stays at host API 10: the additions are detected by presence, so an older plugin is untouched', () => {
+    expect(read('../host-registry.ts')).toContain('export const HOST_API = 10')
+    expect(doc).toContain('no version bump')
+  })
+})

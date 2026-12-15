@@ -37,4 +37,13 @@ describe('the cluster gallery panel metrics', () => {
       Math.round((clusterClipThumbWidth(300) * 9) / 16) + CLUSTER_CLIP_CAPTION_HEIGHT,
     )
   })
+
+  it('a clips card is always tall enough for its own pill, caption strip included, at any width', () => {
+    for (const width of [120, 200, 266, 300, 400, 700, 1000]) {
+      const pill = clusterClipItemHeight(width)
+      expect(clusterClipCardHeight(width)).toBeGreaterThan(pill)
+      // The gallery's height is NOT enough from a 266 px card up: it cut the caption off the bottom.
+      if (width >= 400) expect(CLUSTER_PANEL_HEIGHT).toBeLessThan(pill)
+    }
+  })
 })

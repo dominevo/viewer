@@ -238,6 +238,8 @@ export interface TimelineScrollerProps {
   readonly renderThumb?: ClusterCardProps['renderThumb']
   /** The caption of every card; default is the event-kind caption. Keep it stable. */
   readonly captionFor?: ClusterCardProps['captionFor']
+  /** Plain cards: no tilt, neutral border (`ClusterCard.flat`). */
+  readonly flatCards?: boolean
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -315,6 +317,7 @@ export const TimelineScroller = memo(
       clipPlaybackByCardId,
       renderThumb,
       captionFor,
+      flatCards = false,
     },
     ref,
   ): React.ReactElement {
@@ -604,6 +607,7 @@ export const TimelineScroller = memo(
             clipPlayback={clipPlaybackByCardId?.get(cluster.id)}
             renderThumb={renderThumb}
             captionFor={captionFor}
+            flat={flatCards}
           />
         ))}
 
@@ -676,6 +680,7 @@ const ClusterSlot = memo(function ClusterSlot({
   clipPlayback,
   renderThumb,
   captionFor,
+  flat,
 }: {
   readonly cluster: PositionedCluster
   readonly top: number
@@ -692,6 +697,7 @@ const ClusterSlot = memo(function ClusterSlot({
   readonly clipPlayback?: ClipRowPlayback
   readonly renderThumb: ClusterCardProps['renderThumb'] | undefined
   readonly captionFor: ClusterCardProps['captionFor'] | undefined
+  readonly flat: boolean
 }): React.ReactElement {
   const handlePress = useCallback(
     (event: ObjectEvent): void => {
@@ -724,6 +730,7 @@ const ClusterSlot = memo(function ClusterSlot({
           clipPlayback={clipPlayback}
           {...(renderThumb === undefined ? {} : { renderThumb })}
           {...(captionFor === undefined ? {} : { captionFor })}
+          flat={flat}
           {...(clipSave !== undefined
             ? {
                 onSaveClip: clipSave.onSave,

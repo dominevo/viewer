@@ -32,3 +32,17 @@ export function clusterCardFrame(input: ClusterCardFrameInput): ClusterCardFrame
   }
   return { card: input.selected || input.playing, pill: input.active }
 }
+
+/** The tilt of the `index`-th pill in a row: -2 / 0 / +2 degrees on the camera timeline, none on a flat card. */
+export function clusterPillRotation(index: number, flat: boolean): string {
+  if (flat) return '0deg'
+  return index % 3 === 0 ? '-2deg' : index % 3 === 2 ? '2deg' : '0deg'
+}
+
+export type ClusterPillBorder = 'accent' | 'kind' | 'neutral'
+
+/** Which colour a pill's 2px border wears: the accent when it is the framed one, else the kind colour — or a neutral line on a flat card. */
+export function clusterPillBorder(input: { readonly framed: boolean; readonly flat: boolean }): ClusterPillBorder {
+  if (input.framed) return 'accent'
+  return input.flat ? 'neutral' : 'kind'
+}

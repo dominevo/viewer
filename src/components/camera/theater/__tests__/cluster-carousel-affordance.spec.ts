@@ -95,7 +95,7 @@ describe('the cluster gallery panel', () => {
     expect(src).toContain("const selectedIndex = tappedId === null ? -1")
     // The gallery's pill border follows `active` through `clusterCardFrame`
     // (paging → pill: active), pinned in `cluster-card-frame.spec.ts`.
-    expect(src).toContain('borderColor: clusterCardFrame({ paging, selected, playing, active }).pill')
+    expect(src).toContain('framed: clusterCardFrame({ paging, selected, playing, active }).pill')
   })
 
   it('the lens follows the last tap', () => {

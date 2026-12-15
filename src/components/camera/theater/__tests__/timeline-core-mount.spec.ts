@@ -108,6 +108,13 @@ describe('Timeline core: forwarding', () => {
     expect(captionFor).toHaveBeenCalledWith(NEIGHBOURS[0])
   })
 
+  it('flat is forwarded to the scroller as flatCards, and is off by default (the camera look)', () => {
+    mount({ flat: true })
+    expect(scroller().flatCards).toBe(true)
+    mount()
+    expect(scroller().flatCards).toBe(false)
+  })
+
   it('passes no renderer when the consumer gives none, so the card keeps its default', () => {
     mount()
     expect(scroller().renderThumb).toBeUndefined()

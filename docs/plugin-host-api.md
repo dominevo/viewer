@@ -361,6 +361,21 @@ useKitLaunchParams():   Readonly<Record<string, string>>
    // the query the app was opened with: the same object for one launch, a new one when the app is launched again with other params.
 ```
 
+**Added to API 10 afterwards (planning#1198), no version bump.** These are additive exports: an app that wants them on a viewer that predates them detects each by presence at module level (`typeof kit.KitRichText === 'function'`) and keeps its plain rendering otherwise. An app that needs them declares nothing new; the version number stays 10.
+
+```
+Timeline(props):        { …; flat?: boolean }   // plain cards: no -2/0/+2 degree tilt, a neutral border (the kind colour stays on the caption's dot). Default off.
+KitRichText(props):     { text: string; size?: number; muted?: boolean; numberOfLines?: number; selectable?: boolean; onLinkPress?(href: string); testID?: string }
+   // a notification body as Text, never as markup. Accepts plain text, the HTML subset b strong i em u a br p ul ol li code, markdown
+   // (**bold**, *italic*, `code`, [text](url), "- " and "1. " lists, "# " headings, a blank line = a new paragraph), or a mix. Any other tag is dropped and
+   // its text kept. A link needs an http, https, mailto or tel address (anything else keeps its text, no link) and opens through the viewer's link opener.
+useKitClipboard():      { copy(text: string): Promise<boolean> }   // true: the text is on the clipboard. Never throws.
+useKitShareFile():      { share(file: { name: string; mimeType: string; text: string }): Promise<'shared' | 'downloaded' | 'failed'> }
+   // web: the browser downloads it ('downloaded'); phone: a cache file and the system share sheet ('shared'); 'failed': the operator got nothing.
+```
+
+`Timeline` cards are sized for their 16:9 picture plus caption at any width; an app built before this fix drew them in a slot that cut the caption off from a 380 px wide timeline up.
+
 **Opening an app at a place.** A viewer URL opens an `rn-plugin` app with a query:
 
 ```

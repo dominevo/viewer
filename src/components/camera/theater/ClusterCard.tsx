@@ -26,7 +26,7 @@ import { dayRelativeLabel } from '../../../lib/day-relative-label.js'
 import { currentDateLocale, useDateLocale } from '../../../lib/date-locale.js'
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Download, Search, Video } from '../../../lib/icons.js'
-import { clusterCardFrame } from './cluster-card-frame.js'
+import { clusterCardFrame, clusterPillBorder, clusterPillRotation } from './cluster-card-frame.js'
 import { useCameras } from '../../../data/use-cameras.js'
 import { trackCameraName } from '../../../data/track-events.js'
 import { useTranslation } from 'react-i18next'
@@ -148,6 +148,12 @@ export interface ClusterCardProps {
   readonly renderThumb?: (args: ClusterCardThumbArgs) => React.JSX.Element
   /** The caption text of a pill. Default: the event-kind caption (`thumbCaptionLabel`). */
   readonly captionFor?: (event: ObjectEvent) => string
+  /**
+   * A plain pill: no tilt and a neutral border (the accent only marks the selected one), the kind
+   * colour kept on the caption's dot. For a surface that is not the camera timeline, where the
+   * tilted, kind-coloured frame reads as decoration. Default off: the camera timeline is unchanged.
+   */
+  readonly flat?: boolean
 }
 
 /** What a custom `renderThumb` is handed. */
@@ -310,6 +316,7 @@ export const ClusterCard = memo(function ClusterCard({
   clipPlayback,
   renderThumb = defaultRenderThumb,
   captionFor,
+  flat = false,
 }: ClusterCardProps) {
   const { colors } = useTheme()
   const paint = useKindPaint()
@@ -347,8 +354,9 @@ export const ClusterCard = memo(function ClusterCard({
   const playing = clipPlayback !== undefined
 
   const renderPill = (event: ObjectEvent, index: number, active: boolean): React.JSX.Element => {
-    const rotation = index % 3 === 0 ? '-2deg' : index % 3 === 2 ? '2deg' : '0deg'
+    const rotation = clusterPillRotation(index, flat)
     const accent = paint(event.className)
+    const pillBorderColor = { accent: colors.primary, kind: accent, neutral: colors.border } as const
     const caption = captionFor === undefined ? thumbCaptionLabel(event, resolver) : captionFor(event)
     const cameraName = trackCameraName({ deviceId: event.deviceId, cameraName: '' }, cameras ?? []) ?? ''
     return (
@@ -374,9 +382,9 @@ export const ClusterCard = memo(function ClusterCard({
           {
             width: itemWidth,
             height: paging ? CLUSTER_PANEL_ITEM_HEIGHT : clipThumbHeight + CLUSTER_CLIP_CAPTION_HEIGHT,
-            borderColor: clusterCardFrame({ paging, selected, playing, active }).pill
-              ? colors.primary
-              : accent,
+            borderColor: pillBorderColor[
+              clusterPillBorder({ framed: clusterCardFrame({ paging, selected, playing, active }).pill, flat })
+            ],
           },
         ]}
       >

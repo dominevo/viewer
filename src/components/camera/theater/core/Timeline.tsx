@@ -58,6 +58,8 @@ export interface TimelineProps {
   readonly renderThumb?: (args: TimelineThumbArgs) => React.JSX.Element
   /** The card's caption; default is the item's caption or kind. */
   readonly captionFor?: (item: TimelineItem) => string
+  /** Plain cards: no tilt and a neutral border (the kind colour stays on the caption's dot). Default off. */
+  readonly flat?: boolean
   /** A card was pressed; `item` is the one pressed (the anchor of a merged card). */
   readonly onItemPress?: (item: TimelineItem) => void
   readonly filters?: TimelineFilters
@@ -77,6 +79,7 @@ export function Timeline({
   merge = false,
   renderThumb,
   captionFor,
+  flat = false,
   onItemPress,
   filters,
   zoomIndex = DEFAULT_ZOOM_INDEX,
@@ -96,7 +99,9 @@ export function Timeline({
   const events = useMemo(() => items.map(timelineItemToEvent), [items])
 
   const cardWidth = box.width > 0 ? Math.round(box.width * CARD_WIDTH_FRACTION) : 0
-  const sizePx = Math.max(MIN_CARD_PX, clusterCardHeight(cardWidth))
+  // These cards are clips-mode cards (one 16:9 picture plus its caption strip), so the slot is sized for that:
+  // the gallery height (162) is shorter than a clips pill from a 266 px card up and clipped its bottom, caption included.
+  const sizePx = Math.max(MIN_CARD_PX, clusterCardHeight(cardWidth, true))
   const gapPx = Math.round(sizePx * GAP_FRACTION)
 
   const clusters = useMemo(
@@ -175,6 +180,7 @@ export function Timeline({
             onClusterPress={handlePress}
             renderThumb={handleThumb}
             captionFor={handleCaption}
+            flatCards={flat}
           />
           {overlay === undefined ? null : (
             <View style={styles.overlay} pointerEvents="box-none">
