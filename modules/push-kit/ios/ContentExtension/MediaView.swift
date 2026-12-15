@@ -243,9 +243,10 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   /// ring switch on and, unlike the default `.soloAmbient`, is routed for the web view's WebRTC audio; `.default` mode
   /// because the page never captures (the microphone is denied), so a voice-chat mode would only add echo processing.
   /// `.duckOthers` lowers the user's music instead of stopping it, and deactivating notifies the others so it returns.
-  private func setAudioSession(active: Bool) {
+  @discardableResult
+  private func setAudioSession(active: Bool) -> Bool {
     let plan = MediaAudioSession.plan(kind: kind, audible: active)
-    guard plan != .none, active != audioSessionActive else { return }
+    guard plan != .none, active != audioSessionActive else { return true }
     let session = AVAudioSession.sharedInstance()
     do {
       if plan == .playback {
@@ -255,19 +256,23 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
         try session.setActive(false, options: .notifyOthersOnDeactivation)
       }
       audioSessionActive = active
+      return true
     } catch {
       audioSessionActive = false
+      liveLog?("audio session \(active ? "activation" : "release") failed: \((error as NSError).code)")
+      return false
     }
   }
 
   /// The live page's speaker button. The session is taken BEFORE the page is told to unmute, so its first audio frame
   /// already has a route; a mute releases the session after the page went silent.
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-    guard kind == .live, message.name == LiveAudioMessage.handlerName,
+    guard kind == .live, message.frameInfo.isMainFrame, message.name == LiveAudioMessage.handlerName,
       let request = LiveAudioMessage.parse(message.body)
     else { return }
     liveLog?("live page audio \(request.muted ? "muted" : "unmuted")")
-    if !request.muted { setAudioSession(active: true) }
+    // No route, no unmute: the page stays muted rather than playing into a session that was refused.
+    if !request.muted, !setAudioSession(active: true) { return }
     webView?.evaluateJavaScript(LiveAudioMessage.setAudioOnScript(deviceId: request.deviceId, muted: request.muted))
     if request.muted { setAudioSession(active: false) }
   }

@@ -28,14 +28,17 @@ public enum MediaAudioSession {
 public enum LiveAudioMessage {
   public static let handlerName = "dominevoLiveAudio"
 
-  /// `nil` for anything that is not `{ deviceId: <int>, muted: <bool> }`.
+  /// `nil` for anything that is not `{ deviceId: <non-negative integer>, muted: <boolean> }`. A JSON boolean and a
+  /// number bridge to the same `NSNumber`, so each is told apart by its CoreFoundation type, never by a cast.
   public static func parse(_ body: Any) -> (deviceId: Int, muted: Bool)? {
     guard let dict = body as? [String: Any],
-      let deviceId = (dict["deviceId"] as? NSNumber).map({ $0.intValue }),
-      let muted = dict["muted"] as? Bool
+      let id = dict["deviceId"] as? NSNumber, !isBoolean(id), !CFNumberIsFloatType(id), id.intValue >= 0,
+      let flag = dict["muted"] as? NSNumber, isBoolean(flag)
     else { return nil }
-    return (deviceId, muted)
+    return (id.intValue, flag.boolValue)
   }
+
+  private static func isBoolean(_ n: NSNumber) -> Bool { CFGetTypeID(n) == CFBooleanGetTypeID() }
 
   /// The call that replaces the page's audio set: only this camera while sound is on.
   public static func setAudioOnScript(deviceId: Int, muted: Bool) -> String {

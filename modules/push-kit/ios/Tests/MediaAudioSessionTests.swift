@@ -29,6 +29,12 @@ final class MediaAudioSessionTests: XCTestCase {
     XCTAssertEqual(ok?.muted, false)
     XCTAssertNil(LiveAudioMessage.parse(["deviceId": 7]))
     XCTAssertNil(LiveAudioMessage.parse("muted"))
+    XCTAssertNil(LiveAudioMessage.parse(["deviceId": true, "muted": false]))
+    XCTAssertNil(LiveAudioMessage.parse(["deviceId": 7.5, "muted": false]))
+    XCTAssertNil(LiveAudioMessage.parse(["deviceId": -1, "muted": false]))
+    XCTAssertNil(LiveAudioMessage.parse(["deviceId": 7, "muted": 1]))
+    XCTAssertNil(LiveAudioMessage.parse(["deviceId": 7, "muted": "true"]))
+    XCTAssertEqual(LiveAudioMessage.parse(["deviceId": 0, "muted": true])?.deviceId, 0)
   }
 
   func testUnmutingPushesOnlyThisCameraIntoTheAudioSet() {

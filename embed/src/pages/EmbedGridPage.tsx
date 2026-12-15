@@ -14,6 +14,9 @@
  * Contract:
  *   IN  (set before load):  window.__DOMINEVO_GRID__ = { serverUrl, token, devices, layout, quality, showName, showBadges, muted, paused }
  *   OUT (postMessage):      state / layout / tileOpen / audioToggle (see grid-messages)
+ *   OUT (iOS notification extension only): webkit.messageHandlers.dominevoLiveAudio.postMessage({ deviceId, muted })
+ *                           on the speaker button — that WKWebView has no other host, so the extension takes the
+ *                           audio session and answers with setAudioOn. Absent elsewhere (see postLiveAudioToggle).
  *   IN  (once mounted):     window.__dominevoGrid = { setAudioOn, setMutedAll, setActiveMic, setPaused, setDevices, setQuality, setLayout, setShowName, setShowBadges, setShowBoxes, setShowMotion, setOverlays, setKindLabels, fit }
  *
  * Tap a tile to reveal in-tile controls (auto-hide): center pause/play (per
