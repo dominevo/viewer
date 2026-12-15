@@ -32,6 +32,8 @@ export interface HubRelayProviderDeps {
   readonly fetch: RelayFetch
   readonly identity: PersonalDeviceIdentity
   readonly onError: (message: string, error: unknown) => void
+  /** Which step of a register pass failed, and whether the undo ran. No token, key or credential. */
+  readonly onInfo?: (message: string, detail: unknown) => void
 }
 
 function parseDeviceId(ref: PushRegistrationRef): number | null {
@@ -42,7 +44,10 @@ function parseDeviceId(ref: PushRegistrationRef): number | null {
 export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistrationProvider {
   async function relayFor(): Promise<{ ok: true; relay: RelayClient; hubId: string } | PushRegistrationFailure> {
     const info = await deps.hub.getPushRelayInfo()
-    if (!info.ok) return info
+    if (!info.ok) {
+      deps.onInfo?.('register step failed: getPushRelayInfo', info.reason)
+      return info
+    }
     return {
       ok: true,
       hubId: info.value.hubId,
@@ -61,13 +66,17 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
         hubId: relay.hubId,
         appVersion: deps.identity.describe().appVersion,
       })
-      if (!registered.ok) return registered
+      if (!registered.ok) {
+        deps.onInfo?.('register step failed: relay.register', registered.reason)
+        return registered
+      }
       const { relayDeviceId, sendCredential, appAttestKeyId } = registered.value
 
       // The hub does not hold the credential until it accepts it: on any hub failure the relay device just made is
       // revoked with the credential only we have; if that fails too it is queued by assertion (no secret kept).
       const undo = async (failure: PushRegistrationFailure): Promise<PushRegistrationFailure> => {
         const revoked = await relay.relay.revoke({ relayDeviceId, credential: sendCredential })
+        deps.onInfo?.('register undo ran', revoked.ok ? 'relay device revoked' : `revoke failed: ${revoked.reason}`)
         if (revoked.ok) return failure
         deps.onError('relay device could not be revoked after the hub refused it', revoked.reason)
         return {
@@ -83,7 +92,10 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
         ...deps.identity.describe(),
         name: request.deviceName,
       })
-      if (!device.ok) return undo(device)
+      if (!device.ok) {
+        deps.onInfo?.('register step failed: ensureDevice', device.reason)
+        return undo(device)
+      }
       const stored = await deps.hub.registerPush({
         deviceId: device.value,
         installationId,
@@ -95,7 +107,10 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
         keyFingerprint: request.keyFingerprint,
         relay: { relayDeviceId, sendCredential },
       })
-      if (!stored.ok) return undo(stored)
+      if (!stored.ok) {
+        deps.onInfo?.('register step failed: registerPush', stored.reason)
+        return undo(stored)
+      }
       return {
         ok: true,
         registration: {

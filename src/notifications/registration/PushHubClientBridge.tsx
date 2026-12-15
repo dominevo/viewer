@@ -8,6 +8,7 @@ import { useConnection } from '../../connection/ConnectionProvider.js'
 import { isCapClient } from '../../data/cap-query.js'
 import { useActiveServerId } from '../../store/server-scope.js'
 import { bindPushHubClient, bindPushHubHttp } from './runtime.js'
+import { useForegroundRegistration } from './use-foreground-registration.js'
 
 export function PushHubClientBridge(): null {
   const { controller } = useConnection()
@@ -17,6 +18,8 @@ export function PushHubClientBridge(): null {
   const tokenRef = useRef(token)
   tokenRef.current = token
   const serverUrl = server?.serverUrl ?? null
+  // Once per foreground, so a native upgrade reaches the hub without a visit to Settings.
+  useForegroundRegistration()
   useEffect(() => {
     bindPushHubHttp(() => {
       const url = controller.getSystem()?.serverUrl ?? serverUrl

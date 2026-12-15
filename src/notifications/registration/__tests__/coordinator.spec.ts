@@ -349,6 +349,14 @@ describe('registration coordinator', () => {
     expect(t.provider.unregistered).toHaveLength(calls)
   })
 
+  it('a failed provider.register is reported through onError with the reason', async () => {
+    const onError = vi.fn()
+    const t = setup({ onError })
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' })
+    expect(await t.coordinator.sync()).toEqual({ kind: 'failed', reason: 'unreachable' })
+    expect(onError).toHaveBeenCalledWith('push registration failed', 'unreachable')
+  })
+
   it('a relay that is not switched on is the quiet not-registered state, not a failure', async () => {
     const t = setup()
     t.provider.failNextWith({ ok: false, reason: 'unsupported' })
@@ -823,6 +831,18 @@ describe('registration coordinator: the call token (planning#972)', () => {
     expect(t.getMeta()?.appVersion).toBe('0.1.83')
     await t.coordinator.sync()
     expect(t.provider.registered).toHaveLength(2)
+  })
+
+  it('logs the version decision: current when equal, register when it differs', async () => {
+    let version = '0.1.82'
+    const onInfo = vi.fn()
+    const t = setup({ appVersion: () => version, onInfo })
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    expect(onInfo).toHaveBeenCalledWith('registration pass: version current', 'stored 0.1.82, running 0.1.82')
+    version = '0.1.83'
+    await t.coordinator.sync()
+    expect(onInfo).toHaveBeenCalledWith('registration pass: register', 'app version differs, stored 0.1.82, running 0.1.83')
   })
 
   it('a registration kept from before the version was recorded registers once more', async () => {

@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.112',
+    date: '2026-12-16',
+    notes: {
+      en: ['The hub now learns the app version right after an update.'],
+      it: ["L'hub ora riceve la versione dell'app subito dopo un aggiornamento."],
+    },
+  },
+  {
     version: '0.1.111',
     date: '2026-12-15',
     notes: {

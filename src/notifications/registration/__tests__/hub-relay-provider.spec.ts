@@ -55,6 +55,7 @@ function setup(options: { hubRegisterPush?: HubPushResult<true>; relayStatus?: n
   }
   const attest: RelayAttestPort = { keyId: async () => 'attest-key', attest: async () => 'att', assert: async () => 'asr' }
   const onError = vi.fn()
+  const onInfo = vi.fn()
   const provider = createHubRelayProvider({
     hub,
     attest,
@@ -64,8 +65,9 @@ function setup(options: { hubRegisterPush?: HubPushResult<true>; relayStatus?: n
       describe: () => ({ kind: 'phone', model: 'iPhone', osName: 'iOS', osVersion: '19', appVersion: '1.0' }),
     },
     onError,
+    onInfo,
   })
-  return { provider, hubCalls, relayCalls, onError }
+  return { provider, hubCalls, relayCalls, onError, onInfo }
 }
 
 describe('hub relay provider', () => {
@@ -102,6 +104,20 @@ describe('hub relay provider', () => {
     const revoke = t.relayCalls.find((c) => c.init.method === 'DELETE')
     expect(revoke?.url).toBe(`https://relay.example.test/api/v1/relay/devices/${RELAY_ID}`)
     expect(revoke?.init.headers.authorization).toBe(`Bearer ${CREDENTIAL}`)
+  })
+
+  it('names the step that failed and that the undo ran, with no secret', async () => {
+    const t = setup({ hubRegisterPush: { ok: false, reason: 'unreachable' } })
+    await t.provider.register(REQUEST)
+    expect(t.onInfo).toHaveBeenCalledWith('register step failed: registerPush', 'unreachable')
+    expect(t.onInfo).toHaveBeenCalledWith('register undo ran', 'relay device revoked')
+    expect(JSON.stringify(t.onInfo.mock.calls)).not.toContain(CREDENTIAL)
+  })
+
+  it('names relay.register when the relay refuses', async () => {
+    const t = setup({ relayStatus: 500 })
+    await t.provider.register(REQUEST)
+    expect(t.onInfo.mock.calls.some(([m]) => m === 'register step failed: relay.register')).toBe(true)
   })
 
   it('a revoke that fails is handed to the coordinator by assertion, with no secret in it', async () => {

@@ -334,6 +334,8 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
         deps.onInfo?.('push relay is not available, not registering', result.reason)
         return NOT_REGISTERED
       }
+      deps.onError('push registration failed', result.reason)
+      deps.onError('push registration failed', result.reason)
       return { kind: 'failed', reason: result.reason }
     }
     const { registration } = result
@@ -437,7 +439,10 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
   }
 
   async function registerAndKeep(hubKey: string | null, used: { provider: PushRegistrationProvider | null }): Promise<RegistrationState> {
-    if (!(await deps.native.isAvailable())) return NOT_REGISTERED
+    if (!(await deps.native.isAvailable())) {
+      deps.onInfo?.('registration pass: nothing to do', 'native unavailable')
+      return NOT_REGISTERED
+    }
     perHub = await deps.native.keySlots()
     const enabled = await deps.isEnabled()
     // The provider can cost a hub call: ask only when there is something to register or to revoke.
@@ -448,22 +453,36 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const provider = enabled || owed ? await deps.resolveProvider() : null
     used.provider = provider
     if (!enabled) {
+      deps.onInfo?.('registration pass: nothing to do', owed ? 'not enabled, wiping what is held' : 'not enabled')
       await wipeAll(provider, hubKey)
       return NOT_REGISTERED
     }
     // No hub bound: there is nobody to register at, and a registration is never filed under "no hub".
-    if (hubKey === null || provider === null) return NOT_REGISTERED
+    if (hubKey === null || provider === null) {
+      deps.onInfo?.('registration pass: nothing to do', hubKey === null ? 'no hub bound' : 'no provider')
+      return NOT_REGISTERED
+    }
     const token = await deps.readToken()
-    if (token === null) return NOT_REGISTERED
+    if (token === null) {
+      deps.onInfo?.('registration pass: nothing to do', 'no push token')
+      return NOT_REGISTERED
+    }
     await resolveLegacy(provider, hubKey, token)
     await drain(provider, hubKey)
     const stored = await deps.meta.load(hubKey)
-    if (stored === null) return register(provider, hubKey, token, null)
+    if (stored === null) {
+      deps.onInfo?.('registration pass: register', 'no stored registration')
+      return register(provider, hubKey, token, null)
+    }
     const meta = await claimLegacySlot(hubKey, stored)
 
     // A native upgrade: the hub still holds the old binary's version, so register again to tell it the new one.
     const version = deps.appVersion?.() ?? ''
-    if (version !== '' && meta.appVersion !== version) return register(provider, hubKey, token, meta)
+    if (version !== '' && meta.appVersion !== version) {
+      deps.onInfo?.('registration pass: register', `app version differs, stored ${meta.appVersion ?? 'none'}, running ${version}`)
+      return register(provider, hubKey, token, meta)
+    }
+    deps.onInfo?.('registration pass: version current', `stored ${meta.appVersion ?? 'none'}, running ${version === '' ? 'unknown' : version}`)
 
     let current = meta
     if (meta.apnsToken !== token) {

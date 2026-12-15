@@ -269,6 +269,9 @@ export async function resolveRegistrationProvider(): Promise<PushRegistrationPro
         onError: (message, error) => {
           log.warn('notifications', message, { error: error instanceof Error ? error.message : String(error) })
         },
+        onInfo: (message, detail) => {
+          log.info('notifications', message, { detail: String(detail) })
+        },
       })
     },
   })
