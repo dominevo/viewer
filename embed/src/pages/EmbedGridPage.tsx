@@ -39,7 +39,7 @@ import {
   type GridQuality,
   type GridHighlightConfig,
 } from '../embed/embed-grid-config'
-import { onHostCommand, useEmbedConfig } from '../embed/host-bridge'
+import { onHostCommand, postLiveAudioToggle, useEmbedConfig } from '../embed/host-bridge'
 import { readGridUrlConfig } from '../embed/embed-url-config'
 import { resolveWall, type CellSpan, type WallAspects, type WallSpans } from '../embed/grid-layout'
 import { resolveTileLabels } from '../embed/tile-labels'
@@ -494,7 +494,10 @@ function Grid({ system, config }: GridProps) {
             micActive={intercom.activeMicId === deviceId}
             talkAllowed={tokenAllowsTalk(config.token)}
             onTogglePause={(id) => postToHost(pauseToggleMsg(id))}
-            onToggleAudio={(id) => postToHost(audioToggleMsg(id))}
+            onToggleAudio={(id) => {
+              postToHost(audioToggleMsg(id))
+              postLiveAudioToggle(id, audioOnIds.has(id))
+            }}
             onToggleMic={intercom.toggleMic}
             onOpen={(id) => postToHost(tileOpenMsg(id))}
             ptzSupported={ptzSet.has(deviceId)}

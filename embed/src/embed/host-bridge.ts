@@ -64,6 +64,26 @@ export function nativeHost(): NativeHost | null {
   return { postMessage: (s) => void Reflect.apply(post, host, [s]) }
 }
 
+/** The iOS notification content extension's script handler (`MediaView.swift`). Present only inside that
+ *  WKWebView: the web, Android and the app's own WebView never define it, so they are untouched. */
+export const LIVE_AUDIO_HANDLER = 'dominevoLiveAudio'
+
+/** Tell the notification content extension the speaker button was pressed: it is the only host that page has, so it
+ *  takes the audio session and pushes the audio set back. `muted` is the state the press asks for. Returns whether a
+ *  handler took it. */
+export function postLiveAudioToggle(deviceId: number, muted: boolean): boolean {
+  try {
+    const handlers: unknown = Reflect.get(Reflect.get(window, 'webkit') ?? {}, 'messageHandlers')
+    const handler: unknown = Reflect.get(handlers ?? {}, LIVE_AUDIO_HANDLER)
+    const post: unknown = Reflect.get(handler ?? {}, 'postMessage')
+    if (typeof post !== 'function') return false
+    Reflect.apply(post, handler, [{ deviceId, muted }])
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Emit a host-bound message. RN WebView → `ReactNativeWebView.postMessage`;
  *  browser iframe → `parent.postMessage`. No-op outside both. */
 export function emitHost(rawMsg: unknown): void {

@@ -7,7 +7,7 @@ import WebKit
 /// notification, or a live web page over it (`showLive`). Same look as the
 /// original: a black stage, the media fitted inside it, system play/pause
 /// overlay supplied by the extension context.
-final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
+final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
   /// The longest side of a still. An animated GIF is bounded by `GifDecodePlan` (frames, side, bytes).
   private static let maxPixels = 1024
   private static let gifQueue = DispatchQueue(label: "push-kit.gif-decode", qos: .userInitiated)
@@ -133,6 +133,8 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
     configuration.websiteDataStore = .nonPersistent()
     configuration.allowsInlineMediaPlayback = true
     configuration.mediaTypesRequiringUserActionForPlayback = []
+    // The page is muted on purpose; its speaker button tells the extension, the only host a notification has.
+    configuration.userContentController.add(WeakScriptHandler(self), name: LiveAudioMessage.handlerName)
     let web = WKWebView(frame: bounds, configuration: configuration)
     web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     web.navigationDelegate = self
@@ -237,13 +239,16 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
     onPlaybackChange?(false)
   }
 
-  /// Audio only, and only once playback is asked for (a tap): `.playback` plays with the ring switch on, `.duckOthers`
-  /// lowers the user's music instead of stopping it, and deactivating notifies the others so it comes back.
+  /// Sound is only ever asked for by a tap (`MediaAudioSession` decides which kinds speak). `.playback` plays with the
+  /// ring switch on and, unlike the default `.soloAmbient`, is routed for the web view's WebRTC audio; `.default` mode
+  /// because the page never captures (the microphone is denied), so a voice-chat mode would only add echo processing.
+  /// `.duckOthers` lowers the user's music instead of stopping it, and deactivating notifies the others so it returns.
   private func setAudioSession(active: Bool) {
-    guard kind == .audio, active != audioSessionActive else { return }
+    let plan = MediaAudioSession.plan(kind: kind, audible: active)
+    guard plan != .none, active != audioSessionActive else { return }
     let session = AVAudioSession.sharedInstance()
     do {
-      if active {
+      if plan == .playback {
         try session.setCategory(.playback, mode: .default, options: [.duckOthers])
         try session.setActive(true)
       } else {
@@ -253,6 +258,18 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
     } catch {
       audioSessionActive = false
     }
+  }
+
+  /// The live page's speaker button. The session is taken BEFORE the page is told to unmute, so its first audio frame
+  /// already has a route; a mute releases the session after the page went silent.
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    guard kind == .live, message.name == LiveAudioMessage.handlerName,
+      let request = LiveAudioMessage.parse(message.body)
+    else { return }
+    liveLog?("live page audio \(request.muted ? "muted" : "unmuted")")
+    if !request.muted { setAudioSession(active: true) }
+    webView?.evaluateJavaScript(LiveAudioMessage.setAudioOnScript(deviceId: request.deviceId, muted: request.muted))
+    if request.muted { setAudioSession(active: false) }
   }
 
   override func layoutSubviews() {
@@ -287,6 +304,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
     controls?.removeFromSuperview()
     controls = nil
     webView?.stopLoading()
+    webView?.configuration.userContentController.removeScriptMessageHandler(forName: LiveAudioMessage.handlerName)
     webView?.navigationDelegate = nil
     webView?.uiDelegate = nil
     webView?.removeFromSuperview()
@@ -345,5 +363,14 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate {
         kCGImageSourceCreateThumbnailWithTransform: true,
         kCGImageSourceThumbnailMaxPixelSize: maxPixels,
       ] as CFDictionary)
+  }
+}
+
+/// `WKUserContentController` retains its handler: a weak hop keeps the view releasable.
+private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
+  private weak var target: WKScriptMessageHandler?
+  init(_ target: WKScriptMessageHandler) { self.target = target }
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    target?.userContentController(controller, didReceive: message)
   }
 }
