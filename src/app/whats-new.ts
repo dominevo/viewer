@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.103',
+    date: '2026-12-15',
+    notes: {
+      en: [
+        'A small Wall timeline panel turns compact: one control bar, short clip rows.',
+        'Wall cameras use the low stream on Auto until you enlarge a tile.',
+        'Quality and audio set on one camera no longer change the Wall, and back.',
+      ],
+      it: [
+        'Il pannello timeline piccolo della Wall diventa compatto: una barra, righe brevi.',
+        'Sulla Wall, Auto usa lo stream basso finché non ingrandisci un riquadro.',
+        'Qualità e audio di una telecamera non cambiano più la Wall, e viceversa.',
+      ],
+    },
+  },
+  {
     version: '0.1.102',
     date: '2026-12-15',
     notes: {
