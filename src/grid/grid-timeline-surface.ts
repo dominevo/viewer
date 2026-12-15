@@ -106,13 +106,15 @@ export function gridWallPush(input: {
   readonly chromeHidden: boolean
   readonly windowWidth: number
   readonly railWidth: number
+  /** The drawer's width when the operator dragged it; else `drawerWidth(windowWidth)`. */
+  readonly drawerWidth?: number
 }): number {
   if (input.chromeHidden) return 0
   switch (input.shape) {
     case 'wide':
       return input.railWidth
     case 'fill':
-      return drawerWidth(input.windowWidth)
+      return input.drawerWidth ?? drawerWidth(input.windowWidth)
     case 'stack':
       return 0
   }

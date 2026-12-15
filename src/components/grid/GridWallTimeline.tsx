@@ -98,6 +98,8 @@ export interface GridWallTimelineProps {
   /** Hide the toolbar's back arrow — the app sidebar is already on screen. */
   readonly hideBack?: boolean
   /** The grip on the divider (planning#1258); drawn only while the panel is open, in `wide` and `stack`. */
+  /** The `fill` drawer's width, when the operator dragged it. */
+  readonly drawerPanelWidth?: number
   readonly resize?: Omit<WallPanelResizeHandleProps, 'axis'>
 }
 
@@ -118,6 +120,7 @@ export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Elemen
     chromeHidden,
     hideBack,
     resize,
+    drawerPanelWidth,
   } = props
 
   // The bus is the ONLY player surface this page has. `broadcast` returns how
@@ -157,7 +160,7 @@ export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Elemen
   // by the panel's width instead of being covered by it.
   const { width: windowWidth } = useViewportSize()
   const fillPush = layoutMode === 'fill'
-    ? gridWallPush({ shape: layoutMode, chromeHidden, windowWidth, railWidth: railWidth ?? 0 })
+    ? gridWallPush({ shape: layoutMode, chromeHidden, windowWidth, railWidth: railWidth ?? 0, drawerWidth: drawerPanelWidth })
     : 0
   const wallSlot = useMemo(
     () => gridWallSlotStyle(layoutMode, wallStackHeight, chromeHidden, fillPush),
@@ -174,6 +177,7 @@ export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Elemen
       // and sits BESIDE the wall (the wall was pushed aside), not over it.
       drawerExpanded={!chromeHidden}
       drawerBeside
+      drawerPanelWidth={drawerPanelWidth}
       // The wall, in the slot the player would occupy on camera-detail. Wrapped
       // in a box because the slot's own style was written for a fixed-size
       // picture (`stream-slot.ts`): in `wide` it centres its child and in
@@ -188,8 +192,8 @@ export function GridWallTimeline(props: GridWallTimelineProps): React.JSX.Elemen
           style={wallSlot}
         >
           {wall}
-          {resize && !chromeHidden && (layoutMode === 'wide' || layoutMode === 'stack') ? (
-            <WallPanelResizeHandle axis={layoutMode} size={resize.size} onResize={resize.onResize} />
+          {resize && !chromeHidden && (layoutMode === 'wide' || layoutMode === 'stack' || layoutMode === 'fill') ? (
+            <WallPanelResizeHandle axis={layoutMode === 'stack' ? 'stack' : 'wide'} size={resize.size} onResize={resize.onResize} />
           ) : null}
         </View>
       }

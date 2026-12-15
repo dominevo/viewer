@@ -6,11 +6,14 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { gridWallPush } from '../grid-timeline-surface.js'
 import {
   PANEL_MIN_HEIGHT,
   PANEL_MIN_WIDTH,
   WALL_MIN_HEIGHT,
   WALL_MIN_WIDTH,
+  DRAWER_MIN_WIDTH,
+  clampDrawerWidth,
   clampPanelHeight,
   clampPanelWidth,
   parseWallPanelSizes,
@@ -84,5 +87,22 @@ describe('wiring', () => {
       const json = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'locales', `${l}.json`), 'utf8')) as Record<string, unknown>
       expect(JSON.stringify(json)).toContain('resizePanel')
     }
+  })
+})
+
+describe('the phone-landscape drawer (fill)', () => {
+  it('is clamped between its own minimum and what leaves the wall its minimum', () => {
+    expect(clampDrawerWidth(10, 844)).toBe(DRAWER_MIN_WIDTH)
+    expect(clampDrawerWidth(9999, 844)).toBe(844 - WALL_MIN_WIDTH)
+    expect(clampDrawerWidth(300, 844)).toBe(300)
+  })
+  it('the wall is pushed aside by the dragged width (the drawer takes space, it does not overlay)', () => {
+    expect(gridWallPush({ shape: 'fill', chromeHidden: false, windowWidth: 844, railWidth: 0, drawerWidth: 400 })).toBe(400)
+    expect(gridWallPush({ shape: 'fill', chromeHidden: true, windowWidth: 844, railWidth: 0, drawerWidth: 400 })).toBe(0)
+  })
+  it('wiring: the grip, the overlay width and the screen use it', () => {
+    expect(src('components', 'grid', 'GridWallTimeline.tsx')).toMatch(/layoutMode === 'fill'/)
+    expect(src('components', 'camera', 'theater', 'LandscapeTimelineOverlay.tsx')).toContain('width?: number')
+    expect(src('screens', 'GridViewScreen.tsx')).toContain('clampDrawerWidth(')
   })
 })

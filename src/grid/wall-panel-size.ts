@@ -16,6 +16,8 @@ import { GRID_WALL_STACK_FRACTION } from './grid-timeline-surface.js'
 
 export const PANEL_MIN_WIDTH = 280
 export const WALL_MIN_WIDTH = 320
+/** The phone-landscape drawer's floor (the geometry's own minimum). */
+export const DRAWER_MIN_WIDTH = 240
 export const PANEL_MIN_HEIGHT = 200
 export const WALL_MIN_HEIGHT = 180
 
@@ -25,6 +27,12 @@ export type WallPanelSizes = Partial<Record<Orientation, number>>
 export function clampPanelWidth(width: number, windowWidth: number): number {
   const max = Math.max(PANEL_MIN_WIDTH, windowWidth - WALL_MIN_WIDTH)
   return Math.round(Math.min(max, Math.max(PANEL_MIN_WIDTH, width)))
+}
+
+/** The phone-landscape drawer's width, kept inside [drawer minimum, window − wall minimum]. */
+export function clampDrawerWidth(width: number, windowWidth: number): number {
+  const max = Math.max(DRAWER_MIN_WIDTH, windowWidth - WALL_MIN_WIDTH)
+  return Math.round(Math.min(max, Math.max(DRAWER_MIN_WIDTH, width)))
 }
 
 /** The panel's height, kept inside [panel minimum, available − wall minimum]. */

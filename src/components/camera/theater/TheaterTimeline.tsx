@@ -567,6 +567,8 @@ export interface TheaterTimelineProps {
   readonly drawerExpanded?: boolean
   /** The drawer sits BESIDE the stream (`timeline-dock` `side`), not over it. */
   readonly drawerBeside?: boolean
+  /** The `fill` drawer's width when the host resized it (the Wall); else the default. */
+  readonly drawerPanelWidth?: number
 }
 
 /**
@@ -2552,7 +2554,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
       {/* index 2 — the chrome. Free to change shape: the drawer CLIPS and
           SLIDES its children, which is exactly why the picture is not one. */}
       {shape === 'fill' ? (
-        <LandscapeTimelineOverlay open={props.drawerExpanded === true} beside={props.drawerBeside === true}>
+        <LandscapeTimelineOverlay open={props.drawerExpanded === true} beside={props.drawerBeside === true} width={props.drawerPanelWidth}>
           {toolbarEl}
           {bodyEl}
         </LandscapeTimelineOverlay>

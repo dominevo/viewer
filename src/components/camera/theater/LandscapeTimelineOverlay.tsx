@@ -37,12 +37,15 @@ export interface LandscapeTimelineOverlayProps {
    * than the translucent scrim that lets the picture show through.
    */
   readonly beside?: boolean
+  /** The panel's width when the host sized it (the Wall's resizable drawer); else the geometry's. */
+  readonly width?: number
 }
 
 export function LandscapeTimelineOverlay({
   children,
   open,
   beside = false,
+  width,
 }: LandscapeTimelineOverlayProps) {
   const { colors } = useTheme()
   // See TheaterTimeline: the operator's toolbar height rides the same scale.
@@ -53,7 +56,7 @@ export function LandscapeTimelineOverlay({
   // safe-area inset (both earlier shapes left the rightmost strip of the drawer
   // as scrim with nothing drawn on it, which on a notched phone reads as a
   // black band down the edge of the video, reported three rounds running).
-  const box = drawerPanelBox(winW)
+  const box = width === undefined ? drawerPanelBox(winW) : { panelWidth: width, contentWidth: width }
   const panelW = box.panelWidth
   const slide = useSharedValue<number>(0) // 0 = closed, 1 = open
   const reduced = useReducedMotion()

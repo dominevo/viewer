@@ -64,7 +64,8 @@ import { GridWallTimeline } from '../components/grid/GridWallTimeline.js'
 import { resolveDetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
 import { computeWideDetailSizes } from '../screens/camera-detail/wide-detail-sizes.js'
 import { useWallPanelStore } from '../store/wall-panel-store.js'
-import { clampPanelHeight, clampPanelWidth, wallGridInputs, wallStackHeightFor } from '../grid/wall-panel-size.js'
+import { clampDrawerWidth, clampPanelHeight, clampPanelWidth, wallGridInputs, wallStackHeightFor } from '../grid/wall-panel-size.js'
+import { drawerWidth } from '../components/camera/theater/landscape-drawer-geometry.js'
 import { immersiveExitOrientation, type ImmersiveCause } from '../grid/wall-immersive.js'
 import { shouldRestorePortraitLock, useScreenMinSide } from '../hooks/use-responsive.js'
 import { GridLiveEmbed } from '../grid-embed/GridLiveEmbed.js'
@@ -672,10 +673,16 @@ export function GridViewScreen({
   const [liveSize, setLiveSize] = useState<number | null>(null)
   const panelSize = liveSize ?? storedPanel
   const railWidth = timelineShape === 'wide' ? clampPanelWidth(panelSize ?? wideSizes.railWidth, winW) : wideSizes.railWidth
+  const drawerW = timelineShape === 'fill' ? clampDrawerWidth(panelSize ?? drawerWidth(winW), winW) : undefined
   const wallStackHeight = wallStackHeightFor(timelineShape === 'stack' ? panelSize : undefined, seedBox.height)
   const resizePanel = useCallback(
     (size: number, final: boolean): void => {
-      const next = timelineShape === 'wide' ? clampPanelWidth(size, winW) : clampPanelHeight(size, seedBox.height)
+      const next =
+        timelineShape === 'fill'
+          ? clampDrawerWidth(size, winW)
+          : timelineShape === 'wide'
+            ? clampPanelWidth(size, winW)
+            : clampPanelHeight(size, seedBox.height)
       setLiveSize(final ? null : next)
       if (final) setPanelSize(orientation, next)
     },
@@ -907,8 +914,9 @@ export function GridViewScreen({
           onBack={goBack}
           layoutMode={timelineShape}
           railWidth={railWidth}
+          drawerPanelWidth={drawerW}
           wallStackHeight={wallStackHeight}
-          resize={{ size: timelineShape === 'wide' ? railWidth : seedBox.height - wallStackHeight, onResize: resizePanel }}
+          resize={{ size: drawerW ?? (timelineShape === 'wide' ? railWidth : seedBox.height - wallStackHeight), onResize: resizePanel }}
           chromeHidden={!timelineOn}
           // The control bar over the wall already owns Back on this page — the
           // same reason the wide theater hides it, arrived at from the other
