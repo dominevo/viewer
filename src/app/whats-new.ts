@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.101',
+    date: '2026-12-15',
+    notes: {
+      en: [
+        'Dragging an app in the side bar now drops it where shown, with smooth motion.',
+        'Links can open the Notifications app at a specific page.',
+        'Opening a link while signed out no longer lands on Cameras after sign-in.',
+      ],
+      it: [
+        'Trascinare un\'app nella barra laterale ora la rilascia dove indicato, fluida.',
+        'I link possono aprire l\'app Notifiche su una pagina precisa.',
+        'Un link aperto prima dell\'accesso non porta più su Telecamere dopo il login.',
+      ],
+    },
+  },
+  {
     version: '0.1.100',
     date: '2026-12-14',
     notes: {
