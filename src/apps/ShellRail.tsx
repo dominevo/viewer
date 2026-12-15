@@ -205,7 +205,7 @@ export function ShellRail(): React.JSX.Element {
                     if (railDrag.allowsLongPress() && !railDrag.consumedClick()) openEditApps()
                   }}
                   onLayout={(e) => railDrag.onLayout(app.id, e)}
-                  onNode={(node) => railDrag.onNode(app.id, node)}
+                  onNode={railDrag.onNode(app.id)}
                   onPointerDown={Platform.OS === 'web' ? (e) => railDrag.onPointerDown(app.id, e) : undefined}
                   onContextMenu={Platform.OS === 'web' ? openEditApps : undefined}
                   liftedBy={railDrag.drag?.id === app.id ? railDrag.drag.dy : undefined}
