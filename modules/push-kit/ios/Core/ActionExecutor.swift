@@ -42,10 +42,10 @@ public struct URLSessionHTTP: HTTPSending {
   }
 
   /// No cookies, no cache, no disk trace of a signed URL.
-  public static func makeSession() -> URLSession {
+  public static func makeSession(request: TimeInterval = 15, resource: TimeInterval = 20) -> URLSession {
     let configuration = URLSessionConfiguration.ephemeral
-    configuration.timeoutIntervalForRequest = 15
-    configuration.timeoutIntervalForResource = 20
+    configuration.timeoutIntervalForRequest = request
+    configuration.timeoutIntervalForResource = resource
     return URLSession(configuration: configuration)
   }
 
@@ -65,6 +65,15 @@ public struct ApiCredentials: Equatable {
   public init(endpoint: URL, token: String) {
     self.endpoint = endpoint
     self.token = token
+  }
+
+  /// The endpoint and token the app registered for `slot`, read only (a refresh in an extension would race the app).
+  public static func stored(config: PushKitConfig, slot: PushSlot) -> ApiCredentials? {
+    let registration = RegistrationStore(config: config, slot: slot)
+    guard let token = (try? registration.accessToken()) ?? nil, let endpoint = (try? registration.apiEndpoint()) ?? nil,
+      let url = URL(string: endpoint), AttachmentPolicy.isDownloadable(url)
+    else { return nil }
+    return ApiCredentials(endpoint: url, token: token)
   }
 }
 
@@ -102,13 +111,7 @@ public final class ActionExecutor {
   /// The real wiring for an extension or the app. Tokens are only READ here;
   /// a refresh in an extension would race the session the app owns.
   public static func live(config: PushKitConfig, log: PushKitLog?) -> ActionExecutor {
-    func credentials(_ slot: PushSlot) -> ApiCredentials? {
-      let registration = RegistrationStore(config: config, slot: slot)
-      guard let token = (try? registration.accessToken()) ?? nil, let endpoint = (try? registration.apiEndpoint()) ?? nil,
-        let url = URL(string: endpoint), AttachmentPolicy.isDownloadable(url)
-      else { return nil }
-      return ApiCredentials(endpoint: url, token: token)
-    }
+    func credentials(_ slot: PushSlot) -> ApiCredentials? { ApiCredentials.stored(config: config, slot: slot) }
     return ActionExecutor(
       intents: PendingIntentStore(config: config), http: URLSessionHTTP(), credentials: credentials(.legacy), log: log,
       credentialsForSlot: credentials)

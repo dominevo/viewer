@@ -117,7 +117,15 @@ final class NotificationService: UNNotificationServiceExtension {
     }
     if let bucket = bucket { content.userInfo[PushKitUserInfo.bucket] = bucket.userInfoValue }
     guard let sender = payload.senderDescriptor(bucket: bucket) else { return content }
-    let avatar = sender.bucket.flatMap { BucketAvatar.pngData(for: $0, store: BucketImageStore(config: config)) }
+    let imageStore = BucketImageStore(config: config)
+    if let hash = sender.bucket?.assetHash, let imageStore = imageStore {
+      // A cache miss: the app has not synced this image yet. Reads the stored credentials only, as the buttons do.
+      await BucketImageFetch.ensure(
+        hash: hash, store: imageStore, credentials: ApiCredentials.stored(config: config, slot: slot),
+        http: URLSessionHTTP(session: URLSessionHTTP.makeSession(request: BucketImageFetch.timeout, resource: BucketImageFetch.timeout)),
+        log: log)
+    }
+    let avatar = sender.bucket.flatMap { BucketAvatar.pngData(for: $0, store: imageStore) }
     return await CommunicationNotification.apply(to: content, sender: sender, avatar: avatar, log: log)
   }
 

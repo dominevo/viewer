@@ -1,0 +1,71 @@
+import Foundation
+
+/// A push whose bucket image the app has not downloaded yet (`bi=asset:<hash>` and a cache miss): the service
+/// extension fetches the PNG itself, with the credentials it already reads for the app's API calls, and stores it so
+/// the next push and the content extension hit the cache. Every failure is one redacted log line, never a throw.
+public enum BucketImageFetch {
+  /// Well inside the extension's budget; the same bound the full-payload fetch uses.
+  public static let timeout: TimeInterval = 4
+  /// The hub route the app's own foreground sync reads (`bucket-image-download.ts`).
+  public static let path = "/addon/provider-personal-devices/bucket-asset"
+
+  public enum Outcome: Equatable {
+    /// The file was already in the app group: nothing was fetched.
+    case cached
+    /// Downloaded, validated and written.
+    case fetched
+    /// Nothing was stored; the reason is the log category.
+    case failed(String)
+  }
+
+  public static func request(hash: String, credentials: ApiCredentials) -> URLRequest? {
+    guard BucketImageStore.isValidHash(hash) else { return nil }
+    let text = credentials.endpoint.absoluteString
+    let base = text.hasSuffix("/") ? String(text.dropLast()) : text
+    guard let url = URL(string: "\(base)\(path)/\(hash)") else { return nil }
+    var request = URLRequest(url: url)
+    request.httpMethod = "GET"
+    request.timeoutInterval = timeout
+    request.setValue("Bearer \(credentials.token)", forHTTPHeaderField: "Authorization")
+    return request
+  }
+
+  @discardableResult
+  public static func ensure(
+    hash: String, store: BucketImageStore, credentials: ApiCredentials?, http: HTTPSending, log: PushKitLog? = nil
+  ) async -> Outcome {
+    if store.url(for: hash) != nil { return .cached }
+    func fail(_ reason: String) -> Outcome {
+      log?.warning("bucket image not fetched", ["reason": reason])
+      return .failed(reason)
+    }
+    guard let credentials = credentials else { return fail("no-credentials") }
+    guard let request = request(hash: hash, credentials: credentials) else { return fail("bad-request") }
+    let response: HTTPResponse
+    do { response = try await http.exchange(request) } catch { return fail(PushActionAccess.category(of: error)) }
+    guard response.status == 200 else { return fail("http-\(response.status)") }
+    do { try store.write(response.body, hash: hash) } catch let error as BucketImageError {
+      switch error {
+      case .tooLarge: return fail("too-large")
+      case .notPNG: return fail("not-png")
+      case .invalidHash: return fail("bad-hash")
+      }
+    } catch { return fail("write") }
+    log?.info("bucket image fetched", ["bytes": response.body.count])
+    return .fetched
+  }
+}
+
+/// What the avatar of a bucket is drawn from, in order: its own image, its glyph, the first letter of its name.
+public enum BucketAvatarPlan: Equatable {
+  case picture(URL)
+  case glyph(BucketGlyph)
+  case initial(Character)
+
+  public static func plan(for bucket: BucketIdentity, store: BucketImageStore?) -> BucketAvatarPlan? {
+    if let hash = bucket.assetHash, let file = store?.url(for: hash) { return .picture(file) }
+    if let glyph = bucket.glyph { return .glyph(glyph) }
+    guard let first = bucket.name.first(where: { !$0.isWhitespace }) else { return nil }
+    return .initial(String(first).uppercased().first ?? first)
+  }
+}

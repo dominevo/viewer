@@ -7,7 +7,8 @@ public enum BucketImageError: Error, Equatable {
 }
 
 /// The bucket images the app downloaded (planning#1233): one normalised PNG per content hash, in the app group.
-/// The app writes and prunes, the extensions only read. A name is the hub's 12-hex content hash, so a file is
+/// The app writes and prunes; the service extension also writes, for an image its push names that the app has not
+/// fetched yet (atomic, so a concurrent reader never sees half a file); the content extension only reads. A name is the hub's 12-hex content hash, so a file is
 /// never overwritten by different bytes and a changed image is simply a new file the next sync fetches.
 public struct BucketImageStore {
   /// The hub stores a 256-px PNG; anything far past that is not one of ours.

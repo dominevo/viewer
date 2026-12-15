@@ -1,32 +1,52 @@
 import UIKit
 
-/// The bucket drawn as a round avatar: its own downloaded image when the app has that file, else its glyph in white
-/// on a disc of its colour. A bucket with neither has no avatar, and the notification keeps the app icon.
+/// The bucket drawn as a round avatar: its own image when it is in the app group, else its glyph in white on a disc
+/// of its colour, else the first letter of its name on that disc (`BucketAvatarPlan`).
 enum BucketAvatar {
   static func pngData(for bucket: BucketIdentity, store: BucketImageStore? = nil, side: CGFloat = 120) -> Data? {
     let size = CGSize(width: side, height: side)
-    if let hash = bucket.assetHash, let file = store?.url(for: hash), let picture = UIImage(contentsOfFile: file.path) {
+    guard let plan = BucketAvatarPlan.plan(for: bucket, store: store) else { return nil }
+    switch plan {
+    case .picture(let file):
+      guard let picture = UIImage(contentsOfFile: file.path) else { return disc(bucket, side: side, draw: nil) }
       return UIGraphicsImageRenderer(size: size).image { _ in
         UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).addClip()
         picture.draw(in: aspectFill(picture.size, in: size))
       }.pngData()
+    case .glyph(let glyph):
+      let configuration = UIImage.SymbolConfiguration(pointSize: side * 0.46, weight: .semibold)
+      guard
+        let symbol = UIImage(systemName: glyph.symbolName, withConfiguration: configuration)?
+          .withTintColor(.white, renderingMode: .alwaysOriginal)
+      else { return nil }
+      return disc(bucket, side: side) { _ in
+        let fitted = symbol.size
+        symbol.draw(
+          in: CGRect(
+            x: (side - fitted.width) / 2, y: (side - fitted.height) / 2, width: fitted.width, height: fitted.height))
+      }
+    case .initial(let letter):
+      return disc(bucket, side: side) { _ in
+        let text = NSAttributedString(
+          string: String(letter),
+          attributes: [
+            .font: UIFont.systemFont(ofSize: side * 0.5, weight: .semibold), .foregroundColor: UIColor.white,
+          ])
+        let fitted = text.size()
+        text.draw(at: CGPoint(x: (side - fitted.width) / 2, y: (side - fitted.height) / 2))
+      }
     }
-    guard let glyph = bucket.glyph else { return nil }
-    let configuration = UIImage.SymbolConfiguration(pointSize: side * 0.46, weight: .semibold)
-    guard
-      let symbol = UIImage(systemName: glyph.symbolName, withConfiguration: configuration)?
-        .withTintColor(.white, renderingMode: .alwaysOriginal)
-    else { return nil }
+  }
+
+  /// A disc of the bucket's colour with `draw` on top (nothing for a picture that would not decode).
+  private static func disc(_ bucket: BucketIdentity, side: CGFloat, draw: ((CGSize) -> Void)?) -> Data? {
+    let size = CGSize(width: side, height: side)
     let rgb = bucket.rgb
-    let image = UIGraphicsImageRenderer(size: size).image { _ in
+    return UIGraphicsImageRenderer(size: size).image { _ in
       UIColor(red: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1).setFill()
       UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
-      let fitted = symbol.size
-      symbol.draw(
-        in: CGRect(
-          x: (side - fitted.width) / 2, y: (side - fitted.height) / 2, width: fitted.width, height: fitted.height))
-    }
-    return image.pngData()
+      draw?(size)
+    }.pngData()
   }
 
   private static func aspectFill(_ source: CGSize, in target: CGSize) -> CGRect {

@@ -34,8 +34,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.112',
     date: '2026-12-16',
     notes: {
-      en: ['The hub now learns the app version right after an update.'],
-      it: ["L'hub ora riceve la versione dell'app subito dopo un aggiornamento."],
+      en: [
+        'The hub now learns the app version right after an update.',
+        'A group without an image shows its initial in the notification.',
+      ],
+      it: [
+        "L'hub ora riceve la versione dell'app subito dopo un aggiornamento.",
+        "Un gruppo senza immagine mostra la sua iniziale nella notifica.",
+      ],
     },
   },
   {
