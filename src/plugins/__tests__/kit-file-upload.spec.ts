@@ -16,6 +16,9 @@ const ctl = vi.hoisted(() => ({
   answer: { status: 201, body: '{"ok":true}' } as { status: number; body: string } | null,
   progress: [] as { totalBytesSent: number; totalBytesExpectedToSend: number }[],
   cancelled: 0,
+  rejectOnCancel: false,
+  rejectUpload: null as (() => void) | null,
+  created: 0,
   deleted: [] as string[],
   reads: 0,
 }))
@@ -34,14 +37,22 @@ vi.mock('expo-file-system/legacy', () => ({
   FileSystemSessionType: { BACKGROUND: 0, FOREGROUND: 1 },
   readAsStringAsync: async () => { ctl.reads += 1; return '' },
   deleteAsync: async (uri: string) => void ctl.deleted.push(uri),
-  createUploadTask: (url: string, uri: string, options: Record<string, unknown>, cb: (p: { totalBytesSent: number; totalBytesExpectedToSend: number }) => void) => ({
-    uploadAsync: async () => {
-      ctl.uploads.push({ url, uri, options })
-      for (const p of ctl.progress) cb(p)
-      return ctl.answer
-    },
-    cancelAsync: async () => void (ctl.cancelled += 1),
-  }),
+  createUploadTask: (url: string, uri: string, options: Record<string, unknown>, cb: (p: { totalBytesSent: number; totalBytesExpectedToSend: number }) => void) => {
+    ctl.created += 1
+    return {
+      uploadAsync: () => {
+        ctl.uploads.push({ url, uri, options })
+        for (const p of ctl.progress) cb(p)
+        if (!ctl.rejectOnCancel) return Promise.resolve(ctl.answer)
+        // Mid-flight: stays pending until cancelAsync, then REJECTS like the native task does.
+        return new Promise((_resolve, reject) => { ctl.rejectUpload = () => reject(new Error('cancelled by task')) })
+      },
+      cancelAsync: async () => {
+        ctl.cancelled += 1
+        ctl.rejectUpload?.()
+      },
+    }
+  },
 }))
 
 import { PICK_MIME_TYPES, pickKitFiles, releaseKitFile, resetKitFileHandles, uploadKitFile, adoptWebFiles } from '../kit-file-upload.js'
@@ -55,6 +66,9 @@ beforeEach(() => {
   ctl.answer = { status: 201, body: '{"ok":true}' }
   ctl.progress = []
   ctl.cancelled = 0
+  ctl.rejectOnCancel = false
+  ctl.rejectUpload = null
+  ctl.created = 0
   ctl.deleted = []
   ctl.reads = 0
   resetKitFileHandles()
@@ -101,14 +115,30 @@ describe('uploadKitFile on the phone', () => {
     expect(await uploadKitFile(file?.handle ?? '', { url: 'u' })).toEqual({ ok: false, failure: 'http', status: 409, body: '{"reason":"exists"}' })
   })
 
-  it('a transfer that throws is a network failure, an unknown handle is named, an abort cancels the task', async () => {
+  it('a transfer that throws is a network failure and an unknown handle is named', async () => {
     const [file] = await pickKitFiles()
     ctl.answer = null
     expect(await uploadKitFile(file?.handle ?? '', { url: 'u' })).toMatchObject({ ok: false, failure: 'network' })
     expect(await uploadKitFile('nope', { url: 'u' })).toMatchObject({ ok: false, failure: 'unknown-handle' })
+  })
+
+  it('an already-aborted signal creates no task', async () => {
+    const [file] = await pickKitFiles()
     const controller = new AbortController()
     controller.abort()
     expect(await uploadKitFile(file?.handle ?? '', { url: 'u' }, { signal: controller.signal })).toMatchObject({ failure: 'cancelled' })
+    expect(ctl.created).toBe(0)
+  })
+
+  it('an abort mid-flight cancels the task, and the task rejecting after the cancel is cancelled, not network', async () => {
+    const [file] = await pickKitFiles()
+    ctl.rejectOnCancel = true
+    const controller = new AbortController()
+    const pending = uploadKitFile(file?.handle ?? '', { url: 'u' }, { signal: controller.signal })
+    await Promise.resolve()
+    controller.abort()
+    expect(await pending).toEqual({ ok: false, failure: 'cancelled', status: null, body: '' })
+    expect(ctl.cancelled).toBe(1)
   })
 
   it('release deletes the cache copy once and the handle stops working', async () => {
@@ -156,6 +186,36 @@ describe('on the web', () => {
     expect(await pickKitFiles({ kinds: 'media', multiple: true })).toEqual([])
     expect(created[0]).toMatchObject({ type: 'file', multiple: true, accept: 'image/*,video/*,audio/*' })
     vi.restoreAllMocks()
+  })
+
+  it('pickFiles stays in the document while open, leaves it after, and a window focus with no event resolves []', async () => {
+    vi.useFakeTimers()
+    const inputs: HTMLInputElement[] = []
+    const real = document.createElement.bind(document)
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      const el = real(tag)
+      if (el instanceof HTMLInputElement) { inputs.push(el); vi.spyOn(el, 'click').mockImplementation(() => undefined) }
+      return el
+    })
+    const pending = pickKitFiles()
+    expect(document.body.contains(inputs[0] ?? null)).toBe(true)
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(await pending).toEqual([])
+    expect(document.body.contains(inputs[0] ?? null)).toBe(false)
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('removes its abort listener once the upload ends', async () => {
+    const [picked] = adoptWebFiles([new File(['x'], 'x')])
+    const controller = new AbortController()
+    const remove = vi.spyOn(controller.signal, 'removeEventListener')
+    const pending = uploadKitFile(picked?.handle ?? '', { url: 'u' }, { signal: controller.signal })
+    FakeXhr.last!.status = 200
+    FakeXhr.last?.onload?.()
+    await pending
+    expect(remove).toHaveBeenCalledWith('abort', expect.any(Function))
   })
 
   it('uploads the File itself (streamed by the browser) with the verb and headers, and maps progress', async () => {

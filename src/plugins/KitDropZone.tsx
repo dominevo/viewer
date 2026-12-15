@@ -28,12 +28,17 @@ export function KitDropZone({ onFiles, disabled = false, style, children }: KitD
     // On the web a View ref IS the DOM element.
     const node: unknown = ref.current
     if (Platform.OS !== 'web' || disabled || !(node instanceof HTMLElement)) return undefined
-    return attachDropZone(node, {
+    const detach = attachDropZone(node, {
       onAction: dispatch,
       onFiles: (files) => {
         if (files.length > 0) latest.current(adoptWebFiles(files))
       },
     })
+    return () => {
+      detach()
+      // Detached mid-drag, no `dragleave` will ever come: do not stay lit.
+      dispatch('drop')
+    }
   }, [disabled])
 
   return (

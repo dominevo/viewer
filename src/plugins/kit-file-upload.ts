@@ -103,6 +103,9 @@ export function adoptWebFiles(files: readonly File[]): KitPickedFile[] {
   return files.map(describeWeb)
 }
 
+/** How long after the window regains focus a picker with no `cancel` event is given to deliver `change`. */
+const FOCUS_GRACE_MS = 1000
+
 function pickOnWeb({ kinds = 'any', multiple = false }: KitPickOptions): Promise<KitPickedFile[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input')
@@ -110,8 +113,23 @@ function pickOnWeb({ kinds = 'any', multiple = false }: KitPickOptions): Promise
     input.multiple = multiple
     input.accept = PICK_MIME_TYPES[kinds].join(',')
     input.style.display = 'none'
-    input.addEventListener('change', () => resolve(adoptWebFiles(Array.from(input.files ?? []))))
-    input.addEventListener('cancel', () => resolve([]))
+    // Some browsers drop the events of an input that is not in the document.
+    document.body.appendChild(input)
+    let settled = false
+    const settle = (files: readonly File[]): void => {
+      if (settled) return
+      settled = true
+      window.removeEventListener('focus', onFocus)
+      input.remove()
+      resolve(adoptWebFiles(files))
+    }
+    // A browser with no `cancel` event gives no other sign: the window regaining focus ends the wait.
+    const onFocus = (): void => {
+      setTimeout(() => settle(Array.from(input.files ?? [])), FOCUS_GRACE_MS)
+    }
+    input.addEventListener('change', () => settle(Array.from(input.files ?? [])))
+    input.addEventListener('cancel', () => settle([]))
+    window.addEventListener('focus', onFocus, { once: true })
     input.click()
   })
 }
@@ -148,23 +166,36 @@ function resultOf(status: number, body: string): KitUploadResult {
   return status >= 200 && status < 300 ? { ok: true, status, body } : { ok: false, failure: 'http', status, body }
 }
 
+const CANCELLED: KitUploadResult = { ok: false, failure: 'cancelled', status: null, body: '' }
+
 function uploadOnWeb(file: File, request: KitUploadRequest, options: KitUploadOptions): Promise<KitUploadResult> {
   return new Promise((resolve) => {
+    if (options.signal?.aborted === true) return resolve(CANCELLED)
     const xhr = new XMLHttpRequest()
-    const cancelled: KitUploadResult = { ok: false, failure: 'cancelled', status: null, body: '' }
+    const onAbort = (): void => xhr.abort()
+    const finish = (result: KitUploadResult): void => {
+      options.signal?.removeEventListener('abort', onAbort)
+      resolve(result)
+    }
     xhr.open(request.method ?? 'PUT', request.url)
     for (const [name, value] of Object.entries(request.headers ?? {})) xhr.setRequestHeader(name, value)
     xhr.upload.onprogress = (event) => options.onProgress?.({ sent: event.loaded, total: event.lengthComputable ? event.total : 0 })
-    xhr.onload = () => resolve(resultOf(xhr.status, xhr.responseText))
-    xhr.onerror = () => resolve(FAILED)
-    xhr.onabort = () => resolve(cancelled)
-    options.signal?.addEventListener('abort', () => xhr.abort(), { once: true })
-    if (options.signal?.aborted === true) return resolve(cancelled)
+    xhr.onload = () => finish(resultOf(xhr.status, xhr.responseText))
+    xhr.onerror = () => finish(FAILED)
+    xhr.onabort = () => finish(CANCELLED)
+    options.signal?.addEventListener('abort', onAbort, { once: true })
     xhr.send(file)
   })
 }
 
+/** A function, so the check after an `await` is not narrowed by the one before it. */
+function isAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true
+}
+
 async function uploadOnNative(uri: string, request: KitUploadRequest, options: KitUploadOptions): Promise<KitUploadResult> {
+  // An aborted signal never creates a task.
+  if (options.signal?.aborted === true) return CANCELLED
   const task = FileSystem.createUploadTask(
     request.url,
     uri,
@@ -177,19 +208,17 @@ async function uploadOnNative(uri: string, request: KitUploadRequest, options: K
     },
     (progress) => options.onProgress?.({ sent: progress.totalBytesSent, total: progress.totalBytesExpectedToSend }),
   )
-  let cancelled = false
-  options.signal?.addEventListener(
-    'abort',
-    () => {
-      cancelled = true
-      void task.cancelAsync()
-    },
-    { once: true },
-  )
-  if (options.signal?.aborted === true) return { ok: false, failure: 'cancelled', status: null, body: '' }
-  const answer = await task.uploadAsync()
-  if (cancelled) return { ok: false, failure: 'cancelled', status: null, body: '' }
-  return answer === undefined || answer === null ? FAILED : resultOf(answer.status, answer.body)
+  const onAbort = (): void => {
+    void task.cancelAsync()
+  }
+  options.signal?.addEventListener('abort', onAbort, { once: true })
+  try {
+    const answer = await task.uploadAsync()
+    if (isAborted(options.signal)) return CANCELLED
+    return answer === undefined || answer === null ? FAILED : resultOf(answer.status, answer.body)
+  } finally {
+    options.signal?.removeEventListener('abort', onAbort)
+  }
 }
 
 /** Never throws: every failure is a result. */
@@ -199,6 +228,8 @@ export async function uploadKitFile(handle: string, request: KitUploadRequest, o
   try {
     return source.kind === 'web' ? await uploadOnWeb(source.file, request, options) : await uploadOnNative(source.uri, request, options)
   } catch (error) {
+    // A cancelled native task rejects its upload: that is the person's cancel, not a network failure.
+    if (options.signal?.aborted === true) return CANCELLED
     log.warn('kit-file-upload', 'upload failed', { error: error instanceof Error ? error.message : String(error) })
     return FAILED
   }
