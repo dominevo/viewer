@@ -11,8 +11,10 @@
  *
  * Module-level, not React state: the guard stashes DURING the render that
  * returns the Redirect (there is no later lifecycle moment — the subtree
- * unmounts), and the auth gate consumes it in a different subtree. Take-once
- * so a stale link can never replay on an unrelated later login.
+ * unmounts), and the index reads it in a different subtree. The index renders and
+ * mounts more than once before the link's route is up, so the link is HANDED OUT (not consumed) and spent by the
+ * connected subtree mounted behind it; a stash that no redirect reached expires on its own, and sign-out discards
+ * it, so a stale link cannot replay on an unrelated later login.
  */
 
 import { HUB_PARAM } from '../connection/hub-link.js'
@@ -103,11 +105,21 @@ export function handOutPendingDeepLink(): string | null {
 /** Spent: the link's route is mounted behind the gate. A mount that came before the hand-out does not count. */
 export function clearPendingDeepLink(): void {
   if (!handedOut) return
+  discardPendingDeepLink()
+}
+
+/** Whether the landing already sent the person to the link. */
+export function wasHandedOut(): boolean {
+  return handedOut
+}
+
+/** Drops the link whatever its state: sign-out, or a stash the gate's redirect never reached. */
+export function discardPendingDeepLink(): void {
   pending = null
   handedOut = false
 }
 
-/** Read AND clear — a pending link is consumed exactly once. */
+/** Test seam: read AND clear. The app hands the link out instead (`handOutPendingDeepLink`). */
 export function takePendingDeepLink(): string | null {
   const link = pending
   pending = null

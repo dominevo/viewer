@@ -11,7 +11,7 @@ import React, { useEffect } from 'react'
 import { Redirect, type Href } from 'expo-router'
 
 import { useAppStore } from '../apps/app-store.js'
-import { clearPendingDeepLink, handOutPendingDeepLink } from './pending-deep-link.js'
+import { clearPendingDeepLink, discardPendingDeepLink, handOutPendingDeepLink, wasHandedOut as handOutState } from './pending-deep-link.js'
 
 /** Replays the link into the app store once the gate redirected to it, so a restored framed app cannot hide the route (planning#1013). */
 function ReplayedLink({ href }: { readonly href: string }): null {
@@ -34,10 +34,22 @@ export function PendingLinkLanding(): React.JSX.Element {
   )
 }
 
-/** Mounted inside the connected subtree: the link it was opening is on screen, so a later login cannot replay it. */
+/** How long a connected mount that came BEFORE the hand-out waits for the gate's redirect to unmount it. */
+export const STALE_STASH_MS = 1500
+
+/**
+ * Mounted inside the connected subtree. After the hand-out it spends the link (it is on screen). Before it, the gate
+ * rendered connected once ahead of its own redirect, which unmounts this at once; a mount that is still there after
+ * `STALE_STASH_MS` means no redirect is coming, so the stash is stale and is dropped.
+ */
 export function PendingLinkSpent(): null {
   useEffect(() => {
-    clearPendingDeepLink()
+    if (handOutState()) {
+      clearPendingDeepLink()
+      return undefined
+    }
+    const timer = setTimeout(discardPendingDeepLink, STALE_STASH_MS)
+    return () => clearTimeout(timer)
   }, [])
   return null
 }

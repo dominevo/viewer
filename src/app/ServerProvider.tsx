@@ -27,6 +27,7 @@ import { asyncKvStore } from './kv-async-storage.js'
 import { isJwtExpired } from '../auth/session-token.js'
 import { freshenStoredSession, planStoredSession } from '../auth/freshen-session.js'
 import { useAppStore } from '../apps/app-store.js'
+import { discardPendingDeepLink } from '../navigation/pending-deep-link.js'
 import { logoutFromHub, type LogoutOutcome } from '../auth/hub-logout.js'
 import type { RenewOutcome } from '../auth/refresh-session.js'
 import { createSessionRenewer, type SessionRenewer } from '../auth/session-renewer.js'
@@ -382,6 +383,8 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async (options?: { readonly everywhere?: boolean }): Promise<LogoutOutcome> => {
     const everywhere = options?.everywhere === true
+    // A link stashed for the session that is ending never replays on the next login.
+    discardPendingDeepLink()
     // The hub first: once the tokens are dropped here nothing can end it.
     const ended = server === null ? 'done' : await endSessionOnHub(store, server, everywhere, everywhere ? null : LOGOUT_WAIT_MS)
     if (everywhere && ended !== 'done') return ended
