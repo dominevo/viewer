@@ -22,4 +22,15 @@ describe('inbox tracker', () => {
     expect(tracker.release('a1')).toBeNull()
     expect(tracker.held('b')).toBe(true)
   })
+
+  it('knows which handles are live and forgets all on clear', () => {
+    const tracker = createInboxTracker()
+    tracker.track('a', ['a1', 'a2'])
+    tracker.release('a1')
+    expect(tracker.live('a1')).toBe(false)
+    expect(tracker.live('a2')).toBe(true)
+    tracker.clear()
+    expect(tracker.live('a2')).toBe(false)
+    expect(tracker.held('a')).toBe(false)
+  })
 })

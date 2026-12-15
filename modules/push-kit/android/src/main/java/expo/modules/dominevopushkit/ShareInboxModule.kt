@@ -3,6 +3,7 @@ package expo.modules.dominevopushkit
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import expo.modules.kotlin.exception.Exceptions
@@ -19,6 +20,8 @@ import java.util.UUID
  * (the same shape the iOS extension writes) and answers the inbox id. The intent is consumed once.
  */
 class ShareInboxModule : Module() {
+  private var retryPending = false
+
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
@@ -27,13 +30,29 @@ class ShareInboxModule : Module() {
 
     Events("onShareInbox")
 
-    // A cold start from the share sheet: the launching intent.
+    // A cold start from the share sheet: the launching intent. When the activity is not attached yet the share is
+    // not lost: one retry runs on the first new intent or foreground (see below).
     AsyncFunction("consumeShareIntent") {
-      appContext.currentActivity?.intent?.let { consume(it) }
+      val intent = appContext.currentActivity?.intent
+      if (intent == null) {
+        Log.w(TAG, "consumeShareIntent: no activity or intent yet; retrying on the first new intent or foreground")
+        retryPending = true
+      }
+      intent?.let { consume(it) }
     }
 
     // The app was already running: the share arrives as a new intent.
-    OnNewIntent { intent -> consume(intent)?.let { sendEvent("onShareInbox", mapOf("inboxId" to it)) } }
+    OnNewIntent { intent ->
+      retryPending = false
+      consume(intent)?.let { sendEvent("onShareInbox", mapOf("inboxId" to it)) }
+    }
+
+    // The one retry of a cold start that found no activity.
+    OnActivityEntersForeground {
+      if (!retryPending) return@OnActivityEntersForeground
+      retryPending = false
+      appContext.currentActivity?.intent?.let { consume(it) }?.let { sendEvent("onShareInbox", mapOf("inboxId" to it)) }
+    }
   }
 
   private fun consume(intent: Intent): String? {
@@ -87,4 +106,8 @@ class ShareInboxModule : Module() {
   private fun mimeOf(uri: Uri, name: String): String? =
     context.contentResolver.getType(uri)
       ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+
+  private companion object {
+    const val TAG = "ShareInbox"
+  }
 }

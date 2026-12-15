@@ -112,6 +112,16 @@ describe('useKitSharedFiles', () => {
     expect(ctl.deletedInboxes).toEqual(['inbox-aaaa-1111'])
   })
 
+  it('a second mount after a partial release sees only the files still held', async () => {
+    const first = renderHook(() => useKitSharedFiles('inbox-aaaa-1111'))
+    await waitFor(() => expect(first.result.current.status).toBe('ready'))
+    const [a, b] = first.result.current.files
+    await act(async () => releaseKitFile(a!.handle))
+    const second = renderHook(() => useKitSharedFiles('inbox-aaaa-1111'))
+    await waitFor(() => expect(second.result.current.status).toBe('ready'))
+    expect(second.result.current.files.map((f) => f.handle)).toEqual([b!.handle])
+  })
+
   it('a handle that did not come from an inbox never deletes one', async () => {
     const { result } = renderHook(() => useKitSharedFiles('inbox-aaaa-1111'))
     await waitFor(() => expect(result.current.status).toBe('ready'))

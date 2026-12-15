@@ -35,12 +35,14 @@ onKitFileReleased((handle) => {
 /** Test seam: forget every inbox this process adopted. */
 export function resetKitSharedFiles(): void {
   adopted.clear()
+  tracker.clear()
 }
 
 /** Reads the inbox and turns each file into an upload handle. `[]` when the inbox is gone. */
 export function adoptSharedInbox(inboxId: string): Promise<readonly KitPickedFile[]> {
   const known = adopted.get(inboxId)
-  if (known !== undefined) return known
+  // The cache holds the first read; a handle released since then is a deleted file and is not offered again.
+  if (known !== undefined) return known.then((files) => files.filter((file) => tracker.live(file.handle)))
   const pending = readInbox(inboxId)
     .then((inbox) => {
       if (inbox === null) {

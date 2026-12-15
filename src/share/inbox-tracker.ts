@@ -8,6 +8,10 @@ export interface InboxTracker {
   /** A handle was released: the id of the inbox it emptied, else `null` (still held, or not ours). */
   readonly release: (handle: string) => string | null
   readonly held: (inboxId: string) => boolean
+  /** Whether this handle is still unreleased. */
+  readonly live: (handle: string) => boolean
+  /** Forget everything (test seam). */
+  readonly clear: () => void
 }
 
 export function createInboxTracker(): InboxTracker {
@@ -33,5 +37,10 @@ export function createInboxTracker(): InboxTracker {
       return inboxId
     },
     held: (inboxId) => handlesByInbox.has(inboxId),
+    live: (handle) => inboxByHandle.has(handle),
+    clear() {
+      handlesByInbox.clear()
+      inboxByHandle.clear()
+    },
   }
 }
