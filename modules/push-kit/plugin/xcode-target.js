@@ -31,7 +31,7 @@ function addExtensionTarget(project, { options, spec, iosRoot, kitIosDir, versio
   objects.PBXContainerItemProxy = objects.PBXContainerItemProxy || {};
 
   const bundleId = `${options.bundleIdentifier}.${spec.bundleSuffix}`;
-  const target = project.addTarget(name, "app_extension", name, bundleId);
+  const target = addTargetEmbeddedIn(project, spec, bundleId);
   project.addBuildPhase([], "PBXSourcesBuildPhase", "Sources", target.uuid);
   project.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", target.uuid);
   project.addBuildPhase([], "PBXFrameworksBuildPhase", "Frameworks", target.uuid);
@@ -70,13 +70,12 @@ function addExtensionTarget(project, { options, spec, iosRoot, kitIosDir, versio
     DEVELOPMENT_TEAM: options.teamId,
     GENERATE_INFOPLIST_FILE: "NO",
     INFOPLIST_FILE: q(`${name}/Info.plist`),
-    IPHONEOS_DEPLOYMENT_TARGET: options.deploymentTarget,
     MARKETING_VERSION: q(version || "1.0.0"),
     PRODUCT_BUNDLE_IDENTIFIER: q(bundleId),
     SKIP_INSTALL: "YES",
     SWIFT_VERSION: "5.0",
-    TARGETED_DEVICE_FAMILY: q("1,2"),
     APPLICATION_EXTENSION_API_ONLY: "YES",
+    ...platformSettings(options, spec),
   };
   const configurations = project.pbxXCBuildConfigurationSection();
   for (const key of Object.keys(configurations)) {
@@ -97,6 +96,63 @@ function addExtensionTarget(project, { options, spec, iosRoot, kitIosDir, versio
   }
 
   project.addTargetAttribute("DevelopmentTeam", options.teamId, target);
+}
+
+/** The SDK, device family and deployment target of an extension: the iOS ones unless the spec says watchOS. */
+function platformSettings(options, spec) {
+  if (spec.platform === "watchos") {
+    return {
+      SDKROOT: "watchos",
+      SUPPORTED_PLATFORMS: q("watchos watchsimulator"),
+      TARGETED_DEVICE_FAMILY: "4",
+      WATCHOS_DEPLOYMENT_TARGET: spec.deploymentTarget,
+    };
+  }
+  return {
+    IPHONEOS_DEPLOYMENT_TARGET: spec.deploymentTarget || options.deploymentTarget,
+    TARGETED_DEVICE_FAMILY: q("1,2"),
+  };
+}
+
+/**
+ * `addTarget` embeds an extension in, and makes it a dependency of, the project's FIRST target (the iOS app). An
+ * extension that belongs to the watch app takes the watch target's place for that call, so the embed phase and the
+ * dependency land there instead.
+ */
+function addTargetEmbeddedIn(project, spec, bundleId) {
+  if (!spec.parentName) return project.addTarget(spec.name, "app_extension", spec.name, bundleId);
+  const parent = project.pbxTargetByName(q(spec.parentName)) || project.pbxTargetByName(spec.parentName);
+  if (!parent) throw new Error(`push-kit: ${spec.name} is embedded in ${spec.parentName}, which is not in the project`);
+  const original = project.getFirstTarget;
+  const parentUuid = Object.keys(project.pbxNativeTargetSection()).find(
+    (key) => project.pbxNativeTargetSection()[key] === parent,
+  );
+  project.getFirstTarget = () => ({ uuid: parentUuid, firstTarget: parent });
+  try {
+    const target = project.addTarget(spec.name, "app_extension", spec.name, bundleId);
+    moveProductToOwnPhase(project, parent, spec.name);
+    return target;
+  } finally {
+    project.getFirstTarget = original;
+  }
+}
+
+/**
+ * The library adds the product to the FIRST "Copy Files" phase it finds, whatever target owns it, which is the iOS
+ * app's. Moves the product's build file into the phase `addTarget` just created in the parent.
+ */
+function moveProductToOwnPhase(project, parent, name) {
+  const phases = project.hash.project.objects.PBXCopyFilesBuildPhase;
+  const copyPhases = parent.buildPhases.map((p) => phases[p.value]).filter(Boolean);
+  const own = copyPhases[copyPhases.length - 1];
+  if (!own) throw new Error(`push-kit: no embed phase was created for ${name}`);
+  for (const phase of Object.values(phases)) {
+    if (typeof phase !== "object" || phase === own || !phase.files) continue;
+    const moved = phase.files.filter((file) => String(file.comment).startsWith(`${name}.appex`));
+    if (moved.length === 0) continue;
+    phase.files = phase.files.filter((file) => !moved.includes(file));
+    own.files.push(...moved);
+  }
 }
 
 /**

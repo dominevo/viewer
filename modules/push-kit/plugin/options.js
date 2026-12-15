@@ -44,7 +44,18 @@ function resolveOptions(expoConfig, props = {}) {
     watchDeploymentTarget: props.watchDeploymentTarget || "11.0",
     // The 1024 px icon the watch AppIcon is derived from, relative to the project root.
     watchIcon: props.watchIcon || "./assets/images/icon.png",
+    // WidgetKit extensions (planning#1242 S3): placeholders until a widget has data to show.
+    widgets: props.widgets === true,
+    widgetsName: props.widgetsName || "DominevoWidgets",
+    widgetsBundleSuffix: props.widgetsBundleSuffix || "widgets",
+    widgetsDeploymentTarget: props.widgetsDeploymentTarget || "18.0",
+    watchWidgets: props.watchWidgets === true,
+    watchWidgetsName: props.watchWidgetsName || "DominevoWatchWidgets",
+    watchWidgetsDeploymentTarget: props.watchWidgetsDeploymentTarget || "11.0",
   };
+  // The watch widgets live INSIDE the watch app, so their id extends the watch app's.
+  options.watchWidgetsBundleSuffix =
+    props.watchWidgetsBundleSuffix || `${options.watchBundleSuffix}.widgets`;
 
   if (!["production", "development", "none"].includes(options.appAttestEnvironment)) {
     throw new Error("push-kit: appAttestEnvironment must be `production`, `development` or `none`");
@@ -76,6 +87,19 @@ function resolveOptions(expoConfig, props = {}) {
     if ([options.extensionBundleSuffix, options.contentExtensionBundleSuffix].includes(options.watchBundleSuffix)) {
       throw new Error("push-kit: the watch app needs a bundle id suffix different from the extensions");
     }
+  }
+  if (options.watchWidgets && !options.watch) {
+    throw new Error("push-kit: watchWidgets needs `watch` (the complications are embedded in the watch app)");
+  }
+  for (const [flag, key] of [
+    [options.widgets, "widgetsName"],
+    [options.watchWidgets, "watchWidgetsName"],
+  ]) {
+    if (!flag) continue;
+    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(options[key])) throw new Error(`push-kit: ${key} must be a plain identifier`);
+  }
+  if (options.widgets && options.watchWidgets && options.widgetsName === options.watchWidgetsName) {
+    throw new Error("push-kit: the two widget targets need different names");
   }
   if (options.extensionName === options.contentExtensionName) {
     throw new Error("push-kit: the two extensions need different names");
@@ -316,6 +340,59 @@ function watchEntitlements(options) {
   return extensionEntitlements(options);
 }
 
+/** Both widget extensions share the App Group only: a placeholder widget reads no keychain item. */
+function widgetEntitlements(options) {
+  return { "com.apple.security.application-groups": [options.appGroup] };
+}
+
+function widgetInfoPlist(options, displayName) {
+  return {
+    CFBundleDevelopmentRegion: "$(DEVELOPMENT_LANGUAGE)",
+    CFBundleDisplayName: displayName,
+    CFBundleExecutable: "$(EXECUTABLE_NAME)",
+    CFBundleIdentifier: "$(PRODUCT_BUNDLE_IDENTIFIER)",
+    CFBundleInfoDictionaryVersion: "6.0",
+    CFBundleName: "$(PRODUCT_NAME)",
+    CFBundlePackageType: "$(PRODUCT_BUNDLE_PACKAGE_TYPE)",
+    CFBundleShortVersionString: "$(MARKETING_VERSION)",
+    CFBundleVersion: "$(CURRENT_PROJECT_VERSION)",
+    NSExtension: { NSExtensionPointIdentifier: "com.apple.widgetkit-extension" },
+    ...infoPlistKeys(options),
+  };
+}
+
+/**
+ * The WidgetKit extensions, in the order they are added: the iOS one (embedded in the iOS app) and the watchOS one
+ * (embedded in the WATCH app; its EAS entry names the watch app as parent).
+ */
+function widgetSpecs(options) {
+  const specs = [];
+  if (options.widgets) {
+    specs.push({
+      name: options.widgetsName,
+      bundleSuffix: options.widgetsBundleSuffix,
+      folders: ["Widgets"],
+      infoPlist: widgetInfoPlist(options, options.widgetsName),
+      platform: "ios",
+      deploymentTarget: options.widgetsDeploymentTarget,
+      parentSuffix: null,
+    });
+  }
+  if (options.watchWidgets) {
+    specs.push({
+      name: options.watchWidgetsName,
+      bundleSuffix: options.watchWidgetsBundleSuffix,
+      folders: ["WatchWidgets"],
+      infoPlist: widgetInfoPlist(options, options.watchWidgetsName),
+      platform: "watchos",
+      deploymentTarget: options.watchWidgetsDeploymentTarget,
+      parentSuffix: options.watchBundleSuffix,
+      parentName: options.watchName,
+    });
+  }
+  return specs;
+}
+
 function unique(list) {
   return Array.from(new Set(list));
 }
@@ -337,6 +414,8 @@ module.exports = {
   WATCH_ASSET_CATALOG,
   watchInfoPlist,
   watchEntitlements,
+  widgetSpecs,
+  widgetEntitlements,
   INTENT_ACTIVITY,
   APP_ICON_FILE,
   COMMUNICATION_ENTITLEMENT,

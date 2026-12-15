@@ -13,6 +13,8 @@ import {
   watchEntitlements,
   watchInfoPlist,
   watchSpec,
+  widgetEntitlements,
+  widgetSpecs,
 } from '../options'
 import { createRequire } from 'node:module'
 
@@ -262,6 +264,52 @@ describe('push kit plugin options', () => {
         entitlements: watchEntitlements(on),
       })
       expect(entriesOf(onOut).filter((e) => e.targetName !== on.watchName)).toEqual(entriesOf(offOut))
+    })
+  })
+  describe('the widget extensions', () => {
+    it('are absent unless enabled, and the EAS list is then byte-for-byte the watch-era one', () => {
+      const off = resolveOptions({ ios }, { watch: true })
+      expect(widgetSpecs(off)).toEqual([])
+      expect(JSON.stringify(withEasExtension({}, off))).not.toContain('widgets')
+    })
+
+    it('derive their bundle ids, SDK and deployment targets, and name the parent app', () => {
+      const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
+      const [phone, watch] = widgetSpecs(options)
+      expect(`${options.bundleIdentifier}.${phone.bundleSuffix}`).toBe('app.example.viewer.widgets')
+      expect(phone).toMatchObject({ name: 'DominevoWidgets', platform: 'ios', deploymentTarget: '18.0', folders: ['Widgets'], parentSuffix: null })
+      expect(`${options.bundleIdentifier}.${watch.bundleSuffix}`).toBe('app.example.viewer.watchkitapp.widgets')
+      expect(watch).toMatchObject({ name: 'DominevoWatchWidgets', platform: 'watchos', deploymentTarget: '11.0', folders: ['WatchWidgets'], parentName: 'DominevoWatch' })
+      expect(phone.infoPlist.NSExtension).toEqual({ NSExtensionPointIdentifier: 'com.apple.widgetkit-extension' })
+      expect(watch.infoPlist.NSExtension).toEqual({ NSExtensionPointIdentifier: 'com.apple.widgetkit-extension' })
+    })
+
+    it('share the App Group only', () => {
+      const options = resolveOptions({ ios }, { widgets: true })
+      expect(widgetEntitlements(options)).toEqual({ 'com.apple.security.application-groups': ['group.app.example.viewer'] })
+    })
+
+    it('refuse watchWidgets without the watch app', () => {
+      expect(() => resolveOptions({ ios }, { watchWidgets: true })).toThrow(/watchWidgets needs `watch`/)
+      expect(() => resolveOptions({ ios }, { watch: true, watchWidgets: true })).not.toThrow()
+    })
+
+    it('list their App IDs in EAS, each with its parent', () => {
+      const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
+      const entries = withEasExtension({}, options).extra.eas.build.experimental.ios.appExtensions
+      expect(entries.find((e: { targetName: string }) => e.targetName === 'DominevoWidgets')).toEqual({
+        targetName: 'DominevoWidgets',
+        bundleIdentifier: 'app.example.viewer.widgets',
+        parentBundleIdentifier: 'app.example.viewer',
+        entitlements: widgetEntitlements(options),
+      })
+      expect(entries.find((e: { targetName: string }) => e.targetName === 'DominevoWatchWidgets')).toEqual({
+        targetName: 'DominevoWatchWidgets',
+        bundleIdentifier: 'app.example.viewer.watchkitapp.widgets',
+        parentBundleIdentifier: 'app.example.viewer.watchkitapp',
+        entitlements: widgetEntitlements(options),
+      })
+      expect(entries).toHaveLength(5)
     })
   })
 })

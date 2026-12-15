@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { extensionSpecs, resolveOptions, watchSpec } from '../options'
+import { extensionSpecs, resolveOptions, watchSpec, widgetSpecs } from '../options'
 
 const require = createRequire(import.meta.url)
 const xcode = require('xcode')
@@ -208,5 +208,124 @@ describe('the watch app target in the project', () => {
       ([k, p]) => !k.endsWith('_comment') && unquote((p as { name: string }).name) === 'Embed Watch Content',
     )
     expect(embeds).toHaveLength(1)
+  })
+})
+
+describe('the widget extension targets in the project', () => {
+  const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
+  const [phoneSpec, watchSpecWidgets] = widgetSpecs(options)
+  const watch = watchSpec(options)
+  const unquote = (v: unknown) => String(v).replace(/"/g, '')
+
+  function input(dir: string, spec: unknown) {
+    return { options, spec, iosRoot: dir, kitIosDir: KIT, version: '1.0.0', buildNumber: '1' }
+  }
+  function build() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-widgets-'))
+    const project = minimalProject(dir)
+    addWatchTarget(project, input(dir, watch))
+    addExtensionTarget(project, input(dir, phoneSpec))
+    addExtensionTarget(project, input(dir, watchSpecWidgets))
+    return { project, dir }
+  }
+  function settingsOf(project: ReturnType<typeof minimalProject>, name: string) {
+    return Object.values(project.pbxXCBuildConfigurationSection()).filter(
+      (c) => typeof c === 'object' && (c as { buildSettings?: { PRODUCT_NAME?: string } }).buildSettings?.PRODUCT_NAME === `"${name}"`,
+    ) as { buildSettings: Record<string, string> }[]
+  }
+  /** Names of the products embedded by the "Copy Files" phases of one target. */
+  function embeddedIn(project: ReturnType<typeof minimalProject>, targetKey: string) {
+    const objects = project.hash.project.objects
+    const target = objects.PBXNativeTarget[targetKey]
+    return target.buildPhases
+      .map((p: { value: string }) => objects.PBXCopyFilesBuildPhase?.[p.value])
+      .filter(Boolean)
+      .flatMap((phase: { files: { comment: string }[] }) => phase.files.map((f) => f.comment.split(' ')[0]))
+  }
+  function keyOf(project: ReturnType<typeof minimalProject>, name: string) {
+    const targets = project.hash.project.objects.PBXNativeTarget
+    return Object.keys(targets).find((k) => !k.endsWith('_comment') && unquote(targets[k].name) === name)!
+  }
+
+  it('gives each target its bundle id, SDK and deployment target', () => {
+    const { project } = build()
+    const phone = settingsOf(project, options.widgetsName)
+    const wrist = settingsOf(project, options.watchWidgetsName)
+    expect(phone).toHaveLength(2)
+    expect(wrist).toHaveLength(2)
+    for (const c of phone) {
+      expect(c.buildSettings.PRODUCT_BUNDLE_IDENTIFIER).toBe('"app.example.viewer.widgets"')
+      expect(c.buildSettings.IPHONEOS_DEPLOYMENT_TARGET).toBe('18.0')
+      expect(c.buildSettings.SDKROOT).toBeUndefined()
+      expect(c.buildSettings.CODE_SIGN_ENTITLEMENTS).toBe('"DominevoWidgets/DominevoWidgets.entitlements"')
+    }
+    for (const c of wrist) {
+      expect(c.buildSettings.PRODUCT_BUNDLE_IDENTIFIER).toBe('"app.example.viewer.watchkitapp.widgets"')
+      expect(c.buildSettings.SDKROOT).toBe('watchos')
+      expect(c.buildSettings.WATCHOS_DEPLOYMENT_TARGET).toBe('11.0')
+      expect(c.buildSettings.IPHONEOS_DEPLOYMENT_TARGET).toBeUndefined()
+    }
+  })
+
+  it('embeds the iOS widgets in the iOS app and the watch widgets in the WATCH app only', () => {
+    const { project } = build()
+    const app = embeddedIn(project, 'A1')
+    expect(app).toContain('DominevoWidgets.appex')
+    expect(app).not.toContain('DominevoWatchWidgets.appex')
+    const inWatch = embeddedIn(project, keyOf(project, options.watchName))
+    expect(inWatch).toEqual(['DominevoWatchWidgets.appex'])
+  })
+
+  it('makes the watch widgets a dependency of the watch app, not of the iOS app', () => {
+    const { project } = build()
+    const objects = project.hash.project.objects
+    const wrist = keyOf(project, options.watchWidgetsName)
+    const watchDeps = objects.PBXNativeTarget[keyOf(project, options.watchName)].dependencies.map(
+      (d: { value: string }) => objects.PBXTargetDependency[d.value].target,
+    )
+    const appDeps = objects.PBXNativeTarget.A1.dependencies.map((d: { value: string }) => objects.PBXTargetDependency[d.value].target)
+    expect(watchDeps).toContain(wrist)
+    expect(appDeps).not.toContain(wrist)
+  })
+
+  it('compiles only its own Swift folder', () => {
+    const { project } = build()
+    const objects = project.hash.project.objects
+    const sourceNames = (name: string) => {
+      const target = objects.PBXNativeTarget[keyOf(project, name)]
+      const phase = target.buildPhases.map((p: { value: string }) => objects.PBXSourcesBuildPhase[p.value]).find(Boolean)
+      return phase.files.map((f: { comment: string }) => f.comment.split(' ')[0])
+    }
+    expect(sourceNames(options.widgetsName)).toEqual(['DominevoWidgets.swift'])
+    expect(sourceNames(options.watchWidgetsName)).toEqual(['DominevoWatchWidgets.swift'])
+  })
+
+  it('adds nothing on a second run over the written, re-parsed project', () => {
+    const { project, dir } = build()
+    const file = path.join(dir, 'project.pbxproj')
+    fs.writeFileSync(file, project.writeSync())
+    const second = xcode.project(file)
+    second.parseSync()
+    addExtensionTarget(second, input(dir, phoneSpec))
+    addExtensionTarget(second, input(dir, watchSpecWidgets))
+    const objects = second.hash.project.objects
+    for (const name of [options.widgetsName, options.watchWidgetsName]) {
+      const targets = Object.entries(objects.PBXNativeTarget).filter(
+        ([k, t]) => !k.endsWith('_comment') && unquote((t as { name: string }).name) === name,
+      )
+      expect(targets).toHaveLength(1)
+    }
+    expect(embeddedIn(second, 'A1').filter((n: string) => n === 'DominevoWidgets.appex')).toHaveLength(1)
+    expect(embeddedIn(second, keyOf(second, options.watchName))).toEqual(['DominevoWatchWidgets.appex'])
+    expect(fs.readFileSync(file, 'utf8')).toBe(second.writeSync())
+  })
+
+  it('leaves a project without widgets exactly as the watch-era plugin wrote it', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-off-'))
+    const project = minimalProject(dir)
+    const off = resolveOptions({ ios }, { watch: true })
+    expect(widgetSpecs(off)).toEqual([])
+    addWatchTarget(project, { options: off, spec: watchSpec(off), iosRoot: dir, kitIosDir: KIT, version: '1.0.0', buildNumber: '1' })
+    expect(project.writeSync()).not.toMatch(/Widgets/)
   })
 })

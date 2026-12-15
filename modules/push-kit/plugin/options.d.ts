@@ -32,6 +32,19 @@ export interface PushKitPluginProps {
   watchDeploymentTarget?: string
   /** 1024 px source of the watch AppIcon, relative to the project root. Default `./assets/images/icon.png`. */
   watchIcon?: string
+  /** Add a placeholder iOS WidgetKit extension (`<bundle id>.widgets`). Default false. */
+  widgets?: boolean
+  widgetsName?: string
+  widgetsBundleSuffix?: string
+  /** Default `18.0`. */
+  widgetsDeploymentTarget?: string
+  /** Add a placeholder watchOS WidgetKit extension inside the watch app; requires `watch`. Default false. */
+  watchWidgets?: boolean
+  watchWidgetsName?: string
+  /** Default `<watchBundleSuffix>.widgets`. */
+  watchWidgetsBundleSuffix?: string
+  /** Default `11.0`. */
+  watchWidgetsDeploymentTarget?: string
   /** The caller name when a ring names no camera. Default `Doorbell`. */
   ringCallerLabel?: string
 }
@@ -61,6 +74,14 @@ export interface PushKitOptions {
   watchBundleSuffix: string
   watchDeploymentTarget: string
   watchIcon: string
+  widgets: boolean
+  widgetsName: string
+  widgetsBundleSuffix: string
+  widgetsDeploymentTarget: string
+  watchWidgets: boolean
+  watchWidgetsName: string
+  watchWidgetsBundleSuffix: string
+  watchWidgetsDeploymentTarget: string
 }
 
 export type Entitlements = Record<string, unknown>
@@ -83,6 +104,16 @@ export function watchAssetContents(iconFileName: string): {
   appIcon: Record<string, unknown>
 }
 export function watchInfoPlist(options: PushKitOptions): Record<string, unknown>
+export interface WidgetSpec extends ExtensionSpec {
+  platform: 'ios' | 'watchos'
+  deploymentTarget: string
+  /** Bundle suffix of the parent app, `null` when the parent is the iOS app. */
+  parentSuffix: string | null
+  /** Target name of the parent, set when it is not the iOS app. */
+  parentName?: string
+}
+export function widgetSpecs(options: PushKitOptions): WidgetSpec[]
+export function widgetEntitlements(options: PushKitOptions): Entitlements
 export function watchEntitlements(options: PushKitOptions): Entitlements
 export interface ExtensionSpec {
   name: string

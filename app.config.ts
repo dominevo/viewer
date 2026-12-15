@@ -219,6 +219,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         ring: true,
         // The watchOS app `<bundle id>.watchkitapp` (planning#1242): its App ID and profile exist only for the production bundle id, not the `.dev` variant.
         watch: !bundleIdentifier.endsWith(".dev"),
+        // The WidgetKit extensions `<bundle id>.widgets` and `<bundle id>.watchkitapp.widgets` (planning#1242 S3): same gate, their App IDs exist only for the production bundle id.
+        widgets: !bundleIdentifier.endsWith(".dev"),
+        watchWidgets: !bundleIdentifier.endsWith(".dev"),
       },
     ],
     // The system share sheet as an entry (planning#1264): an iOS Share Extension (bundle id `<bundle id>.ShareTarget`,

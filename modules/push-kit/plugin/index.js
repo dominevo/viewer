@@ -31,6 +31,8 @@ const {
   watchSpec,
   watchEntitlements,
   watchAssetContents,
+  widgetSpecs,
+  widgetEntitlements,
   INTENT_ACTIVITY,
   unique,
 } = require("./options");
@@ -100,6 +102,21 @@ function withPushKit(config, props) {
         buildNumber: (cfg.ios && cfg.ios.buildNumber) || "1",
       });
     }
+    // After the watch app: a watch widget is embedded in it.
+    for (const spec of widgetSpecs(options)) {
+      const widgetDir = path.join(iosRoot, spec.name);
+      fs.mkdirSync(widgetDir, { recursive: true });
+      fs.writeFileSync(path.join(widgetDir, "Info.plist"), plist.build(spec.infoPlist));
+      fs.writeFileSync(path.join(widgetDir, `${spec.name}.entitlements`), plist.build(widgetEntitlements(options)));
+      addExtensionTarget(cfg.modResults, {
+        options,
+        spec,
+        iosRoot,
+        kitIosDir: KIT_IOS_DIR,
+        version: cfg.version,
+        buildNumber: (cfg.ios && cfg.ios.buildNumber) || "1",
+      });
+    }
     return cfg;
   });
 
@@ -143,6 +160,15 @@ function withEasExtension(config, options) {
       targetName: watch.name,
       bundleIdentifier: `${options.bundleIdentifier}.${watch.bundleSuffix}`,
       entitlements: watchEntitlements(options),
+    });
+  }
+  for (const spec of widgetSpecs(options)) {
+    entries.push({
+      targetName: spec.name,
+      bundleIdentifier: `${options.bundleIdentifier}.${spec.bundleSuffix}`,
+      // Explicit even for the iOS one: EAS otherwise infers the app, and the watch widget's parent is the watch app.
+      parentBundleIdentifier: `${options.bundleIdentifier}${spec.parentSuffix ? `.${spec.parentSuffix}` : ""}`,
+      entitlements: widgetEntitlements(options),
     });
   }
   const names = new Set(entries.map((entry) => entry.targetName));
