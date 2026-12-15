@@ -14,25 +14,18 @@ import { CAMERA_REQUIRES, deviceIdsOf, pickedDevices } from '../../components/de
 import { ChipMultiselect, type ChipOption } from '../../components/ui/ChipMultiselect.js'
 import { Row } from '../../components/ui/Row.js'
 import { Section } from '../../components/ui/Section.js'
-import { capMutateOrThrow } from '../../data/cap-query.js'
-import { isQueryDeadlineError, withQueryDeadline } from '../../data/query-deadline.js'
 import { Send } from '../../lib/icons.js'
-import { log } from '../../lib/logger.js'
-import { getBoundHubClient } from '../../notifications/registration/runtime.js'
+import { sendSelfTestPush } from '../../notifications/send-test-push.js'
 import {
   KIND_LABEL_KEYS,
   TEST_PUSH_KINDS,
-  TEST_PUSH_TIMEOUT_MS,
   mediaLines,
   statusKey,
-  testPushInput,
   testPushReady,
   toggleKind,
   type MediaLine,
   type TestPushKind,
 } from '../../notifications/test-push.js'
-import { listOwnDevices } from '../../personal-device/registration.js'
-import { registrationDeps } from '../../personal-device/runtime.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 
@@ -60,24 +53,13 @@ export function TestPushPanel(): React.JSX.Element {
   }))
 
   const send = async (): Promise<void> => {
-    const client = getBoundHubClient()
-    const deps = registrationDeps()
-    if (client === null || deps === null) return setOutcome({ kind: 'error', key: 'v2.testPush.notConnected' })
     setOutcome({ kind: 'sending' })
-    try {
-      const own = await listOwnDevices(deps)
-      if (own.kind !== 'devices' || own.current === null) return setOutcome({ kind: 'error', key: 'v2.testPush.notRegistered' })
-      const input = testPushInput(own.current.deviceId, own.current.installationId, draft)
-      const result = await withQueryDeadline(
-        capMutateOrThrow(client, 'personalDeviceApp', 'sendSelfTestPush', input),
-        'personalDeviceApp.sendSelfTestPush',
-        TEST_PUSH_TIMEOUT_MS,
-      )
-      setOutcome({ kind: 'done', statusKey: statusKey(result.status), sent: result.status === 'sent', lines: mediaLines(result.media) })
-    } catch (error: unknown) {
-      log.warn('settings', 'test push failed', { error: error instanceof Error ? error.message : String(error) }) // i18n-ok: log detail
-      setOutcome({ kind: 'error', key: isQueryDeadlineError(error) ? 'v2.testPush.timeout' : 'v2.testPush.status.failed' })
-    }
+    const sent = await sendSelfTestPush(draft)
+    setOutcome(
+      sent.kind === 'error'
+        ? sent
+        : { kind: 'done', statusKey: statusKey(sent.result.status), sent: sent.result.status === 'sent', lines: mediaLines(sent.result.media) },
+    )
   }
 
   return (

@@ -1,0 +1,119 @@
+/**
+ * kit-push — what only the viewer process knows about THIS phone (host API 10, planning#1252): whether it can
+ * receive notifications (`useKitPushStatus`) and a test push to it (`useKitSendTestPush`).
+ *
+ * Both sit on the pieces the Settings screen uses (`useRegistrationStatus`, `notifications-row.ts`,
+ * `NotificationsToggleRow`'s refresh, `send-test-push.ts`): there is no second registration or test-push path.
+ * The phone's device and installation ids never leave the host.
+ */
+import { useCallback, useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { router } from 'expo-router'
+import { useTranslation } from 'react-i18next'
+
+import { useAppForeground } from '../hooks/use-screen-active.js'
+import { notificationsSupported } from '../notifications/native-support.js'
+import { hubRegistrationView } from '../notifications/notifications-row.js'
+import { useNotificationsStore } from '../notifications/notifications-store.js'
+import { kitPushAction, kitPushDetailKey, kitPushState, type KitPushState } from '../notifications/kit-push-status.js'
+import { syncPushRegistration, useRegistrationStatus } from '../notifications/registration/runtime.js'
+import { sendSelfTestPush } from '../notifications/send-test-push.js'
+import { sendableKinds, statusKey, TEST_PUSH_KINDS, testPushReady, type TestPushKind } from '../notifications/test-push.js'
+import { listOwnDevices } from '../personal-device/registration.js'
+import { registrationDeps } from '../personal-device/runtime.js'
+import { useActiveServerId } from '../store/server-scope.js'
+
+export type { KitPushState } from '../notifications/kit-push-status.js'
+
+/** Where `requestPermission` goes: the same pre-permission screen the Settings switch opens. */
+const PERMISSION_ROUTE = '/notifications-permission'
+
+export interface KitPushStatus {
+  readonly state: KitPushState
+  /** Localized reason, from the viewer's own registration runtime; `null` when there is nothing to explain. */
+  readonly detail: string | null
+  /** This phone's registered name on the hub, when known. */
+  readonly deviceName: string | null
+  /** Opens the permission flow (not asked, blocked) or retries the registration; does nothing when registered or unsupported. */
+  readonly requestPermission: () => void
+}
+
+function usePushState(): KitPushState {
+  const hubKey = useActiveServerId()
+  const foreground = useAppForeground()
+  const permission = useNotificationsStore((s) => s.permission)
+  const enabled = useNotificationsStore((s) => s.enabled)
+  const refresh = useNotificationsStore((s) => s.refresh)
+  const registrationStatus = useRegistrationStatus()
+  // The permission may have changed in the phone's Settings while the app was away: read it again on return.
+  useEffect(() => {
+    if (foreground && notificationsSupported()) void refresh().then(() => syncPushRegistration())
+  }, [foreground, refresh, hubKey])
+  return kitPushState({ supported: notificationsSupported(), permission, enabled, registration: hubRegistrationView(registrationStatus, hubKey) })
+}
+
+export function useKitPushStatus(): KitPushStatus {
+  const { t } = useTranslation()
+  const hubKey = useActiveServerId()
+  const state = usePushState()
+  const registration = useRegistrationStatus()
+  const name = useQuery<string | null>({
+    queryKey: ['kit', 'push', 'device-name', hubKey],
+    enabled: state === 'registered',
+    queryFn: async () => {
+      const deps = registrationDeps()
+      if (deps === null) return null
+      const own = await listOwnDevices(deps)
+      return own.kind === 'devices' ? (own.current?.name ?? null) : null
+    },
+  })
+  const key = kitPushDetailKey(state)
+  const reason = registration.state.kind === 'failed' ? registration.state.reason : null
+  const detail =
+    state === 'error' && reason !== null
+      ? t('v2.notifications.regFailed', { reason: t(`v2.notifications.regReason_${reason}`) })
+      : key === null
+        ? null
+        : t(key)
+  const requestPermission = useCallback((): void => {
+    const action = kitPushAction(state)
+    if (action === 'permission-screen') router.push(PERMISSION_ROUTE)
+    else if (action === 'register') void syncPushRegistration()
+  }, [state])
+  return { state, detail, deviceName: state === 'registered' ? (name.data ?? null) : null, requestPermission }
+}
+
+export type KitTestPushMedia = TestPushKind
+/** The media a test push can carry, in the order the Settings panel offers them. */
+export const KIT_TEST_PUSH_MEDIA: readonly KitTestPushMedia[] = TEST_PUSH_KINDS
+
+export interface KitTestPushInput {
+  /** Which media to attach (the Settings panel's choice, several at once). Empty: the plain push. A kind needs `cameraId`. */
+  readonly media: readonly KitTestPushMedia[]
+  /** The camera device the media is rendered from. */
+  readonly cameraId: number | null
+}
+
+export type KitTestPushResult = { readonly ok: true } | { readonly ok: false; readonly error: string }
+
+export interface KitSendTestPush {
+  /** `false` while this phone is not registered on this hub. */
+  readonly available: boolean
+  readonly send: (input: KitTestPushInput) => Promise<KitTestPushResult>
+}
+
+export function useKitSendTestPush(): KitSendTestPush {
+  const { t } = useTranslation()
+  const available = usePushState() === 'registered'
+  const send = useCallback(
+    async (input: KitTestPushInput): Promise<KitTestPushResult> => {
+      const draft = { kinds: sendableKinds(input.media), cameraDeviceId: input.cameraId }
+      if (!testPushReady(draft)) return { ok: false, error: t('v2.testPush.needsCamera') }
+      const outcome = await sendSelfTestPush(draft)
+      if (outcome.kind === 'error') return { ok: false, error: t(outcome.key) }
+      return outcome.result.status === 'sent' ? { ok: true } : { ok: false, error: t(statusKey(outcome.result.status)) }
+    },
+    [t],
+  )
+  return { available, send }
+}
