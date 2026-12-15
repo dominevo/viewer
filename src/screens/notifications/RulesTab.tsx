@@ -199,7 +199,7 @@ export function RulesTab() {
     const line = ruleLastRunLine(lastRuns, ruleId)
     return line === undefined
       ? undefined
-      : { line, nowMs, onOpen: () => router.push(notificationsHistoryHref()) }
+      : { line, nowMs, onOpen: () => router.push(notificationsHistoryHref(ruleId)) }
   }
   /** The row's Enabled switch: resolves once the hub's answer is in the list,
    *  rejects when it was refused or not applied (the row says why). */

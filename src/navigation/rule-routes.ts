@@ -56,10 +56,10 @@ export function summaryRuleHref(id: RuleRouteId): RuleHref {
 }
 
 /**
- * The Notifications app's History, where a rule's deliveries are read. A hub
+ * The Notifications app's History filtered to one rule, where its deliveries are read. A hub
  * that does not offer the app lands the visitor on the viewer home
  * (`AppLinkRoute`), never on a dead screen.
  */
-export function notificationsHistoryHref(): RuleHref {
-  return appLaunchPath('notifications', { section: 'history' })
+export function notificationsHistoryHref(ruleId: string): RuleHref {
+  return appLaunchPath('notifications', { section: 'history', rule: ruleId })
 }

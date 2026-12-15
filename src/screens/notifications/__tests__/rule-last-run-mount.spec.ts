@@ -204,11 +204,11 @@ describe('last run on the rule card', () => {
     expect(lastRunCalls()).toBe(1)
   })
 
-  it('the line opens the History of the Notifications app', async () => {
+  it('the line opens the Notifications app History filtered to its rule', async () => {
     mountScreen(React.createElement(RulesTab), { hub: hub(true, ANSWER) })
     await dom.findByText('Not in the last 7 days')
     fireEvent.click(dom.getByTestId('rule-history-open-ran'))
     const pushed = routerCalls().filter((call) => call.kind === 'push')
-    expect(pushed.at(-1)?.target).toBe('/apps/notifications?section=history')
+    expect(pushed.at(-1)?.target).toBe('/apps/notifications?section=history&rule=ran')
   })
 })
