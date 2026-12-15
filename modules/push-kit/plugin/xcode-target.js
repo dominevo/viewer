@@ -145,6 +145,80 @@ function addStoryboard(project, fileName, group, targetUuid) {
   project.addToPbxResourcesBuildPhase(entry);
 }
 
+/**
+ * Adds the watchOS app target (single-target, watchOS 7+) and embeds it in the iOS app through an
+ * "Embed Watch Content" copy phase. Idempotent like `addExtensionTarget`.
+ */
+function addWatchTarget(project, { options, spec, iosRoot, kitIosDir, version, buildNumber }) {
+  const name = spec.name;
+  if (project.pbxTargetByName(name) || project.pbxTargetByName(q(name))) return;
+
+  const objects = project.hash.project.objects;
+  objects.PBXTargetDependency = objects.PBXTargetDependency || {};
+  objects.PBXContainerItemProxy = objects.PBXContainerItemProxy || {};
+
+  const bundleId = `${options.bundleIdentifier}.${spec.bundleSuffix}`;
+  const target = project.addTarget(name, "application", name, bundleId);
+  // The embed phase lives in the iOS app (first target), and copies the product into `<app>.app/Watch`.
+  project.addBuildPhase(
+    [`${name}.app`],
+    "PBXCopyFilesBuildPhase",
+    "Embed Watch Content",
+    project.getFirstTarget().uuid,
+    "watch2_app",
+    q("$(CONTENTS_FOLDER_PATH)/Watch"),
+  );
+  project.addBuildPhase([], "PBXSourcesBuildPhase", "Sources", target.uuid);
+  project.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", target.uuid);
+  project.addBuildPhase([], "PBXFrameworksBuildPhase", "Frameworks", target.uuid);
+
+  const generatedGroup = project.pbxCreateGroup(name, name);
+  project.addFile("Info.plist", generatedGroup);
+  project.addFile(`${name}.entitlements`, generatedGroup);
+  attachToMainGroup(project, generatedGroup, name);
+
+  const relativeKit = path.relative(iosRoot, kitIosDir).split(path.sep).join("/");
+  for (const folder of spec.folders) {
+    const group = project.pbxCreateGroup(`${name}${folder}`, q(`${relativeKit}/${folder}`));
+    for (const file of listSwift(path.join(kitIosDir, folder))) {
+      addSource(project, file, group, target.uuid);
+    }
+    attachToMainGroup(project, group, `${name}${folder}`);
+  }
+
+  const common = {
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "YES",
+    CODE_SIGN_ENTITLEMENTS: q(`${name}/${name}.entitlements`),
+    CODE_SIGN_STYLE: "Automatic",
+    CURRENT_PROJECT_VERSION: q(buildNumber),
+    DEVELOPMENT_TEAM: options.teamId,
+    GENERATE_INFOPLIST_FILE: "NO",
+    INFOPLIST_FILE: q(`${name}/Info.plist`),
+    LD_RUNPATH_SEARCH_PATHS: q("$(inherited) @executable_path/Frameworks"),
+    MARKETING_VERSION: q(version || "1.0.0"),
+    PRODUCT_BUNDLE_IDENTIFIER: q(bundleId),
+    SDKROOT: "watchos",
+    SKIP_INSTALL: "YES",
+    SUPPORTED_PLATFORMS: q("watchos watchsimulator"),
+    SWIFT_VERSION: "5.0",
+    TARGETED_DEVICE_FAMILY: "4",
+    WATCHOS_DEPLOYMENT_TARGET: options.watchDeploymentTarget,
+  };
+  const configurations = project.pbxXCBuildConfigurationSection();
+  for (const key of Object.keys(configurations)) {
+    const entry = configurations[key];
+    if (typeof entry !== "object" || !entry.buildSettings) continue;
+    if (entry.buildSettings.PRODUCT_NAME !== q(name)) continue;
+    Object.assign(entry.buildSettings, common);
+    if (entry.name === "Debug") {
+      entry.buildSettings.SWIFT_ACTIVE_COMPILATION_CONDITIONS = q("DEBUG $(inherited)");
+      entry.buildSettings.SWIFT_OPTIMIZATION_LEVEL = q("-Onone");
+    }
+  }
+
+  project.addTargetAttribute("DevelopmentTeam", options.teamId, target);
+}
+
 function attachToMainGroup(project, groupKey, comment) {
   const mainGroupId = project.getFirstProject().firstProject.mainGroup;
   const main = project.getPBXGroupByKey(mainGroupId);
@@ -153,4 +227,4 @@ function attachToMainGroup(project, groupKey, comment) {
   }
 }
 
-module.exports = { addExtensionTarget };
+module.exports = { addExtensionTarget, addWatchTarget };

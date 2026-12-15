@@ -23,6 +23,13 @@ export interface PushKitPluginProps {
   appAttestEnvironment?: 'production' | 'development' | 'none'
   /** Doorbell ring as an incoming call: call-push registration + the `voip` background mode. Default false. */
   ring?: boolean
+  /** Add the watchOS app target (companion, `<bundle id>.watchkitapp`). Default false. */
+  watch?: boolean
+  watchName?: string
+  watchDisplayName?: string
+  watchBundleSuffix?: string
+  /** Default `11.0`. */
+  watchDeploymentTarget?: string
   /** The caller name when a ring names no camera. Default `Doorbell`. */
   ringCallerLabel?: string
 }
@@ -46,6 +53,11 @@ export interface PushKitOptions {
   appAttestEnvironment: 'production' | 'development' | 'none'
   ring: boolean
   ringCallerLabel: string
+  watch: boolean
+  watchName: string
+  watchDisplayName: string
+  watchBundleSuffix: string
+  watchDeploymentTarget: string
 }
 
 export type Entitlements = Record<string, unknown>
@@ -61,6 +73,9 @@ export function appEntitlements(existing: Entitlements, options: PushKitOptions)
 export function extensionEntitlements(options: PushKitOptions): Entitlements
 export function extensionInfoPlist(options: PushKitOptions): Record<string, unknown>
 export function contentExtensionInfoPlist(options: PushKitOptions): Record<string, unknown>
+export function watchSpec(options: PushKitOptions): ExtensionSpec | null
+export function watchInfoPlist(options: PushKitOptions): Record<string, unknown>
+export function watchEntitlements(options: PushKitOptions): Entitlements
 export interface ExtensionSpec {
   name: string
   bundleSuffix: string

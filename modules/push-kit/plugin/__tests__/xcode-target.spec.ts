@@ -3,11 +3,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { extensionSpecs, resolveOptions } from '../options'
+import { extensionSpecs, resolveOptions, watchSpec } from '../options'
 
 const require = createRequire(import.meta.url)
 const xcode = require('xcode')
-const { addExtensionTarget } = require('../xcode-target')
+const { addExtensionTarget, addWatchTarget } = require('../xcode-target')
 
 const ios = { bundleIdentifier: 'app.example.viewer', appleTeamId: 'TEAM123456' }
 const KIT = path.resolve(__dirname, '../../ios')
@@ -139,5 +139,55 @@ describe('the content extension target in the project', () => {
       expect(flags).toEqual(expect.arrayContaining(['-framework', 'UserNotificationsUI', 'UserNotifications']))
       expect(flags[0]).toBe('$(inherited)')
     }
+  })
+})
+
+describe('the watch app target in the project', () => {
+  const options = resolveOptions({ ios }, { watch: true })
+  const spec = watchSpec(options)
+
+  function build() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-watch-'))
+    const project = minimalProject(dir)
+    addWatchTarget(project, { options, spec, iosRoot: dir, kitIosDir: KIT, version: '1.0.0', buildNumber: '1' })
+    return project
+  }
+
+  it('is a watchOS target with the companion-derived bundle id, compiling the Watch sources', () => {
+    const project = build()
+    const objects = project.hash.project.objects
+    const target = project.pbxTargetByName(`"${options.watchName}"`)
+    expect(target).toBeTruthy()
+    const configs = Object.values(project.pbxXCBuildConfigurationSection()).filter(
+      (c) => typeof c === 'object' && (c as { buildSettings?: { PRODUCT_NAME?: string } }).buildSettings?.PRODUCT_NAME === `"${options.watchName}"`,
+    ) as { buildSettings: Record<string, string> }[]
+    expect(configs).toHaveLength(2)
+    for (const config of configs) {
+      expect(config.buildSettings.SDKROOT).toBe('watchos')
+      expect(config.buildSettings.PRODUCT_BUNDLE_IDENTIFIER).toBe('"app.example.viewer.watchkitapp"')
+      expect(config.buildSettings.WATCHOS_DEPLOYMENT_TARGET).toBe('11.0')
+    }
+    const sources = target.buildPhases.map((p: { value: string }) => objects.PBXSourcesBuildPhase[p.value]).find(Boolean)
+    expect(sources.files.length).toBeGreaterThan(0)
+  })
+
+  it('is embedded in the iOS app through the Watch content phase', () => {
+    const project = build()
+    const objects = project.hash.project.objects
+    const app = objects.PBXNativeTarget.A1
+    const phases = app.buildPhases.map((p: { value: string }) => objects.PBXCopyFilesBuildPhase[p.value]).filter(Boolean)
+    const embed = phases.find((p: { name: string }) => String(p.name).replace(/"/g, '') === 'Embed Watch Content')
+    expect(embed).toBeDefined()
+    expect(embed.dstSubfolderSpec).toBe(16)
+    expect(embed.dstPath).toBe('"$(CONTENTS_FOLDER_PATH)/Watch"')
+    expect(embed.files).toHaveLength(1)
+  })
+
+  it('does nothing the second time', () => {
+    const project = build()
+    const count = () => Object.keys(project.hash.project.objects.PBXNativeTarget).length
+    const before = count()
+    addWatchTarget(project, { options, spec, iosRoot: os.tmpdir(), kitIosDir: KIT, version: '1.0.0', buildNumber: '1' })
+    expect(count()).toBe(before)
   })
 })

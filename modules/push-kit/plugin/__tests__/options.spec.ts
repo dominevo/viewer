@@ -10,6 +10,9 @@ import {
   infoPlistKeys,
   resolveOptions,
   ringInfoPlistKeys,
+  watchEntitlements,
+  watchInfoPlist,
+  watchSpec,
 } from '../options'
 
 const ios = { bundleIdentifier: 'app.example.viewer', appleTeamId: 'TEAM123456' }
@@ -192,5 +195,37 @@ describe('push kit plugin options', () => {
     expect(ringInfoPlistKeys(on)).toEqual({ PushKitRingEnabled: true, PushKitRingCallerLabel: 'Doorbell' })
     expect(backgroundModes(['audio', 'voip'], on)).toEqual(['audio', 'voip'])
     expect(backgroundModes(undefined, on)).toEqual(['voip'])
+  })
+
+  describe('the watch app target', () => {
+    it('is absent unless enabled', () => {
+      expect(watchSpec(resolveOptions({ ios }))).toBeNull()
+      expect(watchSpec(resolveOptions({ ios }, { watch: true }))).not.toBeNull()
+    })
+
+    it('derives its bundle id suffix and companion id from the main bundle id', () => {
+      const options = resolveOptions({ ios }, { watch: true })
+      const spec = watchSpec(options)
+      expect(spec?.bundleSuffix).toBe('watchkitapp')
+      expect(`${options.bundleIdentifier}.${spec?.bundleSuffix}`).toBe('app.example.viewer.watchkitapp')
+      const plist = watchInfoPlist(options)
+      expect(plist.WKCompanionAppBundleIdentifier).toBe('app.example.viewer')
+      expect(plist.WKApplication).toBe(true)
+      expect(plist.CFBundleDisplayName).toBe('Dominevo')
+      expect(watchInfoPlist({ ...options, bundleIdentifier: 'app.example.viewer.dev' }).WKCompanionAppBundleIdentifier).toBe(
+        'app.example.viewer.dev',
+      )
+    })
+
+    it('shares the extensions app group and keychain group, and compiles only its own folder', () => {
+      const options = resolveOptions({ ios }, { watch: true })
+      expect(watchEntitlements(options)).toEqual(extensionEntitlements(options))
+      expect(watchSpec(options)?.folders).toEqual(['Watch'])
+    })
+
+    it('refuses a target name or suffix that would collide with an extension', () => {
+      expect(() => resolveOptions({ ios }, { watch: true, watchName: 'PushKitNotificationService' })).toThrow(/target name/)
+      expect(() => resolveOptions({ ios }, { watch: true, watchBundleSuffix: 'PushKitNotificationContent' })).toThrow(/suffix/)
+    })
   })
 })

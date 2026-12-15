@@ -35,6 +35,13 @@ function resolveOptions(expoConfig, props = {}) {
     // registers for call pushes must report every one of them to the system as a call.
     ring: props.ring === true,
     ringCallerLabel: props.ringCallerLabel || "Doorbell",
+    // The watchOS app target (planning#1242). Off unless asked for. Its target name differs from the iOS app's,
+    // and its bundle id is `<main bundle id>.<suffix>`; Apple requires the `.watchkitapp` form for a companion.
+    watch: props.watch === true,
+    watchName: props.watchName || "DominevoWatch",
+    watchDisplayName: props.watchDisplayName || "Dominevo",
+    watchBundleSuffix: props.watchBundleSuffix || "watchkitapp",
+    watchDeploymentTarget: props.watchDeploymentTarget || "11.0",
   };
 
   if (!["production", "development", "none"].includes(options.appAttestEnvironment)) {
@@ -56,6 +63,17 @@ function resolveOptions(expoConfig, props = {}) {
   }
   if (options.mediaCategoryId === options.categoryId) {
     throw new Error("push-kit: mediaCategoryId must differ from categoryId (it carries no buttons)");
+  }
+  if (options.watch) {
+    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(options.watchName)) {
+      throw new Error("push-kit: watchName must be a plain identifier");
+    }
+    if ([options.extensionName, options.contentExtensionName].includes(options.watchName)) {
+      throw new Error("push-kit: the watch app needs a target name different from the extensions");
+    }
+    if ([options.extensionBundleSuffix, options.contentExtensionBundleSuffix].includes(options.watchBundleSuffix)) {
+      throw new Error("push-kit: the watch app needs a bundle id suffix different from the extensions");
+    }
   }
   if (options.extensionName === options.contentExtensionName) {
     throw new Error("push-kit: the two extensions need different names");
@@ -247,6 +265,41 @@ function extensionSpecs(options) {
   ];
 }
 
+/**
+ * The watchOS app: a single-target app (watchOS 7+), companion of the iOS app. It carries the same App Group and
+ * kit keychain group as the extensions so a later token store can share data with the phone.
+ */
+function watchSpec(options) {
+  if (!options.watch) return null;
+  return {
+    name: options.watchName,
+    bundleSuffix: options.watchBundleSuffix,
+    folders: ["Watch"],
+    infoPlist: watchInfoPlist(options),
+  };
+}
+
+function watchInfoPlist(options) {
+  return {
+    CFBundleDevelopmentRegion: "$(DEVELOPMENT_LANGUAGE)",
+    CFBundleDisplayName: options.watchDisplayName,
+    CFBundleExecutable: "$(EXECUTABLE_NAME)",
+    CFBundleIdentifier: "$(PRODUCT_BUNDLE_IDENTIFIER)",
+    CFBundleInfoDictionaryVersion: "6.0",
+    CFBundleName: "$(PRODUCT_NAME)",
+    CFBundlePackageType: "$(PRODUCT_BUNDLE_PACKAGE_TYPE)",
+    CFBundleShortVersionString: "$(MARKETING_VERSION)",
+    CFBundleVersion: "$(CURRENT_PROJECT_VERSION)",
+    WKApplication: true,
+    WKCompanionAppBundleIdentifier: options.bundleIdentifier,
+    ...infoPlistKeys(options),
+  };
+}
+
+function watchEntitlements(options) {
+  return extensionEntitlements(options);
+}
+
 function unique(list) {
   return Array.from(new Set(list));
 }
@@ -263,6 +316,9 @@ module.exports = {
   contentExtensionInfoPlist,
   contentExtensionStoryboard,
   extensionSpecs,
+  watchSpec,
+  watchInfoPlist,
+  watchEntitlements,
   INTENT_ACTIVITY,
   APP_ICON_FILE,
   COMMUNICATION_ENTITLEMENT,

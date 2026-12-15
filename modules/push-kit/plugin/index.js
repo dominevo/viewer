@@ -27,10 +27,12 @@ const {
   appEntitlements,
   extensionEntitlements,
   extensionSpecs,
+  watchSpec,
+  watchEntitlements,
   INTENT_ACTIVITY,
   unique,
 } = require("./options");
-const { addExtensionTarget } = require("./xcode-target");
+const { addExtensionTarget, addWatchTarget } = require("./xcode-target");
 
 const KIT_IOS_DIR = path.resolve(__dirname, "..", "ios");
 
@@ -80,6 +82,21 @@ function withPushKit(config, props) {
         buildNumber: (cfg.ios && cfg.ios.buildNumber) || "1",
       });
     }
+    const watch = watchSpec(options);
+    if (watch) {
+      const watchDir = path.join(iosRoot, watch.name);
+      fs.mkdirSync(watchDir, { recursive: true });
+      fs.writeFileSync(path.join(watchDir, "Info.plist"), plist.build(watch.infoPlist));
+      fs.writeFileSync(path.join(watchDir, `${watch.name}.entitlements`), plist.build(watchEntitlements(options)));
+      addWatchTarget(cfg.modResults, {
+        options,
+        spec: watch,
+        iosRoot,
+        kitIosDir: KIT_IOS_DIR,
+        version: cfg.version,
+        buildNumber: (cfg.ios && cfg.ios.buildNumber) || "1",
+      });
+    }
     return cfg;
   });
 
@@ -106,6 +123,14 @@ function withEasExtension(config, options) {
     bundleIdentifier: `${options.bundleIdentifier}.${spec.bundleSuffix}`,
     entitlements: extensionEntitlements(options),
   }));
+  const watch = watchSpec(options);
+  if (watch) {
+    entries.push({
+      targetName: watch.name,
+      bundleIdentifier: `${options.bundleIdentifier}.${watch.bundleSuffix}`,
+      entitlements: watchEntitlements(options),
+    });
+  }
   const names = new Set(entries.map((entry) => entry.targetName));
   ios.appExtensions = [...(ios.appExtensions || []).filter((existing) => !names.has(existing.targetName)), ...entries];
   return { ...config, extra: { ...extra, eas: { ...eas, build: { ...build, experimental: { ...experimental, ios } } } } };
