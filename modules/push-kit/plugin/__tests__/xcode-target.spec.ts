@@ -320,7 +320,7 @@ describe('the widget extension targets in the project', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe(second.writeSync())
   })
 
-  it('leaves a project without widgets exactly as the watch-era plugin wrote it', () => {
+  it('adds no widget target, file or text when the widgets are off', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-off-'))
     const project = minimalProject(dir)
     const off = resolveOptions({ ios }, { watch: true })

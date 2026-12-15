@@ -289,6 +289,14 @@ describe('push kit plugin options', () => {
       expect(widgetEntitlements(options)).toEqual({ 'com.apple.security.application-groups': ['group.app.example.viewer'] })
     })
 
+    it('carry the kit keys except the keychain group, which they have no entitlement for', () => {
+      const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
+      for (const spec of widgetSpecs(options)) {
+        expect(spec.infoPlist).not.toHaveProperty('PushKitKeychainGroup')
+        expect(spec.infoPlist.PushKitAppGroup).toBe('group.app.example.viewer')
+      }
+    })
+
     it('refuse watchWidgets without the watch app', () => {
       expect(() => resolveOptions({ ios }, { watchWidgets: true })).toThrow(/watchWidgets needs `watch`/)
       expect(() => resolveOptions({ ios }, { watch: true, watchWidgets: true })).not.toThrow()

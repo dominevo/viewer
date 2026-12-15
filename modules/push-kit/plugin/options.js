@@ -357,7 +357,8 @@ function widgetInfoPlist(options, displayName) {
     CFBundleShortVersionString: "$(MARKETING_VERSION)",
     CFBundleVersion: "$(CURRENT_PROJECT_VERSION)",
     NSExtension: { NSExtensionPointIdentifier: "com.apple.widgetkit-extension" },
-    ...infoPlistKeys(options),
+    // Everything the kit reads except the keychain group: a widget carries no keychain entitlement.
+    ...Object.fromEntries(Object.entries(infoPlistKeys(options)).filter(([key]) => key !== "PushKitKeychainGroup")),
   };
 }
 
