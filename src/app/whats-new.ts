@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.110',
+    date: '2026-12-15',
+    notes: {
+      en: ['Sheets in apps no longer leave empty space at the bottom.'],
+      it: ['I fogli delle app non lasciano più spazio vuoto in fondo.'],
+    },
+  },
+  {
     version: '0.1.109',
     date: '2026-12-15',
     notes: {
