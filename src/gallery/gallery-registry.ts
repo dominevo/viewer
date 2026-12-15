@@ -3,6 +3,7 @@ import { DATA_ENTRIES } from './entries/data.js'
 import { PLAYER_ENTRIES } from './entries/player.js'
 import { ROW_ENTRIES } from './entries/rows.js'
 import { SHEET_ENTRIES } from './entries/sheets.js'
+import { TILE_ENTRIES } from './entries/tiles.js'
 import type { GallerySection } from './gallery-types.js'
 
 /** The shared-component sections, in page order. The tokens section is drawn by `TokensBlocks`. */
@@ -12,6 +13,7 @@ export const GALLERY_SECTIONS: readonly GallerySection[] = [
   { id: 'data', entries: DATA_ENTRIES },
   { id: 'sheets', entries: SHEET_ENTRIES },
   { id: 'player', entries: PLAYER_ENTRIES },
+  { id: 'tiles', entries: TILE_ENTRIES },
 ]
 
 /**

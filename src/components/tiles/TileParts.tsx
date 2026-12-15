@@ -1,0 +1,58 @@
+/** Pieces the larger tile variants share: the name and state text block, the pills and the action. */
+import React from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { useTheme } from '../../theme/theme-provider.js'
+import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { CatalogIcon } from '../CatalogIcon.js'
+import { Button } from '../ui/Button.js'
+import { capPills, TILE_TRUNCATE } from './tile-model.js'
+import type { TileAction, TilePill } from './tile-types.js'
+
+const PILL_ICON = 12
+
+export function TileText({ title, line }: { readonly title: string; readonly line: string }): React.JSX.Element {
+  const { colors } = useTheme()
+  return (
+    <View style={styles.text}>
+      <Text {...TILE_TRUNCATE} style={[styles.title, { color: colors.foreground }]}>{title}</Text>
+      <Text {...TILE_TRUNCATE} style={[styles.line, { color: colors.foregroundMuted }]}>{line}</Text>
+    </View>
+  )
+}
+
+export function TilePills({ pills }: { readonly pills: readonly TilePill[] | undefined }): React.JSX.Element | null {
+  const { colors } = useTheme()
+  const shown = capPills(pills)
+  if (shown.length === 0) return null
+  return (
+    <View style={styles.pills}>
+      {shown.map((p) => (
+        <View key={`${p.icon}/${p.text}`} style={[styles.pill, { backgroundColor: colors.surfaceHover }]}>
+          <CatalogIcon iconKey={p.icon} size={PILL_ICON} color={colors.foregroundMuted} />
+          <Text {...TILE_TRUNCATE} style={[styles.pillText, { color: colors.foregroundMuted }]}>{p.text}</Text>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+export function TileActionButton({ action }: { readonly action: TileAction | undefined }): React.JSX.Element | null {
+  if (action === undefined) return null
+  return <Button kind="secondary" label={action.label} onPress={action.onPress} disabled={action.disabled} busy={action.busy} />
+}
+
+export const tileStyles = StyleSheet.create({
+  card: { borderRadius: RADIUS.xl, padding: SPACING.lg },
+})
+
+const styles = StyleSheet.create({
+  text: { flexShrink: 1, minWidth: 0 },
+  title: { fontSize: TYPOGRAPHY.size.md, fontWeight: TYPOGRAPHY.weight.medium },
+  line: { fontSize: TYPOGRAPHY.size.sm },
+  pills: { flexDirection: 'row', gap: SPACING.md, minWidth: 0 },
+  pill: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, minWidth: 0, flexShrink: 1,
+    paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs, borderRadius: RADIUS.pill,
+  },
+  pillText: { fontSize: TYPOGRAPHY.size.xs, flexShrink: 1 },
+})

@@ -28,6 +28,7 @@ function sectionTitle(t: TFunction, id: string): string {
     case 'rows': return t('v2.gallery.sectionRows')
     case 'data': return t('v2.gallery.sectionData')
     case 'sheets': return t('v2.gallery.sectionSheets')
+    case 'tiles': return t('v2.gallery.sectionTiles')
     default: return t('v2.gallery.sectionPlayer')
   }
 }
