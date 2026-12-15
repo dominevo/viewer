@@ -1,9 +1,9 @@
-# Plugin host API (version 9)
+# Plugin host API (version 10)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 9 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 9 and refuses 10 with
-the "update the app" screen; a bundle declaring 9 on a host that only knows 8 is refused the same way. An app
+Versions 2 to 10 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 10 and refuses 11 with
+the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
 ## App entry
@@ -340,3 +340,30 @@ ScreenToolbar(props):   { …; onTitlePress?: () => void; titleBadge?: number }
 **Keeping a frame.** The shell keeps ONE plugin frame alive: the app the user just switched away from, if it called `useKitKeepFrame`. The frame stays mounted behind the next app (`display: none`), so its state, sockets and sessions survive. It is released, and comes back as a fresh mount, after 10 minutes hidden, on a memory warning, on a server change, or when another app that opted in takes the slot. A deep link into the app also opens it fresh. While hidden the frame claims no shell header, no immersive mode and no Back, and the bar of the app on screen is untouched; stop your own timers, polling and streams while `useKitFrameActive()` is false.
 
 **Gating on the additions.** The viewer refuses a bundle whose `hostApi` is higher than its own, so an app built for 9 never runs on a shell without these exports: declare `hostApi: 9` in the bundle and use them freely.
+
+## Host API 10
+
+API 10 adds no module id: it widens the kit, additively (planning#1252). An app that uses any of the following declares `hostApi: 10`; an app that wants to run on an older viewer detects each export by its presence (`typeof kit.useKitPushStatus === 'function'`, evaluated once at module level) and hides what it cannot do.
+
+```
+useKitPushStatus():     { state: 'unsupported' | 'not-asked' | 'denied' | 'registering' | 'registered' | 'error';
+                          detail: string | null; deviceName: string | null; requestPermission: () => void }
+   // push on THIS phone, from the viewer's own registration runtime (the Settings "Receive notifications" row reads the same facts).
+   // detail is localized; deviceName is this phone's name on the hub once registered. requestPermission opens the viewer's
+   // pre-permission screen (not asked, blocked) or retries the registration (registering, error); it does nothing otherwise.
+useKitSendTestPush():   { available: boolean; send: (input: { media: ('image' | 'gif' | 'video' | 'live')[]; cameraId: number | null })
+                          => Promise<{ ok: true } | { ok: false; error: string }> }
+   // a test notification to THIS phone, the Settings panel's choices: any of the four media kinds (empty = the plain push) and the camera
+   // the media is rendered from (required with a media kind). The host fills in this phone's device and installation ids; the app never sees them.
+   // `available` is false while the phone is not registered on this hub. ok is true when the hub sent the push; a refusal comes back as a localized error.
+useKitLaunchParams():   Readonly<Record<string, string>>
+   // the query the app was opened with: the same object for one launch, a new one when the app is launched again with other params.
+```
+
+**Opening an app at a place.** A viewer URL opens an `rn-plugin` app with a query:
+
+```
+/apps/<appId>?<key>=<value>&…        /apps/notifications?section=settings&settingsPage=phone
+```
+
+The shell opens the app and passes the query as the app's entry path `/?<query>` (`initialPath`) and through `useKitLaunchParams()`. A link with no query (`/apps/<appId>`) opens the app at its root. An app the hub does not offer, or one that is not an `rn-plugin`, lands on the Viewer home. Values are strings; empty ones are dropped. Deep links, push taps and the hub's link builder use this shape (`src/apps/app-launch-link.ts`).

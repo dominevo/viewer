@@ -218,6 +218,9 @@ export type { KitStorage } from './kit-storage-model.js'
 /** The window width from which a kit table shows real columns and a page may use a side-by-side layout (720). */
 export { WIDE_TABLE_MIN_WIDTH as KIT_WIDE_BREAKPOINT } from '../components/ui/data-list-table-model.js'
 export { useNonRestorableRoute } from './remembering-navigation.js'
+// Host API 10: this phone's push status, a test push to it, and the place an app was opened at (planning#1252).
+export { useKitPushStatus, useKitSendTestPush, KIT_TEST_PUSH_MEDIA, type KitPushState, type KitPushStatus, type KitTestPushMedia, type KitTestPushInput, type KitTestPushResult, type KitSendTestPush } from './kit-push.js'
+export { useKitLaunchParams } from './kit-launch.js'
 
 /** The viewer's language setting: the stored preference (`system` | `en` | `it`) and what it resolves to now. Re-renders on change. */
 export function useKitLanguage(): { preference: string; resolved: string } {
