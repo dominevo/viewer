@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.102',
+    date: '2026-12-15',
+    notes: {
+      en: [
+        'Wall fullscreen now uses the whole screen, edge to edge.',
+        'Custom camera sizes on the Wall now apply when you tap Done.',
+        'Drag the edge of the Wall timeline panel to make it bigger or smaller.',
+        'Apps can show formatted text, copy text and share files.',
+      ],
+      it: [
+        'La Wall a schermo intero ora usa tutto lo schermo, da bordo a bordo.',
+        'Le dimensioni personalizzate delle telecamere ora si applicano con Fine.',
+        'Trascina il bordo del pannello timeline della Wall per ridimensionarlo.',
+        'Le app possono mostrare testo formattato, copiare testo e condividere file.',
+      ],
+    },
+  },
+  {
     version: '0.1.101',
     date: '2026-12-15',
     notes: {
