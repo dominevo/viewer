@@ -258,6 +258,7 @@ module.exports = {
   backgroundModes,
   appEntitlements,
   extensionEntitlements,
+  baseExtensionPlist,
   extensionInfoPlist,
   contentExtensionInfoPlist,
   contentExtensionStoryboard,

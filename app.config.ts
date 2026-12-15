@@ -219,6 +219,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         ring: true,
       },
     ],
+    // The system share sheet as an entry (planning#1264): an iOS Share Extension (bundle id `<bundle id>.ShareTarget`,
+    // the push kit's App Group) and Android ACTION_SEND / ACTION_SEND_MULTIPLE for any file. It opens `<scheme>://share`.
+    ["./modules/push-kit/plugin/share", { appGroup: `group.${bundleIdentifier}`, scheme }],
     // LAN HTTP. Not `android.usesCleartextTraffic` — that key is not on
     // ExpoConfig.Android and fails `tsc --noEmit` (viewer CI typecheck).
     "./plugins/withCleartextTraffic",

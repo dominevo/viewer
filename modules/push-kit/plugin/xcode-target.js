@@ -21,7 +21,8 @@ function listSwift(dir) {
  */
 function addExtensionTarget(project, { options, spec, iosRoot, kitIosDir, version, buildNumber }) {
   const name = spec.name;
-  if (project.pbxTargetByName(name)) return;
+  // A target the writer saved is stored quoted (`name = "X"`); one added in this run is not. Look for both.
+  if (project.pbxTargetByName(name) || project.pbxTargetByName(q(name))) return;
 
   const objects = project.hash.project.objects;
   // `addTarget` writes the embed phase and the app dependency; it needs these
