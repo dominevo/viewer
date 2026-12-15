@@ -37,10 +37,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       en: [
         'The hub now learns the app version right after an update.',
         'A group without an image shows its initial in the notification.',
+        'The live view in a notification plays sound when you tap the speaker.',
       ],
       it: [
         "L'hub ora riceve la versione dell'app subito dopo un aggiornamento.",
         "Un gruppo senza immagine mostra la sua iniziale nella notifica.",
+        "La diretta nella notifica ha l'audio quando tocchi l'altoparlante.",
       ],
     },
   },
