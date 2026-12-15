@@ -33,7 +33,8 @@ vi.mock('../../data/cap-query.js', () => ({
   },
 }))
 
-const { useKitPushStatus, useKitSendTestPush } = await import('../kit-push.js')
+const { log } = await import('../../lib/logger.js')
+const { useKitPushStatus, useKitSendTestPush, _resetKitPushRefresh } = await import('../kit-push.js')
 const { useNotificationsStore } = await import('../../notifications/notifications-store.js')
 const { useRegistrationStatus, syncPushRegistration } = await import('../../notifications/registration/runtime.js')
 
@@ -43,6 +44,7 @@ const withQueries = ({ children }: { readonly children: React.ReactNode }): Reac
 beforeEach(() => {
   sent.length = 0
   foreground.value = false
+  _resetKitPushRefresh()
   useNotificationsStore.setState({ permission: 'granted', enabled: true, loaded: true })
 })
 afterEach(() => cleanup())
@@ -108,5 +110,24 @@ describe('the foreground refresh', () => {
     })
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(syncPushRegistration).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refresh that rejects is logged as a warning and does not escape', async () => {
+    foreground.value = true
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+    const refresh = vi.fn(async () => {
+      throw new Error('refresh boom')
+    })
+    useNotificationsStore.setState({ refresh })
+    renderHook(() => useKitPushStatus(), { wrapper: withQueries })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    process.off('unhandledRejection', unhandled)
+    expect(warn).toHaveBeenCalledWith('push', 'refresh boom')
+    expect(unhandled).not.toHaveBeenCalled()
+    warn.mockRestore()
   })
 })

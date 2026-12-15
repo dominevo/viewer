@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 
+import { log } from '../lib/logger.js'
 import { useAppForeground } from '../hooks/use-screen-active.js'
 import { notificationsSupported } from '../notifications/native-support.js'
 import { hubRegistrationView } from '../notifications/notifications-row.js'
@@ -48,9 +49,17 @@ function refreshAndSync(refresh: () => Promise<void>): void {
   refreshing = refresh()
     .then(() => syncPushRegistration())
     .then(() => undefined)
+    .catch((error: unknown) => {
+      log.warn('push', error instanceof Error ? error.message : String(error)) // i18n-ok: log detail
+    })
     .finally(() => {
       refreshing = null
     })
+}
+
+/** Test seam: forget an in-flight refresh so one spec cannot inherit another's. */
+export function _resetKitPushRefresh(): void {
+  refreshing = null
 }
 
 function usePushState(): KitPushState {
