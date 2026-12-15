@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.106',
+    date: '2026-12-15',
+    notes: {
+      en: [
+        'General settings open over the current app; closing them returns to it.',
+        'An image opened from a notification can always be closed.',
+        'Apps can now pick and upload files, with drag and drop on desktop.',
+      ],
+      it: [
+        'Le Impostazioni generali si aprono sopra l’app corrente; chiudendole ci torni.',
+        'Un’immagine aperta da una notifica si può sempre chiudere.',
+        'Le app ora possono scegliere e caricare file, con trascinamento su desktop.',
+      ],
+    },
+  },
+  {
     version: '0.1.105',
     date: '2026-12-15',
     notes: {
