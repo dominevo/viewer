@@ -235,6 +235,8 @@ describe('Selector — group header, collapse, focus', () => {
     setTestViewport(PHONE)
     mountScreen(React.createElement(Harness, { groups: TWO_GROUPS, onChange: vi.fn() }))
     await open()
-    await waitFor(() => expect(document.activeElement?.textContent).not.toBe(i18n.t('v2.selector.selectAll')))
+    // the modal's trap focuses late; the sheet lets go at several moments, the last at 600 ms
+    await new Promise((r) => setTimeout(r, 700))
+    expect(document.activeElement?.textContent).not.toBe(i18n.t('v2.selector.selectAll'))
   })
 })

@@ -83,11 +83,22 @@ export function SelectorSurface({
   const searchFocused = search !== undefined && search.autoFocus === true
   useEffect(() => {
     if (Platform.OS !== 'web' || !visible || !sheet || searchFocused) return
-    const timer = setTimeout(() => {
-      const active = typeof document === 'undefined' ? null : document.activeElement
-      if (active instanceof HTMLElement && active.tagName !== 'INPUT') active.blur()
-    }, 0)
-    return () => clearTimeout(timer)
+    // The modal's focus trap lands on the first control a little after mount, so let go at a few
+    // moments; a key press means the owner is navigating and the focus is theirs.
+    let keyed = false
+    const onKey = (): void => {
+      keyed = true
+    }
+    document.addEventListener('keydown', onKey, true)
+    const release = (): void => {
+      const active = document.activeElement
+      if (!keyed && active instanceof HTMLElement && active.tagName !== 'INPUT') active.blur()
+    }
+    const timers = [0, 80, 250, 600].map((ms) => setTimeout(release, ms))
+    return () => {
+      timers.forEach(clearTimeout)
+      document.removeEventListener('keydown', onKey, true)
+    }
   }, [visible, sheet, searchFocused])
 
   // A popover needs the trigger's box; a caller that opens the surface from
