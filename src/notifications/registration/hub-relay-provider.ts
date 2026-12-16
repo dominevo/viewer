@@ -32,8 +32,8 @@ export interface HubRelayProviderDeps {
   readonly attest: RelayAttestPort
   readonly fetch: RelayFetch
   readonly identity: PersonalDeviceIdentity
-  /** The hub's base URL as the app reaches it: where an extension is told to call. Absent or null: none to hand out. */
-  readonly hubBaseUrl?: () => string | null
+  /** An https hub base the extensions can call (planning#1285). Absent or null: none to hand out. */
+  readonly hubBaseUrl?: () => Promise<string | null>
   readonly onError: (message: string, error: unknown) => void
   /** Which step of a register pass failed, and whether the undo ran. No token, key or credential. */
   readonly onInfo?: (message: string, detail: unknown) => void
@@ -59,11 +59,11 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
   }
 
   /** Only the credential's token and expiry are the hub's; the address is this app's own view of the hub. */
-  function credentialOf(minted: HubExtensionCredential | null): { extensionCredential?: ExtensionCredential } {
+  async function credentialOf(minted: HubExtensionCredential | null): Promise<{ extensionCredential?: ExtensionCredential }> {
     if (minted === null) return {}
-    const apiBaseUrl = deps.hubBaseUrl?.() ?? null
+    const apiBaseUrl = (await deps.hubBaseUrl?.()) ?? null
     if (apiBaseUrl === null) {
-      deps.onInfo?.('extension credential not kept', 'no hub address')
+      deps.onInfo?.('extension credential not kept', 'no https hub base for the extensions')
       return {}
     }
     deps.onInfo?.('extension credential minted', `expires ${new Date(minted.expiresAt).toISOString()}`)
@@ -134,7 +134,7 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
           keyFingerprint: request.keyFingerprint,
           relayDeviceId,
           appAttestKeyId,
-          ...credentialOf(stored.value.extensionCredential),
+          ...(await credentialOf(stored.value.extensionCredential)),
         },
       }
     },

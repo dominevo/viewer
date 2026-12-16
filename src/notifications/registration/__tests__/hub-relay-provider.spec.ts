@@ -64,7 +64,7 @@ function setup(options: { hubRegisterPush?: HubPushResult<HubRegisterPushAnswer>
       installationId: async () => 'install-1',
       describe: () => ({ kind: 'phone', model: 'iPhone', osName: 'iOS', osVersion: '19', appVersion: '1.0' }),
     },
-    ...(options.hubBaseUrl === null ? {} : { hubBaseUrl: () => options.hubBaseUrl ?? 'https://hub.example.test' }),
+    ...(options.hubBaseUrl === null ? {} : { hubBaseUrl: async () => options.hubBaseUrl ?? 'https://hub.example.test' }),
     onError,
     onInfo,
   })
@@ -120,7 +120,7 @@ describe('hub relay provider', () => {
     const t = setup({ extensionCredential: { token: 'x', expiresAt: 1_900_000_000_000 }, hubBaseUrl: null })
     const result = await t.provider.register(REQUEST)
     expect(result.ok && 'extensionCredential' in result.registration).toBe(false)
-    expect(t.onInfo).toHaveBeenCalledWith('extension credential not kept', 'no hub address')
+    expect(t.onInfo).toHaveBeenCalledWith('extension credential not kept', 'no https hub base for the extensions')
   })
 
   it('tells the hub to mint only when asked', async () => {
