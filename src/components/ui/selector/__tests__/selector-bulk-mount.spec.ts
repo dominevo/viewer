@@ -231,12 +231,16 @@ describe('Selector — group header, collapse, focus', () => {
     await waitFor(() => expect(row('g0')?.getAttribute('aria-checked')).toBe('true'))
   })
 
-  it('the header Select all is not left focused when the sheet opens', async () => {
+  it('after open, focus is inside the dialog, never on body and never on the Select all pill', async () => {
     setTestViewport(PHONE)
     mountScreen(React.createElement(Harness, { groups: TWO_GROUPS, onChange: vi.fn() }))
     await open()
-    // the modal's trap focuses late; the sheet lets go at several moments, the last at 600 ms
-    await new Promise((r) => setTimeout(r, 700))
-    expect(document.activeElement?.textContent).not.toBe(i18n.t('v2.selector.selectAll'))
+    await waitFor(() => {
+      const dialog = document.body.querySelector('[role="dialog"]')
+      expect(dialog).not.toBeNull()
+      expect(document.activeElement).not.toBe(document.body)
+      expect(dialog?.contains(document.activeElement)).toBe(true)
+      expect(document.activeElement?.textContent).not.toBe(i18n.t('v2.selector.selectAll'))
+    })
   })
 })

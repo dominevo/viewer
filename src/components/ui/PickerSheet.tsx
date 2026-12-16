@@ -38,6 +38,8 @@ export interface PickerSheetSearch {
 
 export interface PickerSheetProps {
   readonly title: string
+  /** Web: initial focus on the dialog itself, not its first header control. */
+  readonly focusDialog?: boolean
   readonly subtitle?: string
   /** Called by a backdrop tap (once the keyboard is down) and the back gesture. */
   readonly onClose: () => void
@@ -60,6 +62,7 @@ export function PickerSheet({
   search,
   children,
   testID,
+  focusDialog = false,
 }: PickerSheetProps): React.JSX.Element {
   const { colors } = useTheme()
   const { t } = useTranslation()
@@ -82,6 +85,7 @@ export function PickerSheet({
   return (
     <SheetModal
       visible
+      focusDialog={focusDialog}
       onClose={onClose}
       scrimColor={colors.scrim}
       backdropLabel={t('v2.common.close')}

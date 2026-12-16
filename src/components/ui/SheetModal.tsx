@@ -32,7 +32,7 @@
  * What it does not own: the card's content, colours and padding — the caller's,
  * through `children` and `sheetStyle`.
  */
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   Modal,
   Platform,
@@ -41,6 +41,7 @@ import {
   useWindowDimensions,
   View,
   type StyleProp,
+  type ViewInstance,
   type ViewStyle,
 } from 'react-native'
 
@@ -146,6 +147,8 @@ const DEFAULT_SCRIM = 'rgba(0,0,0,0.5)'
 
 export interface SheetModalProps {
   readonly visible: boolean
+  /** Web dialog: take initial focus on the dialog itself instead of its first control (a picker whose first control is a header button). */
+  readonly focusDialog?: boolean
   /** Back gesture, Esc on the web, and (unless overridden) a backdrop tap. */
   readonly onClose: () => void
   /** The card. */
@@ -182,6 +185,7 @@ export function SheetModal({
   testID,
   centered = false,
   retain = false,
+  focusDialog = false,
 }: SheetModalProps): React.JSX.Element {
   const presentation = centered ? 'dialog' : sheetPresentation(Platform.OS)
   const isDialog = presentation === 'dialog'
@@ -197,6 +201,18 @@ export function SheetModal({
   const touchStartY = useSharedValue(0)
   const [mounted, setMounted] = useState(visible)
   const [interactive, setInteractive] = useState(visible)
+  // A web dialog that asks for it (`focusDialog`) takes initial focus ITSELF (never body): the dialog is announced, the trap holds, and
+  // no control wears a ring it was never asked for. A control that already holds focus (a search
+  // field) keeps it.
+  const dialogRef = useRef<ViewInstance | null>(null)
+  useEffect(() => {
+    if (!focusDialog || !isDialog || !visible || Platform.OS !== 'web') return
+    const node: unknown = dialogRef.current
+    if (!(node instanceof HTMLElement) || node.contains(document.activeElement)) return
+    // A container, not a control: the card wears no focus outline (RN-web's style type has no outline-style).
+    node.style.outline = 'none'
+    node.focus({ preventScroll: true })
+  }, [focusDialog, isDialog, visible])
 
   useEffect(() => {
     if (isDialog && !retain) return
@@ -269,7 +285,7 @@ export function SheetModal({
   // A sheet covers the bottom bar, so nothing inside it clears the bar's footprint.
   const insetFreeChildren = <BottomNavInsetProvider inset={0}>{children}</BottomNavInsetProvider>
   const card = isDialog ? (
-    <View testID={testID} role="dialog" aria-modal style={[sheetStyle, DIALOG_FRAME]}>
+    <View ref={dialogRef} testID={testID} role="dialog" aria-modal tabIndex={focusDialog ? -1 : undefined} style={[sheetStyle, DIALOG_FRAME]}>
       {insetFreeChildren}
     </View>
   ) : (

@@ -428,6 +428,11 @@ describe('NodePicker / PackagePicker (D637)', () => {
     })
     expect(await dom.findByText('No node matches.')).toBeTruthy()
     expect(dom.queryByText('No device matches.')).toBeNull()
+    // a search unfolds the folded agents group
+    await act(async () => {
+      fireEvent.change(search, { target: { value: 'Agent 3' } })
+    })
+    expect(await dom.findByTestId('device-picker-option-agent-3')).toBeTruthy()
   })
 
   it('the package sheet offers the wrapper even when listPackages does not list it', async () => {

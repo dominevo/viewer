@@ -6,8 +6,8 @@
  * the existing ones, unchanged; this only chooses between them and puts the
  * same parts (search, header action, body) in each.
  */
-import React, { useEffect } from 'react'
-import { Platform, StyleSheet, View } from 'react-native'
+import React from 'react'
+import { StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { SelectorPresentation } from '@dominevo/ui-library/headless'
 
@@ -76,30 +76,7 @@ export function SelectorSurface({
   const { colors } = useTheme()
   const { t } = useTranslation()
 
-  // The web dialog's focus trap lands on the first control (the header's Select all), which then
-  // wears a focus ring nobody asked for. A sheet with no search box has nothing to type into, so
-  // the focus is let go; Tab still walks the controls.
   const sheet = presentation === 'sheet' || anchor === null
-  const searchFocused = search !== undefined && search.autoFocus === true
-  useEffect(() => {
-    if (Platform.OS !== 'web' || !visible || !sheet || searchFocused) return
-    // The modal's focus trap lands on the first control a little after mount, so let go at a few
-    // moments; a key press means the owner is navigating and the focus is theirs.
-    let keyed = false
-    const onKey = (): void => {
-      keyed = true
-    }
-    document.addEventListener('keydown', onKey, true)
-    const release = (): void => {
-      const active = document.activeElement
-      if (!keyed && active instanceof HTMLElement && active.tagName !== 'INPUT') active.blur()
-    }
-    const timers = [0, 80, 250, 600].map((ms) => setTimeout(release, ms))
-    return () => {
-      timers.forEach(clearTimeout)
-      document.removeEventListener('keydown', onKey, true)
-    }
-  }, [visible, sheet, searchFocused])
 
   // A popover needs the trigger's box; a caller that opens the surface from
   // somewhere with none (a picker mounted by its screen) gets the sheet, which
@@ -109,6 +86,7 @@ export function SelectorSurface({
     return (
       <PickerSheet
         title={label}
+        focusDialog={search?.autoFocus !== true}
         onClose={onClose}
         testID={testID}
         {...(search !== undefined ? { search } : {})}
