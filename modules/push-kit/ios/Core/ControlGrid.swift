@@ -3,11 +3,10 @@ import Foundation
 /// The wrapping grid of the control cells under the tile strip: how many columns fit, how tall it gets.
 /// Pure arithmetic, so the extension's height can be computed before any layout pass runs.
 public enum ControlGrid {
-  public static let minCellWidth: Double = 104
   public static let columnGap: Double = 10
   public static let rowGap: Double = 6
   /// The row height at the default text size; the view scales it with Dynamic Type and passes the result in.
-  public static let rowHeight: Double = 52
+  public static let rowHeight: Double = 64
   /// A scaled row never grows past this many times the default, so the grid stays inside the notification.
   public static let maxRowScale: Double = 1.6
 

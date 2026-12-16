@@ -22,9 +22,20 @@ final class ActionIconsTests: XCTestCase {
       ActionIcons.symbol(for: ActionModel(type: .backgroundCall, value: nil, title: "x")), ActionIcons.defaultSymbol)
   }
 
-  func testBuiltActionCarriesTheIcon() {
+  func testOnlyRuleButtonsGetTheDefault() {
+    XCTAssertNil(ActionIcons.symbol(for: ActionModel(type: .openNotification, value: "n", title: "Open")))
+    XCTAssertNil(ActionIcons.symbol(for: ActionModel(type: .navigate, value: "x", title: "Go")))
+    XCTAssertNil(ActionIcons.symbol(for: ActionModel(type: .openNotification, value: "n", title: "Open", typed: true)))
+  }
+
+  // UNNotificationActionIcon does not expose its systemImageName, so the pure mapping is asserted above; this only
+  // checks that an icon is attached exactly when a symbol is mapped.
+  func testBuiltActionCarriesTheIconOnlyWhenMapped() {
     let snooze = ActionModel(type: .snooze, value: nil, title: "Snooze", typed: true, minutes: 30)
     let built = ActionCategoryBuilder.build(categoryId: "c", actions: [snooze], hasToken: false, hasHubAccess: true)
     XCTAssertNotNil(built.category?.actions.first?.icon)
+    let open = ActionModel(type: .openNotification, value: "n", title: "Open")
+    let plain = ActionCategoryBuilder.build(categoryId: "c", actions: [open], hasToken: false)
+    XCTAssertNil(plain.category?.actions.first?.icon)
   }
 }

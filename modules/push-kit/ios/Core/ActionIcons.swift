@@ -37,12 +37,19 @@ public enum ActionIcons {
     }
   }
 
-  /// A rule button with no icon (the field is optional), or one this build does not know.
+  /// A rule button (a background call or webhook the hub's rule defined) with no icon, or one this build does not
+  /// know, gets this. Any other action (open the app, navigate) and a typed action with no mapping get NO icon, as
+  /// before: only a mapped icon value or a typed type adds one.
   public static let defaultSymbol = "hand.tap"
 
+  static func isRuleButton(_ action: ActionModel) -> Bool {
+    !action.typed && (action.type == .backgroundCall || action.type == .webhook)
+  }
+
   public static func symbol(for action: ActionModel) -> String? {
-    if action.typed { return typedSymbol(for: action.type) ?? defaultSymbol }
-    return action.icon.flatMap { ruleSymbols[$0] } ?? defaultSymbol
+    if action.typed { return typedSymbol(for: action.type) }
+    if let icon = action.icon, let mapped = ruleSymbols[icon] { return mapped }
+    return isRuleButton(action) ? defaultSymbol : nil
   }
 
   public static func notificationIcon(for action: ActionModel) -> UNNotificationActionIcon? {

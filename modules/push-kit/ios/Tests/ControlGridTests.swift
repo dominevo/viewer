@@ -11,14 +11,13 @@ final class ControlGridTests: XCTestCase {
 
   func testCellsShareTheUsableWidth() {
     XCTAssertEqual(ControlGrid.cellWidth(width: 390, columns: 2), (390 - 28 - 10) / 2, accuracy: 0.001)
-    XCTAssertGreaterThanOrEqual(ControlGrid.cellWidth(width: 390, columns: 2), ControlGrid.minCellWidth)
   }
 
   func testHeightCountsWrappedRows() {
     XCTAssertEqual(ControlGrid.height(count: 0, width: 390), 0)
-    XCTAssertEqual(ControlGrid.height(count: 2, width: 390), 52 + 8)
-    XCTAssertEqual(ControlGrid.height(count: 3, width: 390), 2 * 52 + 6 + 8, "two columns wrap the third cell")
-    XCTAssertEqual(ControlGrid.height(count: 4, width: 390), 2 * 52 + 6 + 8)
+    XCTAssertEqual(ControlGrid.height(count: 2, width: 390), 64 + 8)
+    XCTAssertEqual(ControlGrid.height(count: 3, width: 390), 2 * 64 + 6 + 8, "two columns wrap the third cell")
+    XCTAssertEqual(ControlGrid.height(count: 4, width: 390), 2 * 64 + 6 + 8)
   }
 
   func testGlyphByFamilyAndState() {
@@ -51,9 +50,9 @@ final class ControlGridTests: XCTestCase {
 
   func testRowHeightIsAParameterAndClamped() {
     XCTAssertEqual(ControlGrid.height(count: 4, width: 390, rowHeight: 70), 2 * 70 + 6 + 8)
-    XCTAssertEqual(ControlGrid.clampedRowHeight(scaled: 40), 52)
-    XCTAssertEqual(ControlGrid.clampedRowHeight(scaled: 60), 60)
-    XCTAssertEqual(ControlGrid.clampedRowHeight(scaled: 200), 52 * 1.6, accuracy: 0.001)
+    XCTAssertEqual(ControlGrid.clampedRowHeight(scaled: 40), 64)
+    XCTAssertEqual(ControlGrid.clampedRowHeight(scaled: 70), 70)
+    XCTAssertEqual(ControlGrid.clampedRowHeight(scaled: 200), 64 * 1.6, accuracy: 0.001)
   }
 
   func testLockedGuardedTapOpensTheAppAndNothingElseDoes() {

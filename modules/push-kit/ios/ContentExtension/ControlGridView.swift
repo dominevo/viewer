@@ -45,7 +45,7 @@ private final class ControlCell: UIControl {
     nameLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold))
     nameLabel.adjustsFontForContentSizeCategory = true
     nameLabel.textColor = .label
-    nameLabel.numberOfLines = 1
+    nameLabel.numberOfLines = 3
     nameLabel.lineBreakMode = .byTruncatingTail
     actionLabel.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11))
     actionLabel.adjustsFontForContentSizeCategory = true
