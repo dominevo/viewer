@@ -25,7 +25,7 @@ import {
   type NcRuleTestResult,
 } from './notification-center.js'
 import { ncClientForTrpc } from './use-notification-center.js'
-import { ncNotConnectedError } from './nc-errors.js'
+import { NcLocalizedError, ncNotConnectedError } from './nc-errors.js'
 
 export interface NcTestRuleVars {
   readonly ruleId: string
@@ -73,15 +73,25 @@ export function withoutActions(rule: NcRuleInput): NcDryRunRule {
   const { actions: _actions, systemEventDelivery, conditions, ...rest } = rule
   const { lockMethods, ...otherConditions } = conditions
   // The mirror keeps `lockMethods` a plain string list (a method the hub adds later must not drop the rule on
-  // load); the hub's input is the method enum, so a dry run is sent only the methods this build knows.
-  const known = lockMethods?.filter(isLockMethod)
-  const sent = { ...otherConditions, ...(known === undefined || known.length === 0 ? {} : { lockMethods: known }) }
+  // load); the hub's input is the method enum. A dry run is NEVER sent an altered rule: dropping a method would
+  // widen it ("any method") or shrink it, and the verdict would not be the rule's. So a method this build cannot
+  // send refuses the dry run.
+  if (lockMethods !== undefined && !lockMethods.every(isLockMethod)) throw new NcDryRunUnknownLockMethodError()
+  const sent = lockMethods === undefined ? otherConditions : { ...otherConditions, lockMethods }
   // The combined-moments delivery (D1019) says WHEN a rule speaks, which a dry
   // run — a verdict on which records match — never reads; the published input
   // type does not know it yet, so it is left out rather than sent.
   return systemEventDelivery === undefined || systemEventDelivery.mode === 'modes'
     ? { ...rest, conditions: sent }
     : { ...rest, conditions: sent, systemEventDelivery }
+}
+
+/** The rule names an unlock method this build does not know: the hub could not be asked the same question. */
+export class NcDryRunUnknownLockMethodError extends NcLocalizedError {
+  constructor() {
+    super('v2.nc.rules.test.dryRun.unknownLockMethod', 'dry run refused: the rule has a lock method this app cannot send')
+    this.name = 'NcDryRunUnknownLockMethodError'
+  }
 }
 
 const LOCK_METHODS: readonly DevicePrincipalMethod[] = ['pin', 'rfid', 'fingerprint', 'finger-vein', 'face', 'biometric', 'manual', 'remote', 'auto', 'schedule', 'unknown']

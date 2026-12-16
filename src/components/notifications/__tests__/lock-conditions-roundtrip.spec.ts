@@ -44,6 +44,16 @@ describe('lock conditions round-trip', () => {
     expect(parsed.lockMethods).toEqual(LOCK_METHODS)
   })
 
+  it('lockUsers.ref keeps the slot the hub writes (an integer deviceId, a userRef) and any extra field', () => {
+    const ref = { deviceId: 7, userRef: 'u-2', futureField: true }
+    expect(NcConditionsSchema.parse({ lockUsers: [{ ref }] }).lockUsers).toEqual([{ ref }])
+  })
+
+  it('lockUsers.ref is the hub shape: a ref without a numeric deviceId is not one the hub ever writes', () => {
+    expect(NcConditionsSchema.safeParse({ lockUsers: [{ ref: { deviceId: 'seven', userRef: 'u' } }] }).success).toBe(false)
+    expect(NcConditionsSchema.safeParse({ lockUsers: [{ ref: { userRef: 'u' } }] }).success).toBe(false)
+  })
+
   it('a rule with an unknown lock method is not dropped', () => {
     expect(NcRuleSchema.safeParse(RULE).success).toBe(true)
   })

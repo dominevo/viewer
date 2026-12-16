@@ -5,6 +5,7 @@
  * gets ok / an error string back, and never sees the ids.
  */
 import { act, cleanup, renderHook } from '@testing-library/react'
+import { TRPCClientError } from '@trpc/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -102,7 +103,10 @@ describe('useKitSendTestPush bucketId (host API 17)', () => {
 
   it('a bucket the person cannot see is a typed failure, not a throw', async () => {
     hub.answer = () => {
-      throw Object.assign(new Error('refused'), { data: { i18n: { code: 'personal-device.bucket-not-found' } } })
+      // The shape the tRPC client really throws: the domain code travels at `data.i18n.code` (HTTP 500).
+      throw new TRPCClientError('refused', {
+        result: { error: { message: 'refused', code: -32603, data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, i18n: { code: 'personal-device.bucket-not-found' } } } },
+      })
     }
     const { result } = renderHook(() => useKitSendTestPush())
     let answer: unknown

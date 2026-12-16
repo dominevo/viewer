@@ -23,7 +23,7 @@ export function useHubVersion(): string | null {
       const system = controller.getSystem()
       if (!system) throw new Error('not connected')
       // Typed call; `hubVersionOf` still parses the answer (an older hub omits the field; non-admins may call it).
-      return hubVersionOf(await capQuery(system.trpcClient as unknown as Record<string, unknown>, 'system', 'getVersion', undefined, { rethrow: true }))
+      return hubVersionOf(await capQuery(system.trpcClient, 'system', 'getVersion', undefined, { rethrow: true }))
     },
   })
   return data ?? null
