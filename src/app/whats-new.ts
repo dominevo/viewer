@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.122',
+    date: '2026-12-16',
+    notes: {
+      en: ['Timeline steps (±10 s, one frame) are logged to find why playback jumps back.'],
+      it: ['I salti della timeline (±10 s, un fotogramma) vengono registrati per capire i riavvolgimenti.'],
+    },
+  },
+  {
     version: '0.1.121',
     date: '2026-12-16',
     notes: {
