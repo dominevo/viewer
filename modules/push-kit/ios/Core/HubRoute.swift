@@ -120,12 +120,58 @@ public enum HubRefusal: Equatable {
     return (object["reason"] as? String) ?? (object["error"] as? String)
   }
 
+  /// What the slot does about this answer: only a 401 that names `revoked`, `expired` or `rotated` acts on it. `scope`
+  /// (a fine credential asked for something it may not do) and an unknown body leave the slot alone. The one mapping
+  /// every hub caller shares (planning#1285).
+  public var slotAction: CredentialRefusal? {
+    guard case .credential(let reason) = self else { return nil }
+    switch reason {
+    case "revoked": return .revoked
+    case "expired": return .drop
+    case "rotated": return .rotated
+    default: return nil
+    }
+  }
+
+  /// Tells `handler` what the slot must do about this answer, with the token that was refused.
+  public func reportRefusal(token: String, to handler: CredentialRefusedHandler?) {
+    if let action = slotAction { handler?(action, token) }
+  }
+
   /// The log category: a status and a short word, never a URL or a body.
   public var logReason: String {
     switch self {
     case .gone: return "gone"
     case .credential(let reason): return "credential-\(reason)"
     case .failed(let status, let reason): return reason.map { "http-\(status)-\($0)" } ?? "http-\(status)"
+    }
+  }
+}
+
+/// What the hub's 401 says about the credential (`reason` in its body): the extension acts on the slot, never on the
+/// app's session.
+public enum CredentialRefusal: Equatable {
+  /// expired: the credential is dead, the slot's copy goes and the app may ask for a new one.
+  case drop
+  /// revoked: the device is gone; the copy goes and a marker stops the app from asking for a new one.
+  case revoked
+  /// rotated: a newer one exists; this copy is marked so the app registers again.
+  case rotated
+}
+
+/// Acts on the credential slot: the refusal, and the token that was refused (the slot is touched only while it still
+/// holds that token).
+public typealias CredentialRefusedHandler = (CredentialRefusal, String) -> Void
+
+extension RegistrationStore {
+  /// The handler that applies a refusal to this slot.
+  public func credentialRefused() -> CredentialRefusedHandler {
+    { refusal, token in
+      switch refusal {
+      case .revoked: try? self.markCredentialRevoked(ifToken: token)
+      case .drop: try? self.clearCredential(ifToken: token)
+      case .rotated: try? self.markCredentialExpired(ifToken: token)
+      }
     }
   }
 }

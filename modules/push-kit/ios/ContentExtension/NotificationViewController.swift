@@ -35,6 +35,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var grantPath: String?
   /// The device credential of the slot that opened this notification; every hub call of the view carries it.
   private var hubCredentials: ApiCredentials?
+  /// Acts on that slot when the hub refuses its credential, whichever call it was (planning#1285).
+  private var onCredentialRefused: CredentialRefusedHandler?
   /// What the pane shows now (tile, state, poster): the same signature again does not restart a clip or a live view.
   private var displayedSignature: String?
   private var notificationID = ""
@@ -191,6 +193,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let config = try? PushKitConfig.load()
     let slot = (content.userInfo[PushKitUserInfo.slot] as? String).map { PushSlot(id: $0) } ?? .legacy
     hubCredentials = config.flatMap { ApiCredentials.stored(config: $0, slot: slot) }
+    onCredentialRefused = config.map { RegistrationStore(config: $0, slot: slot).credentialRefused() }
     let exchangeNow = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grantPath != nil)
     controls?.reset(hasGrant: grantPath != nil)
     controlsFedID = nil
@@ -199,7 +202,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let items = MediaHandOver.items(fromUserInfo: content.userInfo)
     let model = MediaTileModel.build(items: items, hasLive: liveURL != nil || grantPath != nil)
     legacyStill = items.isEmpty ? attachment : nil
-    let prefetcher = MediaPrefetcher(appGroup: config?.appGroup, credentials: hubCredentials, log: log)
+    let prefetcher = MediaPrefetcher(appGroup: config?.appGroup, credentials: hubCredentials, onCredentialRefused: onCredentialRefused, log: log)
     prefetcher.prune(protected: Set(items.map(MediaCache.fileName(for:))))
     var preloaded: [String: URL] = [:]
     if let attachment, let tile = Self.tile(of: attachment.kind, in: model) { preloaded[tile] = attachment.url }
@@ -337,7 +340,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// The pass is asked for at expand (the chips need it) and again whenever the live pane is shown after it
   /// expired; the broker reuses a valid one. Never in the service extension.
   private func acquirePass(_ grant: String, id: String, announceFailure: Bool) {
-    passBroker.pass(id: id, path: grant, credentials: hubCredentials) { [weak self] outcome in
+    passBroker.pass(id: id, path: grant, credentials: hubCredentials, onCredentialRefused: onCredentialRefused) { [weak self] outcome in
       DispatchQueue.main.async {
         guard let self = self else { return }
         self.log.info(outcome.logLine)

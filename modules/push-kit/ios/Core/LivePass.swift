@@ -122,7 +122,8 @@ public final class LivePassBroker {
   }
 
   public func pass(
-    id: String, path: String, credentials: ApiCredentials?, completion: @escaping (LiveGrant.Outcome) -> Void
+    id: String, path: String, credentials: ApiCredentials?, onCredentialRefused: CredentialRefusedHandler? = nil,
+    completion: @escaping (LiveGrant.Outcome) -> Void
   ) {
     if let cached = cache?.read(id: id, now: now()) {
       return completion(LiveGrant.Outcome.cached(cached))
@@ -149,6 +150,7 @@ public final class LivePassBroker {
     lock.unlock()
     LiveGrant.exchange(request, transport: transport, now: now()) { [self] outcome in
       if let pass = outcome.pass { cache?.write(pass, id: id, now: now()) }
+      outcome.refusal?.reportRefusal(token: credentials.token, to: onCredentialRefused)
       lock.lock()
       let callbacks = waiting.removeValue(forKey: id) ?? []
       if outcome.failure == .gone { gone[id] = outcome }

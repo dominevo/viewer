@@ -90,11 +90,14 @@ final class NotificationService: UNNotificationServiceExtension {
     let slot = openedBy ?? candidates.first?.slot ?? .legacy
     // The device credential of that slot: the full payload, the media and the bucket image are all fetched with it.
     let hubCredentials = ApiCredentials.stored(config: config, slot: slot)
+    // Every hub 401 acts on this slot the same way: the one handler for the push, the media and the bucket image.
+    let onCredentialRefused = RegistrationStore(config: config, slot: slot).credentialRefused()
     if payload.more != nil {
       // The full payload is sealed for the same key: only the slot that opened the trimmed one may open it.
       let sameSlot = candidates.filter { $0.slot == slot }
       payload = await PushMore.resolve(
-        payload, userInfo: request.content.userInfo, http: URLSessionHTTP(), credentials: hubCredentials, open: { sealed in
+        payload, userInfo: request.content.userInfo, http: URLSessionHTTP(), credentials: hubCredentials,
+        onCredentialRefused: onCredentialRefused, open: { sealed in
           try PushKeyResolver.decrypt(sealed, candidates: sameSlot).data
         }, log: log)
     }
@@ -116,18 +119,11 @@ final class NotificationService: UNNotificationServiceExtension {
     if let hash = bucket?.assetHash, let imageStore = imageStore {
       await BucketImageFetch.ensure(
         hash: hash, store: imageStore, credentials: hubCredentials,
-        onCredentialRefused: { refusal, token in
-          let registration = RegistrationStore(config: config, slot: slot)
-          switch refusal {
-          case .revoked: try? registration.markCredentialRevoked(ifToken: token)
-          case .drop: try? registration.clearCredential(ifToken: token)
-          case .rotated: try? registration.markCredentialExpired(ifToken: token)
-          }
-        },
+        onCredentialRefused: onCredentialRefused,
         http: URLSessionHTTP(session: URLSessionHTTP.makeSession(request: BucketImageFetch.timeout, resource: BucketImageFetch.timeout)),
         log: log)
     }
-    await attachFirstMedia(payload, credentials: hubCredentials, to: content)
+    await attachFirstMedia(payload, credentials: hubCredentials, onCredentialRefused: onCredentialRefused, to: content)
     dropCategoryIfEmpty(content)
 
     if payload.bucketId != nil, bucket == nil {
@@ -286,14 +282,16 @@ final class NotificationService: UNNotificationServiceExtension {
   /// The collapsed picture: the images first, then a GIF, then another capped item (never audio), each tried
   /// in turn until one attaches, within `AttachmentPlan.budget`.
   private func attachFirstMedia(
-    _ payload: PushPayload, credentials: ApiCredentials?, to content: UNMutableNotificationContent
+    _ payload: PushPayload, credentials: ApiCredentials?, onCredentialRefused: @escaping CredentialRefusedHandler,
+    to content: UNMutableNotificationContent
   ) async {
     let candidates = AttachmentPlan.candidates(from: payload.attachments)
     guard !candidates.isEmpty else { return }
     let outcome = await AttachmentPlan.firstAttachment(
       of: candidates,
       attempt: { candidate, timeout in
-        try await self.fetchAttachment(candidate, credentials: credentials, timeout: timeout)
+        try await self.fetchAttachment(
+          candidate, credentials: credentials, onCredentialRefused: onCredentialRefused, timeout: timeout)
       },
       onFailure: { attempt, candidate, failure in
         log.warning(
@@ -308,8 +306,10 @@ final class NotificationService: UNNotificationServiceExtension {
         "ext": outcome.value.fileExtension])
   }
 
-  private func fetchAttachment(_ candidate: AttachmentCandidate, credentials: ApiCredentials?, timeout: TimeInterval)
-    async throws -> FetchedAttachment
+  private func fetchAttachment(
+    _ candidate: AttachmentCandidate, credentials: ApiCredentials?, onCredentialRefused: CredentialRefusedHandler,
+    timeout: TimeInterval
+  ) async throws -> FetchedAttachment
   {
     guard let credentials = credentials else { throw AttachmentFailure.noCredentials }
     guard
@@ -323,6 +323,7 @@ final class NotificationService: UNNotificationServiceExtension {
     do {
       downloaded = try await Downloader(byteCap: candidate.byteCap, timeout: timeout).download(request)
     } catch let error as DownloadError {
+      error.reportRefusal(token: credentials.token, to: onCredentialRefused)
       throw AttachmentFailure.download(error)
     }
     guard

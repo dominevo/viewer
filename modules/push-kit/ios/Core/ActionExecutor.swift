@@ -113,6 +113,8 @@ public final class ActionExecutor {
   /// The device credential a rule button's POST carries, by slot (an extension credential is fine here, unlike for
   /// the notification API buttons).
   private let hubCredentialsForSlot: ((PushSlot?) -> ApiCredentials?)?
+  /// Acts on a slot's credential when the hub refuses it on a rule button (planning#1285).
+  private let onCredentialRefused: ((PushSlot?, CredentialRefusal, String) -> Void)?
   private let log: PushKitLog?
   private let now: () -> Date
   /// Takes delivered notifications off the screen by request id.
@@ -122,10 +124,12 @@ public final class ActionExecutor {
     intents: PendingIntentStore?, http: HTTPSending, credentials: ApiCredentials?, log: PushKitLog? = nil,
     now: @escaping () -> Date = Date.init, credentialsForSlot: ((PushSlot) -> ApiCredentials?)? = nil,
     hubCredentialsForSlot: ((PushSlot?) -> ApiCredentials?)? = nil,
+    onCredentialRefused: ((PushSlot?, CredentialRefusal, String) -> Void)? = nil,
     removeDelivered: @escaping ([String]) -> Void = { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: $0) }
   ) {
     self.removeDelivered = removeDelivered
     self.hubCredentialsForSlot = hubCredentialsForSlot
+    self.onCredentialRefused = onCredentialRefused
     self.credentialsForSlot = credentialsForSlot
     self.intents = intents
     self.http = http
@@ -141,7 +145,10 @@ public final class ActionExecutor {
     return ActionExecutor(
       intents: PendingIntentStore(config: config), http: URLSessionHTTP(), credentials: credentials(.legacy), log: log,
       credentialsForSlot: credentials,
-      hubCredentialsForSlot: { ApiCredentials.stored(config: config, slot: $0 ?? .legacy) })
+      hubCredentialsForSlot: { ApiCredentials.stored(config: config, slot: $0 ?? .legacy) },
+      onCredentialRefused: { slot, refusal, token in
+        RegistrationStore(config: config, slot: slot ?? .legacy).credentialRefused()(refusal, token)
+      })
   }
 
   public func respond(
@@ -234,6 +241,7 @@ public final class ActionExecutor {
         return .completed
       }
       let refusal = HubRefusal.of(status: response.status, body: response.body)
+      refusal.reportRefusal(token: credentials.token) { self.onCredentialRefused?(slot, $0, $1) }
       log?.warning("the hub refused a rule action", ["status": response.status, "reason": refusal.logReason])
       return .failed(refusal.logReason)
     } catch {

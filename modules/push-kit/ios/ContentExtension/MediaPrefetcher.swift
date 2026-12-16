@@ -8,8 +8,10 @@ final class MediaPrefetcher: @unchecked Sendable {
   private let directory: URL
   private let log: PushKitLog
   private let credentials: ApiCredentials?
+  private let onCredentialRefused: CredentialRefusedHandler?
 
-  init(appGroup: String?, credentials: ApiCredentials?, log: PushKitLog) {
+  init(appGroup: String?, credentials: ApiCredentials?, onCredentialRefused: CredentialRefusedHandler?, log: PushKitLog) {
+    self.onCredentialRefused = onCredentialRefused
     self.credentials = credentials
     let base =
       appGroup.flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }
@@ -53,7 +55,13 @@ final class MediaPrefetcher: @unchecked Sendable {
       throw HubRoute.unavailableReason(path: item.path, credentials: credentials) == "insecure-endpoint"
         ? MediaFetchError.insecureEndpoint : MediaFetchError.badPath
     }
-    let downloaded = try await Downloader(byteCap: item.byteCap).download(request)
+    let downloaded: Downloaded
+    do {
+      downloaded = try await Downloader(byteCap: item.byteCap).download(request)
+    } catch let error as DownloadError {
+      error.reportRefusal(token: credentials.token, to: onCredentialRefused)
+      throw error
+    }
     let manager = FileManager.default
     try manager.createDirectory(
       at: directory, withIntermediateDirectories: true,

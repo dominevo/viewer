@@ -26,6 +26,13 @@ enum DownloadError: Error, Equatable {
   }
 }
 
+extension DownloadError {
+  /// A 401 the hub answered a download with acts on the slot like any other hub call.
+  func reportRefusal(token: String, to handler: CredentialRefusedHandler?) {
+    if case .refused(let refusal) = self { refusal.reportRefusal(token: token, to: handler) }
+  }
+}
+
 struct Downloaded {
   let fileURL: URL
   let mimeType: String?

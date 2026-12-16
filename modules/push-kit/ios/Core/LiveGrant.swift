@@ -46,10 +46,14 @@ public enum LiveGrant {
     public let pass: LivePass?
     /// A redacted line worth a warning (the hub origin did not match the grant's).
     public let warning: String?
+    /// What the hub refused with, when it did: the broker tells the credential slot about a 401.
+    public let refusal: HubRefusal?
 
     public init(
-      liveURL: URL?, failure: Failure?, logLine: String, pass: LivePass? = nil, warning: String? = nil
+      liveURL: URL?, failure: Failure?, logLine: String, pass: LivePass? = nil, warning: String? = nil,
+      refusal: HubRefusal? = nil
     ) {
+      self.refusal = refusal
       self.liveURL = liveURL
       self.failure = failure
       self.logLine = logLine
@@ -160,7 +164,8 @@ public enum LiveGrant {
     let refusal = HubRefusal.of(status: status, body: response.body)
     let failure: Failure = refusal == .gone ? .gone : .unavailable
     return Outcome(
-      liveURL: nil, failure: failure, logLine: "live grant exchange refused: status=\(status) reason=\(refusal.logReason)")
+      liveURL: nil, failure: failure, logLine: "live grant exchange refused: status=\(status) reason=\(refusal.logReason)",
+      refusal: refusal)
   }
 
   /// Runs one POST; `completion` gets the outcome. The request's own URL is the origin the hub base is checked against.

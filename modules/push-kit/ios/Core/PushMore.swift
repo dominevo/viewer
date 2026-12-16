@@ -16,7 +16,7 @@ public enum PushMore {
   /// `open` must be bound to the slot that opened the push: a ciphertext sealed for another slot fails there.
   public static func resolve(
     _ trimmed: PushPayload, userInfo: [AnyHashable: Any], http: HTTPSending, credentials: ApiCredentials?,
-    open: (String) throws -> Data, language: String = ActionTitles.currentLanguage, log: PushKitLog? = nil
+    onCredentialRefused: CredentialRefusedHandler? = nil, open: (String) throws -> Data, language: String = ActionTitles.currentLanguage, log: PushKitLog? = nil
   ) async -> PushPayload {
     guard let raw = trimmed.more else { return trimmed }
     func keep(_ reason: String) -> PushPayload {
@@ -27,7 +27,11 @@ public enum PushMore {
     guard let request = request(path: raw, credentials: credentials) else { return keep(HubRoute.unavailableReason(path: raw, credentials: credentials)) }
     let response: HTTPResponse
     do { response = try await http.exchange(request) } catch { return keep("network") }
-    guard response.status == 200 else { return keep(HubRefusal.of(status: response.status, body: response.body).logReason) }
+    guard response.status == 200 else {
+      let refusal = HubRefusal.of(status: response.status, body: response.body)
+      refusal.reportRefusal(token: credentials.token, to: onCredentialRefused)
+      return keep(refusal.logReason)
+    }
     guard response.body.count <= maxBodyBytes else { return keep("too-large") }
     guard let object = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any],
       let sealed = object["e"] as? String, !sealed.isEmpty

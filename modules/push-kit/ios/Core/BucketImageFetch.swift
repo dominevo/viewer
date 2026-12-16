@@ -9,17 +9,6 @@ public enum BucketImageFetch {
   /// The hub route the app's own foreground sync reads (`bucket-image-download.ts`).
   public static let path = "/addon/provider-personal-devices/bucket-asset"
 
-  /// What the hub's 401 says about the credential (`reason` in its body): the extension acts on the slot, never on
-  /// the app's session.
-  public enum CredentialRefusal: Equatable {
-    /// expired: the credential is dead, the slot's copy goes and the app may ask for a new one.
-    case drop
-    /// revoked: the device is gone; the copy goes and a marker stops the app from asking for a new one.
-    case revoked
-    /// rotated: a newer one exists; this copy is marked so the app registers again.
-    case rotated
-  }
-
   public enum Outcome: Equatable {
     /// The file was already in the app group: nothing was fetched.
     case cached
@@ -54,7 +43,7 @@ public enum BucketImageFetch {
   @discardableResult
   public static func ensure(
     hash: String, store: BucketImageStore, credentials: ApiCredentials?,
-    onCredentialRefused: ((CredentialRefusal, String) -> Void)? = nil, now: Date = Date(),
+    onCredentialRefused: CredentialRefusedHandler? = nil, now: Date = Date(),
     http: HTTPSending, log: PushKitLog? = nil
   ) async -> Outcome {
     if store.url(for: hash) != nil { return .cached }
@@ -77,12 +66,7 @@ public enum BucketImageFetch {
     do { response = try await http.exchange(request) } catch { return fail(PushActionAccess.category(of: error)) }
     if response.status == 401 {
       let reason = refusalReason(response.body)
-      switch reason {
-      case "revoked": onCredentialRefused?(.revoked, credentials.token)
-      case "expired": onCredentialRefused?(.drop, credentials.token)
-      case "rotated": onCredentialRefused?(.rotated, credentials.token)
-      default: break  // scope, or a body this build does not know: the slot is left alone
-      }
+      HubRefusal.credential(reason).reportRefusal(token: credentials.token, to: onCredentialRefused)
       return fail("credential-\(reason)")
     }
     guard response.status == 200 else { return fail(response.status == 429 ? "rate-limited" : "http-\(response.status)") }
