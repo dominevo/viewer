@@ -81,6 +81,7 @@ import { mapRecState } from './rec-state.js'
 import { useSnapshotLink } from '../data/SnapshotOverviewProvider.js'
 import { resolveSnapshotUri } from '../data/snapshot-media-url.js'
 import { log } from '../lib/logger.js'
+import { noteStepCommand, noteStepPlayerCommand } from '../lib/step-trace.js'
 import { PIP_EXIT_SCRIPT } from './pip-foreground.js'
 import { usePipForeground } from './use-pip-foreground.js'
 import { markBoot } from '../connection/boot-timeline.js'
@@ -534,17 +535,20 @@ go();})(); true;`
   // Route a recorded-playback command to the embed's control channel by injecting
   // the guarded script (no-op until the page mounts `window.__dominevoEmbed`).
   const inject = useCallback((cmd: PlaybackCommand): void => {
+    // A command inside a ±10 s / frame press's window is the suspected rewind.
+    noteStepPlayerCommand(deviceId, cmd)
     webViewRef.current?.injectJavaScript(playbackCommandToScript(cmd))
-  }, [])
+  }, [deviceId])
 
   /** Rebuild the SURFACE: a full WebView reload (fresh page → fresh embed →
    *  fresh session). Heavier than the embed's own in-page reconnect, and the
    *  only cure for a page that failed to load or a script that wedged — the two
    *  failures the in-embed retry loop can never recover from. */
   const rebuildSurface = useCallback((): void => {
+    noteStepCommand(deviceId, 'webview-reload')
     setStatus({ state: 'connecting' })
     webViewRef.current?.reload()
-  }, [])
+  }, [deviceId])
 
   /**
    * The in-place camera SWAP (D483).
@@ -719,7 +723,8 @@ go();})(); true;`
       scrubCommit: (epochMs: number, dragId?: string): void =>
         inject({ kind: 'scrubCommit', epochMs, dragId }),
       setRate: (rate: number): void => inject({ kind: 'setRate', rate }),
-      stepFrame: (dir: 1 | -1): void => inject({ kind: 'stepFrame', dir }),
+      stepFrame: (dir: 1 | -1, stepId?: string): void =>
+        inject(stepId === undefined ? { kind: 'stepFrame', dir } : { kind: 'stepFrame', dir, stepId }),
       goLive: (): void => inject({ kind: 'goLive' }),
       timelineWarm: (epochMs: number): void => inject({ kind: 'timelineWarm', epochMs }),
       startLiveCapture: (): void => inject({ kind: 'startLiveCapture' }),

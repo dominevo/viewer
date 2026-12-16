@@ -237,7 +237,7 @@ export interface LiveViewHandle {
    *  dropped server-side at rates ≠ 1). */
   setRate(rate: number): void
   /** Step exactly one frame while paused (server-side AU-exact). */
-  stepFrame(dir: 1 | -1): void
+  stepFrame(dir: 1 | -1, stepId?: string): void
   /** Return to the live edge (leave recorded playback). */
   goLive(): void
   /** Pre-warm the server's scrub cache around `epochMs` (safe while live). */

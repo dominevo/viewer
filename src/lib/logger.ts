@@ -174,6 +174,11 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   'embed:highlight',
   // A grid tile rebuilt its connection, with the reason (stall vs the player's own reconnect).
   'embed:grid-tile',
+  // One ±10 s / one-frame press end to end (`lib/step-trace.ts`, the embed's
+  // `step-watch.ts`): the press, the jog base, the commands that follow it and
+  // the frame the player shows. Bounded per press, silent while playing.
+  'playback:step',
+  'embed:step',
   'live:highlight',
   // Cold-start phase breakdown, once per connect. `LiveViewWebView` has always
   // forwarded this at `info` and it has never been listed here, so it has never

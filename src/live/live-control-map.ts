@@ -29,7 +29,9 @@ export type PlaybackCommand =
   | { kind: 'timelineWarm'; epochMs: number }
   | { kind: 'scrubCommit'; epochMs: number; dragId?: string }
   | { kind: 'setRate'; rate: number }
-  | { kind: 'stepFrame'; dir: 1 | -1 }
+  // `stepId`: the press's correlation id (`lib/step-trace.ts`), logged by the
+  // page next to what it sent and what the hub answered (planning#1295).
+  | { kind: 'stepFrame'; dir: 1 | -1; stepId?: string }
   | { kind: 'goLive' }
   | { kind: 'startLiveCapture' }
   | { kind: 'stopLiveCapture' }
@@ -130,7 +132,10 @@ export function playbackCommandToScript(cmd: PlaybackCommand): string {
           ? `window.__dominevoEmbed.scrubCommit(${cmd.epochMs},${JSON.stringify(cmd.dragId)})`
           : `window.__dominevoEmbed.scrubCommit(${cmd.epochMs})`
       case 'setRate': return `window.__dominevoEmbed.setRate(${cmd.rate})`
-      case 'stepFrame': return `window.__dominevoEmbed.stepFrame(${cmd.dir})`
+      case 'stepFrame':
+        return cmd.stepId !== undefined
+          ? `window.__dominevoEmbed.stepFrame(${cmd.dir},${JSON.stringify(cmd.stepId)})`
+          : `window.__dominevoEmbed.stepFrame(${cmd.dir})`
       case 'goLive': return `window.__dominevoEmbed.goLive()`
       case 'startLiveCapture': return `window.__dominevoEmbed.startLiveCapture()`
       case 'stopLiveCapture': return `window.__dominevoEmbed.stopLiveCapture()`
@@ -169,7 +174,7 @@ export type PlaybackCommandMessage =
   | { readonly kind: 'timelineWarm'; readonly value: number }
   | { readonly kind: 'scrubCommit'; readonly value: number; readonly dragId?: string }
   | { readonly kind: 'setRate'; readonly value: number }
-  | { readonly kind: 'stepFrame'; readonly dir: 1 | -1 }
+  | { readonly kind: 'stepFrame'; readonly dir: 1 | -1; readonly stepId?: string }
   | { readonly kind: 'goLive' }
   | { readonly kind: 'startLiveCapture' }
   | { readonly kind: 'stopLiveCapture' }
@@ -203,11 +208,34 @@ export function playbackCommandToMessage(cmd: PlaybackCommand): PlaybackCommandM
         ? { kind: 'scrubCommit', value: cmd.epochMs, dragId: cmd.dragId }
         : { kind: 'scrubCommit', value: cmd.epochMs }
     case 'setRate': return { kind: 'setRate', value: cmd.rate }
-    case 'stepFrame': return { kind: 'stepFrame', dir: cmd.dir }
+    case 'stepFrame':
+      return cmd.stepId !== undefined
+        ? { kind: 'stepFrame', dir: cmd.dir, stepId: cmd.stepId }
+        : { kind: 'stepFrame', dir: cmd.dir }
     case 'goLive': return { kind: 'goLive' }
     case 'startLiveCapture': return { kind: 'startLiveCapture' }
     case 'stopLiveCapture': return { kind: 'stopLiveCapture' }
     case 'snapshot': return { kind: 'snapshot', id: cmd.id }
     case 'setDevice': return { kind: 'setDevice', value: setDeviceValue(cmd) }
+  }
+}
+
+/**
+ * The kind and the pointer-relevant numbers of a command, for the step trace
+ * (planning#1295): which seek / rate change followed a press, and where to.
+ * Takes either transport's shape — and `unknown`, because the web host's
+ * channel carries commands as a loose union — and returns nothing it cannot
+ * read as a finite number.
+ */
+export function describeStepCommand(command: unknown): { kind: string; epochMs?: number; rate?: number } {
+  if (typeof command !== 'object' || command === null || !('kind' in command)) return { kind: 'unknown' }
+  const kind = typeof command.kind === 'string' ? command.kind : 'unknown'
+  const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+  const epoch = 'epochMs' in command ? num(command.epochMs) : 'value' in command && kind !== 'setRate' ? num(command.value) : undefined
+  const rate = 'rate' in command ? num(command.rate) : 'value' in command && kind === 'setRate' ? num(command.value) : undefined
+  return {
+    kind,
+    ...(epoch === undefined ? {} : { epochMs: epoch }),
+    ...(rate === undefined ? {} : { rate }),
   }
 }

@@ -149,6 +149,7 @@ import {
 } from '@dominevo/ui-library/playback'
 import { evaluateDivergence } from '../recording/position-divergence.js'
 import { log } from '../lib/logger.js'
+import { noteStepCommand, stepLog, stepTracer, type StepKind } from '../lib/step-trace.js'
 import { inPipReturnWindow } from '../live/pip-return-clock.js'
 import { useSystemPip } from '../live/use-system-pip.js'
 import { shouldShowOverlayPlayPause } from './camera-detail/overlay-play-pause.js'
@@ -725,6 +726,13 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     { readonly clipId: string; readonly provider: string; readonly profile?: string } | undefined
   >(undefined)
 
+  // The step trace's view of this screen (planning#1295): the camera the lines
+  // are tagged with, and how many pointer seeks the machine has actually driven.
+  const stepDeviceRef = useRef(deviceId)
+  stepDeviceRef.current = deviceId
+  const sinkSeekCountRef = useRef(0)
+  const lastEmbedStateRef = useRef<string | null>(null)
+
   const sink = useMemo<PlaybackControlSink>(
     () => ({
       scrubStart: (dragId) => {
@@ -733,7 +741,14 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
       scrubTo: (epochMs, hint) =>
         liveRef.current?.scrubTo(epochMs, hint?.mode, hint?.velocityPxPerS),
       scrubCommit: (epochMs, dragId) => liveRef.current?.scrubCommit(epochMs, dragId),
-      seek: (epochMs) => liveRef.current?.seek(epochMs),
+      seek: (epochMs) => {
+        sinkSeekCountRef.current += 1
+        noteStepCommand(stepDeviceRef.current, 'machine→liveRef.seek', {
+          epochMs,
+          hasPlayer: liveRef.current != null,
+        })
+        liveRef.current?.seek(epochMs)
+      },
       // Return to live = REMOUNT the player (fresh WebView → fresh embed → a new
       // WebRTC session at the live edge, killing the old recorded feeder so its
       // stale position reports can't bounce the timeline back). `goLive()` on the
@@ -1181,12 +1196,22 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   )
   const onStepFrame = useCallback(
     (dir: 1 | -1) => {
+      const press = stepTracer.begin(dir === 1 ? 'frame-forward' : 'frame-back')
+      stepLog('press', deviceId, press, {
+        dir,
+        recPaused,
+        speed,
+        mode: playback.state.mode,
+        playhead: playback.state.playhead,
+        active: selectActiveEpoch(playback.state),
+        hasPlayer: liveRef.current != null,
+      })
       // The server treats stepFrame as atomic pause+jog; mirror that state
       // locally without a separate setRate message that can race the jog.
       if (!recPaused) setRecPaused(true)
-      liveRef.current?.stepFrame(dir)
+      liveRef.current?.stepFrame(dir, press.id)
     },
-    [recPaused],
+    [recPaused, speed, playback, deviceId],
   )
 
   // Settling the initial seek. 'adopt' = the embed already honoured the
@@ -1269,6 +1294,14 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const reportClipPlayerState = clipStage.reportPlayerState
   const onEmbedPlaybackState = useCallback(
     (embed: Parameters<typeof playback.reportEmbedState>[0]): void => {
+      // A state the player reports right after a press can flip `recPaused` back
+      // (`playing`), which the next press then reads (planning#1295).
+      // Only a CHANGE: a repeated report must not spend the after-step budget
+      // the seek that explains a rewind needs.
+      if (lastEmbedStateRef.current !== embed) {
+        lastEmbedStateRef.current = embed
+        noteStepCommand(deviceId, 'embed-state', { embed, recPaused })
+      }
       playback.reportEmbedState(embed)
       embedFailedRef.current = embed === 'error'
       // The clip's own wait: the machine ignores `loading` (it adopts only
@@ -1290,7 +1323,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
       // the RN-bridge seek, as this handler always did).
       settleInitialSeek(resolveInitialSeekAction(embed))
     },
-    [playback, settleInitialSeek, reportClipPlayerState],
+    [playback, settleInitialSeek, reportClipPlayerState, deviceId, recPaused],
   )
 
   const [muted, setMuted] = useState(true)
@@ -2825,32 +2858,40 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   // fall back to the indicator's active epoch (seek preview) so the jog never
   // silently no-ops. Debug logging lets on-device captures show exactly why a
   // jog resolved to null when it does.
-  const onJogBack = useCallback(() => {
-    const active = selectActiveEpoch(playback.state)
-    const base = jogBaseFor(playback.state.selectionAnchor !== null, playback.state.playhead, active)
-    const target = jogTarget(base, -1)
-    log.debug('playback:jog', 'jogBack', {
-      playhead: playback.state.playhead,
-      active,
-      base,
-      target,
-      mode: playback.state.mode,
-    })
-    if (target != null) onSeek(target, 'timeline')
-  }, [playback, onSeek])
-  const onJogForward = useCallback(() => {
-    const active = selectActiveEpoch(playback.state)
-    const base = jogBaseFor(playback.state.selectionAnchor !== null, playback.state.playhead, active)
-    const target = jogTarget(base, +1)
-    log.debug('playback:jog', 'jogForward', {
-      playhead: playback.state.playhead,
-      active,
-      base,
-      target,
-      mode: playback.state.mode,
-    })
-    if (target != null) onSeek(target, 'timeline')
-  }, [playback, onSeek])
+  const jog = useCallback(
+    (dir: 1 | -1, kind: StepKind) => {
+      const press = stepTracer.begin(kind)
+      const active = selectActiveEpoch(playback.state)
+      const base = jogBaseFor(playback.state.selectionAnchor !== null, playback.state.playhead, active)
+      const target = jogTarget(base, dir)
+      const jogData = {
+        recPaused,
+        playhead: playback.state.playhead,
+        active,
+        base,
+        target,
+        mode: playback.state.mode,
+        selectionAnchor: playback.state.selectionAnchor,
+      }
+      log.debug('playback:jog', dir === 1 ? 'jogForward' : 'jogBack', jogData)
+      stepLog('press', deviceId, press, jogData)
+      if (target == null) {
+        stepLog('jog-noop', deviceId, press, { why: 'no base or target' })
+        return
+      }
+      const seeksBefore = sinkSeekCountRef.current
+      onSeek(target, 'timeline')
+      // A seek the machine swallowed (its commit dedupe) never reaches the
+      // player: the count says so here, beside the press.
+      stepLog('machine-decision', deviceId, press, {
+        target,
+        machineSeeks: sinkSeekCountRef.current - seeksBefore,
+      })
+    },
+    [playback, onSeek, recPaused, deviceId],
+  )
+  const onJogBack = useCallback(() => jog(-1, 'jog-back'), [jog])
+  const onJogForward = useCallback(() => jog(1, 'jog-forward'), [jog])
 
   // Stream block. Default 16:9, drag-growable; fills the window when
   // fullscreen OR naturally landscape WITHOUT remounting LiveView (single

@@ -72,6 +72,32 @@ const sentMsgs = (ch: FakeChannel): Array<Record<string, unknown>> =>
   ch.sent.map((raw) => JSON.parse(raw) as Record<string, unknown>)
 const sentKinds = (ch: FakeChannel): string[] => sentMsgs(ch).map((m) => m.t as string)
 
+describe('RecordedTrackSession — one-frame step (planning#1295)', () => {
+  it('sends the press id as sid, and omits it without one', () => {
+    const ch = fakeChannel()
+    const s = new RecordedTrackSession({ channel: ch, video: () => fakeVideo() })
+    expect(s.stepFrame(1, 'p-7')).toBe(true)
+    expect(s.stepFrame(-1)).toBe(true)
+    expect(sentMsgs(ch)).toEqual([
+      { t: 'stepFrame', dir: 1, sid: 'p-7' },
+      { t: 'stepFrame', dir: -1 },
+    ])
+  })
+
+  it('a throwing wire observer cannot cost the send its result', () => {
+    const ch = fakeChannel()
+    const s = new RecordedTrackSession({
+      channel: ch,
+      video: () => fakeVideo(),
+      onWire: () => {
+        throw new Error('observer')
+      },
+    })
+    expect(s.stepFrame(1, 'p-8')).toBe(true)
+    expect(sentKinds(ch)).toEqual(['stepFrame'])
+  })
+})
+
 describe('RecordedTrackSession — timeline warm-up', () => {
   it('warm sends the warm-up message pinned to the scrub profile, without touching the pin state', () => {
     const ch = fakeChannel()

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { playbackCommandToMessage, playbackCommandToScript } from '../live-control-map'
+import { describeStepCommand, playbackCommandToMessage, playbackCommandToScript } from '../live-control-map'
 
 describe('playbackCommandToScript', () => {
   it('emits playRecorded with deviceId, epoch, quoted profile', () => {
@@ -72,5 +72,24 @@ describe('playbackCommandToScript', () => {
   })
   it('ends with the trailing true; injection contract', () => {
     expect(playbackCommandToScript({ kind: 'goLive' }).trim().endsWith('true;')).toBe(true)
+  })
+})
+
+describe('step id (planning#1295)', () => {
+  it('rides the script and the message when present, and only then', () => {
+    expect(playbackCommandToScript({ kind: 'stepFrame', dir: 1, stepId: 'p-1' })).toContain('stepFrame(1,"p-1")')
+    expect(playbackCommandToScript({ kind: 'stepFrame', dir: -1 })).toContain('stepFrame(-1)')
+    expect(playbackCommandToMessage({ kind: 'stepFrame', dir: 1, stepId: 'p-1' })).toEqual({ kind: 'stepFrame', dir: 1, stepId: 'p-1' })
+    expect(playbackCommandToMessage({ kind: 'stepFrame', dir: -1 })).toEqual({ kind: 'stepFrame', dir: -1 })
+  })
+
+  it('describeStepCommand reads either transport shape and refuses junk', () => {
+    expect(describeStepCommand({ kind: 'seek', epochMs: 5 })).toEqual({ kind: 'seek', epochMs: 5 })
+    expect(describeStepCommand({ kind: 'seek', value: 6 })).toEqual({ kind: 'seek', epochMs: 6 })
+    expect(describeStepCommand({ kind: 'setRate', value: 0 })).toEqual({ kind: 'setRate', rate: 0 })
+    expect(describeStepCommand({ kind: 'setRate', rate: 2 })).toEqual({ kind: 'setRate', rate: 2 })
+    expect(describeStepCommand({ kind: 'seek', epochMs: Number.NaN })).toEqual({ kind: 'seek' })
+    expect(describeStepCommand(null)).toEqual({ kind: 'unknown' })
+    expect(describeStepCommand('x')).toEqual({ kind: 'unknown' })
   })
 })

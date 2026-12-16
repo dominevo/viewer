@@ -41,6 +41,9 @@ const EMBED_INFO_SCOPES: ReadonlySet<string> = new Set([
   // A grid tile reconnecting, with the reason (watchdog stall vs the player's own
   // reconnect) — one line per rebuild, backed off by the watchdog (planning#1215).
   'grid-tile',
+  // One one-frame press as the page saw it: the wire message, the hub's first
+  // answers and anything that moved the pointer after (planning#1295).
+  'step',
 ])
 
 /** The level `embed:<scope>` must be logged at by the native host bridge. */

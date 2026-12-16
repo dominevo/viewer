@@ -26,6 +26,7 @@ import { hapticAlert } from '../lib/haptics.js'
 import { coercePlayerHostMessage, type PlayerCommand } from './embed-player-messages.js'
 import { coerceRecordingHostMessage } from '../recording/recording-messages.js'
 import { log } from '../lib/logger.js'
+import { noteStepCommand, noteStepPlayerCommand } from '../lib/step-trace.js'
 import { controlsReadyAnswer } from './mute-inject.js'
 import { createEmbedChannel, registerEmbedChannel } from './embed-channel.js'
 import { useEmbedIframe } from './use-embed-iframe.js'
@@ -243,12 +244,21 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     }
   }, [onPosition, onPresented, onPlaybackState, onServedProfile, onOverlayPress, onClipDuration, onClipAudio, onClipIncomplete, onLiveCaptureError, deviceId, logRouter])
 
-  const { iframeRef, src, postCommand, reload } = useEmbedIframe({
+  const { iframeRef, src, postCommand: postCommandRaw, reload } = useEmbedIframe({
     serverUrl,
     mode: 'player',
     buildConfig,
     onHostMessage,
   })
+  // A command inside a ±10 s / frame press's window is the suspected rewind
+  // (planning#1295); the step command itself is logged by its own press line.
+  const postCommand = useCallback(
+    (command: unknown): void => {
+      noteStepPlayerCommand(deviceId, command)
+      postCommandRaw(command)
+    },
+    [postCommandRaw, deviceId],
+  )
 
   useEffect(() => {
     const channel = createEmbedChannel((command: PlayerCommand) => sendRef.current(command))
@@ -283,9 +293,10 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
    *  session). The only cure for a page that failed to load or a script that
    *  wedged — the failures the embed's own retry loop can never reach. */
   const rebuildSurface = useCallback((): void => {
+    noteStepCommand(deviceId, 'iframe-reload')
     setStatus({ state: 'connecting' })
     reload()
-  }, [reload])
+  }, [reload, deviceId])
 
   // Auto-retry in EVERY case, backing off. The manual affordance (on the host's
   // playback bar) only makes the next attempt sooner.
@@ -348,7 +359,10 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       scrubCommit: (epochMs: number, dragId?: string): void =>
         postCommand(playbackCommandToMessage({ kind: 'scrubCommit', epochMs, dragId })),
       setRate: (rate: number): void => postCommand(playbackCommandToMessage({ kind: 'setRate', rate })),
-      stepFrame: (dir: 1 | -1): void => postCommand(playbackCommandToMessage({ kind: 'stepFrame', dir })),
+      stepFrame: (dir: 1 | -1, stepId?: string): void =>
+        postCommand(
+          playbackCommandToMessage(stepId === undefined ? { kind: 'stepFrame', dir } : { kind: 'stepFrame', dir, stepId }),
+        ),
       goLive: (): void => postCommand(playbackCommandToMessage({ kind: 'goLive' })),
       timelineWarm: (epochMs: number): void =>
         postCommand(playbackCommandToMessage({ kind: 'timelineWarm', epochMs })),

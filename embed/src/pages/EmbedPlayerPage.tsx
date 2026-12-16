@@ -71,6 +71,7 @@ import { useExclusiveIntercom } from '../embed/use-exclusive-intercom'
 import { RecordedTrackSession } from '../playback/recorded-track-session'
 import { createRecordedCommandRouter } from '../playback/recorded-command-router'
 import { fireInitialSeek } from '../playback/initial-seek'
+import { StepWatch } from '../playback/step-watch.js'
 import { createLiveCaptureSession } from '../live/live-capture.js'
 import { takeSnapshot } from '../live/frame-snapshot.js'
 import {
@@ -216,7 +217,7 @@ declare global {
       // timeline opened on (safe while live — pure cache fill).
       timelineWarm: (epochMs: number) => void
       setRate: (rate: number) => void
-      stepFrame: (dir: number) => void
+      stepFrame: (dir: number, stepId?: string) => void
       goLive: () => void
       startLiveCapture: () => void
       stopLiveCapture: () => void
@@ -537,6 +538,7 @@ function EmbedPlayer({
     containerRef: surfaceRef,
     playing: playerState === 'playing',
     onRecover: () => {
+      stepWatchRef.current.note('reconnect', { via: 'stall-watchdog' })
       setReconnectNonce((n) => n + 1)
       emitHost({
         type: 'log',
@@ -547,6 +549,20 @@ function EmbedPlayer({
     },
   })
   const liveProfileRef = useRef<'high' | 'mid' | 'low'>('low')
+  // What the player did around each one-frame press (planning#1295): the host's
+  // press id, the wire traffic and the first answers, then anything that moves
+  // the pointer in the seconds after. Silent outside that window.
+  const stepWatchRef = useRef(
+    new StepWatch({
+      deviceId,
+      now: () => Date.now(),
+      setTimer: (fn, ms) => window.setTimeout(fn, ms),
+      clearTimer: (handle) => {
+        if (typeof handle === 'number') window.clearTimeout(handle)
+      },
+      emit: (msg, data) => emitHost({ type: 'log', scope: 'step', msg, data }),
+    }),
+  )
   // Host command → recorded session, reporting a gap once (D42).
   const commandRouterRef = useRef(
     createRecordedCommandRouter({
@@ -782,7 +798,10 @@ function EmbedPlayer({
       setSnapshot: (next) => setSnapshot(next),
       setMic: (on: boolean) => setActiveMicRef.current(on ? deviceId : null),
       fit: fitBox,
-      reconnect: () => setReconnectNonce((n) => n + 1),
+      reconnect: () => {
+        stepWatchRef.current.note('reconnect', { via: 'host' })
+        setReconnectNonce((n) => n + 1)
+      },
       // Recorded-playback timeline control (D42): every command is a pointer
       // move on the per-viewer session — the track is the only surface.
       playRecorded: (devId, epochMs, profile) => {
@@ -915,9 +934,12 @@ function EmbedPlayer({
         overlayFeed.rate(rate)
         withSession('setRate', (current) => current.setRate(rate))
       },
-      stepFrame: (dir) => {
+      stepFrame: (dir, stepId) => {
         if (dir !== 1 && dir !== -1) return
-        withSession('stepFrame', (current) => current.stepFrame(dir))
+        const watch = stepWatchRef.current
+        watch.begin(stepId, dir, { sessionUp: recordedSessionRef.current !== null })
+        const ran = withSession('stepFrame', (current) => current.stepFrame(dir, stepId))
+        if (!ran) watch.refused('no open session or channel')
       },
       // Go-live: one pointer move — the broker ungates the live feed and
       // replays the GOP pre-buffer from its keyframe, so live resumes
@@ -1045,7 +1067,9 @@ function EmbedPlayer({
           case 'stepFrame': {
             // Accept dir strictly as 1 | -1; anything else is a no-op.
             const dir = command.dir
-            if (dir === 1 || dir === -1) api.stepFrame(dir)
+            if (dir === 1 || dir === -1) {
+              api.stepFrame(dir, typeof command.stepId === 'string' ? command.stepId : undefined)
+            }
             break
           }
           case 'goLive':
@@ -1176,6 +1200,7 @@ function EmbedPlayer({
           // this one — disposing it with the move would leave the operator on
           // the live edge with the host's one re-assert already spent.
           const carried = recordedSessionRef.current?.takeHeld() ?? null
+          stepWatchRef.current.note('session-recreated')
           recordedSessionRef.current?.dispose()
           commandRouterRef.current.resetGap()
           recordedSessionRef.current = new RecordedTrackSession({
@@ -1186,16 +1211,29 @@ function EmbedPlayer({
             onHeldDropped: () => emitHost({ type: 'recState', state: 'error' }),
             // Server playback state + playhead ride the same channel — the
             // page just forwards them to the host chrome.
+            onWire: (msg) => {
+              // A step's own message is already said by `begin`/`refused`.
+              if (msg.t === 'stepFrame') return
+              stepWatchRef.current.note('send', {
+                t: msg.t,
+                epoch: msg.epoch,
+                rate: msg.rate,
+                dragId: msg.dragId,
+              })
+            },
             onState: (state) => {
+              stepWatchRef.current.state(state)
               overlayFeed.state(state)
               emitHost({ type: 'recState', state })
             },
             onPosition: (epochMs) => {
+              stepWatchRef.current.position(epochMs)
               overlayFeed.position(epochMs)
               emitHost({ type: 'position', positionMs: epochMs })
             },
             // The frame on screen, not the send cursor (planning#728 P2).
             onPresented: (epochMs) => {
+              stepWatchRef.current.presented(epochMs)
               overlayFeed.presented(epochMs)
               emitHost({ type: 'presented', positionMs: epochMs })
             },
@@ -1222,13 +1260,17 @@ function EmbedPlayer({
             },
             onFirstFrame: () => emitHost({ type: 'scrubDrawn' }),
             getStats: async () => peerConnectionRef.current?.getStats() ?? null,
-            onLog: (msg, data) =>
+            onLog: (msg, data) => {
+              // Held-move flushes, upgrades and vetoes inside a press window
+              // are the resync candidates; the watch tags them with the press.
+              stepWatchRef.current.note(msg)
               emitHost({
                 type: 'log',
                 scope: msg.startsWith('playback:') ? 'playback' : 'scrub',
                 msg,
                 data,
-              }),
+              })
+            },
           })
           /**
            * Put the pointer on the clip that is WAITING for a channel.

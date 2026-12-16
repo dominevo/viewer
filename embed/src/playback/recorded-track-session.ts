@@ -216,6 +216,12 @@ export interface RecordedTrackSessionDeps {
   readonly onClipIncomplete?: (report: ClipIncompleteReport) => void
   readonly onLog?: (msg: string, data: Record<string, unknown>) => void
   /**
+   * Every message this session puts on the control channel, as it leaves —
+   * the page's `StepWatch` (planning#1295) tags the ones that follow a
+   * one-frame press. Read-only: it cannot change what is sent.
+   */
+  readonly onWire?: (msg: Readonly<Record<string, unknown>>) => void
+  /**
    * The PeerConnection's getStats, when the page has one. With it, a scrub or
    * recorded session logs a 1 s inbound-video line (planning#852).
    */
@@ -692,6 +698,12 @@ export class RecordedTrackSession {
     // old anchor is the stale box after a seek. The next `position` re-anchors.
     if (typeof msg.t === 'string' && ANCHOR_BREAKING.has(msg.t)) this.presentedAnchor = null
     this.deps.channel.send(JSON.stringify(msg))
+    // A diagnostic hook must never cost the send its stats arming or its result.
+    try {
+      this.deps.onWire?.(msg)
+    } catch {
+      // observer failed; the message already left
+    }
     if (typeof msg.t === 'string' && STATS_ARMING.has(msg.t)) this.startStatsSampler()
     return true
   }
@@ -981,8 +993,11 @@ export class RecordedTrackSession {
   }
 
   /** Feed exactly one frame forward/backward (server-side, while paused). */
-  stepFrame(dir: 1 | -1): boolean {
-    return this.send({ t: 'stepFrame', dir })
+  stepFrame(dir: 1 | -1, stepId?: string): boolean {
+    // `sid` is the host's press id (planning#1295). The hub parses control
+    // messages with a stripping zod object, so the unknown field is dropped
+    // there and old and new hubs behave the same.
+    return this.send(stepId === undefined ? { t: 'stepFrame', dir } : { t: 'stepFrame', dir, sid: stepId })
   }
 
   /**
