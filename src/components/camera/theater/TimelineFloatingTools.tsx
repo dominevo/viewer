@@ -286,14 +286,14 @@ function BarDivider(): React.JSX.Element {
   return <View style={[styles.divider, { backgroundColor: colors.border }]} />
 }
 
-interface StepButtonProps {
+export interface StepButtonProps {
   readonly icon: LucideIcon
   readonly label: string
   readonly disabled: boolean
   readonly onPress: () => void
 }
 
-function StepButton({ icon: Icon, label, disabled, onPress }: StepButtonProps) {
+export function StepButton({ icon: Icon, label, disabled, onPress }: StepButtonProps) {
   const { colors } = useTheme()
   return (
     <GlassPressable

@@ -24,6 +24,7 @@ import { clusterCardHeight } from '../cluster-frame-box.js'
 import type { ObjectEvent, PositionedCluster } from '../event-cluster.js'
 import { DEFAULT_ZOOM_INDEX, clampZoomIndex } from '../mock-data.js'
 import { TimelineScroller } from '../TimelineScroller.js'
+import { TimelineZoomControls, zoomControlsBottomInset } from '../TimelineZoomControls.js'
 import { timelineItemToEvent, type TimelineItem } from '../timeline-item.js'
 import { TimelineBodyHost } from './TimelineBodyHost.js'
 import { dayToLoad, mergePagedItems } from './timeline-day-paging.js'
@@ -72,8 +73,13 @@ export interface TimelineProps {
   /** A card was pressed; `item` is the one pressed (the anchor of a merged card). */
   readonly onItemPress?: (item: TimelineItem) => void
   readonly filters?: TimelineFilters
-  /** Zoom level (index into the camera zoom table); default is the camera's default. */
+  /** Zoom level (index into the camera zoom table); default is the camera's default. With `zoomControls` it is the starting level. */
   readonly zoomIndex?: number
+  /**
+   * Draw the camera timeline's `−` range `+` over the axis (host API 16). The Timeline then keeps the level
+   * itself, starting at `zoomIndex` and stepping the camera's own ladder; a new `zoomIndex` prop resets it.
+   */
+  readonly zoomControls?: boolean
   /** Drawn over the empty axis (loading, empty, failed): the consumer says which. */
   readonly overlay?: React.ReactNode
   /**
@@ -117,6 +123,7 @@ export function Timeline({
   onItemPress,
   filters,
   zoomIndex = DEFAULT_ZOOM_INDEX,
+  zoomControls = false,
   overlay,
   loadDay,
   onLoadDayError,
@@ -124,7 +131,10 @@ export function Timeline({
   const { colors } = useTheme()
   const [box, setBox] = useState({ width: 0, height: 0 })
   const [panelOpen, setPanelOpen] = useState(false)
-  const zoom = clampZoomIndex(zoomIndex)
+  const [stepped, setStepped] = useState<{ readonly from: number; readonly index: number } | null>(null)
+  // The level the consumer set wins again the moment it changes it.
+  const zoom = clampZoomIndex(zoomControls && stepped !== null && stepped.from === zoomIndex ? stepped.index : zoomIndex)
+  const onZoomStep = useCallback((index: number): void => setStepped({ from: zoomIndex, index }), [zoomIndex])
   const row = thumbRow ?? merge
 
   const onBodyLayout = useCallback((e: LayoutChangeEvent): void => {
@@ -291,6 +301,7 @@ export function Timeline({
             indicatorOffsetPx={0}
             isLive
             hideActivity
+            contentBottomInset={zoomControls ? zoomControlsBottomInset() : 0}
             enableClusterActions={row}
             holdMenu={false}
             onScroll={onScroll}
@@ -299,6 +310,7 @@ export function Timeline({
             captionFor={handleCaption}
             flatCards={flat}
           />
+          {zoomControls ? <TimelineZoomControls zoomIndex={zoom} onZoomIndexChange={onZoomStep} /> : null}
           {overlay === undefined ? null : (
             <View style={styles.overlay} pointerEvents="box-none">
               {overlay}

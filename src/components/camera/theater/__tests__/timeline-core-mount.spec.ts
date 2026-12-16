@@ -15,6 +15,7 @@ import '../../../../app/i18n.js'
 import { Timeline, type TimelineProps } from '../core/Timeline.js'
 import type { TimelineScrollerProps } from '../TimelineScroller.js'
 import type { TimelineItem } from '../timeline-item.js'
+import { stepZoomIndex } from '../timeline-zoom-step.js'
 
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 
@@ -142,5 +143,30 @@ describe('Timeline core: thumbnail row (host API 16)', () => {
     const cluster = scroller().clusters[0]!
     scroller().onClusterPress(cluster.carouselEvents[1] ?? cluster.anchorEvent, cluster)
     expect(onItemPress).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Timeline core: zoom controls (host API 16)', () => {
+  const START = 0
+  it('draws no controls unless asked', () => {
+    mount({ zoomIndex: START })
+    expect(screen.queryByLabelText('Zoom out')).toBeNull()
+    expect(document.body.querySelector('[data-testid="timeline-zoom-controls"]')).toBeNull()
+  })
+
+  it('+ and - step the camera ladder and the scroller follows; the consumer\'s zoomIndex is the start', () => {
+    const start = START
+    mount({ zoomIndex: start, zoomControls: true })
+    expect(scroller().zoomIndex).toBe(start)
+    const bar = document.body.querySelector('[data-testid="timeline-zoom-controls"]')
+    expect(bar).not.toBeNull()
+    const buttons = [...bar!.querySelectorAll<HTMLElement>('[role="button"]')]
+    expect(buttons).toHaveLength(2)
+    const longer = stepZoomIndex(start, 'longer')
+    const shorter = stepZoomIndex(start, 'shorter')
+    const target = longer ?? shorter
+    expect(target).not.toBeNull()
+    fireEvent.click(buttons[longer === null ? 0 : 1]!)
+    expect(scroller().zoomIndex).toBe(target)
   })
 })
