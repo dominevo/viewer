@@ -43,7 +43,7 @@ public enum ActionIcons {
   public static let defaultSymbol = "hand.tap"
 
   static func isRuleButton(_ action: ActionModel) -> Bool {
-    !action.typed && (action.type == .backgroundCall || action.type == .webhook)
+    !action.typed && (action.type == .backgroundCall || action.type == .webhook || action.type == .rule)
   }
 
   public static func symbol(for action: ActionModel) -> String? {

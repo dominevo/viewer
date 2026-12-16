@@ -1,12 +1,12 @@
 import Foundation
 
-/// A LIVE_GRANT attachment: a one-shot exchange URL that turns into a view-only
-/// live page. The signature in the URL is the credential, so the URL is never
-/// logged and the exchange runs only when the user expands the notification.
+/// A LIVE_GRANT attachment: the hub path `live/<cameraId>/<deliveryId>` the phone POSTs, with its device credential,
+/// to be given a view-only live page. The grant is minted per request and can be asked for again within its window,
+/// so nothing here is single-use; the token it returns is never logged.
 public enum LiveGrant {
-  /// The media type of the attachment; its value is the exchange URL.
+  /// The media type of the attachment; its value is the relative hub path.
   public static let mediaType = "LIVE_GRANT"
-  /// Request timeout, seconds. A 4xx is never retried.
+  /// Request timeout, seconds. A 4xx is final: nothing asks again until the view is shown again.
   public static let timeout: TimeInterval = 10
 
   /// What the hub answered.
@@ -16,9 +16,9 @@ public enum LiveGrant {
   }
 
   public enum Failure: Equatable {
-    /// 410: the grant was used, ran out, or is unknown.
-    case expired
-    /// Anything else: other statuses, a bad body, the network, a timeout.
+    /// 404 unknown|expired, 410: the delivery is gone; the view says it is no longer available.
+    case gone
+    /// Anything else: a refused credential, 403, 409, 503, a bad body, the network, a timeout.
     case unavailable
   }
 
@@ -34,7 +34,7 @@ public enum LiveGrant {
 
   /// The HTTP layer, stubbed in tests.
   public protocol Transport {
-    func post(_ url: URL, timeout: TimeInterval, completion: @escaping (Response) -> Void)
+    func post(_ request: URLRequest, completion: @escaping (Response) -> Void)
   }
 
   public struct Outcome: Equatable {
@@ -44,20 +44,16 @@ public enum LiveGrant {
     public let logLine: String
     /// The token for the control chips, when the hub sent a usable hub origin.
     public let pass: LivePass?
-    /// No HTTP answer came back at all (network, timeout): the only case the grant may be tried again.
-    public let noHTTPAnswer: Bool
     /// A redacted line worth a warning (the hub origin did not match the grant's).
     public let warning: String?
 
     public init(
-      liveURL: URL?, failure: Failure?, logLine: String, pass: LivePass? = nil, noHTTPAnswer: Bool = false,
-      warning: String? = nil
+      liveURL: URL?, failure: Failure?, logLine: String, pass: LivePass? = nil, warning: String? = nil
     ) {
       self.liveURL = liveURL
       self.failure = failure
       self.logLine = logLine
       self.pass = pass
-      self.noHTTPAnswer = noHTTPAnswer
       self.warning = warning
     }
 
@@ -67,9 +63,6 @@ public enum LiveGrant {
         liveURL: LiveGrant.liveURL(for: Session(embedURL: pass.embedURL, shareToken: pass.shareToken)),
         failure: nil, logLine: "live pass from cache", pass: pass)
     }
-
-    /// The grant was already used by this process and no pass was kept.
-    static let consumed = Outcome(liveURL: nil, failure: .expired, logLine: "live grant already used")
   }
 
   /// Applies when the hub omits `expiresAt`: shorter than the 10 minutes a token lives.
@@ -82,9 +75,8 @@ public enum LiveGrant {
     let expiresAt: Double?
     let hubBase: String?
     let deviceId: Int?
-    let error: String?
 
-    enum CodingKeys: String, CodingKey { case embedUrl, shareToken, expiresAt, hubBase, deviceId, error }
+    enum CodingKeys: String, CodingKey { case embedUrl, shareToken, expiresAt, hubBase, deviceId }
 
     init(from decoder: Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -93,12 +85,20 @@ public enum LiveGrant {
       expiresAt = try? c.decode(Double.self, forKey: .expiresAt)
       hubBase = try? c.decode(String.self, forKey: .hubBase)
       deviceId = try? c.decode(Int.self, forKey: .deviceId)
-      error = try? c.decode(String.self, forKey: .error)
     }
   }
 
-  /// https only, like a LIVE page.
-  public static func exchangeURL(_ raw: String) -> URL? { AttachmentPolicy.liveURL(raw) }
+  /// `live/<cameraId>/<deliveryId>`: the only shape a grant path has.
+  public static func segments(of path: String) -> [String]? {
+    guard let parts = HubRoute.segments(of: path), parts.count == 3, parts[0] == "live" else { return nil }
+    return parts
+  }
+
+  public static func request(path: String, credentials: ApiCredentials) -> URLRequest? {
+    segments(of: path).flatMap {
+      HubRoute.request(.pipelineAnalytics, segments: $0, method: "POST", credentials: credentials, timeout: timeout)
+    }
+  }
 
   /// The page to load: the token rides in the fragment, never in a query string.
   public static func liveURL(for session: Session) -> URL? {
@@ -130,8 +130,7 @@ public enum LiveGrant {
 
   public static func outcome(for response: Response, now: Date = Date(), grant: URL? = nil) -> Outcome {
     guard let status = response.status else {
-      return Outcome(
-        liveURL: nil, failure: .unavailable, logLine: "live grant exchange failed: network", noHTTPAnswer: true)
+      return Outcome(liveURL: nil, failure: .unavailable, logLine: "live grant exchange failed: network")
     }
     let body = try? JSONDecoder().decode(Body.self, from: response.body)
     if status == 200 {
@@ -155,17 +154,18 @@ public enum LiveGrant {
       }
       return Outcome(liveURL: nil, failure: .unavailable, logLine: "live grant exchange: status=200 error=bad-body")
     }
-    // Only a short kebab-case code is logged; anything else (a URL, a token) is dropped.
-    let code = body?.error.flatMap { $0.count <= 40 && $0.allSatisfy { $0.isLowercase || $0 == "-" } ? $0 : "other" } ?? "none"
-    let failure: Failure = status == 410 ? .expired : .unavailable
-    return Outcome(liveURL: nil, failure: failure, logLine: "live grant exchange refused: status=\(status) error=\(code)")
+    // Only the hub's short reason words are logged (`HubRefusal`); anything else in the body is dropped.
+    let refusal = HubRefusal.of(status: status, body: response.body)
+    let failure: Failure = refusal == .gone ? .gone : .unavailable
+    return Outcome(
+      liveURL: nil, failure: failure, logLine: "live grant exchange refused: status=\(status) reason=\(refusal.logReason)")
   }
 
-  /// Runs the exchange once; `completion` gets the outcome.
+  /// Runs one POST; `completion` gets the outcome. The request's own URL is the origin the hub base is checked against.
   public static func exchange(
-    _ url: URL, transport: Transport, now: Date = Date(), completion: @escaping (Outcome) -> Void
+    _ request: URLRequest, transport: Transport, now: Date = Date(), completion: @escaping (Outcome) -> Void
   ) {
-    transport.post(url, timeout: timeout) { completion(outcome(for: $0, now: now, grant: url)) }
+    transport.post(request) { completion(outcome(for: $0, now: now, grant: request.url)) }
   }
 
   /// Short text over the still. Two languages, like `FallbackText`.
@@ -174,25 +174,22 @@ public enum LiveGrant {
   ) -> String {
     let italian = preferredLanguages.first.map { $0.lowercased().hasPrefix("it") } ?? false
     switch (failure, italian) {
-    case (.expired, true): return "Live scaduta o già aperta"
-    case (.expired, false): return "Live expired or already opened"
+    case (.gone, true): return "Live non più disponibile"
+    case (.gone, false): return "Live no longer available"
     case (.unavailable, true): return "Live non disponibile"
     case (.unavailable, false): return "Live unavailable"
     }
   }
 }
 
-/// `URLSession` transport: no cookies, no cache, no body, no auth header.
+/// `URLSession` transport: no cookies, no cache, no redirect (the bearer stays on the hub).
 public struct URLSessionLiveGrantTransport: LiveGrant.Transport {
   public init() {}
 
-  public func post(_ url: URL, timeout: TimeInterval, completion: @escaping (LiveGrant.Response) -> Void) {
-    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
-    request.httpMethod = "POST"
-    // The grant URL is a credential: a redirect is never followed, a 3xx is "unavailable".
+  public func post(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
     let configuration = URLSessionConfiguration.ephemeral
-    configuration.timeoutIntervalForRequest = timeout
-    configuration.timeoutIntervalForResource = timeout
+    configuration.timeoutIntervalForRequest = LiveGrant.timeout
+    configuration.timeoutIntervalForResource = LiveGrant.timeout
     let session = URLSession(configuration: configuration, delegate: NoRedirectDelegate(), delegateQueue: nil)
     session.dataTask(with: request) { data, response, _ in
       session.finishTasksAndInvalidate()
@@ -211,21 +208,18 @@ final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate {
   }
 }
 
-/// What the content extension does with the grant of the notification now shown.
-/// The grant is single-use: at most one exchange per notification id, never when
-/// a plain LIVE page is present (the admin test push), and a late answer for a
-/// notification that is no longer displayed is dropped.
+/// What the content extension does with the grant of the notification now shown: ask for the pass at expand unless
+/// a plain LIVE page is present (the admin test push), and drop a late answer for a notification that is no longer
+/// displayed. Asking again is the broker's business (a valid pass is reused, an expired one is re-requested).
 public struct LiveGrantGate {
-  private var exchanged: Set<String> = []
   private var current: String?
 
   public init() {}
 
-  /// Call when a notification is shown. True when its grant must be exchanged now.
+  /// Call when a notification is shown. True when its pass must be asked for now.
   public mutating func show(id: String, hasLiveURL: Bool, hasGrant: Bool) -> Bool {
     current = id
-    guard hasGrant, !hasLiveURL else { return false }
-    return exchanged.insert(id).inserted
+    return hasGrant && !hasLiveURL
   }
 
   /// An answer is applied only while its notification is still the displayed one.
@@ -233,21 +227,18 @@ public struct LiveGrantGate {
 }
 
 extension PushPayload {
-  /// The first https LIVE_GRANT exchange URL.
-  public var liveGrantURL: URL? {
+  /// The first well-formed LIVE_GRANT path.
+  public var liveGrantPath: String? {
     attachments.lazy
       .filter { $0.mediaType == LiveGrant.mediaType }
-      .compactMap { LiveGrant.exchangeURL($0.url) }
-      .first
+      .first { LiveGrant.segments(of: $0.value) != nil }?.value
   }
 }
 
 extension LiveHandOver {
-  public static func grantUserInfoValue(for payload: PushPayload) -> String? {
-    payload.liveGrantURL?.absoluteString
-  }
+  public static func grantUserInfoValue(for payload: PushPayload) -> String? { payload.liveGrantPath }
 
-  public static func grantURL(fromUserInfo userInfo: [AnyHashable: Any]) -> URL? {
-    (userInfo[PushKitUserInfo.liveGrantURL] as? String).flatMap(LiveGrant.exchangeURL)
+  public static func grantPath(fromUserInfo userInfo: [AnyHashable: Any]) -> String? {
+    (userInfo[PushKitUserInfo.liveGrantPath] as? String).flatMap { LiveGrant.segments(of: $0) == nil ? nil : $0 }
   }
 }

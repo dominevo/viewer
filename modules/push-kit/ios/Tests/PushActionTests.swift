@@ -183,7 +183,8 @@ final class PushActionTests: XCTestCase {
 
   // MARK: more
 
-  private let moreURL = "https://hub.example.test/api/push/more/abc"
+  private let moreURL = "push/delivery/d-abc"
+  private let creds = ApiCredentials(endpoint: URL(string: "https://hub.example.test")!, token: "DEVICE-TOKEN")
 
   private func trimmed() throws -> (PushPayload, [AnyHashable: Any]) {
     let info: [AnyHashable: Any] = ["e": "trimmed", "n": n]
@@ -201,15 +202,16 @@ final class PushActionTests: XCTestCase {
     let (payload, info) = try trimmed()
     let http = BodyHTTP()
     http.body = Data(#"{"e":"full-sealed"}"#.utf8)
-    let result = await PushMore.resolve(payload, userInfo: info, http: http, open: { try self.full($0) })
+    let result = await PushMore.resolve(payload, userInfo: info, http: http, credentials: creds, open: { try self.full($0) })
     XCTAssertEqual(result.title, "Full title")
     XCTAssertEqual(result.body, "long body")
     XCTAssertEqual(result.notificationId, payload.notificationId)
     let request = try XCTUnwrap(http.requests.first)
     XCTAssertEqual(request.httpMethod, "GET")
-    XCTAssertEqual(request.url?.absoluteString, moreURL)
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.test/addon/provider-personal-devices/push/delivery/d-abc")
     XCTAssertEqual(request.timeoutInterval, 4)
-    XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+    XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
+    XCTAssertFalse(request.url?.absoluteString.contains("DEVICE-TOKEN") ?? true)
   }
 
   func testMoreFailuresKeepTheTrimmedPayload() async throws {
@@ -219,19 +221,57 @@ final class PushActionTests: XCTestCase {
     let badJSON = BodyHTTP(); badJSON.body = Data("nope".utf8)
     let wrongSlot = BodyHTTP(); wrongSlot.body = Data(#"{"e":"other-slot-sealed"}"#.utf8)
     for http in [notFound, timeout, badJSON, wrongSlot] {
-      let result = await PushMore.resolve(payload, userInfo: info, http: http, open: { try self.full($0) })
+      let result = await PushMore.resolve(payload, userInfo: info, http: http, credentials: creds, open: { try self.full($0) })
       XCTAssertEqual(result, payload)
     }
   }
 
-  func testMoreIsOnlyFetchedOverHttps() async throws {
-    let blob = try JSONSerialization.data(withJSONObject: ["more": "http://hub.example.test/m"])
+  private func payloadWithMore(_ more: String) throws -> (PushPayload, [AnyHashable: Any]) {
+    let blob = try JSONSerialization.data(withJSONObject: ["more": more])
     let info: [AnyHashable: Any] = ["e": "t", "n": n]
-    let payload = try PushPayload.parse(userInfo: info) { _ in blob }
+    return (try PushPayload.parse(userInfo: info) { _ in blob }, info)
+  }
+
+  func testMoreIsNeverFetchedForAnythingButARelativeHubPath() async throws {
+    for more in ["http://hub.example.test/m", "https://hub.example.test/m?sig=S", "/push/delivery/x", "push/../x", "push/delivery/x?a=1"] {
+      let (payload, info) = try payloadWithMore(more)
+      let http = BodyHTTP()
+      let result = await PushMore.resolve(payload, userInfo: info, http: http, credentials: creds, open: { try self.full($0) })
+      XCTAssertEqual(result, payload)
+      XCTAssertTrue(http.requests.isEmpty, more)
+    }
+  }
+
+  func testMoreIsNeverFetchedOverAClearEndpointOrWithoutCredentials() async throws {
+    let (payload, info) = try payloadWithMore("push/delivery/d1")
     let http = BodyHTTP()
-    let result = await PushMore.resolve(payload, userInfo: info, http: http, open: { try self.full($0) })
-    XCTAssertEqual(result, payload)
+    let clear = ApiCredentials(endpoint: URL(string: "http://hub.example.test")!, token: "T")
+    let r1 = await PushMore.resolve(payload, userInfo: info, http: http, credentials: clear, open: { try self.full($0) })
+    let r2 = await PushMore.resolve(payload, userInfo: info, http: http, credentials: nil, open: { try self.full($0) })
+    XCTAssertEqual(r1, payload)
+    XCTAssertEqual(r2, payload)
     XCTAssertTrue(http.requests.isEmpty)
+  }
+
+  func testMoreRefusalsAreLoggedByReasonWithoutTheTokenOrThePath() async throws {
+    let (payload, info) = try payloadWithMore("push/delivery/SECRETDELIVERY")
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("more-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = PushKitLogStore(directory: dir, maxEntries: 50, flushInterval: 60)
+    let http = BodyHTTP()
+    http.status = 401
+    http.body = Data(#"{"reason":"revoked"}"#.utf8)
+    let result = await PushMore.resolve(
+      payload, userInfo: info, http: http, credentials: creds, open: { try self.full($0) },
+      log: PushKitLog(subsystem: "test", source: "nse", store: store))
+    XCTAssertEqual(result, payload)
+    XCTAssertEqual(http.requests.count, 1, "a 4xx is never retried")
+    store.flush()
+    let lines = store.readLogs(source: "nse")
+    XCTAssertEqual(lines.first?.metadata?["reason"], "credential-revoked")
+    let raw = String(describing: lines)
+    XCTAssertFalse(raw.contains("DEVICE-TOKEN"))
+    XCTAssertFalse(raw.contains("SECRETDELIVERY"))
   }
 
   // MARK: review follow-ups
@@ -267,7 +307,7 @@ final class PushActionTests: XCTestCase {
     let http = BodyHTTP()
     http.body = Data(#"{"e":"full-sealed"}"#.utf8)
     let seen = EventLog()
-    let result = await PushMore.resolve(payload, userInfo: info, http: http, open: { sealed in
+    let result = await PushMore.resolve(payload, userInfo: info, http: http, credentials: creds, open: { sealed in
       seen.add(sealed)
       return try JSONSerialization.data(withJSONObject: ["tit": "Full", "act": [["t": "SNOOZE", "v": 10]]])
     })
@@ -283,13 +323,13 @@ final class PushActionTests: XCTestCase {
     let payload = try PushPayload.parse(userInfo: info) { _ in blob }
     let http = BodyHTTP()
     http.body = Data(#"{"e":"x"}"#.utf8)
-    let without = await PushMore.resolve(payload, userInfo: info, http: http, open: { _ in
+    let without = await PushMore.resolve(payload, userInfo: info, http: http, credentials: creds, open: { _ in
       try JSONSerialization.data(withJSONObject: ["tit": "Full"])
     })
     XCTAssertEqual(without.title, "Full")
     XCTAssertEqual(without.hub, "https://hub.example.test")
     XCTAssertEqual(without.capability, "KEY")
-    let own = await PushMore.resolve(payload, userInfo: info, http: http, open: { _ in
+    let own = await PushMore.resolve(payload, userInfo: info, http: http, credentials: creds, open: { _ in
       try JSONSerialization.data(withJSONObject: ["h": "https://other.example.test", "k": "K2"])
     })
     XCTAssertEqual(own.hub, "https://other.example.test")
@@ -300,11 +340,11 @@ final class PushActionTests: XCTestCase {
     let (payload, info) = try trimmed()
     let big = BodyHTTP()
     big.body = Data(#"{"e":"full-sealed","pad":""#.utf8) + Data(repeating: 0x61, count: 256 * 1024) + Data(#""}"#.utf8)
-    let r1 = await PushMore.resolve(payload, userInfo: info, http: big, open: { try self.full($0) })
+    let r1 = await PushMore.resolve(payload, userInfo: info, http: big, credentials: creds, open: { try self.full($0) })
     XCTAssertEqual(r1, payload)
     let empty = BodyHTTP()
     empty.body = Data(#"{"e":""}"#.utf8)
-    let r2 = await PushMore.resolve(payload, userInfo: info, http: empty, open: { _ in try self.full("full-sealed") })
+    let r2 = await PushMore.resolve(payload, userInfo: info, http: empty, credentials: creds, open: { _ in try self.full("full-sealed") })
     XCTAssertEqual(r2, payload)
   }
 

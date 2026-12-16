@@ -9,29 +9,31 @@ final class MediaHandOverTests: XCTestCase {
 
   func testParserAcceptsStillGifAndVideoInOrderAndSplitsAtTheFirstColon() throws {
     let payload = try parse([
-      "IMAGE:https://h.example.com/a.jpg?x=1:2", "GIF:https://h.example.com/a.gif",
-      "VIDEO:https://h.example.com/a.mp4", "IMAGE:https://h.example.com/b.jpg",
+      "IMAGE:media/d1/still", "GIF:media/d1/gif", "VIDEO:media/d1/clip", "IMAGE:media/d1/still/1",
     ])
     let items = MediaHandOver.items(for: payload)
     XCTAssertEqual(items.map(\.kind), [.image, .gif, .video, .image])
-    XCTAssertEqual(items[0].url.absoluteString, "https://h.example.com/a.jpg?x=1:2")
+    XCTAssertEqual(items.map(\.path), ["media/d1/still", "media/d1/gif", "media/d1/clip", "media/d1/still/1"])
+    // A kind that repeats is numbered from zero in the path.
+    XCTAssertEqual(try parse(["AUDIO:media/d1/audio/0"]).attachments.first?.value, "media/d1/audio/0")
   }
 
   func testLiveIconAndNonWebURLsAreNotMedia() throws {
     let payload = try parse([
-      "LIVE:https://h.example.com/embed", "LIVE_GRANT:https://h.example.com/g",
+      "LIVE:https://h.example.com/embed", "LIVE_GRANT:live/7/d1",
       "ICON:https://h.example.com/i.png", "IMAGE:file:///etc/passwd", "IMAGE:javascript:1", "GIF:data:image/gif;base64,AA",
-      "VIDEO:https://h.example.com/ok.mp4",
+      "IMAGE:https://h.example.com/signed.jpg?sig=S", "IMAGE:media/../x", "IMAGE:/media/d1/still",
+      "VIDEO:media/d1/clip",
     ])
     XCTAssertEqual(MediaHandOver.items(for: payload).map(\.kind), [.video])
   }
 
   func testEightItemsAreKeptAndTheNinthIsDroppedAndLogged() throws {
     XCTAssertEqual(MediaHandOver.maxItems, 8)
-    let payload = try parse((0..<9).map { "IMAGE:https://h.example.com/\($0).jpg?sig=SECRETSIG" })
+    let payload = try parse((0..<9).map { "IMAGE:media/SECRETDELIVERY/still/\($0)" })
     let parsed = MediaHandOver.parse(for: payload)
     XCTAssertEqual(parsed.items.count, 8)
-    XCTAssertEqual(parsed.items.last?.url.path, "/7.jpg")
+    XCTAssertEqual(parsed.items.last?.path, "media/SECRETDELIVERY/still/7")
     XCTAssertEqual(parsed.drops, [MediaHandOver.Drop(kind: "IMAGE", reason: .overLimit)])
 
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("drops-\(UUID().uuidString)")
@@ -44,26 +46,25 @@ final class MediaHandOverTests: XCTestCase {
     XCTAssertEqual(lines.first?.metadata?["reason"], "over-limit")
     XCTAssertEqual(lines.first?.metadata?["kind"], "IMAGE")
     let raw = String(describing: lines)
-    XCTAssertFalse(raw.contains("SECRETSIG"))
-    XCTAssertFalse(raw.contains("h.example.com"))
+    XCTAssertFalse(raw.contains("SECRETDELIVERY"))
   }
 
-  func testUnknownKindAndBadURLAreDroppedWithTheirReason() throws {
+  func testUnknownKindAndBadPathAreDroppedWithTheirReason() throws {
     let payload = try parse([
-      "BOGUS:https://h.example.com/a", "IMAGE:file:///etc/passwd", "ICON:https://h.example.com/i.png",
-      "LIVE:https://h.example.com/embed", "GIF:https://h.example.com/a.gif",
+      "BOGUS:media/d1/x", "IMAGE:file:///etc/passwd", "ICON:https://h.example.com/i.png",
+      "LIVE:https://h.example.com/embed", "GIF:media/d1/gif",
     ])
     let parsed = MediaHandOver.parse(for: payload)
     XCTAssertEqual(parsed.items.map(\.kind), [.gif])
     XCTAssertEqual(
       parsed.drops,
-      [MediaHandOver.Drop(kind: "other", reason: .unknownKind), MediaHandOver.Drop(kind: "IMAGE", reason: .badURL)])
+      [MediaHandOver.Drop(kind: "other", reason: .unknownKind), MediaHandOver.Drop(kind: "IMAGE", reason: .badPath)])
   }
 
   func testAudioIsAcceptedAndOrderIsPreserved() throws {
     let payload = try parse([
-      "LIVE_GRANT:https://h.example.com/g", "IMAGE:https://h.example.com/a.jpg", "GIF:https://h.example.com/a.gif",
-      "VIDEO:https://h.example.com/a.mp4", "AUDIO:https://h.example.com/a.m4a", "IMAGE:https://h.example.com/b.jpg",
+      "LIVE_GRANT:live/7/d1", "IMAGE:media/d1/still", "GIF:media/d1/gif",
+      "VIDEO:media/d1/clip", "AUDIO:media/d1/audio", "IMAGE:media/d1/still/1",
     ])
     let items = MediaHandOver.items(for: payload)
     XCTAssertEqual(items.map(\.kind), [.image, .gif, .video, .audio, .image])
@@ -74,7 +75,7 @@ final class MediaHandOverTests: XCTestCase {
 
   func testAudioMapsToAnAudioTileAfterTheClipAndNeverIsTheDefault() {
     func item(_ kind: MediaItem.Kind, _ name: String) -> MediaItem {
-      MediaItem(kind: kind, url: URL(string: "https://h.example.com/\(name)")!)
+      MediaItem(kind: kind, path: "media/d1/\(name)")
     }
     let model = MediaTileModel.build(
       items: [item(.image, "s"), item(.audio, "a"), item(.image, "o"), item(.video, "v")], hasLive: true)
@@ -96,28 +97,39 @@ final class MediaHandOverTests: XCTestCase {
   }
 
   func testUserInfoRoundTripKeepsOrderAndRevalidates() throws {
-    let payload = try parse(["IMAGE:https://h.example.com/a.jpg", "GIF:https://h.example.com/a.gif", "VIDEO:https://h.example.com/a.mp4"])
+    let payload = try parse(["IMAGE:media/d1/still", "GIF:media/d1/gif", "VIDEO:media/d1/clip"])
     let value = try XCTUnwrap(MediaHandOver.userInfoValue(for: payload))
-    XCTAssertEqual(value.first, ["kind": "IMAGE", "url": "https://h.example.com/a.jpg"])
+    XCTAssertEqual(value.first, ["kind": "IMAGE", "path": "media/d1/still"])
     let back = MediaHandOver.items(fromUserInfo: [PushKitUserInfo.media: value])
     XCTAssertEqual(back, MediaHandOver.items(for: payload))
     // A tampered entry is dropped on the way in.
-    let tampered: [[String: String]] = [["kind": "IMAGE", "url": "file:///x"], ["kind": "BOGUS", "url": "https://h.example.com/a"], ["kind": "GIF"]]
+    let tampered: [[String: String]] = [["kind": "IMAGE", "path": "file:///x"], ["kind": "IMAGE", "url": "https://h.example.com/a.jpg"], ["kind": "BOGUS", "path": "media/d1/x"], ["kind": "GIF"]]
     XCTAssertTrue(MediaHandOver.items(fromUserInfo: [PushKitUserInfo.media: tampered]).isEmpty)
     XCTAssertTrue(MediaHandOver.items(fromUserInfo: [:]).isEmpty)
   }
 
+  func testMediaRequestIsAGetWithTheBearerHeaderNeverInTheURL() throws {
+    let credentials = ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: "DEVICE-TOKEN")
+    let item = MediaItem(kind: .image, path: "media/d1/still/0")
+    let request = try XCTUnwrap(item.request(credentials: credentials, timeout: 20))
+    XCTAssertEqual(request.httpMethod, "GET")
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/media/d1/still/0")
+    XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
+    XCTAssertFalse(request.url?.absoluteString.contains("DEVICE-TOKEN") ?? true)
+    XCTAssertNil(item.request(credentials: ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "T"), timeout: 20))
+  }
+
   func testCapsFollowTheAttachmentPolicy() {
-    let url = URL(string: "https://h.example.com/a")!
-    XCTAssertEqual(MediaItem(kind: .image, url: url).byteCap, AttachmentPolicy.imageCap)
-    XCTAssertEqual(MediaItem(kind: .gif, url: url).byteCap, AttachmentPolicy.imageCap)
-    XCTAssertEqual(MediaItem(kind: .video, url: url).byteCap, AttachmentPolicy.videoCap)
+    let path = "media/d1/a"
+    XCTAssertEqual(MediaItem(kind: .image, path: path).byteCap, AttachmentPolicy.imageCap)
+    XCTAssertEqual(MediaItem(kind: .gif, path: path).byteCap, AttachmentPolicy.imageCap)
+    XCTAssertEqual(MediaItem(kind: .video, path: path).byteCap, AttachmentPolicy.videoCap)
   }
 }
 
 final class MediaTileModelTests: XCTestCase {
   private func item(_ kind: MediaItem.Kind, _ name: String) -> MediaItem {
-    MediaItem(kind: kind, url: URL(string: "https://h.example.com/\(name)")!)
+    MediaItem(kind: kind, path: "media/d1/\(name)")
   }
 
   func testHubOrderOfClipAndGifDoesNotChangeTheStripOrder() {
@@ -162,24 +174,21 @@ final class MediaTileModelTests: XCTestCase {
 }
 
 final class MediaCacheTests: XCTestCase {
-  func testKeyIsAStableHashOfTheFullURL() {
-    let a = URL(string: "https://h.example.com/a.jpg?t=1")!
-    XCTAssertEqual(MediaCache.key(for: a), MediaCache.key(for: URL(string: "https://h.example.com/a.jpg?t=1")!))
-    XCTAssertNotEqual(MediaCache.key(for: a), MediaCache.key(for: URL(string: "https://h.example.com/a.jpg?t=2")!))
-    XCTAssertEqual(MediaCache.key(for: a).count, 64)
-    // SHA-256 of the string, so a path or a token never reaches the file system.
+  func testKeyIsAStableHashOfTheFullPath() {
+    XCTAssertEqual(MediaCache.key(for: "media/d1/still"), MediaCache.key(for: "media/d1/still"))
+    XCTAssertNotEqual(MediaCache.key(for: "media/d1/still/0"), MediaCache.key(for: "media/d1/still/1"))
+    XCTAssertEqual(MediaCache.key(for: "media/d1/still").count, 64)
+    // SHA-256 of the string, so a delivery id never reaches the file system.
     XCTAssertEqual(
-      MediaCache.key(for: URL(string: "https://a.example/x")!),
+      MediaCache.key(for: "https://a.example/x"),
       "39021306bfa34811afd3241f2fb3c3aa85ffb75aa21c7bd4a6a0abef0e6b3bbd")
   }
 
   func testFileNameUsesTheAllowListedExtension() {
-    let video = MediaItem(kind: .video, url: URL(string: "https://h.example.com/clip")!)
-    XCTAssertTrue(MediaCache.fileName(for: video).hasSuffix(".mp4"))
-    let gif = MediaItem(kind: .gif, url: URL(string: "https://h.example.com/x.exe?f=a.gif")!)
-    XCTAssertTrue(MediaCache.fileName(for: gif).hasSuffix(".gif"))
-    let still = MediaItem(kind: .image, url: URL(string: "https://h.example.com/s.png")!)
-    XCTAssertEqual(MediaCache.fileName(for: still), MediaCache.key(for: still.url) + ".png")
+    XCTAssertTrue(MediaCache.fileName(for: MediaItem(kind: .video, path: "media/d1/clip")).hasSuffix(".mp4"))
+    XCTAssertTrue(MediaCache.fileName(for: MediaItem(kind: .gif, path: "media/d1/gif")).hasSuffix(".gif"))
+    let still = MediaItem(kind: .image, path: "media/d1/still")
+    XCTAssertEqual(MediaCache.fileName(for: still), MediaCache.key(for: still.path) + ".jpg")
     XCTAssertFalse(MediaCache.fileName(for: still).contains("/"))
   }
 

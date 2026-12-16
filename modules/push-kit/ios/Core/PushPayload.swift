@@ -2,7 +2,9 @@ import Foundation
 
 public struct PushAttachment: Equatable {
   public let mediaType: String
-  public let url: String
+  /// A relative hub path (`media/<deliveryId>/still`, `live/<cameraId>/<deliveryId>`) for every kind but `LIVE`,
+  /// whose value is a web page.
+  public let value: String
 }
 
 public enum PushPayloadError: Error, Equatable {
@@ -41,7 +43,7 @@ public struct PushPayload: Equatable {
   public let hub: String?
   /// The per-notification capability (base64url) a typed action presents.
   public let capability: String?
-  /// Present when the push was trimmed: the full payload is fetched from this https URL.
+  /// Present when the push was trimmed: the hub path (`push/delivery/<deliveryId>`) of the full payload.
   public let more: String?
 
   /// `decrypt` receives the sealed string and returns the plaintext JSON bytes.
@@ -111,15 +113,15 @@ public struct PushPayload: Equatable {
     (dictionary["act"] as? [[String: Any]]) ?? (dictionary["a"] as? [[String: Any]]) ?? []
   }
 
-  /// `"IMAGE:https://..."`: split at the FIRST colon only; the URL has more.
+  /// `"IMAGE:media/<id>/still"`: split at the FIRST colon only; a LIVE page URL has more.
   private static func attachments(_ raw: Any?) -> [PushAttachment] {
     guard let items = raw as? [String] else { return [] }
     return items.compactMap { item in
       guard let colon = item.firstIndex(of: ":") else { return nil }
       let mediaType = String(item[item.startIndex..<colon]).uppercased()
-      let url = String(item[item.index(after: colon)...])
-      guard !mediaType.isEmpty, !url.isEmpty else { return nil }
-      return PushAttachment(mediaType: mediaType, url: url)
+      let value = String(item[item.index(after: colon)...])
+      guard !mediaType.isEmpty, !value.isEmpty else { return nil }
+      return PushAttachment(mediaType: mediaType, value: value)
     }
   }
 

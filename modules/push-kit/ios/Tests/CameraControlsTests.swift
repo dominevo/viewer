@@ -9,7 +9,10 @@ private final class StubGrantTransport: LiveGrant.Transport {
   var pending: ((LiveGrant.Response) -> Void)?
   var answer: LiveGrant.Response?
 
-  func post(_ url: URL, timeout: TimeInterval, completion: @escaping (LiveGrant.Response) -> Void) {
+  private(set) var requests: [URLRequest] = []
+
+  func post(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
+    requests.append(request)
     posts += 1
     if let answer { completion(answer) } else { pending = completion }
   }
@@ -138,6 +141,9 @@ final class CameraControlsTests: XCTestCase {
 
   // MARK: the pass
 
+  private let creds = ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: "DEVICE-TOKEN")
+  private let path = "live/7/d1"
+
   private func broker(
     _ transport: StubGrantTransport, store: InMemorySecretStore? = nil, now: Date = t0
   ) -> LivePassBroker {
@@ -145,26 +151,31 @@ final class CameraControlsTests: XCTestCase {
     return LivePassBroker(cache: cache, transport: transport, now: { now })
   }
 
-  private let grant = URL(string: "https://hub.example.com/addon/x/nc-action/g1?exp=1&sig=S")!
-
-  func testOneExchangePerNotificationAcrossExpandAndLiveTap() {
+  func testTheGrantIsAPostWithTheBearerHeaderAndNoCredentialInTheURL() throws {
     let transport = StubGrantTransport()
     transport.answer = .init(status: 200, body: Data(passBody.utf8))
-    let broker = broker(transport)
+    broker(transport).pass(id: "n1", path: path, credentials: creds) { _ in }
+    let request = try XCTUnwrap(transport.requests.first)
+    XCTAssertEqual(request.httpMethod, "POST")
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/live/7/d1")
+    XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
+  }
+
+  func testWithoutCredentialsOrWithABadPathNothingIsPosted() {
+    let transport = StubGrantTransport()
     var seen: [LiveGrant.Outcome] = []
-    broker.pass(id: "n1", grant: grant) { seen.append($0) }  // expand
-    broker.pass(id: "n1", grant: grant) { seen.append($0) }  // LIVE tap, no cache
-    XCTAssertEqual(transport.posts, 1)
-    XCTAssertNotNil(seen[0].pass)
-    XCTAssertEqual(seen[1].failure, .expired, "a grant already used and no pass kept is expired, never a second POST")
+    broker(transport).pass(id: "n1", path: path, credentials: nil) { seen.append($0) }
+    broker(transport).pass(id: "n2", path: "live/7/d1?x=1", credentials: creds) { seen.append($0) }
+    XCTAssertEqual(transport.posts, 0)
+    XCTAssertEqual(seen.map(\.failure), [.unavailable, .unavailable])
   }
 
   func testLiveTapDuringTheExchangeWaitsForTheSameAnswer() {
     let transport = StubGrantTransport()
     let broker = broker(transport)
     var seen: [LiveGrant.Outcome] = []
-    broker.pass(id: "n1", grant: grant) { seen.append($0) }
-    broker.pass(id: "n1", grant: grant) { seen.append($0) }
+    broker.pass(id: "n1", path: path, credentials: creds) { seen.append($0) }
+    broker.pass(id: "n1", path: path, credentials: creds) { seen.append($0) }
     XCTAssertEqual(transport.posts, 1)
     XCTAssertTrue(seen.isEmpty)
     transport.pending?(.init(status: 200, body: Data(passBody.utf8)))
@@ -172,90 +183,74 @@ final class CameraControlsTests: XCTestCase {
     XCTAssertEqual(seen.compactMap(\.pass).count, 2)
   }
 
-  func testCachedPassServesLaterAskersAndAnotherNotificationExchangesAgain() {
+  func testAValidCachedPassIsServedWithoutAskingAgain() {
     let transport = StubGrantTransport()
     transport.answer = .init(status: 200, body: Data(passBody.utf8))
-    let store = InMemorySecretStore()
-    let broker = broker(transport, store: store)
-    broker.pass(id: "n1", grant: grant) { _ in }
+    let broker = broker(transport, store: InMemorySecretStore())
+    broker.pass(id: "n1", path: path, credentials: creds) { _ in }
     var again: LiveGrant.Outcome?
-    broker.pass(id: "n1", grant: grant) { again = $0 }
+    broker.pass(id: "n1", path: path, credentials: creds) { again = $0 }
     XCTAssertEqual(transport.posts, 1)
     XCTAssertEqual(again?.pass?.shareToken, "TOKEN-1")
     XCTAssertNotNil(again?.liveURL)
-    broker.pass(id: "n2", grant: grant) { _ in }
-    XCTAssertEqual(transport.posts, 2)
+    broker.pass(id: "n2", path: path, credentials: creds) { _ in }
+    XCTAssertEqual(transport.posts, 2, "another notification asks for its own pass")
+  }
+
+  func testAnExpiredPassIsAskedForAgainByALaterProcess() {
+    let store = InMemorySecretStore()
+    let first = StubGrantTransport()
+    first.answer = .init(status: 200, body: Data(passBody.utf8))
+    broker(first, store: store).pass(id: "n1", path: path, credentials: creds) { _ in }
+    // a new extension process, an hour later (the pass has expired), same keychain
+    let second = StubGrantTransport()
+    second.answer = .init(status: 200, body: Data(passBody.utf8))
+    var seen: LiveGrant.Outcome?
+    broker(second, store: store, now: t0.addingTimeInterval(3600)).pass(id: "n1", path: path, credentials: creds) { seen = $0 }
+    XCTAssertEqual(second.posts, 1, "shown again after expiry: the grant is requested again")
+    XCTAssertNotNil(seen?.pass)
+  }
+
+  func testAGoneAnswerIsFinalForTheProcessAndNeverRetried() {
+    for status in [404, 410] {
+      let transport = StubGrantTransport()
+      transport.answer = .init(status: status, body: Data(#"{"reason":"expired"}"#.utf8))
+      let b = broker(transport)
+      var seen: [LiveGrant.Outcome] = []
+      b.pass(id: "n1", path: path, credentials: creds) { seen.append($0) }
+      b.pass(id: "n1", path: path, credentials: creds) { seen.append($0) }
+      XCTAssertEqual(transport.posts, 1, "status \(status)")
+      XCTAssertEqual(seen.map(\.failure), [.gone, .gone])
+    }
+  }
+
+  func testACredentialRefusalIsLoggedByReasonAndNotRetriedInALoop() {
+    let transport = StubGrantTransport()
+    transport.answer = .init(status: 401, body: Data(#"{"reason":"rotated"}"#.utf8))
+    var seen: LiveGrant.Outcome?
+    broker(transport).pass(id: "n1", path: path, credentials: creds) { seen = $0 }
+    XCTAssertEqual(transport.posts, 1)
+    XCTAssertEqual(seen?.failure, .unavailable)
+    XCTAssertTrue(seen?.logLine.contains("credential-rotated") ?? false)
+    XCTAssertFalse(seen?.logLine.contains("DEVICE-TOKEN") ?? true)
   }
 
   // MARK: the cache
 
-  func testCacheRoundTripExpiryKeepsTheSpentMarkAndPrunesAfterADay() throws {
+  func testCacheRoundTripExpiryAndPrunesAfterADay() throws {
     let store = InMemorySecretStore()
     let cache = LivePassCache(store: store, servicePrefix: "pk-test")
     let pass = try XCTUnwrap(LiveGrant.outcome(for: .init(status: 200, body: Data(passBody.utf8)), now: t0, grant: grantURL).pass)
-    cache.markConsumed(id: "n1", now: t0)
     cache.write(pass, id: "n1", now: t0)
     XCTAssertEqual(cache.read(id: "n1", now: t0.addingTimeInterval(60)), pass)
     XCTAssertNil(cache.read(id: "other", now: t0))
-    // 10 minutes minus the margin: no longer served, but the entry and the spent mark stay
     XCTAssertNil(cache.read(id: "n1", now: t0.addingTimeInterval(598)))
-    XCTAssertNotNil(store.items["pk-test.livePass.n1"])
-    XCTAssertTrue(cache.isConsumed(id: "n1"))
-    // a record older than a day goes, with its pass, when the next grant is marked
-    cache.markConsumed(id: "new", now: t0.addingTimeInterval(86_401))
+    XCTAssertTrue(cache.hasRecord(id: "n1"))
+    // a record older than a day goes, with its pass, when the next pass is written
+    cache.write(pass, id: "new", now: t0.addingTimeInterval(86_401))
     XCTAssertNil(store.items["pk-test.livePass.n1"])
-    XCTAssertFalse(cache.isConsumed(id: "n1"))
-    XCTAssertTrue(cache.isConsumed(id: "new"))
-  }
-
-  // MARK: spent grants across processes
-
-  func testASpentGrantIsNeverPostedAgainByALaterProcess() {
-    let store = InMemorySecretStore()
-    let first = StubGrantTransport()
-    first.answer = .init(status: 200, body: Data(passBody.utf8))
-    broker(first, store: store).pass(id: "n1", grant: grant) { _ in }
-    // a new extension process, an hour later (the pass has expired), same keychain
-    let second = StubGrantTransport()
-    var seen: LiveGrant.Outcome?
-    broker(second, store: store, now: t0.addingTimeInterval(3600)).pass(id: "n1", grant: grant) { seen = $0 }
-    XCTAssertEqual(second.posts, 0, "an expired pass is not a reason to ask again")
-    XCTAssertEqual(seen?.failure, .expired)
-    XCTAssertNil(seen?.pass)
-  }
-
-  func testTheSpendIsRecordedBeforeTheAnswerAndEvenWhenNoPassIsKept() {
-    let store = InMemorySecretStore()
-    let transport = StubGrantTransport()  // never answers
-    broker(transport, store: store).pass(id: "n1", grant: grant) { _ in }
-    XCTAssertTrue(LivePassCache(store: store, servicePrefix: "pk-test").isConsumed(id: "n1"))
-    // an answer with no hub origin: no pass to cache, the grant is still spent
-    let store2 = InMemorySecretStore()
-    let t2 = StubGrantTransport()
-    t2.answer = .init(status: 200, body: Data(#"{"embedUrl":"https://hub.example.com/e","shareToken":"T"}"#.utf8))
-    broker(t2, store: store2).pass(id: "n1", grant: grant) { _ in }
-    let again = StubGrantTransport()
-    broker(again, store: store2).pass(id: "n1", grant: grant) { _ in }
-    XCTAssertEqual(again.posts, 0)
-  }
-
-  func testOnlyANetworkFailureMayBeTriedAgainAndOnlyOnce() {
-    let store = InMemorySecretStore()
-    let transport = StubGrantTransport()
-    transport.answer = .init(status: nil, body: Data())
-    let b = broker(transport, store: store)
-    b.pass(id: "n1", grant: grant) { _ in }
-    b.pass(id: "n1", grant: grant) { _ in }  // the LIVE tap
-    XCTAssertEqual(transport.posts, 2)
-    b.pass(id: "n1", grant: grant) { _ in }
-    XCTAssertEqual(transport.posts, 2, "one retry only")
-    // any HTTP answer is final, a 503 included
-    let busy = StubGrantTransport()
-    busy.answer = .init(status: 503, body: Data())
-    let b2 = broker(busy, store: InMemorySecretStore())
-    b2.pass(id: "n2", grant: grant) { _ in }
-    b2.pass(id: "n2", grant: grant) { _ in }
-    XCTAssertEqual(busy.posts, 1)
+    XCTAssertFalse(cache.hasRecord(id: "n1"))
+    XCTAssertTrue(cache.hasRecord(id: "new"))
   }
 
   // MARK: the wire, as the hub sends it

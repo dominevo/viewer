@@ -3,36 +3,61 @@ import XCTest
 @testable import PushKitCore
 
 final class LiveGrantTests: XCTestCase {
-  private let grant = "https://hub.example.com/addon/pipeline-analytics/nc-action/g1?exp=1&sig=SECRETSIG"
+  private let path = "live/7/delivery-1"
+  private let credentials = ApiCredentials(
+    endpoint: URL(string: "https://hub.example.com/")!, token: "DEVICE-TOKEN", expiresAt: Date(timeIntervalSince1970: 2_000_000_000))
 
   private func parse(_ attachments: [String]) throws -> PushPayload {
     try PushPayload.parse(userInfo: ["att": attachments, "tit": "Door"]) { _ in Data() }
   }
 
-  func testParsesGrantKeepsImageFirstAndLive() throws {
-    let payload = try parse(["IMAGE:https://hub.example.com/s.jpg", "LIVE_GRANT:\(grant)", "LIVE:https://hub.example.com/l"])
+  // MARK: parse
+
+  func testParsesGrantPathKeepsImageFirstAndLive() throws {
+    let payload = try parse(["IMAGE:media/d1/still", "LIVE_GRANT:\(path)", "LIVE:https://hub.example.com/l"])
     XCTAssertEqual(payload.attachments.map(\.mediaType), ["IMAGE", "LIVE_GRANT", "LIVE"])
-    XCTAssertEqual(payload.liveGrantURL?.absoluteString, grant)
+    XCTAssertEqual(payload.liveGrantPath, path)
     XCTAssertEqual(payload.liveURL?.absoluteString, "https://hub.example.com/l")
     XCTAssertEqual(LiveHandOver.userInfoValue(for: payload), "https://hub.example.com/l")
-    // the grant is not a downloadable attachment
     XCTAssertNil(AttachmentPolicy.byteCap(mediaType: "LIVE_GRANT"))
   }
 
-  func testGrantHttpsOnly() throws {
-    XCTAssertNil(try parse(["LIVE_GRANT:http://hub.example.com/x"]).liveGrantURL)
-    XCTAssertNil(try parse(["LIVE_GRANT:file:///etc/passwd"]).liveGrantURL)
-    XCTAssertNil(try parse(["LIVE_GRANT:nonsense"]).liveGrantURL)
-    XCTAssertNil(try parse(["IMAGE:https://hub.example.com/s.jpg"]).liveGrantURL)
+  func testOnlyALiveCameraDeliveryPathIsAGrant() throws {
+    for bad in [
+      "https://hub.example.com/addon/pipeline-analytics/nc-action/g1?exp=1&sig=S", "live/7", "live/7/d/extra", "media/7/d",
+      "/live/7/d", "live/../d", "live/7/d?x=1", "live//d",
+    ] {
+      XCTAssertNil(try parse(["LIVE_GRANT:\(bad)"]).liveGrantPath, bad)
+    }
+    XCTAssertNil(try parse(["IMAGE:media/d1/still"]).liveGrantPath)
   }
 
   func testHandOverRoundTrip() throws {
-    let value = LiveHandOver.grantUserInfoValue(for: try parse(["LIVE_GRANT:\(grant)"]))
-    XCTAssertEqual(value, grant)
-    XCTAssertEqual(LiveHandOver.grantURL(fromUserInfo: [PushKitUserInfo.liveGrantURL: grant])?.absoluteString, grant)
-    XCTAssertNil(LiveHandOver.grantURL(fromUserInfo: [PushKitUserInfo.liveGrantURL: "http://hub.example.com/x"]))
-    XCTAssertNil(LiveHandOver.grantURL(fromUserInfo: [:]))
+    let value = LiveHandOver.grantUserInfoValue(for: try parse(["LIVE_GRANT:\(path)"]))
+    XCTAssertEqual(value, path)
+    XCTAssertEqual(LiveHandOver.grantPath(fromUserInfo: [PushKitUserInfo.liveGrantPath: path]), path)
+    XCTAssertNil(LiveHandOver.grantPath(fromUserInfo: [PushKitUserInfo.liveGrantPath: "https://hub.example.com/x"]))
+    XCTAssertNil(LiveHandOver.grantPath(fromUserInfo: [:]))
   }
+
+  // MARK: request
+
+  func testRequestIsAPostWithTheBearerAndNothingSecretInTheURL() throws {
+    let request = try XCTUnwrap(LiveGrant.request(path: path, credentials: credentials))
+    XCTAssertEqual(request.httpMethod, "POST")
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/live/7/delivery-1")
+    XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
+    XCTAssertFalse(request.url?.absoluteString.contains("DEVICE-TOKEN") ?? true)
+    XCTAssertNil(request.url?.query)
+  }
+
+  func testRequestRefusesAClearEndpointAndABadPath() {
+    let clear = ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "T")
+    XCTAssertNil(LiveGrant.request(path: path, credentials: clear))
+    XCTAssertNil(LiveGrant.request(path: "live/7", credentials: credentials))
+  }
+
+  // MARK: answers
 
   private func response(_ status: Int?, _ json: String = "") -> LiveGrant.Response {
     LiveGrant.Response(status: status, body: Data(json.utf8))
@@ -54,13 +79,14 @@ final class LiveGrantTests: XCTestCase {
       .unavailable)
   }
 
-  func testErrorClasses() {
+  func testRefusalMapsToTheStateTheViewShows() {
     let cases: [(Int, String, LiveGrant.Failure)] = [
-      (404, "", .unavailable), (405, #"{"error":"method-not-allowed"}"#, .unavailable),
-      (410, #"{"error":"already-used"}"#, .expired), (410, #"{"error":"expired"}"#, .expired),
-      (410, #"{"error":"unknown"}"#, .expired), (409, #"{"error":"camera-gone"}"#, .unavailable),
-      (409, #"{"error":"camera-disabled"}"#, .unavailable), (403, #"{"error":"no-access"}"#, .unavailable),
-      (503, #"{"error":"no-public-endpoint"}"#, .unavailable), (503, #"{"error":"mint-failed"}"#, .unavailable),
+      (404, #"{"reason":"unknown"}"#, .gone), (404, #"{"reason":"expired"}"#, .gone), (410, #"{"reason":"expired"}"#, .gone),
+      (401, #"{"reason":"revoked"}"#, .unavailable), (401, #"{"reason":"rotated"}"#, .unavailable),
+      (403, #"{"reason":"not-owner"}"#, .unavailable), (403, #"{"reason":"no-access"}"#, .unavailable),
+      (409, #"{"reason":"camera-gone"}"#, .unavailable), (409, #"{"reason":"camera-disabled"}"#, .unavailable),
+      (503, #"{"reason":"unavailable"}"#, .unavailable), (503, #"{"reason":"no-public-endpoint"}"#, .unavailable),
+      (503, #"{"reason":"mint-failed"}"#, .unavailable), (405, "", .unavailable),
     ]
     for (status, body, expected) in cases {
       let out = LiveGrant.outcome(for: response(status, body))
@@ -71,45 +97,50 @@ final class LiveGrantTests: XCTestCase {
     XCTAssertEqual(LiveGrant.outcome(for: response(nil)).failure, .unavailable)
   }
 
+  func testA401LogsItsReason() {
+    for reason in ["revoked", "rotated", "expired", "scope"] {
+      let out = LiveGrant.outcome(for: response(401, #"{"reason":"\#(reason)"}"#))
+      XCTAssertTrue(out.logLine.contains("reason=credential-\(reason)"), out.logLine)
+    }
+    XCTAssertTrue(LiveGrant.outcome(for: response(401, "<html>")).logLine.contains("credential-unknown"))
+  }
+
   func testMessagesLocalised() {
-    XCTAssertEqual(LiveGrant.message(for: .expired, preferredLanguages: ["en-US"]), "Live expired or already opened")
+    XCTAssertEqual(LiveGrant.message(for: .gone, preferredLanguages: ["en-US"]), "Live no longer available")
     XCTAssertEqual(LiveGrant.message(for: .unavailable, preferredLanguages: ["en-US"]), "Live unavailable")
-    XCTAssertEqual(LiveGrant.message(for: .expired, preferredLanguages: ["it-IT"]), "Live scaduta o già aperta")
+    XCTAssertEqual(LiveGrant.message(for: .gone, preferredLanguages: ["it-IT"]), "Live non più disponibile")
     XCTAssertEqual(LiveGrant.message(for: .unavailable, preferredLanguages: ["it"]), "Live non disponibile")
   }
 
-  private struct Stub: LiveGrant.Transport {
+  private final class Stub: LiveGrant.Transport {
     let result: LiveGrant.Response
-    let seen: (URL, TimeInterval) -> Void
-    func post(_ url: URL, timeout: TimeInterval, completion: @escaping (LiveGrant.Response) -> Void) {
-      seen(url, timeout)
+    var requests: [URLRequest] = []
+    init(_ result: LiveGrant.Response) { self.result = result }
+    func post(_ request: URLRequest, completion: @escaping (LiveGrant.Response) -> Void) {
+      requests.append(request)
       completion(result)
     }
   }
 
-  func testExchangeUsesTransportOnceWithTimeout() {
-    var calls = 0
-    var timeout: TimeInterval = 0
-    let stub = Stub(result: response(410, #"{"error":"already-used"}"#)) { _, t in calls += 1; timeout = t }
+  func testExchangeSendsTheRequestOnce() throws {
+    let stub = Stub(response(404, #"{"reason":"unknown"}"#))
     var outcome: LiveGrant.Outcome?
-    LiveGrant.exchange(URL(string: grant)!, transport: stub) { outcome = $0 }
-    XCTAssertEqual(calls, 1)
-    XCTAssertEqual(timeout, 10)
-    XCTAssertEqual(outcome?.failure, .expired)
+    LiveGrant.exchange(try XCTUnwrap(LiveGrant.request(path: path, credentials: credentials)), transport: stub) { outcome = $0 }
+    XCTAssertEqual(stub.requests.count, 1)
+    XCTAssertEqual(stub.requests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
+    XCTAssertEqual(outcome?.failure, .gone)
   }
 
-  func testTokenAndSignatureNeverInLogLines() {
+  func testTokenNeverInLogLines() {
     let token = "TOPSECRETTOKEN"
     let outcomes = [
       LiveGrant.outcome(for: response(200, #"{"embedUrl":"https://hub.example.com/e","shareToken":"\#(token)"}"#)),
-      LiveGrant.outcome(for: response(410, #"{"error":"already-used"}"#)),
+      LiveGrant.outcome(for: response(410, #"{"reason":"expired"}"#)),
       LiveGrant.outcome(for: response(nil)),
-      LiveGrant.outcome(for: response(500, #"{"error":"\#(grant)"}"#)),
+      LiveGrant.outcome(for: response(500, #"{"reason":"\#(token)"}"#)),
     ]
     for out in outcomes {
-      let line = PushKitLog.format(out.logLine)
-      XCTAssertFalse(line.contains(token))
-      XCTAssertFalse(line.contains("SECRETSIG"))
+      XCTAssertFalse(PushKitLog.format(out.logLine).contains(token))
       XCTAssertFalse(out.logLine.contains(token))
     }
   }
@@ -122,20 +153,11 @@ final class LiveGrantTests: XCTestCase {
     }
   }
 
-  func testLivePresentMeansGrantNotExchanged() {
+  func testLivePresentMeansGrantNotRequested() {
     var gate = LiveGrantGate()
     XCTAssertFalse(gate.show(id: "a", hasLiveURL: true, hasGrant: true))
     XCTAssertFalse(gate.show(id: "b", hasLiveURL: false, hasGrant: false))
     XCTAssertTrue(gate.show(id: "c", hasLiveURL: false, hasGrant: true))
-  }
-
-  func testAtMostOneExchangePerNotificationId() {
-    var gate = LiveGrantGate()
-    XCTAssertTrue(gate.show(id: "a", hasLiveURL: false, hasGrant: true))
-    XCTAssertFalse(gate.show(id: "a", hasLiveURL: false, hasGrant: true))
-    // a reused controller showing another notification exchanges its own grant
-    XCTAssertTrue(gate.show(id: "b", hasLiveURL: false, hasGrant: true))
-    XCTAssertFalse(gate.show(id: "a", hasLiveURL: false, hasGrant: true))
   }
 
   func testLateAnswerForAnotherNotificationIsDropped() {

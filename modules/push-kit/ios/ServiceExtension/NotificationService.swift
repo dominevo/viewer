@@ -88,11 +88,13 @@ final class NotificationService: UNNotificationServiceExtension {
     }
     // The slot that opened the push serves its attachments and buttons; an unsealed push belongs to the one `f` names.
     let slot = openedBy ?? candidates.first?.slot ?? .legacy
+    // The device credential of that slot: the full payload, the media and the bucket image are all fetched with it.
+    let hubCredentials = ApiCredentials.stored(config: config, slot: slot)
     if payload.more != nil {
       // The full payload is sealed for the same key: only the slot that opened the trimmed one may open it.
       let sameSlot = candidates.filter { $0.slot == slot }
       payload = await PushMore.resolve(
-        payload, userInfo: request.content.userInfo, http: URLSessionHTTP(), open: { sealed in
+        payload, userInfo: request.content.userInfo, http: URLSessionHTTP(), credentials: hubCredentials, open: { sealed in
           try PushKeyResolver.decrypt(sealed, candidates: sameSlot).data
         }, log: log)
     }
@@ -113,7 +115,7 @@ final class NotificationService: UNNotificationServiceExtension {
     let imageStore = BucketImageStore(config: config)
     if let hash = bucket?.assetHash, let imageStore = imageStore {
       await BucketImageFetch.ensure(
-        hash: hash, store: imageStore, credentials: ApiCredentials.stored(config: config, slot: slot),
+        hash: hash, store: imageStore, credentials: hubCredentials,
         onCredentialRefused: { refusal, token in
           let registration = RegistrationStore(config: config, slot: slot)
           switch refusal {
@@ -125,7 +127,7 @@ final class NotificationService: UNNotificationServiceExtension {
         http: URLSessionHTTP(session: URLSessionHTTP.makeSession(request: BucketImageFetch.timeout, resource: BucketImageFetch.timeout)),
         log: log)
     }
-    await attachFirstMedia(payload, to: content)
+    await attachFirstMedia(payload, credentials: hubCredentials, to: content)
     dropCategoryIfEmpty(content)
 
     if payload.bucketId != nil, bucket == nil {
@@ -237,7 +239,7 @@ final class NotificationService: UNNotificationServiceExtension {
     let info = content.userInfo
     let keep = ExtensionCategory.needed(
       hasButtons: info[PushKitUserInfo.buttons] != nil, hasImage: !content.attachments.isEmpty,
-      hasLive: info[PushKitUserInfo.liveURL] != nil, hasGrant: info[PushKitUserInfo.liveGrantURL] != nil,
+      hasLive: info[PushKitUserInfo.liveURL] != nil, hasGrant: info[PushKitUserInfo.liveGrantPath] != nil,
       hasMedia: info[PushKitUserInfo.media] != nil)
     if !keep {
       content.categoryIdentifier = ""
@@ -250,12 +252,12 @@ final class NotificationService: UNNotificationServiceExtension {
   /// A LIVE attachment is a page, not bytes: nothing is downloaded. The URL
   /// travels to the content extension in `userInfo`; any image stays the attachment.
   private func handOverLive(_ payload: PushPayload, to content: UNMutableNotificationContent) {
-    // The grant is only handed over here, never exchanged: it is single-use.
+    // The grant path is only handed over here: the content extension POSTs it when the live pane is shown.
     if let grant = LiveHandOver.grantUserInfoValue(for: payload) {
-      content.userInfo[PushKitUserInfo.liveGrantURL] = grant
-      log.info("live grant handed over, not exchanged", ["host": URL(string: grant)?.host ?? ""])
+      content.userInfo[PushKitUserInfo.liveGrantPath] = grant
+      log.info("live grant handed over, not requested")
     } else if payload.attachments.contains(where: { $0.mediaType == LiveGrant.mediaType }) {
-      log.warning("live grant refused: not an https URL")
+      log.warning("live grant refused: not a live/<camera>/<delivery> path")
     }
     let live = payload.attachments.filter { $0.mediaType == AttachmentPolicy.liveMediaType }
     guard !live.isEmpty else { return }
@@ -283,12 +285,16 @@ final class NotificationService: UNNotificationServiceExtension {
 
   /// The collapsed picture: the images first, then a GIF, then another capped item (never audio), each tried
   /// in turn until one attaches, within `AttachmentPlan.budget`.
-  private func attachFirstMedia(_ payload: PushPayload, to content: UNMutableNotificationContent) async {
+  private func attachFirstMedia(
+    _ payload: PushPayload, credentials: ApiCredentials?, to content: UNMutableNotificationContent
+  ) async {
     let candidates = AttachmentPlan.candidates(from: payload.attachments)
     guard !candidates.isEmpty else { return }
     let outcome = await AttachmentPlan.firstAttachment(
       of: candidates,
-      attempt: { candidate, timeout in try await self.fetchAttachment(candidate, timeout: timeout) },
+      attempt: { candidate, timeout in
+        try await self.fetchAttachment(candidate, credentials: credentials, timeout: timeout)
+      },
       onFailure: { attempt, candidate, failure in
         log.warning(
           "attachment was not added",
@@ -302,19 +308,23 @@ final class NotificationService: UNNotificationServiceExtension {
         "ext": outcome.value.fileExtension])
   }
 
-  private func fetchAttachment(_ candidate: AttachmentCandidate, timeout: TimeInterval) async throws
-    -> FetchedAttachment
+  private func fetchAttachment(_ candidate: AttachmentCandidate, credentials: ApiCredentials?, timeout: TimeInterval)
+    async throws -> FetchedAttachment
   {
-    guard let url = URL(string: candidate.url) else { throw AttachmentFailure.invalidURL }
+    guard let credentials = credentials else { throw AttachmentFailure.noCredentials }
+    guard
+      let request = HubRoute.request(
+        .pipelineAnalytics, path: candidate.path, method: "GET", credentials: credentials, timeout: timeout)
+    else { throw AttachmentFailure.invalidPath }
     let downloaded: Downloaded
     do {
-      downloaded = try await Downloader(byteCap: candidate.byteCap, timeout: timeout).download(url)
+      downloaded = try await Downloader(byteCap: candidate.byteCap, timeout: timeout).download(request)
     } catch let error as DownloadError {
       throw AttachmentFailure.download(error)
     }
     guard
       let fileExtension = AttachmentPolicy.fileExtension(
-        mediaType: candidate.mediaType, urlPath: url.path, mimeType: downloaded.mimeType)
+        mediaType: candidate.mediaType, urlPath: candidate.path, mimeType: downloaded.mimeType)
     else { throw AttachmentFailure.unsupportedType }
     let named = downloaded.fileURL.deletingLastPathComponent().appendingPathComponent("media.\(fileExtension)")
     do { try FileManager.default.moveItem(at: downloaded.fileURL, to: named) } catch {

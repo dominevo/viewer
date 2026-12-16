@@ -31,7 +31,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var grantGate = LiveGrantGate()
   private var session: MediaSession?
   private var liveURL: URL?
-  private var grantURL: URL?
+  /// `live/<cameraId>/<deliveryId>`: POSTed with the device credential when the live pane is shown.
+  private var grantPath: String?
+  /// The device credential of the slot that opened this notification; every hub call of the view carries it.
+  private var hubCredentials: ApiCredentials?
   /// What the pane shows now (tile, state, poster): the same signature again does not restart a clip or a live view.
   private var displayedSignature: String?
   private var notificationID = ""
@@ -184,16 +187,19 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       }
     }
     liveURL = LiveHandOver.url(fromUserInfo: content.userInfo)
-    grantURL = LiveHandOver.grantURL(fromUserInfo: content.userInfo)
-    let exchangeNow = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grantURL != nil)
-    controls?.reset(hasGrant: grantURL != nil)
+    grantPath = LiveHandOver.grantPath(fromUserInfo: content.userInfo)
+    let config = try? PushKitConfig.load()
+    let slot = (content.userInfo[PushKitUserInfo.slot] as? String).map { PushSlot(id: $0) } ?? .legacy
+    hubCredentials = config.flatMap { ApiCredentials.stored(config: $0, slot: slot) }
+    let exchangeNow = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grantPath != nil)
+    controls?.reset(hasGrant: grantPath != nil)
     controlsFedID = nil
 
     // Drops are logged once, by the service extension; this list is what it already accepted.
     let items = MediaHandOver.items(fromUserInfo: content.userInfo)
-    let model = MediaTileModel.build(items: items, hasLive: liveURL != nil || grantURL != nil)
+    let model = MediaTileModel.build(items: items, hasLive: liveURL != nil || grantPath != nil)
     legacyStill = items.isEmpty ? attachment : nil
-    let prefetcher = MediaPrefetcher(appGroup: (try? PushKitConfig.load())?.appGroup, log: log)
+    let prefetcher = MediaPrefetcher(appGroup: config?.appGroup, credentials: hubCredentials, log: log)
     prefetcher.prune(protected: Set(items.map(MediaCache.fileName(for:))))
     var preloaded: [String: URL] = [:]
     if let attachment, let tile = Self.tile(of: attachment.kind, in: model) { preloaded[tile] = attachment.url }
@@ -213,7 +219,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       mediaView.show(fileURL: legacy.url, kind: legacy.kind)
     }
     // The pass is asked for here, at expand: one token serves the chips and the live tile.
-    if exchangeNow, let grant = grantURL { acquirePass(grant, id: id, announceFailure: false) }
+    if exchangeNow, let grant = grantPath { acquirePass(grant, id: id, announceFailure: false) }
   }
 
   /// The tile the notification attachment stands for: the still, else the first item of its kind.
@@ -243,6 +249,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     switch state {
     case .loading: strip.setState(.loading, for: id)
     case .failed: strip.setState(.failed, for: id)
+    case .gone: strip.setState(.gone, for: id)
     case .ready(let url):
       strip.setState(.ready, for: id)
       if let tile = session.model.tile(id: id), tile.kind != .live,
@@ -296,6 +303,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     case .failed?:
       mediaView.showLoading(posterFileURL: tile.posterID == nil ? nil : poster)
       mediaView.showNotice(MediaText.text(.unavailable))
+    case .gone?:
+      mediaView.showLoading(posterFileURL: tile.posterID == nil ? nil : poster)
+      mediaView.showNotice(MediaText.text(.gone))
     default:
       mediaView.showLoading(posterFileURL: tile.posterID == nil ? nil : poster)
     }
@@ -314,19 +324,20 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private func startLive(poster: URL?) {
     if let live = liveURL {
       mediaView.showLive(url: live, stillFileURL: poster) { [log] message in log.warning(message) }
-    } else if let grant = grantURL {
+    } else if let grant = grantPath {
       mediaView.showLoading(posterFileURL: poster)
-      // Normally the pass is already here or on its way; the broker never exchanges a notification twice.
+      // The broker answers from a valid pass or the request already in flight, and asks the hub again only when
+      // the pass has expired (the hub mints a fresh grant per POST).
       acquirePass(grant, id: notificationID, announceFailure: true)
     } else {
       mediaView.showLoading(posterFileURL: poster)
     }
   }
 
-  /// The grant is single-use: the broker exchanges it once per notification id (at expand) and answers every
-  /// later asker (the LIVE tap) from that pass. Never in the service extension.
-  private func acquirePass(_ grant: URL, id: String, announceFailure: Bool) {
-    passBroker.pass(id: id, grant: grant) { [weak self] outcome in
+  /// The pass is asked for at expand (the chips need it) and again whenever the live pane is shown after it
+  /// expired; the broker reuses a valid one. Never in the service extension.
+  private func acquirePass(_ grant: String, id: String, announceFailure: Bool) {
+    passBroker.pass(id: id, path: grant, credentials: hubCredentials) { [weak self] outcome in
       DispatchQueue.main.async {
         guard let self = self else { return }
         self.log.info(outcome.logLine)
@@ -339,8 +350,6 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
           if let pass = outcome.pass { self.controls?.passArrived(pass) } else { self.controls?.passUnavailable() }
         }
         if let live = outcome.liveURL {
-          // Kept so choosing the live tile again does not need a second (single-use) exchange.
-          self.liveURL = live
           // The viewer chose another tile while the exchange ran: the live view waits for the next tap.
           guard self.session?.selectedID == "live" else { return }
           self.mediaView.showLive(url: live, stillFileURL: self.posterFile()) { [log = self.log] in log.warning($0) }

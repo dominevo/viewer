@@ -110,6 +110,9 @@ public final class ActionExecutor {
   private let credentials: ApiCredentials?
   /// The credentials of the slot that opened a notification, when it names one.
   private let credentialsForSlot: ((PushSlot) -> ApiCredentials?)?
+  /// The device credential a rule button's POST carries, by slot (an extension credential is fine here, unlike for
+  /// the notification API buttons).
+  private let hubCredentialsForSlot: ((PushSlot?) -> ApiCredentials?)?
   private let log: PushKitLog?
   private let now: () -> Date
   /// Takes delivered notifications off the screen by request id.
@@ -118,9 +121,11 @@ public final class ActionExecutor {
   public init(
     intents: PendingIntentStore?, http: HTTPSending, credentials: ApiCredentials?, log: PushKitLog? = nil,
     now: @escaping () -> Date = Date.init, credentialsForSlot: ((PushSlot) -> ApiCredentials?)? = nil,
+    hubCredentialsForSlot: ((PushSlot?) -> ApiCredentials?)? = nil,
     removeDelivered: @escaping ([String]) -> Void = { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: $0) }
   ) {
     self.removeDelivered = removeDelivered
+    self.hubCredentialsForSlot = hubCredentialsForSlot
     self.credentialsForSlot = credentialsForSlot
     self.intents = intents
     self.http = http
@@ -135,7 +140,8 @@ public final class ActionExecutor {
     func credentials(_ slot: PushSlot) -> ApiCredentials? { ApiCredentials.storedForApiActions(config: config, slot: slot) }
     return ActionExecutor(
       intents: PendingIntentStore(config: config), http: URLSessionHTTP(), credentials: credentials(.legacy), log: log,
-      credentialsForSlot: credentials)
+      credentialsForSlot: credentials,
+      hubCredentialsForSlot: { ApiCredentials.stored(config: config, slot: $0 ?? .legacy) })
   }
 
   public func respond(
@@ -188,6 +194,8 @@ public final class ActionExecutor {
     case .navigate(let destination):
       return open(
         url: destination, notificationId: notificationId, requestIdentifier: requestIdentifier, action: actionIdentifier)
+    case .ruleAction(let code):
+      return await runRule(code, notificationId: notificationId, slot: slot)
     case .backgroundCall(let call):
       var request = URLRequest(url: call.url)
       request.httpMethod = call.method
@@ -204,6 +212,33 @@ public final class ActionExecutor {
     case .unavailable(let reason):
       log?.warning("an action is unavailable", ["type": action.type.rawValue, "reason": reason.rawValue])
       return .ignored(reason.rawValue)
+    }
+  }
+
+  /// A rule button: `POST action/<deliveryId>/<code>` with the device credential. 200 is done; a 404/410 (gone), a
+  /// 409 (already used, or refused with the action's own reason), a 401 and the rest are a visible failure, never
+  /// retried here.
+  private func runRule(_ code: String, notificationId: String?, slot: PushSlot?) async -> ActionOutcome {
+    guard let notificationId = notificationId, let credentials = hubCredentialsForSlot?(slot),
+      let request = HubRoute.request(
+        .pipelineAnalytics, segments: ["action", notificationId, code], method: "POST", credentials: credentials,
+        timeout: 15)
+    else {
+      log?.warning("a rule action cannot run here", ["reason": "no-credentials-or-delivery"])
+      return .failed("no-credentials")
+    }
+    do {
+      let response = try await http.exchange(request)
+      if response.status == 200 {
+        log?.info("rule action finished", ["host": credentials.endpoint.host ?? "", "status": 200])
+        return .completed
+      }
+      let refusal = HubRefusal.of(status: response.status, body: response.body)
+      log?.warning("the hub refused a rule action", ["status": response.status, "reason": refusal.logReason])
+      return .failed(refusal.logReason)
+    } catch {
+      log?.warning("rule action request failed", ["reason": PushActionAccess.category(of: error)])
+      return .failed("network")
     }
   }
 

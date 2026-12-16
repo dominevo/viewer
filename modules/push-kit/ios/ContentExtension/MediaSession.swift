@@ -9,6 +9,8 @@ final class MediaSession {
     case loading
     case ready(URL)
     case failed
+    /// 404 unknown|expired or 410: the media is gone. Never fetched again, not even on `retry`.
+    case gone
   }
 
   let model: MediaTileModel
@@ -76,10 +78,13 @@ final class MediaSession {
     case .success(let url): set(id, .ready(url))
     case .failure(let error):
       let item = model.tile(id: id)?.item
+      var refusal: HubRefusal?
+      if case DownloadError.refused(let found) = error { refusal = found }
+      // Only the category is logged: no path, no URL, no credential.
       log.warning(
         "media item was not fetched",
-        ["kind": item?.kind.rawValue ?? "", "host": item?.url.host ?? "", "reason": "\(error)"])
-      set(id, .failed)
+        ["kind": item?.kind.rawValue ?? "", "reason": refusal?.logReason ?? "\(error)"])
+      set(id, refusal == .gone ? .gone : .failed)
     }
   }
 

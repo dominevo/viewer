@@ -1,14 +1,16 @@
 import Foundation
 
 /// Fetches the media of a push into a file cache in the App Group, so a second look at the notification (or a
-/// sibling push naming the same URL) needs no download. Keyed by a hash of the URL (`MediaCache`), capped per
-/// kind by `AttachmentPolicy`, downloaded with the same `Downloader` as the service extension. No database:
+/// sibling push naming the same path) needs no download. Keyed by a hash of the hub path (`MediaCache`), capped per
+/// kind by `AttachmentPolicy`, downloaded with the same `Downloader` and device credential as the service extension. No database:
 /// the file system is the index, and a file nobody opened for a day is cleared on open.
 final class MediaPrefetcher: @unchecked Sendable {
   private let directory: URL
   private let log: PushKitLog
+  private let credentials: ApiCredentials?
 
-  init(appGroup: String?, log: PushKitLog) {
+  init(appGroup: String?, credentials: ApiCredentials?, log: PushKitLog) {
+    self.credentials = credentials
     let base =
       appGroup.flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }
       ?? FileManager.default.temporaryDirectory
@@ -46,7 +48,9 @@ final class MediaPrefetcher: @unchecked Sendable {
   /// The cached file, or a download into the cache. Throws what `Downloader` throws (over the cap, bad status).
   func fetch(_ item: MediaItem) async throws -> URL {
     if let hit = cachedFile(for: item) { return hit }
-    let downloaded = try await Downloader(byteCap: item.byteCap).download(item.url)
+    guard let credentials = credentials else { throw MediaFetchError.noCredentials }
+    guard let request = item.request(credentials: credentials, timeout: 20) else { throw MediaFetchError.badPath }
+    let downloaded = try await Downloader(byteCap: item.byteCap).download(request)
     let manager = FileManager.default
     try manager.createDirectory(
       at: directory, withIntermediateDirectories: true,
@@ -57,4 +61,10 @@ final class MediaPrefetcher: @unchecked Sendable {
     try? manager.removeItem(at: downloaded.fileURL.deletingLastPathComponent())
     return destination
   }
+}
+
+/// Why a media fetch never left the phone.
+enum MediaFetchError: Error {
+  case noCredentials
+  case badPath
 }

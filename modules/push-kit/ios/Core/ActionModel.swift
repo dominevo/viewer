@@ -9,6 +9,8 @@ public enum ActionType: String, Equatable, CaseIterable {
   case snooze = "SNOOZE"
   case postpone = "POSTPONE"
   case webhook = "WEBHOOK"
+  /// A rule button: `{t:'RULE', c:<code>}`, run by the hub's action route with the device credential.
+  case rule = "RULE"
 
   /// The compact numeric code the hub puts in the `t` field.
   public init?(code: Int) {
@@ -30,7 +32,7 @@ public enum ActionType: String, Equatable, CaseIterable {
   public var requiresToken: Bool {
     switch self {
     case .delete, .markAsRead, .snooze, .postpone, .webhook: return true
-    case .openNotification, .navigate, .backgroundCall: return false
+    case .openNotification, .navigate, .backgroundCall, .rule: return false
     }
   }
 }
@@ -64,6 +66,8 @@ public enum ResolvedAction: Equatable {
   case open(notificationId: String)
   case navigate(destination: String)
   case backgroundCall(BackgroundCall)
+  /// A rule button: one POST to the hub's action route, with the device credential.
+  case ruleAction(code: String)
   /// A notification-service API action; only produced when a token is present.
   case api(type: ActionType, value: String)
   /// A typed action answered by the hub's push-action route with the notification's capability.
@@ -94,11 +98,15 @@ public struct ActionModel: Equatable {
   public let typed: Bool
   /// The delay of a typed SNOOZE / POSTPONE.
   public let minutes: Int?
+  /// The code of a rule button (`c` on the wire): which grant the hub holds for it.
+  public let ruleCode: String?
 
   public init(
     type: ActionType, value: String?, title: String? = nil, icon: String? = nil,
-    destructive: Bool = false, authenticationRequired: Bool = false, typed: Bool = false, minutes: Int? = nil
+    destructive: Bool = false, authenticationRequired: Bool = false, typed: Bool = false, minutes: Int? = nil,
+    ruleCode: String? = nil
   ) {
+    self.ruleCode = ruleCode
     self.typed = typed
     self.minutes = minutes
     self.type = type
@@ -114,6 +122,17 @@ public struct ActionModel: Equatable {
   public init?(raw: [String: Any], notificationId: String?, language: String = ActionTitles.currentLanguage) {
     let type: ActionType
     var typed = false
+    if (raw["t"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == ActionType.rule.rawValue {
+      // A rule button has no link: the code names the grant, the title and flags are the sender's.
+      guard let code = raw["c"] as? String, HubRoute.isUsableCode(code),
+        let title = ActionModel.nonEmpty(raw["title"] as? String)
+      else { return nil }
+      self.init(
+        type: .rule, value: nil, title: title, icon: ActionModel.nonEmpty(raw["icon"] as? String),
+        destructive: (raw["destructive"] as? Bool) ?? false,
+        authenticationRequired: (raw["authenticationRequired"] as? Bool) ?? false, ruleCode: code)
+      return
+    }
     if let name = raw["t"] as? String,
       let parsed = ActionType(rawValue: name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()),
       ActionModel.typedTypes.contains(parsed)
@@ -164,6 +183,9 @@ public struct ActionModel: Equatable {
   }
 
   public func resolve(hasToken: Bool, hasHubAccess: Bool = false) -> ResolvedAction {
+    if type == .rule {
+      return ruleCode.map { .ruleAction(code: $0) } ?? .unavailable(.missingValue)
+    }
     if typed, type != .openNotification {
       return hasHubAccess ? .hubAction(type: type, minutes: minutes) : .unavailable(.hubAccessRequired)
     }
@@ -178,6 +200,7 @@ public struct ActionModel: Equatable {
       guard let call = BackgroundCall(value: value) else { return .unavailable(.malformedValue) }
       return .backgroundCall(call)
     case .delete, .markAsRead, .snooze, .postpone, .webhook: return .api(type: type, value: value)
+    case .rule: return .unavailable(.missingValue)
     }
   }
 

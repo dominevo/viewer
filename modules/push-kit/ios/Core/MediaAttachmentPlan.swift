@@ -3,21 +3,29 @@ import Foundation
 /// One media item the service extension may download as the collapsed picture.
 struct AttachmentCandidate: Equatable {
   let mediaType: String
-  let url: String
+  /// The hub path of the media.
+  let path: String
   let byteCap: Int
 }
 
 /// Why one attachment attempt produced no attachment; `reason` is what the log line carries.
 enum AttachmentFailure: Error, Equatable {
-  case invalidURL
+  case invalidPath
+  case noCredentials
   case download(DownloadError)
   case unsupportedType
   case fileMove(String)
   case attachmentInit(String)
 
+  var isCredentialRefusal: Bool {
+    if case .download(.refused(.credential)) = self { return true }
+    return false
+  }
+
   var reason: String {
     switch self {
-    case .invalidURL: return "invalid-url"
+    case .invalidPath: return "invalid-path"
+    case .noCredentials: return "no-credentials"
     case .download(let error): return error.reason
     case .unsupportedType: return "bad-mime-or-extension"
     case .fileMove(let detail): return "file-move-failed: \(detail)"
@@ -50,7 +58,7 @@ enum AttachmentPlan {
       let type = $0.mediaType.uppercased()
       guard type != MediaItem.Kind.audio.rawValue.uppercased(), let cap = AttachmentPolicy.byteCap(mediaType: type)
       else { return nil }
-      return (rank(type), AttachmentCandidate(mediaType: $0.mediaType, url: $0.url, byteCap: cap))
+      return (rank(type), AttachmentCandidate(mediaType: $0.mediaType, path: $0.value, byteCap: cap))
     }
     // Stable by construction: the rank breaks ties by the original position.
     return usable.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }
@@ -80,6 +88,8 @@ enum AttachmentPlan {
         return Outcome(attempt: offset + 1, candidate: candidate, value: value)
       } catch let failure as AttachmentFailure {
         onFailure(offset + 1, candidate, failure)
+        // A refused credential is refused for every candidate: the next one would draw the same 401.
+        if failure.isCredentialRefusal || failure == .noCredentials { return nil }
       } catch {
         onFailure(offset + 1, candidate, .download(.network(0)))
       }

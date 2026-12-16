@@ -20,7 +20,7 @@ final class PushPayloadTests: XCTestCase {
     XCTAssertEqual(payload.deliveryType, 0)
     XCTAssertEqual(
       payload.attachments,
-      [PushAttachment(mediaType: "IMAGE", url: "https://hub.example.test/media/snap.jpg?sig=SIGNATURE-VALUE-1")])
+      [PushAttachment(mediaType: "IMAGE", value: "https://hub.example.test/media/snap.jpg?sig=SIGNATURE-VALUE-1")])
     XCTAssertEqual(payload.tapAction?.type, .navigate)
     // Sealed actions first, then the clear ones.
     XCTAssertEqual(payload.actions.map(\.type), [.backgroundCall, .openNotification])
@@ -87,7 +87,7 @@ final class PushPayloadTests: XCTestCase {
     ) { _ in Data() }
     XCTAssertEqual(payload.notificationId, "01234567-89ab-cdef-0123-456789abcdef")
     XCTAssertEqual(payload.deliveryType, 2)
-    XCTAssertEqual(payload.attachments, [PushAttachment(mediaType: "VIDEO", url: "https://h.example.test/v.mp4")])
+    XCTAssertEqual(payload.attachments, [PushAttachment(mediaType: "VIDEO", value: "https://h.example.test/v.mp4")])
     XCTAssertEqual(payload.actions.map(\.type), [.navigate])
   }
 

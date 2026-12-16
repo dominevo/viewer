@@ -2,7 +2,8 @@ import Foundation
 
 enum DownloadError: Error, Equatable {
   case notDownloadable
-  case badStatus(Int)
+  /// The hub (or whatever answered) refused: a 404/410 is `gone`, a 401 carries the credential's reason.
+  case refused(HubRefusal)
   case tooLarge
   case timeout
   case cancelled
@@ -15,7 +16,7 @@ enum DownloadError: Error, Equatable {
   var reason: String {
     switch self {
     case .notDownloadable: return "not-downloadable"
-    case .badStatus(let status): return "http-status-\(status)"
+    case .refused(let refusal): return refusal.logReason
     case .tooLarge: return "byte-cap-exceeded"
     case .timeout: return "timeout"
     case .cancelled: return "cancelled"
@@ -46,8 +47,9 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
     self.timeout = timeout
   }
 
-  func download(_ url: URL) async throws -> Downloaded {
-    guard AttachmentPolicy.isDownloadable(url) else { throw DownloadError.notDownloadable }
+  /// `request` already carries its Authorization header; a redirect is never followed (the bearer stays on the hub).
+  func download(_ request: URLRequest) async throws -> Downloaded {
+    guard let url = request.url, AttachmentPolicy.isDownloadable(url) else { throw DownloadError.notDownloadable }
     let configuration = URLSessionConfiguration.ephemeral
     configuration.timeoutIntervalForRequest = timeout
     configuration.timeoutIntervalForResource = timeout
@@ -56,7 +58,7 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { continuation in
         self.continuation = continuation
-        let task = session.downloadTask(with: url)
+        let task = session.downloadTask(with: request)
         self.task = task
         task.resume()
       }
@@ -85,7 +87,11 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
 
   func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
     let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
-    guard (200..<300).contains(status) else { return finish(.failure(DownloadError.badStatus(status))) }
+    guard (200..<300).contains(status) else {
+      // The error body is a few bytes of JSON; only its `reason` is read.
+      let body = (try? FileHandle(forReadingFrom: location).read(upToCount: 4096)) ?? Data()
+      return finish(.failure(DownloadError.refused(HubRefusal.of(status: status, body: body))))
+    }
     // The system deletes `location` when this method returns: move it now.
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
       "pushkit-\(UUID().uuidString)", isDirectory: true)
@@ -101,6 +107,13 @@ final class Downloader: NSObject, URLSessionDownloadDelegate {
     } catch {
       finish(.failure(DownloadError.fileSystem("\(error)")))
     }
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

@@ -107,7 +107,7 @@ extension PushPayload {
   public var liveURL: URL? {
     attachments.lazy
       .filter { $0.mediaType == AttachmentPolicy.liveMediaType }
-      .compactMap { AttachmentPolicy.liveURL($0.url) }
+      .compactMap { AttachmentPolicy.liveURL($0.value) }
       .first
   }
 }

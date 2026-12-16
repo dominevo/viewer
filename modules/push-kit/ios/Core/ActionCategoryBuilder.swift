@@ -63,6 +63,7 @@ public enum ActionCategoryBuilder {
       if let title = button.action.title { entry["title"] = title }
       if button.action.typed { entry["typed"] = true }
       if let minutes = button.action.minutes { entry["minutes"] = minutes }
+      if let code = button.action.ruleCode { entry["rule"] = code }
       return entry
     }
   }

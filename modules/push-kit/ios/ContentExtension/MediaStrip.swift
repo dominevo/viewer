@@ -6,6 +6,8 @@ import UIKit
 final class MediaStrip: UIScrollView {
   enum TileState: Equatable {
     case loading, ready, failed
+    /// The hub says the media is gone (404/410): the tile says so and a tap does not retry.
+    case gone
   }
 
   static let height: CGFloat = 64
@@ -138,9 +140,13 @@ private final class TileView: UIControl {
   func setState(_ state: MediaStrip.TileState) {
     failed = state == .failed
     if state == .loading { spinner.startAnimating() } else { spinner.stopAnimating() }
-    errorLabel.isHidden = !failed
-    errorLabel.text = failed ? "\(MediaText.text(.unavailable))\n\(MediaText.text(.retry))" : nil
-    if failed { picture.alpha = 0.3 } else { picture.alpha = 1 }
+    errorLabel.isHidden = state != .failed && state != .gone
+    switch state {
+    case .failed: errorLabel.text = "\(MediaText.text(.unavailable))\n\(MediaText.text(.retry))"
+    case .gone: errorLabel.text = MediaText.text(.gone)
+    default: errorLabel.text = nil
+    }
+    picture.alpha = state == .failed || state == .gone ? 0.3 : 1
   }
 
   func setSelected(_ selected: Bool) {

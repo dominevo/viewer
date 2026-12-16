@@ -10,9 +10,9 @@ public enum PushKitUserInfo {
   /// The https page of a LIVE attachment. The payload is sealed, so only the
   /// service extension can read it; the content extension gets it from here.
   public static let liveURL = "pushKitLiveURL"
-  /// The one-shot exchange URL of a LIVE_GRANT attachment (a credential).
-  public static let liveGrantURL = "pushKitLiveGrantURL"
-  /// `[[String: String]]`, the ordered media of the push: `{"kind": "IMAGE|GIF|VIDEO", "url": "<http(s) url>"}` (see
+  /// The hub path (`live/<cameraId>/<deliveryId>`) of a LIVE_GRANT attachment; the content extension POSTs it.
+  public static let liveGrantPath = "pushKitLiveGrantPath"
+  /// `[[String: String]]`, the ordered media of the push: `{"kind": "IMAGE|GIF|VIDEO|AUDIO", "path": "<hub path>"}` (see
   /// `MediaHandOver`). The first still is also the notification attachment.
   public static let media = "pushKitMedia"
   /// `[String: String]`, the resolved bucket face (`BucketIdentity.userInfoValue`): the content extension draws its icon.

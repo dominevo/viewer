@@ -4,11 +4,11 @@ import XCTest
 
 final class MediaAttachmentPlanTests: XCTestCase {
   private func att(_ type: String, _ name: String) -> PushAttachment {
-    PushAttachment(mediaType: type, url: "https://example.com/\(name)")
+    PushAttachment(mediaType: type, value: "media/d1/\(name)")
   }
 
   private func order(_ attachments: [PushAttachment]) -> [String] {
-    AttachmentPlan.candidates(from: attachments).map { $0.url.replacingOccurrences(of: "https://example.com/", with: "") }
+    AttachmentPlan.candidates(from: attachments).map { $0.path.replacingOccurrences(of: "media/d1/", with: "") }
   }
 
   func testImageComesBeforeGifWhateverThePayloadOrder() {
@@ -36,14 +36,14 @@ final class MediaAttachmentPlanTests: XCTestCase {
     let outcome = await AttachmentPlan.firstAttachment(
       of: candidates,
       attempt: { candidate, _ -> String in
-        if candidate.mediaType == "IMAGE" { throw AttachmentFailure.download(.badStatus(404)) }
+        if candidate.mediaType == "IMAGE" { throw AttachmentFailure.download(.refused(.gone)) }
         return "ok"
       },
       onFailure: { attempt, _, failure in failures.append((attempt, failure.reason)) })
     XCTAssertEqual(outcome?.attempt, 2)
     XCTAssertEqual(outcome?.candidate.mediaType, "GIF")
     XCTAssertEqual(failures.map { $0.0 }, [1])
-    XCTAssertEqual(failures.map { $0.1 }, ["http-status-404"])
+    XCTAssertEqual(failures.map { $0.1 }, ["gone"])
   }
 
   func testStopsAtTheFirstSuccess() async {
@@ -82,7 +82,7 @@ final class MediaAttachmentPlanTests: XCTestCase {
   }
 
   func testEveryFailureNamesItsReason() {
-    XCTAssertEqual(AttachmentFailure.download(.badStatus(503)).reason, "http-status-503")
+    XCTAssertEqual(AttachmentFailure.download(.refused(.failed(503, nil))).reason, "http-503")
     XCTAssertEqual(AttachmentFailure.download(.tooLarge).reason, "byte-cap-exceeded")
     XCTAssertEqual(AttachmentFailure.download(.timeout).reason, "timeout")
     XCTAssertEqual(AttachmentFailure.download(.network(-1009)).reason, "network-error--1009")

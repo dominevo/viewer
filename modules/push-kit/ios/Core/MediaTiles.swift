@@ -11,11 +11,17 @@ public struct MediaItem: Equatable {
   }
 
   public let kind: Kind
-  public let url: URL
+  /// The hub path (`media/<deliveryId>/<kind>[/<n>]`), fetched with the device credential. Never a URL.
+  public let path: String
 
-  public init(kind: Kind, url: URL) {
+  public init(kind: Kind, path: String) {
     self.kind = kind
-    self.url = url
+    self.path = path
+  }
+
+  /// The request for the bytes: a GET under the pipeline-analytics plane with the Bearer header.
+  public func request(credentials: ApiCredentials, timeout: TimeInterval) -> URLRequest? {
+    HubRoute.request(.pipelineAnalytics, path: path, method: "GET", credentials: credentials, timeout: timeout)
   }
 
   /// The most the extension downloads for this item (the same caps as the notification attachment).
@@ -24,7 +30,7 @@ public struct MediaItem: Equatable {
 
 /// The hand-over of the ordered media list between the two extensions. The payload is sealed, so the service
 /// extension decides what goes into the clear `userInfo` and the content extension reads it back through the
-/// same checks (web URLs only, known kinds only, a short list).
+/// same checks (hub paths only, known kinds only, a short list).
 public enum MediaHandOver {
   /// The hub sends up to eight media entries (four to an older app); anything past that is dropped and logged.
   public static let maxItems = 8
@@ -34,7 +40,7 @@ public enum MediaHandOver {
     public enum Reason: String, Equatable {
       case overLimit = "over-limit"
       case unknownKind = "unknown-kind"
-      case badURL = "bad-url"
+      case badPath = "bad-path"
     }
     /// The declared kind when it is one the strip knows, else `other`.
     public let kind: String
@@ -53,14 +59,14 @@ public enum MediaHandOver {
   public static func items(for payload: PushPayload) -> [MediaItem] { parse(for: payload).items }
 
   public static func parse(for payload: PushPayload) -> Parsed {
-    parse(pairs: payload.attachments.map { ($0.mediaType, $0.url) })
+    parse(pairs: payload.attachments.map { ($0.mediaType, $0.value) })
   }
 
   /// The `userInfo` value to set, nil when the payload carries no media.
   public static func userInfoValue(for payload: PushPayload) -> [[String: String]]? {
     let list = items(for: payload)
     guard !list.isEmpty else { return nil }
-    return list.map { ["kind": $0.kind.rawValue, "url": $0.url.absoluteString] }
+    return list.map { ["kind": $0.kind.rawValue, "path": $0.path] }
   }
 
   public static func items(fromUserInfo userInfo: [AnyHashable: Any]) -> [MediaItem] {
@@ -71,7 +77,7 @@ public enum MediaHandOver {
     guard let raw = userInfo[PushKitUserInfo.media] as? [[String: Any]] else { return Parsed(items: [], drops: []) }
     return parse(
       pairs: raw.map { entry in
-        ((entry["kind"] as? String) ?? "", (entry["url"] as? String) ?? "")
+        ((entry["kind"] as? String) ?? "", (entry["path"] as? String) ?? "")
       })
   }
 
@@ -92,15 +98,15 @@ public enum MediaHandOver {
         drops.append(Drop(kind: "other", reason: .unknownKind))
         continue
       }
-      guard let url = URL(string: raw), AttachmentPolicy.isDownloadable(url) else {
-        drops.append(Drop(kind: kind.rawValue, reason: .badURL))
+      guard HubRoute.segments(of: raw) != nil else {
+        drops.append(Drop(kind: kind.rawValue, reason: .badPath))
         continue
       }
       if result.count == maxItems {
         drops.append(Drop(kind: kind.rawValue, reason: .overLimit))
         continue
       }
-      result.append(MediaItem(kind: kind, url: url))
+      result.append(MediaItem(kind: kind, path: raw))
     }
     return Parsed(items: result, drops: drops)
   }
@@ -178,15 +184,15 @@ public enum MediaCache {
   /// A file nobody opened for a day is cleared the next time an extension opens.
   public static let maxAge: TimeInterval = 24 * 60 * 60
 
-  /// Hex SHA-256 of the full URL: the same URL is the same file, a different query is a different one.
-  public static func key(for url: URL) -> String {
-    SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+  /// Hex SHA-256 of the hub path: the same delivery media is the same file.
+  public static func key(for path: String) -> String {
+    SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined()
   }
 
   /// `<key>.<extension>`; the extension comes from the same allow-list as the attachment.
   public static func fileName(for item: MediaItem) -> String {
-    let ext = AttachmentPolicy.fileExtension(mediaType: item.kind.rawValue, urlPath: item.url.path, mimeType: nil) ?? "bin"
-    return "\(key(for: item.url)).\(ext)"
+    let ext = AttachmentPolicy.fileExtension(mediaType: item.kind.rawValue, urlPath: item.path, mimeType: nil) ?? "bin"
+    return "\(key(for: item.path)).\(ext)"
   }
 
   public static func isExpired(modified: Date, now: Date) -> Bool {
@@ -234,7 +240,7 @@ public enum MediaCache {
 
 /// Short texts of the content extension. Two languages, like `FallbackText`: the extension has no catalog.
 public enum MediaText {
-  public enum Label { case live, gif, clip, audio, unavailable, retry }
+  public enum Label { case live, gif, clip, audio, unavailable, gone, retry }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     let italian = preferredLanguages.first.map { $0.lowercased().hasPrefix("it") } ?? false
@@ -245,6 +251,8 @@ public enum MediaText {
     case (.audio, _): return "Audio"
     case (.unavailable, true): return "Non disponibile"
     case (.unavailable, false): return "Unavailable"
+    case (.gone, true): return "Non più disponibile"
+    case (.gone, false): return "No longer available"
     case (.retry, true): return "Riprova"
     case (.retry, false): return "Retry"
     }
