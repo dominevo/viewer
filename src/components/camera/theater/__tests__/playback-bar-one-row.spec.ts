@@ -172,8 +172,54 @@ describe('the export split button menu', () => {
     expect(openTraining).toHaveBeenCalledTimes(1)
   })
 
+  it('a held clip keeps the split: the loop is the face and the caret still reaches Snapshot and Training', () => {
+    const onMenuAction = vi.fn()
+    const openTraining = vi.fn()
+    const root = mountBar(390, {
+      clipHeld: true,
+      clipLoop: { enabled: false, onToggle: NOOP },
+      record: recordBinding({ menu: ['snapshot'], onMenuAction }),
+      trainingCollect: {
+        enabled: true,
+        render: (view) => {
+          React.useEffect(() => {
+            view.openRef.current = openTraining
+            view.onAvailable(true)
+          }, [view])
+          return null
+        },
+      },
+    })
+    expect(root.querySelector('[aria-label="Loop this clip, off"]')).not.toBeNull()
+    expect(byId(root, EXPORT_MORE_TEST_ID)!.getAttribute('aria-disabled')).not.toBe('true')
+    fireEvent.click(byId(root, EXPORT_MORE_TEST_ID)!)
+    fireEvent.click(byId(document.body, `${RECORD_TEST_ID}-snapshot`)!)
+    expect(onMenuAction).toHaveBeenCalledWith('snapshot')
+    fireEvent.click(byId(root, EXPORT_MORE_TEST_ID)!)
+    fireEvent.click(byId(document.body, TRAINING_ROW_TEST_ID)!)
+    expect(openTraining).toHaveBeenCalledTimes(1)
+  })
+
   it('a bar with no record binding and no training draws no export group', () => {
     const root = mountBar(390, { record: undefined })
     expect(byId(root, EXPORT_MORE_TEST_ID)).toBeNull()
+  })
+})
+
+describe('the chip shows a speed only where a speed is meaningful', () => {
+  const chipText = (root: HTMLElement): string => byId(root, 'playback-bar-chip')!.textContent ?? ''
+
+  it('recorded: speed over quality', () => {
+    expect(chipText(mountBar(390))).toContain('1×')
+  })
+
+  it('armed selection: no speed line (a rate would move the playhead); quality stands alone', () => {
+    const root = mountBar(390, { record: recordBinding({ active: true, kind: 'export' }) })
+    expect(chipText(root)).not.toContain('×')
+    expect(chipText(root)).toContain('Auto')
+  })
+
+  it('the live edge: no speed line either', () => {
+    expect(chipText(mountBar(390, { mode: 'live' }))).not.toContain('×')
   })
 })

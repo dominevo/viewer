@@ -383,6 +383,11 @@ export function TimelinePlaybackBar({
   // A picker needs a choice: one profile is a label, not a control.
   const qualityOffered = quality !== undefined && quality.options.length > 1
   // …and there is no rate CONTROL on a camera with one rate (`clipRateMenuShown`).
+  // The chip's upper line is the speed, shown exactly where a speed is MEANINGFUL
+  // (`layout.showRate`): not at the live edge (always 1x, nothing to pick) and not
+  // while a selection is armed, where a rate would resume playback and move the
+  // playhead the operator is holding still to draw the range. The quality line
+  // then stands alone, centred, instead of a speed that does nothing.
   const rateOffered = layout.showRate && clipRateMenuShown(clipControls)
   // Read off `steppingClips` — the SAME statement that a file is on screen
   // which the clip's progress row is drawn from.
@@ -433,7 +438,11 @@ export function TimelinePlaybackBar({
   const trainingOpenRef = useRef<(() => void) | null>(null)
   const trainingEnabled = trainingCollect !== undefined && trainingCollect.enabled && !recording
   const trainingRow = trainingCollect !== undefined && trainingAvailable
-  const caretRows = (snapshotOffered && !loopOffered ? 1 : 0) + (trainingRow ? 1 : 0)
+  // A held clip hides the record / export VERBS (the loop takes the face), but a
+  // snapshot of the frame on screen is still a one-shot the operator may want:
+  // the caret menu is always there, so nothing is hidden behind the clip.
+  const snapshotUsable = record !== undefined && !record.active && (recordIdle || loopOffered)
+  const caretRows = (snapshotOffered ? 1 : 0) + (trainingRow ? 1 : 0)
   // The confirm chip is filled (accent, or danger for a delete) only when it can
   // be pressed and nothing is off; a partial selection or a busy one is outlined.
   const acceptable = record !== undefined && record.canAccept && !record.busy
@@ -581,14 +590,14 @@ export function TimelinePlaybackBar({
   /** The caret's menu: Snapshot, and Training export. */
   const exportRows = (): React.ReactNode => (
     <>
-      {record !== undefined && snapshotOffered && !loopOffered
+      {record !== undefined && snapshotOffered
         ? verbRow(
             'snapshot',
             t('v2.recordMenu.snapshot'),
             recordActionIcon('snapshot'),
             () => record.onMenuAction('snapshot'),
             `${RECORD_TEST_ID}-snapshot`,
-            !recordIdle,
+            !snapshotUsable,
           )
         : null}
       {trainingRow
@@ -1103,7 +1112,7 @@ export function TimelinePlaybackBar({
         <View ref={exportAnchorRef} style={[styles.anchor, { width: EXPORT_CARET }]}>
           <Pressable
             testID={EXPORT_MORE_TEST_ID}
-            disabled={!recordIdle && !trainingEnabled}
+            disabled={!snapshotUsable && !trainingEnabled}
             onPress={() => {
               hapticTap()
               toggleMenu('export')
@@ -1111,11 +1120,11 @@ export function TimelinePlaybackBar({
             style={[
               styles.caret,
               { borderLeftColor: colors.border },
-              !recordIdle && !trainingEnabled ? styles.disabled : null,
+              !snapshotUsable && !trainingEnabled ? styles.disabled : null,
             ]}
             hitSlop={hitSlopFor(GROUP_HEIGHT)}
             accessibilityRole="button"
-            accessibilityState={{ expanded: openMenu === 'export', disabled: !recordIdle && !trainingEnabled }}
+            accessibilityState={{ expanded: openMenu === 'export', disabled: !snapshotUsable && !trainingEnabled }}
             accessibilityLabel={t('v2.recordMenu.exportMore')}
           >
             <ChevronDown size={14} color={colors.foregroundMuted} />
