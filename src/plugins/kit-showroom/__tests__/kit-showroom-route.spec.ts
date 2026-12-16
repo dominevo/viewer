@@ -10,7 +10,7 @@ import { cleanup, render } from '@testing-library/react'
 vi.mock('../KitShowroomScreen.js', () => ({ KitShowroomScreen: () => null }))
 
 import { redirectTargets } from '../../../testing/native-stubs/expo-router.js'
-import KitShowroomRoute from '../../../../app/(app)/kit-showroom'
+import KitShowroomRoute from '../../../../app/(app)/(active-app)/(viewer)/kit-showroom'
 
 afterEach(() => {
   cleanup()

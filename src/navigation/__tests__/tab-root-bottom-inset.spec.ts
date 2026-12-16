@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { scrollBottomPadding } from '../bottom-nav-inset.js'
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const APP_TABS = path.resolve(SRC, '..', 'app', '(app)', '(tabs)')
+const APP_TABS = path.resolve(SRC, '..', 'app', '(app)', '(active-app)', '(viewer)', '(tabs)')
 const read = (p: string): string => readFileSync(p, 'utf8')
 
 describe('the bottom inset rule', () => {

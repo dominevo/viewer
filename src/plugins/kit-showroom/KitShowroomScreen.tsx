@@ -2,7 +2,7 @@
 /**
  * KitShowroomScreen — every plugin-kit component of planning#1178 in each of its states, on one
  * page, for screenshots and for judging a change at a glance. Development builds only
- * (`app/(app)/kit-showroom.tsx` redirects away in a release build).
+ * (`app/(app)/(active-app)/(viewer)/kit-showroom.tsx` redirects away in a release build).
  */
 import React, { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'

@@ -80,7 +80,7 @@ describe('MediaPluginGate', () => {
 
 describe('the route group wraps the gate in the feature gate', () => {
   it('FeatureRouteGate is outside MediaPluginGate: a user without media never reaches it', () => {
-    const layout = readFileSync(new URL('../../../app/(app)/media/_layout.tsx', import.meta.url), 'utf8')
+    const layout = readFileSync(new URL('../../../app/(app)/(active-app)/(viewer)/media/_layout.tsx', import.meta.url), 'utf8')
     expect(layout).toMatch(/<FeatureRouteGate feature="media">\s*<MediaPluginGate>/)
   })
 })

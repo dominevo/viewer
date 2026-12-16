@@ -3,7 +3,7 @@
  *
  *   /apps/<appId>?<key>=<value>&…        e.g. /apps/notifications?section=settings&settingsPage=phone
  *
- * The route (`app/(app)/apps/[appId].tsx`) opens the app (`useAppStore.open`) with the query carried as the
+ * The route (`app/(app)/(active-app)/(viewer)/apps/[appId].tsx`) opens the app (`useAppStore.open`) with the query carried as the
  * plugin's entry path, `/?<query>`; the app reads the query through `useKitLaunchParams()`. The same string works
  * as a deep link. Values are strings; an empty value or key is dropped; a
  * repeated key keeps its first value. No params: `/apps/<appId>` opens the app at its root as a drawer tap does.

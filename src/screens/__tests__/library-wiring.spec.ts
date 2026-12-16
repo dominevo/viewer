@@ -52,13 +52,13 @@ describe('the routes that already exist keep resolving', () => {
   it('the /events tab mounts the Library shell, so `dominevo://events` still lands', () => {
     // The route name stays `events`: every shared deep link
     // (`dominevo://events?trackId=…&deviceId=…`) is spelled that way.
-    const src = read('app/(app)/(tabs)/events.tsx')
+    const src = read('app/(app)/(active-app)/(viewer)/(tabs)/events.tsx')
     expect(src).toContain('LibraryScreen')
     expect(src).not.toContain('EventsScreen')
   })
 
   it('/artifacts and /exports redirect to the Library — a bookmark or an old deep link does not 404', () => {
-    for (const route of ['app/(app)/artifacts.tsx', 'app/(app)/exports.tsx']) {
+    for (const route of ['app/(app)/(active-app)/(viewer)/artifacts.tsx', 'app/(app)/(active-app)/(viewer)/exports.tsx']) {
       const src = read(route)
       expect(src, route).toContain('<Redirect href="/events" />')
       expect(src, route).not.toContain('Screen')
@@ -118,7 +118,7 @@ describe('Notifications is a hidden tab route, entered from the HomeBar bell (#8
   })
 
   it('the tab file mounts the same Notification Center the stacked route did', () => {
-    const src = read('app/(app)/(tabs)/notifications.tsx')
+    const src = read('app/(app)/(active-app)/(viewer)/(tabs)/notifications.tsx')
     expect(src).toContain('NotificationCenterScreen')
   })
 
@@ -128,7 +128,7 @@ describe('Notifications is a hidden tab route, entered from the HomeBar bell (#8
   })
 
   it('the stacked /settings/notifications route stays an alias', () => {
-    const src = read('app/(app)/settings/notifications.tsx')
+    const src = read('app/(app)/(active-app)/(viewer)/settings/notifications.tsx')
     expect(src).toContain('<NotificationCenterScreen')
   })
 

@@ -87,8 +87,8 @@ describe('Manage cameras is reachable from Settings → Viewing (2026-10-08)', (
   })
 
   it('keeps both ROUTES alive — old deep links and other entry points use them', () => {
-    expect(existsSync(join(ROOT, 'app/(app)/settings/cameras.tsx'))).toBe(true)
-    expect(existsSync(join(ROOT, 'app/(app)/artifacts.tsx'))).toBe(true)
+    expect(existsSync(join(ROOT, 'app/(app)/(active-app)/(viewer)/settings/cameras.tsx'))).toBe(true)
+    expect(existsSync(join(ROOT, 'app/(app)/(active-app)/(viewer)/artifacts.tsx'))).toBe(true)
   })
 
   it('keeps the Cameras page entry point, and Settings never links Artifacts', () => {
@@ -250,8 +250,8 @@ describe('the shell General settings and the Viewer tab', () => {
     expect(src, 'the server page has no Servers section: the list owns it').not.toContain('ServersSection')
     expect(existsSync(join(ROOT, 'src/screens/settings/ServersSection.tsx'))).toBe(false)
     expect(read('src/screens/account/AccountScreen.tsx')).toContain('<Redirect')
-    expect(existsSync(join(ROOT, 'app/(app)/account.tsx'))).toBe(true)
-    expect(read('app/(app)/settings/sign-in.tsx')).toContain('href="/account"')
+    expect(existsSync(join(ROOT, 'app/(app)/(active-app)/(viewer)/account.tsx'))).toBe(true)
+    expect(read('app/(app)/(active-app)/(viewer)/settings/sign-in.tsx')).toContain('href="/account"')
   })
 
   it('the network poll is gated on the screen being the active one', () => {

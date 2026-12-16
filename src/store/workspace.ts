@@ -13,7 +13,7 @@
  *
  * ## Three properties the design argued for, all of them enforced here
  *
- * 1. **It lives outside the tree.** `app/(app)/camera/[id].tsx` mounts
+ * 1. **It lives outside the tree.** `app/(app)/(active-app)/(viewer)/camera/[id].tsx` mounts
  *    `<CameraDetailScreen key={deviceId}>`, so every camera switch remounts the
  *    whole screen. A `useState` would lose the view on the one interaction the
  *    feature exists to make frictionless.

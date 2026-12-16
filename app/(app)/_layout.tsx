@@ -218,16 +218,12 @@ export default function AppLayout() {
             </>
           }
         >
+          {/* The shell's own navigator: its screens are the child apps (the Viewer is one) and, from C3, the
+              shell's pages. */}
           <Stack
             screenOptions={{
               headerShown: false,
-              // The stacked routes are presented OVER the tabs (contained
-              // transparent), so the tab screen underneath stays visible.
-              // react-native-screens freezes a blurred screen by default, which
-              // showed the camera list alive and stale behind them.
               freezeOnBlur: false,
-              // The default bar for every route under the tabs follows the
-              // theme; the wall and the camera fill mode override it.
               statusBarStyle: themeStatusBarStyle(mode),
             }}
           />

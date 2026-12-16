@@ -18,7 +18,7 @@ describe('progress writer stamping', () => {
 
 describe('the /media layout gate', () => {
   it('wraps the whole route group in FeatureRouteGate feature="media.library"', () => {
-    const src = readFileSync(new URL('../../../app/(app)/media/_layout.tsx', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('../../../app/(app)/(active-app)/(viewer)/media/_layout.tsx', import.meta.url), 'utf8')
     expect(src).toMatch(/<FeatureRouteGate feature="media.library">[\s\S]*<Stack[\s\S]*<\/FeatureRouteGate>/)
   })
 })

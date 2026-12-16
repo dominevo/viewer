@@ -9,7 +9,7 @@ import { cleanup, render } from '@testing-library/react'
 import React from 'react'
 
 import { redirectTargets, resetRouterStub } from '../../../testing/native-stubs/expo-router.js'
-import SignInRoute from '../../../../app/(app)/settings/sign-in.js'
+import SignInRoute from '../../../../app/(app)/(active-app)/(viewer)/settings/sign-in.js'
 import { barKindForPath } from '../../../navigation/bar-kind.js'
 import { isStashableDeepLink } from '../../../navigation/pending-deep-link.js'
 

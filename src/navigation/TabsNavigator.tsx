@@ -1,4 +1,4 @@
-// Responsive custom tab bar ported from v1's app/(tabs)/_layout.tsx (now mounted from app/(app)/(tabs)/_layout.tsx). Uses
+// Responsive custom tab bar ported from v1's app/(tabs)/_layout.tsx (now mounted from app/(app)/(active-app)/(viewer)/(tabs)/_layout.tsx). Uses
 // expo-router/ui's headless Tabs primitives: a hidden <TabList> registers the
 // routes (required for discovery + navigation), then we render our own nav UI
 // driving <TabTrigger asChild> by route name.

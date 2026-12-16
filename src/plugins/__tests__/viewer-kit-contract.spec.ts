@@ -193,7 +193,7 @@ describe('host API 10 (planning#1252)', () => {
 
   it('the launch route is a deep-link family and its screen exists', () => {
     expect(read('../../navigation/pending-deep-link.ts')).toContain("'/apps',")
-    expect(read('../../../app/(app)/apps/[appId].tsx')).toContain('AppLinkRoute')
+    expect(read('../../../app/(app)/(active-app)/(viewer)/apps/[appId].tsx')).toContain('AppLinkRoute')
   })
 })
 

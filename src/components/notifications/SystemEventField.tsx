@@ -59,7 +59,7 @@ import { SectionLabel } from '../ui/SectionLabel.js'
  * `requires`): liveness, batteries and consumables are device facts, and a
  * vacuum is not a camera (D636). The fleet is asked only while the sheet is open.
  */
-/** The alarm settings screen (`app/(app)/settings/alarm.tsx`). */
+/** The alarm settings screen (`app/(app)/(active-app)/(viewer)/settings/alarm.tsx`). */
 const ALARM_SETTINGS_HREF = '/settings/alarm'
 
 const FILTERS = 'v2.nc.rules.editor.systemFilters'

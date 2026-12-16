@@ -3,7 +3,7 @@
  *
  * A designer runs the viewer locally with no hub: a development run (`__DEV__`), or a web export built
  * with `EXPO_PUBLIC_DESIGN_GALLERY=1`. Any other build — the one a hub serves — keeps the gallery behind
- * an admin session (`app/(app)/design-gallery.tsx`). Pure: the route reads the two inputs where Metro
+ * an admin session (`app/(app)/(active-app)/(viewer)/design-gallery.tsx`). Pure: the route reads the two inputs where Metro
  * can inline them.
  */
 export const DESIGN_GALLERY_FLAG_ON = '1'

@@ -23,7 +23,7 @@ describe('the Wall tab replaces the Grids tab (#1199)', () => {
 
   it('a cold link to a named grid is kept: /wall?grid=<key>', () => {
     expect(isStashableDeepLink('/wall?grid=motion')).toBe(true)
-    expect(existsSync(path.join(ROOT, 'app/(app)/(tabs)/wall.tsx'))).toBe(true)
+    expect(existsSync(path.join(ROOT, 'app/(app)/(active-app)/(viewer)/(tabs)/wall.tsx'))).toBe(true)
   })
 
   it('the tab reads ?grid= before the remembered grid', () => {

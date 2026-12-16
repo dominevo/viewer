@@ -48,7 +48,7 @@ is the edge drawer that floats over the picture); `wide` is unchanged.
 ## The two decisions this file settles
  *
  * **One camera selected is a `goTo`.** The design's D5 reads it as "replace the
- * primary", and on this screen the primary IS the picture: `app/(app)/camera/
+ * primary", and on this screen the primary IS the picture: `app/(app)/(active-app)/(viewer)/camera/
  * [id].tsx` keys the whole screen by the route id, every singular control (PTZ,
  * export, capture, snapshot) acts on it, and `workspaceOnScreenCameras` puts it
  * at the HEAD of the wall precisely because it is the cell

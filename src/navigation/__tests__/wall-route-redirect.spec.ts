@@ -6,7 +6,7 @@ import { cleanup, render } from '@testing-library/react'
 import React from 'react'
 
 import { redirectTargets, resetRouterStub } from '../../testing/native-stubs/expo-router.js'
-import GridsTab from '../../../app/(app)/(tabs)/grids'
+import GridsTab from '../../../app/(app)/(active-app)/(viewer)/(tabs)/grids'
 
 beforeEach(resetRouterStub)
 afterEach(cleanup)

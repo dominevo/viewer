@@ -13,7 +13,7 @@ import type { Href } from 'expo-router'
 import { Video, LayoutGrid, Zap, Settings, Bell, type LucideIcon } from '../lib/icons.js'
 
 export interface NavItem {
-  /** expo-router trigger/route name (matches app/(app)/(tabs)/<name>.tsx). */
+  /** expo-router trigger/route name (matches app/(app)/(active-app)/(viewer)/(tabs)/<name>.tsx). */
   readonly name: string
   /** Destination href registered on the hidden TabList. */
   readonly href: Href

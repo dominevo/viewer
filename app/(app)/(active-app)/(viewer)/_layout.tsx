@@ -1,0 +1,23 @@
+// The Viewer: one child app of the shell. A Stack (headerShown:false) that holds the bottom-tab navigator plus the
+// stacked detail routes (camera/[id], grid/[id], ...) so they PUSH OVER the tabs instead of being swapped by the
+// headless Tabs <TabSlot>. The providers, the auth gate and the shell chrome live in the shell layout above (`../_layout.tsx`).
+import { Stack } from "expo-router";
+import { useTheme } from "../../../../src/theme/theme-provider";
+import { themeStatusBarStyle } from "../../../../src/app/status-bar-options";
+
+export default function ViewerLayout() {
+  const { mode } = useTheme();
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        // The stacked routes are presented OVER the tabs (contained transparent), so the tab screen underneath stays
+        // visible. react-native-screens freezes a blurred screen by default, which showed the camera list alive and
+        // stale behind them.
+        freezeOnBlur: false,
+        // The default bar for every route under the tabs follows the theme; the wall and the camera fill mode override it.
+        statusBarStyle: themeStatusBarStyle(mode),
+      }}
+    />
+  );
+}

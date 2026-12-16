@@ -77,14 +77,17 @@ describe('a cold link to a tab or a settings page is not dropped (#708)', () => 
     expect(isStashableDeepLink('/settingsx/y')).toBe(false)
   })
 
-  it('every route family the (app) group serves is a destination, so a new route cannot be dropped silently', () => {
+  it('every route family the (app) groups serve is a destination, so a new route cannot be dropped silently', () => {
     const appGroup = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'app', '(app)')
-    const families = readdirSync(appGroup, { withFileTypes: true })
-      .filter((e) => !e.name.startsWith('_') && !e.name.startsWith('('))
-      .map((e) => (e.isDirectory() ? e.name : e.name.replace(/\.tsx$/, '')))
-    const tabs = readdirSync(path.join(appGroup, '(tabs)')).filter((n) => !n.startsWith('_')).map((n) => n.replace(/\.tsx$/, ''))
+    // Groups `(x)` add no URL segment: descend into them, whatever the nesting (the shell's pages and each child app).
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+        if (e.name.startsWith('_')) return []
+        if (e.isDirectory() && e.name.startsWith('(')) return walk(path.join(dir, e.name))
+        return [e.isDirectory() ? e.name : e.name.replace(/\.tsx$/, '')]
+      })
     // `/cameras` is the default landing: resuming it is a no-op, not a link.
-    const all = [...families, ...tabs.filter((t) => t !== 'cameras')]
+    const all = walk(appGroup).filter((n) => n !== 'cameras')
     expect(all.length).toBeGreaterThan(10)
     for (const family of all) {
       expect(isStashableDeepLink(`/${family}`), family).toBe(true)

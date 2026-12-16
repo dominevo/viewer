@@ -112,10 +112,10 @@ describe('the well-known pair', () => {
 
   it('every claimed family is a route the app really has', () => {
     const route: Record<string, string> = {
-      '/camera/*': 'app/(app)/camera/[id].tsx',
-      '/events*': 'app/(app)/(tabs)/events.tsx',
-      '/grid/*': 'app/(app)/grid/[id]/index.tsx',
-      '/notifications*': 'app/(app)/(tabs)/notifications.tsx',
+      '/camera/*': 'app/(app)/(active-app)/(viewer)/camera/[id].tsx',
+      '/events*': 'app/(app)/(active-app)/(viewer)/(tabs)/events.tsx',
+      '/grid/*': 'app/(app)/(active-app)/(viewer)/grid/[id]/index.tsx',
+      '/notifications*': 'app/(app)/(active-app)/(viewer)/(tabs)/notifications.tsx',
       '/connect': 'app/connect.tsx',
     }
     for (const component of AASA_COMPONENTS) {
