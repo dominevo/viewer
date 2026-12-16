@@ -9,8 +9,9 @@ import type { AppId } from './app-launch.js'
 import { ACCOUNT_PATH, GENERAL_SETTINGS_PATH } from './shell-model.js'
 
 /**
- * A shell page (General settings, a server's Settings page, Account): the shell draws it OVER whatever app is on screen. It
- * never changes which app is open, and a framed app stays mounted, hidden, underneath until the page closes.
+ * A page of the shell (General settings, a server's Settings page, Account): a screen of the shell stack, pushed over
+ * whichever app is active. It never changes which app is open, and a framed app stays mounted and drawn underneath until
+ * the page closes.
  */
 export function isShellScreenPath(pathname: string): boolean {
   return isOnRoute(pathname, GENERAL_SETTINGS_PATH) || isOnRoute(pathname, ACCOUNT_PATH)

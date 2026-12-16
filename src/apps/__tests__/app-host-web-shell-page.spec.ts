@@ -65,20 +65,17 @@ function Host(): React.ReactElement {
 const hostBump = { run: () => undefined as void }
 
 describe('AppFrames web frame under a shell page', () => {
-  it('is display none with no pointer events under /general-settings, and visible again after', async () => {
+  it('stays drawn and mounted under /general-settings (the page is a screen above it), and is the same frame after', async () => {
     const view = mountScreen(React.createElement(Host), { pathname: '/cameras' })
     await act(async () => {
       await vi.dynamicImportSettled()
     })
-    // react-native-web turns `display: none` and `pointerEvents` into atomic classes: compare the class lists.
+    // react-native-web turns `display: none` and `pointerEvents` into atomic classes: the class list must not change.
     const frame = (): HTMLElement => view.getByTestId('app-host-frame')
     const shown = frame().className
     setTestPathname('/general-settings')
     act(() => hostBump.run())
-    const hidden = frame().className
-    expect(hidden).not.toBe(shown)
-    expect(hidden).toMatch(/display-none|r-display-/)
-    expect(hidden).toMatch(/pointerEvents-none|pointer-events-none|r-pointerEvents-/)
+    expect(frame().className).toBe(shown)
     expect(useAppStore.getState().active.appId).toBe('web1')
     setTestPathname('/cameras')
     act(() => hostBump.run())

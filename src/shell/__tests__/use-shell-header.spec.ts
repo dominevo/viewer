@@ -142,21 +142,8 @@ describe("an inline spec", () => {
 });
 
 describe("the Viewer's frame rules (S5a)", () => {
-  it("General settings and Account are owned (so the frame draws them) and carry no bottom bar", async () => {
-    const { frameBars } = await import("../shell-frame-model.js");
-    for (const path of ["/general-settings", "/account"]) {
-      expect(viewerOwnerOf(path), path).not.toBeNull();
-      expect(
-        frameBars({
-          pathname: path,
-          nav: viewerApp,
-          active: "viewer",
-          immersive: false,
-          keyboardOpen: false,
-        }),
-        path,
-      ).toEqual({ top: "inner", bottom: false });
-    }
+  it("General settings and Account are no Viewer page: no entry of the Viewer owns them", () => {
+    for (const path of ["/general-settings", "/account"]) expect(viewerOwnerOf(path), path).toBeNull();
   });
   it("another inner screen keeps its bottom bar", async () => {
     const { frameBars } = await import("../shell-frame-model.js");
@@ -172,7 +159,7 @@ describe("the Viewer's frame rules (S5a)", () => {
   });
   it("the frame draws the inner bar on settings pages, rules and the camera detail, never on a grid wall or a media section root", async () => {
     const { frameDrawsInnerBar } = await import("../viewer-app.js");
-    for (const p of ["/settings/cameras", "/account", "/general-settings", "/notifications/rules", "/rule/3", "/grid/7/edit", "/camera/4", "/media/search", "/media/settings", "/media/movie/m1", "/media/series/s1"])
+    for (const p of ["/settings/cameras", "/notifications/rules", "/rule/3", "/grid/7/edit", "/camera/4", "/media/search", "/media/settings", "/media/movie/m1", "/media/series/s1"])
       expect(frameDrawsInnerBar(p), p).toBe(true);
     for (const p of ["/cameras", "/settings", "/grid/7", "/grid/adhoc", "/media", "/media/series", "/media/movies", "/events"])
       expect(frameDrawsInnerBar(p), p).toBe(false);

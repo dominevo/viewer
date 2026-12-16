@@ -250,7 +250,7 @@ describe('the shell General settings and the Viewer tab', () => {
     expect(src, 'the server page has no Servers section: the list owns it').not.toContain('ServersSection')
     expect(existsSync(join(ROOT, 'src/screens/settings/ServersSection.tsx'))).toBe(false)
     expect(read('src/screens/account/AccountScreen.tsx')).toContain('<Redirect')
-    expect(existsSync(join(ROOT, 'app/(app)/(active-app)/(viewer)/account.tsx'))).toBe(true)
+    expect(existsSync(join(ROOT, 'app/(app)/account.tsx'))).toBe(true)
     expect(read('app/(app)/(active-app)/(viewer)/settings/sign-in.tsx')).toContain('href="/account"')
   })
 

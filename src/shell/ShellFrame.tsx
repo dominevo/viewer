@@ -18,6 +18,8 @@ import { headerFor, useShellHeaderStore } from "./shell-header-store.js";
 import { ShellBottomBar } from "./ShellBottomBar.js";
 import { ShellTopBar } from "./ShellTopBar.js";
 import { viewerFrameBars } from "./viewer-app.js";
+import { shellPageBars } from "./shell-pages.js";
+import { isShellScreenPath } from "../apps/native-route.js";
 
 export interface ShellFrameProps {
   /** The slot: the navigator, always the same child of the same parent. */
@@ -36,10 +38,13 @@ export function ShellFrame({ children, overlays }: ShellFrameProps): React.JSX.E
   // The user's own fullscreen (a camera turned to landscape, the grid wall) is the only thing
   // that takes the bar away; no screen can hide or retitle it (planning#956).
   const immersive = useAppStore((s) => s.immersiveOwners.length > 0);
-  const bars = viewerFrameBars(path, {
-    active: webApp === null ? "viewer" : "web",
-    immersive: webApp === null && immersive,
-  });
+  // A page of the shell wears the shell's bars, whichever child app is under it.
+  const bars = isShellScreenPath(path)
+    ? shellPageBars(path)
+    : viewerFrameBars(path, {
+        active: webApp === null ? "viewer" : "web",
+        immersive: webApp === null && immersive,
+      });
   // The shell's bar is constant: it is drawn on every route the frame covers (roots and inner
   // screens alike) and by every web app, whatever a screen declares (planning#956).
   const showTop = bars.top === "root" || bars.top === "inner";

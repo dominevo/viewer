@@ -43,9 +43,6 @@ const EXTRA_OWNERS: Readonly<Record<string, string>> = Object.freeze({
   "/retrain": "events",
   "/remote": "cameras",
   "/device": "cameras",
-  // The shell's own pages, opened from the avatar sheet: they hang off the Viewer's home.
-  "/general-settings": "cameras",
-  "/account": "cameras",
 });
 
 function isUnder(path: string, prefix: string): boolean {
@@ -96,10 +93,9 @@ export const viewerApp: ShellAppNav = {
   sections: [{ id: "main", label: null, items: navItems.map(declare) }],
   hiddenRoots: [declare(notificationsItem), ...mediaRoots],
   ownerOf: viewerOwnerOf,
-  // The shell's own pages stand alone: no bottom bar (planning#915 Q4).
   // A camera is a picture: the bottom bar stays away from it.
   // Media draws its own Home / Series / Movies capsule, so the main tab bar stays away.
-  bottomBarHiddenFor: ["/general-settings", "/account", "/camera", "/media"],
+  bottomBarHiddenFor: ["/camera", "/media"],
   // Camera detail wears the frame's title-less inner bar; an open grid is still a picture
   // with its own chrome (S8).
   carriesInnerBar: (pathname) =>

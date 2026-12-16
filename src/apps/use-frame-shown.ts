@@ -1,6 +1,6 @@
 /**
- * use-frame-shown — is the framed web app on screen, or hidden under a shell page (planning#1267).
- * A hidden frame stays mounted but answers no Back: the shell page on top does.
+ * use-frame-shown — is the framed app the focused screen, or is a page of the shell pushed over it (planning#1267)?
+ * The frame stays mounted and drawn under that page; it only stops answering Back, which the page on top owns.
  */
 import { usePathname } from 'expo-router'
 

@@ -8,20 +8,23 @@ import { usePathname, useRouter } from "expo-router";
 
 import { backTarget, isItemRoot, resolveBack } from "./shell-frame-model.js";
 import type { ShellBack } from "./shell-frame-types.js";
+import { isShellScreenPath } from "../apps/native-route.js";
+import { shellPagesApp } from "./shell-pages.js";
 import { viewerApp } from "./viewer-app.js";
 
 export function useToolbarBack(back?: ShellBack): (() => void) | undefined {
   const pathname = usePathname();
   const router = useRouter();
   const path = pathname === "/" ? "/cameras" : pathname;
+  // A page of the shell backs out to the app the shell opens; every other route belongs to the Viewer.
+  const nav = isShellScreenPath(path) ? shellPagesApp : viewerApp;
   // `auto`: Back exists only below a root of an app the shell knows; a custom handler always wins.
-  const auto =
-    viewerApp.ownerOf(path) !== null && !isItemRoot(viewerApp, path);
+  const auto = nav.ownerOf(path) !== null && !isItemRoot(nav, path);
   const wanted =
     typeof back === "function" || (back !== "none" && auto);
   if (!wanted) return undefined;
   return (): void => {
-    const intent = resolveBack(back, backTarget(viewerApp, path, router.canGoBack()));
+    const intent = resolveBack(back, backTarget(nav, path, router.canGoBack()));
     if (intent.kind === "custom") intent.run();
     else if (intent.kind === "pop") router.back();
     else if (intent.kind === "replace") router.replace(intent.href);
