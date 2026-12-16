@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.117',
+    date: '2026-12-16',
+    notes: {
+      en: [
+        'Notification buttons show icons.',
+        'Notification controls use two columns, with longer labels.',
+        'A notification with no face shows the app icon.',
+        'Fixed one cause of silent live audio in notifications.',
+      ],
+      it: [
+        'I pulsanti delle notifiche mostrano le icone.',
+        'I controlli nella notifica sono su due colonne, con etichette più lunghe.',
+        'Una notifica senza volto mostra l\'icona dell\'app.',
+        'Corretta una causa di audio muto nella diretta in notifica.',
+      ],
+    },
+  },
+  {
     version: '0.1.116',
     date: '2026-12-16',
     notes: {
