@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.119',
+    date: '2026-12-16',
+    notes: {
+      en: [
+        'Notification images, live view and buttons load with your device sign-in.',
+        'An expired notification image or live view says it is no longer available.',
+      ],
+      it: [
+        'Immagini, diretta e pulsanti delle notifiche usano l\'accesso del dispositivo.',
+        'Un\'immagine o una diretta scaduta in notifica dice che non è più disponibile.',
+      ],
+    },
+  },
+  {
     version: '0.1.118',
     date: '2026-12-16',
     notes: {
