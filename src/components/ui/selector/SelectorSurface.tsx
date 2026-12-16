@@ -47,6 +47,10 @@ export interface SelectorSurfaceProps {
    * a `ScrollView` mounts every row), so it passes `false` and the body is only bounded.
    */
   readonly scroll?: boolean
+  /** Controls drawn under the search row and above the list (filter chips, a count). */
+  readonly toolbar?: React.ReactNode
+  /** A line under the list. */
+  readonly footer?: React.ReactNode
   readonly children: React.ReactNode
   readonly testID?: string
 }
@@ -64,6 +68,8 @@ export function SelectorSurface({
   headerAction,
   doneLabel,
   scroll = true,
+  toolbar,
+  footer,
   children,
   testID,
 }: SelectorSurfaceProps): React.JSX.Element | null {
@@ -96,6 +102,7 @@ export function SelectorSurface({
           </View>
         }
       >
+        {toolbar}
         {scroll ? (
           <KeyboardAwareScrollView bounces={false} style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
             {children}
@@ -103,6 +110,7 @@ export function SelectorSurface({
         ) : (
           <View style={styles.sheetWindow}>{children}</View>
         )}
+        {footer}
       </PickerSheet>
     )
   }
@@ -125,7 +133,9 @@ export function SelectorSurface({
         {headerAction !== undefined && headerAction !== null ? (
           <View style={styles.popoverAction}>{headerAction}</View>
         ) : null}
+        {toolbar}
         <View style={scroll ? styles.popoverBody : styles.popoverWindow}>{children}</View>
+        {footer}
       </View>
     </AnchoredMenu>
   )

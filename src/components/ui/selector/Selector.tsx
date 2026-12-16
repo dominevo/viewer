@@ -95,6 +95,10 @@ interface SelectorBaseProps {
   readonly virtualise?: boolean | 'auto'
   /** Words of this one selector that the shared ones do not fit ("No node matches."). */
   readonly labelOverrides?: Partial<SelectorLabels>
+  /** Controls under the search row (filter chips, a count): the owner narrows `groups` itself. */
+  readonly toolbar?: React.ReactNode
+  /** A line under the list. */
+  readonly footer?: React.ReactNode
 }
 
 export type SelectorProps =
@@ -274,6 +278,8 @@ export function Selector(props: SelectorProps): React.JSX.Element | null {
         {...(headerAction !== undefined ? { headerAction } : {})}
         {...(props.kind === 'multi' ? { doneLabel: labels.done } : {})}
         scroll={!virtualised}
+        {...(props.toolbar !== undefined ? { toolbar: props.toolbar } : {})}
+        {...(props.footer !== undefined ? { footer: props.footer } : {})}
         {...(testID !== undefined ? { testID: `${testID}-surface` } : {})}
       >
         <SelectorList

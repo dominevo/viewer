@@ -15,6 +15,7 @@ import React, { useState } from 'react'
 import { mountScreen } from '../../../testing/mount.js'
 import { hubCalls } from '../../../testing/hub-stub.js'
 import { ItemPicker } from '../ItemPicker.js'
+import { PICKER_SEARCH_DEBOUNCE_MS } from '../device-picker-model.js'
 import { NodePicker, PackagePicker } from '../ScopePickers.js'
 import { ConditionForm, type ConditionFormScopes } from '../ConditionForm.js'
 import { DeviceScopeField } from '../ScopeFields.js'
@@ -508,5 +509,67 @@ describe('ItemPicker — the sheet is the standard selector', () => {
       fireEvent.click(buttons[1] as HTMLElement)
     })
     expect([...(onChange.mock.calls.at(-1)?.[0] ?? [])].sort((a, b) => a - b)).toEqual([1, 2])
+  })
+
+  const MIXED = [
+    { id: 1, name: 'Front door', type: 'camera', location: 'Outside' },
+    { id: 2, name: 'Garden', type: 'camera', location: 'Outside' },
+    { id: 7, name: 'Probe', type: 'sensor', location: 'Cellar' },
+  ]
+
+  async function openMixed(value: readonly number[], onChange: (next: number[]) => void): Promise<void> {
+    mountScreen(
+      React.createElement(ItemPicker<number>, {
+        items: MIXED,
+        state: 'answered',
+        judged: [],
+        value,
+        onChange,
+        removedLabel: (id: number) => `Gone ${String(id)}`,
+        unknownLabel: (id: number) => `Unknown ${String(id)}`,
+      }),
+      { hub: {} },
+    )
+    await act(async () => {
+      fireEvent.click(dom.getByTestId('device-picker-add'))
+    })
+    await dom.findByTestId('device-picker-option-1')
+  }
+
+  async function search(text: string): Promise<void> {
+    await act(async () => {
+      fireEvent.change(dom.getByLabelText('Search by name, room or type'), { target: { value: text } })
+      await new Promise<void>((resolve) => setTimeout(resolve, PICKER_SEARCH_DEBOUNCE_MS + 50))
+    })
+  }
+
+  it('the search box is there for a short list, and finds a device by its ROOM and by its TYPE', async () => {
+    await openMixed([], () => undefined)
+    await search('cellar')
+    expect(dom.queryByTestId('device-picker-option-7')).not.toBeNull()
+    expect(dom.queryByTestId('device-picker-option-1')).toBeNull()
+    await search('camera')
+    expect(dom.queryByTestId('device-picker-option-1')).not.toBeNull()
+    expect(dom.queryByTestId('device-picker-option-7')).toBeNull()
+  })
+
+  it('offers the Type chip and Reset filters, and keeps the "x of y shown" count', async () => {
+    await openMixed([], () => undefined)
+    expect(dom.getAllByText(/^Type/).length).toBeGreaterThan(0)
+    expect(dom.getByText('3 of 3 · 0 selected')).toBeTruthy()
+    await search('cellar')
+    expect(dom.getByText('1 of 3 · 0 selected')).toBeTruthy()
+    expect(dom.getByTestId('picker-reset-filters')).toBeTruthy()
+  })
+
+  it('Select all acts on what the filters leave, and a hidden selection stays and is counted', async () => {
+    const onChange = vi.fn<(next: number[]) => void>()
+    await openMixed([1], onChange)
+    await search('cellar')
+    expect(dom.getByTestId('picker-hidden-selected')).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(dom.getAllByText('Select all')[0] as HTMLElement)
+    })
+    expect([...(onChange.mock.calls.at(-1)?.[0] ?? [])].sort((a, b) => a - b)).toEqual([1, 7])
   })
 })

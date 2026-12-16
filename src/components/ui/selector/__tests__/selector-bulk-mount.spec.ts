@@ -157,3 +157,27 @@ describe('Selector — a long list is windowed', () => {
     expect(rows()).toBe(10)
   })
 })
+
+describe('Selector — toolbar, footer and an owner-run search', () => {
+  it('draws the toolbar and footer around the list, and `searchable={false}` hides the built-in box', async () => {
+    setTestViewport(PHONE)
+    mountScreen(
+      React.createElement(Selector, {
+        kind: 'multi',
+        emptyMeans: 'none',
+        label: 'Cameras',
+        groups: TWO_GROUPS,
+        value: [],
+        onChange: vi.fn(),
+        searchable: false,
+        toolbar: React.createElement('span', { 'data-testid': 'mark-toolbar' }, 'T'),
+        footer: React.createElement('span', { 'data-testid': 'mark-footer' }, 'F'),
+        testID: 'sel',
+      }),
+    )
+    await open()
+    expect(document.body.querySelector('[data-testid="mark-toolbar"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-testid="mark-footer"]')).not.toBeNull()
+    expect(document.body.querySelector('input')).toBeNull()
+  })
+})

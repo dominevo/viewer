@@ -8,16 +8,32 @@
  * room) — the node and package pickers pass their own `groupTitle` — and the ids, numbers or
  * strings, travel through the option value as text and come back through a lookup.
  *
+ * What the operator could always do stays: the search (name, room, type, detail, id), the Type /
+ * Area / Location chips and "Reset filters" are `DeviceFilterBar` in the selector's toolbar, the
+ * "x of y shown" count sits under it and a selected device the filters hide is counted below the
+ * list. The filters narrow the groups; Select all acts on what they leave.
+ *
  * A tick moves the value at once (the editor it sits in has its own Save); "Done" only closes. A
  * single choice commits and closes.
  */
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { SelectorGroup } from '@dominevo/ui-library/headless'
 
+import { useTheme } from '../../theme/theme-provider.js'
+import { SPACING } from '../../theme/tokens.js'
 import { Selector, type SelectorSourceState } from '../ui/selector/index.js'
+import { DeviceFilterBar } from './DeviceFilterBar.js'
 import {
+  applyPickerFilters,
   groupPickerDevices,
+  PICKER_NO_AREAS,
+  PICKER_NO_FILTERS,
+  pickerFacetOptions,
+  pickerHiddenSelectedCount,
+  type PickerFacetOption,
+  type PickerFilters,
   type PickerGroup,
   type PickerId,
   type PickerItem,
@@ -26,6 +42,7 @@ import { pickSingle } from './single-pick.js'
 import type { DeviceListState } from './device-selection.js'
 
 const UI = 'v2.nc.devicePicker'
+const NO_OPTIONS: readonly PickerFacetOption[] = []
 
 export interface DevicePickerSheetProps<Id extends PickerId = number> {
   readonly title: string
@@ -61,12 +78,27 @@ export function DevicePickerSheet<Id extends PickerId = number>({
   onClose,
 }: DevicePickerSheetProps<Id>): React.JSX.Element {
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  // The sheet is mounted only while open, so the filters start clean each time.
+  const [filters, setFilters] = useState<PickerFilters>(PICKER_NO_FILTERS)
   const answered = state === 'answered' && devices !== undefined
   const source: SelectorSourceState = state === 'failed' ? 'failed' : answered ? 'ready' : 'loading'
+  const list = useMemo((): readonly PickerItem<Id>[] => devices ?? [], [devices])
+  const matches = useMemo(() => applyPickerFilters(list, filters, PICKER_NO_AREAS), [list, filters])
+  const typeOptions = useMemo(
+    () => pickerFacetOptions(list, 'type', filters.types, PICKER_NO_AREAS),
+    [list, filters.types],
+  )
+  const areaOptions = useMemo(
+    () => pickerFacetOptions(list, 'area', filters.areas, PICKER_NO_AREAS),
+    [list, filters.areas],
+  )
+  const hiddenSelected = useMemo(() => pickerHiddenSelectedCount(value, list, matches), [list, value, matches])
+  const searchPlaceholder = searchLabel ?? t(`${UI}.search`)
 
   const { groups, byValue } = useMemo(() => {
     const lookup = new Map<string, Id>()
-    const built: SelectorGroup[] = groupPickerDevices(devices ?? [], value).map((group) => ({
+    const built: SelectorGroup[] = groupPickerDevices(matches, []).map((group) => ({
       id: group.key,
       title:
         groupTitle !== undefined
@@ -82,21 +114,39 @@ export function DevicePickerSheet<Id extends PickerId = number>({
       }),
     }))
     return { groups: built, byValue: lookup }
-    // `value` only feeds the group's tick count, which the selector draws itself.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [devices, groupTitle, t])
+  }, [matches, groupTitle, t])
 
-  const idsOf = (values: readonly string[]): Id[] =>
-    values.flatMap((text) => {
-      const id = byValue.get(text)
-      return id === undefined ? [] : [id]
-    })
+  const toolbar = answered ? (
+    <View>
+      <DeviceFilterBar
+        filters={filters}
+        onFiltersChange={setFilters}
+        typeOptions={typeOptions}
+        areaOptions={areaOptions}
+        locationOptions={NO_OPTIONS}
+        areas={PICKER_NO_AREAS}
+        searchPlaceholder={searchPlaceholder}
+      />
+      <Text style={[styles.hint, { color: colors.foregroundSubtle }]}>
+        {t(`${UI}.shown`, { shown: matches.length, total: list.length, selected: value.length })}
+      </Text>
+    </View>
+  ) : undefined
+  const footer =
+    hiddenSelected > 0 ? (
+      <Text testID="picker-hidden-selected" style={[styles.hint, { color: colors.foregroundSubtle }]}>
+        {t(`${UI}.hiddenSelected`, { count: hiddenSelected })}
+      </Text>
+    ) : undefined
+
   const common = {
     label: title,
     groups,
     state: source,
     trigger: 'none' as const,
     open: true,
+    // The filter bar is the search; the selector's own box would be a second one.
+    searchable: false,
     onOpenChange: (open: boolean): void => {
       if (!open) onClose()
     },
@@ -104,8 +154,11 @@ export function DevicePickerSheet<Id extends PickerId = number>({
     labelOverrides: {
       failed: unavailableLabel ?? t('v2.nc.rules.editor.devicesUnavailable'),
       noMatches: noMatchesLabel ?? t(`${UI}.noMatches`),
-      searchPlaceholder: searchLabel ?? t(`${UI}.search`),
     },
+    // The filters narrow the groups themselves, so the selector sees an empty list, not a no-match.
+    ...(list.length > 0 && matches.length === 0 ? { emptyMessage: noMatchesLabel ?? t(`${UI}.noMatches`) } : {}),
+    ...(toolbar !== undefined ? { toolbar } : {}),
+    ...(footer !== undefined ? { footer } : {}),
   }
 
   return single ? (
@@ -124,13 +177,20 @@ export function DevicePickerSheet<Id extends PickerId = number>({
       kind="multi"
       emptyMeans="none"
       selectAll
-      value={value.map(String)}
-      // A selected id the list no longer holds stays in the value: the selector only hands back
-      // what it draws, so what it does not draw is carried over.
+      value={value.map(String).filter((text) => byValue.has(text))}
+      // What the filters hide, and a selected id the list does not hold, stay in the value.
       onChange={(next) => {
         const kept = value.filter((id) => !byValue.has(String(id)))
-        onChange([...kept, ...idsOf(next)])
+        const picked = next.flatMap((text) => {
+          const id = byValue.get(text)
+          return id === undefined ? [] : [id]
+        })
+        onChange([...kept, ...picked])
       }}
     />
   )
 }
+
+const styles = StyleSheet.create({
+  hint: { fontSize: 12, lineHeight: 17, paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm },
+})
