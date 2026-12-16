@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.116',
+    date: '2026-12-16',
+    notes: {
+      en: ['General settings open straight over the current app, without passing through Cameras.'],
+      it: ['Le impostazioni generali si aprono sopra l\'app corrente, senza passare da Telecamere.'],
+    },
+  },
+  {
     version: '0.1.115',
     date: '2026-12-16',
     notes: {
