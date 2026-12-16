@@ -29,6 +29,7 @@ import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
 import { GlassSurface } from '../../ui/GlassSurface.js'
 import { GlassPressable } from '../../ui/GlassButton.js'
+import { StepButton } from './TimelineStepButton.js'
 import { LANE_HEADER_HEIGHT_PX } from './TimelineLaneHeader.js'
 import { FLOATING_BAR_GLYPH, FLOATING_BAR_HEIGHT, FLOATING_BAR_WORD, TOUCH_FLOOR } from './timeline-scale-tokens.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
@@ -284,28 +285,6 @@ function ToolPill({ icon: Icon, label, active, tint, onPress, word }: ToolPillPr
 function BarDivider(): React.JSX.Element {
   const { colors } = useTheme()
   return <View style={[styles.divider, { backgroundColor: colors.border }]} />
-}
-
-export interface StepButtonProps {
-  readonly icon: LucideIcon
-  readonly label: string
-  readonly disabled: boolean
-  readonly onPress: () => void
-}
-
-export function StepButton({ icon: Icon, label, disabled, onPress }: StepButtonProps) {
-  const { colors } = useTheme()
-  return (
-    <GlassPressable
-      onPress={onPress}
-      disabled={disabled}
-      hitSlop={TOOL_HIT_SLOP}
-      label={label}
-      style={[styles.segment, { opacity: disabled ? 0.35 : 1 }]}
-    >
-      <Icon size={TOOL_ICON_PX} color={colors.foreground} />
-    </GlassPressable>
-  )
 }
 
 const styles = StyleSheet.create({
