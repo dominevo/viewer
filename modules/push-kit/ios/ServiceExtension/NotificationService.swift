@@ -307,7 +307,7 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   private func fetchAttachment(
-    _ candidate: AttachmentCandidate, credentials: ApiCredentials?, onCredentialRefused: CredentialRefusedHandler,
+    _ candidate: AttachmentCandidate, credentials: ApiCredentials?, onCredentialRefused: @escaping CredentialRefusedHandler,
     timeout: TimeInterval
   ) async throws -> FetchedAttachment
   {
