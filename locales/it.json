@@ -1072,6 +1072,9 @@
             "sensorTransition": "Notifica quando",
             "sensorDwell": "Resta in uno stato",
             "deviceReading": "Lettura di un altro dispositivo",
+            "applianceCycle": "Soglia del ciclo",
+            "lockUsers": "Azionata da",
+            "lockMethods": "Azionata con",
             "devicesExclude": "Dispositivi esclusi"
           },
           "noConditions": "Nessuna condizione disponibile.",
@@ -1422,7 +1425,10 @@
               "eventTypeTokens": "Un cambio di occupazione non porta con sé alcun token di evento del dispositivo — quello arriva da un emettitore di eventi, che il superamento di una soglia di conteggio non ha.",
               "source": "Un cambio di occupazione è sempre prodotto dalla pipeline, quindi qualsiasi altra origine non potrà mai corrispondere e «pipeline» non restringe nulla.",
               "sensorTransition": "Un cambio di occupazione è il superamento di un conteggio, non la lettura di un sensore: non scatta né rientra, quindi questa scelta non potrebbe mai restringerlo.",
-              "sensorDwell": "Un cambio di occupazione è il superamento di un conteggio, non la lettura di un sensore: non ha uno stato in cui restare, quindi questa condizione non può mai corrispondere."
+              "sensorDwell": "Un cambio di occupazione è il superamento di un conteggio, non la lettura di un sensore: non ha uno stato in cui restare, quindi questa condizione non può mai corrispondere.",
+              "applianceCycle": "Un cambio di occupazione non è un ciclo di elettrodomestico concluso: non ha una durata da misurare, quindi una soglia del ciclo non potrebbe mai applicarsi.",
+              "lockUsers": "Un cambio di occupazione non è un'azione su una serratura: nessuno ha azionato nulla, quindi un utente della serratura non può mai corrispondere.",
+              "lockMethods": "Un cambio di occupazione non è un'azione su una serratura: nessuno ha azionato nulla, quindi un metodo della serratura non può mai corrispondere."
             },
             "sound": {
               "classes": "Una regola audio scatta su ciò che la telecamera ha SENTITO. Il suo soggetto non contiene alcun rilevamento, quindi questa condizione non potrà mai corrispondere — indica invece i suoni nella condizione Suono.",
@@ -2170,6 +2176,8 @@
         "offlineCount": "Riepilogo: quanti sono andati offline",
         "onlineCount": "Riepilogo: quanti sono tornati",
         "duration": "Durata del ciclo",
+        "lockUserName": "Utente della serratura",
+        "lockMethod": "Metodo della serratura",
         "energy": "Energia del ciclo",
         "afterDuration": "Frammento \"dopo <durata>\"",
         "usedEnergy": "Frammento \"consumati <energia>\"",

@@ -54,8 +54,11 @@ const MEDIA: readonly NcMediaPolicy[] = (() => {
   return out
 })()
 
-/** One rule per kind × trigger-zone shape. */
-const RULES: readonly { readonly delivery: NcDelivery; readonly conditions: NcConditions }[] = [
+/**
+ * One rule per kind × trigger-zone shape. `lockMethods` is left out: the mirror keeps it a plain string (a method the
+ * hub adds later must not drop the rule) where the published type is an enum, and no media rule reads it.
+ */
+const RULES: readonly { readonly delivery: NcDelivery; readonly conditions: Omit<NcConditions, 'lockMethods'> }[] = [
   { delivery: 'immediate', conditions: { classes: ['person'] } },
   { delivery: 'immediate', conditions: { classes: ['person'], zones: { ids: ['z1'] } } },
   { delivery: 'track-end', conditions: { zones: { ids: ['z1', 'z2'], match: 'all' } } },

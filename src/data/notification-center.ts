@@ -634,10 +634,10 @@ export const NcConditionsSchema = z.object({
    * planning#1234 KEEP-ONLY mirror: "only these lock users". Mirrored because a phone save re-emits
    * `conditions` whole: an unmirrored `lockUsers` was STRIPPED and "only these people" became "anyone".
    * No editor, and deliberately lenient: the hub shape is `{ name?, ref?: { deviceId, userRef } }` refined
-   * to carry one of the two, but a member this build cannot decode DROPS the whole rule, so items stay
-   * loose objects (extra fields pass through) with no refine.
+   * to carry one of the two; the mirror takes that shape (the published type) without the refine, and items stay
+   * loose objects (extra fields pass through) so a member this build cannot fully decode is not a dropped rule.
    */
-  lockUsers: z.array(z.looseObject({ name: z.string().optional(), ref: z.looseObject({}).optional() })).optional(),
+  lockUsers: z.array(z.looseObject({ name: z.string().optional(), ref: z.looseObject({ deviceId: z.number(), userRef: z.string() }).optional() })).optional(),
   /**
    * planning#1234 KEEP-ONLY mirror: which unlock methods fire the rule. The hub validates against its
    * `DevicePrincipalMethod` enum (pin, rfid, fingerprint, finger-vein, face, biometric, manual, remote, auto,

@@ -120,9 +120,7 @@ const KNOWN_BROKEN = new Map()
  * answer — D315). Each entry must still be ABSENT from the published types:
  * the day the release carries it, this guard fails until the entry is deleted.
  */
-const AHEAD_OF_PUBLISHED = new Map([
-  ['system.getVersion', 'the hub version row of Settings → About; use-hub-version.ts rethrows, an older hub reads as unknown (planning#1220)'],
-])
+const AHEAD_OF_PUBLISHED = new Map([])
 
 /**
  * Every helper in `cap-query.ts` that addresses a router by STRING.

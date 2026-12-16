@@ -1072,6 +1072,9 @@
             "sensorTransition": "Notify when",
             "sensorDwell": "Stays in a state",
             "deviceReading": "Another device's reading",
+            "applianceCycle": "Cycle floor",
+            "lockUsers": "Operated by",
+            "lockMethods": "Operated with",
             "devicesExclude": "Excluded devices"
           },
           "noConditions": "No conditions available.",
@@ -1422,7 +1425,10 @@
               "eventTypeTokens": "An occupancy edge carries no device event-type token — that comes from an event emitter, which a count crossing has none of.",
               "source": "An occupancy edge is always produced by the pipeline, so any other source can never match and “pipeline” narrows nothing.",
               "sensorTransition": "An occupancy edge is a count crossing, not a sensor reading: it has no raise or clear, so this choice could never narrow it.",
-              "sensorDwell": "An occupancy edge is a count crossing, not a sensor reading: it has no state to stay in, so this condition can never match one."
+              "sensorDwell": "An occupancy edge is a count crossing, not a sensor reading: it has no state to stay in, so this condition can never match one.",
+              "applianceCycle": "An occupancy edge is not a finished appliance cycle: it has no run to measure, so a cycle floor could never apply.",
+              "lockUsers": "An occupancy edge is not a lock operation: nobody operated anything, so a lock user could never match.",
+              "lockMethods": "An occupancy edge is not a lock operation: nobody operated anything, so a lock method could never match."
             },
             "sound": {
               "classes": "A sound rule fires on what the camera HEARD. Its subject carries no detection, so this condition can never match one — name the sounds in the Sound condition instead.",
@@ -2170,6 +2176,8 @@
         "offlineCount": "Summary: how many went offline",
         "onlineCount": "Summary: how many came back",
         "duration": "Cycle duration",
+        "lockUserName": "Lock user",
+        "lockMethod": "Lock method",
         "energy": "Cycle energy",
         "afterDuration": "\"after <duration>\" fragment",
         "usedEnergy": "\"used <energy>\" fragment",

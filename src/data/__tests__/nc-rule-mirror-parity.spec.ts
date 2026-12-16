@@ -108,20 +108,14 @@ function lines(schema: unknown): string[] {
  * fails the suite until the entry is removed, so it cannot outlive its reason.
  */
 const AHEAD_OF_PUBLISHED: readonly string[] = [
-  // planning#1224: appliance-cycle floor (keep-only, lenient) and the verbatim scheduled send.
-  '$.conditions?.applianceCycle?: object',
-  '$.conditions?.applianceCycle?.minDurationSec?: number',
-  '$.conditions?.applianceCycle?.minEnergyKwh?: number',
-  '$.systemEventDelivery?|2.onSchedule?.verbatim?: boolean',
-  // planning#1234: lock user / method conditions, keep-only mirror (items lenient on purpose).
+  // planning#1234: the unlock method stays a plain string (a method the hub adds later must not drop the rule).
   '$.conditions?.lockMethods?[]: string',
-  '$.conditions?.lockUsers?[]: object',
-  '$.conditions?.lockUsers?[].name?: string',
-  '$.conditions?.lockUsers?[].ref?: object',
 ]
 
 /** Published lines an AHEAD entry REPLACES. Action ids (planning #473) replace sequence bindings and inline steps. */
-const SUPERSEDED_BY_AHEAD: readonly string[] = []
+const SUPERSEDED_BY_AHEAD: readonly string[] = [
+  '$.conditions?.lockMethods?[]: enum[auto,biometric,face,finger-vein,fingerprint,manual,pin,remote,rfid,schedule,unknown]',
+]
 
 /** Lines one side has and the other lacks — empty both ways is parity. */
 function drift(viewer: unknown, published: unknown): { onlyViewer: string[]; onlyHub: string[] } {

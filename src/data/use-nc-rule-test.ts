@@ -15,6 +15,7 @@
  * changes no rule.
  */
 import { useMutation, type UseMutationResult } from '@tanstack/react-query'
+import type { DevicePrincipalMethod } from '@dominevo/types'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import {
   NC_DRY_RUN_LOOKBACK_MINUTES,
@@ -69,16 +70,28 @@ export function useNcDryRunRule(): UseMutationResult<readonly NcDryRunRecord[], 
  *  A dry run judges which records MATCH; it runs no Action. Sending the
  *  rule's Action ids would fail the whole dry run on a field it never reads. */
 export function withoutActions(rule: NcRuleInput): NcDryRunRule {
-  const { actions: _actions, systemEventDelivery, ...rest } = rule
+  const { actions: _actions, systemEventDelivery, conditions, ...rest } = rule
+  const { lockMethods, ...otherConditions } = conditions
+  // The mirror keeps `lockMethods` a plain string list (a method the hub adds later must not drop the rule on
+  // load); the hub's input is the method enum, so a dry run is sent only the methods this build knows.
+  const known = lockMethods?.filter(isLockMethod)
+  const sent = { ...otherConditions, ...(known === undefined || known.length === 0 ? {} : { lockMethods: known }) }
   // The combined-moments delivery (D1019) says WHEN a rule speaks, which a dry
   // run — a verdict on which records match — never reads; the published input
   // type does not know it yet, so it is left out rather than sent.
   return systemEventDelivery === undefined || systemEventDelivery.mode === 'modes'
-    ? rest
-    : { ...rest, systemEventDelivery }
+    ? { ...rest, conditions: sent }
+    : { ...rest, conditions: sent, systemEventDelivery }
+}
+
+const LOCK_METHODS: readonly DevicePrincipalMethod[] = ['pin', 'rfid', 'fingerprint', 'finger-vein', 'face', 'biometric', 'manual', 'remote', 'auto', 'schedule', 'unknown']
+
+function isLockMethod(value: string): value is DevicePrincipalMethod {
+  return LOCK_METHODS.some((method) => method === value)
 }
 
 /** What a dry run is sent: the draft without actions, and without the modes delivery. */
-export type NcDryRunRule = Omit<NcRuleInput, 'actions' | 'systemEventDelivery'> & {
+export type NcDryRunRule = Omit<NcRuleInput, 'actions' | 'systemEventDelivery' | 'conditions'> & {
+  readonly conditions: Omit<NcRuleInput['conditions'], 'lockMethods'> & { readonly lockMethods?: DevicePrincipalMethod[] }
   readonly systemEventDelivery?: Exclude<NcRuleInput['systemEventDelivery'], { readonly mode: 'modes' } | undefined>
 }
