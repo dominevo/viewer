@@ -187,6 +187,13 @@ function lazyPushKitSink(): NativeRegistrationSink {
       }
     },
     write: async (slot, registration) => (await kit()).writeRegistration(kitHubOf(slot), registration),
+    credentialExpiresAt: async (slot) => {
+      try {
+        return (await kit()).readCredentialExpiry(kitHubOf(slot))
+      } catch {
+        return undefined
+      }
+    },
     clear: async (scope) => (await kit()).clearRegistration(scope === 'all' ? 'all' : kitHubOf(scope)),
     ensureKey: async (slot, rotate) => (await kit()).ensurePushKey(kitHubOf(slot), rotate),
     commitKey: async (slot, fingerprint) => (await kit()).commitPushKey(kitHubOf(slot), fingerprint),
@@ -266,6 +273,7 @@ export async function resolveRegistrationProvider(): Promise<PushRegistrationPro
         attest: lazyAttestPort(),
         fetch: relayFetch,
         identity: createPersonalDeviceIdentity(),
+        hubBaseUrl: () => hubHttpGetter?.()?.serverUrl ?? null,
         onError: (message, error) => {
           log.warn('notifications', message, { error: error instanceof Error ? error.message : String(error) })
         },

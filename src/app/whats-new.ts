@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.113',
+    date: '2026-12-16',
+    notes: {
+      en: ["A group's image now shows in notifications even before the app opens."],
+      it: ["L'immagine di un gruppo compare nelle notifiche anche prima di aprire l'app."],
+    },
+  },
+  {
     version: '0.1.112',
     date: '2026-12-16',
     notes: {

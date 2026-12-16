@@ -78,4 +78,37 @@ describe('hub push api', () => {
     expect(hubFailureReason(trpcError('UNAUTHORIZED', 'x'))).toBe('unauthorized')
     expect(hubFailureReason(trpcError('FORBIDDEN', 'x'))).toBe('unauthorized')
   })
+
+  describe('registerPush extension credential', () => {
+    const answer = (extra: Record<string, unknown>) => createHubPushApi(client({ registerPush: async () => ({ ok: true, ...extra }) }))
+    const input = {} as never
+
+    it('parses a freshly minted credential', async () => {
+      const api = answer({ extensionCredential: { token: 'tok', expiresAt: 1_900_000_000_000 } })
+      expect(await api.registerPush(input)).toEqual({
+        ok: true,
+        value: { extensionCredential: { token: 'tok', expiresAt: 1_900_000_000_000 } },
+      })
+    })
+
+    it('an answer without one carries null: keep the stored credential', async () => {
+      expect(await answer({}).registerPush(input)).toEqual({ ok: true, value: { extensionCredential: null } })
+    })
+
+    it('a malformed or over-wide credential is dropped, never half-used', async () => {
+      for (const bad of [
+        { token: '', expiresAt: 1 },
+        { token: 'tok' },
+        { token: 'tok', expiresAt: 'soon' },
+        { token: 'tok', expiresAt: 1_900_000_000_000, session: 'viewer-session' },
+      ]) {
+        expect(await answer({ extensionCredential: bad }).registerPush(input)).toEqual({ ok: true, value: { extensionCredential: null } })
+      }
+    })
+
+    it('ok:false is still a rejection', async () => {
+      const api = createHubPushApi(client({ registerPush: async () => ({ ok: false }) }))
+      expect(await api.registerPush(input)).toEqual({ ok: false, reason: 'rejected' })
+    })
+  })
 })

@@ -6,8 +6,9 @@
  * it lives in a local of `register` only. When the hub step fails, the relay device just created is revoked with
  * that same credential, so a failed registration leaves nothing sending to this phone.
  */
-import type { HubDeviceDescription, HubPushApi } from './hub-push-calls.js'
+import type { HubDeviceDescription, HubExtensionCredential, HubPushApi } from './hub-push-calls.js'
 import type {
+  ExtensionCredential,
   PushCallTokenResult,
   PushRegisterResult,
   PushRegistrationFailure,
@@ -31,6 +32,8 @@ export interface HubRelayProviderDeps {
   readonly attest: RelayAttestPort
   readonly fetch: RelayFetch
   readonly identity: PersonalDeviceIdentity
+  /** The hub's base URL as the app reaches it: where an extension is told to call. Absent or null: none to hand out. */
+  readonly hubBaseUrl?: () => string | null
   readonly onError: (message: string, error: unknown) => void
   /** Which step of a register pass failed, and whether the undo ran. No token, key or credential. */
   readonly onInfo?: (message: string, detail: unknown) => void
@@ -53,6 +56,18 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
       hubId: info.value.hubId,
       relay: createRelayClient({ fetch: deps.fetch, baseUrl: info.value.relayBaseUrl, attest: deps.attest }),
     }
+  }
+
+  /** Only the credential's token and expiry are the hub's; the address is this app's own view of the hub. */
+  function credentialOf(minted: HubExtensionCredential | null): { extensionCredential?: ExtensionCredential } {
+    if (minted === null) return {}
+    const apiBaseUrl = deps.hubBaseUrl?.() ?? null
+    if (apiBaseUrl === null) {
+      deps.onInfo?.('extension credential not kept', 'no hub address')
+      return {}
+    }
+    deps.onInfo?.('extension credential minted', `expires ${new Date(minted.expiresAt).toISOString()}`)
+    return { extensionCredential: { apiBaseUrl, token: minted.token, expiresAt: minted.expiresAt } }
   }
 
   return {
@@ -118,6 +133,7 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
           keyFingerprint: request.keyFingerprint,
           relayDeviceId,
           appAttestKeyId,
+          ...credentialOf(stored.value.extensionCredential),
         },
       }
     },

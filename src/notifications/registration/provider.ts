@@ -17,14 +17,23 @@ export interface PushRegistrationRequest {
   readonly keyFingerprint: string
 }
 
+/** What an extension needs to call the hub: where, with what, until when (epoch ms). */
+export interface ExtensionCredential {
+  readonly apiBaseUrl: string
+  readonly token: string
+  readonly expiresAt: number
+}
+
 export interface PushRegistration {
   /** The hub's personal-device id. */
   readonly deviceId: string
   /** The key the hub now holds. */
   readonly keyFingerprint: string
-  /** Where an extension may call the notification API; absent when the hub hands out none. */
-  readonly apiBaseUrl?: string
-  readonly accessToken?: string
+  /**
+   * The hub's extension credential, present ONLY when this registration freshly minted one (absent: keep the stored
+   * one). It is not the viewer session and never replaces it: the extensions read it from the app-group slot.
+   */
+  readonly extensionCredential?: ExtensionCredential
   /** The device at the relay and the App Attest key it is bound to; opaque to the coordinator, handed back on updates. */
   readonly relayDeviceId?: string
   readonly appAttestKeyId?: string

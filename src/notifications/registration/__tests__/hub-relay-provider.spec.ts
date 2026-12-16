@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { HubPushApi, HubPushResult } from '../hub-push-calls.js'
+import type { HubExtensionCredential, HubPushApi, HubPushResult, HubRegisterPushAnswer } from '../hub-push-calls.js'
 import { createHubRelayProvider } from '../hub-relay-provider.js'
 import type { RelayAttestPort, RelayFetch, RelayFetchInit } from '../relay-client.js'
 
@@ -18,7 +18,7 @@ function ok<T>(value: T): HubPushResult<T> {
   return { ok: true, value }
 }
 
-function setup(options: { hubRegisterPush?: HubPushResult<true>; relayStatus?: number; challengeStatus?: number; deleteStatus?: number } = {}) {
+function setup(options: { hubRegisterPush?: HubPushResult<HubRegisterPushAnswer>; extensionCredential?: HubExtensionCredential; hubBaseUrl?: string | null; relayStatus?: number; challengeStatus?: number; deleteStatus?: number } = {}) {
   const hubCalls: Array<[string, unknown]> = []
   const hub: HubPushApi = {
     getPushRelayInfo: async () => ok({ relayBaseUrl: 'https://relay.example.test', hubId: 'hub-0001-aaaa' }),
@@ -28,7 +28,7 @@ function setup(options: { hubRegisterPush?: HubPushResult<true>; relayStatus?: n
     },
     registerPush: async (input) => {
       hubCalls.push(['registerPush', input])
-      return options.hubRegisterPush ?? ok(true)
+      return options.hubRegisterPush ?? ok({ extensionCredential: options.extensionCredential ?? null })
     },
     updatePush: async (input) => {
       hubCalls.push(['updatePush', input])
@@ -64,6 +64,7 @@ function setup(options: { hubRegisterPush?: HubPushResult<true>; relayStatus?: n
       installationId: async () => 'install-1',
       describe: () => ({ kind: 'phone', model: 'iPhone', osName: 'iOS', osVersion: '19', appVersion: '1.0' }),
     },
+    ...(options.hubBaseUrl === null ? {} : { hubBaseUrl: () => options.hubBaseUrl ?? 'https://hub.example.test' }),
     onError,
     onInfo,
   })
@@ -95,6 +96,31 @@ describe('hub relay provider', () => {
     })
     expect(JSON.stringify(result)).not.toContain(CREDENTIAL)
     expect(t.onError).not.toHaveBeenCalled()
+  })
+
+  it('hands the minted extension credential back with the hub address, and never the relay credential', async () => {
+    const minted = { token: 'ext-token-secret', expiresAt: 1_900_000_000_000 }
+    const t = setup({ extensionCredential: minted })
+    const result = await t.provider.register(REQUEST)
+    expect(result).toMatchObject({
+      ok: true,
+      registration: { extensionCredential: { apiBaseUrl: 'https://hub.example.test', token: 'ext-token-secret', expiresAt: 1_900_000_000_000 } },
+    })
+    expect(JSON.stringify(result)).not.toContain(CREDENTIAL)
+    expect(JSON.stringify(t.onInfo.mock.calls)).not.toContain('ext-token-secret')
+  })
+
+  it('an answer without a credential leaves the registration without one (keep what is stored)', async () => {
+    const result = await setup().provider.register(REQUEST)
+    expect(result).toMatchObject({ ok: true })
+    expect(result.ok && 'extensionCredential' in result.registration).toBe(false)
+  })
+
+  it('a minted credential with no hub address to tell is not kept, and says so', async () => {
+    const t = setup({ extensionCredential: { token: 'x', expiresAt: 1_900_000_000_000 }, hubBaseUrl: null })
+    const result = await t.provider.register(REQUEST)
+    expect(result.ok && 'extensionCredential' in result.registration).toBe(false)
+    expect(t.onInfo).toHaveBeenCalledWith('extension credential not kept', 'no hub address')
   })
 
   it('when the hub refuses, the relay device just created is revoked with its own credential', async () => {

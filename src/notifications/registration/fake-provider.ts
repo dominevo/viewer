@@ -1,4 +1,5 @@
 import type {
+  ExtensionCredential,
   PushCallTokenResult,
   PushRegisterResult,
   PushRegistrationFailure,
@@ -25,6 +26,8 @@ export class FakeRegistrationProvider implements PushRegistrationProvider {
   private counter = 0
   /** When set, every registration gets this hub id (the hub hands the same personal device back). */
   fixedDeviceId: string | null = null
+  /** When set, every registration is answered with this freshly minted extension credential. */
+  mintedCredential: ExtensionCredential | null = null
 
   /** Fails every call, or only the named ones; `null` clears it. */
   failNextWith(failure: PushRegistrationFailure | null, only?: readonly FakeProviderCall[]): void {
@@ -49,6 +52,7 @@ export class FakeRegistrationProvider implements PushRegistrationProvider {
         keyFingerprint: request.keyFingerprint,
         relayDeviceId: `fake-relay-${this.counter}`,
         appAttestKeyId: `fake-attest-${this.counter}`,
+        ...(this.mintedCredential === null ? {} : { extensionCredential: this.mintedCredential }),
       },
     }
   }

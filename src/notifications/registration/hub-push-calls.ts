@@ -2,6 +2,7 @@
  * The hub's `personal-device-app` push methods as the provider needs them (planning#957 P2): typed calls
  * through the generated caps, with every answer still checked at the boundary (typed is not validated).
  */
+import { z } from 'zod'
 import { capMutateOrThrow, capQuery } from '../../data/cap-query.js'
 import type { CapInput, CapOutput } from '../../data/cap-types.js'
 import { isForbiddenError } from '../../auth/forbidden.js'
@@ -20,11 +21,28 @@ export type HubUpdatePushInput = CapInput<'personalDeviceApp', 'updatePush'>
 /** What the hub shows for a phone besides its name and installation. */
 export type HubDeviceDescription = Omit<HubPersonalDeviceInput, 'installationId' | 'name'>
 
+/**
+ * The hub's per-device extension credential (planning#1285): a bearer for the notification extensions, scoped to a few
+ * read routes. Only a fresh mint carries it; an answer without one means "keep what you hold".
+ */
+const extensionCredentialSchema = z.strictObject({ token: z.string().min(1), expiresAt: z.number().int().positive() })
+export type HubExtensionCredential = z.infer<typeof extensionCredentialSchema>
+
+/** What `registerPush` answered: the credential when one was minted now, else null. A malformed one is null too. */
+export interface HubRegisterPushAnswer {
+  readonly extensionCredential: HubExtensionCredential | null
+}
+
+export function parseExtensionCredential(raw: unknown): HubExtensionCredential | null {
+  const parsed = extensionCredentialSchema.safeParse(raw)
+  return parsed.success ? parsed.data : null
+}
+
 export interface HubPushApi {
   getPushRelayInfo(): Promise<HubPushResult<HubPushRelayInfo>>
   /** `register`: idempotent per (installation, user); answers the device id. */
   ensureDevice(input: HubPersonalDeviceInput): Promise<HubPushResult<number>>
-  registerPush(input: HubRegisterPushInput): Promise<HubPushResult<true>>
+  registerPush(input: HubRegisterPushInput): Promise<HubPushResult<HubRegisterPushAnswer>>
   updatePush(input: HubUpdatePushInput): Promise<HubPushResult<true>>
   /**
    * Asks whether this hub owns `deviceId` for this installation, by an update that changes nothing it does not
@@ -136,7 +154,11 @@ export function createHubPushApi(client: Client): HubPushApi {
         return Number.isInteger(id) && id > 0 ? id : null
       }),
     registerPush: (input) =>
-      mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'registerPush', input)).ok === true ? true : null)),
+      mutation(async () => {
+        const answer = await capMutateOrThrow(client, 'personalDeviceApp', 'registerPush', input)
+        if (answer.ok !== true) return null
+        return { extensionCredential: parseExtensionCredential(Reflect.get(answer, 'extensionCredential')) }
+      }),
     updatePush: (input) =>
       mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)).ok === true ? true : null)),
     async confirmDevice(input) {

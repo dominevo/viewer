@@ -43,12 +43,20 @@ export interface RegistrationMeta {
   readonly hubId?: string
   /** The native app version the hub was last told (`describe().appVersion`); absent on a registration made before it was kept. */
   readonly appVersion?: string
+  /** When this phone last registered to ask the hub for an extension credential (epoch ms): the pass's own throttle. */
+  readonly credentialAskedAt?: number
 }
 
 /** Where a hub's push key and registration live natively: its own slot, or the legacy one an earlier build wrote. */
 export type KeySlot = { readonly kind: 'legacy' } | { readonly kind: 'hub'; readonly hubKey: string }
 
 const LEGACY_SLOT: KeySlot = { kind: 'legacy' }
+
+/** The hub mints a fresh extension credential when under half of its 30 days is left; ask from 15 days out. */
+export const CREDENTIAL_RENEW_WITHIN_MS = 15 * 24 * 60 * 60 * 1000
+/** A hub that answered no credential is not asked again for this long (an older hub never will), unless one is expiring. */
+const CREDENTIAL_MISSING_RETRY_MS = 24 * 60 * 60 * 1000
+const CREDENTIAL_EXPIRING_RETRY_MS = 60 * 60 * 1000
 
 export interface PushKeyMaterial {
   readonly publicKeyJwk: string
@@ -62,7 +70,12 @@ export interface NativeRegistrationSink {
    * phone, and ignores a hub key: the coordinator then behaves as it did before slots existed.
    */
   keySlots(): Promise<boolean>
-  write(slot: KeySlot, registration: { apiEndpoint: string; accessToken?: string }): Promise<void>
+  write(slot: KeySlot, registration: { apiEndpoint: string; accessToken?: string; expiresAt?: number }): Promise<void>
+  /**
+   * When the extension credential in that slot expires (epoch ms); `null`: the slot holds none (never written, or an
+   * extension dropped it after the hub refused it); `undefined`: this binary cannot hold one (absent: same).
+   */
+  credentialExpiresAt?(slot: KeySlot): Promise<number | null | undefined>
   /** One slot, or `'all'` (the switch went off): the other hubs' slots are untouched by a single one. */
   clear(scope: KeySlot | 'all'): Promise<void>
   /** The key to hand the hub; `rotate` stages a new one. The private half stays native. */
@@ -129,6 +142,8 @@ export interface CoordinatorDeps {
    * again, so the hub learns what this binary can show (it gates attachments and audio on it). Absent or empty: never.
    */
   readonly appVersion?: () => string
+  /** Epoch ms; tests pin it. */
+  readonly now?: () => number
   /** `hubKey` is the hub the state belongs to: a state is never shown for another hub. */
   readonly onState: (state: RegistrationState, hubKey: string | null) => void
   readonly onError: (message: string, error: unknown) => void
@@ -304,6 +319,24 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     return claimed
   }
 
+  /**
+   * Why this hub's extension credential should be asked for again, or null. The hub mints only inside `registerPush`,
+   * so a phone that has none (an install from before it existed, or an extension dropped a refused one) or is within
+   * 15 days of expiry registers again. The slot is the truth: the meta only throttles a hub that never answers one.
+   */
+  async function credentialDue(hubKey: string, meta: RegistrationMeta): Promise<string | null> {
+    if (deps.native.credentialExpiresAt === undefined) return null
+    const expiresAt = await deps.native.credentialExpiresAt(slotOf(hubKey, meta, perHub))
+    if (expiresAt === undefined) return null
+    const now = (deps.now ?? Date.now)()
+    const sinceAsked = now - (meta.credentialAskedAt ?? 0)
+    if (expiresAt === null) {
+      return sinceAsked >= CREDENTIAL_MISSING_RETRY_MS ? 'no extension credential in the slot' : null
+    }
+    if (expiresAt - now > CREDENTIAL_RENEW_WITHIN_MS) return null
+    return sinceAsked >= CREDENTIAL_EXPIRING_RETRY_MS ? `extension credential expires ${new Date(expiresAt).toISOString()}` : null
+  }
+
   async function register(
     provider: PushRegistrationProvider,
     hubKey: string,
@@ -347,7 +380,9 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     // The hub may hand back the id of a registration still queued for revoke: that entry would now unregister
     // the fresh one, so it goes.
     await dropQueued(registration.deviceId, hubKey).catch(() => undefined)
+    const askedAt = (deps.now ?? Date.now)()
     const next: RegistrationMeta = {
+      credentialAskedAt: askedAt,
       deviceId: registration.deviceId,
       apnsToken: token,
       keyFingerprint: registration.keyFingerprint,
@@ -357,8 +392,15 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       ...(appVersion === '' ? {} : { appVersion }),
     }
     try {
-      if (registration.apiBaseUrl !== undefined) {
-        await deps.native.write(slot, { apiEndpoint: registration.apiBaseUrl, accessToken: registration.accessToken })
+      const minted = registration.extensionCredential
+      if (minted !== undefined) {
+        // An older binary would read the token as a general API token: it never gets one.
+        if ((await deps.native.credentialExpiresAt?.(slot)) === undefined) {
+          deps.onInfo?.('extension credential not stored', 'binary cannot hold one')
+        } else {
+          await deps.native.write(slot, { apiEndpoint: minted.apiBaseUrl, accessToken: minted.token, expiresAt: minted.expiresAt })
+          deps.onInfo?.('extension credential stored', `expires ${new Date(minted.expiresAt).toISOString()}`)
+        }
       }
       if ((await deps.native.currentFingerprint(slot)) !== registration.keyFingerprint) {
         await deps.native.commitKey(slot, registration.keyFingerprint)
@@ -479,6 +521,11 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const version = deps.appVersion?.() ?? ''
     if (version !== '' && meta.appVersion !== version) {
       deps.onInfo?.('registration pass: register', `app version differs, stored ${meta.appVersion ?? 'none'}, running ${version}`)
+      return register(provider, hubKey, token, meta)
+    }
+    const due = await credentialDue(hubKey, meta)
+    if (due !== null) {
+      deps.onInfo?.('registration pass: register', due)
       return register(provider, hubKey, token, meta)
     }
     deps.onInfo?.('registration pass: version current', `stored ${meta.appVersion ?? 'none'}, running ${version === '' ? 'unknown' : version}`)

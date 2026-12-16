@@ -27,6 +27,7 @@ describe('push kit JS on a binary from before key slots', () => {
     await kit.writeRegistration('hub-b', { apiEndpoint: 'e', accessToken: 't' })
     await kit.clearRegistration('hub-b')
     await kit.clearRegistration('all')
+    expect(await kit.readCredentialExpiry('hub-b')).toBeUndefined()
     await kit.ensurePushKey('hub-b', true)
     await kit.commitPushKey('hub-b', 'fp')
     expect(await kit.currentKeyFingerprint('hub-b')).toBe('fp')

@@ -47,7 +47,11 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
       return slotOf({ kind: 'hub', hubKey: 'hub-a' }).staged
     },
   }
-  const written: Array<{ apiEndpoint: string; accessToken?: string; slot: string }> = []
+  const written: Array<{ apiEndpoint: string; accessToken?: string; expiresAt?: number; slot: string }> = []
+  /** The extension credential each native slot holds: its expiry, as the module would read it back. */
+  const credentials = new Map<string, number>()
+  let credentialCapable = false
+  let clock = 1_800_000_000_000
   const states: Array<{ state: RegistrationState; hubKey: string | null }> = []
   const deps: CoordinatorDeps = {
     resolveProvider: async () => (hidden ? null : provider),
@@ -56,10 +60,17 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
       keySlots: async () => perHubBinary,
       write: async (slot, r) => {
         written.push({ ...r, slot: slotName(slot) })
+        if (r.expiresAt !== undefined) credentials.set(slotName(slot), r.expiresAt)
       },
+      credentialExpiresAt: async (slot) => (credentialCapable ? (credentials.get(slotName(slot)) ?? null) : undefined),
       clear: async (scope) => {
-        if (scope === 'all') slots.clear()
-        else slots.delete(slotName(scope))
+        if (scope === 'all') {
+          slots.clear()
+          credentials.clear()
+        } else {
+          slots.delete(slotName(scope))
+          credentials.delete(slotName(scope))
+        }
       },
       ensureKey: async (slot, rotate) => {
         const pair = slotOf(slot)
@@ -105,6 +116,7 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
     readToken: async () => token,
     appId: 'app.test',
     deviceName: () => 'Test phone',
+    now: () => clock,
     onState: (state, hubKey) => states.push({ state, hubKey }),
     onError: vi.fn(),
     ...overrides,
@@ -114,6 +126,9 @@ function setup(overrides: Partial<CoordinatorDeps> = {}) {
     keys,
     slots,
     written,
+    credentials,
+    setCredentialCapable: (v: boolean) => (credentialCapable = v),
+    advance: (ms: number) => (clock += ms),
     states,
     coordinator: createRegistrationCoordinator(deps),
     setPerHubBinary: (v: boolean) => (perHubBinary = v),
@@ -196,6 +211,7 @@ describe('registration coordinator', () => {
       keyFingerprint: 'fp-1',
       relayDeviceId: 'fake-relay-1',
       appAttestKeyId: 'fake-attest-1',
+      credentialAskedAt: 1_800_000_000_000,
     })
     // the hub hands no endpoint or token: nothing is written to the extension's registration
     expect(t.written).toEqual([])
@@ -660,12 +676,19 @@ describe('one push key per hub (planning#1118)', () => {
 
   it('a registration is written into the slot of the hub it came from', async () => {
     const t = setup()
+    t.setCredentialCapable(true)
     let host = 'a'
     const register = t.provider.register.bind(t.provider)
     t.provider.register = async (request) => {
       const result = await register(request)
       return result.ok
-        ? { ...result, registration: { ...result.registration, apiBaseUrl: `https://${host}.example`, accessToken: `tok-${host}` } }
+        ? {
+            ...result,
+            registration: {
+              ...result.registration,
+              extensionCredential: { apiBaseUrl: `https://${host}.example`, token: `tok-${host}`, expiresAt: 1_900_000_000_000 },
+            },
+          }
         : result
     }
     await t.coordinator.sync()
@@ -673,8 +696,8 @@ describe('one push key per hub (planning#1118)', () => {
     host = 'b'
     await t.coordinator.sync()
     expect(t.written).toEqual([
-      { apiEndpoint: 'https://a.example', accessToken: 'tok-a', slot: 'hub-a' },
-      { apiEndpoint: 'https://b.example', accessToken: 'tok-b', slot: 'hub-b' },
+      { apiEndpoint: 'https://a.example', accessToken: 'tok-a', expiresAt: 1_900_000_000_000, slot: 'hub-a' },
+      { apiEndpoint: 'https://b.example', accessToken: 'tok-b', expiresAt: 1_900_000_000_000, slot: 'hub-b' },
     ])
   })
 
@@ -853,5 +876,112 @@ describe('registration coordinator: the call token (planning#972)', () => {
     t.seedMeta('hub-a', old)
     await t.coordinator.sync()
     expect(t.provider.registered).toHaveLength(2)
+  })
+})
+
+describe('hub extension credential (planning#1285)', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const NOW = 1_800_000_000_000
+  const credentialSetup = (overrides: Partial<CoordinatorDeps> = {}) => {
+    const t = setup(overrides)
+    t.setCredentialCapable(true)
+    return t
+  }
+  const minted = (days: number) => ({ apiBaseUrl: 'https://hub.example', token: 'ext-tok', expiresAt: NOW + days * DAY })
+
+  it('a registration that minted one writes it into that hub slot: endpoint, token, expiry', async () => {
+    const t = credentialSetup()
+    t.provider.mintedCredential = minted(30)
+    await t.coordinator.sync()
+    expect(t.written).toEqual([{ apiEndpoint: 'https://hub.example', accessToken: 'ext-tok', expiresAt: NOW + 30 * DAY, slot: 'hub-a' }])
+  })
+
+  it('a registration that minted none writes nothing: the stored credential is kept', async () => {
+    const t = credentialSetup()
+    t.credentials.set('hub-a', NOW + 29 * DAY)
+    t.seedMeta('hub-a', { deviceId: 'dev-a', apnsToken: 'apns-1', keyFingerprint: 'fp-1', credentialAskedAt: NOW })
+    t.provider.mintedCredential = null
+    await t.coordinator.sync()
+    expect(t.written).toEqual([])
+    expect(t.credentials.get('hub-a')).toBe(NOW + 29 * DAY)
+  })
+
+  it('an install with no credential in its slot registers again, once, and logs why', async () => {
+    const onInfo = vi.fn()
+    const t = credentialSetup({ onInfo })
+    await t.coordinator.sync() // first registration; the hub (an old one) minted nothing
+    t.advance(2 * DAY)
+    t.provider.mintedCredential = minted(30)
+    await t.coordinator.sync()
+    expect(t.provider.registered).toHaveLength(2)
+    expect(onInfo).toHaveBeenCalledWith('registration pass: register', 'no extension credential in the slot')
+    await t.coordinator.sync() // now it holds one: nothing more is asked
+    expect(t.provider.registered).toHaveLength(2)
+  })
+
+  it('a hub that never answers a credential is asked at most once a day, not on every foreground', async () => {
+    const t = credentialSetup()
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    expect(t.provider.registered).toHaveLength(1)
+    t.advance(DAY + 1)
+    await t.coordinator.sync()
+    expect(t.provider.registered).toHaveLength(2)
+  })
+
+  it('a credential within 15 days of its end registers again; one with more left does not', async () => {
+    const t = credentialSetup()
+    t.provider.mintedCredential = minted(30)
+    await t.coordinator.sync()
+    t.advance(14 * DAY) // 16 days left
+    await t.coordinator.sync()
+    expect(t.provider.registered).toHaveLength(1)
+    t.advance(2 * DAY) // 14 days left
+    t.provider.mintedCredential = { ...minted(30), token: 'ext-tok-2', expiresAt: NOW + 46 * DAY }
+    await t.coordinator.sync()
+    expect(t.provider.registered).toHaveLength(2)
+    expect(t.written.at(-1)).toMatchObject({ accessToken: 'ext-tok-2', expiresAt: NOW + 46 * DAY })
+  })
+
+  it('a slot an extension emptied (the hub refused the credential) is asked for again', async () => {
+    const t = credentialSetup()
+    t.provider.mintedCredential = minted(30)
+    await t.coordinator.sync()
+    t.credentials.delete('hub-a') // what the extension does on revoked / expired
+    t.advance(DAY + 1)
+    await t.coordinator.sync()
+    expect(t.provider.registered).toHaveLength(2)
+  })
+
+  it('a binary that cannot hold one never gets the token and is never asked about it', async () => {
+    const onInfo = vi.fn()
+    const t = credentialSetup({ onInfo })
+    t.setCredentialCapable(false)
+    t.provider.mintedCredential = minted(30)
+    await t.coordinator.sync()
+    expect(t.written).toEqual([])
+    expect(onInfo).toHaveBeenCalledWith('extension credential not stored', 'binary cannot hold one')
+    t.advance(3 * DAY)
+    await t.coordinator.sync()
+    expect(t.provider.registered).toHaveLength(1)
+  })
+
+  it('the token never reaches a log line', async () => {
+    const onInfo = vi.fn()
+    const t = credentialSetup({ onInfo })
+    t.provider.mintedCredential = minted(30)
+    await t.coordinator.sync()
+    expect(JSON.stringify(onInfo.mock.calls)).not.toContain('ext-tok')
+  })
+
+  it('switching notifications off clears every slot, credentials included', async () => {
+    const t = credentialSetup()
+    t.provider.mintedCredential = minted(30)
+    await t.coordinator.sync()
+    expect(t.credentials.size).toBe(1)
+    t.setEnabled(false)
+    await t.coordinator.sync()
+    expect(t.credentials.size).toBe(0)
   })
 })
