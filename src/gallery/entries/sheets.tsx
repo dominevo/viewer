@@ -9,6 +9,8 @@ import { FormSheet } from '../../components/ui/FormSheet.js'
 import { PickerSheet, PickerSheetButton } from '../../components/ui/PickerSheet.js'
 import { Row } from '../../components/ui/Row.js'
 import { Selector } from '../../components/ui/selector/index.js'
+import { DevicePickerSheet } from '../../components/notifications/DevicePickerSheet.js'
+import type { PickerItem } from '../../components/notifications/device-picker-model.js'
 import { SheetHeader } from '../../components/ui/SheetHeader.js'
 import { SheetModal } from '../../components/ui/SheetModal.js'
 import { galleryId, galleryName } from '../gallery-naming.js'
@@ -115,6 +117,27 @@ function FormFixture({ blockId }: { readonly blockId: string }): React.JSX.Eleme
   )
 }
 
+const PICKER_ROOMS = ['Kitchen', 'Living room', 'Garage', 'Garden', 'Hallway'] as const
+const PICKER_TYPES = ['Camera', 'Motion sensor', 'Light', 'Door sensor', 'Thermometer', 'Smart plug'] as const
+const PICKER_DEVICES: readonly PickerItem<number>[] = Array.from({ length: 40 }, (_, i) => {
+  const type = PICKER_TYPES[i % PICKER_TYPES.length]
+  const room = PICKER_ROOMS[(i * 3 + Math.floor(i / 6)) % PICKER_ROOMS.length]
+  return { id: i + 1, name: `${room} ${type.toLowerCase()} ${Math.floor(i / PICKER_TYPES.length) + 1}`, type, location: room }
+})
+
+function DevicePickerFixture({ blockId }: { readonly blockId: string }): React.JSX.Element {
+  const [value, setValue] = useState<number[]>([1, 4, 9, 14, 22])
+  return (
+    <Openable blockId={blockId} label="Open">
+      {(open, setOpen) =>
+        open ? (
+          <DevicePickerSheet title="Choose devices" devices={PICKER_DEVICES} state="answered" value={value} onChange={setValue} onClose={() => setOpen(false)} />
+        ) : null
+      }
+    </Openable>
+  )
+}
+
 const id = (component: string, variant: string, state: string): string => galleryId(galleryName(component, variant, state))
 
 export const SHEET_ENTRIES: readonly GalleryEntry[] = [
@@ -127,6 +150,7 @@ export const SHEET_ENTRIES: readonly GalleryEntry[] = [
   { file: `${UI}selector/Selector.tsx`, component: 'Selector', variant: 'single', state: 'closed', render: () => <SelectorFixture blockId={id('Selector', 'single', 'closed')} kind="single" /> },
   { file: `${UI}selector/Selector.tsx`, component: 'Selector', variant: 'multi', state: 'closed', render: () => <SelectorFixture blockId={id('Selector', 'multi', 'closed')} kind="multi" /> },
   { file: `${UI}selector/Selector.tsx`, component: 'Selector', variant: 'menu', state: 'closed', render: () => <SelectorFixture blockId={id('Selector', 'menu', 'closed')} kind="menu" /> },
+  { file: 'src/components/notifications/DevicePickerSheet.tsx', component: 'DevicePickerSheet', variant: 'multi', state: 'closed', render: () => <DevicePickerFixture blockId={id('DevicePickerSheet', 'multi', 'closed')} /> },
   { file: `${UI}FormSheet.tsx`, component: 'FormSheet', variant: 'fields', state: 'closed', render: () => <FormFixture blockId={id('FormSheet', 'fields', 'closed')} /> },
 ]
 
