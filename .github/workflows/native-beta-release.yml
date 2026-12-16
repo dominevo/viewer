@@ -205,6 +205,34 @@ jobs:
           mkdir -p "$HOME/.appstoreconnect/private_keys"
           cp "$KEY" "$HOME/.appstoreconnect/private_keys/"
           echo "ASC_KEY_PATH=$KEY" >> "$GITHUB_ENV"
+      - name: Import the shared Apple Development certificate
+        # Without a development identity in the keychain, automatic signing
+        # creates a NEW Apple Development certificate on every fresh runner,
+        # until the account hits Apple's certificate cap (planning#1286). One
+        # certificate, stored once as a secret, is imported here and reused.
+        # Absent secret: unchanged behaviour (Xcode creates one), with a warning.
+        env:
+          IOS_DEV_CERT_P12_BASE64: ${{ secrets.IOS_DEV_CERT_P12_BASE64 }}
+          IOS_DEV_CERT_PASSWORD: ${{ secrets.IOS_DEV_CERT_PASSWORD }}
+        run: |
+          if [ -z "$IOS_DEV_CERT_P12_BASE64" ] || [ -z "$IOS_DEV_CERT_PASSWORD" ]; then
+            echo "::warning::IOS_DEV_CERT_P12_BASE64 / IOS_DEV_CERT_PASSWORD not set: Xcode will create a new Apple Development certificate (planning#1286)"
+            exit 0
+          fi
+          umask 077
+          P12="$RUNNER_TEMP/dev-cert.p12"
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 24)
+          printf '%s' "$IOS_DEV_CERT_P12_BASE64" | base64 --decode > "$P12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$P12" -k "$KEYCHAIN" -P "$IOS_DEV_CERT_PASSWORD" -A -t cert -f pkcs12
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$P12"
+          echo "SIGNING_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          security find-identity -v -p codesigning "$KEYCHAIN" | tail -n 1
       - name: Archive with automatic signing
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -278,6 +306,11 @@ jobs:
         if: always()
         run: |
           rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$HOME"/.appstoreconnect/private_keys/AuthKey_*.p8
+      - name: Delete the signing keychain
+        if: always()
+        run: |
+          if [ -n "${SIGNING_KEYCHAIN:-}" ]; then security delete-keychain "$SIGNING_KEYCHAIN" || true; fi
+          rm -f "$RUNNER_TEMP/dev-cert.p12"
 
   release:
     # Android is the asset: publish whenever it succeeded, and say so when iOS did not.
