@@ -92,13 +92,21 @@ final class BucketIdentityTests: XCTestCase {
     XCTAssertEqual(identity.colorHex, BucketIdentity.defaultColor)
   }
 
-  func testTheBucketNamesTheSenderAndTheTitleMovesIntoTheText() throws {
+  func testTheTitleNamesTheSenderAndTheBucketOnlyLendsItsIcon() throws {
     let payload = try sealed(["bid": bid, "bn": "Family", "tit": "Front door", "stl": "Camera 1", "bdy": "Person"])
     let sender = try XCTUnwrap(payload.senderDescriptor(bucket: payload.bucketIdentity(cache: nil)))
-    XCTAssertEqual(sender.displayName, "Family")
+    XCTAssertEqual(sender.displayName, "Front door")
+    XCTAssertEqual(sender.bucket?.name, "Family")
     XCTAssertEqual(sender.senderId, bid)
-    XCTAssertEqual(sender.messageText, "Front door\nCamera 1\nPerson")
+    XCTAssertEqual(sender.messageText, "Camera 1\nPerson")
     let plain = try XCTUnwrap(payload.senderDescriptor())
     XCTAssertEqual(plain.displayName, "Front door")
+  }
+
+  func testWithoutATitleTheBucketNamesTheSender() throws {
+    let payload = try sealed(["bid": bid, "bn": "Family", "bdy": "Person"])
+    let sender = try XCTUnwrap(payload.senderDescriptor(bucket: payload.bucketIdentity(cache: nil)))
+    XCTAssertEqual(sender.displayName, "Family")
+    XCTAssertEqual(sender.messageText, "Person")
   }
 }

@@ -142,7 +142,7 @@ public struct SenderDescriptor: Equatable {
   public let bucket: BucketIdentity?
   /// One conversation per sender, so notifications of a bucket stack together.
   public let conversationId: String
-  /// Title (when the bucket took the sender's place), subtitle and body, as the message text of the intent.
+  /// Subtitle and body, as the message text of the intent (the title is the sender's name).
   public let messageText: String
 }
 
@@ -160,15 +160,16 @@ extension PushPayload {
 
   /// nil means "deliver as a plain notification": the sender asked to skip the
   /// style, the content is a self-download stub, or there is no sender
-  /// identity (no bucket id) or no name to show. A resolved
-  /// `bucket` names the sender; without one the title does, as before.
+  /// identity (no bucket id) or no name to show. The notification's title is
+  /// the bold name; the bucket only lends its icon as the avatar and names the
+  /// sender when the push has no title.
   public func senderDescriptor(bucket resolved: BucketIdentity? = nil) -> SenderDescriptor? {
     guard !skipSendMessageIntent, !selfDownload else { return nil }
     // Only a bucket makes a sender: a push with no bucket id (a per-phone push) stays a plain notification.
     guard let senderId = bucketId else { return nil }
-    guard let name = resolved?.name ?? title, !name.isEmpty else { return nil }
+    let titled = title.flatMap { $0.isEmpty ? nil : $0 }
+    guard let name = titled ?? resolved?.name, !name.isEmpty else { return nil }
     var lines: [String] = []
-    if resolved != nil, let title = title, !title.isEmpty, title != name { lines.append(title) }
     for part in [subtitle, body] { if let part = part, !part.isEmpty { lines.append(part) } }
     return SenderDescriptor(
       senderId: senderId, displayName: name, bucket: resolved, conversationId: senderId,

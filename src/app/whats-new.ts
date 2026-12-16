@@ -35,10 +35,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     date: '2026-12-16',
     notes: {
       en: [
+        'A notification shows its own title in bold, not the group name.',
         'The mute button on a notification now reads "Mute N min".',
         'Share files to Dominevo from the system share sheet and pick an app.',
       ],
       it: [
+        'Una notifica mostra in grassetto il suo titolo, non il nome del gruppo.',
         'Il pulsante per silenziare una notifica ora dice "Silenzia N min".',
         'Condividi file con Dominevo dal menu di sistema e scegli un\'app.',
       ],
