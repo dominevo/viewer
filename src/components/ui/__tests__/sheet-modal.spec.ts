@@ -9,9 +9,9 @@ import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createElement } from 'react'
+import { createElement, useEffect, useRef } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { Pressable, Text } from 'react-native'
+import { Pressable, Text, TextInput } from 'react-native'
 
 import { clampDrag, dragScrimFactor, isSheetDragTouch, shouldCloseOnRelease } from '../sheet-drag.js'
 import { setTestPlatform } from '../../../testing/platform-control.js'
@@ -30,7 +30,20 @@ afterEach(() => {
   setTestPlatform('ios')
 })
 
-function mount(onClose: () => void, onBackdropPress?: () => void) {
+/** What the RN-web trap does: a CHILD effect focuses the header button, which runs before the card's own. */
+function FocusesItself(): ReturnType<typeof createElement> {
+  const ref = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    document.getElementById('self-focused')?.focus()
+  }, [])
+  return createElement(
+    'button',
+    { id: 'self-focused', ref, type: 'button' },
+    'Select all',
+  )
+}
+
+function mount(onClose: () => void, onBackdropPress?: () => void, extra: Record<string, unknown> = {}, child?: ReturnType<typeof createElement>) {
   return render(
     createElement(
       SheetModal,
@@ -40,8 +53,9 @@ function mount(onClose: () => void, onBackdropPress?: () => void) {
         ...(onBackdropPress === undefined ? {} : { onBackdropPress }),
         backdropLabel: 'close-backdrop',
         testID: 'sheet-card',
+        ...extra,
         sheetStyle: { maxHeight: '80%', borderTopLeftRadius: 12, borderTopRightRadius: 12 },
-        children: createElement(
+        children: child ?? createElement(
           Pressable,
           { accessibilityRole: 'button', accessibilityLabel: 'first-control', onPress: () => undefined },
           createElement(Text, null, 'Done'),
@@ -118,6 +132,29 @@ describe('SheetModal on the web', () => {
     expect(screen.getByTestId('sheet-card').contains(document.activeElement)).toBe(true)
     expect(document.activeElement?.getAttribute('aria-label')).toBe('first-control')
     expect(screen.getByLabelText('close-backdrop').getAttribute('tabindex')).toBe('-1')
+  })
+
+  it('focusDialog: the dialog itself holds initial focus, whatever the trap focused first', () => {
+    setTestPlatform('web')
+    mount(vi.fn(), undefined, { focusDialog: true, dialogLabel: 'Choose devices' }, createElement(FocusesItself))
+    finishOpenAnimation(screen.getByTestId('sheet-card'))
+    const dialog = screen.getByTestId('sheet-card')
+    expect(document.activeElement).toBe(dialog)
+    expect(dialog?.getAttribute('aria-label')).toBe('Choose devices')
+  })
+
+  it('focusDialog: an autofocused search input keeps the focus', () => {
+    setTestPlatform('web')
+    mount(vi.fn(), undefined, { focusDialog: true }, createElement(TextInput, { autoFocus: true, accessibilityLabel: 'search' }))
+    finishOpenAnimation(screen.getByTestId('sheet-card'))
+    expect(document.activeElement).toBe(screen.getByLabelText('search'))
+  })
+
+  it('without focusDialog the dialog is not the focus', () => {
+    setTestPlatform('web')
+    mount(vi.fn())
+    finishOpenAnimation(screen.getByTestId('sheet-card'))
+    expect(document.activeElement).not.toBe(screen.getByTestId('sheet-card'))
   })
 
   it('a backdrop tap still closes it', () => {

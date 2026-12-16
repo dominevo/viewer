@@ -149,6 +149,8 @@ export interface SheetModalProps {
   readonly visible: boolean
   /** Web dialog: take initial focus on the dialog itself instead of its first control (a picker whose first control is a header button). */
   readonly focusDialog?: boolean
+  /** The dialog's accessible name (web dialog); a picker passes its title. */
+  readonly dialogLabel?: string
   /** Back gesture, Esc on the web, and (unless overridden) a backdrop tap. */
   readonly onClose: () => void
   /** The card. */
@@ -186,6 +188,7 @@ export function SheetModal({
   centered = false,
   retain = false,
   focusDialog = false,
+  dialogLabel,
 }: SheetModalProps): React.JSX.Element {
   const presentation = centered ? 'dialog' : sheetPresentation(Platform.OS)
   const isDialog = presentation === 'dialog'
@@ -208,10 +211,33 @@ export function SheetModal({
   useEffect(() => {
     if (!focusDialog || !isDialog || !visible || Platform.OS !== 'web') return
     const node: unknown = dialogRef.current
-    if (!(node instanceof HTMLElement) || node.contains(document.activeElement)) return
-    // A container, not a control: the card wears no focus outline (RN-web's style type has no outline-style).
+    if (!(node instanceof HTMLElement)) return
+    // The trap focuses the first control (a header button) WHENEVER it activates — before this effect
+    // or after the open animation ends — so this does not depend on the order: until the owner
+    // presses a key or a pointer, a focus landing on a control other than a field is moved to the
+    // dialog. A field the owner autofocused (a search input) keeps it.
+    let pending = true
     node.style.outline = 'none'
-    node.focus({ preventScroll: true })
+    const settle = (): void => {
+      pending = false
+    }
+    const claim = (): void => {
+      if (!pending || document.activeElement === node) return
+      if (document.activeElement instanceof HTMLInputElement) {
+        pending = false
+        return
+      }
+      node.focus({ preventScroll: true })
+    }
+    claim()
+    document.addEventListener('focusin', claim)
+    document.addEventListener('keydown', settle, true)
+    document.addEventListener('pointerdown', settle, true)
+    return () => {
+      document.removeEventListener('focusin', claim)
+      document.removeEventListener('keydown', settle, true)
+      document.removeEventListener('pointerdown', settle, true)
+    }
   }, [focusDialog, isDialog, visible])
 
   useEffect(() => {
@@ -285,7 +311,7 @@ export function SheetModal({
   // A sheet covers the bottom bar, so nothing inside it clears the bar's footprint.
   const insetFreeChildren = <BottomNavInsetProvider inset={0}>{children}</BottomNavInsetProvider>
   const card = isDialog ? (
-    <View ref={dialogRef} testID={testID} role="dialog" aria-modal tabIndex={focusDialog ? -1 : undefined} style={[sheetStyle, DIALOG_FRAME]}>
+    <View ref={dialogRef} testID={testID} role="dialog" aria-modal aria-label={dialogLabel} tabIndex={focusDialog ? -1 : undefined} style={[sheetStyle, DIALOG_FRAME]}>
       {insetFreeChildren}
     </View>
   ) : (

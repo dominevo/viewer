@@ -86,6 +86,7 @@ export function PickerSheet({
     <SheetModal
       visible
       focusDialog={focusDialog}
+      dialogLabel={title}
       onClose={onClose}
       scrimColor={colors.scrim}
       backdropLabel={t('v2.common.close')}

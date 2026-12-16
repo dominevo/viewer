@@ -12,6 +12,7 @@ import { cleanup, fireEvent, waitFor } from '@testing-library/react'
 import type { SelectorGroup } from '@dominevo/ui-library/headless'
 
 import { mountScreen } from '../../../../testing/mount.js'
+import { setTestPlatform } from '../../../../testing/platform-control.js'
 import { setTestViewport } from '../../../../testing/viewport-control.js'
 import i18n from '../../../../app/i18n.js'
 import { Selector } from '../Selector.js'
@@ -20,7 +21,10 @@ vi.mock('../../../../connection/ConnectionProvider.js', async () =>
   (await import('../../../../testing/connection-stub.js')).connectionStubModule(),
 )
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  setTestPlatform('ios')
+})
 
 const PHONE = { width: 390, height: 844 }
 
@@ -232,6 +236,7 @@ describe('Selector — group header, collapse, focus', () => {
   })
 
   it('after open, focus is inside the dialog, never on body and never on the Select all pill', async () => {
+    setTestPlatform('web')
     setTestViewport(PHONE)
     mountScreen(React.createElement(Harness, { groups: TWO_GROUPS, onChange: vi.fn() }))
     await open()
@@ -240,6 +245,8 @@ describe('Selector — group header, collapse, focus', () => {
       expect(dialog).not.toBeNull()
       expect(document.activeElement).not.toBe(document.body)
       expect(dialog?.contains(document.activeElement)).toBe(true)
+      expect(document.activeElement?.getAttribute('role')).toBe('dialog')
+      expect(document.activeElement?.getAttribute('aria-label')).not.toBeNull()
       expect(document.activeElement?.textContent).not.toBe(i18n.t('v2.selector.selectAll'))
     })
   })
