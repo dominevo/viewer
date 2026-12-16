@@ -6,11 +6,13 @@
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { refusalKey, sendSelfTestCall } from '../notifications/send-test-call.js'
+import { liveSelfTestCallDeps, refusalKey, sendSelfTestCall, type TestCallDraft } from '../notifications/send-test-call.js'
 
 export type KitTestCallEndKind = 'withdrawn' | 'answered-elsewhere'
 
 export interface KitTestCallInput {
+  /** The saved server to ring from (host API 18; `useKitTestTargets` lists them). Absent: the active server. Not saved, or no registration there: `failed`, never the active one. */
+  readonly serverId?: string
   /** The camera that rings. Absent: the first doorbell the person can see, else the first camera. */
   readonly cameraId?: number
   /** Seconds before the ring leaves. Absent: now. */
@@ -46,7 +48,8 @@ export function useKitSendTestCall(): KitSendTestCall {
   const { t } = useTranslation()
   const send = useCallback(
     async (input: KitTestCallInput): Promise<KitTestCallResult> => {
-      const outcome = await sendSelfTestCall(input)
+      const { serverId, ...draft }: KitTestCallInput = input
+      const outcome = await sendSelfTestCall(draft satisfies TestCallDraft, liveSelfTestCallDeps(serverId))
       if (outcome.kind === 'error') return { status: 'failed', error: t(outcome.key) }
       const result = outcome.result
       if (result.status === 'refused') {

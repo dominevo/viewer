@@ -318,6 +318,20 @@ export async function personalDeviceIdAtHub(hubKey: string | null): Promise<numb
   return Number.isInteger(id) && id > 0 ? id : null
 }
 
+/** The saved servers this phone holds a push registration on (with a device id), in the order registered. */
+export async function registeredHubKeys(): Promise<readonly string[]> {
+  const keys: string[] = []
+  for (const hubKey of await metaStore.listHubKeys()) {
+    if ((await personalDeviceIdAtHub(hubKey)) !== null) keys.push(hubKey)
+  }
+  return keys
+}
+
+/** The saved-server store with its secrets, for a call at a hub that is not the active one (planning#1292). */
+export function savedHubStore(): ServerStore {
+  return new ServerStore(asyncKvStore, { secrets: secureKvStore })
+}
+
 /** The installation id the hub knows this phone by. */
 export function personalInstallationId(): Promise<string> {
   return createPersonalDeviceIdentity().installationId()

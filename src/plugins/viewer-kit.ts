@@ -202,6 +202,7 @@ export { WIDE_TABLE_MIN_WIDTH as KIT_WIDE_BREAKPOINT } from '../components/ui/da
 export { useNonRestorableRoute } from './remembering-navigation.js'
 // Host API 10: this phone's push status, a test push to it, and the place an app was opened at (planning#1252).
 export { useKitPushStatus, useKitSendTestPush, KIT_TEST_PUSH_MEDIA, type KitPushState, type KitPushStatus, type KitTestPushMedia, type KitTestPushInput, type KitTestPushResult, type KitSendTestPush } from './kit-push.js'
+export { useKitTestTargets, type KitTestTarget } from './kit-test-targets.js'
 export { useKitSendTestCall, type KitTestCallInput, type KitTestCallResult, type KitTestCallRefusal, type KitTestCallEndKind, type KitSendTestCall } from './kit-test-call.js'
 export { useKitLaunchParams } from './kit-launch.js'
 // Added to host API 10 without a bump (planning#1198): an app detects each by presence (`typeof kit.KitRichText === 'function'`).

@@ -1,8 +1,8 @@
-# Plugin host API (version 17)
+# Plugin host API (version 18)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 17 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 17 and refuses 18 with
+Versions 2 to 18 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 18 and refuses 19 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -504,3 +504,17 @@ KitTestCallRefusal = 'not-own-device' | 'installation-mismatch' | 'rate-limited'
 - `bucketId` (on the test push): the notification group to simulate, so the phone shows the group's identity (avatar, the name this person sees). A group the person cannot see answers `{ ok: false, reason: 'bucket-not-found' }` with a localized `error`; any other failure has no `reason`. Absent: the plain test.
 - `useKitSendTestCall().send`: rings THIS phone as a doorbell call, the ring a doorbell press sends. The host fills in the phone's device and installation ids; the app never sees them. Every input field is optional: no `cameraId` rings the first doorbell the person can see (else the first camera), no `delaySeconds` rings now, no `ringSeconds` uses the doorbell's ring time, no `end` lets the ring run out unanswered. `end.afterSeconds` must be shorter than the ring.
 - `sent`: the ring left now. `scheduled`: it leaves at `startsAtMs` (a failure after that is not reported). `refused`: the hub said no, `reason` names why (`retryAfter` is seconds, for `rate-limited`; `detail` is the call push's own drop reason, for `not-ringable`) and `error` is localized. `failed`: the hub was not reached, this phone is not registered, or it did not answer in time. Never throws.
+
+## Host API 18
+
+API 18 adds no module id: it lets the Notifications app test a saved server other than the active one (planning#1292). An app that uses it declares `hostApi: 18`; an older viewer lacks `useKitTestTargets` (detect it by presence) and ignores `serverId`, testing the active server.
+
+```
+useKitTestTargets(): readonly { serverId: string; name: string; active: boolean }[]
+useKitSendTestPush().send(input: { ...; serverId?: string })
+useKitSendTestCall().send(input: { ...; serverId?: string })
+```
+
+- `useKitTestTargets`: the saved servers this phone holds a push registration on, with the hub's own name (else the label this phone saved it under) and whether it is the server the app is connected to. A server with no registration of this phone is not listed.
+- `serverId` (on the test push and the test call): which saved server to test. Absent: the active server, exactly as before. Present: that hub is called with its own stored session, not the active one's. A `serverId` that is not a saved server, a server where this phone is not registered, or one this phone is signed out of, answers `{ ok: false, error }` (push) or `{ status: 'failed', error }` (call) with a localized `error` and calls no hub; it never falls back to the active server.
+- `useKitSendTestPush().available` still describes the active server only.

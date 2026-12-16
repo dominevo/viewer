@@ -21,6 +21,10 @@ vi.mock('../../notifications/registration/runtime.js', async () => {
     useRegistrationStatus: create(() => ({ hubKey: 'hub-1', state: { kind: 'registered', deviceId: '7' } })),
     syncPushRegistration: vi.fn(),
     getBoundHubClient: () => ({}),
+    getBoundHubServerId: () => 'hub-1',
+    personalDeviceIdAtHub: async () => null,
+    personalInstallationId: async () => 'inst-secret',
+    savedHubStore: () => ({}),
   }
 })
 vi.mock('../../personal-device/runtime.js', () => ({ registrationDeps: () => ({}) }))

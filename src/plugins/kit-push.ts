@@ -18,7 +18,7 @@ import { hubRegistrationView } from '../notifications/notifications-row.js'
 import { useNotificationsStore } from '../notifications/notifications-store.js'
 import { kitPushAction, kitPushDetailKey, kitPushState, type KitPushState } from '../notifications/kit-push-status.js'
 import { syncPushRegistration, useRegistrationStatus } from '../notifications/registration/runtime.js'
-import { sendSelfTestPush } from '../notifications/send-test-push.js'
+import { liveSelfTestPushDeps, sendSelfTestPush } from '../notifications/send-test-push.js'
 import { sendableKinds, statusKey, TEST_PUSH_KINDS, testPushReady, type TestPushKind } from '../notifications/test-push.js'
 import { listOwnDevices } from '../personal-device/registration.js'
 import { registrationDeps } from '../personal-device/runtime.js'
@@ -119,6 +119,11 @@ export interface KitTestPushInput {
   readonly cameraId: number | null
   /** The notification group to simulate (host API 17): the phone shows the group's identity. Absent: the plain test. */
   readonly bucketId?: string
+  /**
+   * The saved server to test against (host API 18; `useKitTestTargets` lists them). Absent: the active server. A
+   * server that is not saved, or where this phone has no registration, is an `{ ok: false }` answer — never the active one.
+   */
+  readonly serverId?: string
 }
 
 export type KitTestPushResult =
@@ -143,7 +148,7 @@ export function useKitSendTestPush(): KitSendTestPush {
     async (input: KitTestPushInput): Promise<KitTestPushResult> => {
       const draft = { kinds: sendableKinds(input.media), cameraDeviceId: input.cameraId, ...(input.bucketId === undefined ? {} : { bucketId: input.bucketId }) }
       if (!testPushReady(draft)) return { ok: false, error: t('v2.testPush.needsCamera') }
-      const outcome = await sendSelfTestPush(draft)
+      const outcome = await sendSelfTestPush(draft, liveSelfTestPushDeps(input.serverId))
       if (outcome.kind === 'error') return outcome.reason === undefined ? { ok: false, error: t(outcome.key) } : { ok: false, error: t(outcome.key), reason: outcome.reason }
       return outcome.result.status === 'sent' ? { ok: true } : { ok: false, error: t(statusKey(outcome.result.status)) }
     },

@@ -5011,6 +5011,7 @@
       "notConnected": "Questo server non è connesso.",
       "notRegistered": "Questo telefono non è ancora registrato su questo server.",
       "timeout": "Il server non ha risposto in tempo. La notifica potrebbe comunque arrivare.",
+      "unknownServer": "Questo server non è salvato su questo telefono.",
       "status": {
         "sent": "Inviata a questo telefono.",
         "noRegistration": "Questo telefono non ha una registrazione per le notifiche su questo server.",
