@@ -62,7 +62,7 @@ export interface GlassActionBarProps {
 export function GlassActionBar({ items, trailing, testID }: GlassActionBarProps): React.JSX.Element {
   const { colors } = useTheme()
   return (
-    <GlassSurface shadow={false} contentStyle={styles.row} testID={testID}>
+    <GlassSurface shadow={false} style={styles.pill} contentStyle={styles.row} testID={testID}>
       {items.map((item) => {
         const active = item.active === true
         const tone = active ? colors.primaryFill : colors.foreground
@@ -102,6 +102,10 @@ export function GlassActionBar({ items, trailing, testID }: GlassActionBarProps)
 }
 
 const styles = StyleSheet.create({
+  // The pill's own box is the bar's height, stated on the OUTER box. Left to the content, the native
+  // glass view (`flexGrow: 1`) grows to whatever height its parent offers: in the camera header that
+  // was the 52 pt bar row, so the pill drew ~52 pt with its segments stuck to the top (planning#1294).
+  pill: { height: CARD_ACTION_BAR_HEIGHT },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
