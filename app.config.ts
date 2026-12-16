@@ -31,7 +31,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   version: require("./package.json").version,
   // Deliberately NOT derived: `runtimeVersion` is the OTA compatibility pin and
   // must stay FIXED across OTA bumps (it moves only on a native release).
-  runtimeVersion: "0.1.119",
+  runtimeVersion: "0.1.121",
   orientation: "default",
   // The PNG stays the web/Android launcher source; iOS takes the Icon Composer
   // bundle through `ios.icon`.
@@ -44,7 +44,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier,
     icon: "./app.icon",
     appleTeamId: process.env.EXPO_APPLE_TEAM_ID ?? "C3F24V5NS5",
-    buildNumber: "31",
+    buildNumber: "32",
     associatedDomains: [`applinks:${LINK_HOST}`],
     entitlements: {
       // No "com.apple.developer.networking.wifi-info": the App ID lacks Access Wi-Fi Information, and a
@@ -108,7 +108,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "android.permission.ACTIVITY_RECOGNITION",
     ],
     package: bundleIdentifier,
-    versionCode: 30,
+    versionCode: 31,
     intentFilters: [
       {
         action: "VIEW",
