@@ -478,9 +478,9 @@ Timeline props (all optional, additive):
   onLongPressEntry?: (item: TimelineItem) => void
 ```
 
-- `thumbRow`: a card is the camera timeline's horizontally scrollable row, one thumbnail per entry of the cluster. `renderThumb` is called per entry (with the smaller panel size) and `onItemPress` names the entry pressed, not the cluster's anchor. `false` keeps the single 16:9 picture.
+- `thumbRow`: on by default with `merge` (intended: the Notifications Activity tab, the one plugin timeline, gets the row; pass `thumbRow={false}` for the single picture). A card is the camera timeline's horizontally scrollable row, one thumbnail per entry of the cluster. `renderThumb` is called per entry (with the smaller panel size) and `onItemPress` names the entry pressed, not the cluster's anchor. `false` keeps the single 16:9 picture.
 - `zoomControls`: draws the same glass `-` range `+` as the camera timeline, stepping the same ladder (`stepZoomIndex`). The Timeline keeps the level itself; a changed `zoomIndex` prop resets it.
 - `onLongPressEntry`: a hold on one thumbnail (450 ms, with the camera's growing-pill feedback). The camera's action menu never opens on a plugin timeline. Offer share here with `useKitShareMedia`, or save with `useMediaDownload`.
-- `useKitShareMedia().share`: fetches `url` (absolute, or a hub path) with the hub credential the platform needs, then opens the system share sheet (native) or Web Share / a download (web). `fileName` defaults to the URL's last path segment, `mimeType` to the extension's (else `image/jpeg`). Never throws: `failed` means the person got nothing.
+- `useKitShareMedia().share`: fetches `url` (absolute, or a hub path), then opens the system share sheet (native) or Web Share / a download (web). `fileName` defaults to the URL's last path segment, `mimeType` to the extension's (else `image/jpeg`). The hub credential is attached ONLY when the resolved URL is on the connected hub's own origin; an address on any other origin is fetched WITHOUT it (the host never sends the hub's token elsewhere). Never throws: `failed` means the person got nothing.
 - `SegmentedTabs` pills now share one height and, when they fit, one width (no new prop).
 

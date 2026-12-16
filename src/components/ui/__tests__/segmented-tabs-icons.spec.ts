@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, waitFor } from '@testing-library/react'
 import '../../../app/i18n.js'
 import { ThemeProvider } from '../../../theme/theme-provider.js'
+import { CONTROL } from '../../../theme/tokens.js'
 import { SegmentedTabs } from '../SegmentedTabs.js'
 
 const OPTIONS = ['Overview', 'Settings', 'Devices', 'Logs'].map((label) => ({ id: label, label, icon: 'server' }))
@@ -48,5 +49,13 @@ describe('SegmentedTabs icons', () => {
   it('draws the icons when there is room', async () => {
     const { container } = mountAt(900)
     await waitFor(() => expect(container.querySelectorAll('[data-testid="stub-Svg"]').length).toBe(OPTIONS.length))
+  })
+})
+
+describe('SegmentedTabs pill height', () => {
+  it('every rendered pill carries the same minimum height, whatever its label or icon', async () => {
+    const { container } = mountAt(900)
+    await waitFor(() => expect(container.querySelectorAll('[role="tab"]').length).toBe(OPTIONS.length))
+    for (const tab of container.querySelectorAll<HTMLElement>('[role="tab"]')) expect(getComputedStyle(tab).minHeight).toBe(`${CONTROL.md}px`)
   })
 })

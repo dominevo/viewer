@@ -29,3 +29,20 @@ export function useAuthHeaders(): (url: string) => Record<string, string> | unde
     [token],
   )
 }
+
+/** True when `url` is on the same origin as the connected hub (`serverUrl`); false for any other origin, an unparseable address or no hub. */
+export function isHubOrigin(serverUrl: string | null, url: string): boolean {
+  if (serverUrl === null) return false
+  try {
+    return new URL(url).origin === new URL(serverUrl).origin
+  } catch {
+    return false
+  }
+}
+
+/** `(url) => headers`: the hub credential, but ONLY for an address on the hub's own origin; a foreign address gets none. */
+export function useHubOnlyAuthHeaders(): (url: string) => Record<string, string> | undefined {
+  const { serverUrl } = useThumbAuth()
+  const authHeaders = useAuthHeaders()
+  return useCallback((url: string) => (isHubOrigin(serverUrl, url) ? authHeaders(url) : undefined), [serverUrl, authHeaders])
+}

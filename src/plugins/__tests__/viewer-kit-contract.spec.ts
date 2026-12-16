@@ -294,6 +294,10 @@ describe('host API 16 (planning#1288)', () => {
     expect(read('../viewer-kit.ts')).toMatch(/export \{ useKitShareMedia,[^}]*\} from '.\/kit-share-media.js'/)
   })
 
+  it('the doc states the credential stays on the hub origin', () => {
+    expect(doc).toContain('ONLY when the resolved URL is on the connected hub')
+  })
+
   it('the Timeline props the doc names exist on the kit Timeline', () => {
     const timeline = read('../../components/camera/theater/core/Timeline.tsx')
     for (const prop of ['thumbRow?: boolean', 'zoomControls?: boolean', 'onLongPressEntry?: (item: TimelineItem) => void']) expect(timeline).toContain(prop)
