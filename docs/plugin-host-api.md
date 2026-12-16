@@ -448,5 +448,6 @@ Selector(props):  kind 'single' | 'multi' | 'menu', label, options | groups, val
 - `virtualise` defaults to `auto`: from 60 rows up the list is windowed (one `FlatList` the surface does not wrap in a scroller), so hundreds of cameras never mount hundreds of rows. A group header is a row of the window.
 - `labelOverrides` replaces words of one selector (`failed`, `noMatches`, `searchPlaceholder`, …) where the shared ones do not fit.
 - The search box shows from 8 rows up, as on every selector; `searchable` forces it on or off.
+- `collapsible` folds groups with a chevron (several groups only; one of 8 rows or more starts folded unless it holds a tick or a search runs; Select all still reaches folded rows); `searching` tells it the owner's own search is running.
 - `toolbar` is drawn under the search row and `footer` under the list (filter chips, a count, a note): the owner narrows `groups` itself and runs its own search with `searchable: false`.
 - Older host: an app that wants the selector tests for the export (`typeof kit.Selector === 'function'`, never a version number) and keeps its own `PickerSheet` list otherwise. Declare the `hostApi` you already had: the bundle then still loads on a host at 13.

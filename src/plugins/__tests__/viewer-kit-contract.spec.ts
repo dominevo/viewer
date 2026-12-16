@@ -264,6 +264,6 @@ describe('host API 14 (planning#1093 S3)', () => {
   })
 
   it('the doc names the props a plugin sets and the fallback on an older host', () => {
-    for (const name of ['selectAll', 'virtualise', 'labelOverrides', 'toolbar', 'footer', 'PickerSheet']) expect(doc).toContain(name)
+    for (const name of ['selectAll', 'virtualise', 'labelOverrides', 'toolbar', 'footer', 'collapsible', 'searching', 'PickerSheet']) expect(doc).toContain(name)
   })
 })
