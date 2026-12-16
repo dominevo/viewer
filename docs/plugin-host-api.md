@@ -1,8 +1,8 @@
-# Plugin host API (version 11)
+# Plugin host API (version 16)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 15 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 15 and refuses 16 with
+Versions 2 to 16 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 16 and refuses 17 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 

@@ -221,7 +221,8 @@ describe('host API 11 (planning#1264)', () => {
   it('is advertised: the host says 11 and the doc has the section', () => {
     expect(read('../host-registry.ts')).toMatch(/export const HOST_API = (11|12|13|14|15|16)/)
     expect(doc).toContain('## Host API 11')
-    expect(doc).toContain('(version 11)')
+    const current = read('../host-registry.ts').match(/export const HOST_API = (\d+)/)?.[1]
+    expect(doc).toContain(`(version ${current})`)
   })
 
   it('exports the file upload hook and the drop zone, and the doc names each', () => {
