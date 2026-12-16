@@ -109,4 +109,16 @@ final class BucketIdentityTests: XCTestCase {
     XCTAssertEqual(sender.displayName, "Family")
     XCTAssertEqual(sender.messageText, "Person")
   }
+
+  func testNoBucketFaceIsAPlainNotification() throws {
+    // A group with no face: the hub sends no bid / bn / bi / bc, only a title.
+    let faceless = try sealed(["tit": "Front door", "bdy": "Person"])
+    XCTAssertNil(faceless.communicationSender(bucket: faceless.bucketIdentity(cache: nil)))
+    // A bid the phone cannot name (no bn, nothing cached): still plain, no nameless avatar.
+    let unnamed = try sealed(["bid": bid, "tit": "Front door", "bdy": "Person"])
+    XCTAssertNil(unnamed.communicationSender(bucket: unnamed.bucketIdentity(cache: cache([]))))
+    // With a face the style stays.
+    let faced = try sealed(["bid": bid, "bn": "Family", "tit": "Front door", "bdy": "Person"])
+    XCTAssertNotNil(faced.communicationSender(bucket: faced.bucketIdentity(cache: nil)))
+  }
 }

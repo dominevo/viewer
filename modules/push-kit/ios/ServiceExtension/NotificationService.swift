@@ -132,7 +132,10 @@ final class NotificationService: UNNotificationServiceExtension {
       log.info("bucket not resolved: no name in the push and none cached")
     }
     if let bucket = bucket { content.userInfo[PushKitUserInfo.bucket] = bucket.userInfoValue }
-    guard let sender = payload.senderDescriptor(bucket: bucket) else { return content }
+    guard let sender = payload.communicationSender(bucket: bucket) else {
+      log.info("plain notification: no bucket face, no communication style")
+      return content
+    }
     let avatar = sender.bucket.flatMap { BucketAvatar.pngData(for: $0, store: imageStore) }
     return await CommunicationNotification.apply(to: content, sender: sender, avatar: avatar, log: log)
   }

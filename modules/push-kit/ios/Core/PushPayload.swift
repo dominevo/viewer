@@ -176,6 +176,14 @@ extension PushPayload {
       messageText: lines.joined(separator: "\n"))
   }
 
+  /// The sender of the communication style, or nil for a plain notification (app icon, plain title). The style needs
+  /// a bucket that RESOLVED to a face: with none (a group with no face sends no `bid`/`bn`/`bi`/`bc`, or a shrunk push
+  /// whose bucket is not cached) donating an intent would give the system a nameless avatar to fill with its own glyph.
+  public func communicationSender(bucket resolved: BucketIdentity?) -> SenderDescriptor? {
+    guard resolved != nil else { return nil }
+    return senderDescriptor(bucket: resolved)
+  }
+
   /// The bucket as it would be shown: the sealed fields, completed from the cache.
   public func bucketIdentity(cache: BucketCache?) -> BucketIdentity? { bucket?.resolve(cache: cache) }
 }
