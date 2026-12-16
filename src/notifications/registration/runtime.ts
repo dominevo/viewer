@@ -10,6 +10,7 @@ import { secureKvStore } from '../../app/kv-secure-storage.js'
 import { asyncKvStore } from '../../app/kv-async-storage.js'
 import { defaultDeviceName } from '../../device-cert/runtime.js'
 import { log } from '../../lib/logger.js'
+import { forgetWrittenControlIcons } from '../control-icon-mirror.js'
 import { fetchAndStorePushToken, getNotificationsEnabled, getPushToken } from '../push-token.js'
 import {
   createRegistrationCoordinator,
@@ -194,7 +195,11 @@ function lazyPushKitSink(): NativeRegistrationSink {
         return undefined
       }
     },
-    clear: async (scope) => (await kit()).clearRegistration(scope === 'all' ? 'all' : kitHubOf(scope)),
+    clear: async (scope) => {
+      await (await kit()).clearRegistration(scope === 'all' ? 'all' : kitHubOf(scope))
+      // The kit drops the hub's icon picks with its slot: the mirror must write them again.
+      forgetWrittenControlIcons()
+    },
     ensureKey: async (slot, rotate) => (await kit()).ensurePushKey(kitHubOf(slot), rotate),
     commitKey: async (slot, fingerprint) => (await kit()).commitPushKey(kitHubOf(slot), fingerprint),
     currentFingerprint: async (slot) => (await kit()).currentKeyFingerprint(kitHubOf(slot)),

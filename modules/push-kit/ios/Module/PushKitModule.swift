@@ -14,6 +14,12 @@ struct SlotOptions: Record {
   @Field var all: Bool?
 }
 
+/// One hub's icon picks (camera id -> device id -> icon key); `hubKey` is the server key the registration slot uses.
+struct ControlIconsRecord: Record {
+  @Field var hubKey: String?
+  @Field var picks: [String: [String: String]] = [:]
+}
+
 struct ResetOptions: Record {
   @Field var reset: Bool?
 }
@@ -76,8 +82,8 @@ public final class PushKitModule: Module {
     }
 
     // The phone's own icon picks for the notification's control chips (planning#1297): camera -> device -> key.
-    AsyncFunction("writeControlIcons") { (picks: [String: [String: String]]) throws in
-      ControlIconPicks(config: try Self.config())?.replace(with: picks)
+    AsyncFunction("writeControlIcons") { (record: ControlIconsRecord) throws in
+      ControlIconPicks(config: try Self.config())?.replace(slot: Self.slot(record.hubKey), with: record.picks)
     }
 
     // The bucket images the extensions draw (planning#1233): the app writes one PNG per content hash.
@@ -162,10 +168,12 @@ public final class PushKitModule: Module {
       let config = try Self.config()
       if options?.all == true {
         try RegistrationStore.clearAll(config: config, store: KeychainSecretStore(config: config))
+        ControlIconPicks(config: config)?.clearAll()
         DecryptionFailureFlag(config: config)?.clear()
       } else {
         // One server's slot: the others keep decrypting.
         try RegistrationStore(config: config, slot: Self.slot(options?.hubKey)).clear()
+        ControlIconPicks(config: config)?.clear(slot: Self.slot(options?.hubKey))
       }
     }
 

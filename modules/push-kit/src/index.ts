@@ -96,7 +96,7 @@ interface PushKitNative {
   /** Absent on a binary built before the bucket cache existed. */
   writeBucketCache?(entries: BucketCacheEntry[]): Promise<void>
   /** Absent on a binary built before the control icon picks existed. */
-  writeControlIcons?(picks: ControlIconPicks): Promise<void>
+  writeControlIcons?(record: { hubKey: string; picks: ControlIconPicks }): Promise<void>
   /** Absent on a binary built before bucket images existed. */
   writeBucketImage?(hash: string, base64: string): Promise<void>
   listBucketImages?(): Promise<string[]>
@@ -334,17 +334,18 @@ export async function writeBucketCache(entries: readonly BucketCacheEntry[]): Pr
   await native.writeBucketCache([...entries])
 }
 
-/** The phone's own icon picks for a camera's devices: camera id -> device id -> icon-catalog key. */
+/** The phone's own icon picks for one hub's camera devices: camera id -> device id -> icon-catalog key. */
 export type ControlIconPicks = Readonly<Record<string, Readonly<Record<string, string>>>>
 
 /**
- * Replaces the icon picks the notification's control chips read (planning#1297): the phone's own choice wins over the
- * hub's `ik`. A binary without it does nothing. The app fills it from its camera preferences
- * (src/notifications/control-icon-mirror.ts).
+ * Replaces ONE hub's icon picks, the ones the notification's control chips read (planning#1297): the phone's own
+ * choice wins over the hub's `ik`. `hubKey` is the server key the registration slots use, because camera and device
+ * ids are per hub. A binary without it does nothing; `clearRegistration` drops a hub's picks with its slot. The app
+ * fills it from its camera preferences (src/notifications/control-icon-mirror.ts).
  */
-export async function writeControlIcons(picks: ControlIconPicks): Promise<void> {
+export async function writeControlIcons(hubKey: string, picks: ControlIconPicks): Promise<void> {
   if (native === null || typeof native.writeControlIcons !== 'function') return
-  await native.writeControlIcons(picks)
+  await native.writeControlIcons({ hubKey, picks })
 }
 
 /** The bucket images on the device (content hashes); empty on a binary without them. */

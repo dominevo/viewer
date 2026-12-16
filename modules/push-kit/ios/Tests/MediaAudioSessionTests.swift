@@ -83,4 +83,20 @@ final class MediaAudioSessionTests: XCTestCase {
     XCTAssertEqual(MediaCapturePolicy.decide(kind: .camera, fromLiveOrigin: true), .deny)
     XCTAssertEqual(MediaCapturePolicy.decide(kind: .cameraAndMicrophone, fromLiveOrigin: true), .deny)
   }
+
+  func testAReleaseStillDeactivatesAfterAFailedActivation() {
+    // The activation threw: nothing "applied", but the session may be on. The release that follows must run.
+    XCTAssertTrue(MediaAudioSession.needsApply(plan: .release, applied: .none, maybeActive: true))
+    // Never activated: a release has nothing to undo.
+    XCTAssertFalse(MediaAudioSession.needsApply(plan: .release, applied: .none, maybeActive: false))
+    // Released and confirmed: a second release is a no-op.
+    XCTAssertFalse(MediaAudioSession.needsApply(plan: .release, applied: .release, maybeActive: false))
+  }
+
+  func testAnActivePlanIsReappliedOnlyWhenItChanged() {
+    XCTAssertTrue(MediaAudioSession.needsApply(plan: .playback, applied: .none, maybeActive: true), "a failed activation is retried")
+    XCTAssertFalse(MediaAudioSession.needsApply(plan: .playback, applied: .playback, maybeActive: true))
+    XCTAssertTrue(MediaAudioSession.needsApply(plan: .playAndRecord, applied: .playback, maybeActive: true))
+    XCTAssertFalse(MediaAudioSession.needsApply(plan: .none, applied: .playback, maybeActive: true))
+  }
 }

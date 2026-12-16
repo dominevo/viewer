@@ -33,7 +33,8 @@ final class ControlsCoordinator {
     row: ControlGridView, transport: CameraControls.Transport = URLSessionControlsTransport(), log: PushKitLog,
     now: @escaping () -> Date = Date.init, isLocked: (() -> Bool)? = nil,
     localPick: @escaping (Int, Int) -> String? = { _, _ in nil },
-    hasIcon: @escaping (String) -> Bool = CatalogIcons.contains
+    // A key counts as drawable only when its path reads: one that does not takes the neutral icon and is logged.
+    hasIcon: @escaping (String) -> Bool = { CatalogIcons.path(for: $0) != nil }
   ) {
     self.localPick = localPick
     self.hasIcon = hasIcon

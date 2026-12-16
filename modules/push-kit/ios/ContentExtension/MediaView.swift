@@ -28,6 +28,8 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   private var audible = false
   private var talking = false
   private var appliedPlan: MediaAudioSession.Plan = .none
+  /// An activation was attempted and no release took since: a failed activation may have left the session on.
+  private var sessionMaybeActive = false
   private(set) var kind: AttachmentPolicy.MediaKind?
 
   /// Called when a failed live load left nothing to show and the stage was emptied.
@@ -277,24 +279,25 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   @discardableResult
   private func applySession() -> Bool {
     let plan = MediaAudioSession.plan(kind: kind, audible: audible, talking: talking)
-    // Nothing was ever activated: a release has nothing to undo.
-    let current = appliedPlan == .none ? MediaAudioSession.Plan.release : appliedPlan
-    guard plan != .none, plan != current else {
-      liveLog?("audio session unchanged: plan \(plan), already \(current)")
+    guard MediaAudioSession.needsApply(plan: plan, applied: appliedPlan, maybeActive: sessionMaybeActive) else {
+      liveLog?("audio session unchanged: plan \(plan), applied \(appliedPlan), maybe active \(sessionMaybeActive)")
       return true
     }
     let session = AVAudioSession.sharedInstance()
     do {
       switch plan {
       case .playback:
+        sessionMaybeActive = true
         try session.setCategory(.playback, mode: .default, options: [.duckOthers])
         try session.setActive(true)
       case .playAndRecord:
+        sessionMaybeActive = true
         try session.setCategory(
           .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth, .duckOthers])
         try session.setActive(true)
       case .release, .none:
         try session.setActive(false, options: .notifyOthersOnDeactivation)
+        sessionMaybeActive = false
       }
       appliedPlan = plan
       liveLog?("audio session plan \(plan) applied")

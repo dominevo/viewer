@@ -29,6 +29,19 @@ public enum MediaAudioSession {
   }
 }
 
+extension MediaAudioSession {
+  /// Whether the pane must touch the session to reach `plan`. `applied` is the last plan that took, `.none` when none did;
+  /// `maybeActive` is true from the moment an activation was ATTEMPTED until a release took: a failed activation can
+  /// leave the session active, so the release that follows must still deactivate it.
+  public static func needsApply(plan: Plan, applied: Plan, maybeActive: Bool) -> Bool {
+    switch plan {
+    case .none: return false
+    case .release: return maybeActive
+    case .playback, .playAndRecord: return plan != applied
+    }
+  }
+}
+
 /// The page's speaker-button message to the extension (`webkit.messageHandlers.<name>`): the extension is the only
 /// host a notification live page has, so it applies the toggle and pushes the audio set back, as an app host would.
 public enum LiveAudioMessage {

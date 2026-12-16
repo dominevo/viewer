@@ -77,4 +77,4 @@ void useAppStore.getState().hydrate()
 watchDetectionHoldSeed()
 
 // The phone's own device icon picks, for the notification's control chips (`notifications/control-icon-mirror.ts`).
-startControlIconMirror({ write: async (picks) => (await import('dominevo-push-kit')).writeControlIcons(picks) })
+startControlIconMirror({ write: async (hubKey, picks) => (await import('dominevo-push-kit')).writeControlIcons(hubKey, picks) })

@@ -8,7 +8,9 @@ enum CatalogIconImage {
   static func image(for key: String, side: CGFloat) -> UIImage? {
     let id = "\(key)@\(side)"
     if let cached = cache[id] { return cached }
-    guard let path = CatalogIcons.path(for: key) else { return nil }
+    // The coordinator has already logged a key that cannot be drawn and swapped in the neutral one; this is the
+    // last line, so a cell never ends up with an empty glyph.
+    guard let path = CatalogIcons.path(for: key) ?? CatalogIcons.path(for: ControlIcon.neutralKey) else { return nil }
     let box: CGFloat = 24
     let scale = side / box
     let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in

@@ -26,15 +26,45 @@ final class ControlIconTests: XCTestCase {
     XCTAssertEqual(ControlIcon.resolve(local: "", hub: "", exists: catalog.contains), .neutral(missing: nil))
   }
 
-  func testPicksRoundTripPerCameraAndDeviceAndReplaceWhole() throws {
+  private let hubA = PushSlot.hub(key: "hub-a")
+  private let hubB = PushSlot.hub(key: "hub-b")
+
+  private func picksStore() throws -> ControlIconPicks {
     let defaults = try XCTUnwrap(UserDefaults(suiteName: "ControlIconTests.\(UUID().uuidString)"))
-    let picks = ControlIconPicks(defaults: defaults, servicePrefix: "test")
-    picks.replace(with: ["7": ["4": "door-closed", "5": ""], "8": ["4": "lightbulb"]])
-    XCTAssertEqual(picks.pick(camera: 7, device: 4), "door-closed")
-    XCTAssertNil(picks.pick(camera: 7, device: 5), "an empty key is no pick")
-    XCTAssertEqual(picks.pick(camera: 8, device: 4), "lightbulb", "the same device id under another camera is its own pick")
-    picks.replace(with: ["7": ["4": "play"]])
-    XCTAssertEqual(picks.pick(camera: 7, device: 4), "play")
-    XCTAssertNil(picks.pick(camera: 8, device: 4), "the snapshot is replaced whole")
+    return ControlIconPicks(defaults: defaults, servicePrefix: "test")
+  }
+
+  func testPicksRoundTripPerCameraAndDeviceAndReplaceTheHubsSliceWhole() throws {
+    let picks = try picksStore()
+    picks.replace(slot: hubA, with: ["7": ["4": "door-closed", "5": ""], "8": ["4": "lightbulb"]])
+    XCTAssertEqual(picks.pick(slot: hubA, camera: 7, device: 4), "door-closed")
+    XCTAssertNil(picks.pick(slot: hubA, camera: 7, device: 5), "an empty key is no pick")
+    XCTAssertEqual(picks.pick(slot: hubA, camera: 8, device: 4), "lightbulb", "the same device id under another camera is its own pick")
+    picks.replace(slot: hubA, with: ["7": ["4": "play"]])
+    XCTAssertEqual(picks.pick(slot: hubA, camera: 7, device: 4), "play")
+    XCTAssertNil(picks.pick(slot: hubA, camera: 8, device: 4), "the hub's slice is replaced whole")
+  }
+
+  func testTwoHubsWhoseCameraAndDeviceIdsCollideKeepTheirOwnPicks() throws {
+    let picks = try picksStore()
+    picks.replace(slot: hubA, with: ["7": ["4": "door-closed"]])
+    picks.replace(slot: hubB, with: ["7": ["4": "lightbulb"]])
+    XCTAssertEqual(picks.pick(slot: hubA, camera: 7, device: 4), "door-closed")
+    XCTAssertEqual(picks.pick(slot: hubB, camera: 7, device: 4), "lightbulb")
+    XCTAssertNil(picks.pick(slot: .legacy, camera: 7, device: 4), "a push from another slot reads none of them")
+    picks.replace(slot: hubA, with: [:])
+    XCTAssertNil(picks.pick(slot: hubA, camera: 7, device: 4))
+    XCTAssertEqual(picks.pick(slot: hubB, camera: 7, device: 4), "lightbulb", "writing one hub never touches another")
+  }
+
+  func testAHubsPicksGoWithItsSlotAndSignOutDropsEveryHub() throws {
+    let picks = try picksStore()
+    picks.replace(slot: hubA, with: ["7": ["4": "door-closed"]])
+    picks.replace(slot: hubB, with: ["7": ["4": "lightbulb"]])
+    picks.clear(slot: hubA)
+    XCTAssertNil(picks.pick(slot: hubA, camera: 7, device: 4))
+    XCTAssertEqual(picks.pick(slot: hubB, camera: 7, device: 4), "lightbulb")
+    picks.clearAll()
+    XCTAssertNil(picks.pick(slot: hubB, camera: 7, device: 4))
   }
 }

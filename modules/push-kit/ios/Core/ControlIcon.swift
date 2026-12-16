@@ -29,8 +29,9 @@ public enum ControlIcon {
   }
 }
 
-/// The phone's own icon picks, camera -> device -> icon key, in the app group. The app writes it from its camera
-/// preferences (`writeControlIcons`) and the content extension reads it: a snapshot, replaced whole.
+/// The phone's own icon picks, hub slot -> camera -> device -> icon key, in the app group. The app writes one slice per
+/// hub (`writeControlIcons`, keyed like the registration slots) and the content extension reads the slice of the hub
+/// that sent the push: camera and device ids are per hub, so two hubs can use the same ids for different things.
 public struct ControlIconPicks {
   private let defaults: UserDefaults
   private let key: String
@@ -45,18 +46,30 @@ public struct ControlIconPicks {
     self.init(defaults: defaults, servicePrefix: config.servicePrefix)
   }
 
-  /// `picks[camera][device] = key`. Entries with an empty key are dropped.
-  public func replace(with picks: [String: [String: String]]) {
+  private typealias Snapshot = [String: [String: [String: String]]]
+
+  private var snapshot: Snapshot { defaults.dictionary(forKey: key) as? Snapshot ?? [:] }
+
+  /// Replaces ONE hub's slice: `picks[camera][device] = key`. Entries with an empty key are dropped; the other hubs'
+  /// slices are untouched.
+  public func replace(slot: PushSlot, with picks: [String: [String: String]]) {
     var stored: [String: [String: String]] = [:]
     for (camera, devices) in picks {
       let kept = devices.filter { !$0.value.isEmpty }
       if !kept.isEmpty { stored[camera] = kept }
     }
-    defaults.set(stored, forKey: key)
+    var all = snapshot
+    if stored.isEmpty { all.removeValue(forKey: slot.id) } else { all[slot.id] = stored }
+    defaults.set(all, forKey: key)
   }
 
-  public func pick(camera: Int, device: Int) -> String? {
-    let all = defaults.dictionary(forKey: key) as? [String: [String: String]]
-    return all?[String(camera)]?[String(device)]
+  /// One hub's slice goes with its registration (sign-out, hub removal).
+  public func clear(slot: PushSlot) { replace(slot: slot, with: [:]) }
+
+  /// Every hub's slice: the device signed out.
+  public func clearAll() { defaults.removeObject(forKey: key) }
+
+  public func pick(slot: PushSlot, camera: Int, device: Int) -> String? {
+    snapshot[slot.id]?[String(camera)]?[String(device)]
   }
 }

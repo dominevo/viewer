@@ -33,6 +33,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var liveURL: URL?
   /// `live/<cameraId>/<deliveryId>`: POSTed with the device credential when the live pane is shown.
   private var grantPath: String?
+  /// The hub slot that sent the notification on screen: the icon picks of THAT hub are the ones that apply.
+  private var pushSlot: PushSlot = .legacy
   /// The device credential of the slot that opened this notification; every hub call of the view carries it.
   private var hubCredentials: ApiCredentials?
   /// Acts on that slot when the hub refuses its credential, whichever call it was (planning#1285).
@@ -80,7 +82,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     controlsRow.onOpenApp = { [weak self] in self?.openApp() }
     let picks = (try? PushKitConfig.load()).flatMap(ControlIconPicks.init(config:))
     let controls = ControlsCoordinator(
-      row: controlsRow, log: log, localPick: { camera, device in picks?.pick(camera: camera, device: device) })
+      row: controlsRow, log: log,
+      localPick: { [weak self] camera, device in
+        picks?.pick(slot: self?.pushSlot ?? .legacy, camera: camera, device: device)
+      })
     controls.onChange = { [weak self] in self?.refreshSize() }
     self.controls = controls
 
@@ -194,6 +199,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     grantPath = LiveHandOver.grantPath(fromUserInfo: content.userInfo)
     let config = try? PushKitConfig.load()
     let slot = (content.userInfo[PushKitUserInfo.slot] as? String).map { PushSlot(id: $0) } ?? .legacy
+    pushSlot = slot
     hubCredentials = config.flatMap { ApiCredentials.stored(config: $0, slot: slot) }
     onCredentialRefused = config.map { RegistrationStore(config: $0, slot: slot).credentialRefused() }
     let exchangeNow = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grantPath != nil)
