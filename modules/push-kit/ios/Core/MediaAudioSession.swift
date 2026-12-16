@@ -30,12 +30,24 @@ public enum LiveAudioMessage {
 
   /// `nil` for anything that is not `{ deviceId: <non-negative integer>, muted: <boolean> }`. A JSON boolean and a
   /// number bridge to the same `NSNumber`, so each is told apart by its CoreFoundation type, never by a cast.
+  /// A page number may reach the extension as a double (`7.0`) whatever the page wrote, so a float with no
+  /// fractional part is the integer it says; `7.5` is still refused.
   public static func parse(_ body: Any) -> (deviceId: Int, muted: Bool)? {
     guard let dict = body as? [String: Any],
-      let id = dict["deviceId"] as? NSNumber, !isBoolean(id), !CFNumberIsFloatType(id), id.intValue >= 0,
+      let id = dict["deviceId"] as? NSNumber, !isBoolean(id), isWhole(id), id.intValue >= 0,
       let flag = dict["muted"] as? NSNumber, isBoolean(flag)
     else { return nil }
     return (id.intValue, flag.boolValue)
+  }
+
+  private static func isWhole(_ n: NSNumber) -> Bool {
+    !CFNumberIsFloatType(n) || (n.doubleValue.isFinite && n.doubleValue == n.doubleValue.rounded())
+  }
+
+  /// What the log says about a body that did not parse: its shape, never its values.
+  public static func describe(_ body: Any) -> String {
+    guard let dict = body as? [String: Any] else { return "body is \(type(of: body)), not an object" }
+    return dict.keys.sorted().map { key in "\(key):\(type(of: dict[key] as Any))" }.joined(separator: ",")
   }
 
   private static func isBoolean(_ n: NSNumber) -> Bool { CFGetTypeID(n) == CFBooleanGetTypeID() }

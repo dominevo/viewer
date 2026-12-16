@@ -135,6 +135,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     configuration.mediaTypesRequiringUserActionForPlayback = []
     // The page is muted on purpose; its speaker button tells the extension, the only host a notification has.
     configuration.userContentController.add(WeakScriptHandler(self), name: LiveAudioMessage.handlerName)
+    liveLog?("live audio handler registered before load")
     let web = WKWebView(frame: bounds, configuration: configuration)
     web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     web.navigationDelegate = self
@@ -246,7 +247,10 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   @discardableResult
   private func setAudioSession(active: Bool) -> Bool {
     let plan = MediaAudioSession.plan(kind: kind, audible: active)
-    guard plan != .none, active != audioSessionActive else { return true }
+    guard plan != .none, active != audioSessionActive else {
+      liveLog?("audio session unchanged: plan \(plan), already \(audioSessionActive ? "active" : "inactive")")
+      return true
+    }
     let session = AVAudioSession.sharedInstance()
     do {
       if plan == .playback {
@@ -256,6 +260,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
         try session.setActive(false, options: .notifyOthersOnDeactivation)
       }
       audioSessionActive = active
+      liveLog?("audio session \(active ? "activated" : "released")")
       return true
     } catch {
       audioSessionActive = false
@@ -267,13 +272,29 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   /// The live page's speaker button. The session is taken BEFORE the page is told to unmute, so its first audio frame
   /// already has a route; a mute releases the session after the page went silent.
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-    guard kind == .live, message.frameInfo.isMainFrame, message.name == LiveAudioMessage.handlerName,
-      let request = LiveAudioMessage.parse(message.body)
-    else { return }
-    liveLog?("live page audio \(request.muted ? "muted" : "unmuted")")
+    guard kind == .live, message.name == LiveAudioMessage.handlerName else {
+      liveLog?("live audio message ignored: not a live view or a foreign handler")
+      return
+    }
+    guard message.frameInfo.isMainFrame else {
+      liveLog?("live audio message ignored: not from the main frame")
+      return
+    }
+    guard let request = LiveAudioMessage.parse(message.body) else {
+      liveLog?("live audio message refused, shape: \(LiveAudioMessage.describe(message.body))")
+      return
+    }
+    liveLog?("live audio message received: device \(request.deviceId) \(request.muted ? "muted" : "unmuted")")
     // No route, no unmute: the page stays muted rather than playing into a session that was refused.
     if !request.muted, !setAudioSession(active: true) { return }
-    webView?.evaluateJavaScript(LiveAudioMessage.setAudioOnScript(deviceId: request.deviceId, muted: request.muted))
+    let script = LiveAudioMessage.setAudioOnScript(deviceId: request.deviceId, muted: request.muted)
+    webView?.evaluateJavaScript(script) { [weak self] result, error in
+      if let error = error {
+        self?.liveLog?("live audio script failed: \((error as NSError).code)")
+      } else {
+        self?.liveLog?("live audio script evaluated, page API \(result == nil ? "absent or returned nothing" : "answered")")
+      }
+    }
     if request.muted { setAudioSession(active: false) }
   }
 

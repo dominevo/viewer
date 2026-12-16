@@ -31,6 +31,9 @@ final class MediaAudioSessionTests: XCTestCase {
     XCTAssertNil(LiveAudioMessage.parse("muted"))
     XCTAssertNil(LiveAudioMessage.parse(["deviceId": true, "muted": false]))
     XCTAssertNil(LiveAudioMessage.parse(["deviceId": 7.5, "muted": false]))
+    XCTAssertNil(LiveAudioMessage.parse(["deviceId": Double.nan, "muted": false]))
+    // The page's number can arrive as a double: 12 is 12.
+    XCTAssertEqual(LiveAudioMessage.parse(["deviceId": NSNumber(value: 12.0), "muted": false])?.deviceId, 12)
     XCTAssertNil(LiveAudioMessage.parse(["deviceId": -1, "muted": false]))
     XCTAssertNil(LiveAudioMessage.parse(["deviceId": 7, "muted": 1]))
     XCTAssertNil(LiveAudioMessage.parse(["deviceId": 7, "muted": "true"]))
