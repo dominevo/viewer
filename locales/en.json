@@ -4960,7 +4960,8 @@
       "loading": "Loading…",
       "failed": "Could not load",
       "retry": "Retry",
-      "noOptions": "Nothing to choose from."
+      "noOptions": "Nothing to choose from.",
+      "selectAll": "Select all"
     },
     "settingsHome": {
       "groupApp": "App",

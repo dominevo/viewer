@@ -34,8 +34,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.113',
     date: '2026-12-16',
     notes: {
-      en: ["A group's image now shows in notifications even before the app opens."],
-      it: ["L'immagine di un gruppo compare nelle notifiche anche prima di aprire l'app."],
+      en: [
+        "A group's image now shows in notifications even before the app opens.",
+        'Rule editor camera picker is now the standard sheet, with Select all.',
+      ],
+      it: [
+        "L'immagine di un gruppo compare nelle notifiche anche prima di aprire l'app.",
+        "Il selettore camere delle regole è il foglio standard, con Seleziona tutti.",
+      ],
     },
   },
   {

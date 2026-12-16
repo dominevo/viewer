@@ -19,6 +19,9 @@ import { KeyboardAwareScrollView } from '../KeyboardInset.js'
 import { PickerSearchRow, PickerSheet, PickerSheetButton, type PickerSheetSearch } from '../PickerSheet.js'
 import type { AnchorRect, DropdownAlign } from '../dropdown-placement.js'
 
+/** A windowed list in a popover needs a bound to window against. */
+const POPOVER_WINDOW_HEIGHT = 320
+
 export interface SelectorSurfaceProps {
   /** Title of the sheet, accessible name of the popover. */
   readonly label: string
@@ -39,6 +42,11 @@ export interface SelectorSurfaceProps {
    * while the operator ticks) instead of "Close" (a pick closes by itself).
    */
   readonly doneLabel?: string
+  /**
+   * Whether the surface scrolls its body. A windowed list is its own scroller (a `FlatList` inside
+   * a `ScrollView` mounts every row), so it passes `false` and the body is only bounded.
+   */
+  readonly scroll?: boolean
   readonly children: React.ReactNode
   readonly testID?: string
 }
@@ -55,6 +63,7 @@ export function SelectorSurface({
   search,
   headerAction,
   doneLabel,
+  scroll = true,
   children,
   testID,
 }: SelectorSurfaceProps): React.JSX.Element | null {
@@ -87,9 +96,13 @@ export function SelectorSurface({
           </View>
         }
       >
-        <KeyboardAwareScrollView bounces={false} style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
-          {children}
-        </KeyboardAwareScrollView>
+        {scroll ? (
+          <KeyboardAwareScrollView bounces={false} style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
+            {children}
+          </KeyboardAwareScrollView>
+        ) : (
+          <View style={styles.sheetWindow}>{children}</View>
+        )}
       </PickerSheet>
     )
   }
@@ -112,7 +125,7 @@ export function SelectorSurface({
         {headerAction !== undefined && headerAction !== null ? (
           <View style={styles.popoverAction}>{headerAction}</View>
         ) : null}
-        <View style={styles.popoverBody}>{children}</View>
+        <View style={scroll ? styles.popoverBody : styles.popoverWindow}>{children}</View>
       </View>
     </AnchoredMenu>
   )
@@ -123,8 +136,10 @@ const styles = StyleSheet.create({
   // No width of its own: the card's width owns it; a body wider than the card
   // was cut at the card's right edge.
   popoverBody: { paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm },
+  popoverWindow: { maxHeight: POPOVER_WINDOW_HEIGHT, paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm },
   popoverSearch: { paddingTop: SPACING.sm },
   sheetBody: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm },
   sheetHeaderRight: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  sheetWindow: { flexShrink: 1, flexGrow: 1, paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm },
   sheetScroll: { flexShrink: 1 },
 })

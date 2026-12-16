@@ -19,23 +19,30 @@
  */
 import type { ViewInstance } from 'react-native'
 import React, { useEffect, useRef, useState } from 'react'
-import { Platform, View } from 'react-native'
+import { Platform, StyleSheet, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
 import {
   selectorHeaderAction,
   toggleSelectorValue,
   useSelector,
   type SelectorEmptyMeans,
   type SelectorGroup,
+  type SelectorLabels,
   type SelectorOption,
 } from '@dominevo/ui-library/headless'
 
+import { SPACING } from '../../../theme/tokens.js'
 import { FilterChip, type FilterChipIcon } from '../FilterChip.js'
 import type { AnchorRect, DropdownAlign } from '../dropdown-placement.js'
 import { SelectorList, type SelectorIconRenderer } from './SelectorList.js'
 import { SelectorSurface } from './SelectorSurface.js'
 import {
+  clearSelectorSectionValues,
   countSelectorOptions,
   flattenSelectorOptions,
+  selectAllSelectorValues,
+  selectorVirtualised,
+  visibleSelectorSections,
   selectorClosesOnPick,
   selectorSearchShown,
   selectorTriggerShown,
@@ -84,6 +91,10 @@ interface SelectorBaseProps {
    * choice whose resting answer is itself a pick ("All") says `false` there.
    */
   readonly active?: boolean
+  /** Window the rows (hundreds of cameras): default `auto`, from the shared row count up. */
+  readonly virtualise?: boolean | 'auto'
+  /** Words of this one selector that the shared ones do not fit ("No node matches."). */
+  readonly labelOverrides?: Partial<SelectorLabels>
 }
 
 export type SelectorProps =
@@ -99,6 +110,11 @@ export type SelectorProps =
       /** What no tick means: every value (a filter) or none (a pick list). */
       readonly emptyMeans: SelectorEmptyMeans
       readonly maxItems?: number
+      /**
+       * Offer "Select all": a button in the header ticks every visible row (a search narrows it),
+       * and each titled group gets its own Select all / Clear. Without `maxItems` only.
+       */
+      readonly selectAll?: boolean
     })
   | (SelectorBaseProps & {
       readonly kind: 'menu'
@@ -131,8 +147,10 @@ export function Selector(props: SelectorProps): React.JSX.Element | null {
     estimatedHeight,
     testID,
   } = props
+  const { t } = useTranslation()
   const controller = useSelector()
-  const labels = useSelectorLabels()
+  const sharedLabels = useSelectorLabels()
+  const labels: SelectorLabels = props.labelOverrides === undefined ? sharedLabels : { ...sharedLabels, ...props.labelOverrides }
   const presentation = useSelectorPresentation()
   const chipRef = useRef<ViewInstance>(null)
   const [measured, setMeasured] = useState<AnchorRect | null>(null)
@@ -171,16 +189,39 @@ export function Selector(props: SelectorProps): React.JSX.Element | null {
     if (selectorClosesOnPick(props.kind)) setOpen(false)
   }
 
+  const selectAllShown = props.kind === 'multi' && props.selectAll === true && props.maxItems === undefined
+  const visibleSections = visibleSelectorSections(sections, controller.query)
+  const selectAllRows = (): void => {
+    if (props.kind === 'multi') props.onChange(selectAllSelectorValues(props.value, visibleSections))
+  }
+  const selectSection = (sectionId: string, next: 'all' | 'none'): void => {
+    if (props.kind !== 'multi') return
+    const section = visibleSections.filter((s) => s.id === sectionId)
+    props.onChange(
+      next === 'all' ? selectAllSelectorValues(props.value, section) : clearSelectorSectionValues(props.value, section),
+    )
+  }
+
   const action = props.kind === 'multi' ? selectorHeaderAction(props.emptyMeans, props.value.length) : null
   const clear = (): void => {
     if (props.kind === 'multi') props.onChange([])
   }
-  const headerAction =
-    action === null ? undefined : action.kind === 'all' ? (
+  const actionChip =
+    action === null ? null : action.kind === 'all' ? (
       <FilterChip label={labels.all} active={action.pressed} onPress={clear} />
     ) : (
       <FilterChip label={labels.clear} active={false} onPress={clear} />
     )
+  const headerAction =
+    actionChip === null && !selectAllShown ? undefined : (
+      <View style={styles.headerActions}>
+        {selectAllShown ? (
+          <FilterChip label={t('v2.selector.selectAll')} active={false} onPress={selectAllRows} />
+        ) : null}
+        {actionChip}
+      </View>
+    )
+  const virtualised = state === 'ready' && selectorVirtualised(sections, props.virtualise)
 
   const searchShown = state === 'ready' && selectorSearchShown(sections, props.searchable)
   const chipValue =
@@ -232,6 +273,7 @@ export function Selector(props: SelectorProps): React.JSX.Element | null {
           : {})}
         {...(headerAction !== undefined ? { headerAction } : {})}
         {...(props.kind === 'multi' ? { doneLabel: labels.done } : {})}
+        scroll={!virtualised}
         {...(testID !== undefined ? { testID: `${testID}-surface` } : {})}
       >
         <SelectorList
@@ -244,6 +286,8 @@ export function Selector(props: SelectorProps): React.JSX.Element | null {
           {...(props.onRetry !== undefined ? { onRetry: props.onRetry } : {})}
           labels={labels}
           onPick={pick}
+          virtualised={virtualised}
+          {...(selectAllShown ? { onSelectSection: selectSection } : {})}
           {...(props.renderOptionIcon !== undefined ? { renderIcon: props.renderOptionIcon } : {})}
           {...(props.emptyMessage !== undefined ? { emptyMessage: props.emptyMessage } : {})}
           {...(testID !== undefined ? { testID } : {})}
@@ -252,3 +296,7 @@ export function Selector(props: SelectorProps): React.JSX.Element | null {
     </>
   )
 }
+
+const styles = StyleSheet.create({
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+})

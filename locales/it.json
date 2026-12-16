@@ -4960,7 +4960,8 @@
       "loading": "Caricamento…",
       "failed": "Caricamento non riuscito",
       "retry": "Riprova",
-      "noOptions": "Niente da scegliere."
+      "noOptions": "Niente da scegliere.",
+      "selectAll": "Seleziona tutti"
     },
     "settingsHome": {
       "groupApp": "App",

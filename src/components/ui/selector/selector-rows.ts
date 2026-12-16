@@ -175,3 +175,89 @@ export function selectorTriggerShown(
   if (state !== 'ready') return true
   return shouldRenderSelector(optionCount) || selectedCount > 0
 }
+
+/** From this many rows a selector draws a windowed list instead of mounting every row. */
+export const SELECTOR_VIRTUALISE_AT = 60
+
+/** Whether the list is windowed: `true` / `false` are the owner's word, `auto` the row count's. */
+export function selectorVirtualised(
+  sections: readonly SelectorSection[],
+  virtualise: boolean | 'auto' | undefined,
+): boolean {
+  if (virtualise === true || virtualise === false) return virtualise
+  return countSelectorOptions(sections) >= SELECTOR_VIRTUALISE_AT
+}
+
+/** One line of a windowed list: a group's header or an option. */
+export type SelectorListRow =
+  | { readonly kind: 'header'; readonly key: string; readonly section: SelectorSection }
+  | {
+      readonly kind: 'option'
+      readonly key: string
+      readonly sectionId: string
+      readonly option: SelectorOption
+      readonly depth: number
+      readonly selected: boolean
+    }
+
+/**
+ * The flat rows of every section, in order: a titled section opens with its header. A section
+ * with no title (a flat selector) has none.
+ */
+export function buildSelectorRows(
+  sections: readonly SelectorSection[],
+  showTitle: (section: SelectorSection) => boolean,
+): readonly SelectorListRow[] {
+  return sections.flatMap((section): readonly SelectorListRow[] => [
+    ...(showTitle(section) ? [{ kind: 'header' as const, key: `h:${section.id}`, section }] : []),
+    ...flattenSelectorOptions(section.options).map(
+      ({ option, depth }): SelectorListRow => ({
+        kind: 'option',
+        key: `o:${section.id}:${option.value}`,
+        sectionId: section.id,
+        option,
+        depth,
+        selected: section.selected.includes(option.value),
+      }),
+    ),
+  ])
+}
+
+/** The values a "select all" over these sections ticks: every row that is not disabled. */
+export function selectableSelectorValues(sections: readonly SelectorSection[]): readonly string[] {
+  const out = new Set<string>()
+  for (const section of sections) {
+    for (const { option } of flattenSelectorOptions(section.options)) {
+      if (option.disabled !== true) out.add(option.value)
+    }
+  }
+  return [...out]
+}
+
+/** `current` with every selectable value of `sections` added; what was ticked stays ticked. */
+export function selectAllSelectorValues(
+  current: readonly string[],
+  sections: readonly SelectorSection[],
+): readonly string[] {
+  const have = new Set(current)
+  return [...current, ...selectableSelectorValues(sections).filter((value) => !have.has(value))]
+}
+
+/** `current` without the values of `sections`: a group's Clear leaves the other groups' ticks. */
+export function clearSelectorSectionValues(
+  current: readonly string[],
+  sections: readonly SelectorSection[],
+): readonly string[] {
+  const drop = new Set(flattenSelectorSectionValues(sections))
+  return current.filter((value) => !drop.has(value))
+}
+
+function flattenSelectorSectionValues(sections: readonly SelectorSection[]): readonly string[] {
+  return sections.flatMap((section) => flattenSelectorOptions(section.options).map((e) => e.option.value))
+}
+
+/** Whether every selectable row of the section is ticked (the group's button then reads Clear). */
+export function selectorSectionAllTicked(section: SelectorSection): boolean {
+  const values = selectableSelectorValues([section])
+  return values.length > 0 && values.every((value) => section.selected.includes(value))
+}

@@ -8,7 +8,8 @@
  * match" are four different bodies.
  */
 import React from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
 import type { SelectorLabels, SelectorOption, SelectorPresentation } from '@dominevo/ui-library/headless'
 
 import { Check } from '../../../lib/icons.js'
@@ -18,8 +19,11 @@ import { Button } from '../Button.js'
 import { SectionLabel } from '../SectionLabel.js'
 import { SkeletonBox } from '../SkeletonBox.js'
 import {
+  buildSelectorRows,
   flattenSelectorOptions,
   selectorBody,
+  selectorSectionAllTicked,
+  type SelectorListRow,
   selectorRowAccessibility,
   selectorSectionTitleShown,
   visibleSelectorSections,
@@ -46,12 +50,18 @@ export interface SelectorListProps {
   readonly testID?: string
   /** An icon is data (`option.iconId`): the owner maps the id to a glyph of its own set. */
   readonly renderIcon?: SelectorIconRenderer
+  /** Window the rows (one `FlatList`, no outer scroller) instead of mounting every one. */
+  readonly virtualised?: boolean
+  /** A group's Select all / Clear: the owner ticks or unticks every row of that section. */
+  readonly onSelectSection?: (sectionId: string, next: 'all' | 'none') => void
 }
 
 /** Draws the glyph an option's `iconId` names, in the given colour; `null` draws nothing. */
 export type SelectorIconRenderer = (iconId: string, color: string) => React.ReactNode
 
 const SKELETON_ROWS = 3
+/** How many rows a windowed list mounts first, and per batch. */
+const WINDOW_ROWS = 30
 
 export function SelectorList({
   kind,
@@ -66,6 +76,8 @@ export function SelectorList({
   emptyMessage,
   testID,
   renderIcon,
+  virtualised = false,
+  onSelectSection,
 }: SelectorListProps): React.JSX.Element {
   const { colors } = useTheme()
   const visible = visibleSelectorSections(sections, query)
@@ -98,6 +110,57 @@ export function SelectorList({
     )
   }
 
+  const showTitle = (section: SelectorSection): boolean =>
+    section.title !== undefined && selectorSectionTitleShown(presentation, sections.length, section.title, label)
+  const rowTestID = (value: string): { testID?: string } =>
+    testID !== undefined ? { testID: `${testID}-option-${value}` } : {}
+  const header = (section: SelectorSection): React.JSX.Element => (
+    <SelectorGroupHeader
+      key={`h:${section.id}`}
+      section={section}
+      kind={kind}
+      labels={labels}
+      {...(onSelectSection !== undefined ? { onSelectSection } : {})}
+      {...(testID !== undefined ? { testID: `${testID}-group-${section.id}` } : {})}
+    />
+  )
+  const option = (
+    sectionId: string,
+    entry: { readonly option: SelectorOption; readonly depth: number },
+    selected: boolean,
+  ): React.JSX.Element => (
+    <SelectorRow
+      key={`${sectionId}:${entry.option.value}`}
+      kind={kind}
+      option={entry.option}
+      depth={entry.depth}
+      selected={selected}
+      compact={presentation === 'sheet'}
+      {...(renderIcon !== undefined ? { renderIcon } : {})}
+      onPress={() => onPick(sectionId, entry.option.value)}
+      {...rowTestID(entry.option.value)}
+    />
+  )
+
+  if (virtualised) {
+    const rows = buildSelectorRows(visible, showTitle)
+    return (
+      <FlatList<SelectorListRow>
+        testID={testID !== undefined ? `${testID}-list` : undefined}
+        data={rows}
+        keyExtractor={(row) => row.key}
+        renderItem={({ item }) =>
+          item.kind === 'header' ? header(item.section) : option(item.sectionId, item, item.selected)
+        }
+        initialNumToRender={WINDOW_ROWS}
+        maxToRenderPerBatch={WINDOW_ROWS}
+        windowSize={5}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      />
+    )
+  }
+
   return (
     <View>
       {visible.map((section) => (
@@ -105,35 +168,54 @@ export function SelectorList({
           {section.hint !== undefined ? (
             <Text style={[styles.hint, { color: colors.foregroundSubtle }]}>{section.hint}</Text>
           ) : null}
-          {section.title !== undefined &&
-          selectorSectionTitleShown(presentation, sections.length, section.title, label) ? (
-            <SectionLabel
-              level="group"
-              {...(kind === 'multi'
-                ? { value: section.selected.length > 0 ? String(section.selected.length) : labels.all }
-                : {})}
-              style={styles.sectionLabel}
-            >
-              {section.title}
-            </SectionLabel>
-          ) : null}
+          {showTitle(section) ? header(section) : null}
           <View style={styles.list}>
-            {flattenSelectorOptions(section.options).map(({ option, depth }) => (
-              <SelectorRow
-                key={option.value}
-                kind={kind}
-                option={option}
-                depth={depth}
-                selected={section.selected.includes(option.value)}
-                compact={presentation === 'sheet'}
-                {...(renderIcon !== undefined ? { renderIcon } : {})}
-                onPress={() => onPick(section.id, option.value)}
-                {...(testID !== undefined ? { testID: `${testID}-option-${option.value}` } : {})}
-              />
-            ))}
+            {flattenSelectorOptions(section.options).map((entry) =>
+              option(section.id, entry, section.selected.includes(entry.option.value)),
+            )}
           </View>
         </View>
       ))}
+    </View>
+  )
+}
+
+interface SelectorGroupHeaderProps {
+  readonly section: SelectorSection
+  readonly kind: SelectorListKind
+  readonly labels: SelectorLabels
+  readonly onSelectSection?: (sectionId: string, next: 'all' | 'none') => void
+  readonly testID?: string
+}
+
+/** A group's title with its tick count, and (when the owner offers it) its Select all / Clear. */
+function SelectorGroupHeader({ section, kind, labels, onSelectSection, testID }: SelectorGroupHeaderProps): React.JSX.Element {
+  const { colors } = useTheme()
+  const { t } = useTranslation()
+  const allTicked = selectorSectionAllTicked(section)
+  return (
+    <View testID={testID} style={styles.groupHeader}>
+      <SectionLabel
+        level="group"
+        {...(kind === 'multi'
+          ? { value: section.selected.length > 0 ? String(section.selected.length) : labels.all }
+          : {})}
+        style={styles.sectionLabel}
+      >
+        {section.title ?? ''}
+      </SectionLabel>
+      {kind === 'multi' && onSelectSection !== undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={6}
+          testID={testID !== undefined ? `${testID}-bulk` : undefined}
+          onPress={() => onSelectSection(section.id, allTicked ? 'none' : 'all')}
+        >
+          <Text style={[styles.groupAction, { color: allTicked ? colors.foregroundMuted : colors.primary }]}>
+            {allTicked ? labels.clear : t('v2.selector.selectAll')}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   )
 }
@@ -213,6 +295,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   hint: { fontSize: TYPOGRAPHY.size.xs, lineHeight: 16, paddingTop: SPACING.sm },
+  groupAction: { fontSize: TYPOGRAPHY.size.sm, fontWeight: '600', paddingHorizontal: SPACING.xs },
+  groupHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.sm },
   list: { gap: 1 },
   mark: { width: 22, alignItems: 'center' },
   row: {

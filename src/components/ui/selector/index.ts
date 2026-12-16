@@ -2,7 +2,15 @@ export { Selector, type SelectorProps, type SelectorTrigger } from './Selector.j
 export { SelectorList, type SelectorIconRenderer, type SelectorListProps } from './SelectorList.js'
 export { SelectorSurface, type SelectorSurfaceProps } from './SelectorSurface.js'
 export {
+  buildSelectorRows,
+  clearSelectorSectionValues,
   countSelectorOptions,
+  selectAllSelectorValues,
+  selectableSelectorValues,
+  selectorSectionAllTicked,
+  selectorVirtualised,
+  SELECTOR_VIRTUALISE_AT,
+  type SelectorListRow,
   selectorBody,
   selectorClosesOnPick,
   selectorRowAccessibility,

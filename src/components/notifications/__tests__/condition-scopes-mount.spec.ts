@@ -124,7 +124,7 @@ describe('zones: the classes control, listed as camera:zone in BOTH modes (R8, R
     for (const mode of ['Only these', 'All except these']) {
       await press(within(dom.getByTestId('rule-zone-scope')).getByText(mode))
       await press(dom.getByTestId('device-picker-add'))
-      const sheet = await dom.findByTestId('device-picker-sheet')
+      const sheet = await dom.findByTestId('device-picker-surface')
       expect(await within(sheet).findByText('Garden:Prato')).toBeTruthy()
       expect(within(sheet).getByText('Front door:Porta')).toBeTruthy()
       await press(within(sheet).getByLabelText('Done'))

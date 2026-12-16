@@ -2,7 +2,7 @@
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 12 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 12 and refuses 13 with
+Versions 2 to 14 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 14 and refuses 15 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -433,3 +433,19 @@ KitScreenScroll(props):  every ScrollView prop (contentContainerStyle, refreshCo
 - The padding you declare is the base: `contentContainerStyle` `paddingBottom`, else `paddingVertical`, else `padding`, else 0. The result is `base + inset`; every other style key is kept. Outside `AppSections`, inside a sheet (it covers the bar), and whenever the side rail is shown, the inset is 0 and the padding is exactly yours.
 - Use it for every screen-level scroller instead of `ScrollView` and do not add the inset yourself (`useKitBottomInset` / `kitScrollBottomPadding` stay for lists that are not a ScrollView, such as a `FlatList`: pass `kitScrollBottomPadding(base, useKitBottomInset())` there).
 - The host's own Settings section renders through it, so there is one rendering.
+
+## Host API 14
+
+API 14 adds no module id: it adds the kit export `Selector`, the viewer's one selector (sheet on a phone, anchored card on a regular window) that every filter and picker uses (planning#1093 S3). It is the same component the host draws; a plugin never styles its own.
+
+```
+Selector(props):  kind 'single' | 'multi' | 'menu', label, options | groups, value, onChange, state ('ready' | 'loading' | 'failed'),
+                  trigger 'chip' | 'none' (+ open / onOpenChange / anchor), searchable, emptyMeans ('all' | 'none', multi),
+                  selectAll (multi), virtualise (true | false | 'auto'), labelOverrides, emptyMessage, testID
+```
+
+- `selectAll` adds a "Select all" button to the header (it ticks every row the search leaves; what was ticked stays) and a Select all / Clear to each titled group, which touches only that group.
+- `virtualise` defaults to `auto`: from 60 rows up the list is windowed (one `FlatList` the surface does not wrap in a scroller), so hundreds of cameras never mount hundreds of rows. A group header is a row of the window.
+- `labelOverrides` replaces words of one selector (`failed`, `noMatches`, `searchPlaceholder`, …) where the shared ones do not fit.
+- The search box shows from 8 rows up, as on every selector.
+- Older host: an app that wants the selector tests for the export (`typeof kit.Selector === 'function'`, never a version number) and keeps its own `PickerSheet` list otherwise. Declare the `hostApi` you already had: the bundle then still loads on a host at 13.

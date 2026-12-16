@@ -15,7 +15,6 @@ import React, { useState } from 'react'
 import { mountScreen } from '../../../testing/mount.js'
 import { hubCalls } from '../../../testing/hub-stub.js'
 import { ItemPicker } from '../ItemPicker.js'
-import { PICKER_SEARCH_DEBOUNCE_MS } from '../device-picker-model.js'
 import { NodePicker, PackagePicker } from '../ScopePickers.js'
 import { ConditionForm, type ConditionFormScopes } from '../ConditionForm.js'
 import { DeviceScopeField } from '../ScopeFields.js'
@@ -390,9 +389,9 @@ describe('NodePicker / PackagePicker (D637)', () => {
     await act(async () => {
       fireEvent.click(dom.getByTestId('device-picker-add'))
     })
-    const row = await dom.findByTestId('device-picker-row-mac-mini')
+    const row = await dom.findByTestId('device-picker-option-mac-mini')
     const headers = dom
-      .queryAllByTestId(/^device-picker-group-/)
+      .queryAllByTestId(/^device-picker-group-.*(?<!-bulk)$/)
       .map((header) => header.textContent ?? '')
     expect(headers).toHaveLength(2)
     expect(headers[0]).toContain('Agents · offline')
@@ -404,22 +403,28 @@ describe('NodePicker / PackagePicker (D637)', () => {
   })
 
   it('the node sheet speaks of NODES — its search and its no-match line, never "device"', async () => {
+    // The shared selector shows its search box from 8 rows up.
+    const many = Array.from({ length: 9 }, (_, i) => ({
+      id: `agent-${String(i)}`,
+      name: `Agent ${String(i)}`,
+      isHub: false,
+      isOnline: true,
+    }))
     mountScreen(
       React.createElement(NodePicker, { value: [], onChange: () => undefined }),
-      { hub: { 'nodes.directory': { nodes: [HUB_NODE, AGENT], complete: true } } },
+      { hub: { 'nodes.directory': { nodes: [HUB_NODE, ...many], complete: true } } },
     )
     await act(async () => {
       fireEvent.click(dom.getByTestId('device-picker-add'))
     })
-    await dom.findByTestId('device-picker-row-mac-mini')
+    await dom.findByTestId('device-picker-option-agent-3')
     expect(dom.getByText('Choose nodes')).toBeTruthy()
     expect(dom.queryByLabelText('Search by name, room or type')).toBeNull()
     const search = dom.getByLabelText('Search by node name or id')
     await act(async () => {
       fireEvent.change(search, { target: { value: 'nothing-is-called-this' } })
-      await new Promise<void>((resolve) => setTimeout(resolve, PICKER_SEARCH_DEBOUNCE_MS + 50))
     })
-    expect(dom.getByText('No node matches.')).toBeTruthy()
+    expect(await dom.findByText('No node matches.')).toBeTruthy()
     expect(dom.queryByText('No device matches.')).toBeNull()
   })
 
@@ -436,8 +441,8 @@ describe('NodePicker / PackagePicker (D637)', () => {
     await act(async () => {
       fireEvent.click(dom.getByTestId('device-picker-add'))
     })
-    const wrapper = await dom.findByTestId('device-picker-row-dominevo-wrapper')
-    expect(dom.getByTestId('device-picker-row-@dominevo/addon-x')).toBeTruthy()
+    const wrapper = await dom.findByTestId('device-picker-option-dominevo-wrapper')
+    expect(dom.getByTestId('device-picker-option-@dominevo/addon-x')).toBeTruthy()
     await act(async () => {
       fireEvent.click(wrapper)
     })
@@ -450,5 +455,58 @@ describe('NodePicker / PackagePicker (D637)', () => {
       { hub: { 'addons.listPackages': [] } },
     )
     expect(await dom.findByText('@dominevo/gone — not installed')).toBeTruthy()
+  })
+})
+
+/** The rule editor's device sheet is the kit `Selector` (planning#1093 S3): groups, Select all, windowed rows. */
+describe('ItemPicker — the sheet is the standard selector', () => {
+  const FLEET = [
+    { id: 1, name: 'Front door', type: 'camera', location: 'Outside' },
+    { id: 2, name: 'Garden', type: 'camera', location: 'Outside' },
+    { id: 3, name: 'Hall', type: 'camera', location: 'Inside' },
+  ]
+
+  function mountPicker(value: readonly number[], onChange: (next: number[]) => void): void {
+    mountScreen(
+      React.createElement(ItemPicker<number>, {
+        items: FLEET,
+        state: 'answered',
+        judged: [],
+        value,
+        onChange,
+        removedLabel: (id: number) => `Gone ${String(id)}`,
+        unknownLabel: (id: number) => `Unknown ${String(id)}`,
+      }),
+      { hub: {} },
+    )
+  }
+
+  it('Select all ticks every listed device and keeps a selected id the list does not hold', async () => {
+    const onChange = vi.fn<(next: number[]) => void>()
+    mountPicker([99], onChange)
+    await act(async () => {
+      fireEvent.click(dom.getByTestId('device-picker-add'))
+    })
+    await dom.findByTestId('device-picker-option-1')
+    await act(async () => {
+      fireEvent.click(dom.getAllByText('Select all')[0] as HTMLElement)
+    })
+    expect([...(onChange.mock.calls.at(-1)?.[0] ?? [])].sort((a, b) => a - b)).toEqual([1, 2, 3, 99])
+  })
+
+  it('a group header acts on its own devices only', async () => {
+    const onChange = vi.fn<(next: number[]) => void>()
+    mountPicker([], onChange)
+    await act(async () => {
+      fireEvent.click(dom.getByTestId('device-picker-add'))
+    })
+    await dom.findByTestId('device-picker-option-1')
+    // Groups are (type, room): Inside (Hall) first, Outside (Front door, Garden) second.
+    const buttons = dom.getAllByTestId(/^device-picker-group-.*-bulk$/)
+    expect(buttons).toHaveLength(2)
+    await act(async () => {
+      fireEvent.click(buttons[1] as HTMLElement)
+    })
+    expect([...(onChange.mock.calls.at(-1)?.[0] ?? [])].sort((a, b) => a - b)).toEqual([1, 2])
   })
 })
