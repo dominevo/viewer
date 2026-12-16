@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.120',
+    date: '2026-12-16',
+    notes: {
+      en: [
+        'Notification rules name the lock (who, how) and appliance cycle conditions.',
+        'A rule test says when this app cannot check a lock method yet.',
+      ],
+      it: [
+        'Le regole di notifica nominano le condizioni della serratura (chi, come) e del ciclo.',
+        'Il test di una regola avvisa quando l\'app non sa ancora verificare un metodo di apertura.',
+      ],
+    },
+  },
+  {
     version: '0.1.119',
     date: '2026-12-16',
     notes: {
