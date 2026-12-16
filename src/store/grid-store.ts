@@ -30,7 +30,7 @@ import {
   type OverlayLayer,
 } from '../components/camera/overlay/overlay-config.js'
 import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
-import type { StoredTileSizes } from './grid-tile-sizes.js'
+import type { StoredSpans } from '../grid/wall-spans.js'
 import { renameStoredGridLocalIds } from './grid-local-store.js'
 import { migrateDeviceLocalOnce } from './device-local-migration.js'
 import {
@@ -97,12 +97,12 @@ export interface GridOptions {
    */
   readonly deviceInfo?: OverlayPosition
   /**
-   * The Custom wall's per-camera size factors, one map per ORIENTATION (a
-   * phone held upright and on its side are two different walls). Account level
-   * — it travels with the saved grid. Edited only in the size editor; read
-   * through `grid-tile-sizes.ts`, which normalises on read.
+   * The Custom wall's per-camera sizes in cells (2×1, 1×2, 2×2), one map per
+   * ORIENTATION (a phone held upright and on its side are two different
+   * walls). Account level — it travels with the saved grid. Edited in place on
+   * the wall; read through `grid/wall-spans.ts`, which normalises on read.
    */
-  readonly tileSizes?: StoredTileSizes
+  readonly spans?: StoredSpans
 }
 
 /**
@@ -157,8 +157,8 @@ export interface StoredGridOptions extends GridOptions {
 export type { StreamQuality as GridQuality } from './settings-store.js'
 
 /** A grid's wall layout: 'auto' picks the column split that maximizes per-tile
- *  area; a positive integer forces that many columns; 'custom' applies the
- *  grid's stored per-camera size factors (`options.tileSizes`). */
+ *  area; a positive integer forces that many columns; 'custom' is that
+ *  many columns (the orientation's own) with the wall's per-camera spans. */
 export type GridLayout = 'auto' | 'custom' | number
 
 /** Audio-highlight trigger mode (mirrors V1): off, binary presence ('sensor'),
@@ -291,7 +291,7 @@ export const GRIDS_STORAGE_KEY = '@dominevo/v2/grids'
 
 /** A grid's options as a wall renders them: the account options resolved, plus
  *  the layout THIS device keeps for it (`grid-local-store`). */
-export type ResolvedGridOptions = Omit<Required<GridOptions>, 'overlay' | 'tileSizes'> & {
+export type ResolvedGridOptions = Omit<Required<GridOptions>, 'overlay' | 'spans'> & {
   readonly layout: GridLayout
   readonly overlay: OverlayConfig
 }
@@ -639,8 +639,8 @@ function isGridOptions(value: unknown): boolean {
   const layersOk =
     o.layers === undefined ||
     (Array.isArray(o.layers) && o.layers.every((l) => OVERLAY_LAYERS.some((k) => k === l)))
-  const tileSizesOk = o.tileSizes === undefined || (typeof o.tileSizes === 'object' && o.tileSizes !== null)
-  return showNameOk && highlightOnOk && activeOnlyOk && legacyBoxesOk && layersOk && tileSizesOk
+  const spansOk = o.spans === undefined || (typeof o.spans === 'object' && o.spans !== null)
+  return showNameOk && highlightOnOk && activeOnlyOk && legacyBoxesOk && layersOk && spansOk
 }
 
 /** A valid persisted `layout`: absent, the literal 'auto', or an integer ≥ 1. */

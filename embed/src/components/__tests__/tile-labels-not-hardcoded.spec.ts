@@ -33,8 +33,8 @@ describe('the tile draws no word of its own', () => {
       DEFAULT_TILE_LABELS.open,
       DEFAULT_TILE_LABELS.moreActions,
       DEFAULT_TILE_LABELS.removeFromView,
-      DEFAULT_TILE_LABELS.resizeWidth,
-      DEFAULT_TILE_LABELS.resizeHeight,
+      DEFAULT_TILE_LABELS.cycleSize,
+      DEFAULT_TILE_LABELS.resizeTile,
       DEFAULT_TILE_LABELS.linkedDevices,
     ]) {
       expect(TILE.includes(`"${word}"`), `"${word}" is hardcoded in GridTilePlayer`).toBe(false)

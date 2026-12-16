@@ -660,7 +660,7 @@
       "fullscreen": "Fullscreen",
       "exitFullscreen": "Exit fullscreen",
       "saveAs": "Save as grid",
-      "editSizes": "Edit sizes"
+      "editLayout": "Edit layout"
     },
     "gridShare": {
       "title": "Share \"{{name}}\"",
@@ -3545,8 +3545,8 @@
       "moreActions": "More actions",
       "open": "Open",
       "removeFromView": "Remove from view",
-      "resizeWidth": "Resize width",
-      "resizeHeight": "Resize height",
+      "cycleSize": "Change size",
+      "resizeTile": "Drag to resize",
       "noActiveCameras": "No active cameras",
       "camera": "Camera"
     },
@@ -5185,22 +5185,14 @@
       "moreAddresses": "{{count}} more addresses",
       "selected": "Selected"
     },
-    "gridSizes": {
-      "title": "Edit sizes",
-      "editing": "Editing {{orientation}} sizes",
+    "wallEdit": {
+      "editing": "Editing the {{orientation}} layout",
       "landscape": "landscape",
       "portrait": "portrait",
-      "resetAll": "Reset all sizes",
       "cancel": "Cancel",
       "done": "Done",
-      "copyFromLandscape": "Copy from landscape",
-      "copyFromPortrait": "Copy from portrait",
-      "larger": "Larger",
-      "smaller": "Smaller",
-      "sizeLabel": "{{name}}, size {{factor}}×",
-      "tooWide": "Too wide for this screen",
-      "resize": "Resize {{name}}",
-      "empty": "This grid has no cameras to resize."
+      "reset": "Reset sizes",
+      "hint": "Drag the corner or tap the size button"
     },
     "share": {
       "title": "Send to…",

@@ -40,7 +40,22 @@ import {
   StatusBar as RNStatusBar,
 } from 'react-native'
 import { useViewportSize } from '../hooks/use-viewport-size.js'
-import { orientationOf, resolveTileSizes } from '../store/grid-tile-sizes.js'
+import { orientationOf, resolveSpans, withSpans } from '../grid/wall-spans.js'
+import {
+  beginSpanEdit,
+  canCustomiseWall,
+  committedSpans,
+  isSpanEditDirty,
+  pageLayoutOf,
+  pageSpansOf,
+  resetSpanEdit,
+  resizeInEdit,
+  spanFromMessage,
+  type SpanEdit,
+} from '../grid/wall-span-edit.js'
+import { MOTION_KEY } from '../grid/wall-grids.js'
+import { useWallSpansStore } from '../store/wall-spans-store.js'
+import { SpanEditBar } from '../components/grid/SpanEditBar.js'
 import { useTranslation } from 'react-i18next'
 import { Stack, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -64,7 +79,7 @@ import { GridWallTimeline } from '../components/grid/GridWallTimeline.js'
 import { resolveDetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
 import { computeWideDetailSizes } from '../screens/camera-detail/wide-detail-sizes.js'
 import { useWallPanelStore } from '../store/wall-panel-store.js'
-import { clampDrawerWidth, clampPanelHeight, clampPanelWidth, wallGridInputs, wallStackHeightFor } from '../grid/wall-panel-size.js'
+import { clampDrawerWidth, clampPanelHeight, clampPanelWidth, wallStackHeightFor } from '../grid/wall-panel-size.js'
 import { drawerWidth } from '../components/camera/theater/landscape-drawer-geometry.js'
 import { immersiveExitOrientation, type ImmersiveCause } from '../grid/wall-immersive.js'
 import { shouldRestorePortraitLock, useScreenMinSide } from '../hooks/use-responsive.js'
@@ -284,7 +299,17 @@ export function GridViewScreen({
   // is this device's (`grid-local-store`).
   const wallLayout = resolveGridLayout(gridLocal, orientation)
   const options = useMemo(() => resolveGridOptions(grid?.options, wallLayout), [grid?.options, wallLayout])
-  const tileSizes = useMemo(() => resolveTileSizes(grid?.options, orientation), [grid?.options, orientation])
+
+  // The Custom wall's sizes (planning#1258): an own grid keeps them in its
+  // options, a derived wall (Favourites, a zone) in the account's wall-spans
+  // document under its key. Motion and an ad-hoc wall have none.
+  const derivedSpansDoc = useWallSpansStore((s) => (derivedKey === undefined ? undefined : s.doc[derivedKey]))
+  const setWallSpans = useWallSpansStore((s) => s.setSpans)
+  const customisable = canCustomiseWall({ adhoc: gridId === null && derivedKey === undefined, motion: derivedKey === MOTION_KEY })
+  const storedSpanDoc: unknown = gridId !== null ? grid?.options?.spans : derivedSpansDoc
+  const storedSpans = useMemo(() => resolveSpans(storedSpanDoc, orientation), [storedSpanDoc, orientation])
+  // The in-place editor: a DRAFT of the spans, and the layout to return to on Cancel.
+  const [spanEdit, setSpanEdit] = useState<{ readonly edit: SpanEdit; readonly prevLayout: GridLayout } | null>(null)
   const quality = resolveGridQuality(gridLocal)
   const toolbarPosition = resolveGridToolbar(gridLocal)
   const toolbarOffset = resolveGridToolbarOffset(gridLocal)
@@ -665,7 +690,14 @@ export function GridViewScreen({
     },
     [timelineShape, winW, seedBox.height, setPanelSize],
   )
-  const gridInputs = wallGridInputs(options.layout, tileSizes, panelOpen)
+  const editOrientation = spanEdit?.edit.orientation ?? orientation
+  const pageLayout = pageLayoutOf(options.layout, wallCameras.length, editOrientation)
+  const wallIdsKey = wallCameras.map((c) => c.id).join(',')
+  const pageSpans = useMemo(
+    () => pageSpansOf(options.layout, spanEdit?.edit ?? null, storedSpans, wallCameras.map((c) => c.id)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [options.layout, spanEdit?.edit, storedSpans, wallIdsKey],
+  )
 
   // Where the toolbar sits: `auto` from the window (landscape → left rail,
   // portrait → bottom bar) or the side and spot the operator dragged it to.
@@ -694,9 +726,30 @@ export function GridViewScreen({
 
   // Ad-hoc and derived grids have no builder to edit — the action is hidden entirely.
   const goEdit = gridId !== null ? (): void => router.push(`/grid/${gridId}/edit`) : undefined
-  // Custom sizes belong to a SAVED grid: an automatic grid (area, Motion) gets
-  // them only after "Save as grid".
-  const goEditSizes = gridId !== null ? (): void => router.push(`/grid/${gridId}/sizes`) : undefined
+  // Sizing happens ON the wall. Choosing Custom (or "Edit layout") starts it;
+  // the draft is what the embed draws, Done stores it, Cancel puts the layout back.
+  const startSpanEdit = (): void => {
+    const prevLayout = options.layout
+    if (prevLayout !== 'custom') updateGridLayout('custom')
+    setSpanEdit({ edit: beginSpanEdit(orientation, storedSpans), prevLayout })
+  }
+  const finishSpanEdit = (): void => {
+    if (spanEdit === null) return
+    const spans = committedSpans(spanEdit.edit, wallCameras.map((c) => c.id))
+    if (gridId !== null) updateGridOptions({ spans: withSpans(grid?.options?.spans, spanEdit.edit.orientation, spans) })
+    else if (derivedKey !== undefined) setWallSpans(derivedKey, spanEdit.edit.orientation, spans)
+    setSpanEdit(null)
+  }
+  const cancelSpanEdit = (): void => {
+    if (spanEdit === null) return
+    if (spanEdit.prevLayout !== 'custom') updateGridLayout(spanEdit.prevLayout)
+    setSpanEdit(null)
+  }
+  const resizeTile = (deviceId: number, cw: number, ch: number): void => {
+    const span = spanFromMessage(cw, ch)
+    if (span === null) return
+    setSpanEdit((s) => (s === null ? s : { ...s, edit: resizeInEdit(s.edit, deviceId, span) }))
+  }
   const goBack = (): void =>
     isAdhoc ? backFromAdhocGrid(router, originDeviceId) : backToCameras(router)
   // In the Wall tab Back only leaves full screen; outside it the tab bar is the way out.
@@ -740,7 +793,7 @@ export function GridViewScreen({
       onSelectQuality={updateGridQuality}
       layout={options.layout}
       onSelectLayout={updateGridLayout}
-      onEditSizes={goEditSizes}
+      onEditSpans={customisable ? startSpanEdit : undefined}
       overlay={gridOverlay}
       onChangeOverlay={(next) => updateGridOptions({ overlay: next, layers: next.layers })}
       deviceInfo={options.deviceInfo}
@@ -781,7 +834,18 @@ export function GridViewScreen({
       />
       {/* Edge to edge, the bar keeps clear of the notch and the home indicator. */}
       <View pointerEvents="box-none" style={[styles.barLayer, immersive ? safeBarInsets(insets) : null]}>
-        {controlBar}
+        {spanEdit === null ? (
+          controlBar
+        ) : (
+          <SpanEditBar
+            orientation={spanEdit.edit.orientation}
+            dirty={isSpanEditDirty(spanEdit.edit)}
+            onReset={() => setSpanEdit((s) => (s === null ? s : { ...s, edit: resetSpanEdit(s.edit) }))}
+            onCancel={cancelSpanEdit}
+            onDone={finishSpanEdit}
+            top={immersive ? insets.top : 0}
+          />
+        )}
       </View>
     </>
   )
@@ -833,8 +897,10 @@ export function GridViewScreen({
           <GridLiveEmbed
             devices={wallCameras.map((c) => c.id)}
             quality={quality}
-            layout={gridInputs.layout}
-            sizes={gridInputs.sizes}
+            layout={pageLayout}
+            spans={pageSpans}
+            spanEdit={spanEdit !== null}
+            onTileResize={resizeTile}
             showName={options.showName}
             audioOnIds={audioOnArray}
             pausedIds={embedPausedIds}

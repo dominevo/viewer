@@ -660,7 +660,7 @@
       "fullscreen": "Schermo intero",
       "exitFullscreen": "Esci dallo schermo intero",
       "saveAs": "Salva come griglia",
-      "editSizes": "Modifica dimensioni"
+      "editLayout": "Modifica disposizione"
     },
     "gridShare": {
       "title": "Condividi \"{{name}}\"",
@@ -3545,8 +3545,8 @@
       "moreActions": "Altre azioni",
       "open": "Apri",
       "removeFromView": "Togli dalla vista",
-      "resizeWidth": "Ridimensiona larghezza",
-      "resizeHeight": "Ridimensiona altezza",
+      "cycleSize": "Cambia dimensione",
+      "resizeTile": "Trascina per ridimensionare",
       "noActiveCameras": "Nessuna videocamera attiva",
       "camera": "Videocamera"
     },
@@ -5185,22 +5185,14 @@
       "moreAddresses": "Altri {{count}} indirizzi",
       "selected": "Selezionato"
     },
-    "gridSizes": {
-      "title": "Modifica dimensioni",
-      "editing": "Dimensioni in orientamento {{orientation}}",
+    "wallEdit": {
+      "editing": "Modifica della disposizione {{orientation}}",
       "landscape": "orizzontale",
       "portrait": "verticale",
-      "resetAll": "Reimposta tutte le dimensioni",
       "cancel": "Annulla",
-      "done": "Fatto",
-      "copyFromLandscape": "Copia da orizzontale",
-      "copyFromPortrait": "Copia da verticale",
-      "larger": "Più grande",
-      "smaller": "Più piccola",
-      "sizeLabel": "{{name}}, dimensione {{factor}}×",
-      "tooWide": "Troppo larga per questo schermo",
-      "resize": "Ridimensiona {{name}}",
-      "empty": "Questa griglia non ha telecamere da ridimensionare."
+      "done": "Fine",
+      "reset": "Ripristina dimensioni",
+      "hint": "Trascina l'angolo o tocca il pulsante dimensione"
     },
     "share": {
       "title": "Invia a…",

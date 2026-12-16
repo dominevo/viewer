@@ -53,10 +53,10 @@ export interface TileLabels {
   readonly open: string
   /** Take this camera off the wall, leaving the others. */
   readonly removeFromView: string
-  /** The horizontal span grip. */
-  readonly resizeWidth: string
-  /** The vertical span grip. */
-  readonly resizeHeight: string
+  /** The size button of the span editor (cycles 1×1, 2×1, 1×2, 2×2). */
+  readonly cycleSize: string
+  /** The corner handle of the span editor. */
+  readonly resizeTile: string
   /** Shown instead of the wall when `activeOnly` filtered every camera out. */
   readonly noActiveCameras: string
   /** Prefix of a tile's name when the host could not resolve the device's own
@@ -109,8 +109,8 @@ export const DEFAULT_TILE_LABELS: TileLabels = {
   moreActions: 'More actions',
   open: 'Open',
   removeFromView: 'Remove from view',
-  resizeWidth: 'Resize width',
-  resizeHeight: 'Resize height',
+  cycleSize: 'Change size',
+  resizeTile: 'Drag to resize',
   noActiveCameras: 'No active cameras',
   camera: 'Camera',
   on: 'On',

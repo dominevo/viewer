@@ -9,8 +9,6 @@
  *
  * Pure — the store glue is `store/wall-panel-store.ts`.
  */
-import type { GridLayout } from '../store/grid-store.js'
-import type { TileSizes } from './tile-sizes.js'
 import type { DetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
 import { GRID_WALL_STACK_FRACTION } from './grid-timeline-surface.js'
 
@@ -66,20 +64,6 @@ export function wallStackHeightFor(panelHeight: number | undefined, availableHei
   if (!(availableHeight > 0)) return 0
   if (panelHeight === undefined) return Math.round(availableHeight * GRID_WALL_STACK_FRACTION)
   return availableHeight - clampPanelHeight(panelHeight, availableHeight)
-}
-
-/**
- * What the grid is given: while the panel is open the wall re-packs into the
- * remaining area (`custom` → `auto`, no forced sizes); the stored sizes return
- * when it closes.
- */
-export function wallGridInputs(
-  layout: GridLayout,
-  sizes: TileSizes,
-  panelOpen: boolean,
-): { readonly layout: GridLayout; readonly sizes: TileSizes } {
-  if (!panelOpen) return { layout, sizes }
-  return { layout: layout === 'custom' ? 'auto' : layout, sizes: {} }
 }
 
 /** The stored document, validated: only finite positive numbers per layout mode. */

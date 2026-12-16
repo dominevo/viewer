@@ -7,7 +7,8 @@
  *                   overlay document) · appPrefs (order and hidden apps)
  *   viewer.cameras  prefs (names, hidden, order, highlight,
  *                   clip / recording source, accessories)
- *   viewer.grids    grids (definitions; the layout is per device)
+ *   viewer.grids    grids (definitions; the layout is per device) ·
+ *                   wallSpans (the tile sizes of the derived walls)
  *
  * Every value an account section applies goes through the store's own parser:
  * what arrives from the account is untrusted until then.
@@ -23,6 +24,7 @@ import {
   parseLanguagePreference,
   useLanguageStore,
 } from '../store/language-store.js'
+import { WALL_SPANS_DEFAULTS, WALL_SPANS_STORAGE_KEY, useWallSpansStore } from '../store/wall-spans-store.js'
 import { REEL_DEFAULTS, REEL_FILTER_STORAGE_KEY, useReelFilterStore } from '../store/reel-filter-store.js'
 import { REEL_HIGHLIGHT_STORAGE_KEY, useReelHighlightStore } from '../store/reel-highlight-store.js'
 import { REEL_HIGHLIGHT_DEFAULTS } from '../store/reel-highlight.js'
@@ -186,6 +188,16 @@ export function buildAccountSections(): readonly AccountSection[] {
       // Every hub's grids are in memory; a copied id that collides with
       // another hub's grid is suffixed on apply (`replaceServerGridsEntry`).
       readCached: async (id) => accountGridsOf(useGridStore.getState().grids, id),
+    }),
+    section({
+      namespace: 'viewer.grids',
+      name: 'wallSpans',
+      store: useWallSpansStore,
+      slice: (s) => s.doc,
+      scope: (s) => (s.hydrated ? s.serverId : null),
+      read: (s) => s.doc,
+      apply: (v) => useWallSpansStore.getState().applyAccount(v),
+      readCached: (id) => cachedJson(WALL_SPANS_STORAGE_KEY, id, WALL_SPANS_DEFAULTS),
     }),
   ]
 }

@@ -15,6 +15,7 @@ import { drawsRemoveControl, resolveTileControls, type TileAction } from '../emb
 import { fitInside, VIDEO_ASPECT } from '../embed/cell-fit'
 import { DEFAULT_OVERLAY_SIZE, overlayScale, scaleVarStyle } from '../embed/overlay-size'
 import type { CellSpan } from '../embed/grid-layout'
+import { SpanEditChrome } from './SpanEditChrome'
 import { DEFAULT_TILE_LABELS, type TileLabels } from '../embed/tile-labels'
 import { useTileHighlight } from '../embed/use-tile-highlight'
 import { THEME } from '../../../src/theme/tokens'
@@ -94,13 +95,16 @@ interface GridTilePlayerProps {
   /** Last-known snapshot data URL — cold-start poster only (before first frame). */
   readonly posterUrl?: string
   /** This wall is the operator's VIEW: the cell carries a remove control and
-   *  resize grips, and the host answers both. Absent ⇒ a saved grid, unchanged. */
+   *  the host answers it. Absent ⇒ a saved grid, unchanged. */
   readonly editable?: boolean
+  /** The operator is sizing the wall in place: the cell wears the span editor
+   *  (outline, size chip, cycle button, corner handle) and nothing else. */
+  readonly spanEdit?: boolean
   /** This camera's current size in TRACKS. Absent ⇒ 1×1, today's cell. */
   readonly span?: CellSpan
   /** The remove control → the host drops this camera from the wall's set. */
   readonly onRemove?: (deviceId: number) => void
-  /** A resize grip → the host records a new track span and pushes it back. The
+  /** The span editor → the host records a new span and pushes it back. The
    *  page keeps no optimistic copy: the wall it draws is always the host's. */
   readonly onResize?: (deviceId: number, cw: number, ch: number) => void
   /** The page's words, injected by the host in the config it already sends.
@@ -150,6 +154,7 @@ export function GridTilePlayer({
   labels = DEFAULT_TILE_LABELS,
   kindLabels,
   editable,
+  spanEdit,
   span,
   onRemove,
   onResize,
@@ -367,9 +372,9 @@ export function GridTilePlayer({
       }
     : { position: 'absolute' as const, inset: 0 }
 
-  // The grips move the span one TRACK at a time, and a track is this cell's own
-  // size divided by the span it already has — so the step stays right without
-  // the page ever being told the wall's geometry.
+  // The editor moves the span one TRACK at a time, and a track is this cell's
+  // own size divided by the span it already has — so the step stays right
+  // without the page ever being told the wall's geometry.
   const spanCw = Math.max(1, Math.round(span?.cw ?? 1))
   const spanCh = Math.max(1, Math.round(span?.ch ?? 1))
   const trackW = measured && cellW !== undefined ? cellW / spanCw : 0
@@ -651,106 +656,19 @@ export function GridTilePlayer({
             </OverlayButton>
           </div>
         ) : null}
-
-        {/* The resize grips: one per AXIS, on the edge that axis grows along.
-            Edges rather than a corner because all four corners already carry a
-            control, and because one axis per grip is what a track-snapping
-            resize actually is — a corner would have to guess which of two spans
-            a diagonal drag meant. */}
-        {canEdit && onResize ? (
-          <>
-            <SpanGrip
-              axis="x"
-              label={labels.resizeWidth}
-              enabled={controlsOn}
-              track={trackW}
-              span={spanCw}
-              onSpan={(next) => {
-                reveal()
-                onResize(deviceId, next, spanCh)
-              }}
-            />
-            <SpanGrip
-              axis="y"
-              label={labels.resizeHeight}
-              enabled={controlsOn}
-              track={trackH}
-              span={spanCh}
-              onSpan={(next) => {
-                reveal()
-                onResize(deviceId, spanCw, next)
-              }}
-            />
-          </>
-        ) : null}
       </div>
+
+      {spanEdit === true && onResize ? (
+        <SpanEditChrome
+          span={{ cw: spanCw, ch: spanCh }}
+          trackW={trackW}
+          trackH={trackH}
+          cycleLabel={labels.cycleSize}
+          resizeLabel={labels.resizeTile}
+          onResize={(cw, ch) => onResize(deviceId, cw, ch)}
+        />
+      ) : null}
     </div>
-  )
-}
-
-interface SpanGripProps {
-  readonly axis: 'x' | 'y'
-  readonly label: string
-  readonly enabled: boolean
-  /** One track along this axis, in CSS px — the size of one step. Derived by
-   *  the tile from its OWN box, so the page never needs the wall's geometry. */
-  readonly track: number
-  /** The span this cell has right now, along this axis. */
-  readonly span: number
-  readonly onSpan: (next: number) => void
-}
-
-/**
- * One edge grip. Reports a whole new SPAN, never a pixel size.
- *
- * The drag origin and the span it started from are latched on pointer-down and
- * the step is recomputed from the CURRENT track on every move, so the grip
- * stays honest while the wall reflows under it: the host echoes each change
- * back, the cell physically moves, and a grip that measured deltas between
- * consecutive moves would drift by exactly one track each time.
- */
-function SpanGrip({ axis, label, enabled, track, span, onSpan }: SpanGripProps) {
-  const drag = useRef<{ origin: number; base: number } | null>(null)
-  const pos = (e: { clientX: number; clientY: number }): number =>
-    axis === 'x' ? e.clientX : e.clientY
-
-  return (
-    <div
-      className="cs-glass cs-grip"
-      role="separator"
-      aria-label={label}
-      aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'}
-      onPointerDown={(e) => {
-        e.stopPropagation()
-        e.currentTarget.setPointerCapture(e.pointerId)
-        drag.current = { origin: pos(e), base: span }
-      }}
-      onPointerMove={(e) => {
-        if (drag.current === null || !(track > 0)) return
-        e.stopPropagation()
-        const steps = Math.round((pos(e) - drag.current.origin) / track)
-        const next = Math.max(1, drag.current.base + steps)
-        if (next !== span) onSpan(next)
-      }}
-      onPointerUp={(e) => {
-        drag.current = null
-        if (e.currentTarget.hasPointerCapture(e.pointerId))
-          e.currentTarget.releasePointerCapture(e.pointerId)
-      }}
-      onPointerCancel={() => {
-        drag.current = null
-      }}
-      style={{
-        position: 'absolute',
-        ...(axis === 'x'
-          ? { right: 0, top: '50%', width: 14, height: 48, transform: 'translateY(-50%)' }
-          : { bottom: 0, left: '50%', width: 48, height: 14, transform: 'translateX(-50%)' }),
-        borderRadius: 7,
-        cursor: axis === 'x' ? 'ew-resize' : 'ns-resize',
-        touchAction: 'none',
-        pointerEvents: enabled ? 'auto' : 'none',
-      }}
-    />
   )
 }
 

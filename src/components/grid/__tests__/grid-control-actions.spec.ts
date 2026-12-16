@@ -65,3 +65,60 @@ describe('buildGridControlActions', () => {
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
   })
 })
+
+/** The labels of every option / row drawn in a layout panel. */
+function layoutLabels(input: GridActionsInput): string[] {
+  const action = buildGridControlActions(input, i18n.t.bind(i18n), THEME.dark).find((a) => a.key === 'layout')
+  const out: string[] = []
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (typeof node !== 'object' || node === null || !('props' in node)) return
+    const props: unknown = node.props
+    if (typeof props !== 'object' || props === null) return
+    if ('label' in props && typeof props.label === 'string') out.push(props.label)
+    if ('children' in props) walk(props.children)
+  }
+  walk(action?.panel?.(noop))
+  return out
+}
+
+describe('the layout menu (planning#1258)', () => {
+  const custom = i18n.t('v2.gridControls.layoutCustom')
+  const edit = i18n.t('v2.gridBar.editLayout')
+
+  it('offers Custom only where the wall can be sized, and no Edit row until it is Custom', () => {
+    expect(layoutLabels(BASE)).not.toContain(custom)
+    const sized = layoutLabels({ ...BASE, onEditSpans: noop })
+    expect(sized).toContain(custom)
+    expect(sized).not.toContain(edit)
+  })
+
+  it('a Custom wall also offers Edit layout', () => {
+    expect(layoutLabels({ ...BASE, layout: 'custom', onEditSpans: noop })).toContain(edit)
+  })
+
+  it('Custom starts the editor and does not store a layout by itself', () => {
+    let edits = 0
+    let picked = 0
+    const action = buildGridControlActions(
+      { ...BASE, onEditSpans: () => { edits += 1 }, onSelectLayout: () => { picked += 1 } },
+      i18n.t.bind(i18n),
+      THEME.dark,
+    ).find((a) => a.key === 'layout')
+    const panel = action?.panel?.(noop)
+    const rows: { label?: unknown; onPress?: () => void }[] = []
+    const walk = (node: unknown): void => {
+      if (Array.isArray(node)) return node.forEach(walk)
+      if (typeof node !== 'object' || node === null || !('props' in node)) return
+      const props: unknown = node.props
+      if (typeof props !== 'object' || props === null) return
+      if ('label' in props) rows.push(props as { label?: unknown; onPress?: () => void })
+      if ('children' in props) walk(props.children)
+    }
+    walk(panel)
+    rows.find((r) => r.label === custom)?.onPress?.()
+    expect(edits).toBe(1)
+    expect(picked).toBe(0)
+  })
+})
+

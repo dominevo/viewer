@@ -286,8 +286,6 @@ export interface GridEmbedConfig {
   /** Per-device track spans, keyed by device id (string). Absent ⇒ the evenly
    *  distributed wall. */
   readonly spans?: Readonly<Record<string, GridCellSpan>>
-  /** Per-device size factors for the `custom` layout, keyed by device id. */
-  readonly sizes?: Readonly<Record<string, number>>
   /** The page's words, already translated (`tile-labels.ts`). Absent ⇒ the page
    *  draws the English it ships with — which is what an older host, and any
    *  external iframe writing its own config, must keep getting. */
@@ -305,7 +303,9 @@ export interface GridEmbedConfig {
  * / `showBoxes` fields below (whose shapes the server schema owns), so taking
  * the whole options bag here would offer callers two ways to say the same thing.
  */
-export interface GridEmbedRenderOptions extends Pick<ResolvedGridOptions, 'showName' | 'layout'> {
+export interface GridEmbedRenderOptions extends Pick<ResolvedGridOptions, 'showName'> {
+  /** 'auto' or a column count; a Custom wall is its column count here, its sizes are `spans`. */
+  readonly layout: 'auto' | number
   /** The wall's tier — device-local, resolved by the host from
    *  `grid-local-store` (it is not a grid option any more). */
   readonly quality: GridQuality
@@ -336,8 +336,6 @@ export interface BuildGridEmbedConfigInput {
   readonly editable?: boolean
   /** Per-device track spans (see {@link GridCellSpan}). */
   readonly spans?: Readonly<Record<string, GridCellSpan>>
-  /** Per-device size factors for the `custom` layout. */
-  readonly sizes?: Readonly<Record<string, number>>
   /** The page's words, already translated (see {@link buildTileLabels}). */
   readonly labels?: TileLabelsEmbedConfig
   /** The app's translated kind dictionary, once for every tile. */
@@ -376,7 +374,6 @@ export function buildGridEmbedConfig(input: BuildGridEmbedConfigInput): GridEmbe
     // make the compat story impossible to reason about.
     ...(input.editable === true ? { editable: true } : {}),
     ...(input.spans && Object.keys(input.spans).length > 0 ? { spans: input.spans } : {}),
-    ...(input.sizes && Object.keys(input.sizes).length > 0 ? { sizes: input.sizes } : {}),
     // Omitted when empty, like every optional field above: a caller that sends
     // no words must produce the config that shipped, byte for byte, so the
     // page's English fallback is reached by absence rather than by an empty map.

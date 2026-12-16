@@ -14,7 +14,6 @@
  * TLS caveat (same as LiveViewWebView): WKWebView rejects untrusted certs — the
  * operator must use a trusted cert (or http) for the hub origin.
  */
-import { initialPageLayout, livePageLayout } from './custom-layout-gate.js'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toAppStateStatus } from '../lib/app-state-status.js'
 import {
@@ -37,7 +36,7 @@ import { useTheme } from '../theme/theme-provider.js'
 import type { OverlayPosition } from '../components/camera/overlay/overlay-position.js'
 import { GridDeviceInfo } from '../components/grid/GridDeviceInfo.js'
 import { RADIUS, SPACING } from '../theme/tokens.js'
-import type { GridQuality, GridLayout } from '../store/grid-store.js'
+import type { GridQuality } from '../store/grid-store.js'
 import {
   buildGridEmbedConfig,
   type GridHighlightEmbedConfig,
@@ -54,7 +53,7 @@ import {
   GRID_HOT_DEVICES_COMMAND,
   pageSupportsPlayback,
   GRID_SPANS_COMMAND,
-  GRID_SIZES_COMMAND,
+  GRID_SPAN_EDIT_COMMAND,
   type CellPanelRequest,
   type GridCellSpan,
   type GridCommand,
@@ -68,7 +67,8 @@ import { log } from '../lib/logger.js'
 interface GridLiveEmbedProps {
   readonly devices: readonly number[]
   readonly quality: GridQuality
-  readonly layout: GridLayout
+  /** 'auto' or a column count — a Custom wall arrives as its columns plus `spans`. */
+  readonly layout: 'auto' | number
   readonly showName: boolean
   /** Combinable audio: device ids whose audio is ON (host-owned set). */
   readonly audioOnIds: readonly number[]
@@ -116,8 +116,9 @@ interface GridLiveEmbedProps {
   /** Per-camera size in TRACKS, keyed by device id (string). Reaches the page
    *  only once it has named the command — see {@link GRID_SPANS_COMMAND}. */
   readonly spans?: Readonly<Record<string, GridCellSpan>>
-  /** Size factors of the Custom layout; sent only to a page that named {@link GRID_SIZES_COMMAND}. */
-  readonly sizes?: Readonly<Record<string, number>>
+  /** The wall is being sized in place: every tile wears the span editor and
+   *  answers with `onTileResize`. Sent only to a page that named {@link GRID_SPAN_EDIT_COMMAND}. */
+  readonly spanEdit?: boolean
   /** A cell's remove control → drop THIS camera and keep the others. */
   readonly onTileRemove?: (deviceId: number) => void
   /** A cell's resize grip → this camera should be `cw × ch` tracks. The host
@@ -151,7 +152,7 @@ export function GridLiveEmbed({
   onCellPanelOpen,
   editable,
   spans,
-  sizes,
+  spanEdit,
   onTileRemove,
   onTileResize,
   onStateChange,
@@ -186,8 +187,8 @@ export function GridLiveEmbed({
    *  reload: an evenly distributed wall is a correct wall, and blanking every
    *  peer to deliver an arrangement would cost more than the arrangement. */
   const [hotSpans, setHotSpans] = useState(false)
-  /** Whether the page can draw the Custom layout; until then it stays on `auto`. */
-  const [hotSizes, setHotSizes] = useState(false)
+  /** Whether the page can show the span editor. */
+  const [hotSpanEdit, setHotSpanEdit] = useState(false)
   const [reloadNonce, setReloadNonce] = useState(0)
   /** The set the document on screen right now was booted or updated with. */
   const bootedDevicesRef = useRef(devicesKey)
@@ -208,7 +209,7 @@ export function GridLiveEmbed({
             serverUrl,
             token: token ?? '',
             deviceIds: devices,
-            options: { showName, quality, layout: initialPageLayout(layout) },
+            options: { showName, quality, layout },
             // Audio is driven by audioOnIds; pause by pausedIds. The legacy
             // `muted`/`paused` flags are ignored by the embed (config-shape compat).
             muted: true,
@@ -266,18 +267,15 @@ export function GridLiveEmbed({
   useEffect(() => {
     webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setQuality', value: quality }))
   }, [quality])
-  // The sizes go in BEFORE the layout that reads them, and a page that cannot
-  // draw them stays on `auto` (`GRID_SIZES_COMMAND`).
-  const sizesKey = JSON.stringify(sizes ?? {})
   useEffect(() => {
-    if (!hotSizes) return
-    webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setSizes', value: sizes ?? {} }))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sizesKey, hotSizes])
-  const pageLayout = livePageLayout(layout, hotSizes)
+    webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setLayout', value: layout }))
+  }, [layout])
+  // The span editor: only a page that named the command has one to show.
+  const spanEditOn = spanEdit === true
   useEffect(() => {
-    webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setLayout', value: pageLayout }))
-  }, [pageLayout])
+    if (!hotSpanEdit) return
+    webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setSpanEdit', value: spanEditOn }))
+  }, [spanEditOn, hotSpanEdit])
   useEffect(() => {
     webViewRef.current?.injectJavaScript(gridCommandScript({ kind: 'setShowName', value: showName }))
   }, [showName])
@@ -413,7 +411,7 @@ export function GridLiveEmbed({
           // Absent = an older build; the host keeps reloading for it.
           if (msg.commands?.includes(GRID_HOT_DEVICES_COMMAND)) setHotDevices(true)
           if (msg.commands?.includes(GRID_SPANS_COMMAND)) setHotSpans(true)
-          if (msg.commands?.includes(GRID_SIZES_COMMAND)) setHotSizes(true)
+          if (msg.commands?.includes(GRID_SPAN_EDIT_COMMAND)) setHotSpanEdit(true)
           if (msg.type === 'state' && msg.state === 'ready') onPlaybackSupported?.(pageSupportsPlayback(msg.commands))
           onStateChange?.(msg.state)
           break

@@ -165,18 +165,25 @@ describe('a span the wall cannot honour literally', () => {
   })
 })
 
-describe('resolveWall: the custom layout', () => {
-  it('draws tiles at their own aspect, sized by factor, from the shared packer', () => {
-    const wall = resolveWall([1, 2, 3, 4, 5], 1600, 900, 'custom', undefined, undefined, { '1': 2 })
-    expect(wall.placements).toHaveLength(5)
-    const big = wall.placements[0]!
-    const small = wall.placements[1]!
-    expect((big.w * big.h) / (small.w * small.h)).toBeCloseTo(4, 6)
-    for (const p of wall.placements) expect(p.w / p.h).toBeCloseTo(16 / 9, 6)
+describe('resolveWall: a Custom wall is its columns plus spans', () => {
+  it('two cameras on two columns: one can be made wider than the other', () => {
+    const wall = resolveWall([1, 2], 800, 900, 2, { '1': { cw: 2, ch: 1 } })
+    const [a, b] = wall.placements
+    expect(a!.w).toBeCloseTo(b!.w * 2, 6)
+    expect(b!.y).toBeGreaterThan(a!.y)
   })
 
-  it('with no sizes every tile is 1x', () => {
-    const wall = resolveWall([1, 2, 3, 4], 1440, 900, 'custom')
+  it('a 2x2 tile takes four cells and the others pack around it in order', () => {
+    const wall = resolveWall([1, 2, 3, 4], 1600, 900, 4, { '1': { cw: 2, ch: 2 } })
+    const big = wall.placements[0]!
+    const rest = wall.placements.slice(1)
+    for (const p of rest) expect(p.w).toBeCloseTo(big.w / 2, 6)
+    expect(rest[0]!.x).toBeCloseTo(big.w, 6)
+    expect(rest[0]!.y).toBeCloseTo(0, 6)
+  })
+
+  it('with no span it is the evenly distributed wall at that column count', () => {
+    const wall = resolveWall([1, 2, 3, 4], 1440, 900, 2)
     const areas = wall.placements.map((p) => p.w * p.h)
     expect(Math.max(...areas) / Math.min(...areas)).toBeLessThan(1.0001)
   })

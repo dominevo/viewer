@@ -19,7 +19,6 @@ import {
   isWallPanelCompact,
   parseWallPanelSizes,
   WALL_PANEL_COMPACT_BELOW,
-  wallGridInputs,
   wallStackHeightFor,
 } from '../wall-panel-size.js'
 
@@ -47,19 +46,6 @@ describe('wallStackHeightFor', () => {
   it('a stored panel height leaves the rest to the wall, clamped', () => {
     expect(wallStackHeightFor(500, 1000)).toBe(500)
     expect(wallStackHeightFor(5000, 1000)).toBe(WALL_MIN_HEIGHT)
-  })
-})
-
-describe('wallGridInputs — the grid while the panel is open', () => {
-  const sizes = { '3': 2 }
-  it('closed: the stored layout and sizes', () => {
-    expect(wallGridInputs('custom', sizes, false)).toEqual({ layout: 'custom', sizes })
-  })
-  it('open: custom becomes auto and no size is forced', () => {
-    expect(wallGridInputs('custom', sizes, true)).toEqual({ layout: 'auto', sizes: {} })
-  })
-  it('open: a column count stays', () => {
-    expect(wallGridInputs(3, sizes, true).layout).toBe(3)
   })
 })
 
@@ -100,12 +86,10 @@ describe('drag to persist (store round trip)', () => {
 
 describe('wiring', () => {
   const screen = src('screens', 'GridViewScreen.tsx')
-  it('the screen uses the stored size, the resolved grid inputs and the handle', () => {
-    expect(screen).toContain('wallGridInputs(')
+  it('the screen uses the stored size and the handle', () => {
     expect(src('components', 'grid', 'GridWallTimeline.tsx')).toContain('<WallPanelResizeHandle')
     expect(screen).toContain('wallStackHeightFor(')
     expect(screen).not.toMatch(/wallStackHeight=\{gridWallStackHeight\(/)
-    expect(screen).not.toMatch(/layout=\{options\.layout\}\s*\n\s*sizes=\{tileSizes\}/)
   })
   it('the stored key is declared as a device-level key', () => {
     expect(src('store', 'storage-levels.ts')).toMatch(/@dominevo\/v2\/wall-panel.*level: 'device'/)

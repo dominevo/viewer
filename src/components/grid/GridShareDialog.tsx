@@ -39,7 +39,7 @@ import {
 import { buildGridShareUrl, type GridShareParams, type ShareHighlight } from '../../grid-embed/share-url.js'
 import { fillTokenPlaceholder, withTokenPlaceholder } from '../../data/account-tokens.js'
 import { gridCardYaml } from '../../data/share-snippets.js'
-import { orientationOf } from '../../store/grid-tile-sizes.js'
+import { orientationOf } from '../../grid/wall-spans.js'
 import { layoutToChoice, type LayoutChoice } from './share-layout.js'
 import { useServer } from '../../app/ServerProvider.js'
 import { useSettings } from '../../data/use-settings.js'

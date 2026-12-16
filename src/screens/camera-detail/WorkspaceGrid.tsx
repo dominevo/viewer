@@ -295,7 +295,8 @@ export function WorkspaceGrid({
   // Pinned only when a span rides on it — otherwise the page keeps deciding its
   // own split from its own box, which is what it does best. A column count the
   // operator picked on the bar is passed straight through.
-  const layout: GridLayout = plan !== null && plan.span > 1 ? plan.cols : layoutChoice
+  // This wall has no span editor: a Custom pick stored for the grid reads as Auto here.
+  const layout: 'auto' | number = plan !== null && plan.span > 1 ? plan.cols : layoutChoice === 'custom' ? 'auto' : layoutChoice
   const showBoxes = overlay.layers.includes('objects')
   const showMotion = overlay.layers.includes('motion')
 

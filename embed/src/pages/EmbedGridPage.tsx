@@ -100,8 +100,8 @@ declare global {
        *  must send NOTHING rather than reload: an evenly distributed wall is
        *  the correct wall, just not the arranged one. */
       setSpans: (spans: Record<string, CellSpan>) => void
-      /** Per-camera size FACTORS for the `custom` layout. */
-      setSizes: (sizes: Record<string, number>) => void
+      /** The tiles wear the span editor (the operator is sizing the wall). */
+      setSpanEdit: (on: boolean) => void
       setQuality: (q: GridQuality) => void
       setLayout: (l: GridLayout) => void
       setShowName: (b: boolean) => void
@@ -161,7 +161,7 @@ interface GridProps {
 const IMPLEMENTED_COMMANDS: readonly string[] = [
   'setDevices',
   'setSpans',
-  'setSizes',
+  'setSpanEdit',
   ...GRID_PLAYBACK_COMMANDS,
 ]
 
@@ -220,8 +220,8 @@ function Grid({ system, config }: GridProps) {
   // draws is always what the host believes, and a resize that the host declined
   // (a camera that left the wall mid-drag) cannot leave a ghost cell here.
   const [spans, setSpans] = useState<WallSpans>(() => config.spans ?? {})
-  // Size factors of the Custom layout: host-owned like the spans.
-  const [sizes, setSizes] = useState<Record<string, number>>(() => config.sizes ?? {})
+  // Whether the tiles wear the span editor: host-owned like the spans.
+  const [spanEdit, setSpanEdit] = useState(false)
 
   // Active-cameras-only: which devices are currently active (same triggers as
   // highlight). Subscriptions run regardless; the filter only applies when on.
@@ -299,7 +299,7 @@ function Grid({ system, config }: GridProps) {
       setPaused: (ids) => setPausedIds(new Set(ids)),
       setDevices: (ids) => setDevices((prev) => (sameIds(prev, ids) ? prev : [...ids])),
       setSpans: (next) => setSpans(next),
-      setSizes: (next) => setSizes(next),
+      setSpanEdit: (on) => setSpanEdit(on),
       setQuality: (q) => setQuality(q),
       setLayout: (l) => setLayout(l),
       setShowName,
@@ -365,8 +365,8 @@ function Grid({ system, config }: GridProps) {
           case 'setSpans':
             api.setSpans(command.value as Record<string, CellSpan>)
             break
-          case 'setSizes':
-            api.setSizes(command.value as Record<string, number>)
+          case 'setSpanEdit':
+            api.setSpanEdit(command.value === true)
             break
           case 'setQuality':
             // PARSED, not cast. The host on the other side of this bridge is a
@@ -434,8 +434,8 @@ function Grid({ system, config }: GridProps) {
   // The wall, resolved. With no custom span this is the evenly distributed wall
   // that ships, value for value — see `resolveWall`.
   const wall = useMemo(
-    () => resolveWall(visibleDevices, box.w, box.h, layout, spans, aspects, sizes),
-    [visibleDevices, box.w, box.h, layout, spans, aspects, sizes],
+    () => resolveWall(visibleDevices, box.w, box.h, layout, spans, aspects),
+    [visibleDevices, box.w, box.h, layout, spans, aspects],
   )
   // Report tile layout to the host after paint so it can anchor native overlays.
   const wrapRef = useRef<HTMLDivElement | null>(null)
@@ -537,6 +537,7 @@ function Grid({ system, config }: GridProps) {
             // saved grid's membership and arrangement belong to the grid, and a
             // control whose message that host ignores is dead chrome.
             editable={config.editable === true}
+            spanEdit={spanEdit}
             span={spans[String(deviceId)]}
             onRemove={(id) => postToHost(tileRemoveMsg(id))}
             onResize={(id, cw, ch) => postToHost(tileResizeMsg(id, cw, ch))}

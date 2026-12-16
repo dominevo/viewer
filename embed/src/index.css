@@ -96,6 +96,8 @@ body {
   --cs-glass-hairline: rgb(250 250 249 / 15%);
   --cs-glass-fg: #fafaf9;
   --cs-glass-active: rgb(245 158 66 / 30%);
+  --cs-edit-accent: rgb(245 158 66);
+  --cs-edit-wash: rgb(245 158 66 / 22%);
 }
 
 @media (prefers-color-scheme: light) {
@@ -106,6 +108,8 @@ body {
     --cs-glass-hairline: rgb(28 25 23 / 12%);
     --cs-glass-fg: #1c1917;
     --cs-glass-active: rgb(230 126 34 / 30%);
+    --cs-edit-accent: rgb(230 126 34);
+    --cs-edit-wash: rgb(230 126 34 / 22%);
   }
 }
 
@@ -144,10 +148,6 @@ body {
 
 .cs-glass-btn[data-active="true"] {
   background: var(--cs-glass-active);
-}
-
-.cs-grip {
-  border-radius: 7px;
 }
 
 /*

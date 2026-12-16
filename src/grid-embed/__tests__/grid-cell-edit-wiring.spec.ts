@@ -74,7 +74,7 @@ describe('the page implements the span command AND declares it', () => {
     // `config.spans` is what the document booted with and never changes; a page
     // that read it directly would ignore every later push.
     expect(PAGE).toMatch(/useState<WallSpans>\(\(\) => config\.spans \?\? \{\}\)/)
-    expect(PAGE).toMatch(/resolveWall\(visibleDevices, box\.w, box\.h, layout, spans, aspects, sizes\)/)
+    expect(PAGE).toMatch(/resolveWall\(visibleDevices, box\.w, box\.h, layout, spans, aspects\)/)
   })
 
   it('gives each cell its own span, and only lets cells edit an EDITABLE wall', () => {
@@ -89,7 +89,7 @@ describe('the cell posts intents and edits nothing itself', () => {
     expect(TILE).toContain('onRemove(deviceId)')
   })
 
-  it('the grips post a SPAN, never a rectangle', () => {
+  it('the span editor posts a SPAN, never a rectangle', () => {
     expect(PAGE).toMatch(/onResize=\{\(id, cw, ch\) => postToHost\(tileResizeMsg\(id, cw, ch\)\)\}/)
     // The rule the design extracted and a real defect paid for: dimensions
     // cross this bridge, positions do not. A grip that posted an x/y would be

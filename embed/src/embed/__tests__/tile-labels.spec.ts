@@ -35,8 +35,8 @@ describe('a page that is told nothing', () => {
     expect(DEFAULT_TILE_LABELS.ptz).toBe('PTZ')
     expect(DEFAULT_TILE_LABELS.moreActions).toBe('More actions')
     expect(DEFAULT_TILE_LABELS.removeFromView).toBe('Remove from view')
-    expect(DEFAULT_TILE_LABELS.resizeWidth).toBe('Resize width')
-    expect(DEFAULT_TILE_LABELS.resizeHeight).toBe('Resize height')
+    expect(DEFAULT_TILE_LABELS.cycleSize).toBe('Change size')
+    expect(DEFAULT_TILE_LABELS.resizeTile).toBe('Drag to resize')
   })
 
   it('every label a control draws has a default — none can resolve to nothing', () => {
