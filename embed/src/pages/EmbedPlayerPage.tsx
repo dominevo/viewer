@@ -78,6 +78,7 @@ import {
   resolvePlaybackEntryProfile,
   resolvePlaybackUpgradeProfile,
 } from '../playback/playback-profile.js'
+import { useAutoReceiverDiagnostics } from '../embed/use-auto-receiver-diagnostics.js'
 import { useHostBox } from '../embed/use-host-box.js'
 
 // ── Injected-config contract (validated at the boundary) ───────────────────
@@ -469,6 +470,14 @@ function EmbedPlayer({
   } = useDeviceWebrtc(system.trpcClient, deviceId)
 
   const webrtcTarget = useMemo<WebrtcTarget>(() => toWebrtcTarget(target), [target])
+  const [servedProfile, setServedProfile] = useState<'high' | 'mid' | 'low' | null>(null)
+  // Receiver diagnostics on an `auto` (adaptive) session only; observes, decides nothing.
+  const diagnosePeerConnection = useAutoReceiverDiagnostics({
+    deviceId,
+    enabled: target.kind === 'adaptive',
+    connected: playerState === 'playing',
+    servedProfile,
+  })
 
   // Bind the selected target into the player's target-agnostic callbacks —
   // mirrors StreamPanel: the player ships only an SDP offer, we close over
@@ -1193,6 +1202,7 @@ function EmbedPlayer({
         // builds a fresh connection + channel — replace the session with it.
         onPeerConnection={(pc) => {
           peerConnectionRef.current = pc
+          diagnosePeerConnection(pc)
         }}
         onControlChannel={(channel) => {
           // A move the old session held for an open edge that never came (an
@@ -1256,6 +1266,7 @@ function EmbedPlayer({
             onClipIncomplete: (report) => emitHost({ type: 'clipIncomplete', ...report }),
             onLiveProfile: (profile) => {
               liveProfileRef.current = profile
+              setServedProfile(profile)
               emitAdaptiveLine()
             },
             onFirstFrame: () => emitHost({ type: 'scrubDrawn' }),

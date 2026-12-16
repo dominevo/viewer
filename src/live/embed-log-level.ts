@@ -44,6 +44,9 @@ const EMBED_INFO_SCOPES: ReadonlySet<string> = new Set([
   // One one-frame press as the page saw it: the wire message, the hub's first
   // answers and anything that moved the pointer after (planning#1295).
   'step',
+  // The receiver's half of an `auto` session: a change of the served profile or a
+  // distress sample (no frames decoded, freeze, PLI burst, drops), rate-limited.
+  'receiver',
 ])
 
 /** The level `embed:<scope>` must be logged at by the native host bridge. */

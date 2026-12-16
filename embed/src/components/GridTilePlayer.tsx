@@ -26,6 +26,7 @@ import { useVideoAspect } from '../embed/use-video-aspect'
 import { ZoomPan } from './ZoomPan'
 import { posterUrlFromLinkRows, type SnapshotLinkRow } from './grid-tile-poster'
 import { createTileOfferBridge } from './grid-tile-offer'
+import { useAutoReceiverDiagnostics } from '../embed/use-auto-receiver-diagnostics'
 import { nextEnlarged, wallTileStream, withLowFallback } from '../embed/wall-tile-target'
 import { createTilePlayback, type WallPlayback } from '../playback/grid-tile-playback'
 
@@ -275,6 +276,13 @@ export function GridTilePlayer({
   )
   const webrtcTarget = stream?.target ?? ADAPTIVE_PLACEHOLDER
   const key = `grid:${deviceId}:${stream?.mode ?? 'pending'}`
+  // Receiver diagnostics on an `auto` (adaptive) tile only; observes, decides nothing.
+  const onPeerConnection = useAutoReceiverDiagnostics({
+    deviceId,
+    enabled: stream?.mode === 'auto-adaptive',
+    connected: playerState === 'playing' && !paused,
+    servedProfile: null,
+  })
   const guardedOffer = useMemo<typeof handleOffer>(
     () => withLowFallback(handleOffer, quality === 'auto', () => setLowMissingFor(deviceId)),
     [handleOffer, quality, deviceId],
@@ -412,6 +420,7 @@ export function GridTilePlayer({
           <CameraStreamPlayer
             key={key}
             applyDownlinkProbe={applyDownlinkProbe}
+            onPeerConnection={onPeerConnection}
             serverUrl={system.serverUrl}
             streamKey={key}
             autoPlay

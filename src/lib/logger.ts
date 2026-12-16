@@ -169,6 +169,8 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   // decision CHANGE — not per offer, not per tick. See `live/embed-log-level.ts`,
   // which owns the other half of this pairing (the level the bridge forwards at).
   'embed:adaptive',
+  // The receiver's distress / served-profile-change lines of an `auto` session (rate-limited).
+  'embed:receiver',
   // A highlight trigger rising and what became of its vibration / tone, rate-limited
   // in the page; the host's own `live:highlight` lines are listed below.
   'embed:highlight',
