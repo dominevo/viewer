@@ -29,10 +29,10 @@ import { batteryDetailLines, networkLinkDetailLines } from '../status-detail-lin
 import { AnchoredMenu } from '../../ui/AnchoredMenu.js'
 import type { AnchorRect } from '../../ui/dropdown-placement.js'
 import { MenuRow } from '../../ui/MenuRow.js'
-import { Calendar, Check, Gauge, Lightbulb, Move, Settings, Video } from '../../../lib/icons.js'
+import { Calendar, Check, ChevronLeft, ChevronRight, Gauge, Lightbulb, Move, Settings, Video } from '../../../lib/icons.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { useShellRailShown } from '../../../apps/use-shell.js'
-import { BAR_CHIP_ICON, type BarFit } from '../../../shell/bar-fit.js'
+import { BAR_CHIP_ICON, BAR_TIGHT_GAP, type BarFit } from '../../../shell/bar-fit.js'
 import { fitCameraBar } from './camera-bar-fit.js'
 import type { ShellActionDecl } from '../../../shell/shell-frame-types.js'
 import { useShellHeader } from '../../../shell/use-shell-header.js'
@@ -42,6 +42,8 @@ import type { TimelineToolbarInlineProps } from './TimelineToolbarInline.js'
 
 export const CAMERA_BAR_TEST_IDS = {
   date: 'timeline-date-pill',
+  dayPrev: 'timeline-day-prev',
+  dayNext: 'timeline-day-next',
   camera: 'timeline-nav-camera',
   linked: 'timeline-action-linked',
   ptz: 'timeline-action-ptz',
@@ -61,6 +63,16 @@ const BADGE_ICON = BAR_CHIP_ICON
 /** Height of one `MenuRow`, for placing the quality menu before it is measured. */
 const MENU_ROW_ESTIMATE = 48
 
+/**
+ * The fit prices every gap at `BAR_TIGHT_GAP` (4), the bar draws `SPACING.md` (8) between items.
+ * One left action hid that error in the slack; the ‹ date › switch group, four left items, no
+ * longer does — so each left item beyond the first pays the difference here, and the controls
+ * at the right yield (behind `⋯`) instead of running off the edge.
+ */
+function leftGapDebt(leftCount: number): number {
+  return Math.max(0, leftCount - 1) * (SPACING.md - BAR_TIGHT_GAP)
+}
+
 export interface CameraFrameHeaderProps extends TimelineToolbarInlineProps {
   /** Claim the frame's bar. `false` = a layout that keeps the toolbar row (the landscape drawer). */
   readonly enabled: boolean
@@ -79,6 +91,8 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
     dateCompactLabel,
     dateDayLabel,
     onOpenDatePicker,
+    onShiftDay,
+    nextDayDisabled,
     onPickCamera,
     cameraPickerOpen,
     menuOpen,
@@ -120,23 +134,39 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
     [onToggleQuality],
   )
 
+  // ‹ date › then the camera switch: the picture's navigation, flat at the left on every width
+  // (planning#1294) — the camera switch never goes behind `⋯`.
   const leftActions = useMemo((): readonly ShellActionDecl[] => {
-    const list: ShellActionDecl[] = [
+    const date: ShellActionDecl = {
+      id: 'date',
+      icon: Calendar,
+      label: t('v2.theater.selectDate'),
+      caption: dateCaption,
+      appearance: 'pill',
+      testID: CAMERA_BAR_TEST_IDS.date,
+      onPress: onOpenDatePicker ?? noop,
+    }
+    if (onShiftDay === undefined) return [date]
+    return [
       {
-        id: 'date',
-        icon: Calendar,
-        label: t('v2.theater.selectDate'),
-        caption: dateCaption,
-        appearance: 'pill',
-        testID: CAMERA_BAR_TEST_IDS.date,
-        onPress: onOpenDatePicker ?? noop,
+        id: 'dayPrev',
+        icon: ChevronLeft,
+        label: t('v2.theater.prevDay'),
+        testID: CAMERA_BAR_TEST_IDS.dayPrev,
+        onPress: () => onShiftDay(-1),
+      },
+      date,
+      {
+        id: 'dayNext',
+        icon: ChevronRight,
+        label: t('v2.theater.nextDay'),
+        disabled: nextDayDisabled === true,
+        testID: CAMERA_BAR_TEST_IDS.dayNext,
+        onPress: () => onShiftDay(1),
       },
     ]
-    return list
-  }, [t, dateCaption, onOpenDatePicker])
+  }, [t, dateCaption, onOpenDatePicker, onShiftDay, nextDayDisabled])
 
-  // The switch is not a bar glyph on a phone (planning#1197): it sits behind `⋯`. A wide window
-  // keeps it as the second left action.
   const cameraAction = useMemo(
     (): ShellActionDecl | undefined =>
       onPickCamera === undefined
@@ -254,22 +284,21 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
   // bare day number kept in the bar (`fitCameraBar`); the tier word and the caption give way, the
   // controls and the badges do not.
   const { fit, left } = useMemo((): { readonly fit: BarFit; readonly left: readonly ShellActionDecl[] } => {
+    const leftWithCamera = cameraAction === undefined ? leftActions : [...leftActions, cameraAction]
     if (!phone) {
       const captioned = actions.map((a) =>
         a.id === 'quality' && qualityWord !== undefined ? { ...a, caption: qualityWord } : a,
       )
-      const wideLeft = cameraAction === undefined ? leftActions : [...leftActions, cameraAction]
-      return { fit: { inline: captioned, overflow: [], used: 0 }, left: wideLeft }
+      return { fit: { inline: captioned, overflow: [], used: 0 }, left: leftWithCamera }
     }
     const dayCaption = dateDayLabel?.() ?? dateCaption
     const layout = fitCameraBar({
-      available,
-      left: leftActions,
+      available: available - leftGapDebt(leftWithCamera.length),
+      left: leftWithCamera,
       actions,
       qualityLabel: qualityWord,
       rightWidth,
       pill: true,
-      ...(cameraAction === undefined ? {} : { pinned: [cameraAction] }),
       compactCaption: dateCompactLabel?.() ?? dayCaption,
       dayCaption,
     })

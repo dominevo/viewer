@@ -56,6 +56,7 @@ import { LEGACY_CONTROLS_VIEW } from '../../../clips/clip-controls.js'
 import { floatingToolsBottomInset, floatingToolsTopInset } from './TimelineFloatingTools.js'
 
 import { useTheme } from '../../../theme/theme-provider.js'
+import { dayStepTarget } from './day-step.js'
 import { TimelineToolbarInline, type TimelineToolbarInlineProps } from './TimelineToolbarInline.js'
 import { useCameraFrameHeader } from './use-camera-frame-header.js'
 import { MeasuredTimelineScale } from './MeasuredTimelineScale.js'
@@ -926,6 +927,17 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
   )
 
   const activeEpoch = props.activeEpoch
+  // The date pill's ‹ ›: the same time of day on the previous / next local day, sought like the
+  // picker's commit. The playhead is null on the live edge, which steps from now.
+  const nextDay = dayStepTarget(props.activeEpoch, 1, nowMs)
+  const handleShiftDay = useCallback(
+    (delta: -1 | 1) => {
+      const step = dayStepTarget(props.activeEpoch, delta, Date.now())
+      if (step.disabled) return
+      handleCommitDate(step.targetMs)
+    },
+    [props.activeEpoch, handleCommitDate],
+  )
 
   // ─── Tracks + clustering (VERTICAL timeline — extended window) ──────────
   // TRACK-shaped items (one per tracked object, id = bestEventId) so every card
@@ -2209,6 +2221,8 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
         dateCompactLabel: () => dateCompactCaption(dayFrom, nowMs, t, dateLocale),
         dateDayLabel: () => String(new Date(dayFrom).getDate()),
         onOpenDatePicker: handleOpenPicker,
+        onShiftDay: handleShiftDay,
+        nextDayDisabled: nextDay.disabled,
         onPickCamera: canPickCamera ? toggleCamera : undefined,
         cameraPickerOpen: panel?.kind === 'cameraSwitcher',
         // Every active chip is DERIVED from the one panel state. It cannot

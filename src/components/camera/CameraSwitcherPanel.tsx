@@ -3,11 +3,12 @@
  *
  * Lists ALL cameras (`useCameras` — name + online state), highlighting the one
  * currently open. Two interaction modes on camera-detail:
- *   • SINGLE: tapping a row switches the detail view to that camera
+ *   • SWITCH: tapping a row's name switches the detail view to that camera
  *     (the parent navigates via `router.replace('/camera/<id>')`).
- *   • MULTISELECT: every row carries a checkbox affordance; once a selection
- *     exists, row taps toggle membership instead of switching, and confirming
- *     hands the selection to the parent.
+ *   • MULTISELECT: every row carries a checkbox; the picker opens with the
+ *     current camera (or the wall's cameras) already checked, ticking toggles
+ *     membership without switching, and confirming hands the selection to the
+ *     parent (planning#1294).
  *
  * What CONFIRMING means is the parent's to say, and it says it with one prop —
  * `selectionMode`, resolved by `camera-selection.ts` from the layout that has a
@@ -47,7 +48,8 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { useCameras } from '../../data/use-cameras.js'
 import {
-  MIN_SELECTION,
+  cameraPanelSeed,
+  selectionConfirmArmed,
   type CameraSelectionMode,
 } from '../../screens/camera-detail/camera-selection.js'
 
@@ -95,17 +97,19 @@ export function CameraSwitcherPanel({
   const ui = useTimelineScale()
   const { data: cameras = [], isLoading } = useCameras()
 
-  const seedKey = seedIds?.join(',') ?? ''
-  const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set(seedIds ?? []))
+  // Opens with what the picture is already showing checked: the wall, else the current camera.
+  const seed = cameraPanelSeed(currentId, seedIds)
+  const seedKey = seed.join(',')
+  const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set(seed))
   // The view changed under the panel (a cell removed from the wall, a camera
   // added): the ticks follow, they do not keep describing the old view. Keyed on
   // the joined ids so a fresh array of the same cameras is not a change.
   // A MERGE, not a reset: a tick the operator added and has not confirmed yet
   // survives a cell being removed; only the cameras that left the view lose
   // their tick, and only the ones that joined it gain one.
-  const [seenSeed, setSeenSeed] = useState<readonly number[]>(seedIds ?? [])
+  const [seenSeed, setSeenSeed] = useState<readonly number[]>(seed)
   if (seenSeed.join(',') !== seedKey) {
-    const next = seedIds ?? []
+    const next = seed
     const left = new Set(seenSeed.filter((id) => !next.includes(id)))
     const joined = next.filter((id) => !seenSeed.includes(id))
     setSeenSeed(next)
@@ -137,9 +141,9 @@ export function CameraSwitcherPanel({
     () => cameras.filter((c) => checked.has(c.id)).map((c) => c.id),
     [cameras, checked],
   )
-  // One number, one source: the same table the outcome resolver reads, so an
-  // armed button and a `'none'` outcome cannot disagree.
-  const canOpenGrid = selectedInOrder.length >= MIN_SELECTION[selectionMode]
+  // One rule, one source: the same table the outcome resolver reads, so an armed button and a
+  // `'none'` outcome cannot disagree; the state the picker opened in never arms it.
+  const canOpenGrid = selectionConfirmArmed(selectionMode, selectedInOrder, seed)
   const allTicked = cameras.length > 0 && selectedInOrder.length === cameras.length
 
   if (isLoading && cameras.length === 0) {
@@ -187,9 +191,9 @@ export function CameraSwitcherPanel({
           return (
             <Pressable
               key={camera.id}
-              onPress={() =>
-                selectionActive ? toggleSelected(camera.id) : onSwitch(camera.id)
-              }
+              // The row's text switches camera at once; ticking for a grid is the checkbox's
+              // own hit. A scope has no switch: the row is the tick.
+              onPress={() => (scope ? toggleSelected(camera.id) : onSwitch(camera.id))}
               accessibilityRole="button"
               accessibilityState={{ selected: isCurrent }}
               style={[
@@ -198,9 +202,8 @@ export function CameraSwitcherPanel({
                 isCurrent && { backgroundColor: `${colors.primary}14` },
               ]}
             >
-              {/* Checkbox affordance — always visible so multiselect is
-                  discoverable; its own hit target so a single tap on the row
-                  body still switches. */}
+              {/* The checkbox is its own hit target: it builds the grid, the rest of the
+                  row switches camera. */}
               <Pressable
                 onPress={() => toggleSelected(camera.id)}
                 hitSlop={8}

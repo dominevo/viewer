@@ -67,6 +67,10 @@ export interface TimelineToolbarInlineProps {
   /** The camera's own link (wifi / cellular); absent for wired ones. */
   readonly networkLink?: NetworkLinkStatus | null
   readonly onOpenDatePicker?: () => void
+  /** The date pill's ‹ › : step the playhead one local day back / forward (planning#1294). */
+  readonly onShiftDay?: (delta: -1 | 1) => void
+  /** The next day would lie in the future: the › arrow is disabled. */
+  readonly nextDayDisabled?: boolean
   /** Jump to another camera. Absent ⟺ no button (a wall, or a tablet whose
    *  camera shelf already does this). */
   readonly onPickCamera?: () => void

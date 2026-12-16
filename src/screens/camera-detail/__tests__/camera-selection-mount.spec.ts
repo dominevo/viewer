@@ -146,7 +146,15 @@ describe('on a tablet the panel is no longer reachable at all', () => {
 })
 
 describe('on a phone in portrait the confirm builds the view in place (#700)', () => {
-  it('two selected write the view and push no route', async () => {
+  it('the picker opens with the current camera checked and nothing to confirm (planning#1294)', async () => {
+    setTestViewport(IPHONE_PORTRAIT)
+    const root = await openScreen()
+    await selectCameras(root, [])
+    // The confirm is drawn only while something is ticked: the current camera is.
+    expect(confirm(root).hasAttribute('disabled') || confirm(root).getAttribute('aria-disabled') === 'true').toBe(true)
+  })
+
+  it('two ticked beside the current one write the view of three and push no route', async () => {
     setTestViewport(IPHONE_PORTRAIT)
     const root = await openScreen()
     await selectCameras(root, ['Garden', 'Garage'])
@@ -156,13 +164,14 @@ describe('on a phone in portrait the confirm builds the view in place (#700)', (
     })
 
     expect(routerCalls()).toEqual([])
-    expect(members()).toEqual([5, 9])
+    expect(members()).toEqual([1, 5, 9])
   })
 
   it('one selected is a goTo — the same replace a row tap performs, no view written', async () => {
     setTestViewport(IPHONE_PORTRAIT)
     const root = await openScreen()
-    await selectCameras(root, ['Garden'])
+    // Drop the current camera's tick, tick another: the selection is that one camera.
+    await selectCameras(root, ['Front door', 'Garden'])
 
     act(() => {
       fireEvent.click(confirm(root))
@@ -170,5 +179,28 @@ describe('on a phone in portrait the confirm builds the view in place (#700)', (
 
     expect(routerCalls()).toEqual([{ kind: 'replace', target: '/camera/5' }])
     expect(members()).toEqual([])
+  })
+})
+
+describe('a row\'s name switches at once; its checkbox only ticks (planning#1294)', () => {
+  it('tapping the name replaces the route with that camera', async () => {
+    setTestViewport(IPHONE_PORTRAIT)
+    const root = await openScreen()
+    await selectCameras(root, [])
+    const name = [...root.querySelectorAll<HTMLElement>('*')].find(
+      (el) => el.children.length === 0 && el.textContent === 'Garden',
+    )
+    if (name === undefined) throw new Error('no Garden row')
+    act(() => {
+      fireEvent.click(name)
+    })
+    expect(routerCalls()).toEqual([{ kind: 'replace', target: '/camera/5' }])
+  })
+
+  it('ticking a checkbox navigates nowhere', async () => {
+    setTestViewport(IPHONE_PORTRAIT)
+    const root = await openScreen()
+    await selectCameras(root, ['Garden'])
+    expect(routerCalls()).toEqual([])
   })
 })

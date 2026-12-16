@@ -18,7 +18,9 @@ import {
   cameraSelectionModeFor,
   canBuildViewFromSelection,
   keepsPanelOpen,
+  cameraPanelSeed,
   resolveCameraSelection,
+  selectionConfirmArmed,
 } from '../camera-selection.js'
 import { shouldShowCameraShelf } from '../camera-shelf.js'
 
@@ -109,5 +111,42 @@ describe('where it routes, nothing about it changed', () => {
 
   it('nothing selected does nothing', () => {
     expect(resolveCameraSelection('openGrid', [])).toEqual({ kind: 'none' })
+  })
+})
+
+describe('the picker opens with the current camera checked (planning#1294)', () => {
+  it('seeds the current camera when no view seeds the ticks', () => {
+    expect(cameraPanelSeed(7, [])).toEqual([7])
+    expect(cameraPanelSeed(7, undefined)).toEqual([7])
+  })
+
+  it('seeds the view when a wall is showing', () => {
+    expect(cameraPanelSeed(7, [7, 8, 9])).toEqual([7, 8, 9])
+  })
+})
+
+describe('the confirm is armed only by a selection that changes what is on screen', () => {
+  it('the state the picker opened in is not a selection to confirm', () => {
+    expect(selectionConfirmArmed('buildView', [7], [7])).toBe(false)
+    expect(selectionConfirmArmed('openGrid', [7], [7])).toBe(false)
+    expect(selectionConfirmArmed('buildView', [8, 7], [7, 8])).toBe(false)
+  })
+
+  it('two cameras arm it in both modes', () => {
+    expect(selectionConfirmArmed('buildView', [7, 8], [7])).toBe(true)
+    expect(selectionConfirmArmed('openGrid', [7, 8], [7])).toBe(true)
+  })
+
+  it('another single camera arms buildView (a goTo) but not openGrid', () => {
+    expect(selectionConfirmArmed('buildView', [8], [7])).toBe(true)
+    expect(selectionConfirmArmed('openGrid', [8], [7])).toBe(false)
+  })
+
+  it('dropping a wall back to the picture alone arms buildView (the collapse)', () => {
+    expect(selectionConfirmArmed('buildView', [7], [7, 8])).toBe(true)
+  })
+
+  it('nothing ticked arms nothing', () => {
+    expect(selectionConfirmArmed('buildView', [], [7])).toBe(false)
   })
 })

@@ -51,6 +51,7 @@ const INSETS_TOP_ALLOWED: Readonly<Record<string, string>> = {
 const CHEVRON_ALLOWED: Readonly<Record<string, string>> = {
   "components/ui/CarouselPager.tsx": "pager: previous page",
   "components/camera/PtzControls.tsx": "pan left",
+  "components/camera/theater/use-camera-frame-header.tsx": "the date pill's previous / next day arrows, not a Back",
   "components/camera/theater/TimelineToolbarInline.tsx": "timeline toolbar: step back inside the picture's chrome",
   "components/camera/theater/TimelinePanelHost.tsx": "back inside a timeline panel over the picture",
   "components/camera/accessory-panel/CameraAccessoryPanel.tsx": "back inside an accessory panel",

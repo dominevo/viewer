@@ -34,8 +34,8 @@ const CAMERAS = [
   { id: 5, name: 'Garden', isCamera: true, online: true },
 ]
 
-/** The camera switch is not a glyph on a phone: it lives behind `⋯` (planning#1197). */
-const LEFT = ['timeline-date-pill'] as const
+/** ‹ date › then the camera switch, flat at the left on every width (planning#1294). */
+const LEFT = ['timeline-day-prev', 'timeline-date-pill', 'timeline-day-next', 'timeline-nav-camera'] as const
 /**
  * The stream quality is not a header button where the playback bar holds it (planning#1197): the
  * bar's selector is the one place. The header keeps only the linked-devices and settings glyphs.
@@ -108,11 +108,11 @@ describe('a phone in portrait', () => {
     const back = byId(root, 'shell-back')
     expect(back).not.toBeNull()
     for (const id of [...LEFT, ...RIGHT]) expect(bar?.querySelector(`[data-testid="${id}"]`), id).not.toBeNull()
-    // The switch is one tap away behind ⋯, not a glyph.
-    expect(bar?.querySelector('[data-testid="timeline-nav-camera"]')).toBeNull()
-    expect(bar?.querySelector('[data-testid="shell-top-bar-overflow"]')).not.toBeNull()
     expect(before(back, byId(root, LEFT[0]))).toBe(true)
-    expect(before(byId(root, LEFT[0]), byId(root, RIGHT[0]))).toBe(true)
+    expect(before(byId(root, 'timeline-day-prev'), byId(root, 'timeline-date-pill'))).toBe(true)
+    expect(before(byId(root, 'timeline-date-pill'), byId(root, 'timeline-day-next'))).toBe(true)
+    expect(before(byId(root, 'timeline-day-next'), byId(root, 'timeline-nav-camera'))).toBe(true)
+    expect(before(byId(root, 'timeline-nav-camera'), byId(root, RIGHT[0]))).toBe(true)
     // The playback bar holds the quality selector, so the header does not draw its button.
     expect(bar?.querySelector(`[data-testid="${QUALITY_HEADER}"]`)).toBeNull()
     expect(byId(root, QUALITY_BAR)).not.toBeNull()
@@ -142,7 +142,7 @@ describe('a wide window', () => {
     expect(root.querySelectorAll('[data-testid="shell-top-bar"]')).toHaveLength(1)
     expect(root.querySelectorAll('[data-testid="screen-toolbar"]')).toHaveLength(0)
     const bar = byId(root, 'shell-top-bar')
-    for (const id of [...LEFT.slice(0, 1), ...RIGHT]) expect(bar?.querySelector(`[data-testid="${id}"]`), id).not.toBeNull()
+    for (const id of [...LEFT.slice(0, 3), ...RIGHT]) expect(bar?.querySelector(`[data-testid="${id}"]`), id).not.toBeNull()
     expect(byId(root, 'timeline-nav-capsule')).toBeNull()
     expect(byId(root, 'timeline-actions-capsule')).toBeNull()
   })
@@ -281,15 +281,16 @@ describe('room in the bar', () => {
     expect(labels.some((l) => /^Connection/.test(l))).toBe(true)
   })
 
-  it('a phone with room to spare wears the compact caption, and moves nothing for it', async () => {
+  it('a phone keeps every left control flat; the chip caption yields before a control moves', async () => {
     setTestViewport(PHONE_390)
     const root = await open()
     await settle()
-    expect(byId(root, 'timeline-date-pill')?.textContent).toBe('Today')
-    // ⋯ is there for the camera switch alone; nothing else moved for the caption.
-    expect(has(root, 'timeline-nav-camera')).toBe(false)
+    // The arrows and the camera switch are the picture's navigation: all four stay in the bar. The
+    // room they take comes out of the controls at the right: at 390 pt both go behind ⋯.
+    expect(byId(root, 'timeline-date-pill')?.textContent ?? '').toMatch(/^(Today|\d{1,2})$/)
+    for (const id of LEFT) expect(has(root, id), id).toBe(true)
+    for (const id of RIGHT) expect(has(root, id), id).toBe(false)
     expect(has(root, 'shell-top-bar-overflow')).toBe(true)
-    for (const id of [...LEFT, ...RIGHT]) expect(has(root, id), id).toBe(true)
   })
 
   it('a narrower phone keeps the badges and puts the rest behind ⋯', async () => {
@@ -311,7 +312,7 @@ describe('room in the bar', () => {
       await new Promise((r) => setTimeout(r, 60))
     })
     const rows = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)
-    expect(rows).toContain('Switch camera')
+    expect(rows).not.toContain('Switch camera')
     expect(rows).toContain('Linked devices')
   })
 })

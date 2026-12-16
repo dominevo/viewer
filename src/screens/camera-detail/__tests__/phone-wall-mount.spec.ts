@@ -251,7 +251,7 @@ describe('a phone in LANDSCAPE: confirming a selection BUILDS the view', () => {
 
     // The view was written, not navigated to. Both halves matter: `openGrid`
     // would also have put two cameras on a screen — a different one.
-    expect(members()).toEqual([5, 9])
+    expect(members()).toEqual([1, 5, 9])
     expect(routerCalls()).toEqual([])
     expect(grid(root)).not.toBeNull()
   })
@@ -311,7 +311,7 @@ describe('a phone in PORTRAIT: the confirm BUILDS the view in place (#700)', () 
       fireEvent.click(confirm(root))
     })
 
-    expect(members()).toEqual([5, 9])
+    expect(members()).toEqual([1, 5, 9])
     expect(routerCalls()).toEqual([])
     expect(grid(root)).not.toBeNull()
   })

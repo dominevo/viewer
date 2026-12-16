@@ -185,3 +185,30 @@ export function resolveCameraSelection(
   if (unique.length === 1) return { kind: 'goTo', deviceId: unique[0] }
   return { kind: 'buildView', members: unique }
 }
+
+/**
+ * The ticks a freshly opened picker starts with: the view on screen when a wall is showing,
+ * else the camera the operator is on — so the list always shows what the picture is.
+ */
+export function cameraPanelSeed(
+  currentId: number,
+  seedIds: readonly number[] | undefined,
+): readonly number[] {
+  return seedIds !== undefined && seedIds.length > 0 ? seedIds : [currentId]
+}
+
+/**
+ * Does the confirm have anything to do? A selection equal to what the picker opened with (the
+ * {@link cameraPanelSeed}) changes nothing on screen, so it never arms it — a `goTo` to the
+ * camera already open would be a no-op navigation; otherwise the mode's minimum applies.
+ */
+export function selectionConfirmArmed(
+  mode: CameraSelectionMode,
+  ids: readonly number[],
+  seed: readonly number[],
+): boolean {
+  const unique = distinct(ids)
+  const seeded = distinct(seed)
+  if (unique.length === seeded.length && unique.every((id) => seeded.includes(id))) return false
+  return unique.length >= MIN_SELECTION[mode]
+}
