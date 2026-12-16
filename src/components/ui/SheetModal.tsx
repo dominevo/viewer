@@ -176,6 +176,16 @@ export interface SheetModalProps {
   readonly retain?: boolean
 }
 
+/** A focus target the owner autofocused to type in: an input, textarea, select or a contenteditable host. */
+function isTextEntry(el: Element | null): boolean {
+  return (
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement ||
+    (el instanceof HTMLElement && el.isContentEditable)
+  )
+}
+
 export function SheetModal({
   visible,
   onClose,
@@ -212,22 +222,24 @@ export function SheetModal({
     if (!focusDialog || !isDialog || !visible || Platform.OS !== 'web') return
     const node: unknown = dialogRef.current
     if (!(node instanceof HTMLElement)) return
-    // The trap focuses the first control (a header button) WHENEVER it activates — before this effect
-    // or after the open animation ends — so this does not depend on the order: until the owner
-    // presses a key or a pointer, a focus landing on a control other than a field is moved to the
-    // dialog. A field the owner autofocused (a search input) keeps it.
+    // The RN-web trap focuses the first control exactly ONCE (before this effect or after the open animation), so the claim
+    // is event-counted, not timed: it ends at the first correction of a control focus (that one IS the trap's), or at the
+    // first text-entry target. A timer would race a slow device; any later focus, a screen reader's included, is the user's.
     let pending = true
     node.style.outline = 'none'
     const settle = (): void => {
       pending = false
     }
     const claim = (): void => {
-      if (!pending || document.activeElement === node) return
-      if (document.activeElement instanceof HTMLInputElement) {
+      const active = document.activeElement
+      if (!pending || active === node) return
+      if (isTextEntry(active)) {
         pending = false
         return
       }
       node.focus({ preventScroll: true })
+      // Nothing focused yet (body): the trap's focus is still to come, so keep waiting for it.
+      if (active !== null && active !== document.body) pending = false
     }
     claim()
     document.addEventListener('focusin', claim)

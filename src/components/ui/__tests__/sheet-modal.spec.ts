@@ -150,6 +150,27 @@ describe('SheetModal on the web', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('search'))
   })
 
+  it('focusDialog: once the trap initial focus is corrected, a later programmatic focus on a button is NOT pulled back', () => {
+    setTestPlatform('web')
+    mount(vi.fn(), undefined, { focusDialog: true }, createElement(FocusesItself))
+    finishOpenAnimation(screen.getByTestId('sheet-card'))
+    expect(document.activeElement).toBe(screen.getByTestId('sheet-card'))
+    const button = document.getElementById('self-focused')
+    expect(button).not.toBeNull()
+    act(() => {
+      button?.focus()
+    })
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('focusDialog: an autofocused textarea keeps the focus', () => {
+    setTestPlatform('web')
+    mount(vi.fn(), undefined, { focusDialog: true }, createElement(TextInput, { autoFocus: true, multiline: true, accessibilityLabel: 'notes' }))
+    finishOpenAnimation(screen.getByTestId('sheet-card'))
+    expect(document.activeElement).toBe(screen.getByLabelText('notes'))
+    expect(document.activeElement?.tagName).toBe('TEXTAREA')
+  })
+
   it('without focusDialog the dialog is not the focus', () => {
     setTestPlatform('web')
     mount(vi.fn())
