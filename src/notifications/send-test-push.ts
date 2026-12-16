@@ -8,12 +8,16 @@ import { isQueryDeadlineError, withQueryDeadline } from '../data/query-deadline.
 import { log } from '../lib/logger.js'
 import { listOwnDevices } from '../personal-device/registration.js'
 import { registrationDeps } from '../personal-device/runtime.js'
+import { domainCodeOf } from './registration/hub-push-calls.js'
 import { getBoundHubClient } from './registration/runtime.js'
 import { TEST_PUSH_TIMEOUT_MS, testPushInput, type TestPushDraft, type TestPushInput, type TestPushResult } from './test-push.js'
 
+/** The hub's refusal of a `bucketId` the caller cannot see. */
+const BUCKET_NOT_FOUND_CODE = 'personal-device.bucket-not-found'
+
 export type SelfTestPushOutcome =
   | { readonly kind: 'done'; readonly result: TestPushResult }
-  | { readonly kind: 'error'; readonly key: string }
+  | { readonly kind: 'error'; readonly key: string; readonly reason?: 'bucket-not-found' }
 
 /** What the send needs from the app: this installation's record at the hub, and the one hub call. */
 export interface SelfTestPushDeps {
@@ -47,6 +51,7 @@ export async function sendSelfTestPush(draft: TestPushDraft, deps: SelfTestPushD
     return { kind: 'done', result: await deps.call(testPushInput(own.deviceId, own.installationId, draft)) }
   } catch (error: unknown) {
     log.warn('settings', 'test push failed', { error: error instanceof Error ? error.message : String(error) }) // i18n-ok: log detail
+    if (domainCodeOf(error) === BUCKET_NOT_FOUND_CODE) return { kind: 'error', key: 'v2.testPush.bucketNotFound', reason: 'bucket-not-found' }
     return { kind: 'error', key: isQueryDeadlineError(error) ? 'v2.testPush.timeout' : 'v2.testPush.status.failed' }
   }
 }

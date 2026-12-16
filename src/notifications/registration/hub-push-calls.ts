@@ -88,7 +88,7 @@ export function hubFailureReason(error: unknown): PushRegistrationFailureReason 
  * is `personal-device.<reason>`; the message is the English or localized text, never the code. A refusal that
  * reaches the client as FORBIDDEN keeps the same `data.i18n`.
  */
-function domainCodeOf(error: unknown): string | null {
+export function domainCodeOf(error: unknown): string | null {
   if (typeof error !== 'object' || error === null) return null
   const direct: unknown = Reflect.get(error, 'data')
   const shape: unknown = Reflect.get(error, 'shape')

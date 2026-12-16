@@ -17,6 +17,8 @@ export type TestPushMedia = NonNullable<TestPushResult['media']>[number]
 export interface TestPushDraft {
   readonly kinds: readonly TestPushKind[]
   readonly cameraDeviceId: number | null
+  /** The notification group to simulate (host API 17): the phone shows the group's identity. Absent: the plain test. */
+  readonly bucketId?: string
 }
 
 /** The picked kinds, in the fixed order of {@link TEST_PUSH_KINDS}. */
@@ -27,10 +29,9 @@ export function sendableKinds(kinds: readonly TestPushKind[]): readonly TestPush
 /** No kind picked: the input carries neither field, so the push is the plain one it always was. */
 export function testPushInput(deviceId: number, installationId: string, draft: TestPushDraft): TestPushInput {
   const mediaKinds = [...sendableKinds(draft.kinds)]
-  if (mediaKinds.length === 0) return { deviceId, installationId }
-  return draft.cameraDeviceId === null
-    ? { deviceId, installationId, mediaKinds }
-    : { deviceId, installationId, mediaKinds, cameraDeviceId: draft.cameraDeviceId }
+  const base = draft.bucketId === undefined ? { deviceId, installationId } : { deviceId, installationId, bucketId: draft.bucketId }
+  if (mediaKinds.length === 0) return base
+  return draft.cameraDeviceId === null ? { ...base, mediaKinds } : { ...base, mediaKinds, cameraDeviceId: draft.cameraDeviceId }
 }
 
 /** A kind needs a camera to render from. */

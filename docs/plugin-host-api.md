@@ -1,8 +1,8 @@
-# Plugin host API (version 16)
+# Plugin host API (version 17)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
-Versions 2 to 16 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 16 and refuses 17 with
+Versions 2 to 17 are additive over 1: the host accepts bundles declaring `hostApi` 1 to 17 and refuses 18 with
 the "update the app" screen; a bundle declaring 10 on a host that only knows 9 is refused the same way. An app
 built for 4 keeps loading on a host at 5. API 4 adds kit exports only (below), no module id; API 5 adds the module id `react-native-webview`.
 
@@ -484,3 +484,23 @@ Timeline props (all optional, additive):
 - `useKitShareMedia().share`: fetches `url` (absolute, or a hub path), then opens the system share sheet (native) or Web Share / a download (web). `fileName` defaults to the URL's last path segment, `mimeType` to the extension's (else `image/jpeg`). The hub credential is attached ONLY when the resolved URL is on the connected hub's own origin; an address on any other origin is fetched WITHOUT it (the host never sends the hub's token elsewhere). Never throws: `failed` means the person got nothing.
 - `SegmentedTabs` pills now share one height and, when they fit, one width (no new prop).
 
+## Host API 17
+
+API 17 adds no module id: it adds kit exports for a plugin that tests notifications (planning#1292). An app that uses them declares `hostApi: 17`; an older viewer lacks `useKitSendTestCall` (detect it by presence) and ignores `bucketId`.
+
+```
+useKitSendTestPush().send(input: { media: ('image'|'gif'|'video'|'live')[]; cameraId: number | null; bucketId?: string })
+  : Promise<{ ok: true } | { ok: false; error: string; reason?: 'bucket-not-found' }>
+useKitSendTestCall(): { send(input: KitTestCallInput): Promise<KitTestCallResult> }
+KitTestCallInput = { cameraId?: number; delaySeconds?: 0 | 5 | 10 | 30; ringSeconds?: number; end?: { kind: 'withdrawn' | 'answered-elsewhere'; afterSeconds: number } }
+KitTestCallResult =
+  | { status: 'sent'; callId: string; cameraId: number; ringSeconds: number; end?: KitTestCallInput['end'] }
+  | { status: 'scheduled'; callId: string; cameraId: number; ringSeconds: number; startsAtMs: number; end?: KitTestCallInput['end'] }
+  | { status: 'refused'; reason: KitTestCallRefusal; retryAfter?: number; detail?: string; error: string }
+  | { status: 'failed'; error: string }
+KitTestCallRefusal = 'not-own-device' | 'installation-mismatch' | 'rate-limited' | 'no-call-token' | 'camera-not-visible' | 'no-camera' | 'camera-busy' | 'not-ringable' | 'not-sent'
+```
+
+- `bucketId` (on the test push): the notification group to simulate, so the phone shows the group's identity (avatar, the name this person sees). A group the person cannot see answers `{ ok: false, reason: 'bucket-not-found' }` with a localized `error`; any other failure has no `reason`. Absent: the plain test.
+- `useKitSendTestCall().send`: rings THIS phone as a doorbell call, the ring a doorbell press sends. The host fills in the phone's device and installation ids; the app never sees them. Every input field is optional: no `cameraId` rings the first doorbell the person can see (else the first camera), no `delaySeconds` rings now, no `ringSeconds` uses the doorbell's ring time, no `end` lets the ring run out unanswered. `end.afterSeconds` must be shorter than the ring.
+- `sent`: the ring left now. `scheduled`: it leaves at `startsAtMs` (a failure after that is not reported). `refused`: the hub said no, `reason` names why (`retryAfter` is seconds, for `rate-limited`; `detail` is the call push's own drop reason, for `not-ringable`) and `error` is localized. `failed`: the hub was not reached, this phone is not registered, or it did not answer in time. Never throws.

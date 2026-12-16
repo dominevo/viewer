@@ -4997,6 +4997,7 @@
       "notificationsUnsupported": "Le notifiche sono disponibili nell'app del telefono."
     },
     "testPush": {
+      "bucketNotFound": "Il gruppo di notifiche non è disponibile per te.",
       "needsCamera": "Scegli una telecamera per i media selezionati.",
       "notConnected": "Questo server non è connesso.",
       "notRegistered": "Questo telefono non è ancora registrato su questo server.",
@@ -5010,6 +5011,19 @@
         "refused": "Il server ha rifiutato la prova.",
         "notSendable": "Questo telefono non può ricevere notifiche.",
         "failed": "Impossibile inviare la prova."
+      }
+    },
+    "testCall": {
+      "refused": {
+        "notOwnDevice": "Questo telefono non è tuo.",
+        "installationMismatch": "Questo telefono è registrato con un'altra installazione.",
+        "rateLimited": "Troppe chiamate di prova. Riprova tra poco.",
+        "noCallToken": "Questo telefono non può ancora ricevere chiamate. Apri l'app una volta e riprova.",
+        "cameraNotVisible": "Non puoi vedere quella telecamera.",
+        "noCamera": "Non c'è nessuna telecamera da cui far squillare.",
+        "cameraBusy": "Quella telecamera sta già squillando.",
+        "notRingable": "La chiamata non ha raggiunto questo telefono.",
+        "notSent": "La chiamata di prova non è stata inviata."
       }
     },
     "kit": {

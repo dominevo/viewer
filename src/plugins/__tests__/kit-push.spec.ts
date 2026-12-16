@@ -26,14 +26,17 @@ vi.mock('../../personal-device/runtime.js', () => ({ registrationDeps: () => ({}
 vi.mock('../../personal-device/registration.js', () => ({
   listOwnDevices: async () => ({ kind: 'devices', devices: [], current: { deviceId: 7, installationId: 'inst-secret', name: 'Test phone' } }),
 }))
+const hub = vi.hoisted(() => ({ answer: (): unknown => ({ status: 'sent' }) as unknown, methods: [] as string[] }))
 vi.mock('../../data/cap-query.js', () => ({
-  capMutateOrThrow: async (_client: unknown, _cap: string, _method: string, input: unknown) => {
+  capMutateOrThrow: async (_client: unknown, _cap: string, method: string, input: unknown) => {
     sent.push(input)
-    return { status: 'sent' }
+    hub.methods.push(method)
+    return hub.answer()
   },
 }))
 
 const { log } = await import('../../lib/logger.js')
+const { useKitSendTestCall } = await import('../kit-test-call.js')
 const { useKitPushStatus, useKitSendTestPush, _resetKitPushRefresh } = await import('../kit-push.js')
 const { useNotificationsStore } = await import('../../notifications/notifications-store.js')
 const { useRegistrationStatus, syncPushRegistration } = await import('../../notifications/registration/runtime.js')
@@ -43,6 +46,8 @@ const withQueries = ({ children }: { readonly children: React.ReactNode }): Reac
 
 beforeEach(() => {
   sent.length = 0
+  hub.methods.length = 0
+  hub.answer = () => ({ status: 'sent' })
   foreground.value = false
   _resetKitPushRefresh()
   useNotificationsStore.setState({ permission: 'granted', enabled: true, loaded: true })
@@ -77,6 +82,93 @@ describe('useKitSendTestPush', () => {
     const { result } = renderHook(() => useKitSendTestPush())
     expect(result.current.available).toBe(false)
     useRegistrationStatus.setState({ state: { kind: 'registered', deviceId: '7' } })
+  })
+})
+
+describe('useKitSendTestPush bucketId (host API 17)', () => {
+  it('forwards the bucket to the hub, with or without media', async () => {
+    const { result } = renderHook(() => useKitSendTestPush())
+    await act(async () => {
+      await result.current.send({ media: [], cameraId: null, bucketId: 'bucket-9' })
+      await result.current.send({ media: ['image'], cameraId: 3, bucketId: 'bucket-9' })
+      await result.current.send({ media: [], cameraId: null })
+    })
+    expect(sent).toEqual([
+      { deviceId: 7, installationId: 'inst-secret', bucketId: 'bucket-9' },
+      { deviceId: 7, installationId: 'inst-secret', bucketId: 'bucket-9', mediaKinds: ['image'], cameraDeviceId: 3 },
+      { deviceId: 7, installationId: 'inst-secret' },
+    ])
+  })
+
+  it('a bucket the person cannot see is a typed failure, not a throw', async () => {
+    hub.answer = () => {
+      throw Object.assign(new Error('refused'), { data: { i18n: { code: 'personal-device.bucket-not-found' } } })
+    }
+    const { result } = renderHook(() => useKitSendTestPush())
+    let answer: unknown
+    await act(async () => {
+      answer = await result.current.send({ media: [], cameraId: null, bucketId: 'gone' })
+    })
+    expect(answer).toMatchObject({ ok: false, reason: 'bucket-not-found' })
+  })
+
+  it('any other failure has no reason', async () => {
+    hub.answer = () => {
+      throw new Error('boom')
+    }
+    const { result } = renderHook(() => useKitSendTestPush())
+    let answer: unknown
+    await act(async () => {
+      answer = await result.current.send({ media: [], cameraId: null, bucketId: 'b' })
+    })
+    expect(answer).toMatchObject({ ok: false })
+    expect(answer).not.toHaveProperty('reason')
+  })
+})
+
+describe('useKitSendTestCall (host API 17)', () => {
+  const sendCall = async (input: Parameters<ReturnType<typeof useKitSendTestCall>['send']>[0]): Promise<unknown> => {
+    const { result } = renderHook(() => useKitSendTestCall())
+    let answer: unknown
+    await act(async () => {
+      answer = await result.current.send(input)
+    })
+    return answer
+  }
+
+  it('the host adds the ids and forwards every field to sendSelfTestCall', async () => {
+    hub.answer = () => ({ status: 'sent', callId: 'c1', cameraId: 4, ringSeconds: 30, end: { kind: 'withdrawn', afterSeconds: 10 } })
+    const answer = await sendCall({ cameraId: 4, delaySeconds: 5, ringSeconds: 30, end: { kind: 'withdrawn', afterSeconds: 10 } })
+    expect(hub.methods).toEqual(['sendSelfTestCall'])
+    expect(sent).toEqual([{ deviceId: 7, installationId: 'inst-secret', cameraId: 4, delaySeconds: 5, ringSeconds: 30, end: { kind: 'withdrawn', afterSeconds: 10 } }])
+    expect(answer).toEqual({ status: 'sent', callId: 'c1', cameraId: 4, ringSeconds: 30, end: { kind: 'withdrawn', afterSeconds: 10 } })
+    expect(JSON.stringify(answer)).not.toMatch(/inst-secret|installationId/)
+  })
+
+  it('an empty input sends only the phone', async () => {
+    await sendCall({})
+    expect(sent).toEqual([{ deviceId: 7, installationId: 'inst-secret' }])
+  })
+
+  it('maps scheduled', async () => {
+    hub.answer = () => ({ status: 'scheduled', callId: 'c2', cameraId: 4, ringSeconds: 20, startsAtMs: 1234 })
+    expect(await sendCall({ delaySeconds: 10 })).toEqual({ status: 'scheduled', callId: 'c2', cameraId: 4, ringSeconds: 20, startsAtMs: 1234 })
+  })
+
+  it('maps refused with its reason, retryAfter, detail and a localized error', async () => {
+    hub.answer = () => ({ status: 'refused', reason: 'rate-limited', retryAfter: 12 })
+    expect(await sendCall({})).toMatchObject({ status: 'refused', reason: 'rate-limited', retryAfter: 12, error: expect.any(String) })
+    hub.answer = () => ({ status: 'refused', reason: 'not-ringable', detail: 'token-expired' })
+    const answer = await sendCall({})
+    expect(answer).toMatchObject({ status: 'refused', reason: 'not-ringable', detail: 'token-expired' })
+    expect(answer).not.toHaveProperty('retryAfter')
+  })
+
+  it('a transport failure is a failed answer, never a throw', async () => {
+    hub.answer = () => {
+      throw new Error('socket closed')
+    }
+    expect(await sendCall({})).toMatchObject({ status: 'failed', error: expect.any(String) })
   })
 })
 

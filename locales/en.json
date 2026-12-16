@@ -4997,6 +4997,7 @@
       "notificationsUnsupported": "Notifications are available in the phone app."
     },
     "testPush": {
+      "bucketNotFound": "The notification group is not available to you.",
       "needsCamera": "Pick a camera for the media you chose.",
       "notConnected": "This server is not connected.",
       "notRegistered": "This phone is not registered with this server yet.",
@@ -5010,6 +5011,19 @@
         "refused": "The server refused the test.",
         "notSendable": "This phone cannot receive notifications.",
         "failed": "The test could not be sent."
+      }
+    },
+    "testCall": {
+      "refused": {
+        "notOwnDevice": "This phone is not yours to ring.",
+        "installationMismatch": "This phone is registered under another installation.",
+        "rateLimited": "Too many test calls. Try again in a moment.",
+        "noCallToken": "This phone cannot receive calls yet. Open the app once and try again.",
+        "cameraNotVisible": "You cannot see that camera.",
+        "noCamera": "There is no camera to ring from.",
+        "cameraBusy": "That camera is already ringing.",
+        "notRingable": "The call could not reach this phone.",
+        "notSent": "The test call was not sent."
       }
     },
     "kit": {
