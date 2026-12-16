@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.118',
+    date: '2026-12-16',
+    notes: {
+      en: [
+        'Tab switches have equal-width options of one height.',
+        'App timelines: thumbnails, zoom buttons and sharing an entry with a long press.',
+      ],
+      it: [
+        'I selettori a schede hanno opzioni di uguale larghezza e altezza.',
+        'Timeline delle app: miniature, pulsanti di zoom e condivisione con pressione lunga.',
+      ],
+    },
+  },
+  {
     version: '0.1.117',
     date: '2026-12-16',
     notes: {
