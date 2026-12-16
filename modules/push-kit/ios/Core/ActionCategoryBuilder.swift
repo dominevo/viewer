@@ -42,7 +42,7 @@ public enum ActionCategoryBuilder {
       }
       let identifier = "\(identifierPrefix)\(notificationActions.count)"
       notificationActions.append(
-        UNNotificationAction(identifier: identifier, title: title, options: options(for: action)))
+        notificationAction(identifier: identifier, title: title, action: action))
       buttons.append(ButtonDescriptor(identifier: identifier, action: action))
     }
     guard !notificationActions.isEmpty else { return BuiltCategory(category: nil, buttons: [], dropped: dropped) }

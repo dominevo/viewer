@@ -51,12 +51,20 @@ extension ActionCategoryBuilder {
     return options
   }
 
+  /// One button, with its menu icon when the action has one.
+  public static func notificationAction(identifier: String, title: String, action: ActionModel) -> UNNotificationAction {
+    if let icon = ActionIcons.notificationIcon(for: action) {
+      return UNNotificationAction(identifier: identifier, title: title, options: options(for: action), icon: icon)
+    }
+    return UNNotificationAction(identifier: identifier, title: title, options: options(for: action))
+  }
+
   /// The buttons the content extension puts on its own action bar, from the
   /// notification being shown (not from whichever category was registered last).
   public static func notificationActions(for records: [ButtonRecord]) -> [UNNotificationAction] {
     records.compactMap { record in
       guard let title = record.action.title else { return nil }
-      return UNNotificationAction(identifier: record.identifier, title: title, options: options(for: record.action))
+      return notificationAction(identifier: record.identifier, title: title, action: record.action)
     }
   }
 }

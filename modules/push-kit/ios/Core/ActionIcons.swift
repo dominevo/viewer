@@ -1,0 +1,51 @@
+import Foundation
+import UserNotifications
+
+/// The SF Symbol an action button shows in the notification's action menu (iOS 15+).
+public enum ActionIcons {
+  /// Rule buttons: one symbol per value of the hub's button icon vocabulary. The viewer's spec compares these keys
+  /// with the TypeScript enum, so a value added there and not here fails the test run.
+  public static let ruleSymbols: [String: String] = [
+    "acknowledge": "checkmark.circle",
+    "dismiss": "xmark",
+    "silence": "bell.slash",
+    "snooze": "moon.zzz",
+    "view": "eye",
+    "play": "play.fill",
+    "open": "door.left.hand.open",
+    "close": "door.left.hand.closed",
+    "lock": "lock",
+    "unlock": "lock.open",
+    "arm": "shield",
+    "arm-home": "house",
+    "arm-away": "figure.walk",
+    "arm-night": "moon",
+    "disarm": "shield.slash",
+    "light": "lightbulb",
+    "alert": "exclamationmark.triangle",
+    "camera": "video",
+  ]
+
+  /// Typed actions carry no icon on the wire; the phone picks the symbol from the type.
+  public static func typedSymbol(for type: ActionType) -> String? {
+    switch type {
+    case .snooze: return "bell.slash"
+    case .postpone: return "clock"
+    case .delete: return "trash"
+    case .markAsRead: return "checkmark"
+    default: return nil
+    }
+  }
+
+  /// A rule button with no icon (the field is optional), or one this build does not know.
+  public static let defaultSymbol = "hand.tap"
+
+  public static func symbol(for action: ActionModel) -> String? {
+    if action.typed { return typedSymbol(for: action.type) ?? defaultSymbol }
+    return action.icon.flatMap { ruleSymbols[$0] } ?? defaultSymbol
+  }
+
+  public static func notificationIcon(for action: ActionModel) -> UNNotificationActionIcon? {
+    symbol(for: action).map { UNNotificationActionIcon(systemImageName: $0) }
+  }
+}
