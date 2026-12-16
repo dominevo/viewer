@@ -47,6 +47,8 @@ export interface RegistrationMeta {
   readonly credentialAskedAt?: number
   /** The hub base the extension slot was last written with (planning#1285); absent or not https: ask again. */
   readonly extensionBase?: string
+  /** The last pass that asked for a credential still ended with no https base: ask again only at the slow pace. */
+  readonly extensionBaseUnavailable?: true
 }
 
 /** The extensions call https only: a slot written with anything else, or with no recorded base, is stale. */
@@ -343,7 +345,8 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       return sinceAsked >= CREDENTIAL_MISSING_RETRY_MS ? 'no extension credential in the slot' : null
     }
     if (extensionBaseStale(meta)) {
-      return sinceAsked >= CREDENTIAL_EXPIRING_RETRY_MS ? 'extension credential base is not https' : null
+      const wait = meta.extensionBaseUnavailable === true ? CREDENTIAL_MISSING_RETRY_MS : CREDENTIAL_EXPIRING_RETRY_MS
+      return sinceAsked >= wait ? 'extension credential base is not https' : null
     }
     if (expiresAt - now > CREDENTIAL_RENEW_WITHIN_MS) return null
     return sinceAsked >= CREDENTIAL_EXPIRING_RETRY_MS ? `extension credential expires ${new Date(expiresAt).toISOString()}` : null
@@ -402,7 +405,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     // the fresh one, so it goes.
     await dropQueued(registration.deviceId, hubKey).catch(() => undefined)
     const askedAt = (deps.now ?? Date.now)()
-    const next: RegistrationMeta = {
+    let next: RegistrationMeta = {
       credentialAskedAt: askedAt,
       deviceId: registration.deviceId,
       apnsToken: token,
@@ -416,6 +419,9 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
         : previous?.extensionBase === undefined
           ? {}
           : { extensionBase: previous.extensionBase }),
+    }
+    if (extensionBaseStale(next) && (askForCredential || previous?.extensionBaseUnavailable === true)) {
+      next = { ...next, extensionBaseUnavailable: true }
     }
     try {
       const minted = registration.extensionCredential

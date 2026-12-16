@@ -926,12 +926,16 @@ describe('hub extension credential (planning#1285)', () => {
       await t.coordinator.sync()
       expect(t.provider.registered).toHaveLength(0)
     })
-    it('a hub that still has no https base is asked at most once an hour', async () => {
+    it('a hub that still has no https base is asked again only after a day', async () => {
       const t = seed('http://192.0.2.9:4480')
       t.provider.mintedCredential = null
       await t.coordinator.sync()
+      t.advance(2 * 60 * 60 * 1000)
       await t.coordinator.sync()
       expect(t.provider.registered).toHaveLength(1)
+      t.advance(DAY)
+      await t.coordinator.sync()
+      expect(t.provider.registered).toHaveLength(2)
     })
   })
 
