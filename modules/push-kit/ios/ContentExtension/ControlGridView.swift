@@ -195,7 +195,7 @@ final class ControlGridView: UIView {
     setNeedsLayout()
   }
 
-  /// 52 pt at the default text size, scaled with Dynamic Type up to the cap in `ControlGrid`.
+  /// 64 pt at the default text size, scaled with Dynamic Type up to the cap in `ControlGrid`.
   private var rowHeight: Double {
     ControlGrid.clampedRowHeight(
       scaled: Double(UIFontMetrics(forTextStyle: .footnote).scaledValue(for: CGFloat(ControlGrid.rowHeight), compatibleWith: traitCollection)))
