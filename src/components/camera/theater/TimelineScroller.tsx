@@ -240,6 +240,10 @@ export interface TimelineScrollerProps {
   readonly captionFor?: ClusterCardProps['captionFor']
   /** Plain cards: no tilt, neutral border (`ClusterCard.flat`). */
   readonly flatCards?: boolean
+  /** Whether a hold on a card thumbnail opens the camera's action menu (default on). A plugin timeline turns it off. */
+  readonly holdMenu?: boolean
+  /** A hold on a thumbnail, answered by the host (see `ClusterCard.onLongPressEntry`). */
+  readonly onClusterLongPress?: (event: ObjectEvent, cluster: PositionedCluster) => void
   /** One-line rows (the Wall's compact timeline, planning#1260): `ClusterCard.dense`; the band is filled. */
   readonly denseCards?: boolean
 }
@@ -320,6 +324,8 @@ export const TimelineScroller = memo(
       renderThumb,
       captionFor,
       flatCards = false,
+      holdMenu = true,
+      onClusterLongPress,
       denseCards = false,
     },
     ref,
@@ -612,6 +618,8 @@ export const TimelineScroller = memo(
             captionFor={captionFor}
             flat={flatCards}
             dense={denseCards}
+            holdMenu={holdMenu}
+            onLongPress={onClusterLongPress}
           />
         ))}
 
@@ -686,6 +694,8 @@ const ClusterSlot = memo(function ClusterSlot({
   captionFor,
   flat,
   dense,
+  holdMenu,
+  onLongPress,
 }: {
   readonly cluster: PositionedCluster
   readonly top: number
@@ -704,6 +714,8 @@ const ClusterSlot = memo(function ClusterSlot({
   readonly captionFor: ClusterCardProps['captionFor'] | undefined
   readonly flat: boolean
   readonly dense: boolean
+  readonly holdMenu: boolean
+  readonly onLongPress?: (event: ObjectEvent, cluster: PositionedCluster) => void
 }): React.ReactElement {
   const handlePress = useCallback(
     (event: ObjectEvent): void => {
@@ -711,6 +723,10 @@ const ClusterSlot = memo(function ClusterSlot({
       onPress(event, cluster)
     },
     [onPress, cluster],
+  )
+  const handleLongPress = useMemo(
+    () => (onLongPress === undefined ? undefined : (event: ObjectEvent): void => onLongPress(event, cluster)),
+    [onLongPress, cluster],
   )
   const handleOpenDetail = useMemo(
     () =>
@@ -738,6 +754,8 @@ const ClusterSlot = memo(function ClusterSlot({
           {...(captionFor === undefined ? {} : { captionFor })}
           flat={flat}
           dense={dense}
+          holdMenu={holdMenu}
+          {...(handleLongPress === undefined ? {} : { onLongPressEntry: handleLongPress })}
           {...(clipSave !== undefined
             ? {
                 onSaveClip: clipSave.onSave,

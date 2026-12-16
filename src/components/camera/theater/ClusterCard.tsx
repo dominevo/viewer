@@ -161,6 +161,13 @@ export interface ClusterCardProps {
    * does; the lens, save and the carousel belong to the full card.
    */
   readonly dense?: boolean
+  /**
+   * A hold on a thumbnail, answered by the host instead of the camera's action menu (a plugin
+   * timeline, host API 16). Paging cards only. Absent: the camera menu opens, as before.
+   */
+  readonly onLongPressEntry?: (event: ObjectEvent) => void
+  /** Whether a hold opens the camera's action menu (default on). Off, only {@link onLongPressEntry} holds. */
+  readonly holdMenu?: boolean
 }
 
 /** Marker for the one-line card, so a mount test reads which shape drew. */
@@ -329,6 +336,8 @@ export const ClusterCard = memo(function ClusterCard({
   captionFor,
   flat = false,
   dense = false,
+  onLongPressEntry,
+  holdMenu = true,
 }: ClusterCardProps) {
   const { colors } = useTheme()
   const paint = useKindPaint()
@@ -439,7 +448,8 @@ export const ClusterCard = memo(function ClusterCard({
         width={itemWidth}
         height={paging ? CLUSTER_PANEL_ITEM_HEIGHT : clipThumbHeight + CLUSTER_CLIP_CAPTION_HEIGHT}
         centred={!paging}
-        holdEnabled={paging}
+        holdEnabled={paging && (holdMenu || onLongPressEntry !== undefined)}
+        {...(onLongPressEntry === undefined ? {} : { onHold: () => onLongPressEntry(event) })}
         accessibilityLabel={`${formatHHMM(event.timestamp)} ${caption}`}
         selected={active}
         onPress={() => {

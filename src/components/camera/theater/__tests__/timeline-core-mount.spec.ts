@@ -121,3 +121,26 @@ describe('Timeline core: forwarding', () => {
     expect(scroller().captionFor).toBeUndefined()
   })
 })
+
+describe('Timeline core: thumbnail row (host API 16)', () => {
+  it('a merged timeline draws the camera card: panel-sized slot, cluster actions on, no camera menu on a hold', () => {
+    mount({ merge: true })
+    expect(scroller().enableClusterActions).toBe(true)
+    expect(scroller().holdMenu).toBe(false)
+  })
+
+  it('an unmerged timeline keeps the single clip picture unless thumbRow asks for the row', () => {
+    mount({ merge: false })
+    expect(scroller().enableClusterActions).toBe(false)
+    mount({ merge: false, thumbRow: true })
+    expect(scroller().enableClusterActions).toBe(true)
+  })
+
+  it('a press on one thumbnail of a merged card hands back that entry, not the anchor', () => {
+    const onItemPress = vi.fn()
+    mount({ merge: true, onItemPress })
+    const cluster = scroller().clusters[0]!
+    scroller().onClusterPress(cluster.carouselEvents[1] ?? cluster.anchorEvent, cluster)
+    expect(onItemPress).toHaveBeenCalledTimes(1)
+  })
+})

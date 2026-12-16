@@ -60,6 +60,13 @@ export interface TimelineProps {
   readonly renderThumb?: (args: TimelineThumbArgs) => React.JSX.Element
   /** The card's caption; default is the item's caption or kind. */
   readonly captionFor?: (item: TimelineItem) => string
+  /**
+   * Draw each card as the camera timeline's card does: a horizontally scrollable row with one
+   * thumbnail per entry of the cluster (`renderThumb` is called per entry, `onItemPress` names the
+   * entry pressed). `false` keeps the single 16:9 picture. Default: the value of `merge`, because
+   * only a merged card holds more than one entry. Host API 16.
+   */
+  readonly thumbRow?: boolean
   /** Plain cards: no tilt and a neutral border (the kind colour stays on the caption's dot). Default off. */
   readonly flat?: boolean
   /** A card was pressed; `item` is the one pressed (the anchor of a merged card). */
@@ -106,6 +113,7 @@ export function Timeline({
   renderThumb,
   captionFor,
   flat = false,
+  thumbRow,
   onItemPress,
   filters,
   zoomIndex = DEFAULT_ZOOM_INDEX,
@@ -117,6 +125,7 @@ export function Timeline({
   const [box, setBox] = useState({ width: 0, height: 0 })
   const [panelOpen, setPanelOpen] = useState(false)
   const zoom = clampZoomIndex(zoomIndex)
+  const row = thumbRow ?? merge
 
   const onBodyLayout = useCallback((e: LayoutChangeEvent): void => {
     const { width, height } = e.nativeEvent.layout
@@ -207,9 +216,9 @@ export function Timeline({
   }, [maybeLoadDay])
 
   const cardWidth = box.width > 0 ? Math.round(box.width * CARD_WIDTH_FRACTION) : 0
-  // These cards are clips-mode cards (one 16:9 picture plus its caption strip), so the slot is sized for that:
+  // Row cards use the panel's height. Otherwise these are clips-mode cards (one 16:9 picture plus its caption strip), so the slot is sized for that:
   // the gallery height (162) is shorter than a clips pill from a 266 px card up and clipped its bottom, caption included.
-  const sizePx = Math.max(MIN_CARD_PX, clusterCardHeight(cardWidth, true))
+  const sizePx = Math.max(MIN_CARD_PX, clusterCardHeight(cardWidth, !row))
   const gapPx = Math.round(sizePx * GAP_FRACTION)
 
   const clusters = useMemo(
@@ -282,7 +291,8 @@ export function Timeline({
             indicatorOffsetPx={0}
             isLive
             hideActivity
-            enableClusterActions={false}
+            enableClusterActions={row}
+            holdMenu={false}
             onScroll={onScroll}
             onClusterPress={handlePress}
             renderThumb={handleThumb}

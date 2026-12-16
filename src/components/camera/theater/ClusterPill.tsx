@@ -18,6 +18,7 @@ import Animated, { useAnimatedStyle, useSharedValue, cancelAnimation, Easing, wi
 import { EventActionMenu } from '../../events/EventActionMenu.js'
 import type { AnchorRect } from '../../ui/dropdown-placement.js'
 import { targetFromEvent } from '../../../recording/event-download.js'
+import { hapticAction } from '../../../lib/haptics.js'
 import { MOTION, springTo, useReducedMotion } from '../../../theme/motion.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import type { ObjectEvent } from './event-cluster.js'
@@ -46,6 +47,11 @@ export interface ClusterPillProps {
   readonly centred?: boolean
   /** Normal mode holds for the menu; a clips card has nothing to offer. */
   readonly holdEnabled: boolean
+  /**
+   * A host's own answer to a hold (a plugin timeline): called instead of opening the camera
+   * {@link EventActionMenu}, which names a camera event and means nothing for other data.
+   */
+  readonly onHold?: () => void
   readonly onPress: () => void
   readonly accessibilityLabel: string
   readonly selected: boolean
@@ -62,6 +68,7 @@ export const ClusterPill = memo(function ClusterPill({
   restScale,
   centred = false,
   holdEnabled,
+  onHold,
   onPress,
   accessibilityLabel,
   selected,
@@ -90,11 +97,16 @@ export const ClusterPill = memo(function ClusterPill({
   }, [hold, holdEnabled, reduced])
 
   const onLongPress = useCallback((): void => {
+    if (onHold !== undefined) {
+      hapticAction()
+      onHold()
+      return
+    }
     ref.current?.measureInWindow((x, y, w, h) => {
       setAnchor({ x, y, width: w, height: h })
       setOpen(true)
     })
-  }, [])
+  }, [onHold])
 
   const close = useCallback((): void => {
     setOpen(false)
@@ -125,7 +137,7 @@ export const ClusterPill = memo(function ClusterPill({
           ) : null}
         </Pressable>
       </Animated.View>
-      {holdEnabled ? (
+      {holdEnabled && onHold === undefined ? (
         <EventActionMenu
           visible={open}
           target={targetFromEvent(event, cameraName)}
