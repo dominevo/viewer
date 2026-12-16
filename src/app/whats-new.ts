@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.130',
+    date: '2026-12-16',
+    notes: {
+      en: [
+        'Wall: resize tiles in place (1×1 to 2×2) on every wall but Motion.',
+        'Wall: no limit on live cameras; Motion shows cameras that moved recently.',
+        'Wall: the "All" entry is gone.',
+      ],
+      it: [
+        'Wall: ridimensiona i riquadri sul posto (da 1×1 a 2×2) su ogni wall tranne Movimento.',
+        'Wall: nessun limite di camere live; Movimento mostra quelle mosse di recente.',
+        'Wall: rimossa la voce "Tutte".',
+      ],
+    },
+  },
+  {
     version: '0.1.129',
     date: '2026-12-16',
     notes: {
