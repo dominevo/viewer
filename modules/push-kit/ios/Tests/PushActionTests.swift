@@ -46,13 +46,13 @@ final class PushActionTests: XCTestCase {
     let en = try parse(["act": acts])
     XCTAssertEqual(en.actions.map(\.type), [.snooze, .postpone, .delete, .markAsRead, .openNotification])
     XCTAssertEqual(
-      en.actions.map(\.title), ["Snooze 30 min", "Postpone 2 h", "Delete", "Mark as read", "Open"])
+      en.actions.map(\.title), ["Mute 30 min", "Postpone 2 h", "Delete", "Mark as read", "Open"])
     XCTAssertEqual(en.actions.map(\.minutes), [30, 120, nil, nil, nil])
     XCTAssertEqual(en.droppedActionCount, 1)
     XCTAssertTrue(en.actions[2].destructive)
     let it = try parse(["act": acts], language: "it")
     XCTAssertEqual(
-      it.actions.map(\.title), ["Posticipa 30 min", "Rimanda 2 h", "Elimina", "Segna come letto", "Apri"])
+      it.actions.map(\.title), ["Silenzia 30 min", "Rimanda 2 h", "Elimina", "Segna come letto", "Apri"])
   }
 
   func testRuleButtonsKeepTheirShape() throws {

@@ -7,7 +7,7 @@ public enum ActionTitles {
   public static func title(for type: ActionType, minutes: Int?, language: String) -> String? {
     let it = language.lowercased().hasPrefix("it")
     switch type {
-    case .snooze: return "\(it ? "Posticipa" : "Snooze") \(duration(minutes ?? 0))"
+    case .snooze: return "\(it ? "Silenzia" : "Mute") \(duration(minutes ?? 0))"
     case .postpone: return "\(it ? "Rimanda" : "Postpone") \(duration(minutes ?? 0))"
     case .delete: return it ? "Elimina" : "Delete"
     case .markAsRead: return it ? "Segna come letto" : "Mark as read"
