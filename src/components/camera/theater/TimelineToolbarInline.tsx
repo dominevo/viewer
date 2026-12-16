@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { useTimelineScale } from './TimelineScaleProvider.js'
 import {
   ChevronLeft,
+  ChevronRight,
   Video,
   Calendar,
   Check,
@@ -150,6 +151,7 @@ export const TimelineToolbarInline = memo(function TimelineToolbarInline(
     showBack: showNav,
     actions: present,
     statusBadges: Number(batteryShown) + Number(linkShown) + Number(streamShown),
+    dayArrows: props.onShiftDay !== undefined,
   })
   // Every button is always drawn; the fit only compacts how (gaps, date format,
   // quality glyph, control size).
@@ -201,6 +203,24 @@ export const TimelineToolbarInline = memo(function TimelineToolbarInline(
           </GlassSurface>
         ) : null}
 
+        {props.onShiftDay !== undefined ? (
+          <GlassSurface
+            radius={RADIUS}
+            style={[styles.capsule, sized.capsule]}
+            contentStyle={[styles.capsuleRow, sized.capsuleRow]}
+            testID="timeline-day-prev-capsule"
+          >
+            <GlassPressable
+              style={[styles.segment, sized.segment]}
+              onPress={() => props.onShiftDay?.(-1)}
+              label={t('v2.theater.prevDay')}
+              testID="timeline-day-prev"
+            >
+              <ChevronLeft size={ICON} color={colors.foreground} />
+            </GlassPressable>
+          </GlassSurface>
+        ) : null}
+
         <GlassSurface
           radius={RADIUS}
           style={[styles.dateSurface, sized.dateSurface]}
@@ -222,6 +242,25 @@ export const TimelineToolbarInline = memo(function TimelineToolbarInline(
             <ChevronDown size={Math.round(ICON * 0.75)} color={colors.foreground} />
           </GlassPressable>
         </GlassSurface>
+
+        {props.onShiftDay !== undefined ? (
+          <GlassSurface
+            radius={RADIUS}
+            style={[styles.capsule, sized.capsule]}
+            contentStyle={[styles.capsuleRow, sized.capsuleRow]}
+            testID="timeline-day-next-capsule"
+          >
+            <GlassPressable
+              style={[styles.segment, sized.segment]}
+              onPress={() => props.onShiftDay?.(1)}
+              label={t('v2.theater.nextDay')}
+              testID="timeline-day-next"
+              disabled={props.nextDayDisabled === true}
+            >
+              <ChevronRight size={ICON} color={colors.foreground} />
+            </GlassPressable>
+          </GlassSurface>
+        ) : null}
 
         <View style={styles.spacer} />
 

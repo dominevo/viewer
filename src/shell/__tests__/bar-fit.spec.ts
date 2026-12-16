@@ -8,6 +8,7 @@ import {
   BAR_CHIP_HEIGHT,
   BAR_CHIP_ICON,
   BAR_HIT,
+  BAR_TIGHT_GAP,
   BAR_ICON,
   fitBarActions,
   type BarFitInput,
@@ -63,28 +64,33 @@ describe('fitBarActions', () => {
     expect(fit.used).toBeLessThanOrEqual(PHONE.available)
   })
 
+  it('prices every gap at what ShellBar draws between its children (SPACING.md)', () => {
+    expect(BAR_TIGHT_GAP).toBe(SPACING.md)
+  })
+
   it('the worst case at 390 pt (date pill, four controls, the HD badge, two status badges) fits on one line in 44 pt hits', () => {
-    const fit = fitBarActions({ ...PHONE, actions: RIGHT })
+    // The phone draws the right controls in one glass pill; loose, at the true 8 pt gap, they do not fit.
+    const fit = fitBarActions({ ...PHONE, actions: RIGHT, pill: true })
     expect(fit.overflow).toEqual([])
     expect(fit.used).toBeLessThanOrEqual(PHONE.available)
   })
-
   it('a pinned action is behind the menu whatever the room, after what the fit moved, and the menu is paid for', () => {
-    const roomy = fitBarActions({ ...PHONE, actions: RIGHT, rightWidth: 0, pinned: [CAMERA] })
+    const roomy = fitBarActions({ ...PHONE, actions: RIGHT, rightWidth: 0, pinned: [CAMERA], pill: true })
     expect(roomy.overflow.map((a) => a.id)).toEqual(['camera'])
-    const tight = fitBarActions({ ...PHONE, actions: RIGHT, pinned: [CAMERA] })
+    const tight = fitBarActions({ ...PHONE, actions: RIGHT, pinned: [CAMERA], pill: true })
     expect(tight.overflow.map((a) => a.id)).toEqual(['linked', 'camera'])
     expect(tight.used).toBeLessThanOrEqual(PHONE.available)
     // The menu button costs a slot even when nothing the fit moved is in it.
     expect(roomy.used).toBeGreaterThan(
-      fitBarActions({ ...PHONE, actions: RIGHT, rightWidth: 0 }).used,
+      fitBarActions({ ...PHONE, actions: RIGHT, rightWidth: 0, pill: true }).used,
     )
   })
 
   it('on a 340 pt line the lowest priorities go behind the menu, in declared order', () => {
     const fit = fitBarActions({ ...PHONE, available: 340 - 24, actions: RIGHT })
-    expect(fit.overflow.map((a) => a.id)).toEqual(['linked', 'settings'])
-    expect(fit.inline.map((a) => a.id)).toEqual(['ptz', 'quality'])
+    // At the true 8 pt gap only the quality badge (the highest priority) still fits beside the date.
+    expect(fit.overflow.map((a) => a.id)).toEqual(['linked', 'ptz', 'settings'])
+    expect(fit.inline.map((a) => a.id)).toEqual(['quality'])
     expect(fit.used).toBeLessThanOrEqual(340 - 24)
   })
 
@@ -100,8 +106,8 @@ describe('pill mode (planning#1219): actions, ⋯ and badges share one glass pil
   it('costs the pill padding once and no gaps inside it', () => {
     const plain = fitBarActions({ ...PHONE, available: 1000, actions: RIGHT.slice(0, 3), rightWidth: 0 })
     const pill = fitBarActions({ ...PHONE, available: 1000, actions: RIGHT.slice(0, 3), rightWidth: 0, pill: true })
-    // 3 actions: 2 inner gaps (16) vanish, 2 * SPACING.sm of padding is added.
-    expect(pill.used).toBe(plain.used - 2 * 8 + 16)
+    // 3 actions: 2 inner gaps vanish, 2 * SPACING.sm of padding is added.
+    expect(pill.used).toBe(plain.used - 2 * BAR_TIGHT_GAP + 2 * SPACING.sm)
   })
 
   it('still moves the lowest priorities behind ⋯ and never overflows the line', () => {

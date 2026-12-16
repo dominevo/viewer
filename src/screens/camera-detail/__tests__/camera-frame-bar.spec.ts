@@ -316,3 +316,46 @@ describe('room in the bar', () => {
     expect(rows).toContain('Linked devices')
   })
 })
+
+describe('the day arrows seek through the date picker\'s commit (planning#1294)', () => {
+  const pill = (root: HTMLElement): string => byId(root, 'timeline-date-pill')?.textContent ?? ''
+  const isDisabled = (el: Element | null): boolean =>
+    el?.getAttribute('aria-disabled') === 'true' || el?.hasAttribute('disabled') === true
+  // The arrow is the pressable inside its capsule; the test id sits on the pressable itself.
+  const press = (root: HTMLElement, id: string): void => {
+    const el = byId(root, id)
+    expect(el, id).not.toBeNull()
+    fireEvent.click(el as Element)
+  }
+
+  it('› is disabled on today, ‹ is not', async () => {
+    setTestViewport(IPHONE_PORTRAIT)
+    const root = await open()
+    await settle()
+    expect(isDisabled(byId(root, 'timeline-day-next'))).toBe(true)
+    expect(isDisabled(byId(root, 'timeline-day-prev'))).toBe(false)
+  })
+
+  it('‹ commits yesterday at the same time: the chip reads yesterday and › wakes up', async () => {
+    setTestViewport(IPHONE_PORTRAIT)
+    const root = await open()
+    await settle()
+    expect(pill(root)).toMatch(/Today|9/)
+    press(root, 'timeline-day-prev')
+    await settle()
+    expect(pill(root)).toMatch(/Yday|8/)
+    expect(isDisabled(byId(root, 'timeline-day-next'))).toBe(false)
+  })
+
+  it('› from yesterday lands back on today (the clamp itself is day-step.spec): › disabled again', async () => {
+    setTestViewport(IPHONE_PORTRAIT)
+    const root = await open()
+    await settle()
+    press(root, 'timeline-day-prev')
+    await settle()
+    press(root, 'timeline-day-next')
+    await settle()
+    expect(pill(root)).toMatch(/Today|9/)
+    expect(isDisabled(byId(root, 'timeline-day-next'))).toBe(true)
+  })
+})

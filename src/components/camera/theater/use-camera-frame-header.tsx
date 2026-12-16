@@ -32,7 +32,7 @@ import { MenuRow } from '../../ui/MenuRow.js'
 import { Calendar, Check, ChevronLeft, ChevronRight, Gauge, Lightbulb, Move, Settings, Video } from '../../../lib/icons.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { useShellRailShown } from '../../../apps/use-shell.js'
-import { BAR_CHIP_ICON, BAR_TIGHT_GAP, type BarFit } from '../../../shell/bar-fit.js'
+import { BAR_CHIP_ICON, type BarFit } from '../../../shell/bar-fit.js'
 import { fitCameraBar } from './camera-bar-fit.js'
 import type { ShellActionDecl } from '../../../shell/shell-frame-types.js'
 import { useShellHeader } from '../../../shell/use-shell-header.js'
@@ -62,16 +62,6 @@ const PRIORITY = { quality: 4, ptz: 3, settings: 2, linked: 1 } as const
 const BADGE_ICON = BAR_CHIP_ICON
 /** Height of one `MenuRow`, for placing the quality menu before it is measured. */
 const MENU_ROW_ESTIMATE = 48
-
-/**
- * The fit prices every gap at `BAR_TIGHT_GAP` (4), the bar draws `SPACING.md` (8) between items.
- * One left action hid that error in the slack; the ‹ date › switch group, four left items, no
- * longer does — so each left item beyond the first pays the difference here, and the controls
- * at the right yield (behind `⋯`) instead of running off the edge.
- */
-function leftGapDebt(leftCount: number): number {
-  return Math.max(0, leftCount - 1) * (SPACING.md - BAR_TIGHT_GAP)
-}
 
 export interface CameraFrameHeaderProps extends TimelineToolbarInlineProps {
   /** Claim the frame's bar. `false` = a layout that keeps the toolbar row (the landscape drawer). */
@@ -293,7 +283,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
     }
     const dayCaption = dateDayLabel?.() ?? dateCaption
     const layout = fitCameraBar({
-      available: available - leftGapDebt(leftWithCamera.length),
+      available,
       left: leftWithCamera,
       actions,
       qualityLabel: qualityWord,

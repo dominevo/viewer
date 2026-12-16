@@ -6,6 +6,10 @@
  * and the caption is used only when the layout it produces moves no more behind `⋯` than that
  * one. Otherwise the pill falls back to the day number. The caption yields, controls do not.
  * The quality tier word is a text badge (planning#1197): it is the control, so it never yields.
+ *
+ * The ‹ › day arrows (planning#1294) yield too, but only when the line overflows even with every
+ * right-hand control behind `⋯`: the date chip and the camera switch are the bar's floor and are
+ * never shed.
  */
 import { fitBarActions, type BarFit } from '../../../shell/bar-fit.js'
 import type { ShellActionDecl } from '../../../shell/shell-frame-types.js'
@@ -35,6 +39,9 @@ export interface CameraBarLayout {
   readonly dateCaption: string
 }
 
+/** The day-step arrows: the one part of the left group that gives way on a line too narrow for it. */
+export const DAY_ARROW_IDS: readonly string[] = ['dayPrev', 'dayNext']
+
 function withDateCaption(left: readonly ShellActionDecl[], caption: string): readonly ShellActionDecl[] {
   return left.map((a) => (a.id === 'date' ? { ...a, caption } : a))
 }
@@ -45,8 +52,13 @@ function layout(input: CameraBarFitInput, caption: string): CameraBarLayout {
   const captioned = actions.map((a) =>
     a.id === 'quality' && qualityLabel !== undefined ? { ...a, caption: qualityLabel } : a,
   )
-  const fit = fitBarActions({ available, left, actions: captioned, rightWidth, ...(pinned === undefined ? {} : { pinned }), ...(pill === true ? { pill } : {}) })
-  return { fit, left, dateCaption: caption }
+  const run = (leftNow: readonly ShellActionDecl[]): BarFit =>
+    fitBarActions({ available, left: leftNow, actions: captioned, rightWidth, ...(pinned === undefined ? {} : { pinned }), ...(pill === true ? { pill } : {}) })
+  const fit = run(left)
+  if (fit.used <= available) return { fit, left, dateCaption: caption }
+  const bare = left.filter((a) => !DAY_ARROW_IDS.includes(a.id))
+  if (bare.length === left.length) return { fit, left, dateCaption: caption }
+  return { fit: run(bare), left: bare, dateCaption: caption }
 }
 
 export function fitCameraBar(input: CameraBarFitInput): CameraBarLayout {

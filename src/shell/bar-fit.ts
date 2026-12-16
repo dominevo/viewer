@@ -19,8 +19,8 @@ export const BAR_HIT = 44;
 export const BAR_BACK_HIT = 44;
 /** The inner bar's side padding is `SPACING.lg`; ‹ pulls `SPACING.sm` back into it. */
 export const BAR_BACK_PULL = SPACING.sm;
-/** The gap of the title-less bar. */
-export const BAR_TIGHT_GAP = SPACING.sm;
+/** The gap `ShellBar` draws between every child of its row (`styles.bar.gap`), measured on the web build. */
+export const BAR_TIGHT_GAP = SPACING.md;
 /**
  * The bar's one scale (planning#1197): 20 for an action, 16 for an icon inside a chip, a 32 pt
  * chip inside the 44 pt hit. Every bar glyph is read from here, never a literal at the site.

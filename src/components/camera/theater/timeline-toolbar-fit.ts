@@ -67,6 +67,8 @@ export interface ToolbarFitInput {
   readonly actions: readonly ToolbarActionId[]
   /** How many status badges are visible (battery, link, stream). */
   readonly statusBadges: number
+  /** The ‹ › day arrows flank the date pill: two more round controls and two more children. */
+  readonly dayArrows?: boolean
 }
 
 export interface ToolbarFit {
@@ -102,13 +104,15 @@ function neededWidth(input: ToolbarFitInput, layout: Layout): number {
   const hasActions = input.actions.length > 0
   const statusSlot = Math.round((STATUS_SLOT_WIDTH * controlSize) / FIT_CONTROL_SIZE)
   // Children: back?, date, spacer, badges…, actions capsule?
-  const children = (input.showBack ? 1 : 0) + 2 + input.statusBadges + (hasActions ? 1 : 0)
+  const arrows = input.dayArrows === true ? 2 : 0
+  const children = (input.showBack ? 1 : 0) + 2 + arrows + input.statusBadges + (hasActions ? 1 : 0)
   const actionsWidth = input.actions.reduce(
     (sum, id) => sum + (id === 'quality' && !layout.qualityIconOnly ? QUALITY_WORD_WIDTH : controlSize),
     0,
   )
   const widths =
     (input.showBack ? controlSize : 0) +
+    arrows * controlSize +
     DATE_WIDTH[layout.dateFormat] +
     input.statusBadges * statusSlot +
     actionsWidth

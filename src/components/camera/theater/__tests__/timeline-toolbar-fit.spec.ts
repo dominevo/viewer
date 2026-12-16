@@ -144,3 +144,15 @@ describe('TimelineToolbarInline is wired to the fit', () => {
     expect(src).not.toContain('foldedItems')
   })
 })
+
+describe('the day arrows (planning#1294)', () => {
+  it('cost two more controls and two more gaps, so a row that just fit without them compacts', () => {
+    const base = { rowWidth: null, showBack: true, actions: ['quality', 'camera'] as const, statusBadges: 1 }
+    const without = fitToolbar({ ...base, actions: [...base.actions] })
+    const withArrows = fitToolbar({ ...base, actions: [...base.actions], dayArrows: true })
+    expect(withArrows.needed - without.needed).toBe(2 * 36 + 2 * 8)
+    const tight = without.needed + 2 * ROW_PADDING
+    expect(fitToolbar({ ...base, actions: [...base.actions], rowWidth: tight }).step).toBe(0)
+    expect(fitToolbar({ ...base, actions: [...base.actions], rowWidth: tight, dayArrows: true }).step).toBeGreaterThan(0)
+  })
+})

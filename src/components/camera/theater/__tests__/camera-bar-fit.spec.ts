@@ -10,7 +10,7 @@ import type { ShellActionDecl } from '../../../../shell/shell-frame-types.js'
 import { Calendar } from '../../../../lib/icons.js'
 import { SPACING } from '../../../../theme/tokens.js'
 import { compactDateLabel } from '../../../../lib/friendly-date.js'
-import { fitCameraBar } from '../camera-bar-fit.js'
+import { DAY_ARROW_IDS, fitCameraBar } from '../camera-bar-fit.js'
 
 const BADGE_ICON = 16
 const WIDTH_390 = 390 - 2 * SPACING.lg
@@ -149,6 +149,51 @@ describe('the camera switch and the quality badge (planning#1197)', () => {
       if (left.length > 0) expect(left).toContain('quality')
       const quality = layout.fit.inline.find((a) => a.id === 'quality')
       if (quality !== undefined) expect(quality.caption).toBe('HD')
+    }
+  })
+})
+
+describe('the day arrows yield first on a narrow line (planning#1294)', () => {
+  const PREV = decl('dayPrev')
+  const NEXT = decl('dayNext')
+  const FOUR_LEFT = [PREV, LEFT[0] as ShellActionDecl, NEXT, CAMERA]
+  const layoutAt = (windowWidth: number, badges: number, dayCaption = '16') =>
+    fitCameraBar({
+      available: windowWidth - 2 * SPACING.lg,
+      left: FOUR_LEFT,
+      actions: ACTIONS,
+      qualityLabel: 'HD',
+      rightWidth: rightWidthOf(badges),
+      compactCaption: 'Yday',
+      dayCaption,
+      pill: true,
+    })
+
+  // 320 pt with all three status badges is below the bar's floor (back, date, camera, ⋯ and the
+  // badges alone are 302 against 296): the badges never move, so it is not a case the fit can solve.
+  for (const [windowWidth, badgeCases] of [[320, [0, 1, 2]], [360, [0, 2, 3]]] as const) {
+    for (const badges of badgeCases) {
+      it(`${windowWidth} pt, ${badges} badge(s): no overflow, the date chip and the camera switch stay`, () => {
+        const layout = layoutAt(windowWidth, badges)
+        expect(layout.fit.used).toBeLessThanOrEqual(windowWidth - 2 * SPACING.lg)
+        const ids = layout.left.map((a) => a.id)
+        expect(ids).toContain('date')
+        expect(ids).toContain('camera')
+        // The arrows are the only left items that may be gone.
+        expect(ids.filter((id) => !DAY_ARROW_IDS.includes(id))).toEqual(['date', 'camera'])
+      })
+    }
+  }
+
+  it('360 pt with two badges sheds the arrows (four left items plus ⋯ and the pill do not fit)', () => {
+    expect(layoutAt(360, 2).left.map((a) => a.id)).toEqual(['date', 'camera'])
+  })
+
+  it('keeps the arrows where the line holds them, and never sheds the camera switch', () => {
+    const wide = layoutAt(430, 0)
+    expect(wide.left.map((a) => a.id)).toEqual(['dayPrev', 'date', 'dayNext', 'camera'])
+    for (let w = 280; w <= 430; w += 5) {
+      expect(layoutAt(w, 2).left.map((a) => a.id)).toContain('camera')
     }
   })
 })
