@@ -68,14 +68,31 @@ export function nativeHost(): NativeHost | null {
  *  WKWebView: the web, Android and the app's own WebView never define it, so they are untouched. */
 export const LIVE_AUDIO_HANDLER = 'dominevoLiveAudio'
 
+/** The extension's script handler, or null: the one lookup both the predicate and the post share. */
+function liveAudioHandler(): object | null {
+  try {
+    const handlers: unknown = Reflect.get(Reflect.get(window, 'webkit') ?? {}, 'messageHandlers')
+    const handler: unknown = Reflect.get(handlers ?? {}, LIVE_AUDIO_HANDLER)
+    return typeof handler === 'object' && handler !== null ? handler : null
+  } catch {
+    return null
+  }
+}
+
+/** True only inside the iOS notification content extension (its `dominevoLiveAudio` handler exists). The single
+ *  switch for everything the tile does differently there; the web, Android and the app's WebView get false. */
+export function isNotificationExtensionHost(): boolean {
+  return liveAudioHandler() !== null
+}
+
 /** Tell the notification content extension the speaker button was pressed: it is the only host that page has, so it
  *  takes the audio session and pushes the audio set back. `muted` is the state the press asks for. Returns whether a
  *  handler took it. */
 export function postLiveAudioToggle(deviceId: number, muted: boolean): boolean {
+  const handler = liveAudioHandler()
+  if (!handler) return false
   try {
-    const handlers: unknown = Reflect.get(Reflect.get(window, 'webkit') ?? {}, 'messageHandlers')
-    const handler: unknown = Reflect.get(handlers ?? {}, LIVE_AUDIO_HANDLER)
-    const post: unknown = Reflect.get(handler ?? {}, 'postMessage')
+    const post: unknown = Reflect.get(handler, 'postMessage')
     if (typeof post !== 'function') return false
     Reflect.apply(post, handler, [{ deviceId, muted }])
     return true

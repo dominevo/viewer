@@ -45,6 +45,9 @@ interface GridTilePlayerProps {
   readonly showName: boolean
   /** `watch`: only the video and the speaker — no name row, no PTZ, no linked-devices button. */
   readonly chrome?: 'watch'
+  /** Inside the iOS notification content extension (`isNotificationExtensionHost`): no pause/play disc, the speaker
+   *  stays visible, and audio turns on by itself once the tile plays. Absent ⇒ the tile every other host draws. */
+  readonly notificationHost?: boolean
   /** This tile currently owns the (exclusive) audio. */
   readonly audioActive: boolean
   /** This tile currently owns the (exclusive) mic — wired in F3 (intercom). */
@@ -122,6 +125,7 @@ export function GridTilePlayer({
   paused,
   showName,
   chrome,
+  notificationHost = false,
   audioActive,
   micActive,
   talkAllowed = true,
@@ -208,6 +212,16 @@ export function GridTilePlayer({
       emitDeviceLog(line.scope, line.msg, deviceId, line.data)
     }
   }, [playerState, deviceId])
+
+  // Notification extension: the viewer's tap on the live tile is the gesture, so audio starts with the picture. The
+  // decision is taken ONCE, at the first `playing`, whatever the audio state then is: a mute the viewer makes later,
+  // or a reconnect, never turns it back on. Acts through the speaker's own path (`onToggleAudio`).
+  const autoAudioDecided = useRef(false)
+  useEffect(() => {
+    if (!notificationHost || autoAudioDecided.current || playerState !== 'playing') return
+    autoAudioDecided.current = true
+    if (!audioActive) onToggleAudio(deviceId)
+  }, [notificationHost, playerState, audioActive, deviceId, onToggleAudio])
 
   // Cold-start poster: the injected last-known snapshot wins (host-provided,
   // survives restarts); otherwise mint a signed link so a tile opens on the
@@ -478,34 +492,37 @@ export function GridTilePlayer({
         style={{
           position: 'absolute',
           inset: 0,
-          opacity: controlsOn ? 1 : 0,
+          // The notification extension keeps the speaker up; every other control still follows `controlsOn`.
+          opacity: controlsOn || notificationHost ? 1 : 0,
           pointerEvents: 'none',
         }}
       >
         {/* Center pause/play — the inset:0 wrapper must NOT capture pointers
             (it'd block ZoomPan / tap-to-hide); only the button does. */}
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            pointerEvents: 'none',
-          }}
-        >
-          <OverlayButton
-            label={paused ? labels.play : labels.pause}
-            big
-            enabled={controlsOn}
-            onClick={(e) => {
-              keepAlive(e)
-              onTogglePause(deviceId)
+        {notificationHost ? null : (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              pointerEvents: 'none',
             }}
           >
-            {paused ? <PlayIcon size={22} /> : <PauseIcon size={22} />}
-          </OverlayButton>
-        </div>
+            <OverlayButton
+              label={paused ? labels.play : labels.pause}
+              big
+              enabled={controlsOn}
+              onClick={(e) => {
+                keepAlive(e)
+                onTogglePause(deviceId)
+              }}
+            >
+              {paused ? <PlayIcon size={22} /> : <PauseIcon size={22} />}
+            </OverlayButton>
+          </div>
+        )}
 
         {/* Bottom-left: audio + mic */}
         <div
@@ -521,7 +538,7 @@ export function GridTilePlayer({
           <OverlayButton
             label={audioActive ? labels.mute : labels.listen}
             active={audioActive}
-            enabled={controlsOn}
+            enabled={controlsOn || notificationHost}
             onClick={(e) => {
               keepAlive(e)
               onToggleAudio(deviceId)
@@ -533,7 +550,7 @@ export function GridTilePlayer({
             <OverlayButton
               label={micActive ? labels.stopTalk : labels.talk}
               active={micActive}
-              enabled={controlsOn}
+              enabled={controlsOn || notificationHost}
               onClick={(e) => {
                 keepAlive(e)
                 onToggleMic(deviceId)
@@ -550,7 +567,7 @@ export function GridTilePlayer({
           {!watching && ptzSupported && onPtz && (!onCellPanel || !secondary.overflow) ? (
             <OverlayButton
               label={labels.ptz}
-              enabled={controlsOn}
+              enabled={controlsOn || notificationHost}
               onClick={(e) => {
                 keepAlive(e)
                 onPtz(deviceId)
@@ -568,7 +585,7 @@ export function GridTilePlayer({
                 <OverlayButton
                   key={action}
                   label={labels.linkedDevices}
-                  enabled={controlsOn}
+                  enabled={controlsOn || notificationHost}
                   onClick={(e) => {
                     keepAlive(e)
                     onCellPanel(deviceId, action)
@@ -581,7 +598,7 @@ export function GridTilePlayer({
           {onCellPanel && !watching && secondary.overflow ? (
             <OverlayButton
               label={labels.moreActions}
-              enabled={controlsOn}
+              enabled={controlsOn || notificationHost}
               onClick={(e) => {
                 keepAlive(e)
                 onCellPanel(deviceId, 'actions')
@@ -593,7 +610,15 @@ export function GridTilePlayer({
         </div>
 
         {/* Bottom-right: open */}
-        <div style={{ position: 'absolute', right: 8, bottom: 8, pointerEvents: 'none' }}>
+        <div
+          style={{
+            position: 'absolute',
+            right: 8,
+            bottom: 8,
+            pointerEvents: 'none',
+            opacity: controlsOn ? 1 : 0,
+          }}
+        >
           <OverlayButton
             label={labels.open}
             enabled={controlsOn}

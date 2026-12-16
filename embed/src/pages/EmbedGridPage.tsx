@@ -42,7 +42,7 @@ import {
   type GridQuality,
   type GridHighlightConfig,
 } from '../embed/embed-grid-config'
-import { onHostCommand, postLiveAudioToggle, useEmbedConfig } from '../embed/host-bridge'
+import { isNotificationExtensionHost, onHostCommand, postLiveAudioToggle, useEmbedConfig } from '../embed/host-bridge'
 import { readGridUrlConfig } from '../embed/embed-url-config'
 import { resolveWall, type CellSpan, type WallAspects, type WallSpans } from '../embed/grid-layout'
 import { resolveTileLabels } from '../embed/tile-labels'
@@ -186,6 +186,8 @@ function Grid({ system, config }: GridProps) {
   // Exclusive mic (intercom) — at most one camera talking, managed by the
   // controller (getUserMedia + intercom cap WebRTC session).
   const intercom = useExclusiveIntercom()
+  // Decided once: the extension defines its handler before the page loads.
+  const [notificationHost] = useState(isNotificationExtensionHost)
   // Latest intercom.setActiveMic captured in a ref so the (mount-once) host API
   // effect can call it without re-registering on every render.
   const setActiveMicRef = useRef(intercom.setActiveMic)
@@ -494,6 +496,7 @@ function Grid({ system, config }: GridProps) {
             paused={pausedIds.has(deviceId)}
             showName={showName}
             chrome={config.chrome}
+            notificationHost={notificationHost}
             audioActive={audioOnIds.has(deviceId)}
             micActive={intercom.activeMicId === deviceId}
             talkAllowed={tokenAllowsTalk(config.token)}
