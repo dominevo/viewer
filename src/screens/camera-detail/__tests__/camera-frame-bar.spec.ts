@@ -281,7 +281,7 @@ describe('room in the bar', () => {
     expect(labels.some((l) => /^Connection/.test(l))).toBe(true)
   })
 
-  it('a phone keeps every left control flat; the chip caption yields before a control moves', async () => {
+  it('a phone keeps every left control in one glass pill; the chip caption yields before a control moves', async () => {
     setTestViewport(PHONE_390)
     const root = await open()
     await settle()

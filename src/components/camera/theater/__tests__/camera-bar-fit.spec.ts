@@ -224,8 +224,8 @@ describe('both glass pills never exceed the line (planning#1294)', () => {
     }
   }
 
-  it('pricing the left pill costs width the loose left did not: it can only move more behind the menu', () => {
-    const loose = fitCameraBar({
+  it('the left pill is priced: at 390 pt the fit differs from the loose-left fit', () => {
+    const input = {
       available: 390 - 2 * SPACING.lg,
       left: FOUR_LEFT,
       actions: ACTIONS,
@@ -234,9 +234,9 @@ describe('both glass pills never exceed the line (planning#1294)', () => {
       compactCaption: 'Yday',
       dayCaption: '16',
       pill: true,
-    })
-    expect(at(390, 1).fit.overflow.length + (4 - at(390, 1).left.length)).toBeGreaterThanOrEqual(
-      loose.fit.overflow.length + (4 - loose.left.length),
-    )
+    }
+    const loose = fitCameraBar(input)
+    const glass = fitCameraBar({ ...input, leftPill: true })
+    expect(glass.fit.used).not.toBe(loose.fit.used)
   })
 })

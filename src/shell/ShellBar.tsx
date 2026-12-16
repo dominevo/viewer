@@ -190,7 +190,7 @@ export const ShellBar = memo(function ShellBar({
       {leftActionsStyle === "bar" && leftActions.length > 0 ? (
         <GlassActionBar
           testID={`${testID}-left-actions`}
-          items={leftActions.map((a) => ({ ...a, onPress: () => { hapticTap(); a.onPress(); } }))}
+          items={leftActions}
         />
       ) : (
         leftActions.map((action) => (
@@ -206,7 +206,7 @@ export const ShellBar = memo(function ShellBar({
         <View style={styles.spacer} />
       )}
       {actionsStyle === "bar" && (shown.length > 0 || (right !== undefined && right !== null)) ? (
-        <GlassActionBar testID={`${testID}-actions`} items={shown.map((a) => ({ ...a, onPress: () => { hapticTap(); a.onPress(); } }))} trailing={right} />
+        <GlassActionBar testID={`${testID}-actions`} items={shown} trailing={right} />
       ) : (
         <>
           {shown.map((action) => (

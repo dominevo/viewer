@@ -85,7 +85,7 @@ export interface BarFit {
   readonly used: number;
 }
 
-/** The glass pill's side padding (`GlassActionBar`), both sides, and the badges' own inset in it. */
+/** The glass pill's chrome (`GlassActionBar`): its side padding on both sides plus its edge (`GLASS_BAR_EDGE`); the badges' own inset in it is `PILL_BADGES_INSET`. */
 const PILL_CHROME_X = 2 * GLASS_ACTION_BAR_PADDING + GLASS_BAR_EDGE;
 const PILL_BADGES_INSET = 2 * SPACING.sm;
 

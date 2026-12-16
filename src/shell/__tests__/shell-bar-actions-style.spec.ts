@@ -14,11 +14,16 @@ import { Lightbulb, Move, Settings } from '../../lib/icons.js'
 import { ShellBar } from '../ShellBar.js'
 import type { ShellActionDecl } from '../shell-frame-types.js'
 
+const tapped = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/haptics.js', () => ({ hapticTap: tapped, hapticSuccess: vi.fn(), hapticWarning: vi.fn(), hapticSelect: vi.fn() }))
 vi.mock('../../connection/ConnectionProvider.js', async () =>
   (await import('../../testing/connection-stub.js')).connectionStubModule(),
 )
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  tapped.mockClear()
+})
 
 const act = (id: string, icon: ShellActionDecl['icon'], onPress = () => undefined): ShellActionDecl => ({
   id,
@@ -103,5 +108,18 @@ describe('ShellBar leftActionsStyle (planning#1294)', () => {
     const { container } = bar({ leftActions: left, actions: [act('ptz', Move)] })
     expect(container.querySelector('[data-testid="bar-left-actions"]')).toBeNull()
     expect(container.querySelector('[data-testid="act-date"]')).not.toBeNull()
+  })
+})
+
+describe('one haptic per press on a glass pill item', () => {
+  it.each(['left', 'right'] as const)('%s pill', (side) => {
+    const { container } = bar({
+      leftActionsStyle: 'bar',
+      actionsStyle: 'bar',
+      leftActions: [act('l1', Lightbulb)],
+      actions: [act('r1', Move)],
+    })
+    fireEvent.click(container.querySelector(`[data-testid="act-${side === 'left' ? 'l1' : 'r1'}"]`) as Element)
+    expect(tapped).toHaveBeenCalledTimes(1)
   })
 })
