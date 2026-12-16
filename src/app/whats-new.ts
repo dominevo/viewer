@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.121',
+    date: '2026-12-16',
+    notes: {
+      en: ['Notification images load on the lock screen when you are on the home network.'],
+      it: ['Le immagini delle notifiche si caricano a schermo bloccato anche sulla rete di casa.'],
+    },
+  },
+  {
     version: '0.1.120',
     date: '2026-12-16',
     notes: {
