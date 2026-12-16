@@ -3,27 +3,22 @@ import XCTest
 @testable import PushKitCore
 
 final class ControlGridTests: XCTestCase {
-  func testColumnsFollowTheWidth() {
-    XCTAssertEqual(ControlGrid.columns(width: 390), 3)
-    XCTAssertEqual(ControlGrid.columns(width: 428), 3)
-    XCTAssertEqual(ControlGrid.columns(width: 320), 2)
-    XCTAssertEqual(ControlGrid.columns(width: 100), 1)
-    XCTAssertEqual(ControlGrid.columns(width: 0), 1)
-    // 3 columns need 3 * 104 + 2 * 10 + 28 = 360.
-    XCTAssertEqual(ControlGrid.columns(width: 360), 3)
-    XCTAssertEqual(ControlGrid.columns(width: 359), 2)
+  func testColumnsAreAlwaysTwo() {
+    for width in [0.0, 100, 320, 359, 360, 390, 428, 1024] {
+      XCTAssertEqual(ControlGrid.columns(width: width), 2, "width \(width)")
+    }
   }
 
   func testCellsShareTheUsableWidth() {
-    XCTAssertEqual(ControlGrid.cellWidth(width: 390, columns: 3), (390 - 28 - 20) / 3, accuracy: 0.001)
-    XCTAssertGreaterThanOrEqual(ControlGrid.cellWidth(width: 360, columns: 3), ControlGrid.minCellWidth)
+    XCTAssertEqual(ControlGrid.cellWidth(width: 390, columns: 2), (390 - 28 - 10) / 2, accuracy: 0.001)
+    XCTAssertGreaterThanOrEqual(ControlGrid.cellWidth(width: 390, columns: 2), ControlGrid.minCellWidth)
   }
 
   func testHeightCountsWrappedRows() {
     XCTAssertEqual(ControlGrid.height(count: 0, width: 390), 0)
-    XCTAssertEqual(ControlGrid.height(count: 3, width: 390), 52 + 8)
+    XCTAssertEqual(ControlGrid.height(count: 2, width: 390), 52 + 8)
+    XCTAssertEqual(ControlGrid.height(count: 3, width: 390), 2 * 52 + 6 + 8, "two columns wrap the third cell")
     XCTAssertEqual(ControlGrid.height(count: 4, width: 390), 2 * 52 + 6 + 8)
-    XCTAssertEqual(ControlGrid.height(count: 3, width: 320), 2 * 52 + 6 + 8, "two columns wrap the third cell")
   }
 
   func testGlyphByFamilyAndState() {

@@ -18,12 +18,10 @@ public enum ControlGrid {
   public static let horizontalPadding: Double = 14
   public static let verticalPadding: Double = 4
 
-  /// As many columns as fit at `width` (3 on a phone, 2 when they do not), never fewer than one.
-  public static func columns(width: Double) -> Int {
-    let usable = width - 2 * horizontalPadding
-    guard usable > 0 else { return 1 }
-    return max(1, Int(((usable + columnGap) / (minCellWidth + columnGap)).rounded(.down)))
-  }
+  /// Always two columns: a label gets room for up to three lines instead of a third cell squeezing it to one.
+  public static let columnCount = 2
+
+  public static func columns(width: Double) -> Int { columnCount }
 
   /// Width of one cell: the columns share the usable width after the gaps.
   public static func cellWidth(width: Double, columns: Int) -> Double {
