@@ -127,6 +127,10 @@ describe('push kit plugin options', () => {
       expect(ext.NSExtensionAttributes.UNNotificationExtensionMediaPlayback).toBeUndefined()
     })
 
+    it('explains the microphone: the live view can talk back (planning#1298)', () => {
+      expect(String(contentExtensionInfoPlist(options).NSMicrophoneUsageDescription)).not.toBe('')
+    })
+
     it('leaves no build variable in the NSExtension dictionary for the system to resolve', () => {
       const text = JSON.stringify(contentExtensionInfoPlist(options).NSExtension)
       expect(text).not.toContain('$(')

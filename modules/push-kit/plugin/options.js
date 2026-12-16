@@ -208,6 +208,8 @@ function extensionInfoPlist(options) {
 function contentExtensionInfoPlist(options) {
   return {
     ...baseExtensionPlist(options, options.contentExtensionName),
+    // The live view's talk-back: the page asks for the microphone only when the hub granted it (planning#1298).
+    NSMicrophoneUsageDescription: MICROPHONE_USAGE,
     NSExtension: {
       NSExtensionPointIdentifier: "com.apple.usernotifications.content-extension",
       // Loaded from a storyboard (the system's own launch path for a content extension), never by principal class.
@@ -223,6 +225,7 @@ function contentExtensionInfoPlist(options) {
   };
 }
 
+const MICROPHONE_USAGE = "Speak through a camera from the notification when the camera has two-way audio.";
 const STORYBOARD_NAME = "MainInterface";
 const APP_ICON_FILE = "PushKitAppIcon.png";
 

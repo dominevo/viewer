@@ -46,4 +46,41 @@ final class MediaAudioSessionTests: XCTestCase {
       "window.__dominevoGrid && window.__dominevoGrid.setAudioOn([7])")
     XCTAssertTrue(LiveAudioMessage.setAudioOnScript(deviceId: 7, muted: true).hasSuffix("setAudioOn([])"))
   }
+
+  // MARK: talk-back (planning#1298)
+
+  func testTalkingTakesTheRecordingSessionWhateverTheSpeakerSays() {
+    XCTAssertEqual(MediaAudioSession.plan(kind: .live, audible: false, talking: true), .playAndRecord)
+    XCTAssertEqual(MediaAudioSession.plan(kind: .live, audible: true, talking: true), .playAndRecord)
+  }
+
+  func testWhenTheTalkEndsTheSessionGoesBackToPlaybackOrIsReleased() {
+    XCTAssertEqual(MediaAudioSession.plan(kind: .live, audible: true, talking: false), .playback)
+    XCTAssertEqual(MediaAudioSession.plan(kind: .live, audible: false, talking: false), .release)
+  }
+
+  func testOnlyALiveViewTalks() {
+    for kind in [AttachmentPolicy.MediaKind.audio, .video, .image, .gif] {
+      XCTAssertNotEqual(MediaAudioSession.plan(kind: kind, audible: true, talking: true), .playAndRecord)
+    }
+  }
+
+  func testTheTalkMessageIsParsedStrictly() {
+    let ok = LiveTalkMessage.parse(["deviceId": 7, "talking": true])
+    XCTAssertEqual(ok?.deviceId, 7)
+    XCTAssertEqual(ok?.talking, true)
+    XCTAssertNil(LiveTalkMessage.parse(["deviceId": 7]))
+    XCTAssertNil(LiveTalkMessage.parse(["deviceId": 7, "talking": 1]))
+    XCTAssertNil(LiveTalkMessage.parse(["deviceId": true, "talking": true]))
+    XCTAssertNil(LiveTalkMessage.parse(["deviceId": -1, "talking": true]))
+    XCTAssertNil(LiveTalkMessage.parse(["deviceId": 7.5, "talking": true]))
+    XCTAssertNil(LiveTalkMessage.parse("talking"))
+  }
+
+  func testOnlyTheMicrophoneOfTheLiveOriginIsGranted() {
+    XCTAssertEqual(MediaCapturePolicy.decide(kind: .microphone, fromLiveOrigin: true), .grant)
+    XCTAssertEqual(MediaCapturePolicy.decide(kind: .microphone, fromLiveOrigin: false), .deny)
+    XCTAssertEqual(MediaCapturePolicy.decide(kind: .camera, fromLiveOrigin: true), .deny)
+    XCTAssertEqual(MediaCapturePolicy.decide(kind: .cameraAndMicrophone, fromLiveOrigin: true), .deny)
+  }
 }

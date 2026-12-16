@@ -42,7 +42,7 @@ import {
   type GridQuality,
   type GridHighlightConfig,
 } from '../embed/embed-grid-config'
-import { isNotificationExtensionHost, onHostCommand, postLiveAudioToggle, useEmbedConfig } from '../embed/host-bridge'
+import { isNotificationExtensionHost, onHostCommand, postLiveAudioToggle, postLiveTalk, useEmbedConfig } from '../embed/host-bridge'
 import { readGridUrlConfig } from '../embed/embed-url-config'
 import { resolveWall, type CellSpan, type WallAspects, type WallSpans } from '../embed/grid-layout'
 import { resolveTileLabels } from '../embed/tile-labels'
@@ -188,6 +188,19 @@ function Grid({ system, config }: GridProps) {
   const intercom = useExclusiveIntercom()
   // Decided once: the extension defines its handler before the page loads.
   const [notificationHost] = useState(isNotificationExtensionHost)
+  // The notification extension owns the audio session: it is told while a voice goes out, and when it stops.
+  const talkingRef = useRef<number | null>(null)
+  useEffect(() => {
+    const id = intercom.activeMicId
+    const talking = id !== null && (intercom.micState === 'starting' || intercom.micState === 'talking')
+    if (talking && talkingRef.current !== id) {
+      talkingRef.current = id
+      postLiveTalk(id, true)
+    } else if (!talking && talkingRef.current !== null) {
+      postLiveTalk(talkingRef.current, false)
+      talkingRef.current = null
+    }
+  }, [intercom.activeMicId, intercom.micState])
   // Latest intercom.setActiveMic captured in a ref so the (mount-once) host API
   // effect can call it without re-registering on every render.
   const setActiveMicRef = useRef(intercom.setActiveMic)

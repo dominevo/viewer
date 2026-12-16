@@ -24,7 +24,10 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   private var webView: WKWebView?
   private var liveOrigin: URL?
   private var liveLog: ((String) -> Void)?
-  private var audioSessionActive = false
+  /// What the live page asked of the session: sound on (`audible`), the voice going out (`talking`).
+  private var audible = false
+  private var talking = false
+  private var appliedPlan: MediaAudioSession.Plan = .none
   private(set) var kind: AttachmentPolicy.MediaKind?
 
   /// Called when a failed live load left nothing to show and the stage was emptied.
@@ -135,7 +138,8 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     configuration.mediaTypesRequiringUserActionForPlayback = []
     // The page is muted on purpose; its speaker button tells the extension, the only host a notification has.
     configuration.userContentController.add(WeakScriptHandler(self), name: LiveAudioMessage.handlerName)
-    liveLog?("live audio handler registered before load")
+    configuration.userContentController.add(WeakScriptHandler(self), name: LiveTalkMessage.handlerName)
+    liveLog?("live audio and talk handlers registered before load")
     let web = WKWebView(frame: bounds, configuration: configuration)
     web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     web.navigationDelegate = self
@@ -197,14 +201,31 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     decisionHandler(.cancel)
   }
 
-  /// Watch-only: no camera or microphone prompt, whatever the page asks for.
+  /// Watch-only, except the microphone for the origin the extension loaded (talk-back, planning#1298): never a camera,
+  /// never another origin. The session takes its recording route first, so the capture that follows has one.
   func webView(
     _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
     initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
     decisionHandler: @escaping (WKPermissionDecision) -> Void
   ) {
-    liveLog?("live page capture request denied")
-    decisionHandler(.deny)
+    let captured: MediaCapturePolicy.Kind
+    switch type {
+    case .microphone: captured = .microphone
+    case .camera: captured = .camera
+    default: captured = .cameraAndMicrophone
+    }
+    var fromLive = false
+    if let live = liveOrigin, frame.isMainFrame, let url = URL(string: "\(origin.protocol)://\(origin.host)\(origin.port > 0 ? ":\(origin.port)" : "")") {
+      fromLive = AttachmentPolicy.isSameOrigin(url, as: live)
+    }
+    guard MediaCapturePolicy.decide(kind: captured, fromLiveOrigin: fromLive) == .grant else {
+      liveLog?("live page capture request denied")
+      return decisionHandler(.deny)
+    }
+    guard kind == .live, !talking else { return decisionHandler(talking ? .grant : .deny) }
+    setTalking(true)
+    liveLog?("live page microphone granted: \(talking ? "session ready" : "no recording route")")
+    decisionHandler(talking ? .grant : .deny)
   }
 
   /// No pop-ups: a new window would leave the live origin.
@@ -242,42 +263,74 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
 
   /// Sound is only ever asked for by a tap (`MediaAudioSession` decides which kinds speak). `.playback` plays with the
   /// ring switch on and, unlike the default `.soloAmbient`, is routed for the web view's WebRTC audio; `.default` mode
-  /// because the page never captures (the microphone is denied), so a voice-chat mode would only add echo processing.
-  /// `.duckOthers` lowers the user's music instead of stopping it, and deactivating notifies the others so it returns.
+  /// because nothing is captured then, so a voice-chat mode would only add echo processing. While the page TALKS the
+  /// plan is `.playAndRecord` (voice-chat mode: echo cancellation, speaker by default). `.duckOthers` lowers the
+  /// user's music instead of stopping it, and deactivating notifies the others so it returns.
   @discardableResult
   private func setAudioSession(active: Bool) -> Bool {
-    let plan = MediaAudioSession.plan(kind: kind, audible: active)
-    guard plan != .none, active != audioSessionActive else {
-      liveLog?("audio session unchanged: plan \(plan), already \(audioSessionActive ? "active" : "inactive")")
+    audible = active
+    let applied = applySession()
+    if !applied { audible = false }
+    return applied
+  }
+
+  @discardableResult
+  private func applySession() -> Bool {
+    let plan = MediaAudioSession.plan(kind: kind, audible: audible, talking: talking)
+    // Nothing was ever activated: a release has nothing to undo.
+    let current = appliedPlan == .none ? MediaAudioSession.Plan.release : appliedPlan
+    guard plan != .none, plan != current else {
+      liveLog?("audio session unchanged: plan \(plan), already \(current)")
       return true
     }
     let session = AVAudioSession.sharedInstance()
     do {
-      if plan == .playback {
+      switch plan {
+      case .playback:
         try session.setCategory(.playback, mode: .default, options: [.duckOthers])
         try session.setActive(true)
-      } else {
+      case .playAndRecord:
+        try session.setCategory(
+          .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth, .duckOthers])
+        try session.setActive(true)
+      case .release, .none:
         try session.setActive(false, options: .notifyOthersOnDeactivation)
       }
-      audioSessionActive = active
-      liveLog?("audio session \(active ? "activated" : "released")")
+      appliedPlan = plan
+      liveLog?("audio session plan \(plan) applied")
       return true
     } catch {
-      audioSessionActive = false
-      liveLog?("audio session \(active ? "activation" : "release") failed: \((error as NSError).code)")
+      appliedPlan = .none
+      liveLog?("audio session plan \(plan) failed: \((error as NSError).code)")
       return false
     }
+  }
+
+  /// The page started or stopped sending the user's voice. Starting is also done before the capture is granted, so the
+  /// microphone has its route when the page asks for it.
+  private func setTalking(_ value: Bool) {
+    talking = value
+    if !applySession() { talking = false }
   }
 
   /// The live page's speaker button. The session is taken BEFORE the page is told to unmute, so its first audio frame
   /// already has a route; a mute releases the session after the page went silent.
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-    guard kind == .live, message.name == LiveAudioMessage.handlerName else {
+    guard kind == .live, message.name == LiveAudioMessage.handlerName || message.name == LiveTalkMessage.handlerName else {
       liveLog?("live audio message ignored: not a live view or a foreign handler")
       return
     }
     guard message.frameInfo.isMainFrame else {
       liveLog?("live audio message ignored: not from the main frame")
+      return
+    }
+    if message.name == LiveTalkMessage.handlerName {
+      guard let talk = LiveTalkMessage.parse(message.body) else {
+        liveLog?("live talk message refused, shape: \(LiveAudioMessage.describe(message.body))")
+        return
+      }
+      liveLog?("live talk message received: device \(talk.deviceId) \(talk.talking ? "talking" : "stopped")")
+      setTalking(talk.talking)
       return
     }
     guard let request = LiveAudioMessage.parse(message.body) else {
@@ -331,6 +384,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     controls = nil
     webView?.stopLoading()
     webView?.configuration.userContentController.removeScriptMessageHandler(forName: LiveAudioMessage.handlerName)
+    webView?.configuration.userContentController.removeScriptMessageHandler(forName: LiveTalkMessage.handlerName)
     webView?.navigationDelegate = nil
     webView?.uiDelegate = nil
     webView?.removeFromSuperview()
@@ -338,6 +392,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     liveOrigin = nil
     liveLog = nil
     player?.pause()
+    talking = false
     setAudioSession(active: false)
     player = nil
     playerLayer?.removeFromSuperlayer()

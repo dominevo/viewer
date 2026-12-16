@@ -67,38 +67,51 @@ export function nativeHost(): NativeHost | null {
 /** The iOS notification content extension's script handler (`MediaView.swift`). Present only inside that
  *  WKWebView: the web, Android and the app's own WebView never define it, so they are untouched. */
 export const LIVE_AUDIO_HANDLER = 'dominevoLiveAudio'
+/** The extension's talk-back handler: told when the microphone session starts and ends, so it switches its audio
+ *  session only while a voice is going out (planning#1298). Defined next to `LIVE_AUDIO_HANDLER`. */
+export const LIVE_TALK_HANDLER = 'dominevoLiveTalk'
 
-/** The extension's script handler, or null: the one lookup both the predicate and the post share. */
-function liveAudioHandler(): object | null {
+/** A script handler of the extension, or null: the one lookup both the predicate and the posts share. */
+function extensionHandler(name: string): object | null {
   try {
     const handlers: unknown = Reflect.get(Reflect.get(window, 'webkit') ?? {}, 'messageHandlers')
-    const handler: unknown = Reflect.get(handlers ?? {}, LIVE_AUDIO_HANDLER)
+    const handler: unknown = Reflect.get(handlers ?? {}, name)
     return typeof handler === 'object' && handler !== null ? handler : null
   } catch {
     return null
   }
 }
 
+function postToExtension(name: string, body: object): boolean {
+  const handler = extensionHandler(name)
+  if (!handler) return false
+  try {
+    const post: unknown = Reflect.get(handler, 'postMessage')
+    if (typeof post !== 'function') return false
+    Reflect.apply(post, handler, [body])
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** True only inside the iOS notification content extension (its `dominevoLiveAudio` handler exists). The single
  *  switch for everything the tile does differently there; the web, Android and the app's WebView get false. */
 export function isNotificationExtensionHost(): boolean {
-  return liveAudioHandler() !== null
+  return extensionHandler(LIVE_AUDIO_HANDLER) !== null
 }
 
 /** Tell the notification content extension the speaker button was pressed: it is the only host that page has, so it
  *  takes the audio session and pushes the audio set back. `muted` is the state the press asks for. Returns whether a
  *  handler took it. */
 export function postLiveAudioToggle(deviceId: number, muted: boolean): boolean {
-  const handler = liveAudioHandler()
-  if (!handler) return false
-  try {
-    const post: unknown = Reflect.get(handler, 'postMessage')
-    if (typeof post !== 'function') return false
-    Reflect.apply(post, handler, [{ deviceId, muted }])
-    return true
-  } catch {
-    return false
-  }
+  return postToExtension(LIVE_AUDIO_HANDLER, { deviceId, muted })
+}
+
+/** Tell the notification content extension the microphone session of `deviceId` started or ended: it moves its audio
+ *  session to recording while `talking`, and back afterwards. Returns whether a handler took it. */
+export function postLiveTalk(deviceId: number, talking: boolean): boolean {
+  return postToExtension(LIVE_TALK_HANDLER, { deviceId, talking })
 }
 
 /** Emit a host-bound message. RN WebView → `ReactNativeWebView.postMessage`;

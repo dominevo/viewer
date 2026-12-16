@@ -9,15 +9,21 @@ public enum MediaAudioSession {
     case none
     /// `.playback` (plays with the ring switch on) ducking the user's music instead of stopping it.
     case playback
+    /// `.playAndRecord` (speaker by default, Bluetooth allowed) while the live page's talk-back owns the microphone.
+    case playAndRecord
     /// Release the session and notify the others so their audio comes back.
     case release
   }
 
   /// `audible`: the user asked for sound now (a play tap, an unmuted page). Only audio files and the live page speak;
   /// a video clip is a muted autoplay in the extension and keeps the default session.
-  public static func plan(kind: AttachmentPolicy.MediaKind?, audible: Bool) -> Plan {
+  ///
+  /// `talking`: the live page is sending the user's voice (planning#1298). Only a live view talks; while it does the
+  /// session records whether or not the page is also unmuted, and goes back to `audible` / released when it stops.
+  public static func plan(kind: AttachmentPolicy.MediaKind?, audible: Bool, talking: Bool = false) -> Plan {
     switch kind {
-    case .audio?, .live?: return audible ? .playback : .release
+    case .live?: return talking ? .playAndRecord : (audible ? .playback : .release)
+    case .audio?: return audible ? .playback : .release
     default: return .none
     }
   }
@@ -55,5 +61,33 @@ public enum LiveAudioMessage {
   /// The call that replaces the page's audio set: only this camera while sound is on.
   public static func setAudioOnScript(deviceId: Int, muted: Bool) -> String {
     "window.__dominevoGrid && window.__dominevoGrid.setAudioOn(\(muted ? "[]" : "[\(deviceId)]"))"
+  }
+}
+
+/// The page's talk-back message to the extension: `{ deviceId: <non-negative integer>, talking: <boolean> }`, posted when
+/// the microphone session starts and when it ends, so the extension switches its audio session only while a voice is sent.
+public enum LiveTalkMessage {
+  public static let handlerName = "dominevoLiveTalk"
+
+  public static func parse(_ body: Any) -> (deviceId: Int, talking: Bool)? {
+    guard let dict = body as? [String: Any],
+      let id = dict["deviceId"] as? NSNumber, CFGetTypeID(id) != CFBooleanGetTypeID(),
+      !CFNumberIsFloatType(id) || (id.doubleValue.isFinite && id.doubleValue == id.doubleValue.rounded()),
+      id.intValue >= 0,
+      let flag = dict["talking"] as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID()
+    else { return nil }
+    return (id.intValue, flag.boolValue)
+  }
+}
+
+/// What the live page may capture. Watch-only is the default; the one exception is the microphone, for the page's
+/// own origin, because the hub grants talk-back only to a token whose camera has two-way audio and whose user may
+/// intercom. A camera, or a camera together with the microphone, is never granted.
+public enum MediaCapturePolicy {
+  public enum Kind: Equatable { case microphone, camera, cameraAndMicrophone }
+  public enum Decision: Equatable { case grant, deny }
+
+  public static func decide(kind: Kind, fromLiveOrigin: Bool) -> Decision {
+    kind == .microphone && fromLiveOrigin ? .grant : .deny
   }
 }
