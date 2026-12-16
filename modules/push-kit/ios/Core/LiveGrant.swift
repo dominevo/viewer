@@ -116,11 +116,13 @@ public enum LiveGrant {
   private static let unreserved = CharacterSet(
     charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
 
-  /// The hub origin the control calls may go to: the grant's own scheme, host and port (https), with the
-  /// hub's path prefix and nothing else. Anywhere else the bearer would be handed to a stranger.
-  static func trustedHubBase(_ raw: String?, grant: URL?) -> URL? {
-    guard let raw, let grant, let candidate = AttachmentPolicy.liveURL(raw),
-      AttachmentPolicy.isSameOrigin(candidate, as: grant),
+  /// The hub origin the control calls may go to: the origin of the live page the same answer carries (https),
+  /// with the hub's path prefix and nothing else. The hub builds both from its PUBLIC endpoint, which can differ
+  /// from the address the app registered (a LAN address): comparing with the registered one would switch the
+  /// controls off for every phone registered on the LAN. Anywhere else the share token would go to a stranger.
+  static func trustedHubBase(_ raw: String?, embed: URL?) -> URL? {
+    guard let raw, let embed, let candidate = AttachmentPolicy.liveURL(raw),
+      AttachmentPolicy.isSameOrigin(candidate, as: embed),
       var parts = URLComponents(url: candidate, resolvingAgainstBaseURL: false)
     else { return nil }
     parts.query = nil
@@ -128,7 +130,7 @@ public enum LiveGrant {
     return parts.url
   }
 
-  public static func outcome(for response: Response, now: Date = Date(), grant: URL? = nil) -> Outcome {
+  public static func outcome(for response: Response, now: Date = Date()) -> Outcome {
     guard let status = response.status else {
       return Outcome(liveURL: nil, failure: .unavailable, logLine: "live grant exchange failed: network")
     }
@@ -137,7 +139,7 @@ public enum LiveGrant {
       if let embed = body?.embedUrl, let token = body?.shareToken, !token.isEmpty,
         let url = liveURL(for: Session(embedURL: embed, shareToken: token))
       {
-        let hub = trustedHubBase(body?.hubBase, grant: grant)
+        let hub = trustedHubBase(body?.hubBase, embed: url)
         let pass = hub.flatMap { hub in
           body?.deviceId.map { id in
             LivePass(
@@ -150,7 +152,7 @@ public enum LiveGrant {
         let offOrigin = body?.hubBase != nil && hub == nil
         return Outcome(
           liveURL: url, failure: nil, logLine: "live grant exchanged: status=200", pass: pass,
-          warning: offOrigin ? "live grant: hub origin is not the grant's; controls off" : nil)
+          warning: offOrigin ? "live grant: hub origin is not the live page's; controls off" : nil)
       }
       return Outcome(liveURL: nil, failure: .unavailable, logLine: "live grant exchange: status=200 error=bad-body")
     }
@@ -165,7 +167,7 @@ public enum LiveGrant {
   public static func exchange(
     _ request: URLRequest, transport: Transport, now: Date = Date(), completion: @escaping (Outcome) -> Void
   ) {
-    transport.post(request) { completion(outcome(for: $0, now: now, grant: request.url)) }
+    transport.post(request) { completion(outcome(for: $0, now: now)) }
   }
 
   /// Short text over the still. Two languages, like `FallbackText`.

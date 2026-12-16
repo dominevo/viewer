@@ -315,7 +315,10 @@ final class NotificationService: UNNotificationServiceExtension {
     guard
       let request = HubRoute.request(
         .pipelineAnalytics, path: candidate.path, method: "GET", credentials: credentials, timeout: timeout)
-    else { throw AttachmentFailure.invalidPath }
+    else {
+      throw HubRoute.unavailableReason(path: candidate.path, credentials: credentials) == "insecure-endpoint"
+        ? AttachmentFailure.insecureEndpoint : AttachmentFailure.invalidPath
+    }
     let downloaded: Downloaded
     do {
       downloaded = try await Downloader(byteCap: candidate.byteCap, timeout: timeout).download(request)

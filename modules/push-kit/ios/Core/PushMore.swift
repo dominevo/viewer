@@ -9,7 +9,8 @@ public enum PushMore {
   public static let maxBodyBytes = 256 * 1024
 
   public static func request(path: String, credentials: ApiCredentials) -> URLRequest? {
-    HubRoute.request(.personalDevices, path: path, method: "GET", credentials: credentials, timeout: timeout)
+    guard HubRoute.segments(of: path, leading: ["push", "delivery"], count: 3...3) != nil else { return nil }
+    return HubRoute.request(.personalDevices, path: path, method: "GET", credentials: credentials, timeout: timeout)
   }
 
   /// `open` must be bound to the slot that opened the push: a ciphertext sealed for another slot fails there.
@@ -23,7 +24,7 @@ public enum PushMore {
       return trimmed
     }
     guard let credentials = credentials else { return keep("no-credentials") }
-    guard let request = request(path: raw, credentials: credentials) else { return keep("bad-path") }
+    guard let request = request(path: raw, credentials: credentials) else { return keep(HubRoute.unavailableReason(path: raw, credentials: credentials)) }
     let response: HTTPResponse
     do { response = try await http.exchange(request) } catch { return keep("network") }
     guard response.status == 200 else { return keep(HubRefusal.of(status: response.status, body: response.body).logReason) }

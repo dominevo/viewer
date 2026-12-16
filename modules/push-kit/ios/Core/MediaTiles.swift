@@ -98,7 +98,7 @@ public enum MediaHandOver {
         drops.append(Drop(kind: "other", reason: .unknownKind))
         continue
       }
-      guard HubRoute.segments(of: raw) != nil else {
+      guard HubRoute.segments(of: raw, leading: ["media"], count: 3...4) != nil else {
         drops.append(Drop(kind: kind.rawValue, reason: .badPath))
         continue
       }

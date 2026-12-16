@@ -40,7 +40,7 @@ final class RuleActionTests: XCTestCase {
 
   private func run(_ http: BodyHTTP, credentials: ApiCredentials? = nil) async -> ActionOutcome {
     let action = ActionModel(type: .rule, value: nil, title: "Close", ruleCode: "close-gate")
-    return await executor(http, credentials: credentials ?? creds).execute(action, notificationId: "d1", tapURL: nil)
+    return await executor(http, credentials: credentials ?? creds).execute(action, notificationId: "rule-1:trk-1:tgt-1", tapURL: nil)
   }
 
   func testRuleButtonPostsWithTheBearerHeaderOnly() async throws {
@@ -50,7 +50,7 @@ final class RuleActionTests: XCTestCase {
     XCTAssertEqual(outcome, .completed)
     let request = try XCTUnwrap(http.requests.first)
     XCTAssertEqual(request.httpMethod, "POST")
-    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/action/d1/close-gate")
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/action/rule-1%3Atrk-1%3Atgt-1/close-gate")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
     XCTAssertFalse(request.url?.absoluteString.contains("DEVICE-TOKEN") ?? true)
     XCTAssertNil(request.httpBody)

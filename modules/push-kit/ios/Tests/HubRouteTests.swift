@@ -16,6 +16,30 @@ final class HubRouteTests: XCTestCase {
     }
   }
 
+  func testTheHubsOutboxEntryIdIsOneSegmentOnEveryRoute() throws {
+    // `<ruleId>:<dedupRef>:<targetId>`; a rowid dedupRef also carries `@` (`<recordId>@<deviceId>:<recordAt>`).
+    for id in ["rule-1:trk-1:tgt-1", "rule-1:292786@7:1797070200000:tgt-1"] {
+      for path in ["media/\(id)/still", "media/\(id)/image/2", "live/7/\(id)", "push/delivery/\(id)"] {
+        XCTAssertEqual(HubRoute.segments(of: path)?.contains(id), true, path)
+        let namespace: HubRoute.Namespace = path.hasPrefix("push") ? .personalDevices : .pipelineAnalytics
+        let request = try XCTUnwrap(HubRoute.request(namespace, path: path, method: "GET", credentials: creds, timeout: 5), path)
+        let encoded = id.replacingOccurrences(of: ":", with: "%3A").replacingOccurrences(of: "@", with: "%40")
+        XCTAssertTrue(request.url?.absoluteString.contains("/" + encoded) ?? false, request.url?.absoluteString ?? "")
+        XCTAssertNil(request.url?.query)
+      }
+      let action = try XCTUnwrap(
+        HubRoute.request(.pipelineAnalytics, segments: ["action", id, "c1"], method: "POST", credentials: creds, timeout: 5))
+      XCTAssertEqual(action.url?.lastPathComponent, "c1")
+      XCTAssertEqual(action.url?.pathComponents.dropLast().last, id, "the hub decodes each segment")
+    }
+  }
+
+  func testTheReasonAnUnusableRequestGivesIsNamed() {
+    let clear = ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "T")
+    XCTAssertEqual(HubRoute.unavailableReason(path: "media/d1/still", credentials: clear), "insecure-endpoint")
+    XCTAssertEqual(HubRoute.unavailableReason(path: "media/../x", credentials: creds), "bad-path")
+  }
+
   func testRequestCarriesTheCredentialInTheHeaderNeverInTheURL() throws {
     let request = try XCTUnwrap(
       HubRoute.request(.pipelineAnalytics, path: "media/d1/still", method: "GET", credentials: creds, timeout: 7))

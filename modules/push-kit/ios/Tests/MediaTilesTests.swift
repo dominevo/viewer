@@ -110,10 +110,10 @@ final class MediaHandOverTests: XCTestCase {
 
   func testMediaRequestIsAGetWithTheBearerHeaderNeverInTheURL() throws {
     let credentials = ApiCredentials(endpoint: URL(string: "https://hub.example.com")!, token: "DEVICE-TOKEN")
-    let item = MediaItem(kind: .image, path: "media/d1/still/0")
+    let item = MediaItem(kind: .image, path: "media/rule-1:trk-1:tgt-1/still/0")
     let request = try XCTUnwrap(item.request(credentials: credentials, timeout: 20))
     XCTAssertEqual(request.httpMethod, "GET")
-    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/media/d1/still/0")
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/media/rule-1%3Atrk-1%3Atgt-1/still/0")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
     XCTAssertFalse(request.url?.absoluteString.contains("DEVICE-TOKEN") ?? true)
     XCTAssertNil(item.request(credentials: ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "T"), timeout: 20))

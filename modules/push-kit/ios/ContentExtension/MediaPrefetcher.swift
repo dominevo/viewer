@@ -49,7 +49,10 @@ final class MediaPrefetcher: @unchecked Sendable {
   func fetch(_ item: MediaItem) async throws -> URL {
     if let hit = cachedFile(for: item) { return hit }
     guard let credentials = credentials else { throw MediaFetchError.noCredentials }
-    guard let request = item.request(credentials: credentials, timeout: 20) else { throw MediaFetchError.badPath }
+    guard let request = item.request(credentials: credentials, timeout: 20) else {
+      throw HubRoute.unavailableReason(path: item.path, credentials: credentials) == "insecure-endpoint"
+        ? MediaFetchError.insecureEndpoint : MediaFetchError.badPath
+    }
     let downloaded = try await Downloader(byteCap: item.byteCap).download(request)
     let manager = FileManager.default
     try manager.createDirectory(
@@ -67,4 +70,5 @@ final class MediaPrefetcher: @unchecked Sendable {
 enum MediaFetchError: Error {
   case noCredentials
   case badPath
+  case insecureEndpoint
 }

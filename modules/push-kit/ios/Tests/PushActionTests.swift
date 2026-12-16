@@ -183,7 +183,7 @@ final class PushActionTests: XCTestCase {
 
   // MARK: more
 
-  private let moreURL = "push/delivery/d-abc"
+  private let moreURL = "push/delivery/rule-1:trk-1:tgt-1"
   private let creds = ApiCredentials(endpoint: URL(string: "https://hub.example.test")!, token: "DEVICE-TOKEN")
 
   private func trimmed() throws -> (PushPayload, [AnyHashable: Any]) {
@@ -208,7 +208,7 @@ final class PushActionTests: XCTestCase {
     XCTAssertEqual(result.notificationId, payload.notificationId)
     let request = try XCTUnwrap(http.requests.first)
     XCTAssertEqual(request.httpMethod, "GET")
-    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.test/addon/provider-personal-devices/push/delivery/d-abc")
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.test/addon/provider-personal-devices/push/delivery/rule-1%3Atrk-1%3Atgt-1")
     XCTAssertEqual(request.timeoutInterval, 4)
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer DEVICE-TOKEN")
     XCTAssertFalse(request.url?.absoluteString.contains("DEVICE-TOKEN") ?? true)

@@ -83,9 +83,23 @@ final class MediaSession {
       // Only the category is logged: no path, no URL, no credential.
       log.warning(
         "media item was not fetched",
-        ["kind": item?.kind.rawValue ?? "", "reason": refusal?.logReason ?? "\(error)"])
+        ["kind": item?.kind.rawValue ?? "", "reason": refusal?.logReason ?? Self.category(of: error)])
       set(id, refusal == .gone ? .gone : .failed)
     }
+  }
+
+  /// A category word for a failure that is not a hub refusal: never `"\(error)"`, a URLError describes its URL.
+  private static func category(of error: Error) -> String {
+    if let fetch = error as? MediaFetchError {
+      switch fetch {
+      case .noCredentials: return "no-credentials"
+      case .badPath: return "bad-path"
+      case .insecureEndpoint: return "insecure-endpoint"
+      }
+    }
+    if let url = error as? URLError { return "network-\(url.code.rawValue)" }
+    if let download = error as? DownloadError { return download.reason }
+    return "error"
   }
 
   private func set(_ id: String, _ state: State) {

@@ -11,6 +11,7 @@ struct AttachmentCandidate: Equatable {
 /// Why one attachment attempt produced no attachment; `reason` is what the log line carries.
 enum AttachmentFailure: Error, Equatable {
   case invalidPath
+  case insecureEndpoint
   case noCredentials
   case download(DownloadError)
   case unsupportedType
@@ -25,6 +26,7 @@ enum AttachmentFailure: Error, Equatable {
   var reason: String {
     switch self {
     case .invalidPath: return "invalid-path"
+    case .insecureEndpoint: return "insecure-endpoint"
     case .noCredentials: return "no-credentials"
     case .download(let error): return error.reason
     case .unsupportedType: return "bad-mime-or-extension"

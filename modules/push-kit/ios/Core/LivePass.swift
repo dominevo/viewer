@@ -143,7 +143,7 @@ public final class LivePassBroker {
     }
     guard let request = LiveGrant.request(path: path, credentials: credentials) else {
       lock.unlock()
-      return completion(LiveGrant.Outcome(liveURL: nil, failure: .unavailable, logLine: "live grant not requested: bad-path"))
+      return completion(LiveGrant.Outcome(liveURL: nil, failure: .unavailable, logLine: "live grant not requested: \(HubRoute.unavailableReason(path: path, credentials: credentials))"))
     }
     waiting[id] = [completion]
     lock.unlock()
