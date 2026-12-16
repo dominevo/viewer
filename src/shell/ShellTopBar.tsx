@@ -85,6 +85,7 @@ export const ShellTopBar = memo(function ShellTopBar({
       title={title}
       subtitle={declared?.subtitle}
       leftActions={declared?.leftActions}
+      leftActionsStyle={declared?.leftActionsStyle}
       actions={[...(declared?.actions ?? []), ...gear]}
       overflowActions={declared?.overflowActions}
       right={declared?.right}

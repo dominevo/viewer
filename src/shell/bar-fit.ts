@@ -10,6 +10,14 @@
  * lowest-`priority` actions go into `⋯` one at a time, which costs one slot of its own. The
  * badges never move.
  */
+import {
+  CARD_ACTION_GLYPH,
+  CARD_ACTION_WIDTH,
+  GLASS_ACTION_BAR_PADDING,
+  GLASS_BAR_EDGE,
+  GLASS_CAPTIONED_GAP,
+  GLASS_CAPTIONED_PADDING,
+} from "../components/camera-card-metrics.js";
 import { SPACING } from "../theme/tokens.js";
 import type { ShellActionDecl } from "./shell-frame-types.js";
 
@@ -66,6 +74,8 @@ export interface BarFitInput {
    * planning#1219): no gap between them, and the pill's own padding is added once.
    */
   readonly pill?: boolean;
+  /** The left actions share ONE glass pill too (`leftActionsStyle: 'bar'`, planning#1294). */
+  readonly leftPill?: boolean;
 }
 
 export interface BarFit {
@@ -76,8 +86,16 @@ export interface BarFit {
 }
 
 /** The glass pill's side padding (`GlassActionBar`), both sides, and the badges' own inset in it. */
-const PILL_CHROME_X = 2 * SPACING.sm;
+const PILL_CHROME_X = 2 * GLASS_ACTION_BAR_PADDING + GLASS_BAR_EDGE;
 const PILL_BADGES_INSET = 2 * SPACING.sm;
+
+/** A segment of the LEFT glass pill: the 44 pt hit, or its glyph and word when it carries a caption. */
+export function glassSegmentWidth(action: ShellActionDecl): number {
+  if (action.caption === undefined) return CARD_ACTION_WIDTH;
+  const text = action.caption.length * CAPTION_CHAR_PX;
+  const glyph = action.appearance === "badge" ? 0 : CARD_ACTION_GLYPH + GLASS_CAPTIONED_GAP;
+  return Math.max(CARD_ACTION_WIDTH, 2 * GLASS_CAPTIONED_PADDING + glyph + text);
+}
 
 /** What the bar needs in a row, spacer included at its 0 minimum. */
 export function barWidth(
@@ -86,9 +104,14 @@ export function barWidth(
   hasOverflow: boolean,
   rightWidth: number,
   pill = false,
+  leftPill = false,
 ): number {
   if (pill) {
-    const leading = [BAR_BACK_HIT - BAR_BACK_PULL, ...left.map(actionWidth)];
+    const leftGroup =
+      leftPill && left.length > 0
+        ? [left.map(glassSegmentWidth).reduce((sum, w) => sum + w, 0) + PILL_CHROME_X]
+        : left.map(actionWidth);
+    const leading = [BAR_BACK_HIT - BAR_BACK_PULL, ...leftGroup];
     const group = [
       // A pill segment is never narrower than its 44 pt hit (a word-only badge included).
       ...inline.map((a) => Math.max(BAR_HIT, actionWidth(a))),
@@ -121,18 +144,19 @@ function dropLowest(list: readonly ShellActionDecl[]): readonly ShellActionDecl[
 export function fitBarActions(input: BarFitInput): BarFit {
   const { available, left, actions, rightWidth } = input;
   const pill = input.pill === true;
+  const leftPill = input.leftPill === true;
   const pinned = input.pinned ?? [];
   let inline = actions;
   while (
     inline.length > 0 &&
-    barWidth(left, inline, inline.length < actions.length || pinned.length > 0, rightWidth, pill) >
+    barWidth(left, inline, inline.length < actions.length || pinned.length > 0, rightWidth, pill, leftPill) >
       available
   ) {
     inline = dropLowest(inline);
   }
   // The menu lists what moved in the order the bar declared it, then what is pinned there.
   const overflow = [...actions.filter((a) => !inline.includes(a)), ...pinned];
-  return { inline, overflow, used: barWidth(left, inline, overflow.length > 0, rightWidth, pill) };
+  return { inline, overflow, used: barWidth(left, inline, overflow.length > 0, rightWidth, pill, leftPill) };
 }
 
 /** The title keeps at least this much room before an action moves behind `⋯`. */

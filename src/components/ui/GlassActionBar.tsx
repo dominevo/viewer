@@ -19,12 +19,13 @@ import {
   CARD_ACTION_GLYPH,
   CARD_ACTION_SLOP,
   CARD_ACTION_WIDTH,
+  GLASS_ACTION_BAR_PADDING,
+  GLASS_CAPTIONED_GAP,
+  GLASS_CAPTIONED_PADDING,
 } from '../camera-card-metrics.js'
 import { GlassPressable } from './GlassButton.js'
 import { GlassSurface } from './GlassSurface.js'
 
-/** The pill's side padding: what the bar adds to the sum of its segments. */
-export const GLASS_ACTION_BAR_PADDING = SPACING.sm
 /** The dot on a narrowed glyph. */
 const DOT_SIZE = 8
 /** The word on a captioned segment. */
@@ -119,8 +120,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: SPACING.sm,
-    paddingHorizontal: SPACING.md,
+    gap: GLASS_CAPTIONED_GAP,
+    paddingHorizontal: GLASS_CAPTIONED_PADDING,
   },
   caption: { fontSize: CAPTION_FONT, fontWeight: TYPOGRAPHY.weight.bold },
   trailing: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.sm },

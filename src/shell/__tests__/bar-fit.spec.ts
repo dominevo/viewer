@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Calendar, Gauge, Lightbulb, Move, Settings, Video } from '../../lib/icons.js'
 import {
   actionWidth,
+  glassSegmentWidth,
   BAR_BACK_HIT,
   BAR_BADGE_MIN_WIDTH,
   BAR_CHIP_HEIGHT,
@@ -13,6 +14,14 @@ import {
   fitBarActions,
   type BarFitInput,
 } from '../bar-fit.js'
+import {
+  CARD_ACTION_GLYPH,
+  CARD_ACTION_WIDTH,
+  GLASS_ACTION_BAR_PADDING,
+  GLASS_BAR_EDGE,
+  GLASS_CAPTIONED_GAP,
+  GLASS_CAPTIONED_PADDING,
+} from '../../components/camera-card-metrics.js'
 import { SPACING } from '../../theme/tokens.js'
 import type { ShellActionDecl } from '../shell-frame-types.js'
 
@@ -69,16 +78,17 @@ describe('fitBarActions', () => {
   })
 
   it('the worst case at 390 pt (date pill, four controls, the HD badge, two status badges) fits on one line in 44 pt hits', () => {
-    // The phone draws the right controls in one glass pill; loose, at the true 8 pt gap, they do not fit.
+    // The phone draws the right controls in one glass pill whose edge is priced too (planning#1294):
+    // the lowest priority yields behind ⋯ rather than the pill running past the screen's edge.
     const fit = fitBarActions({ ...PHONE, actions: RIGHT, pill: true })
-    expect(fit.overflow).toEqual([])
+    expect(fit.overflow.map((a) => a.id)).toEqual(['linked', 'settings'])
     expect(fit.used).toBeLessThanOrEqual(PHONE.available)
   })
   it('a pinned action is behind the menu whatever the room, after what the fit moved, and the menu is paid for', () => {
     const roomy = fitBarActions({ ...PHONE, actions: RIGHT, rightWidth: 0, pinned: [CAMERA], pill: true })
     expect(roomy.overflow.map((a) => a.id)).toEqual(['camera'])
     const tight = fitBarActions({ ...PHONE, actions: RIGHT, pinned: [CAMERA], pill: true })
-    expect(tight.overflow.map((a) => a.id)).toEqual(['linked', 'camera'])
+    expect(tight.overflow.map((a) => a.id)).toEqual(['linked', 'settings', 'camera'])
     expect(tight.used).toBeLessThanOrEqual(PHONE.available)
     // The menu button costs a slot even when nothing the fit moved is in it.
     expect(roomy.used).toBeGreaterThan(
@@ -107,7 +117,7 @@ describe('pill mode (planning#1219): actions, ⋯ and badges share one glass pil
     const plain = fitBarActions({ ...PHONE, available: 1000, actions: RIGHT.slice(0, 3), rightWidth: 0 })
     const pill = fitBarActions({ ...PHONE, available: 1000, actions: RIGHT.slice(0, 3), rightWidth: 0, pill: true })
     // 3 actions: 2 inner gaps vanish, 2 * SPACING.sm of padding is added.
-    expect(pill.used).toBe(plain.used - 2 * BAR_TIGHT_GAP + 2 * SPACING.sm)
+    expect(pill.used).toBe(plain.used - 2 * BAR_TIGHT_GAP + 2 * GLASS_ACTION_BAR_PADDING + GLASS_BAR_EDGE)
   })
 
   it('still moves the lowest priorities behind ⋯ and never overflows the line', () => {
@@ -122,7 +132,29 @@ describe('pill mode (planning#1219): actions, ⋯ and badges share one glass pil
     const base = { ...PHONE, available: 1000, rightWidth: 0 }
     const loose = fitBarActions({ ...base, actions: badge })
     const pill = fitBarActions({ ...base, actions: badge, pill: true })
-    // loose: the chip is 36 wide; pill: 44 + the pill padding (2 * SPACING.sm), and no gap inside the pill.
-    expect(pill.used - loose.used).toBe(BAR_HIT - BAR_BADGE_MIN_WIDTH + 2 * SPACING.sm)
+    // loose: the chip is 36 wide; pill: 44 + the pill padding (its padding and edge), and no gap inside the pill.
+    expect(pill.used - loose.used).toBe(BAR_HIT - BAR_BADGE_MIN_WIDTH + 2 * GLASS_ACTION_BAR_PADDING + GLASS_BAR_EDGE)
+  })
+})
+
+describe('left glass pill (planning#1294): ‹ date › camera share one pill', () => {
+  const FOUR = [act('dayPrev', 0), LEFT[0] as ShellActionDecl, act('dayNext', 0), CAMERA]
+
+  it('prices the pill chrome once and drops the gaps between the left items', () => {
+    const base = { ...PHONE, available: 1000, left: FOUR, actions: RIGHT.slice(0, 1), rightWidth: 0, pill: true }
+    const loose = fitBarActions(base)
+    const glass = fitBarActions({ ...base, leftPill: true })
+    const segments = FOUR.map(glassSegmentWidth).reduce((a, b) => a + b, 0)
+    const looseSegments = FOUR.map(actionWidth).reduce((a, b) => a + b, 0)
+    expect(glass.used - loose.used).toBe(
+      segments - looseSegments - 3 * BAR_TIGHT_GAP + 2 * GLASS_ACTION_BAR_PADDING + GLASS_BAR_EDGE,
+    )
+  })
+
+  it('a captioned left segment costs its glyph, gap, padding and word', () => {
+    expect(glassSegmentWidth(act('x', 0))).toBe(CARD_ACTION_WIDTH)
+    expect(glassSegmentWidth(LEFT[0] as ShellActionDecl)).toBe(
+      2 * GLASS_CAPTIONED_PADDING + CARD_ACTION_GLYPH + GLASS_CAPTIONED_GAP + 'Today'.length * 8,
+    )
   })
 })

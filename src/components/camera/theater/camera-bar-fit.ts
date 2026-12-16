@@ -30,6 +30,8 @@ export interface CameraBarFitInput {
   readonly pinned?: readonly ShellActionDecl[]
   /** The actions and badges share one glass pill (planning#1219). */
   readonly pill?: boolean
+  /** The left actions share one glass pill too (planning#1294). */
+  readonly leftPill?: boolean
 }
 
 export interface CameraBarLayout {
@@ -47,13 +49,13 @@ function withDateCaption(left: readonly ShellActionDecl[], caption: string): rea
 }
 
 function layout(input: CameraBarFitInput, caption: string): CameraBarLayout {
-  const { available, actions, qualityLabel, rightWidth, pinned, pill } = input
+  const { available, actions, qualityLabel, rightWidth, pinned, pill, leftPill } = input
   const left = withDateCaption(input.left, caption)
   const captioned = actions.map((a) =>
     a.id === 'quality' && qualityLabel !== undefined ? { ...a, caption: qualityLabel } : a,
   )
   const run = (leftNow: readonly ShellActionDecl[]): BarFit =>
-    fitBarActions({ available, left: leftNow, actions: captioned, rightWidth, ...(pinned === undefined ? {} : { pinned }), ...(pill === true ? { pill } : {}) })
+    fitBarActions({ available, left: leftNow, actions: captioned, rightWidth, ...(pinned === undefined ? {} : { pinned }), ...(pill === true ? { pill } : {}), ...(leftPill === true ? { leftPill } : {}) })
   const fit = run(left)
   if (fit.used <= available) return { fit, left, dateCaption: caption }
   const bare = left.filter((a) => !DAY_ARROW_IDS.includes(a.id))

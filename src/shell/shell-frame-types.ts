@@ -59,6 +59,11 @@ export interface ShellHeaderSpec {
   readonly form?: "root" | "inner";
   /** Actions drawn at the LEFT, right after Back (a picture's navigation / context). */
   readonly leftActions?: readonly ShellActionDecl[];
+  /**
+   * `bar`: the left actions are drawn in ONE glass pill (`GlassActionBar`) instead of loose,
+   * the left twin of `actionsStyle` (planning#1294). Absent = loose glyphs.
+   */
+  readonly leftActionsStyle?: "bar";
   readonly actions?: readonly ShellActionDecl[];
   /**
    * `bar`: the actions, their `⋯` and `right` are drawn in one glass pill (`GlassActionBar`),

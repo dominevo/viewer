@@ -17,3 +17,15 @@ export const CARD_ACTION_HIT = CARD_ACTION_BAR_HEIGHT + 2 * CARD_ACTION_SLOP
 export const CARD_ACTION_GLYPH = 18
 /** The footer's own height: the bar and `SPACING.md` above and below. */
 export const CARD_FOOTER_HEIGHT = CARD_ACTION_BAR_HEIGHT + 2 * SPACING.md
+
+/**
+ * The glass action bar's chrome (`GlassActionBar`), shared with the bar-fit arithmetic so a
+ * shell header that draws two pills prices exactly what they add to their segments.
+ * The pill's side padding, per side.
+ */
+export const GLASS_ACTION_BAR_PADDING = SPACING.sm
+/** The glass surface's edge, both sides, rounded up (a hairline pair): wrong on the safe side. */
+export const GLASS_BAR_EDGE = 2
+/** A captioned segment's side padding, per side, and the gap between its glyph and its word. */
+export const GLASS_CAPTIONED_PADDING = SPACING.md
+export const GLASS_CAPTIONED_GAP = SPACING.sm

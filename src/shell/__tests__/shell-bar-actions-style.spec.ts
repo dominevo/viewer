@@ -28,12 +28,14 @@ const act = (id: string, icon: ShellActionDecl['icon'], onPress = () => undefine
   onPress,
 })
 
-function bar(props: { actionsStyle?: 'bar'; actions: readonly ShellActionDecl[]; overflow?: readonly ShellActionDecl[] }) {
+function bar(props: { actionsStyle?: 'bar'; leftActionsStyle?: 'bar'; leftActions?: readonly ShellActionDecl[]; actions: readonly ShellActionDecl[]; overflow?: readonly ShellActionDecl[] }) {
   return mountScreen(
     React.createElement(ShellBar, {
       testID: 'bar',
       railShown: false,
       actions: props.actions,
+      ...(props.leftActions === undefined ? {} : { leftActions: props.leftActions }),
+      ...(props.leftActionsStyle === undefined ? {} : { leftActionsStyle: props.leftActionsStyle }),
       overflowActions: props.overflow ?? [],
       right: React.createElement('span', { 'data-testid': 'badges' }, 'b'),
       ...(props.actionsStyle === undefined ? {} : { actionsStyle: props.actionsStyle }),
@@ -71,5 +73,35 @@ describe('ShellBar actionsStyle', () => {
     const { container } = bar({ actions: [act('linked', Lightbulb)] })
     expect(container.querySelector('[data-testid="bar-actions"]')).toBeNull()
     expect(container.querySelector('[data-testid="act-linked"]')).not.toBeNull()
+  })
+})
+
+describe('ShellBar leftActionsStyle (planning#1294)', () => {
+  const left = [act('dayPrev', Lightbulb), { ...act('date', Move), caption: 'Oggi', appearance: 'pill' as const }, act('camera', Settings)]
+
+  it('bar: the left actions share ONE glass pill, separate from the right one, and pressing works', () => {
+    const onPress = vi.fn()
+    const { container } = bar({
+      leftActionsStyle: 'bar',
+      actionsStyle: 'bar',
+      leftActions: [act('dayPrev', Lightbulb, onPress), ...left.slice(1)],
+      actions: [act('ptz', Move)],
+    })
+    const pill = container.querySelector('[data-testid="bar-left-actions"]')
+    expect(pill).not.toBeNull()
+    for (const id of ['dayPrev', 'date', 'camera']) {
+      expect(pill?.contains(container.querySelector(`[data-testid="act-${id}"]`))).toBe(true)
+    }
+    const right = container.querySelector('[data-testid="bar-actions"]')
+    expect(right).not.toBeNull()
+    expect(right?.contains(container.querySelector('[data-testid="act-date"]'))).toBe(false)
+    fireEvent.click(container.querySelector('[data-testid="act-dayPrev"]') as Element)
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
+  it('without the opt-in the left actions stay loose', () => {
+    const { container } = bar({ leftActions: left, actions: [act('ptz', Move)] })
+    expect(container.querySelector('[data-testid="bar-left-actions"]')).toBeNull()
+    expect(container.querySelector('[data-testid="act-date"]')).not.toBeNull()
   })
 })

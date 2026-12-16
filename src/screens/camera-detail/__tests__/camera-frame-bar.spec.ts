@@ -285,12 +285,16 @@ describe('room in the bar', () => {
     setTestViewport(PHONE_390)
     const root = await open()
     await settle()
-    // The arrows and the camera switch are the picture's navigation: all four stay in the bar. The
-    // room they take comes out of the controls at the right: at 390 pt both go behind ⋯.
+    // The arrows and the camera switch are the picture's navigation: all four stay in the bar, in
+    // ONE glass pill that has no gap between its segments (planning#1294). The room it takes comes
+    // out of the controls at the right (the fit specs pin which go behind ⋯); this camera has no
+    // badges, so at 390 pt both controls still fit.
     expect(byId(root, 'timeline-date-pill')?.textContent ?? '').toMatch(/^(Today|\d{1,2})$/)
     for (const id of LEFT) expect(has(root, id), id).toBe(true)
-    for (const id of RIGHT) expect(has(root, id), id).toBe(false)
-    expect(has(root, 'shell-top-bar-overflow')).toBe(true)
+    for (const id of RIGHT) expect(has(root, id), id).toBe(true)
+    expect(has(root, 'shell-top-bar-overflow')).toBe(false)
+    expect(byId(root, 'shell-top-bar-left-actions')).not.toBeNull()
+    expect(byId(root, 'shell-top-bar-actions')).not.toBeNull()
   })
 
   it('a narrower phone keeps the badges and puts the rest behind ⋯', async () => {

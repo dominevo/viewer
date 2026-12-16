@@ -110,6 +110,8 @@ export interface ShellBarProps {
   readonly subtitle?: string;
   /** Actions right after Back (a picture's navigation / context). */
   readonly leftActions?: readonly ShellActionDecl[];
+  /** `bar`: the left actions share ONE glass pill (planning#1294). Absent = loose. */
+  readonly leftActionsStyle?: "bar";
   /** The screen's actions, at the right. */
   readonly actions: readonly ShellActionDecl[];
   /**
@@ -141,6 +143,7 @@ export const ShellBar = memo(function ShellBar({
   title,
   subtitle,
   leftActions = [],
+  leftActionsStyle,
   actions,
   overflowActions,
   right,
@@ -184,11 +187,18 @@ export const ShellBar = memo(function ShellBar({
       ]}
     >
       {leading}
-      {leftActions.map((action) => (
-        <View key={action.id} ref={action.anchorRef} collapsable={false}>
-          <RootActionButton action={action} />
-        </View>
-      ))}
+      {leftActionsStyle === "bar" && leftActions.length > 0 ? (
+        <GlassActionBar
+          testID={`${testID}-left-actions`}
+          items={leftActions.map((a) => ({ ...a, onPress: () => { hapticTap(); a.onPress(); } }))}
+        />
+      ) : (
+        leftActions.map((action) => (
+          <View key={action.id} ref={action.anchorRef} collapsable={false}>
+            <RootActionButton action={action} />
+          </View>
+        ))
+      )}
       {logo}
       {hasTitle ? (
         <BarTitle title={title} subtitle={subtitle} badge={titleBadge} onPress={onTitlePress} />

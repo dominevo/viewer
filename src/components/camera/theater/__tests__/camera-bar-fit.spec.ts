@@ -197,3 +197,46 @@ describe('the day arrows yield first on a narrow line (planning#1294)', () => {
     }
   })
 })
+
+describe('both glass pills never exceed the line (planning#1294)', () => {
+  const FOUR_LEFT = [decl('dayPrev'), LEFT[0] as ShellActionDecl, decl('dayNext'), CAMERA]
+  const at = (windowWidth: number, badges: number) =>
+    fitCameraBar({
+      available: windowWidth - 2 * SPACING.lg,
+      left: FOUR_LEFT,
+      actions: ACTIONS,
+      qualityLabel: 'HD',
+      rightWidth: rightWidthOf(badges),
+      compactCaption: 'Yday',
+      dayCaption: '16',
+      pill: true,
+      leftPill: true,
+    })
+  for (const [windowWidth, badgeCases] of [[390, [0, 1, 2, 3]], [320, [0, 1]]] as const) {
+    for (const badges of badgeCases) {
+      it(`${windowWidth} pt, ${badges} badge(s): fits, the date and camera stay, the right yields behind the menu`, () => {
+        const layout = at(windowWidth, badges)
+        expect(layout.fit.used).toBeLessThanOrEqual(windowWidth - 2 * SPACING.lg)
+        const ids = layout.left.map((a) => a.id)
+        expect(ids).toContain('date')
+        expect(ids).toContain('camera')
+      })
+    }
+  }
+
+  it('pricing the left pill costs width the loose left did not: it can only move more behind the menu', () => {
+    const loose = fitCameraBar({
+      available: 390 - 2 * SPACING.lg,
+      left: FOUR_LEFT,
+      actions: ACTIONS,
+      qualityLabel: 'HD',
+      rightWidth: rightWidthOf(1),
+      compactCaption: 'Yday',
+      dayCaption: '16',
+      pill: true,
+    })
+    expect(at(390, 1).fit.overflow.length + (4 - at(390, 1).left.length)).toBeGreaterThanOrEqual(
+      loose.fit.overflow.length + (4 - loose.left.length),
+    )
+  })
+})
