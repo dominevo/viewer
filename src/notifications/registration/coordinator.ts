@@ -45,6 +45,13 @@ export interface RegistrationMeta {
   readonly appVersion?: string
   /** When this phone last registered to ask the hub for an extension credential (epoch ms): the pass's own throttle. */
   readonly credentialAskedAt?: number
+  /** The hub base the extension slot was last written with (planning#1285); absent or not https: ask again. */
+  readonly extensionBase?: string
+}
+
+/** The extensions call https only: a slot written with anything else, or with no recorded base, is stale. */
+export function extensionBaseStale(meta: RegistrationMeta): boolean {
+  return meta.extensionBase === undefined || !meta.extensionBase.startsWith('https://')
 }
 
 /** Where a hub's push key and registration live natively: its own slot, or the legacy one an earlier build wrote. */
@@ -335,6 +342,9 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     if (expiresAt === null || expiresAt === SLOT_REVOKED) {
       return sinceAsked >= CREDENTIAL_MISSING_RETRY_MS ? 'no extension credential in the slot' : null
     }
+    if (extensionBaseStale(meta)) {
+      return sinceAsked >= CREDENTIAL_EXPIRING_RETRY_MS ? 'extension credential base is not https' : null
+    }
     if (expiresAt - now > CREDENTIAL_RENEW_WITHIN_MS) return null
     return sinceAsked >= CREDENTIAL_EXPIRING_RETRY_MS ? `extension credential expires ${new Date(expiresAt).toISOString()}` : null
   }
@@ -358,7 +368,10 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     // The hub mints only when asked or when under half of the life is left: ask when the slot is empty or dead, and
     // never after a revoke (the device is gone there, the registration below re-creates it without a credential).
     const held = await deps.native.credentialExpiresAt?.(slot)
-    const askForCredential = held !== undefined && held !== SLOT_REVOKED && (held === null || held <= (deps.now ?? Date.now)())
+    const askForCredential =
+      held !== undefined &&
+      held !== SLOT_REVOKED &&
+      (held === null || held <= (deps.now ?? Date.now)() || (previous !== null && extensionBaseStale(previous)))
     if (askForCredential) deps.onInfo?.('registration: asking the hub for an extension credential', held === null ? 'slot empty' : 'slot expired')
     const result = await provider.register({
       ...(askForCredential ? { extensionCredential: 'missing' as const } : {}),
@@ -398,6 +411,11 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       appAttestKeyId: registration.appAttestKeyId,
       ...(perHub && slot.kind === 'legacy' ? { keySlot: 'legacy' as const } : {}),
       ...(appVersion === '' ? {} : { appVersion }),
+      ...(registration.extensionCredential !== undefined
+        ? { extensionBase: registration.extensionCredential.apiBaseUrl }
+        : previous?.extensionBase === undefined
+          ? {}
+          : { extensionBase: previous.extensionBase }),
     }
     try {
       const minted = registration.extensionCredential

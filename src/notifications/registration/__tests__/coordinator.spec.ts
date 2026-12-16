@@ -899,11 +899,40 @@ describe('hub extension credential (planning#1285)', () => {
   it('a registration that minted none writes nothing: the stored credential is kept', async () => {
     const t = credentialSetup()
     t.credentials.set('hub-a', NOW + 29 * DAY)
-    t.seedMeta('hub-a', { deviceId: 'dev-a', apnsToken: 'apns-1', keyFingerprint: 'fp-1', credentialAskedAt: NOW })
+    t.seedMeta('hub-a', { deviceId: 'dev-a', apnsToken: 'apns-1', keyFingerprint: 'fp-1', credentialAskedAt: NOW, extensionBase: 'https://hub.example' })
     t.provider.mintedCredential = null
     await t.coordinator.sync()
     expect(t.written).toEqual([])
     expect(t.credentials.get('hub-a')).toBe(NOW + 29 * DAY)
+  })
+
+  describe('the base the slot was written with (planning#1285)', () => {
+    const seed = (extensionBase?: string) => {
+      const t = credentialSetup()
+      t.credentials.set('hub-a', NOW + 29 * DAY)
+      t.seedMeta('hub-a', { deviceId: 'dev-a', apnsToken: 'apns-1', keyFingerprint: 'fp-1', credentialAskedAt: NOW - 2 * 60 * 60 * 1000, ...(extensionBase === undefined ? {} : { extensionBase }) })
+      return t
+    }
+    it.each([[undefined], ['http://192.0.2.9:4480']])('a fresh credential with base %s is asked for again, and the new base is recorded', async (base) => {
+      const t = seed(base)
+      t.provider.mintedCredential = minted(30)
+      await t.coordinator.sync()
+      expect(t.provider.registered).toHaveLength(1)
+      expect(t.provider.registered[0]).toMatchObject({ extensionCredential: 'missing' })
+      expect(t.getMeta()).toMatchObject({ extensionBase: 'https://hub.example' })
+    })
+    it('a fresh credential with an https base is left alone', async () => {
+      const t = seed('https://hub.example')
+      await t.coordinator.sync()
+      expect(t.provider.registered).toHaveLength(0)
+    })
+    it('a hub that still has no https base is asked at most once an hour', async () => {
+      const t = seed('http://192.0.2.9:4480')
+      t.provider.mintedCredential = null
+      await t.coordinator.sync()
+      await t.coordinator.sync()
+      expect(t.provider.registered).toHaveLength(1)
+    })
   })
 
   it('an install with no credential in its slot registers again, once, and logs why', async () => {
