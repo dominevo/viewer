@@ -87,12 +87,12 @@ describe('hub push api', () => {
       const api = answer({ extensionCredential: { token: 'tok', expiresAt: 1_900_000_000_000 } })
       expect(await api.registerPush(input)).toEqual({
         ok: true,
-        value: { extensionCredential: { token: 'tok', expiresAt: 1_900_000_000_000 } },
+        value: { extensionCredential: { token: 'tok', expiresAt: 1_900_000_000_000 }, mediaBase: null },
       })
     })
 
     it('an answer without one carries null: keep the stored credential', async () => {
-      expect(await answer({}).registerPush(input)).toEqual({ ok: true, value: { extensionCredential: null } })
+      expect(await answer({}).registerPush(input)).toEqual({ ok: true, value: { extensionCredential: null, mediaBase: null } })
     })
 
     it('a malformed or over-wide credential is dropped, never half-used', async () => {
@@ -102,7 +102,17 @@ describe('hub push api', () => {
         { token: 'tok', expiresAt: 'soon' },
         { token: 'tok', expiresAt: 1_900_000_000_000, session: 'viewer-session' },
       ]) {
-        expect(await answer({ extensionCredential: bad }).registerPush(input)).toEqual({ ok: true, value: { extensionCredential: null } })
+        expect(await answer({ extensionCredential: bad }).registerPush(input)).toEqual({ ok: true, value: { extensionCredential: null, mediaBase: null } })
+      }
+    })
+
+    it('carries the hub mediaBase when it is an https origin, null otherwise', async () => {
+      expect(await answer({ mediaBase: 'https://hub.example.com' }).registerPush(input)).toEqual({
+        ok: true,
+        value: { extensionCredential: null, mediaBase: 'https://hub.example.com' },
+      })
+      for (const bad of [null, '', 'http://hub.example.com', 'https://', 7]) {
+        expect(await answer({ mediaBase: bad }).registerPush(input)).toEqual({ ok: true, value: { extensionCredential: null, mediaBase: null } })
       }
     })
 

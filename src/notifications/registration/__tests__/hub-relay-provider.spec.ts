@@ -18,7 +18,7 @@ function ok<T>(value: T): HubPushResult<T> {
   return { ok: true, value }
 }
 
-function setup(options: { hubRegisterPush?: HubPushResult<HubRegisterPushAnswer>; extensionCredential?: HubExtensionCredential; hubBaseUrl?: string | null; relayStatus?: number; challengeStatus?: number; deleteStatus?: number } = {}) {
+function setup(options: { hubRegisterPush?: HubPushResult<HubRegisterPushAnswer>; extensionCredential?: HubExtensionCredential; mediaBase?: string | null; relayStatus?: number; challengeStatus?: number; deleteStatus?: number } = {}) {
   const hubCalls: Array<[string, unknown]> = []
   const hub: HubPushApi = {
     getPushRelayInfo: async () => ok({ relayBaseUrl: 'https://relay.example.test', hubId: 'hub-0001-aaaa' }),
@@ -28,7 +28,7 @@ function setup(options: { hubRegisterPush?: HubPushResult<HubRegisterPushAnswer>
     },
     registerPush: async (input) => {
       hubCalls.push(['registerPush', input])
-      return options.hubRegisterPush ?? ok({ extensionCredential: options.extensionCredential ?? null })
+      return options.hubRegisterPush ?? ok({ extensionCredential: options.extensionCredential ?? null, mediaBase: options.mediaBase === undefined ? 'https://hub.example.test' : options.mediaBase })
     },
     updatePush: async (input) => {
       hubCalls.push(['updatePush', input])
@@ -64,7 +64,6 @@ function setup(options: { hubRegisterPush?: HubPushResult<HubRegisterPushAnswer>
       installationId: async () => 'install-1',
       describe: () => ({ kind: 'phone', model: 'iPhone', osName: 'iOS', osVersion: '19', appVersion: '1.0' }),
     },
-    ...(options.hubBaseUrl === null ? {} : { hubBaseUrl: async () => options.hubBaseUrl ?? 'https://hub.example.test' }),
     onError,
     onInfo,
   })
@@ -116,8 +115,14 @@ describe('hub relay provider', () => {
     expect(result.ok && 'extensionCredential' in result.registration).toBe(false)
   })
 
-  it('a minted credential with no hub address to tell is not kept, and says so', async () => {
-    const t = setup({ extensionCredential: { token: 'x', expiresAt: 1_900_000_000_000 }, hubBaseUrl: null })
+  it('the credential is written with the base the hub answered, not one the app derives', async () => {
+    const t = setup({ extensionCredential: { token: 'x', expiresAt: 1_900_000_000_000 }, mediaBase: 'https://public.example.test' })
+    const result = await t.provider.register(REQUEST)
+    expect(result).toMatchObject({ ok: true, registration: { extensionCredential: { apiBaseUrl: 'https://public.example.test' } } })
+  })
+
+  it('a minted credential with a null mediaBase is not kept, and says so', async () => {
+    const t = setup({ extensionCredential: { token: 'x', expiresAt: 1_900_000_000_000 }, mediaBase: null })
     const result = await t.provider.register(REQUEST)
     expect(result.ok && 'extensionCredential' in result.registration).toBe(false)
     expect(t.onInfo).toHaveBeenCalledWith('extension credential not kept', 'no https hub base for the extensions')

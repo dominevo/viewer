@@ -6,7 +6,7 @@
  * it lives in a local of `register` only. When the hub step fails, the relay device just created is revoked with
  * that same credential, so a failed registration leaves nothing sending to this phone.
  */
-import type { HubDeviceDescription, HubExtensionCredential, HubPushApi } from './hub-push-calls.js'
+import type { HubDeviceDescription, HubPushApi, HubRegisterPushAnswer } from './hub-push-calls.js'
 import type {
   ExtensionCredential,
   PushCallTokenResult,
@@ -32,8 +32,6 @@ export interface HubRelayProviderDeps {
   readonly attest: RelayAttestPort
   readonly fetch: RelayFetch
   readonly identity: PersonalDeviceIdentity
-  /** An https hub base the extensions can call (planning#1285). Absent or null: none to hand out. */
-  readonly hubBaseUrl?: () => Promise<string | null>
   readonly onError: (message: string, error: unknown) => void
   /** Which step of a register pass failed, and whether the undo ran. No token, key or credential. */
   readonly onInfo?: (message: string, detail: unknown) => void
@@ -58,10 +56,10 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
     }
   }
 
-  /** Only the credential's token and expiry are the hub's; the address is this app's own view of the hub. */
-  async function credentialOf(minted: HubExtensionCredential | null): Promise<{ extensionCredential?: ExtensionCredential }> {
+  /** The credential and the https base it is written with are both the hub's answer (`mediaBase`); the app derives nothing. */
+  function credentialOf(answer: HubRegisterPushAnswer): { extensionCredential?: ExtensionCredential } {
+    const { extensionCredential: minted, mediaBase: apiBaseUrl } = answer
     if (minted === null) return {}
-    const apiBaseUrl = (await deps.hubBaseUrl?.()) ?? null
     if (apiBaseUrl === null) {
       deps.onInfo?.('extension credential not kept', 'no https hub base for the extensions')
       return {}
@@ -134,7 +132,7 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
           keyFingerprint: request.keyFingerprint,
           relayDeviceId,
           appAttestKeyId,
-          ...(await credentialOf(stored.value.extensionCredential)),
+          ...credentialOf(stored.value),
         },
       }
     },

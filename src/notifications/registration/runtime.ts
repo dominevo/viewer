@@ -31,7 +31,6 @@ import { retryRemovedHubRevokes, revokeOnRemove, type RemovedHubDeps } from './r
 import { createRemovedHubSession } from './removed-hub-wire.js'
 import { selectRegistrationProvider } from './provider-selection.js'
 import { createBucketCacheRefresher } from './bucket-cache.js'
-import { resolveExtensionBase } from './extension-base.js'
 import { createBucketImageDownloader, type HubHttpSession } from './bucket-image-download.js'
 import type { RelayAttestPort, RelayFetch } from './relay-client.js'
 
@@ -274,7 +273,6 @@ export async function resolveRegistrationProvider(): Promise<PushRegistrationPro
         attest: lazyAttestPort(),
         fetch: relayFetch,
         identity: createPersonalDeviceIdentity(),
-        hubBaseUrl: () => resolveExtensionBase({ current: () => hubHttpGetter?.()?.serverUrl ?? null }),
         onError: (message, error) => {
           log.warn('notifications', message, { error: error instanceof Error ? error.message : String(error) })
         },

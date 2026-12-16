@@ -31,6 +31,15 @@ export type HubExtensionCredential = z.infer<typeof extensionCredentialSchema>
 /** What `registerPush` answered: the credential when one was minted now, else null. A malformed one is null too. */
 export interface HubRegisterPushAnswer {
   readonly extensionCredential: HubExtensionCredential | null
+  /**
+   * The https base the hub tells the extensions to call (its `publicEndpoint`), or null: unresolved, plain http, an
+   * older hub that does not say, or anything that is not an https origin. The app never derives one itself.
+   */
+  readonly mediaBase: string | null
+}
+
+export function parseMediaBase(raw: unknown): string | null {
+  return typeof raw === 'string' && raw.startsWith('https://') && raw.length > 'https://'.length ? raw : null
 }
 
 export function parseExtensionCredential(raw: unknown): HubExtensionCredential | null {
@@ -157,7 +166,10 @@ export function createHubPushApi(client: Client): HubPushApi {
       mutation(async () => {
         const answer = await capMutateOrThrow(client, 'personalDeviceApp', 'registerPush', input)
         if (answer.ok !== true) return null
-        return { extensionCredential: parseExtensionCredential(Reflect.get(answer, 'extensionCredential')) }
+        return {
+          extensionCredential: parseExtensionCredential(Reflect.get(answer, 'extensionCredential')),
+          mediaBase: parseMediaBase(Reflect.get(answer, 'mediaBase')),
+        }
       }),
     updatePush: (input) =>
       mutation(async () => ((await capMutateOrThrow(client, 'personalDeviceApp', 'updatePush', input)).ok === true ? true : null)),
