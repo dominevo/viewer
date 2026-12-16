@@ -130,6 +130,36 @@ describe('what the bar draws at a phone width', () => {
   })
 })
 
+describe('a held clip at 375 pt keeps Previous / Next clip', () => {
+  const clip = { clipHeld: true, onClipPrev: NOOP, onClipNext: NOOP } as const
+
+  it('paused: the frame steps drop, the clip pair stays', () => {
+    const root = mountBar(375, clip)
+    expect(has(root, 'Previous clip')).toBe(true)
+    expect(has(root, 'Next clip')).toBe(true)
+    expect(has(root, 'Previous frame')).toBe(false)
+    expect(has(root, 'Next frame')).toBe(false)
+  })
+
+  it('playing: the clip pair stays', () => {
+    const root = mountBar(375, { ...clip, paused: false })
+    expect(has(root, 'Previous clip')).toBe(true)
+    expect(has(root, 'Next clip')).toBe(true)
+  })
+
+  it('the fit never drops the clip pair at any width the bar can have', () => {
+    const host = { chip: true, jog: true, jogIsClip: true, step: true, trailing: 'split' } as const
+    for (const width of [256, 300, 375, 390]) expect(playbackBarFit(width, host).jog, String(width)).toBe(true)
+    expect(playbackBarFit(375, host)).toEqual({ jog: true, step: false })
+    expect(estimateRowWidth(host, playbackBarFit(375, host))).toBeLessThanOrEqual(playbackBarRoom(375))
+  })
+
+  it('without a clip, 375 pt paused still drops the +-10 s first', () => {
+    expect(has(mountBar(375), '−10s')).toBe(false)
+    expect(has(mountBar(375), 'Previous frame')).toBe(true)
+  })
+})
+
 describe('a held clip', () => {
   it('turns the +-10 s pair into previous / next clip', () => {
     const onClipPrev = vi.fn()

@@ -16,12 +16,15 @@
  * the controls the mode offers can leave at all:
  *
  *  1. the +-10 s jog (the day tape still scrubs; while paused the frame steps
- *     stay — they are the verb a paused frame needs);
+ *     stay - they are the verb a paused frame needs);
  *  2. the frame steps (the rarest verb).
  *
- * Everything else — LIVE, the speed/quality chip, play, the export button — is
- * never dropped; the floor is the narrowest overlay panel
- * (`ONDEMAND_MIN_WIDTH`).
+ * A held clip is the exception: the pair is then Previous / Next clip, and
+ * nothing else can reach those verbs, so it is NEVER dropped. The frame steps
+ * leave first instead (`jogIsClip`).
+ *
+ * LIVE, the speed/quality chip, play and the export button are never dropped;
+ * the floor is the narrowest overlay panel (`ONDEMAND_MIN_WIDTH`).
  */
 
 /** The side buttons of the transport and the export face: 36 pt. */
@@ -64,6 +67,8 @@ export interface PlaybackBarHost {
   readonly chip: boolean
   /** The mode offers the +-10 s jog (or prev / next clip). */
   readonly jog: boolean
+  /** The pair is Previous / Next clip (a clip is held): it is never dropped. */
+  readonly jogIsClip?: boolean
   /** The mode offers the frame steps (recorded and paused, the surface can step). */
   readonly step: boolean
   readonly trailing: PlaybackBarTrailing
@@ -118,17 +123,23 @@ export function estimateRowWidth(host: PlaybackBarHost, fit: PlaybackBarFit): nu
 
 /**
  * Which controls the row keeps at `width`. The jog goes first, then the frame
- * steps; nothing else is ever dropped.
+ * steps; with a clip held the frame steps go first and the clip pair stays.
  */
 export function playbackBarFit(width: number, host: PlaybackBarHost): PlaybackBarFit {
   const room = playbackBarRoom(width)
-  const ladder: readonly PlaybackBarFit[] = [
-    { jog: host.jog, step: host.step },
-    { jog: false, step: host.step },
-    { jog: false, step: false },
-  ]
+  const ladder: readonly PlaybackBarFit[] =
+    host.jogIsClip === true
+      ? [
+          { jog: host.jog, step: host.step },
+          { jog: host.jog, step: false },
+        ]
+      : [
+          { jog: host.jog, step: host.step },
+          { jog: false, step: host.step },
+          { jog: false, step: false },
+        ]
   for (const rung of ladder) {
     if (estimateRowWidth(host, rung) <= room) return rung
   }
-  return { jog: false, step: false }
+  return { jog: host.jogIsClip === true && host.jog, step: false }
 }

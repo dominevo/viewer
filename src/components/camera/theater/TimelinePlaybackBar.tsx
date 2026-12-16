@@ -405,13 +405,14 @@ export function TimelinePlaybackBar({
 
   /**
    * What the ROOM allows (`playback-bar-fit.ts`): the row is one row at fixed
-   * points, so the +-10 s jog and then the frame steps leave when the sum is
+   * points, so the +-10 s jog and then the frame steps (with a clip held: the frame steps only) leave when the sum is
    * wider than the container (`ui.width`; outside a provider the reference
    * width, which loses nothing).
    */
   const fit = playbackBarFit(ui.width, {
     chip: chipOffered,
     jog: layout.showJog,
+    jogIsClip: steppingClips,
     step: layout.showStep,
     trailing,
   })
