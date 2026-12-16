@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.125',
+    date: '2026-12-16',
+    notes: {
+      en: [
+        'Notification live view: talk back through the camera with the mic button.',
+        'Notification controls show the same device icons as the app.',
+      ],
+      it: [
+        'Diretta nella notifica: parla dalla camera con il pulsante microfono.',
+        'I controlli nella notifica mostrano le stesse icone dell\'app.',
+      ],
+    },
+  },
+  {
     version: '0.1.124',
     date: '2026-12-16',
     notes: {
