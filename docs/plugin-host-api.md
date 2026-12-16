@@ -466,3 +466,21 @@ useKitSharedFiles(inboxId: string | null): { files: readonly KitPickedFile[]; st
 - Lifetime: the inbox folder is deleted when every handle of it is released, and any inbox older than 24 h is deleted when the app starts. Release what the app has finished with (uploaded or dismissed). Calling the hook twice for one inbox answers the same handles.
 - Not available on the web: a share target needs the native app, so `status` is `gone` there.
 
+## Host API 16
+
+API 16 adds no module id: it adds kit exports and props for a plugin `Timeline` (planning#1288). An app that uses them declares `hostApi: 16`; an older viewer lacks them (detect `useKitShareMedia` by presence; an unknown `Timeline` prop is ignored there).
+
+```
+useKitShareMedia(): { share(request: { url: string; fileName?: string; mimeType?: string }): Promise<'shared' | 'downloaded' | 'failed'> }
+Timeline props (all optional, additive):
+  thumbRow?: boolean                      // default: merge || onLongPressEntry !== undefined
+  zoomControls?: boolean                  // the camera timeline's range - and +; zoomIndex is the start
+  onLongPressEntry?: (item: TimelineItem) => void
+```
+
+- `thumbRow`: a card is the camera timeline's horizontally scrollable row, one thumbnail per entry of the cluster. `renderThumb` is called per entry (with the smaller panel size) and `onItemPress` names the entry pressed, not the cluster's anchor. `false` keeps the single 16:9 picture.
+- `zoomControls`: draws the same glass `-` range `+` as the camera timeline, stepping the same ladder (`stepZoomIndex`). The Timeline keeps the level itself; a changed `zoomIndex` prop resets it.
+- `onLongPressEntry`: a hold on one thumbnail (450 ms, with the camera's growing-pill feedback). The camera's action menu never opens on a plugin timeline. Offer share here with `useKitShareMedia`, or save with `useMediaDownload`.
+- `useKitShareMedia().share`: fetches `url` (absolute, or a hub path) with the hub credential the platform needs, then opens the system share sheet (native) or Web Share / a download (web). `fileName` defaults to the URL's last path segment, `mimeType` to the extension's (else `image/jpeg`). Never throws: `failed` means the person got nothing.
+- `SegmentedTabs` pills now share one height and, when they fit, one width (no new prop).
+

@@ -29,6 +29,7 @@ import type { LogViewLine } from '../../components/ui/log-view-model.js'
 import { KitRichText } from '../KitRichText.js'
 import { useKitClipboard } from '../kit-clipboard.js'
 import { useKitShareFile } from '../kit-share-file.js'
+import { useKitShareMedia } from '../kit-share-media.js'
 import { Timeline, type TimelineThumbArgs } from '../../components/camera/theater/core/Timeline.js'
 import type { TimelineItem } from '../../components/camera/theater/timeline-item.js'
 
@@ -85,12 +86,14 @@ const RICH_SAMPLE = 'A <b>person</b> was seen at the <i>front door</i>.<br>See <
 export function KitShowroomScreen(): React.JSX.Element {
   const clipboard = useKitClipboard()
   const file = useKitShareFile()
+  const media = useKitShareMedia()
   const [actionResult, setActionResultText] = useState('')
   const setActionResult = (what: string, outcome: boolean | string): void => setActionResultText(`${what}: ${String(outcome)}`)
   const { colors } = useTheme()
   useShellHeader({ title: 'Kit showroom', back: 'auto' })
   const [tab, setTab] = useState('nodes')
   const [many, setMany] = useState('a')
+  const [view, setView] = useState('timeline')
   const [query, setQuery] = useState('')
   const [multi, setMulti] = useState<readonly string[]>(['online'])
   const [single, setSingle] = useState<readonly string[]>([])
@@ -151,6 +154,11 @@ export function KitShowroomScreen(): React.JSX.Element {
           options={[{ id: 'nodes', label: 'Nodes' }, { id: 'addons', label: 'Addons', count: 12 }, { id: 'logs', label: 'Logs', disabled: true }]}
           value={tab}
           onChange={setTab}
+        />
+        <SegmentedTabs
+          options={[{ id: 'timeline', label: 'Timeline' }, { id: 'list', label: 'List' }]}
+          value={view}
+          onChange={setView}
         />
         <SegmentedTabs
           options={['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, label: `Section ${id.toUpperCase()}`, count: id === 'c' ? 0 : null }))}
@@ -215,7 +223,10 @@ export function KitShowroomScreen(): React.JSX.Element {
             items={TIMELINE_ITEMS}
             window={TIMELINE_WINDOW}
             zoomIndex={2}
+            zoomControls
+            merge
             flat
+            onLongPressEntry={(item) => void media.share({ url: `/showroom/${item.id}.jpg` }).then((outcome) => setActionResult('share', outcome))}
             renderThumb={TimelineThumb}
             captionFor={(item) => item.caption ?? item.kind}
             filters={{ label: 'Filters', active: false, render: (close) => <Button label="Close filters" kind="secondary" onPress={close} /> }}

@@ -14,6 +14,7 @@ import '../../../app/i18n.js'
 vi.stubGlobal('__DEV__', true)
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 vi.mock('../../../shell/use-shell-header.js', () => ({ useShellHeader: () => undefined }))
+vi.mock('../../kit-hub-url.js', () => ({ useHubUrl: () => (path: string) => path, useAuthHeaders: () => () => undefined }))
 
 import { KitShowroomScreen } from '../KitShowroomScreen.js'
 
