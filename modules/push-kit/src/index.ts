@@ -23,6 +23,11 @@ export interface PushRegistration {
   readonly apiEndpoint?: string
   /** Bearer token for the API actions. Absent: those buttons are not shown. */
   readonly accessToken?: string
+  /**
+   * Epoch ms. Present: the token is a hub EXTENSION credential (scoped, with a life), and the extensions treat it so.
+   * Never send it to a binary without `readCredentialExpiry`: an older one would read it as a general API token.
+   */
+  readonly expiresAt?: number
 }
 
 /** The public half of the on-device push key; the private half never leaves the native module. */
@@ -95,6 +100,8 @@ interface PushKitNative {
   listBucketImages?(): Promise<string[]>
   pruneBucketImages?(keep: string[]): Promise<number>
   writeRegistration(registration: PushRegistration & { hubKey?: string }): Promise<void>
+  /** Absent on a binary built before the hub extension credential existed. */
+  readCredentialExpiry?(options?: { hubKey?: string }): Promise<number | null>
   clearRegistration(options?: { hubKey?: string; all?: boolean }): Promise<void>
   /** Absent on a binary built before the on-device key existed. */
   ensurePushKey?(options: { rotate: boolean; hubKey?: string }): Promise<PushPublicKey>
@@ -125,6 +132,15 @@ function slotOf(hubKey: PushKeyHub): { hubKey?: string } {
 /** Replaces one server's endpoint and token; an omitted optional removes its old value. Never touches the key. */
 export async function writeRegistration(hubKey: PushKeyHub, registration: PushRegistration): Promise<void> {
   await native?.writeRegistration(supportsKeySlots ? { ...registration, ...slotOf(hubKey) } : registration)
+}
+
+/**
+ * When one server's extension credential expires (epoch ms), `null` when the slot holds none (never written, or an
+ * extension dropped it after the hub refused it), `undefined` on a binary that cannot hold one.
+ */
+export async function readCredentialExpiry(hubKey: PushKeyHub): Promise<number | null | undefined> {
+  if (native?.readCredentialExpiry === undefined) return undefined
+  return (await native.readCredentialExpiry(supportsKeySlots ? slotOf(hubKey) : undefined)) ?? null
 }
 
 /**

@@ -21,6 +21,7 @@ struct ResetOptions: Record {
 struct RegistrationRecord: Record {
   @Field var apiEndpoint: String?
   @Field var accessToken: String?
+  @Field var expiresAt: Double?
   @Field var hubKey: String?
 }
 
@@ -33,7 +34,7 @@ public final class PushKitModule: Module {
     Name("PushKit")
 
     // Marks a binary that keeps one key and registration per server; an older one lacks it and the JS stays on one slot.
-    Constants(["keySlotsVersion": 1])
+    Constants(["keySlotsVersion": 1, "extensionCredentialVersion": 1])
 
     OnCreate {
       // No custom AppDelegate: the kit rides the notification center manager
@@ -106,7 +107,14 @@ public final class PushKitModule: Module {
     AsyncFunction("writeRegistration") { (record: RegistrationRecord) throws in
       let config = try Self.config()
       try RegistrationStore(config: config, slot: Self.slot(record.hubKey)).write(
-        Registration(apiEndpoint: record.apiEndpoint, accessToken: record.accessToken))
+        Registration(apiEndpoint: record.apiEndpoint, accessToken: record.accessToken, expiresAt: record.expiresAt))
+    }
+
+    // When one server's extension credential expires (epoch ms), or nil: none held, or the hub dropped it.
+    AsyncFunction("readCredentialExpiry") { (options: SlotOptions?) throws -> Double? in
+      let config = try Self.config()
+      let date = try RegistrationStore(config: config, slot: Self.slot(options?.hubKey)).credentialExpiresAt()
+      return date.map { $0.timeIntervalSince1970 * 1000 }
     }
 
     // The private key is made here and never leaves: only the public JWK and its fingerprint come back.

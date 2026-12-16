@@ -97,14 +97,13 @@ final class NotificationService: UNNotificationServiceExtension {
         }, log: log)
     }
     content.userInfo[PushKitUserInfo.slot] = slot.id
-    let registration = RegistrationStore(config: config, slot: slot)
     log.info(LogRedaction.summary(of: payload))
     if payload.droppedActionCount > 0 {
       log.warning("actions with an unknown type were dropped", ["count": payload.droppedActionCount])
     }
 
     apply(payload, to: content)
-    let token = (try? registration.accessToken()) ?? nil
+    let token = ApiCredentials.storedForApiActions(config: config, slot: slot)?.token
     await registerButtons(payload, config: config, token: token, content: content)
     handOverLive(payload, to: content)
     handOverMedia(payload, to: content)
@@ -115,6 +114,13 @@ final class NotificationService: UNNotificationServiceExtension {
     if let hash = bucket?.assetHash, let imageStore = imageStore {
       await BucketImageFetch.ensure(
         hash: hash, store: imageStore, credentials: ApiCredentials.stored(config: config, slot: slot),
+        onCredentialRefused: { refusal, token in
+          let registration = RegistrationStore(config: config, slot: slot)
+          switch refusal {
+          case .drop: try? registration.clearCredential(ifToken: token)
+          case .rotated: try? registration.markCredentialExpired(ifToken: token)
+          }
+        },
         http: URLSessionHTTP(session: URLSessionHTTP.makeSession(request: BucketImageFetch.timeout, resource: BucketImageFetch.timeout)),
         log: log)
     }

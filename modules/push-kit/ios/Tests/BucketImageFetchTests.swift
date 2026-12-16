@@ -47,7 +47,9 @@ final class BucketImageFetchTests: XCTestCase {
 
   func testRefusalsAndTimeoutsWriteNothing() async {
     let cases: [(Result<HTTPResponse, Error>, String)] = [
-      (.success(HTTPResponse(status: 401, body: Data())), "http-401"),
+      (.success(HTTPResponse(status: 403, body: Data())), "http-403"),
+      (.success(HTTPResponse(status: 429, body: Data())), "rate-limited"),
+      (.success(HTTPResponse(status: 401, body: Data())), "credential-unknown"),
       (.failure(URLError(.timedOut)), "timeout"),
       (.success(HTTPResponse(status: 200, body: Data("GIF89a".utf8))), "not-png"),
       (.success(HTTPResponse(status: 200, body: png + Data(count: BucketImageStore.maxBytes))), "too-large"),

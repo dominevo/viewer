@@ -6,10 +6,13 @@ import Foundation
 public struct Registration: Equatable {
   public let apiEndpoint: String?
   public let accessToken: String?
+  /// Epoch milliseconds. Present: the token is a hub extension credential with a life of its own.
+  public let expiresAt: Double?
 
-  public init(apiEndpoint: String? = nil, accessToken: String? = nil) {
+  public init(apiEndpoint: String? = nil, accessToken: String? = nil, expiresAt: Double? = nil) {
     self.apiEndpoint = apiEndpoint
     self.accessToken = accessToken
+    self.expiresAt = expiresAt
   }
 }
 
@@ -36,20 +39,44 @@ public struct RegistrationStore {
   public func accessToken() throws -> String? { try string(slot.scoped(config.authService)) }
   public func apiEndpoint() throws -> String? { try string(slot.scoped(config.apiEndpointService)) }
 
+  /// When the slot's extension credential expires, or nil when the slot holds none (or a pre-expiry token).
+  public func credentialExpiresAt() throws -> Date? {
+    guard let text = try string(slot.scoped(config.credentialExpiryService)), let ms = Double(text) else { return nil }
+    return Date(timeIntervalSince1970: ms / 1000)
+  }
+
   /// Replaces the endpoint and the token: an absent optional removes its item,
   /// so a token from a previous account cannot outlive a new registration.
   /// Never touches the key items.
   public func write(_ registration: Registration) throws {
     try put(registration.apiEndpoint, service: slot.scoped(config.apiEndpointService))
     try put(registration.accessToken, service: slot.scoped(config.authService))
+    try put(registration.expiresAt.map { String(Int64($0)) }, service: slot.scoped(config.credentialExpiryService))
     try PushKeyIndex(config: config, store: store).add(slot)
+  }
+
+  /// The hub refused the credential for good (revoked, expired): endpoint, token and expiry go, the keys stay.
+  /// `ifToken`: only while the slot still holds the token that was refused, so a credential the app has just
+  /// written (it mints in the foreground while an extension runs) is never deleted by the answer to the old one.
+  public func clearCredential(ifToken: String? = nil) throws {
+    if let expected = ifToken, try accessToken() != expected { return }
+    for service in [config.authService, config.apiEndpointService, config.credentialExpiryService] {
+      try store.remove(service: slot.scoped(service))
+    }
+  }
+
+  /// The hub rotated the credential: this copy is dead, but the slot stays marked as an extension credential (so no
+  /// API reader picks the token up) and the app sees an expiry in the past and registers again.
+  public func markCredentialExpired(ifToken: String? = nil) throws {
+    if let expected = ifToken, try accessToken() != expected { return }
+    try put("1", service: slot.scoped(config.credentialExpiryService))
   }
 
   /// Removes this slot's registration and keys only; another server's slot stays.
   public func clear() throws {
     for service in [
       config.privateKeyService, config.privateKeyNextService, config.privateKeyPrevService,
-      config.authService, config.apiEndpointService,
+      config.authService, config.apiEndpointService, config.credentialExpiryService,
     ] {
       try store.remove(service: slot.scoped(service))
     }

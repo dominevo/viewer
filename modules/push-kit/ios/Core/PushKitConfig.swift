@@ -114,4 +114,7 @@ public struct PushKitConfig: Equatable {
   public var appAttestKeyService: String { "\(servicePrefix)-appattest-key-id" }
   public var authService: String { "\(servicePrefix)-auth" }
   public var apiEndpointService: String { "\(servicePrefix)-api-endpoint" }
+  /// When the credential in the same slot stops being valid (epoch milliseconds, text). Its presence is what marks the
+  /// slot's token as a hub EXTENSION credential (planning#1285): scoped to a few read routes, never an API token.
+  public var credentialExpiryService: String { "\(servicePrefix)-auth-expires" }
 }

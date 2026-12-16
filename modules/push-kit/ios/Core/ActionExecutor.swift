@@ -62,18 +62,39 @@ public struct URLSessionHTTP: HTTPSending {
 public struct ApiCredentials: Equatable {
   public let endpoint: URL
   public let token: String
-  public init(endpoint: URL, token: String) {
+  /// Set when the token is a hub EXTENSION credential (planning#1285): scoped to a few read routes, with a life.
+  public let expiresAt: Date?
+  public init(endpoint: URL, token: String, expiresAt: Date? = nil) {
     self.endpoint = endpoint
     self.token = token
+    self.expiresAt = expiresAt
   }
 
-  /// The endpoint and token the app registered for `slot`, read only (a refresh in an extension would race the app).
+  public var isExtensionCredential: Bool { expiresAt != nil }
+
+  public func isExpired(at now: Date) -> Bool { expiresAt.map { $0 <= now } ?? false }
+
+  /// What is in the slot, whatever kind (read only: a refresh in an extension would race the app).
   public static func stored(config: PushKitConfig, slot: PushSlot) -> ApiCredentials? {
-    let registration = RegistrationStore(config: config, slot: slot)
+    stored(from: RegistrationStore(config: config, slot: slot))
+  }
+
+  static func stored(from registration: RegistrationStore) -> ApiCredentials? {
     guard let token = (try? registration.accessToken()) ?? nil, let endpoint = (try? registration.apiEndpoint()) ?? nil,
       let url = URL(string: endpoint), AttachmentPolicy.isDownloadable(url)
     else { return nil }
-    return ApiCredentials(endpoint: url, token: token)
+    return ApiCredentials(endpoint: url, token: token, expiresAt: (try? registration.credentialExpiresAt()) ?? nil)
+  }
+
+  /// What the notification API buttons (`/api/v1/...`) may use: an extension credential is NOT an API token, so a slot
+  /// holding one yields nothing here and those buttons behave exactly as before the credential existed.
+  public static func storedForApiActions(config: PushKitConfig, slot: PushSlot) -> ApiCredentials? {
+    storedForApiActions(from: RegistrationStore(config: config, slot: slot))
+  }
+
+  static func storedForApiActions(from registration: RegistrationStore) -> ApiCredentials? {
+    guard let stored = stored(from: registration), !stored.isExtensionCredential else { return nil }
+    return stored
   }
 }
 
@@ -111,7 +132,7 @@ public final class ActionExecutor {
   /// The real wiring for an extension or the app. Tokens are only READ here;
   /// a refresh in an extension would race the session the app owns.
   public static func live(config: PushKitConfig, log: PushKitLog?) -> ActionExecutor {
-    func credentials(_ slot: PushSlot) -> ApiCredentials? { ApiCredentials.stored(config: config, slot: slot) }
+    func credentials(_ slot: PushSlot) -> ApiCredentials? { ApiCredentials.storedForApiActions(config: config, slot: slot) }
     return ActionExecutor(
       intents: PendingIntentStore(config: config), http: URLSessionHTTP(), credentials: credentials(.legacy), log: log,
       credentialsForSlot: credentials)

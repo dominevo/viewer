@@ -9,6 +9,15 @@ public enum BucketImageFetch {
   /// The hub route the app's own foreground sync reads (`bucket-image-download.ts`).
   public static let path = "/addon/provider-personal-devices/bucket-asset"
 
+  /// What the hub's 401 says about the credential (`reason` in its body): the extension acts on the slot, never on
+  /// the app's session.
+  public enum CredentialRefusal: Equatable {
+    /// revoked or expired: the credential is dead for good, the slot's copy goes.
+    case drop
+    /// rotated: a newer one exists; this copy is marked so the app registers again.
+    case rotated
+  }
+
   public enum Outcome: Equatable {
     /// The file was already in the app group: nothing was fetched.
     case cached
@@ -30,9 +39,21 @@ public enum BucketImageFetch {
     return request
   }
 
+  /// `reason` of a 401 body, restricted to the four the hub speaks: anything else (or no body) reads as `unknown`, so
+  /// nothing the hub put in the body can reach a log or the slot.
+  static func refusalReason(_ body: Data) -> String {
+    let known: Set<String> = ["revoked", "rotated", "expired", "scope"]
+    guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
+      let reason = object["reason"] as? String, known.contains(reason)
+    else { return "unknown" }
+    return reason
+  }
+
   @discardableResult
   public static func ensure(
-    hash: String, store: BucketImageStore, credentials: ApiCredentials?, http: HTTPSending, log: PushKitLog? = nil
+    hash: String, store: BucketImageStore, credentials: ApiCredentials?,
+    onCredentialRefused: ((CredentialRefusal, String) -> Void)? = nil, now: Date = Date(),
+    http: HTTPSending, log: PushKitLog? = nil
   ) async -> Outcome {
     if store.url(for: hash) != nil { return .cached }
     func fail(_ reason: String) -> Outcome {
@@ -44,10 +65,24 @@ public enum BucketImageFetch {
       log?.info("bucket image not fetched", ["reason": "no-credentials"])
       return .failed("no-credentials")
     }
+    // A credential past its life is not worth a round trip the hub would answer 401.
+    if credentials.isExpired(at: now) {
+      log?.info("bucket image not fetched", ["reason": "credential-expired-local"])
+      return .failed("credential-expired-local")
+    }
     guard let request = request(hash: hash, credentials: credentials) else { return fail("bad-request") }
     let response: HTTPResponse
     do { response = try await http.exchange(request) } catch { return fail(PushActionAccess.category(of: error)) }
-    guard response.status == 200 else { return fail("http-\(response.status)") }
+    if response.status == 401 {
+      let reason = refusalReason(response.body)
+      switch reason {
+      case "revoked", "expired": onCredentialRefused?(.drop, credentials.token)
+      case "rotated": onCredentialRefused?(.rotated, credentials.token)
+      default: break  // scope, or a body this build does not know: the slot is left alone
+      }
+      return fail("credential-\(reason)")
+    }
+    guard response.status == 200 else { return fail(response.status == 429 ? "rate-limited" : "http-\(response.status)") }
     do { try store.write(response.body, hash: hash) } catch let error as BucketImageError {
       switch error {
       case .tooLarge: return fail("too-large")
