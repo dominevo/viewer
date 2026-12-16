@@ -110,3 +110,33 @@ describe('the cell posts intents and edits nothing itself', () => {
     expect(TILE).toContain('const pictureStyle = measured')
   })
 })
+
+describe('the camera-detail wall sizes its cells with the same in-place editor', () => {
+  const WORKSPACE = read('src', 'screens', 'camera-detail', 'WorkspaceGrid.tsx')
+  const STAGE = read('src', 'screens', 'camera-detail', 'WorkspaceStage.tsx')
+
+  it('puts the embed in span-edit mode and takes the tile sizes into a draft', () => {
+    expect(WORKSPACE).toMatch(/spanEdit=\{edit !== null\}/)
+    expect(WORKSPACE).toMatch(/onTileResize=\{onTileResize\}/)
+    expect(WORKSPACE).toContain('SpanEditBar')
+  })
+
+  it('starts the draft from the spans the wall shows, the automatic primary span included', () => {
+    expect(WORKSPACE).toMatch(/base: effectiveSpans, draft: effectiveSpans/)
+  })
+
+  it('offers the editor only to a page that named the command', () => {
+    expect(WORKSPACE).toMatch(/onSpanEditSupported=\{setPageSpanEdit\}/)
+    expect(STAGE).toMatch(/onEditSpans=\{editApi\.canEdit \? editApi\.start : undefined\}/)
+  })
+
+  it('Reset clears any non-1x1 tile, not only a changed one', () => {
+    expect(WORKSPACE).toContain('canReset={Object.keys(edit.draft).length > 0}')
+  })
+
+  it('has no resize path outside the editor', () => {
+    expect(WORKSPACE).not.toMatch(/\bonResize\b/)
+    expect(STAGE).not.toMatch(/\bonResize\b/)
+    expect(STAGE).toContain('onSpansCommit')
+  })
+})

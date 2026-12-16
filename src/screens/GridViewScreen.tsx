@@ -49,6 +49,7 @@ import {
   pageLayoutOf,
   pageSpansOf,
   resetSpanEdit,
+  shownLayoutOf,
   resizeInEdit,
   spanFromMessage,
   type SpanEdit,
@@ -308,8 +309,14 @@ export function GridViewScreen({
   const customisable = canCustomiseWall({ adhoc: gridId === null && derivedKey === undefined, motion: derivedKey === MOTION_KEY })
   const storedSpanDoc: unknown = gridId !== null ? grid?.options?.spans : derivedSpansDoc
   const storedSpans = useMemo(() => resolveSpans(storedSpanDoc, orientation), [storedSpanDoc, orientation])
-  // The in-place editor: a DRAFT of the spans, and the layout to return to on Cancel.
-  const [spanEdit, setSpanEdit] = useState<{ readonly edit: SpanEdit; readonly prevLayout: GridLayout } | null>(null)
+  // The in-place editor: a DRAFT of the spans. Nothing is persisted until Done —
+  // not the spans, and not the 'custom' layout — so Cancel (or leaving the screen)
+  // leaves the wall as it was.
+  const [spanEdit, setSpanEdit] = useState<SpanEdit | null>(null)
+  // Whether the embed page can edit sizes in place (it names `setSpanEdit` in its
+  // ready report). null = not reported yet. An older page cannot: the wall then
+  // stays Auto and Custom is not offered.
+  const [pageSpanEdit, setPageSpanEdit] = useState<boolean | null>(null)
   const quality = resolveGridQuality(gridLocal)
   const toolbarPosition = resolveGridToolbar(gridLocal)
   const toolbarOffset = resolveGridToolbarOffset(gridLocal)
@@ -690,13 +697,17 @@ export function GridViewScreen({
     },
     [timelineShape, winW, seedBox.height, setPanelSize],
   )
-  const editOrientation = spanEdit?.edit.orientation ?? orientation
-  const pageLayout = pageLayoutOf(options.layout, wallCameras.length, editOrientation)
+  // A wall that cannot be customised (Motion) or an embed page that cannot size
+  // tiles in place shows a stored 'custom' as Auto, in the menu and on the wall.
+  const shownLayout = shownLayoutOf(options.layout, customisable, pageSpanEdit)
+  const drawnLayout: GridLayout = spanEdit !== null ? 'custom' : shownLayout
+  const editOrientation = spanEdit?.orientation ?? orientation
+  const pageLayout = pageLayoutOf(drawnLayout, wallCameras.length, editOrientation)
   const wallIdsKey = wallCameras.map((c) => c.id).join(',')
   const pageSpans = useMemo(
-    () => pageSpansOf(options.layout, spanEdit?.edit ?? null, storedSpans, wallCameras.map((c) => c.id)),
+    () => pageSpansOf(drawnLayout, spanEdit, storedSpans, wallCameras.map((c) => c.id)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [options.layout, spanEdit?.edit, storedSpans, wallIdsKey],
+    [drawnLayout, spanEdit, storedSpans, wallIdsKey],
   )
 
   // Where the toolbar sits: `auto` from the window (landscape → left rail,
@@ -727,28 +738,26 @@ export function GridViewScreen({
   // Ad-hoc and derived grids have no builder to edit — the action is hidden entirely.
   const goEdit = gridId !== null ? (): void => router.push(`/grid/${gridId}/edit`) : undefined
   // Sizing happens ON the wall. Choosing Custom (or "Edit layout") starts it;
-  // the draft is what the embed draws, Done stores it, Cancel puts the layout back.
+  // the draft is what the embed draws, Done stores it (the spans AND the Custom
+  // layout), Cancel drops it.
   const startSpanEdit = (): void => {
-    const prevLayout = options.layout
-    if (prevLayout !== 'custom') updateGridLayout('custom')
-    setSpanEdit({ edit: beginSpanEdit(orientation, storedSpans), prevLayout })
+    setSpanEdit(beginSpanEdit(orientation, storedSpans))
   }
   const finishSpanEdit = (): void => {
     if (spanEdit === null) return
-    const spans = committedSpans(spanEdit.edit, wallCameras.map((c) => c.id))
-    if (gridId !== null) updateGridOptions({ spans: withSpans(grid?.options?.spans, spanEdit.edit.orientation, spans) })
-    else if (derivedKey !== undefined) setWallSpans(derivedKey, spanEdit.edit.orientation, spans)
+    const spans = committedSpans(spanEdit, wallCameras.map((c) => c.id))
+    if (options.layout !== 'custom') updateGridLayout('custom')
+    if (gridId !== null) updateGridOptions({ spans: withSpans(grid?.options?.spans, spanEdit.orientation, spans) })
+    else if (derivedKey !== undefined) setWallSpans(derivedKey, spanEdit.orientation, spans)
     setSpanEdit(null)
   }
   const cancelSpanEdit = (): void => {
-    if (spanEdit === null) return
-    if (spanEdit.prevLayout !== 'custom') updateGridLayout(spanEdit.prevLayout)
     setSpanEdit(null)
   }
   const resizeTile = (deviceId: number, cw: number, ch: number): void => {
     const span = spanFromMessage(cw, ch)
     if (span === null) return
-    setSpanEdit((s) => (s === null ? s : { ...s, edit: resizeInEdit(s.edit, deviceId, span) }))
+    setSpanEdit((s) => (s === null ? s : resizeInEdit(s, deviceId, span)))
   }
   const goBack = (): void =>
     isAdhoc ? backFromAdhocGrid(router, originDeviceId) : backToCameras(router)
@@ -791,9 +800,9 @@ export function GridViewScreen({
       onToggleMassAudio={toggleMassAudio}
       quality={quality}
       onSelectQuality={updateGridQuality}
-      layout={options.layout}
+      layout={shownLayout}
       onSelectLayout={updateGridLayout}
-      onEditSpans={customisable ? startSpanEdit : undefined}
+      onEditSpans={customisable && pageSpanEdit === true ? startSpanEdit : undefined}
       overlay={gridOverlay}
       onChangeOverlay={(next) => updateGridOptions({ overlay: next, layers: next.layers })}
       deviceInfo={options.deviceInfo}
@@ -838,9 +847,10 @@ export function GridViewScreen({
           controlBar
         ) : (
           <SpanEditBar
-            orientation={spanEdit.edit.orientation}
-            dirty={isSpanEditDirty(spanEdit.edit)}
-            onReset={() => setSpanEdit((s) => (s === null ? s : { ...s, edit: resetSpanEdit(s.edit) }))}
+            orientation={spanEdit.orientation}
+            dirty={isSpanEditDirty(spanEdit)}
+            canReset={Object.keys(spanEdit.draft).length > 0}
+            onReset={() => setSpanEdit((s) => (s === null ? s : resetSpanEdit(s)))}
             onCancel={cancelSpanEdit}
             onDone={finishSpanEdit}
             top={immersive ? insets.top : 0}
@@ -905,6 +915,7 @@ export function GridViewScreen({
             audioOnIds={audioOnArray}
             pausedIds={embedPausedIds}
             onPlaybackSupported={setPagePlayback}
+            onSpanEditSupported={setPageSpanEdit}
             highlight={highlightConfig}
             activeOnly={activeOnly}
             // The tile paints the changed-pixel regions and the detection

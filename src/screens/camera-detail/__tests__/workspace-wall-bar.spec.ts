@@ -56,7 +56,9 @@ const HUB = { 'deviceManager.listAll': CAMERAS }
 /** The picture (1) plus two members — the whole ad-hoc set. */
 const WALL = ['1', '7', '9']
 
-async function openWall(): Promise<HTMLElement> {
+const READY_COMMANDS = ['setDevices', 'setSpans']
+
+async function openWall(commands: readonly string[] = READY_COMMANDS): Promise<HTMLElement> {
   useWorkspaceStore.setState({
     workspace: { ...EMPTY_WORKSPACE, members: [7, 9], primaryId: 7 },
     wallOptions: NO_WALL_OPTIONS,
@@ -66,7 +68,7 @@ async function openWall(): Promise<HTMLElement> {
   })
   await act(async () => undefined)
   act(() => {
-    emitWebViewMessage({ type: 'state', state: 'ready', commands: ['setDevices', 'setSpans'] })
+    emitWebViewMessage({ type: 'state', state: 'ready', commands: [...commands] })
   })
   await act(async () => undefined)
   return container
@@ -207,5 +209,48 @@ describe('the ad-hoc wall writes nothing durable', () => {
     press(row(root, 'Low'))
     act(() => useWorkspaceStore.getState().clear())
     expect(useWorkspaceStore.getState().wallOptions).toEqual(NO_WALL_OPTIONS)
+  })
+})
+
+describe('the wall sizes its cells with the same in-place editor as a saved grid', () => {
+  const EDITOR = [...READY_COMMANDS, 'setSpanEdit']
+  const byLabel = (root: HTMLElement, label: string): Element | null =>
+    [...root.querySelectorAll('[aria-label]')].find((el) => el.getAttribute('aria-label') === label) ?? null
+
+  it('offers Custom only to a page that names setSpanEdit', async () => {
+    const old = await openWall()
+    press(button(old, 'Layout'))
+    expect(row(old, 'Custom')).toBeNull()
+    cleanup()
+    const root = await openWall(EDITOR)
+    press(button(root, 'Layout'))
+    expect(row(root, 'Custom')).not.toBeNull()
+  })
+
+  it('Custom opens the editor; a size posted from a tile lands in the wall only on Done', async () => {
+    const root = await openWall(EDITOR)
+    press(button(root, 'Layout'))
+    const mark = injectedWebViewScripts().length
+    press(row(root, 'Custom'))
+    expect(lastCommand(mark, 'setSpanEdit')).toBe(true)
+
+    act(() => {
+      emitWebViewMessage({ type: 'tileResize', deviceId: 9, cw: 2, ch: 1 })
+    })
+    expect(useWorkspaceStore.getState().workspace.cells).toEqual({})
+    press(byLabel(root, 'Done'))
+    expect(useWorkspaceStore.getState().workspace.cells).toEqual({ 9: { cw: 2, ch: 1 } })
+    expect(byLabel(root, 'Done')).toBeNull()
+  })
+
+  it('Cancel drops the draft', async () => {
+    const root = await openWall(EDITOR)
+    press(button(root, 'Layout'))
+    press(row(root, 'Custom'))
+    act(() => {
+      emitWebViewMessage({ type: 'tileResize', deviceId: 9, cw: 2, ch: 2 })
+    })
+    press(byLabel(root, 'Cancel'))
+    expect(useWorkspaceStore.getState().workspace.cells).toEqual({})
   })
 })

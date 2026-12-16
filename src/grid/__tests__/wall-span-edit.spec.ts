@@ -8,6 +8,7 @@ import {
   pageSpansOf,
   resetSpanEdit,
   resizeInEdit,
+  shownLayoutOf,
 } from '../wall-span-edit.js'
 
 const stored = { '1': { cw: 2, ch: 1 } } as const
@@ -56,5 +57,17 @@ describe('what the embed is given', () => {
     expect(pageSpansOf('auto', null, stored, [1])).toEqual({})
     const e = resizeInEdit(beginSpanEdit('portrait', {}), 1, { cw: 1, ch: 2 })
     expect(pageSpansOf('custom', e, stored, [1])).toEqual({ '1': { cw: 1, ch: 2 } })
+  })
+})
+
+describe('shownLayoutOf', () => {
+  it('Motion (not customisable) shows a stored custom as Auto', () => {
+    expect(shownLayoutOf('custom', false, true)).toBe('auto')
+    expect(shownLayoutOf(3, false, true)).toBe(3)
+  })
+  it('an embed page without the editor shows custom as Auto; one not yet heard from is assumed able', () => {
+    expect(shownLayoutOf('custom', true, false)).toBe('auto')
+    expect(shownLayoutOf('custom', true, null)).toBe('custom')
+    expect(shownLayoutOf('custom', true, true)).toBe('custom')
   })
 })

@@ -82,6 +82,8 @@ interface GridLiveEmbedProps {
   readonly onStateChange?: (state: GridReportState) => void
   /** The page named the timeline verbs in its `ready` report (true), or an older page did not (false). */
   readonly onPlaybackSupported?: (supported: boolean) => void
+  /** Whether the page names `setSpanEdit` in its `ready` report: an older page cannot edit sizes in place. */
+  readonly onSpanEditSupported?: (supported: boolean) => void
 }
 
 export function GridLiveEmbed(props: GridLiveEmbedProps) {
@@ -161,6 +163,7 @@ export function GridLiveEmbed(props: GridLiveEmbedProps) {
           if (msg.commands?.includes(GRID_HOT_DEVICES_COMMAND)) setHotDevices(true)
           if (msg.commands?.includes(GRID_SPANS_COMMAND)) setHotSpans(true)
           if (msg.commands?.includes(GRID_SPAN_EDIT_COMMAND)) setHotSpanEdit(true)
+          if (msg.type === 'state' && msg.state === 'ready') props.onSpanEditSupported?.(msg.commands?.includes(GRID_SPAN_EDIT_COMMAND) === true)
           if (msg.type === 'state' && msg.state === 'ready') props.onPlaybackSupported?.(pageSupportsPlayback(msg.commands))
           props.onStateChange?.(msg.state)
           break

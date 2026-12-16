@@ -629,27 +629,8 @@ describe('taking ONE camera off the wall', () => {
   })
 })
 
-describe('resizing a cell', () => {
-  it('records the size and pushes it to the page that asked for it', async () => {
-    setTestViewport(IPAD_LANDSCAPE)
-    const root = await openTheater({ members: [5, 9, 12], primaryId: 5 })
-    await waitFor(() => expect(wallSurface(root)).not.toBeNull())
-    reportReady()
-    const mark = injectedWebViewScripts().length
-
-    act(() => {
-      emitWebViewMessage({ type: 'tileResize', deviceId: 9, cw: 2, ch: 1 })
-    })
-
-    expect(useWorkspaceStore.getState().workspace.cells).toEqual({ 9: { cw: 2, ch: 1 } })
-    const sent = injectedWebViewScripts()
-      .slice(mark)
-      .filter((s) => s.includes('setSpans'))
-    expect(sent).toHaveLength(1)
-    expect(sent[0]).toContain('"cw":2')
-  })
-
-  it('does not restart the wall to deliver an arrangement', async () => {
+describe('sizing a cell', () => {
+  it('a size posted outside the editor changes nothing — sizes are made in the editor only', async () => {
     setTestViewport(IPAD_LANDSCAPE)
     const root = await openTheater({ members: [5, 9, 12], primaryId: 5 })
     await waitFor(() => expect(wallSurface(root)).not.toBeNull())
@@ -660,6 +641,7 @@ describe('resizing a cell', () => {
       emitWebViewMessage({ type: 'tileResize', deviceId: 9, cw: 2, ch: 1 })
     })
 
+    expect(useWorkspaceStore.getState().workspace.cells).toEqual({})
     expect(wallSurface(root)).toBe(before)
   })
 })

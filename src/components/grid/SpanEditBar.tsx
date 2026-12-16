@@ -17,7 +17,10 @@ import { GlassSurface } from '../ui/GlassSurface.js'
 
 export interface SpanEditBarProps {
   readonly orientation: Orientation
+  /** Done has something to store (the draft differs from what the wall had). */
   readonly dirty: boolean
+  /** Some tile is not 1×1, so Reset has something to clear. */
+  readonly canReset: boolean
   readonly onReset: () => void
   readonly onCancel: () => void
   readonly onDone: () => void
@@ -25,7 +28,7 @@ export interface SpanEditBarProps {
   readonly top: number
 }
 
-export function SpanEditBar({ orientation, dirty, onReset, onCancel, onDone, top }: SpanEditBarProps): React.JSX.Element {
+export function SpanEditBar({ orientation, canReset, onReset, onCancel, onDone, top }: SpanEditBarProps): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const where = t(orientation === 'portrait' ? 'v2.wallEdit.portrait' : 'v2.wallEdit.landscape')
@@ -41,7 +44,7 @@ export function SpanEditBar({ orientation, dirty, onReset, onCancel, onDone, top
           </Text>
         </View>
         <View style={styles.buttons}>
-          <GlassButton shape="pill" label={t('v2.wallEdit.reset')} onPress={onReset} disabled={!dirty} contentStyle={styles.pill}>
+          <GlassButton shape="pill" label={t('v2.wallEdit.reset')} onPress={onReset} disabled={!canReset} contentStyle={styles.pill}>
             <Text style={[styles.pillText, { color: colors.foreground }]}>{t('v2.wallEdit.reset')}</Text>
           </GlassButton>
           <GlassButton shape="pill" label={t('v2.wallEdit.cancel')} onPress={onCancel} contentStyle={styles.pill}>

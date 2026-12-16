@@ -179,8 +179,10 @@ export function WorkspaceStage({
     setAudioOnIds((prev) => toggleWallAudio(prev, devices))
   }, [devices])
 
-  const onResize = useCallback(
-    (deviceId: number, cw: number, ch: number) => resize(deviceId, { cw, ch }),
+  const onSpansCommit = useCallback(
+    (sizes: ReadonlyArray<{ readonly deviceId: number; readonly span: { readonly cw: number; readonly ch: number } }>) => {
+      for (const { deviceId, span } of sizes) resize(deviceId, span)
+    },
     [resize],
   )
 
@@ -208,7 +210,7 @@ export function WorkspaceStage({
       onCellPanel={onCellPanel}
       onClose={clear}
       onRemove={remove}
-      onResize={onResize}
+      onSpansCommit={onSpansCommit}
       spans={spans}
       audioOnIds={audioOnIds}
       pausedIds={pausedIds}
@@ -222,7 +224,7 @@ export function WorkspaceStage({
           accessibilityLabel={t('v2.cameraDetail.close')}
         />
       }
-      footer={
+      footer={(editApi) => (
         <GridControlBar
           docked
           anyPaused={transport.pausedIds.size > 0}
@@ -236,8 +238,9 @@ export function WorkspaceStage({
           onToggleMassAudio={onToggleMassAudio}
           quality={wall.quality}
           onSelectQuality={(quality) => setWallOptions({ quality })}
-          layout={wall.layout}
+          layout={wall.layout === 'custom' ? 'auto' : wall.layout}
           onSelectLayout={(layout) => setWallOptions({ layout })}
+          onEditSpans={editApi.canEdit ? editApi.start : undefined}
           overlay={wall.overlay}
           onChangeOverlay={(overlay) => setWallOptions({ overlay })}
           deviceInfo={wall.deviceInfo}
@@ -251,7 +254,7 @@ export function WorkspaceStage({
           panelKey={barPanelKey}
           onPanelKey={setBarPanelKey}
         />
-      }
+      )}
     />
   )
 }

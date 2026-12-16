@@ -66,6 +66,17 @@ export function canCustomiseWall(wall: WallIdentity): boolean {
 }
 
 /**
+ * The layout a wall SHOWS (menu and picture). A stored 'custom' is honoured only
+ * where the editor exists: on a wall that can be customised, and — once it has
+ * reported — on an embed page that names `setSpanEdit`. Elsewhere it reads as
+ * Auto, so Motion and an older page never draw a wall nobody can edit.
+ * `pageSupports` is null until the page's ready report arrives (assumed able).
+ */
+export function shownLayoutOf(layout: GridLayout, customisable: boolean, pageSupports: boolean | null): GridLayout {
+  return layout === 'custom' && !(customisable && pageSupports !== false) ? 'auto' : layout
+}
+
+/**
  * What the embed page is given: Auto and a column count pass through; Custom is
  * the orientation's column count (never below two, so two cameras can differ)
  * and the wall's spans.

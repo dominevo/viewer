@@ -57,7 +57,7 @@
  * span computed against three columns and packed into two leaves a hole beside
  * live video. Pinning removes the disagreement instead of hoping it is small.
  *
- * An arrangement the OPERATOR made (a resize grip) always wins: the automatic
+ * An arrangement the OPERATOR made (the size editor) always wins: the automatic
  * span is what the wall does until they say otherwise, never something that
  * overwrites what they said.
  */
@@ -90,6 +90,10 @@ import {
 import { useCameraPrefsStore } from '../../store/camera-prefs-store.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import type { GridLayout } from '../../store/grid-store.js'
+import { SpanEditBar } from '../../components/grid/SpanEditBar.js'
+import { orientationOf, type Orientation } from '../../grid/wall-spans.js'
+import { spanFromMessage } from '../../grid/wall-span-edit.js'
+import { draftWithSpan, sameDraft, spansToCommit, type WorkspaceSpanDraft } from './workspace-span-edit.js'
 import type { StreamQuality } from '../../store/settings-store.js'
 
 /** Marker for the wall's root — the mount specs assert its presence and, for
@@ -155,8 +159,9 @@ export interface WorkspaceGridProps {
    *  anything: `onGoTo` promotes a camera and `onClose` empties the whole view,
    *  so without this there is no way to say "this one no, the others yes". */
   readonly onRemove: (deviceId: number) => void
-  /** A cell's resize grip: this camera should be `cw × ch` TRACKS. */
-  readonly onResize: (deviceId: number, cw: number, ch: number) => void
+  /** Done in the size editor: the arrangement to keep, one entry per camera on
+   *  the wall (1×1 clears it). Called only when something changed. */
+  readonly onSpansCommit: (sizes: ReadonlyArray<{ readonly deviceId: number; readonly span: GridCellSpan }>) => void
   /** The OPERATOR's arrangement, keyed by device id as a STRING — the shape the
    *  wire uses. Empty means they have arranged nothing, and the wall then
    *  chooses the primary's span itself. */
@@ -189,7 +194,14 @@ export interface WorkspaceGridProps {
    * them, so no live picture is ever covered by it; the measured box below is
    * what is left, and the cells are fit to that.
    */
-  readonly footer?: React.ReactNode
+  readonly footer?: React.ReactNode | ((edit: WallEditApi) => React.ReactNode)
+}
+
+/** What the footer needs to offer the size editor: a way in, and whether the
+ *  embed page behind the wall can run it at all (an older page cannot). */
+export interface WallEditApi {
+  readonly canEdit: boolean
+  readonly start: () => void
 }
 
 export function WorkspaceGrid({
@@ -204,7 +216,7 @@ export function WorkspaceGrid({
   onCellPanel,
   onClose,
   onRemove,
-  onResize,
+  onSpansCommit,
   spans,
   audioOnIds,
   pausedIds,
@@ -279,7 +291,7 @@ export function WorkspaceGrid({
   // default as ABSENCE, so any entry at all is a size they chose.
   const operatorArranged = Object.keys(spans).length > 0
 
-  const columnsPicked = layoutChoice !== 'auto'
+  const columnsPicked = layoutChoice !== 'auto' && layoutChoice !== 'custom'
   const plan = useMemo(
     () =>
       operatorArranged || columnsPicked || box === null
@@ -295,8 +307,29 @@ export function WorkspaceGrid({
   // Pinned only when a span rides on it — otherwise the page keeps deciding its
   // own split from its own box, which is what it does best. A column count the
   // operator picked on the bar is passed straight through.
-  // This wall has no span editor: a Custom pick stored for the grid reads as Auto here.
+  // A stored Custom pick reads as Auto here: this wall's sizes are its spans, kept apart from the column pick.
   const layout: 'auto' | number = plan !== null && plan.span > 1 ? plan.cols : layoutChoice === 'custom' ? 'auto' : layoutChoice
+  // The size editor: the draft starts from the spans the wall SHOWS (the
+  // automatic primary span included) and is stored on Done only.
+  const [pageSpanEdit, setPageSpanEdit] = useState(false)
+  const [edit, setEdit] = useState<{ readonly base: WorkspaceSpanDraft; readonly draft: WorkspaceSpanDraft; readonly orientation: Orientation } | null>(null)
+  const orientation = orientationOf(box?.w ?? winWidth, box?.h ?? winHeight)
+  const shownSpans = edit !== null ? edit.draft : effectiveSpans
+  const editApi = useMemo<WallEditApi>(
+    () => ({ canEdit: pageSpanEdit, start: () => setEdit({ base: effectiveSpans, draft: effectiveSpans, orientation }) }),
+    [pageSpanEdit, effectiveSpans, orientation],
+  )
+  const onTileResize = useCallback((deviceId: number, cw: number, ch: number): void => {
+    const span = spanFromMessage(cw, ch)
+    if (span === null) return
+    setEdit((e) => (e === null ? e : { ...e, draft: draftWithSpan(e.draft, deviceId, span) }))
+  }, [])
+  const doneEdit = (): void => {
+    if (edit === null) return
+    const sizes = spansToCommit(edit.base, edit.draft, wallDeviceIds)
+    if (sizes.length > 0) onSpansCommit(sizes)
+    setEdit(null)
+  }
   const showBoxes = overlay.layers.includes('objects')
   const showMotion = overlay.layers.includes('motion')
 
@@ -323,19 +356,33 @@ export function WorkspaceGrid({
           onPtzOpen={(id) => onCellPanel('ptz', id)}
           onCellPanelOpen={onCellPanel}
           // This wall IS the operator's view, so its cells carry the two verbs
-          // a saved grid's cells must not: leave the wall, and change size.
+          // a saved grid's cells must not: leave the wall (sizing is the editor's).
           editable
-          spans={effectiveSpans}
+          spans={shownSpans}
+          spanEdit={edit !== null}
+          onSpanEditSupported={setPageSpanEdit}
           onTileRemove={onRemove}
-          onTileResize={onResize}
+          onTileResize={onTileResize}
         />
         {cellsOverlay}
       </View>
 
       {footer !== undefined ? (
         <View testID={WORKSPACE_GRID_FOOTER_TEST_ID} style={styles.footer}>
-          {footer}
+          {typeof footer === 'function' ? footer(editApi) : footer}
         </View>
+      ) : null}
+
+      {edit !== null ? (
+        <SpanEditBar
+          orientation={edit.orientation}
+          dirty={!sameDraft(edit.base, edit.draft)}
+          canReset={Object.keys(edit.draft).length > 0}
+          onReset={() => setEdit((e) => (e === null ? e : { ...e, draft: {} }))}
+          onCancel={() => setEdit(null)}
+          onDone={doneEdit}
+          top={0}
+        />
       ) : null}
 
       {/* Closing the whole view. The per-cell remove now lives in the cells
@@ -344,7 +391,7 @@ export function WorkspaceGrid({
           it in a single step, returning the screen to the single picture. It
           floats over the wall's black border rather than taking a header row:
           every point it does not occupy is a point of live picture. */}
-      <Pressable
+      {edit !== null ? null : <Pressable
         onPress={onClose}
         hitSlop={8}
         accessibilityRole="button"
@@ -353,7 +400,7 @@ export function WorkspaceGrid({
       >
         {/* ui-check-ok: on-picture icon over live video, pre-existing */}
         <X size={16} color="#fafaf9" />
-      </Pressable>
+      </Pressable>}
     </View>
   )
 }
