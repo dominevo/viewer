@@ -1,6 +1,7 @@
 /**
- * send-test-push — the one path of "send a test notification to THIS phone": the kit hook (host API 10) calls it. The phone's `deviceId` / `installationId` are filled in HERE, from the hub's record of
- * this installation; a caller supplies only the kinds and the camera.
+ * send-test-push — the one path of "send a test notification to THIS phone": the kit hook (host API 10)
+ * calls it. The phone's `deviceId` / `installationId` are filled in HERE, from the hub's record of this
+ * installation; a caller supplies only the kinds and the camera.
  */
 import { capMutateOrThrow } from '../data/cap-query.js'
 import { isQueryDeadlineError, withQueryDeadline } from '../data/query-deadline.js'

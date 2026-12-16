@@ -284,3 +284,19 @@ describe('base64url codec', () => {
     expect(encodeBase64UrlJson(VECTOR_HIGHLIGHT)).toBe(VECTOR_HL_B64)
   })
 })
+
+describe('chrome=watch', () => {
+  const base: GridShareParams = { devices: [7], layout: 'auto', quality: 'auto', showName: false }
+  it('round-trips through encode and decode', () => {
+    const query = encodeGridShareQuery({ ...base, chrome: 'watch' })
+    expect(query).toContain('chrome=watch')
+    const decoded = decodeGridShareUrl(`?${query}`, '#t=tok')
+    expect(decoded).toMatchObject({ ok: true, params: { chrome: 'watch' } })
+  })
+  it('writes no chrome key when unset, and decodes none', () => {
+    const query = encodeGridShareQuery(base)
+    expect(query).not.toContain('chrome')
+    const decoded = decodeGridShareUrl(`?${query}`, '#t=tok')
+    expect(decoded.ok && 'chrome' in decoded.params).toBe(false)
+  })
+})

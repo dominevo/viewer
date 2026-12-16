@@ -115,7 +115,9 @@ describe('chrome=watch', () => {
     expect(r).toMatchObject({ ok: true })
     expect(r && r.ok && r.config.chrome).toBeUndefined()
   })
-  it('rejects an unknown chrome value', () => {
-    expect(parseGridUrlConfig(`${q}&chrome=nope`, '#t=tok_tok', ORIGIN)).toMatchObject({ ok: false })
+  it('ignores an unknown chrome value', () => {
+    const r = parseGridUrlConfig(`${q}&chrome=nope`, '#t=tok_tok', ORIGIN)
+    expect(r).toMatchObject({ ok: true })
+    expect(r && r.ok && r.config.chrome).toBeUndefined()
   })
 })

@@ -333,10 +333,8 @@ export function decodeGridShareUrl(search: string, hash: string): GridShareDecod
   }
   const boxes = boxesRaw === '1'
 
+  // An unknown `chrome=` is dropped, like a retired `q=` tier: a newer hub's link still shows the full tile.
   const chromeRaw = q.get('chrome')
-  if (chromeRaw !== null && chromeRaw !== 'watch') {
-    return decodeError(`invalid chrome "${chromeRaw}"`)
-  }
 
   const hlRaw = q.get('hl')
   let highlight: ShareHighlight | undefined
