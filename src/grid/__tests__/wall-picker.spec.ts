@@ -25,8 +25,7 @@ const set = buildWallGrids({
     { id: 'b', name: 'B', parentId: 'z', icon: null, order: null },
   ],
   favouriteIds: new Set<number>(),
-  motionRecency: new Map([[1, 9]]),
-  motionCount: 6,
+  motionMembers: [1],
   ownGrids: [],
 })
 

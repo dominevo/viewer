@@ -1,37 +1,40 @@
 import { describe, expect, it } from 'vitest'
-import { stabilizeMotionMembers } from '../wall-motion-members.js'
+import { MOTION_WINDOW_MS, stabilizeMotionMembers } from '../wall-motion-members.js'
 
-const known = new Set([1, 2, 3, 4, 5, 6])
+const known = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+const NOW = 10 * MOTION_WINDOW_MS
 const rec = (pairs: ReadonlyArray<readonly [number, number]>): ReadonlyMap<number, number> => new Map(pairs)
+const ago = (ms: number): number => NOW - ms
 
 describe('stabilizeMotionMembers', () => {
-  it('opens ranked by recency, newest first, capped at the budget', () => {
-    expect(stabilizeMotionMembers([], rec([[1, 10], [2, 30], [3, 20]]), known, 2)).toEqual([2, 3])
+  it('opens with every camera that moved in the window, newest first, with no count cap', () => {
+    const many = [...known].map((id): readonly [number, number] => [id, ago(1000 + id)])
+    expect(stabilizeMotionMembers([], rec(many), known, NOW)).toHaveLength(known.size)
+    expect(stabilizeMotionMembers([], rec([[1, ago(30)], [2, ago(10)], [3, ago(20)]]), known, NOW)).toEqual([2, 3, 1])
   })
 
-  it('keeps members and their order when a member moves again', () => {
-    const first = stabilizeMotionMembers([], rec([[1, 10], [2, 30], [3, 20]]), known, 3)
-    const next = stabilizeMotionMembers(first, rec([[1, 99], [2, 30], [3, 20]]), known, 3)
-    expect(next).toEqual(first)
+  it('a camera whose motion is older than the window is not a member', () => {
+    expect(stabilizeMotionMembers([], rec([[1, ago(MOTION_WINDOW_MS + 1)], [2, ago(MOTION_WINDOW_MS)]]), known, NOW)).toEqual([2])
   })
 
-  it('adds a newcomer only into a free slot, at the end', () => {
-    expect(stabilizeMotionMembers([2, 3], rec([[2, 30], [3, 20], [4, 40]]), known, 3)).toEqual([2, 3, 4])
+  it('keeps members and their order when a member moves again, and returns the same array', () => {
+    const first = stabilizeMotionMembers([], rec([[1, ago(30)], [2, ago(10)], [3, ago(20)]]), known, NOW)
+    const next = stabilizeMotionMembers(first, rec([[1, ago(1)], [2, ago(10)], [3, ago(20)]]), known, NOW)
+    expect(next).toBe(first)
   })
 
-  it('a full set evicts the least recent member only when a newcomer arrives, in its slot', () => {
-    const prev = [2, 3, 1]
-    const recency = rec([[1, 10], [2, 30], [3, 20]])
-    expect(stabilizeMotionMembers(prev, recency, known, 3)).toEqual(prev)
-    expect(stabilizeMotionMembers(prev, rec([[1, 10], [2, 30], [3, 20], [4, 40]]), known, 3)).toEqual([2, 3, 4])
+  it('appends a newcomer at the end, existing tiles do not move', () => {
+    expect(stabilizeMotionMembers([2, 3], rec([[2, ago(30)], [3, ago(20)], [4, ago(5)]]), known, NOW)).toEqual([2, 3, 4])
   })
 
-  it('two newcomers replace the two least recent, the survivor keeps its place', () => {
-    const recency = rec([[1, 10], [2, 30], [3, 20], [4, 50], [5, 40]])
-    expect(stabilizeMotionMembers([1, 2, 3], recency, known, 3)).toEqual([4, 2, 5])
+  it('a member leaves when its last motion ages out, the rest keep their place', () => {
+    const prev = [2, 3, 4]
+    const later = NOW + MOTION_WINDOW_MS
+    const recency = rec([[2, NOW - 10], [3, later - 20], [4, later - 5]])
+    expect(stabilizeMotionMembers(prev, recency, known, later)).toEqual([3, 4])
   })
 
-  it('a removed camera leaves the set and frees its slot', () => {
-    expect(stabilizeMotionMembers([2, 9], rec([[2, 30], [9, 99], [3, 20]]), known, 3)).toEqual([2, 3])
+  it('a removed camera leaves the set', () => {
+    expect(stabilizeMotionMembers([2, 99], rec([[2, ago(30)], [99, ago(1)], [3, ago(20)]]), known, NOW)).toEqual([2, 3])
   })
 })

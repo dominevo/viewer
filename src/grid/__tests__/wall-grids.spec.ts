@@ -4,7 +4,7 @@
  *  - only area PARENTS with enough cameras are offered, never a leaf room;
  *  - a last-used key that vanished (removed zone, deleted grid) must fall
  *    through to the default, not open an empty wall;
- *  - Motion is capped at the live budget and ordered by recency.
+ *  - Motion carries every member it is given: there is no count cap.
  */
 import { describe, expect, it } from 'vitest'
 import type { AreaView } from '../../components/cameras/camera-areas.js'
@@ -37,8 +37,7 @@ function input(patch: Partial<WallGridsInput> = {}): WallGridsInput {
     cameras: CAMERAS,
     areas: AREAS,
     favouriteIds: new Set<number>(),
-    motionRecency: new Map<number, number>(),
-    motionCount: 2,
+    motionMembers: [],
     ownGrids: [],
     ...patch,
   }
@@ -49,7 +48,7 @@ const OWN: Grid = { id: 'g1', name: 'Garage', serverId: 's', cameraIds: [3, 4] }
 describe('buildWallGrids', () => {
   it('orders Favourites, Motion, locations, then own grids', () => {
     const set = buildWallGrids(
-      input({ favouriteIds: new Set([2]), motionRecency: new Map([[1, 10]]), ownGrids: [OWN] }),
+      input({ favouriteIds: new Set([2]), motionMembers: [1], ownGrids: [OWN] }),
     )
     expect(set.entries.map((e) => e.key)).toEqual(['fav', 'motion', 'a:zone', 'g:g1'])
     // Favourites stays listed at 0; Motion is absent when nothing ever moved.
@@ -74,11 +73,9 @@ describe('buildWallGrids', () => {
     expect(pending.entries.map((e) => e.key)).toEqual(answered.entries.map((e) => e.key))
   })
 
-  it('Motion is the most recent cameras, capped at the budget', () => {
-    const set = buildWallGrids(
-      input({ motionRecency: new Map([[1, 5], [2, 50], [3, 20]]), motionCount: 2 }),
-    )
-    expect(findWallGrid(set, 'motion')?.cameraIds).toEqual([2, 3])
+  it('Motion carries every member it is given, with no count cap, and drops unknown cameras', () => {
+    const set = buildWallGrids(input({ motionMembers: [2, 3, 1, 4, 99] }))
+    expect(findWallGrid(set, 'motion')?.cameraIds).toEqual([2, 3, 1, 4])
   })
 
   it('carries the saved grid of an own entry', () => {
@@ -97,9 +94,9 @@ describe('resolveWallSelection', () => {
   })
 
   it('first open: Favourites, then Motion, then the first own grid', () => {
-    const fav = buildWallGrids(input({ favouriteIds: new Set([1]), motionRecency: new Map([[1, 1]]) }))
+    const fav = buildWallGrids(input({ favouriteIds: new Set([1]), motionMembers: [1] }))
     expect(resolveWallSelection(fav, null)).toBe('fav')
-    const motion = buildWallGrids(input({ motionRecency: new Map([[1, 1]]) }))
+    const motion = buildWallGrids(input({ motionMembers: [1] }))
     expect(resolveWallSelection(motion, null)).toBe('motion')
     expect(resolveWallSelection(buildWallGrids(input({ ownGrids: [OWN] })), null)).toBe('g:g1')
   })

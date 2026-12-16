@@ -1,52 +1,44 @@
 /**
  * wall-motion-members — the Motion grid's membership, kept STABLE.
  *
- * `buildWallGrids` ranks cameras by recency, which is right for a first
- * answer but wrong for a wall on screen: the order flips as motion arrives and
- * the tiles would swap under the operator. Once a Motion grid is showing, its
- * members only change when a camera that is NOT a member starts new motion:
- * it takes a free slot, or the slot of the least recent member when the set is
- * full. Existing tiles never move. Pure: ids and timestamps in, ids out.
+ * The Motion wall is every camera whose motion started within
+ * {@link MOTION_WINDOW_MS} — no count cap. `recency` ranks them, which is right
+ * for a first answer but wrong for a wall on screen: the order flips as motion
+ * arrives and the tiles would swap under the operator. Once a Motion grid is
+ * showing, its members keep their place; a camera that moves for the first time
+ * in the window is appended (newest first), and one whose last motion is older
+ * than the window leaves. Pure: ids, timestamps and a clock in, ids out.
  */
 import type { MotionRecency } from '../data/motion-recency.js'
+
+/** A camera is on the Motion wall while its last motion start is this recent. */
+export const MOTION_WINDOW_MS = 5 * 60_000
+
+/** How often the Wall re-reads the clock to let cameras leave the Motion wall. */
+export const MOTION_WINDOW_TICK_MS = 15_000
 
 /**
  * @param previous  the members now on screen, in tile order (empty on first use)
  * @param recency   device id -> ms epoch of the last motion start
  * @param known     the ids that still exist (a removed camera leaves the set)
- * @param capacity  the live budget
+ * @param now       ms epoch of the clock
+ * @returns         `previous` itself when nothing changed (a stable identity)
  */
 export function stabilizeMotionMembers(
   previous: readonly number[],
   recency: MotionRecency,
   known: ReadonlySet<number>,
-  capacity: number,
+  now: number,
 ): readonly number[] {
-  const cap = Math.max(0, capacity)
   const at = (id: number): number => recency.get(id) ?? 0
+  const recent = (id: number): boolean => known.has(id) && now - at(id) <= MOTION_WINDOW_MS
+  const kept = previous.filter(recent)
+  const present = new Set(kept)
   // `.sort()` on a fresh array, NOT `toSorted` — Hermes does not implement it.
-  const ranked = [...recency.keys()]
-    .filter((id) => known.has(id))
+  const arrivals = [...recency.keys()]
+    .filter((id) => recent(id) && !present.has(id))
     .sort((a, b) => at(b) - at(a) || a - b)
-    .slice(0, cap)
-  const kept = previous.filter((id) => known.has(id)).slice(0, cap)
-  if (kept.length === 0) return ranked
-  const members = [...kept]
-  const present = new Set(members)
-  // Newest arrival first; each takes a free slot or the least recent member's.
-  for (const id of ranked) {
-    if (present.has(id)) continue
-    if (members.length < cap) {
-      members.push(id)
-    } else {
-      let victim = 0
-      for (let i = 1; i < members.length; i += 1) {
-        if (at(members[i] ?? 0) < at(members[victim] ?? 0)) victim = i
-      }
-      present.delete(members[victim] ?? -1)
-      members[victim] = id
-    }
-    present.add(id)
-  }
-  return members
+  const next = [...kept, ...arrivals]
+  const unchanged = next.length === previous.length && next.every((id, i) => id === previous[i])
+  return unchanged ? previous : next
 }

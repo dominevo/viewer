@@ -33,7 +33,7 @@ import { useBottomNavInset } from '../navigation/bottom-nav-inset.js'
 import { useCameras } from '../data/use-cameras.js'
 import { useCameraAreas } from '../data/use-camera-areas.js'
 import { saveWallGridAs } from '../grid/wall-save-as-grid.js'
-import { stabilizeMotionMembers } from '../grid/wall-motion-members.js'
+import { MOTION_WINDOW_TICK_MS, stabilizeMotionMembers } from '../grid/wall-motion-members.js'
 import { useMotionRecency } from '../data/use-motion-recency.js'
 import { useUserScope } from '../hooks/use-user-scope.js'
 import { useViewportSize } from '../hooks/use-viewport-size.js'
@@ -58,7 +58,6 @@ import {
   wallPickerGroups,
   type WallPickerLabels,
 } from '../grid/wall-picker.js'
-import { wallLiveBudget } from '../grid/wall-stream-budget.js'
 import { GridViewScreen } from './GridViewScreen.js'
 
 /** How long the Motion grid waits for the hub's first answer before the tab settles without it. */
@@ -103,7 +102,6 @@ export function WallScreen(): React.JSX.Element {
   const camerasKnown = cameras !== undefined
   const cameraList = useMemo(() => cameras ?? [], [cameras])
   const allIds = useMemo(() => cameraList.map((c) => c.id), [cameraList])
-  const budget = wallLiveBudget(width)
   const motionRecency = useMotionRecency(allIds, true)
   const [motionWaited, setMotionWaited] = useState(false)
   useEffect(() => {
@@ -111,12 +109,20 @@ export function WallScreen(): React.JSX.Element {
     return () => clearTimeout(timer)
   }, [])
 
-  // The Motion members are kept across motion updates: a newcomer takes a free
-  // or the least recent slot, nothing on screen is reordered.
+  // The clock the Motion window is read against: a camera leaves the Motion
+  // wall when its last motion ages out, so the wall re-reads the time.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), MOTION_WINDOW_TICK_MS)
+    return () => clearInterval(timer)
+  }, [])
+
+  // The Motion members are every camera that moved within the window, kept
+  // across motion updates: a newcomer is appended, nothing on screen is reordered.
   const motionMembersRef = useRef<readonly number[]>([])
   const motionMembers = useMemo(
-    () => stabilizeMotionMembers(motionMembersRef.current, motionRecency, new Set(allIds), budget),
-    [motionRecency, allIds, budget],
+    () => stabilizeMotionMembers(motionMembersRef.current, motionRecency, new Set(allIds), now),
+    [motionRecency, allIds, now],
   )
   // The ref is the memory of the last committed set; it is written after the
   // commit, never during render, so a discarded or replayed render cannot
@@ -132,12 +138,10 @@ export function WallScreen(): React.JSX.Element {
         cameras: cameraList,
         areas: areasQuery.data,
         favouriteIds,
-        motionRecency,
-        motionCount: budget,
         motionMembers,
         ownGrids,
       }),
-    [cameraList, areasQuery.data, favouriteIds, motionRecency, motionMembers, budget, ownGrids],
+    [cameraList, areasQuery.data, favouriteIds, motionMembers, ownGrids],
   )
 
   // What the tab is waiting for before it may decide: the camera list and the
