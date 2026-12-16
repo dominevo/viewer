@@ -61,8 +61,8 @@ describe('evaluatePlugin', () => {
   })
 
   it('refuses a bundle built for a newer host API', () => {
-    const r = evaluatePlugin('module.exports.default = function R() {}; module.exports.hostApi = 15', deps().require)
-    expect(r).toEqual({ status: 'host-mismatch', required: 15, host: 14 })
+    const r = evaluatePlugin('module.exports.default = function R() {}; module.exports.hostApi = 16', deps().require)
+    expect(r).toEqual({ status: 'host-mismatch', required: 16, host: 15 })
   })
 })
 
@@ -90,8 +90,8 @@ describe('loadPlugin', () => {
   })
   it('refuses a newer declared host API before any request', async () => {
     const d = deps()
-    const r = await loadPlugin({ ...ref, hostApi: 15 }, d)
-    expect(r).toEqual({ status: 'host-mismatch', required: 15, host: 14 })
+    const r = await loadPlugin({ ...ref, hostApi: 16 }, d)
+    expect(r).toEqual({ status: 'host-mismatch', required: 16, host: 15 })
     expect(d.fetchText).not.toHaveBeenCalled()
   })
   it('loads a cached or fetched bundle declared for API 3 on a host at 6, before and after the download', async () => {

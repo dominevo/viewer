@@ -1,4 +1,4 @@
-# Plugin host API (version 15)
+# Plugin host API (version 11)
 
 The contract between the viewer shell and an addon that ships a React Native app (planning#908).
 A change here that is not backwards compatible raises `HOST_API` (`src/plugins/host-registry.ts`).
