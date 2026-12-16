@@ -261,3 +261,35 @@ export function selectorSectionAllTicked(section: SelectorSection): boolean {
   const values = selectableSelectorValues([section])
   return values.length > 0 && values.every((value) => section.selected.includes(value))
 }
+
+/** A group with this many rows or more starts collapsed (the old device picker's rule). */
+export const SELECTOR_COLLAPSE_AT = 8
+
+/**
+ * Whether a titled group is open. The operator's own toggle wins; otherwise a small group is open,
+ * a big one is closed unless a search is running (the result IS what they asked to see) or it holds
+ * a ticked row.
+ */
+export function selectorSectionExpanded(
+  section: SelectorSection,
+  toggles: ReadonlyMap<string, boolean>,
+  searching: boolean,
+): boolean {
+  const own = toggles.get(section.id)
+  if (own !== undefined) return own
+  if (searching || selectorSectionSelectedCount(section) > 0) return true
+  return countSelectorOptions([section]) < SELECTOR_COLLAPSE_AT
+}
+
+/** How many of the group's OWN rows are ticked (never the whole selector's count). */
+export function selectorSectionSelectedCount(section: SelectorSection): number {
+  return flattenSelectorOptions(section.options).filter((e) => section.selected.includes(e.option.value)).length
+}
+
+/** The sections with the collapsed ones drawn as a header only (their rows are not mounted). */
+export function withCollapsedSections(
+  sections: readonly SelectorSection[],
+  collapsed: ReadonlySet<string>,
+): readonly SelectorSection[] {
+  return sections.map((section) => (collapsed.has(section.id) ? { ...section, options: [] } : section))
+}

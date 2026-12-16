@@ -44,6 +44,7 @@ import {
   selectorVirtualised,
   visibleSelectorSections,
   selectorClosesOnPick,
+  selectorSectionExpanded,
   selectorSearchShown,
   selectorTriggerShown,
   type SelectorSection,
@@ -97,6 +98,10 @@ interface SelectorBaseProps {
   readonly labelOverrides?: Partial<SelectorLabels>
   /** Controls under the search row (filter chips, a count): the owner narrows `groups` itself. */
   readonly toolbar?: React.ReactNode
+  /** Titled groups fold behind a chevron; a big one starts folded (a search or a tick opens it). */
+  readonly collapsible?: boolean
+  /** The owner runs its own search: a running one opens every group. */
+  readonly searching?: boolean
   /** A line under the list. */
   readonly footer?: React.ReactNode
 }
@@ -171,6 +176,7 @@ export function Selector(props: SelectorProps): React.JSX.Element | null {
 
   const selected = selectedOf(props)
   const sections = sectionsOf(props, selected)
+  const [toggles, setToggles] = useState<ReadonlyMap<string, boolean>>(new Map())
   const optionCount = countSelectorOptions(sections)
   if (trigger === 'chip' && !selectorTriggerShown(state, optionCount, selected.length)) return null
 
@@ -225,6 +231,12 @@ export function Selector(props: SelectorProps): React.JSX.Element | null {
         {actionChip}
       </View>
     )
+  const searchRunning = props.searching === true || controller.query.trim() !== ''
+  const collapsed: ReadonlySet<string> | undefined = props.collapsible === true && sections.filter((s) => s.title !== undefined).length > 1
+    ? new Set(sections.filter((section) => section.title !== undefined && !selectorSectionExpanded(section, toggles, searchRunning)).map((section) => section.id))
+    : undefined
+  const toggleSection = (sectionId: string, expanded: boolean): void =>
+    setToggles((current) => new Map([...current, [sectionId, expanded]]))
   const virtualised = state === 'ready' && selectorVirtualised(sections, props.virtualise)
 
   const searchShown = state === 'ready' && selectorSearchShown(sections, props.searchable)
@@ -293,6 +305,7 @@ export function Selector(props: SelectorProps): React.JSX.Element | null {
           labels={labels}
           onPick={pick}
           virtualised={virtualised}
+          {...(collapsed !== undefined ? { collapsed, onToggleSection: toggleSection } : {})}
           {...(selectAllShown ? { onSelectSection: selectSection } : {})}
           {...(props.renderOptionIcon !== undefined ? { renderIcon: props.renderOptionIcon } : {})}
           {...(props.emptyMessage !== undefined ? { emptyMessage: props.emptyMessage } : {})}

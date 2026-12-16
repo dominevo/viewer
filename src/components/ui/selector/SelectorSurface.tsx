@@ -6,8 +6,8 @@
  * the existing ones, unchanged; this only chooses between them and puts the
  * same parts (search, header action, body) in each.
  */
-import React from 'react'
-import { StyleSheet, View } from 'react-native'
+import React, { useEffect } from 'react'
+import { Platform, StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { SelectorPresentation } from '@dominevo/ui-library/headless'
 
@@ -75,6 +75,20 @@ export function SelectorSurface({
 }: SelectorSurfaceProps): React.JSX.Element | null {
   const { colors } = useTheme()
   const { t } = useTranslation()
+
+  // The web dialog's focus trap lands on the first control (the header's Select all), which then
+  // wears a focus ring nobody asked for. A sheet with no search box has nothing to type into, so
+  // the focus is let go; Tab still walks the controls.
+  const sheet = presentation === 'sheet' || anchor === null
+  const searchFocused = search !== undefined && search.autoFocus === true
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !visible || !sheet || searchFocused) return
+    const timer = setTimeout(() => {
+      const active = typeof document === 'undefined' ? null : document.activeElement
+      if (active instanceof HTMLElement && active.tagName !== 'INPUT') active.blur()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [visible, sheet, searchFocused])
 
   // A popover needs the trigger's box; a caller that opens the surface from
   // somewhere with none (a picker mounted by its screen) gets the sheet, which

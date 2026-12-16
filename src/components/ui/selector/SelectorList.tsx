@@ -12,7 +12,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { SelectorLabels, SelectorOption, SelectorPresentation } from '@dominevo/ui-library/headless'
 
-import { Check } from '../../../lib/icons.js'
+import { Check, ChevronDown, ChevronRight } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { CONTROL, RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { Button } from '../Button.js'
@@ -23,6 +23,8 @@ import {
   flattenSelectorOptions,
   selectorBody,
   selectorSectionAllTicked,
+  selectorSectionSelectedCount,
+  withCollapsedSections,
   type SelectorListRow,
   selectorRowAccessibility,
   selectorSectionTitleShown,
@@ -54,12 +56,16 @@ export interface SelectorListProps {
   readonly virtualised?: boolean
   /** A group's Select all / Clear: the owner ticks or unticks every row of that section. */
   readonly onSelectSection?: (sectionId: string, next: 'all' | 'none') => void
+  /** Titled groups fold behind a chevron: the ids that are folded now, and the toggle. */
+  readonly collapsed?: ReadonlySet<string>
+  readonly onToggleSection?: (sectionId: string, expanded: boolean) => void
 }
 
 /** Draws the glyph an option's `iconId` names, in the given colour; `null` draws nothing. */
 export type SelectorIconRenderer = (iconId: string, color: string) => React.ReactNode
 
 const SKELETON_ROWS = 3
+const NONE_COLLAPSED: ReadonlySet<string> = new Set()
 /** How many rows a windowed list mounts first, and per batch. */
 const WINDOW_ROWS = 30
 
@@ -78,6 +84,8 @@ export function SelectorList({
   renderIcon,
   virtualised = false,
   onSelectSection,
+  collapsed,
+  onToggleSection,
 }: SelectorListProps): React.JSX.Element {
   const { colors } = useTheme()
   const visible = visibleSelectorSections(sections, query)
@@ -121,6 +129,9 @@ export function SelectorList({
       kind={kind}
       labels={labels}
       {...(onSelectSection !== undefined ? { onSelectSection } : {})}
+      {...(collapsed !== undefined && onToggleSection !== undefined
+        ? { expanded: !collapsed.has(section.id), onToggle: () => onToggleSection(section.id, collapsed.has(section.id)) }
+        : {})}
       {...(testID !== undefined ? { testID: `${testID}-group-${section.id}` } : {})}
     />
   )
@@ -143,14 +154,15 @@ export function SelectorList({
   )
 
   if (virtualised) {
-    const rows = buildSelectorRows(visible, showTitle)
+    const originals = new Map(visible.map((section) => [section.id, section]))
+    const rows = buildSelectorRows(withCollapsedSections(visible, collapsed ?? NONE_COLLAPSED), showTitle)
     return (
       <FlatList<SelectorListRow>
         testID={testID !== undefined ? `${testID}-list` : undefined}
         data={rows}
         keyExtractor={(row) => row.key}
         renderItem={({ item }) =>
-          item.kind === 'header' ? header(item.section) : option(item.sectionId, item, item.selected)
+          item.kind === 'header' ? header(originals.get(item.section.id) ?? item.section) : option(item.sectionId, item, item.selected)
         }
         initialNumToRender={WINDOW_ROWS}
         maxToRenderPerBatch={WINDOW_ROWS}
@@ -170,7 +182,7 @@ export function SelectorList({
           ) : null}
           {showTitle(section) ? header(section) : null}
           <View style={styles.list}>
-            {flattenSelectorOptions(section.options).map((entry) =>
+            {flattenSelectorOptions(collapsed?.has(section.id) === true ? [] : section.options).map((entry) =>
               option(section.id, entry, section.selected.includes(entry.option.value)),
             )}
           </View>
@@ -185,29 +197,56 @@ interface SelectorGroupHeaderProps {
   readonly kind: SelectorListKind
   readonly labels: SelectorLabels
   readonly onSelectSection?: (sectionId: string, next: 'all' | 'none') => void
+  /** Present when groups fold: whether this one is open, and the toggle. */
+  readonly expanded?: boolean
+  readonly onToggle?: () => void
   readonly testID?: string
 }
 
-/** A group's title with its tick count, and (when the owner offers it) its Select all / Clear. */
-function SelectorGroupHeader({ section, kind, labels, onSelectSection, testID }: SelectorGroupHeaderProps): React.JSX.Element {
+/**
+ * A group's title with ITS OWN tick count (`selected/total` where the owner offers bulk actions), a
+ * chevron when groups fold, and its Select all / Clear, which never shrinks away on a narrow phone.
+ */
+function SelectorGroupHeader({ section, kind, labels, onSelectSection, expanded, onToggle, testID }: SelectorGroupHeaderProps): React.JSX.Element {
   const { colors } = useTheme()
   const { t } = useTranslation()
   const allTicked = selectorSectionAllTicked(section)
-  return (
-    <View testID={testID} style={styles.groupHeader}>
-      <SectionLabel
-        level="group"
-        {...(kind === 'multi'
-          ? { value: section.selected.length > 0 ? String(section.selected.length) : labels.all }
-          : {})}
-        style={styles.sectionLabel}
-      >
+  const own = selectorSectionSelectedCount(section)
+  const bulk = kind === 'multi' && onSelectSection !== undefined
+  const value = bulk
+    ? `${String(own)}/${String(flattenSelectorOptions(section.options).length)}`
+    : own > 0
+      ? String(own)
+      : labels.all
+  const Chevron = expanded === true ? ChevronDown : ChevronRight
+  const title = (
+    <>
+      {expanded !== undefined ? <Chevron size={16} color={colors.foregroundSubtle} /> : null}
+      <SectionLabel level="group" {...(kind === 'multi' ? { value } : {})} style={styles.sectionLabel}>
         {section.title ?? ''}
       </SectionLabel>
-      {kind === 'multi' && onSelectSection !== undefined ? (
+    </>
+  )
+  return (
+    <View testID={testID} style={styles.groupHeader}>
+      {onToggle !== undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: expanded === true }}
+          accessibilityLabel={section.title}
+          onPress={onToggle}
+          style={styles.groupTitle}
+        >
+          {title}
+        </Pressable>
+      ) : (
+        <View style={styles.groupTitle}>{title}</View>
+      )}
+      {bulk ? (
         <Pressable
           accessibilityRole="button"
           hitSlop={6}
+          style={styles.groupActionBox}
           testID={testID !== undefined ? `${testID}-bulk` : undefined}
           onPress={() => onSelectSection(section.id, allTicked ? 'none' : 'all')}
         >
@@ -296,7 +335,9 @@ const styles = StyleSheet.create({
   },
   hint: { fontSize: TYPOGRAPHY.size.xs, lineHeight: 16, paddingTop: SPACING.sm },
   groupAction: { fontSize: TYPOGRAPHY.size.sm, fontWeight: '600', paddingHorizontal: SPACING.xs },
-  groupHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.sm },
+  groupActionBox: { flexShrink: 0 },
+  groupHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.sm, paddingTop: SPACING.md },
+  groupTitle: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
   list: { gap: 1 },
   mark: { width: 22, alignItems: 'center' },
   row: {
@@ -313,7 +354,7 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: TYPOGRAPHY.size.md },
   rowText: { flex: 1 },
   section: { gap: SPACING.xs },
-  sectionLabel: { flexShrink: 1, marginTop: SPACING.sm },
+  sectionLabel: { flexShrink: 1 },
   skeleton: { alignSelf: 'stretch', height: CONTROL.md, borderRadius: RADIUS.md },
   status: { gap: SPACING.md, paddingVertical: SPACING.lg, alignItems: 'flex-start' },
   statusText: { fontSize: TYPOGRAPHY.size.md },

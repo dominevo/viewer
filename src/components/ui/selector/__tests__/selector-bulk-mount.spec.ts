@@ -53,6 +53,7 @@ function Harness(props: {
   readonly initial?: readonly string[]
   readonly onChange: (value: readonly string[]) => void
   readonly selectAll?: boolean
+  readonly collapsible?: boolean
 }): React.ReactElement {
   const [value, setValue] = useState<readonly string[]>(props.initial ?? [])
   return React.createElement(Selector, {
@@ -62,6 +63,7 @@ function Harness(props: {
     groups: props.groups,
     value,
     selectAll: props.selectAll ?? true,
+    collapsible: props.collapsible ?? false,
     onChange: (next: readonly string[]) => {
       setValue(next)
       props.onChange(next)
@@ -179,5 +181,60 @@ describe('Selector — toolbar, footer and an owner-run search', () => {
     expect(document.body.querySelector('[data-testid="mark-toolbar"]')).not.toBeNull()
     expect(document.body.querySelector('[data-testid="mark-footer"]')).not.toBeNull()
     expect(document.body.querySelector('input')).toBeNull()
+  })
+})
+
+describe('Selector — group header, collapse, focus', () => {
+  const BIG: readonly SelectorGroup[] = [
+    { id: 'small', title: 'Hall', options: [0, 1].map((n) => option('h', n)) },
+    { id: 'big', title: 'Garden', options: Array.from({ length: 9 }, (_, n) => option('g', n)) },
+  ]
+
+  function groupHarness(initial: readonly string[], onChange: (v: readonly string[]) => void): React.ReactElement {
+    return React.createElement(Harness, { groups: BIG, initial, onChange, collapsible: true })
+  }
+
+  it("a group header counts ITS OWN ticks as selected/total, never the selector's total", async () => {
+    setTestViewport(PHONE)
+    mountScreen(groupHarness(['g0', 'g1', 'h0'], vi.fn()))
+    await open('Cameras 3')
+    const head = (id: string): string => document.body.querySelector(`[data-testid="sel-group-${id}"]`)?.textContent ?? ''
+    expect(head('small')).toContain('1/2')
+    expect(head('big')).toContain('2/9')
+    expect(head('small')).not.toContain('3')
+  })
+
+  it('a big group starts folded, a small one open; the chevron toggles it', async () => {
+    setTestViewport(PHONE)
+    mountScreen(groupHarness([], vi.fn()))
+    await open()
+    expect(row('h0')).not.toBeNull()
+    expect(row('g0')).toBeNull()
+    press(document.body.querySelector('[data-testid="sel-group-big"] [role="button"]'))
+    await waitFor(() => expect(row('g0')).not.toBeNull())
+    press(document.body.querySelector('[data-testid="sel-group-big"] [role="button"]'))
+    await waitFor(() => expect(row('g0')).toBeNull())
+  })
+
+  it('Select all reaches rows in a folded group, and the group button reads Select all / Clear', async () => {
+    setTestViewport(PHONE)
+    const onChange = vi.fn()
+    mountScreen(groupHarness([], onChange))
+    await open()
+    expect(row('g0')).toBeNull()
+    press(byText(i18n.t('v2.selector.selectAll'))?.closest('[role="button"]') ?? null)
+    expect((onChange.mock.calls.at(-1)?.[0] as readonly string[]).length).toBe(11)
+    await waitFor(() =>
+      expect(document.body.querySelector('[data-testid="sel-group-big-bulk"]')?.textContent).toBe(i18n.t('v2.selector.clear')),
+    )
+    // the folded group was reached: it now holds ticks, so it opens with its rows checked
+    await waitFor(() => expect(row('g0')?.getAttribute('aria-checked')).toBe('true'))
+  })
+
+  it('the header Select all is not left focused when the sheet opens', async () => {
+    setTestViewport(PHONE)
+    mountScreen(React.createElement(Harness, { groups: TWO_GROUPS, onChange: vi.fn() }))
+    await open()
+    await waitFor(() => expect(document.activeElement?.textContent).not.toBe(i18n.t('v2.selector.selectAll')))
   })
 })

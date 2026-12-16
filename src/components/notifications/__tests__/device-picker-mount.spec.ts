@@ -418,7 +418,8 @@ describe('NodePicker / PackagePicker (D637)', () => {
     await act(async () => {
       fireEvent.click(dom.getByTestId('device-picker-add'))
     })
-    await dom.findByTestId('device-picker-option-agent-3')
+    // the nine agents form one big group, folded by the old picker's rule
+    await dom.findByText('Choose nodes')
     expect(dom.getByText('Choose nodes')).toBeTruthy()
     expect(dom.queryByLabelText('Search by name, room or type')).toBeNull()
     const search = dom.getByLabelText('Search by node name or id')

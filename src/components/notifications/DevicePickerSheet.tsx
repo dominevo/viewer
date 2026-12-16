@@ -147,6 +147,8 @@ export function DevicePickerSheet<Id extends PickerId = number>({
     open: true,
     // The filter bar is the search; the selector's own box would be a second one.
     searchable: false,
+    collapsible: true,
+    searching: filters.query.trim() !== '',
     onOpenChange: (open: boolean): void => {
       if (!open) onClose()
     },
