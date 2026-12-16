@@ -1,0 +1,179 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The ONE-row playback bar (planning#1296) at the two widths of a phone.
+ *
+ * The row is fixed points spread by `space-between`, so what it holds at a
+ * width is the exact sum `playback-bar-fit.ts` prices. The old wrap ladder
+ * would have drawn a second row (or hidden verbs behind a "more" button) at
+ * 375; here nothing wraps and nothing hides: at 375 paused the +-10 s drop and
+ * the frame steps stay, at 390 all five transport buttons fit.
+ */
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import React from 'react'
+import { render, cleanup, fireEvent } from '@testing-library/react'
+
+import { recordBinding } from '../../../../testing/record-binding.js'
+import { ThemeProvider } from '../../../../theme/theme-provider.js'
+import '../../../../app/i18n.js'
+import { TimelineScaleProvider } from '../TimelineScaleProvider.js'
+import {
+  EXPORT_MORE_TEST_ID,
+  RECORD_TEST_ID,
+  TRAINING_ROW_TEST_ID,
+  TimelinePlaybackBar,
+  type TimelinePlaybackBarProps,
+} from '../TimelinePlaybackBar.js'
+import { estimateRowWidth, playbackBarFit, playbackBarRoom } from '../playback-bar-fit.js'
+
+afterEach(cleanup)
+
+const NOOP = (): void => undefined
+
+function mountBar(width: number, over: Partial<TimelinePlaybackBarProps> = {}): HTMLElement {
+  const props: TimelinePlaybackBarProps = {
+    mode: 'playback',
+    rate: 1,
+    paused: true,
+    loading: false,
+    onTogglePause: NOOP,
+    onJogBack: NOOP,
+    onJogForward: NOOP,
+    onStepFrame: NOOP,
+    onSelectRate: NOOP,
+    onGoLive: NOOP,
+    record: recordBinding({ menu: ['snapshot', 'selectExport'] }),
+    quality: {
+      value: 'auto',
+      label: 'Auto',
+      options: [
+        { value: 'auto', label: 'Auto' },
+        { value: 'low', label: 'Low' },
+      ],
+      onSelect: NOOP,
+    },
+    ...over,
+  }
+  const { container } = render(
+    React.createElement(
+      ThemeProvider,
+      null,
+      React.createElement(TimelineScaleProvider, {
+        availableWidth: width,
+        density: 'medium',
+        children: React.createElement(TimelinePlaybackBar, props),
+      }),
+    ),
+  )
+  return container
+}
+
+const has = (root: HTMLElement, label: string): boolean => root.querySelector(`[aria-label="${label}"]`) !== null
+const byId = (root: HTMLElement, id: string): HTMLElement | null => root.querySelector(`[data-testid="${id}"]`)
+
+describe('the measured fit is never wider than the room', () => {
+  const FULL_PAUSED = { chip: true, jog: true, step: true, trailing: 'split' } as const
+  const FULL_PLAYING = { chip: true, jog: true, step: false, trailing: 'split' } as const
+
+  for (const width of [375, 390]) {
+    for (const [name, host] of [
+      ['paused', FULL_PAUSED],
+      ['playing', FULL_PLAYING],
+    ] as const) {
+      it(`${width} pt, ${name}: the kept controls fit the container`, () => {
+        const fit = playbackBarFit(width, host)
+        expect(estimateRowWidth(host, fit)).toBeLessThanOrEqual(playbackBarRoom(width))
+      })
+    }
+  }
+
+  it('375 pt paused drops the +-10 s and keeps the frame steps; 390 pt keeps all five', () => {
+    expect(playbackBarFit(375, FULL_PAUSED)).toEqual({ jog: false, step: true })
+    expect(playbackBarFit(390, FULL_PAUSED)).toEqual({ jog: true, step: true })
+  })
+
+  it('playing keeps its three buttons at both widths', () => {
+    expect(playbackBarFit(375, FULL_PLAYING)).toEqual({ jog: true, step: false })
+    expect(playbackBarFit(390, FULL_PLAYING)).toEqual({ jog: true, step: false })
+  })
+
+  it('an armed pair still fits 375 with the frame steps gone (the mode withdraws them)', () => {
+    const armed = { chip: true, jog: true, step: false, trailing: 'armed' } as const
+    expect(estimateRowWidth(armed, playbackBarFit(375, armed))).toBeLessThanOrEqual(playbackBarRoom(375))
+  })
+})
+
+describe('what the bar draws at a phone width', () => {
+  it('390 pt paused: -10, frame back, play, frame forward, +10', () => {
+    const root = mountBar(390)
+    for (const label of ['−10s', '+10s', 'Previous frame', 'Next frame']) expect(has(root, label), label).toBe(true)
+  })
+
+  it('375 pt paused: the +-10 s are gone, the frame steps stay', () => {
+    const root = mountBar(375)
+    expect(has(root, '−10s')).toBe(false)
+    expect(has(root, '+10s')).toBe(false)
+    expect(has(root, 'Previous frame')).toBe(true)
+    expect(has(root, 'Next frame')).toBe(true)
+  })
+
+  it('playing at 375 pt: -10, play, +10 and no frame steps', () => {
+    const root = mountBar(375, { paused: false })
+    expect(has(root, '−10s')).toBe(true)
+    expect(has(root, '+10s')).toBe(true)
+    expect(has(root, 'Previous frame')).toBe(false)
+  })
+
+  it('draws ONE row: no overflow button exists', () => {
+    const root = mountBar(375)
+    expect(root.querySelector('[aria-label="More controls"]')).toBeNull()
+  })
+})
+
+describe('a held clip', () => {
+  it('turns the +-10 s pair into previous / next clip', () => {
+    const onClipPrev = vi.fn()
+    const onClipNext = vi.fn()
+    const root = mountBar(390, { clipHeld: true, onClipPrev, onClipNext })
+    expect(has(root, '−10s')).toBe(false)
+    fireEvent.click(root.querySelector('[aria-label="Previous clip"]')!)
+    fireEvent.click(root.querySelector('[aria-label="Next clip"]')!)
+    expect(onClipPrev).toHaveBeenCalledTimes(1)
+    expect(onClipNext).toHaveBeenCalledTimes(1)
+  })
+
+  it('with no clip to go to the button is disabled, never absent', () => {
+    const root = mountBar(390, { clipHeld: true, onClipPrev: null, onClipNext: vi.fn() })
+    expect(root.querySelector('[aria-label="Previous clip"]')!.getAttribute('aria-disabled')).toBe('true')
+  })
+})
+
+describe('the export split button menu', () => {
+  it('lists Snapshot and Training export, and each acts', () => {
+    const onMenuAction = vi.fn()
+    const openTraining = vi.fn()
+    const root = mountBar(390, {
+      record: recordBinding({ menu: ['snapshot', 'selectExport'], onMenuAction }),
+      trainingCollect: {
+        enabled: true,
+        render: (view) => {
+          React.useEffect(() => {
+            view.openRef.current = openTraining
+            view.onAvailable(true)
+          }, [view])
+          return null
+        },
+      },
+    })
+    fireEvent.click(byId(root, EXPORT_MORE_TEST_ID)!)
+    expect(byId(document.body, `${RECORD_TEST_ID}-snapshot`)).not.toBeNull()
+    expect(byId(document.body, TRAINING_ROW_TEST_ID)).not.toBeNull()
+    fireEvent.click(byId(document.body, TRAINING_ROW_TEST_ID)!)
+    expect(openTraining).toHaveBeenCalledTimes(1)
+  })
+
+  it('a bar with no record binding and no training draws no export group', () => {
+    const root = mountBar(390, { record: undefined })
+    expect(byId(root, EXPORT_MORE_TEST_ID)).toBeNull()
+  })
+})

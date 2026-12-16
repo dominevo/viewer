@@ -24,6 +24,7 @@ import { hubCalls } from '../../testing/hub-stub.js'
 import {
   TimelinePlaybackBar,
   RECORD_TEST_ID,
+  EXPORT_MORE_TEST_ID,
   RECORD_ACCEPT_TEST_ID,
   RECORD_DISCARD_TEST_ID,
 } from '../../components/camera/theater/TimelinePlaybackBar.js'
@@ -348,8 +349,9 @@ describe('the record segment: a menu only where there is a choice to make', () =
     expect(machine!.state.selectionAnchor).toBe(ANCHOR)
   })
 
-  it('the snapshot segment reaches the snapshot flow and arms nothing', async () => {
+  it('the caret menu Snapshot row reaches the snapshot flow and arms nothing', async () => {
     const { press } = await mountCycle()
+    await press(EXPORT_MORE_TEST_ID)
     await press(`${RECORD_TEST_ID}-snapshot`)
     expect(snapshotCalls).toEqual(['snapshot'])
     expect(machine!.state.selectionAnchor).toBeNull()

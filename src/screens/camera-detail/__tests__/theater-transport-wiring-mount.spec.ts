@@ -241,7 +241,7 @@ describe('rate order → player', () => {
     // Live has no speed; a recording does. Enter one the way the operator does.
     expect(rateRows()).toHaveLength(0)
     await tapEventCard()
-    fireEvent.click(screen.getByLabelText(i18n.t('v2.playback.moreControls')))
+    fireEvent.click(screen.getByTestId('playback-bar-chip'))
     await act(async () => undefined)
 
     const rates = rateRows().map(rateOf)

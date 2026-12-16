@@ -3295,7 +3295,6 @@
       "speed": "Playback speed",
       "rateUnavailable": "Not available for this camera's clips",
       "stepBackUnavailable": "This camera's clips cannot step backward — the frames behind the picture were never kept",
-      "moreControls": "More playback controls",
       "closeMenu": "Close menu"
     },
     "cameraSwitcher": {
@@ -4330,6 +4329,7 @@
     },
     "recordMenu": {
       "open": "Recording actions",
+      "exportMore": "Snapshot and training export",
       "snapshot": "Snapshot",
       "selectExport": "Export",
       "deleteRecording": "Delete",

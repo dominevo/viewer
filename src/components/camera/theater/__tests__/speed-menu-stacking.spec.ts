@@ -58,7 +58,7 @@ describe('the speed menu stacks above the clip track, and opens away from it', (
     // The container's rank is for siblings outside it. `ClipProgressBar`
     // renders inside, after the transport row, so only a rank on the anchor
     // puts the menu on top of it.
-    const anchor = styleBlock('speedAnchor')
+    const anchor = styleBlock('anchor')
     const container = styleBlock('container')
     const rank = (block: string, key: string): number => {
       const m = block.match(new RegExp(key + ': (\\d+)'))
@@ -75,6 +75,6 @@ describe('the speed menu stacks above the clip track, and opens away from it', (
     // whoever moved it should read this spec.
     const rowEnd = source.indexOf("{/* The clip's own track")
     expect(rowEnd, 'the clip track comment moved — re-check the stacking').toBeGreaterThan(-1)
-    expect(source.indexOf('styles.speedAnchor')).toBeLessThan(rowEnd)
+    expect(source.indexOf('styles.anchor')).toBeLessThan(rowEnd)
   })
 })

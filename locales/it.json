@@ -3295,7 +3295,6 @@
       "speed": "Velocità riproduzione",
       "rateUnavailable": "Non disponibile per le clip di questa camera",
       "stepBackUnavailable": "Le clip di questa camera non tornano indietro di un fotogramma: i frame prima dell'immagine non sono stati conservati",
-      "moreControls": "Altri controlli di riproduzione",
       "closeMenu": "Chiudi menu"
     },
     "cameraSwitcher": {
@@ -4330,6 +4329,7 @@
     },
     "recordMenu": {
       "open": "Azioni di registrazione",
+      "exportMore": "Istantanea ed esportazione per il training",
       "snapshot": "Istantanea",
       "selectExport": "Esporta",
       "deleteRecording": "Elimina",

@@ -1,49 +1,41 @@
 /**
  * TimelinePlaybackBar — the PERMANENT playback band, docked directly under the
- * timeline's main toolbar.
+ * timeline's main toolbar. ONE row, nothing behind a "more" button
+ * (planning#1296):
  *
- * It replaces `TimelineTransportControls`, which floated a pill above the
- * now-line and therefore had to guess how much room sat above that line. It
- * guessed wrong on every short landscape drawer and painted over the activity
- * strip; the fit-to-headroom squeeze that followed made the miss smaller
- * without removing the guess. A band laid out by the column owns its space, so
- * there is nothing left to guess.
+ *   [ LIVE | speed over quality ]   [ -10 | step | PLAY | step | +10 ]   [ record | v ]
  *
- * The BAR is always present. Its CONTROLS vary with the playback mode
- * (`playbackBarLayout`): at the live edge it carries the LIVE badge and
- * play/pause; in recorded modes it carries go-to-live · −10s · frame-step ·
- * play/pause · frame-step · +10s · speed.
+ *  - Left, ONE glass segmented group: LIVE (go-to-live, or the live badge with
+ *    its lock) and the chip that shows the selected speed AND quality together,
+ *    speed above, quality below. The chip opens one menu with both choices.
+ *  - Centre, the transport. Paused: five buttons, the two frame steps joined to
+ *    Play in one pill. Playing: three. A held clip turns the +-10 s pair into
+ *    previous / next clip.
+ *  - Right, ONE export split button: the face is Record (the primary, or the
+ *    clip loop while a clip is held), the caret opens Snapshot and Training
+ *    export. While a capture or a selection runs, Discard + Accept take its place.
+ *
+ * Sizes are fixed points (36 pt buttons, a 42 pt Play) spread by
+ * `space-between`, so the row's width is a sum `playback-bar-fit.ts` prices
+ * exactly: at 375 pt the +-10 s drop while paused (the steps stay), at 390 pt
+ * all five fit.
+ *
+ * What the BAR carries varies with the playback mode (`playbackBarLayout`): at
+ * the live edge LIVE and Play; in the recorded modes the whole transport.
  *
  * The LIVE LOCK is that same leading control at the live edge (tap toggles
  * it). Off live the slot is return-to-live and the lock is gone — two chips
- * that both speak for the live edge is the defect. A surface that binds no
- * lock at all gets the badge without it (see `onToggleLiveLock`).
+ * that both speak for the live edge is the defect.
  *
- * The trailing slot holds ONE record control with the same SHAPE in both
- * modes: a dot, then Discard + Accept-with-the-duration. What it records is the
- * mode's business, not the bar's — the live picture from now onwards at the
- * live edge, a period of the archive off it (`timeline-layout.ts` decides,
- * once). The two used to be separate controls drawing the same red dot in the
- * same place, and the operator could not tell them apart.
+ * Play/pause lives here off the video surface, and the connecting/seeking ring
+ * comes with it. During a scrub that same disc shows the DIRECTION of the drag
+ * instead (see `scrubDirection`).
  *
- * Play/pause moved here off the video surface, and the connecting/seeking ring
- * came with it — the ring describes that control, not the picture. During a
- * scrub that same disc shows the DIRECTION of the drag instead (see
- * `scrubDirection`).
- *
- * What it no longer carries is a failure REPORT. Every "this did not load" in
- * the theater — stream, recordings, events — is rendered by
- * `TimelineFaultNotice`, docked immediately under this band.
- *
- * The ROOM decides the arrangement (`playback-bar-fit.ts`): one row where it
- * fits; two rows where it does not and the host can grow (`canWrap`); else
- * tighter gaps and record + speed behind one overflow button. The play button
- * is the centre of the bar in every arrangement. The dropdowns are
- * `PlaybackBarPopover` — portalled to the window on web, so the timeline
- * toolbar above can never paint over them.
+ * What it does not carry is a failure REPORT: every "this did not load" is
+ * rendered by `TimelineFaultNotice`, docked immediately under this band.
  *
  * Presentational + controlled: the parent owns every piece of state except
- * which dropdown is open.
+ * which dropdown is open. The dropdowns are `PlaybackBarPopover`.
  */
 import type { ViewInstance } from 'react-native'
 import type { ServedProfileReport } from '../../../recording/recording-messages.js'
@@ -53,13 +45,13 @@ import {
   type AutoProfileBadge,
 } from './auto-profile-badge.js'
 import React, { useEffect, useRef, useState } from 'react'
-import { View, Text, Pressable, StyleSheet, type LayoutChangeEvent } from 'react-native'
+import { View, Text, Pressable, StyleSheet } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useDockTransitions } from '../../../theme/motion.js'
 import { useTranslation } from 'react-i18next'
 import {
-  Play, Pause, RotateCcw, RotateCw, SkipBack, SkipForward, StepBack, StepForward, ChevronDown, ArrowUp, Gauge,
-  FastForward, Rewind, Lock, LockOpen, Check, X, Repeat, MoreHorizontal, Camera, Clapperboard, Trash2, Download, GraduationCap,
+  Play, Pause, RotateCcw, RotateCw, SkipBack, SkipForward, StepBack, StepForward, ChevronDown, ArrowUp,
+  FastForward, Rewind, Lock, LockOpen, Check, X, Repeat, Camera, Clapperboard, Trash2, Download, GraduationCap,
 } from '../../../lib/icons.js'
 
 import { useTimelineScale } from './TimelineScaleProvider.js'
@@ -67,16 +59,21 @@ import { hitSlopFor } from './timeline-scale-tokens.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { useKindPaint } from '../../../../shared/palette.js'
-import { RADIUS, TABULAR } from '../../../theme/tokens.js'
+import { RADIUS, TABULAR, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { GlassSurface } from '../../ui/GlassSurface.js'
 import { playbackBarLayout } from './timeline-layout.js'
 import {
-  acceptMeasuredWidth,
+  BAR_BUTTON,
+  BAR_GLYPH,
+  BAR_JOG_GAP,
+  BAR_PLAY,
+  CHIP_SEGMENT,
+  EXPORT_CARET,
+  EXPORT_FACE,
+  LIVE_SEGMENT,
   playbackBarFit,
-  playbackBarGapSet,
-  playbackBarQualityPlace,
-  QUALITY_LINE_HEIGHT_RATIO,
-  type PlaybackBarMeasured,
+  playbackBarGutter,
+  type PlaybackBarTrailing,
 } from './playback-bar-fit.js'
 import { PlaybackBarPopover } from './PlaybackBarPopover.js'
 import { CaptureBlock, CaptureSegment } from './CaptureBlock.js'
@@ -105,7 +102,7 @@ import {
 
 /** What the bar hands the host's training control to draw itself with. */
 export interface TrainingCollectView {
-  readonly appearance: 'segment' | 'hidden'
+  readonly appearance: 'hidden'
   readonly enabled: boolean
   readonly openRef: { current: (() => void) | null }
   readonly onAvailable: (available: boolean) => void
@@ -261,33 +258,23 @@ export interface TimelinePlaybackBarProps {
    */
   readonly clipControls?: ClipControlsView
   /**
-   * The host's chrome may grow a SECOND ROW when one row cannot hold the bar
-   * (`playback-bar-fit.ts`). False — the default — for a host whose chrome
-   * height is fixed (the on-demand overlay's `ONDEMAND_CHROME_HEIGHT`); such
-   * a host compresses the gaps and moves record + speed into the overflow
-   * menu instead.
-   */
-  readonly canWrap?: boolean
-  /**
-   * "Send this frame to training": the third segment of the capture block, or
-   * a row of the capture menu on a host where the block does not fit. The host
-   * supplies the control and whether it can be used NOW (recorded, paused);
-   * the bar supplies where it is drawn. Absent ⟺ none.
+   * "Send this frame to training": the "Training export" row of the export
+   * split button's menu. The host supplies the control and whether it can be
+   * used NOW (recorded, paused); the bar supplies where it is drawn. Absent ⟺ none.
    */
   readonly trainingCollect?: TrainingCollect
   /**
    * The quality choice the camera header's "Auto" button used to carry, MOVED
-   * onto the bar in every tier (the SAME options and handler): a chip on the
-   * wrapped first row, else the first chip of the trailing side, else a row of
-   * the overflow menu. It shows the choice and the stream served, so the badge
-   * under Play is gone. Absent, or with a single option ⟺ no selector, and the
-   * badge keeps hanging under Play (nothing else says what is served).
+   * onto the bar (the SAME options and handler): the lower line of the speed /
+   * quality chip, and the quality section of the menu it opens. Absent, or
+   * with a single option ⟺ no selector; the chip then still says what is
+   * served, when something is, and opens nothing for quality.
    */
   readonly quality?: PlaybackBarQuality
   /**
-   * Told whether the bar carries the quality selector (in any tier), so the
-   * camera header can drop its own "Auto" button while it does — the selector
-   * is never shown twice, and a surface with no bar keeps the header's.
+   * Told whether the bar carries the quality selector, so the camera header can
+   * drop its own "Auto" button while it does — the selector is never shown
+   * twice, and a surface with no bar keeps the header's.
    */
   readonly onQualityMoved?: (moved: boolean) => void
   /**
@@ -298,28 +285,36 @@ export interface TimelinePlaybackBarProps {
   readonly overlay?: boolean
 }
 
-/** What the wrapped bar's quality chip draws and speaks. */
-interface QualityChipSpec {
-  readonly choice: string
-  /** The stream actually served; null ⟺ the choice already says it. */
+/** What the speed / quality chip draws and speaks. */
+interface ChipSpec {
+  /** The chosen quality (Auto, High, …) — the chip's lower line; null ⟺ none to show. */
+  readonly line: string | null
+  /** The stream actually served; null ⟺ the choice already says it. Named in the menu's header. */
   readonly served: string | null
   readonly degraded: boolean
-  readonly label: string
+  /** The spoken label of the quality half. */
+  readonly label: string | null
 }
 
 /** Corner radius of the bar when it floats over the video as glass. */
 const OVERLAY_RADIUS = RADIUS.xl + RADIUS.lg
+/** The glass groups' corner radius and height: left chip group, transport pill, export split. */
+const GROUP_RADIUS = RADIUS.xl
+const GROUP_HEIGHT = 40
+const CHIP_FONT = TYPOGRAPHY.size.sm
+const CHIP_SUB_FONT = 10
 
 /** Which of the bar's dropdowns is open — one at a time. */
-type OpenMenu = 'none' | 'rate' | 'overflow' | 'record' | 'quality'
+type OpenMenu = 'none' | 'chip' | 'record' | 'export'
 
-/** The overflow button that holds record + speed when the row has no room for them. */
-export const OVERFLOW_TEST_ID = 'playback-bar-overflow'
-
-/** The wrapped bar's quality chip. */
-export const QUALITY_TEST_ID = 'playback-bar-quality'
-export const QUALITY_ROW_TEST_ID = 'playback-bar-quality-row'
-export const OVERFLOW_DIVIDER_TEST_ID = 'playback-bar-overflow-divider'
+/** The speed / quality chip. */
+export const CHIP_TEST_ID = 'playback-bar-chip'
+/** One row of the chip's quality section: `${QUALITY_OPTION_TEST_ID}-${value}`. */
+export const QUALITY_OPTION_TEST_ID = 'playback-bar-quality-option'
+/** The export split button's caret: Snapshot and Training export. */
+export const EXPORT_MORE_TEST_ID = 'playback-bar-export-more'
+/** The Training export row of the caret's menu. */
+export const TRAINING_ROW_TEST_ID = 'theater-send-frame-to-training-row'
 
 /** Start recording: a live capture at the live edge, a selection off it. ONE
  *  control and ONE test id, because there is exactly one way to arm either. */
@@ -354,7 +349,6 @@ export function TimelinePlaybackBar({
   onToggleLiveLock,
   record,
   clipControls = LEGACY_CONTROLS_VIEW,
-  canWrap = false,
   trainingCollect,
   quality,
   onQualityMoved,
@@ -366,30 +360,11 @@ export function TimelinePlaybackBar({
   const ui = useTimelineScale()
   const paint = useKindPaint()
   const [openMenu, setOpenMenu] = useState<OpenMenu>('none')
-  const rateAnchorRef = useRef<ViewInstance>(null)
-  const overflowAnchorRef = useRef<ViewInstance>(null)
+  const chipAnchorRef = useRef<ViewInstance>(null)
   const recordAnchorRef = useRef<ViewInstance>(null)
-  const qualityAnchorRef = useRef<ViewInstance>(null)
+  const exportAnchorRef = useRef<ViewInstance>(null)
   const closeMenu = (): void => setOpenMenu('none')
-  /**
-   * The text-sized controls as they REALLY drew (`PlaybackBarMeasured`). The
-   * fit prices them from constants until the first layout reports, and from
-   * these afterwards — a constant that drifts from the chip it describes is
-   * how a bar that fitted came to wrap. Each is measured on the control
-   * itself, never on a group whose width the tier decides, so a measurement
-   * cannot flip the tier that produced it.
-   */
-  const [measured, setMeasured] = useState<PlaybackBarMeasured>({})
-  const measure =
-    (key: keyof PlaybackBarMeasured) =>
-    (e: LayoutChangeEvent): void => {
-      const next = e.nativeEvent.layout.width
-      setMeasured((current) =>
-        acceptMeasuredWidth(current[key], next) ? { ...current, [key]: next } : current,
-      )
-    }
-  const onRateLayout = measure('rate')
-  const onQualityLayout = measure('quality')
+  const toggleMenu = (menu: OpenMenu): void => setOpenMenu((m) => (m === menu ? 'none' : menu))
 
   const layout = playbackBarLayout(
     mode,
@@ -402,98 +377,63 @@ export function TimelinePlaybackBar({
     record?.active ?? false,
     clipHeld,
   )
-  // The bar draws the pair from the SAME flag it handed the layout, so "the
-  // transport is withdrawn" and "Accept/Discard are up" cannot disagree.
-  /**
-   * What the ROOM allows, as distinct from what the mode offers
-   * (`playback-bar-fit.ts`). `ui.width` is the container width the scale
-   * provider was given, so a surface that wraps its chrome in one — the
-   * theater, the landscape drawer, the on-demand overlay — is judged at ITS
-   * width, and anything outside a provider is judged at the reference width
-   * and loses nothing.
-   *
-   * The two are intersected, never OR'd: a control is drawn when the mode has
-   * a meaning for it AND there is room. Neither half may resurrect what the
-   * other withdrew.
-   */
-  // The picker needs a choice: one profile is a label, not a control.
-  const qualityChipOffered = quality !== undefined && quality.options.length > 1
-  const fitHost = {
-    // The scale the tokens are REALLY drawn at — density included. Pricing at
-    // the width-only scale is how a `medium` bar (×1.2) came to overlap.
-    scale: ui.scale,
-    canWrap,
-    trailingIcon: record !== undefined || clipLoop !== undefined || trainingCollect !== undefined,
-    canStep: onStepFrame !== undefined,
-    // A held clip with no record binding: the loop switch is the one chip.
-    loopOnly: record === undefined && (clipLoop !== undefined || trainingCollect !== undefined),
-    // What a wrapped first row has something to draw (planning#1197).
-    quality: qualityChipOffered,
-    measured,
-  }
-  const fit = playbackBarFit(ui.width, fitHost)
-  const gapSet = playbackBarGapSet(fit.gaps)
-  const gap = ui.px(gapSet.gap)
-  const rowPad = ui.px(gapSet.pad)
-  const chipGap = ui.px(gapSet.chipGap)
-  const showJog = layout.showJog && fit.allowJog
   // The pair is drawn once; what it MEANS comes from the layout, so a visible
   // control that does nothing cannot be built out of two disagreeing flags.
   const steppingClips = layout.jogMeans === 'clip'
-  const showStep = layout.showStep && fit.allowStep
-  // …and there is no rate CONTROL on a camera with one rate. A chip that opens
-  // onto a single row is furniture; its absence says "this one plays at one
-  // speed" more plainly than a list explaining itself (`clipRateMenuShown`).
+  // A picker needs a choice: one profile is a label, not a control.
+  const qualityOffered = quality !== undefined && quality.options.length > 1
+  // …and there is no rate CONTROL on a camera with one rate (`clipRateMenuShown`).
   const rateOffered = layout.showRate && clipRateMenuShown(clipControls)
   // Read off `steppingClips` — the SAME statement that a file is on screen
-  // which the clip's progress row is drawn from. One statement, read twice:
-  // the bar never decides for itself whether a clip is held.
+  // which the clip's progress row is drawn from.
   const loopOffered = steppingClips && clipLoop !== undefined
   const recording = record !== undefined && layout.record !== 'hidden' && record.active
   const recordIdle = record !== undefined && layout.record !== 'hidden' && !record.active
-  // The capture verbs have a place whenever the surface can record at all — a
-  // paused live frame or a held clip changes what each segment MEANS, never
-  // where it is (planning#1216). A held clip's trailing slot is the loop's.
-  const captureShown = record !== undefined && !loopOffered
-  const captureBlock = captureShown && fit.capture === 'block'
-  const captureMenu = captureShown && fit.capture === 'menu'
-  // The OVERFLOW only when it holds the speed list: a lone record dot (or
-  // loop) is one icon button either way, and a menu of one row is a detour.
-  // While a capture or a selection runs the pair takes the trailing side
-  // (`playback-bar-fit.ts#armedTrailing`): the overflow stays only when it holds
-  // the quality selector, since speed is withdrawn then. It is not priced beside
-  // the pair (the rung's own width, as before the capture block): the selector
-  // must stay reachable on a narrow host.
-  const overflow =
-    fit.secondary === 'overflow' && (qualityChipOffered || (rateOffered && !recording))
-  const showRate = rateOffered && !overflow
-  const showLoop = loopOffered && !overflow
-  // The wrapped first row's side controls — only on a rung that priced them.
-  const qualityPlace = playbackBarQualityPlace(fit)
-  const sidesOnRow = qualityPlace === 'row1' && qualityChipOffered
-  // The selector as a chip of the trailing side — also while a capture is armed
-  // (the fit priced Discard + Accept beside it), since a one-row rung has no
-  // other place for it and the header's button is gone.
-  const qualityInTrailing = qualityChipOffered && qualityPlace === 'trailing'
-  const qualityInOverflow = qualityChipOffered && qualityPlace === 'overflow'
-  // The header drops its button only while the selector is REACHABLE here: a
-  // chip on row 1 or the trailing side, or a row of an overflow menu that is drawn.
-  const qualityReachable = sidesOnRow || qualityInTrailing || (qualityInOverflow && overflow)
+  const exportShown = !recording && (loopOffered || record !== undefined)
+  const trailing: PlaybackBarTrailing = recording ? 'armed' : exportShown ? 'split' : 'none'
+
+  const badgeShown =
+    (autoProfile !== null && autoProfile !== undefined) ||
+    (mode !== 'live' && servedTier !== undefined && servedTier !== null)
+  const chipOffered = rateOffered || qualityOffered || badgeShown
+  const chipInteractive = rateOffered || qualityOffered
+
+  /**
+   * What the ROOM allows (`playback-bar-fit.ts`): the row is one row at fixed
+   * points, so the +-10 s jog and then the frame steps leave when the sum is
+   * wider than the container (`ui.width`; outside a provider the reference
+   * width, which loses nothing).
+   */
+  const fit = playbackBarFit(ui.width, {
+    chip: chipOffered,
+    jog: layout.showJog,
+    step: layout.showStep,
+    trailing,
+  })
+  const showJog = layout.showJog && fit.jog
+  const showStep = layout.showStep && fit.step
+  const gutter = playbackBarGutter(ui.width)
+
+  // The header drops its own quality button exactly while this bar holds it.
   useEffect(() => {
-    onQualityMoved?.(qualityReachable)
+    onQualityMoved?.(qualityOffered)
     return () => onQualityMoved?.(false)
-  }, [qualityReachable, onQualityMoved])
+  }, [qualityOffered, onQualityMoved])
+
   // What the running thing is (a live clip, or a selection to export / delete)
   // is the BINDING's statement, not the layout's: the idle button is the same
   // in both modes and opens a menu either way.
   const captureFlow = record?.kind === 'capture'
   const deleting = record?.kind === 'delete'
-  // The record segment: one verb is pressed outright, several open a menu.
-  // Snapshot has a segment of its own.
+  // The record face: one verb is pressed outright, several open a menu.
+  // Snapshot lives behind the caret.
   const recordVerbs = record === undefined ? [] : record.menu.filter((action) => action !== 'snapshot')
   const snapshotOffered = record !== undefined && record.menu.includes('snapshot')
   const [trainingAvailable, setTrainingAvailable] = useState(false)
   const trainingOpenRef = useRef<(() => void) | null>(null)
+  const trainingEnabled = trainingCollect !== undefined && trainingCollect.enabled && !recording
+  const trainingRow = trainingCollect !== undefined && trainingAvailable
+  const caretRows = (snapshotOffered && !loopOffered ? 1 : 0) + (trainingRow ? 1 : 0)
   // The confirm chip is filled (accent, or danger for a delete) only when it can
   // be pressed and nothing is off; a partial selection or a busy one is outlined.
   const acceptable = record !== undefined && record.canAccept && !record.busy
@@ -507,7 +447,6 @@ export function TimelinePlaybackBar({
       : colors.foreground
   const locked = layout.liveLock === 'locked'
   const rateActive = rate !== 1
-  const rateMenuOpen = openMenu === 'rate'
   // The rows the menu DRAWS, and which of them this camera can actually be
   // played at. Two lists, deliberately: the second is a subset of the first,
   // and the difference is what gets drawn disabled rather than dropped.
@@ -522,63 +461,19 @@ export function TimelinePlaybackBar({
       ? t('v2.streamBar.play')
       : t('v2.streamBar.pause')
 
-  const chip = {
-    height: ui.control.chip,
-    borderRadius: ui.radius.lg,
-    paddingHorizontal: ui.space.md,
-    gap: ui.space.xs,
+  const buttonBox = {
+    width: BAR_BUTTON,
+    height: BAR_BUTTON,
+    borderRadius: BAR_BUTTON / 2,
   }
-  const chipHit = hitSlopFor(ui.control.chip)
-  const iconBtn = {
-    ...chip,
-    width: ui.control.chip,
-    paddingHorizontal: 0,
-    backgroundColor: colors.surfaceHover,
-    borderColor: colors.border,
+  const playBox = {
+    width: BAR_PLAY,
+    height: BAR_PLAY,
+    borderRadius: BAR_PLAY / 2,
   }
-  /** The transport's ±10 s / frame step: a bare 44 pt hit, the glyph alone. */
-  const transportBtn = {
-    width: ui.control.transport,
-    height: ui.control.transport,
-    borderRadius: ui.control.transport / 2,
-  }
-  const badgeShown =
-    (autoProfile !== undefined && autoProfile !== null) ||
-    (mode !== 'live' && servedTier !== undefined && servedTier !== null)
-  // The badge hangs under the disc, so the row that holds the disc grows by it.
-  // …unless the quality selector took its place (every tier carries it).
-  const badgeUnderPlay = badgeShown && !qualityChipOffered
-  const badgeRoom = badgeUnderPlay ? ui.control.badge + ui.space.xs : 0
-  const tierBadgeBox = {
-    minWidth: ui.control.badge,
-    height: ui.control.badge,
-    borderRadius: ui.control.badge / 2,
-  }
-  const primary = {
-    width: ui.control.primary,
-    height: ui.control.primary,
-    borderRadius: ui.control.primary / 2,
-  }
-  /**
-   * Reserved footprint for a control that comes and goes with the mode, so the
-   * band never reflows around the play button.
-   *
-   * Held in EVERY state (planning#1216) — the live edge, a running capture and
-   * an armed selection included. The reservation used to be withdrawn at the
-   * live edge and while a selection was armed, and the slots collapsing is
-   * what moved the neighbours (and, on a row shaped to its content, the play
-   * button itself). It is withdrawn only when the bar is already SHEDDING
-   * controls (`fit.reserveSlots`): space held for a control that is not there
-   * is indefensible on a row that is dropping controls it has.
-   *
-   * A slot that HOLDS a control always has its width, reservation or not.
-   */
-  const slotFor = (shown: boolean): { width: number; height: number } => ({
-    width: shown || fit.reserveSlots ? ui.control.transport : 0,
-    height: ui.control.transport,
-  })
-  const jogSlot = slotFor(showJog)
-  const stepSlot = slotFor(showStep)
+
+  /** A menu row's own text: the menu's scale, never the bar's fixed points. */
+  const menuPad = { paddingHorizontal: ui.space.lg, paddingVertical: ui.space.sm }
 
   /** The speed rows, ordered by the direction the menu REALLY opened in. */
   const rateRows = (direction: PopoverDirection): React.ReactNode =>
@@ -588,11 +483,9 @@ export function TimelinePlaybackBar({
     // never a rate list this file owns).
     playbackRateMenuOrder(direction, rateChoices).map((option) => {
       const active = option === rate
-      // Every row here is one this camera can serve: the menu is built from
-      // its own ladder now, not from a union with a local one
-      // (`clipRateChoices`). The flag survives because a `pending` answer
-      // still draws the legacy ladder, and a rate in THAT list may turn out
-      // not to be allowed.
+      // The menu is built from this camera's own ladder (`clipRateChoices`); the
+      // flag survives because a `pending` answer still draws the legacy ladder,
+      // and a rate in THAT list may turn out not to be allowed.
       const unavailable = clipControlDisabled(
         clipControls,
         clipRateAllowed(clipControls.controls, option),
@@ -606,12 +499,7 @@ export function TimelinePlaybackBar({
             onSelectRate(option)
             closeMenu()
           }}
-          style={[
-            styles.menuItem,
-            { paddingHorizontal: ui.space.lg, paddingVertical: ui.space.sm },
-            active ? { backgroundColor: colors.primary } : null,
-            unavailable ? styles.disabled : null,
-          ]}
+          style={[styles.menuItem, menuPad, active ? { backgroundColor: colors.primary } : null, unavailable ? styles.disabled : null]}
           accessibilityRole="menuitem"
           accessibilityState={{ selected: active, disabled: unavailable }}
           accessibilityLabel={formatRateLabel(option)}
@@ -619,12 +507,9 @@ export function TimelinePlaybackBar({
         >
           <Text
             style={[
-              styles.chipStrong,
+              styles.strong,
               TABULAR,
-              {
-                fontSize: ui.font.sm,
-                color: active ? colors.primaryForeground : colors.foreground,
-              },
+              { fontSize: ui.font.sm, color: active ? colors.primaryForeground : colors.foreground },
             ]}
           >
             {formatRateLabel(option)}
@@ -632,54 +517,40 @@ export function TimelinePlaybackBar({
         </Pressable>
       )
     })
-  // No note at the foot of the list. It used to explain WHY the dead rows
-  // were dead — there are none now, because the menu is built from this
-  // camera's own ladder. The operator on the sentence it drew: "non ha alcun
-  // senso proprio per niente". `clipRateChoices`.
+  // No note at the foot of the list: the menu is built from this camera's own
+  // ladder, so there are no dead rows to explain. `clipRateChoices`.
 
-  /** A verb row in the overflow menu: icon + its own accessibility label as text. */
+  /** A verb row in a menu: icon + its own accessibility label as text. */
   const verbRow = (
     key: string,
     label: string,
     icon: React.ReactNode,
     onPress: () => void,
-    selected = false,
     testID?: string,
-    /** The label's colour when it carries a status (a warning); a selected row keeps its own. */
-    tone?: string,
+    disabled = false,
   ): React.ReactNode => (
     <Pressable
       key={key}
       {...(testID === undefined ? {} : { testID })}
+      disabled={disabled}
       onPress={() => {
         hapticTap()
         closeMenu()
         onPress()
       }}
-      style={[
-        styles.menuItem,
-        styles.menuVerb,
-        { paddingHorizontal: ui.space.lg, paddingVertical: ui.space.sm, gap: ui.space.sm },
-        selected ? { backgroundColor: colors.primary } : null,
-      ]}
+      style={[styles.menuItem, styles.menuVerb, menuPad, { gap: ui.space.sm }, disabled ? styles.disabled : null]}
       accessibilityRole="menuitem"
-      accessibilityState={{ selected }}
+      accessibilityState={{ disabled }}
       accessibilityLabel={label}
     >
       {icon}
-      <Text
-        numberOfLines={1}
-        style={{
-          fontSize: ui.font.sm,
-          color: selected ? colors.primaryForeground : (tone ?? colors.foreground),
-        }}
-      >
+      <Text numberOfLines={1} style={{ fontSize: ui.font.sm, color: colors.foreground }}>
         {label}
       </Text>
     </Pressable>
   )
 
-  /** The icon a REC menu entry wears. */
+  /** The icon a record menu entry wears. */
   const recordActionIcon = (action: RecordMenuAction): React.ReactNode => {
     switch (action) {
       case 'snapshot':
@@ -693,173 +564,118 @@ export function TimelinePlaybackBar({
     }
   }
 
-  /**
-   * The capture menu: one row per action the mode and role allow. Behind the
-   * record segment it holds the record verbs (export, delete); behind the one
-   * capture button of a narrow host (`fit.capture === 'menu'`) it holds every
-   * capture verb, snapshot and training included — the same actions the block
-   * draws as segments, with the same bindings.
-   */
-  const recordRows = (): React.ReactNode => {
-    if (record === undefined) return null
-    const actions = captureMenu ? record.menu : recordVerbs
-    return (
-      <>
-        {actions.map((action) =>
+  /** The record face's menu when it has several verbs (export, delete, …). */
+  const recordRows = (): React.ReactNode =>
+    record === undefined
+      ? null
+      : recordVerbs.map((action) =>
           verbRow(
             action,
             t(`v2.recordMenu.${action}`),
             recordActionIcon(action),
             () => record.onMenuAction(action),
-            false,
             `${RECORD_TEST_ID}-${action}`,
           ),
-        )}
-        {captureMenu && trainingCollect !== undefined && trainingAvailable
-          ? verbRow(
-              'training',
-              t('v2.theater.training.addFrame', 'Add frame to collection'),
-              <GraduationCap size={ui.glyph.chip} color={colors.foreground} />,
-              () => trainingOpenRef.current?.(),
-              false,
-              'theater-send-frame-to-training-row',
-            )
-          : null}
-      </>
-    )
-  }
+        )
 
-  /** Quality + loop + speed, when the row had no room for them. */
-  const overflowRows = (direction: PopoverDirection): React.ReactNode => {
-    const verbs: React.ReactNode[] = []
-    if (qualityInOverflow && qualityChipSpec !== null) {
-      // The selector as a row: it opens the SAME picker as the chip would.
-      verbs.push(
-        verbRow(
-          'quality',
-          `${t('v2.theater.quality', 'Quality')}: ${qualityChipSpec.choice}${
-            qualityChipSpec.served === null ? '' : ` · ${qualityChipSpec.served}`
-          }`,
-          <Gauge size={ui.glyph.chip} color={colors.foreground} />,
-          () => setOpenMenu('quality'),
-          false,
-          QUALITY_ROW_TEST_ID,
-          // Served lower than asked: the same warning the chip wears.
-          qualityChipSpec.degraded ? colors.warning : undefined,
-        ),
-      )
-    }
-    if (loopOffered && clipLoop !== undefined) {
-      verbs.push(
-        verbRow(
-          'loop',
-          clipLoop.enabled ? t('v2.clips.loopOn') : t('v2.clips.loopOff'),
-          <Repeat size={ui.glyph.chip} color={clipLoop.enabled ? colors.primaryForeground : colors.foreground} />,
-          clipLoop.onToggle,
-          clipLoop.enabled,
-        ),
-      )
-    }
-    // A divider separates the verbs from the speed list: with no list under
-    // (the overflow is there only for the quality row) it would be a stray line.
-    const divider =
-      verbs.length > 0 && rateOffered ? (
-        <View key="divider" testID={OVERFLOW_DIVIDER_TEST_ID} style={[styles.menuDivider, { backgroundColor: colors.border }]} />
-      ) : null
-    // The verbs sit next to the button whichever way the menu opened.
-    return direction === 'up' ? (
-      <>
-        {rateOffered ? rateRows(direction) : null}
-        {divider}
-        {verbs}
-      </>
-    ) : (
-      <>
-        {verbs}
-        {divider}
-        {rateOffered ? rateRows(direction) : null}
-      </>
-    )
-  }
+  /** The caret's menu: Snapshot, and Training export. */
+  const exportRows = (): React.ReactNode => (
+    <>
+      {record !== undefined && snapshotOffered && !loopOffered
+        ? verbRow(
+            'snapshot',
+            t('v2.recordMenu.snapshot'),
+            recordActionIcon('snapshot'),
+            () => record.onMenuAction('snapshot'),
+            `${RECORD_TEST_ID}-snapshot`,
+            !recordIdle,
+          )
+        : null}
+      {trainingRow
+        ? verbRow(
+            'training',
+            t('v2.theater.training.addFrame', 'Add frame to collection'),
+            <GraduationCap size={ui.glyph.chip} color={colors.foreground} />,
+            () => trainingOpenRef.current?.(),
+            TRAINING_ROW_TEST_ID,
+            !trainingEnabled,
+          )
+        : null}
+    </>
+  )
 
   /**
-   * What the quality chip says: the CHOICE (Auto, High, …) and, under it, the
-   * stream actually SERVED — the same data, spoken label and warm colour logic
-   * the badge under Play carried. `pending` is an ellipsis, never a guessed
-   * rung; a fixed choice served as itself says nothing more.
+   * What the chip's lower line says: the CHOICE (Auto, High, …), with the
+   * stream actually SERVED named in the menu and the spoken label — the same
+   * data, wording and warm colour logic the badge under Play used to carry.
+   * `pending` is an ellipsis, never a guessed rung; a fixed choice served as
+   * itself says nothing more.
    */
-  const qualityChipSpec = ((): QualityChipSpec | null => {
-    if (quality === undefined) return null
-    const auto = quality.value === 'auto'
-    const choice = quality.label
+  const chipSpec = ((): ChipSpec => {
+    const choice = quality?.label ?? null
+    const served = (text: string | null, degraded: boolean, label: string): ChipSpec => ({
+      line: choice ?? text,
+      served: text,
+      degraded,
+      label: choice === null ? label : `${choice}. ${label}`,
+    })
     // `auto` pinned to `low` on a remote route: say so, whatever else is known.
-    if (quality.clamped === true) {
+    if (quality?.clamped === true) {
       const remote = t('v2.theater.qualityRemoteLow')
-      return { choice, served: remote, degraded: true, label: `${choice} · ${remote}` }
+      return { line: choice, served: remote, degraded: true, label: `${choice ?? ''} · ${remote}` }
     }
-    if (autoProfile !== undefined && autoProfile !== null) {
-      const known = autoProfile.state === 'known'
-      return {
-        choice,
-        served: autoProfileBadgeText(autoProfile, (tier) => t(`v2.playback.tier.${tier}`)),
-        degraded: false,
-        label: `${choice}. ${
-          known
-            ? t('v2.playback.autoProfile', {
-                tier: t(`v2.playback.tier.${autoProfile.profile}`),
-                resolution: autoProfileResolutionSuffix(autoProfile.heightPx),
-              })
-            : t('v2.playback.autoProfilePending')
-        }`,
-      }
+    if (autoProfile !== null && autoProfile !== undefined) {
+      return served(
+        autoProfileBadgeText(autoProfile, (tier) => t(`v2.playback.tier.${tier}`)),
+        false,
+        autoProfile.state === 'known'
+          ? t('v2.playback.autoProfile', {
+              tier: t(`v2.playback.tier.${autoProfile.profile}`),
+              resolution: autoProfileResolutionSuffix(autoProfile.heightPx),
+            })
+          : t('v2.playback.autoProfilePending'),
+      )
     }
     if (mode !== 'live' && servedTier !== undefined && servedTier !== null) {
       const same = servedTier.profile === servedTier.requested
       const servedWord = t(`v2.playback.tier.${servedTier.profile}`)
-      return {
-        choice,
-        // Auto always names what it serves; a fixed choice only when it was served lower.
-        served: auto || !same ? servedWord : null,
-        degraded: !same,
-        label: `${choice}. ${
-          same
-            ? t('v2.playback.servedTier', { tier: servedWord })
-            : t('v2.playback.servedTierDegraded', {
-                served: servedWord,
-                requested: t(`v2.playback.tier.${servedTier.requested}`, {
-                  defaultValue: servedTier.requested,
-                }),
-              })
-        }`,
-      }
+      return served(
+        quality?.value === 'auto' || !same || choice === null ? servedWord : null,
+        !same,
+        same
+          ? t('v2.playback.servedTier', { tier: servedWord })
+          : t('v2.playback.servedTierDegraded', {
+              served: servedWord,
+              requested: t(`v2.playback.tier.${servedTier.requested}`, {
+                defaultValue: servedTier.requested,
+              }),
+            }),
+      )
     }
-    return { choice, served: null, degraded: false, label: choice }
+    return { line: choice, served: null, degraded: false, label: choice }
   })()
 
-  /** The quality choice — the header's options, its handler, one row each. */
+  /** The menu's quality section: the header's options, its handler, one row each. */
   const qualityRows = (): React.ReactNode =>
     quality?.options.map((option) => {
       const active = option.value === quality.value
       return (
         <Pressable
           key={option.value}
+          testID={`${QUALITY_OPTION_TEST_ID}-${option.value}`}
           onPress={() => {
             hapticTap()
             quality.onSelect(option.value)
             closeMenu()
           }}
-          style={[
-            styles.menuItem,
-            { paddingHorizontal: ui.space.lg, paddingVertical: ui.space.sm },
-            active ? { backgroundColor: colors.primary } : null,
-          ]}
+          style={[styles.menuItem, menuPad, active ? { backgroundColor: colors.primary } : null]}
           accessibilityRole="menuitem"
           accessibilityState={{ selected: active }}
           accessibilityLabel={option.label}
         >
           <Text
             style={[
-              styles.chipStrong,
+              styles.strong,
               { fontSize: ui.font.sm, color: active ? colors.primaryForeground : colors.foreground },
             ]}
           >
@@ -869,357 +685,302 @@ export function TimelinePlaybackBar({
       )
     })
 
-  /** Wrapped row 1, right: the quality chip, in the badge's place. */
-  const qualityLine = Math.round(ui.font.xs * QUALITY_LINE_HEIGHT_RATIO)
-  const qualityEl =
-    qualityChipSpec === null || !qualityChipOffered ? null : (
-      <View style={styles.speedAnchor}>
-        {/* Measured on the CHIP, not its slot: the chip never shrinks
-            (`styles.chip`), so a slot squeezed by the row cannot feed a
-            clipped width back into the fit. */}
-        <Pressable
-          ref={qualityAnchorRef}
-          onLayout={onQualityLayout}
-          testID={QUALITY_TEST_ID}
-          onPress={() => setOpenMenu((m) => (m === 'quality' ? 'none' : 'quality'))}
-          style={[
-            styles.chip,
-            chip,
-            styles.bordered,
-            {
-              paddingHorizontal: ui.space.sm,
-              backgroundColor: colors.surfaceHover,
-              borderColor: qualityChipSpec.degraded ? colors.warning : colors.border,
-            },
-          ]}
-          hitSlop={chipHit}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: openMenu === 'quality' }}
-          accessibilityLabel={qualityChipSpec.label}
-        >
-          <View style={styles.qualityText}>
-            <Text
-              numberOfLines={1}
-              style={[styles.chipStrong, { fontSize: ui.font.xs, lineHeight: qualityLine, color: colors.foreground }]}
-            >
-              {qualityChipSpec.choice}
-            </Text>
-            {qualityChipSpec.served === null ? null : (
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.chipStrong,
-                  {
-                    fontSize: ui.font.xs,
-                    lineHeight: qualityLine,
-                    color: qualityChipSpec.degraded ? colors.warning : colors.foregroundMuted,
-                  },
-                ]}
-              >
-                {qualityChipSpec.served}
-              </Text>
-            )}
-          </View>
-          <ChevronDown size={ui.px(13)} color={colors.foregroundMuted} />
-        </Pressable>
-        <PlaybackBarPopover
-          open={openMenu === 'quality'}
-          onClose={closeMenu}
-          anchorRef={qualityAnchorRef}
-        >
-          {qualityRows}
-        </PlaybackBarPopover>
-      </View>
-    )
+  /** A small caption over a menu section. */
+  const sectionHeader = (key: string, text: string, tone?: string): React.ReactNode => (
+    <Text
+      key={key}
+      numberOfLines={1}
+      style={[styles.menuHeader, { fontSize: ui.font.xs, paddingHorizontal: ui.space.lg, color: tone ?? colors.foregroundMuted }]}
+    >
+      {text}
+    </Text>
+  )
 
-  const leadingEl = (
-    <>
-      {layout.leading === 'goLive' ? (
+  /** The chip's one menu: speed, then quality — the section nearer the chip last. */
+  const chipRows = (direction: PopoverDirection): React.ReactNode => {
+    const speed = rateOffered ? (
+      <React.Fragment key="speed">
+        {sectionHeader('speed-h', t('v2.playback.speed'))}
+        {rateRows(direction)}
+      </React.Fragment>
+    ) : null
+    const qualitySection = qualityOffered ? (
+      <React.Fragment key="quality">
+        {sectionHeader(
+          'quality-h',
+          chipSpec.served === null ? t('v2.theater.quality', 'Quality') : `${t('v2.theater.quality', 'Quality')} · ${chipSpec.served}`,
+          chipSpec.degraded ? colors.warning : undefined,
+        )}
+        {qualityRows()}
+      </React.Fragment>
+    ) : null
+    const divider =
+      speed !== null && qualitySection !== null ? (
+        <View key="divider" style={[styles.menuDivider, { backgroundColor: colors.border }]} />
+      ) : null
+    // Speed sits furthest from the chip whichever way the menu opened.
+    return direction === 'up' ? (
+      <>
+        {speed}
+        {divider}
+        {qualitySection}
+      </>
+    ) : (
+      <>
+        {qualitySection}
+        {divider}
+        {speed}
+      </>
+    )
+  }
+
+  /** The chip's accessible name: the speed and the quality, together. */
+  const chipLabel = [
+    rateOffered ? `${t('v2.playback.speed')}: ${formatRateLabel(rate)}` : null,
+    chipSpec.label,
+  ]
+    .filter((part): part is string => part !== null)
+    .join('. ')
+
+  const chipTone = chipSpec.degraded ? colors.warning : colors.foregroundMuted
+  const chipBody = (
+    <View style={styles.chipText}>
+      {rateOffered ? (
+        <Text
+          numberOfLines={1}
+          style={[styles.strong, TABULAR, { fontSize: CHIP_FONT, color: rateActive ? colors.primary : colors.foreground }]}
+        >
+          {formatRateLabel(rate)}
+        </Text>
+      ) : null}
+      {chipSpec.line === null ? null : (
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.strong,
+            rateOffered
+              ? { fontSize: CHIP_SUB_FONT, color: chipTone }
+              : { fontSize: CHIP_FONT, color: chipSpec.degraded ? colors.warning : colors.foreground },
+          ]}
+        >
+          {chipSpec.line}
+        </Text>
+      )}
+    </View>
+  )
+
+  /** LIVE (or go-live): the left half of the glass group. */
+  const liveSegment = ((): React.ReactNode => {
+    const word = (
+      <Text numberOfLines={1} style={[styles.strong, { color: colors.primaryForeground, fontSize: TYPOGRAPHY.size.xs }]}>
+        {t('v2.theater.live')}
+      </Text>
+    )
+    const box = [styles.liveSegment, { width: LIVE_SEGMENT, height: GROUP_HEIGHT, borderTopLeftRadius: GROUP_RADIUS, borderBottomLeftRadius: GROUP_RADIUS }]
+    if (layout.leading === 'goLive') {
+      return (
         /* leading:goLive */
         <Pressable
           onPress={() => {
             hapticTap()
             onGoLive()
           }}
-          style={[styles.chip, chip, { backgroundColor: colors.danger }]}
-          hitSlop={chipHit}
+          style={[...box, { backgroundColor: colors.danger }]}
+          hitSlop={hitSlopFor(GROUP_HEIGHT)}
           accessibilityRole="button"
           accessibilityLabel={t('v2.theater.goToLive')}
         >
-          <ArrowUp size={ui.glyph.chip} color={colors.primaryForeground} />
-          <Text
-            numberOfLines={1}
-            style={[styles.chipStrong, { color: colors.primaryForeground, fontSize: ui.font.sm }]}
-          >
-            {t('v2.theater.live')}
-          </Text>
+          <ArrowUp size={12} color={colors.primaryForeground} />
+          {word}
         </Pressable>
-      ) : onToggleLiveLock === undefined ? (
+      )
+    }
+    if (onToggleLiveLock === undefined) {
+      // ABSENT rather than greyed out: the badge states the mode and offers
+      // nothing, because there is nothing here it could offer.
+      return (
         /* leading:liveBadge, no lock binding */
-        /* ABSENT rather than greyed out: the badge states the mode and
-           offers nothing, because there is nothing here it could offer.
-           (The guard reads this branch for the opposite word, and it is
-           right to — a comment cannot be told from a prop.) */
-        <View
-          style={[styles.chip, chip, { backgroundColor: paint('live') }]}
-          accessibilityRole="text"
-        >
-          <Text
-            numberOfLines={1}
-            style={[styles.chipStrong, { color: colors.primaryForeground, fontSize: ui.font.sm }]}
-          >
-            {t('v2.theater.live')}
-          </Text>
+        <View style={[...box, { backgroundColor: paint('live') }]} accessibilityRole="text">
+          {word}
         </View>
-      ) : (
-        /* leading:liveBadge + lock */
-        <Pressable
-          onPress={() => {
-            hapticTap()
-            onToggleLiveLock()
-          }}
-          style={[
-            styles.chip,
-            chip,
-            locked
-              ? { backgroundColor: colors.primary }
-              : { backgroundColor: paint('live') },
-          ]}
-          hitSlop={chipHit}
-          accessibilityRole="button"
-          accessibilityState={{ selected: locked }}
-          accessibilityLabel={locked ? t('v2.theater.liveLockOn') : t('v2.theater.liveLockOff')}
-        >
-          <Text
-            numberOfLines={1}
-            style={[styles.chipStrong, { color: colors.primaryForeground, fontSize: ui.font.sm }]}
-          >
-            {t('v2.theater.live')}
-          </Text>
-          {locked ? (
-            <Lock size={ui.glyph.chip} color={colors.primaryForeground} />
+      )
+    }
+    return (
+      /* leading:liveBadge + lock */
+      <Pressable
+        onPress={() => {
+          hapticTap()
+          onToggleLiveLock()
+        }}
+        style={[...box, { backgroundColor: locked ? colors.primary : paint('live') }]}
+        hitSlop={hitSlopFor(GROUP_HEIGHT)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: locked }}
+        accessibilityLabel={locked ? t('v2.theater.liveLockOn') : t('v2.theater.liveLockOff')}
+      >
+        {word}
+        {locked ? (
+          <Lock size={12} color={colors.primaryForeground} />
+        ) : (
+          <LockOpen size={12} color={colors.primaryForeground} />
+        )}
+      </Pressable>
+    )
+  })()
+
+  const leftGroup = (
+    <View style={[styles.group, { height: GROUP_HEIGHT, borderRadius: GROUP_RADIUS }]}>
+      <GlassSurface fill radius={GROUP_RADIUS} pointerEvents="none" />
+      {liveSegment}
+      {chipOffered ? (
+        <View style={[styles.anchor, { width: CHIP_SEGMENT }]}>
+          {chipInteractive ? (
+            <Pressable
+              ref={chipAnchorRef}
+              testID={CHIP_TEST_ID}
+              onPress={() => toggleMenu('chip')}
+              style={[styles.chipSegment, { height: GROUP_HEIGHT, borderLeftColor: colors.border }]}
+              hitSlop={hitSlopFor(GROUP_HEIGHT)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: openMenu === 'chip' }}
+              accessibilityLabel={chipLabel}
+            >
+              {chipBody}
+            </Pressable>
           ) : (
-            <LockOpen size={ui.glyph.chip} color={colors.primaryForeground} />
+            <View
+              testID={CHIP_TEST_ID}
+              style={[styles.chipSegment, { height: GROUP_HEIGHT, borderLeftColor: colors.border }]}
+              accessibilityRole="text"
+              accessibilityLabel={chipLabel}
+            >
+              {chipBody}
+            </View>
           )}
-        </Pressable>
-      )}
-    </>
+          <PlaybackBarPopover open={openMenu === 'chip'} onClose={closeMenu} anchorRef={chipAnchorRef} align="start">
+            {chipRows}
+          </PlaybackBarPopover>
+        </View>
+      ) : null}
+    </View>
+  )
+
+  const jogButton = (dir: 'back' | 'forward'): React.ReactNode => {
+    const clip = steppingClips
+    const missing = clip && (dir === 'back' ? onClipPrev === null : onClipNext === null)
+    const Glyph = clip
+      ? dir === 'back'
+        ? SkipBack
+        : SkipForward
+      : dir === 'back'
+        ? RotateCcw
+        : RotateCw
+    return (
+      <Pressable
+        onPress={() => {
+          hapticTap()
+          if (clip) (dir === 'back' ? onClipPrev : onClipNext)?.()
+          else (dir === 'back' ? onJogBack : onJogForward)()
+        }}
+        disabled={missing}
+        style={[styles.centred, buttonBox, missing ? styles.disabled : null]}
+        hitSlop={hitSlopFor(BAR_BUTTON)}
+        accessibilityRole="button"
+        accessibilityLabel={
+          clip
+            ? dir === 'back'
+              ? t('v2.clips.previousClip')
+              : t('v2.clips.nextClip')
+            : dir === 'back'
+              ? '−10s'
+              : '+10s'
+        }
+      >
+        <Glyph size={BAR_GLYPH} color={colors.foreground} />
+      </Pressable>
+    )
+  }
+
+  const stepButton = (dir: 1 | -1): React.ReactNode => {
+    const back = dir === -1
+    // A forward-only transport never kept the frames behind the picture:
+    // DISABLED and still drawn, so the pair does not read as a control this
+    // app never built (D62).
+    const disabled = back && stepBackDisabled
+    return (
+      <Pressable
+        onPress={() => {
+          hapticTap()
+          onStepFrame?.(dir)
+        }}
+        disabled={disabled}
+        style={[styles.centred, buttonBox, disabled ? styles.disabled : null]}
+        hitSlop={hitSlopFor(BAR_BUTTON)}
+        accessibilityRole="button"
+        accessibilityState={{ disabled }}
+        accessibilityLabel={back ? t('v2.playback.prevFrame') : t('v2.playback.nextFrame')}
+        {...(disabled ? { accessibilityHint: t('v2.playback.stepBackUnavailable') } : {})}
+      >
+        {back ? (
+          <StepBack size={BAR_GLYPH} color={colors.foreground} />
+        ) : (
+          <StepForward size={BAR_GLYPH} color={colors.foreground} />
+        )}
+      </Pressable>
+    )
+  }
+
+  const playButton = (
+    <View style={[playBox, styles.primaryAnchor]}>
+      {/* During a drag this disc stops being a control and becomes the readout
+          of which way the scrub is going. It is DISABLED while it does: the
+          finger is on the timeline, so a press here is a stray touch. */}
+      <Pressable
+        onPress={() => {
+          hapticTap()
+          onTogglePause()
+        }}
+        disabled={scrubbing}
+        style={[styles.centred, playBox, { backgroundColor: colors.primary }]}
+        hitSlop={hitSlopFor(BAR_PLAY)}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: scrubbing }}
+        accessibilityLabel={primaryLabel}
+      >
+        {scrubDirection === 'forward' ? (
+          <FastForward size={BAR_GLYPH} color={colors.primaryForeground} fill={colors.primaryForeground} />
+        ) : scrubDirection === 'backward' ? (
+          <Rewind size={BAR_GLYPH} color={colors.primaryForeground} fill={colors.primaryForeground} />
+        ) : paused ? (
+          <Play size={BAR_GLYPH} color={colors.primaryForeground} fill={colors.primaryForeground} />
+        ) : (
+          <Pause size={BAR_GLYPH} color={colors.primaryForeground} fill={colors.primaryForeground} />
+        )}
+      </Pressable>
+      {loading || faulted ? (
+        // AROUND the button, not inside it and not beside it. A FAILING stream
+        // rings the same button in the danger colour; the reason and the retry
+        // live in the fault notice docked under this bar.
+        <TransportSpinnerRing size={BAR_PLAY} color={faulted ? colors.danger : colors.primary} />
+      ) : null}
+    </View>
   )
 
   const centreEl = (
-    <View style={[styles.centre, { gap }]}>
-      <View style={jogSlot}>
-        {showJog ? (
-          <Pressable
-            onPress={() => {
-              hapticTap()
-              if (steppingClips) onClipPrev?.()
-              else onJogBack()
-            }}
-            disabled={steppingClips && onClipPrev === null}
-            style={[
-              styles.chip,
-              transportBtn,
-              steppingClips && onClipPrev === null ? styles.disabled : null,
-            ]}
-            hitSlop={hitSlopFor(ui.control.transport)}
-            accessibilityRole="button"
-            accessibilityLabel={steppingClips ? t('v2.clips.previousClip') : '−10s'}
-          >
-            {steppingClips ? (
-              <SkipBack size={ui.glyph.jog} color={colors.foreground} />
-            ) : (
-              <RotateCcw size={ui.glyph.jog} color={colors.foreground} />
-            )}
-          </Pressable>
-        ) : null}
-      </View>
-
-      <View style={stepSlot}>
-        {showStep ? (
-          <Pressable
-            onPress={() => {
-              hapticTap()
-              onStepFrame?.(-1)
-            }}
-            // A forward-only transport never kept the frames behind the
-            // picture. DISABLED and still drawn: the forward twin beside
-            // it stays live, and a pair that lost one half would read as a
-            // control this app never built (D62).
-            disabled={stepBackDisabled}
-            style={[
-              styles.chip,
-              transportBtn,
-              stepBackDisabled ? styles.disabled : null,
-            ]}
-            hitSlop={hitSlopFor(ui.control.transport)}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: stepBackDisabled }}
-            accessibilityLabel={t('v2.playback.prevFrame')}
-            {...(stepBackDisabled ? { accessibilityHint: t('v2.playback.stepBackUnavailable') } : {})}
-          >
-            <StepBack size={ui.glyph.step} color={colors.foreground} />
-          </Pressable>
-        ) : null}
-      </View>
-
-      <View style={[primary, styles.primaryAnchor]}>
-        {/* During a drag this disc stops being a control and becomes the
-            readout of which way the scrub is going. It is DISABLED while it
-            does: the operator's finger is on the timeline, so a press here
-            is a stray touch, and toggling pause mid-scrub is the one thing
-            it could do that they did not ask for. No new haptic either —
-            a disabled Pressable never fires one. */}
-        <Pressable
-          onPress={() => {
-            hapticTap()
-            onTogglePause()
-          }}
-          disabled={scrubbing}
-          style={[styles.chip, primary, { backgroundColor: colors.primary }]}
-          hitSlop={hitSlopFor(ui.control.primary)}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: scrubbing }}
-          accessibilityLabel={primaryLabel}
-        >
-          {scrubDirection === 'forward' ? (
-            <FastForward size={ui.glyph.play} color={colors.primaryForeground} fill={colors.primaryForeground} />
-          ) : scrubDirection === 'backward' ? (
-            <Rewind size={ui.glyph.play} color={colors.primaryForeground} fill={colors.primaryForeground} />
-          ) : paused ? (
-            <Play size={ui.glyph.play} color={colors.primaryForeground} fill={colors.primaryForeground} />
-          ) : (
-            <Pause size={ui.glyph.play} color={colors.primaryForeground} fill={colors.primaryForeground} />
-          )}
-        </Pressable>
-        {!badgeUnderPlay ? null : autoProfile !== undefined && autoProfile !== null ? (
-          <View style={[styles.tierBadgeSlot, { marginTop: ui.space.xs }]} pointerEvents="none">
-          <View
-            accessibilityRole="text"
-            accessibilityLabel={
-              autoProfile.state === 'known'
-                ? t('v2.playback.autoProfile', {
-                    tier: t(`v2.playback.tier.${autoProfile.profile}`),
-                    resolution: autoProfileResolutionSuffix(autoProfile.heightPx),
-                  })
-                : t('v2.playback.autoProfilePending')
-            }
-            style={[
-              styles.tierBadge,
-              tierBadgeBox,
-              { backgroundColor: colors.backgroundElevated, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.tierBadgeText, { color: colors.foregroundMuted, fontSize: ui.font.xs }]}>
-              {autoProfileBadgeText(autoProfile, (tier) => t(`v2.playback.tier.${tier}`))}
-            </Text>
-          </View>
-          </View>
-        ) : mode !== 'live' && servedTier !== undefined && servedTier !== null ? (
-          <View style={[styles.tierBadgeSlot, { marginTop: ui.space.xs }]} pointerEvents="none">
-          <View
-            accessibilityRole="text"
-            accessibilityLabel={
-              servedTier.profile === servedTier.requested
-                ? t('v2.playback.servedTier', { tier: t(`v2.playback.tier.${servedTier.profile}`) })
-                : t('v2.playback.servedTierDegraded', {
-                    served: t(`v2.playback.tier.${servedTier.profile}`),
-                    requested: t(`v2.playback.tier.${servedTier.requested}`, {
-                      defaultValue: servedTier.requested,
-                    }),
-                  })
-            }
-            style={[
-              styles.tierBadge,
-              tierBadgeBox,
-              {
-                // Opaque (#568): the badge sits on the accent disc's corner and,
-                // when the bar floats, over the picture — a fill-less badge was
-                // unreadable on both.
-                backgroundColor: colors.backgroundElevated,
-                borderColor:
-                  servedTier.profile === servedTier.requested ? colors.border : colors.warning,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.tierBadgeText,
-                {
-                  color:
-                    servedTier.profile === servedTier.requested
-                      ? colors.foregroundMuted
-                      : colors.warning,
-                  fontSize: ui.font.xs,
-                },
-              ]}
-            >
-              {servedTier.profile.charAt(0).toUpperCase()}
-            </Text>
-          </View>
-          </View>
-        ) : null}
-        {loading || faulted ? (
-          // AROUND the button, not inside it and not beside it. Inside, an
-          // indicator smaller than the disc hides behind the glyph; beside,
-          // it reads as a second object competing with the control it
-          // describes. See TransportSpinnerRing for both failed attempts.
-          //
-          // A FAILING stream rings the same button in the danger colour:
-          // the auto-retry loop that is running behind it is exactly what
-          // "busy" means here. The ring is a STATUS on this control, not a
-          // second report — the reason and the retry live in the fault
-          // notice docked under this bar.
-          <TransportSpinnerRing
-            size={ui.control.primary}
-            color={faulted ? colors.danger : colors.primary}
-          />
-        ) : null}
-      </View>
-
-      <View style={stepSlot}>
-        {showStep ? (
-          <Pressable
-            onPress={() => {
-              hapticTap()
-              onStepFrame?.(1)
-            }}
-            style={[styles.chip, transportBtn]}
-            hitSlop={hitSlopFor(ui.control.transport)}
-            accessibilityRole="button"
-            accessibilityLabel={t('v2.playback.nextFrame')}
-          >
-            <StepForward size={ui.glyph.step} color={colors.foreground} />
-          </Pressable>
-        ) : null}
-      </View>
-
-      <View style={jogSlot}>
-        {showJog ? (
-          <Pressable
-            onPress={() => {
-              hapticTap()
-              if (steppingClips) onClipNext?.()
-              else onJogForward()
-            }}
-            disabled={steppingClips && onClipNext === null}
-            style={[
-              styles.chip,
-              transportBtn,
-              steppingClips && onClipNext === null ? styles.disabled : null,
-            ]}
-            hitSlop={hitSlopFor(ui.control.transport)}
-            accessibilityRole="button"
-            accessibilityLabel={steppingClips ? t('v2.clips.nextClip') : '+10s'}
-          >
-            {steppingClips ? (
-              <SkipForward size={ui.glyph.jog} color={colors.foreground} />
-            ) : (
-              <RotateCw size={ui.glyph.jog} color={colors.foreground} />
-            )}
-          </Pressable>
-        ) : null}
-      </View>
+    <View style={[styles.centre, { gap: BAR_JOG_GAP }]}>
+      {showJog ? jogButton('back') : null}
+      {showStep ? (
+        // The frame steps are visually attached to Play: one joined pill.
+        <View style={[styles.group, { height: BAR_PLAY, borderRadius: BAR_PLAY / 2 }]}>
+          <GlassSurface fill radius={BAR_PLAY / 2} pointerEvents="none" />
+          {stepButton(-1)}
+          {playButton}
+          {stepButton(1)}
+        </View>
+      ) : (
+        playButton
+      )}
+      {showJog ? jogButton('forward') : null}
     </View>
   )
 
@@ -1259,7 +1020,7 @@ export function TimelinePlaybackBar({
       ) : (
         <Download size={ui.glyph.chip} color={acceptOn} />
       )}
-      <Text numberOfLines={1} style={[styles.chipStrong, TABULAR, { fontSize: ui.font.sm, color: acceptOn }]}>
+      <Text numberOfLines={1} style={[styles.strong, TABULAR, { fontSize: ui.font.sm, color: acceptOn }]}>
         {/* No verb: the icon and the colour say which act, the figure says how
             much (the full meaning is the accessibility label). */}
         {captureFlow ? r.durationLabel : r.spanLabel}
@@ -1267,323 +1028,140 @@ export function TimelinePlaybackBar({
     </CaptureSegment>
   )
 
-  /** The speed chip: beside Go-live on the leading side (planning#1216), where it never shares a side with the capture block. */
-  const rateEl = (
-showRate ? (
-      <View style={styles.speedAnchor} onLayout={onRateLayout}>
-        <Pressable
-          ref={rateAnchorRef}
-          onPress={() => setOpenMenu((m) => (m === 'rate' ? 'none' : 'rate'))}
-          style={[
-            styles.chip,
-            chip,
-            styles.bordered,
-            rateActive
-              ? { backgroundColor: colors.primary, borderColor: colors.primary }
-              : { backgroundColor: colors.surfaceHover, borderColor: colors.border },
-          ]}
-          hitSlop={chipHit}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: rateMenuOpen }}
-          accessibilityLabel={t('v2.playback.speed')}
-        >
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.chipStrong,
-              TABULAR,
-              {
-                fontSize: ui.font.sm,
-                color: rateActive ? colors.primaryForeground : colors.foreground,
-              },
-            ]}
-          >
-            {formatRateLabel(rate)}
-          </Text>
-          <ChevronDown
-            size={ui.px(13)}
-            color={rateActive ? colors.primaryForeground : colors.foregroundMuted}
-          />
-        </Pressable>
-        <PlaybackBarPopover open={rateMenuOpen} onClose={closeMenu} anchorRef={rateAnchorRef}>
-          {rateRows}
-        </PlaybackBarPopover>
-      </View>
-    ) : null
-  )
-
-  /** The leading side: LIVE, or Go-live with the speed chip beside it. */
-  const leadingGroup = (
-    <View style={[styles.group, { gap: ui.space.xs }]}>
-      {leadingEl}
-      {rateEl}
-    </View>
-  )
-
-  const trailingEl = (
-    <>
-      {qualityInTrailing ? qualityEl : null}
-      {captureBlock && record ? (
-        <CaptureBlock>
-          {recording ? (
-            <>
-              {/* Discard first (left of Accept): the destructive-but-safe one is
-                  the one a thumb reaches by accident, and here that is the one
-                  that keeps nothing. One segment + two = the block's own width. */}
-              <CaptureSegment
-                first
-                testID={RECORD_DISCARD_TEST_ID}
-                onPress={() => {
-                  hapticTap()
-                  record.onDiscard()
-                }}
-                label={captureFlow ? t('v2.theater.discardClip') : t('v2.exportSelection.discard')}
-              >
-                <X size={ui.glyph.chip} color={colors.foreground} />
-              </CaptureSegment>
-              {acceptSegment(record)}
-            </>
-          ) : (
-            <>
-              <CaptureSegment
-                first
-                testID={RECORD_TEST_ID}
-                disabled={!recordIdle || recordVerbs.length === 0}
-                expanded={recordVerbs.length > 1 ? openMenu === 'record' : undefined}
-                onPress={() => {
-                  hapticTap()
-                  const only = recordVerbs[0]
-                  if (recordVerbs.length === 1 && only !== undefined) record.onMenuAction(only)
-                  else setOpenMenu((m) => (m === 'record' ? 'none' : 'record'))
-                }}
-                label={
-                  recordVerbs.length === 1 && recordVerbs[0] !== undefined
-                    ? t(`v2.recordMenu.${recordVerbs[0]}`)
-                    : t('v2.recordMenu.open')
-                }
-              >
-                <View ref={recordAnchorRef} style={[styles.recDot, { backgroundColor: colors.danger }]} />
-              </CaptureSegment>
-              <CaptureSegment
-                testID={`${RECORD_TEST_ID}-snapshot`}
-                disabled={!recordIdle || !snapshotOffered}
-                onPress={() => {
-                  hapticTap()
-                  record.onMenuAction('snapshot')
-                }}
-                label={t('v2.recordMenu.snapshot')}
-              >
-                <Camera size={ui.glyph.chip} color={colors.foreground} />
-              </CaptureSegment>
-              {trainingCollect?.render({
-                appearance: 'segment',
-                enabled: recordIdle && trainingCollect.enabled,
-                openRef: trainingOpenRef,
-                onAvailable: setTrainingAvailable,
-              })}
-            </>
-          )}
-        </CaptureBlock>
-      ) : null}
-      {captureMenu && record ? (
-        <View style={styles.speedAnchor}>
-          {/* One capture button for a host where the block does not fit: the
-              same actions, behind the same menu the record dot always had. */}
-          {recording ? (
-            <CaptureBlock>
-              <CaptureSegment
-                first
-                testID={RECORD_DISCARD_TEST_ID}
-                onPress={() => {
-                  hapticTap()
-                  record.onDiscard()
-                }}
-                label={captureFlow ? t('v2.theater.discardClip') : t('v2.exportSelection.discard')}
-              >
-                <X size={ui.glyph.chip} color={colors.foreground} />
-              </CaptureSegment>
-              {acceptSegment(record)}
-            </CaptureBlock>
-          ) : (
-            <>
-              <Pressable
-                ref={recordAnchorRef}
-                testID={RECORD_TEST_ID}
-                disabled={!recordIdle}
-                onPress={() => {
-                  hapticTap()
-                  setOpenMenu((m) => (m === 'record' ? 'none' : 'record'))
-                }}
-                style={[styles.chip, iconBtn, styles.bordered, recordIdle ? null : styles.disabled]}
-                hitSlop={chipHit}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: openMenu === 'record', disabled: !recordIdle }}
-                accessibilityLabel={t('v2.recordMenu.open')}
-              >
-                <View style={[styles.recDot, { backgroundColor: colors.danger }]} />
-              </Pressable>
-              {/* No trigger of its own: the menu's row opens its sheet. */}
-              {trainingCollect?.render({
-                appearance: 'hidden',
-                enabled: recordIdle && trainingCollect.enabled,
-                openRef: trainingOpenRef,
-                onAvailable: setTrainingAvailable,
-              })}
-            </>
-          )}
-        </View>
-      ) : null}
-      {captureShown && recordIdle ? (
-        <PlaybackBarPopover open={openMenu === 'record'} onClose={closeMenu} anchorRef={recordAnchorRef}>
-          {recordRows}
-        </PlaybackBarPopover>
-      ) : null}
-      {!captureShown && trainingCollect !== undefined ? (
-        /* No capture block to hold it (an empty menu, or a held clip): the
-           training segment stands alone, so it stays reachable. */
-        <View style={trainingAvailable ? null : styles.hidden}>
-          <CaptureBlock>
-            {trainingCollect.render({
-              appearance: 'segment',
-              enabled: trainingCollect.enabled && !recording,
-              openRef: trainingOpenRef,
-              onAvailable: setTrainingAvailable,
-            })}
-          </CaptureBlock>
-        </View>
-      ) : null}
-      {showLoop && clipLoop !== undefined ? (
-        /* In the slot the record control occupies off a clip — the two are
-           mutually exclusive by `playbackBarLayout` (a held clip is not
-           recordable), which is what keeps the trailing side one icon
-           button wide for the fit estimator. */
+  /** The export split button's face: Record — or the clip loop while a clip is held. */
+  const exportFace = ((): React.ReactNode => {
+    if (loopOffered && clipLoop !== undefined) {
+      return (
         <Pressable
           onPress={() => {
             hapticTap()
             clipLoop.onToggle()
           }}
-          style={[
-            styles.chip,
-            iconBtn,
-            styles.bordered,
-            clipLoop.enabled
-              ? { backgroundColor: colors.primary, borderColor: colors.primary }
-              : null,
-          ]}
-          hitSlop={chipHit}
+          style={[styles.face, { width: EXPORT_FACE, backgroundColor: clipLoop.enabled ? colors.primary : undefined }]}
+          hitSlop={hitSlopFor(GROUP_HEIGHT)}
           accessibilityRole="button"
           accessibilityState={{ selected: clipLoop.enabled }}
           accessibilityLabel={clipLoop.enabled ? t('v2.clips.loopOn') : t('v2.clips.loopOff')}
         >
-          <Repeat
-            size={ui.glyph.chip}
-            color={clipLoop.enabled ? colors.primaryForeground : colors.foreground}
-          />
+          <Repeat size={ui.glyph.chip} color={clipLoop.enabled ? colors.primaryForeground : colors.foreground} />
         </Pressable>
-      ) : null}
-      {overflow ? (
-        <View style={styles.speedAnchor}>
-          {/* Record + speed (and the clip loop) behind ONE button: the row had
-              no room for them beside the transport, and losing them outright
-              was the old answer. The chip shows the rate when it is not 1×,
-              so a changed speed is still visible without opening the menu. */}
+      )
+    }
+    if (record === undefined) return null
+    const only = recordVerbs.length === 1 ? recordVerbs[0] : undefined
+    return (
+      <View ref={recordAnchorRef} style={[styles.anchor, { width: EXPORT_FACE }]}>
+        <Pressable
+          testID={RECORD_TEST_ID}
+          disabled={!recordIdle || recordVerbs.length === 0}
+          onPress={() => {
+            hapticTap()
+            if (only !== undefined) record.onMenuAction(only)
+            else toggleMenu('record')
+          }}
+          style={[styles.face, { width: EXPORT_FACE }, !recordIdle || recordVerbs.length === 0 ? styles.disabled : null]}
+          hitSlop={hitSlopFor(GROUP_HEIGHT)}
+          accessibilityRole="button"
+          accessibilityState={{
+            disabled: !recordIdle || recordVerbs.length === 0,
+            ...(recordVerbs.length > 1 ? { expanded: openMenu === 'record' } : {}),
+          }}
+          accessibilityLabel={only !== undefined ? t(`v2.recordMenu.${only}`) : t('v2.recordMenu.open')}
+        >
+          <View style={[styles.recDot, { backgroundColor: colors.danger }]} />
+        </Pressable>
+        <PlaybackBarPopover open={openMenu === 'record' && recordIdle} onClose={closeMenu} anchorRef={recordAnchorRef}>
+          {recordRows}
+        </PlaybackBarPopover>
+      </View>
+    )
+  })()
+
+  const trailingEl = recording && record !== undefined ? (
+    <CaptureBlock>
+      {/* Discard first (left of Accept): the destructive-but-safe one is the one
+          a thumb reaches by accident, and here that is the one that keeps
+          nothing. */}
+      <CaptureSegment
+        first
+        testID={RECORD_DISCARD_TEST_ID}
+        onPress={() => {
+          hapticTap()
+          record.onDiscard()
+        }}
+        label={captureFlow ? t('v2.theater.discardClip') : t('v2.exportSelection.discard')}
+      >
+        <X size={ui.glyph.chip} color={colors.foreground} />
+      </CaptureSegment>
+      {acceptSegment(record)}
+    </CaptureBlock>
+  ) : exportShown ? (
+    <View style={[styles.group, { height: GROUP_HEIGHT, borderRadius: GROUP_RADIUS }]}>
+      <GlassSurface fill radius={GROUP_RADIUS} pointerEvents="none" />
+      {exportFace}
+      {caretRows > 0 ? (
+        <View ref={exportAnchorRef} style={[styles.anchor, { width: EXPORT_CARET }]}>
           <Pressable
-            ref={overflowAnchorRef}
-            testID={OVERFLOW_TEST_ID}
-            onPress={() => setOpenMenu((m) => (m === 'overflow' ? 'none' : 'overflow'))}
+            testID={EXPORT_MORE_TEST_ID}
+            disabled={!recordIdle && !trainingEnabled}
+            onPress={() => {
+              hapticTap()
+              toggleMenu('export')
+            }}
             style={[
-              styles.chip,
-              iconBtn,
-              styles.bordered,
-              rateActive ? { backgroundColor: colors.primary, borderColor: colors.primary } : null,
+              styles.caret,
+              { borderLeftColor: colors.border },
+              !recordIdle && !trainingEnabled ? styles.disabled : null,
             ]}
-            hitSlop={chipHit}
+            hitSlop={hitSlopFor(GROUP_HEIGHT)}
             accessibilityRole="button"
-            accessibilityState={{ expanded: openMenu === 'overflow' }}
-            accessibilityLabel={t('v2.playback.moreControls')}
+            accessibilityState={{ expanded: openMenu === 'export', disabled: !recordIdle && !trainingEnabled }}
+            accessibilityLabel={t('v2.recordMenu.exportMore')}
           >
-            <MoreHorizontal
-              size={ui.glyph.chip}
-              color={rateActive ? colors.primaryForeground : colors.foreground}
-            />
+            <ChevronDown size={14} color={colors.foregroundMuted} />
           </Pressable>
-          <PlaybackBarPopover open={openMenu === 'overflow'} onClose={closeMenu} anchorRef={overflowAnchorRef}>
-            {overflowRows}
+          <PlaybackBarPopover open={openMenu === 'export'} onClose={closeMenu} anchorRef={exportAnchorRef}>
+            {exportRows}
           </PlaybackBarPopover>
-          {qualityInOverflow ? (
-            <PlaybackBarPopover open={openMenu === 'quality'} onClose={closeMenu} anchorRef={overflowAnchorRef}>
-              {qualityRows}
-            </PlaybackBarPopover>
-          ) : null}
         </View>
       ) : null}
-    </>
+    </View>
+  ) : (
+    <View />
   )
 
   const rows = (
     <>
-      {fit.wrap ? (
-        <>
-          {/* TWO rows (`playback-bar-fit.ts`): the transport alone, centred on
-              the full width — the play button stays the centre of the bar —
-              and LIVE + the secondaries under it. */}
-          {sidesOnRow ? (
-            <View style={[styles.row, { paddingHorizontal: rowPad, paddingTop: ui.space.sm, paddingBottom: 0, gap }]}>
-              {/* Transport · quality (planning#1197). The start slot is empty:
-                  the mute lives on the video overlay only. Equal-weight
-                  sides keep the play button the bar's centre. */}
-              <View style={styles.side} />
-              {centreEl}
-              <View style={[styles.side, styles.sideEnd]}>{qualityEl}</View>
-            </View>
-          ) : (
-            <View style={[styles.row, styles.rowCentred, { paddingHorizontal: rowPad, paddingTop: ui.space.sm, paddingBottom: badgeRoom }]}>
-              {centreEl}
-            </View>
-          )}
-          <View
-            style={[
-              styles.row,
-              styles.rowSpread,
-              { paddingHorizontal: rowPad, paddingTop: gap, paddingBottom: ui.space.sm, gap },
-            ]}
-          >
-            {leadingGroup}
-            <View style={[styles.group, { gap: chipGap }]}>{trailingEl}</View>
-          </View>
-        </>
-      ) : (
-        <View
-          style={[
-            styles.row,
-            { paddingHorizontal: rowPad, paddingTop: ui.space.sm, paddingBottom: ui.space.sm + badgeRoom, gap },
-          ]}
-        >
-          {/* Leading: ONE control. At the live edge it is LIVE — carrying the
-              lock when the surface binds one (tap toggles it), and a plain badge
-              when it does not. Off live it is return-to-live, with no lock
-              sibling. */}
-          <View style={styles.side}>{leadingGroup}</View>
-          {/* Centre: the transport cluster. */}
-          {centreEl}
-          {/* Trailing: the capture block (record, snapshot, training — or Discard
-              + Accept in its place) — or the one capture button, and the overflow
-              that holds speed and quality. The stream fault used to win this
-              slot; it now reports in the fault notice under this bar, with
-              every other failure. */}
-          <View style={[styles.side, styles.sideEnd, { gap: chipGap }]}>{trailingEl}</View>
-        </View>
-      )}
-      {/* The clip's own track, under the transport row, from the SAME flag
-          that turned the jog pair into prev/next: one statement that a file
-          is on screen, read twice. */}
+      {/* ONE row: the three groups spread by `space-between` (no grow spacers).
+          With nothing on the trailing side an empty view holds that end, so the
+          transport sits in the middle of what the left group leaves. */}
+      <View
+        style={[
+          styles.row,
+          { paddingHorizontal: gutter, paddingVertical: ui.space.sm },
+        ]}
+      >
+        {leftGroup}
+        {centreEl}
+        {trailingEl}
+      </View>
+      {/* The training sheet has no trigger of its own: the caret's menu row opens it. */}
+      {trainingCollect?.render({
+        appearance: 'hidden',
+        enabled: trainingEnabled,
+        openRef: trainingOpenRef,
+        onAvailable: setTrainingAvailable,
+      })}
+      {/* The clip's own track, under the transport row, from the SAME flag that
+          turned the jog pair into prev/next: one statement that a file is on
+          screen, read twice. */}
       {steppingClips && clipProgress !== undefined ? <ClipProgressBar {...clipProgress} /> : null}
     </>
   )
 
   // Over the video the glass is a BACKGROUND layer, not the parent of the rows:
-  // a surface that clips would cut off the speed / record menus, which open
-  // upward as children of this bar on a device.
+  // a surface that clips would cut off the menus, which open upward as
+  // children of this bar on a device.
   if (overlay) {
     return (
       <View
@@ -1613,53 +1191,25 @@ showRate ? (
 const styles = StyleSheet.create({
   // The overlay bar's glass layer: the bar's own box, behind its rows.
   dockGlass: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  /** A clip verb with nowhere to go — drawn, and visibly not pressable. */
+  /** A control with nowhere to go — drawn, and visibly not pressable. */
   disabled: { opacity: 0.35 },
-  hidden: { display: 'none' },
   /** Docked over video: no hairline, a gap to the drawer's edge. */
   overlayContainer: { borderBottomWidth: 0, margin: 8 },
-  /** The tier badge sits BELOW the Play disc, centred, clear of it. */
-  tierBadgeSlot: { position: 'absolute', left: 0, right: 0, top: '100%', alignItems: 'center' },
-  tierBadge: {
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 5,
-  },
-  tierBadgeText: { fontWeight: '700', includeFontPadding: false },
   container: {
     borderBottomWidth: 1,
-    // The speed dropdown overlaps the body, which is a later sibling in the
-    // column: without an explicit rank the body paints over the menu. The
-    // menu's own anchor carries a higher rank for the siblings INSIDE this
-    // container (the clip progress track), which this rank does not reach.
+    // The dropdowns overlap the body, which is a later sibling in the column:
+    // without an explicit rank the body paints over the menu. The menu's own
+    // anchor carries a higher rank for the siblings INSIDE this container (the
+    // clip progress track), which this rank does not reach.
     zIndex: 15,
     elevation: 15,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  /** Equal-weight ends, so the transport cluster stays optically centred
-   *  whatever the leading/trailing controls resolve to. */
-  side: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  sideEnd: {
-    justifyContent: 'flex-end',
-  },
-  /** Wrapped: the transport row, centred on the bar's full width. */
-  rowCentred: {
-    justifyContent: 'center',
-  },
-  /** Wrapped: LIVE at the start, the secondaries at the end. */
-  rowSpread: {
     justifyContent: 'space-between',
   },
-  /** A side group at the width it draws: wrapped rows, `between` centring,
-   *  and the measured box around the leading control. */
+  /** A glass segmented group: the segments side by side over a glass fill. */
   group: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1668,56 +1218,71 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  chip: {
-    flexDirection: 'row',
+  centred: {
     alignItems: 'center',
     justifyContent: 'center',
-    /** A chip has a FIXED height (`ui.control.button`), so it is the one thing
-     *  in this row that must never be squeezed: a narrowed chip wraps its word
-     *  onto a second line inside a pill that cannot grow to hold it, which is
-     *  exactly what the on-demand overlay reported on a phone. `playback-bar-fit.ts`
-     *  makes the row fit; this makes the failure mode impossible rather than
-     *  merely unlikely, and `numberOfLines={1}` at each label is the third
-     *  guard. */
     flexShrink: 0,
   },
-  bordered: {
-    borderWidth: 1,
-  },
-  chipStrong: {
+  strong: {
     fontWeight: '700',
     letterSpacing: 0.3,
   },
   /** The slot is the positioning context for the ring drawn around it. */
   primaryAnchor: { position: 'relative' },
-  speedAnchor: {
+  /** The positioning context of a menu, ranked above the clip's own track. */
+  anchor: {
     position: 'relative',
-    alignItems: 'flex-end',
-    // The container's rank (below) beats the BODY. It does not beat a sibling
-    // added later INSIDE the container — and `ClipProgressBar` is exactly
-    // that, rendered under the transport row when a clip is on screen. So the
-    // anchor carries its own rank, or the speed menu paints beneath the clip's
-    // own track.
+    height: GROUP_HEIGHT,
     zIndex: 20,
     elevation: 20,
+  },
+  liveSegment: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    flexShrink: 0,
+  },
+  chipSegment: {
+    width: CHIP_SEGMENT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderLeftWidth: StyleSheet.hairlineWidth,
+  },
+  /** The chip's two short lines: the speed, and the quality under it. */
+  chipText: { alignItems: 'center', justifyContent: 'center' },
+  face: {
+    height: GROUP_HEIGHT,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  caret: {
+    width: EXPORT_CARET,
+    height: GROUP_HEIGHT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderLeftWidth: StyleSheet.hairlineWidth,
   },
   menuItem: {
     alignItems: 'center',
   },
-  /** A verb in the overflow menu: icon then label, left-aligned. */
+  /** A verb in a menu: icon then label, left-aligned. */
   menuVerb: {
     flexDirection: 'row',
     justifyContent: 'flex-start',
+  },
+  menuHeader: {
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    paddingTop: 4,
   },
   menuDivider: {
     height: StyleSheet.hairlineWidth,
     marginVertical: 2,
   },
-  /** The chip's two short lines: the choice, and the stream served under it. */
-  qualityText: { alignItems: 'center', justifyContent: 'center' },
   recDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
   },
 })

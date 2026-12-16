@@ -30,12 +30,7 @@ import {
   resizedWidth,
   ONDEMAND_RESIZE_GRIP,
 } from '../ondemand-geometry.js'
-import {
-  estimateWidestBar,
-  playbackBarFit,
-  PLAYBACK_BAR_TIERS,
-} from '../../components/camera/theater/playback-bar-fit.js'
-import { scaleForWidth } from '../../components/camera/theater/timeline-scale-tokens.js'
+import { estimateRowWidth, playbackBarFit, playbackBarRoom } from '../../components/camera/theater/playback-bar-fit.js'
 import { STREAM_SLOT_Z } from '../../components/camera/theater/stream-slot.js'
 import { DRAWER_OVERLAY_Z } from '../../components/camera/theater/landscape-drawer-geometry.js'
 
@@ -145,31 +140,19 @@ describe('the panel box', () => {
 
   /**
    * The panel's floor is what the playback bar needs, and the two numbers are
-   * asserted against each other rather than both written down. The bar costs
-   * 222pt once the tokens hit `MIN_SCALE`; the chrome takes 2pt of padding a
-   * side and the resize grip reserves the bottom-right corner. At the floor the
-   * bar must still be on its FULL tier — a smallest window that silently drops
+   * asserted against each other rather than both written down. The one-row bar
+   * (planning#1296) is priced exactly by `estimateRowWidth`; at the floor it
+   * must still carry its FULL row — a smallest window that silently drops
    * controls is the resize defect wearing a different hat.
    */
   it('floors the panel where every control still fits', () => {
     const barWidth = onDemandChromeWidth(resolveOnDemandBox('compact', { width: 300, height: 900 }))
-    // What the overlay really hands the bar: no record control, no frame-step,
-    // a fixed chrome height (no second row), `small` density (no provider
-    // density). Priced with the generic host — record, step — the full row
-    // would not fit, which is why the host is stated rather than defaulted.
-    // The transport is a 44 pt hit now (planning#1197), so the courtesy slots
-    // reserved around Play are what the floor gives up; nothing the operator can
-    // press is dropped: the jog pair stays and speed stays in the row.
-    const host = {
-      scale: scaleForWidth(barWidth),
-      canWrap: false,
-      trailingIcon: false,
-      canStep: false,
-    }
+    // What the overlay hands the bar: a rate-only chip, the jog, no record
+    // control, no frame-step.
+    const host = { chip: true, jog: true, step: false, trailing: 'none' } as const
     const fit = playbackBarFit(barWidth, host)
-    expect(estimateWidestBar(fit, barWidth, host)).toBeLessThanOrEqual(barWidth)
-    expect(fit.allowJog).toBe(true)
-    expect(fit.secondary).toBe('inline')
+    expect(estimateRowWidth(host, fit)).toBeLessThanOrEqual(playbackBarRoom(barWidth))
+    expect(fit.jog).toBe(true)
   })
 
   it('never returns a negative box for a degenerate container', () => {

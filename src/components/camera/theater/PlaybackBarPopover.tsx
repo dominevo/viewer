@@ -37,6 +37,10 @@ export interface PlaybackBarPopoverProps {
   readonly onClose: () => void
   /** The chip the menu hangs off — measured in window coordinates on web. */
   readonly anchorRef: RefObject<ViewInstance | null>
+  /** Which edge of the anchor the inline (native) menu hangs from: the anchor's
+   *  left edge for a control at the start of the bar, its right edge (default)
+   *  for one at the end. The web portal clamps to the window instead. */
+  readonly align?: 'start' | 'end'
   /** The rows. Handed the direction the menu really opened in, because the
    *  rate list orders itself by it (`playbackRateMenuOrder`). */
   readonly children: (direction: PopoverDirection) => ReactNode
@@ -52,13 +56,13 @@ export function PlaybackBarPopover(props: PlaybackBarPopoverProps): React.JSX.El
   return popoverPortalled() ? <PortalledMenu {...props} /> : <InlineMenu {...props} />
 }
 
-function InlineMenu({ children }: PlaybackBarPopoverProps): React.JSX.Element {
+function InlineMenu({ children, align = 'end' }: PlaybackBarPopoverProps): React.JSX.Element {
   const ui = useTimelineScale()
   return (
     <GlassPanel
       radius={ui.radius.lg}
       // Below the menu, not above it: it opens UPWARD.
-      style={[styles.inlineMenu, styles.menu, { marginBottom: ui.space.xs }]}
+      style={[styles.inlineMenu, styles.menu, align === 'start' ? styles.inlineStart : null, { marginBottom: ui.space.xs }]}
       accessibilityRole="menu"
     >
       {children('up')}
@@ -128,6 +132,10 @@ const styles = StyleSheet.create({
     // and, on a clip, is the thing it was painting under.
     bottom: '100%',
     right: 0,
+  },
+  inlineStart: {
+    left: 0,
+    right: undefined,
   },
   portalMenu: {
     position: 'absolute',

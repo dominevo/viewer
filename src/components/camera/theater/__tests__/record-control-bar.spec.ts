@@ -31,6 +31,7 @@ import '../../../../app/i18n.js'
 import {
   TimelinePlaybackBar,
   RECORD_TEST_ID,
+  EXPORT_MORE_TEST_ID,
   RECORD_ACCEPT_TEST_ID,
   RECORD_DISCARD_TEST_ID,
 } from '../TimelinePlaybackBar.js'
@@ -83,30 +84,32 @@ describe('a surface with no record binding draws no record control', () => {
   })
 })
 
-describe('the capture block: one record segment, one snapshot segment (planning#1216)', () => {
+describe('the export split button: one record face, a caret with Snapshot (planning#1296)', () => {
+  const openCaret = (root: HTMLElement): void => {
+    fireEvent.click(byId(root, EXPORT_MORE_TEST_ID)!)
+  }
+
   for (const mode of ['live', 'playback', 'seeking', 'gap', 'error'] as const) {
-    it(`${mode}: ONE record node; one verb is pressed outright, snapshot has its own segment`, () => {
+    it(`${mode}: ONE record node; one verb is pressed outright, Snapshot is in the caret menu`, () => {
       const only = mode === 'live' ? 'recordLive' : 'selectExport'
       const bind = binding({ menu: mode === 'live' ? ['snapshot', 'recordLive'] : ['selectExport', 'snapshot'] })
       const root = mountBar(bind, { mode })
-      // ONE node with the record id — not a rec dot beside an arm chip.
       expect(root.querySelectorAll(`[data-testid="${RECORD_TEST_ID}"]`)).toHaveLength(1)
-      // One tap performs the verb, so the label NAMES it (not "Recording actions").
       expect(byId(root, RECORD_TEST_ID)!.getAttribute('aria-label')).toBe(
         mode === 'live' ? 'Record' : 'Export',
       )
       fireEvent.click(byId(root, RECORD_TEST_ID)!)
       expect(bind.onMenuAction).toHaveBeenCalledTimes(1)
       expect(bind.onMenuAction).toHaveBeenLastCalledWith(only)
-      // No menu for a single verb.
       expect(root.querySelectorAll('[role="menuitem"]')).toHaveLength(0)
+      openCaret(root)
       fireEvent.click(byId(root, `${RECORD_TEST_ID}-snapshot`)!)
       expect(bind.onMenuAction).toHaveBeenCalledTimes(2)
       expect(bind.onMenuAction).toHaveBeenLastCalledWith('snapshot')
     })
   }
 
-  it('an admin on a recording: the record segment opens Export and Delete, and both act', () => {
+  it('an admin on a recording: the face opens Export and Delete, and both act', () => {
     const bind = binding({ menu: ['selectExport', 'snapshot', 'deleteRecording'] })
     const root = mountBar(bind, { mode: 'playback' })
     fireEvent.click(byId(root, RECORD_TEST_ID)!)
@@ -117,24 +120,25 @@ describe('the capture block: one record segment, one snapshot segment (planning#
     expect(bind.onMenuAction).toHaveBeenCalledWith('deleteRecording')
   })
 
-  it('live: a snapshot-only menu keeps the record segment in place, disabled', () => {
+  it('live: a snapshot-only menu keeps the face in place, disabled, and the caret still snapshots', () => {
     const bind = binding({ menu: ['snapshot'] })
     const root = mountBar(bind, { mode: 'live' })
     expect(byId(root, RECORD_TEST_ID)!.getAttribute('aria-disabled')).toBe('true')
+    openCaret(root)
     fireEvent.click(byId(root, `${RECORD_TEST_ID}-snapshot`)!)
     expect(bind.onMenuAction).toHaveBeenCalledWith('snapshot')
   })
 
-  it('a PAUSED live surface has no picture to record: every segment stays, disabled', () => {
+  it('a PAUSED live surface has no picture to record: the face and the Snapshot row are disabled', () => {
     const root = mountBar(binding(), { mode: 'live', paused: true })
     expect(byId(root, RECORD_TEST_ID)!.getAttribute('aria-disabled')).toBe('true')
-    expect(byId(root, `${RECORD_TEST_ID}-snapshot`)!.getAttribute('aria-disabled')).toBe('true')
+    expect(byId(root, EXPORT_MORE_TEST_ID)!.getAttribute('aria-disabled')).toBe('true')
   })
 
-  it('a wall of N (no record binding) draws no block at all', () => {
+  it('a wall of N (no record binding) draws no export group at all', () => {
     const root = mountBar(undefined, { mode: 'playback' })
     expect(byId(root, RECORD_TEST_ID)).toBeNull()
-    expect(byId(root, `${RECORD_TEST_ID}-snapshot`)).toBeNull()
+    expect(byId(root, EXPORT_MORE_TEST_ID)).toBeNull()
   })
 })
 

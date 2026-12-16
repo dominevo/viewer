@@ -1,13 +1,14 @@
 /**
  * @vitest-environment jsdom
  *
- * The served-quality badge on the transport (#568).
+ * The served quality, spoken by the speed / quality chip (#568, planning#1296).
  *
  * While a clip or recording plays, the bar reports the tier the hub actually
- * served — a letter pinned to the corner of the play/pause disc. It had a
- * border and a muted letter but no fill, so it was drawn straight over the
- * accent disc and over the picture: on most frames it could not be read. It
- * carries its own opaque surface token now, in both themes.
+ * served. It used to be a letter pinned to the corner of the play disc, which
+ * needed its own opaque surface to be readable over the accent disc and the
+ * picture. It is the lower line of the chip in the left glass group now, and
+ * the chip's accessible name carries the sentence: a matching tier reads in
+ * the muted tone, a degraded one in the warning tone.
  */
 import { describe, it, expect, afterEach } from 'vitest'
 import React from 'react'
@@ -15,14 +16,14 @@ import { render, cleanup } from '@testing-library/react'
 
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
 import '../../../../app/i18n.js'
-import { TimelinePlaybackBar } from '../TimelinePlaybackBar.js'
+import { CHIP_TEST_ID, TimelinePlaybackBar } from '../TimelinePlaybackBar.js'
 import type { ServedProfileReport } from '../../../../recording/recording-messages.js'
 
 afterEach(cleanup)
 
 const NOOP = (): void => undefined
 
-function badgeFor(servedTier: ServedProfileReport): HTMLElement {
+function chipFor(servedTier: ServedProfileReport): HTMLElement {
   const { container } = render(
     React.createElement(
       ThemeProvider,
@@ -42,25 +43,30 @@ function badgeFor(servedTier: ServedProfileReport): HTMLElement {
       }),
     ),
   )
-  const badge = container.querySelector<HTMLElement>('[aria-label*="laying"]')
-  if (badge === null) throw new Error('no served-tier badge drawn')
-  return badge
+  const chip = container.querySelector<HTMLElement>(`[data-testid="${CHIP_TEST_ID}"]`)
+  if (chip === null) throw new Error('no speed / quality chip drawn')
+  return chip
 }
 
-function isOpaque(color: string): boolean {
-  if (color === '' || color === 'transparent') return false
-  const rgba = /rgba\([^)]*,\s*([\d.]+)\)/.exec(color)
-  return rgba === null || Number(rgba[1]) === 1
+/** The chip's lower line: the served tier's word. */
+function servedLine(chip: HTMLElement): HTMLElement {
+  const line = [...chip.querySelectorAll<HTMLElement>('div')].find((node) => node.textContent === 'Low')
+  if (line === undefined) throw new Error('the chip names no served tier')
+  return line
 }
 
-describe('the served-tier badge reads on any frame', () => {
-  it('a matching tier sits on an opaque surface', () => {
-    const badge = badgeFor({ profile: 'low', requested: 'low' })
-    expect(isOpaque(getComputedStyle(badge).backgroundColor)).toBe(true)
+describe('the chip speaks the served tier', () => {
+  it('a matching tier is named under the speed, and the label says it is being played', () => {
+    const chip = chipFor({ profile: 'low', requested: 'low' })
+    expect(chip.getAttribute('aria-label')).toContain('Playing')
+    expect(servedLine(chip).textContent).toBe('Low')
   })
 
-  it('a degraded tier sits on an opaque surface too', () => {
-    const badge = badgeFor({ profile: 'low', requested: 'high' })
-    expect(isOpaque(getComputedStyle(badge).backgroundColor)).toBe(true)
+  it('a degraded tier names what was served and what was asked, in a different tone', () => {
+    const matching = getComputedStyle(servedLine(chipFor({ profile: 'low', requested: 'low' }))).color
+    cleanup()
+    const chip = chipFor({ profile: 'low', requested: 'high' })
+    expect(chip.getAttribute('aria-label')).toMatch(/High/)
+    expect(getComputedStyle(servedLine(chip)).color).not.toBe(matching)
   })
 })

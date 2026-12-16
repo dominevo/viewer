@@ -211,9 +211,9 @@ describe('TimelinePlaybackBar — one leading control, never two chips', () => {
   const LOCK = '/* leading:liveBadge + lock */'
   const goLiveChip = between(GO_LIVE, PLAIN)
   const plainChip = between(PLAIN, LOCK)
-  // The leading branches are one fragment (`leadingEl`), which ends where the
-  // centre's is declared.
-  const lockChip = between(LOCK, 'const centreEl = (')
+  // The leading branches are one function (`liveSegment`), which ends where the
+  // left group is declared.
+  const lockChip = between(LOCK, 'const leftGroup = (')
 
   it('the LIVE chip is the lock toggle — not a View badge beside a lock Pressable', () => {
     expect(lockChip).toContain('<Pressable')

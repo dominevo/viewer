@@ -55,9 +55,6 @@ function mountBar(clipControls: ClipControlsView | undefined, paused = true): HT
         onStepFrame: NOOP,
         onSelectRate: NOOP,
         onGoLive: NOOP,
-        // Speed sits beside Go-live now; a one-row host at the default width
-        // folds it into the overflow, so this suite mounts the wrapping host.
-        canWrap: true,
         ...(clipControls === undefined ? {} : { clipControls }),
       }),
     ),
@@ -67,7 +64,7 @@ function mountBar(clipControls: ClipControlsView | undefined, paused = true): HT
 
 /** Open the speed dropdown and hand back every row in it. */
 function rateRows(root: HTMLElement): readonly HTMLElement[] {
-  const chip = root.querySelector('[aria-label="Playback speed"]')
+  const chip = root.querySelector('[data-testid="playback-bar-chip"]')
   expect(chip).not.toBeNull()
   fireEvent.click(chip as Element)
   return [...root.querySelectorAll('[role="menuitem"]')] as HTMLElement[]
@@ -110,8 +107,8 @@ describe('the speed menu draws what the camera can do, and nothing else', () => 
     // and hiding it outright would have taken that away.
     const single = resolveClipControls('present', CLIP_PLAYBACK_OPTIONS.realtimeStream)
     const onlyOne = { presence: 'present', controls: { ...single.controls, rates: [1] } } as const
-    expect(mountBar(onlyOne).querySelector('[aria-label="Playback speed"]')).toBeNull()
-    expect(mountBar(REALTIME).querySelector('[aria-label="Playback speed"]')).not.toBeNull()
+    expect(mountBar(onlyOne).querySelector('[data-testid="playback-bar-chip"]')).toBeNull()
+    expect(mountBar(REALTIME).querySelector('[data-testid="playback-bar-chip"]')).not.toBeNull()
   })
 
   // The ladder is `CLIP_BROKER_PACED_RATES`, spelled out rather than imported

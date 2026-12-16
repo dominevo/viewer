@@ -59,9 +59,10 @@ const SIZE_FRACTION: Readonly<Record<OnDemandSize, number>> = {
  *
  * 256 since 2026-09-13, down from 280, and the number is DERIVED rather than
  * taste: `playback-bar-fit.ts` prices the complete bar — as THIS surface draws
- * it, with no record control and no frame-step — within 222pt once the scale
- * tokens hit their 0.66 floor, and the chrome now spends the panel's WHOLE
- * width on it (no side padding, no reserved grip — see
+ * it, with no record control and no frame-step — within the 240pt of room a
+ * 256pt panel leaves after the narrow 8pt gutters (the one-row bar of
+ * planning#1296 is fixed points, not density-scaled), and the chrome spends
+ * the panel's WHOLE width on it (no side padding, no reserved grip — see
  * {@link onDemandChromeWidth}) — so 256 is the narrowest panel that still
  * carries every control. The geometry spec
  * asserts that relation against the bar's own estimator rather than restating

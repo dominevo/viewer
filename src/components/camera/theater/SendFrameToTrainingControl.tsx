@@ -8,11 +8,10 @@
  *
  * Draws nothing without the feature: a button that 403s is worse than no
  * button. It is ENABLED only in recorded playback while paused (`enabled`),
- * and drawn dimmed otherwise, so the capture block keeps its shape.
+ * and its menu row is dimmed otherwise.
  *
- * `appearance="segment"`: the third segment of the playback bar's capture
- * block (`CaptureBlock.tsx`). `appearance="hidden"`: no trigger of its own —
- * the bar's capture menu has a row for it and opens the sheet through
+ * `appearance="hidden"`: no trigger of its own — the playback bar's export
+ * menu has a row for it ("Training export") and opens the sheet through
  * `openRef`.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
@@ -41,16 +40,14 @@ import { useNotice } from '../../ui/confirm.js'
 import { PickerSheet } from '../../ui/PickerSheet.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../../theme/tokens.js'
-import { useTimelineScale } from './TimelineScaleProvider.js'
-import { CaptureSegment } from './CaptureBlock.js'
 
 export interface SendFrameToTrainingControlProps {
   readonly deviceId: number
   /** Playhead instant, or `null` while live / unknown. */
   readonly epochMs: number | null
-  /** `segment` — the capture block's third segment; `hidden` — no trigger (a menu row opens the sheet); default compact strip (unused in product). */
-  readonly appearance?: 'segment' | 'hidden' | 'strip'
-  /** The frame can be sent now (recorded, paused, nothing armed). False draws the segment dimmed. */
+  /** `hidden` — no trigger (a menu row opens the sheet); default compact strip (unused in product). */
+  readonly appearance?: 'hidden' | 'strip'
+  /** The frame can be sent now (recorded, paused, nothing armed). False keeps the menu row dimmed. */
   readonly enabled?: boolean
   /** Set to the function that opens the sheet, while it can be opened; null otherwise. */
   readonly openRef?: { current: (() => void) | null }
@@ -69,7 +66,6 @@ export function SendFrameToTrainingControl({
   const canRetrain = useHasFeature('analytics.retrain')
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const ui = useTimelineScale()
   const notice = useNotice()
   const collections = useRetrainCollections()
   const create = useCreateRetrainCollection()
@@ -171,22 +167,13 @@ export function SendFrameToTrainingControl({
   }, [canRetrain, onAvailable])
 
   if (!canRetrain) return null
-  if (epochMs === null && appearance !== 'segment') return null
+  if (epochMs === null) return null
 
   const busy = send.isPending || create.isPending
   const addLabel = t('v2.theater.training.addFrame', 'Add frame to collection')
 
   const trigger =
-    appearance === 'hidden' ? null : appearance === 'segment' ? (
-      <CaptureSegment
-        label={addLabel}
-        disabled={busy || !openable}
-        onPress={onOpen}
-        testID="theater-send-frame-to-training"
-      >
-        <GraduationCap size={ui.glyph.chip} color={colors.foreground} />
-      </CaptureSegment>
-    ) : (
+    appearance === 'hidden' ? null : (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={addLabel}

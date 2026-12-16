@@ -1,13 +1,8 @@
 /**
- * The playback bar's capture block (planning#1216): record, snapshot and send
- * to training as ONE cluster of fixed width, so the trailing side of the bar
- * never changes size and the play button never moves.
- *
- * A segment that has no meaning in the state on screen stays where it is,
- * disabled and dimmed — an absent control would shift its neighbours. While a
- * capture or a selection runs, the segments are replaced IN PLACE by Discard
- * (one segment) and Accept (two), the same total width
- * (`playback-bar-fit.ts#CAPTURE_BLOCK_UNITS`).
+ * The armed pair of the playback bar's trailing side (planning#1296): while a
+ * capture or an export selection runs, Discard (one segment) and Accept (two)
+ * take the place of the export split button, at fixed points
+ * (`playback-bar-fit.ts#trailingWidth`).
  *
  * Presentational: the bar owns what each segment does.
  */
@@ -15,7 +10,7 @@ import React from 'react'
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native'
 
 import { useTheme } from '../../../theme/theme-provider.js'
-import { CAPTURE_SEGMENT } from './playback-bar-fit.js'
+import { ARMED_SEGMENT, BAR_BUTTON } from './playback-bar-fit.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
 import { hitSlopFor } from './timeline-scale-tokens.js'
 
@@ -28,7 +23,7 @@ export function CaptureBlock({ children }: { readonly children: React.ReactNode 
       style={[
         styles.block,
         {
-          height: ui.control.chip,
+          height: BAR_BUTTON,
           borderRadius: ui.radius.lg,
           borderColor: colors.border,
           backgroundColor: colors.surfaceHover,
@@ -74,13 +69,13 @@ export function CaptureSegment({
       {...(testID === undefined ? {} : { testID })}
       disabled={disabled}
       onPress={onPress}
-      hitSlop={hitSlopFor(ui.control.chip)}
+      hitSlop={hitSlopFor(BAR_BUTTON)}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled, ...(expanded === undefined ? {} : { expanded }) }}
       style={[
         styles.segment,
-        { width: ui.px(CAPTURE_SEGMENT) * span, gap: ui.space.xs },
+        { width: ARMED_SEGMENT * span, gap: ui.space.xs },
         first ? null : { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
         fill,
         disabled ? styles.dim : null,

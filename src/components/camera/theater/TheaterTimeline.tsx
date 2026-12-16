@@ -2408,19 +2408,14 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             // working. See `TimelinePlaybackBarProps.clipControls`.
             ...(props.clipControls === undefined ? {} : { clipControls: props.clipControls }),
             onGoLive: handleGoToLive,
-            // Every shape this timeline takes has a body under the bar that
-            // can give up a row (portrait stack, wide rail, landscape drawer),
-            // so a bar that cannot fit one row wraps rather than overlapping
-            // or hiding the speed control (`playback-bar-fit.ts`).
-            canWrap: true,
             liveLocked: props.liveLocked,
             onToggleLiveLock: props.onToggleLiveLock,
             record: recordBinding,
-            // The third segment of the capture block: drawn in every state,
-            // dimmed unless the frame can be sent — recorded and paused, and
-            // never while a selection is armed (the bar then carries Save /
-            // Delete and the jog, and a training collect beside them is a
-            // second act on a frame the operator is no longer looking at).
+            // The "Training export" row of the export button's menu: dimmed
+            // unless the frame can be sent — recorded and paused, and never
+            // while a selection is armed (the bar then carries Save / Delete
+            // and the jog, and a training collect beside them is a second act
+            // on a frame the operator is no longer looking at).
             trainingCollect: {
               enabled: trainingCollectVisible({
                 isLive,

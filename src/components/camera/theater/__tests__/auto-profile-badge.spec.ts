@@ -82,7 +82,7 @@ describe('the bar draws the Auto badge in live and recorded', () => {
   })
   it('recorded: drawn too', () => {
     const c = bar('playback', { state: 'known', profile: 'low', heightPx: null })
-    expect(c.querySelector('[aria-label="Auto: Low"]')).not.toBeNull()
+    expect(c.querySelector('[aria-label$="Auto: Low"]')).not.toBeNull()
   })
   it('not Auto: nothing drawn live', () => {
     const c = bar('live', null)

@@ -41,7 +41,7 @@ const LEFT = ['timeline-day-prev', 'timeline-date-pill', 'timeline-day-next', 't
  * bar's selector is the one place. The header keeps only the linked-devices and settings glyphs.
  */
 const QUALITY_HEADER = 'timeline-action-quality'
-const QUALITY_BAR = 'playback-bar-quality'
+const QUALITY_BAR = 'playback-bar-chip'
 const RIGHT = ['timeline-action-linked', 'timeline-action-settings'] as const
 
 /**
@@ -221,8 +221,9 @@ describe('the quality menu', () => {
     })
     // The menu lists every tier.
     const rows = (): Element[] => [...document.querySelectorAll('[role="menuitem"]')]
-    expect(rows().map((el) => el.textContent)).toEqual(['Auto', 'High', 'Medium', 'Low'])
-    const row = rows().find((el) => el.textContent === 'Low')
+    // The chip's one menu lists the speeds too; the quality section is the tiers.
+    expect(rows().map((el) => el.textContent)).toEqual(expect.arrayContaining(['Auto', 'High', 'Medium', 'Low']))
+    const row = rows().find((el) => el.getAttribute('data-testid') === 'playback-bar-quality-option-low')
     expect(row, 'the Low row').toBeDefined()
     act(() => {
       fireEvent.click(row as Element)
