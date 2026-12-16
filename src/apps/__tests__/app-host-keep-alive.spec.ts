@@ -96,7 +96,7 @@ afterEach(() => {
 })
 
 describe('AppFrames kept plugin frame', () => {
-  it('hides the framed app under a shell page and shows the same mount again after it (planning#1267)', async () => {
+  it('a shell page over the framed app: visible=false (the page owns Back), still the same mount; visible again after (planning#1267)', async () => {
     resetRouterStub()
     setTestPathname('/cameras')
     await mountHost()

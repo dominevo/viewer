@@ -158,11 +158,11 @@ describe("the Viewer's frame rules (S5a)", () => {
     ).toEqual({ top: "inner", bottom: true });
   });
   it("the frame draws the inner bar on settings pages, rules and the camera detail, never on a grid wall or a media section root", async () => {
-    const { frameDrawsInnerBar } = await import("../viewer-app.js");
+    const { viewerFrameBars } = await import("../viewer-app.js");
     for (const p of ["/settings/cameras", "/notifications/rules", "/rule/3", "/grid/7/edit", "/camera/4", "/media/search", "/media/settings", "/media/movie/m1", "/media/series/s1"])
-      expect(frameDrawsInnerBar(p), p).toBe(true);
+      expect(viewerFrameBars(p).top, p).toBe("inner");
     for (const p of ["/cameras", "/settings", "/grid/7", "/grid/adhoc", "/media", "/media/series", "/media/movies", "/events"])
-      expect(frameDrawsInnerBar(p), p).toBe(false);
+      expect(viewerFrameBars(p).top, p).not.toBe("inner");
   });
 });
 
@@ -184,15 +184,5 @@ describe("the camera detail's frame", () => {
     const { viewerFrameBars } = await import("../viewer-app.js");
     expect(viewerFrameBars("/camera/4")).toEqual({ top: "inner", bottom: false });
     expect(viewerFrameBars("/camera/4", { immersive: true })).toEqual({ top: "hidden", bottom: false });
-  });
-});
-
-describe("one decision for the inner bar", () => {
-  it("frameDrawsInnerBar IS frameBars' answer: immersive or legacy chrome on a covered route draws no frame bar, so ScreenHeader keeps its own", async () => {
-    const { frameDrawsInnerBar, viewerFrameBars } = await import("../viewer-app.js");
-    expect(frameDrawsInnerBar("/grid/7/edit")).toBe(true);
-    expect(frameDrawsInnerBar("/grid/7/edit", { immersive: true })).toBe(false);
-    expect(frameDrawsInnerBar("/grid/7/edit", { active: "legacy" })).toBe(false);
-    expect(viewerFrameBars("/grid/7/edit", { immersive: true }).top).toBe("hidden");
   });
 });

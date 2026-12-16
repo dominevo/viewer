@@ -122,15 +122,3 @@ export function viewerFrameBars(
     keyboardOpen: false,
   });
 }
-
-/**
- * Does the frame draw the inner top bar here? Exactly when `frameBars` says `inner`: an owned
- * route below a root that is no picture, outside immersive and legacy chrome. `ScreenHeader`
- * draws its own bar everywhere this is false.
- */
-export function frameDrawsInnerBar(
-  pathname: string,
-  state: ViewerFrameState = {},
-): boolean {
-  return viewerFrameBars(pathname, state).top === "inner";
-}

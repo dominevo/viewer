@@ -1,12 +1,10 @@
 /**
- * AppHost — mounts the framed app over the viewer, and settles which app opens at launch.
- * (The shell's rail and sheet are `ShellLayout`'s.)
+ * AppHost — what the shell does around the active app: the launch resolution (which app opens, once per session, after the
+ * device settings are read and — for an embedded app — after the list has answered), the launch cover while that is
+ * decided, `ServerSwitchLoader`, and following the active server. The frames themselves are `AppFrames`, a layer of the
+ * active-app base screen. (The shell's rail and sheet are `ShellLayout`'s.)
  *
- * The viewer stays mounted underneath: its navigation and bottom bar are simply
- * covered while an embedded app is on screen. Which apps exist is the hub's answer (`apps.listApps`); nothing here
- * names one. The launch resolution runs once per session, after the device
- * settings are read and — when the wanted app is an embedded one — after the
- * list has answered.
+ * Which apps exist is the hub's answer (`apps.listApps`); nothing here names one.
  */
 import React, { useEffect, useRef } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'

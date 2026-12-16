@@ -79,14 +79,15 @@ The ship chain for an app change is CI end to end: whats-new entry → `npm run 
 - `@dominevo/sdk` maps to `../dominevo-server/packages/sdk/src/index.ts`
 
 ### Routing (Expo Router)
-File-based routing in `app/`:
+File-based routing in `app/`. The model: the shell stack (`app/(app)/_layout.tsx`) is the root; each app is a child of it (the Viewer is `(active-app)/(viewer)`, a plugin or web app is a frame drawn by `AppFrames`); General settings and Account are routes of the shell itself, pushed over whichever app is active. Groups add no URL segment.
 - `app/index.tsx` — login → redirect into the tab navigator
-- `app/(app)/(tabs)/{cameras,events,grids,settings}.tsx` — main tabs
-- `app/(app)/camera/[id].tsx` — single camera live view
-- `app/(app)/grid/[id]/index.tsx` + `edit.tsx`, `app/(app)/grid/adhoc.tsx` — grids (adhoc via `?devices=`)
-- `app/(app)/settings/cameras.tsx` — camera settings
-- `app/(app)/rule/new.tsx`, `app/(app)/rule/[id]/index.tsx`, `app/(app)/rule/[id]/[section].tsx` — notification rule editor: kind picker / summary / one section (memory-only draft in `src/store/nc-rule-draft-store.ts`; hrefs only from `src/navigation/rule-routes.ts`)
-- `app/(app)/timelapse-rule/[id].tsx`, `app/(app)/summary-rule/[id].tsx` — timelapse and digest editors (`id` = `new` to create). Why routes: D631 in dominevo-server `docs/decisions/`
+- `app/(app)/general-settings.tsx`, `app/(app)/account.tsx` — shell routes (also the server's settings page)
+- `app/(app)/(active-app)/(viewer)/(tabs)/{cameras,events,grids,settings}.tsx` — main tabs
+- `app/(app)/(active-app)/(viewer)/camera/[id].tsx` — single camera live view
+- `app/(app)/(active-app)/(viewer)/grid/[id]/index.tsx` + `edit.tsx`, `.../grid/adhoc.tsx` — grids (adhoc via `?devices=`)
+- `app/(app)/(active-app)/(viewer)/settings/cameras.tsx` — camera settings
+- `app/(app)/(active-app)/(viewer)/rule/new.tsx`, `.../rule/[id]/index.tsx`, `.../rule/[id]/[section].tsx` — notification rule editor: kind picker / summary / one section (memory-only draft in `src/store/nc-rule-draft-store.ts`; hrefs only from `src/navigation/rule-routes.ts`)
+- `app/(app)/(active-app)/(viewer)/timelapse-rule/[id].tsx`, `.../summary-rule/[id].tsx` — timelapse and digest editors (`id` = `new` to create). Why routes: D631 in dominevo-server `docs/decisions/`
 - `app/embed/` — embedded player routes
 
 ### `src/` layout

@@ -4,6 +4,9 @@
  *
  * It sits in the navigator's slot, BELOW the shell's bars: the web strip (or nothing, for a plugin that asked for the whole
  * window) is the frame's own layout, so the layer starts where the strip ends and needs no offset of its own.
+ *
+ * Paint order: the layer is in the slot, so the shell overlays (`OnDemandPlayerHost`, `DeviceCardSheetHost`) are drawn over a
+ * framed app too — a floating player or a device sheet shows over a plugin or web app. That is intended.
  */
 import React, { lazy, Suspense, useEffect } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
