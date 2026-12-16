@@ -1,7 +1,7 @@
 /**
  * wall-picker — the Wall's grid picker as a selector's data (planning#1199).
  *
- * Sections, in the board's order: Favourites and Motion; the locations; All;
+ * Sections, in the board's order: Favourites and Motion; the locations;
  * "My grids" with a trailing "New grid" row, so the heading shows even with no
  * grid and creating one has a home. Pure — labels come in translated.
  */
@@ -10,14 +10,13 @@ import type { SelectorGroup, SelectorOption } from '@dominevo/ui-library/headles
 import type { WallGrid, WallGridSet } from './wall-grids.js'
 import { FAVOURITES_KEY } from './wall-grids.js'
 
-/** The "New grid" row's value. A grid key is `fav | motion | all | a:… | g:…`, so it cannot collide. */
+/** The "New grid" row's value. A grid key is `fav | motion | a:… | g:…`, so it cannot collide. */
 export const NEW_GRID_VALUE = 'new'
 
 /** The icon ids the renderer maps to glyphs of the app's own set. */
 export const PICKER_ICON = {
   favourites: 'wall:favourites',
   motion: 'wall:motion',
-  all: 'wall:all',
   newGrid: 'wall:new',
   grid: 'wall:grid',
 } as const
@@ -26,9 +25,7 @@ export interface WallPickerLabels {
   readonly favourites: string
   readonly favouritesHint: string
   readonly motion: string
-  readonly all: string
   readonly locations: string
-  readonly everything: string
   readonly myGrids: string
   readonly newGrid: string
 }
@@ -40,8 +37,6 @@ export function wallGridLabel(entry: WallGrid, labels: WallPickerLabels): string
       return labels.favourites
     case 'motion':
       return labels.motion
-    case 'all':
-      return labels.all
     case 'location':
     case 'own':
       return entry.name ?? ''
@@ -54,8 +49,6 @@ function iconFor(entry: WallGrid): string {
       return PICKER_ICON.favourites
     case 'motion':
       return PICKER_ICON.motion
-    case 'all':
-      return PICKER_ICON.all
     case 'location':
       return entry.icon ?? PICKER_ICON.grid
     case 'own':
@@ -87,8 +80,6 @@ export function wallPickerGroups(
   if (smart.length > 0) groups.push({ id: 'smart', title: '', options: smart })
   const locations = of('location')
   if (locations.length > 0) groups.push({ id: 'locations', title: labels.locations, options: locations })
-  const all = of('all')
-  if (all.length > 0) groups.push({ id: 'all', title: labels.everything, options: all })
   const own = of('own')
   const newRow: readonly SelectorOption[] = canCreate
     ? [{ value: NEW_GRID_VALUE, label: labels.newGrid, iconId: PICKER_ICON.newGrid }]

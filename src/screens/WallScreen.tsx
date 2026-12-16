@@ -3,16 +3,16 @@
  * top.
  *
  * The picker is the shell's header: the grid's name and count in a pill that
- * opens the shared selector — Favourites and Motion, the locations, All, then
+ * opens the shared selector — Favourites and Motion, the locations, then
  * the operator's grids (`grid/wall-grids`, `grid/wall-picker`). Under it is
  * `GridViewScreen`, the wall that existed before, hosted by the tab: its bar,
  * overlay and timeline are unchanged. Full screen hides the header and the tab
  * the picker stays one tap away there as a pill over the wall.
  *
  * What the tab opens on: `?grid=<key>`, else the last grid selected on this
- * device and hub, else Favourites if any, else Motion, else All. Until the hub
+ * device and hub, else Favourites if any, else Motion, else the first own grid. Until the hub
  * has answered the screen shows skeletons — an unanswered read is never drawn
- * as All or as empty.
+ * as empty.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
@@ -182,9 +182,7 @@ export function WallScreen(): React.JSX.Element {
       favourites: t('v2.wall.favourites'),
       favouritesHint: t('v2.wall.favouritesHint'),
       motion: t('v2.wall.motion'),
-      all: t('v2.wall.all'),
       locations: t('v2.wall.locations'),
-      everything: t('v2.wall.everything'),
       myGrids: t('v2.wall.myGrids'),
       newGrid: t('v2.wall.newGrid'),
     }),
@@ -258,7 +256,7 @@ export function WallScreen(): React.JSX.Element {
   const renderIcon: SelectorIconRenderer = (iconId, color) => {
     if (iconId === PICKER_ICON.favourites) return <Heart size={PICKER_ICON_SIZE} color={color} />
     if (iconId === PICKER_ICON.motion) return <Activity size={PICKER_ICON_SIZE} color={color} />
-    if (iconId === PICKER_ICON.all || iconId === PICKER_ICON.grid) return <LayoutGrid size={PICKER_ICON_SIZE} color={color} />
+    if (iconId === PICKER_ICON.grid) return <LayoutGrid size={PICKER_ICON_SIZE} color={color} />
     if (iconId === PICKER_ICON.newGrid) return <Plus size={PICKER_ICON_SIZE} color={color} />
     return <CatalogIcon iconKey={iconId} size={PICKER_ICON_SIZE} color={color} />
   }

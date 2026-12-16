@@ -47,13 +47,13 @@ function input(patch: Partial<WallGridsInput> = {}): WallGridsInput {
 const OWN: Grid = { id: 'g1', name: 'Garage', serverId: 's', cameraIds: [3, 4] }
 
 describe('buildWallGrids', () => {
-  it('orders Favourites, Motion, locations, All, then own grids', () => {
+  it('orders Favourites, Motion, locations, then own grids', () => {
     const set = buildWallGrids(
       input({ favouriteIds: new Set([2]), motionRecency: new Map([[1, 10]]), ownGrids: [OWN] }),
     )
-    expect(set.entries.map((e) => e.key)).toEqual(['fav', 'motion', 'a:zone', 'all', 'g:g1'])
+    expect(set.entries.map((e) => e.key)).toEqual(['fav', 'motion', 'a:zone', 'g:g1'])
     // Favourites stays listed at 0; Motion is absent when nothing ever moved.
-    expect(buildWallGrids(input()).entries.map((e) => e.key)).toEqual(['fav', 'a:zone', 'all'])
+    expect(buildWallGrids(input()).entries.map((e) => e.key)).toEqual(['fav', 'a:zone'])
     expect(findWallGrid(buildWallGrids(input()), 'fav')?.cameraIds).toEqual([])
   })
 
@@ -96,12 +96,12 @@ describe('resolveWallSelection', () => {
     expect(resolveWallSelection(set, 'g:g1')).toBe('g:g1')
   })
 
-  it('first open: Favourites, then Motion, then All', () => {
+  it('first open: Favourites, then Motion, then the first own grid', () => {
     const fav = buildWallGrids(input({ favouriteIds: new Set([1]), motionRecency: new Map([[1, 1]]) }))
     expect(resolveWallSelection(fav, null)).toBe('fav')
     const motion = buildWallGrids(input({ motionRecency: new Map([[1, 1]]) }))
     expect(resolveWallSelection(motion, null)).toBe('motion')
-    expect(resolveWallSelection(buildWallGrids(input()), null)).toBe('all')
+    expect(resolveWallSelection(buildWallGrids(input({ ownGrids: [OWN] })), null)).toBe('g:g1')
   })
 
   it('an empty Favourites is listed but never the default', () => {
@@ -111,8 +111,8 @@ describe('resolveWallSelection', () => {
 
   it('a removed zone or deleted grid falls through to the default', () => {
     const set = buildWallGrids(input())
-    expect(resolveWallSelection(set, 'a:gone')).toBe('all')
-    expect(resolveWallSelection(set, 'g:gone')).toBe('all')
+    expect(resolveWallSelection(set, 'a:gone')).toBeNull()
+    expect(resolveWallSelection(set, 'g:gone')).toBeNull()
   })
 
   it('is null with nothing to show', () => {

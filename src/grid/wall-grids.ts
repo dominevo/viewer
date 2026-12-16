@@ -3,14 +3,13 @@
  *
  * The Wall's picker has three sections:
  *
- *   • Smart      — Favourites, Motion (the cameras that moved most recently,
- *                  capped at the live budget) and All (listed after the locations);
+ *   • Smart      — Favourites and Motion (the cameras that moved lately);
  *   • Locations  — the PARENTS of the hub's area tree (an area with sub-areas,
  *                  e.g. a zone) holding at least {@link MIN_LOCATION_CAMERAS}
  *                  cameras, itself or in a descendant;
  *   • My grids   — the operator's saved grids of this hub.
  *
- * Every entry has a stable key: `fav | motion | all | a:<areaId> | g:<gridId>`.
+ * Every entry has a stable key: `fav | motion | a:<areaId> | g:<gridId>`.
  * A derived grid (everything but `g:`) is never written to `grid-store`; the
  * wall renders it from the list built here, and its view settings (layout,
  * quality, bar position) live under {@link derivedGridLocalId}.
@@ -33,14 +32,13 @@ export const MIN_LOCATION_CAMERAS = 2
 
 export type WallGridKey = string
 
-export type WallGridKind = 'favourites' | 'motion' | 'all' | 'location' | 'own'
+export type WallGridKind = 'favourites' | 'motion' | 'location' | 'own'
 
 /** The picker section an entry belongs to. */
 export type WallGridSection = 'smart' | 'locations' | 'mine'
 
 export const FAVOURITES_KEY = 'fav'
 export const MOTION_KEY = 'motion'
-export const ALL_KEY = 'all'
 const AREA_KEY_PREFIX = 'a:'
 const OWN_KEY_PREFIX = 'g:'
 
@@ -139,8 +137,8 @@ function locationEntries(
 
 /**
  * The picker's entries, in the board's order: Favourites (always, even at 0),
- * Motion (absent when no camera has ever moved), the locations, All (present
- * whenever there is a camera), then the operator's grids.
+ * Motion (absent when no camera has moved lately), the locations, then the
+ * operator's grids.
  */
 export function buildWallGrids(input: WallGridsInput): WallGridSet {
   const { cameras, areas, favouriteIds, motionRecency, motionCount, motionMembers, ownGrids } = input
@@ -172,13 +170,6 @@ export function buildWallGrids(input: WallGridsInput): WallGridSet {
   // ago. A hub with no motion on record at all has no Motion entry.
   if (moved.length > 0) smart(MOTION_KEY, 'motion', moved)
   if (areas !== undefined) entries.push(...locationEntries(cameras, areas))
-  if (cameras.length > 0) {
-    smart(
-      ALL_KEY,
-      'all',
-      cameras.map((c) => c.id),
-    )
-  }
 
   for (const grid of ownGrids) {
     entries.push({
@@ -196,7 +187,7 @@ export function buildWallGrids(input: WallGridsInput): WallGridSet {
 
 /**
  * Which grid the Wall opens on: the last one used if it still exists, else
- * Favourites, Motion, All, and finally the first grid of the operator's. `null`
+ * Favourites, Motion, and finally the first grid of the operator's. `null`
  * only when nothing at all can be shown (no cameras, no grids).
  *
  * A key that no longer resolves (a removed zone, a deleted grid) falls through
@@ -210,7 +201,7 @@ export function resolveWallSelection(
   if (lastKey !== null && has(lastKey)) return lastKey
   // An empty Favourites is listed but never the default.
   const filled = (key: WallGridKey): boolean => (findWallGrid(set, key)?.cameraIds.length ?? 0) > 0
-  for (const key of [FAVOURITES_KEY, MOTION_KEY, ALL_KEY]) if (filled(key)) return key
+  for (const key of [FAVOURITES_KEY, MOTION_KEY]) if (filled(key)) return key
   return set.entries.find((e) => e.section === 'mine')?.key ?? null
 }
 
