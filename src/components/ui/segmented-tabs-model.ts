@@ -55,8 +55,18 @@ export function tabNeedPx(option: TabOption, withIcon: boolean): number {
  * first and only the leftover width is split by grow, so grow is the content width WITHOUT padding: at the
  * threshold (sum of needs equal to the width) every tab then gets exactly its need.
  */
-export function tabGrow(option: TabOption, withIcon: boolean): number {
-  return tabNeedPx(option, withIcon) - TAB_PAD_X_PX
+export function tabGrow(option: TabOption, withIcon: boolean, equal = false): number {
+  return equal ? 1 : tabNeedPx(option, withIcon) - TAB_PAD_X_PX
+}
+
+/**
+ * True when ONE equal share (the widest tab's need, times the tab count) fits the strip: then every pill gets
+ * the same width. Otherwise the strip falls back to proportional shares, so the longest label never truncates.
+ */
+export function tabsEqualFit(options: readonly TabOption[], width: number | null, withIcons: boolean): boolean {
+  if (width === null || width <= 0 || options.length === 0) return false
+  const widest = options.reduce((m, o) => Math.max(m, tabNeedPx(o, withIcons)), 0)
+  return widest * options.length <= width - TRACK_INSET_PX - (options.length - 1) * TAB_BETWEEN_PX
 }
 
 /** The width the strip allots one tab: its padding, plus its grow share of what the paddings leave over. */

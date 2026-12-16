@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shouldEmitTab, tabCountText, tabAllottedPx, tabGrow, tabNeedPx, tabsFit, tabsScroll, tabsScrollAt, tabsShowIcons, type TabOption } from '../segmented-tabs-model.js'
+import { shouldEmitTab, tabCountText, tabAllottedPx, tabGrow, tabNeedPx, tabsEqualFit, tabsFit, tabsScroll, tabsScrollAt, tabsShowIcons, type TabOption } from '../segmented-tabs-model.js'
 
 const opts: TabOption[] = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B', disabled: true }, { id: 'c', label: 'C' }]
 
@@ -75,5 +75,21 @@ describe('allotment at the threshold', () => {
     expect(equalShare).toBeLessThan(tabNeedPx(mixed[0]!, true))
     expect(tabsShowIcons(mixed, width, false)).toBe(true)
     expect(tabsShowIcons(mixed, width - 20, false)).toBe(false)
+  })
+})
+
+describe('equal pills', () => {
+  const sw: TabOption[] = [{ id: 'timeline', label: 'Timeline' }, { id: 'list', label: 'List' }]
+  it('two labels of different length share equal grow when they fit', () => {
+    expect(tabsEqualFit(sw, 300, false)).toBe(true)
+    expect(tabGrow(sw[0]!, false, true)).toBe(tabGrow(sw[1]!, false, true))
+    // proportional grows differ: the bug the operator saw
+    expect(tabGrow(sw[0]!, false)).not.toBe(tabGrow(sw[1]!, false))
+  })
+  it('falls back to proportional when the widest label times the count does not fit, and before the first measure', () => {
+    const ovl: TabOption[] = ['Overview', 'Logs', 'Events', 'State'].map((label) => ({ id: label, label }))
+    expect(tabsEqualFit(ovl, 358, false)).toBe(false)
+    expect(tabsFit(ovl, 358, false)).toBe(true)
+    expect(tabsEqualFit(sw, null, false)).toBe(false)
   })
 })

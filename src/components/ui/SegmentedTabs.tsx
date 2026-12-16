@@ -1,6 +1,6 @@
 /**
  * SegmentedTabs — in-screen tabs (not the bottom bar: that is `AppSections`). A few short labels
- * share the width in proportion to their labels; more, or longer, scroll sideways. Each tab may carry a count and be
+ * share the width equally (proportionally when equal shares would truncate the longest label); every pill has the same height; more, or longer, scroll sideways. Each tab may carry a count and be
  * disabled. Covers the scraper's Segmented switch and a mode/filter strip in one component.
  */
 import React, { useEffect, useRef, useState } from 'react'
@@ -10,8 +10,8 @@ import { hapticTap } from '../../lib/haptics.js'
 import { kitIconFor } from '../../plugins/kit-shell.js'
 import { Plus, X } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS, SPACING, TABULAR, TYPOGRAPHY } from '../../theme/tokens.js'
-import { shouldEmitTab, tabCountText, tabGrow, tabsScrollAt, tabsShowIcons, type TabOption } from './segmented-tabs-model.js'
+import { CONTROL, RADIUS, SPACING, TABULAR, TYPOGRAPHY } from '../../theme/tokens.js'
+import { shouldEmitTab, tabCountText, tabGrow, tabsEqualFit, tabsScrollAt, tabsShowIcons, type TabOption } from './segmented-tabs-model.js'
 
 export interface SegmentedTabsProps<T extends string> {
   readonly options: readonly TabOption<T>[]
@@ -39,6 +39,7 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
   }, [activeX, value])
   const scroll = tabsScrollAt(options, width, closable ? true : scrollable)
   const icons = tabsShowIcons(options, width, scroll)
+  const equal = !scroll && tabsEqualFit(options, width, icons)
   const onLayout = (e: LayoutChangeEvent): void => setWidth(Math.round(e.nativeEvent.layout.width))
   const tabs = options.map((option) => {
     const active = option.id === value
@@ -59,7 +60,7 @@ export function SegmentedTabs<T extends string>({ options, value, onChange, scro
           hapticTap()
           onChange(option.id)
         }}
-        style={[styles.tab, closable ? styles.tabClosable : null, scroll ? styles.tabScroll : styles.tabShare, scroll ? null : { flexGrow: tabGrow(option, icons) }, { backgroundColor: closable ? 'transparent' : active ? colors.primary : 'transparent' }]}
+        style={[styles.tab, closable ? styles.tabClosable : null, scroll ? styles.tabScroll : styles.tabShare, scroll ? null : { flexGrow: tabGrow(option, icons, equal) }, { backgroundColor: closable ? 'transparent' : active ? colors.primary : 'transparent' }]}
       >
         {icons && option.icon !== undefined ? <TabGlyph name={option.icon} color={ink} /> : null}
         <Text numberOfLines={1} style={[styles.label, { color: ink, fontWeight: active ? TYPOGRAPHY.weight.bold : TYPOGRAPHY.weight.regular }]}>
@@ -154,7 +155,7 @@ const styles = StyleSheet.create({
   closableTab: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, borderRadius: RADIUS.md },
   tabClosable: { paddingRight: SPACING.sm },
   close: { alignItems: 'center', justifyContent: 'center', padding: SPACING.md, paddingLeft: SPACING.xs },
-  tab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACING.md, paddingVertical: SPACING.md, paddingHorizontal: SPACING.lg, borderRadius: RADIUS.md, minWidth: 0 },
+  tab: { minHeight: CONTROL.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACING.md, paddingVertical: SPACING.md, paddingHorizontal: SPACING.lg, borderRadius: RADIUS.md, minWidth: 0 },
   tabShare: { flexBasis: 0, flexShrink: 1 },
   tabScroll: { flexShrink: 0 },
   label: { fontSize: TYPOGRAPHY.size.md },
