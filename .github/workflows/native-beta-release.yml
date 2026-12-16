@@ -147,15 +147,15 @@ jobs:
           if-no-files-found: error
 
   ios:
-    # macos-26: its newest Xcode is 26.6; macos-15 stops at 26.3, whose Swift
-    # cannot build the ExpoModulesJSI xcframework phase of the Expo SDK 58 pods
-    # (the same archive passes on Xcode 26.6).
-    runs-on: macos-26
+    # xcode-27: the store requires the iOS 27 SDK from April 2027 (ITMS-90725),
+    # and macos-26 stops at Xcode 26.6. (macos-15 stops at 26.3, whose Swift
+    # cannot build the ExpoModulesJSI xcframework phase of the Expo SDK 58 pods.)
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       # Xcode major version Apple requires for the store (picked below); the
       # newest installed Xcode of that major wins.
-      XCODE_MAJOR: "26"
+      XCODE_MAJOR: "27"
       # Read by the patched expo-modules-autolinking (patches/): the scan timeout
       # of the Expo modules provider script phase, 5000 ms by default.
       EXPO_MODULES_SCAN_TIMEOUT_MS: "120000"
