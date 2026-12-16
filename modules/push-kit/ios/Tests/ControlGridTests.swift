@@ -20,11 +20,7 @@ final class ControlGridTests: XCTestCase {
     XCTAssertEqual(ControlGrid.height(count: 4, width: 390), 2 * 64 + 6 + 8)
   }
 
-  func testGlyphByFamilyAndState() {
-    XCTAssertEqual(ControlGlyph.symbol(family: "lock", active: false), "lock")
-    XCTAssertEqual(ControlGlyph.symbol(family: "lock", active: true), "lock.open")
-    XCTAssertEqual(ControlGlyph.symbol(family: "light", active: true), "lightbulb.fill")
-    XCTAssertEqual(ControlGlyph.symbol(family: "never-heard-of", active: false), "play")
+  func testActiveStates() {
     XCTAssertTrue(ControlGlyph.isActive(state: "unlocked"))
     XCTAssertFalse(ControlGlyph.isActive(state: "locked"))
     XCTAssertFalse(ControlGlyph.isActive(state: nil))

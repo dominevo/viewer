@@ -36,7 +36,8 @@ public enum ControlGrid {
   }
 }
 
-/// What a cell draws as its glyph, and whether the control is security-sensitive.
+/// Whether a cell reads as engaged, and whether the control is security-sensitive. Which icon it draws is
+/// `ControlIcon`'s: the glyph is the hub's, only its tint is decided here.
 public enum ControlGlyph {
   /// Device states that read as "engaged": the glyph is filled for these, outlined for the rest.
   public static let activeStates: Set<String> = ["on", "open", "unlocked", "active"]
@@ -50,25 +51,6 @@ public enum ControlGlyph {
 
   public static func isGuarded(family: String, needsConfirm: Bool) -> Bool {
     needsConfirm || guardedFamilies.contains(family)
-  }
-
-  /// Family to (idle symbol, active symbol). Stopgap table: it is replaced by the vocabulary's codegen data.
-  private static let symbols: [String: (idle: String, active: String)] = [
-    "lock": ("lock", "lock.open"),
-    "cover": ("door.garage.closed", "door.garage.open"),
-    "garage": ("door.garage.closed", "door.garage.open"),
-    "gate": ("door.left.hand.closed", "door.left.hand.open"),
-    "siren": ("light.beacon.max", "light.beacon.max.fill"),
-    "alarm": ("light.beacon.max", "light.beacon.max.fill"),
-    "switch": ("power", "power"),
-    "light": ("lightbulb", "lightbulb.fill"),
-    "button": ("hand.tap", "hand.tap"),
-    "action": ("play", "play"),
-  ]
-
-  public static func symbol(family: String, active: Bool) -> String {
-    let pair = symbols[family] ?? symbols["action"]!
-    return active ? pair.active : pair.idle
   }
 }
 

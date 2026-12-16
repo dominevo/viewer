@@ -26,6 +26,7 @@
  * pure local I/O that need not wait for a navigation.
  */
 import { useCameraPrefsStore } from '../store/camera-prefs-store.js'
+import { startControlIconMirror } from '../notifications/control-icon-mirror.js'
 import { useGridStore } from '../store/grid-store.js'
 import { useLastCameraStore } from '../store/last-camera-store.js'
 import { useCameraLocalStore } from '../store/camera-local-store.js'
@@ -74,3 +75,6 @@ void useAppStore.getState().hydrate()
 // The detection hold went global: seeded once per hub from what each camera and
 // grid stored (`store/detection-hold-seed.ts`).
 watchDetectionHoldSeed()
+
+// The phone's own device icon picks, for the notification's control chips (`notifications/control-icon-mirror.ts`).
+startControlIconMirror({ write: async (picks) => (await import('dominevo-push-kit')).writeControlIcons(picks) })

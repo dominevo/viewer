@@ -75,6 +75,11 @@ public final class PushKitModule: Module {
       BucketCache(config: config)?.replace(with: parsed)
     }
 
+    // The phone's own icon picks for the notification's control chips (planning#1297): camera -> device -> key.
+    AsyncFunction("writeControlIcons") { (picks: [String: [String: String]]) throws in
+      ControlIconPicks(config: try Self.config())?.replace(with: picks)
+    }
+
     // The bucket images the extensions draw (planning#1233): the app writes one PNG per content hash.
     AsyncFunction("writeBucketImage") { (hash: String, base64: String) throws in
       guard let data = Data(base64Encoded: base64), let store = BucketImageStore(config: try Self.config()) else {

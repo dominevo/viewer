@@ -6,7 +6,8 @@ struct RenderedChip: Equatable {
   let title: String
   /// The action line: the verb, or the confirm / unlock-to-use text.
   let actionLine: String?
-  let symbol: String
+  /// The icon-catalog asset the glyph draws.
+  let iconName: String
   /// Filled glyph (on, open, unlocked, active) versus outlined grey.
   let active: Bool
   let guarded: Bool
@@ -19,6 +20,7 @@ struct RenderedChip: Equatable {
 /// One cell: a 36 pt circular glyph on the left, the name and the action line to its right. System colours only.
 private final class ControlCell: UIControl {
   private static let glyphSize: CGFloat = 36
+  private static let iconSize: CGFloat = 20
   private let glyph = UIView()
   private let symbolView = UIImageView()
   private let badge = UIImageView()
@@ -32,8 +34,7 @@ private final class ControlCell: UIControl {
     glyph.layer.cornerRadius = ControlCell.glyphSize / 2
     glyph.layer.borderWidth = 1.5
     glyph.isUserInteractionEnabled = false
-    symbolView.contentMode = .center
-    symbolView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
+    symbolView.contentMode = .scaleAspectFit
     badge.image = UIImage(systemName: "lock.fill")
     badge.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 8, weight: .bold)
     badge.contentMode = .center
@@ -71,6 +72,8 @@ private final class ControlCell: UIControl {
       glyph.heightAnchor.constraint(equalToConstant: ControlCell.glyphSize),
       symbolView.centerXAnchor.constraint(equalTo: glyph.centerXAnchor),
       symbolView.centerYAnchor.constraint(equalTo: glyph.centerYAnchor),
+      symbolView.widthAnchor.constraint(equalToConstant: ControlCell.iconSize),
+      symbolView.heightAnchor.constraint(equalToConstant: ControlCell.iconSize),
       spinner.centerXAnchor.constraint(equalTo: glyph.centerXAnchor),
       spinner.centerYAnchor.constraint(equalTo: glyph.centerYAnchor),
       badge.widthAnchor.constraint(equalToConstant: 14),
@@ -96,7 +99,7 @@ private final class ControlCell: UIControl {
     nameLabel.text = chip.title
     actionLabel.text = chip.actionLine
     actionLabel.isHidden = chip.actionLine == nil
-    symbolView.image = UIImage(systemName: chip.symbol)
+    symbolView.image = CatalogIconImage.image(for: chip.iconName, side: ControlCell.iconSize)
     badge.isHidden = !chip.guarded
     symbolView.isHidden = chip.busy
     if chip.busy { spinner.startAnimating() } else { spinner.stopAnimating() }
@@ -177,7 +180,7 @@ final class ControlGridView: UIView {
     if let title = openAppTitle {
       all.append(
         RenderedChip(
-          key: "open-app", title: title, actionLine: nil, symbol: "arrow.up.forward.app", active: false, guarded: false,
+          key: "open-app", title: title, actionLine: nil, iconName: ControlIcon.openAppKey, active: false, guarded: false,
           enabled: true, armed: false, busy: false))
     }
     cells = all.map { chip in

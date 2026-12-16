@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// The control chips of the notification on screen: lists what the camera links, runs a tap, lists again. All
 /// rules (the confirm window, the refusal texts, what the hub offers) are in `Core`; this class only wires
@@ -10,6 +11,11 @@ final class ControlsCoordinator {
   private let log: PushKitLog
   private let now: () -> Date
   private let isLocked: () -> Bool
+  /// The phone's own icon pick for (camera, device), written by the app; nil when none.
+  private let localPick: (Int, Int) -> String?
+  /// Whether the extension's bundle carries the catalog icon of a key.
+  private let hasIcon: (String) -> Bool
+  private var missingLogged: Set<String> = []
   private var pass: LivePass?
   private var chips: [ControlChip] = []
   private var arm = ConfirmArm()
@@ -25,8 +31,12 @@ final class ControlsCoordinator {
 
   init(
     row: ControlGridView, transport: CameraControls.Transport = URLSessionControlsTransport(), log: PushKitLog,
-    now: @escaping () -> Date = Date.init, isLocked: (() -> Bool)? = nil
+    now: @escaping () -> Date = Date.init, isLocked: (() -> Bool)? = nil,
+    localPick: @escaping (Int, Int) -> String? = { _, _ in nil },
+    hasIcon: @escaping (String) -> Bool = CatalogIcons.contains
   ) {
+    self.localPick = localPick
+    self.hasIcon = hasIcon
     self.isLocked = isLocked ?? { DeviceLockProbe.isLocked(log: log) }
     self.row = row
     self.transport = transport
@@ -38,6 +48,7 @@ final class ControlsCoordinator {
   /// A new notification: no grant means no row, and nothing was asked of the hub.
   func reset(hasGrant: Bool) {
     generation += 1
+    missingLogged = []
     pass = nil
     chips = []
     arm.reset()
@@ -158,11 +169,25 @@ final class ControlsCoordinator {
       else { line = chip.actionLine }
       return RenderedChip(
         key: chip.key, title: chip.title, actionLine: line,
-        symbol: ControlGlyph.symbol(family: chip.family, active: chip.isActive), active: chip.isActive,
+        iconName: iconName(for: chip), active: chip.isActive,
         guarded: chip.isGuarded, enabled: chip.isEnabled && !degraded, armed: armed, busy: running.contains(chip.key))
     }
     row.render(rendered, openAppTitle: degraded ? ControlChips.text(.openApp) : nil)
     row.isHidden = rendered.isEmpty && !degraded
     onChange?()
+  }
+
+  /// The catalog icon a chip draws: the phone's own pick, then the hub's `ik`, else the one neutral icon (logged once).
+  private func iconName(for chip: ControlChip) -> String {
+    let local = chip.deviceID.flatMap { device in pass.flatMap { localPick($0.deviceID, device) } }
+    switch ControlIcon.resolve(local: local, hub: chip.iconKey, exists: hasIcon) {
+    case .icon(let name): return name
+    case .neutral(let missing):
+      let reason = missing ?? "none-given"
+      if missingLogged.insert(chip.key).inserted {
+        log.info("control icon missing", ["key": reason, "chip": chip.key])
+      }
+      return ControlIcon.neutralKey
+    }
   }
 }

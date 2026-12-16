@@ -34,7 +34,7 @@ final class CameraControlsTests: XCTestCase {
       {"entries":[
         {"kind":"action","actionId":"a1","name":"Gate","needsInput":false},
         {"kind":"scene","sceneId":"s1","name":"Future"},
-        {"kind":"device","deviceId":4,"name":"Door","family":"lock","state":{"known":true,"value":"locked"},\
+        {"kind":"device","deviceId":4,"name":"Door","family":"lock","ik":"door-closed","state":{"known":true,"value":"locked"},\
       "control":{"kind":"lock","actionId":"lock.unlock","label":"Unlock"},"confirm":true},
         {"kind":"device","deviceId":5,"name":"Lamp","family":"switch","state":{"known":false},"control":null,"confirm":false},
         {"kind":"device","name":"Broken"},
@@ -48,6 +48,8 @@ final class CameraControlsTests: XCTestCase {
     XCTAssertEqual(door.state, "locked")
     XCTAssertEqual(door.control?.actionID, "lock.unlock")
     XCTAssertTrue(door.confirm)
+    XCTAssertEqual(door.iconKey, "door-closed", "the hub's resolved icon key rides on the entry")
+    XCTAssertNil(lamp.iconKey, "a hub that sends none leaves it nil")
     XCTAssertNil(lamp.state, "an unknown state is nil, never off")
     XCTAssertNil(lamp.control)
   }
@@ -97,10 +99,10 @@ final class CameraControlsTests: XCTestCase {
     let entries: [CameraControls.Entry] = [
       .action(.init(actionID: "a1", name: "Gate", needsInput: false)),
       .action(.init(actionID: "a2", name: "Ask", needsInput: true)),
-      .device(.init(deviceID: 5, name: "Lamp", family: "switch", state: nil, control: nil, confirm: false)),
+      .device(.init(deviceID: 5, name: "Lamp", family: "switch", iconKey: nil, state: nil, control: nil, confirm: false)),
       .device(
         .init(
-          deviceID: 4, name: "Door", family: "lock", state: "locked",
+          deviceID: 4, name: "Door", family: "lock", iconKey: "door-closed", state: "locked",
           control: .init(kind: "lock", actionID: "lock.unlock", label: "Unlock"), confirm: true)),
     ]
     let chips = ControlChips.chips(from: entries, preferredLanguages: ["it"])
@@ -109,6 +111,10 @@ final class CameraControlsTests: XCTestCase {
     XCTAssertEqual(chips[2].state, "Bloccata")
     XCTAssertEqual(chips[2].verb, "Sblocca")
     XCTAssertTrue(chips[2].needsConfirm)
+    XCTAssertEqual(chips[2].iconKey, "door-closed")
+    XCTAssertEqual(chips[2].deviceID, 4)
+    XCTAssertEqual(chips[0].iconKey, ControlIcon.actionKey, "an action has no device icon: the fixed action glyph")
+    XCTAssertNil(chips[0].deviceID)
   }
 
   // MARK: confirm

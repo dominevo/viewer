@@ -78,7 +78,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     controlsRow.translatesAutoresizingMaskIntoConstraints = false
     controlsRow.isHidden = true
     controlsRow.onOpenApp = { [weak self] in self?.openApp() }
-    let controls = ControlsCoordinator(row: controlsRow, log: log)
+    let picks = (try? PushKitConfig.load()).flatMap(ControlIconPicks.init(config:))
+    let controls = ControlsCoordinator(
+      row: controlsRow, log: log, localPick: { camera, device in picks?.pick(camera: camera, device: device) })
     controls.onChange = { [weak self] in self?.refreshSize() }
     self.controls = controls
 

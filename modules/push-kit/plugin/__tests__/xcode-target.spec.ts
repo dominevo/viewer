@@ -114,6 +114,22 @@ describe('the content extension target in the project', () => {
     expect(group.children.map((c) => c.value)).toContain(refKey)
   })
 
+  it('compiles the generated icon catalog and its path reader in the content extension, as Core sources', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-'))
+    const project = minimalProject(dir)
+    addExtensionTarget(project, { options, spec, iosRoot: dir, kitIosDir: KIT, version: '1.0.0', buildNumber: '1' })
+    const objects = project.hash.project.objects
+    const target = project.pbxTargetByName(`"${options.contentExtensionName}"`)
+    const sources = target.buildPhases
+      .map((p: { value: string }) => objects.PBXSourcesBuildPhase[p.value])
+      .filter(Boolean)
+      .flatMap((phase: { files: { value: string }[] }) => phase.files.map((f) => objects.PBXBuildFile[f.value].fileRef))
+    const refs = objects.PBXFileReference
+    const compiled = sources.map((ref: string) => String(refs[ref].path).replace(/"/g, ''))
+    expect(compiled).toContain('CatalogIcons.generated.swift')
+    expect(compiled).toContain('SVGPath.swift')
+  })
+
   it('reuses a storyboard reference the project already has instead of throwing', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-'))
     const project = minimalProject(dir)

@@ -20,6 +20,8 @@ public enum CameraControls {
     public let deviceID: Int
     public let name: String
     public let family: String
+    /// The hub's resolved icon (an icon-catalog key), nil from a hub that does not send one.
+    public let iconKey: String?
     /// nil = unknown: the hub could not read it, never "off".
     public let state: String?
     public let control: Control?
@@ -85,6 +87,7 @@ public enum CameraControls {
     let needsInput: Bool?
     let deviceId: Int?
     let family: String?
+    let ik: String?
     let state: State?
     let control: WireControl?
     let confirm: Bool?
@@ -99,7 +102,7 @@ public enum CameraControls {
         let value = state.flatMap { $0.known ? $0.value : nil }
         return .device(
           DeviceEntry(
-            deviceID: deviceId, name: name, family: family, state: value,
+            deviceID: deviceId, name: name, family: family, iconKey: ik, state: value,
             control: control.map { Control(kind: $0.kind, actionID: $0.actionId, label: $0.label) },
             // A confirm flag the hub forgot is the safe reading.
             confirm: confirm ?? true))

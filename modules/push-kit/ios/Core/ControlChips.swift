@@ -47,8 +47,12 @@ public struct ControlChip: Equatable {
   public let verb: String?
   public let needsConfirm: Bool
   public let target: CameraControls.Target?
-  /// The device family ("lock", "light"…), "action" for an action: picks the glyph.
+  /// The device family ("lock", "light"…), "action" for an action: the guard rule reads it, never the glyph.
   public let family: String
+  /// The device the chip stands for; nil for an action.
+  public let deviceID: Int?
+  /// The hub's icon-catalog key for the glyph (`ik`); nil when the hub sent none.
+  public let iconKey: String?
   /// The raw state value ("on", "locked"…); nil when unknown or for an action.
   public let rawState: String?
 
@@ -73,7 +77,8 @@ public enum ControlChips {
         guard !action.needsInput else { return nil }
         return ControlChip(
           key: "action:\(action.actionID)", title: action.name, state: nil, verb: nil, needsConfirm: false,
-          target: .action(id: action.actionID), family: "action", rawState: nil)
+          target: .action(id: action.actionID), family: "action", deviceID: nil, iconKey: ControlIcon.actionKey,
+          rawState: nil)
       case .device(let device):
         return ControlChip(
           key: "device:\(device.deviceID)", title: device.name,
@@ -81,7 +86,7 @@ public enum ControlChips {
           verb: device.control.map { verbText($0, preferredLanguages) },
           needsConfirm: device.confirm,
           target: device.control.map { .device(id: device.deviceID, control: $0.actionID) },
-          family: device.family, rawState: device.state)
+          family: device.family, deviceID: device.deviceID, iconKey: device.iconKey, rawState: device.state)
       }
     }
   }
