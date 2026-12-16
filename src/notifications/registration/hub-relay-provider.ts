@@ -121,6 +121,7 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
         publicKeyJwk: request.publicKeyJwk,
         keyFingerprint: request.keyFingerprint,
         relay: { relayDeviceId, sendCredential },
+        ...(request.extensionCredential === undefined ? {} : { extensionCredential: request.extensionCredential }),
       })
       if (!stored.ok) {
         deps.onInfo?.('register step failed: registerPush', stored.reason)

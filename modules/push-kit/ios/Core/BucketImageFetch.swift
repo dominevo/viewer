@@ -12,8 +12,10 @@ public enum BucketImageFetch {
   /// What the hub's 401 says about the credential (`reason` in its body): the extension acts on the slot, never on
   /// the app's session.
   public enum CredentialRefusal: Equatable {
-    /// revoked or expired: the credential is dead for good, the slot's copy goes.
+    /// expired: the credential is dead, the slot's copy goes and the app may ask for a new one.
     case drop
+    /// revoked: the device is gone; the copy goes and a marker stops the app from asking for a new one.
+    case revoked
     /// rotated: a newer one exists; this copy is marked so the app registers again.
     case rotated
   }
@@ -76,7 +78,8 @@ public enum BucketImageFetch {
     if response.status == 401 {
       let reason = refusalReason(response.body)
       switch reason {
-      case "revoked", "expired": onCredentialRefused?(.drop, credentials.token)
+      case "revoked": onCredentialRefused?(.revoked, credentials.token)
+      case "expired": onCredentialRefused?(.drop, credentials.token)
       case "rotated": onCredentialRefused?(.rotated, credentials.token)
       default: break  // scope, or a body this build does not know: the slot is left alone
       }

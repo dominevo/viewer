@@ -117,6 +117,7 @@ final class NotificationService: UNNotificationServiceExtension {
         onCredentialRefused: { refusal, token in
           let registration = RegistrationStore(config: config, slot: slot)
           switch refusal {
+          case .revoked: try? registration.markCredentialRevoked(ifToken: token)
           case .drop: try? registration.clearCredential(ifToken: token)
           case .rotated: try? registration.markCredentialExpired(ifToken: token)
           }

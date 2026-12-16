@@ -113,8 +113,10 @@ public final class PushKitModule: Module {
     // When one server's extension credential expires (epoch ms), or nil: none held, or the hub dropped it.
     AsyncFunction("readCredentialExpiry") { (options: SlotOptions?) throws -> Double? in
       let config = try Self.config()
-      let date = try RegistrationStore(config: config, slot: Self.slot(options?.hubKey)).credentialExpiresAt()
-      return date.map { $0.timeIntervalSince1970 * 1000 }
+      let store = RegistrationStore(config: config, slot: Self.slot(options?.hubKey))
+      // -1: the hub revoked this device (a marker an extension left); the app must not ask for a new credential.
+      if try store.isCredentialRevoked() { return -1 }
+      return try store.credentialExpiresAt().map { $0.timeIntervalSince1970 * 1000 }
     }
 
     // The private key is made here and never leaves: only the public JWK and its fingerprint come back.

@@ -15,6 +15,8 @@ export interface PushRegistrationRequest {
   readonly publicKeyJwk: string
   /** `base64url(SHA256(n || e))` of that key. */
   readonly keyFingerprint: string
+  /** `missing`: this phone holds no usable extension credential, so the hub always mints a new one. Never after a revoke. */
+  readonly extensionCredential?: 'missing'
 }
 
 /** What an extension needs to call the hub: where, with what, until when (epoch ms). */

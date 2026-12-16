@@ -65,6 +65,20 @@ public struct RegistrationStore {
     }
   }
 
+  /// The hub says the device is gone (401 `revoked`): the credential goes and a marker stays, so the app re-registers
+  /// WITHOUT asking for a new one. A fresh `write` or a `clear` removes the marker.
+  public func markCredentialRevoked(ifToken: String? = nil) throws {
+    if let expected = ifToken, try accessToken() != expected { return }
+    try clearCredential()
+    try put(RegistrationStore.revokedMarker, service: slot.scoped(config.credentialExpiryService))
+  }
+
+  public static let revokedMarker = "revoked"
+
+  public func isCredentialRevoked() throws -> Bool {
+    try string(slot.scoped(config.credentialExpiryService)) == RegistrationStore.revokedMarker
+  }
+
   /// The hub rotated the credential: this copy is dead, but the slot stays marked as an extension credential (so no
   /// API reader picks the token up) and the app sees an expiry in the past and registers again.
   public func markCredentialExpired(ifToken: String? = nil) throws {

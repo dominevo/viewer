@@ -46,6 +46,7 @@ final class ExtensionCredentialTests: XCTestCase {
       hash: assetHash, store: images(), credentials: ApiCredentials.stored(from: registration),
       onCredentialRefused: { refusal, token in
         switch refusal {
+        case .revoked: try? registration.markCredentialRevoked(ifToken: token)
         case .drop: try? registration.clearCredential(ifToken: token)
         case .rotated: try? registration.markCredentialExpired(ifToken: token)
         }
@@ -136,5 +137,39 @@ final class ExtensionCredentialTests: XCTestCase {
     let slot = registration(store)
     try slot.clear()
     XCTAssertNil(try slot.credentialExpiresAt())
+  }
+
+  func testRevokedLeavesAMarkerExpiredDoesNot() async throws {
+    let revoked = InMemorySecretStore()
+    _ = await fetch(revoked, status: 401, reason: "revoked")
+    let revokedSlot = RegistrationStore(config: config, store: revoked, slot: .hub(key: "a"))
+    XCTAssertTrue(try revokedSlot.isCredentialRevoked())
+    XCTAssertNil(try revokedSlot.accessToken())
+    XCTAssertNil(try revokedSlot.credentialExpiresAt())
+    XCTAssertNil(ApiCredentials.stored(from: revokedSlot))
+
+    let expired = InMemorySecretStore()
+    _ = await fetch(expired, status: 401, reason: "expired")
+    XCTAssertFalse(try RegistrationStore(config: config, store: expired, slot: .hub(key: "a")).isCredentialRevoked())
+  }
+
+  func testAFreshWriteOrAClearRemovesTheRevokedMarker() async throws {
+    let store = InMemorySecretStore()
+    _ = await fetch(store, status: 401, reason: "revoked")
+    let slot = RegistrationStore(config: config, store: store, slot: .hub(key: "a"))
+    try slot.write(Registration(apiEndpoint: "https://hub.example", accessToken: "new", expiresAt: 1_900_000_000_000))
+    XCTAssertFalse(try slot.isCredentialRevoked())
+    _ = await fetch(store, status: 401, reason: "revoked")
+    try slot.clear()
+    XCTAssertFalse(try slot.isCredentialRevoked())
+  }
+
+  func testARevokeNeverMarksACredentialTheAppJustReplaced() throws {
+    let store = InMemorySecretStore()
+    let slot = registration(store)
+    try slot.write(Registration(apiEndpoint: "https://hub.example", accessToken: "fresh", expiresAt: 1_900_000_000_000))
+    try slot.markCredentialRevoked(ifToken: "tok")
+    XCTAssertFalse(try slot.isCredentialRevoked())
+    XCTAssertEqual(try slot.accessToken(), "fresh")
   }
 }

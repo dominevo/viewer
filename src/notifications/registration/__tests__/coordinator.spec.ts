@@ -984,4 +984,59 @@ describe('hub extension credential (planning#1285)', () => {
     await t.coordinator.sync()
     expect(t.credentials.size).toBe(0)
   })
+
+  describe('asking the hub to mint (extensionCredential: missing)', () => {
+    const REVOKED = -1
+    const askedFor = (t: ReturnType<typeof setup>) => t.provider.registered.map((r) => r.extensionCredential)
+
+    it('is sent for an empty slot, including the very first registration', async () => {
+      const t = credentialSetup()
+      await t.coordinator.sync()
+      expect(askedFor(t)).toEqual(['missing'])
+    })
+
+    it('is sent for a slot an extension saw expired or rotated (past expiry), not for a live one', async () => {
+      const t = credentialSetup()
+      t.provider.mintedCredential = minted(30)
+      await t.coordinator.sync()
+      t.credentials.set('hub-a', 1) // rotated: marked expired
+      t.advance(DAY + 1)
+      await t.coordinator.sync()
+      expect(askedFor(t)).toEqual(['missing', 'missing'])
+      t.credentials.set('hub-a', NOW + 5 * DAY) // expiring but alive: the hub mints on its own at half life
+      t.advance(DAY + 1)
+      await t.coordinator.sync()
+      expect(askedFor(t)).toEqual(['missing', 'missing', undefined])
+    })
+
+    it('is NEVER sent after a revoke, but the phone still registers again (throttled)', async () => {
+      const onInfo = vi.fn()
+      const t = credentialSetup({ onInfo })
+      await t.coordinator.sync()
+      t.credentials.set('hub-a', REVOKED)
+      t.advance(1000)
+      await t.coordinator.sync()
+      expect(t.provider.registered).toHaveLength(1) // throttled like a missing credential
+      t.advance(DAY + 1)
+      await t.coordinator.sync()
+      expect(askedFor(t)).toEqual(['missing', undefined])
+      expect(onInfo).toHaveBeenCalledWith('registration pass: register', 'no extension credential in the slot')
+    })
+
+    it('a fresh credential replaces the revoked state', async () => {
+      const t = credentialSetup()
+      await t.coordinator.sync()
+      t.credentials.set('hub-a', REVOKED)
+      t.advance(DAY + 1)
+      t.provider.mintedCredential = minted(30)
+      await t.coordinator.sync()
+      expect(t.credentials.get('hub-a')).toBe(NOW + 30 * DAY)
+    })
+
+    it('a binary that cannot hold a credential is never asked to mint', async () => {
+      const t = setup()
+      await t.coordinator.sync()
+      expect(askedFor(t)).toEqual([undefined])
+    })
+  })
 })

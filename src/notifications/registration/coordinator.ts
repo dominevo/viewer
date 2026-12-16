@@ -56,6 +56,8 @@ const LEGACY_SLOT: KeySlot = { kind: 'legacy' }
 export const CREDENTIAL_RENEW_WITHIN_MS = 15 * 24 * 60 * 60 * 1000
 /** A hub that answered no credential is not asked again for this long (an older hub never will), unless one is expiring. */
 const CREDENTIAL_MISSING_RETRY_MS = 24 * 60 * 60 * 1000
+/** What the native slot reports after an extension saw the hub answer `revoked` (the kit's `CREDENTIAL_REVOKED`). */
+const SLOT_REVOKED = -1
 const CREDENTIAL_EXPIRING_RETRY_MS = 60 * 60 * 1000
 
 export interface PushKeyMaterial {
@@ -330,7 +332,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     if (expiresAt === undefined) return null
     const now = (deps.now ?? Date.now)()
     const sinceAsked = now - (meta.credentialAskedAt ?? 0)
-    if (expiresAt === null) {
+    if (expiresAt === null || expiresAt === SLOT_REVOKED) {
       return sinceAsked >= CREDENTIAL_MISSING_RETRY_MS ? 'no extension credential in the slot' : null
     }
     if (expiresAt - now > CREDENTIAL_RENEW_WITHIN_MS) return null
@@ -353,7 +355,13 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       deps.onError('push key could not be made', e)
       return { kind: 'failed', reason: 'storage' }
     }
+    // The hub mints only when asked or when under half of the life is left: ask when the slot is empty or dead, and
+    // never after a revoke (the device is gone there, the registration below re-creates it without a credential).
+    const held = await deps.native.credentialExpiresAt?.(slot)
+    const askForCredential = held !== undefined && held !== SLOT_REVOKED && (held === null || held <= (deps.now ?? Date.now)())
+    if (askForCredential) deps.onInfo?.('registration: asking the hub for an extension credential', held === null ? 'slot empty' : 'slot expired')
     const result = await provider.register({
+      ...(askForCredential ? { extensionCredential: 'missing' as const } : {}),
       apnsToken: token,
       appId: deps.appId,
       deviceName: deps.deviceName(),

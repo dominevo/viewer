@@ -136,8 +136,10 @@ export async function writeRegistration(hubKey: PushKeyHub, registration: PushRe
 
 /**
  * When one server's extension credential expires (epoch ms), `null` when the slot holds none (never written, or an
- * extension dropped it after the hub refused it), `undefined` on a binary that cannot hold one.
+ * extension dropped it after the hub said `expired`), `CREDENTIAL_REVOKED` (-1) after a `revoked`, `undefined` on a binary that cannot hold one.
  */
+export const CREDENTIAL_REVOKED = -1
+
 export async function readCredentialExpiry(hubKey: PushKeyHub): Promise<number | null | undefined> {
   if (native?.readCredentialExpiry === undefined) return undefined
   return (await native.readCredentialExpiry(supportsKeySlots ? slotOf(hubKey) : undefined)) ?? null

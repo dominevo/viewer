@@ -123,6 +123,14 @@ describe('hub relay provider', () => {
     expect(t.onInfo).toHaveBeenCalledWith('extension credential not kept', 'no hub address')
   })
 
+  it('tells the hub to mint only when asked', async () => {
+    const t = setup()
+    await t.provider.register({ ...REQUEST, extensionCredential: 'missing' })
+    await t.provider.register(REQUEST)
+    const sent = t.hubCalls.filter(([n]) => n === 'registerPush').map(([, i]) => (i as { extensionCredential?: string }).extensionCredential)
+    expect(sent).toEqual(['missing', undefined])
+  })
+
   it('when the hub refuses, the relay device just created is revoked with its own credential', async () => {
     const t = setup({ hubRegisterPush: { ok: false, reason: 'unreachable' } })
     const result = await t.provider.register(REQUEST)
