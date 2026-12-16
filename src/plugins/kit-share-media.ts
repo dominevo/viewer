@@ -1,0 +1,86 @@
+/**
+ * `useKitShareMedia` — hand an image or other media, by URL, to the operator through the system share
+ * sheet (host API 16). The hub credential the platform needs for that URL is attached by the host, so a
+ * plugin names only the address (absolute, or a hub path). Native: fetch to the cache, then the share
+ * sheet. Web: fetch to a blob, then Web Share or a download. A saved copy is `useMediaDownload`.
+ */
+import { useCallback } from 'react'
+import { Platform } from 'react-native'
+import * as FileSystem from 'expo-file-system/legacy'
+
+import { log } from '../lib/logger.js'
+import { shareFile } from '../lib/share-file.js'
+import { useAuthHeaders, useHubUrl } from './kit-hub-url.js'
+import { safeFileName, type KitShareFileResult } from './kit-share-file.js'
+import { mediaFileName, mediaMimeType } from './kit-share-media-model.js'
+
+export interface KitShareMediaRequest {
+  /** An absolute URL, or a path on the connected hub (`/api/...`). */
+  readonly url: string
+  /** The name offered to the destination; default is the URL's file name. */
+  readonly fileName?: string
+  /** Default is implied by the extension, else `image/jpeg`. */
+  readonly mimeType?: string
+}
+
+export interface KitShareMedia {
+  /** Never throws: any failure is `failed`. `shared`: the share sheet took it. `downloaded`: the browser saved it. */
+  readonly share: (request: KitShareMediaRequest) => Promise<KitShareFileResult>
+}
+
+const SHARE_FOLDER = 'kit-share/'
+const BLOB_URL_LIFETIME_MS = 10_000
+
+export interface MediaShareTarget {
+  readonly url: string
+  readonly headers: Record<string, string> | undefined
+  readonly fileName: string
+  readonly mime: string
+}
+
+async function shareOnWeb({ url, headers, fileName, mime }: MediaShareTarget): Promise<KitShareFileResult> {
+  const response = await fetch(url, headers === undefined ? {} : { headers })
+  if (!response.ok) return 'failed'
+  const blobUrl = URL.createObjectURL(await response.blob())
+  try {
+    return (await shareFile({ uri: blobUrl, mime, fileName })) ? 'downloaded' : 'failed'
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(blobUrl), BLOB_URL_LIFETIME_MS)
+  }
+}
+
+async function shareOnNative({ url, headers, fileName, mime }: MediaShareTarget): Promise<KitShareFileResult> {
+  const folder = `${FileSystem.cacheDirectory ?? ''}${SHARE_FOLDER}`
+  await FileSystem.deleteAsync(folder, { idempotent: true })
+  await FileSystem.makeDirectoryAsync(folder, { intermediates: true })
+  const { uri, status } = await FileSystem.downloadAsync(url, `${folder}${fileName}`, {
+    headers: headers ?? {},
+    // FOREGROUND: the default background session aborts the app on iOS 27.
+    sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
+  })
+  if (status < 200 || status >= 300) return 'failed'
+  return (await shareFile({ uri, mime, fileName })) ? 'shared' : 'failed'
+}
+
+export async function shareKitMedia(target: MediaShareTarget): Promise<KitShareFileResult> {
+  try {
+    return Platform.OS === 'web' ? await shareOnWeb(target) : await shareOnNative(target)
+  } catch (error) {
+    log.warn('kit-share-media', 'share failed', { error: error instanceof Error ? error.message : String(error) })
+    return 'failed'
+  }
+}
+
+export function useKitShareMedia(): KitShareMedia {
+  const hubUrl = useHubUrl()
+  const authHeaders = useAuthHeaders()
+  const share = useCallback(
+    (request: KitShareMediaRequest): Promise<KitShareFileResult> => {
+      const url = hubUrl(request.url)
+      const mime = mediaMimeType(request.url, request.fileName, request.mimeType)
+      return shareKitMedia({ url, headers: authHeaders(url), fileName: safeFileName(mediaFileName(request.url, request.fileName, mime)), mime })
+    },
+    [hubUrl, authHeaders],
+  )
+  return { share }
+}

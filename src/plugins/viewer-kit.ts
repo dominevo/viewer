@@ -9,7 +9,6 @@ import { keepPreviousData, useMutation, useQuery, type UseMutationResult, type U
 import { optionalModule } from '../device-cert/optional-module.js'
 import { useTranslation } from 'react-i18next'
 
-import { useServer } from '../app/ServerProvider.js'
 import { CatalogIcon } from '../components/CatalogIcon.js'
 import { appIconFor } from '../apps/app-icons.js'
 import { EmptyState as ViewerEmptyState } from '../components/ui/EmptyState.js'
@@ -20,8 +19,6 @@ import { useRoleOrigin } from '../connection/use-role-origin.js'
 import { MEDIA_ROLE_ID } from '../media/media-origin.js'
 import { resolveLanguage, useLanguage } from '../data/use-language.js'
 import { isCapClient } from '../data/cap-query.js'
-import { shouldAttachSnapshotBearer } from '../data/snapshot-image-auth.js'
-import { useThumbAuth } from '../data/use-thumb-auth.js'
 import { hapticAction, hapticDetent, hapticResult, hapticTap } from '../lib/haptics.js'
 import { log } from '../lib/logger.js'
 import { pluginCapMutate, pluginCapQuery } from './kit-cap-client.js'
@@ -138,26 +135,7 @@ export function useCapMutation<TInput extends object = Record<string, unknown>, 
 
 export { useCapClient, type KitCapClient } from './kit-cap-client.js'
 
-/** `(path) => absolute URL` on the connected hub; an absolute URL passes through. */
-export function useHubUrl(): (path: string) => string {
-  const { serverUrl } = useThumbAuth()
-  return useCallback(
-    (path: string): string => {
-      if (/^[a-z][a-z0-9+.-]*:/i.test(path) || serverUrl === null) return path
-      return `${serverUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`
-    },
-    [serverUrl],
-  )
-}
-
-/** `(url) => headers` for an Image / Video source: the hub credential the platform needs for that URL, else `undefined`. */
-export function useAuthHeaders(): (url: string) => Record<string, string> | undefined {
-  const { token } = useServer()
-  return useCallback(
-    (url: string) => (token !== null && shouldAttachSnapshotBearer({ platform: Platform.OS, uri: url, token }) ? { Authorization: `Bearer ${token}` } : undefined),
-    [token],
-  )
-}
+export { useHubUrl, useAuthHeaders } from './kit-hub-url.js'
 
 export interface IconProps {
   /** A key of the icon catalog (lucide names, e.g. `film`). An unknown name draws nothing. */
@@ -229,6 +207,8 @@ export { useKitLaunchParams } from './kit-launch.js'
 export { KitRichText, type KitRichTextProps } from './KitRichText.js'
 export { useKitClipboard, type KitClipboard } from './kit-clipboard.js'
 export { useKitShareFile, type KitShareFile, type KitShareFileRequest, type KitShareFileResult } from './kit-share-file.js'
+// Host API 16: an image / media by URL through the share sheet, and a hold on a Timeline entry (planning#1288).
+export { useKitShareMedia, type KitShareMedia, type KitShareMediaRequest } from './kit-share-media.js'
 export { useKitFileUpload, type KitFileUpload, type KitPickKind, type KitPickOptions, type KitPickedFile, type KitUploadRequest, type KitUploadProgress, type KitUploadOptions, type KitUploadFailure, type KitUploadResult } from './kit-file-upload.js'
 // Host API 15: the files a person sent to an app from the system share sheet (planning#1264).
 export { useKitSharedFiles, type KitSharedFiles, type KitSharedFilesStatus } from './kit-shared-files.js'

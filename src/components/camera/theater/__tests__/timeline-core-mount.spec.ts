@@ -170,3 +170,21 @@ describe('Timeline core: zoom controls (host API 16)', () => {
     expect(scroller().zoomIndex).toBe(target)
   })
 })
+
+describe('Timeline core: long press on an entry (host API 16)', () => {
+  it('hands back the consumer\'s own item for the held entry and turns the thumbnail row on', () => {
+    const onLongPressEntry = vi.fn()
+    mount({ merge: false, onLongPressEntry })
+    expect(scroller().enableClusterActions).toBe(true)
+    expect(scroller().holdMenu).toBe(false)
+    const cluster = scroller().clusters[1]!
+    scroller().onClusterLongPress!(cluster.anchorEvent, cluster)
+    expect(onLongPressEntry).toHaveBeenCalledTimes(1)
+    expect(onLongPressEntry.mock.calls[0]![0]).toBe(NEIGHBOURS[1])
+  })
+
+  it('without a handler the scroller gets none, so a hold does nothing', () => {
+    mount({ merge: true })
+    expect(scroller().onClusterLongPress).toBeUndefined()
+  })
+})

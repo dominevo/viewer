@@ -72,6 +72,12 @@ export interface TimelineProps {
   readonly flat?: boolean
   /** A card was pressed; `item` is the one pressed (the anchor of a merged card). */
   readonly onItemPress?: (item: TimelineItem) => void
+  /**
+   * A hold on one entry's thumbnail (host API 16): the place to offer share or download of that entry's
+   * picture. `item` is the entry held. The camera's own action menu never opens on a plugin timeline.
+   * A card that holds it is a thumbnail row, so this turns `thumbRow` on unless it is set to `false`.
+   */
+  readonly onLongPressEntry?: (item: TimelineItem) => void
   readonly filters?: TimelineFilters
   /** Zoom level (index into the camera zoom table); default is the camera's default. With `zoomControls` it is the starting level. */
   readonly zoomIndex?: number
@@ -121,6 +127,7 @@ export function Timeline({
   flat = false,
   thumbRow,
   onItemPress,
+  onLongPressEntry,
   filters,
   zoomIndex = DEFAULT_ZOOM_INDEX,
   zoomControls = false,
@@ -135,7 +142,7 @@ export function Timeline({
   // The level the consumer set wins again the moment it changes it.
   const zoom = clampZoomIndex(zoomControls && stepped !== null && stepped.from === zoomIndex ? stepped.index : zoomIndex)
   const onZoomStep = useCallback((index: number): void => setStepped({ from: zoomIndex, index }), [zoomIndex])
-  const row = thumbRow ?? merge
+  const row = thumbRow ?? (merge || onLongPressEntry !== undefined)
 
   const onBodyLayout = useCallback((e: LayoutChangeEvent): void => {
     const { width, height } = e.nativeEvent.layout
@@ -263,6 +270,16 @@ export function Timeline({
     },
     [byId, onItemPress],
   )
+  const handleLongPress = useMemo(
+    () =>
+      onLongPressEntry === undefined
+        ? undefined
+        : (event: ObjectEvent): void => {
+            const item = byId.get(event.id)
+            if (item !== undefined) onLongPressEntry(item)
+          },
+    [byId, onLongPressEntry],
+  )
   const closePanel = useCallback((): void => setPanelOpen(false), [])
 
   const dayWindow = useMemo(() => ({ from: oldestEdgeMs, to: window.toMs }), [oldestEdgeMs, window.toMs])
@@ -304,6 +321,7 @@ export function Timeline({
             contentBottomInset={zoomControls ? zoomControlsBottomInset() : 0}
             enableClusterActions={row}
             holdMenu={false}
+            onClusterLongPress={handleLongPress}
             onScroll={onScroll}
             onClusterPress={handlePress}
             renderThumb={handleThumb}
