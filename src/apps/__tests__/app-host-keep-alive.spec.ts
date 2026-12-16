@@ -15,7 +15,7 @@ import { resetStubConnection } from '../../testing/connection-stub.js'
 import { setTestPlatform } from '../../testing/platform-control.js'
 import { setAdminFrameForTest } from '../../shell/admin-frame.js'
 import { useAppStore } from '../app-store.js'
-import { AppHost } from '../AppHost.js'
+import { AppFrames } from '../AppFrames.js'
 import { KEPT_FRAME_TTL_MS } from '../kept-frame-model.js'
 import { useKeepAliveStore } from '../kept-frame-store.js'
 import { resetRouterStub, setTestPathname } from '../../testing/native-stubs/expo-router.js'
@@ -56,7 +56,7 @@ const bump = vi.hoisted(() => ({ run: () => undefined as void }))
 function Host(): React.ReactElement {
   const [, setN] = React.useState(0)
   bump.run = () => setN((n) => n + 1)
-  return React.createElement(AppHost)
+  return React.createElement(AppFrames)
 }
 /** Re-render the host from the top, as the app does when the server or the catalog changes under it. */
 function rerenderHost(): void {
@@ -95,7 +95,7 @@ afterEach(() => {
   useKeepAliveStore.setState({ optedIn: [] })
 })
 
-describe('AppHost kept plugin frame', () => {
+describe('AppFrames kept plugin frame', () => {
   it('hides the framed app under a shell page and shows the same mount again after it (planning#1267)', async () => {
     resetRouterStub()
     setTestPathname('/cameras')

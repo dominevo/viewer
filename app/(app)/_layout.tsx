@@ -206,7 +206,7 @@ export default function AppLayout() {
               Paint order puts it over routes; the connection note stays
               above this so a dead hub is still the top layer. */}
           <DeviceCardSheetHost />
-          {/* The app switcher: Admin and node UIs framed over the viewer. */}
+          {/* Launch resolution and its cover. The framed apps themselves are a layer of the active-app base screen. */}
           <AppHost />
           {/* THE hub-connection status, once for the whole app and over
               every route (after the player host in paint order). Screens

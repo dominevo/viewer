@@ -14,7 +14,7 @@ import { setTestPathname } from '../../testing/native-stubs/expo-router.js'
 import { setTestPlatform } from '../../testing/platform-control.js'
 import { setAdminFrameForTest } from '../../shell/admin-frame.js'
 import { useAppStore } from '../app-store.js'
-import { AppHost } from '../AppHost.js'
+import { AppFrames } from '../AppFrames.js'
 
 vi.mock('../../app/ServerProvider.js', async (orig) => {
   const m = await orig<typeof import('../../app/ServerProvider.js')>()
@@ -60,11 +60,11 @@ afterEach(() => {
 function Host(): React.ReactElement {
   const [, setN] = React.useState(0)
   hostBump.run = () => setN((n) => n + 1)
-  return React.createElement(AppHost)
+  return React.createElement(AppFrames)
 }
 const hostBump = { run: () => undefined as void }
 
-describe('AppHost web frame under a shell page', () => {
+describe('AppFrames web frame under a shell page', () => {
   it('is display none with no pointer events under /general-settings, and visible again after', async () => {
     const view = mountScreen(React.createElement(Host), { pathname: '/cameras' })
     await act(async () => {

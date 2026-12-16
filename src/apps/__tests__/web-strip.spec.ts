@@ -17,7 +17,7 @@ import { useAppStore } from '../app-store.js'
 import { PHONE_BAR_HEIGHT, WIDE_BAR_HEIGHT } from '../../navigation/bar-kind.js'
 import { webStripHeight } from '../shell-model.js'
 import { useWebStripStore, usePublishWebStrip, type WebStripState } from '../web-strip-store.js'
-import { AppHost } from '../AppHost.js'
+import { AppFrames } from '../AppFrames.js'
 
 const TOP = 47
 const env = vi.hoisted(() => ({ rail: true }))
@@ -71,25 +71,18 @@ afterEach(() => {
   useAppStore.setState({ active: { appId: null } })
 })
 
-describe('the app host overlay starts below the strip', () => {
+describe('the framed app layer starts where the strip ends', () => {
+  // The strip is the frame's own layout and the layer sits in the slot below it: the layer carries no offset of its own.
   it.each([
     ['admin', 'app-host-frame'],
     ['media', 'app-host-plugin'],
-  ])('%s: top is the strip height with the inset', async (appId, testId) => {
+  ])('%s: no top offset, the slot is already below the strip', async (appId, testId) => {
     useAppStore.setState({ active: { appId } })
-    const view = mountScreen(React.createElement(AppHost))
-    const overlay = await view.findByTestId(testId)
-    // The rail is shown in this suite (`env.rail = true`): the wide bar.
-    expect(overlay.style.top).toBe(`${webStripHeight({ topInset: TOP, railShown: true })}px`)
+    const view = mountScreen(React.createElement(AppFrames))
+    const layer = await view.findByTestId(testId)
+    expect(layer.style.top).toBe('')
     expect(webStripHeight({ topInset: TOP, railShown: true })).toBe(WIDE_BAR_HEIGHT + TOP)
     expect(webStripHeight({ topInset: TOP, railShown: false })).toBe(PHONE_BAR_HEIGHT + TOP)
-  })
-
-  it('a plugin starts right below the strip: its toolbar is IN the strip, no row under it (planning#964)', async () => {
-    useAppStore.setState({ active: { appId: 'media' } })
-    const view = mountScreen(React.createElement(AppHost))
-    const overlay = await view.findByTestId('app-host-plugin')
-    expect(overlay.style.top).toBe(`${webStripHeight({ topInset: TOP, railShown: true })}px`)
   })
 })
 
