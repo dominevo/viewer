@@ -34,8 +34,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.123',
     date: '2026-12-16',
     notes: {
-      en: ['Notification live view: no pause button, audio turns on by itself.'],
-      it: ['Diretta nella notifica: niente pausa, l\'audio si attiva da solo.'],
+      en: [
+        'Notification live view: no pause button, audio turns on by itself.',
+        'Camera timeline: ‹ › step one day; the camera picker is a simple list.',
+      ],
+      it: [
+        'Diretta nella notifica: niente pausa, l\'audio si attiva da solo.',
+        'Timeline della camera: ‹ › per cambiare giorno; scelta camere più semplice.',
+      ],
     },
   },
   {
