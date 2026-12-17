@@ -37,6 +37,7 @@ import { PersonalDeviceBridge } from "../../src/personal-device/PersonalDeviceBr
 import { ShareIntakeBridge } from "../../src/share/ShareIntakeBridge";
 import { useActivityHost } from '../../src/activity/use-activity-host';
 import { useWatchFavouritesSync } from '../../src/watch-probe/use-watch-favourites-sync';
+import { useWatchAutoPair } from '../../src/watch-probe/use-watch-auto-pair';
 
 /**
  * Renders nothing; it exists so the hub's device events drive the query cache
@@ -61,6 +62,12 @@ function ActivityHostBridge(): null {
 /** The Apple Watch's favourites and the phone's are one list; mounted once (planning#1242 S2). */
 function WatchFavouritesBridge(): null {
   useWatchFavouritesSync()
+  return null
+}
+
+/** The Apple Watch gets its own hub credential without anyone asking; mounted once (planning#1242). */
+function WatchPairingBridge(): null {
+  useWatchAutoPair()
   return null
 }
 
@@ -174,6 +181,7 @@ export default function AppLayout() {
       <ResumeReconcileBridge />
       <ActivityHostBridge />
       <WatchFavouritesBridge />
+      <WatchPairingBridge />
       <PushHubClientBridge />
       <PersonalDeviceBridge />
       <ShareIntakeBridge />

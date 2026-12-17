@@ -344,7 +344,14 @@ final class WatchPairingStatus: ObservableObject {
   static let shared = WatchPairingStatus()
   @Published private(set) var paired = false
 
-  func set(paired: Bool) { self.paired = paired }
+  func set(paired: Bool) {
+    self.paired = paired
+    Task { ProbeLink.shared.reportPairingState(await WatchHub.shared.record()) }
+  }
 
-  func load() async { paired = await WatchHub.shared.record() != nil }
+  func load() async {
+    let record = await WatchHub.shared.record()
+    paired = record != nil
+    ProbeLink.shared.reportPairingState(record)
+  }
 }

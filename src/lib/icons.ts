@@ -262,6 +262,7 @@ export { default as Volume2 } from 'lucide-react-native/icons/volume-2'
 export { default as VolumeX } from 'lucide-react-native/icons/volume-x'
 export { default as Warehouse } from 'lucide-react-native/icons/warehouse'
 export { default as WashingMachine } from 'lucide-react-native/icons/washing-machine'
+export { default as Watch } from 'lucide-react-native/icons/watch'
 // `icons/waves` type-checks (the package ships `waves.d.ts`) but has NO
 // `waves.mjs`, so it resolves to nothing at runtime. The glyph is
 // `waves-horizontal`, which the barrel also exports as `Waves`.

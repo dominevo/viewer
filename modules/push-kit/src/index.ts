@@ -404,6 +404,8 @@ export interface WatchProbeState {
   readonly paired: boolean
   readonly installed: boolean
   readonly reachable: boolean
+  /** The WatchConnectivity session finished activating; a grant can only be queued after that. */
+  readonly activated: boolean
 }
 
 interface WatchProbeNative {
@@ -419,7 +421,7 @@ const watchProbeNative = requireOptionalNativeModule<WatchProbeNative>('WatchPro
 
 export const isWatchProbeAvailable = watchProbeNative !== null
 
-const NO_WATCH: WatchProbeState = { supported: false, paired: false, installed: false, reachable: false }
+const NO_WATCH: WatchProbeState = { supported: false, paired: false, installed: false, reachable: false, activated: false }
 
 /** Starts the WatchConnectivity session and answers what it can see of the watch. */
 export async function activateWatchProbe(): Promise<WatchProbeState> {

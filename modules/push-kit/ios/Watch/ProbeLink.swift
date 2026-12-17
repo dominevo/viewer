@@ -42,6 +42,17 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
     }
   }
 
+  /// Tells the phone whether this watch is paired and to which hub (never a token). The application context holds the
+  /// latest value only, which is the point: the phone reads it whenever it next runs.
+  func reportPairingState(_ record: WatchPairingRecord?) {
+    guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+    do {
+      try WCSession.default.updateApplicationContext(WatchPairingReport.body(record))
+    } catch {
+      log.error("pairing state report failed: \(ProbeText.describe(error), privacy: .public)")
+    }
+  }
+
   /// A favourites edit for the phone. Always queued (`transferUserInfo`): guaranteed, ordered, delivered when the phone
   /// app next runs, so an edit made out of reach is not lost.
   func sendFavouriteEdit(_ body: [String: Any]) {
@@ -84,6 +95,8 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
 
   func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
     if let context = session.receivedApplicationContext as [String: Any]?, !context.isEmpty { adopt(context) }
+    // Launch / activation: the phone is told where this watch stands whether or not anything changed.
+    Task { reportPairingState(await WatchHub.shared.record()) }
   }
 
   func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) { adopt(context) }

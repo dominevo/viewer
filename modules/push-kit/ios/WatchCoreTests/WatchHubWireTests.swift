@@ -129,6 +129,20 @@ final class WatchHubWireTests: XCTestCase {
     XCTAssertEqual(record.liveBases, ["https://a", "http://b"])
   }
 
+  func testThePairingReportNamesTheHubAndNeverTheCredential() {
+    let record = WatchPairingRecord(
+      deviceId: 1, hubId: "h", hubName: "n", hubBase: "https://a", mediaBase: WatchMediaBase(public: "https://a", local: nil),
+      credential: credential)
+    let paired = WatchPairingReport.body(record)
+    XCTAssertEqual(paired["kind"] as? String, "watch-pair-state")
+    XCTAssertEqual(paired["paired"] as? Bool, true)
+    XCTAssertEqual(paired["hubBase"] as? String, "https://a")
+    XCTAssertEqual(Set(paired.keys), ["kind", "paired", "hubBase"])
+    let unpaired = WatchPairingReport.body(nil)
+    XCTAssertEqual(unpaired["paired"] as? Bool, false)
+    XCTAssertNil(unpaired["hubBase"])
+  }
+
   func testListenAudioDecodesAndIsAbsentWithoutIt() {
     let base = #""sid":"s","w":320,"fps":2,"keepaliveMs":15000,"pollMs":8000"#
     let path = "/addon/stream-broker/live-audio/7/SECRETTOKEN/index.m3u8"

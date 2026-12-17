@@ -46,6 +46,7 @@ import { TotpSection } from '../account/sign-in/TotpSection.js'
 import { NetworkSection } from './NetworkSection.js'
 import { NotificationsSection } from './NotificationsSection.js'
 import { PersonalDeviceSection } from './PersonalDeviceSection.js'
+import { WatchPairingSection } from './WatchPairingSection.js'
 import { ReauthProvider } from './sign-in/ReauthSheet.js'
 import { SettingsGrid } from './SettingsGrid.js'
 import { SETTINGS_PATH, STATUS_KEYS, statusKind } from './settings-pages.js'
@@ -112,6 +113,7 @@ function ServerTabs(): React.JSX.Element {
           <SettingsGrid>
             <AccountSummary />
             <PersonalDeviceGroup />
+            <WatchPairingGroup />
           </SettingsGrid>
         ) : tab === 'security' ? (
           <SettingsGrid>
@@ -263,6 +265,12 @@ function PersonalDeviceGroup(): React.JSX.Element | null {
       <PersonalDeviceSection notifications={false} />
     </ActiveOnlySection>
   )
+}
+
+/** The watch pairs against the hub the app is connected to: only the active server's page can show or redo it. */
+function WatchPairingGroup(): React.JSX.Element | null {
+  const { active } = useServerScope()
+  return active ? <WatchPairingSection /> : null
 }
 
 function NetworkGroup(): React.JSX.Element {
