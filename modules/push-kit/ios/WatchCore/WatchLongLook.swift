@@ -141,6 +141,14 @@ public enum WatchLongLook {
     return id
   }
 
+  /// The camera the linked-device rows and the live session are built for. The sealed `deviceId` wins when the device
+  /// list says it is a camera; a lock, a sensor or an id the list does not know is never taken for one, and the live
+  /// grant's camera answers as before.
+  public static func rowsCameraId(userInfo: [AnyHashable: Any], delivery: DeliveryFacts, kindOf: (Int) -> String?) -> Int? {
+    if let id = delivery.deviceId, kindOf(id) == "camera" { return id }
+    return liveCameraId(userInfo: userInfo)
+  }
+
   /// The send time and lifetime the payload carried, as `isMissed` takes them: absent keys leave both nil.
   public static func isMissed(facts: DeliveryFacts, now: Date) -> Bool {
     isMissed(sentAt: facts.sentAt, ttlSeconds: facts.ttlSeconds, now: now)

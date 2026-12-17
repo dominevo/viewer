@@ -9,12 +9,17 @@ public struct DeliveryFacts: Equatable {
   public let kind: String?
   /// nil is "unknown", never "awake".
   public let asleep: Bool?
+  /// The device the notification is about (a camera, a lock, a sensor); nil when it names none.
+  public let deviceId: Int?
 
-  public init(sentAt: Date? = nil, ttlSeconds: Double? = nil, kind: String? = nil, asleep: Bool? = nil) {
+  public init(
+    sentAt: Date? = nil, ttlSeconds: Double? = nil, kind: String? = nil, asleep: Bool? = nil, deviceId: Int? = nil
+  ) {
     self.sentAt = sentAt
     self.ttlSeconds = ttlSeconds
     self.kind = kind
     self.asleep = asleep
+    self.deviceId = deviceId
   }
 
   public static let unknown = DeliveryFacts()
@@ -29,6 +34,7 @@ public enum DeliveryHandOver {
     if let ttl = payload.ttlSeconds { value["ttl"] = ttl }
     if let kind = payload.eventKind { value["kind"] = kind }
     if let asleep = payload.asleep { value["asleep"] = asleep }
+    if let deviceId = payload.deviceId { value["deviceId"] = deviceId }
     return value.isEmpty ? nil : value
   }
 
@@ -41,6 +47,7 @@ public enum DeliveryHandOver {
     }
     return DeliveryFacts(
       sentAt: positive("sentAt").map { Date(timeIntervalSince1970: $0 / 1000) }, ttlSeconds: positive("ttl"),
-      kind: (raw["kind"] as? String).flatMap { $0.isEmpty ? nil : $0 }, asleep: raw["asleep"] as? Bool)
+      kind: (raw["kind"] as? String).flatMap { $0.isEmpty ? nil : $0 }, asleep: raw["asleep"] as? Bool,
+      deviceId: positive("deviceId").flatMap { Int(exactly: $0) })
   }
 }

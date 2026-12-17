@@ -250,4 +250,32 @@ final class WatchLongLookTests: XCTestCase {
     XCTAssertFalse(empty.push(1))
     XCTAssertEqual(empty.finish().count, 0)
   }
+
+  // MARK: the camera of the linked-device rows (planning#1282)
+
+  private let kinds: [Int: String] = [11: "camera", 12: "lock"]
+  private func kindOf(_ id: Int) -> String? { kinds[id] }
+
+  func testASealedDeviceIdThatIsACameraNamesTheRowsWithoutAGrant() {
+    let facts = DeliveryFacts(deviceId: 11)
+    XCTAssertEqual(WatchLongLook.rowsCameraId(userInfo: [:], delivery: facts, kindOf: kindOf), 11)
+  }
+
+  func testALockOrAnUnknownDeviceIsNeverTakenForACamera() {
+    XCTAssertNil(WatchLongLook.rowsCameraId(userInfo: [:], delivery: DeliveryFacts(deviceId: 12), kindOf: kindOf))
+    XCTAssertNil(WatchLongLook.rowsCameraId(userInfo: [:], delivery: DeliveryFacts(deviceId: 99), kindOf: kindOf))
+    // With a grant the grant's camera still answers: the device id adds, it never removes.
+    XCTAssertEqual(
+      WatchLongLook.rowsCameraId(userInfo: info([], grant: true), delivery: DeliveryFacts(deviceId: 12), kindOf: kindOf), 7)
+  }
+
+  func testWithoutADeviceIdTheGrantAloneDecidesAsBefore() {
+    XCTAssertEqual(WatchLongLook.rowsCameraId(userInfo: info([], grant: true), delivery: .unknown, kindOf: kindOf), 7)
+    XCTAssertNil(WatchLongLook.rowsCameraId(userInfo: [:], delivery: .unknown, kindOf: kindOf))
+  }
+
+  func testACameraDeviceIdWinsOverTheGrant() {
+    XCTAssertEqual(
+      WatchLongLook.rowsCameraId(userInfo: info([], grant: true), delivery: DeliveryFacts(deviceId: 11), kindOf: kindOf), 11)
+  }
 }

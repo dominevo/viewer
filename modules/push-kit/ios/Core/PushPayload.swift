@@ -67,6 +67,9 @@ public struct PushPayload: Equatable {
   public let eventKind: String?
   /// Whether the camera was asleep; nil when the hub did not know (absent, never false).
   public let asleep: Bool?
+  /// The device the notification is about, a positive integer; nil when absent, shed or malformed. It can be a lock or
+  /// a sensor: only the device list says whether it is a camera.
+  public let deviceId: Int?
 
   /// `decrypt` receives the sealed string and returns the plaintext JSON bytes.
   /// A payload with a sealed part that cannot be opened throws: the caller
@@ -118,7 +121,16 @@ public struct PushPayload: Equatable {
       droppedActionCount: actionDictionaries.count - parsedActions.count,
       hub: string(sensitive, "h"), capability: string(sensitive, "k"), more: string(sensitive, "more"),
       mediaHints: mediaHints(sensitive["media"]), sentAtMs: positive(sensitive["sentAt"]),
-      ttlSeconds: positive(sensitive["ttl"]), eventKind: string(sensitive, "kind"), asleep: sensitive["asleep"] as? Bool)
+      ttlSeconds: positive(sensitive["ttl"]), eventKind: string(sensitive, "kind"), asleep: sensitive["asleep"] as? Bool,
+      deviceId: deviceId(sensitive["deviceId"]))
+  }
+
+  /// A whole number above zero, else nil: a string, a boolean, a fraction or 0 and below is "no device".
+  private static func deviceId(_ raw: Any?) -> Int? {
+    guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+    let value = number.doubleValue
+    guard value.isFinite, value == value.rounded(), value > 0 else { return nil }
+    return Int(exactly: value)
   }
 
   /// A finite number above zero, else nil: a timestamp, a lifetime or a size of 0 or less is "not known".
@@ -201,7 +213,8 @@ extension PushPayload {
       tapAction: tapAction, actions: actions, tags: tags, droppedActionCount: droppedActionCount,
       hub: hubAccess ? other.hub : hub, capability: hubAccess ? other.capability : capability, more: more,
       mediaHints: mediaHints.isEmpty ? other.mediaHints : mediaHints, sentAtMs: sentAtMs ?? other.sentAtMs,
-      ttlSeconds: ttlSeconds ?? other.ttlSeconds, eventKind: eventKind ?? other.eventKind, asleep: asleep ?? other.asleep)
+      ttlSeconds: ttlSeconds ?? other.ttlSeconds, eventKind: eventKind ?? other.eventKind, asleep: asleep ?? other.asleep,
+      deviceId: deviceId ?? other.deviceId)
   }
 
   /// nil means "deliver as a plain notification": the sender asked to skip the
