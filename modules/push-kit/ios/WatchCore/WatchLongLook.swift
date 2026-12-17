@@ -37,8 +37,40 @@ public enum WatchTilePolicy {
   /// A tile that is fetched when the long look opens (the lazy kinds wait for their first selection).
   public static func fetchesAtOpen(_ kind: MediaTileKind) -> Bool { isShownOnWatch(kind) }
 
+  /// Whether the hub resizes this kind on request (`?w=`): the bytes that arrive are then not the original's.
+  public static func isResizedByHub(_ kind: MediaTileKind) -> Bool {
+    switch kind {
+    case .still, .otherStill, .gif: return true
+    case .clip, .audio, .live: return false
+    }
+  }
+
+  /// A tile whose payload hint says it is over the byte cap of what the watch would receive. Only a kind the hub
+  /// sends unresized is judged: a resized still or GIF arrives far under the original's size. Unknown size: not over.
+  public static func exceedsCap(_ tile: MediaTile) -> Bool {
+    guard let item = tile.item, let bytes = item.bytes, !isResizedByHub(tile.kind) else { return false }
+    return bytes > item.byteCap
+  }
+
+  /// A tile that is fetched when the long look opens, given what the payload said about it.
+  public static func fetchesAtOpen(_ tile: MediaTile) -> Bool { fetchesAtOpen(tile.kind) && !exceedsCap(tile) }
+
   public static func initialState(for kind: MediaTileKind) -> WatchTileState {
     isShownOnWatch(kind) ? .idle : .disabled
+  }
+
+  public static func initialState(for tile: MediaTile) -> WatchTileState {
+    exceedsCap(tile) ? .disabled : initialState(for: tile.kind)
+  }
+
+  /// The width a tile is first fetched at: the default still is the pane; any other still is a strip thumbnail until it
+  /// is selected. nil for a kind with no `?w=`.
+  public static func openWidth(for kind: MediaTileKind) -> Int? {
+    switch kind {
+    case .still: return WatchHubWire.StillWidth.pane
+    case .otherStill: return WatchHubWire.StillWidth.thumbnail
+    default: return nil
+    }
   }
 
   /// Only a tap on a tile that failed fetches it again; a gone tile never does.
@@ -49,6 +81,7 @@ public enum WatchTilePolicy {
     switch status {
     case 200..<300: return .ready
     case 404, 410: return .gone
+    // 400 `invalid-width` included: the widths are constants, so it is a build fault, not something to try again.
     default: return .failed
     }
   }
@@ -76,7 +109,7 @@ public enum WatchSceneState: Equatable {
 
 public enum WatchLongLook {
   public static func scene(tiles: [MediaTile], states: [String: WatchTileState]) -> WatchSceneState {
-    let fetched = tiles.filter { WatchTilePolicy.fetchesAtOpen($0.kind) }.map { states[$0.id] ?? .idle }
+    let fetched = tiles.filter { WatchTilePolicy.fetchesAtOpen($0) }.map { states[$0.id] ?? .idle }
     guard !fetched.isEmpty else { return .normal }
     if fetched.contains(.notPaired) { return .notPaired }
     if fetched.allSatisfy({ $0 == .gone }) { return .noLongerAvailable }
@@ -96,6 +129,11 @@ public enum WatchLongLook {
   public static func model(userInfo: [AnyHashable: Any]) -> MediaTileModel {
     MediaTileModel.build(
       items: MediaHandOver.items(fromUserInfo: userInfo), hasLive: userInfo[PushKitUserInfo.liveGrantPath] != nil)
+  }
+
+  /// The send time and lifetime the payload carried, as `isMissed` takes them: absent keys leave both nil.
+  public static func isMissed(facts: DeliveryFacts, now: Date) -> Bool {
+    isMissed(sentAt: facts.sentAt, ttlSeconds: facts.ttlSeconds, now: now)
   }
 
   /// A notification past its time to live is "missed". Without both facts (the payload carries neither yet) it is not.
@@ -186,8 +224,8 @@ public struct WatchTileBoard: Equatable {
   private let fetchable: [String]
 
   public init(tiles: [MediaTile]) {
-    states = Dictionary(uniqueKeysWithValues: tiles.map { ($0.id, WatchTilePolicy.initialState(for: $0.kind)) })
-    fetchable = tiles.filter { WatchTilePolicy.fetchesAtOpen($0.kind) }.map(\.id)
+    states = Dictionary(uniqueKeysWithValues: tiles.map { ($0.id, WatchTilePolicy.initialState(for: $0)) })
+    fetchable = tiles.filter { WatchTilePolicy.fetchesAtOpen($0) }.map(\.id)
   }
 
   public func state(of id: String) -> WatchTileState { states[id] ?? .idle }
@@ -215,5 +253,41 @@ public struct WatchTileBoard: Equatable {
       // Every tile still waiting on the hub reads "Pair this watch": the credential is gone, nothing asks again.
       for other in fetchable where state(of: other) != .ready { states[other] = .notPaired }
     }
+  }
+}
+
+/// A body read as a stream, bounded: bytes gather in a reserved 16 KB chunk that is appended in one go, so the cap is
+/// checked per chunk of bytes instead of per byte and the `Data` never regrows byte by byte.
+public struct WatchBodyAccumulator {
+  public static let chunkSize = 16 * 1024
+  private let bound: Int
+  private var data = Data()
+  private var chunk: [UInt8] = []
+  private var total = 0
+
+  /// `bound` is the most that may be kept; one byte more than that is an overflow.
+  public init(bound: Int) {
+    self.bound = max(bound, 0)
+    chunk.reserveCapacity(Self.chunkSize)
+  }
+
+  /// False once the byte would take the body past the bound; nothing is kept for it.
+  public mutating func push(_ byte: UInt8) -> Bool {
+    guard total < bound else { return false }
+    total += 1
+    chunk.append(byte)
+    if chunk.count == Self.chunkSize { flush() }
+    return true
+  }
+
+  public mutating func finish() -> Data {
+    flush()
+    return data
+  }
+
+  private mutating func flush() {
+    guard !chunk.isEmpty else { return }
+    data.append(contentsOf: chunk)
+    chunk.removeAll(keepingCapacity: true)
   }
 }

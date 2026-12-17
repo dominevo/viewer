@@ -310,19 +310,18 @@ actor WatchHub {
     if success, response.expectedContentLength > Int64(maxBody) {
       return Fetched(data: Data(), http: http, oversize: true)
     }
-    var data = Data()
+    var body = WatchBodyAccumulator(bound: bound)
     do {
       for try await byte in bytes {
-        if data.count >= bound {
+        guard body.push(byte) else {
           if success { return Fetched(data: Data(), http: http, oversize: true) }
           break
         }
-        data.append(byte)
       }
     } catch {
       return nil
     }
-    return Fetched(data: data, http: http, oversize: false)
+    return Fetched(data: body.finish(), http: http, oversize: false)
   }
 }
 

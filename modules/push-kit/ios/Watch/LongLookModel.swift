@@ -38,27 +38,33 @@ final class LongLookModel: ObservableObject {
   @Published private(set) var detail = ""
   @Published private(set) var bodyText = ""
   @Published private(set) var missed = false
+  /// What the hub said about the delivery; carried for the live phase (`asleep`) and the strip, no UI reads it yet.
+  private(set) var delivery = DeliveryFacts.unknown
   private var task: Task<Void, Never>?
   private var opened = false
 
   private var fetches: [String: Task<Void, Never>] = [:]
+  /// Strip thumbnails (96 px) being replaced by a pane picture; a failure keeps the thumbnail.
+  private var upgrading: Set<String> = []
 
   var scene: WatchSceneState { WatchLongLook.scene(tiles: tiles.tiles, states: board.states) }
 
   func state(of id: String) -> WatchTileState { board.state(of: id) }
 
-  /// A tile's own picture, else the still it borrows (a GIF or a clip), else nothing.
+  /// A tile's own picture, else the still it borrows (a GIF or a clip), else its thumbnail while the pane picture is
+  /// on its way, else nothing.
   func picture(of tile: MediaTile) -> CGImage? {
-    panePictures[tile.id] ?? tile.posterID.flatMap { panePictures[$0] }
+    panePictures[tile.id] ?? tile.posterID.flatMap { panePictures[$0] } ?? thumbnails[tile.id]
   }
 
   func thumbnail(of tile: MediaTile) -> CGImage? {
     thumbnails[tile.id] ?? tile.posterID.flatMap { thumbnails[$0] }
   }
 
-  func received(_ snapshot: LongLookSnapshot, missed: Bool) {
+  func received(_ snapshot: LongLookSnapshot, missed: Bool, delivery: DeliveryFacts) {
     guard !opened else { return }
     opened = true
+    self.delivery = delivery
     let model = WatchLongLook.model(userInfo: snapshot.userInfo)
     tiles = model
     board = WatchTileBoard(tiles: model.tiles)
@@ -91,8 +97,21 @@ final class LongLookModel: ObservableObject {
     }
   }
 
+  /// A still that came as a thumbnail gets its pane-sized picture the first time it is selected.
+  func upgradePane(_ id: String) {
+    guard let tile = tiles.tile(id: id), tile.kind == .otherStill, state(of: id) == .ready,
+      panePictures[id] == nil, !upgrading.contains(id)
+    else { return }
+    upgrading.insert(id)
+    fetches[id] = Task { [weak self] in
+      await self?.request(tile, width: WatchHubWire.StillWidth.pane, claimed: false)
+      self?.upgrading.remove(id)
+      self?.fetches[id] = nil
+    }
+  }
+
   private func open(_ model: MediaTileModel, attachments: [URL]) async {
-    let fetchable = model.tiles.filter { WatchTilePolicy.fetchesAtOpen($0.kind) }
+    let fetchable = model.tiles.filter { WatchTilePolicy.fetchesAtOpen($0) }
     // The still is the notification's own attachment when watchOS carried it: no request at all.
     if let still = fetchable.first(where: { $0.kind == .still }), let url = attachments.first,
       let decoded = LongLookImages.decode(fileURL: url)
@@ -107,19 +126,30 @@ final class LongLookModel: ObservableObject {
     }
   }
 
-  private func show(_ decoded: DecodedStill, for id: String) {
-    panePictures[id] = decoded.pane
+  private func show(_ decoded: DecodedStill, for id: String, thumbnailOnly: Bool = false) {
     thumbnails[id] = decoded.thumbnail
+    if !thumbnailOnly { panePictures[id] = decoded.pane }
   }
 
-  /// The effect half of a fetch: the tile was claimed (`.loading`) by the caller; the board decides the outcome.
-  private func request(_ tile: MediaTile) async {
+  /// The effect half of a fetch: the tile was claimed (`.loading`) by the caller; the board decides the outcome. A
+  /// pane upgrade (`claimed: false`) never touches the board: its tile is already shown, and a failure keeps it.
+  private func request(_ tile: MediaTile, width: Int? = nil, claimed: Bool = true) async {
     guard let item = tile.item else { return }
     let path = item.path
+    let width = width ?? WatchTilePolicy.openWidth(for: tile.kind)
+    let thumbnailOnly = claimed && width == WatchHubWire.StillWidth.thumbnail
     let result = await WatchHub.shared.authorized(maxBody: item.byteCap) { base, token in
-      WatchHubWire.mediaRequest(hub: base, token: token, path: path)
+      WatchHubWire.mediaRequest(hub: base, token: token, path: path, width: width)
     }
     if Task.isCancelled { return }
+    guard claimed else {
+      if case .response(let data, let http) = result, (200..<300).contains(http.statusCode),
+        let decoded = await Self.decode(data)
+      {
+        show(decoded, for: tile.id)
+      }
+      return
+    }
     switch result {
     case .unpaired:
       board.finish(tile.id, .unpaired)
@@ -130,7 +160,7 @@ final class LongLookModel: ObservableObject {
     case .response(let data, let http):
       var decodable = false
       if (200..<300).contains(http.statusCode), let decoded = await Self.decode(data) {
-        show(decoded, for: tile.id)
+        show(decoded, for: tile.id, thumbnailOnly: thumbnailOnly)
         decodable = true
       }
       board.finish(tile.id, .body(status: http.statusCode, decodable: decodable))

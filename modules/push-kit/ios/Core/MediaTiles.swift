@@ -13,10 +13,14 @@ public struct MediaItem: Equatable {
   public let kind: Kind
   /// The hub path (`media/<deliveryId>/<kind>[/<n>]`), fetched with the device credential. Never a URL.
   public let path: String
+  /// The size of the original, when the hub said (never 0). A hint only: nothing is refused on it unless the bytes
+  /// would come back unresized.
+  public let bytes: Int?
 
-  public init(kind: Kind, path: String) {
+  public init(kind: Kind, path: String, bytes: Int? = nil) {
     self.kind = kind
     self.path = path
+    self.bytes = bytes
   }
 
   /// The request for the bytes: a GET under the pipeline-analytics plane with the Bearer header.
@@ -59,14 +63,28 @@ public enum MediaHandOver {
   public static func items(for payload: PushPayload) -> [MediaItem] { parse(for: payload).items }
 
   public static func parse(for payload: PushPayload) -> Parsed {
-    parse(pairs: payload.attachments.map { ($0.mediaType, $0.value) })
+    // The hub's `media` list is in `att` order with the live entries left out: its index counts only the four media
+    // kinds. A hint whose kind disagrees with the attachment is ignored.
+    var index = 0
+    let entries: [Entry] = payload.attachments.map { attachment in
+      let type = attachment.mediaType.uppercased()
+      guard MediaItem.Kind(rawValue: type) != nil else { return Entry(type: type, raw: attachment.value, bytes: nil) }
+      defer { index += 1 }
+      let hint = index < payload.mediaHints.count ? payload.mediaHints[index] : nil
+      return Entry(type: type, raw: attachment.value, bytes: hint?.kind == type ? hint?.bytes : nil)
+    }
+    return parse(entries: entries)
   }
 
   /// The `userInfo` value to set, nil when the payload carries no media.
   public static func userInfoValue(for payload: PushPayload) -> [[String: String]]? {
     let list = items(for: payload)
     guard !list.isEmpty else { return nil }
-    return list.map { ["kind": $0.kind.rawValue, "path": $0.path] }
+    return list.map { item in
+      var entry = ["kind": item.kind.rawValue, "path": item.path]
+      if let bytes = item.bytes { entry["bytes"] = String(bytes) }
+      return entry
+    }
   }
 
   public static func items(fromUserInfo userInfo: [AnyHashable: Any]) -> [MediaItem] {
@@ -76,8 +94,10 @@ public enum MediaHandOver {
   public static func parse(fromUserInfo userInfo: [AnyHashable: Any]) -> Parsed {
     guard let raw = userInfo[PushKitUserInfo.media] as? [[String: Any]] else { return Parsed(items: [], drops: []) }
     return parse(
-      pairs: raw.map { entry in
-        ((entry["kind"] as? String) ?? "", (entry["path"] as? String) ?? "")
+      entries: raw.map { entry in
+        Entry(
+          type: (entry["kind"] as? String) ?? "", raw: (entry["path"] as? String) ?? "",
+          bytes: (entry["bytes"] as? String).flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil })
       })
   }
 
@@ -88,10 +108,17 @@ public enum MediaHandOver {
     }
   }
 
-  private static func parse(pairs: [(String, String)]) -> Parsed {
+  private struct Entry {
+    let type: String
+    let raw: String
+    let bytes: Int?
+  }
+
+  private static func parse(entries: [Entry]) -> Parsed {
     var result: [MediaItem] = []
     var drops: [Drop] = []
-    for (type, raw) in pairs {
+    for entry in entries {
+      let (type, raw) = (entry.type, entry.raw)
       let upper = type.uppercased()
       if nonMediaTypes.contains(upper) { continue }
       guard let kind = MediaItem.Kind(rawValue: upper) else {
@@ -106,7 +133,7 @@ public enum MediaHandOver {
         drops.append(Drop(kind: kind.rawValue, reason: .overLimit))
         continue
       }
-      result.append(MediaItem(kind: kind, path: raw))
+      result.append(MediaItem(kind: kind, path: raw, bytes: entry.bytes))
     }
     return Parsed(items: result, drops: drops)
   }

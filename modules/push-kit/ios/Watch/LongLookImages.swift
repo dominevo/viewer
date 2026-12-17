@@ -10,7 +10,8 @@ struct DecodedStill: @unchecked Sendable {
 }
 
 enum LongLookImages {
-  /// Longest side of the pane picture, in pixels: twice the widest watch screen, so the picture stays sharp on 49 mm.
+  /// Longest side of the pane picture, in pixels: twice the widest watch screen, so the picture stays sharp on 49 mm
+  /// (the hub's 480 tier decodes to this).
   static let paneMaxPixels = 420
   static let thumbnailMaxPixels = 90
 

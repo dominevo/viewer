@@ -7,6 +7,18 @@ public struct PushAttachment: Equatable {
   public let value: String
 }
 
+/// One entry of the sealed `media` list: the kind the hub declared and the size of the ORIGINAL bytes, nil when the
+/// hub does not know it (never 0). The list follows `att` order with the live entries left out.
+public struct PushMediaHint: Equatable {
+  public let kind: String
+  public let bytes: Int?
+
+  public init(kind: String, bytes: Int?) {
+    self.kind = kind
+    self.bytes = bytes
+  }
+}
+
 public enum PushPayloadError: Error, Equatable {
   case decryptionFailed
   case malformedEncryptedBlob
@@ -45,6 +57,16 @@ public struct PushPayload: Equatable {
   public let capability: String?
   /// Present when the push was trimmed: the hub path (`push/delivery/<deliveryId>`) of the full payload.
   public let more: String?
+  /// What the hub says about each media attachment (`media`), in `att` order, live left out. Empty when absent, which
+  /// is also what a trimmed push or an older hub sends.
+  public let mediaHints: [PushMediaHint]
+  /// When the hub sent it (epoch ms) and for how long it stays worth acting on (seconds); nil when not sent.
+  public let sentAtMs: Double?
+  public let ttlSeconds: Double?
+  /// The event kind the hub named, when it did.
+  public let eventKind: String?
+  /// Whether the camera was asleep; nil when the hub did not know (absent, never false).
+  public let asleep: Bool?
 
   /// `decrypt` receives the sealed string and returns the plaintext JSON bytes.
   /// A payload with a sealed part that cannot be opened throws: the caller
@@ -94,7 +116,26 @@ public struct PushPayload: Equatable {
       actions: parsedActions,
       tags: (sensitive["tg"] as? [String]) ?? [],
       droppedActionCount: actionDictionaries.count - parsedActions.count,
-      hub: string(sensitive, "h"), capability: string(sensitive, "k"), more: string(sensitive, "more"))
+      hub: string(sensitive, "h"), capability: string(sensitive, "k"), more: string(sensitive, "more"),
+      mediaHints: mediaHints(sensitive["media"]), sentAtMs: positive(sensitive["sentAt"]),
+      ttlSeconds: positive(sensitive["ttl"]), eventKind: string(sensitive, "kind"), asleep: sensitive["asleep"] as? Bool)
+  }
+
+  /// A finite number above zero, else nil: a timestamp, a lifetime or a size of 0 or less is "not known".
+  private static func positive(_ raw: Any?) -> Double? {
+    guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+    let value = number.doubleValue
+    return value.isFinite && value > 0 ? value : nil
+  }
+
+  /// Entries that are not objects keep their slot (an empty kind, no size) so the index still lines up with `att`.
+  private static func mediaHints(_ raw: Any?) -> [PushMediaHint] {
+    guard let entries = raw as? [Any] else { return [] }
+    return entries.map { entry in
+      let object = entry as? [String: Any]
+      return PushMediaHint(
+        kind: ((object?["t"] as? String) ?? "").uppercased(), bytes: positive(object?["bytes"]).map { Int($0) })
+    }
   }
 
   private static func bucket(_ sealed: [String: Any]) -> SealedBucket? {
@@ -157,7 +198,8 @@ extension PushPayload {
       skipSendMessageIntent: skipSendMessageIntent, selfDownload: selfDownload, wasEncrypted: wasEncrypted,
       threadId: threadId, title: title, body: body, subtitle: subtitle, attachments: attachments,
       tapAction: tapAction, actions: actions, tags: tags, droppedActionCount: droppedActionCount,
-      hub: other.hub, capability: other.capability, more: more)
+      hub: other.hub, capability: other.capability, more: more, mediaHints: mediaHints, sentAtMs: sentAtMs,
+      ttlSeconds: ttlSeconds, eventKind: eventKind, asleep: asleep)
   }
 
   /// nil means "deliver as a plain notification": the sender asked to skip the

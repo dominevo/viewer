@@ -11,12 +11,13 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
 
   override func didReceive(_ notification: UNNotification) {
     let snapshot = LongLookSnapshot(notification)
-    // The payload carries neither a send time nor a time to live yet, so a missed notification cannot be told apart:
-    // both stay nil until the hub adds them.
-    let missed = WatchLongLook.isMissed(sentAt: nil, ttlSeconds: nil, now: Date())
+    // The service extension copied the hub's send time and lifetime into `userInfo`; a hub that sends neither leaves
+    // the notification "not missed".
+    let delivery = DeliveryHandOver.facts(fromUserInfo: snapshot.userInfo)
+    let missed = WatchLongLook.isMissed(facts: delivery, now: Date())
     let dropped = WatchLongLook.droppedActionIdentifiers(userInfo: snapshot.userInfo, missed: missed)
     if !dropped.isEmpty { notificationActions = notificationActions.filter { !dropped.contains($0.identifier) } }
-    Task { @MainActor [model] in model.received(snapshot, missed: missed) }
+    Task { @MainActor [model] in model.received(snapshot, missed: missed, delivery: delivery) }
   }
 
   override func didDeactivate() {

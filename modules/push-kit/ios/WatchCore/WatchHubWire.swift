@@ -249,12 +249,25 @@ public enum WatchHubWire {
       request(hub, path: "/addon/provider-personal-devices/watch/report", method: "POST"), body: body, bearer: token)
   }
 
+  /// The widths the watch asks a still for: the hub snaps up to its next size and never upscales.
+  public enum StillWidth {
+    /// The pane: the hub's 480 tier decodes to the 420 px the pane shows.
+    public static let pane = 480
+    /// A strip thumbnail (39 pt wide, so 96 px is crisp on a 2x screen).
+    public static let thumbnail = 96
+  }
+
   /// A GET of one push media item (`media/<deliveryId>/<kind>[/<n>]`, the hand-over path) with the watch's own token.
   /// nil for a path the hand-over would not have accepted.
-  public static func mediaRequest(hub: URL, token: String, path: String, timeout: TimeInterval = 20) -> URLRequest? {
+  /// `width` (`?w=`) asks the hub to resize a still or a GIF; clips and audio ignore it. nil asks for the original.
+  public static func mediaRequest(
+    hub: URL, token: String, path: String, width: Int? = nil, timeout: TimeInterval = 20
+  ) -> URLRequest? {
     guard let segments = HubRoute.segments(of: path, leading: ["media"], count: 3...4),
       let route = HubRoute.encodedPath(.pipelineAnalytics, segments: segments),
-      var request = json(request(hub, path: route, method: "GET"), body: nil, bearer: token)
+      var request = json(
+        request(hub, path: route, query: width.map { [URLQueryItem(name: "w", value: String($0))] } ?? [], method: "GET"),
+        body: nil, bearer: token)
     else { return nil }
     request.timeoutInterval = timeout
     return request

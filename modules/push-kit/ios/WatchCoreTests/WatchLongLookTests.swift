@@ -176,4 +176,72 @@ final class WatchLongLookTests: XCTestCase {
     XCTAssertEqual(empty.state(of: "m0"), .unreachable)
     XCTAssertTrue(empty.begin("m0"), "unreachable retries on a tap")
   }
+
+  // MARK: payload facts, widths, byte hints, chunked body
+
+  func testMissedReadsTheDeliveryFactsAndAbsentKeysAreNotMissed() {
+    let now = Date(timeIntervalSince1970: 2_000)
+    XCTAssertFalse(WatchLongLook.isMissed(facts: .unknown, now: now))
+    XCTAssertFalse(WatchLongLook.isMissed(facts: DeliveryFacts(sentAt: now.addingTimeInterval(-500)), now: now))
+    XCTAssertFalse(WatchLongLook.isMissed(facts: DeliveryFacts(ttlSeconds: 10), now: now))
+    let late = DeliveryFacts(sentAt: now.addingTimeInterval(-40), ttlSeconds: 30)
+    XCTAssertTrue(WatchLongLook.isMissed(facts: late, now: now))
+    // The same facts as they arrive in the mirrored notification's userInfo.
+    let info: [AnyHashable: Any] = [PushKitUserInfo.delivery: ["sentAt": 1_960_000.0, "ttl": 30.0]]
+    XCTAssertTrue(WatchLongLook.isMissed(facts: DeliveryHandOver.facts(fromUserInfo: info), now: now))
+  }
+
+  func testStillsAskForThePaneWidthAndOtherStillsForAThumbnail() throws {
+    XCTAssertEqual(WatchTilePolicy.openWidth(for: .still), 480)
+    XCTAssertEqual(WatchTilePolicy.openWidth(for: .otherStill), 96)
+    XCTAssertNil(WatchTilePolicy.openWidth(for: .clip))
+    let hub = URL(string: "https://hub.example.com/")!
+    let request = try XCTUnwrap(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "media/d1/IMAGE", width: 480))
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example.com/addon/pipeline-analytics/media/d1/IMAGE?w=480")
+    XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer t")
+    XCTAssertNil(try XCTUnwrap(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "media/d1/IMAGE")).url?.query)
+  }
+
+  func testInvalidWidthIsFailedAndNeverAnAutomaticRetry() {
+    XCTAssertEqual(WatchTilePolicy.state(forStatus: 400), .failed)
+    var board = WatchTileBoard(tiles: WatchLongLook.model(userInfo: info([("IMAGE", "media/d1/IMAGE")])).tiles)
+    XCTAssertTrue(board.begin("m0"))
+    board.finish("m0", .body(status: 400, decodable: false))
+    XCTAssertEqual(board.state(of: "m0"), .failed)
+  }
+
+  func testAByteHintOverTheCapDisablesAClipWithoutAFetchButNeverAResizedStill() {
+    func tile(_ kind: MediaItem.Kind, bytes: Int?) -> MediaTile {
+      let model = MediaTileModel.build(items: [MediaItem(kind: kind, path: "media/d1/\(kind.rawValue)", bytes: bytes)], hasLive: false)
+      return model.tiles[0]
+    }
+    let over = AttachmentPolicy.videoCap + 1
+    XCTAssertTrue(WatchTilePolicy.exceedsCap(tile(.video, bytes: over)))
+    XCTAssertFalse(WatchTilePolicy.exceedsCap(tile(.video, bytes: nil)))
+    XCTAssertFalse(WatchTilePolicy.exceedsCap(tile(.video, bytes: AttachmentPolicy.videoCap)))
+    XCTAssertTrue(WatchTilePolicy.exceedsCap(tile(.audio, bytes: AttachmentPolicy.audioCap + 1)))
+    // The hub resizes a still or a GIF, so the original's size says nothing about what arrives.
+    XCTAssertFalse(WatchTilePolicy.exceedsCap(tile(.image, bytes: AttachmentPolicy.imageCap * 3)))
+    XCTAssertFalse(WatchTilePolicy.exceedsCap(tile(.gif, bytes: AttachmentPolicy.imageCap * 3)))
+    XCTAssertEqual(WatchTilePolicy.initialState(for: tile(.video, bytes: over)), .disabled)
+    XCTAssertEqual(WatchTilePolicy.initialState(for: tile(.image, bytes: nil)), .idle)
+    XCTAssertEqual(WatchText.paneNotice(for: .disabled, preferredLanguages: ["en"]), "Plays on iPhone")
+  }
+
+  func testTheBodyAccumulatorKeepsUpToTheBoundAcrossChunks() {
+    let size = WatchBodyAccumulator.chunkSize * 2 + 5
+    var body = WatchBodyAccumulator(bound: size)
+    for index in 0..<size { XCTAssertTrue(body.push(UInt8(index % 251))) }
+    XCTAssertFalse(body.push(1))
+    let data = body.finish()
+    XCTAssertEqual(data.count, size)
+    XCTAssertEqual(data[WatchBodyAccumulator.chunkSize], UInt8(WatchBodyAccumulator.chunkSize % 251))
+    var small = WatchBodyAccumulator(bound: 3)
+    XCTAssertTrue(small.push(1) && small.push(2) && small.push(3))
+    XCTAssertFalse(small.push(4))
+    XCTAssertEqual(Array(small.finish()), [1, 2, 3])
+    var empty = WatchBodyAccumulator(bound: 0)
+    XCTAssertFalse(empty.push(1))
+    XCTAssertEqual(empty.finish().count, 0)
+  }
 }

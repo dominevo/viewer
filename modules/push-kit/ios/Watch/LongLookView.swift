@@ -43,7 +43,10 @@ struct LongLookView: View {
     }
     .tabViewStyle(.page(indexDisplayMode: .never))
     .frame(height: 104)
-    .onChange(of: model.selected) { _, _ in WKInterfaceDevice.current().play(.click) }
+    .onChange(of: model.selected) { _, id in
+      WKInterfaceDevice.current().play(.click)
+      if let id { model.upgradePane(id) }
+    }
   }
 }
 

@@ -1,0 +1,101 @@
+import XCTest
+
+@testable import PushKitCore
+
+/// What the hub adds to the sealed payload (planning#1242): `media`, `sentAt`, `ttl`, `kind`, `asleep`. Each is
+/// optional, because an older hub or a trimmed push sends none of them.
+final class DeliveryFactsTests: XCTestCase {
+  private func parse(_ extra: [String: Any], att: [String] = []) throws -> PushPayload {
+    var info: [String: Any] = ["att": att, "tit": "Door"]
+    info.merge(extra) { _, new in new }
+    return try PushPayload.parse(userInfo: info) { _ in Data() }
+  }
+
+  func testPresentKeysAreDecoded() throws {
+    let payload = try parse(
+      [
+        "media": [["t": "IMAGE", "bytes": 120_000], ["t": "VIDEO", "bytes": NSNull()]], "sentAt": 1_700_000_000_000.0,
+        "ttl": 90, "kind": "person", "asleep": true,
+      ], att: ["LIVE:https://h.example.com/e", "IMAGE:media/d1/IMAGE", "VIDEO:media/d1/VIDEO"])
+    XCTAssertEqual(payload.mediaHints, [PushMediaHint(kind: "IMAGE", bytes: 120_000), PushMediaHint(kind: "VIDEO", bytes: nil)])
+    XCTAssertEqual(payload.sentAtMs, 1_700_000_000_000)
+    XCTAssertEqual(payload.ttlSeconds, 90)
+    XCTAssertEqual(payload.eventKind, "person")
+    XCTAssertEqual(payload.asleep, true)
+    let items = MediaHandOver.items(for: payload)
+    XCTAssertEqual(items.map(\.bytes), [120_000, nil])
+  }
+
+  func testAbsentKeysLeaveEverythingUnknown() throws {
+    let payload = try parse([:], att: ["IMAGE:media/d1/IMAGE"])
+    XCTAssertTrue(payload.mediaHints.isEmpty)
+    XCTAssertNil(payload.sentAtMs)
+    XCTAssertNil(payload.ttlSeconds)
+    XCTAssertNil(payload.eventKind)
+    XCTAssertNil(payload.asleep)
+    XCTAssertEqual(MediaHandOver.items(for: payload).map(\.bytes), [nil])
+    XCTAssertNil(DeliveryHandOver.userInfoValue(for: payload))
+    XCTAssertEqual(DeliveryHandOver.facts(fromUserInfo: [:]), .unknown)
+  }
+
+  func testATrimmedPayloadMayKeepOnlySomeKeys() throws {
+    // Over 4 KB the media list goes first, then the rest, so any subset can arrive.
+    let payload = try parse(["sentAt": 5_000.0, "ttl": 30], att: ["IMAGE:media/d1/IMAGE", "GIF:media/d1/GIF"])
+    XCTAssertTrue(payload.mediaHints.isEmpty)
+    XCTAssertEqual(MediaHandOver.items(for: payload).map(\.bytes), [nil, nil])
+    XCTAssertEqual(payload.sentAtMs, 5_000)
+    XCTAssertNil(payload.eventKind)
+    XCTAssertNil(payload.asleep)
+  }
+
+  func testNullAndNonsenseSizesAreUnknownNeverZero() throws {
+    let payload = try parse(
+      ["media": [["t": "IMAGE", "bytes": 0], ["t": "GIF", "bytes": -4], ["t": "VIDEO", "bytes": "9"], "junk", ["t": "AUDIO"]]],
+      att: ["IMAGE:media/d1/IMAGE", "GIF:media/d1/GIF", "VIDEO:media/d1/VIDEO", "AUDIO:media/d1/AUDIO"])
+    XCTAssertEqual(payload.mediaHints.map(\.bytes), [nil, nil, nil, nil, nil])
+    XCTAssertEqual(MediaHandOver.items(for: payload).map(\.bytes), [nil, nil, nil, nil])
+  }
+
+  func testAHintForAnotherKindIsIgnoredAndTimesNeedToBePositive() throws {
+    let payload = try parse(
+      ["media": [["t": "GIF", "bytes": 777]], "sentAt": 0, "ttl": true, "asleep": "yes"], att: ["IMAGE:media/d1/IMAGE"])
+    XCTAssertEqual(MediaHandOver.items(for: payload).map(\.bytes), [nil])
+    XCTAssertNil(payload.sentAtMs)
+    XCTAssertNil(payload.ttlSeconds)
+    XCTAssertNil(payload.asleep)
+  }
+
+  func testAsleepFalseIsKeptApartFromAbsent() throws {
+    XCTAssertEqual(try parse(["asleep": false]).asleep, false)
+    XCTAssertNil(try parse([:]).asleep)
+  }
+
+  func testTheHandOverRoundTripsThroughUserInfo() throws {
+    let payload = try parse(
+      ["media": [["t": "IMAGE", "bytes": 4_321], ["t": "GIF", "bytes": NSNull()]], "sentAt": 1_700_000_000_000.0, "ttl": 90, "kind": "person", "asleep": false],
+      att: ["IMAGE:media/d1/IMAGE", "GIF:media/d1/GIF"])
+    let info: [AnyHashable: Any] = [
+      PushKitUserInfo.media: try XCTUnwrap(MediaHandOver.userInfoValue(for: payload)),
+      PushKitUserInfo.delivery: try XCTUnwrap(DeliveryHandOver.userInfoValue(for: payload)),
+    ]
+    XCTAssertEqual(MediaHandOver.items(fromUserInfo: info), MediaHandOver.items(for: payload))
+    XCTAssertEqual(MediaHandOver.items(fromUserInfo: info).map(\.bytes), [4_321, nil])
+    let facts = DeliveryHandOver.facts(fromUserInfo: info)
+    XCTAssertEqual(facts.sentAt, Date(timeIntervalSince1970: 1_700_000_000))
+    XCTAssertEqual(facts.ttlSeconds, 90)
+    XCTAssertEqual(facts.kind, "person")
+    XCTAssertEqual(facts.asleep, false)
+  }
+
+  func testTheFullPayloadKeepsTheFactsWhenItInheritsHubAccess() throws {
+    let full = try parse(["sentAt": 5_000.0, "ttl": 30, "kind": "k", "asleep": true, "media": [["t": "IMAGE", "bytes": 9]]])
+    let trimmed = try parse(["h": "https://hub.example.com", "k": "cap"])
+    let merged = full.inheritingHubAccess(from: trimmed)
+    XCTAssertEqual(merged.hub, "https://hub.example.com")
+    XCTAssertEqual(merged.sentAtMs, 5_000)
+    XCTAssertEqual(merged.ttlSeconds, 30)
+    XCTAssertEqual(merged.eventKind, "k")
+    XCTAssertEqual(merged.asleep, true)
+    XCTAssertEqual(merged.mediaHints.map(\.bytes), [9])
+  }
+}

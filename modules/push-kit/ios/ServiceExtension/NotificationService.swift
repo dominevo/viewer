@@ -112,6 +112,7 @@ final class NotificationService: UNNotificationServiceExtension {
     await registerButtons(payload, config: config, token: token, content: content)
     handOverLive(payload, to: content)
     handOverMedia(payload, to: content)
+    if let delivery = DeliveryHandOver.userInfoValue(for: payload) { content.userInfo[PushKitUserInfo.delivery] = delivery }
 
     let bucket = payload.bucketIdentity(cache: BucketCache(config: config))
     // Small, so it goes before the media budget: a cache miss fetches the image the app has not synced yet.
