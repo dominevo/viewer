@@ -23,6 +23,8 @@ function input(overrides: Partial<AutoPairInput> = {}): AutoPairInput {
     outcome: null,
     working: false,
     nowMs: NOW,
+    awaitingReport: false,
+    settledSignature: null,
     ...overrides,
   }
 }
@@ -134,5 +136,22 @@ describe('watchRowState', () => {
     expect(watchRowState(base)).toEqual({ kind: 'waiting' })
     // The watch's own report of a pairing just made may still be on its way.
     expect(watchRowState({ ...base, outcome: { kind: 'paired', atMs: NOW - 1_000 } })).toEqual({ kind: 'paired' })
+  })
+})
+
+describe('decideAutoPair: unknown report and settled report', () => {
+  it('holds while the first report is awaited, and pairs once the grace is over', () => {
+    expect(decideAutoPair(input({ report: null, awaitingReport: true }))).toEqual({ pair: false, why: 'awaiting-report' })
+    expect(decideAutoPair(input({ report: null, awaitingReport: false }))).toEqual({ pair: true })
+  })
+
+  it('holds a watch that keeps reporting the word it reported after this run paired it', () => {
+    const report = { paired: true, hubBase: 'https://other.example.test' }
+    const outcome = { kind: 'paired' as const, atMs: NOW - JUST_PAIRED_MS - 1 }
+    expect(decideAutoPair(input({ report, outcome }))).toEqual({ pair: true })
+    expect(decideAutoPair(input({ report, outcome, settledSignature: watchSignature(report) }))).toEqual({
+      pair: false,
+      why: 'paired',
+    })
   })
 })

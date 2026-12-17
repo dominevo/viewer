@@ -52,8 +52,7 @@ export function WatchPairingSection(): React.JSX.Element | null {
     <Section title={t('v2.settings.watchPair.title')} testID="watch-pairing-section">
       <Row
         icon={Watch}
-        label={t('v2.settings.watchPair.title')}
-        description={t(textKey)}
+        label={t(textKey)}
         testID="watch-pairing-state"
         last={row.kind === 'working'}
       />

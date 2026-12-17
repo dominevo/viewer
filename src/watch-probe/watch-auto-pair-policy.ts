@@ -14,6 +14,9 @@ export const RETRY_AFTER_FAILURE_MS = 10 * 60_000
 /** A watch that just paired may still be reported as unpaired by an older message on its way. */
 export const JUST_PAIRED_MS = 2 * 60_000
 
+/** After the link is up, how long the watch gets to report its pairing before it is treated as unknown-and-unpaired. */
+export const REPORT_GRACE_MS = 5_000
+
 /** Failures that cannot mend by waiting: they stop the retries until what the watch reports (or the hub) changes. */
 const STOPPING_FAILURES: ReadonlySet<PairingFailure> = new Set(['too-many', 'not-registered', 'not-a-session'])
 
@@ -125,9 +128,13 @@ export interface AutoPairInput {
   readonly outcome: StoredOutcome | null
   readonly working: boolean
   readonly nowMs: number
+  /** The watch has not reported yet and the grace for its first report has not run out: it is unknown, not unpaired. */
+  readonly awaitingReport: boolean
+  /** `watchSignature` of the first report after this run's own successful pairing; null before one. */
+  readonly settledSignature: string | null
 }
 
-export type WaitingFor = 'hub' | 'session' | 'watch-app' | 'busy'
+export type WaitingFor = 'hub' | 'session' | 'watch-app' | 'busy' | 'awaiting-report'
 export type Holding = 'paired' | 'just-paired' | 'cooling-down' | 'stopped'
 
 export type AutoPairDecision =
@@ -148,7 +155,14 @@ export function decideAutoPair(input: AutoPairInput, manual = false): AutoPairDe
   if (isPairedToHub(input.report, input.hubBases)) return { pair: false, why: 'paired' }
   if (input.report === null && input.outcome?.kind === 'paired') return { pair: false, why: 'paired' }
 
+  if (input.report === null && input.awaitingReport) return { pair: false, why: 'awaiting-report' }
+
   const { outcome, nowMs } = input
+  // The watch was paired in this run and has said where it stands since: the same word again is not news, whatever
+  // address it names (re-pairing would only mint another credential).
+  if (outcome?.kind === 'paired' && input.settledSignature === watchSignature(input.report)) {
+    return { pair: false, why: 'paired' }
+  }
   if (outcome?.kind === 'paired' && nowMs - outcome.atMs < JUST_PAIRED_MS) return { pair: false, why: 'just-paired' }
   if (outcome?.kind === 'failed') {
     if (STOPPING_FAILURES.has(outcome.reason) && outcome.watchSignature === watchSignature(input.report)) {

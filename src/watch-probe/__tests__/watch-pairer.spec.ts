@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { RETRY_AFTER_FAILURE_MS, type StoredOutcome, type WatchRowState } from '../watch-auto-pair-policy.js'
+import { JUST_PAIRED_MS, RETRY_AFTER_FAILURE_MS, type StoredOutcome, type WatchRowState } from '../watch-auto-pair-policy.js'
 import { createWatchPairer, type WatchPairerDeps } from '../watch-pairer.js'
 import type { PairingStatus } from '../watch-pairing.js'
 
 const HUB = 'https://hub.example.test'
-const READY = { hub: 'hub-1', connected: true, hubBases: [HUB] }
+const READY = { hub: 'hub-1', connected: true, getHubBases: () => [HUB] }
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 5; i += 1) await Promise.resolve()
 }
@@ -14,20 +14,33 @@ interface Harness {
   readonly run: ReturnType<typeof vi.fn<() => Promise<PairingStatus>>>
   readonly saved: StoredOutcome[]
   readonly rows: WatchRowState[]
+  /** Pending grace timers; `fireTimers` runs them once (bounded, no re-arming loop). */
+  readonly timers: Array<() => void>
   clock: number
+}
+
+function fireTimers(h: Harness): void {
+  const due = h.timers.splice(0)
+  for (const fn of due) fn()
 }
 
 function harness(stored: StoredOutcome | null = null, status: PairingStatus = { kind: 'paired' }): Harness {
   const saved: StoredOutcome[] = []
   const rows: WatchRowState[] = []
+  const timers: Array<() => void> = []
   const run = vi.fn<() => Promise<PairingStatus>>(async () => status)
   const h: Harness = {
     saved,
     rows,
     run,
+    timers,
     clock: 5_000_000,
     deps: {
       run,
+      startTimer: (fn) => {
+        timers.push(fn)
+        return () => void timers.splice(timers.indexOf(fn), 1)
+      },
       loadOutcome: async () => stored,
       saveOutcome: (_hub, outcome) => void saved.push(outcome),
       now: () => h.clock,
@@ -153,6 +166,84 @@ describe('createWatchPairer', () => {
     pairer.setInputs(READY)
     await flush()
     expect(h.run).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not re-pair after 2 minutes when the watch reports an origin outside the bases, unless the report changes', async () => {
+    const h = harness()
+    const pairer = await ready(h)
+    expect(h.run).toHaveBeenCalledTimes(1)
+    pairer.receive({ kind: 'watch-pair-state', paired: true, hubBase: 'https://other.example.test' })
+    h.clock += JUST_PAIRED_MS + 1
+    pairer.foreground()
+    pairer.receive(watchReady)
+    await flush()
+    expect(h.run).toHaveBeenCalledTimes(1)
+    pairer.receive(unpaired)
+    await flush()
+    expect(h.run).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads the hub addresses at each evaluation, not once', async () => {
+    const h = harness({ kind: 'paired', atMs: 5_000_000 })
+    let bases = [HUB]
+    const pairer = createWatchPairer(h.deps)
+    pairer.setInputs({ ...READY, getHubBases: () => bases })
+    await flush()
+    pairer.receive(watchReady)
+    pairer.receive({ kind: 'watch-pair-state', paired: true, hubBase: 'https://other.example.test' })
+    bases = [HUB, 'https://other.example.test']
+    h.clock += JUST_PAIRED_MS + 1
+    pairer.foreground()
+    await flush()
+    expect(h.run).not.toHaveBeenCalled()
+  })
+
+  it('waits for the first watch report before treating the watch as unknown: a report within the grace wins', async () => {
+    const h = harness()
+    const pairer = createWatchPairer(h.deps)
+    pairer.setInputs(READY)
+    await flush()
+    pairer.receive(watchReady)
+    await flush()
+    expect(h.run).not.toHaveBeenCalled()
+    pairer.receive({ kind: 'watch-pair-state', paired: true, hubBase: HUB })
+    fireTimers(h)
+    await flush()
+    expect(h.run).not.toHaveBeenCalled()
+  })
+
+  it('pairs once after the grace when the watch never reports', async () => {
+    const h = harness()
+    const pairer = createWatchPairer(h.deps)
+    pairer.setInputs(READY)
+    await flush()
+    pairer.receive(watchReady)
+    await flush()
+    expect(h.timers).toHaveLength(1)
+    fireTimers(h)
+    await flush()
+    expect(h.run).toHaveBeenCalledTimes(1)
+    fireTimers(h)
+    pairer.foreground()
+    await flush()
+    expect(h.run).toHaveBeenCalledTimes(1)
+  })
+
+  it('maps a throwing run to a failed outcome, never leaving it working', async () => {
+    const h = harness()
+    h.run.mockRejectedValue(new Error('boom'))
+    await ready(h)
+    expect(h.rows.at(-1)).toEqual({ kind: 'failed', reason: 'failed' })
+    expect(h.saved).toEqual([expect.objectContaining({ kind: 'failed', reason: 'failed' })])
+  })
+
+  it('cools down after a run that ends idle instead of firing again at once', async () => {
+    const h = harness(null, { kind: 'idle' })
+    const pairer = await ready(h)
+    pairer.foreground()
+    await flush()
+    expect(h.run).toHaveBeenCalledTimes(1)
+    expect(h.saved).toEqual([expect.objectContaining({ kind: 'failed' })])
   })
 
   it('reads the outcome of the new hub when the hub changes', async () => {

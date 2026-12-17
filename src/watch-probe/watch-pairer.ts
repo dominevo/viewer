@@ -11,6 +11,7 @@ import {
   decideAutoPair,
   parsePairingReport,
   parseWatchLink,
+  REPORT_GRACE_MS,
   watchRowState,
   watchSignature,
   type AutoPairInput,
@@ -26,7 +27,8 @@ export interface WatchPairerInputs {
   readonly hub: string | null
   /** Connected with a session. */
   readonly connected: boolean
-  readonly hubBases: readonly string[]
+  /** Read at every evaluation, never captured: the addresses the hub is reached at change while the app runs. */
+  readonly getHubBases: () => readonly string[]
 }
 
 export interface WatchPairerDeps {
@@ -35,6 +37,8 @@ export interface WatchPairerDeps {
   readonly loadOutcome: (hub: string) => Promise<StoredOutcome | null>
   readonly saveOutcome: (hub: string, outcome: StoredOutcome) => void
   readonly now: () => number
+  /** Runs `fn` once after `ms`; returns the cancel. */
+  readonly startTimer: (fn: () => void, ms: number) => () => void
   /** One line per attempt and outcome; never the grant. */
   readonly info: (message: string) => void
   readonly onChange: (row: WatchRowState) => void
@@ -54,7 +58,13 @@ export interface WatchPairer {
 const NO_LINK: WatchLink = { activated: false, installed: false }
 
 export function createWatchPairer(deps: WatchPairerDeps): WatchPairer {
-  let inputs: WatchPairerInputs = { hub: null, connected: false, hubBases: [] }
+  let inputs: WatchPairerInputs = { hub: null, connected: false, getHubBases: () => [] }
+  // The watch's first report gets a bounded grace after the link is up; silence after it means unknown-and-unpaired.
+  let grace: 'idle' | 'running' | 'over' = 'idle'
+  let cancelGrace: (() => void) | null = null
+  // Set by this run's own successful pairing; the first report after it is what "the same word again" is compared to.
+  let pairedThisRun = false
+  let settledSignature: string | null = null
   let link: WatchLink = NO_LINK
   let report: WatchPairingReport | null = null
   let outcome: StoredOutcome | null = null
@@ -69,9 +79,11 @@ export function createWatchPairer(deps: WatchPairerDeps): WatchPairer {
     connected: inputs.connected && inputs.hub !== null,
     link,
     report,
-    hubBases: inputs.hubBases,
+    hubBases: inputs.getHubBases(),
     outcome,
     working,
+    awaitingReport: grace !== 'over',
+    settledSignature,
   })
 
   const publish = (): void => {
@@ -83,19 +95,26 @@ export function createWatchPairer(deps: WatchPairerDeps): WatchPairer {
     failure = null
     publish()
     deps.info(`${manual ? 'manual' : 'automatic'} pairing attempt`)
-    const status = await deps.run()
+    let status: PairingStatus
+    try {
+      status = await deps.run()
+    } catch (error: unknown) {
+      deps.info(`pairing threw ${error instanceof Error ? error.message : 'unknown error'}`)
+      status = { kind: 'failed', reason: 'failed' }
+    }
     working = false
     const signature = watchSignature(report)
-    const next: StoredOutcome | null =
+    // A run that ended neither paired nor failed (idle/working) still cools down, or the next evaluation refires it.
+    const next: StoredOutcome =
       status.kind === 'paired'
         ? { kind: 'paired', atMs: deps.now() }
-        : status.kind === 'failed'
-          ? { kind: 'failed', reason: status.reason, atMs: deps.now(), watchSignature: signature }
-          : null
+        : { kind: 'failed', reason: status.kind === 'failed' ? status.reason : 'failed', atMs: deps.now(), watchSignature: signature }
     deps.info(`pairing outcome ${status.kind === 'failed' ? `failed ${status.reason}` : status.kind}`)
-    if (next !== null && !disposed && inputs.hub === hub) {
+    if (!disposed && inputs.hub === hub) {
       outcome = next
       failure = next.kind === 'failed' ? next.reason : null
+      pairedThisRun = next.kind === 'paired'
+      settledSignature = null
       deps.saveOutcome(hub, next)
     }
     publish()
@@ -111,6 +130,14 @@ export function createWatchPairer(deps: WatchPairerDeps): WatchPairer {
 
   const setLink = (next: WatchLink): void => {
     link = next
+    if (grace === 'idle' && report === null && link.activated && link.installed) {
+      grace = 'running'
+      cancelGrace = deps.startTimer(() => {
+        cancelGrace = null
+        grace = 'over'
+        evaluate()
+      }, REPORT_GRACE_MS)
+    }
     evaluate()
   }
 
@@ -121,6 +148,8 @@ export function createWatchPairer(deps: WatchPairerDeps): WatchPairer {
       if (hubChanged) {
         outcome = null
         failure = null
+        pairedThisRun = false
+        settledSignature = null
         loadedFor = null
         const hub = next.hub
         if (hub !== null) {
@@ -141,12 +170,18 @@ export function createWatchPairer(deps: WatchPairerDeps): WatchPairer {
       const nextReport = parsePairingReport(body)
       if (nextReport === null) return
       report = nextReport
+      cancelGrace?.()
+      cancelGrace = null
+      grace = 'over'
+      if (pairedThisRun && settledSignature === null) settledSignature = watchSignature(nextReport)
       evaluate()
     },
     foreground: () => evaluate(),
     pairAgain: () => evaluate(true),
     dispose() {
       disposed = true
+      cancelGrace?.()
+      cancelGrace = null
     },
   }
 }

@@ -7,7 +7,7 @@ import { log } from '../lib/logger.js'
 import { createWatchPairer, type WatchPairer } from './watch-pairer.js'
 import { currentHubBases, pairingEvents, pairWatchOnce } from './watch-pair-runner.js'
 import { loadPairingOutcome, savePairingOutcome, useWatchPairingStore } from './watch-pairing-store.js'
-import { parsePairingEvent } from './watch-pairing.js'
+import { bringUpWatchLink } from './watch-link-bootstrap.js'
 import { WATCH_PROBE_SCOPE } from './watch-probe-model.js'
 
 /**
@@ -35,21 +35,17 @@ export function useWatchAutoPair(): void {
       loadOutcome: loadPairingOutcome,
       saveOutcome: savePairingOutcome,
       now: Date.now,
+      startTimer: (fn, ms) => {
+        const id = setTimeout(fn, ms)
+        return () => clearTimeout(id)
+      },
       info: (message) => log.info(WATCH_PROBE_SCOPE, message),
       onChange: (row) => useWatchPairingStore.getState().setRow(row),
     })
     pairerRef.current = pairer
     useWatchPairingStore.getState().bind(pairer.pairAgain)
     void import('dominevo-push-kit').then(async (kit) => {
-      if (cancelled || !kit.isWatchProbeAvailable) return
-      unsubscribe = kit.subscribeWatchProbeResults((body) => {
-        const event = parsePairingEvent(body)
-        if (event !== null) pairingEvents.push(event)
-        else pairer.receive(body)
-      })
-      const link = await kit.activateWatchProbe()
-      // A native build older than `activated` does not say it; the session was activated then.
-      if (!cancelled) pairer.receive({ kind: 'watch-state', installed: link.installed, activated: link.activated })
+      unsubscribe = (await bringUpWatchLink(kit, { pushEvent: pairingEvents.push, receive: pairer.receive }, () => cancelled)) ?? undefined
     })
     return () => {
       cancelled = true
@@ -61,7 +57,7 @@ export function useWatchAutoPair(): void {
   }, [controller])
 
   useEffect(() => {
-    pairerRef.current?.setInputs({ hub, connected, hubBases: currentHubBases(controller) })
+    pairerRef.current?.setInputs({ hub, connected, getHubBases: () => currentHubBases(controller) })
   }, [controller, hub, connected])
 
   useEffect(() => {
