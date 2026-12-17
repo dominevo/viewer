@@ -1,31 +1,32 @@
 import Foundation
 
-/// 60 s of `after=<seq>` polling on the hub's signed jpeg-live plane: one request is one picture, answered 200 with
-/// `X-Frame-Seq`, or 304 / 204 when nothing newer came inside the server's poll window.
+/// 60 s of long-poll on the hub's live plane (`/addon/stream-broker/live/<camera>`), with the WATCH's own credential:
+/// one session, then `frame?sid&after=<seq>` until the time is up. A frame is 200 with `X-Frame-Seq`; 204 is the
+/// keepalive of an unchanged picture; 410 means open a new session. Never the phone's token.
 final class LongPollProbe: @unchecked Sendable {
   let id: String
   let title: String
 
-  init(id: String = "long-poll", title: String = "Long-poll, jpeg live") {
+  init(id: String = "long-poll", title: String = "Long-poll, live plane") {
     self.id = id
     self.title = title
   }
 
+  private static let width = 320
+  private static let fps = 2
+
   func run(config: ProbeConfig, holdSeconds: Int) async -> ProbeResult {
     var result = ProbeResult(id: id, title: title, status: .running)
-    if config.isExpired {
+    let camera = config.camera
+    guard await WatchHub.shared.record() != nil else {
       result.status = .fail
-      result.error = "the signed link expired; send the config again from the phone"
+      result.error = "not paired"
       return result
     }
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.timeoutIntervalForRequest = 15
-    configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-    let session = URLSession(configuration: configuration)
-    defer { session.finishTasksAndInvalidate() }
 
     let started = Date()
-    var seq = 0
+    var seq: Int?
+    var sid: String?
     var frames = 0
     var requests = 0
     var bytes = 0
@@ -39,28 +40,55 @@ final class LongPollProbe: @unchecked Sendable {
         cancelled = true
         break
       }
-      guard let url = config.liveURL(after: seq) else { break }
       requests += 1
-      do {
-        let (data, response) = try await session.data(from: url)
-        guard let http = response as? HTTPURLResponse else { continue }
+      let outcome: WatchHubResult
+      if let current = sid {
+        let after = seq
+        outcome = await WatchHub.shared.authorized { base, token in
+          WatchHubWire.liveFrameRequest(hub: base, token: token, cameraId: camera, sid: current, after: after)
+        }
+      } else {
+        outcome = await WatchHub.shared.authorized { base, token in
+          WatchHubWire.liveSessionRequest(hub: base, token: token, cameraId: camera, width: Self.width, fps: Self.fps)
+        }
+      }
+      switch outcome {
+      case .unpaired:
+        errors.append("unpaired")
+        result.error = "unpaired"
+        cancelled = true
+      case .unreachable:
+        errors.append("unreachable")
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+      case .response(let data, let http):
         statuses[http.statusCode, default: 0] += 1
-        if http.statusCode == 200 {
+        if sid == nil {
+          if http.statusCode == 200 || http.statusCode == 201, let opened = WatchHubWire.decodeLiveSession(data) {
+            sid = opened.sid
+          } else {
+            errors.append(Self.refusalText(http, data))
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+          }
+        } else if http.statusCode == 200 {
           frames += 1
           bytes += data.count
           arrivals.append(Date())
           if let raw = http.value(forHTTPHeaderField: "X-Frame-Seq"), let next = Int(raw) { seq = next }
-        } else if http.statusCode != 304 && http.statusCode != 204 {
-          if let refusal = http.value(forHTTPHeaderField: "X-Jpeg-Live-Refusal") { errors.append("refusal \(refusal)") }
-          try? await Task.sleep(nanoseconds: 2_000_000_000)
+        } else if http.statusCode == 410 {
+          sid = nil
+          seq = nil
+        } else if http.statusCode != 204 {
+          errors.append(Self.refusalText(http, data))
+          let retry = Int(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 2
+          try? await Task.sleep(nanoseconds: UInt64(min(max(retry, 1), 10)) * 1_000_000_000)
         }
-      } catch {
-        if Task.isCancelled {
-          cancelled = true
-          break
-        }
-        errors.append(ProbeText.describe(error))
-        try? await Task.sleep(nanoseconds: 2_000_000_000)
+      }
+      if cancelled { break }
+    }
+
+    if let closing = sid {
+      _ = await WatchHub.shared.authorized { base, token in
+        WatchHubWire.liveCloseRequest(hub: base, token: token, cameraId: camera, sid: closing)
       }
     }
 
@@ -77,8 +105,13 @@ final class LongPollProbe: @unchecked Sendable {
       ProbeMetric(name: "errors", value: "\(errors.count)"),
     ]
     if cancelled { result.metrics.append(ProbeMetric(name: "ended early", value: "yes")) }
-    result.error = errors.last
+    result.error = result.error ?? errors.last
     result.status = frames > 0 && errors.isEmpty && !cancelled ? .pass : .fail
     return result
+  }
+
+  private static func refusalText(_ http: HTTPURLResponse, _ data: Data) -> String {
+    let reason = WatchHubWire.decodeLiveRefusal(data, header: http.value(forHTTPHeaderField: "X-Live-Refusal"))?.reason
+    return "refusal \(http.statusCode) \(reason ?? "-")"
   }
 }

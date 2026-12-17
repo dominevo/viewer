@@ -47,23 +47,19 @@ enum ProbeText {
   }
 }
 
-/// What the phone hands the watch. A signed live path with a life of minutes, never a token.
+/// What the phone hands the watch for the probe: the hub address and the one camera the long-poll watches. Never a
+/// credential: the long-poll uses the watch's own (`WatchPairing`).
 struct ProbeConfig: Equatable {
   let hub: String
-  let path: String
-  /// Epoch milliseconds.
-  let exp: Double
+  let camera: Int
 
   init?(_ body: [String: Any]) {
-    guard let hub = body["hub"] as? String, let path = body["path"] as? String, let exp = body["exp"] as? Double,
-      path.hasPrefix("/"), URL(string: hub) != nil
+    guard let hub = body["hub"] as? String, let camera = (body["camera"] as? NSNumber)?.intValue, camera > 0,
+      URL(string: hub) != nil
     else { return nil }
     self.hub = hub
-    self.path = path
-    self.exp = exp
+    self.camera = camera
   }
-
-  var isExpired: Bool { Date().timeIntervalSince1970 * 1000 >= exp }
 
   /// `wss://host/trpc`: the hub's tRPC socket upgrades with no credential (a socket with no token stays open as an
   /// anonymous one), which is all a transport probe needs.
@@ -73,10 +69,6 @@ struct ProbeConfig: Equatable {
     parts.path = "/trpc"
     return parts.url
   }
-
-  func liveURL(after seq: Int) -> URL? {
-    URL(string: hub + path + "&after=\(seq)")
-  }
 }
 
 enum ProbeConstants {
@@ -85,10 +77,10 @@ enum ProbeConstants {
   static let holdSeconds = 60
 }
 
-/// The config survives a relaunch: the phone sends it once and the watch app may start much later.
+/// The (non-secret) config survives a relaunch: the phone sends it once and the watch app may start much later.
 enum ProbeConfigStore {
   static func save(_ config: ProbeConfig) {
-    UserDefaults.standard.set(["hub": config.hub, "path": config.path, "exp": config.exp], forKey: ProbeConstants.configDefaultsKey)
+    UserDefaults.standard.set(["hub": config.hub, "camera": config.camera], forKey: ProbeConstants.configDefaultsKey)
   }
 
   static func load() -> ProbeConfig? {

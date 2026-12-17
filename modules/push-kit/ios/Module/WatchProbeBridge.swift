@@ -5,7 +5,8 @@ import WatchConnectivity
 
 /// The phone end of the watch diagnostics probe (planning#1242): hands the watch its config over WatchConnectivity,
 /// receives the results it measured, and schedules the local notification the watch scene answers. A test tool.
-/// The config is the hub base URL and one short-lived signed live path; no token or credential ever goes to the watch.
+/// The probe config is the hub base URL and the camera to watch; the phone's own token never goes to the watch. The one
+/// credential that does cross is the single-use pairing grant (minutes of life) the watch redeems for its OWN token.
 public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   public static let shared = WatchProbeBridge()
   static let categoryId = "dominevo.watchprobe"
@@ -48,6 +49,20 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     return true
   }
 
+  /// Queues the pairing grant for the watch. `transferUserInfo` is delivered in order, once, even when the watch app is
+  /// not running (it is woken to receive it), and unlike the application context it does not linger as a stale value
+  /// holding a spent grant. A newer pairing replaces a queued older one.
+  func sendPairing(_ body: [String: Any]) -> Bool {
+    _ = activate()
+    let session = WCSession.default
+    guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return false }
+    for transfer in session.outstandingUserInfoTransfers where transfer.userInfo["kind"] as? String == "watch-pair" {
+      transfer.cancel()
+    }
+    _ = session.transferUserInfo(body)
+    return true
+  }
+
   /// A local notification with an image attachment and the probe category. It carries the config too, so the watch
   /// scene polls with a link as fresh as the notification. The user locks the phone so it mirrors to the watch.
   func scheduleNotification(config: [String: Any], title: String, body: String, delaySeconds: Double) async -> Bool {
@@ -64,7 +79,7 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     content.body = body
     content.categoryIdentifier = Self.categoryId
     content.userInfo = [
-      "probeHub": config["hub"] ?? "", "probePath": config["path"] ?? "", "probeExp": config["exp"] ?? 0,
+      "probeHub": config["hub"] ?? "", "probeCamera": config["camera"] ?? 0,
     ]
     if let attachment = try? Self.makeImageAttachment() { content.attachments = [attachment] }
     let request = UNNotificationRequest(
@@ -92,6 +107,12 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   public func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
   public func sessionDidBecomeInactive(_ session: WCSession) {}
   public func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+
+  /// A queued grant that could not be delivered: the phone cancels the pairing.
+  public func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
+    guard error != nil, userInfoTransfer.userInfo["kind"] as? String == "watch-pair" else { return }
+    onResult?(["kind": "watch-pair-undelivered", "pairingId": userInfoTransfer.userInfo["pairingId"] ?? ""])
+  }
 
   public func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { onResult?(message) }
   public func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) { onResult?(userInfo) }

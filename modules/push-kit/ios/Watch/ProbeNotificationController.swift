@@ -51,8 +51,7 @@ final class NotificationSceneModel: ObservableObject {
     let keys = content.userInfo.keys.compactMap { $0 as? String }.sorted()
     let attachments = content.attachments.count
     let hub = content.userInfo["probeHub"] as? String
-    let path = content.userInfo["probePath"] as? String
-    let exp = content.userInfo["probeExp"] as? Double
+    let camera = content.userInfo["probeCamera"] as? Int
     Task { @MainActor in
       var result = ProbeResult(id: "notif-content", title: "Notification content", status: .pass)
       result.metrics = [
@@ -61,7 +60,7 @@ final class NotificationSceneModel: ObservableObject {
       ]
       self.log.info("notification attachments=\(attachments) keys=\(keys.joined(separator: ","), privacy: .public)")
       self.publish(result)
-      if let hub, let path, let exp { self.configFromNotification = ProbeConfig(["hub": hub, "path": path, "exp": exp]) }
+      if let hub, let camera { self.configFromNotification = ProbeConfig(["hub": hub, "camera": camera]) }
       self.runScene()
     }
   }

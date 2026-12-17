@@ -2,7 +2,8 @@ import Foundation
 import WatchConnectivity
 import os
 
-/// The watch end of the phone link: receives the probe config, sends results back. No credential crosses it.
+/// The watch end of the phone link: receives the probe config and the one-time pairing grant, sends results back.
+/// The only credential that crosses is the grant (single use, minutes); the watch's own token is never sent anywhere.
 final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
   static let shared = ProbeLink()
   private let log = Logger(subsystem: "watchprobe", category: "link")
@@ -28,7 +29,32 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
     }
   }
 
+  /// The phone learns how a pairing ended: the outcome name and the pairing id, nothing else.
+  func sendPairingResult(pairingId: String, outcome: String) {
+    guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+    let body: [String: Any] = ["kind": "watch-pair-result", "pairingId": pairingId, "outcome": outcome]
+    if WCSession.default.isReachable {
+      WCSession.default.sendMessage(body, replyHandler: nil) { [log] error in
+        log.error("pair result failed: \(ProbeText.describe(error), privacy: .public)")
+      }
+    } else {
+      WCSession.default.transferUserInfo(body)
+    }
+  }
+
+  private var handledPairings = Set<String>()
+
   private func adopt(_ body: [String: Any]) {
+    if let grant = WatchPairingGrant(body) {
+      // A grant is single use: a duplicate delivery (message and queued transfer) must not redeem twice.
+      guard handledPairings.insert(grant.pairingId).inserted else { return }
+      Task {
+        let outcome = await WatchHub.shared.redeem(grant)
+        await WatchPairingStatus.shared.load()
+        sendPairingResult(pairingId: grant.pairingId, outcome: outcome)
+      }
+      return
+    }
     guard let config = ProbeConfig(body) else { return }
     ProbeConfigStore.save(config)
     DispatchQueue.main.async { self.configLoaded = true }
@@ -40,4 +66,5 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
 
   func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) { adopt(context) }
   func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { adopt(message) }
+  func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) { adopt(userInfo) }
 }

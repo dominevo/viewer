@@ -1,0 +1,140 @@
+import XCTest
+
+@testable import WatchCore
+
+final class WatchHubWireTests: XCTestCase {
+  private let hub = URL(string: "https://hub.example.com/base/")!
+  private let credential = WatchCredential(token: "tok", expiresAt: 5_000, refreshAfter: 3_000)
+
+  func testRefreshIsDueFromRefreshAfterAndWhenExpired() {
+    XCTAssertFalse(credential.refreshDue(nowMs: 2_999))
+    XCTAssertTrue(credential.refreshDue(nowMs: 3_000))
+    XCTAssertFalse(WatchHubWire.refreshNeeded(credential, nowMs: 2_000))
+    XCTAssertTrue(WatchHubWire.refreshNeeded(credential, nowMs: 3_001))
+    // A clock that jumped past expiry also asks, whatever refreshAfter says.
+    let odd = WatchCredential(token: "t", expiresAt: 1_000, refreshAfter: 9_000)
+    XCTAssertTrue(WatchHubWire.refreshNeeded(odd, nowMs: 1_500))
+  }
+
+  func testReportRespectsTheMinimumGap() {
+    XCTAssertTrue(WatchHubWire.reportAllowed(lastAttemptMs: nil, nowMs: 1))
+    XCTAssertFalse(WatchHubWire.reportAllowed(lastAttemptMs: 1_000, nowMs: 10_999))
+    XCTAssertTrue(WatchHubWire.reportAllowed(lastAttemptMs: 1_000, nowMs: 11_000))
+  }
+
+  func testPairAnswerDecodesAndRefusesAPartialBody() throws {
+    let body = """
+      {"deviceId":9,"credential":{"token":"t","expiresAt":2000,"refreshAfter":1000},"hubId":"h","hubName":"Home",
+       "mediaBase":{"public":"https://m.example.com","local":null}}
+      """
+    let answer = try XCTUnwrap(WatchHubWire.decodePair(Data(body.utf8)))
+    XCTAssertEqual(answer.deviceId, 9)
+    XCTAssertEqual(answer.credential, WatchCredential(token: "t", expiresAt: 2000, refreshAfter: 1000))
+    XCTAssertEqual(answer.mediaBase, WatchMediaBase(public: "https://m.example.com", local: nil))
+    XCTAssertNil(WatchHubWire.decodePair(Data(#"{"deviceId":9,"hubId":"h","hubName":"x"}"#.utf8)))
+    XCTAssertNil(WatchHubWire.decodePair(Data(#"{"deviceId":0,"credential":{"token":"t","expiresAt":1,"refreshAfter":1},"hubId":"h","hubName":"x","mediaBase":{}}"#.utf8)))
+  }
+
+  func testCredentialAnswerUnchangedAndRotated() {
+    XCTAssertEqual(
+      WatchHubWire.decodeCredential(Data(#"{"rotated":false,"expiresAt":77}"#.utf8)), .unchanged(expiresAt: 77))
+    let rotated = #"{"rotated":true,"expiresAt":9,"credential":{"token":"n","expiresAt":9,"refreshAfter":5}}"#
+    XCTAssertEqual(
+      WatchHubWire.decodeCredential(Data(rotated.utf8)), .rotated(WatchCredential(token: "n", expiresAt: 9, refreshAfter: 5)))
+    // rotated:true without a credential is not a rotation the watch can use.
+    XCTAssertNil(WatchHubWire.decodeCredential(Data(#"{"rotated":true,"expiresAt":9}"#.utf8)))
+  }
+
+  func testReportAnswers() {
+    XCTAssertEqual(WatchHubWire.decodeReport(Data(#"{"accepted":true}"#.utf8)), .accepted)
+    XCTAssertEqual(WatchHubWire.decodeReport(Data(#"{"accepted":false,"reason":"too-soon"}"#.utf8)), .tooSoon)
+    XCTAssertEqual(WatchHubWire.decodeReport(Data(#"{"accepted":false,"reason":"x"}"#.utf8)), .refused("x"))
+    XCTAssertNil(WatchHubWire.decodeReport(Data("nope".utf8)))
+  }
+
+  func testA401IsUnpairedExceptAStaleToken() {
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 200, refusalReason: nil), .ok)
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "revoked"), .unpaired)
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "invalid"), .unpaired)
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: nil), .unpaired)
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "expired"), .refreshAndRetry)
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "rotated"), .refreshAndRetry)
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 403, refusalReason: "scope"), .other)
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 503, refusalReason: nil), .other)
+  }
+
+  func testPairOutcomeNamesOnly() {
+    XCTAssertEqual(WatchHubWire.pairOutcome(status: 201, decoded: true), "paired")
+    XCTAssertEqual(WatchHubWire.pairOutcome(status: 201, decoded: false), "failed")
+    XCTAssertEqual(WatchHubWire.pairOutcome(status: 401, decoded: false), "invalid")
+    XCTAssertEqual(WatchHubWire.pairOutcome(status: 415, decoded: false), "badRequest")
+    XCTAssertEqual(WatchHubWire.pairOutcome(status: 500, decoded: false), "failed")
+    XCTAssertEqual(WatchHubWire.pairOutcome(status: nil, decoded: false), "unreachable")
+  }
+
+  func testRequestsCarryTheCredentialInTheHeaderOnly() throws {
+    let pair = try XCTUnwrap(
+      WatchHubWire.pairRequest(
+        hub: hub, grant: "dwp_x", installationId: "inst",
+        facts: .init(name: "W", model: "Watch", osName: "watchOS", osVersion: "11", appVersion: "1"), replaceDeviceId: nil))
+    XCTAssertEqual(pair.url?.path, "/base/addon/provider-personal-devices/watch/pair")
+    XCTAssertNil(pair.value(forHTTPHeaderField: "Authorization"))
+    let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(pair.httpBody)) as? [String: Any])
+    XCTAssertEqual(body["grant"] as? String, "dwp_x")
+    XCTAssertNil(body["replaceDeviceId"])
+
+    let refresh = try XCTUnwrap(WatchHubWire.credentialRequest(hub: hub, token: "tok"))
+    XCTAssertEqual(refresh.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+    XCTAssertNil(refresh.httpBody)
+
+    let frame = try XCTUnwrap(WatchHubWire.liveFrameRequest(hub: hub, token: "tok", cameraId: 12, sid: "s1", after: 4))
+    XCTAssertEqual(frame.url?.path, "/base/addon/stream-broker/live/12/frame")
+    XCTAssertEqual(frame.url?.query, "sid=s1&after=4")
+    XCTAssertEqual(frame.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+    XCTAssertFalse(frame.url?.absoluteString.contains("tok") ?? true)
+    let first = try XCTUnwrap(WatchHubWire.liveFrameRequest(hub: hub, token: "tok", cameraId: 12, sid: "s1", after: nil))
+    XCTAssertEqual(first.url?.query, "sid=s1")
+  }
+
+  func testReportBodyBoundsTheBatteryAndNamesTheState() throws {
+    let request = try XCTUnwrap(
+      WatchHubWire.reportRequest(
+        hub: hub, token: "tok",
+        report: .init(installationId: "i", atMs: 1_700_000_000_000, batteryPercent: 140, charging: true, foreground: true)))
+    let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: Any])
+    XCTAssertEqual((body["battery"] as? [String: Any])?["level"] as? Double, 100)
+    XCTAssertEqual(body["appState"] as? String, "foreground")
+    let bare = try XCTUnwrap(
+      WatchHubWire.reportRequest(
+        hub: hub, token: "tok", report: .init(installationId: "i", atMs: 1, batteryPercent: nil, charging: nil, foreground: nil)))
+    let bareBody = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(bare.httpBody)) as? [String: Any])
+    XCTAssertNil(bareBody["battery"])
+    XCTAssertNil(bareBody["appState"])
+  }
+
+  func testGrantFromThePhoneNeedsAGrantAndAUsableHub() {
+    let ok: [String: Any] = ["kind": "watch-pair", "pairingId": "p1", "grant": "dwp_abc", "hubs": ["https://h.example.com", "ftp://x"]]
+    XCTAssertEqual(WatchPairingGrant(ok)?.hubs, ["https://h.example.com"])
+    XCTAssertEqual(WatchPairingGrant(ok)?.name, "Apple Watch")
+    XCTAssertNil(WatchPairingGrant(["kind": "watch-pair", "pairingId": "p1", "grant": "nope", "hubs": ["https://h.example.com"]]))
+    XCTAssertNil(WatchPairingGrant(["kind": "watch-pair", "pairingId": "p1", "grant": "dwp_abc", "hubs": ["ftp://x"]]))
+    XCTAssertNil(WatchPairingGrant(["kind": "probe", "pairingId": "p1", "grant": "dwp_abc", "hubs": ["https://h.example.com"]]))
+  }
+
+  func testLiveBasesAreDistinctAndOrdered() {
+    let record = WatchPairingRecord(
+      deviceId: 1, hubId: "h", hubName: "n", hubBase: "https://a", mediaBase: WatchMediaBase(public: "https://a", local: "http://b"),
+      credential: credential)
+    XCTAssertEqual(record.liveBases, ["https://a", "http://b"])
+  }
+
+  func testLiveSessionAndRefusalDecode() {
+    let session = #"{"sid":"s","w":320,"fps":2,"slot":"low","ladder":{},"keepaliveMs":15000,"pollMs":8000}"#
+    XCTAssertEqual(WatchHubWire.decodeLiveSession(Data(session.utf8))?.pollMs, 8000)
+    XCTAssertNil(WatchHubWire.decodeLiveSession(Data(#"{"sid":"s"}"#.utf8)))
+    XCTAssertEqual(
+      WatchHubWire.decodeLiveRefusal(Data(#"{"reason":"expired","retryAfterS":3}"#.utf8), header: nil),
+      WatchLiveRefusal(reason: "expired", retryAfterS: 3))
+    XCTAssertEqual(WatchHubWire.decodeLiveRefusal(Data(), header: "revoked")?.reason, "revoked")
+  }
+}

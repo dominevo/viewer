@@ -2,18 +2,12 @@
  * The pure half of the watch diagnostics probe (planning#1242): what the phone hands the watch, and how a result the
  * watch measured is written to the log. Nothing here touches the network or the native module.
  *
- * The config is the hub base URL and ONE short-lived signed live path from `cameraStreams.getJpegLiveGrant`. It is
- * never the phone's token or any credential. Neither the base nor the path is ever logged.
+ * The config is the hub base URL and the id of the one camera the long-poll watches, on the live plane with the
+ * WATCH's own credential (planning#1282). It is never the phone's token or any credential. The base is never logged.
  */
 import type { WatchProbeConfig, WatchProbeResult } from 'dominevo-push-kit'
 
 export const WATCH_PROBE_SCOPE = 'watch:probe'
-
-/** The slice of the grant answer the watch needs. */
-export interface JpegLiveGrantLike {
-  readonly url: string
-  readonly expiresAt: number
-}
 
 /** `scheme://host[:port]` of the hub the phone is connected to, or null when it is not a web address. */
 export function hubBaseOf(serverUrl: string | null | undefined): string | null {
@@ -27,12 +21,11 @@ export function hubBaseOf(serverUrl: string | null | undefined): string | null {
   }
 }
 
-/** The watch config, or null when the hub address is unusable or the grant is not a root-relative path. */
-export function buildProbeConfig(serverUrl: string | null | undefined, grant: JpegLiveGrantLike): WatchProbeConfig | null {
+/** The watch config, or null when the hub address is unusable or the camera id is not a device id. */
+export function buildProbeConfig(serverUrl: string | null | undefined, cameraId: number): WatchProbeConfig | null {
   const hub = hubBaseOf(serverUrl)
-  if (hub === null || !grant.url.startsWith('/') || grant.url.startsWith('//')) return null
-  if (!Number.isFinite(grant.expiresAt)) return null
-  return { hub, path: grant.url, exp: grant.expiresAt }
+  if (hub === null || !Number.isSafeInteger(cameraId) || cameraId <= 0) return null
+  return { hub, camera: cameraId }
 }
 
 /** Anything URL-shaped in a text the watch sent is dropped before it is shown or logged. */

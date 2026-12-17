@@ -1,0 +1,328 @@
+import Foundation
+
+/// The pure half of the watch's own hub credential (planning#1282, watch v1 step S1): the shapes the hub answers, the
+/// requests the watch sends and the decisions taken on the answers. No network, no keychain, no UI: the same file
+/// compiles into the watch target and into `swift test`.
+///
+/// Every timestamp on the wire is epoch milliseconds.
+
+/// The watch's bearer token, when it ends and when to ask for the next.
+public struct WatchCredential: Codable, Equatable {
+  public let token: String
+  public let expiresAt: Double
+  public let refreshAfter: Double
+
+  public init(token: String, expiresAt: Double, refreshAfter: Double) {
+    self.token = token
+    self.expiresAt = expiresAt
+    self.refreshAfter = refreshAfter
+  }
+
+  /// The hub asks the watch to refresh from `refreshAfter` on.
+  public func refreshDue(nowMs: Double) -> Bool { nowMs >= refreshAfter }
+  public func expired(nowMs: Double) -> Bool { nowMs >= expiresAt }
+}
+
+public struct WatchMediaBase: Codable, Equatable {
+  public let `public`: String?
+  public let local: String?
+
+  public init(public: String?, local: String?) {
+    self.public = `public`
+    self.local = local
+  }
+}
+
+/// What the watch keeps after a successful pairing. One keychain item.
+public struct WatchPairingRecord: Codable, Equatable {
+  public let deviceId: Int
+  public let hubId: String
+  public let hubName: String
+  /// The hub address the grant was redeemed at: the first one the live calls try.
+  public let hubBase: String
+  public let mediaBase: WatchMediaBase
+  public var credential: WatchCredential
+
+  public init(
+    deviceId: Int, hubId: String, hubName: String, hubBase: String, mediaBase: WatchMediaBase,
+    credential: WatchCredential
+  ) {
+    self.deviceId = deviceId
+    self.hubId = hubId
+    self.hubName = hubName
+    self.hubBase = hubBase
+    self.mediaBase = mediaBase
+    self.credential = credential
+  }
+
+  /// Where a live call is tried, in order, each once: the address that paired, then the advertised ones.
+  public var liveBases: [String] {
+    var seen = Set<String>()
+    return [hubBase, mediaBase.local, mediaBase.public].compactMap { $0 }.filter { seen.insert($0).inserted }
+  }
+}
+
+/// The grant the phone hands over, from the property list WatchConnectivity delivers.
+public struct WatchPairingGrant: Equatable {
+  public static let kind = "watch-pair"
+  public let pairingId: String
+  public let grant: String
+  public let hubs: [String]
+  public let name: String
+
+  public init?(_ body: [String: Any]) {
+    guard body["kind"] as? String == Self.kind, let pairingId = body["pairingId"] as? String, !pairingId.isEmpty,
+      let grant = body["grant"] as? String, grant.hasPrefix("dwp_")
+    else { return nil }
+    let hubs = (body["hubs"] as? [String] ?? []).filter { WatchHubWire.hubURL($0) != nil }
+    guard !hubs.isEmpty else { return nil }
+    self.pairingId = pairingId
+    self.grant = grant
+    self.hubs = hubs
+    self.name = (body["name"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(120)) } ?? "Apple Watch"
+  }
+}
+
+public struct WatchPairAnswer: Equatable {
+  public let deviceId: Int
+  public let credential: WatchCredential
+  public let hubId: String
+  public let hubName: String
+  public let mediaBase: WatchMediaBase
+}
+
+public enum WatchCredentialAnswer: Equatable {
+  case unchanged(expiresAt: Double)
+  case rotated(WatchCredential)
+}
+
+public enum WatchReportAnswer: Equatable {
+  case accepted
+  case tooSoon
+  case refused(String)
+}
+
+/// One live session as the hub opened it. The snapped width and rate are what the picture is served at.
+public struct WatchLiveSession: Equatable {
+  public let sid: String
+  public let w: Int
+  public let fps: Int
+  public let keepaliveMs: Int
+  public let pollMs: Int
+}
+
+/// A refusal body of the live plane (`X-Live-Refusal`, JSON `{reason}`).
+public struct WatchLiveRefusal: Equatable {
+  public let reason: String
+  public let retryAfterS: Int?
+}
+
+/// What a Bearer call's status means for the credential.
+public enum WatchBearerVerdict: Equatable {
+  case ok
+  /// 401 `expired` / `rotated`: the token is stale; refresh once and retry.
+  case refreshAndRetry
+  /// Any other 401: the watch is no longer paired.
+  case unpaired
+  /// Anything else (403 scope, 404, 410, 429, 503, 5xx): not a credential matter.
+  case other
+}
+
+public enum WatchHubWire {
+  public static let reportMinGapMs: Double = 10_000
+  public static let liveClient = "watch"
+
+  /// `scheme://host[:port]` of an http(s) address, or nil.
+  public static func hubURL(_ raw: String) -> URL? {
+    guard let url = URL(string: raw), let scheme = url.scheme, scheme == "https" || scheme == "http", url.host != nil
+    else { return nil }
+    return url
+  }
+
+  // MARK: Requests
+
+  private static func request(_ base: URL, path: String, query: [URLQueryItem] = [], method: String) -> URLRequest? {
+    guard var parts = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
+    let prefix = parts.path.hasSuffix("/") ? String(parts.path.dropLast()) : parts.path
+    parts.path = prefix + path
+    parts.queryItems = query.isEmpty ? nil : query
+    guard let url = parts.url else { return nil }
+    var request = URLRequest(url: url)
+    request.httpMethod = method
+    request.cachePolicy = .reloadIgnoringLocalCacheData
+    return request
+  }
+
+  private static func json(_ request: URLRequest?, body: [String: Any]?, bearer: String?) -> URLRequest? {
+    guard var request else { return nil }
+    if let bearer { request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
+    if let body {
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+    }
+    return request
+  }
+
+  public struct DeviceFacts: Equatable {
+    public let name: String
+    public let model: String
+    public let osName: String
+    public let osVersion: String
+    public let appVersion: String
+
+    public init(name: String, model: String, osName: String, osVersion: String, appVersion: String) {
+      self.name = name
+      self.model = model
+      self.osName = osName
+      self.osVersion = osVersion
+      self.appVersion = appVersion
+    }
+  }
+
+  public static func pairRequest(
+    hub: URL, grant: String, installationId: String, facts: DeviceFacts, replaceDeviceId: Int?
+  ) -> URLRequest? {
+    var body: [String: Any] = [
+      "grant": grant, "installationId": installationId, "name": facts.name, "model": facts.model,
+      "osName": facts.osName, "osVersion": facts.osVersion, "appVersion": facts.appVersion,
+    ]
+    if let replaceDeviceId { body["replaceDeviceId"] = replaceDeviceId }
+    return json(
+      request(hub, path: "/addon/provider-personal-devices/watch/pair", method: "POST"), body: body, bearer: nil)
+  }
+
+  public static func credentialRequest(hub: URL, token: String) -> URLRequest? {
+    json(request(hub, path: "/addon/provider-personal-devices/watch/credential", method: "POST"), body: nil, bearer: token)
+  }
+
+  public struct ReportBody: Equatable {
+    public let installationId: String
+    public let atMs: Double
+    public let batteryPercent: Double?
+    public let charging: Bool?
+    public let foreground: Bool?
+
+    public init(installationId: String, atMs: Double, batteryPercent: Double?, charging: Bool?, foreground: Bool?) {
+      self.installationId = installationId
+      self.atMs = atMs
+      self.batteryPercent = batteryPercent
+      self.charging = charging
+      self.foreground = foreground
+    }
+  }
+
+  public static func reportRequest(hub: URL, token: String, report: ReportBody) -> URLRequest? {
+    var body: [String: Any] = ["installationId": report.installationId, "at": Int(report.atMs)]
+    if let level = report.batteryPercent, let charging = report.charging {
+      body["battery"] = ["level": min(100, max(0, level)), "charging": charging] as [String: Any]
+    }
+    if let foreground = report.foreground { body["appState"] = foreground ? "foreground" : "background" }
+    return json(
+      request(hub, path: "/addon/provider-personal-devices/watch/report", method: "POST"), body: body, bearer: token)
+  }
+
+  public static func liveSessionRequest(hub: URL, token: String, cameraId: Int, width: Int, fps: Int) -> URLRequest? {
+    let body: [String: Any] = ["w": width, "fps": fps, "slot": "low", "intent": "glance", "client": liveClient]
+    return json(
+      request(hub, path: "/addon/stream-broker/live/\(cameraId)/session", method: "POST"), body: body, bearer: token)
+  }
+
+  public static func liveFrameRequest(hub: URL, token: String, cameraId: Int, sid: String, after: Int?) -> URLRequest? {
+    var query = [URLQueryItem(name: "sid", value: sid)]
+    if let after { query.append(URLQueryItem(name: "after", value: String(after))) }
+    return json(
+      request(hub, path: "/addon/stream-broker/live/\(cameraId)/frame", query: query, method: "GET"), body: nil,
+      bearer: token)
+  }
+
+  public static func liveCloseRequest(hub: URL, token: String, cameraId: Int, sid: String) -> URLRequest? {
+    json(
+      request(
+        hub, path: "/addon/stream-broker/live/\(cameraId)/session", query: [URLQueryItem(name: "sid", value: sid)],
+        method: "DELETE"), body: nil, bearer: token)
+  }
+
+  // MARK: Answers
+
+  private static func object(_ data: Data) -> [String: Any]? {
+    (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+  }
+
+  private static func number(_ value: Any?) -> Double? { (value as? NSNumber)?.doubleValue }
+
+  private static func credential(_ value: Any?) -> WatchCredential? {
+    guard let raw = value as? [String: Any], let token = raw["token"] as? String, !token.isEmpty,
+      let expiresAt = number(raw["expiresAt"]), let refreshAfter = number(raw["refreshAfter"])
+    else { return nil }
+    return WatchCredential(token: token, expiresAt: expiresAt, refreshAfter: refreshAfter)
+  }
+
+  public static func decodePair(_ data: Data) -> WatchPairAnswer? {
+    guard let raw = object(data), let deviceId = (raw["deviceId"] as? NSNumber)?.intValue, deviceId > 0,
+      let credential = credential(raw["credential"]), let hubId = raw["hubId"] as? String,
+      let hubName = raw["hubName"] as? String
+    else { return nil }
+    let media = raw["mediaBase"] as? [String: Any]
+    return WatchPairAnswer(
+      deviceId: deviceId, credential: credential, hubId: hubId, hubName: hubName,
+      mediaBase: WatchMediaBase(public: media?["public"] as? String, local: media?["local"] as? String))
+  }
+
+  public static func decodeCredential(_ data: Data) -> WatchCredentialAnswer? {
+    guard let raw = object(data), let rotated = raw["rotated"] as? Bool else { return nil }
+    if rotated { return credential(raw["credential"]).map(WatchCredentialAnswer.rotated) }
+    return number(raw["expiresAt"]).map { WatchCredentialAnswer.unchanged(expiresAt: $0) }
+  }
+
+  public static func decodeReport(_ data: Data) -> WatchReportAnswer? {
+    guard let raw = object(data), let accepted = raw["accepted"] as? Bool else { return nil }
+    if accepted { return .accepted }
+    let reason = raw["reason"] as? String ?? "unspecified"
+    return reason == "too-soon" ? .tooSoon : .refused(reason)
+  }
+
+  public static func decodeLiveSession(_ data: Data) -> WatchLiveSession? {
+    guard let raw = object(data), let sid = raw["sid"] as? String, !sid.isEmpty,
+      let w = (raw["w"] as? NSNumber)?.intValue, let fps = (raw["fps"] as? NSNumber)?.intValue,
+      let keepaliveMs = (raw["keepaliveMs"] as? NSNumber)?.intValue, let pollMs = (raw["pollMs"] as? NSNumber)?.intValue
+    else { return nil }
+    return WatchLiveSession(sid: sid, w: w, fps: fps, keepaliveMs: keepaliveMs, pollMs: pollMs)
+  }
+
+  public static func decodeLiveRefusal(_ data: Data, header: String?) -> WatchLiveRefusal? {
+    let body = object(data)
+    guard let reason = body?["reason"] as? String ?? header else { return nil }
+    return WatchLiveRefusal(reason: reason, retryAfterS: (body?["retryAfterS"] as? NSNumber)?.intValue)
+  }
+
+  // MARK: Decisions
+
+  /// A 401 is the credential's: stale (`expired`, `rotated`) is refreshed and retried, anything else is unpaired.
+  public static func bearerVerdict(status: Int, refusalReason: String?) -> WatchBearerVerdict {
+    if (200..<300).contains(status) { return .ok }
+    guard status == 401 else { return .other }
+    return refusalReason == "expired" || refusalReason == "rotated" ? .refreshAndRetry : .unpaired
+  }
+
+  /// The watch asks again no sooner than the hub's minimum gap, whatever it was told last.
+  public static func reportAllowed(lastAttemptMs: Double?, nowMs: Double) -> Bool {
+    guard let lastAttemptMs else { return true }
+    return nowMs - lastAttemptMs >= reportMinGapMs
+  }
+
+  /// The watch's own refresh is due when the hub's `refreshAfter` has passed, or the token is already unusable.
+  public static func refreshNeeded(_ credential: WatchCredential, nowMs: Double) -> Bool {
+    credential.refreshDue(nowMs: nowMs) || credential.expired(nowMs: nowMs)
+  }
+
+  /// The result sent back to the phone. Outcome names only; never the grant, a token or an address.
+  public static func pairOutcome(status: Int?, decoded: Bool) -> String {
+    guard let status else { return "unreachable" }
+    switch status {
+    case 201: return decoded ? "paired" : "failed"
+    case 401: return "invalid"
+    case 400, 415: return "badRequest"
+    default: return "failed"
+    }
+  }
+}

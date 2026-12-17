@@ -951,7 +951,7 @@
       "tileShowImportanceHint": "Mostra il badge di importanza sulle schede degli eventi (quando è stata calcolata).",
       "watchProbe": {
         "title": "Diagnostica watch",
-        "hint": "Da eseguire una volta su un watch reale. Invia la configurazione, apri l'app Dominevo sul watch e premi Start; i risultati compaiono lì e qui nei log con ambito watch:probe.",
+        "hint": "Da eseguire una volta su un watch reale. Abbinalo, invia la configurazione, apri l'app Dominevo sul watch e premi Start; i risultati compaiono lì e qui nei log con ambito watch:probe.",
         "setup": "Preparazione",
         "watch": "Watch",
         "camera": "Telecamera",
@@ -966,10 +966,23 @@
         "notificationScheduled": "Programmata. Blocca ora il telefono così viene replicata sul watch.",
         "notificationTitle": "Prova watch",
         "notificationBody": "Blocca il telefono entro {{seconds}} secondi così questa notifica arriva sul watch.",
-        "noLink": "Impossibile ottenere un link live dall'hub.",
+        "noLink": "Nessun indirizzo hub o telecamera per la prova.",
         "failed": "Azione non riuscita.",
         "results": "Risultati dal watch",
-        "noResults": "Ancora nulla ricevuto"
+        "noResults": "Ancora nulla ricevuto",
+        "pair": "Abbina Apple Watch",
+        "pairing": "Abbinamento…",
+        "paired": "Watch abbinato. Ora ha un accesso proprio all'hub.",
+        "pairStatus": "Abbinamento",
+        "noHub": "Nessuna connessione all'hub.",
+        "notRegistered": "Registra prima questo telefono in Dispositivo personale.",
+        "notASession": "Accedi con il tuo account per abbinare un watch.",
+        "tooMany": "Troppi abbinamenti in sospeso. Riprova tra qualche minuto.",
+        "noWatchApp": "Nessun watch abbinato con l'app Dominevo installata.",
+        "undelivered": "L'abbinamento non è arrivato al watch.",
+        "expired": "L'abbinamento è scaduto. Riprova.",
+        "unreachable": "Il watch non ha raggiunto l'hub.",
+        "pairFailed": "Abbinamento non riuscito."
       }
     },
     "nc": {

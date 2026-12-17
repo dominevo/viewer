@@ -372,14 +372,22 @@ export async function pruneBucketImages(keep: readonly string[]): Promise<void> 
 // WatchConnectivity, schedules the local notification the watch scene answers, and reports what the watch measured.
 // Null on web, on Android and on a binary built before it existed: every function then does nothing.
 
-/** What the phone hands the watch: the hub base and ONE short-lived signed live path. Never a token. */
+/** What the phone hands the watch for the probe: the hub base and the camera the long-poll watches. Never a token. */
 export interface WatchProbeConfig {
   /** The hub base URL the watch dials (scheme, host, port). */
   readonly hub: string
-  /** Root-relative signed jpeg-live path, ending in the signature; the watch appends `&after=<seq>`. */
-  readonly path: string
-  /** Epoch ms the signed path stops working. */
-  readonly exp: number
+  /** The camera device id the live-plane long-poll watches, with the watch's own credential. */
+  readonly camera: number
+}
+
+/** The single-use grant the watch redeems for its own credential (planning#1282). */
+export interface WatchPairingHandover {
+  readonly pairingId: string
+  /** `dwp_…`; never logged. */
+  readonly grant: string
+  /** Hub base addresses the watch tries in order. */
+  readonly hubs: readonly string[]
+  readonly name: string
 }
 
 /** One probe result as the watch measured it. Strings only: it crossed WatchConnectivity as a property list. */
@@ -401,8 +409,9 @@ export interface WatchProbeState {
 interface WatchProbeNative {
   activate(): Promise<WatchProbeState>
   sendConfig(config: WatchProbeConfig): Promise<boolean>
+  sendPairing(body: Record<string, unknown>): Promise<boolean>
   scheduleTestNotification(config: WatchProbeConfig, title: string, body: string, delaySeconds: number): Promise<boolean>
-  addListener(event: 'onWatchProbeResult', listener: (body: WatchProbeResult) => void): RingSubscription
+  addListener(event: 'onWatchProbeResult', listener: (body: unknown) => void): RingSubscription
 }
 
 const watchProbeNative = requireOptionalNativeModule<WatchProbeNative>('WatchProbe')
@@ -421,6 +430,15 @@ export async function sendWatchProbeConfig(config: WatchProbeConfig): Promise<bo
   return (await watchProbeNative?.sendConfig(config)) === true
 }
 
+/**
+ * Queues the pairing grant for the watch (`transferUserInfo`: delivered once, in order, even while the watch app is not
+ * running). False when there is no paired watch with the app installed, or the queue refused it.
+ */
+export async function sendWatchPairing(handover: WatchPairingHandover): Promise<boolean> {
+  const body = { kind: 'watch-pair', pairingId: handover.pairingId, grant: handover.grant, hubs: [...handover.hubs], name: handover.name }
+  return (await watchProbeNative?.sendPairing(body)) === true
+}
+
 /** Schedules the local notification (image attachment, the probe category) that mirrors to the watch once the phone locks. */
 export async function scheduleWatchProbeNotification(
   config: WatchProbeConfig,
@@ -431,8 +449,8 @@ export async function scheduleWatchProbeNotification(
   return (await watchProbeNative?.scheduleTestNotification(config, title, body, delaySeconds)) === true
 }
 
-/** Subscribes to the results the watch sends; returns the unsubscribe. */
-export function subscribeWatchProbeResults(listener: (result: WatchProbeResult) => void): () => void {
+/** Subscribes to what the watch sends (probe results, pairing outcomes), untrusted; returns the unsubscribe. */
+export function subscribeWatchProbeResults(listener: (body: unknown) => void): () => void {
   if (watchProbeNative === null) return () => undefined
   const subscription = watchProbeNative.addListener('onWatchProbeResult', listener)
   return () => subscription.remove()

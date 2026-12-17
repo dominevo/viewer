@@ -951,7 +951,7 @@
       "logsShare": "Share logs",
       "watchProbe": {
         "title": "Watch diagnostics",
-        "hint": "Run once on a real watch. Send the config, open the Dominevo watch app and press Start; results are shown there and logged here under watch:probe.",
+        "hint": "Run once on a real watch. Pair it, send the config, open the Dominevo watch app and press Start; results are shown there and logged here under watch:probe.",
         "setup": "Setup",
         "watch": "Watch",
         "camera": "Camera",
@@ -966,10 +966,23 @@
         "notificationScheduled": "Scheduled. Lock the phone now so it mirrors to the watch.",
         "notificationTitle": "Watch probe",
         "notificationBody": "Lock the phone within {{seconds}} seconds so this mirrors to the watch.",
-        "noLink": "Could not get a live link from the hub.",
+        "noLink": "No hub address or camera for the probe.",
         "failed": "The action failed.",
         "results": "Results from the watch",
-        "noResults": "Nothing received yet"
+        "noResults": "Nothing received yet",
+        "pair": "Pair Apple Watch",
+        "pairing": "Pairing…",
+        "paired": "Watch paired. It now has its own access to the hub.",
+        "pairStatus": "Pairing",
+        "noHub": "No hub connection.",
+        "notRegistered": "Register this phone in Personal device first.",
+        "notASession": "Sign in with your account to pair a watch.",
+        "tooMany": "Too many pairings pending. Try again in a few minutes.",
+        "noWatchApp": "No paired watch with the Dominevo app installed.",
+        "undelivered": "The pairing could not reach the watch.",
+        "expired": "The pairing expired. Try again.",
+        "unreachable": "The watch could not reach the hub.",
+        "pairFailed": "Pairing failed."
       }
     },
     "nc": {

@@ -8,10 +8,14 @@ let package = Package(
   name: "PushKitCore",
   platforms: [.iOS(.v15), .macOS(.v12)],
   products: [
-    .library(name: "PushKitCore", targets: ["PushKitCore"])
+    .library(name: "PushKitCore", targets: ["PushKitCore"]),
+    .library(name: "WatchCore", targets: ["WatchCore"]),
   ],
   targets: [
     .target(name: "PushKitCore", path: "Core"),
+    // The pure half of the watch's own credential; the watch app compiles the same folder.
+    .target(name: "WatchCore", path: "WatchCore"),
+    .testTarget(name: "WatchCoreTests", dependencies: ["WatchCore"], path: "WatchCoreTests"),
     .testTarget(
       name: "PushKitCoreTests",
       dependencies: ["PushKitCore"],

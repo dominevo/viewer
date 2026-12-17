@@ -19,6 +19,9 @@ public final class WatchProbeModule: Module {
     AsyncFunction("sendConfig") { (config: [String: Any]) -> Bool in WatchProbeBridge.shared.sendConfig(config) }
       .runOnQueue(.main)
 
+    AsyncFunction("sendPairing") { (body: [String: Any]) -> Bool in WatchProbeBridge.shared.sendPairing(body) }
+      .runOnQueue(.main)
+
     AsyncFunction("scheduleTestNotification") {
       (config: [String: Any], title: String, body: String, delaySeconds: Double, promise: Promise) in
       Task {

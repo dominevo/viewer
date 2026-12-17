@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct DominevoWatchApp: App {
   @StateObject private var link = ProbeLink.shared
+  @Environment(\.scenePhase) private var scenePhase
 
   init() {
     ProbeLink.shared.activate()
@@ -16,6 +17,14 @@ struct DominevoWatchApp: App {
         NavigationStack { DiagnosticsView() }
       } else {
         PlaceholderView()
+      }
+    }
+    .onChange(of: scenePhase) { _, phase in
+      guard phase == .active || phase == .background else { return }
+      Task {
+        await WatchPairingStatus.shared.load()
+        if phase == .active { await WatchHub.shared.refreshIfDue() }
+        await WatchHub.shared.report(foreground: phase == .active)
       }
     }
     WKNotificationScene(controller: ProbeNotificationController.self, category: ProbeConstants.notificationCategory)

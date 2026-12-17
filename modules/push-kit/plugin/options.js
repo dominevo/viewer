@@ -303,7 +303,7 @@ function watchSpec(options) {
   return {
     name: options.watchName,
     bundleSuffix: options.watchBundleSuffix,
-    folders: ["Watch"],
+    folders: ["WatchCore", "Watch"],
     // Bundled media of the diagnostics probe (planning#1242): plain resources of the watch target.
     resourceFolders: ["WatchProbeResources"],
     infoPlist: watchInfoPlist(options),

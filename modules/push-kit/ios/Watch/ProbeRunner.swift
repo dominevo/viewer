@@ -69,7 +69,7 @@ final class ProbeRunner: ObservableObject {
   }
 
   private func runLongPoll(_ config: ProbeConfig) async {
-    publish(running("long-poll", "Long-poll, jpeg live"))
+    publish(running("long-poll", "Long-poll, live plane"))
     publish(await LongPollProbe().run(config: config, holdSeconds: ProbeConstants.holdSeconds))
   }
 

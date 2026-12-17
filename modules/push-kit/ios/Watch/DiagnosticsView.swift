@@ -4,11 +4,14 @@ import SwiftUI
 struct DiagnosticsView: View {
   @StateObject private var runner = ProbeRunner()
   @ObservedObject private var link = ProbeLink.shared
+  @ObservedObject private var pairing = WatchPairingStatus.shared
 
   var body: some View {
     List {
       Section {
         Text(link.configLoaded ? "Config received" : "No config yet: send it from the phone")
+          .font(.footnote)
+        Text(pairing.paired ? "Paired with the hub" : "Not paired: pair from the phone")
           .font(.footnote)
         Button(runner.busy ? "Stop" : "Start") {
           if runner.busy { runner.cancel() } else { runner.startAll() }
@@ -24,6 +27,7 @@ struct DiagnosticsView: View {
       }
     }
     .navigationTitle("Diagnostics")
+    .task { await pairing.load() }
   }
 }
 

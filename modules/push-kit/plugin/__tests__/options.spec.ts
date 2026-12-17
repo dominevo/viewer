@@ -229,7 +229,7 @@ describe('push kit plugin options', () => {
     it('shares the extensions app group and keychain group, and compiles only its own folder', () => {
       const options = resolveOptions({ ios }, { watch: true })
       expect(watchEntitlements(options)).toEqual(extensionEntitlements(options))
-      expect(watchSpec(options)?.folders).toEqual(['Watch'])
+      expect(watchSpec(options)?.folders).toEqual(['WatchCore', 'Watch'])
       expect(watchSpec(options)?.resourceFolders).toEqual(['WatchProbeResources'])
     })
 

@@ -120,7 +120,11 @@ const KNOWN_BROKEN = new Map()
  * answer — D315). Each entry must still be ABSENT from the published types:
  * the day the release carries it, this guard fails until the entry is deleted.
  */
-const AHEAD_OF_PUBLISHED = new Map([])
+const AHEAD_OF_PUBLISHED = new Map([
+  // The watch's own credential (planning#1282): the Pair Apple Watch action throws on a hub without it.
+  ['personalDeviceApp.createWatchPairing', 'planning#1282'],
+  ['personalDeviceApp.cancelWatchPairing', 'planning#1282'],
+])
 
 /**
  * Every helper in `cap-query.ts` that addresses a router by STRING.
