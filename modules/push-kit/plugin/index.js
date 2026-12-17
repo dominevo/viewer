@@ -29,6 +29,8 @@ const {
   extensionEntitlements,
   extensionSpecs,
   watchSpec,
+  watchLocalizedInfoPlist,
+  infoPlistStringsFile,
   watchEntitlements,
   watchAssetContents,
   widgetSpecs,
@@ -90,6 +92,17 @@ function withPushKit(config, props) {
     if (watch) {
       const watchDir = path.join(iosRoot, watch.name);
       fs.mkdirSync(watchDir, { recursive: true });
+      // The permission text comes from the app's locale catalogs: English is the base value, every shipped language
+      // gets its own InfoPlist.strings.
+      const localized = watchLocalizedInfoPlist(readLocaleCatalogs(cfg.modRequest.projectRoot));
+      if (!localized.en) throw new Error("push-kit: locales/en.json is required");
+      watch.infoPlist = { ...watch.infoPlist, ...localized.en };
+      watch.localizedInfoPlist = localized;
+      for (const [language, entries] of Object.entries(localized)) {
+        const lproj = path.join(watchDir, `${language}.lproj`);
+        fs.mkdirSync(lproj, { recursive: true });
+        fs.writeFileSync(path.join(lproj, "InfoPlist.strings"), infoPlistStringsFile(entries));
+      }
       fs.writeFileSync(path.join(watchDir, "Info.plist"), plist.build(watch.infoPlist));
       fs.writeFileSync(path.join(watchDir, `${watch.name}.entitlements`), plist.build(watchEntitlements(options)));
       await writeWatchAssets(watchDir, watch, path.resolve(cfg.modRequest.projectRoot, options.watchIcon));
@@ -121,6 +134,16 @@ function withPushKit(config, props) {
   });
 
   return withEasExtension(config, options);
+}
+
+/** `locales/<language>.json` of the app, parsed, keyed by language. */
+function readLocaleCatalogs(projectRoot) {
+  const dir = path.join(projectRoot, "locales");
+  const catalogs = {};
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
+    catalogs[file.slice(0, -".json".length)] = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+  }
+  return catalogs;
 }
 
 /** The app's PNG icon (`icon`; an Icon Composer bundle in `ios.icon` is no image file), or undefined. */

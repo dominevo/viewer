@@ -5461,5 +5461,47 @@
       "directors": "Directed by",
       "writers": "Written by"
     }
+  },
+  "native": {
+    "media": {
+      "live": "LIVE",
+      "gif": "GIF",
+      "clip": "Clip",
+      "audio": "Audio",
+      "unavailable": "Unavailable",
+      "gone": "No longer available",
+      "retry": "Retry"
+    },
+    "watch": {
+      "micUsage": "Dominevo uses the microphone to talk through a camera's speaker while you talk to it.",
+      "common": {
+        "pairWatch": "Pair this watch in the iPhone app",
+        "homeUnreachable": "Can't reach home",
+        "tapToRetry": "Tap to retry",
+        "playsOnPhone": "Plays on iPhone",
+        "loading": "Loading",
+        "connecting": "Connecting",
+        "missed": "Missed: {{event}}"
+      },
+      "talk": {
+        "talk": "Talk",
+        "stop": "Stop",
+        "busy": "Someone else is talking",
+        "busyRetry": "Someone else is talking · retry in {{seconds}} s",
+        "unavailable": "Talk unavailable",
+        "micDenied": "Allow the microphone in Settings",
+        "audioLost": "Audio interrupted"
+      },
+      "live": {
+        "tapForLive": "Tap for live",
+        "reconnecting": "Reconnecting",
+        "wake": "Tap to wake and go live",
+        "waking": "Waking up",
+        "wakingHint": "Up to 10 s",
+        "liveUnavailable": "Live unavailable",
+        "couldNotWake": "Did not wake up",
+        "lastPicture": "Last picture {{seconds}} s ago"
+      }
+    }
   }
 }

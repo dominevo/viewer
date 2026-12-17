@@ -98,6 +98,8 @@ export function extensionEntitlements(options: PushKitOptions): Entitlements
 export function extensionInfoPlist(options: PushKitOptions): Record<string, unknown>
 export function contentExtensionInfoPlist(options: PushKitOptions): Record<string, unknown>
 export function watchSpec(options: PushKitOptions): ExtensionSpec | null
+export function watchLocalizedInfoPlist(catalogs: Record<string, unknown>): Record<string, Record<string, string>>
+export function infoPlistStringsFile(entries: Record<string, string>): string
 export const WATCH_ASSET_CATALOG: string
 export function watchAssetContents(iconFileName: string): {
   catalog: Record<string, unknown>

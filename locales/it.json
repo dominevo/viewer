@@ -5461,5 +5461,47 @@
       "directors": "Regia di",
       "writers": "Scritto da"
     }
+  },
+  "native": {
+    "media": {
+      "live": "LIVE",
+      "gif": "GIF",
+      "clip": "Clip",
+      "audio": "Audio",
+      "unavailable": "Non disponibile",
+      "gone": "Non più disponibile",
+      "retry": "Riprova"
+    },
+    "watch": {
+      "micUsage": "Dominevo usa il microfono per parlare dall'altoparlante di una telecamera mentre le parli.",
+      "common": {
+        "pairWatch": "Abbina l'orologio dall'app su iPhone",
+        "homeUnreachable": "Casa non raggiungibile",
+        "tapToRetry": "Tocca per riprovare",
+        "playsOnPhone": "Si guarda su iPhone",
+        "loading": "Carico",
+        "connecting": "Connessione",
+        "missed": "Persa: {{event}}"
+      },
+      "talk": {
+        "talk": "Parla",
+        "stop": "Stop",
+        "busy": "Qualcun altro sta parlando",
+        "busyRetry": "Qualcun altro sta parlando · riprova tra {{seconds}} s",
+        "unavailable": "Voce non disponibile",
+        "micDenied": "Consenti il microfono nelle impostazioni",
+        "audioLost": "Audio interrotto"
+      },
+      "live": {
+        "tapForLive": "Tocca per il live",
+        "reconnecting": "Riconnessione",
+        "wake": "Tocca per svegliare e andare live",
+        "waking": "Riattivazione",
+        "wakingHint": "Fino a 10 s",
+        "liveUnavailable": "Live non disponibile",
+        "couldNotWake": "Non si è svegliata",
+        "lastPicture": "Ultima immagine {{seconds}} s fa"
+      }
+    }
   }
 }

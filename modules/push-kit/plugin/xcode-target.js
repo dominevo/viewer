@@ -232,6 +232,8 @@ function addWatchTarget(project, { options, spec, iosRoot, kitIosDir, version, b
   project.addFile("Info.plist", generatedGroup);
   project.addFile(`${name}.entitlements`, generatedGroup);
   if (spec.assetCatalog) addAssetCatalog(project, spec.assetCatalog, generatedGroup, target.uuid);
+  const languages = Object.keys(spec.localizedInfoPlist || {});
+  if (languages.length > 0) addInfoPlistStrings(project, languages, generatedGroup, target.uuid);
   attachToMainGroup(project, generatedGroup, name);
 
   const relativeKit = path.relative(iosRoot, kitIosDir).split(path.sep).join("/");
@@ -294,6 +296,30 @@ function addAssetCatalog(project, fileName, group, targetUuid) {
   const added = project.addResourceFile(fileName, { target: targetUuid }, group);
   if (!added) throw new Error(`push-kit: no file reference for ${fileName}`);
   project.pbxFileReferenceSection()[added.fileRef].lastKnownFileType = "folder.assetcatalog";
+}
+
+/**
+ * `InfoPlist.strings` as a localized variant group of THIS target's Resources phase: one `<language>.lproj` file per
+ * language, so the system picks the permission text by the device language. The phase is the watch target's own (the
+ * library would otherwise use the first target's), and the languages join the project's known regions.
+ */
+function addInfoPlistStrings(project, languages, group, targetUuid) {
+  const variant = project.pbxCreateVariantGroup("InfoPlist.strings");
+  for (const language of languages) {
+    const file = project.addResourceFile(`${language}.lproj/InfoPlist.strings`, { target: targetUuid, variantGroup: true }, variant);
+    if (!file) throw new Error(`push-kit: no file reference for ${language}.lproj/InfoPlist.strings`);
+    const reference = project.pbxFileReferenceSection()[file.fileRef];
+    reference.name = language;
+    reference.lastKnownFileType = "text.plist.strings";
+    project.addKnownRegion(language);
+  }
+  const entry = new PBXFile("InfoPlist.strings", { target: targetUuid });
+  entry.fileRef = variant;
+  entry.target = targetUuid;
+  entry.uuid = project.generateUuid();
+  project.addToPbxBuildFileSection(entry);
+  project.addToPbxResourcesBuildPhase(entry);
+  project.addToPbxGroup({ fileRef: variant, basename: "InfoPlist.strings" }, group);
 }
 
 function attachToMainGroup(project, groupKey, comment) {

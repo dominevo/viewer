@@ -201,6 +201,24 @@ describe('the watch app target in the project', () => {
     expect(names).toEqual(expect.arrayContaining(['probe-anim.gif', 'probe-clip.m4a', 'probe-clip.mp4', 'probe-tone-opus.caf']))
   })
 
+  it('localizes InfoPlist.strings as a variant group of the watch Resources phase only', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-watch-'))
+    const project = minimalProject(dir)
+    const localized = { en: { NSMicrophoneUsageDescription: 'x' }, it: { NSMicrophoneUsageDescription: 'y' } }
+    addWatchTarget(project, { options, spec: { ...spec, localizedInfoPlist: localized }, iosRoot: dir, kitIosDir: KIT, version: '1.0.0', buildNumber: '1' })
+    const objects = project.hash.project.objects
+    const variant = Object.values(objects.PBXVariantGroup).find((g) => typeof g === 'object') as { name: string; children: { comment: string }[] }
+    expect(String(variant.name)).toContain('InfoPlist.strings')
+    expect(variant.children.map((c) => c.comment).sort()).toEqual(['InfoPlist.strings', 'InfoPlist.strings'])
+    const refs = Object.values(objects.PBXFileReference).filter((r) => typeof r === 'object' && String((r as { path?: string }).path).includes('.lproj')) as { name: string }[]
+    expect(refs.map((r) => r.name).sort()).toEqual(['en', 'it'])
+    const watch = project.pbxTargetByName(`"${options.watchName}"`)
+    const phase = (target: { buildPhases: { value: string }[] }) => target.buildPhases.map((p) => objects.PBXResourcesBuildPhase[p.value]).find(Boolean)
+    const names = (target: { buildPhases: { value: string }[] }) => (phase(target)?.files ?? []).map((f: { comment: string }) => f.comment)
+    expect(names(watch).some((c: string) => c.startsWith('InfoPlist.strings'))).toBe(true)
+    expect(names(objects.PBXNativeTarget.A1).some((c: string) => c.startsWith('InfoPlist.strings'))).toBe(false)
+  })
+
   it('is embedded in the iOS app through the Watch content phase', () => {
     const project = build()
     const objects = project.hash.project.objects

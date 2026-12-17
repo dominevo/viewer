@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
 /// Why a talk attempt ended without the user's tap.
 public enum WatchTalkFailure: Equatable {
   /// No hub address answered, or too many chunks in a row were lost.
@@ -252,7 +256,7 @@ public struct WatchTalkMachine: Equatable {
   }
 }
 
-/// The talk button's words, en and it, like the rest of the watch (no catalog in this target).
+/// The talk button's words, from the app's locale files through `NativeText`.
 public enum WatchTalkText {
   public enum Label: Equatable {
     case talk, stop, opening, busy, unavailable, micDenied, pairWatch, audioLost
@@ -261,26 +265,19 @@ public enum WatchTalkText {
   }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
-    let italian = preferredLanguages.first.map { $0.lowercased().hasPrefix("it") } ?? false
-    switch (label, italian) {
-    case (.talk, true): return "Parla"
-    case (.talk, false): return "Talk"
-    case (.stop, true): return "Stop"
-    case (.stop, false): return "Stop"
-    case (.opening, true): return "Connessione"
-    case (.opening, false): return "Connecting"
-    case (.busy, true): return "Qualcun altro sta parlando"
-    case (.busy, false): return "Someone else is talking"
-    case (.unavailable, true): return "Voce non disponibile"
-    case (.unavailable, false): return "Talk unavailable"
-    case (.micDenied, true): return "Consenti il microfono nelle impostazioni"
-    case (.micDenied, false): return "Allow the microphone in Settings"
-    case (.pairWatch, true): return "Abbina l'orologio dall'app su iPhone"
-    case (.pairWatch, false): return "Pair this watch in the iPhone app"
-    case (.audioLost, true): return "Audio interrotto"
-    case (.audioLost, false): return "Audio interrupted"
-    case (.busyRetry(let seconds), true): return "Qualcun altro sta parlando · riprova tra \(seconds) s"
-    case (.busyRetry(let seconds), false): return "Someone else is talking · retry in \(seconds) s"
+    func t(_ key: String, _ values: [String: String] = [:]) -> String {
+      NativeText.text(key, values, preferredLanguages: preferredLanguages)
+    }
+    switch label {
+    case .talk: return t("watch.talk.talk")
+    case .stop: return t("watch.talk.stop")
+    case .opening: return t("watch.common.connecting")
+    case .busy: return t("watch.talk.busy")
+    case .unavailable: return t("watch.talk.unavailable")
+    case .micDenied: return t("watch.talk.micDenied")
+    case .pairWatch: return t("watch.common.pairWatch")
+    case .audioLost: return t("watch.talk.audioLost")
+    case .busyRetry(let seconds): return t("watch.talk.busyRetry", ["seconds": String(seconds)])
     }
   }
 

@@ -265,23 +265,14 @@ public enum MediaCache {
   }
 }
 
-/// Short texts of the content extension. Two languages, like `FallbackText`: the extension has no catalog.
+/// Short texts of the content extension, from the app's locale files through `NativeText`.
 public enum MediaText {
-  public enum Label { case live, gif, clip, audio, unavailable, gone, retry }
+  public enum Label: String { case live, gif, clip, audio, unavailable, gone, retry
+    var key: String { rawValue }
+  }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
-    let italian = preferredLanguages.first.map { $0.lowercased().hasPrefix("it") } ?? false
-    switch (label, italian) {
-    case (.live, _): return "LIVE"
-    case (.gif, _): return "GIF"
-    case (.clip, _): return "Clip"
-    case (.audio, _): return "Audio"
-    case (.unavailable, true): return "Non disponibile"
-    case (.unavailable, false): return "Unavailable"
-    case (.gone, true): return "Non più disponibile"
-    case (.gone, false): return "No longer available"
-    case (.retry, true): return "Riprova"
-    case (.retry, false): return "Retry"
-    }
+    NativeText.text("media.\(label.key)", preferredLanguages: preferredLanguages)
   }
+
 }

@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   appEntitlements,
@@ -13,6 +15,8 @@ import {
   watchEntitlements,
   watchInfoPlist,
   watchSpec,
+  watchLocalizedInfoPlist,
+  infoPlistStringsFile,
   widgetEntitlements,
   widgetSpecs,
 } from '../options'
@@ -226,6 +230,22 @@ describe('push kit plugin options', () => {
       expect(watchInfoPlist({ ...options, bundleIdentifier: 'app.example.viewer.dev' }).WKCompanionAppBundleIdentifier).toBe(
         'app.example.viewer.dev',
       )
+    })
+
+    it('takes its permission text from the locale catalogs, one InfoPlist.strings per language', () => {
+      const catalogs = Object.fromEntries(
+        ['en', 'it'].map((l) => [l, JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../../../locales/${l}.json`), 'utf8'))]),
+      )
+      const localized = watchLocalizedInfoPlist(catalogs)
+      expect(Object.keys(localized)).toEqual(['en', 'it'])
+      expect(localized.it.NSMicrophoneUsageDescription).not.toBe(localized.en.NSMicrophoneUsageDescription)
+      expect(localized.it.NSMicrophoneUsageDescription).toMatch(/microfono/)
+      // The plugin's own English fallback never drifts from the catalog the plugin overrides it with.
+      expect(watchInfoPlist(resolveOptions({ ios }, { watch: true })).NSMicrophoneUsageDescription).toBe(
+        localized.en.NSMicrophoneUsageDescription,
+      )
+      expect(() => watchLocalizedInfoPlist({ en: {} })).toThrow(/native.watch.micUsage/)
+      expect(infoPlistStringsFile({ K: 'a "b" \\ c\nd' })).toBe('"K" = "a \\"b\\" \\\\ c\\nd";\n')
     })
 
     it('shares the extensions app group and keychain group, and compiles only its own folder', () => {

@@ -348,6 +348,27 @@ function watchInfoPlist(options) {
   };
 }
 
+/**
+ * The watch's localized Info.plist strings, from the app's own locale catalogs (`native.watch.micUsage`), so the
+ * permission text follows the same translation flow as every other string. `catalogs` maps a language to its parsed
+ * `locales/<language>.json`; the result maps a language to the keys its `InfoPlist.strings` holds.
+ */
+function watchLocalizedInfoPlist(catalogs) {
+  const out = {};
+  for (const [language, catalog] of Object.entries(catalogs)) {
+    const text = catalog && catalog.native && catalog.native.watch && catalog.native.watch.micUsage;
+    if (typeof text !== "string" || text === "") throw new Error(`push-kit: locales/${language}.json has no native.watch.micUsage`);
+    out[language] = { NSMicrophoneUsageDescription: text };
+  }
+  return out;
+}
+
+/** The text of one `<language>.lproj/InfoPlist.strings`. */
+function infoPlistStringsFile(entries) {
+  const quote = (value) => `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
+  return Object.entries(entries).map(([key, value]) => `${quote(key)} = ${quote(value)};\n`).join("");
+}
+
 function watchEntitlements(options) {
   return extensionEntitlements(options);
 }
@@ -423,6 +444,8 @@ module.exports = {
   contentExtensionStoryboard,
   extensionSpecs,
   watchSpec,
+  watchLocalizedInfoPlist,
+  infoPlistStringsFile,
   watchAssetContents,
   WATCH_ASSET_CATALOG,
   watchInfoPlist,

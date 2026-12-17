@@ -178,7 +178,7 @@ public enum WatchLongLook {
   }
 }
 
-/// The watch's own short texts, en and it; the badges and the failure words come from `MediaText`.
+/// The watch's own short texts; the badges and the failure words come from `MediaText`.
 public enum WatchText {
   public enum Label: Equatable {
     case pairWatch, homeUnreachable, tapToRetry, playsOnPhone, loading
@@ -186,20 +186,16 @@ public enum WatchText {
   }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
-    let italian = preferredLanguages.first.map { $0.lowercased().hasPrefix("it") } ?? false
-    switch (label, italian) {
-    case (.pairWatch, true): return "Abbina l'orologio dall'app su iPhone"
-    case (.pairWatch, false): return "Pair this watch in the iPhone app"
-    case (.homeUnreachable, true): return "Casa non raggiungibile"
-    case (.homeUnreachable, false): return "Can't reach home"
-    case (.tapToRetry, true): return "Tocca per riprovare"
-    case (.tapToRetry, false): return "Tap to retry"
-    case (.playsOnPhone, true): return "Si guarda su iPhone"
-    case (.playsOnPhone, false): return "Plays on iPhone"
-    case (.loading, true): return "Carico"
-    case (.loading, false): return "Loading"
-    case (.missed(let event), true): return "Persa: \(event)"
-    case (.missed(let event), false): return "Missed: \(event)"
+    func t(_ key: String, _ values: [String: String] = [:]) -> String {
+      NativeText.text(key, values, preferredLanguages: preferredLanguages)
+    }
+    switch label {
+    case .pairWatch: return t("watch.common.pairWatch")
+    case .homeUnreachable: return t("watch.common.homeUnreachable")
+    case .tapToRetry: return t("watch.common.tapToRetry")
+    case .playsOnPhone: return t("watch.common.playsOnPhone")
+    case .loading: return t("watch.common.loading")
+    case .missed(let event): return t("watch.common.missed", ["event": event])
     }
   }
 

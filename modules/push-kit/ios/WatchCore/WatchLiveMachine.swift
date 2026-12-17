@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
 /// The live tile of the watch (planning#1282, N2): the states the pane shows and every transition between them. The
 /// poll loop and the network stay in the watch layer; this file decides what an answer means.
 public enum WatchLivePhase: Equatable {
@@ -166,7 +170,7 @@ public struct WatchLiveMachine: Equatable {
   }
 }
 
-/// The live tile's words, en and it (the badge "LIVE" and the failure words come from `MediaText`).
+/// The live tile's words (the badge "LIVE" and the failure words come from `MediaText`).
 public enum WatchLiveText {
   public enum Label: Equatable {
     case tapForLive, connecting, reconnecting, wake, waking, wakingHint, liveUnavailable, couldNotWake
@@ -174,26 +178,19 @@ public enum WatchLiveText {
   }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
-    let italian = preferredLanguages.first.map { $0.lowercased().hasPrefix("it") } ?? false
-    switch (label, italian) {
-    case (.tapForLive, true): return "Tocca per il live"
-    case (.tapForLive, false): return "Tap for live"
-    case (.connecting, true): return "Connessione"
-    case (.connecting, false): return "Connecting"
-    case (.reconnecting, true): return "Riconnessione"
-    case (.reconnecting, false): return "Reconnecting"
-    case (.wake, true): return "Tocca per svegliare e andare live"
-    case (.wake, false): return "Tap to wake and go live"
-    case (.waking, true): return "Riattivazione"
-    case (.waking, false): return "Waking up"
-    case (.wakingHint, true): return "Fino a 10 s"
-    case (.wakingHint, false): return "Up to 10 s"
-    case (.liveUnavailable, true): return "Live non disponibile"
-    case (.liveUnavailable, false): return "Live unavailable"
-    case (.couldNotWake, true): return "Non si è svegliata"
-    case (.couldNotWake, false): return "Did not wake up"
-    case (.lastPicture(let seconds), true): return "Ultima immagine \(seconds) s fa"
-    case (.lastPicture(let seconds), false): return "Last picture \(seconds) s ago"
+    func t(_ key: String, _ values: [String: String] = [:]) -> String {
+      NativeText.text(key, values, preferredLanguages: preferredLanguages)
+    }
+    switch label {
+    case .tapForLive: return t("watch.live.tapForLive")
+    case .connecting: return t("watch.common.connecting")
+    case .reconnecting: return t("watch.live.reconnecting")
+    case .wake: return t("watch.live.wake")
+    case .waking: return t("watch.live.waking")
+    case .wakingHint: return t("watch.live.wakingHint")
+    case .liveUnavailable: return t("watch.live.liveUnavailable")
+    case .couldNotWake: return t("watch.live.couldNotWake")
+    case .lastPicture(let seconds): return t("watch.live.lastPicture", ["seconds": String(seconds)])
     }
   }
 

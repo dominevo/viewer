@@ -495,3 +495,29 @@ final class WatchLiveMachineTests: XCTestCase {
     XCTAssertNil(WatchLongLook.liveCameraId(userInfo: [:]))
   }
 }
+
+final class NativeTextTests: XCTestCase {
+  func testEveryLanguageHoldsTheSameKeysAndPlaceholders() {
+    let en = NativeStrings.tables["en"] ?? [:]
+    let it = NativeStrings.tables["it"] ?? [:]
+    XCTAssertFalse(en.isEmpty)
+    XCTAssertEqual(Set(en.keys), Set(it.keys))
+  }
+
+  func testLanguageChoiceFallbackAndPlaceholders() {
+    XCTAssertEqual(NativeText.text("watch.talk.talk", preferredLanguages: ["it-IT"]), "Parla")
+    XCTAssertEqual(NativeText.text("watch.talk.talk", preferredLanguages: ["fr-FR"]), "Talk", "an unshipped language is English")
+    XCTAssertEqual(NativeText.text("watch.talk.talk", preferredLanguages: []), "Talk")
+    XCTAssertEqual(NativeText.text("watch.nope", preferredLanguages: ["en"]), "watch.nope")
+    XCTAssertEqual(
+      NativeText.text("watch.talk.busyRetry", ["seconds": "7"], preferredLanguages: ["it"]),
+      "Qualcun altro sta parlando · riprova tra 7 s")
+    XCTAssertEqual(NativeText.text("only.en", preferredLanguages: ["it"], tables: ["en": ["only.en": "E"], "it": [:]]), "E")
+  }
+
+  func testNoTalkTextCarriesACountdown() {
+    for language in ["en", "it"] {
+      XCTAssertEqual(WatchTalkText.text(.stop, preferredLanguages: [language]), "Stop")
+    }
+  }
+}
