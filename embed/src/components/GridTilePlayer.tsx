@@ -5,11 +5,19 @@ import {
   useDeviceWebrtc,
   type WebrtcTarget,
 } from '@dominevo/ui-library'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GridHighlightConfig, GridQuality, TileOverlayConfig } from '../embed/embed-grid-config'
 import { TileOverlayStacks } from './TileOverlayStacks'
 import { useStallWatchdog } from '../embed/use-stall-watchdog'
 import { emitDeviceLog } from '../embed/device-log'
+import { postLiveTiming } from '../embed/host-bridge'
+import {
+  createLiveTimingReporter,
+  timeOffer,
+  watchFirstFrame,
+  watchPeer,
+  type LiveTimingReporter,
+} from '../embed/live-timing'
 import { tileReconnectLog } from '../embed/tile-reconnect-log'
 import { drawsRemoveControl, resolveTileControls, type TileAction } from '../embed/tile-controls'
 import { fitInside, VIDEO_ASPECT } from '../embed/cell-fit'
@@ -175,6 +183,23 @@ export function GridTilePlayer({
 
   const highlightType = useTileHighlight(system, deviceId, highlight)
 
+  // Notification extension only: the steps of this open (offer, answer, ICE, first picture) go to its timeline
+  // (planning#1314). Observes, decides nothing; every other host gets null and the bridge untouched.
+  const timing = useMemo<LiveTimingReporter | null>(
+    () =>
+      notificationHost
+        ? createLiveTimingReporter({ deviceId, now: Date.now, post: postLiveTiming })
+        : null,
+    [notificationHost, deviceId],
+  )
+  const onTimedVideo = useCallback(
+    (el: HTMLVideoElement | null): void => {
+      setVideoEl(el)
+      if (el !== null && timing !== null) watchFirstFrame(el, timing)
+    },
+    [timing],
+  )
+
   /**
    * Stall watchdog — a FROZEN tile, which is not an errored one.
    *
@@ -212,12 +237,13 @@ export function GridTilePlayer({
       wasPlayingRef.current = true
       return
     }
+    if (playerState === 'error') timing?.failure('player', { state: playerState })
     if (wasPlayingRef.current && (playerState === 'disconnected' || playerState === 'error')) {
       wasPlayingRef.current = false
       const line = tileReconnectLog({ reason: 'player', playerState })
       emitDeviceLog(line.scope, line.msg, deviceId, line.data)
     }
-  }, [playerState, deviceId])
+  }, [playerState, deviceId, timing])
 
   // Notification extension: the viewer's tap on the live tile is the gesture, so audio starts with the picture. The
   // decision is taken ONCE, at the first `playing`, whatever the audio state then is: a mute the viewer makes later,
@@ -290,9 +316,26 @@ export function GridTilePlayer({
 
   // The player hands its auto-derived client hints as the LAST argument; the
   // bridge forwards them. See `grid-tile-offer.ts` for what dropping them cost.
-  const offerBridge = useMemo(
+  const baseBridge = useMemo(
     () => createTileOfferBridge(guardedOffer, webrtcTarget),
     [guardedOffer, webrtcTarget],
+  )
+  const streamMode = stream?.mode ?? 'pending'
+  const offerBridge = useMemo(() => {
+    if (timing === null) return baseBridge
+    const detail = () => ({ target: streamMode })
+    return {
+      handleOffer: timeOffer(baseBridge.handleOffer, timing, Date.now, detail),
+      reoffer: timeOffer(baseBridge.reoffer, timing, Date.now, detail),
+    }
+  }, [baseBridge, timing, streamMode])
+  const diagnosticsPeer = onPeerConnection
+  const onTimedPeer = useCallback(
+    (pc: RTCPeerConnection): void => {
+      diagnosticsPeer(pc)
+      if (timing !== null) watchPeer(pc, timing)
+    },
+    [diagnosticsPeer, timing],
   )
 
   // ── Control overlay (tap to reveal, auto-hide) ────────────────────────────
@@ -420,7 +463,7 @@ export function GridTilePlayer({
           <CameraStreamPlayer
             key={key}
             applyDownlinkProbe={applyDownlinkProbe}
-            onPeerConnection={onPeerConnection}
+            onPeerConnection={onTimedPeer}
             serverUrl={system.serverUrl}
             streamKey={key}
             autoPlay
@@ -435,7 +478,7 @@ export function GridTilePlayer({
             addIceCandidate={addIceCandidate}
             getIceCandidates={getIceCandidates}
             closeSession={closeSession}
-            onVideoElement={setVideoEl}
+            onVideoElement={onTimedVideo}
             onControlChannel={tilePlayback.bindChannel}
             // The host's nonce and the watchdog's are summed: either can
             // rebuild the session, and neither can cancel the other out.

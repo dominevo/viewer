@@ -24,6 +24,9 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   private var webView: WKWebView?
   private var liveOrigin: URL?
   private var liveLog: ((String) -> Void)?
+  /// The timeline of the live open in progress (tap to first picture) and where its lines go (planning#1314).
+  private var timeline: LiveTimeline?
+  private var timingSink: ((LiveTimeline.Line) -> Void)?
   /// What the live page asked of the session: sound on (`audible`), the voice going out (`talking`).
   private var audible = false
   private var talking = false
@@ -128,11 +131,17 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   /// The hub's watch-only live page, over the still image (when there is one)
   /// until the page has loaded. Non-persistent store: nothing the page keeps
   /// outlives the notification. A failed load leaves the still image visible.
-  func showLive(url: URL, stillFileURL: URL?, log: @escaping (String) -> Void) {
+  func showLive(
+    url: URL, stillFileURL: URL?, tapAt: Date, deviceId: Int?, log: @escaping (String) -> Void,
+    timing: @escaping (LiveTimeline.Line) -> Void
+  ) {
     reset()
     kind = .live
     liveLog = log
     liveOrigin = url
+    timingSink = timing
+    timeline = LiveTimeline(tapAt: tapAt, deviceId: deviceId)
+    mark("show-live")
     if let still = stillFileURL { imageView.image = MediaView.downsampled(still) }
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
@@ -141,6 +150,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     // The page is muted on purpose; its speaker button tells the extension, the only host a notification has.
     configuration.userContentController.add(WeakScriptHandler(self), name: LiveAudioMessage.handlerName)
     configuration.userContentController.add(WeakScriptHandler(self), name: LiveTalkMessage.handlerName)
+    configuration.userContentController.add(WeakScriptHandler(self), name: LiveTimeline.handlerName)
     liveLog?("live audio and talk handlers registered before load")
     let web = WKWebView(frame: bounds, configuration: configuration)
     web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -177,7 +187,30 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   /// Releases the player and the web view; called when the extension goes away.
   func tearDown() { reset() }
 
+  /// One step of the open, from the extension's side. Every line is written; the summary and failures flush.
+  private func mark(_ step: String, at date: Date = Date(), deviceId: Int? = nil, detail: [String: String] = [:]) {
+    guard let timeline, let sink = timingSink else { return }
+    for line in timeline.mark(step, at: date, deviceId: deviceId, detail: detail) { sink(line) }
+  }
+
+  func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    mark("nav-start")
+  }
+
+  func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+    mark("nav-redirect")
+  }
+
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    mark("nav-commit")
+  }
+
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    mark("failure", detail: ["step": "web-process", "reason": "terminated"])
+  }
+
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    mark("nav-finish")
     UIView.animate(withDuration: 0.2) { webView.alpha = 1 }
   }
 
@@ -200,6 +233,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
       return decisionHandler(.allow)
     }
     liveLog?("live navigation refused: " + (target.host ?? "no host"))
+    mark("failure", detail: ["step": "nav", "reason": "refused"])
     decisionHandler(.cancel)
   }
 
@@ -241,6 +275,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
 
   private func liveFailed(_ error: Error) {
     let code = (error as NSError).code
+    mark("failure", detail: ["step": "nav", "reason": "code \(code)"])
     guard imageView.image != nil else {
       liveLog?("live page failed to load and there is no still image, stage collapsed: \(code)")
       tearDown()
@@ -319,6 +354,11 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   /// The live page's speaker button. The session is taken BEFORE the page is told to unmute, so its first audio frame
   /// already has a route; a mute releases the session after the page went silent.
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    if message.name == LiveTimeline.handlerName {
+      guard kind == .live, message.frameInfo.isMainFrame, let step = LiveTimeline.parse(message.body) else { return }
+      mark(step.step, at: step.at, deviceId: step.deviceId, detail: step.detail)
+      return
+    }
     guard kind == .live, message.name == LiveAudioMessage.handlerName || message.name == LiveTalkMessage.handlerName else {
       liveLog?("live audio message ignored: not a live view or a foreign handler")
       return
@@ -385,7 +425,11 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     controls?.detach()
     controls?.removeFromSuperview()
     controls = nil
+    if let open = timeline, let sink = timingSink, let line = open.abandon(at: Date()) { sink(line) }
+    timeline = nil
+    timingSink = nil
     webView?.stopLoading()
+    webView?.configuration.userContentController.removeScriptMessageHandler(forName: LiveTimeline.handlerName)
     webView?.configuration.userContentController.removeScriptMessageHandler(forName: LiveAudioMessage.handlerName)
     webView?.configuration.userContentController.removeScriptMessageHandler(forName: LiveTalkMessage.handlerName)
     webView?.navigationDelegate = nil

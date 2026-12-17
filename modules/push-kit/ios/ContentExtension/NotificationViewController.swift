@@ -33,6 +33,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var liveURL: URL?
   /// `live/<cameraId>/<deliveryId>`: POSTed with the device credential when the live pane is shown.
   private var grantPath: String?
+  /// When the viewer asked for the live pane: the zero of its open timeline.
+  private var liveTapAt: Date?
   /// The hub slot that sent the notification on screen: the icon picks of THAT hub are the ones that apply.
   private var pushSlot: PushSlot = .legacy
   /// The device credential of the slot that opened this notification; every hub call of the view carries it.
@@ -337,10 +339,24 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     }
   }
 
+  /// The live pane with its open timeline (planning#1314): timed from the tap, every step written to the log and
+  /// the summary, and each failure, flushed at once because the process may be suspended right after.
+  private func showLive(_ url: URL, poster: URL?) {
+    mediaView.showLive(
+      url: url, stillFileURL: poster, tapAt: liveTapAt ?? Date(),
+      deviceId: grantPath.flatMap(LiveTimeline.deviceId(fromGrantPath:)),
+      log: { [log] message in log.warning(message) },
+      timing: { [log] line in
+        log.info(line.message, line.metadata)
+        if line.urgent { log.flush() }
+      })
+  }
+
   /// Live starts only here: the tile was tapped, or it is the only thing the push has. The still stays under it.
   private func startLive(poster: URL?) {
+    liveTapAt = Date()
     if let live = liveURL {
-      mediaView.showLive(url: live, stillFileURL: poster) { [log] message in log.warning(message) }
+      showLive(live, poster: poster)
     } else if let grant = grantPath {
       mediaView.showLoading(posterFileURL: poster)
       // The broker answers from a valid pass or the request already in flight, and asks the hub again only when
@@ -369,7 +385,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         if let live = outcome.liveURL {
           // The viewer chose another tile while the exchange ran: the live view waits for the next tap.
           guard self.session?.selectedID == "live" else { return }
-          self.mediaView.showLive(url: live, stillFileURL: self.posterFile()) { [log = self.log] in log.warning($0) }
+          self.showLive(live, poster: self.posterFile())
           self.refreshSize()
         } else if let failure = outcome.failure, announceFailure {
           let text = LiveGrant.message(for: failure)

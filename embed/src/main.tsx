@@ -1,3 +1,4 @@
+import './embed/live-timing-boot'
 import { createRoot } from 'react-dom/client'
 import { EmbedApp } from './EmbedApp.js'
 import './index.css'

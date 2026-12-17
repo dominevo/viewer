@@ -70,6 +70,8 @@ export const LIVE_AUDIO_HANDLER = 'dominevoLiveAudio'
 /** The extension's talk-back handler: told when the microphone session starts and ends, so it switches its audio
  *  session only while a voice is going out (planning#1298). Defined next to `LIVE_AUDIO_HANDLER`. */
 export const LIVE_TALK_HANDLER = 'dominevoLiveTalk'
+/** The extension's open-timing handler: every step of a live open is posted here (`live-timing.ts`, planning#1314). */
+export const LIVE_TIMING_HANDLER = 'dominevoLiveTiming'
 
 /** A script handler of the extension, or null: the one lookup both the predicate and the posts share. */
 function extensionHandler(name: string): object | null {
@@ -112,6 +114,11 @@ export function postLiveAudioToggle(deviceId: number, muted: boolean): boolean {
  *  session to recording while `talking`, and back afterwards. Returns whether a handler took it. */
 export function postLiveTalk(deviceId: number, talking: boolean): boolean {
   return postToExtension(LIVE_TALK_HANDLER, { deviceId, talking })
+}
+
+/** Report one step of the live open to the notification content extension. Returns whether a handler took it. */
+export function postLiveTiming(body: object): boolean {
+  return postToExtension(LIVE_TIMING_HANDLER, body)
 }
 
 /** Emit a host-bound message. RN WebView → `ReactNativeWebView.postMessage`;

@@ -1,0 +1,236 @@
+/**
+ * live-timing — the steps of one live open, reported to the iOS notification content extension (planning#1314).
+ *
+ * The extension times the open from the tap: it owns the web view's navigation steps and merges what the page
+ * reports here (offer sent, answer received, ICE connected, first picture) into ONE timeline per open, so the
+ * operator can see where the time goes. Every step carries `at`, the page's wall clock in epoch milliseconds; the
+ * extension runs on the same device clock and subtracts its tap time. Measurement only: nothing here decides.
+ *
+ * Only the extension defines the handler (`host-bridge.postLiveTiming`); the web, Android and the app's WebView
+ * get a no-op. A body carries step names, counts and candidate TYPES, never a URL, a token or an address.
+ */
+
+export type LiveTimingStep =
+  | 'embed-boot'
+  | 'offer-sent'
+  | 'answer-received'
+  | 'ice-connected'
+  | 'first-frame'
+  | 'retry'
+  | 'failure'
+
+export type LiveTimingDetail = Readonly<Record<string, string | number | boolean>>
+
+/** A step on the wire; `deviceId` is absent for the boot mark, which precedes the config. */
+export interface LiveTimingBody {
+  readonly step: LiveTimingStep
+  readonly at: number
+  readonly deviceId?: number
+  readonly detail: LiveTimingDetail
+}
+
+export interface LiveTimingReporter {
+  /** An offer left for the hub. The first is `offer-sent`; every later one is a `retry` carrying its attempt. */
+  offerSent(detail?: LiveTimingDetail): void
+  /** The hub answered. Only the first answer is a step; `ms` is how long the offer call took. */
+  answerReceived(ms: number): void
+  /** ICE reached connected. Once. */
+  iceConnected(detail?: LiveTimingDetail): void
+  /** The first picture was presented. Once. */
+  firstFrame(detail?: LiveTimingDetail): void
+  /** A step failed, named by `step` (`offer`, `ice`, `player`). Every failure is reported. */
+  failure(step: string, detail?: LiveTimingDetail): void
+}
+
+export interface LiveTimingDeps {
+  readonly deviceId: number
+  readonly now: () => number
+  readonly post: (body: LiveTimingBody) => boolean
+}
+
+export function createLiveTimingReporter(deps: LiveTimingDeps): LiveTimingReporter {
+  let offers = 0
+  let answered = false
+  let connected = false
+  let framed = false
+  const emit = (step: LiveTimingStep, detail: LiveTimingDetail = {}): void => {
+    deps.post({ step, at: deps.now(), deviceId: deps.deviceId, detail })
+  }
+  return {
+    offerSent(detail) {
+      offers += 1
+      if (offers === 1) emit('offer-sent', detail)
+      else emit('retry', { ...detail, attempt: offers })
+    },
+    answerReceived(ms) {
+      if (answered) return
+      answered = true
+      emit('answer-received', { ms: Math.round(ms) })
+    },
+    iceConnected(detail) {
+      if (connected) return
+      connected = true
+      emit('ice-connected', detail)
+    },
+    firstFrame(detail) {
+      if (framed) return
+      framed = true
+      emit('first-frame', detail)
+    },
+    failure(step, detail) {
+      emit('failure', { ...detail, step })
+    },
+  }
+}
+
+/** The boot mark: the page's script started. `pageMs` is the time since the page's own navigation began. */
+export function bootBody(now: number, pageMs: number): LiveTimingBody {
+  return { step: 'embed-boot', at: now, detail: { pageMs: Math.round(pageMs) } }
+}
+
+const MAX_REASON = 60
+
+/** A failure reason that is a short name, not a message that may carry an address. */
+export function failureReason(error: unknown): string {
+  const name = error instanceof Error ? error.name : typeof error
+  const text = error instanceof Error ? error.message : ''
+  // Take the first word-ish run only: a URL or host in a message is cut at the first separator.
+  const head = text.split(/[\s:/]/)[0] ?? ''
+  return `${name}${head === '' ? '' : `:${head}`}`.slice(0, MAX_REASON)
+}
+
+/**
+ * Wrap the offer call so its two ends are steps. The answer is timed from the call; a rejection is a failure of
+ * `offer` and is rethrown untouched, so the player's own retry and the low-profile fallback behave as before.
+ */
+export function timeOffer<A extends readonly unknown[], R>(
+  offer: (...args: A) => Promise<R>,
+  reporter: LiveTimingReporter,
+  now: () => number,
+  detail: () => LiveTimingDetail,
+): (...args: A) => Promise<R> {
+  return async (...args: A): Promise<R> => {
+    const started = now()
+    reporter.offerSent(detail())
+    try {
+      const result = await offer(...args)
+      reporter.answerReceived(now() - started)
+      return result
+    } catch (error) {
+      reporter.failure('offer', { reason: failureReason(error), ms: Math.round(now() - started) })
+      throw error
+    }
+  }
+}
+
+/** How the selected candidate pair reaches the hub: the one number that says whether the media is relayed. */
+export interface SelectedPair {
+  /** `relay` when either end is relayed, else `srflx` when either is reflexive, else `host`. */
+  readonly pair: 'relay' | 'srflx' | 'host' | 'unknown'
+  readonly localType: string
+  readonly remoteType: string
+  readonly protocol: string
+}
+
+interface StatsEntry {
+  readonly type?: unknown
+  readonly id?: unknown
+  readonly selectedCandidatePairId?: unknown
+  readonly nominated?: unknown
+  readonly state?: unknown
+  readonly selected?: unknown
+  readonly localCandidateId?: unknown
+  readonly remoteCandidateId?: unknown
+  readonly candidateType?: unknown
+  readonly protocol?: unknown
+}
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : 'unknown')
+
+function pairKind(local: string, remote: string): SelectedPair['pair'] {
+  if (local === 'relay' || remote === 'relay') return 'relay'
+  if (local === 'srflx' || remote === 'srflx' || local === 'prflx' || remote === 'prflx') return 'srflx'
+  if (local === 'host' || remote === 'host') return 'host'
+  return 'unknown'
+}
+
+/** Read the selected pair out of a stats report. `unknown` when the browser exposes no selection. */
+export function selectedPair(report: { forEach(cb: (entry: StatsEntry) => void): void }): SelectedPair {
+  const byId = new Map<string, StatsEntry>()
+  let selectedId: string | null = null
+  report.forEach((entry) => {
+    if (typeof entry.id === 'string') byId.set(entry.id, entry)
+    if (entry.type === 'transport' && typeof entry.selectedCandidatePairId === 'string') {
+      selectedId = entry.selectedCandidatePairId
+    }
+  })
+  let chosen: StatsEntry | undefined = selectedId === null ? undefined : byId.get(selectedId)
+  if (chosen === undefined) {
+    byId.forEach((entry) => {
+      const picked = entry.selected === true || (entry.nominated === true && entry.state === 'succeeded')
+      if (chosen === undefined && entry.type === 'candidate-pair' && picked) chosen = entry
+    })
+  }
+  if (chosen === undefined) return { pair: 'unknown', localType: 'unknown', remoteType: 'unknown', protocol: 'unknown' }
+  const local = byId.get(str(chosen.localCandidateId))
+  const remote = byId.get(str(chosen.remoteCandidateId))
+  const localType = str(local?.candidateType)
+  const remoteType = str(remote?.candidateType)
+  return { pair: pairKind(localType, remoteType), localType, remoteType, protocol: str(local?.protocol) }
+}
+
+/** The part of a peer connection this watches; a real `RTCPeerConnection` satisfies it. */
+export interface WatchedPeer {
+  readonly iceConnectionState: string
+  addEventListener(type: 'iceconnectionstatechange', listener: () => void): void
+  getStats(): Promise<{ forEach(cb: (entry: StatsEntry) => void): void }>
+}
+
+const watchedPeers = new WeakSet<object>()
+
+/** Report ICE reaching connected (with the pair) and ICE going down. A peer is watched once, however often it is handed in. */
+export function watchPeer(pc: WatchedPeer, reporter: LiveTimingReporter): void {
+  if (watchedPeers.has(pc)) return
+  watchedPeers.add(pc)
+  const onState = (): void => {
+    const state = pc.iceConnectionState
+    if (state === 'connected' || state === 'completed') {
+      void pc.getStats().then(
+        (report) => reporter.iceConnected({ ...selectedPair(report) }),
+        () => reporter.iceConnected({ pair: 'unknown' }),
+      )
+    } else if (state === 'failed' || state === 'disconnected') {
+      reporter.failure('ice', { state })
+    }
+  }
+  pc.addEventListener('iceconnectionstatechange', onState)
+  onState()
+}
+
+/** The part of a video element the first picture is read from. */
+export interface WatchedVideo {
+  readonly videoWidth: number
+  readonly videoHeight: number
+  requestVideoFrameCallback?: (cb: () => void) => number
+  addEventListener(type: 'playing' | 'resize', listener: () => void): void
+}
+
+const watchedVideos = new WeakSet<object>()
+
+/**
+ * Report the first PRESENTED frame with the resolution the hub actually sent. `requestVideoFrameCallback` fires when a
+ * frame is composited; without it the `playing` event stands in, taken once the video has a size.
+ */
+export function watchFirstFrame(video: WatchedVideo, reporter: LiveTimingReporter): void {
+  if (watchedVideos.has(video)) return
+  watchedVideos.add(video)
+  const report = (): void => {
+    if (video.videoWidth > 0) reporter.firstFrame({ width: video.videoWidth, height: video.videoHeight })
+  }
+  if (typeof video.requestVideoFrameCallback === 'function') {
+    video.requestVideoFrameCallback(report)
+    return
+  }
+  video.addEventListener('playing', report)
+  video.addEventListener('resize', report)
+}
