@@ -33,6 +33,9 @@ export type PairingEvent =
 /** The most hub addresses the watch is handed. */
 const MAX_HUBS = 4
 
+/** Events kept for a `wait` that has not started yet; an older one belongs to a pairing nobody waits on. */
+const MAX_UNCLAIMED_EVENTS = 4
+
 /** Reads what crossed WatchConnectivity as untrusted input: anything but a pairing event is null. */
 export function parsePairingEvent(body: unknown): PairingEvent | null {
   if (typeof body !== 'object' || body === null) return null
@@ -146,6 +149,7 @@ export async function runWatchPairing(deps: PairingDeps): Promise<PairingStatus>
   try {
     delivered = await deps.send({ pairingId: created.pairingId, grant: created.grant, hubs })
   } catch {
+    deps.warn('send pairing to the watch threw')
     delivered = false
   }
   if (!delivered) {
@@ -162,7 +166,11 @@ export async function runWatchPairing(deps: PairingDeps): Promise<PairingStatus>
     await cancel()
     return { kind: 'failed', reason: 'undelivered' }
   }
-  return statusOfOutcome(event.outcome)
+  // A grant the hub refused as `invalid` is already spent or gone; every other way of not ending paired leaves a live
+  // grant behind (watch unreachable, hub answered badly), and it is cancelled so it cannot be redeemed later.
+  const status = statusOfOutcome(event.outcome)
+  if (status.kind !== 'paired' && event.outcome !== 'invalid') await cancel()
+  return status
 }
 
 export interface PairingEvents {
@@ -182,6 +190,7 @@ export function createPairingEvents(now: () => number = Date.now): PairingEvents
       const waiter = waiting.get(event.pairingId)
       if (waiter === undefined) {
         seen.set(event.pairingId, event)
+        for (const stale of [...seen.keys()].slice(0, Math.max(0, seen.size - MAX_UNCLAIMED_EVENTS))) seen.delete(stale)
         return
       }
       waiting.delete(event.pairingId)

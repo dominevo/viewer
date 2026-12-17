@@ -55,6 +55,11 @@ const FAILURE_KEY: Record<PairingFailure, string> = {
   failed: 'v2.settings.watchProbe.pairFailed',
 }
 
+/** The tRPC client is an object of routers; anything else cannot be called. */
+function isClientRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 function pairingLine(status: PairingStatus, t: (key: string) => string): string | null {
   if (status.kind === 'idle') return null
   if (status.kind === 'working') return t('v2.settings.watchProbe.pairing')
@@ -109,7 +114,8 @@ export function WatchProbeSheet({ open, onClose }: { readonly open: boolean; rea
   const pairWatch = (): void => {
     const system = controller.getSystem()
     if (system === null || system === undefined) return setPairing({ kind: 'failed', reason: 'no-hub' })
-    const client = system.trpcClient as unknown as Record<string, unknown>
+    const client: unknown = system.trpcClient
+    if (!isClientRecord(client)) return setPairing({ kind: 'failed', reason: 'no-hub' })
     setPairing({ kind: 'working' })
     void (async (): Promise<void> => {
       const kit = await import('dominevo-push-kit')

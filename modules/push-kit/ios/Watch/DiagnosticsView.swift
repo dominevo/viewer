@@ -11,7 +11,7 @@ struct DiagnosticsView: View {
       Section {
         Text(link.configLoaded ? "Config received" : "No config yet: send it from the phone")
           .font(.footnote)
-        Text(pairing.paired ? "Paired with the hub" : "Not paired: pair from the phone")
+        Text(pairing.paired ? "Paired with the hub" : "Pair again from the iPhone")
           .font(.footnote)
         Button(runner.busy ? "Stop" : "Start") {
           if runner.busy { runner.cancel() } else { runner.startAll() }

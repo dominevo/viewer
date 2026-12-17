@@ -117,12 +117,33 @@ public struct WatchLiveRefusal: Equatable {
   public let retryAfterS: Int?
 }
 
+/// How one credential refresh ended, as the callers see it.
+public enum WatchRefreshOutcome: Equatable {
+  /// The held credential is usable (refreshed now, not due, or refreshed by someone else meanwhile).
+  case refreshed
+  /// No answer or an answer that is no verdict (network, 5xx, undecodable): keep the record, try later.
+  case transientFailure
+  /// The hub refused the credential: the watch is no longer paired.
+  case unpaired
+}
+
+/// What the hub's answer to one `/watch/credential` call means for the record.
+public enum WatchRefreshStep: Equatable {
+  /// Store the answer.
+  case apply
+  /// The record changed while the call was in flight: another refresh won, drop this answer, unpair nothing.
+  case superseded
+  case transient
+  case unpair
+}
+
 /// What a Bearer call's status means for the credential.
 public enum WatchBearerVerdict: Equatable {
   case ok
-  /// 401 `expired` / `rotated`: the token is stale; refresh once and retry.
-  case refreshAndRetry
-  /// Any other 401: the watch is no longer paired.
+  /// 401 `rotated`: the call carried an old token. Retry once with the newer one if the keychain holds it, else unpair.
+  case staleToken
+  /// Any other 401 (`expired`, `revoked`, `scope`, `invalid`, unknown): the watch must be paired again. There is no
+  /// refresh-and-retry: the refresh authenticates with the same token and would be refused the same way.
   case unpaired
   /// Anything else (403 scope, 404, 410, 429, 503, 5xx): not a credential matter.
   case other
@@ -291,17 +312,36 @@ public enum WatchHubWire {
 
   public static func decodeLiveRefusal(_ data: Data, header: String?) -> WatchLiveRefusal? {
     let body = object(data)
-    guard let reason = body?["reason"] as? String ?? header else { return nil }
+    // The header is always present on the live plane; the body reason is the fallback.
+    guard let reason = header ?? body?["reason"] as? String else { return nil }
     return WatchLiveRefusal(reason: reason, retryAfterS: (body?["retryAfterS"] as? NSNumber)?.intValue)
   }
 
   // MARK: Decisions
 
-  /// A 401 is the credential's: stale (`expired`, `rotated`) is refreshed and retried, anything else is unpaired.
+  /// A 401 is the credential's: `rotated` may be a superseded token, anything else is unpaired.
   public static func bearerVerdict(status: Int, refusalReason: String?) -> WatchBearerVerdict {
     if (200..<300).contains(status) { return .ok }
     guard status == 401 else { return .other }
-    return refusalReason == "expired" || refusalReason == "rotated" ? .refreshAndRetry : .unpaired
+    return refusalReason == "rotated" ? .staleToken : .unpaired
+  }
+
+  /// The hub's answer to a credential refresh. `sentToken` is the token the call carried, `heldToken` the one the
+  /// keychain holds when the answer arrives: when they differ a concurrent refresh already replaced it, so a 401
+  /// "rotated" is the loser's own stale token and must neither unpair nor overwrite the newer record.
+  public static func refreshStep(status: Int?, decoded: Bool, sentToken: String, heldToken: String?) -> WatchRefreshStep {
+    guard let heldToken else { return .unpair }
+    if heldToken != sentToken { return .superseded }
+    guard let status else { return .transient }
+    if status == 401 { return .unpair }
+    return status == 200 && decoded ? .apply : .transient
+  }
+
+  /// After a stale-token 401 on a Bearer call: if the keychain already holds a newer token, retry with it instead of
+  /// refreshing again.
+  public static func retryWithoutRefresh(sentToken: String, heldToken: String?) -> Bool {
+    guard let heldToken else { return false }
+    return heldToken != sentToken
   }
 
   /// The watch asks again no sooner than the hub's minimum gap, whatever it was told last.

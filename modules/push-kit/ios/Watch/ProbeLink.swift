@@ -42,12 +42,23 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
     }
   }
 
-  private var handledPairings = Set<String>()
+  /// The pairing ids already redeemed, newest last. Kept across launches: a queued transfer can be delivered again
+  /// after a relaunch, and a grant is single use. Ids are not secrets, so UserDefaults is fine; the list is bounded.
+  private static let handledKey = "watch.pairing.handled"
+  private static let handledLimit = 16
+
+  private func firstSighting(of pairingId: String) -> Bool {
+    var handled = UserDefaults.standard.stringArray(forKey: Self.handledKey) ?? []
+    guard !handled.contains(pairingId) else { return false }
+    handled.append(pairingId)
+    UserDefaults.standard.set(Array(handled.suffix(Self.handledLimit)), forKey: Self.handledKey)
+    return true
+  }
 
   private func adopt(_ body: [String: Any]) {
     if let grant = WatchPairingGrant(body) {
       // A grant is single use: a duplicate delivery (message and queued transfer) must not redeem twice.
-      guard handledPairings.insert(grant.pairingId).inserted else { return }
+      guard firstSighting(of: grant.pairingId) else { return }
       Task {
         let outcome = await WatchHub.shared.redeem(grant)
         await WatchPairingStatus.shared.load()

@@ -53,6 +53,25 @@ describe('runWatchPairing', () => {
     expect(d.cancel).toHaveBeenCalledWith('p1')
   })
 
+  it.each(['unreachable', 'failed', 'badRequest'])('cancels a live grant when the watch ends %s', async (outcome) => {
+    const d = deps({ awaitEvent: async (pairingId): Promise<PairingEvent> => ({ kind: 'result', pairingId, outcome }) })
+    expect((await runWatchPairing(d)).kind).toBe('failed')
+    expect(d.cancel).toHaveBeenCalledWith('p1')
+  })
+
+  it('leaves a grant the hub called invalid alone: it is already spent', async () => {
+    const d = deps({ awaitEvent: async (pairingId): Promise<PairingEvent> => ({ kind: 'result', pairingId, outcome: 'invalid' }) })
+    expect(await runWatchPairing(d)).toEqual({ kind: 'failed', reason: 'expired' })
+    expect(d.cancel).not.toHaveBeenCalled()
+  })
+
+  it('logs a send that throws, without the grant', async () => {
+    const d = deps({ send: vi.fn(async () => Promise.reject(new Error('boom dwp_secret'))) })
+    expect(await runWatchPairing(d)).toEqual({ kind: 'failed', reason: 'no-watch' })
+    expect(d.warn).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(vi.mocked(d.warn).mock.calls)).not.toContain('dwp_secret')
+  })
+
   it('maps the hub refusals to short reasons and never sends', async () => {
     for (const [code, reason] of [
       ['personal-device.not-a-session', 'not-a-session'],
@@ -115,6 +134,13 @@ describe('createPairingEvents', () => {
     const events = createPairingEvents(() => 0)
     events.push({ kind: 'result', pairingId: 'p', outcome: 'paired' })
     expect(await events.wait('p', 1_000)).toEqual({ kind: 'result', pairingId: 'p', outcome: 'paired' })
+  })
+
+  it('forgets words nobody waits for, oldest first', async () => {
+    const events = createPairingEvents(() => 0)
+    for (const id of ['a', 'b', 'c', 'd', 'e']) events.push({ kind: 'undelivered', pairingId: id })
+    expect(await events.wait('a', 0)).toBeNull()
+    expect(await events.wait('e', 0)).toEqual({ kind: 'undelivered', pairingId: 'e' })
   })
 
   it('resolves a waiting call and times out with null', async () => {

@@ -57,8 +57,9 @@ final class WatchHubWireTests: XCTestCase {
     XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "revoked"), .unpaired)
     XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "invalid"), .unpaired)
     XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: nil), .unpaired)
-    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "expired"), .refreshAndRetry)
-    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "rotated"), .refreshAndRetry)
+    // Only a rotated token can be a superseded one; an expired token cannot refresh itself, so it is a re-pair.
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "expired"), .unpaired)
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "rotated"), .staleToken)
     XCTAssertEqual(WatchHubWire.bearerVerdict(status: 403, refusalReason: "scope"), .other)
     XCTAssertEqual(WatchHubWire.bearerVerdict(status: 503, refusalReason: nil), .other)
   }
@@ -136,5 +137,45 @@ final class WatchHubWireTests: XCTestCase {
       WatchHubWire.decodeLiveRefusal(Data(#"{"reason":"expired","retryAfterS":3}"#.utf8), header: nil),
       WatchLiveRefusal(reason: "expired", retryAfterS: 3))
     XCTAssertEqual(WatchHubWire.decodeLiveRefusal(Data(), header: "revoked")?.reason, "revoked")
+  }
+
+  // MARK: Refresh decisions
+
+  func testATransientRefreshFailureIsNotAnUnpair() {
+    // No answer at all, a 5xx, a gateway page and a 200 that does not decode all keep the record.
+    for (status, decoded) in [(nil, false), (500, false), (502, false), (503, false), (200, false), (404, false)] as [(Int?, Bool)] {
+      XCTAssertEqual(
+        WatchHubWire.refreshStep(status: status, decoded: decoded, sentToken: "a", heldToken: "a"), .transient,
+        "status \(String(describing: status))")
+    }
+  }
+
+  func testOnlyA401OfTheHeldTokenUnpairs() {
+    XCTAssertEqual(WatchHubWire.refreshStep(status: 401, decoded: false, sentToken: "a", heldToken: "a"), .unpair)
+    XCTAssertEqual(WatchHubWire.refreshStep(status: 200, decoded: true, sentToken: "a", heldToken: "a"), .apply)
+    // The record is gone (unpaired meanwhile): nothing to refresh.
+    XCTAssertEqual(WatchHubWire.refreshStep(status: 200, decoded: true, sentToken: "a", heldToken: nil), .unpair)
+  }
+
+  func testARotatedAnswerAfterAConcurrentRefreshNeitherUnpairsNorOverwrites() {
+    // Two callers sent token "a"; the first stored "b". The second's 401 (token already rotated) or its own 200
+    // arrives while the keychain holds "b": drop it, keep "b".
+    XCTAssertEqual(WatchHubWire.refreshStep(status: 401, decoded: false, sentToken: "a", heldToken: "b"), .superseded)
+    XCTAssertEqual(WatchHubWire.refreshStep(status: 200, decoded: true, sentToken: "a", heldToken: "b"), .superseded)
+    XCTAssertEqual(WatchHubWire.refreshStep(status: nil, decoded: false, sentToken: "a", heldToken: "b"), .superseded)
+  }
+
+  func testAStaleTokenRefusalRetriesWithTheNewerHeldTokenWithoutRefreshing() {
+    XCTAssertTrue(WatchHubWire.retryWithoutRefresh(sentToken: "a", heldToken: "b"))
+    XCTAssertFalse(WatchHubWire.retryWithoutRefresh(sentToken: "b", heldToken: "b"))
+    XCTAssertFalse(WatchHubWire.retryWithoutRefresh(sentToken: "a", heldToken: nil))
+    // And the 401 vocabulary that leads there: stale is refreshed, anything else is unpaired.
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "rotated"), .staleToken)
+    for reason in ["revoked", "scope", "invalid", "expired", nil] {
+      XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: reason), .unpaired, "\(reason ?? "nil")")
+    }
+    // The header wins over a body reason.
+    XCTAssertEqual(
+      WatchHubWire.decodeLiveRefusal(Data(#"{"reason":"expired"}"#.utf8), header: "rotated")?.reason, "rotated")
   }
 }
