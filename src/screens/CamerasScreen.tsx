@@ -84,6 +84,11 @@ export function CamerasScreen() {
   const toggleFavourite = useCameraFavouritesStore((st) => st.toggle)
   const hydrateFavourites = useCameraFavouritesStore((st) => st.hydrate)
   useEffect(() => { void hydrateFavourites() }, [hydrateFavourites])
+  // The list also holds what the watch starred (any device): the chip counts the cameras among them.
+  const favouriteCameraCount = useMemo(
+    () => allCameras.filter((camera) => favouriteIds.has(camera.id)).length,
+    [allCameras, favouriteIds],
+  )
   // The picker offers the hub's areas that hold cameras; the list shows what it
   // selects. Until the tree answers (or when it fails) it is Favourites and All.
   const areaFacet = useMemo(
@@ -343,7 +348,7 @@ export function CamerasScreen() {
         <CameraLocationBar
           bucket={activeBucket}
           onSelect={setBucket}
-          favouriteCount={favouriteIds.size}
+          favouriteCount={favouriteCameraCount}
           areas={areaFacet}
           motionOrder={motionOrder}
           onToggleMotionOrder={toggleMotionOrder}

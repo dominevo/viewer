@@ -410,6 +410,7 @@ interface WatchProbeNative {
   activate(): Promise<WatchProbeState>
   sendConfig(config: WatchProbeConfig): Promise<boolean>
   sendPairing(body: Record<string, unknown>): Promise<boolean>
+  sendFavourites(body: Record<string, unknown>): Promise<boolean>
   scheduleTestNotification(config: WatchProbeConfig, title: string, body: string, delaySeconds: number): Promise<boolean>
   addListener(event: 'onWatchProbeResult', listener: (body: unknown) => void): RingSubscription
 }
@@ -437,6 +438,14 @@ export async function sendWatchProbeConfig(config: WatchProbeConfig): Promise<bo
 export async function sendWatchPairing(handover: WatchPairingHandover): Promise<boolean> {
   const body = { kind: 'watch-pair', pairingId: handover.pairingId, grant: handover.grant, hubs: [...handover.hubs], name: handover.name }
   return (await watchProbeNative?.sendPairing(body)) === true
+}
+
+/**
+ * Queues the favourites for the watch (`transferUserInfo`: guaranteed, ordered; a newer list replaces an older queued one).
+ * `applied` names the watch edits this list already reflects. False when no watch with the app can receive it.
+ */
+export async function sendWatchFavourites(ids: readonly number[], applied: readonly string[]): Promise<boolean> {
+  return (await watchProbeNative?.sendFavourites({ kind: 'watch-favourites', ids: [...ids], applied: [...applied] })) === true
 }
 
 /** Schedules the local notification (image attachment, the probe category) that mirrors to the watch once the phone locks. */

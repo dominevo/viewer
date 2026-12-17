@@ -36,6 +36,7 @@ import { PushHubClientBridge } from "../../src/notifications/registration/PushHu
 import { PersonalDeviceBridge } from "../../src/personal-device/PersonalDeviceBridge";
 import { ShareIntakeBridge } from "../../src/share/ShareIntakeBridge";
 import { useActivityHost } from '../../src/activity/use-activity-host';
+import { useWatchFavouritesSync } from '../../src/watch-probe/use-watch-favourites-sync';
 
 /**
  * Renders nothing; it exists so the hub's device events drive the query cache
@@ -54,6 +55,12 @@ function LiveInvalidationBridge(): null {
  */
 function ActivityHostBridge(): null {
   useActivityHost()
+  return null
+}
+
+/** The Apple Watch's favourites and the phone's are one list; mounted once (planning#1242 S2). */
+function WatchFavouritesBridge(): null {
+  useWatchFavouritesSync()
   return null
 }
 
@@ -166,6 +173,7 @@ export default function AppLayout() {
       <LiveInvalidationBridge />
       <ResumeReconcileBridge />
       <ActivityHostBridge />
+      <WatchFavouritesBridge />
       <PushHubClientBridge />
       <PersonalDeviceBridge />
       <ShareIntakeBridge />

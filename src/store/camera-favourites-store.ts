@@ -3,7 +3,8 @@ import { onServerScopeChange, scopedStorageKey, whenServerScoped } from './serve
 import { create } from 'zustand'
 
 /**
- * Which cameras this operator keeps at hand.
+ * Which devices this operator keeps at hand: the cameras the phone shows, and any other device the watch stars (a camera
+ * is a device, so the ids are device ids; the phone UI only ever reads the cameras among them).
  *
  * LOCAL TO THIS INSTALL, deliberately. A favourite is "the camera I look at
  * from this phone", not a fact about the camera: the same hub is read from a
@@ -24,13 +25,15 @@ import { create } from 'zustand'
 export const CAMERA_FAVOURITES_STORAGE_KEY = 'dominevo.camera-favourites.v1'
 
 export interface CameraFavouritesState {
-  /** Camera ids, in no particular order — membership is the whole question. */
+  /** Device ids (cameras and, from the watch, others), insertion order — membership is the whole question. */
   readonly ids: ReadonlySet<number>
   readonly hydrated: boolean
   /** The hub `ids` belong to; `null` before the first load. */
   readonly serverId: string | null
   hydrate: () => Promise<void>
   toggle: (cameraId: number) => void
+  /** Sets one device's membership explicitly (idempotent): the watch's star, which states the result it wants. */
+  setMember: (deviceId: number, on: boolean) => void
 }
 
 function persist(serverId: string | null, ids: ReadonlySet<number>): void {
@@ -67,6 +70,14 @@ export const useCameraFavouritesStore = create<CameraFavouritesState>((set, get)
     const next = new Set(get().ids)
     if (next.has(cameraId)) next.delete(cameraId)
     else next.add(cameraId)
+    set({ ids: next })
+    persist(get().serverId, next)
+  },
+  setMember: (deviceId, on) => {
+    if (get().ids.has(deviceId) === on) return
+    const next = new Set(get().ids)
+    if (on) next.add(deviceId)
+    else next.delete(deviceId)
     set({ ids: next })
     persist(get().serverId, next)
   },

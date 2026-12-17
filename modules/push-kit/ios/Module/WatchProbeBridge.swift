@@ -12,7 +12,32 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   static let categoryId = "dominevo.watchprobe"
 
   /// Set by the module while JS listens.
-  var onResult: (([String: Any]) -> Void)?
+  var onResult: (([String: Any]) -> Void)? {
+    get { lock.withLock { listener } }
+    set {
+      let held: [[String: Any]] = lock.withLock {
+        listener = newValue
+        defer { heldEdits = [] }
+        return newValue == nil ? [] : heldEdits
+      }
+      if let newValue { held.forEach(newValue) }
+    }
+  }
+
+  private let lock = NSLock()
+  private var listener: (([String: Any]) -> Void)?
+  /// Favourites edits that arrived while no JS listened (the phone app woken in the background to receive them): kept
+  /// until it does, in order, so a guaranteed transfer is never dropped on the floor. The session calls on its own
+  /// queue, the module sets the listener on another: both go through the lock.
+  private var heldEdits: [[String: Any]] = []
+
+  private func deliver(_ body: [String: Any]) {
+    let target: (([String: Any]) -> Void)? = lock.withLock {
+      if listener == nil, body["kind"] as? String == "watch-fav-edit" { heldEdits.append(body) }
+      return listener
+    }
+    target?(body)
+  }
 
   public struct State {
     public let supported: Bool
@@ -57,6 +82,20 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     let session = WCSession.default
     guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return false }
     for transfer in session.outstandingUserInfoTransfers where transfer.userInfo["kind"] as? String == "watch-pair" {
+      transfer.cancel()
+    }
+    _ = session.transferUserInfo(body)
+    return true
+  }
+
+  /// Queues the favourites list for the watch (`transferUserInfo`, guaranteed and ordered). The application context is
+  /// not used: it holds one value and the probe config lives there. Only the newest list matters, so an older queued
+  /// one is cancelled.
+  func sendFavourites(_ body: [String: Any]) -> Bool {
+    _ = activate()
+    let session = WCSession.default
+    guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return false }
+    for transfer in session.outstandingUserInfoTransfers where transfer.userInfo["kind"] as? String == "watch-favourites" {
       transfer.cancel()
     }
     _ = session.transferUserInfo(body)
@@ -114,6 +153,6 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     onResult?(["kind": "watch-pair-undelivered", "pairingId": userInfoTransfer.userInfo["pairingId"] ?? ""])
   }
 
-  public func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { onResult?(message) }
-  public func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) { onResult?(userInfo) }
+  public func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { deliver(message) }
+  public func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) { deliver(userInfo) }
 }
