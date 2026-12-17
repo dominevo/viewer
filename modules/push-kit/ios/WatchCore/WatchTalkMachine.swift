@@ -16,7 +16,7 @@ public enum WatchTalkPhase: Equatable {
   case idle
   /// The session POST is in flight.
   case opening
-  /// The microphone is live. The countdown runs from `startedAtMs`.
+  /// The microphone is live. The talk limit runs from `startedAtMs`; nothing of it is shown.
   case talking(sid: String, startedAtMs: Double)
   /// The mic is off; the last chunks are draining, then the session is closed.
   case stopping
@@ -59,8 +59,8 @@ public enum WatchTalkEffect: Equatable {
 ///
 /// - Chunks leave with `seq` counting from 0, at most `WatchTalkWire.maxInFlight` at a time; the sequence number is
 ///   given when a chunk LEAVES, so a chunk dropped from a full queue never leaves a gap.
-/// - The talk stops itself at the hub's 60 s (or the shorter `maxMs` it named).
-/// - A 410 reopens the session once per attempt; a second one is a failure.
+/// - The talk stops itself at the hub's `maxMs`, never later than `WatchTalkWire.maxTalkMs`; nothing is shown of it.
+/// - A 410 reopens the session once per attempt, silently and keeping the same limit; a second one is a failure.
 public struct WatchTalkMachine: Equatable {
   public static let maxQueued = 8
   /// Consecutive lost chunks (no answer at all) before the attempt is given up.
@@ -88,12 +88,6 @@ public struct WatchTalkMachine: Equatable {
   public func retryRemainingSeconds(nowMs: Double) -> Int? {
     guard case .refused = phase, let until = blockedUntilMs, until > nowMs else { return nil }
     return Int(((until - nowMs) / 1000).rounded(.up))
-  }
-
-  /// Seconds left of the talk, rounded up; nil when not talking.
-  public func remainingSeconds(nowMs: Double) -> Int? {
-    guard case .talking = phase else { return nil }
-    return max(Int(((startedAtMs + Double(limitMs) - nowMs) / 1000).rounded(.up)), 0)
   }
 
   /// The session the next chunk belongs to.
@@ -261,8 +255,7 @@ public struct WatchTalkMachine: Equatable {
 /// The talk button's words, en and it, like the rest of the watch (no catalog in this target).
 public enum WatchTalkText {
   public enum Label: Equatable {
-    case talk, stop, opening, busy, unavailable, micDenied, pairWatch, tooLong, audioLost
-    case remaining(Int)
+    case talk, stop, opening, busy, unavailable, micDenied, pairWatch, audioLost
     /// Busy, and the hub asks to wait this many seconds.
     case busyRetry(Int)
   }
@@ -284,13 +277,10 @@ public enum WatchTalkText {
     case (.micDenied, false): return "Allow the microphone in Settings"
     case (.pairWatch, true): return "Abbina l'orologio dall'app su iPhone"
     case (.pairWatch, false): return "Pair this watch in the iPhone app"
-    case (.tooLong, true): return "Limite di 60 s raggiunto"
-    case (.tooLong, false): return "60 s limit reached"
     case (.audioLost, true): return "Audio interrotto"
     case (.audioLost, false): return "Audio interrupted"
     case (.busyRetry(let seconds), true): return "Qualcun altro sta parlando · riprova tra \(seconds) s"
     case (.busyRetry(let seconds), false): return "Someone else is talking · retry in \(seconds) s"
-    case (.remaining(let seconds), _): return "\(WatchTalkText.text(.stop, preferredLanguages: preferredLanguages)) · \(seconds) s"
     }
   }
 

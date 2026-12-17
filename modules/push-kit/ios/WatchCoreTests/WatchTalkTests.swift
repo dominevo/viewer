@@ -142,12 +142,9 @@ final class WatchTalkMachineTests: XCTestCase {
     XCTAssertEqual(machine.tap(nowMs: 1_001), [], "a tap while opening does nothing")
     XCTAssertEqual(machine.opened(.opened(session), nowMs: 1_000), [.startCapture])
     XCTAssertEqual(machine.phase, .talking(sid: "s1", startedAtMs: 1_000))
-    XCTAssertEqual(machine.remainingSeconds(nowMs: 1_000), 60)
-    XCTAssertEqual(machine.remainingSeconds(nowMs: 18_500), 43)
     // Tap to stop with nothing in flight: mic off, session closed at once.
     XCTAssertEqual(machine.tap(nowMs: 5_000), [.stopCapture, .closeSession(sid: "s1")])
     XCTAssertEqual(machine.phase, .idle)
-    XCTAssertNil(machine.remainingSeconds(nowMs: 5_000))
   }
 
   func testSeqCountsFromZeroAndAtMostTwoChunksAreInFlight() {
@@ -185,20 +182,45 @@ final class WatchTalkMachineTests: XCTestCase {
     XCTAssertEqual(machine.phase, .idle)
   }
 
-  func testTheTalkEndsItselfAtSixtySeconds() {
+  func testTheTalkFollowsTheHubsMaxMsWhileItIsTheShorter() {
     var machine = WatchTalkMachine()
-    talking(&machine, at: 10_000)
+    talking(&machine, at: 10_000)  // the session says 60 s
     XCTAssertEqual(machine.tick(nowMs: 69_999), [])
-    XCTAssertEqual(machine.remainingSeconds(nowMs: 69_000), 1)
     XCTAssertEqual(machine.tick(nowMs: 70_000), [.stopCapture, .closeSession(sid: "s1")])
     XCTAssertEqual(machine.phase, .idle)
+  }
+
+  func testARaisedHubLimitRunsToTenMinutesAndNoFurther() {
+    var machine = WatchTalkMachine()
+    _ = machine.tap(nowMs: 0)
+    // The hub allows 20 minutes: the client's own ceiling of 10 wins.
+    _ = machine.opened(.opened(WatchTalkWire.Session(sid: "s", maxMs: 1_200_000, idleMs: 5_000, chunkMaxBytes: 4_000)), nowMs: 0)
+    XCTAssertEqual(machine.tick(nowMs: 60_000), [], "the old 60 s mark no longer ends the talk")
+    XCTAssertEqual(machine.tick(nowMs: 599_999), [])
+    XCTAssertEqual(machine.tick(nowMs: 600_000), [.stopCapture, .closeSession(sid: "s")])
+    // A hub that names exactly 10 minutes behaves the same.
+    var exact = WatchTalkMachine()
+    _ = exact.tap(nowMs: 0)
+    _ = exact.opened(.opened(WatchTalkWire.Session(sid: "e", maxMs: 600_000, idleMs: 5_000, chunkMaxBytes: 4_000)), nowMs: 0)
+    XCTAssertEqual(exact.tick(nowMs: 300_000), [])
+  }
+
+  func testAReopenKeepsTheOriginalLimitAndShowsNothing() {
+    var machine = WatchTalkMachine()
+    talking(&machine, at: 0)
+    _ = machine.audio(chunk())
+    XCTAssertEqual(machine.chunkAnswered(seq: 0, .sessionGone, nowMs: 30_000), [.openSession])
+    let again = WatchTalkWire.Session(sid: "s2", maxMs: 60_000, idleMs: 5_000, chunkMaxBytes: 4_000)
+    _ = machine.opened(.opened(again), nowMs: 30_100)
+    XCTAssertNil(WatchTalkText.notice(for: machine.phase, preferredLanguages: ["en"]))
+    XCTAssertEqual(machine.tick(nowMs: 59_999), [], "the limit still counts from the first open")
+    XCTAssertEqual(machine.tick(nowMs: 60_000), [.stopCapture, .closeSession(sid: "s2")])
   }
 
   func testAShorterServerLimitWins() {
     var machine = WatchTalkMachine()
     _ = machine.tap(nowMs: 0)
     _ = machine.opened(.opened(WatchTalkWire.Session(sid: "s", maxMs: 20_000, idleMs: 5_000, chunkMaxBytes: 4_000)), nowMs: 0)
-    XCTAssertEqual(machine.remainingSeconds(nowMs: 0), 20)
     XCTAssertEqual(machine.tick(nowMs: 20_000), [.stopCapture, .closeSession(sid: "s")])
   }
 
@@ -228,7 +250,7 @@ final class WatchTalkMachineTests: XCTestCase {
     XCTAssertEqual(WatchTalkText.notice(for: machine.phase, preferredLanguages: ["en"]), "Pair this watch in the iPhone app")
   }
 
-  func testSessionGoneReopensOnceKeepsTheCountdownAndRestartsSeq() {
+  func testSessionGoneReopensOnceKeepsTheLimitAndRestartsSeq() {
     var machine = WatchTalkMachine()
     talking(&machine, at: 1_000)
     XCTAssertEqual(machine.audio(chunk()), [.send(seq: 0, body: Data(chunk()))])
@@ -347,7 +369,7 @@ final class WatchTalkMachineTests: XCTestCase {
 
   func testWordsInBothLanguages() {
     XCTAssertEqual(WatchTalkText.text(.talk, preferredLanguages: ["it-IT"]), "Parla")
-    XCTAssertEqual(WatchTalkText.text(.remaining(42), preferredLanguages: ["en"]), "Stop · 42 s")
+    XCTAssertEqual(WatchTalkText.text(.stop, preferredLanguages: ["en"]), "Stop")
     XCTAssertEqual(WatchTalkText.text(.busy, preferredLanguages: ["it"]), "Qualcun altro sta parlando")
   }
 }

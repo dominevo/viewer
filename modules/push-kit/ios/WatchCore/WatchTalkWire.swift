@@ -16,8 +16,9 @@ public enum WatchTalkWire {
   public static let chunkMs = 100
   /// The hub orders by `seq` and holds a gap for 150 ms; more than two chunks in flight would only widen the gap.
   public static let maxInFlight = 2
-  /// The hub ends a session at 60 s whatever the client does; the watch stops itself at the same mark.
-  public static let maxTalkMs = 60_000
+  /// The client's own ceiling: 10 minutes. The hub's `maxMs` from the 201 answer wins when it is shorter; the limit
+  /// is never shown.
+  public static let maxTalkMs = 600_000
 
   // MARK: Requests
 

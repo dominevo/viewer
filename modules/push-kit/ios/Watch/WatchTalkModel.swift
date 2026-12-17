@@ -9,7 +9,6 @@ final class WatchTalkModel: ObservableObject {
   private let log = Logger(subsystem: "watch", category: "talk")
   let deviceId: Int
   @Published private(set) var phase: WatchTalkPhase = .idle
-  @Published private(set) var remaining: Int?
   @Published private(set) var micDenied = false
   /// Seconds a busy refusal still asks to wait; nil when nothing blocks a new attempt.
   @Published private(set) var retryIn: Int?
@@ -28,7 +27,7 @@ final class WatchTalkModel: ObservableObject {
 
   var buttonTitle: String {
     switch phase {
-    case .talking: return remaining.map { WatchTalkText.text(.remaining($0)) } ?? WatchTalkText.text(.stop)
+    case .talking: return WatchTalkText.text(.stop)
     case .opening: return WatchTalkText.text(.opening)
     default: return WatchTalkText.text(.talk)
     }
@@ -66,7 +65,6 @@ final class WatchTalkModel: ObservableObject {
   private func publish() {
     let before = phase
     phase = machine.phase
-    remaining = machine.remainingSeconds(nowMs: Self.nowMs)
     retryIn = machine.retryRemainingSeconds(nowMs: Self.nowMs)
     if before != phase { log.notice("device \(self.deviceId, privacy: .public) talk \(String(describing: self.phase), privacy: .public)") }
     updateTicker()
