@@ -19,23 +19,31 @@ final class WatchTilesModel: ObservableObject {
   /// A row whose action needs the iPhone, to say so under it.
   @Published private(set) var phoneHint: String?
   private var tiles: [WatchTile] = []
-  private var tasks: [Task<Void, Never>] = []
+  /// The tiles query in flight; a newer load cancels it, and a generation check drops an answer that still lands.
+  private var loadTask: Task<Void, Never>?
+  private var loadGeneration = 0
+  /// Runs in flight, by tile id; each removes itself when it ends.
+  private var runTasks: [String: Task<Void, Never>] = [:]
 
   init(cameraId: Int) { self.cameraId = cameraId }
 
   var presentation: WatchTileRows.Presentation { WatchTileRows.presentation(for: answer) }
 
   func load() {
-    tasks.append(Task { [weak self] in await self?.fetchTiles() })
+    loadTask?.cancel()
+    loadGeneration += 1
+    let generation = loadGeneration
+    loadTask = Task { [weak self] in await self?.fetchTiles(generation: generation) }
   }
 
-  private func fetchTiles() async {
+  private func fetchTiles(generation: Int) async {
     let camera = cameraId
     let locale = WatchTilesWire.locale()
-    let result = await WatchHub.shared.authorized(maxBody: 256 * 1024) { base, token in
+    let result = await WatchHub.shared.authorized(maxBody: 256 * 1024, plane: .controls) { base, token in
       WatchTilesWire.tilesRequest(hub: base, token: token, cameraId: camera, locale: locale)
     }
-    if Task.isCancelled { return }
+    // An older query that lands after a newer one began (a refetch after `stale`) must not overwrite it.
+    guard !Task.isCancelled, generation == loadGeneration else { return }
     let next: WatchTilesAnswer
     switch result {
     case .unpaired: next = .unpaired
@@ -80,19 +88,23 @@ final class WatchTilesModel: ObservableObject {
   }
 
   func sceneEnded() {
-    tasks.forEach { $0.cancel() }
-    tasks = []
+    loadTask?.cancel()
+    loadTask = nil
+    runTasks.values.forEach { $0.cancel() }
+    runTasks = [:]
   }
 
   private func send(_ tile: WatchTile) {
     let locale = WatchTilesWire.locale()
-    tasks.append(Task { [weak self] in
-      let result = await WatchHub.shared.authorized(maxBody: 64 * 1024) { base, token in
+    let id = tile.id
+    runTasks[id] = Task { [weak self] in
+      let result = await WatchHub.shared.authorized(maxBody: 64 * 1024, plane: .controls) { base, token in
         WatchTilesWire.runRequest(hub: base, token: token, tile: tile, locale: locale)
       }
       guard let self, !Task.isCancelled else { return }
+      self.runTasks[id] = nil
       self.settle(tile, result)
-    })
+    }
   }
 
   private func settle(_ tile: WatchTile, _ result: WatchHubResult) {
@@ -111,10 +123,15 @@ final class WatchTilesModel: ObservableObject {
       tiles = WatchTileRows.replacing(tiles, with: next)
       answer = .tiles(tiles, revision: nil)
       // A lock or cover still moving is read again shortly.
-      if pending { tasks.append(Task { [weak self] in
-        try? await Task.sleep(nanoseconds: 2_000_000_000)
-        if !Task.isCancelled { await self?.fetchTiles() }
-      }) }
+      if pending {
+        loadTask?.cancel()
+        loadGeneration += 1
+        let generation = loadGeneration
+        loadTask = Task { [weak self] in
+          try? await Task.sleep(nanoseconds: 2_000_000_000)
+          if !Task.isCancelled { await self?.fetchTiles(generation: generation) }
+        }
+      }
     case .refused(.stale), .refused(.notLinked):
       WKInterfaceDevice.current().play(.failure)
       load()

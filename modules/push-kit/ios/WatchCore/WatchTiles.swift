@@ -20,21 +20,39 @@ public enum WatchTileTone: String, Equatable {
   static func decode(_ raw: Any?) -> WatchTileTone { (raw as? String).flatMap(WatchTileTone.init(rawValue:)) ?? .muted }
 }
 
+/// What the hub's tile says an action asks before it runs (`TileConfirm`: unlock | disarm | garage-open). A kind this
+/// build does not know still asks, and reads with the generic consequence.
+public enum WatchTileConfirm: Equatable {
+  case unlock, disarm, garageOpen, other
+
+  static func decode(_ raw: Any?) -> WatchTileConfirm? {
+    guard let raw = raw as? String else { return nil }
+    switch raw {
+    case "unlock": return .unlock
+    case "disarm": return .disarm
+    case "garage-open": return .garageOpen
+    default: return .other
+    }
+  }
+}
+
 /// A tile's button. The watch draws and runs only the primary action.
 public struct WatchTileAction: Equatable {
   public let id: String
   public let label: String
   /// The tile's model asks before running it (unlock, disarm, garage open).
-  public let needsConfirm: Bool
+  public let confirm: WatchTileConfirm?
   /// The device wants a code the watch cannot carry: the iPhone opens instead of running it.
   public let needsInput: Bool
   /// Runs on the client (a snapshot), never through `run`.
   public let local: Bool
 
-  public init(id: String, label: String, needsConfirm: Bool, needsInput: Bool, local: Bool) {
+  public var needsConfirm: Bool { confirm != nil }
+
+  public init(id: String, label: String, confirm: WatchTileConfirm?, needsInput: Bool, local: Bool) {
     self.id = id
     self.label = label
-    self.needsConfirm = needsConfirm
+    self.confirm = confirm
     self.needsInput = needsInput
     self.local = local
   }
@@ -218,7 +236,7 @@ public enum WatchTilesWire {
     guard let raw = value as? [String: Any], let id = raw["id"] as? String, !id.isEmpty, let label = text(raw["label"])
     else { return nil }
     return WatchTileAction(
-      id: id, label: label, needsConfirm: raw["confirm"] is String,
+      id: id, label: label, confirm: WatchTileConfirm.decode(raw["confirm"]),
       // A flag the hub forgot is the safe reading: the iPhone opens, nothing runs on the wrist.
       needsInput: raw["needsInput"] as? Bool ?? true, local: raw["local"] as? Bool ?? false)
   }
@@ -251,8 +269,9 @@ public enum WatchTilesWire {
       if json["unchanged"] as? Bool == true { return .unchanged }
       guard let list = json["tiles"] as? [Any] else { return .unavailable }
       return .tiles(list.compactMap(decodeTile), revision: json["revision"] as? String)
-    case 401: return .unpaired
-    case 403, 404: return .unauthorized
+    // A 401 on the controls plane says nothing about the pairing (it states no reason): the watch stays paired and the
+    // long look says controls are not available here.
+    case 401, 403, 404: return .unauthorized
     default: return .unavailable
     }
   }
@@ -267,7 +286,6 @@ public enum WatchTilesWire {
         return .refused((json["reason"] as? String).flatMap(WatchRunRefusal.init(rawValue:)) ?? .unavailable)
       default: return .unavailable
       }
-    case 401: return .unpaired
     case 403: return .refused(.noAccess)
     default: return .unavailable
     }
@@ -413,22 +431,9 @@ public enum WatchRowText {
     case working, didNotRespond, retry, controlsUnavailable, openOnPhone, cancel
     case refusal(WatchRunRefusal)
     case confirmQuestion(action: String, device: String)
-    case consequence(confirm: ConfirmKind)
-  }
-
-  /// What the confirm sheet says will happen; a guarded tile whose model names no kind gets the generic line.
-  public enum ConfirmKind: Equatable {
-    case unlock, disarm, garageOpen, generic
-
-    /// The action id the hub's `confirm` kinds belong to.
-    static func of(actionId: String) -> ConfirmKind {
-      switch actionId {
-      case "unlock": return .unlock
-      case "disarm": return .disarm
-      case "open": return .garageOpen
-      default: return .generic
-      }
-    }
+    /// What the confirm sheet says will happen, from the hub's `confirm` kind; nil (a guarded tile whose model names no
+    /// kind) and a kind this build does not know read the generic line.
+    case consequence(confirm: WatchTileConfirm?)
   }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
@@ -454,17 +459,17 @@ public enum WatchRowText {
     case .confirmQuestion(let action, let device): return t("watch.tiles.confirmQuestion", ["action": action, "device": device])
     case .consequence(let kind):
       switch kind {
-      case .unlock: return t("watch.tiles.consequenceUnlock")
-      case .disarm: return t("watch.tiles.consequenceDisarm")
-      case .garageOpen: return t("watch.tiles.consequenceGarageOpen")
-      case .generic: return t("watch.tiles.consequenceGeneric")
+      case .unlock?: return t("watch.tiles.consequenceUnlock")
+      case .disarm?: return t("watch.tiles.consequenceDisarm")
+      case .garageOpen?: return t("watch.tiles.consequenceGarageOpen")
+      case .other?, nil: return t("watch.tiles.consequenceGeneric")
       }
     }
   }
 
   /// The consequence line of a tile's confirm sheet.
   public static func consequence(of tile: WatchTile, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
-    text(.consequence(confirm: ConfirmKind.of(actionId: tile.primary?.id ?? "")), preferredLanguages: preferredLanguages)
+    text(.consequence(confirm: tile.primary?.confirm), preferredLanguages: preferredLanguages)
   }
 
   /// The row as it reads in a phase.

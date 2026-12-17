@@ -247,7 +247,11 @@ actor WatchHub {
   /// held token while it is still valid, else it is `.unreachable`. Never logs the request.
   /// `maxBody` bounds a 2xx body: it is checked against `Content-Length` and counted while streaming, and a body past
   /// it is never buffered (`.oversize`).
-  func authorized(maxBody: Int? = nil, _ build: @Sendable (URL, String) -> URLRequest?) async -> WatchHubResult {
+  /// `plane: .controls` (the tRPC calls) never unpairs: a 401 is retried once with a newer held token, and if it stands
+  /// it comes back as the `.response`, for the caller to read as "controls not available".
+  func authorized(
+    maxBody: Int? = nil, plane: WatchBearerPlane = .live, _ build: @Sendable (URL, String) -> URLRequest?
+  ) async -> WatchHubResult {
     switch await refreshIfDue() {
     case .unpaired: return .unpaired
     case .refreshed: break
@@ -267,10 +271,19 @@ actor WatchHub {
         guard let request = build(url, sent), let fetched = await fetch(request, maxBody: maxBody) else { break }
         let (data, http) = (fetched.data, fetched.http)
         let reason = http.statusCode == 401 ? WatchHubWire.decodeLiveRefusal(data, header: http.value(forHTTPHeaderField: "X-Live-Refusal"))?.reason : nil
-        switch WatchHubWire.bearerVerdict(status: http.statusCode, refusalReason: reason) {
+        switch WatchHubWire.bearerVerdict(status: http.statusCode, refusalReason: reason, plane: plane) {
         case .ok, .other:
           preferredBase = base
           return fetched.oversize ? .oversize : .response(data, http)
+        case .rejected:
+          if attempts < 2, WatchHubWire.retryWithoutRefresh(sentToken: sent, heldToken: record()?.credential.token),
+            let next = record()
+          {
+            current = next
+            continue
+          }
+          log.notice("controls call rejected status \(http.statusCode, privacy: .public)")
+          return .response(data, http)
         case .unpaired:
           await unpair()
           return .unpaired

@@ -47,7 +47,7 @@ final class WatchTilesTests: XCTestCase {
     XCTAssertEqual(decoded.stateText, "Locked")
     XCTAssertEqual(decoded.tone, .success)
     XCTAssertTrue(decoded.guarded)
-    XCTAssertEqual(decoded.primary, WatchTileAction(id: "unlock", label: "Unlock", needsConfirm: true, needsInput: false, local: false))
+    XCTAssertEqual(decoded.primary, WatchTileAction(id: "unlock", label: "Unlock", confirm: .unlock, needsInput: false, local: false))
     XCTAssertTrue(decoded.runnable)
   }
 
@@ -82,7 +82,8 @@ final class WatchTilesTests: XCTestCase {
     XCTAssertEqual(WatchTilesWire.decodeTiles(status: 200, data: Data("nope".utf8)), .unavailable)
     XCTAssertEqual(WatchTilesWire.decodeTiles(status: 200, data: Data(#"{"result":{"data":{"json":{"unchanged":true}}}}"#.utf8)), .unchanged)
     XCTAssertEqual(WatchTilesWire.decodeTiles(status: 200, data: Data(#"{"result":{"data":{"json":{"unchanged":false}}}}"#.utf8)), .unavailable)
-    XCTAssertEqual(WatchTilesWire.decodeTiles(status: 401, data: Data()), .unpaired)
+    // A 401 on the controls plane never reads as "unpaired": the watch stays paired and says controls are not here.
+    XCTAssertEqual(WatchTilesWire.decodeTiles(status: 401, data: Data()), .unauthorized)
     XCTAssertEqual(WatchTilesWire.decodeTiles(status: 403, data: Data()), .unauthorized)
     XCTAssertEqual(WatchTilesWire.decodeTiles(status: 404, data: Data()), .unauthorized)
     XCTAssertEqual(WatchTilesWire.decodeTiles(status: 503, data: Data()), .unavailable)
@@ -167,7 +168,7 @@ final class WatchTilesTests: XCTestCase {
     XCTAssertEqual(WatchTilesWire.decodeRun(status: 200, data: Data("x".utf8)), .unavailable)
     XCTAssertEqual(WatchTilesWire.decodeRun(status: 500, data: Data()), .unavailable)
     XCTAssertEqual(WatchTilesWire.decodeRun(status: 403, data: Data()), .refused(.noAccess))
-    XCTAssertEqual(WatchTilesWire.decodeRun(status: 401, data: Data()), .unpaired)
+    XCTAssertEqual(WatchTilesWire.decodeRun(status: 401, data: Data()), .unavailable)
   }
 
   // MARK: rows
@@ -294,6 +295,38 @@ final class WatchTilesTests: XCTestCase {
     XCTAssertEqual(WatchRowText.consequence(of: door, preferredLanguages: ["it"]), "Verrà sbloccato subito.")
     XCTAssertEqual(WatchRowText.text(.controlsUnavailable, preferredLanguages: ["it"]), "Comandi · Apri su iPhone")
     XCTAssertEqual(WatchRowText.text(.cancel, preferredLanguages: ["en"]), "Cancel")
+  }
+
+  func testTheConsequenceComesFromTheHubsConfirmKindNeverFromTheActionId() throws {
+    func door(action: String, confirm: String, guarded: Bool = true) throws -> WatchTile {
+      try tile(
+        tileJSON(
+          guarded: guarded ? "true" : "false",
+          primary: #"{"id":"\#(action)","label":{"text":"Go"},"confirm":\#(confirm),"needsInput":false,"local":false}"#))
+    }
+    let en = ["en"]
+    XCTAssertEqual(WatchRowText.consequence(of: try door(action: "unlock", confirm: #""unlock""#), preferredLanguages: en), "It will be unlocked now.")
+    XCTAssertEqual(WatchRowText.consequence(of: try door(action: "turnOff", confirm: #""disarm""#), preferredLanguages: en), "The alarm will be disarmed now.")
+    XCTAssertEqual(WatchRowText.consequence(of: try door(action: "open", confirm: #""garage-open""#), preferredLanguages: en), "The garage door will open now.")
+    // No confirm kind: the generic line, whatever the action id says (a guarded `open` or `unlock` included).
+    XCTAssertEqual(WatchRowText.consequence(of: try door(action: "open", confirm: "null"), preferredLanguages: en), "It will run now.")
+    XCTAssertEqual(WatchRowText.consequence(of: try door(action: "unlock", confirm: "null"), preferredLanguages: en), "It will run now.")
+    // A kind this build does not know still asks, with the generic line.
+    let future = try door(action: "unlock", confirm: #""something-new""#, guarded: false)
+    XCTAssertTrue(future.needsConfirm)
+    XCTAssertEqual(WatchRowText.consequence(of: future, preferredLanguages: en), "It will run now.")
+  }
+
+  func testAControlsCallNeverUnpairsOnA401() {
+    // No reason stated (a tRPC 401), a stated one, and "rotated": all `rejected` on the controls plane.
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: nil, plane: .controls), .rejected)
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "revoked", plane: .controls), .rejected)
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "rotated", plane: .controls), .rejected)
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 200, refusalReason: nil, plane: .controls), .ok)
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 403, refusalReason: nil, plane: .controls), .other)
+    // The live plane keeps its decisions.
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: nil), .unpaired)
+    XCTAssertEqual(WatchHubWire.bearerVerdict(status: 401, refusalReason: "rotated"), .staleToken)
   }
 
   func testRowLookAtRestShowsTheStateAndThePrimaryPill() throws {
