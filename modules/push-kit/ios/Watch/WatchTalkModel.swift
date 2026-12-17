@@ -20,6 +20,14 @@ final class WatchTalkModel: ObservableObject {
 
   var buttonEnabled: Bool { machine.buttonEnabled }
 
+  /// The microphone is, or is about to be, in use: listening is muted for the time (half duplex).
+  var isActive: Bool {
+    switch phase {
+    case .opening, .talking, .stopping: return true
+    default: return false
+    }
+  }
+
   /// The notice under the button: the microphone first, then what the last attempt came to.
   var notice: String? {
     micDenied ? WatchTalkText.text(.micDenied) : WatchTalkText.notice(for: phase, retryIn: retryIn)

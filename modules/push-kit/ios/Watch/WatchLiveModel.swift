@@ -14,6 +14,8 @@ final class WatchLiveModel: ObservableObject {
   @Published private(set) var phase: WatchLivePhase
   @Published private(set) var frame: CGImage?
   @Published private(set) var ageSeconds: Int?
+  /// The session's live audio, present while a session that has an audio track is open; nil in between (a zoom reopen).
+  @Published private(set) var audio: WatchLiveAudio?
   private var machine: WatchLiveMachine
   private var loop: Task<Void, Never>?
   private var ticker: Task<Void, Never>?
@@ -78,6 +80,7 @@ final class WatchLiveModel: ObservableObject {
   private func closeSession() {
     guard let old = sid else { return }
     sid = nil
+    audio = nil
     let device = deviceId
     Task {
       _ = await WatchHub.shared.authorized { base, token in
@@ -133,8 +136,10 @@ final class WatchLiveModel: ObservableObject {
   private func open() async -> WatchLiveStep {
     let device = deviceId
     let wanted = width
+    let answeredBy = HubBaseBox()
     let result = await WatchHub.shared.authorized { base, token in
-      WatchHubWire.liveSessionRequest(
+      answeredBy.url = base
+      return WatchHubWire.liveSessionRequest(
         hub: base, token: token, cameraId: device, width: wanted, fps: WatchLiveWire.pictureFps, intent: .play)
     }
     if Task.isCancelled { return .stop }
@@ -145,6 +150,7 @@ final class WatchLiveModel: ObservableObject {
       if (200..<300).contains(http.statusCode), let opened = WatchHubWire.decodeLiveSession(data) {
         sid = opened.sid
         seq = nil
+        audio = WatchLiveAudio(session: opened, hub: answeredBy.url)
         return .poll
       }
       log.notice("device \(device, privacy: .public) live session status \(http.statusCode, privacy: .public)")
@@ -175,6 +181,7 @@ final class WatchLiveModel: ObservableObject {
       } else if reply == .reopen {
         sid = nil
         seq = nil
+        audio = nil
       }
       if case .frame = reply {} else if reply != .keepalive {
         log.notice("device \(device, privacy: .public) live frame status \(http.statusCode, privacy: .public)")
@@ -194,4 +201,9 @@ final class WatchLiveModel: ObservableObject {
     else { return nil }
     return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
   }
+}
+
+/// The hub address that answered the last call of one `authorized` run.
+private final class HubBaseBox: @unchecked Sendable {
+  var url: URL?
 }

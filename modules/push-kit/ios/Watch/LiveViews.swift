@@ -5,6 +5,7 @@ import SwiftUI
 struct LivePaneView: View {
   @ObservedObject var live: WatchLiveModel
   @ObservedObject var talk: WatchTalkModel
+  @ObservedObject var listen: WatchListenModel
   let poster: CGImage?
   @State private var fullScreen = false
 
@@ -17,7 +18,7 @@ struct LivePaneView: View {
     .clipShape(RoundedRectangle(cornerRadius: 8))
     .contentShape(Rectangle())
     .onTapGesture { if !live.tap() && live.phase == .playing { fullScreen = true } }
-    .sheet(isPresented: $fullScreen) { LiveFullScreenView(live: live, talk: talk) }
+    .sheet(isPresented: $fullScreen) { LiveFullScreenView(live: live, talk: talk, listen: listen) }
   }
 }
 
@@ -66,6 +67,7 @@ private struct LiveOverlay: View {
 struct LiveFullScreenView: View {
   @ObservedObject var live: WatchLiveModel
   @ObservedObject var talk: WatchTalkModel
+  @ObservedObject var listen: WatchListenModel
   @State private var zoom = 1.0
 
   var body: some View {
@@ -75,13 +77,49 @@ struct LiveFullScreenView: View {
         .scaleEffect(zoom)
         .clipped()
       LiveOverlay(live: live)
-      if WatchTalkText.offersTalk(talk.phase) { TalkButton(talk: talk) }
+      HStack(alignment: .bottom, spacing: 4) {
+        if live.audio != nil || listen.wanted { ListenButton(live: live, talk: talk, listen: listen) }
+        if WatchTalkText.offersTalk(talk.phase) { TalkButton(talk: talk) }
+      }
     }
     .focusable()
     .digitalCrownRotation($zoom, from: 1, through: WatchLiveWire.maxZoom, by: 0.05, sensitivity: .medium)
     .onChange(of: zoom) { _, value in live.zoomChanged(to: value) }
     .onTapGesture { if live.phase != .playing { live.tap() } }
-    .onDisappear { talk.sceneEnded() }
+    .onDisappear {
+      talk.sceneEnded()
+      listen.sceneEnded()
+    }
+    .onChange(of: live.audio) { _, _ in syncListen() }
+    .onChange(of: live.phase) { _, _ in syncListen() }
+    .onChange(of: talk.phase) { _, _ in syncListen() }
+  }
+
+  private func syncListen() {
+    listen.sync(audio: live.audio, phase: live.phase, talking: talk.isActive)
+  }
+}
+
+/// The listen toggle, beside the talk button: shown only when the session has audio. Muted while talking.
+struct ListenButton: View {
+  @ObservedObject var live: WatchLiveModel
+  @ObservedObject var talk: WatchTalkModel
+  @ObservedObject var listen: WatchListenModel
+
+  var body: some View {
+    VStack(spacing: 2) {
+      if let notice = listen.notice {
+        Text(notice).font(.system(size: 10)).foregroundStyle(Color.orange).multilineTextAlignment(.center)
+      }
+      Button { listen.toggle(audio: live.audio, talking: talk.isActive) } label: {
+        Label(
+          listen.wanted ? WatchListenText.text(.stop) : WatchListenText.text(.listen),
+          systemImage: listen.wanted ? "speaker.slash.fill" : "speaker.wave.2.fill"
+        ).font(.footnote)
+      }
+      .tint(listen.wanted ? Color.red : Color.accentColor)
+    }
+    .padding(.bottom, 2)
   }
 }
 

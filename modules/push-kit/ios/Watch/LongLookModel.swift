@@ -44,6 +44,7 @@ final class LongLookModel: ObservableObject {
   /// camera. Nothing in them requests anything until the viewer taps.
   private(set) var live: WatchLiveModel?
   private(set) var talk: WatchTalkModel?
+  private(set) var listen: WatchListenModel?
   private var task: Task<Void, Never>?
   private var opened = false
 
@@ -81,6 +82,7 @@ final class LongLookModel: ObservableObject {
     if model.tiles.contains(where: { $0.kind == .live }), let camera = WatchLongLook.liveCameraId(userInfo: snapshot.userInfo) {
       live = WatchLiveModel(deviceId: camera, asleep: delivery.asleep)
       talk = WatchTalkModel(deviceId: camera)
+      listen = WatchListenModel(deviceId: camera)
     }
     // The one open question of the design: does a mirrored notification carry the phone's attachment and `userInfo`?
     let keys = snapshot.userInfo.keys.compactMap { $0 as? String }.sorted().joined(separator: ",")
@@ -90,11 +92,15 @@ final class LongLookModel: ObservableObject {
 
   /// Leaving the Live page stops the session: it is closed within the hub's idle window at the latest.
   func selectionChanged(to id: String?) {
-    if id != "live" { live?.stop() }
+    if id != "live" {
+      listen?.sceneEnded()
+      live?.stop()
+    }
   }
 
   func sceneEnded() {
     live?.stop()
+    listen?.sceneEnded()
     talk?.sceneEnded()
     task?.cancel()
     task = nil

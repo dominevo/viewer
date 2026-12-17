@@ -56,8 +56,8 @@ private struct LongLookPane: View {
   let tile: MediaTile
 
   var body: some View {
-    if tile.kind == .live, let live = model.live, let talk = model.talk {
-      LivePaneView(live: live, talk: talk, poster: model.picture(of: tile))
+    if tile.kind == .live, let live = model.live, let talk = model.talk, let listen = model.listen {
+      LivePaneView(live: live, talk: talk, listen: listen, poster: model.picture(of: tile))
     } else {
       stillPane
     }

@@ -5492,6 +5492,12 @@
         "micDenied": "Consenti il microfono nelle impostazioni",
         "audioLost": "Audio interrotto"
       },
+      "listen": {
+        "listen": "Ascolta",
+        "stop": "Silenzia",
+        "unavailable": "Audio non disponibile",
+        "noRoute": "Nessuna uscita audio. Collega le cuffie"
+      },
       "live": {
         "tapForLive": "Tocca per il live",
         "reconnecting": "Riconnessione",

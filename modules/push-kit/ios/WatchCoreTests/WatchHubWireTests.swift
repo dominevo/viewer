@@ -129,6 +129,41 @@ final class WatchHubWireTests: XCTestCase {
     XCTAssertEqual(record.liveBases, ["https://a", "http://b"])
   }
 
+  func testListenAudioDecodesAndIsAbsentWithoutIt() {
+    let base = #""sid":"s","w":320,"fps":2,"keepaliveMs":15000,"pollMs":8000"#
+    let path = "/addon/stream-broker/live-audio/7/SECRETTOKEN/index.m3u8"
+    let with = WatchHubWire.decodeLiveSession(Data(#"{\#(base),"audio":{"url":"\#(path)"}}"#.utf8))
+    XCTAssertEqual(with?.audioURL, path)
+    XCTAssertNil(WatchHubWire.decodeLiveSession(Data("{\(base)}".utf8))?.audioURL)
+    XCTAssertNil(WatchHubWire.decodeLiveSession(Data(#"{\#(base),"audio":{"url":""}}"#.utf8))?.audioURL)
+    XCTAssertNil(WatchHubWire.decodeLiveSession(Data(#"{\#(base),"audio":{}}"#.utf8))?.audioURL)
+  }
+
+  func testAudioURLResolvesHttpsOnly() throws {
+    let hub = try XCTUnwrap(URL(string: "https://hub.example:8443/prefix"))
+    let path = "/addon/stream-broker/live-audio/7/TOK/index.m3u8"
+    XCTAssertEqual(WatchHubWire.audioURL(path, hub: hub)?.absoluteString, "https://hub.example:8443" + path)
+    XCTAssertEqual(WatchHubWire.audioURL("https://other.example" + path, hub: hub)?.host, "other.example")
+    XCTAssertNil(WatchHubWire.audioURL("http://other.example" + path, hub: hub))
+    XCTAssertNil(WatchHubWire.audioURL("//evil.example" + path, hub: hub))
+  }
+
+  func testAudioURLRedactionHidesTheCredential() throws {
+    let url = try XCTUnwrap(URL(string: "https://hub.example/addon/stream-broker/live-audio/7/SECRETTOKEN/index.m3u8?x=SECRETTOKEN"))
+    let shown = WatchHubWire.redactedAudio(url)
+    XCTAssertFalse(shown.contains("SECRETTOKEN"))
+    XCTAssertEqual(shown, "https://hub.example/addon/stream-broker/live-audio/7/<redacted>/index.m3u8")
+    let other = try XCTUnwrap(URL(string: "https://hub.example/odd/SECRETTOKEN"))
+    XCTAssertFalse(WatchHubWire.redactedAudio(other).contains("SECRETTOKEN"))
+  }
+
+  func testKeepaliveIsAPatchWithTheSid() throws {
+    let hub = try XCTUnwrap(URL(string: "https://hub.example"))
+    let request = try XCTUnwrap(WatchHubWire.liveKeepaliveRequest(hub: hub, token: "t", cameraId: 5, sid: "abc"))
+    XCTAssertEqual(request.httpMethod, "PATCH")
+    XCTAssertEqual(request.url?.absoluteString, "https://hub.example/addon/stream-broker/live/5/session?sid=abc")
+  }
+
   func testLiveSessionAndRefusalDecode() {
     let session = #"{"sid":"s","w":320,"fps":2,"slot":"low","ladder":{},"keepaliveMs":15000,"pollMs":8000}"#
     XCTAssertEqual(WatchHubWire.decodeLiveSession(Data(session.utf8))?.pollMs, 8000)

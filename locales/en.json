@@ -5492,6 +5492,12 @@
         "micDenied": "Allow the microphone in Settings",
         "audioLost": "Audio interrupted"
       },
+      "listen": {
+        "listen": "Listen",
+        "stop": "Mute",
+        "unavailable": "Audio unavailable",
+        "noRoute": "No audio output. Connect headphones"
+      },
       "live": {
         "tapForLive": "Tap for live",
         "reconnecting": "Reconnecting",

@@ -113,6 +113,9 @@ public struct WatchLiveSession: Equatable {
   public let fps: Int
   public let keepaliveMs: Int
   public let pollMs: Int
+  /// The camera's live audio (`audio.url`), absent when it has no audio track or is hosted by an agent. The URL carries
+  /// a credential in its path: resolve it with `WatchHubWire.audioURL`, never log it (`redactedAudio`).
+  public let audioURL: String?
 }
 
 /// A refusal body of the live plane (`X-Live-Refusal`, JSON `{reason}`).
@@ -293,6 +296,14 @@ public enum WatchHubWire {
       bearer: token)
   }
 
+  /// Audio fetches do not extend the session: while listening, this `PATCH` (or the gated frame poll) does.
+  public static func liveKeepaliveRequest(hub: URL, token: String, cameraId: Int, sid: String) -> URLRequest? {
+    json(
+      request(
+        hub, path: "/addon/stream-broker/live/\(cameraId)/session", query: [URLQueryItem(name: "sid", value: sid)],
+        method: "PATCH"), body: [:], bearer: token)
+  }
+
   public static func liveCloseRequest(hub: URL, token: String, cameraId: Int, sid: String) -> URLRequest? {
     json(
       request(
@@ -344,7 +355,31 @@ public enum WatchHubWire {
       let w = (raw["w"] as? NSNumber)?.intValue, let fps = (raw["fps"] as? NSNumber)?.intValue,
       let keepaliveMs = (raw["keepaliveMs"] as? NSNumber)?.intValue, let pollMs = (raw["pollMs"] as? NSNumber)?.intValue
     else { return nil }
-    return WatchLiveSession(sid: sid, w: w, fps: fps, keepaliveMs: keepaliveMs, pollMs: pollMs)
+    let audio = (raw["audio"] as? [String: Any])?["url"] as? String
+    return WatchLiveSession(
+      sid: sid, w: w, fps: fps, keepaliveMs: keepaliveMs, pollMs: pollMs, audioURL: audio.flatMap { $0.isEmpty ? nil : $0 })
+  }
+
+  /// The playable audio URL: https only, an absolute URL as is, a path resolved against the hub that answered.
+  public static func audioURL(_ raw: String, hub: URL) -> URL? {
+    if raw.hasPrefix("/"), !raw.hasPrefix("//") {
+      guard var parts = URLComponents(url: hub, resolvingAgainstBaseURL: false) else { return nil }
+      parts.percentEncodedPath = raw
+      parts.query = nil
+      return parts.url.flatMap { $0.scheme?.lowercased() == "https" ? $0 : nil }
+    }
+    return hubURL(raw)
+  }
+
+  /// The audio URL as a log line may carry it: the path segment after `live-audio/<id>/` is the credential and is
+  /// replaced; with no such segment the whole path goes. The query is dropped.
+  public static func redactedAudio(_ url: URL) -> String {
+    let host = url.host ?? "?"
+    let segments = url.path.split(separator: "/").map(String.init)
+    guard let at = segments.firstIndex(of: "live-audio"), segments.count > at + 2 else { return "https://\(host)/<redacted>" }
+    var shown = segments
+    shown[at + 2] = "<redacted>"
+    return "https://\(host)/" + shown.joined(separator: "/")
   }
 
   public static func decodeLiveRefusal(_ data: Data, header: String?) -> WatchLiveRefusal? {
