@@ -5525,6 +5525,43 @@
         "consequenceDisarm": "The alarm will be disarmed now.",
         "consequenceGarageOpen": "The garage door will open now.",
         "consequenceGeneric": "It will run now."
+      },
+      "home": {
+        "favourites": "Favourites",
+        "cameras": "Cameras",
+        "rooms": "Rooms",
+        "devices": "Devices",
+        "settings": "Settings",
+        "allKinds": "All",
+        "kindFilter": "Type",
+        "emptyFavourites": "No favourites yet. Star a camera or device here or on your iPhone.",
+        "emptyCameras": "No cameras",
+        "emptyRooms": "No rooms",
+        "emptyDevices": "No devices",
+        "emptyRoom": "Nothing in this room",
+        "unauthorized": "Not available for this watch. Open on iPhone",
+        "favourite": "Add to favourites",
+        "unfavourite": "Remove from favourites",
+        "kind": {
+          "light": "Lights",
+          "switch": "Switches",
+          "fan": "Fans",
+          "heater": "Heaters",
+          "siren": "Sirens",
+          "lock": "Locks",
+          "cover": "Covers",
+          "valve": "Valves",
+          "climate": "Climate",
+          "alarm": "Alarms",
+          "action": "Actions",
+          "vacuum": "Vacuums",
+          "mower": "Mowers",
+          "media": "Media",
+          "sensor-binary": "Sensors",
+          "sensor-measurement": "Measurements",
+          "camera": "Cameras",
+          "generic": "Other"
+        }
       }
     }
   }

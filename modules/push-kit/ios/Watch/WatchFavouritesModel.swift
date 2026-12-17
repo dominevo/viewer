@@ -1,0 +1,48 @@
+import Foundation
+import os
+
+/// The favourites on the watch (planning#1242 S2): the phone's list, kept across launches, with the watch's own edits
+/// shown at once and queued for the phone (`transferUserInfo`: delivered in order, even when the phone app is not
+/// running). The decisions are `WatchFavouritesState`'s. Logs carry a count, never a name or an id.
+@MainActor
+final class WatchFavouritesModel: ObservableObject {
+  static let shared = WatchFavouritesModel()
+  private static let storeKey = "watch.favourites.v1"
+  private let log = Logger(subsystem: "watchprobe", category: "home")
+  @Published private(set) var state: WatchFavouritesState
+
+  init() {
+    state = Self.load()
+  }
+
+  private static var now: Double { Date().timeIntervalSince1970 }
+
+  private static func load() -> WatchFavouritesState {
+    guard let data = UserDefaults.standard.data(forKey: storeKey),
+      let state = try? JSONDecoder().decode(WatchFavouritesState.self, from: data)
+    else { return WatchFavouritesState() }
+    return state
+  }
+
+  private func persist() {
+    if let data = try? JSONEncoder().encode(state) { UserDefaults.standard.set(data, forKey: Self.storeKey) }
+  }
+
+  /// The list to show: the phone's with the unacknowledged edits on top.
+  var ids: [Int] { state.merged(now: Self.now) }
+
+  func isFavourite(_ deviceId: Int) -> Bool { state.isFavourite(deviceId, now: Self.now) }
+
+  func toggle(_ deviceId: Int) {
+    let edit = state.toggle(deviceId, editId: UUID().uuidString, now: Self.now)
+    persist()
+    ProbeLink.shared.sendFavouriteEdit(WatchFavourites.encode(edit))
+    log.notice("favourite edit on \(edit.on, privacy: .public) pending \(self.state.pending.count, privacy: .public)")
+  }
+
+  func receive(_ snapshot: WatchFavouritesSnapshot) {
+    state.receive(snapshot, now: Self.now)
+    persist()
+    log.notice("favourites received count \(snapshot.ids.count, privacy: .public) pending \(self.state.pending.count, privacy: .public)")
+  }
+}

@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// The watch app shell. It is a neutral placeholder until a debug phone hands it a probe config (planning#1242);
-/// only then does the diagnostics probe, a test tool and not the product, appear.
+/// The watch app shell: the home pages (planning#1242 S2); the diagnostics probe, a test tool, sits behind the gear.
 @main
 struct DominevoWatchApp: App {
-  @StateObject private var link = ProbeLink.shared
   @Environment(\.scenePhase) private var scenePhase
 
   init() {
@@ -13,11 +11,7 @@ struct DominevoWatchApp: App {
 
   var body: some Scene {
     WindowGroup {
-      if link.configLoaded {
-        NavigationStack { DiagnosticsView() }
-      } else {
-        PlaceholderView()
-      }
+      WatchHomeView()
     }
     .onChange(of: scenePhase) { _, phase in
       guard phase == .active || phase == .background else { return }

@@ -1,0 +1,105 @@
+import Foundation
+import SwiftUI
+import WatchKit
+import os
+
+/// The home's data (planning#1242 S2): the sections the hub lists and the tiles of every id on them, read with the
+/// watch's own Bearer credential on the controls plane (a 401 there never unpairs). Everything decided is in
+/// `WatchHome.swift`; this class performs the calls and publishes. Logs carry a status, a kind or a count.
+@MainActor
+final class WatchHomeModel: ObservableObject {
+  private let log = Logger(subsystem: "watchprobe", category: "home")
+  let controller = WatchRowController()
+  @Published private(set) var load = WatchHomeLoad.loading
+  @Published private(set) var sections: WatchSections?
+  @Published private(set) var pool = WatchTilePool()
+  private var refreshTask: Task<Void, Never>?
+  private var generation = 0
+
+  init() {
+    controller.onSettled = { [weak self] tile, outcome in self?.settled(tile, outcome) }
+  }
+
+  /// Appearing, and the retry of the unreachable page. The pool keeps what it holds meanwhile; each batch asks with the
+  /// revision of its last answer.
+  func refresh() {
+    refreshTask?.cancel()
+    generation += 1
+    let mine = generation
+    refreshTask = Task { [weak self] in await self?.run(generation: mine) }
+  }
+
+  func sceneEnded() {
+    refreshTask?.cancel()
+    refreshTask = nil
+    controller.sceneEnded()
+  }
+
+  private func current(_ mine: Int) -> Bool { !Task.isCancelled && mine == generation }
+
+  private func run(generation mine: Int) async {
+    guard await WatchHub.shared.record() != nil else {
+      if current(mine) { load = .notPaired }
+      return
+    }
+    if sections == nil { load = .loading }
+    let locale = WatchTilesWire.locale()
+    let listed = await WatchHub.shared.authorized(maxBody: 256 * 1024, plane: .controls) { base, token in
+      WatchTilesWire.sectionsRequest(hub: base, token: token)
+    }
+    guard current(mine) else { return }
+    switch listed {
+    case .unpaired: load = .notPaired; return
+    case .unreachable, .oversize: load = .unreachable; return
+    case .response(let data, let http):
+      switch WatchTilesWire.decodeSections(status: http.statusCode, data: data) {
+      case .sections(let next):
+        sections = next
+        log.notice("sections cameras \(next.cameras.count, privacy: .public) devices \(next.devices.count, privacy: .public) rooms \(next.rooms.count, privacy: .public)")
+      case .unauthorized: load = .unauthorized; return
+      case .unavailable: load = .unreachable; return
+      }
+    }
+    guard let sections else { return }
+    let wanted = WatchHomeRows.wanted(favourites: WatchFavouritesModel.shared.ids, sections: sections)
+    var failed = false
+    for ids in WatchTilesWire.batches(wanted) {
+      let since = pool.revision(for: ids)
+      let result = await WatchHub.shared.authorized(maxBody: 512 * 1024, plane: .controls) { base, token in
+        WatchTilesWire.batchRequest(hub: base, token: token, deviceIds: ids, locale: locale, ifChangedSince: since)
+      }
+      guard current(mine) else { return }
+      switch result {
+      case .unpaired: load = .notPaired; return
+      case .unreachable, .oversize: failed = true
+      case .response(let data, let http):
+        let answer = WatchTilesWire.decodeBatch(status: http.statusCode, data: data, expected: ids.count)
+        switch answer {
+        case .unauthorized: load = .unauthorized; return
+        case .unavailable: failed = true
+        case .tiles, .unchanged: pool.apply(ids: ids, answer: answer)
+        }
+        log.notice("tiles status \(http.statusCode, privacy: .public) ids \(ids.count, privacy: .public)")
+      }
+    }
+    load = failed ? .unreachable : .loaded
+  }
+
+  private func settled(_ tile: WatchTile, _ outcome: WatchRunOutcome) {
+    switch outcome {
+    case .done(let next, let pending):
+      if let next { pool.replace(next) }
+      if pending {
+        refreshTask?.cancel()
+        generation += 1
+        let mine = generation
+        refreshTask = Task { [weak self] in
+          try? await Task.sleep(nanoseconds: 2_000_000_000)
+          if !Task.isCancelled { await self?.run(generation: mine) }
+        }
+      }
+    case .refused(.stale), .refused(.notLinked): refresh()
+    case .refused, .unavailable, .unpaired: break
+    }
+  }
+}

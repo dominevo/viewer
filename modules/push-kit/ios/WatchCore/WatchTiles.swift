@@ -86,6 +86,9 @@ public struct WatchTile: Equatable, Identifiable {
     }
   }
 
+  /// A camera's tile: a tap opens its live view, whatever the tile offers.
+  public var isCamera: Bool { kind == "camera" }
+
   /// A tap runs it on the wrist: a primary the watch can send.
   public var runnable: Bool {
     guard let primary else { return false }
@@ -143,6 +146,46 @@ public enum WatchTilesAnswer: Equatable {
   case unpaired
 }
 
+/// A room: its devices, as ids.
+public struct WatchRoom: Equatable, Identifiable {
+  public let id: String
+  public let name: String
+  public let deviceIds: [Int]
+
+  public init(id: String, name: String, deviceIds: [Int]) {
+    self.id = id
+    self.name = name
+    self.deviceIds = deviceIds
+  }
+}
+
+/// What the watch lists: the hub's `TileSections`.
+public struct WatchSections: Equatable {
+  public let cameras: [Int]
+  public let devices: [Int]
+  public let rooms: [WatchRoom]
+
+  public init(cameras: [Int], devices: [Int], rooms: [WatchRoom]) {
+    self.cameras = cameras
+    self.devices = devices
+    self.rooms = rooms
+  }
+}
+
+public enum WatchSectionsAnswer: Equatable {
+  case sections(WatchSections)
+  case unauthorized
+  case unavailable
+}
+
+/// What a `getTiles` batch came back with.
+public enum WatchBatchAnswer: Equatable {
+  case tiles([WatchTile?], revision: String?)
+  case unchanged
+  case unauthorized
+  case unavailable
+}
+
 /// What a `run` came back with.
 public enum WatchRunOutcome: Equatable {
   /// The action ran. `tile` is the tile after it settled (nil when the hub could not read it again); `pending` says a
@@ -174,21 +217,54 @@ public enum WatchTilesWire {
     try? JSONSerialization.data(withJSONObject: ["json": input], options: [.sortedKeys])
   }
 
-  /// `GET /trpc/deviceTiles.getCameraTiles?input={"json":{…}}`, the credential in the header only.
-  public static func tilesRequest(hub: URL, token: String, cameraId: Int, locale: String, timeout: TimeInterval = 10)
-    -> URLRequest?
-  {
-    guard cameraId > 0, let data = envelope(["deviceId": cameraId, "locale": locale]),
-      let input = String(data: data, encoding: .utf8)?.addingPercentEncoding(withAllowedCharacters: queryAllowed),
+  /// A tRPC query: `GET /trpc/deviceTiles.<procedure>?input={"json":{…}}`, the credential in the header only.
+  private static func query(
+    hub: URL, token: String, procedure: String, input: [String: Any], timeout: TimeInterval
+  ) -> URLRequest? {
+    guard let data = envelope(input),
+      let encoded = String(data: data, encoding: .utf8)?.addingPercentEncoding(withAllowedCharacters: queryAllowed),
       var request = WatchHubWire.json(
-        WatchHubWire.request(hub, path: procedurePrefix + "getCameraTiles", method: "GET"), body: nil, bearer: token),
+        WatchHubWire.request(hub, path: procedurePrefix + procedure, method: "GET"), body: nil, bearer: token),
       let url = request.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
     else { return nil }
-    parts.percentEncodedQuery = "input=" + input
+    parts.percentEncodedQuery = "input=" + encoded
     guard let withInput = parts.url else { return nil }
     request.url = withInput
     request.timeoutInterval = timeout
     return request
+  }
+
+  public static func tilesRequest(hub: URL, token: String, cameraId: Int, locale: String, timeout: TimeInterval = 10)
+    -> URLRequest?
+  {
+    guard cameraId > 0 else { return nil }
+    return query(hub: hub, token: token, procedure: "getCameraTiles", input: ["deviceId": cameraId, "locale": locale], timeout: timeout)
+  }
+
+  /// `listSections`: the cameras, the other devices and the rooms the credential may see, as ids.
+  public static func sectionsRequest(hub: URL, token: String, timeout: TimeInterval = 10) -> URLRequest? {
+    query(hub: hub, token: token, procedure: "listSections", input: [:], timeout: timeout)
+  }
+
+  /// The hub takes at most this many ids in one `getTiles`.
+  public static let batchLimit = 64
+
+  /// `getTiles` for one batch (1 to `batchLimit` ids). `ifChangedSince` is the revision the last answer to the SAME
+  /// ids carried.
+  public static func batchRequest(
+    hub: URL, token: String, deviceIds: [Int], locale: String, ifChangedSince: String?, timeout: TimeInterval = 10
+  ) -> URLRequest? {
+    guard !deviceIds.isEmpty, deviceIds.count <= batchLimit, deviceIds.allSatisfy({ $0 >= 0 }) else { return nil }
+    var input: [String: Any] = ["deviceIds": deviceIds, "locale": locale]
+    if let ifChangedSince, !ifChangedSince.isEmpty { input["ifChangedSince"] = ifChangedSince }
+    return query(hub: hub, token: token, procedure: "getTiles", input: input, timeout: timeout)
+  }
+
+  /// The ids as the batches the hub accepts: request order kept, a repeat and a non-device id dropped.
+  public static func batches(_ ids: [Int]) -> [[Int]] {
+    var seen = Set<Int>()
+    let unique = ids.filter { $0 >= 0 && seen.insert($0).inserted }
+    return stride(from: 0, to: unique.count, by: batchLimit).map { Array(unique[$0..<min($0 + batchLimit, unique.count)]) }
   }
 
   /// `POST /trpc/deviceTiles.run` for a tile's primary action. A guarded tile states `unlocked: true`: the watch asks
@@ -276,6 +352,38 @@ public enum WatchTilesWire {
     }
   }
 
+  /// `listSections`'s answer. A room or an id this build cannot read is dropped, never a half-drawn page.
+  public static func decodeSections(status: Int, data: Data) -> WatchSectionsAnswer {
+    switch status {
+    case 200..<300:
+      guard let json = payload(data), let cameras = json["cameras"] as? [Any], let devices = json["devices"] as? [Any]
+      else { return .unavailable }
+      let rooms: [WatchRoom] = (json["locations"] as? [Any] ?? []).compactMap { entry in
+        guard let raw = entry as? [String: Any], let id = raw["id"] as? String, !id.isEmpty,
+          let name = raw["name"] as? String, !name.isEmpty
+        else { return nil }
+        return WatchRoom(id: id, name: name, deviceIds: (raw["deviceIds"] as? [Any] ?? []).compactMap(int))
+      }
+      return .sections(WatchSections(cameras: cameras.compactMap(int), devices: devices.compactMap(int), rooms: rooms))
+    case 401, 403, 404: return .unauthorized
+    default: return .unavailable
+    }
+  }
+
+  /// `getTiles`'s answer for `expected` ids: one entry per id in request order, `nil` for a device the hub does not
+  /// show (or a tile this build cannot draw). An answer of another length cannot be matched to the ids: unavailable.
+  public static func decodeBatch(status: Int, data: Data, expected: Int) -> WatchBatchAnswer {
+    switch status {
+    case 200..<300:
+      guard let json = payload(data) else { return .unavailable }
+      if json["unchanged"] as? Bool == true { return .unchanged }
+      guard let list = json["tiles"] as? [Any], list.count == expected else { return .unavailable }
+      return .tiles(list.map(decodeTile), revision: json["revision"] as? String)
+    case 401, 403, 404: return .unauthorized
+    default: return .unavailable
+    }
+  }
+
   public static func decodeRun(status: Int, data: Data) -> WatchRunOutcome {
     switch status {
     case 200..<300:
@@ -358,6 +466,8 @@ public enum WatchRowEffect: Equatable {
   case confirm
   /// Hand the action to the iPhone.
   case openPhone
+  /// A camera: its live view.
+  case openLive
 }
 
 /// The phases of every row and each transition between them, so the view model only performs effects:
@@ -374,6 +484,7 @@ public struct WatchRowBoard: Equatable {
     case .running, .confirming: return .none
     case .idle, .done, .failed: break
     }
+    if tile.isCamera { return .openLive }
     if tile.opensPhone { return .openPhone }
     guard tile.runnable else { return .none }
     if tile.needsConfirm {

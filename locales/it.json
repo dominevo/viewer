@@ -5525,6 +5525,43 @@
         "consequenceDisarm": "L'allarme verrà disattivato subito.",
         "consequenceGarageOpen": "Il garage si aprirà subito.",
         "consequenceGeneric": "Verrà eseguito subito."
+      },
+      "home": {
+        "favourites": "Preferiti",
+        "cameras": "Telecamere",
+        "rooms": "Stanze",
+        "devices": "Dispositivi",
+        "settings": "Impostazioni",
+        "allKinds": "Tutti",
+        "kindFilter": "Tipo",
+        "emptyFavourites": "Nessun preferito. Aggiungi una telecamera o un dispositivo qui o su iPhone.",
+        "emptyCameras": "Nessuna telecamera",
+        "emptyRooms": "Nessuna stanza",
+        "emptyDevices": "Nessun dispositivo",
+        "emptyRoom": "Nulla in questa stanza",
+        "unauthorized": "Non disponibile per questo orologio. Apri su iPhone",
+        "favourite": "Aggiungi ai preferiti",
+        "unfavourite": "Rimuovi dai preferiti",
+        "kind": {
+          "light": "Luci",
+          "switch": "Interruttori",
+          "fan": "Ventilatori",
+          "heater": "Riscaldatori",
+          "siren": "Sirene",
+          "lock": "Serrature",
+          "cover": "Tapparelle",
+          "valve": "Valvole",
+          "climate": "Clima",
+          "alarm": "Allarmi",
+          "action": "Azioni",
+          "vacuum": "Aspirapolvere",
+          "mower": "Tagliaerba",
+          "media": "Media",
+          "sensor-binary": "Sensori",
+          "sensor-measurement": "Misure",
+          "camera": "Telecamere",
+          "generic": "Altro"
+        }
       }
     }
   }

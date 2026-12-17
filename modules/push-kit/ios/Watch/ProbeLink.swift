@@ -42,6 +42,13 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
     }
   }
 
+  /// A favourites edit for the phone. Always queued (`transferUserInfo`): guaranteed, ordered, delivered when the phone
+  /// app next runs, so an edit made out of reach is not lost.
+  func sendFavouriteEdit(_ body: [String: Any]) {
+    guard WCSession.isSupported() else { return }
+    WCSession.default.transferUserInfo(body)
+  }
+
   /// The pairing ids already redeemed, newest last. Kept across launches: a queued transfer can be delivered again
   /// after a relaunch, and a grant is single use. Ids are not secrets, so UserDefaults is fine; the list is bounded.
   private static let handledKey = "watch.pairing.handled"
@@ -64,6 +71,10 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
         await WatchPairingStatus.shared.load()
         sendPairingResult(pairingId: grant.pairingId, outcome: outcome)
       }
+      return
+    }
+    if let favourites = WatchFavourites.decode(body) {
+      Task { @MainActor in WatchFavouritesModel.shared.receive(favourites) }
       return
     }
     guard let config = ProbeConfig(body) else { return }
