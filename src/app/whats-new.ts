@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.139',
+    date: '2026-12-17',
+    notes: {
+      en: [
+        'Apple Watch: talk through a camera for up to 10 minutes, with no countdown.',
+        'Apple Watch: the microphone permission is now in Italian too.',
+      ],
+      it: [
+        'Apple Watch: parla da una telecamera fino a 10 minuti, senza conto alla rovescia.',
+        'Apple Watch: il permesso del microfono ora è anche in italiano.',
+      ],
+    },
+  },
+  {
     version: '0.1.138',
     date: '2026-12-17',
     notes: {
