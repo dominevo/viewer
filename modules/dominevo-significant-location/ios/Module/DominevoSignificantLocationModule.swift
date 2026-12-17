@@ -22,6 +22,8 @@ public final class DominevoSignificantLocationModule: Module {
     AsyncFunction("start") { SignificantLocationMonitor.shared.start() }
     AsyncFunction("stop") { SignificantLocationMonitor.shared.stop() }
     AsyncFunction("isMonitoring") { () -> Bool in SignificantLocationMonitor.shared.isMonitoring }
+    AsyncFunction("peekFixes") { () -> [[String: Double]] in SignificantLocationMonitor.shared.peek().map(\.asDictionary) }
+    AsyncFunction("discardFixes") { (through: Double) in SignificantLocationMonitor.shared.discard(through: through) }
     AsyncFunction("drainFixes") { () -> [[String: Double]] in SignificantLocationMonitor.shared.drain().map(\.asDictionary) }
   }
 }

@@ -4883,7 +4883,7 @@
       "rowLocation": "Location",
       "rowLocationDesc": "Where this phone is",
       "rowBackground": "Position with the app closed",
-      "rowBackgroundDesc": "So places notice you arriving and leaving when the app is closed",
+      "rowBackgroundDesc": "So places notice you arriving and leaving when the app is closed. Swiping the app away stops this until you open it again",
       "rowBattery": "Battery",
       "rowBatteryDesc": "Level and charging",
       "rowNetwork": "Network",

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const warn = vi.fn()
-const runReportSpy = vi.fn()
+const runReportSpy = vi.fn(async (..._a: unknown[]) => ({ kind: 'sent' as const }))
 let boundClient: Record<string, unknown> | null = {}
 let boundServer: string | null = 'hub-b'
 
@@ -45,7 +45,13 @@ describe('a report goes only to the hub its settings belong to', () => {
 
   it('goes on when the connected hub is the settings hub', async () => {
     boundServer = 'hub-a'
-    await handleBackgroundFix({ latitude: 45.123456, longitude: 7.654321, timestamp: 1 })
+    expect(await handleBackgroundFix({ latitude: 45.123456, longitude: 7.654321, timestamp: 1 })).toBe(true)
     expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('a send that failed is not settled, so the queued fixes stay (planning#1317)', async () => {
+    boundServer = 'hub-a'
+    runReportSpy.mockResolvedValueOnce({ kind: 'failed', reason: 'offline' } as never)
+    expect(await handleBackgroundFix({ latitude: 45, longitude: 7, timestamp: 1 })).toBe(false)
   })
 })

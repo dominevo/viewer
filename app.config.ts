@@ -182,7 +182,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         isAndroidBackgroundLocationEnabled: true,
         isAndroidForegroundServiceEnabled: false,
         locationAlwaysAndWhenInUsePermission:
-          "Dominevo sends this phone's location to your own hub, even when the app is closed, so your places and automations know when you arrive or leave. It goes only to your hub.",
+          "Dominevo sends this phone's location to your own hub, even when the app is closed and while you move, so your places and automations know when you arrive or leave. It goes only to your hub.",
         locationWhenInUsePermission:
           "Dominevo sends this phone's location to your own hub while the app is open. It goes only to your hub.",
       },

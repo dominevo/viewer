@@ -70,7 +70,7 @@ if (significant !== null) {
     significant,
     async (fix) => {
       const { handleBackgroundFix } = await import('./runtime.js')
-      await handleBackgroundFix(fix)
+      return handleBackgroundFix(fix)
     },
     (error: unknown) => {
       void import('../lib/logger.js').then(({ log }) => log.warn('personal-device', 'significant-change fix could not be handled', { error: error instanceof Error ? error.message : String(error) }))

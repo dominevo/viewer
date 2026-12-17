@@ -22,6 +22,10 @@ export interface DominevoSignificantLocationNative {
   start(): Promise<void>
   stop(): Promise<void>
   isMonitoring(): Promise<boolean>
+  /** Queued fixes, oldest first, left in place (a binary from before planning#1317 lacks it: use `drainFixes`). */
+  peekFixes?(): Promise<SignificantFix[]>
+  /** Removes the queued fixes taken at or before `through` (epoch ms). */
+  discardFixes?(through: number): Promise<void>
   /** Fixes queued while no JS listened, oldest first; the queue is empty afterwards. */
   drainFixes(): Promise<SignificantFix[]>
   addListener(event: 'onFix', listener: (fix: SignificantFix) => void): { remove(): void }

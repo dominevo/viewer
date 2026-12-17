@@ -29,10 +29,11 @@ public protocol KeyValueStore: AnyObject {
   func set(_ value: Bool, forKey key: String)
 }
 
-/// Fixes the app was not running JS to receive (a background relaunch wakes native code first). Bounded: a phone
-/// that moves all day while JS never starts keeps the newest few, which is all a "where is it now" report needs.
+/// Fixes the app was not running JS to receive (a background relaunch wakes native code first). Bounded: a long
+/// offline stretch keeps the newest `capacity` fixes and drops the oldest first. JS reports the newest today; a
+/// later batch wire sends them all, so the queue is never trimmed for any other reason.
 public final class FixQueue {
-  public static let capacity = 20
+  public static let capacity = 500
   private static let queueKey = "dominevo.significant-location.queue"
   private static let enabledKey = "dominevo.significant-location.enabled"
 
@@ -55,6 +56,21 @@ public final class FixQueue {
     fixes.append(fix)
     if fixes.count > Self.capacity { fixes.removeFirst(fixes.count - Self.capacity) }
     write(fixes)
+  }
+
+  /// Everything queued, oldest first, left in place: the caller removes what it has sent with `discard(through:)`.
+  public func peek() -> [LocationFix] {
+    lock.lock()
+    defer { lock.unlock() }
+    return read()
+  }
+
+  /// Removes the fixes taken at or before `timestamp`; newer ones (arrived meanwhile) stay.
+  public func discard(through timestamp: Double) {
+    lock.lock()
+    defer { lock.unlock() }
+    let kept = read().filter { $0.timestamp > timestamp }
+    write(kept)
   }
 
   /// Everything queued, oldest first; the queue is empty afterwards.

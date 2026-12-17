@@ -125,8 +125,11 @@ async function bindHubForWake(): Promise<boolean> {
   return true
 }
 
-export async function handleBackgroundFix(fix: RawFix): Promise<void> {
-  if (await bindHubForWake()) await reportNow('location-update', fix)
+export async function handleBackgroundFix(fix: RawFix): Promise<boolean> {
+  if (!(await bindHubForWake())) return false
+  const outcome = await reportNow('location-update', fix)
+  // Settled unless the send itself broke: a gated or refused fix is not worth keeping.
+  return outcome.kind !== 'failed' && outcome.kind !== 'no-hub'
 }
 
 /**

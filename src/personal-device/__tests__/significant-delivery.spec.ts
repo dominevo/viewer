@@ -5,8 +5,9 @@ import { attachSignificantDelivery } from '../significant-delivery.js'
 type Fix = { latitude: number; longitude: number; accuracy: number; timestamp: number }
 const fix = (t: number, accuracy = 500): Fix => ({ latitude: 45, longitude: 9, accuracy, timestamp: t })
 
-function fakeNative(queued: Fix[]) {
+function fakeNative(queued: Fix[], peek = false) {
   const order: string[] = []
+  const discarded: number[] = []
   let listener: ((f: Fix) => void) | null = null
   const native = {
     significantChangeVersion: 1,
@@ -22,14 +23,25 @@ function fakeNative(queued: Fix[]) {
       order.push('drain')
       return queued
     },
+    ...(peek
+      ? {
+          peekFixes: async () => {
+            order.push('peek')
+            return queued
+          },
+          discardFixes: async (through: number) => {
+            discarded.push(through)
+          },
+        }
+      : {}),
   }
-  return { native, order, emit: (f: Fix) => listener?.(f) }
+  return { native, order, discarded, emit: (f: Fix) => listener?.(f) }
 }
 
 describe('significant-change delivery', () => {
   it('listens first, then drains, and reports only the newest queued fix', async () => {
     const f = fakeNative([fix(1), fix(2, -1)])
-    const handle = vi.fn(async () => undefined)
+    const handle = vi.fn(async () => true)
     await attachSignificantDelivery(f.native, handle, vi.fn())
     expect(f.order).toEqual(['listen', 'drain'])
     expect(handle).toHaveBeenCalledTimes(1)
@@ -37,7 +49,7 @@ describe('significant-change delivery', () => {
   })
   it('a live fix goes to the same handler', async () => {
     const f = fakeNative([])
-    const handle = vi.fn(async () => undefined)
+    const handle = vi.fn(async () => true)
     await attachSignificantDelivery(f.native, handle, vi.fn())
     f.emit(fix(5))
     expect(handle).toHaveBeenCalledWith({ latitude: 45, longitude: 9, accuracy: 500, timestamp: 5 })
@@ -47,6 +59,29 @@ describe('significant-change delivery', () => {
     const onError = vi.fn()
     await attachSignificantDelivery(f.native, async () => Promise.reject(new Error('x')), onError)
     await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('the queue is trimmed only after a settled report (planning#1317)', () => {
+  it('peeks, reports the newest and discards through its timestamp', async () => {
+    const f = fakeNative([fix(1), fix(2), fix(3)], true)
+    const handle = vi.fn(async () => true)
+    await attachSignificantDelivery(f.native, handle, vi.fn())
+    expect(f.order).toEqual(['listen', 'peek'])
+    expect(handle).toHaveBeenCalledWith(expect.objectContaining({ timestamp: 3 }))
+    expect(f.discarded).toEqual([3])
+  })
+  it('keeps the whole queue when the send is not settled', async () => {
+    const f = fakeNative([fix(1), fix(2)], true)
+    await attachSignificantDelivery(f.native, async () => false, vi.fn())
+    expect(f.discarded).toEqual([])
+  })
+  it('keeps the whole queue when the handler throws, and reports the error', async () => {
+    const f = fakeNative([fix(1)], true)
+    const onError = vi.fn()
+    await attachSignificantDelivery(f.native, async () => Promise.reject(new Error('x')), onError)
+    expect(f.discarded).toEqual([])
+    expect(onError).toHaveBeenCalledTimes(1)
   })
 })
 

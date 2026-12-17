@@ -4883,7 +4883,7 @@
       "rowLocation": "Posizione",
       "rowLocationDesc": "Dove si trova questo telefono",
       "rowBackground": "Posizione con l'app chiusa",
-      "rowBackgroundDesc": "Perché i luoghi ti rilevino quando arrivi e parti con l'app chiusa",
+      "rowBackgroundDesc": "Perché i luoghi ti rilevino quando arrivi e parti con l'app chiusa. Chiudendo l'app dal selettore app il tracciamento si ferma finché non la riapri",
       "rowBattery": "Batteria",
       "rowBatteryDesc": "Livello e ricarica",
       "rowNetwork": "Rete",

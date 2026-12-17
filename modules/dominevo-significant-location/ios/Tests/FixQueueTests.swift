@@ -31,6 +31,36 @@ final class FixQueueTests: XCTestCase {
     XCTAssertEqual(drained.last?.timestamp, Double(FixQueue.capacity + 5))
   }
 
+  func testCapacityCoversALongOfflineStretch() {
+    XCTAssertEqual(FixQueue.capacity, 500)
+    let queue = FixQueue(store: MemoryStore())
+    for i in 1...500 { queue.append(fix(i)) }
+    XCTAssertEqual(queue.drain().count, 500)
+  }
+
+  func testOverflowDropsTheOldestOneByOne() {
+    let queue = FixQueue(store: MemoryStore())
+    for i in 1...501 { queue.append(fix(i)) }
+    let drained = queue.drain()
+    XCTAssertEqual(drained.first?.timestamp, 2)
+    XCTAssertEqual(drained.last?.timestamp, 501)
+  }
+
+  func testPeekLeavesTheQueueIntact() {
+    let queue = FixQueue(store: MemoryStore())
+    queue.append(fix(1))
+    queue.append(fix(2))
+    XCTAssertEqual(queue.peek().map(\.timestamp), [1, 2])
+    XCTAssertEqual(queue.peek().map(\.timestamp), [1, 2])
+  }
+
+  func testDiscardThroughKeepsTheFixesThatArrivedMeanwhile() {
+    let queue = FixQueue(store: MemoryStore())
+    for i in 1...4 { queue.append(fix(i)) }
+    queue.discard(through: 3)
+    XCTAssertEqual(queue.drain().map(\.timestamp), [4])
+  }
+
   func testSurvivesANewQueueOverTheSameStore() {
     let store = MemoryStore()
     FixQueue(store: store).append(fix(7))
