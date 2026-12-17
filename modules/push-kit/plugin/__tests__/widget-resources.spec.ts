@@ -20,9 +20,11 @@ describe('the watch widget resources', () => {
   it('writes the launcher mark as an image set with its Contents.json and the image', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-widget-assets-'))
     await writeWidgetAssets(dir, spec, path.join(ROOT, options.watchIcon))
-    const imageSet = path.join(dir, spec.assetCatalog, 'DominevoMark.imageset')
+    const catalog = spec.assetCatalog
+    if (catalog === undefined) throw new Error('the watch widget declares no asset catalog')
+    const imageSet = path.join(dir, catalog, 'DominevoMark.imageset')
     const contents = widgetAssetContents('mark.png')
-    expect(JSON.parse(fs.readFileSync(path.join(dir, spec.assetCatalog, 'Contents.json'), 'utf8'))).toEqual(contents.catalog)
+    expect(JSON.parse(fs.readFileSync(path.join(dir, catalog, 'Contents.json'), 'utf8'))).toEqual(contents.catalog)
     expect(JSON.parse(fs.readFileSync(path.join(imageSet, 'Contents.json'), 'utf8'))).toEqual(contents.mark)
     expect(contents.mark.images[0].filename).toBe('mark.png')
     expect(fs.statSync(path.join(imageSet, 'mark.png')).size).toBeGreaterThan(0)
