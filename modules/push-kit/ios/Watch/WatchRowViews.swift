@@ -26,13 +26,12 @@ final class WatchRowController: ObservableObject {
 
   func tap(_ tile: WatchTile) {
     phoneHint = nil
-    switch board.tap(tile) {
+    switch board.tap(tile, opensLive: onOpenLive != nil) {
     case .none: break
     case .run: send(tile)
     case .confirm: confirming = tile
     case .openPhone: phoneHint = tile.id
-    case .openLive:
-      if let onOpenLive { onOpenLive(tile) } else { phoneHint = tile.id }
+    case .openLive: onOpenLive?(tile)
     }
   }
 
@@ -99,7 +98,7 @@ struct TileRow: View {
     let look = WatchRowText.look(of: tile, phase: controller.phase(of: tile))
     VStack(alignment: .leading, spacing: 2) {
       HStack(spacing: 6) {
-        if tile.isCamera {
+        if tile.isCamera && controller.onOpenLive != nil {
           Button { controller.tap(tile) } label: { info(look) }.buttonStyle(.plain)
         } else {
           info(look)

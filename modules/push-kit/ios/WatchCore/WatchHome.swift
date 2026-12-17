@@ -17,23 +17,29 @@ public struct WatchFavouriteEdit: Equatable, Codable {
   public let on: Bool
   /// Seconds since 1970; an edit the phone never acknowledged is dropped after `WatchFavourites.maxPendingAge`.
   public let at: Double
+  /// The hub the list this edit was made on belongs to (an opaque id the phone named; empty before any list arrived).
+  /// The phone applies the edit only to that hub's list.
+  public let hub: String
 
-  public init(id: String, deviceId: Int, on: Bool, at: Double) {
+  public init(id: String, deviceId: Int, on: Bool, at: Double, hub: String = "") {
     self.id = id
     self.deviceId = deviceId
     self.on = on
     self.at = at
+    self.hub = hub
   }
 }
 
-/// What the phone sends: its list, and the ids of the watch edits it applied.
+/// What the phone sends: its list, the hub it belongs to, and the ids of the watch edits it handled (applied or skipped).
 public struct WatchFavouritesSnapshot: Equatable {
   public let ids: [Int]
   public let applied: [String]
+  public let hub: String
 
-  public init(ids: [Int], applied: [String]) {
+  public init(ids: [Int], applied: [String], hub: String = "") {
     self.ids = ids
     self.applied = applied
+    self.hub = hub
   }
 }
 
@@ -45,19 +51,24 @@ public struct WatchFavouritesState: Equatable, Codable {
   /// False until a list arrived: the favourites page then has nothing to say about the phone.
   public private(set) var received: Bool
   public private(set) var pending: [WatchFavouriteEdit]
+  /// The hub the held list belongs to.
+  public private(set) var hub: String
 
-  public init(ids: [Int] = [], received: Bool = false, pending: [WatchFavouriteEdit] = []) {
+  public init(ids: [Int] = [], received: Bool = false, pending: [WatchFavouriteEdit] = [], hub: String = "") {
     self.ids = ids
     self.received = received
     self.pending = pending
+    self.hub = hub
   }
 
-  /// The phone's list replaces the held one; the edits it names as applied are acknowledged and leave.
+  /// The phone's list replaces the held one; the edits it names as handled are acknowledged and leave. An edit made
+  /// for another hub than the list's is dropped too: the phone would skip it, and it must not show on this list.
   public mutating func receive(_ snapshot: WatchFavouritesSnapshot, now: Double) {
     ids = snapshot.ids
     received = true
+    hub = snapshot.hub
     let applied = Set(snapshot.applied)
-    pending = pending.filter { !applied.contains($0.id) }
+    pending = pending.filter { !applied.contains($0.id) && $0.hub == snapshot.hub }
     expire(now: now)
   }
 
@@ -81,7 +92,7 @@ public struct WatchFavouritesState: Equatable, Codable {
   /// that is still waiting, so the queue holds one per device.
   @discardableResult
   public mutating func toggle(_ deviceId: Int, editId: String, now: Double) -> WatchFavouriteEdit {
-    let edit = WatchFavouriteEdit(id: editId, deviceId: deviceId, on: !isFavourite(deviceId, now: now), at: now)
+    let edit = WatchFavouriteEdit(id: editId, deviceId: deviceId, on: !isFavourite(deviceId, now: now), at: now, hub: hub)
     pending.removeAll { $0.deviceId == deviceId }
     pending.append(edit)
     expire(now: now)
@@ -104,12 +115,14 @@ public enum WatchFavourites {
   public static func decode(_ body: [String: Any]) -> WatchFavouritesSnapshot? {
     guard body["kind"] as? String == listKind, let raw = body["ids"] as? [Any] else { return nil }
     let ids = raw.compactMap { ($0 as? NSNumber).flatMap { $0 === kCFBooleanTrue || $0 === kCFBooleanFalse ? nil : $0.intValue } }
-    return WatchFavouritesSnapshot(ids: ids.filter { $0 >= 0 }, applied: (body["applied"] as? [Any] ?? []).compactMap { $0 as? String })
+    return WatchFavouritesSnapshot(
+      ids: ids.filter { $0 >= 0 }, applied: (body["applied"] as? [Any] ?? []).compactMap { $0 as? String },
+      hub: body["hub"] as? String ?? "")
   }
 
   /// What the watch queues for the phone.
   public static func encode(_ edit: WatchFavouriteEdit) -> [String: Any] {
-    ["kind": editKind, "editId": edit.id, "deviceId": edit.deviceId, "on": edit.on]
+    ["kind": editKind, "editId": edit.id, "deviceId": edit.deviceId, "on": edit.on, "hub": edit.hub]
   }
 }
 
@@ -164,6 +177,9 @@ public enum WatchHomeRows {
 
   /// Every id of the list has been answered (a tile or nothing).
   public static func answered(ids: [Int], pool: WatchTilePool) -> Bool { ids.allSatisfy(pool.isKnown) }
+
+  /// The ids of `wanted` the pool has no answer for: what a changed favourites list still has to ask the hub.
+  public static func missing(wanted: [Int], pool: WatchTilePool) -> [Int] { wanted.filter { !pool.isKnown($0) } }
 
   /// Every id a refresh asks the hub for: the favourites first (the first page), then cameras, devices and the rooms'
   /// own devices; a repeat is asked once.
@@ -236,7 +252,8 @@ public enum WatchHomePage {
     case .unauthorized: return .unauthorized
     case .loading: return rowCount > 0 ? .rows : (answered ? .empty : .loading)
     case .unreachable: return rowCount > 0 ? .rows : (answered ? .empty : .unreachable)
-    case .loaded: return rowCount > 0 ? .rows : .empty
+    // Loaded but the page's own ids are still unanswered (a favourite just added, its tile on the way): not empty yet.
+    case .loaded: return rowCount > 0 ? .rows : (answered ? .empty : .loading)
     }
   }
 }

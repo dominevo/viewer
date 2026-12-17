@@ -5,27 +5,40 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }))
 
 import { useCameraFavouritesStore } from '../../store/camera-favourites-store.js'
-import { createWatchFavouritesSync, parseFavouriteEdit } from '../watch-favourites-sync.js'
+import { parseAppliedIds } from '../use-watch-favourites-sync.js'
+import { createWatchFavouritesSync, isWatchReady, MAX_APPLIED, parseFavouriteEdit } from '../watch-favourites-sync.js'
 
-const edit = (editId: string, deviceId: number, on: boolean) => ({ kind: 'watch-fav-edit', editId, deviceId, on })
+const edit = (editId: string, deviceId: number, on: boolean, hub = 'hub-a') => ({ kind: 'watch-fav-edit', editId, deviceId, on, hub })
 
-function setup() {
-  useCameraFavouritesStore.setState({ ids: new Set([10]), hydrated: true, serverId: null })
-  const sent: { ids: number[]; applied: string[] }[] = []
+interface Sent {
+  ids: number[]
+  applied: string[]
+  hub: string
+}
+
+function setup(stored: Record<string, string[]> = {}) {
+  useCameraFavouritesStore.setState({ ids: new Set([10]), hydrated: true, serverId: 'hub-a' })
+  const sent: Sent[] = []
+  const saved: Record<string, string[]> = {}
   const sync = createWatchFavouritesSync({
     ids: () => useCameraFavouritesStore.getState().ids,
+    hub: () => useCameraFavouritesStore.getState().serverId,
     setMember: (id, on) => useCameraFavouritesStore.getState().setMember(id, on),
-    send: (ids, applied) => {
-      sent.push({ ids: [...ids], applied: [...applied] })
+    send: (ids, applied, hub) => {
+      sent.push({ ids: [...ids], applied: [...applied], hub })
       return Promise.resolve(true)
     },
+    loadApplied: (hub) => Promise.resolve(stored[hub] ?? []),
+    saveApplied: (hub, applied) => {
+      saved[hub] = [...applied]
+    },
   })
-  return { sync, sent }
+  return { sync, sent, saved }
 }
 
 describe('parseFavouriteEdit', () => {
   it('reads a well-formed edit', () => {
-    expect(parseFavouriteEdit(edit('e1', 5, true))).toEqual({ editId: 'e1', deviceId: 5, on: true })
+    expect(parseFavouriteEdit(edit('e1', 5, true))).toEqual({ editId: 'e1', deviceId: 5, on: true, hub: 'hub-a' })
   })
   it('refuses anything else', () => {
     expect(parseFavouriteEdit(null)).toBeNull()
@@ -33,6 +46,24 @@ describe('parseFavouriteEdit', () => {
     expect(parseFavouriteEdit(edit('', 5, true))).toBeNull()
     expect(parseFavouriteEdit(edit('e', -1, true))).toBeNull()
     expect(parseFavouriteEdit({ ...edit('e', 5, true), on: 'yes' })).toBeNull()
+  })
+})
+
+describe('isWatchReady', () => {
+  it('needs a paired watch with the app installed', () => {
+    expect(isWatchReady({ kind: 'watch-state', paired: true, installed: true, reachable: false })).toBe(true)
+    expect(isWatchReady({ kind: 'watch-state', paired: true, installed: false })).toBe(false)
+    expect(isWatchReady({ kind: 'watch-fav-edit' })).toBe(false)
+  })
+})
+
+describe('parseAppliedIds', () => {
+  it('keeps strings only, the last MAX_APPLIED, and degrades to none', () => {
+    expect(parseAppliedIds(null)).toEqual([])
+    expect(parseAppliedIds('{')).toEqual([])
+    expect(parseAppliedIds('["a",1,"","b"]')).toEqual(['a', 'b'])
+    const many = Array.from({ length: MAX_APPLIED + 5 }, (_, i) => `e${i}`)
+    expect(parseAppliedIds(JSON.stringify(many))).toEqual(many.slice(-MAX_APPLIED))
   })
 })
 
@@ -52,32 +83,57 @@ describe('the favourites store holds any device id', () => {
 })
 
 describe('createWatchFavouritesSync', () => {
-  it('applies a watch edit to the store and sends the list naming the edit', () => {
-    const { sync, sent } = setup()
-    expect(sync.receive(edit('e1', 77, true))).toBe(true)
+  it('applies a watch edit to the store and sends the list naming the edit and the hub', async () => {
+    const { sync, sent, saved } = setup()
+    expect(await sync.receive(edit('e1', 77, true))).toBe(true)
     expect([...useCameraFavouritesStore.getState().ids].sort()).toEqual([10, 77])
     const last = sent[sent.length - 1]
     expect(last?.ids.sort()).toEqual([10, 77])
     expect(last?.applied).toEqual(['e1'])
+    expect(last?.hub).toBe('hub-a')
+    expect(saved['hub-a']).toEqual(['e1'])
   })
 
-  it('applies a redelivered edit once', () => {
-    const { sync } = setup()
-    sync.receive(edit('e1', 77, true))
+  it('applies a redelivered edit once, also after a relaunch', async () => {
+    const first = setup()
+    await first.sync.receive(edit('e1', 77, true))
     useCameraFavouritesStore.getState().setMember(77, false) // the phone changed its mind
-    sync.receive(edit('e1', 77, true)) // the same transfer again
+    await first.sync.receive(edit('e1', 77, true)) // the same transfer again
     expect(useCameraFavouritesStore.getState().ids.has(77)).toBe(false)
+    // A new launch: the ids come back from storage.
+    const relaunched = setup({ 'hub-a': ['e1'] })
+    await relaunched.sync.receive(edit('e1', 77, true))
+    expect(useCameraFavouritesStore.getState().ids.has(77)).toBe(false)
+    expect(relaunched.sent[0]?.applied).toEqual(['e1'])
   })
 
-  it('ignores a message that is not an edit and sends nothing', () => {
+  it('skips an edit made for another hub and acknowledges it', async () => {
     const { sync, sent } = setup()
-    expect(sync.receive({ kind: 'watch-pair-result', pairingId: 'p', outcome: 'paired' })).toBe(false)
-    expect(sent).toEqual([])
+    await sync.receive(edit('e9', 55, true, 'hub-b'))
+    expect(useCameraFavouritesStore.getState().ids.has(55)).toBe(false)
+    expect(sent[sent.length - 1]?.applied).toEqual(['e9'])
+    await sync.receive(edit('e10', 56, true, ''))
+    expect(useCameraFavouritesStore.getState().ids.has(56)).toBe(false)
   })
 
-  it('an edit removing a device takes it out', () => {
+  it('sends the list when the watch becomes ready, and ignores other messages', async () => {
+    const { sync, sent } = setup()
+    expect(await sync.receive({ kind: 'watch-pair-result', pairingId: 'p', outcome: 'paired' })).toBe(false)
+    expect(sent).toEqual([])
+    expect(await sync.receive({ kind: 'watch-state', paired: true, installed: true, reachable: true })).toBe(true)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.ids).toEqual([10])
+  })
+
+  it('an edit removing a device takes it out', async () => {
     const { sync } = setup()
-    sync.receive(edit('e2', 10, false))
+    await sync.receive(edit('e2', 10, false))
     expect(useCameraFavouritesStore.getState().ids.size).toBe(0)
+  })
+
+  it('handles edits in arrival order', async () => {
+    const { sync } = setup()
+    await Promise.all([sync.receive(edit('a', 70, true)), sync.receive(edit('b', 70, false))])
+    expect(useCameraFavouritesStore.getState().ids.has(70)).toBe(false)
   })
 })

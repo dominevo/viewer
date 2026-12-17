@@ -110,12 +110,15 @@ private struct FavouritesPage: View {
   var body: some View {
     let ids = favourites.ids
     let tiles = WatchHomeRows.favourites(ids: ids, pool: model.pool)
-    // A favourite list never received is an empty one to the person: the phone has none to send.
-    let answered = WatchHomeRows.answered(ids: ids, pool: model.pool)
+    // Not answered until every favourite's tile came back; a list never received only counts as empty once the hub
+    // answered (before that the phone's list may still be on its way).
+    let answered =
+      WatchHomeRows.answered(ids: ids, pool: model.pool) && (favourites.state.received || model.load == .loaded)
     PageFrame(
       model: model, title: WatchHomeText.text(.favourites), emptyText: WatchHomeText.text(.emptyFavourites),
-      state: WatchHomePage.state(load: model.load, answered: answered || ids.isEmpty, rowCount: tiles.count)
+      state: WatchHomePage.state(load: model.load, answered: answered, rowCount: tiles.count)
     ) { rows(tiles, model: model, favourites: favourites) }
+    .onChange(of: ids) { model.topUp(ids) }
   }
 }
 

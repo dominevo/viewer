@@ -8,11 +8,15 @@ public final class WatchProbeModule: Module {
 
     Events("onWatchProbeResult")
 
-    OnCreate {
-      WatchProbeBridge.shared.onResult = { [weak self] body in self?.sendEvent("onWatchProbeResult", body) }
+    // Forward only while JS observes: `sendEvent` with no listener drops the body, and a favourites edit must not be
+    // lost, so the relay holds it until this starts.
+    OnStartObserving {
+      WatchProbeBridge.shared.relay.attach { [weak self] body in self?.sendEvent("onWatchProbeResult", body) }
     }
 
-    OnDestroy { WatchProbeBridge.shared.onResult = nil }
+    OnStopObserving { WatchProbeBridge.shared.relay.detach() }
+
+    OnDestroy { WatchProbeBridge.shared.relay.detach() }
 
     AsyncFunction("activate") { () -> [String: Bool] in WatchProbeBridge.shared.activate().body }.runOnQueue(.main)
 

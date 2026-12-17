@@ -442,10 +442,11 @@ export async function sendWatchPairing(handover: WatchPairingHandover): Promise<
 
 /**
  * Queues the favourites for the watch (`transferUserInfo`: guaranteed, ordered; a newer list replaces an older queued one).
- * `applied` names the watch edits this list already reflects. False when no watch with the app can receive it.
+ * `hub` is the opaque id of the hub the list belongs to (the watch tags its edits with it); `applied` names the watch
+ * edits already handled (applied or skipped). False when no watch with the app can receive it.
  */
-export async function sendWatchFavourites(ids: readonly number[], applied: readonly string[]): Promise<boolean> {
-  return (await watchProbeNative?.sendFavourites({ kind: 'watch-favourites', ids: [...ids], applied: [...applied] })) === true
+export async function sendWatchFavourites(ids: readonly number[], applied: readonly string[], hub: string): Promise<boolean> {
+  return (await watchProbeNative?.sendFavourites({ kind: 'watch-favourites', ids: [...ids], applied: [...applied], hub })) === true
 }
 
 /** Schedules the local notification (image attachment, the probe category) that mirrors to the watch once the phone locks. */

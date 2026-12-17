@@ -11,33 +11,11 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   public static let shared = WatchProbeBridge()
   static let categoryId = "dominevo.watchprobe"
 
-  /// Set by the module while JS listens.
-  var onResult: (([String: Any]) -> Void)? {
-    get { lock.withLock { listener } }
-    set {
-      let held: [[String: Any]] = lock.withLock {
-        listener = newValue
-        defer { heldEdits = [] }
-        return newValue == nil ? [] : heldEdits
-      }
-      if let newValue { held.forEach(newValue) }
-    }
-  }
+  /// What the watch says reaches JavaScript through the relay: attached while JS observes the event (the module's
+  /// OnStartObserving), detached when it stops. A favourites edit that arrives in between is held and flushed on attach.
+  let relay = WatchEditRelay()
 
-  private let lock = NSLock()
-  private var listener: (([String: Any]) -> Void)?
-  /// Favourites edits that arrived while no JS listened (the phone app woken in the background to receive them): kept
-  /// until it does, in order, so a guaranteed transfer is never dropped on the floor. The session calls on its own
-  /// queue, the module sets the listener on another: both go through the lock.
-  private var heldEdits: [[String: Any]] = []
-
-  private func deliver(_ body: [String: Any]) {
-    let target: (([String: Any]) -> Void)? = lock.withLock {
-      if listener == nil, body["kind"] as? String == "watch-fav-edit" { heldEdits.append(body) }
-      return listener
-    }
-    target?(body)
-  }
+  private func deliver(_ body: [String: Any]) { relay.deliver(body) }
 
   public struct State {
     public let supported: Bool
@@ -143,14 +121,24 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
 
   // MARK: WCSessionDelegate
 
-  public func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
+  /// The watch became usable (activated, paired, app installed, reachable): JS sends the favourites then, not only at
+  /// start, so a watch paired later receives the list.
+  private func announceState(_ session: WCSession) {
+    deliver(["kind": "watch-state", "paired": session.isPaired, "installed": session.isWatchAppInstalled, "reachable": session.isReachable])
+  }
+
+  public func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+    announceState(session)
+  }
   public func sessionDidBecomeInactive(_ session: WCSession) {}
   public func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+  public func sessionWatchStateDidChange(_ session: WCSession) { announceState(session) }
+  public func sessionReachabilityDidChange(_ session: WCSession) { announceState(session) }
 
   /// A queued grant that could not be delivered: the phone cancels the pairing.
   public func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
     guard error != nil, userInfoTransfer.userInfo["kind"] as? String == "watch-pair" else { return }
-    onResult?(["kind": "watch-pair-undelivered", "pairingId": userInfoTransfer.userInfo["pairingId"] ?? ""])
+    deliver(["kind": "watch-pair-undelivered", "pairingId": userInfoTransfer.userInfo["pairingId"] ?? ""])
   }
 
   public func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { deliver(message) }

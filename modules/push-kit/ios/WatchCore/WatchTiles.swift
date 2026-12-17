@@ -479,12 +479,14 @@ public struct WatchRowBoard: Equatable {
 
   public func phase(of id: String) -> WatchRowPhase { phases[id] ?? .idle }
 
-  public mutating func tap(_ tile: WatchTile) -> WatchRowEffect {
+  /// `opensLive`: the surface can open a camera's live view (the home can, the long look cannot); where it cannot, a
+  /// camera tile is judged like any other (opens the phone, or runs its primary).
+  public mutating func tap(_ tile: WatchTile, opensLive: Bool = false) -> WatchRowEffect {
     switch phase(of: tile.id) {
     case .running, .confirming: return .none
     case .idle, .done, .failed: break
     }
-    if tile.isCamera { return .openLive }
+    if opensLive && tile.isCamera { return .openLive }
     if tile.opensPhone { return .openPhone }
     guard tile.runnable else { return .none }
     if tile.needsConfirm {

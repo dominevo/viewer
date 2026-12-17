@@ -62,27 +62,49 @@ final class WatchHomeModel: ObservableObject {
     }
     guard let sections else { return }
     let wanted = WatchHomeRows.wanted(favourites: WatchFavouritesModel.shared.ids, sections: sections)
+    guard let failed = await fetchTiles(wanted, locale: locale, generation: mine) else { return }
+    load = failed ? .unreachable : .loaded
+  }
+
+  /// The favourites changed (a star on the watch, or the phone's list arrived): asks the hub only for the ids the pool
+  /// has no answer for, so a new favourite's row appears without a full refresh. Nothing before the first refresh
+  /// listed the sections (that refresh asks for the favourites itself).
+  func topUp(_ favourites: [Int]) {
+    guard let sections, load == .loaded else { return }
+    let missing = WatchHomeRows.missing(wanted: WatchHomeRows.wanted(favourites: favourites, sections: sections), pool: pool)
+    guard !missing.isEmpty else { return }
+    let mine = generation
+    Task { [weak self] in
+      guard let self else { return }
+      // A failure reads as unreachable (rows already drawn stay), never as a spinner that does not end.
+      if await self.fetchTiles(missing, locale: WatchTilesWire.locale(), generation: mine) == true { self.load = .unreachable }
+    }
+  }
+
+  /// Asks the hub for `ids` in batches; true when one failed, nil when the refresh was superseded or the credential
+  /// was lost (the state is already set then).
+  private func fetchTiles(_ ids: [Int], locale: String, generation mine: Int) async -> Bool? {
     var failed = false
-    for ids in WatchTilesWire.batches(wanted) {
-      let since = pool.revision(for: ids)
+    for batch in WatchTilesWire.batches(ids) {
+      let since = pool.revision(for: batch)
       let result = await WatchHub.shared.authorized(maxBody: 512 * 1024, plane: .controls) { base, token in
-        WatchTilesWire.batchRequest(hub: base, token: token, deviceIds: ids, locale: locale, ifChangedSince: since)
+        WatchTilesWire.batchRequest(hub: base, token: token, deviceIds: batch, locale: locale, ifChangedSince: since)
       }
-      guard current(mine) else { return }
+      guard current(mine) else { return nil }
       switch result {
-      case .unpaired: load = .notPaired; return
+      case .unpaired: load = .notPaired; return nil
       case .unreachable, .oversize: failed = true
       case .response(let data, let http):
-        let answer = WatchTilesWire.decodeBatch(status: http.statusCode, data: data, expected: ids.count)
+        let answer = WatchTilesWire.decodeBatch(status: http.statusCode, data: data, expected: batch.count)
         switch answer {
-        case .unauthorized: load = .unauthorized; return
+        case .unauthorized: load = .unauthorized; return nil
         case .unavailable: failed = true
-        case .tiles, .unchanged: pool.apply(ids: ids, answer: answer)
+        case .tiles, .unchanged: pool.apply(ids: batch, answer: answer)
         }
-        log.notice("tiles status \(http.statusCode, privacy: .public) ids \(ids.count, privacy: .public)")
+        log.notice("tiles status \(http.statusCode, privacy: .public) ids \(batch.count, privacy: .public)")
       }
     }
-    load = failed ? .unreachable : .loaded
+    return failed
   }
 
   private func settled(_ tile: WatchTile, _ outcome: WatchRunOutcome) {

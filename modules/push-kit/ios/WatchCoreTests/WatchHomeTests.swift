@@ -202,6 +202,9 @@ final class WatchHomeTests: XCTestCase {
   func testPageStateNeverReadsUnknownAsEmpty() {
     XCTAssertEqual(WatchHomePage.state(load: .loading, answered: false, rowCount: 0), .loading)
     XCTAssertEqual(WatchHomePage.state(load: .loaded, answered: true, rowCount: 0), .empty)
+    // Loaded, but this page's own ids are still on the way: never "nothing here yet".
+    XCTAssertEqual(WatchHomePage.state(load: .loaded, answered: false, rowCount: 0), .loading)
+    XCTAssertEqual(WatchHomePage.state(load: .loaded, answered: false, rowCount: 1), .rows)
     XCTAssertEqual(WatchHomePage.state(load: .unreachable, answered: false, rowCount: 0), .unreachable)
     XCTAssertEqual(WatchHomePage.state(load: .unreachable, answered: true, rowCount: 2), .rows)
     XCTAssertEqual(WatchHomePage.state(load: .unauthorized, answered: true, rowCount: 2), .unauthorized)
@@ -210,8 +213,34 @@ final class WatchHomeTests: XCTestCase {
 
   func testACameraRowOpensLiveAndAPlainOneRuns() throws {
     var board = WatchRowBoard()
-    XCTAssertEqual(board.tap(try tile(5, kind: "camera")), .openLive)
-    XCTAssertEqual(board.tap(try tile(6, kind: "light")), .run)
+    XCTAssertEqual(board.tap(try tile(5, kind: "camera"), opensLive: true), .openLive)
+    XCTAssertEqual(board.tap(try tile(6, kind: "light"), opensLive: true), .run)
+  }
+
+  func testACameraTileOnASurfaceWithoutLiveIsJudgedLikeAnyOther() throws {
+    // The long look has no live view to open: a camera tile there keeps the order it had (runs its primary).
+    var board = WatchRowBoard()
+    XCTAssertEqual(board.tap(try tile(5, kind: "camera")), .run)
+  }
+
+  func testTopUpAsksOnlyForIdsTheHubHasNotAnswered() throws {
+    var pool = WatchTilePool()
+    pool.apply(ids: [1, 2], answer: .tiles([try tile(1), nil], revision: nil))
+    XCTAssertEqual(WatchHomeRows.missing(wanted: [1, 2, 3, 4], pool: pool), [3, 4])
+    XCTAssertEqual(WatchHomeRows.missing(wanted: [1, 2], pool: pool), [])
+  }
+
+  func testAnEditCarriesTheHubOfTheListItWasMadeOnAndAnotherHubsEditsLeave() {
+    var state = WatchFavouritesState()
+    state.receive(WatchFavouritesSnapshot(ids: [1], applied: [], hub: "A"), now: 100)
+    let made = state.toggle(2, editId: "e1", now: 101)
+    XCTAssertEqual(made.hub, "A")
+    XCTAssertEqual(WatchFavourites.encode(made)["hub"] as? String, "A")
+    // The phone switched hub: the edit made for A does not show on B's list.
+    state.receive(WatchFavouritesSnapshot(ids: [9], applied: [], hub: "B"), now: 102)
+    XCTAssertTrue(state.pending.isEmpty)
+    XCTAssertEqual(state.merged(now: 103), [9])
+    XCTAssertEqual(WatchFavourites.decode(["kind": "watch-favourites", "ids": [9], "hub": "B"])?.hub, "B")
   }
 
   func testEveryHomeLabelIsTranslatedInBothLanguages() {
