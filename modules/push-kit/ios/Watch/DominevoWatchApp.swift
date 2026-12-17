@@ -27,6 +27,8 @@ struct DominevoWatchApp: App {
         await WatchHub.shared.report(foreground: phase == .active)
       }
     }
+    WKNotificationScene(controller: LongLookController.self, category: LongLookCategories.dynamic)
+    WKNotificationScene(controller: LongLookController.self, category: LongLookCategories.media)
     WKNotificationScene(controller: ProbeNotificationController.self, category: ProbeConstants.notificationCategory)
   }
 }

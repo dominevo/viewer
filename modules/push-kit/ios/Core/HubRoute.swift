@@ -56,17 +56,26 @@ public enum HubRoute {
     segment.addingPercentEncoding(withAllowedCharacters: encodedCharacters)
   }
 
+  /// The absolute request path of `segments` under a namespace (`/addon/pipeline-analytics/media/<id>/IMAGE`), each
+  /// segment percent-encoded; nil when there is none or one cannot be written. The watch builds its own Bearer
+  /// request from it, because its hub addresses may be plain http on the home network.
+  public static func encodedPath(_ namespace: Namespace, segments: [String]) -> String? {
+    guard !segments.isEmpty else { return nil }
+    let parts = segments.compactMap(encoded)
+    guard parts.count == segments.count else { return nil }
+    return namespace.rawValue + parts.joined(separator: "/")
+  }
+
   /// One request to the hub: https only (the bearer never travels in the clear), the credential in the header and
   /// nowhere else. nil when the endpoint is not https or a segment cannot be written.
   public static func request(
     _ namespace: Namespace, segments: [String], method: String, credentials: ApiCredentials, timeout: TimeInterval
   ) -> URLRequest? {
-    guard credentials.endpoint.scheme?.lowercased() == "https", !segments.isEmpty else { return nil }
-    let parts = segments.compactMap(encoded)
-    guard parts.count == segments.count else { return nil }
+    guard credentials.endpoint.scheme?.lowercased() == "https", let path = encodedPath(namespace, segments: segments)
+    else { return nil }
     let text = credentials.endpoint.absoluteString
     let base = text.hasSuffix("/") ? String(text.dropLast()) : text
-    guard let url = URL(string: base + namespace.rawValue + parts.joined(separator: "/")) else { return nil }
+    guard let url = URL(string: base + path) else { return nil }
     var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
     request.httpMethod = method
     request.setValue("Bearer \(credentials.token)", forHTTPHeaderField: "Authorization")

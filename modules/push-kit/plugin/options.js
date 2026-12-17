@@ -303,7 +303,8 @@ function watchSpec(options) {
   return {
     name: options.watchName,
     bundleSuffix: options.watchBundleSuffix,
-    folders: ["WatchCore", "Watch"],
+    // `Core` is the phone's own shared core: the watch builds its media strip from the same tile model.
+    folders: ["Core", "WatchCore", "Watch"],
     // Bundled media of the diagnostics probe (planning#1242): plain resources of the watch target.
     resourceFolders: ["WatchProbeResources"],
     infoPlist: watchInfoPlist(options),

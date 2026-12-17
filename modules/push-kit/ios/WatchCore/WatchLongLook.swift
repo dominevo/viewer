@@ -1,0 +1,171 @@
+import Foundation
+
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
+/// The pure half of the watch's notification long look (planning#1242). The tile model, its order, the default pick,
+/// the one-tile rule and the labels are the phone's own (`MediaTileModel`, `MediaHandOver`, `MediaText` in the shared
+/// core): this file adds only what is the watch's own, the lazy-fetch policy, the per-tile states, the scene state
+/// and the pager step. No network, no UI.
+
+/// What one tile of the strip shows.
+public enum WatchTileState: Equatable {
+  /// Nothing requested yet; the poster (or the empty frame) shows.
+  case idle
+  case loading
+  case ready
+  /// The hub answered with an error: a tap fetches it again.
+  case failed
+  /// No hub address answered: a tap fetches it again.
+  case unreachable
+  /// 404 / 410 on the item: never fetched again.
+  case gone
+  /// A kind this build does not play on the wrist (it plays on the iPhone); nothing is ever requested for it.
+  case disabled
+  /// The watch holds no credential, or the hub revoked it.
+  case notPaired
+}
+
+public enum WatchTilePolicy {
+  /// The kinds this build fetches and shows. GIF, clip, audio and live arrive in later phases; until then they stay in
+  /// the strip, dimmed, and nothing is requested for them.
+  public static func isShownOnWatch(_ kind: MediaTileKind) -> Bool {
+    kind == .still || kind == .otherStill
+  }
+
+  /// A tile that is fetched when the long look opens (the lazy kinds wait for their first selection).
+  public static func fetchesAtOpen(_ kind: MediaTileKind) -> Bool { isShownOnWatch(kind) }
+
+  public static func initialState(for kind: MediaTileKind) -> WatchTileState {
+    isShownOnWatch(kind) ? .idle : .disabled
+  }
+
+  /// Only a tap on a tile that failed fetches it again; a gone tile never does.
+  public static func retries(_ state: WatchTileState) -> Bool { state == .failed || state == .unreachable }
+
+  /// The state a hub answer leaves a tile in. A 401 never reaches here: the hub client turns it into `.notPaired`.
+  public static func state(forStatus status: Int) -> WatchTileState {
+    switch status {
+    case 200..<300: return .ready
+    case 404, 410: return .gone
+    default: return .failed
+    }
+  }
+
+  /// The corner badge of a tile, or nil: a still carries none.
+  public static func badge(for kind: MediaTileKind) -> MediaText.Label? {
+    switch kind {
+    case .live: return .live
+    case .gif: return .gif
+    case .clip: return .clip
+    case .audio: return .audio
+    case .still, .otherStill: return nil
+    }
+  }
+}
+
+/// What the whole scene says, on top of its tiles.
+public enum WatchSceneState: Equatable {
+  case normal
+  case notPaired
+  case homeUnreachable
+  /// Every item the watch could fetch is gone: the delivery itself is.
+  case noLongerAvailable
+}
+
+public enum WatchLongLook {
+  public static func scene(tiles: [MediaTile], states: [String: WatchTileState]) -> WatchSceneState {
+    let fetched = tiles.filter { WatchTilePolicy.fetchesAtOpen($0.kind) }.map { states[$0.id] ?? .idle }
+    guard !fetched.isEmpty else { return .normal }
+    if fetched.contains(.notPaired) { return .notPaired }
+    if fetched.allSatisfy({ $0 == .gone }) { return .noLongerAvailable }
+    if fetched.allSatisfy({ $0 == .unreachable }) { return .homeUnreachable }
+    return .normal
+  }
+
+  /// The tile `delta` pages away in strip order, clamped at both ends. nil when there is no tile.
+  public static func step(from id: String?, in model: MediaTileModel, by delta: Int) -> String? {
+    guard !model.tiles.isEmpty else { return nil }
+    let index = model.tiles.firstIndex { $0.id == id } ?? 0
+    return model.tiles[min(max(index + delta, 0), model.tiles.count - 1)].id
+  }
+
+  /// The tile model of a forwarded notification: the same list the phone's strip is built from, and live only when the
+  /// payload carried a live grant.
+  public static func model(userInfo: [AnyHashable: Any]) -> MediaTileModel {
+    MediaTileModel.build(
+      items: MediaHandOver.items(fromUserInfo: userInfo), hasLive: userInfo[PushKitUserInfo.liveGrantPath] != nil)
+  }
+
+  /// A notification past its time to live is "missed". Without both facts (the payload carries neither yet) it is not.
+  public static func isMissed(sentAt: Date?, ttlSeconds: Double?, now: Date) -> Bool {
+    guard let sentAt, let ttlSeconds, ttlSeconds > 0 else { return false }
+    return now.timeIntervalSince(sentAt) > ttlSeconds
+  }
+
+  /// Buttons that answer the event (a rule button) make no sense once it is missed; media and the rest stay.
+  public static func keepsAction(_ type: ActionType, missed: Bool) -> Bool {
+    !(missed && type == .rule)
+  }
+
+  /// The identifiers of the buttons a missed notification drops.
+  public static func droppedActionIdentifiers(userInfo: [AnyHashable: Any], missed: Bool) -> Set<String> {
+    Set(ButtonRecord.decode(userInfo: userInfo).filter { !keepsAction($0.action.type, missed: missed) }.map(\.identifier))
+  }
+
+  /// Seconds since the notification, as the short "camera · age" suffix.
+  public static func ageText(seconds: Double, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    let italian = preferredLanguages.first.map { $0.lowercased().hasPrefix("it") } ?? false
+    let minutes = Int(max(seconds, 0) / 60)
+    switch minutes {
+    case 0: return italian ? "ora" : "now"
+    case 1..<60: return italian ? "\(minutes) min fa" : "\(minutes) min ago"
+    case 60..<1440: return italian ? "\(minutes / 60) h fa" : "\(minutes / 60) h ago"
+    default: return italian ? "\(minutes / 1440) g fa" : "\(minutes / 1440) d ago"
+    }
+  }
+}
+
+/// The watch's own short texts, en and it; the badges and the failure words come from `MediaText`.
+public enum WatchText {
+  public enum Label: Equatable {
+    case pairWatch, homeUnreachable, tapToRetry, playsOnPhone, loading
+    case missed(event: String)
+  }
+
+  public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    let italian = preferredLanguages.first.map { $0.lowercased().hasPrefix("it") } ?? false
+    switch (label, italian) {
+    case (.pairWatch, true): return "Abbina l'orologio dall'app su iPhone"
+    case (.pairWatch, false): return "Pair this watch in the iPhone app"
+    case (.homeUnreachable, true): return "Casa non raggiungibile"
+    case (.homeUnreachable, false): return "Can't reach home"
+    case (.tapToRetry, true): return "Tocca per riprovare"
+    case (.tapToRetry, false): return "Tap to retry"
+    case (.playsOnPhone, true): return "Si guarda su iPhone"
+    case (.playsOnPhone, false): return "Plays on iPhone"
+    case (.loading, true): return "Carico"
+    case (.loading, false): return "Loading"
+    case (.missed(let event), true): return "Persa: \(event)"
+    case (.missed(let event), false): return "Missed: \(event)"
+    }
+  }
+
+  /// What the pane says over a tile that has no picture of its own, or nil when it shows one.
+  public static func paneNotice(for state: WatchTileState, preferredLanguages: [String] = Locale.preferredLanguages)
+    -> String?
+  {
+    switch state {
+    case .idle, .ready: return nil
+    case .loading: return text(.loading, preferredLanguages: preferredLanguages)
+    case .failed:
+      return "\(MediaText.text(.unavailable, preferredLanguages: preferredLanguages)) · \(text(.tapToRetry, preferredLanguages: preferredLanguages))"
+    case .unreachable:
+      return "\(text(.homeUnreachable, preferredLanguages: preferredLanguages)) · \(text(.tapToRetry, preferredLanguages: preferredLanguages))"
+    case .gone: return MediaText.text(.gone, preferredLanguages: preferredLanguages)
+    case .disabled: return text(.playsOnPhone, preferredLanguages: preferredLanguages)
+    case .notPaired: return text(.pairWatch, preferredLanguages: preferredLanguages)
+    }
+  }
+}

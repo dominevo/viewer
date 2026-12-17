@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
 /// The pure half of the watch's own hub credential (planning#1282, watch v1 step S1): the shapes the hub answers, the
 /// requests the watch sends and the decisions taken on the answers. No network, no keychain, no UI: the same file
 /// compiles into the watch target and into `swift test`.
@@ -164,8 +168,9 @@ public enum WatchHubWire {
 
   private static func request(_ base: URL, path: String, query: [URLQueryItem] = [], method: String) -> URLRequest? {
     guard var parts = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
-    let prefix = parts.path.hasSuffix("/") ? String(parts.path.dropLast()) : parts.path
-    parts.path = prefix + path
+    // `path` is already percent-encoded (a media id carries `:` and `@`), so it goes in as is.
+    let prefix = parts.percentEncodedPath.hasSuffix("/") ? String(parts.percentEncodedPath.dropLast()) : parts.percentEncodedPath
+    parts.percentEncodedPath = prefix + path
     parts.queryItems = query.isEmpty ? nil : query
     guard let url = parts.url else { return nil }
     var request = URLRequest(url: url)
@@ -240,6 +245,17 @@ public enum WatchHubWire {
     if let foreground = report.foreground { body["appState"] = foreground ? "foreground" : "background" }
     return json(
       request(hub, path: "/addon/provider-personal-devices/watch/report", method: "POST"), body: body, bearer: token)
+  }
+
+  /// A GET of one push media item (`media/<deliveryId>/<kind>[/<n>]`, the hand-over path) with the watch's own token.
+  /// nil for a path the hand-over would not have accepted.
+  public static func mediaRequest(hub: URL, token: String, path: String, timeout: TimeInterval = 20) -> URLRequest? {
+    guard let segments = HubRoute.segments(of: path, leading: ["media"], count: 3...4),
+      let route = HubRoute.encodedPath(.pipelineAnalytics, segments: segments),
+      var request = json(request(hub, path: route, method: "GET"), body: nil, bearer: token)
+    else { return nil }
+    request.timeoutInterval = timeout
+    return request
   }
 
   public static func liveSessionRequest(hub: URL, token: String, cameraId: Int, width: Int, fps: Int) -> URLRequest? {

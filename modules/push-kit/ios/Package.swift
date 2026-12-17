@@ -13,9 +13,10 @@ let package = Package(
   ],
   targets: [
     .target(name: "PushKitCore", path: "Core"),
-    // The pure half of the watch's own credential; the watch app compiles the same folder.
-    .target(name: "WatchCore", path: "WatchCore"),
-    .testTarget(name: "WatchCoreTests", dependencies: ["WatchCore"], path: "WatchCoreTests"),
+    // The pure half of the watch (credential, long look); the watch app compiles the same folder next to `Core`,
+    // so WatchCore imports PushKitCore only where it is a separate module (`canImport`).
+    .target(name: "WatchCore", dependencies: ["PushKitCore"], path: "WatchCore"),
+    .testTarget(name: "WatchCoreTests", dependencies: ["WatchCore", "PushKitCore"], path: "WatchCoreTests"),
     .testTarget(
       name: "PushKitCoreTests",
       dependencies: ["PushKitCore"],
