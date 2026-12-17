@@ -3,6 +3,8 @@ import {
   bootBody,
   createLiveTimingReporter,
   failureReason,
+  reporterFor,
+  timedBridge,
   LiveTimingBody,
   selectedPair,
   timeOffer,
@@ -82,8 +84,13 @@ describe('timeOffer', () => {
 })
 
 describe('failureReason', () => {
-  it('keeps the error name and the first word only', () => {
-    expect(failureReason(new TypeError('network down https://a.b/c'))).toBe('TypeError:network')
+  it('keeps a known error name and never any of the message', () => {
+    expect(failureReason(new TypeError('network down https://a.b/c'))).toBe('TypeError')
+    expect(failureReason(new Error('10.0.0.5 unreachable'))).toBe('Error')
+    expect(failureReason(new Error('hub.local refused'))).not.toContain('hub')
+    const odd = new Error('x')
+    odd.name = 'host-10.0.0.5'
+    expect(failureReason(odd)).toBe('Error')
     expect(failureReason('x')).toBe('string')
   })
 })
@@ -144,6 +151,9 @@ describe('watchPeer', () => {
     peer.fire('connected')
     await vi.waitFor(() => expect(bodies.some((b) => b.step === 'ice-connected')).toBe(true))
     expect(bodies.find((b) => b.step === 'ice-connected')?.detail.pair).toBe('relay')
+    const before = bodies.length
+    peer.fire('disconnected')
+    expect(bodies).toHaveLength(before)
     peer.fire('failed')
     expect(bodies.at(-1)?.detail).toEqual({ state: 'failed', step: 'ice' })
   })
@@ -191,6 +201,27 @@ describe('watchFirstFrame', () => {
     ;(video as { videoWidth: number }).videoWidth = 320
     listeners.playing?.()
     expect(bodies).toHaveLength(1)
+  })
+})
+
+describe('tile wiring', () => {
+  const deps = { deviceId: 3, now: () => 1, post: () => true }
+  const bridge = { handleOffer: async () => ({ sessionId: 's', sdpAnswer: 'a' }), reoffer: async () => ({ sessionId: 's', sdpAnswer: 'a' }) }
+
+  it('has no reporter outside the notification extension, and then the bridge is the same object', () => {
+    const reporter = reporterFor(false, deps)
+    expect(reporter).toBeNull()
+    expect(timedBridge(bridge, reporter, () => 1, () => ({}))).toBe(bridge)
+  })
+
+  it('times both calls of the bridge inside the extension', async () => {
+    const bodies: LiveTimingBody[] = []
+    const reporter = reporterFor(true, { ...deps, post: (b) => (bodies.push(b), true) })
+    expect(reporter).not.toBeNull()
+    const timed = timedBridge(bridge, reporter, () => 1, () => ({ target: 'auto-low' }))
+    expect(timed).not.toBe(bridge)
+    await timed.handleOffer('sdp')
+    expect(bodies.map((b) => b.step)).toEqual(['offer-sent', 'answer-received'])
   })
 })
 

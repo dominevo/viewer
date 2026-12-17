@@ -9,6 +9,7 @@
  * Only the extension defines the handler (`host-bridge.postLiveTiming`); the web, Android and the app's WebView
  * get a no-op. A body carries step names, counts and candidate TYPES, never a URL, a token or an address.
  */
+import type { TileOfferBridge } from '../components/grid-tile-offer'
 
 export type LiveTimingStep =
   | 'embed-boot'
@@ -90,13 +91,25 @@ export function bootBody(now: number, pageMs: number): LiveTimingBody {
 
 const MAX_REASON = 60
 
-/** A failure reason that is a short name, not a message that may carry an address. */
+const KNOWN_ERROR_NAMES: ReadonlySet<string> = new Set([
+  'Error',
+  'TypeError',
+  'RangeError',
+  'AbortError',
+  'NetworkError',
+  'NotAllowedError',
+  'NotFoundError',
+  'NotSupportedError',
+  'InvalidStateError',
+  'OperationError',
+  'TimeoutError',
+  'SecurityError',
+])
+
+/** A failure reason that is an error NAME from a closed set: a message may carry an address or a host, so it is never read. */
 export function failureReason(error: unknown): string {
-  const name = error instanceof Error ? error.name : typeof error
-  const text = error instanceof Error ? error.message : ''
-  // Take the first word-ish run only: a URL or host in a message is cut at the first separator.
-  const head = text.split(/[\s:/]/)[0] ?? ''
-  return `${name}${head === '' ? '' : `:${head}`}`.slice(0, MAX_REASON)
+  if (!(error instanceof Error)) return typeof error
+  return (KNOWN_ERROR_NAMES.has(error.name) ? error.name : 'Error').slice(0, MAX_REASON)
 }
 
 /**
@@ -199,7 +212,8 @@ export function watchPeer(pc: WatchedPeer, reporter: LiveTimingReporter): void {
         (report) => reporter.iceConnected({ ...selectedPair(report) }),
         () => reporter.iceConnected({ pair: 'unknown' }),
       )
-    } else if (state === 'failed' || state === 'disconnected') {
+    } else if (state === 'failed') {
+      // `disconnected` is often transient and recovers by itself: it is not a failure, so it is not reported.
       reporter.failure('ice', { state })
     }
   }
@@ -233,4 +247,23 @@ export function watchFirstFrame(video: WatchedVideo, reporter: LiveTimingReporte
   }
   video.addEventListener('playing', report)
   video.addEventListener('resize', report)
+}
+
+/** The reporter of a tile: only the notification extension has a timeline to report to, every other host gets null. */
+export function reporterFor(enabled: boolean, deps: LiveTimingDeps): LiveTimingReporter | null {
+  return enabled ? createLiveTimingReporter(deps) : null
+}
+
+/** The offer bridge with its two calls timed; with no reporter it is the SAME object, so no other host changes by a reference. */
+export function timedBridge(
+  bridge: TileOfferBridge,
+  reporter: LiveTimingReporter | null,
+  now: () => number,
+  detail: () => LiveTimingDetail,
+): TileOfferBridge {
+  if (reporter === null) return bridge
+  return {
+    handleOffer: timeOffer(bridge.handleOffer, reporter, now, detail),
+    reoffer: timeOffer(bridge.reoffer, reporter, now, detail),
+  }
 }

@@ -16,7 +16,18 @@ vi.mock('../../lib/logger.js', () => ({
 const { forwardNativeLogs, forwardNativeLogsOnce, NATIVE_LOG_CURSOR_KEY } = await import('../native-log-forward.js')
 const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
 
-const entry = (seq: number, source = 'nse', level = 'info', ts = seq) => ({
+interface FakeEntry {
+  id: string
+  seq: number
+  ts: number
+  level: string
+  tag: string
+  message: string
+  source: string
+  metadata?: Record<string, string>
+}
+
+const entry = (seq: number, source = 'nse', level = 'info', ts = seq): FakeEntry => ({
   id: `id${source}${seq}`,
   seq,
   ts,
@@ -27,7 +38,7 @@ const entry = (seq: number, source = 'nse', level = 'info', ts = seq) => ({
 })
 
 /** A fake store: per source, the entries it holds. */
-function serve(store: Record<string, ReturnType<typeof entry>[]>): void {
+function serve(store: Record<string, FakeEntry[]>): void {
   readLogs.mockImplementation(async (source: string, after: number, limit: number) =>
     (store[source] ?? []).filter((e) => e.seq > after).slice(0, limit),
   )
@@ -52,6 +63,21 @@ describe('forwardNativeLogs', () => {
     ])
   })
 
+  it('lifts a numeric-string metadata deviceId to a numeric top-level deviceId, and only a numeric one', async () => {
+    serve({
+      nce: [
+        { ...entry(1, 'nce'), metadata: { deviceId: '42', t: '9' } },
+        { ...entry(2, 'nce'), metadata: { deviceId: 'abc' } },
+        { ...entry(3, 'nce') },
+      ],
+    })
+    await forwardNativeLogs()
+    const data = calls.map((c) => c[3] as { deviceId?: unknown })
+    expect(data[0]?.deviceId).toBe(42)
+    expect(data[1]?.deviceId).toBeUndefined()
+    expect(data[2]?.deviceId).toBeUndefined()
+  })
+
   it('asks per source only for what is after that source cursor: nothing is forwarded twice', async () => {
     serve({ nse: [entry(10), entry(20)] })
     await forwardNativeLogs()
@@ -62,7 +88,7 @@ describe('forwardNativeLogs', () => {
   })
 
   it('a late line from another source with an OLDER timestamp is still forwarded', async () => {
-    const store: Record<string, ReturnType<typeof entry>[]> = { app: [entry(500, 'app', 'info', 5000)] }
+    const store: Record<string, FakeEntry[]> = { app: [entry(500, 'app', 'info', 5000)] }
     serve(store)
     await forwardNativeLogs()
     store.nse = [entry(7, 'nse', 'info', 100)] // flushed later, ts far older than the app line

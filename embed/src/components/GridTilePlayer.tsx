@@ -12,8 +12,8 @@ import { useStallWatchdog } from '../embed/use-stall-watchdog'
 import { emitDeviceLog } from '../embed/device-log'
 import { postLiveTiming } from '../embed/host-bridge'
 import {
-  createLiveTimingReporter,
-  timeOffer,
+  reporterFor,
+  timedBridge,
   watchFirstFrame,
   watchPeer,
   type LiveTimingReporter,
@@ -186,10 +186,7 @@ export function GridTilePlayer({
   // Notification extension only: the steps of this open (offer, answer, ICE, first picture) go to its timeline
   // (planning#1314). Observes, decides nothing; every other host gets null and the bridge untouched.
   const timing = useMemo<LiveTimingReporter | null>(
-    () =>
-      notificationHost
-        ? createLiveTimingReporter({ deviceId, now: Date.now, post: postLiveTiming })
-        : null,
+    () => reporterFor(notificationHost, { deviceId, now: Date.now, post: postLiveTiming }),
     [notificationHost, deviceId],
   )
   const onTimedVideo = useCallback(
@@ -321,14 +318,10 @@ export function GridTilePlayer({
     [guardedOffer, webrtcTarget],
   )
   const streamMode = stream?.mode ?? 'pending'
-  const offerBridge = useMemo(() => {
-    if (timing === null) return baseBridge
-    const detail = () => ({ target: streamMode })
-    return {
-      handleOffer: timeOffer(baseBridge.handleOffer, timing, Date.now, detail),
-      reoffer: timeOffer(baseBridge.reoffer, timing, Date.now, detail),
-    }
-  }, [baseBridge, timing, streamMode])
+  const offerBridge = useMemo(
+    () => timedBridge(baseBridge, timing, Date.now, () => ({ target: streamMode })),
+    [baseBridge, timing, streamMode],
+  )
   const diagnosticsPeer = onPeerConnection
   const onTimedPeer = useCallback(
     (pc: RTCPeerConnection): void => {

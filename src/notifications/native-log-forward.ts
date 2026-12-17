@@ -37,13 +37,22 @@ async function readCursors(): Promise<Cursors> {
   }
 }
 
+function numericDeviceId(metadata: Readonly<Record<string, unknown>> | undefined): number | null {
+  const raw = metadata?.deviceId
+  const n = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : null
+}
+
 /** One source: hand its new lines over, then (only then) move ITS cursor. */
 async function forwardSource(kit: typeof import('dominevo-push-kit'), source: Source, cursors: Cursors): Promise<number> {
   const entries = await kit.readLogs(source, cursors[source], BATCH)
   if (entries.length === 0) return 0
   for (const e of entries) {
+    const deviceId = numericDeviceId(e.metadata)
     log[e.level](PUSH_KIT_LOG_SCOPE, `[${e.source}:${e.tag}] ${e.message}`, {
       at: e.ts,
+      // The hub lifts only a top-level numeric `deviceId` into `tags.deviceId`; the store keeps metadata as strings.
+      ...(deviceId !== null ? { deviceId } : {}),
       ...(e.metadata !== undefined ? { metadata: e.metadata } : {}),
     })
   }
