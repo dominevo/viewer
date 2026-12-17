@@ -61,7 +61,9 @@ final class WatchHomeModel: ObservableObject {
       }
     }
     guard let sections else { return }
-    let wanted = WatchHomeRows.wanted(favourites: WatchFavouritesModel.shared.ids, sections: sections)
+    let favourites = WatchFavouritesModel.shared.ids
+    WatchComplicationSync.record(favourites: favourites, sections: sections)
+    let wanted = WatchHomeRows.wanted(favourites: favourites, sections: sections)
     guard let failed = await fetchTiles(wanted, locale: locale, generation: mine) else { return }
     load = failed ? .unreachable : .loaded
   }
@@ -71,6 +73,7 @@ final class WatchHomeModel: ObservableObject {
   /// listed the sections (that refresh asks for the favourites itself).
   func topUp(_ favourites: [Int]) {
     guard let sections, load == .loaded else { return }
+    WatchComplicationSync.record(favourites: favourites, sections: nil)
     let missing = WatchHomeRows.missing(wanted: WatchHomeRows.wanted(favourites: favourites, sections: sections), pool: pool)
     guard !missing.isEmpty else { return }
     let mine = generation
@@ -99,7 +102,9 @@ final class WatchHomeModel: ObservableObject {
         switch answer {
         case .unauthorized: load = .unauthorized; return nil
         case .unavailable: failed = true
-        case .tiles, .unchanged: pool.apply(ids: batch, answer: answer)
+        case .tiles, .unchanged:
+          pool.apply(ids: batch, answer: answer)
+          WatchComplicationSync.record(ids: batch, answer: answer)
         }
         log.notice("tiles status \(http.statusCode, privacy: .public) ids \(batch.count, privacy: .public)")
       }
@@ -110,7 +115,10 @@ final class WatchHomeModel: ObservableObject {
   private func settled(_ tile: WatchTile, _ outcome: WatchRunOutcome) {
     switch outcome {
     case .done(let next, let pending):
-      if let next { pool.replace(next) }
+      if let next {
+        pool.replace(next)
+        WatchComplicationSync.record(tile: next)
+      }
       if pending {
         refreshTask?.cancel()
         generation += 1

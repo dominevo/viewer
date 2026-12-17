@@ -1,38 +1,74 @@
 import SwiftUI
 import WidgetKit
 
-/// The watchOS widget extension shell (complications) (planning#1242 S3): one placeholder widget, no data, no controls yet.
+/// The watchOS widget extension (planning#1242 S3a): the launcher complication and the device complication.
 @main
 struct DominevoWatchWidgetBundle: WidgetBundle {
   var body: some Widget {
-    DominevoPlaceholderWidget()
+    DominevoLauncherWidget()
+    DeviceComplicationWidget()
   }
 }
 
-struct PlaceholderEntry: TimelineEntry {
+// MARK: Launcher
+
+/// The launcher carries no hub data: the icon, and a tap opens the watch app's home.
+struct LauncherEntry: TimelineEntry {
   let date: Date
 }
 
-struct PlaceholderProvider: TimelineProvider {
-  func placeholder(in context: Context) -> PlaceholderEntry { PlaceholderEntry(date: Date()) }
+struct LauncherProvider: TimelineProvider {
+  func placeholder(in context: Context) -> LauncherEntry { LauncherEntry(date: Date()) }
 
-  func getSnapshot(in context: Context, completion: @escaping (PlaceholderEntry) -> Void) {
-    completion(PlaceholderEntry(date: Date()))
+  func getSnapshot(in context: Context, completion: @escaping (LauncherEntry) -> Void) {
+    completion(LauncherEntry(date: Date()))
   }
 
-  func getTimeline(in context: Context, completion: @escaping (Timeline<PlaceholderEntry>) -> Void) {
-    completion(Timeline(entries: [PlaceholderEntry(date: Date())], policy: .never))
+  func getTimeline(in context: Context, completion: @escaping (Timeline<LauncherEntry>) -> Void) {
+    completion(Timeline(entries: [LauncherEntry(date: Date())], policy: .never))
   }
 }
 
-struct DominevoPlaceholderWidget: Widget {
-  var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "DominevoWatchPlaceholder", provider: PlaceholderProvider()) { _ in
-      Text("Dominevo")
-        .containerBackground(.fill.tertiary, for: .widget)
+struct LauncherView: View {
+  @Environment(\.widgetFamily) private var family
+
+  private var mark: some View {
+    Image("DominevoMark").resizable().widgetAccentedRenderingMode(.fullColor).scaledToFit()
+  }
+
+  var body: some View {
+    let name = WatchComplicationText.text(.appName)
+    Group {
+      switch family {
+      case .accessoryCircular:
+        ZStack {
+          AccessoryWidgetBackground()
+          mark.padding(5)
+        }
+      case .accessoryRectangular:
+        HStack(spacing: 8) {
+          mark.frame(width: 28, height: 28)
+          Text(name).font(.headline)
+          Spacer(minLength: 0)
+        }
+      case .accessoryCorner:
+        mark.padding(4).widgetLabel { Text(name) }
+      default:
+        Text(name)
+      }
     }
-    .configurationDisplayName("Dominevo")
-    .description("Dominevo")
-    .supportedFamilies([.accessoryInline, .accessoryCircular])
+    .widgetURL(WatchDeepLink.url(for: .home))
+    .containerBackground(.fill.tertiary, for: .widget)
+  }
+}
+
+struct DominevoLauncherWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: WatchComplicationKind.launcher, provider: LauncherProvider()) { _ in
+      LauncherView()
+    }
+    .configurationDisplayName(WatchComplicationText.text(.launcherName))
+    .description(WatchComplicationText.text(.launcherDescription))
+    .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner])
   }
 }

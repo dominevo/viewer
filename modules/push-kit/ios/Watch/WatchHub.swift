@@ -6,7 +6,7 @@ import os
 /// The watch's own keychain items (planning#1282): the installation id and the paired record with its bearer token.
 /// Never UserDefaults, never logs. The items stay on this watch and are readable after the first unlock.
 enum WatchKeychain {
-  private static let service = "dominevo.watch"
+  private static let service = WatchKeychainNames.service
 
   private static func query(_ account: String) -> [String: Any] {
     [
@@ -55,7 +55,7 @@ enum WatchHubResult {
 actor WatchHub {
   static let shared = WatchHub()
   private static let installationAccount = "installation"
-  private static let pairingAccount = "pairing"
+  private static let pairingAccount = WatchKeychainNames.pairingAccount
   private let log = Logger(subsystem: "watch", category: "hub")
   private let session: URLSession
   private var lastReportAttemptMs: Double?

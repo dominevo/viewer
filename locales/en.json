@@ -5572,8 +5572,6 @@
         "launcherDescription": "Opens Dominevo on your watch.",
         "deviceName": "Device",
         "deviceDescription": "The state of one device. Tap to open it or the app.",
-        "parameterDevice": "Device",
-        "parameterTap": "When tapped",
         "tapOpenDevice": "Open the device",
         "tapOpenApp": "Open the app",
         "tapTypeName": "Tap action",

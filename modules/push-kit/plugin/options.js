@@ -325,6 +325,16 @@ function watchAssetContents(iconFileName) {
   };
 }
 
+const WIDGET_ASSET_CATALOG = "WidgetAssets.xcassets";
+
+/** The widget catalog's two Contents.json files: one universal image set, the launcher complication's mark. */
+function widgetAssetContents(fileName) {
+  return {
+    catalog: { info: { author: "xcode", version: 1 } },
+    mark: { images: [{ filename: fileName, idiom: "universal" }], info: { author: "xcode", version: 1 } },
+  };
+}
+
 function watchInfoPlist(options) {
   return {
     CFBundleDevelopmentRegion: "$(DEVELOPMENT_LANGUAGE)",
@@ -373,12 +383,17 @@ function watchEntitlements(options) {
   return extensionEntitlements(options);
 }
 
-/** Both widget extensions share the App Group only: a placeholder widget reads no keychain item. */
-function widgetEntitlements(options) {
-  return { "com.apple.security.application-groups": [options.appGroup] };
+/**
+ * A widget extension shares the App Group (the complication snapshot). The WATCH widget also carries the watch app's
+ * keychain group, so it reads the paired credential the app keeps there (read only); the iOS widget reads no keychain item.
+ */
+function widgetEntitlements(options, spec = {}) {
+  const entitlements = { "com.apple.security.application-groups": [options.appGroup] };
+  if (spec.keychain) entitlements["keychain-access-groups"] = watchEntitlements(options)["keychain-access-groups"];
+  return entitlements;
 }
 
-function widgetInfoPlist(options, displayName) {
+function widgetInfoPlist(options, displayName, { keychain = false } = {}) {
   return {
     CFBundleDevelopmentRegion: "$(DEVELOPMENT_LANGUAGE)",
     CFBundleDisplayName: displayName,
@@ -390,8 +405,10 @@ function widgetInfoPlist(options, displayName) {
     CFBundleShortVersionString: "$(MARKETING_VERSION)",
     CFBundleVersion: "$(CURRENT_PROJECT_VERSION)",
     NSExtension: { NSExtensionPointIdentifier: "com.apple.widgetkit-extension" },
-    // Everything the kit reads except the keychain group: a widget carries no keychain entitlement.
-    ...Object.fromEntries(Object.entries(infoPlistKeys(options)).filter(([key]) => key !== "PushKitKeychainGroup")),
+    // Everything the kit reads except the keychain group, which only a widget with the keychain entitlement carries.
+    ...Object.fromEntries(
+      Object.entries(infoPlistKeys(options)).filter(([key]) => keychain || key !== "PushKitKeychainGroup"),
+    ),
   };
 }
 
@@ -416,8 +433,13 @@ function widgetSpecs(options) {
     specs.push({
       name: options.watchWidgetsName,
       bundleSuffix: options.watchWidgetsBundleSuffix,
-      folders: ["WatchWidgets"],
-      infoPlist: widgetInfoPlist(options, options.watchWidgetsName),
+      // The complication reads the same hub client pieces as the watch app (request builders, decoders, strings).
+      folders: ["Core", "WatchCore", "WatchWidgets"],
+      // The launcher's mark, an image set the plugin writes from the watch icon. Its own file name: the project
+      // refuses a second reference to the watch app's `Assets.xcassets`.
+      assetCatalog: WIDGET_ASSET_CATALOG,
+      keychain: true,
+      infoPlist: widgetInfoPlist(options, options.watchWidgetsName, { keychain: true }),
       platform: "watchos",
       deploymentTarget: options.watchWidgetsDeploymentTarget,
       parentSuffix: options.watchBundleSuffix,
@@ -452,6 +474,7 @@ module.exports = {
   watchEntitlements,
   widgetSpecs,
   widgetEntitlements,
+  widgetAssetContents,
   INTENT_ACTIVITY,
   APP_ICON_FILE,
   COMMUNICATION_ENTITLEMENT,

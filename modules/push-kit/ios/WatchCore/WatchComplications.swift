@@ -371,7 +371,7 @@ public enum WatchComplicationText {
   public enum Label: Equatable {
     case appName, unknown, chooseDevice, deviceFallbackName
     case launcherName, launcherDescription, deviceName, deviceDescription
-    case parameterDevice, parameterTap, tapOpenDevice, tapOpenApp, tapTypeName, deviceTypeName
+    case tapOpenDevice, tapOpenApp, tapTypeName, deviceTypeName
   }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
@@ -385,8 +385,6 @@ public enum WatchComplicationText {
     case .launcherDescription: return t("launcherDescription")
     case .deviceName: return t("deviceName")
     case .deviceDescription: return t("deviceDescription")
-    case .parameterDevice: return t("parameterDevice")
-    case .parameterTap: return t("parameterTap")
     case .tapOpenDevice: return t("tapOpenDevice")
     case .tapOpenApp: return t("tapOpenApp")
     case .tapTypeName: return t("tapTypeName")

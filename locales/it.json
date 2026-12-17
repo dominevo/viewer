@@ -5572,8 +5572,6 @@
         "launcherDescription": "Apre Dominevo sull'orologio.",
         "deviceName": "Dispositivo",
         "deviceDescription": "Lo stato di un dispositivo. Tocca per aprirlo o aprire l'app.",
-        "parameterDevice": "Dispositivo",
-        "parameterTap": "Al tocco",
         "tapOpenDevice": "Apri il dispositivo",
         "tapOpenApp": "Apri l'app",
         "tapTypeName": "Azione al tocco",
