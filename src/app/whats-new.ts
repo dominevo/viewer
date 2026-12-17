@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.142',
+    date: '2026-12-17',
+    notes: {
+      en: [
+        'Apple Watch: new home with Favourites, Cameras, Rooms and Devices pages.',
+        'Apple Watch: star a device on the watch, it becomes a favourite on the phone too.',
+      ],
+      it: [
+        'Apple Watch: nuova home con le pagine Preferiti, Telecamere, Stanze e Dispositivi.',
+        'Apple Watch: metti la stella a un dispositivo sul Watch, è preferito anche sul telefono.',
+      ],
+    },
+  },
+  {
     version: '0.1.141',
     date: '2026-12-17',
     notes: {
