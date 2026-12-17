@@ -118,6 +118,9 @@ final class WatchTalkWireTests: XCTestCase {
     XCTAssertEqual(WatchTalkWire.decodeRefusal(status: 409, data: Data(), header: nil, retryAfter: nil).reason, .busy)
     XCTAssertEqual(WatchTalkWire.decodeRefusal(status: 410, data: Data(), header: nil, retryAfter: nil).reason, .sessionGone)
     XCTAssertEqual(WatchTalkWire.decodeRefusal(status: 500, data: Data(), header: nil, retryAfter: "0").retryAfterS, nil)
+    // Neither header nor body name: the status stands in, as the doc comment promises.
+    XCTAssertEqual(WatchTalkWire.decodeRefusal(status: 404, data: Data(), header: nil, retryAfter: nil).reason, .unsupported)
+    XCTAssertEqual(WatchTalkWire.decodeRefusal(status: 503, data: Data(), header: nil, retryAfter: nil).reason, .sourceUnavailable)
   }
 }
 
@@ -206,8 +209,10 @@ final class WatchTalkMachineTests: XCTestCase {
     XCTAssertEqual(machine.phase, .refused(.busy, retryAfterS: 30))
     XCTAssertEqual(WatchTalkText.notice(for: machine.phase, preferredLanguages: ["en"]), "Someone else is talking")
     XCTAssertTrue(WatchTalkText.offersTalk(machine.phase))
-    // A tap tries again.
-    XCTAssertEqual(machine.tap(nowMs: 1), [.openSession])
+    // The hub asked for 30 s: a tap before that opens nothing, a tap after it tries again.
+    XCTAssertEqual(machine.tap(nowMs: 1), [])
+    XCTAssertEqual(machine.phase, .refused(.busy, retryAfterS: 30))
+    XCTAssertEqual(machine.tap(nowMs: 30_000), [.openSession])
     _ = machine.opened(.refused(WatchTalkWire.Refusal(reason: .unsupported)), nowMs: 1)
     XCTAssertFalse(WatchTalkText.offersTalk(machine.phase))
   }
@@ -307,6 +312,37 @@ final class WatchTalkMachineTests: XCTestCase {
     _ = machine.tap(nowMs: 0)
     _ = machine.abort(nil)
     XCTAssertEqual(machine.opened(.opened(session), nowMs: 5), [.closeSession(sid: "s1")])
+  }
+
+  func testBusyRetryAfterBlocksANewAttemptAndShowsTheCountdown() {
+    var machine = WatchTalkMachine()
+    _ = machine.tap(nowMs: 1_000)
+    _ = machine.opened(.refused(WatchTalkWire.Refusal(reason: .busy, retryAfterS: 10)), nowMs: 1_000)
+    XCTAssertEqual(machine.retryRemainingSeconds(nowMs: 1_000), 10)
+    XCTAssertEqual(machine.retryRemainingSeconds(nowMs: 10_500), 1)
+    XCTAssertEqual(machine.tap(nowMs: 10_999), [])
+    XCTAssertNil(machine.retryRemainingSeconds(nowMs: 11_000))
+    XCTAssertEqual(machine.tap(nowMs: 11_000), [.openSession])
+    // A busy without a wait, and any other refusal, never blocks.
+    _ = machine.opened(.refused(WatchTalkWire.Refusal(reason: .busy)), nowMs: 11_000)
+    XCTAssertNil(machine.retryRemainingSeconds(nowMs: 11_000))
+    XCTAssertEqual(machine.tap(nowMs: 11_001), [.openSession])
+    XCTAssertEqual(
+      WatchTalkText.notice(for: .refused(.busy, retryAfterS: 10), retryIn: 7, preferredLanguages: ["en"]),
+      "Someone else is talking · retry in 7 s")
+    XCTAssertEqual(
+      WatchTalkText.notice(for: .refused(.busy, retryAfterS: 10), retryIn: 7, preferredLanguages: ["it"]),
+      "Qualcun altro sta parlando · riprova tra 7 s")
+  }
+
+  func testAnAudioFailureEndsTheTalkCleanlyWithANotice() {
+    var machine = WatchTalkMachine()
+    talking(&machine)
+    XCTAssertEqual(machine.abort(.audio), [.stopCapture, .closeSession(sid: "s1")])
+    XCTAssertEqual(machine.phase, .failed(.audio))
+    XCTAssertEqual(WatchTalkText.notice(for: machine.phase, preferredLanguages: ["en"]), "Audio interrupted")
+    XCTAssertEqual(WatchTalkText.notice(for: machine.phase, preferredLanguages: ["it"]), "Audio interrotto")
+    XCTAssertEqual(machine.tap(nowMs: 5), [.openSession])
   }
 
   func testWordsInBothLanguages() {

@@ -20,10 +20,13 @@ final class WatchLiveModel: ObservableObject {
   private var sid: String?
   private var seq: Int?
   private var width = WatchLiveWire.pictureWidth
+  /// The last thing the hub said about the camera's sleep; survives `stop()` so a returning user still sees the wake page.
+  private var knownAsleep: Bool?
 
   init(deviceId: Int, asleep: Bool?) {
     self.deviceId = deviceId
     machine = WatchLiveMachine(asleep: asleep)
+    knownAsleep = asleep
     phase = machine.phase
   }
 
@@ -47,7 +50,7 @@ final class WatchLiveModel: ObservableObject {
   func stop() {
     guard loop != nil || sid != nil else { return }
     teardown()
-    machine.reset(asleep: nil)
+    machine.reset(asleep: knownAsleep)
     frame = nil
     publish()
   }
@@ -86,6 +89,11 @@ final class WatchLiveModel: ObservableObject {
   private func publish() {
     let before = phase
     phase = machine.phase
+    switch phase {
+    case .notStarted(let asleep): if asleep { knownAsleep = true }
+    case .playing: knownAsleep = false
+    default: break
+    }
     ageSeconds = machine.frameAgeSeconds(nowMs: Self.nowMs)
     if before != phase { log.notice("device \(self.deviceId, privacy: .public) live \(String(describing: self.phase), privacy: .public)") }
   }

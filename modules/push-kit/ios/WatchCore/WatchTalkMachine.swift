@@ -8,6 +8,8 @@ public enum WatchTalkFailure: Equatable {
   case unpaired
   /// The hub refused with something a retry does not fix (bad request, source unavailable, session lost twice).
   case rejected
+  /// The audio session was taken away (a call, an alarm), the route changed or the engine would not start.
+  case audio
 }
 
 public enum WatchTalkPhase: Equatable {
@@ -77,8 +79,16 @@ public struct WatchTalkMachine: Equatable {
   private var startedAtMs: Double = 0
   private var limitMs: Int = WatchTalkWire.maxTalkMs
   private var stoppingSinceMs: Double = 0
+  /// A busy refusal's `retryAfterS`: no new attempt before this instant.
+  private var blockedUntilMs: Double?
 
   public init() {}
+
+  /// Whole seconds a busy refusal still asks the watch to wait; nil when nothing blocks a new attempt.
+  public func retryRemainingSeconds(nowMs: Double) -> Int? {
+    guard case .refused = phase, let until = blockedUntilMs, until > nowMs else { return nil }
+    return Int(((until - nowMs) / 1000).rounded(.up))
+  }
 
   /// Seconds left of the talk, rounded up; nil when not talking.
   public func remainingSeconds(nowMs: Double) -> Int? {
@@ -100,6 +110,7 @@ public struct WatchTalkMachine: Equatable {
   public mutating func tap(nowMs: Double) -> [WatchTalkEffect] {
     switch phase {
     case .idle, .refused, .failed:
+      guard retryRemainingSeconds(nowMs: nowMs) == nil else { return [] }
       reset()
       phase = .opening
       return [.openSession]
@@ -127,6 +138,7 @@ public struct WatchTalkMachine: Equatable {
       phase = .talking(sid: session.sid, startedAtMs: startedAtMs)
       return (isReopen ? [] : [.startCapture]) + pump()
     case .refused(let refusal):
+      blockedUntilMs = refusal.reason == .busy ? refusal.retryAfterS.map { nowMs + Double($0) * 1000 } : nil
       return end(.refused(refusal.reason, retryAfterS: refusal.retryAfterS))
     case .unpaired: return end(.failed(.unpaired))
     case .unreachable: return end(.failed(.unreachable))
@@ -195,6 +207,7 @@ public struct WatchTalkMachine: Equatable {
     lost = 0
     sid = nil
     limitMs = WatchTalkWire.maxTalkMs
+    blockedUntilMs = nil
   }
 
   private mutating func enqueue(_ chunk: Data) {
@@ -248,8 +261,10 @@ public struct WatchTalkMachine: Equatable {
 /// The talk button's words, en and it, like the rest of the watch (no catalog in this target).
 public enum WatchTalkText {
   public enum Label: Equatable {
-    case talk, stop, opening, busy, unavailable, micDenied, pairWatch, tooLong
+    case talk, stop, opening, busy, unavailable, micDenied, pairWatch, tooLong, audioLost
     case remaining(Int)
+    /// Busy, and the hub asks to wait this many seconds.
+    case busyRetry(Int)
   }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
@@ -271,22 +286,30 @@ public enum WatchTalkText {
     case (.pairWatch, false): return "Pair this watch in the iPhone app"
     case (.tooLong, true): return "Limite di 60 s raggiunto"
     case (.tooLong, false): return "60 s limit reached"
+    case (.audioLost, true): return "Audio interrotto"
+    case (.audioLost, false): return "Audio interrupted"
+    case (.busyRetry(let seconds), true): return "Qualcun altro sta parlando · riprova tra \(seconds) s"
+    case (.busyRetry(let seconds), false): return "Someone else is talking · retry in \(seconds) s"
     case (.remaining(let seconds), _): return "\(WatchTalkText.text(.stop, preferredLanguages: preferredLanguages)) · \(seconds) s"
     }
   }
 
   /// The line under the button for a phase, or nil when it needs none.
-  public static func notice(for phase: WatchTalkPhase, preferredLanguages: [String] = Locale.preferredLanguages)
-    -> String?
-  {
+  public static func notice(
+    for phase: WatchTalkPhase, retryIn: Int? = nil, preferredLanguages: [String] = Locale.preferredLanguages
+  ) -> String? {
     switch phase {
     case .idle, .opening, .talking, .stopping: return nil
     case .refused(let reason, _):
-      return reason == .busy
-        ? text(.busy, preferredLanguages: preferredLanguages) : text(.unavailable, preferredLanguages: preferredLanguages)
+      guard reason == .busy else { return text(.unavailable, preferredLanguages: preferredLanguages) }
+      return retryIn.map { text(.busyRetry($0), preferredLanguages: preferredLanguages) }
+        ?? text(.busy, preferredLanguages: preferredLanguages)
     case .failed(let failure):
-      return failure == .unpaired
-        ? text(.pairWatch, preferredLanguages: preferredLanguages) : text(.unavailable, preferredLanguages: preferredLanguages)
+      switch failure {
+      case .unpaired: return text(.pairWatch, preferredLanguages: preferredLanguages)
+      case .audio: return text(.audioLost, preferredLanguages: preferredLanguages)
+      default: return text(.unavailable, preferredLanguages: preferredLanguages)
+      }
     }
   }
 

@@ -11,6 +11,8 @@ final class WatchTalkModel: ObservableObject {
   @Published private(set) var phase: WatchTalkPhase = .idle
   @Published private(set) var remaining: Int?
   @Published private(set) var micDenied = false
+  /// Seconds a busy refusal still asks to wait; nil when nothing blocks a new attempt.
+  @Published private(set) var retryIn: Int?
   private var machine = WatchTalkMachine()
   private var capture: TalkCapture?
   private var ticker: Task<Void, Never>?
@@ -21,7 +23,7 @@ final class WatchTalkModel: ObservableObject {
 
   /// The notice under the button: the microphone first, then what the last attempt came to.
   var notice: String? {
-    micDenied ? WatchTalkText.text(.micDenied) : WatchTalkText.notice(for: phase)
+    micDenied ? WatchTalkText.text(.micDenied) : WatchTalkText.notice(for: phase, retryIn: retryIn)
   }
 
   var buttonTitle: String {
@@ -33,7 +35,7 @@ final class WatchTalkModel: ObservableObject {
   }
 
   func toggle() {
-    guard machine.buttonEnabled else { return }
+    guard machine.buttonEnabled, machine.retryRemainingSeconds(nowMs: Self.nowMs) == nil else { return }
     if case .talking = machine.phase {
       apply(machine.tap(nowMs: Self.nowMs))
       return
@@ -65,6 +67,7 @@ final class WatchTalkModel: ObservableObject {
     let before = phase
     phase = machine.phase
     remaining = machine.remainingSeconds(nowMs: Self.nowMs)
+    retryIn = machine.retryRemainingSeconds(nowMs: Self.nowMs)
     if before != phase { log.notice("device \(self.deviceId, privacy: .public) talk \(String(describing: self.phase), privacy: .public)") }
     updateTicker()
   }
@@ -73,7 +76,7 @@ final class WatchTalkModel: ObservableObject {
     let active: Bool
     switch phase {
     case .talking, .stopping: active = true
-    default: active = false
+    default: active = retryIn != nil
     }
     guard active else {
       ticker?.cancel()
@@ -101,16 +104,24 @@ final class WatchTalkModel: ObservableObject {
         apply(machine.opened(Self.openOutcome(result), nowMs: Self.nowMs))
       }
     case .startCapture:
-      let capture = TalkCapture { [weak self] bytes in
-        Task { @MainActor in self?.apply(self?.machine.audio(bytes) ?? []) }
-      }
+      let capture = TalkCapture(
+        onBytes: { [weak self] bytes in
+          Task { @MainActor in self?.apply(self?.machine.audio(bytes) ?? []) }
+        },
+        onInterrupted: { [weak self] cause in
+          Task { @MainActor in
+            guard let self else { return }
+            self.log.notice("device \(self.deviceId, privacy: .public) capture ended: \(cause, privacy: .public)")
+            self.apply(self.machine.abort(.audio))
+          }
+        })
       do {
         try capture.start()
         self.capture = capture
       } catch {
         log.error("device \(device, privacy: .public) capture failed: \(String(describing: error), privacy: .public)")
         // `perform` is mid-`apply`: end the attempt after it returns.
-        Task { apply(machine.abort(.rejected)) }
+        Task { apply(machine.abort(.audio)) }
       }
     case .stopCapture:
       capture?.stop()

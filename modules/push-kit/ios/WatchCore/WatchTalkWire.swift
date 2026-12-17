@@ -136,7 +136,9 @@ public enum WatchTalkWire {
       case 409: return .busy
       case 410: return .sessionGone
       case 400: return .badRequest
+      case 404: return .unsupported
       case 429: return .overloaded
+      case 503: return .sourceUnavailable
       default: return .other
       }
     }
