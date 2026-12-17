@@ -46,6 +46,14 @@ public enum MovingPolicy {
     accuracy >= 0 && accuracy <= maxRegionAccuracyMeters
   }
 
+  /// A cached position older than this is not where the phone is: a region armed around it would fire a false exit.
+  public static let maxRegionFixAgeSeconds = 120.0
+
+  /// May a region be armed around a fix that is `ageSeconds` old? Fresh AND good enough to be a place.
+  public static func canArmRegion(accuracy: Double, ageSeconds: Double) -> Bool {
+    ageSeconds >= 0 && ageSeconds <= maxRegionFixAgeSeconds && shouldArmRegion(accuracy: accuracy)
+  }
+
   /// Why moving mode should stop now, nil when it should keep running.
   /// - `lastMovementAt`: when the last fix that moved more than the threshold arrived (or the mode started).
   public static func stopReason(now: Double, lastMovementAt: Double, osSaysStationary: Bool) -> StopReason? {

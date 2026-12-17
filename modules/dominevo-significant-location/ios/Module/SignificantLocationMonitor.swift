@@ -83,7 +83,12 @@ final class SignificantLocationMonitor: NSObject, CLLocationManagerDelegate {
       manager.startMonitoringVisits()
       // The OS keeps a region across launches; only a missing one is armed, from the last position it knows.
       let armed = manager.monitoredRegions.contains { $0.identifier == Self.regionIdentifier }
-      if !armed, let location = manager.location { self.armRegion(around: Self.fix(from: location)) }
+      // `manager.location` can be a cached position from hours ago; only a recent, accurate one is a place to arm.
+      if !armed, let location = manager.location,
+        MovingPolicy.canArmRegion(accuracy: location.horizontalAccuracy, ageSeconds: -location.timestamp.timeIntervalSinceNow)
+      {
+        self.armRegion(around: Self.fix(from: location))
+      }
       self.log("wakers-on", reason: reason.rawValue)
     }
   }

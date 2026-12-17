@@ -30,6 +30,14 @@ final class MovingModeTests: XCTestCase {
     XCTAssertFalse(MovingPolicy.shouldArmRegion(accuracy: -1))
   }
 
+  func testACachedPositionDoesNotArmARegion() {
+    XCTAssertTrue(MovingPolicy.canArmRegion(accuracy: 30, ageSeconds: 10))
+    XCTAssertTrue(MovingPolicy.canArmRegion(accuracy: 30, ageSeconds: MovingPolicy.maxRegionFixAgeSeconds))
+    XCTAssertFalse(MovingPolicy.canArmRegion(accuracy: 30, ageSeconds: MovingPolicy.maxRegionFixAgeSeconds + 1))
+    XCTAssertFalse(MovingPolicy.canArmRegion(accuracy: 30, ageSeconds: -5))
+    XCTAssertFalse(MovingPolicy.canArmRegion(accuracy: 900, ageSeconds: 10))
+  }
+
   func testStopsAtOnceWhenTheOsSaysStationary() {
     XCTAssertEqual(MovingPolicy.stopReason(now: 10, lastMovementAt: 9, osSaysStationary: true), .stationary)
   }

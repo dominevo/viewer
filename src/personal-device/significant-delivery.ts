@@ -17,6 +17,11 @@ function rawFix(fix: { latitude: number; longitude: number; accuracy: number; ti
   return { latitude: fix.latitude, longitude: fix.longitude, accuracy: fix.accuracy >= 0 ? fix.accuracy : null, timestamp: fix.timestamp }
 }
 
+/** The queue is in arrival order, not time order (a visit carries its arrival or departure date): newest = max timestamp. */
+function newestOf<T extends { timestamp: number }>(fixes: readonly T[]): T | undefined {
+  return fixes.reduce<T | undefined>((best, fix) => (best === undefined || fix.timestamp > best.timestamp ? fix : best), undefined)
+}
+
 export async function attachSignificantDelivery(
   native: Native,
   /** Resolves `true` once the fix is settled (sent or deliberately not sent), `false` when it should be retried. */
@@ -37,13 +42,11 @@ export async function attachSignificantDelivery(
   try {
     const { peekFixes, discardFixes } = native
     if (peekFixes === undefined || discardFixes === undefined) {
-      const queued = await native.drainFixes()
-      const newest = queued[queued.length - 1]
+      const newest = newestOf(await native.drainFixes())
       if (newest !== undefined) deliver(newest)
       return
     }
-    const queued = await peekFixes.call(native)
-    const newest = queued[queued.length - 1]
+    const newest = newestOf(await peekFixes.call(native))
     if (newest !== undefined) await deliverQueued(newest, () => discardFixes.call(native, newest.timestamp))
   } catch (error: unknown) {
     onError(error)
