@@ -949,9 +949,14 @@
       "logsShare": "Condividi i log",
       "tileShowImportance": "Mostra l'importanza",
       "tileShowImportanceHint": "Mostra il badge di importanza sulle schede degli eventi (quando è stata calcolata).",
+      "watchPair": {
+        "title": "Apple Watch",
+        "waiting": "In attesa del watch. Si abbina da solo quando l'app sul watch è raggiungibile.",
+        "pairAgain": "Abbina di nuovo"
+      },
       "watchProbe": {
         "title": "Diagnostica watch",
-        "hint": "Da eseguire una volta su un watch reale. Abbinalo, invia la configurazione, apri l'app Dominevo sul watch e premi Start; i risultati compaiono lì e qui nei log con ambito watch:probe.",
+        "hint": "Da eseguire una volta su un watch reale. Il watch si abbina da solo; invia la configurazione, apri l'app Dominevo sul watch e premi Start; i risultati compaiono lì e qui nei log con ambito watch:probe.",
         "setup": "Preparazione",
         "watch": "Watch",
         "camera": "Telecamera",
@@ -970,7 +975,6 @@
         "failed": "Azione non riuscita.",
         "results": "Risultati dal watch",
         "noResults": "Ancora nulla ricevuto",
-        "pair": "Abbina Apple Watch",
         "pairing": "Abbinamento…",
         "paired": "Watch abbinato. Ora ha un accesso proprio all'hub.",
         "noHub": "Nessuna connessione all'hub.",

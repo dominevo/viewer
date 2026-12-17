@@ -949,9 +949,14 @@
       "data": "Data",
       "aboutUpdates": "About & updates",
       "logsShare": "Share logs",
+      "watchPair": {
+        "title": "Apple Watch",
+        "waiting": "Waiting for the watch. It pairs by itself once the watch app is reachable.",
+        "pairAgain": "Pair again"
+      },
       "watchProbe": {
         "title": "Watch diagnostics",
-        "hint": "Run once on a real watch. Pair it, send the config, open the Dominevo watch app and press Start; results are shown there and logged here under watch:probe.",
+        "hint": "Run once on a real watch. The watch pairs by itself; send the config, open the Dominevo watch app and press Start; results are shown there and logged here under watch:probe.",
         "setup": "Setup",
         "watch": "Watch",
         "camera": "Camera",
@@ -970,7 +975,6 @@
         "failed": "The action failed.",
         "results": "Results from the watch",
         "noResults": "Nothing received yet",
-        "pair": "Pair Apple Watch",
         "pairing": "Pairing…",
         "paired": "Watch paired. It now has its own access to the hub.",
         "noHub": "No hub connection.",

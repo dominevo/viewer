@@ -22,21 +22,37 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     public let paired: Bool
     public let installed: Bool
     public let reachable: Bool
+    /// The WatchConnectivity session finished activating: nothing can be queued for the watch before that.
+    public let activated: Bool
 
     var body: [String: Bool] {
-      ["supported": supported, "paired": paired, "installed": installed, "reachable": reachable]
+      [
+        "supported": supported, "paired": paired, "installed": installed, "reachable": reachable,
+        "activated": activated,
+      ]
     }
   }
 
   func activate() -> State {
-    guard WCSession.isSupported() else { return State(supported: false, paired: false, installed: false, reachable: false) }
+    guard WCSession.isSupported() else {
+      return State(supported: false, paired: false, installed: false, reachable: false, activated: false)
+    }
     let session = WCSession.default
     if session.delegate == nil {
       session.delegate = self
       session.activate()
     }
+    // What the watch last said about its pairing is the latest application context, which JS only hears when it
+    // arrives: a JS that subscribes later (or re-activates) is told again.
+    if session.activationState == .activated { deliverPairingState(session) }
     return State(
-      supported: true, paired: session.isPaired, installed: session.isWatchAppInstalled, reachable: session.isReachable)
+      supported: true, paired: session.isPaired, installed: session.isWatchAppInstalled, reachable: session.isReachable,
+      activated: session.activationState == .activated)
+  }
+
+  private func deliverPairingState(_ session: WCSession) {
+    let context = session.receivedApplicationContext
+    if context["kind"] as? String == "watch-pair-state" { deliver(context) }
   }
 
   func sendConfig(_ config: [String: Any]) -> Bool {
@@ -124,11 +140,21 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   /// The watch became usable (activated, paired, app installed, reachable): JS sends the favourites then, not only at
   /// start, so a watch paired later receives the list.
   private func announceState(_ session: WCSession) {
-    deliver(["kind": "watch-state", "paired": session.isPaired, "installed": session.isWatchAppInstalled, "reachable": session.isReachable])
+    deliver([
+      "kind": "watch-state", "paired": session.isPaired, "installed": session.isWatchAppInstalled,
+      "reachable": session.isReachable, "activated": session.activationState == .activated,
+    ])
   }
 
   public func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+    // The pairing state first: JS decides to pair when the link is ready, and must already know where the watch stands.
+    if state == .activated { deliverPairingState(session) }
     announceState(session)
+  }
+
+  /// The watch's pairing state (a flag and a hub address): the latest value wins.
+  public func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+    deliver(applicationContext)
   }
   public func sessionDidBecomeInactive(_ session: WCSession) {}
   public func sessionDidDeactivate(_ session: WCSession) { session.activate() }

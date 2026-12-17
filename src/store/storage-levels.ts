@@ -56,6 +56,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: '@dominevo/v2/camera-local', match: 'per-hub', level: 'device', what: 'per-camera tier, audio memory' },
   { key: 'dominevo.camera-favourites.v1', match: 'per-hub', level: 'device', what: 'favourite cameras' },
   { key: 'dominevo.watch-favourites-applied.v1', match: 'per-hub', level: 'device', what: 'the last watch favourites edits applied' },
+  { key: 'dominevo.watch-pairing-outcome.v1', match: 'per-hub', level: 'device', what: 'the last Apple Watch pairing outcome' },
   { key: '@dominevo/v2/last-camera', match: 'per-hub', level: 'device', what: 'the camera last watched' },
   { key: '@dominevo/v2/wall-last-grid', match: 'per-hub', level: 'device', what: 'the grid the Wall last showed' },
   { key: '@dominevo/v2/account-sync', match: 'per-hub', level: 'device', what: 'account sync bookkeeping' },

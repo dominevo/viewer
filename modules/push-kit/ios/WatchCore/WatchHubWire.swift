@@ -66,6 +66,18 @@ public struct WatchPairingRecord: Codable, Equatable {
   }
 }
 
+/// What the watch tells the phone about its pairing (planning#1242), as the application context: the latest state wins.
+/// A flag and the hub address the credential belongs to; never the token, the device id or anything of the credential.
+public enum WatchPairingReport {
+  public static let kind = "watch-pair-state"
+
+  public static func body(_ record: WatchPairingRecord?) -> [String: Any] {
+    var body: [String: Any] = ["kind": kind, "paired": record != nil]
+    if let record { body["hubBase"] = record.hubBase }
+    return body
+  }
+}
+
 /// The grant the phone hands over, from the property list WatchConnectivity delivers.
 public struct WatchPairingGrant: Equatable {
   public static let kind = "watch-pair"
