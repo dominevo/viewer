@@ -345,6 +345,9 @@ export function MediaPlayerScreen({ itemId }: MediaPlayerScreenProps): React.JSX
           onTextTracks={onTextTracks}
           allowsExternalPlayback
           enterPictureInPictureOnLeave={pipOnLeave(Platform.OS, paused, ended)}
+          // The player pauses itself on resign-active unless told otherwise, and the automatic
+          // picture in picture starts at that same moment: paused, it never opens (planning#1319).
+          playWhenInactive={pipOnLeave(Platform.OS, paused, ended)}
           progressUpdateInterval={500}
           onLoad={onLoad}
           onProgress={onProgress}
