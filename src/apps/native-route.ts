@@ -6,15 +6,15 @@
  */
 import { findApp, hostedAppOf, nativeRouteOf, type AppCatalog, type AppInfo } from './app-catalog.js'
 import type { AppId } from './app-launch.js'
-import { ACCOUNT_PATH, GENERAL_SETTINGS_PATH } from './shell-model.js'
+import { ACCOUNT_PATH, CALL_PATH, GENERAL_SETTINGS_PATH } from './shell-model.js'
 
 /**
- * A page of the shell (General settings, a server's Settings page, Account): a screen of the shell stack, pushed over
+ * A page of the shell (General settings, a server's Settings page, Account, the answered call): a screen of the shell stack, pushed over
  * whichever app is active. It never changes which app is open, and a framed app stays mounted and drawn underneath until
  * the page closes.
  */
 export function isShellScreenPath(pathname: string): boolean {
-  return isOnRoute(pathname, GENERAL_SETTINGS_PATH) || isOnRoute(pathname, ACCOUNT_PATH)
+  return isOnRoute(pathname, GENERAL_SETTINGS_PATH) || isOnRoute(pathname, ACCOUNT_PATH) || isOnRoute(pathname, CALL_PATH)
 }
 
 /** The cameras tabs: where the Viewer app opens. */

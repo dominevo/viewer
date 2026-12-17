@@ -29,6 +29,12 @@ export const GENERAL_SETTINGS_PATH = '/general-settings'
  */
 export const ACCOUNT_PATH = '/account'
 
+/**
+ * The answered doorbell call (`/call/<camera>`): a page of the shell, pushed over whichever app is active so a ring answered
+ * from a framed app is seen there, never behind it (planning#972).
+ */
+export const CALL_PATH = '/call'
+
 /** The Admin page where a user manages their own access (tokens, sessions, passkeys). */
 
 export interface ShellApp {

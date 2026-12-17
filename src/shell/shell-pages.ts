@@ -6,7 +6,7 @@
 import { VIEWER_HOME_ROUTE, isShellScreenPath } from "../apps/native-route.js";
 import { cleanPath, frameBars } from "./shell-frame-model.js";
 import type { ShellAppNav, FrameBars } from "./shell-frame-types.js";
-import { GENERAL_SETTINGS_PATH, ACCOUNT_PATH } from "../apps/shell-model.js";
+import { GENERAL_SETTINGS_PATH, ACCOUNT_PATH, CALL_PATH } from "../apps/shell-model.js";
 
 /** The owner every shell page reports: the shell itself, which is also the home Back lands on. */
 export const SHELL_OWNER = "shell";
@@ -16,7 +16,7 @@ export const shellPagesApp: ShellAppNav = {
   sections: [],
   hiddenRoots: [{ id: SHELL_OWNER, label: { key: "nav.cameras", fallback: "Cameras" }, icon: "cameras", path: VIEWER_HOME_ROUTE }],
   ownerOf: (pathname) => (isShellScreenPath(cleanPath(pathname)) ? SHELL_OWNER : null),
-  bottomBarHiddenFor: [GENERAL_SETTINGS_PATH, ACCOUNT_PATH],
+  bottomBarHiddenFor: [GENERAL_SETTINGS_PATH, ACCOUNT_PATH, CALL_PATH],
   carriesInnerBar: () => true,
 };
 

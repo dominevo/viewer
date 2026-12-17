@@ -4,6 +4,8 @@
  * General settings, a server's Settings page and Account are SHELL pages: opened from a framed app they draw over it, never
  * switch the frame to the Viewer, and closing them gives the same app back (planning#1267).
  */
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 
@@ -35,6 +37,29 @@ beforeEach(() => {
 afterEach(cleanup)
 
 const hook = () => renderHook(() => ({ actions: useShellActions(), web: useActiveWebApp() }))
+
+describe('the answered call is a shell page over a framed app (planning#972)', () => {
+  it('recognises /call/<camera> as a shell page, and nothing else that starts with call', () => {
+    expect(isShellScreenPath('/call/7')).toBe(true)
+    expect(isShellScreenPath('/call/7?callId=abc')).toBe(true)
+    expect(isShellScreenPath('/callback')).toBe(false)
+  })
+
+  it('an answered ring while a framed app is active leaves the app mounted and draws the call over it, with no app strip', () => {
+    const { result, rerender } = hook()
+    expect(result.current.web?.title).toBe('net-tools')
+    setTestPathname('/call/7') // openAnsweredRing navigated here
+    rerender()
+    expect(useAppStore.getState().active.appId).toBe('net-tools')
+    expect(result.current.web).toBeNull()
+  })
+
+  it('the call route lives in the shell group, not under the Viewer', () => {
+    const root = resolve(__dirname, '../../../app/(app)')
+    expect(existsSync(resolve(root, 'call/[id].tsx'))).toBe(true)
+    expect(existsSync(resolve(root, '(active-app)/(viewer)/call'))).toBe(false)
+  })
+})
 
 describe('a shell page over a framed app', () => {
   it('recognises the shell pages by route', () => {

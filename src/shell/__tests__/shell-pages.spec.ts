@@ -16,6 +16,13 @@ describe('the shell pages are the shell\'s, not the Viewer\'s (planning#1267)', 
     expect(shellPageBars(path)).toEqual({ top: 'inner', bottom: false })
   })
 
+  it('the answered call is the shell\'s: inner bar, no bottom bar, Back lands on the app the shell opens (planning#972)', () => {
+    expect(viewerOwnerOf('/call/7')).toBeNull()
+    expect(shellPagesApp.ownerOf('/call/7')).toBe(SHELL_OWNER)
+    expect(shellPageBars('/call/7')).toEqual({ top: 'inner', bottom: false })
+    expect(backTarget(shellPagesApp, '/call/7', false)).toEqual({ kind: 'replace', href: '/cameras' })
+  })
+
   it('a cold link has nothing to pop: Back lands on the app the shell opens', () => {
     expect(backTarget(shellPagesApp, '/general-settings', false)).toEqual({ kind: 'replace', href: '/cameras' })
     expect(backTarget(shellPagesApp, '/general-settings', true)).toEqual({ kind: 'pop' })
