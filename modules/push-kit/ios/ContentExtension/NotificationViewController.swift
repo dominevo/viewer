@@ -50,6 +50,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     super.viewDidDisappear(animated)
     // After the dismiss animation (tearing down earlier collapses the layout mid-animation);
     // the live page keeps decoding video until then.
+    controls?.stop()
     session?.cancel()
     mediaView.tearDown()
     log.flush()

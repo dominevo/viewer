@@ -25,6 +25,11 @@ final class ControlsCoordinator {
   private var messageTimer: DispatchWorkItem?
   /// A generation per notification: an answer for the one before is dropped.
   private var generation = 0
+  /// What the next read is: the settle after a run, then the slow refresh while the notification is on screen.
+  private var plan = ControlsRefreshPlan()
+  private var refreshTimer: DispatchWorkItem?
+  /// One list in flight at a time: a tick that finds one running waits for its answer to reschedule.
+  private var listing = false
 
   /// The row appeared, changed size or went away.
   var onChange: (() -> Void)?
@@ -49,6 +54,8 @@ final class ControlsCoordinator {
   /// A new notification: no grant means no row, and nothing was asked of the hub.
   func reset(hasGrant: Bool) {
     generation += 1
+    stop()
+    listing = false
     missingLogged = []
     pass = nil
     chips = []
@@ -66,23 +73,46 @@ final class ControlsCoordinator {
   /// The exchange gave a token: list what the camera links.
   func passArrived(_ pass: LivePass) {
     self.pass = pass
+    plan.startVisible(now: now())
     refresh()
   }
 
   /// No usable token (refused, expired, never sent): chips grey, the app is the way on.
   func passUnavailable() {
+    stop()
     degraded = true
     present()
   }
 
+  /// The notification left the screen: nothing is read again until a new one arrives.
+  func stop() {
+    plan.stop()
+    refreshTimer?.cancel()
+    refreshTimer = nil
+  }
+
+  private func scheduleNext() {
+    refreshTimer?.cancel()
+    refreshTimer = nil
+    guard let delay = plan.nextDelay(now: now()) else { return }
+    let timer = DispatchWorkItem { [weak self] in self?.refresh() }
+    refreshTimer = timer
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: timer)
+  }
+
   func refresh() {
     guard let pass, pass.isValid(now: now()) else { return passUnavailable() }
+    guard !listing else { return }
+    listing = true
     let current = generation
     CameraControls.list(pass, transport: transport) { [weak self] result in
       DispatchQueue.main.async {
         guard let self, self.generation == current else { return }
+        self.listing = false
+        var answered = false
         switch result {
         case .success(let entries):
+          answered = true
           self.chips = ControlChips.chips(from: entries)
           self.degraded = false
           self.log.info("controls listed", ["count": entries.count, "chips": self.chips.count])
@@ -91,7 +121,12 @@ final class ControlsCoordinator {
           self.log.info("controls list failed", ["reason": "\(failure)"])
         }
         self.log.flush()
+        let settling = self.plan.settlingKey
+        self.plan.listed(
+          state: settling.flatMap { key in self.chips.first { $0.key == key }?.rawState }, answered: answered,
+          now: self.now())
         self.present()
+        self.scheduleNext()
       }
     }
   }
@@ -121,6 +156,7 @@ final class ControlsCoordinator {
   private func run(_ chip: ControlChip, target: CameraControls.Target) {
     guard let pass, pass.isValid(now: now()) else { return passUnavailable() }
     running.insert(chip.key)
+    let before = chip.rawState
     present()
     let current = generation
     CameraControls.run(pass, target: target, transport: transport) { [weak self] result in
@@ -142,7 +178,8 @@ final class ControlsCoordinator {
           self.flash(ControlChips.text(for: .unavailable))
         }
         self.log.flush()
-        // The state may have changed whatever the answer was.
+        // The state may have changed whatever the answer was; an actuator reports it seconds later.
+        if case .success(.ok) = result { self.plan.startSettle(key: chip.key, before: before, now: self.now()) }
         self.refresh()
       }
     }
@@ -165,13 +202,15 @@ final class ControlsCoordinator {
     let rendered = chips.map { chip in
       let armed = arm.isArmed(key: chip.key, now: at)
       let line: String?
-      if armed { line = ControlChips.text(.confirm) }
+      if plan.settlingKey == chip.key { line = ControlChips.text(.refreshing) }
+      else if armed { line = ControlChips.text(.confirm) }
       else if chip.isGuarded && locked && chip.isEnabled { line = ControlChips.text(.unlockToUse) }
       else { line = chip.actionLine }
       return RenderedChip(
         key: chip.key, title: chip.title, actionLine: line,
         iconName: iconName(for: chip), active: chip.isActive,
-        guarded: chip.isGuarded, enabled: chip.isEnabled && !degraded, armed: armed, busy: running.contains(chip.key))
+        guarded: chip.isGuarded, enabled: chip.isEnabled && !degraded, armed: armed,
+        busy: running.contains(chip.key) || plan.settlingKey == chip.key)
     }
     row.render(rendered, openAppTitle: degraded ? ControlChips.text(.openApp) : nil)
     row.isHidden = rendered.isEmpty && !degraded
