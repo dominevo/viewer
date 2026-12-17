@@ -35,16 +35,26 @@ describe('the watch widget resources', () => {
     await expect(writeWidgetAssets(dir, spec, path.join(dir, 'nope.png'))).rejects.toThrow(/watch icon not found/)
   })
 
-  it('translates the intent parameter titles, keyed by their English literal', () => {
+  it('translates every App Intents title literal of the widget, keyed by its English text', () => {
     const strings = widgetLocalizedStrings(catalogs)
     expect(Object.keys(strings)).toEqual(['en', 'it'])
-    // The literals the widget's @Parameter titles spell.
+    // The App Intents metadata processor accepts only literals here (a computed title fails the archive), so the
+    // literals the source spells are exactly the table's keys: none untranslated, none missing from the source.
     const source = fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/WatchWidgets/DeviceComplication.swift'), 'utf8')
-    for (const literal of Object.keys(strings.en)) expect(source).toContain(`title: "${literal}"`)
-    expect(strings.en).toEqual({ Device: 'Device', 'When tapped': 'When tapped' })
+    const literalSite =
+      /(?:title: |TypeDisplayRepresentation = |LocalizedStringResource = |IntentDescription\(|\.open\w+: )"([^"\\]+)"/g
+    const literals = new Set([...source.matchAll(literalSite)].map((m) => m[1]))
+    expect([...literals].sort()).toEqual(Object.keys(strings.en).sort())
     expect(strings.it.Device).toBe('Dispositivo')
     expect(strings.it['When tapped']).not.toBe('When tapped')
+    expect(strings.it['Open the app']).not.toBe('Open the app')
+  })
+
+  it('refuses a missing key and one English text translated two ways', () => {
     expect(() => widgetLocalizedStrings({ en: {}, it: {} })).toThrow(/parameterDevice/)
+    const clash = structuredClone(catalogs)
+    clash.it.native.watch.complication.deviceTypeName = 'Apparecchio'
+    expect(() => widgetLocalizedStrings(clash)).toThrow(/two ways/)
   })
 
   it('writes one Localizable.strings per language', () => {

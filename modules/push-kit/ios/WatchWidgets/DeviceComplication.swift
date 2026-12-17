@@ -8,28 +8,26 @@ import WidgetKit
 
 // MARK: Intent
 
-private func resource(_ label: WatchComplicationText.Label) -> LocalizedStringResource {
-  LocalizedStringResource(String.LocalizationValue(WatchComplicationText.text(label)))
-}
+// The App Intents metadata processor reads these titles at BUILD time, so each one is a string literal: the English
+// text of its `native.watch.complication.*` key, translated through the widget's Localizable.strings (the push-kit
+// plugin writes it from the locale catalogs, keyed by the English text; a spec checks every literal is in the table).
 
 enum TapAction: String, AppEnum {
   case openDevice
   case openApp
 
-  static var typeDisplayRepresentation: TypeDisplayRepresentation { TypeDisplayRepresentation(name: resource(.tapTypeName)) }
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Tap action"
 
-  static var caseDisplayRepresentations: [TapAction: DisplayRepresentation] {
-    [
-      .openDevice: DisplayRepresentation(title: resource(.tapOpenDevice)),
-      .openApp: DisplayRepresentation(title: resource(.tapOpenApp)),
-    ]
-  }
+  static let caseDisplayRepresentations: [TapAction: DisplayRepresentation] = [
+    .openDevice: "Open the device",
+    .openApp: "Open the app",
+  ]
 
   var tap: WatchComplicationTap { self == .openDevice ? .openDevice : .openApp }
 }
 
 struct DeviceEntity: AppEntity {
-  static var typeDisplayRepresentation: TypeDisplayRepresentation { TypeDisplayRepresentation(name: resource(.deviceTypeName)) }
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Device"
   static var defaultQuery = DeviceQuery()
 
   let id: Int
@@ -87,8 +85,8 @@ struct DeviceQuery: EntityQuery {
 }
 
 struct DeviceComplicationIntent: WidgetConfigurationIntent {
-  static var title: LocalizedStringResource { resource(.deviceName) }
-  static var description: IntentDescription { IntentDescription(resource(.deviceDescription)) }
+  static let title: LocalizedStringResource = "Device"
+  static let description = IntentDescription("The state of one device. Tap to open it or the app.")
 
   // The parameter titles are macro literals: the system shows them as written.
   @Parameter(title: "Device") var device: DeviceEntity?

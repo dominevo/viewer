@@ -374,7 +374,16 @@ function watchLocalizedInfoPlist(catalogs) {
 }
 
 /** The App Intent parameter titles the watch widget spells as compile-time literals, by their locale key. */
-const WIDGET_PARAMETER_KEYS = ["parameterDevice", "parameterTap"];
+const WIDGET_PARAMETER_KEYS = [
+  "parameterDevice",
+  "parameterTap",
+  "deviceName",
+  "deviceDescription",
+  "deviceTypeName",
+  "tapTypeName",
+  "tapOpenDevice",
+  "tapOpenApp",
+];
 
 /**
  * The watch widget's `Localizable.strings` per language. `@Parameter(title:)` takes a literal, so the table is keyed by
@@ -389,7 +398,17 @@ function widgetLocalizedStrings(catalogs) {
   if (!catalogs.en) throw new Error("push-kit: locales/en.json is required");
   const out = {};
   for (const language of Object.keys(catalogs)) {
-    out[language] = Object.fromEntries(WIDGET_PARAMETER_KEYS.map((key) => [text("en", key), text(language, key)]));
+    const table = {};
+    for (const key of WIDGET_PARAMETER_KEYS) {
+      const english = text("en", key);
+      const translated = text(language, key);
+      // Two keys sharing one English text share one table row: their translations must agree too.
+      if (english in table && table[english] !== translated) {
+        throw new Error(`push-kit: locales/${language}.json translates "${english}" two ways (native.watch.complication.${key})`);
+      }
+      table[english] = translated;
+    }
+    out[language] = table;
   }
   return out;
 }
