@@ -103,6 +103,11 @@ enum AudioProbes {
     try? await Task.sleep(nanoseconds: 3_000_000_000)
     engine.stop()
     input.removeTap(onBus: 0)
+    if Task.isCancelled {
+      result.status = .fail
+      result.error = "cancelled"
+      return result
+    }
 
     let snapshot = collector.snapshot()
     result.metrics = [

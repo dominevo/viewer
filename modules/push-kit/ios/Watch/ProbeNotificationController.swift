@@ -17,6 +17,11 @@ final class ProbeNotificationController: WKUserNotificationHostingController<Pro
   override func didReceive(_ notification: UNNotification) {
     model.received(notification)
   }
+
+  override func didDeactivate() {
+    super.didDeactivate()
+    Task { @MainActor [model] in model.sceneEnded() }
+  }
 }
 
 @MainActor
@@ -27,6 +32,7 @@ final class NotificationSceneModel: ObservableObject {
   @Published var player: AVPlayer?
   private var pollTask: Task<Void, Never>?
   private var audioPlayer: AVAudioPlayer?
+  private var audioReleaseTask: Task<Void, Never>?
   private var memorySampler: Task<Void, Never>?
   private var started = false
   private var configFromNotification: ProbeConfig?
@@ -133,6 +139,12 @@ final class NotificationSceneModel: ObservableObject {
       player.volume = 0.2
       let playing = player.play()
       audioPlayer = player
+      // The clip is short: release the session once it has played out, not only when the scene goes away.
+      let clipSeconds = player.duration
+      audioReleaseTask = Task { [weak self] in
+        try? await Task.sleep(nanoseconds: UInt64((clipSeconds + 0.3) * 1_000_000_000))
+        if !Task.isCancelled { self?.releaseAudioSession() }
+      }
       Task {
         try? await Task.sleep(nanoseconds: 2_000_000_000)
         result.metrics = [
@@ -163,8 +175,15 @@ final class NotificationSceneModel: ObservableObject {
   func sceneEnded() {
     pollTask?.cancel()
     memorySampler?.cancel()
+    audioReleaseTask?.cancel()
     audioPlayer?.stop()
+    releaseAudioSession()
     player?.pause()
+  }
+
+  private func releaseAudioSession() {
+    audioPlayer = nil
+    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
   }
 }
 

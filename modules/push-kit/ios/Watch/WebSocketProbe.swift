@@ -66,6 +66,7 @@ final class WebSocketProbe: NSObject, URLSessionWebSocketDelegate, URLSessionTas
     var nextPing = 10.0
     while Date().timeIntervalSince(started) < Double(holdSeconds) {
       try? await Task.sleep(nanoseconds: 500_000_000)
+      if Task.isCancelled { break }
       if locked({ closedAt != nil || failure != nil }) { break }
       // Never opened: do not wait out the whole hold for a socket the system refused.
       if locked({ openedAt == nil }) && Date().timeIntervalSince(started) > 15 { break }
@@ -75,7 +76,7 @@ final class WebSocketProbe: NSObject, URLSessionWebSocketDelegate, URLSessionTas
       }
     }
     // Let the last ping answer before the verdict.
-    try? await Task.sleep(nanoseconds: 700_000_000)
+    if !Task.isCancelled { try? await Task.sleep(nanoseconds: 700_000_000) }
     let stillOpen = locked { openedAt != nil && closedAt == nil && failure == nil }
     task.cancel(with: .normalClosure, reason: nil)
     receiver.cancel()

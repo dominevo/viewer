@@ -31,6 +31,10 @@ enum BatteryProbes {
       case .playback: try await loopPlayback(seconds: seconds)
       case .microphone: try await captureMicrophone(seconds: seconds)
       }
+    } catch is CancellationError {
+      result.status = .fail
+      result.error = "cancelled"
+      return result
     } catch {
       result.status = .unsupported
       result.error = ProbeText.describe(error)
@@ -72,8 +76,8 @@ enum BatteryProbes {
     guard player.play() else {
       throw NSError(domain: "watchprobe", code: 2, userInfo: [NSLocalizedDescriptionKey: "play() returned false"])
     }
-    try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
-    player.stop()
+    defer { player.stop() }
+    try await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
   }
 
   private static func captureMicrophone(seconds: Int) async throws {
@@ -86,8 +90,10 @@ enum BatteryProbes {
     let input = engine.inputNode
     input.installTap(onBus: 0, bufferSize: 4096, format: input.outputFormat(forBus: 0)) { _, _ in }
     try engine.start()
-    try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
-    engine.stop()
-    input.removeTap(onBus: 0)
+    defer {
+      engine.stop()
+      input.removeTap(onBus: 0)
+    }
+    try await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
   }
 }
