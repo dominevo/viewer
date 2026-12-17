@@ -337,9 +337,10 @@ function watchInfoPlist(options) {
     CFBundleVersion: "$(CURRENT_PROJECT_VERSION)",
     WKApplication: true,
     // The diagnostics probe records the microphone and loops audio for five minutes (planning#1242); `audio` keeps
-    // that running with the wrist down. Remove both with the probe.
+    // that running with the wrist down. Remove both with the probe. watchOS takes audio under `UIBackgroundModes`:
+    // App Store Connect refuses `audio` in `WKBackgroundModes` (error 90362), which holds only session types.
     NSMicrophoneUsageDescription: "The diagnostics probe tests the microphone.",
-    WKBackgroundModes: ["audio"],
+    UIBackgroundModes: ["audio"],
     WKCompanionAppBundleIdentifier: options.bundleIdentifier,
     ...infoPlistKeys(options),
   };
