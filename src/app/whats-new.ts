@@ -34,8 +34,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.138',
     date: '2026-12-17',
     notes: {
-      en: ['Apple Watch: watch a camera live and talk through it.'],
-      it: ['Apple Watch: guarda una telecamera dal vivo e parla attraverso di essa.'],
+      en: [
+        'Apple Watch: watch a camera live and talk through it.',
+        'Floating bars share one glass look and fit small phones on a single row.',
+      ],
+      it: [
+        'Apple Watch: guarda una telecamera dal vivo e parla attraverso di essa.',
+        'Le barre flottanti hanno un unico stile vetro e stanno su una riga anche sui telefoni piccoli.',
+      ],
     },
   },
   {
