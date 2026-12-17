@@ -6,6 +6,28 @@ struct WatchHomeView: View {
   @StateObject private var model = WatchHomeModel()
   @ObservedObject private var favourites = WatchFavouritesModel.shared
   @State private var liveSession: WatchFullScreenLive?
+  /// A complication's link not yet answered (the first read is still going), and the device row it opened.
+  @State private var pendingLink: (target: WatchDeepLink.Target, since: Date)?
+  @State private var linkedDevice: Int?
+
+  /// Opens the linked device's row once its tile is there; a device the hub did not answer, or a failed read, lands on
+  /// the home. A loaded home whose tile is still on the way waits a bounded while (re-checked when the grace ends).
+  /// Nothing runs: the row only opens.
+  private func resolveLink() {
+    guard let link = pendingLink else { return }
+    let waited = Date().timeIntervalSince(link.since)
+    switch WatchDeepLink.resolve(link.target, pool: model.pool, load: model.load, waited: waited) {
+    case .pending:
+      Task {
+        try? await Task.sleep(nanoseconds: UInt64((WatchDeepLink.loadedGrace + 0.1) * 1_000_000_000))
+        resolveLink()
+      }
+      return
+    case .open(let id): linkedDevice = id
+    case .home: linkedDevice = nil
+    }
+    pendingLink = nil
+  }
 
   var body: some View {
     NavigationStack {
@@ -16,6 +38,9 @@ struct WatchHomeView: View {
         DevicesPage(model: model, favourites: favourites)
       }
       .tabViewStyle(.verticalPage)
+      .navigationDestination(item: $linkedDevice) { id in
+        LinkedDevicePage(model: model, favourites: favourites, deviceId: id)
+      }
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
           NavigationLink { DiagnosticsView() } label: { Image(systemName: "gearshape") }
@@ -37,6 +62,29 @@ struct WatchHomeView: View {
       model.refresh()
     }
     .onDisappear { model.sceneEnded() }
+    .onOpenURL { url in
+      guard let target = WatchDeepLink.parse(url) else { return }
+      pendingLink = (target, Date())
+      resolveLink()
+    }
+    .onChange(of: model.pool) { resolveLink() }
+    .onChange(of: model.load) { resolveLink() }
+  }
+}
+
+/// The row of the device a complication opened: the same row as the pages, so its own tap is the only thing that runs.
+private struct LinkedDevicePage: View {
+  @ObservedObject var model: WatchHomeModel
+  @ObservedObject var favourites: WatchFavouritesModel
+  let deviceId: Int
+
+  var body: some View {
+    ScrollView {
+      if let tile = model.pool.tile(deviceId) {
+        TileRow(controller: model.controller, tile: tile, favourites: favourites)
+          .padding(.horizontal, 4)
+      }
+    }
   }
 }
 

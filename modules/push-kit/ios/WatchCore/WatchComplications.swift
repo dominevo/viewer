@@ -1,0 +1,407 @@
+import Foundation
+
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
+/// The pure half of the watch complications (planning#1242 S3a): the snapshot the watch app and the widget share, the
+/// staleness rule, what a complication draws for a device, the deep link a tap carries and the order of the device
+/// picker. No network, no UI, no clock (the caller passes `now`).
+///
+/// The tile wire carries the hub's own words (`stateText`, `value`) and a tone, and no machine-readable state. So the
+/// complication draws the hub's words and never infers "locked" or "open" from a colour: a glyph that claims more than
+/// the hub said would be a wrong confident one.
+
+// MARK: Names
+
+public enum WatchComplicationKind {
+  /// The widget kinds the watch widget bundle declares; the app reloads the device one when a read changed a state.
+  public static let launcher = "DominevoWatchLauncher"
+  public static let device = "DominevoWatchDevice"
+}
+
+/// Where the watch app keeps its credential. The widget extension carries the same keychain access group, so it reads
+/// the same item (read only: the app is the one writer).
+public enum WatchKeychainNames {
+  public static let service = "dominevo.watch"
+  public static let pairingAccount = "pairing"
+}
+
+// MARK: Tap and deep link
+
+/// What a tap on a device complication does.
+public enum WatchComplicationTap: String, Codable, Equatable, CaseIterable {
+  case openDevice
+  case openApp
+}
+
+/// The URL a complication opens the watch app with: the home, or one device's row. Opening a row runs nothing.
+public enum WatchDeepLink {
+  public static let scheme = "dominevo-watch"
+
+  public enum Target: Equatable {
+    case home
+    case device(Int)
+  }
+
+  public static func url(for target: Target) -> URL {
+    switch target {
+    case .home: return URL(string: "\(scheme)://home")!
+    case .device(let id): return URL(string: "\(scheme)://device/\(max(id, 0))")!
+    }
+  }
+
+  /// The URL a complication carries for its configured tap.
+  public static func url(tap: WatchComplicationTap, deviceId: Int?) -> URL {
+    guard tap == .openDevice, let deviceId, deviceId > 0 else { return url(for: .home) }
+    return url(for: .device(deviceId))
+  }
+
+  /// nil for a URL that is not this app's; a malformed device id reads as the home.
+  public static func parse(_ url: URL) -> Target? {
+    guard url.scheme?.lowercased() == scheme else { return nil }
+    guard url.host?.lowercased() == "device" else { return .home }
+    let parts = url.pathComponents.filter { $0 != "/" }
+    guard parts.count == 1, let id = Int(parts[0]), id > 0 else { return .home }
+    return .device(id)
+  }
+
+  /// What the app does with a target given what it has read so far. The row opens once the tile is there; while the
+  /// first read is still going the link waits; a device the hub did not answer, or any failed read, lands on the home.
+  public enum Resolution: Equatable {
+    case pending
+    case open(Int)
+    case home
+  }
+
+  /// How long a link whose device the pool has no answer for yet keeps waiting once the home is loaded: a favourite
+  /// just added has its tile on the way (a top-up), and a device nobody lists must still land on the home.
+  public static let loadedGrace: Double = 5
+
+  /// `waited` is how long the link has been waiting, in seconds.
+  public static func resolve(_ target: Target, pool: WatchTilePool, load: WatchHomeLoad, waited: Double = 0) -> Resolution {
+    guard case .device(let id) = target else { return .home }
+    if pool.tile(id) != nil { return .open(id) }
+    if pool.isKnown(id) { return .home }
+    switch load {
+    case .loading: return .pending
+    case .loaded: return waited < loadedGrace ? .pending : .home
+    case .unauthorized, .notPaired, .unreachable: return .home
+    }
+  }
+}
+
+// MARK: Snapshot
+
+/// One device as the last successful read left it.
+public struct WatchDeviceSnapshot: Codable, Equatable {
+  public let deviceId: Int
+  public let kind: String
+  public let name: String
+  public let stateText: String
+  public let value: String?
+  public let tone: WatchTileTone.RawValue
+  /// Seconds since 1970 of the last SUCCESSFUL read that confirmed this state.
+  public let readAt: Double
+
+  public init(deviceId: Int, kind: String, name: String, stateText: String, value: String?, tone: String, readAt: Double) {
+    self.deviceId = deviceId
+    self.kind = kind
+    self.name = name
+    self.stateText = stateText
+    self.value = value
+    self.tone = tone
+    self.readAt = readAt
+  }
+
+  /// nil for a tile that is not a device (a linked action).
+  public init?(tile: WatchTile, readAt: Double) {
+    guard case .device(let id) = tile.ref else { return nil }
+    self.init(
+      deviceId: id, kind: tile.kind, name: tile.name, stateText: tile.stateText, value: tile.value,
+      tone: tile.tone.rawValue, readAt: readAt)
+  }
+
+  /// The same facts, ignoring when they were read: what decides whether a complication has to redraw.
+  func sameState(as other: WatchDeviceSnapshot) -> Bool {
+    kind == other.kind && name == other.name && stateText == other.stateText && value == other.value && tone == other.tone
+  }
+
+  func read(at: Double) -> WatchDeviceSnapshot {
+    WatchDeviceSnapshot(deviceId: deviceId, kind: kind, name: name, stateText: stateText, value: value, tone: tone, readAt: at)
+  }
+}
+
+/// What the watch app and the widget share through the App Group: the devices read last, and the favourites (the
+/// widget cannot reach the app's defaults). The listing order of the other devices is kept for the picker.
+public struct WatchComplicationSnapshot: Codable, Equatable {
+  public static let version = 1
+  /// A snapshot holds at most this many devices; the least recently read leave first.
+  public static let maxDevices = 256
+
+  public private(set) var v: Int
+  public private(set) var devices: [WatchDeviceSnapshot]
+  public private(set) var favourites: [Int]
+  /// The ids of the sections the hub listed, in its order (cameras, then devices).
+  public private(set) var listed: [Int]
+
+  public init(devices: [WatchDeviceSnapshot] = [], favourites: [Int] = [], listed: [Int] = []) {
+    v = Self.version
+    self.devices = devices
+    self.favourites = favourites
+    self.listed = listed
+  }
+
+  public func device(_ id: Int) -> WatchDeviceSnapshot? { devices.first { $0.deviceId == id } }
+
+  /// Folds one read in: a tile replaces its device's entry (stamped `now`), a `nil` tile (the hub does not show the
+  /// device) removes it. True when something a complication draws changed, so the caller reloads only then.
+  @discardableResult
+  public mutating func apply(ids: [Int], tiles: [WatchTile?], now: Double) -> Bool {
+    guard ids.count == tiles.count else { return false }
+    var changed = false
+    for (id, tile) in zip(ids, tiles) {
+      let index = devices.firstIndex { $0.deviceId == id }
+      guard let tile, let next = WatchDeviceSnapshot(tile: tile, readAt: now) else {
+        if let index { devices.remove(at: index); changed = true }
+        continue
+      }
+      if let index {
+        if !devices[index].sameState(as: next) { changed = true }
+        devices[index] = next
+      } else {
+        devices.append(next)
+        changed = true
+      }
+    }
+    trim()
+    return changed
+  }
+
+  /// The hub said nothing changed since the last answer: the held states are confirmed, so their read time moves.
+  public mutating func touch(ids: [Int], now: Double) {
+    let wanted = Set(ids)
+    devices = devices.map { wanted.contains($0.deviceId) ? $0.read(at: now) : $0 }
+  }
+
+  /// True when the list changed.
+  @discardableResult
+  public mutating func setFavourites(_ ids: [Int]) -> Bool {
+    guard ids != favourites else { return false }
+    favourites = ids
+    return true
+  }
+
+  public mutating func setListed(_ ids: [Int]) { listed = ids }
+
+  private mutating func trim() {
+    guard devices.count > Self.maxDevices else { return }
+    devices = Array(devices.sorted { $0.readAt > $1.readAt }.prefix(Self.maxDevices))
+  }
+
+  public static func decode(_ data: Data) -> WatchComplicationSnapshot? {
+    guard let snapshot = try? JSONDecoder().decode(WatchComplicationSnapshot.self, from: data), snapshot.v == version
+    else { return nil }
+    return snapshot
+  }
+
+  public func encode() -> Data? { try? JSONEncoder().encode(self) }
+}
+
+/// The snapshot file in a directory (the App Group container, or a temporary one in tests). A missing or unreadable
+/// file is an empty snapshot; a write is atomic so the widget never reads half a file.
+public struct WatchComplicationStore {
+  public static let fileName = "watch-complications.json"
+  private let url: URL
+
+  public init(directory: URL) { url = directory.appendingPathComponent(Self.fileName) }
+
+  /// The store in the App Group container the Info.plist names, nil when the bundle has none.
+  public static func appGroup(bundle: Bundle = .main) -> WatchComplicationStore? {
+    guard let group = bundle.object(forInfoDictionaryKey: PushKitConfig.Key.appGroup) as? String, !group.isEmpty,
+      let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+    else { return nil }
+    return WatchComplicationStore(directory: directory)
+  }
+
+  public func load() -> WatchComplicationSnapshot {
+    (try? Data(contentsOf: url)).flatMap(WatchComplicationSnapshot.decode) ?? WatchComplicationSnapshot()
+  }
+
+  @discardableResult
+  public func save(_ snapshot: WatchComplicationSnapshot) -> Bool {
+    guard let data = snapshot.encode() else { return false }
+    return (try? data.write(to: url, options: .atomic)) != nil
+  }
+
+  /// Reads the latest, lets `change` edit it and writes it back, so a writer never lays an older copy over a newer one.
+  @discardableResult
+  public func update(_ change: (inout WatchComplicationSnapshot) -> Void) -> WatchComplicationSnapshot {
+    var snapshot = load()
+    change(&snapshot)
+    save(snapshot)
+    return snapshot
+  }
+}
+
+// MARK: Staleness
+
+public enum WatchComplicationFreshness {
+  /// A state read longer ago than this is not drawn as a fact.
+  public static let maxAge: Double = 30 * 60
+  /// The last attempt to read it failed: the held state is trusted for a short while only.
+  public static let maxAgeAfterFailure: Double = 5 * 60
+  /// How soon the widget asks for a new timeline.
+  public static let refreshInterval: Double = 15 * 60
+
+  public static func isStale(readAt: Double, now: Double, lastReadFailed: Bool) -> Bool {
+    now - readAt > (lastReadFailed ? maxAgeAfterFailure : maxAge)
+  }
+
+  /// The moment a state read at `readAt` stops being trustworthy, so the timeline carries an "unknown" entry from
+  /// then on even when no refresh happens.
+  public static func staleAt(readAt: Double) -> Double { readAt + maxAge }
+}
+
+// MARK: Look
+
+/// What a complication draws, whatever the family: the kind's symbol, the device's name, one state line and a tone.
+public struct WatchComplicationLook: Equatable {
+  public let symbol: String
+  public let title: String
+  public let stateLine: String
+  public let tone: WatchTileTone
+  /// The state is not known (never read, read too long ago, the last read failed, or the hub no longer shows the
+  /// device): drawn neutral, never in the tone of a state it cannot vouch for.
+  public let unknown: Bool
+
+  public static let unknownSymbol = "questionmark.circle"
+
+  /// The kind's glyph; one per kind, the same on every family.
+  public static func symbol(for kind: String) -> String {
+    switch kind {
+    case "lock": return "lock.fill"
+    case "light": return "lightbulb.fill"
+    case "switch": return "powerplug.fill"
+    case "fan": return "fan.fill"
+    case "heater", "climate": return "thermometer.medium"
+    case "siren": return "bell.fill"
+    case "alarm": return "shield.fill"
+    case "cover": return "arrow.up.and.down"
+    case "valve": return "drop.fill"
+    case "action": return "play.fill"
+    case "camera": return "video.fill"
+    case "vacuum", "mower": return "fan.fill"
+    case "media": return "play.rectangle.fill"
+    case "sensor-binary", "sensor-measurement": return "sensor.fill"
+    default: return "circle.fill"
+    }
+  }
+
+  /// A device with no state to claim: a camera is its name and icon only, and is never "unknown".
+  static func carriesState(_ kind: String) -> Bool { kind != "camera" }
+
+  /// The state line of a state-carrying kind: a measurement draws its value, everything else the hub's words.
+  static func line(of entry: WatchDeviceSnapshot) -> String {
+    switch entry.kind {
+    case "sensor-measurement", "climate":
+      return entry.value ?? entry.stateText
+    default:
+      return [entry.stateText, entry.value].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+  }
+
+  /// `entry` is the device's last good read (nil when there is none); `name` is what to call a device with no entry.
+  public static func make(
+    entry: WatchDeviceSnapshot?, now: Double, lastReadFailed: Bool, preferredLanguages: [String] = Locale.preferredLanguages
+  ) -> WatchComplicationLook {
+    guard let entry else { return unknownLook(title: nil, kind: nil, preferredLanguages: preferredLanguages) }
+    guard carriesState(entry.kind) else {
+      return WatchComplicationLook(symbol: symbol(for: entry.kind), title: entry.name, stateLine: "", tone: .muted, unknown: false)
+    }
+    if WatchComplicationFreshness.isStale(readAt: entry.readAt, now: now, lastReadFailed: lastReadFailed) {
+      return unknownLook(title: entry.name, kind: entry.kind, preferredLanguages: preferredLanguages)
+    }
+    return WatchComplicationLook(
+      symbol: symbol(for: entry.kind), title: entry.name, stateLine: line(of: entry),
+      tone: WatchTileTone(rawValue: entry.tone) ?? .muted, unknown: false)
+  }
+
+  private static func unknownLook(title: String?, kind: String?, preferredLanguages: [String]) -> WatchComplicationLook {
+    WatchComplicationLook(
+      symbol: kind.map(symbol(for:)) ?? unknownSymbol,
+      title: title ?? WatchComplicationText.text(.deviceFallbackName, preferredLanguages: preferredLanguages),
+      stateLine: WatchComplicationText.text(.unknown, preferredLanguages: preferredLanguages), tone: .muted, unknown: true)
+  }
+
+  /// A device complication nobody configured yet.
+  public static func prompt(preferredLanguages: [String] = Locale.preferredLanguages) -> WatchComplicationLook {
+    WatchComplicationLook(
+      symbol: "gearshape", title: WatchComplicationText.text(.appName, preferredLanguages: preferredLanguages),
+      stateLine: WatchComplicationText.text(.chooseDevice, preferredLanguages: preferredLanguages), tone: .muted,
+      unknown: false)
+  }
+}
+
+// MARK: Timeline
+
+public enum WatchComplicationTimeline {
+  /// The moments the widget draws an entry for: now, and the moment the state goes stale when that is still ahead.
+  public static func entryDates(readAt: Double?, now: Double, lastReadFailed: Bool) -> [Double] {
+    guard let readAt else { return [now] }
+    let limit = lastReadFailed ? WatchComplicationFreshness.maxAgeAfterFailure : WatchComplicationFreshness.maxAge
+    let stale = readAt + limit
+    return stale > now ? [now, stale] : [now]
+  }
+}
+
+// MARK: Picker
+
+public enum WatchComplicationPicker {
+  /// The devices the edit sheet offers: the favourites first, in the favourites' order, then the others in the order
+  /// the hub listed them, then any other device the snapshot still holds. A device never read has no name and is not
+  /// offered; a repeat is offered once.
+  public static func order(_ snapshot: WatchComplicationSnapshot) -> [WatchDeviceSnapshot] {
+    var seen = Set<Int>()
+    let byId = Dictionary(snapshot.devices.map { ($0.deviceId, $0) }, uniquingKeysWith: { first, _ in first })
+    let ids = snapshot.favourites + snapshot.listed + snapshot.devices.map(\.deviceId)
+    return ids.compactMap { id in seen.insert(id).inserted ? byId[id] : nil }
+  }
+
+  /// What the gallery suggests: the first few favourites.
+  public static func suggestions(_ snapshot: WatchComplicationSnapshot, limit: Int = 4) -> [WatchDeviceSnapshot] {
+    Array(snapshot.favourites.compactMap { snapshot.device($0) }.prefix(limit))
+  }
+}
+
+// MARK: Text
+
+public enum WatchComplicationText {
+  public enum Label: Equatable {
+    case appName, unknown, chooseDevice, deviceFallbackName
+    case launcherName, launcherDescription, deviceName, deviceDescription
+    case tapOpenDevice, tapOpenApp, tapTypeName, deviceTypeName
+  }
+
+  public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    func t(_ key: String) -> String { NativeText.text("watch.complication.\(key)", [:], preferredLanguages: preferredLanguages) }
+    switch label {
+    case .appName: return t("appName")
+    case .unknown: return t("unknown")
+    case .chooseDevice: return t("chooseDevice")
+    case .deviceFallbackName: return t("deviceFallbackName")
+    case .launcherName: return t("launcherName")
+    case .launcherDescription: return t("launcherDescription")
+    case .deviceName: return t("deviceName")
+    case .deviceDescription: return t("deviceDescription")
+    case .tapOpenDevice: return t("tapOpenDevice")
+    case .tapOpenApp: return t("tapOpenApp")
+    case .tapTypeName: return t("tapTypeName")
+    case .deviceTypeName: return t("deviceTypeName")
+    }
+  }
+
+  public static func text(_ tap: WatchComplicationTap, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    text(tap == .openDevice ? .tapOpenDevice : .tapOpenApp, preferredLanguages: preferredLanguages)
+  }
+}

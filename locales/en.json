@@ -5562,6 +5562,22 @@
           "camera": "Cameras",
           "generic": "Other"
         }
+      },
+      "complication": {
+        "appName": "Dominevo",
+        "unknown": "Unknown",
+        "chooseDevice": "Choose a device",
+        "deviceFallbackName": "Device",
+        "parameterDevice": "Device",
+        "parameterTap": "When tapped",
+        "launcherName": "Dominevo",
+        "launcherDescription": "Opens Dominevo on your watch.",
+        "deviceName": "Device",
+        "deviceDescription": "The state of one device. Tap to open it or the app.",
+        "tapOpenDevice": "Open the device",
+        "tapOpenApp": "Open the app",
+        "tapTypeName": "Tap action",
+        "deviceTypeName": "Device"
       }
     }
   }

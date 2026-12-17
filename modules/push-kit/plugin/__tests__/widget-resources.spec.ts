@@ -1,0 +1,54 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { describe, expect, it } from 'vitest'
+import { resolveOptions, widgetAssetContents, widgetLocalizedStrings, widgetSpecs } from '../options'
+
+const { writeWidgetAssets, writeWidgetStrings } = createRequire(import.meta.url)('../index')
+
+const ios = { bundleIdentifier: 'app.example.viewer', appleTeamId: 'TEAM123456' }
+const ROOT = path.resolve(__dirname, '../../../..')
+const catalogs = Object.fromEntries(
+  ['en', 'it'].map((l) => [l, JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', `${l}.json`), 'utf8'))]),
+)
+
+describe('the watch widget resources', () => {
+  const options = resolveOptions({ ios }, { watch: true, watchWidgets: true })
+  const [spec] = widgetSpecs(options)
+
+  it('writes the launcher mark as an image set with its Contents.json and the image', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-widget-assets-'))
+    await writeWidgetAssets(dir, spec, path.join(ROOT, options.watchIcon))
+    const imageSet = path.join(dir, spec.assetCatalog, 'DominevoMark.imageset')
+    const contents = widgetAssetContents('mark.png')
+    expect(JSON.parse(fs.readFileSync(path.join(dir, spec.assetCatalog, 'Contents.json'), 'utf8'))).toEqual(contents.catalog)
+    expect(JSON.parse(fs.readFileSync(path.join(imageSet, 'Contents.json'), 'utf8'))).toEqual(contents.mark)
+    expect(contents.mark.images[0].filename).toBe('mark.png')
+    expect(fs.statSync(path.join(imageSet, 'mark.png')).size).toBeGreaterThan(0)
+  })
+
+  it('refuses a missing watch icon instead of writing an empty image set', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-widget-assets-'))
+    await expect(writeWidgetAssets(dir, spec, path.join(dir, 'nope.png'))).rejects.toThrow(/watch icon not found/)
+  })
+
+  it('translates the intent parameter titles, keyed by their English literal', () => {
+    const strings = widgetLocalizedStrings(catalogs)
+    expect(Object.keys(strings)).toEqual(['en', 'it'])
+    // The literals the widget's @Parameter titles spell.
+    const source = fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/WatchWidgets/DeviceComplication.swift'), 'utf8')
+    for (const literal of Object.keys(strings.en)) expect(source).toContain(`title: "${literal}"`)
+    expect(strings.en).toEqual({ Device: 'Device', 'When tapped': 'When tapped' })
+    expect(strings.it.Device).toBe('Dispositivo')
+    expect(strings.it['When tapped']).not.toBe('When tapped')
+    expect(() => widgetLocalizedStrings({ en: {}, it: {} })).toThrow(/parameterDevice/)
+  })
+
+  it('writes one Localizable.strings per language', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-widget-strings-'))
+    writeWidgetStrings(dir, widgetLocalizedStrings(catalogs))
+    expect(fs.readFileSync(path.join(dir, 'it.lproj/Localizable.strings'), 'utf8')).toContain('"Device" = "Dispositivo";')
+    expect(fs.readFileSync(path.join(dir, 'en.lproj/Localizable.strings'), 'utf8')).toContain('"When tapped" = "When tapped";')
+  })
+})

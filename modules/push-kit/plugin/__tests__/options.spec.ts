@@ -306,22 +306,27 @@ describe('push kit plugin options', () => {
       expect(`${options.bundleIdentifier}.${phone.bundleSuffix}`).toBe('app.example.viewer.widgets')
       expect(phone).toMatchObject({ name: 'DominevoWidgets', platform: 'ios', deploymentTarget: '18.0', folders: ['Widgets'], parentSuffix: null })
       expect(`${options.bundleIdentifier}.${watch.bundleSuffix}`).toBe('app.example.viewer.watchkitapp.widgets')
-      expect(watch).toMatchObject({ name: 'DominevoWatchWidgets', platform: 'watchos', deploymentTarget: '11.0', folders: ['WatchWidgets'], parentName: 'DominevoWatch' })
+      expect(watch).toMatchObject({ name: 'DominevoWatchWidgets', platform: 'watchos', deploymentTarget: '11.0', folders: ['Core', 'WatchCore', 'WatchWidgets'], parentName: 'DominevoWatch' })
       expect(phone.infoPlist.NSExtension).toEqual({ NSExtensionPointIdentifier: 'com.apple.widgetkit-extension' })
       expect(watch.infoPlist.NSExtension).toEqual({ NSExtensionPointIdentifier: 'com.apple.widgetkit-extension' })
     })
 
-    it('share the App Group only', () => {
-      const options = resolveOptions({ ios }, { widgets: true })
-      expect(widgetEntitlements(options)).toEqual({ 'com.apple.security.application-groups': ['group.app.example.viewer'] })
+    it('share the App Group, and only the watch widget also the watch app keychain group', () => {
+      const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
+      const [phone, watch] = widgetSpecs(options)
+      expect(widgetEntitlements(options, phone)).toEqual({ 'com.apple.security.application-groups': ['group.app.example.viewer'] })
+      expect(widgetEntitlements(options, watch)).toEqual({
+        'com.apple.security.application-groups': ['group.app.example.viewer'],
+        'keychain-access-groups': watchEntitlements(options)['keychain-access-groups'],
+      })
     })
 
-    it('carry the kit keys except the keychain group, which they have no entitlement for', () => {
+    it('carry the keychain group key only where they carry the keychain entitlement', () => {
       const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
-      for (const spec of widgetSpecs(options)) {
-        expect(spec.infoPlist).not.toHaveProperty('PushKitKeychainGroup')
-        expect(spec.infoPlist.PushKitAppGroup).toBe('group.app.example.viewer')
-      }
+      const [phone, watch] = widgetSpecs(options)
+      expect(phone.infoPlist).not.toHaveProperty('PushKitKeychainGroup')
+      expect(watch.infoPlist.PushKitKeychainGroup).toBe('app.example.viewer.pushkit')
+      for (const spec of [phone, watch]) expect(spec.infoPlist.PushKitAppGroup).toBe('group.app.example.viewer')
     })
 
     it('refuse watchWidgets without the watch app', () => {
@@ -331,6 +336,7 @@ describe('push kit plugin options', () => {
 
     it('list their App IDs in EAS, each with its parent', () => {
       const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
+      const [, watch] = widgetSpecs(options)
       const entries = withEasExtension({}, options).extra.eas.build.experimental.ios.appExtensions
       expect(entries.find((e: { targetName: string }) => e.targetName === 'DominevoWidgets')).toEqual({
         targetName: 'DominevoWidgets',
@@ -342,7 +348,7 @@ describe('push kit plugin options', () => {
         targetName: 'DominevoWatchWidgets',
         bundleIdentifier: 'app.example.viewer.watchkitapp.widgets',
         parentBundleIdentifier: 'app.example.viewer.watchkitapp',
-        entitlements: widgetEntitlements(options),
+        entitlements: widgetEntitlements(options, watch),
       })
       expect(entries).toHaveLength(5)
     })

@@ -30,11 +30,13 @@ const {
   extensionSpecs,
   watchSpec,
   watchLocalizedInfoPlist,
+  widgetLocalizedStrings,
   infoPlistStringsFile,
   watchEntitlements,
   watchAssetContents,
   widgetSpecs,
   widgetEntitlements,
+  widgetAssetContents,
   INTENT_ACTIVITY,
   unique,
 } = require("./options");
@@ -120,10 +122,14 @@ function withPushKit(config, props) {
       const widgetDir = path.join(iosRoot, spec.name);
       fs.mkdirSync(widgetDir, { recursive: true });
       fs.writeFileSync(path.join(widgetDir, "Info.plist"), plist.build(spec.infoPlist));
-      fs.writeFileSync(path.join(widgetDir, `${spec.name}.entitlements`), plist.build(widgetEntitlements(options)));
+      fs.writeFileSync(path.join(widgetDir, `${spec.name}.entitlements`), plist.build(widgetEntitlements(options, spec)));
+      if (spec.assetCatalog) await writeWidgetAssets(widgetDir, spec, path.resolve(cfg.modRequest.projectRoot, options.watchIcon));
+      // Only the watch widget has intent parameters whose titles are literals.
+      const localizedStrings = spec.assetCatalog ? widgetLocalizedStrings(readLocaleCatalogs(cfg.modRequest.projectRoot)) : undefined;
+      if (localizedStrings) writeWidgetStrings(widgetDir, localizedStrings);
       addExtensionTarget(cfg.modResults, {
         options,
-        spec,
+        spec: localizedStrings ? { ...spec, localizedStrings } : spec,
         iosRoot,
         kitIosDir: KIT_IOS_DIR,
         version: cfg.version,
@@ -165,6 +171,26 @@ async function writeWatchAssets(watchDir, watch, iconPath) {
   await sharp(iconPath).resize(1024, 1024).removeAlpha().png().toFile(path.join(iconSet, "icon.png"));
 }
 
+/** The launcher complication's mark: the watch icon, scaled down, as the `DominevoMark` image set of the widget's catalog. */
+async function writeWidgetAssets(widgetDir, spec, iconPath) {
+  if (!fs.existsSync(iconPath)) throw new Error(`push-kit: watch icon not found: ${iconPath}`);
+  const contents = widgetAssetContents("mark.png");
+  const imageSet = path.join(widgetDir, spec.assetCatalog, "DominevoMark.imageset");
+  fs.mkdirSync(imageSet, { recursive: true });
+  fs.writeFileSync(path.join(widgetDir, spec.assetCatalog, "Contents.json"), JSON.stringify(contents.catalog, null, 2));
+  fs.writeFileSync(path.join(imageSet, "Contents.json"), JSON.stringify(contents.mark, null, 2));
+  await sharp(iconPath).resize(256, 256).png().toFile(path.join(imageSet, "mark.png"));
+}
+
+/** One `<language>.lproj/Localizable.strings` per language: the intent parameter titles. */
+function writeWidgetStrings(widgetDir, localizedStrings) {
+  for (const [language, entries] of Object.entries(localizedStrings)) {
+    const lproj = path.join(widgetDir, `${language}.lproj`);
+    fs.mkdirSync(lproj, { recursive: true });
+    fs.writeFileSync(path.join(lproj, "Localizable.strings"), infoPlistStringsFile(entries));
+  }
+}
+
 /** EAS must know each extra App ID to create its profile. */
 function withEasExtension(config, options) {
   const extra = { ...(config.extra || {}) };
@@ -191,7 +217,7 @@ function withEasExtension(config, options) {
       bundleIdentifier: `${options.bundleIdentifier}.${spec.bundleSuffix}`,
       // Explicit even for the iOS one: EAS otherwise infers the app, and the watch widget's parent is the watch app.
       parentBundleIdentifier: `${options.bundleIdentifier}${spec.parentSuffix ? `.${spec.parentSuffix}` : ""}`,
-      entitlements: widgetEntitlements(options),
+      entitlements: widgetEntitlements(options, spec),
     });
   }
   const names = new Set(entries.map((entry) => entry.targetName));
@@ -201,3 +227,5 @@ function withEasExtension(config, options) {
 
 module.exports = withPushKit;
 module.exports.withEasExtension = withEasExtension;
+module.exports.writeWidgetAssets = writeWidgetAssets;
+module.exports.writeWidgetStrings = writeWidgetStrings;

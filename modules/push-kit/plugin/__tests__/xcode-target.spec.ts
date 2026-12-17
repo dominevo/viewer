@@ -331,7 +331,7 @@ describe('the widget extension targets in the project', () => {
     expect(appDeps).not.toContain(wrist)
   })
 
-  it('compiles only its own Swift folder', () => {
+  it('compiles its own Swift folders: the phone widget one, the watch widget the shared core too', () => {
     const { project } = build()
     const objects = project.hash.project.objects
     const sourceNames = (name: string) => {
@@ -340,7 +340,61 @@ describe('the widget extension targets in the project', () => {
       return phase.files.map((f: { comment: string }) => f.comment.split(' ')[0])
     }
     expect(sourceNames(options.widgetsName)).toEqual(['DominevoWidgets.swift'])
-    expect(sourceNames(options.watchWidgetsName)).toEqual(['DominevoWatchWidgets.swift'])
+    const wrist = sourceNames(options.watchWidgetsName)
+    // The complication reads the app's request builders and decoders: WatchCore, and Core under it, compile in too.
+    expect(wrist).toEqual(
+      expect.arrayContaining(['DominevoWatchWidgets.swift', 'DeviceComplication.swift', 'WatchWidgetHub.swift', 'WatchTiles.swift', 'WatchComplications.swift', 'NativeText.swift']),
+    )
+    // The watch APP's own files stay out of the extension.
+    expect(wrist).not.toContain('WatchHub.swift')
+    expect(wrist).not.toContain('DominevoWatchApp.swift')
+  })
+
+  it('compiles an asset catalog into the watch widget only', () => {
+    const { project } = build()
+    const objects = project.hash.project.objects
+    const resourcesOf = (name: string) => {
+      const target = objects.PBXNativeTarget[keyOf(project, name)]
+      return target.buildPhases
+        .map((p: { value: string }) => objects.PBXResourcesBuildPhase?.[p.value])
+        .filter(Boolean)
+        .flatMap((phase: { files: { comment: string }[] }) => phase.files.map((f) => f.comment.split(' ')[0]))
+    }
+    expect(resourcesOf(options.watchWidgetsName)).toContain('WidgetAssets.xcassets')
+    expect(resourcesOf(options.widgetsName)).not.toContain('WidgetAssets.xcassets')
+    // The watch app keeps its own catalog.
+    expect(resourcesOf(options.watchName)).toContain('Assets.xcassets')
+  })
+
+  it('localizes the intent parameter titles as Localizable.strings of the watch widget only', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-widget-strings-'))
+    const project = minimalProject(dir)
+    addWatchTarget(project, input(dir, watch))
+    addExtensionTarget(project, input(dir, phoneSpec))
+    const localizedStrings = { en: { Device: 'Device' }, it: { Device: 'Dispositivo' } }
+    addExtensionTarget(project, input(dir, { ...watchSpecWidgets, localizedStrings }))
+    const objects = project.hash.project.objects
+    const resourcesOf = (name: string) => {
+      const target = objects.PBXNativeTarget[keyOf(project, name)]
+      return target.buildPhases
+        .map((p: { value: string }) => objects.PBXResourcesBuildPhase?.[p.value])
+        .filter(Boolean)
+        .flatMap((phase: { files: { comment: string }[] }) => phase.files.map((f) => f.comment.split(' ')[0]))
+    }
+    expect(resourcesOf(options.watchWidgetsName)).toContain('Localizable.strings')
+    expect(resourcesOf(options.widgetsName)).not.toContain('Localizable.strings')
+    expect(resourcesOf(options.watchName)).not.toContain('Localizable.strings')
+    const refs = Object.values(objects.PBXFileReference).filter(
+      (r) => typeof r === 'object' && String((r as { path?: string }).path).includes('Localizable.strings'),
+    ) as { name: string }[]
+    expect(refs.map((r) => r.name).sort()).toEqual(['en', 'it'])
+  })
+
+  it('gives the watch widget the keychain entitlement file path of its own target', () => {
+    const { project } = build()
+    for (const c of settingsOf(project, options.watchWidgetsName)) {
+      expect(c.buildSettings.CODE_SIGN_ENTITLEMENTS).toBe('"DominevoWatchWidgets/DominevoWatchWidgets.entitlements"')
+    }
   })
 
   it('adds nothing on a second run over the written, re-parsed project', () => {
