@@ -106,16 +106,74 @@ final class WatchLongLookTests: XCTestCase {
   }
 
   func testMediaRequestCarriesTheBearerAndEncodesTheDeliveryId() throws {
-    let hub = URL(string: "http://hub.example.com:8080/base/")!
+    let hub = URL(string: "https://hub.example.com:8080/base/")!
     let request = try XCTUnwrap(
       WatchHubWire.mediaRequest(hub: hub, token: "tok", path: "media/rule1:ref@7:99/IMAGE"))
     XCTAssertEqual(
       request.url?.absoluteString,
-      "http://hub.example.com:8080/base/addon/pipeline-analytics/media/rule1%3Aref%407%3A99/IMAGE")
+      "https://hub.example.com:8080/base/addon/pipeline-analytics/media/rule1%3Aref%407%3A99/IMAGE")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
     XCTAssertEqual(request.httpMethod, "GET")
     XCTAssertNil(request.url?.query)
     XCTAssertNil(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "live/7/d1"))
     XCTAssertNil(WatchHubWire.mediaRequest(hub: hub, token: "t", path: "media/../x/IMAGE"))
+  }
+
+  func testNoBearerCallTravelsInTheClear() throws {
+    let plain = URL(string: "http://hub.example.com/")!
+    XCTAssertNil(WatchHubWire.hubURL("http://hub.example.com"))
+    XCTAssertNotNil(WatchHubWire.hubURL("https://hub.example.com"))
+    XCTAssertNil(WatchHubWire.mediaRequest(hub: plain, token: "t", path: "media/d1/IMAGE"))
+    XCTAssertNil(WatchHubWire.credentialRequest(hub: plain, token: "t"))
+    XCTAssertNil(WatchHubWire.liveSessionRequest(hub: plain, token: "t", cameraId: 1, width: 320, fps: 2))
+    XCTAssertNil(WatchHubWire.liveFrameRequest(hub: plain, token: "t", cameraId: 1, sid: "s", after: nil))
+    XCTAssertNil(WatchHubWire.liveCloseRequest(hub: plain, token: "t", cameraId: 1, sid: "s"))
+    let body = WatchHubWire.ReportBody(
+      installationId: "i", atMs: 1, batteryPercent: nil, charging: nil, foreground: true)
+    XCTAssertNil(WatchHubWire.reportRequest(hub: plain, token: "t", report: body))
+    XCTAssertNil(
+      WatchHubWire.pairRequest(
+        hub: plain, grant: "g", installationId: "i",
+        facts: WatchHubWire.DeviceFacts(name: "n", model: "m", osName: "o", osVersion: "1", appVersion: "1"),
+        replaceDeviceId: nil))
+  }
+
+  func testBoardClaimsOnceAndAppliesResults() {
+    let tiles = WatchLongLook.model(userInfo: info(mixed, grant: true)).tiles
+    var board = WatchTileBoard(tiles: tiles)
+    XCTAssertTrue(board.begin("m0"))
+    XCTAssertEqual(board.state(of: "m0"), .loading)
+    XCTAssertFalse(board.begin("m0"), "a second tap while loading is refused")
+    XCTAssertFalse(board.begin("m1"), "a disabled tile is never claimed")
+    board.finish("m0", .body(status: 200, decodable: false))
+    XCTAssertEqual(board.state(of: "m0"), .failed)
+    XCTAssertTrue(board.begin("m0"))
+    board.finish("m0", .oversize)
+    XCTAssertEqual(board.state(of: "m0"), .failed)
+    XCTAssertTrue(board.begin("m0"))
+    board.finish("m0", .body(status: 200, decodable: true))
+    XCTAssertEqual(board.state(of: "m0"), .ready)
+    XCTAssertFalse(board.begin("m0"))
+    XCTAssertTrue(board.begin("m2"))
+    board.finish("m2", .body(status: 410, decodable: false))
+    XCTAssertEqual(board.state(of: "m2"), .gone)
+    XCTAssertFalse(board.begin("m2"), "a gone tile is never fetched again")
+  }
+
+  func testUnpairedMarksOnlyTheFetchableTilesThatAreNotReady() {
+    let tiles = WatchLongLook.model(userInfo: info(mixed, grant: true)).tiles
+    var board = WatchTileBoard(tiles: tiles)
+    board.showLocal("m0")
+    XCTAssertTrue(board.begin("m2"))
+    board.finish("m2", .unpaired)
+    XCTAssertEqual(board.state(of: "m0"), .ready)
+    XCTAssertEqual(board.state(of: "m2"), .notPaired)
+    XCTAssertEqual(board.state(of: "m1"), .disabled)
+    XCTAssertFalse(board.begin("m2"))
+    var empty = WatchTileBoard(tiles: tiles)
+    XCTAssertTrue(empty.begin("m0"))
+    empty.finish("m0", .unreachable)
+    XCTAssertEqual(empty.state(of: "m0"), .unreachable)
+    XCTAssertTrue(empty.begin("m0"), "unreachable retries on a tap")
   }
 }

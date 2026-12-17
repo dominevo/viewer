@@ -30,7 +30,7 @@ struct LongLookSnapshot: @unchecked Sendable {
 final class LongLookModel: ObservableObject {
   private let log = Logger(subsystem: "watch", category: "longlook")
   @Published private(set) var tiles = MediaTileModel.build(items: [], hasLive: false)
-  @Published private(set) var states: [String: WatchTileState] = [:]
+  @Published private(set) var board = WatchTileBoard(tiles: [])
   @Published private(set) var panePictures: [String: CGImage] = [:]
   @Published private(set) var thumbnails: [String: CGImage] = [:]
   @Published var selected: String?
@@ -41,9 +41,11 @@ final class LongLookModel: ObservableObject {
   private var task: Task<Void, Never>?
   private var opened = false
 
-  var scene: WatchSceneState { WatchLongLook.scene(tiles: tiles.tiles, states: states) }
+  private var fetches: [String: Task<Void, Never>] = [:]
 
-  func state(of id: String) -> WatchTileState { states[id] ?? .idle }
+  var scene: WatchSceneState { WatchLongLook.scene(tiles: tiles.tiles, states: board.states) }
+
+  func state(of id: String) -> WatchTileState { board.state(of: id) }
 
   /// A tile's own picture, else the still it borrows (a GIF or a clip), else nothing.
   func picture(of tile: MediaTile) -> CGImage? {
@@ -59,7 +61,7 @@ final class LongLookModel: ObservableObject {
     opened = true
     let model = WatchLongLook.model(userInfo: snapshot.userInfo)
     tiles = model
-    states = Dictionary(uniqueKeysWithValues: model.tiles.map { ($0.id, WatchTilePolicy.initialState(for: $0.kind)) })
+    board = WatchTileBoard(tiles: model.tiles)
     selected = model.defaultID
     self.missed = missed
     title = missed ? WatchText.text(.missed(event: snapshot.title)) : snapshot.title
@@ -75,12 +77,18 @@ final class LongLookModel: ObservableObject {
   func sceneEnded() {
     task?.cancel()
     task = nil
+    fetches.values.forEach { $0.cancel() }
+    fetches = [:]
   }
 
-  /// A tap on a tile that failed asks again; a gone, disabled or unpaired tile never does.
+  /// A tap on a tile that failed asks again; a gone, disabled or unpaired tile never does, and a tile already loading
+  /// is not asked twice. The task is kept so the scene ending cancels it.
   func retry(_ id: String) {
-    guard let tile = tiles.tile(id: id), WatchTilePolicy.retries(state(of: id)) else { return }
-    Task { await fetch(tile) }
+    guard let tile = tiles.tile(id: id), WatchTilePolicy.retries(state(of: id)), board.begin(id) else { return }
+    fetches[id] = Task { [weak self] in
+      await self?.request(tile)
+      self?.fetches[id] = nil
+    }
   }
 
   private func open(_ model: MediaTileModel, attachments: [URL]) async {
@@ -90,10 +98,11 @@ final class LongLookModel: ObservableObject {
       let decoded = LongLookImages.decode(fileURL: url)
     {
       show(decoded, for: still.id)
+      board.showLocal(still.id)
     }
-    for tile in fetchable where state(of: tile.id) == .idle {
+    for tile in fetchable where board.begin(tile.id) {
       if Task.isCancelled { return }
-      await fetch(tile)
+      await request(tile)
       if state(of: tile.id) == .notPaired { break }
     }
   }
@@ -101,37 +110,31 @@ final class LongLookModel: ObservableObject {
   private func show(_ decoded: DecodedStill, for id: String) {
     panePictures[id] = decoded.pane
     thumbnails[id] = decoded.thumbnail
-    states[id] = .ready
   }
 
-  private func fetch(_ tile: MediaTile) async {
+  /// The effect half of a fetch: the tile was claimed (`.loading`) by the caller; the board decides the outcome.
+  private func request(_ tile: MediaTile) async {
     guard let item = tile.item else { return }
-    states[tile.id] = .loading
     let path = item.path
-    let result = await WatchHub.shared.authorized { base, token in
+    let result = await WatchHub.shared.authorized(maxBody: item.byteCap) { base, token in
       WatchHubWire.mediaRequest(hub: base, token: token, path: path)
     }
+    if Task.isCancelled { return }
     switch result {
     case .unpaired:
-      markNotPaired()
+      board.finish(tile.id, .unpaired)
     case .unreachable:
-      states[tile.id] = .unreachable
+      board.finish(tile.id, .unreachable)
+    case .oversize:
+      board.finish(tile.id, .oversize)
     case .response(let data, let http):
-      var next = WatchTilePolicy.state(forStatus: http.statusCode)
-      if next == .ready {
-        // The body is already in memory (the hub takes no width yet): over the cap or undecodable reads as failed.
-        let decoded = data.count <= item.byteCap ? await Self.decode(data) : nil
-        if let decoded { show(decoded, for: tile.id) } else { next = .failed }
+      var decodable = false
+      if (200..<300).contains(http.statusCode), let decoded = await Self.decode(data) {
+        show(decoded, for: tile.id)
+        decodable = true
       }
-      if next != .ready { states[tile.id] = next }
+      board.finish(tile.id, .body(status: http.statusCode, decodable: decodable))
       log.notice("media \(String(describing: tile.kind), privacy: .public) status \(http.statusCode, privacy: .public)")
-    }
-  }
-
-  /// Every tile still waiting on the hub reads "Pair this watch": the credential is gone, nothing asks again.
-  private func markNotPaired() {
-    for tile in tiles.tiles where WatchTilePolicy.fetchesAtOpen(tile.kind) && state(of: tile.id) != .ready {
-      states[tile.id] = .notPaired
     }
   }
 

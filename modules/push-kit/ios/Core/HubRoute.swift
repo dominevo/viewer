@@ -58,7 +58,7 @@ public enum HubRoute {
 
   /// The absolute request path of `segments` under a namespace (`/addon/pipeline-analytics/media/<id>/IMAGE`), each
   /// segment percent-encoded; nil when there is none or one cannot be written. The watch builds its own Bearer
-  /// request from it, because its hub addresses may be plain http on the home network.
+  /// request from it; like `request`, that request is https only.
   public static func encodedPath(_ namespace: Namespace, segments: [String]) -> String? {
     guard !segments.isEmpty else { return nil }
     let parts = segments.compactMap(encoded)

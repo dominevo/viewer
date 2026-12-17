@@ -169,3 +169,51 @@ public enum WatchText {
     }
   }
 }
+
+/// What one fetch of a tile came back with, after the body was bounded and (for a 2xx) decoded.
+public enum WatchFetchResult: Equatable {
+  case body(status: Int, decodable: Bool)
+  case unreachable
+  /// The watch holds no credential (or the hub revoked it).
+  case unpaired
+  /// A 2xx body past the byte cap: never read.
+  case oversize
+}
+
+/// The per-tile states of one long look and every transition between them, so the view model only performs effects.
+public struct WatchTileBoard: Equatable {
+  public private(set) var states: [String: WatchTileState]
+  private let fetchable: [String]
+
+  public init(tiles: [MediaTile]) {
+    states = Dictionary(uniqueKeysWithValues: tiles.map { ($0.id, WatchTilePolicy.initialState(for: $0.kind)) })
+    fetchable = tiles.filter { WatchTilePolicy.fetchesAtOpen($0.kind) }.map(\.id)
+  }
+
+  public func state(of id: String) -> WatchTileState { states[id] ?? .idle }
+
+  /// Claims a tile for a fetch: only an idle or retryable one, and `.loading` is set at once, so a second tap while it
+  /// is in flight is refused.
+  public mutating func begin(_ id: String) -> Bool {
+    let current = state(of: id)
+    guard current == .idle || WatchTilePolicy.retries(current) else { return false }
+    states[id] = .loading
+    return true
+  }
+
+  /// The picture came from somewhere that needed no request (the notification's own attachment).
+  public mutating func showLocal(_ id: String) { states[id] = .ready }
+
+  public mutating func finish(_ id: String, _ result: WatchFetchResult) {
+    switch result {
+    case .body(let status, let decodable):
+      let next = WatchTilePolicy.state(forStatus: status)
+      states[id] = next == .ready && !decodable ? .failed : next
+    case .unreachable: states[id] = .unreachable
+    case .oversize: states[id] = .failed
+    case .unpaired:
+      // Every tile still waiting on the hub reads "Pair this watch": the credential is gone, nothing asks again.
+      for other in fetchable where state(of: other) != .ready { states[other] = .notPaired }
+    }
+  }
+}

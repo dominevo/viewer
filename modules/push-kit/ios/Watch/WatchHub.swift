@@ -46,6 +46,8 @@ enum WatchHubResult {
   case unpaired
   /// No hub address answered.
   case unreachable
+  /// A 2xx whose body is past the cap the caller named: it was not read.
+  case oversize
 }
 
 /// The watch's hub client: redeems the phone's grant, keeps the credential fresh, reports, and makes the Bearer calls
@@ -118,7 +120,11 @@ actor WatchHub {
     let replace = record()?.deviceId
     var outcome = "unreachable"
     for hub in grant.hubs {
-      guard let base = WatchHubWire.hubURL(hub),
+      guard let base = WatchHubWire.hubURL(hub) else {
+        log.notice("hub address skipped: not https")
+        continue
+      }
+      guard
         let request = WatchHubWire.pairRequest(
           hub: base, grant: grant.grant, installationId: installation, facts: facts(name: grant.name),
           replaceDeviceId: replace)
@@ -171,7 +177,11 @@ actor WatchHub {
   private func performRefresh() async -> WatchRefreshOutcome {
     guard let current = record() else { return .unpaired }
     for base in orderedBases(current) {
-      guard let url = WatchHubWire.hubURL(base), let request = WatchHubWire.credentialRequest(hub: url, token: current.credential.token),
+      guard let url = WatchHubWire.hubURL(base) else {
+        log.notice("hub address skipped: not https")
+        continue
+      }
+      guard let request = WatchHubWire.credentialRequest(hub: url, token: current.credential.token),
         let (data, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse
       else { continue }
       let answer = http.statusCode == 200 ? WatchHubWire.decodeCredential(data) : nil
@@ -235,7 +245,9 @@ actor WatchHub {
   /// One Bearer call against the paired hub's addresses. A token superseded by a refresh is replaced by the newer
   /// one once; any other 401 unpairs. A refresh that fails for a transient reason keeps the record: the call goes ahead with the
   /// held token while it is still valid, else it is `.unreachable`. Never logs the request.
-  func authorized(_ build: @Sendable (URL, String) -> URLRequest?) async -> WatchHubResult {
+  /// `maxBody` bounds a 2xx body: it is checked against `Content-Length` and counted while streaming, and a body past
+  /// it is never buffered (`.oversize`).
+  func authorized(maxBody: Int? = nil, _ build: @Sendable (URL, String) -> URLRequest?) async -> WatchHubResult {
     switch await refreshIfDue() {
     case .unpaired: return .unpaired
     case .refreshed: break
@@ -244,19 +256,21 @@ actor WatchHub {
     }
     guard var current = record() else { return .unpaired }
     for base in orderedBases(current) {
-      guard let url = WatchHubWire.hubURL(base) else { continue }
+      guard let url = WatchHubWire.hubURL(base) else {
+        log.notice("hub address skipped: not https")
+        continue
+      }
       var attempts = 0
       while attempts < 2 {
         attempts += 1
         let sent = current.credential.token
-        guard let request = build(url, sent),
-          let (data, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse
-        else { break }
+        guard let request = build(url, sent), let fetched = await fetch(request, maxBody: maxBody) else { break }
+        let (data, http) = (fetched.data, fetched.http)
         let reason = http.statusCode == 401 ? WatchHubWire.decodeLiveRefusal(data, header: http.value(forHTTPHeaderField: "X-Live-Refusal"))?.reason : nil
         switch WatchHubWire.bearerVerdict(status: http.statusCode, refusalReason: reason) {
         case .ok, .other:
           preferredBase = base
-          return .response(data, http)
+          return fetched.oversize ? .oversize : .response(data, http)
         case .unpaired:
           await unpair()
           return .unpaired
@@ -273,6 +287,42 @@ actor WatchHub {
       }
     }
     return .unreachable
+  }
+
+  private struct Fetched {
+    let data: Data
+    let http: HTTPURLResponse
+    let oversize: Bool
+  }
+
+  /// One request. Without `maxBody` the whole body is read. With it, a 2xx body is read as a stream and dropped the
+  /// moment it passes the bound; any other status keeps only the first few KB (a refusal reason).
+  private func fetch(_ request: URLRequest, maxBody: Int?) async -> Fetched? {
+    guard let maxBody else {
+      guard let (data, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse
+      else { return nil }
+      return Fetched(data: data, http: http, oversize: false)
+    }
+    guard let (bytes, response) = try? await session.bytes(for: request), let http = response as? HTTPURLResponse
+    else { return nil }
+    let success = (200..<300).contains(http.statusCode)
+    let bound = success ? maxBody : 4096
+    if success, response.expectedContentLength > Int64(maxBody) {
+      return Fetched(data: Data(), http: http, oversize: true)
+    }
+    var data = Data()
+    do {
+      for try await byte in bytes {
+        if data.count >= bound {
+          if success { return Fetched(data: Data(), http: http, oversize: true) }
+          break
+        }
+        data.append(byte)
+      }
+    } catch {
+      return nil
+    }
+    return Fetched(data: data, http: http, oversize: false)
   }
 }
 

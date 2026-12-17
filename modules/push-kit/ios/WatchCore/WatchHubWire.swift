@@ -157,9 +157,10 @@ public enum WatchHubWire {
   public static let reportMinGapMs: Double = 10_000
   public static let liveClient = "watch"
 
-  /// `scheme://host[:port]` of an http(s) address, or nil.
+  /// `https://host[:port]` of a hub address, or nil. The bearer never travels in the clear (the phone's `HubRoute`
+  /// policy), so an http address is not an address.
   public static func hubURL(_ raw: String) -> URL? {
-    guard let url = URL(string: raw), let scheme = url.scheme, scheme == "https" || scheme == "http", url.host != nil
+    guard let url = URL(string: raw), url.scheme?.lowercased() == "https", url.host != nil
     else { return nil }
     return url
   }
@@ -167,7 +168,8 @@ public enum WatchHubWire {
   // MARK: Requests
 
   private static func request(_ base: URL, path: String, query: [URLQueryItem] = [], method: String) -> URLRequest? {
-    guard var parts = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
+    guard base.scheme?.lowercased() == "https", var parts = URLComponents(url: base, resolvingAgainstBaseURL: false)
+    else { return nil }
     // `path` is already percent-encoded (a media id carries `:` and `@`), so it goes in as is.
     let prefix = parts.percentEncodedPath.hasSuffix("/") ? String(parts.percentEncodedPath.dropLast()) : parts.percentEncodedPath
     parts.percentEncodedPath = prefix + path

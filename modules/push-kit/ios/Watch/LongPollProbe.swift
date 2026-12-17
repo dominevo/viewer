@@ -57,7 +57,7 @@ final class LongPollProbe: @unchecked Sendable {
         errors.append("unpaired")
         result.error = "unpaired"
         cancelled = true
-      case .unreachable:
+      case .unreachable, .oversize:
         errors.append("unreachable")
         try? await Task.sleep(nanoseconds: 2_000_000_000)
       case .response(let data, let http):
