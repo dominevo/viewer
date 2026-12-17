@@ -134,7 +134,7 @@ public struct PushPayload: Equatable {
     return entries.map { entry in
       let object = entry as? [String: Any]
       return PushMediaHint(
-        kind: ((object?["t"] as? String) ?? "").uppercased(), bytes: positive(object?["bytes"]).map { Int($0) })
+        kind: ((object?["t"] as? String) ?? "").uppercased(), bytes: positive(object?["bytes"]).flatMap { Int(exactly: $0) })
     }
   }
 
@@ -190,16 +190,18 @@ public struct SenderDescriptor: Equatable {
 }
 
 extension PushPayload {
-  /// This payload with the hub base and capability of `other` where it has none of its own.
+  /// This payload with whatever it lacks filled from `other`: the hub base and capability, and the delivery facts
+  /// (`media` hints, `sentAt`, `ttl`, `kind`, `asleep`). What this payload carries wins.
   func inheritingHubAccess(from other: PushPayload) -> PushPayload {
-    guard hub == nil, capability == nil, other.hub != nil || other.capability != nil else { return self }
+    let hubAccess = hub == nil && capability == nil && (other.hub != nil || other.capability != nil)
     return PushPayload(
       notificationId: notificationId, bucket: bucket, messageId: messageId, deliveryType: deliveryType,
       skipSendMessageIntent: skipSendMessageIntent, selfDownload: selfDownload, wasEncrypted: wasEncrypted,
       threadId: threadId, title: title, body: body, subtitle: subtitle, attachments: attachments,
       tapAction: tapAction, actions: actions, tags: tags, droppedActionCount: droppedActionCount,
-      hub: other.hub, capability: other.capability, more: more, mediaHints: mediaHints, sentAtMs: sentAtMs,
-      ttlSeconds: ttlSeconds, eventKind: eventKind, asleep: asleep)
+      hub: hubAccess ? other.hub : hub, capability: hubAccess ? other.capability : capability, more: more,
+      mediaHints: mediaHints.isEmpty ? other.mediaHints : mediaHints, sentAtMs: sentAtMs ?? other.sentAtMs,
+      ttlSeconds: ttlSeconds ?? other.ttlSeconds, eventKind: eventKind ?? other.eventKind, asleep: asleep ?? other.asleep)
   }
 
   /// nil means "deliver as a plain notification": the sender asked to skip the

@@ -50,9 +50,10 @@ final class DeliveryFactsTests: XCTestCase {
 
   func testNullAndNonsenseSizesAreUnknownNeverZero() throws {
     let payload = try parse(
-      ["media": [["t": "IMAGE", "bytes": 0], ["t": "GIF", "bytes": -4], ["t": "VIDEO", "bytes": "9"], "junk", ["t": "AUDIO"]]],
+      ["media": [["t": "IMAGE", "bytes": 0], ["t": "GIF", "bytes": -4], ["t": "VIDEO", "bytes": "9"], "junk", ["t": "AUDIO"],
+        ["t": "IMAGE", "bytes": 1e30], ["t": "IMAGE", "bytes": 1.5]]],
       att: ["IMAGE:media/d1/IMAGE", "GIF:media/d1/GIF", "VIDEO:media/d1/VIDEO", "AUDIO:media/d1/AUDIO"])
-    XCTAssertEqual(payload.mediaHints.map(\.bytes), [nil, nil, nil, nil, nil])
+    XCTAssertEqual(payload.mediaHints.map(\.bytes), [nil, nil, nil, nil, nil, nil, nil])
     XCTAssertEqual(MediaHandOver.items(for: payload).map(\.bytes), [nil, nil, nil, nil])
   }
 
@@ -97,5 +98,20 @@ final class DeliveryFactsTests: XCTestCase {
     XCTAssertEqual(merged.eventKind, "k")
     XCTAssertEqual(merged.asleep, true)
     XCTAssertEqual(merged.mediaHints.map(\.bytes), [9])
+  }
+
+  func testATrimmedPushWithoutFactsTakesThemFromTheOtherAndSelfWins() throws {
+    let trimmed = try parse(["h": "https://hub.example.com", "k": "cap"])
+    let full = try parse(["sentAt": 5_000.0, "ttl": 30, "media": [["t": "IMAGE", "bytes": 9]]])
+    let filled = trimmed.inheritingHubAccess(from: full)
+    XCTAssertEqual(filled.hub, "https://hub.example.com")
+    XCTAssertEqual(filled.mediaHints.map(\.bytes), [9])
+    XCTAssertEqual(filled.sentAtMs, 5_000)
+    XCTAssertEqual(filled.ttlSeconds, 30)
+    let own = try parse(["ttl": 99, "h": "https://own.example.com", "k": "own"])
+    let merged = own.inheritingHubAccess(from: full)
+    XCTAssertEqual(merged.ttlSeconds, 99)
+    XCTAssertEqual(merged.sentAtMs, 5_000)
+    XCTAssertEqual(merged.hub, "https://own.example.com")
   }
 }

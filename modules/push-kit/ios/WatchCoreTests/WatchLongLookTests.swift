@@ -81,7 +81,10 @@ final class WatchLongLookTests: XCTestCase {
     XCTAssertFalse(WatchLongLook.isMissed(sentAt: nil, ttlSeconds: 30, now: now))
     XCTAssertFalse(WatchLongLook.isMissed(sentAt: now, ttlSeconds: nil, now: now))
     XCTAssertFalse(WatchLongLook.isMissed(sentAt: now.addingTimeInterval(-30), ttlSeconds: 30, now: now))
-    XCTAssertTrue(WatchLongLook.isMissed(sentAt: now.addingTimeInterval(-31), ttlSeconds: 30, now: now))
+    // Inside the clock-skew margin (ttl + 60 s) it is still not missed.
+    XCTAssertFalse(WatchLongLook.isMissed(sentAt: now.addingTimeInterval(-31), ttlSeconds: 30, now: now))
+    XCTAssertFalse(WatchLongLook.isMissed(sentAt: now.addingTimeInterval(-90), ttlSeconds: 30, now: now))
+    XCTAssertTrue(WatchLongLook.isMissed(sentAt: now.addingTimeInterval(-91), ttlSeconds: 30, now: now))
     XCTAssertFalse(WatchLongLook.keepsAction(.rule, missed: true))
     XCTAssertTrue(WatchLongLook.keepsAction(.rule, missed: false))
     XCTAssertTrue(WatchLongLook.keepsAction(.markAsRead, missed: true))
@@ -184,10 +187,10 @@ final class WatchLongLookTests: XCTestCase {
     XCTAssertFalse(WatchLongLook.isMissed(facts: .unknown, now: now))
     XCTAssertFalse(WatchLongLook.isMissed(facts: DeliveryFacts(sentAt: now.addingTimeInterval(-500)), now: now))
     XCTAssertFalse(WatchLongLook.isMissed(facts: DeliveryFacts(ttlSeconds: 10), now: now))
-    let late = DeliveryFacts(sentAt: now.addingTimeInterval(-40), ttlSeconds: 30)
+    let late = DeliveryFacts(sentAt: now.addingTimeInterval(-100), ttlSeconds: 30)
     XCTAssertTrue(WatchLongLook.isMissed(facts: late, now: now))
     // The same facts as they arrive in the mirrored notification's userInfo.
-    let info: [AnyHashable: Any] = [PushKitUserInfo.delivery: ["sentAt": 1_960_000.0, "ttl": 30.0]]
+    let info: [AnyHashable: Any] = [PushKitUserInfo.delivery: ["sentAt": 1_900_000.0, "ttl": 30.0]]
     XCTAssertTrue(WatchLongLook.isMissed(facts: DeliveryHandOver.facts(fromUserInfo: info), now: now))
   }
 

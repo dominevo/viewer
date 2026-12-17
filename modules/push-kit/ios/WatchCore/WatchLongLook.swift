@@ -136,10 +136,13 @@ public enum WatchLongLook {
     isMissed(sentAt: facts.sentAt, ttlSeconds: facts.ttlSeconds, now: now)
   }
 
-  /// A notification past its time to live is "missed". Without both facts (the payload carries neither yet) it is not.
+  /// The watch's clock and the hub's can differ: a notification is missed only this much past its time to live.
+  public static let clockSkewToleranceSeconds: Double = 60
+
+  /// A notification past its time to live (plus the skew tolerance) is "missed". Without both facts it is not.
   public static func isMissed(sentAt: Date?, ttlSeconds: Double?, now: Date) -> Bool {
     guard let sentAt, let ttlSeconds, ttlSeconds > 0 else { return false }
-    return now.timeIntervalSince(sentAt) > ttlSeconds
+    return now.timeIntervalSince(sentAt) > ttlSeconds + clockSkewToleranceSeconds
   }
 
   /// Buttons that answer the event (a rule button) make no sense once it is missed; media and the rest stay.
@@ -256,8 +259,8 @@ public struct WatchTileBoard: Equatable {
   }
 }
 
-/// A body read as a stream, bounded: bytes gather in a reserved 16 KB chunk that is appended in one go, so the cap is
-/// checked per chunk of bytes instead of per byte and the `Data` never regrows byte by byte.
+/// A body read as a stream, bounded: the cap is checked on every byte, while the bytes gather in a reserved 16 KB
+/// chunk that is appended to the `Data` in one go, so the `Data` is appended per chunk, not per byte.
 public struct WatchBodyAccumulator {
   public static let chunkSize = 16 * 1024
   private let bound: Int
