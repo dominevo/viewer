@@ -34,6 +34,12 @@ final class WatchListenModel: ObservableObject {
   private var playingURL: URL?
   private var statusObservation: NSKeyValueObservation?
   private var keepalive: Task<Void, Never>?
+  private var playingSid: String?
+  private var failingSince: Date?
+  private var interruption: NSObjectProtocol?
+  /// How long the keepalive may fail to reach the hub before listening gives up: the hub drops audio ~15 s after the
+  /// last gated call anyway.
+  private static let unreachableLimit: TimeInterval = 15
 
   init(deviceId: Int) { self.deviceId = deviceId }
 
@@ -92,6 +98,9 @@ final class WatchListenModel: ObservableObject {
     }
     self.player = player
     playingURL = audio.url
+    playingSid = audio.sid
+    failingSince = nil
+    observeInterruptions()
     player.play()
     let route = Self.route()
     noRoute = route == "none"
@@ -103,6 +112,9 @@ final class WatchListenModel: ObservableObject {
     keepalive?.cancel()
     keepalive = nil
     statusObservation = nil
+    if let interruption { NotificationCenter.default.removeObserver(interruption) }
+    interruption = nil
+    playingSid = nil
     guard let player else { return }
     player.pause()
     player.replaceCurrentItem(with: nil)
@@ -130,17 +142,61 @@ final class WatchListenModel: ObservableObject {
         let result = await WatchHub.shared.authorized { base, token in
           WatchHubWire.liveKeepaliveRequest(hub: base, token: token, cameraId: device, sid: sid)
         }
-        if case .response(_, let http) = result, !(200..<300).contains(http.statusCode) {
-          await self?.keepaliveRefused(status: http.statusCode)
-          return
-        }
+        guard let self, await self.keepaliveAnswered(sid: sid, result: result) else { return }
       }
     }
   }
 
-  private func keepaliveRefused(status: Int) {
-    guard status == 404 || status == 410 || status == 401 || status == 403 else { return }
-    fail("keepalive status \(status)")
+  /// False ends the keepalive. An answer that arrives after the player stopped, or for another session, is ignored.
+  private func keepaliveAnswered(sid: String, result: WatchHubResult) -> Bool {
+    guard !Task.isCancelled, player != nil, playingSid == sid else { return false }
+    switch result {
+    case .unpaired:
+      log.notice("device \(self.deviceId, privacy: .public) listen stopping: watch unpaired")
+      wanted = false
+      stopPlayer(reason: "unpaired")
+      return false
+    case .unreachable, .oversize:
+      let since = failingSince ?? Date()
+      failingSince = since
+      guard Date().timeIntervalSince(since) >= Self.unreachableLimit else { return true }
+      fail("keepalive unreachable")
+      return false
+    case .response(_, let http):
+      if (200..<300).contains(http.statusCode) {
+        failingSince = nil
+        return true
+      }
+      guard [401, 403, 404, 410].contains(http.statusCode) else { return true }
+      fail("keepalive status \(http.statusCode)")
+      return false
+    }
+  }
+
+  /// A call or an alarm pauses the player; when the system says it may resume and the viewer still wants the audio, it does.
+  private func observeInterruptions() {
+    interruption = NotificationCenter.default.addObserver(
+      forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+    ) { [weak self] note in
+      let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+      let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init)
+      Task { @MainActor in self?.interrupted(type, options) }
+    }
+  }
+
+  private func interrupted(_ type: AVAudioSession.InterruptionType?, _ options: AVAudioSession.InterruptionOptions?) {
+    guard let player else { return }
+    switch type {
+    case .began:
+      log.notice("device \(self.deviceId, privacy: .public) listen interrupted")
+    case .ended:
+      let resume = options?.contains(.shouldResume) == true && wanted
+      log.notice("device \(self.deviceId, privacy: .public) listen interruption ended resume \(resume, privacy: .public)")
+      guard resume else { return }
+      try? AVAudioSession.sharedInstance().setActive(true)
+      player.play()
+    default: break
+    }
   }
 
   /// What the audio would come out of: speaker, bluetooth, or none. The open question of listening on a watch.

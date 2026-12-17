@@ -142,7 +142,11 @@ final class WatchHubWireTests: XCTestCase {
   func testAudioURLResolvesHttpsOnly() throws {
     let hub = try XCTUnwrap(URL(string: "https://hub.example:8443/prefix"))
     let path = "/addon/stream-broker/live-audio/7/TOK/index.m3u8"
-    XCTAssertEqual(WatchHubWire.audioURL(path, hub: hub)?.absoluteString, "https://hub.example:8443" + path)
+    XCTAssertEqual(WatchHubWire.audioURL(path, hub: hub)?.absoluteString, "https://hub.example:8443/prefix" + path)
+    let slashed = try XCTUnwrap(URL(string: "https://hub.example/base/"))
+    XCTAssertEqual(WatchHubWire.audioURL(path, hub: slashed)?.absoluteString, "https://hub.example/base" + path)
+    let bare = try XCTUnwrap(URL(string: "https://hub.example"))
+    XCTAssertEqual(WatchHubWire.audioURL(path, hub: bare)?.absoluteString, "https://hub.example" + path)
     XCTAssertEqual(WatchHubWire.audioURL("https://other.example" + path, hub: hub)?.host, "other.example")
     XCTAssertNil(WatchHubWire.audioURL("http://other.example" + path, hub: hub))
     XCTAssertNil(WatchHubWire.audioURL("//evil.example" + path, hub: hub))

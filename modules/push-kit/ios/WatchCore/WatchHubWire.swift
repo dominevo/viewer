@@ -360,11 +360,13 @@ public enum WatchHubWire {
       sid: sid, w: w, fps: fps, keepaliveMs: keepaliveMs, pollMs: pollMs, audioURL: audio.flatMap { $0.isEmpty ? nil : $0 })
   }
 
-  /// The playable audio URL: https only, an absolute URL as is, a path resolved against the hub that answered.
+  /// The playable audio URL: https only, an absolute URL as is, a path resolved under the base path of the hub that answered.
   public static func audioURL(_ raw: String, hub: URL) -> URL? {
     if raw.hasPrefix("/"), !raw.hasPrefix("//") {
       guard var parts = URLComponents(url: hub, resolvingAgainstBaseURL: false) else { return nil }
-      parts.percentEncodedPath = raw
+      // The same prefix rule as `request`: a hub served under a base path keeps it.
+      let prefix = parts.percentEncodedPath.hasSuffix("/") ? String(parts.percentEncodedPath.dropLast()) : parts.percentEncodedPath
+      parts.percentEncodedPath = prefix + raw
       parts.query = nil
       return parts.url.flatMap { $0.scheme?.lowercased() == "https" ? $0 : nil }
     }
