@@ -210,7 +210,8 @@ final class WatchTalkMachineTests: XCTestCase {
     talking(&machine, at: 0)
     _ = machine.audio(chunk())
     XCTAssertEqual(machine.chunkAnswered(seq: 0, .sessionGone, nowMs: 30_000), [.openSession])
-    let again = WatchTalkWire.Session(sid: "s2", maxMs: 60_000, idleMs: 5_000, chunkMaxBytes: 4_000)
+    // The reopened session names a different (longer) limit: the first one still governs.
+    let again = WatchTalkWire.Session(sid: "s2", maxMs: 600_000, idleMs: 5_000, chunkMaxBytes: 4_000)
     _ = machine.opened(.opened(again), nowMs: 30_100)
     XCTAssertNil(WatchTalkText.notice(for: machine.phase, preferredLanguages: ["en"]))
     XCTAssertEqual(machine.tick(nowMs: 59_999), [], "the limit still counts from the first open")

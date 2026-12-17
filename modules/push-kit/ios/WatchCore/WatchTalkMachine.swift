@@ -129,7 +129,8 @@ public struct WatchTalkMachine: Equatable {
     case .opened(let session):
       let isReopen = sid != nil
       sid = session.sid
-      limitMs = min(session.maxMs, WatchTalkWire.maxTalkMs)
+      // A reopen keeps the limit of the first session: the talk is one attempt, whatever the new session says.
+      if !isReopen { limitMs = min(session.maxMs, WatchTalkWire.maxTalkMs) }
       nextSeq = 0
       inFlight = []
       if !isReopen { startedAtMs = nowMs }

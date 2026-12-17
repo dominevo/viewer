@@ -62,8 +62,18 @@ export function parityProblems(tables) {
   return problems
 }
 
-function swiftString(value) {
-  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+/** A Swift string literal: backslash, quote and every control character escaped. */
+export function swiftString(value) {
+  const escaped = value
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/[\u0000-\u001f\u007f]/g, (c) => {
+      if (c === '\n') return '\\n'
+      if (c === '\r') return '\\r'
+      if (c === '\t') return '\\t'
+      return `\\u{${c.charCodeAt(0).toString(16).toUpperCase()}}`
+    })
+  return `"${escaped}"`
 }
 
 /** The whole Swift file. */
