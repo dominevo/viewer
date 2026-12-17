@@ -66,6 +66,31 @@ final class DeliveryFactsTests: XCTestCase {
     XCTAssertNil(payload.asleep)
   }
 
+  func testTheDeviceIdIsAPositiveIntegerOrNothing() throws {
+    XCTAssertEqual(try parse(["deviceId": 42]).deviceId, 42)
+    XCTAssertNil(try parse([:]).deviceId)
+    XCTAssertNil(try parse(["deviceId": 0]).deviceId)
+    XCTAssertNil(try parse(["deviceId": -3]).deviceId)
+    XCTAssertNil(try parse(["deviceId": "42"]).deviceId)
+    XCTAssertNil(try parse(["deviceId": true]).deviceId)
+    XCTAssertNil(try parse(["deviceId": 4.5]).deviceId)
+  }
+
+  func testTheDeviceIdTravelsInTheHandOverAndIsDroppedWhenMalformed() throws {
+    let payload = try parse(["deviceId": 42])
+    let info: [AnyHashable: Any] = [PushKitUserInfo.delivery: try XCTUnwrap(DeliveryHandOver.userInfoValue(for: payload))]
+    XCTAssertEqual(DeliveryHandOver.facts(fromUserInfo: info).deviceId, 42)
+    XCTAssertNil(DeliveryHandOver.userInfoValue(for: try parse([:])))
+    for bad: Any in [0, -1, "7", false] {
+      XCTAssertNil(DeliveryHandOver.facts(fromUserInfo: [PushKitUserInfo.delivery: ["deviceId": bad]]).deviceId)
+    }
+  }
+
+  func testTheFullPayloadKeepsTheDeviceIdWhenItInheritsHubAccess() throws {
+    let merged = try parse(["deviceId": 9]).inheritingHubAccess(from: try parse(["h": "https://hub.example.com", "k": "cap"]))
+    XCTAssertEqual(merged.deviceId, 9)
+  }
+
   func testAsleepFalseIsKeptApartFromAbsent() throws {
     XCTAssertEqual(try parse(["asleep": false]).asleep, false)
     XCTAssertNil(try parse([:]).asleep)

@@ -82,12 +82,17 @@ final class LongLookModel: ObservableObject {
     let age = WatchLongLook.ageText(seconds: Date().timeIntervalSince(snapshot.date))
     detail = [snapshot.subtitle, age].filter { !$0.isEmpty }.joined(separator: " · ")
     bodyText = model.tiles.isEmpty ? snapshot.body : ""
-    if let camera = WatchLongLook.liveCameraId(userInfo: snapshot.userInfo) {
+    // The sealed device id names the camera when the watch's own device list (the snapshot the home keeps) says it is
+    // one; without it the live grant does, as before.
+    let known = WatchComplicationStore.appGroup()?.load()
+    let camera = WatchLongLook.rowsCameraId(
+      userInfo: snapshot.userInfo, delivery: delivery, kindOf: { known?.device($0)?.kind })
+    if let camera {
       let tilesModel = WatchTilesModel(cameraId: camera)
       rows = tilesModel
       tilesModel.load()
     }
-    if model.tiles.contains(where: { $0.kind == .live }), let camera = WatchLongLook.liveCameraId(userInfo: snapshot.userInfo) {
+    if model.tiles.contains(where: { $0.kind == .live }), let camera {
       live = WatchLiveModel(deviceId: camera, asleep: delivery.asleep)
       talk = WatchTalkModel(deviceId: camera)
       listen = WatchListenModel(deviceId: camera)
