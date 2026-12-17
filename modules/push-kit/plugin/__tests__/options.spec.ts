@@ -220,6 +220,8 @@ describe('push kit plugin options', () => {
       const plist = watchInfoPlist(options)
       expect(plist.WKCompanionAppBundleIdentifier).toBe('app.example.viewer')
       expect(plist.WKApplication).toBe(true)
+      // Push-to-talk needs the usage string on the watch target itself, not only on the content extension.
+      expect(String(plist.NSMicrophoneUsageDescription)).toMatch(/talk/i)
       expect(plist.CFBundleDisplayName).toBe('Dominevo')
       expect(watchInfoPlist({ ...options, bundleIdentifier: 'app.example.viewer.dev' }).WKCompanionAppBundleIdentifier).toBe(
         'app.example.viewer.dev',

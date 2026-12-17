@@ -1,0 +1,168 @@
+import Foundation
+import SwiftUI
+import os
+
+/// Push-to-talk to one camera: performs the effects `WatchTalkMachine` asks for (the session calls, the microphone,
+/// the chunk POSTs) and publishes what the button shows. Logs carry the device id and an outcome, never a token or audio.
+@MainActor
+final class WatchTalkModel: ObservableObject {
+  private let log = Logger(subsystem: "watch", category: "talk")
+  let deviceId: Int
+  @Published private(set) var phase: WatchTalkPhase = .idle
+  @Published private(set) var remaining: Int?
+  @Published private(set) var micDenied = false
+  private var machine = WatchTalkMachine()
+  private var capture: TalkCapture?
+  private var ticker: Task<Void, Never>?
+
+  init(deviceId: Int) { self.deviceId = deviceId }
+
+  var buttonEnabled: Bool { machine.buttonEnabled }
+
+  /// The notice under the button: the microphone first, then what the last attempt came to.
+  var notice: String? {
+    micDenied ? WatchTalkText.text(.micDenied) : WatchTalkText.notice(for: phase)
+  }
+
+  var buttonTitle: String {
+    switch phase {
+    case .talking: return remaining.map { WatchTalkText.text(.remaining($0)) } ?? WatchTalkText.text(.stop)
+    case .opening: return WatchTalkText.text(.opening)
+    default: return WatchTalkText.text(.talk)
+    }
+  }
+
+  func toggle() {
+    guard machine.buttonEnabled else { return }
+    if case .talking = machine.phase {
+      apply(machine.tap(nowMs: Self.nowMs))
+      return
+    }
+    Task {
+      guard await MicrophoneAccess.request() else {
+        micDenied = true
+        log.notice("device \(self.deviceId, privacy: .public) microphone denied")
+        return
+      }
+      micDenied = false
+      apply(machine.tap(nowMs: Self.nowMs))
+    }
+  }
+
+  /// The scene ended or the screen closed: the mic stops and the session is closed.
+  func sceneEnded() {
+    apply(machine.abort(nil))
+  }
+
+  private static var nowMs: Double { Date().timeIntervalSince1970 * 1000 }
+
+  private func apply(_ effects: [WatchTalkEffect]) {
+    for effect in effects { perform(effect) }
+    publish()
+  }
+
+  private func publish() {
+    let before = phase
+    phase = machine.phase
+    remaining = machine.remainingSeconds(nowMs: Self.nowMs)
+    if before != phase { log.notice("device \(self.deviceId, privacy: .public) talk \(String(describing: self.phase), privacy: .public)") }
+    updateTicker()
+  }
+
+  private func updateTicker() {
+    let active: Bool
+    switch phase {
+    case .talking, .stopping: active = true
+    default: active = false
+    }
+    guard active else {
+      ticker?.cancel()
+      ticker = nil
+      return
+    }
+    guard ticker == nil else { return }
+    ticker = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        guard let self, !Task.isCancelled else { return }
+        self.apply(self.machine.tick(nowMs: Self.nowMs))
+      }
+    }
+  }
+
+  private func perform(_ effect: WatchTalkEffect) {
+    let device = deviceId
+    switch effect {
+    case .openSession:
+      Task {
+        let result = await WatchHub.shared.authorized { base, token in
+          WatchTalkWire.sessionRequest(hub: base, token: token, deviceId: device)
+        }
+        apply(machine.opened(Self.openOutcome(result), nowMs: Self.nowMs))
+      }
+    case .startCapture:
+      let capture = TalkCapture { [weak self] bytes in
+        Task { @MainActor in self?.apply(self?.machine.audio(bytes) ?? []) }
+      }
+      do {
+        try capture.start()
+        self.capture = capture
+      } catch {
+        log.error("device \(device, privacy: .public) capture failed: \(String(describing: error), privacy: .public)")
+        // `perform` is mid-`apply`: end the attempt after it returns.
+        Task { apply(machine.abort(.rejected)) }
+      }
+    case .stopCapture:
+      capture?.stop()
+      capture = nil
+    case .send(let seq, let body):
+      guard let sid = machine.currentSid else { return }
+      Task {
+        let result = await WatchHub.shared.authorized { base, token in
+          WatchTalkWire.audioRequest(hub: base, token: token, deviceId: device, sid: sid, seq: seq, body: body)
+        }
+        apply(machine.chunkAnswered(seq: seq, Self.chunkOutcome(result), nowMs: Self.nowMs))
+      }
+    case .closeSession(let sid):
+      Task {
+        _ = await WatchHub.shared.authorized { base, token in
+          WatchTalkWire.closeRequest(hub: base, token: token, deviceId: device, sid: sid)
+        }
+      }
+    }
+  }
+
+  private static func refusal(_ http: HTTPURLResponse, _ data: Data) -> WatchTalkWire.Refusal {
+    WatchTalkWire.decodeRefusal(
+      status: http.statusCode, data: data, header: http.value(forHTTPHeaderField: "X-Live-Refusal"),
+      retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
+  }
+
+  static func openOutcome(_ result: WatchHubResult) -> WatchTalkOpenOutcome {
+    switch result {
+    case .unpaired: return .unpaired
+    case .unreachable, .oversize: return .unreachable
+    case .response(let data, let http):
+      if http.statusCode == 201 || http.statusCode == 200, let session = WatchTalkWire.decodeSession(data) {
+        return .opened(session)
+      }
+      let refused = refusal(http, data)
+      // A 2xx the watch cannot use (another codec) is a refusal it cannot fix either.
+      return .refused(refused.reason == .other && (200..<300).contains(http.statusCode) ? WatchTalkWire.Refusal(reason: .badRequest) : refused)
+    }
+  }
+
+  static func chunkOutcome(_ result: WatchHubResult) -> WatchTalkChunkOutcome {
+    switch result {
+    case .unpaired: return .unpaired
+    case .unreachable, .oversize: return .lost
+    case .response(let data, let http):
+      if (200..<300).contains(http.statusCode) { return .accepted }
+      switch refusal(http, data).reason {
+      case .sessionGone: return .sessionGone
+      case .overloaded: return .lost
+      default: return .rejected
+      }
+    }
+  }
+}

@@ -38,8 +38,12 @@ final class LongLookModel: ObservableObject {
   @Published private(set) var detail = ""
   @Published private(set) var bodyText = ""
   @Published private(set) var missed = false
-  /// What the hub said about the delivery; carried for the live phase (`asleep`) and the strip, no UI reads it yet.
+  /// What the hub said about the delivery; `asleep` decides what the Live tile offers before any tap.
   private(set) var delivery = DeliveryFacts.unknown
+  /// The Live tile's session and the camera's talk, present only when the payload carried a live grant that names a
+  /// camera. Nothing in them requests anything until the viewer taps.
+  private(set) var live: WatchLiveModel?
+  private(set) var talk: WatchTalkModel?
   private var task: Task<Void, Never>?
   private var opened = false
 
@@ -74,13 +78,24 @@ final class LongLookModel: ObservableObject {
     let age = WatchLongLook.ageText(seconds: Date().timeIntervalSince(snapshot.date))
     detail = [snapshot.subtitle, age].filter { !$0.isEmpty }.joined(separator: " · ")
     bodyText = model.tiles.isEmpty ? snapshot.body : ""
+    if model.tiles.contains(where: { $0.kind == .live }), let camera = WatchLongLook.liveCameraId(userInfo: snapshot.userInfo) {
+      live = WatchLiveModel(deviceId: camera, asleep: delivery.asleep)
+      talk = WatchTalkModel(deviceId: camera)
+    }
     // The one open question of the design: does a mirrored notification carry the phone's attachment and `userInfo`?
     let keys = snapshot.userInfo.keys.compactMap { $0 as? String }.sorted().joined(separator: ",")
     log.notice("long look attachments=\(snapshot.attachmentURLs.count, privacy: .public) tiles=\(model.tiles.count, privacy: .public) keys=\(keys, privacy: .public)")
     task = Task { await open(model, attachments: snapshot.attachmentURLs) }
   }
 
+  /// Leaving the Live page stops the session: it is closed within the hub's idle window at the latest.
+  func selectionChanged(to id: String?) {
+    if id != "live" { live?.stop() }
+  }
+
   func sceneEnded() {
+    live?.stop()
+    talk?.sceneEnded()
     task?.cancel()
     task = nil
     fetches.values.forEach { $0.cancel() }

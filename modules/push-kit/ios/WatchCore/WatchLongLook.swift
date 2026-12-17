@@ -28,14 +28,15 @@ public enum WatchTileState: Equatable {
 }
 
 public enum WatchTilePolicy {
-  /// The kinds this build fetches and shows. GIF, clip, audio and live arrive in later phases; until then they stay in
-  /// the strip, dimmed, and nothing is requested for them.
+  /// The kinds this build shows: stills, fetched when the long look opens, and live, which waits for a tap. GIF, clip
+  /// and audio arrive in later phases; until then they stay in the strip, dimmed, and nothing is requested for them.
   public static func isShownOnWatch(_ kind: MediaTileKind) -> Bool {
-    kind == .still || kind == .otherStill
+    kind == .still || kind == .otherStill || kind == .live
   }
 
-  /// A tile that is fetched when the long look opens (the lazy kinds wait for their first selection).
-  public static func fetchesAtOpen(_ kind: MediaTileKind) -> Bool { isShownOnWatch(kind) }
+  /// A tile that is fetched when the long look opens (the lazy kinds wait for their first selection; live waits for a
+  /// tap, so a swipe across it, or a grid, never wakes a camera).
+  public static func fetchesAtOpen(_ kind: MediaTileKind) -> Bool { kind == .still || kind == .otherStill }
 
   /// Whether the hub resizes this kind on request (`?w=`): the bytes that arrive are then not the original's.
   public static func isResizedByHub(_ kind: MediaTileKind) -> Bool {
@@ -129,6 +130,15 @@ public enum WatchLongLook {
   public static func model(userInfo: [AnyHashable: Any]) -> MediaTileModel {
     MediaTileModel.build(
       items: MediaHandOver.items(fromUserInfo: userInfo), hasLive: userInfo[PushKitUserInfo.liveGrantPath] != nil)
+  }
+
+  /// The camera the notification's live grant names (`live/<cameraId>/<deliveryId>`); nil without a usable grant. The
+  /// watch opens its own live session on this camera with its own credential, never with the phone's grant.
+  public static func liveCameraId(userInfo: [AnyHashable: Any]) -> Int? {
+    guard let path = userInfo[PushKitUserInfo.liveGrantPath] as? String, let parts = LiveGrant.segments(of: path),
+      let id = Int(parts[1]), id > 0
+    else { return nil }
+    return id
   }
 
   /// The send time and lifetime the payload carried, as `isMissed` takes them: absent keys leave both nil.

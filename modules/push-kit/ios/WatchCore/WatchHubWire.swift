@@ -167,7 +167,7 @@ public enum WatchHubWire {
 
   // MARK: Requests
 
-  private static func request(_ base: URL, path: String, query: [URLQueryItem] = [], method: String) -> URLRequest? {
+  static func request(_ base: URL, path: String, query: [URLQueryItem] = [], method: String) -> URLRequest? {
     guard base.scheme?.lowercased() == "https", var parts = URLComponents(url: base, resolvingAgainstBaseURL: false)
     else { return nil }
     // `path` is already percent-encoded (a media id carries `:` and `@`), so it goes in as is.
@@ -181,7 +181,7 @@ public enum WatchHubWire {
     return request
   }
 
-  private static func json(_ request: URLRequest?, body: [String: Any]?, bearer: String?) -> URLRequest? {
+  static func json(_ request: URLRequest?, body: [String: Any]?, bearer: String?) -> URLRequest? {
     guard var request else { return nil }
     if let bearer { request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
     if let body {
@@ -273,8 +273,14 @@ public enum WatchHubWire {
     return request
   }
 
-  public static func liveSessionRequest(hub: URL, token: String, cameraId: Int, width: Int, fps: Int) -> URLRequest? {
-    let body: [String: Any] = ["w": width, "fps": fps, "slot": "low", "intent": "glance", "client": liveClient]
+  /// `intent` is the wire's: `play` is the viewer's explicit Live tap and may wake a sleeping battery camera, `glance`
+  /// (the diagnostics probe, a grid, a complication) never does.
+  public enum LiveIntent: String { case play, glance }
+
+  public static func liveSessionRequest(
+    hub: URL, token: String, cameraId: Int, width: Int, fps: Int, intent: LiveIntent = .glance
+  ) -> URLRequest? {
+    let body: [String: Any] = ["w": width, "fps": fps, "slot": "low", "intent": intent.rawValue, "client": liveClient]
     return json(
       request(hub, path: "/addon/stream-broker/live/\(cameraId)/session", method: "POST"), body: body, bearer: token)
   }

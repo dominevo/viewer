@@ -337,10 +337,11 @@ function watchInfoPlist(options) {
     CFBundleShortVersionString: "$(MARKETING_VERSION)",
     CFBundleVersion: "$(CURRENT_PROJECT_VERSION)",
     WKApplication: true,
-    // The diagnostics probe records the microphone and loops audio for five minutes (planning#1242); `audio` keeps
-    // that running with the wrist down. Remove both with the probe. watchOS takes audio under `UIBackgroundModes`:
-    // App Store Connect refuses `audio` in `WKBackgroundModes` (error 90362), which holds only session types.
-    NSMicrophoneUsageDescription: "The diagnostics probe tests the microphone.",
+    // Push-to-talk records the microphone while the viewer talks to a camera (planning#1282, P3e-1); the diagnostics
+    // probe uses it too. `audio` is the probe's (it loops audio for five minutes with the wrist down); remove it with
+    // the probe, the usage description stays. watchOS takes audio under `UIBackgroundModes`: App Store Connect
+    // refuses `audio` in `WKBackgroundModes` (error 90362), which holds only session types.
+    NSMicrophoneUsageDescription: "Dominevo uses the microphone to talk through a camera's speaker while you talk to it.",
     UIBackgroundModes: ["audio"],
     WKCompanionAppBundleIdentifier: options.bundleIdentifier,
     ...infoPlistKeys(options),

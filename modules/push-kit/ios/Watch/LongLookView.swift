@@ -45,6 +45,7 @@ struct LongLookView: View {
     .frame(height: 104)
     .onChange(of: model.selected) { _, id in
       WKInterfaceDevice.current().play(.click)
+      model.selectionChanged(to: id)
       if let id { model.upgradePane(id) }
     }
   }
@@ -55,8 +56,16 @@ private struct LongLookPane: View {
   let tile: MediaTile
 
   var body: some View {
+    if tile.kind == .live, let live = model.live, let talk = model.talk {
+      LivePaneView(live: live, talk: talk, poster: model.picture(of: tile))
+    } else {
+      stillPane
+    }
+  }
+
+  private var stillPane: some View {
     let state = model.state(of: tile.id)
-    ZStack {
+    return ZStack {
       Color.black
       if let picture = model.picture(of: tile) {
         Image(decorative: picture, scale: 1).resizable().scaledToFit()
@@ -86,7 +95,8 @@ private struct LongLookStrip: View {
               .id(tile.id)
               .onTapGesture {
                 model.selected = tile.id
-                model.retry(tile.id)
+                // The LIVE thumbnail is an explicit Live tap; any other tile just selects (or retries).
+                if tile.kind == .live { model.live?.tap() } else { model.retry(tile.id) }
               }
           }
         }

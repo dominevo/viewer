@@ -173,17 +173,3 @@ private final class ByteCollector: @unchecked Sendable {
     return (bytes, error)
   }
 }
-
-enum MicrophoneAccess {
-  static func request() async -> Bool {
-    await withCheckedContinuation { continuation in
-      AVAudioApplication.requestRecordPermission { continuation.resume(returning: $0) }
-    }
-  }
-
-  static func activateRecordingSession() throws {
-    let session = AVAudioSession.sharedInstance()
-    try session.setCategory(.playAndRecord, mode: .default, options: [])
-    try session.setActive(true)
-  }
-}

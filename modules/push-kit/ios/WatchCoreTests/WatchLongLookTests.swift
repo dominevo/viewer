@@ -36,9 +36,12 @@ final class WatchLongLookTests: XCTestCase {
     let model = WatchLongLook.model(userInfo: info(mixed, grant: true))
     let fetched = model.tiles.filter { WatchTilePolicy.fetchesAtOpen($0.kind) }.map(\.id)
     XCTAssertEqual(fetched, ["m0", "m2"])
-    for tile in model.tiles where !WatchTilePolicy.fetchesAtOpen(tile.kind) {
+    // Live is shown but never fetched at open: it waits for a tap (a swipe or a grid never wakes a camera).
+    for tile in model.tiles where !WatchTilePolicy.fetchesAtOpen(tile.kind) && tile.kind != .live {
       XCTAssertEqual(WatchTilePolicy.initialState(for: tile.kind), .disabled)
     }
+    XCTAssertFalse(WatchTilePolicy.fetchesAtOpen(.live))
+    XCTAssertEqual(WatchTilePolicy.initialState(for: .live), .idle)
     XCTAssertEqual(WatchTilePolicy.initialState(for: .still), .idle)
   }
 

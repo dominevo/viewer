@@ -1,0 +1,189 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import SwiftUI
+import os
+
+/// One live tile: the JPEG long-poll of the hub's live plane (`WatchHubWire.live*`) with the watch's own credential,
+/// driven by `WatchLiveMachine`. Nothing is requested before `start()`, which is the viewer's explicit Live tap (the one
+/// request that may wake a battery camera). Logs carry the device id and a status or a phase, never a token or a URL.
+@MainActor
+final class WatchLiveModel: ObservableObject {
+  private let log = Logger(subsystem: "watch", category: "live")
+  let deviceId: Int
+  @Published private(set) var phase: WatchLivePhase
+  @Published private(set) var frame: CGImage?
+  @Published private(set) var ageSeconds: Int?
+  private var machine: WatchLiveMachine
+  private var loop: Task<Void, Never>?
+  private var ticker: Task<Void, Never>?
+  private var sid: String?
+  private var seq: Int?
+  private var width = WatchLiveWire.pictureWidth
+
+  init(deviceId: Int, asleep: Bool?) {
+    self.deviceId = deviceId
+    machine = WatchLiveMachine(asleep: asleep)
+    phase = machine.phase
+  }
+
+  private static var nowMs: Double { Date().timeIntervalSince1970 * 1000 }
+
+  var notice: String? { WatchLiveText.notice(for: phase, ageSeconds: ageSeconds) }
+
+  /// A tap on the tile. Starts (or restarts) the session when the machine says the tap is a Live tap; returns false
+  /// for a tap on a playing picture, which the caller turns into full screen.
+  @discardableResult
+  func tap() -> Bool {
+    guard machine.tap() else { return false }
+    log.notice("device \(self.deviceId, privacy: .public) live tap")
+    run(from: .openSession)
+    publish()
+    return true
+  }
+
+  /// The tile was left or the scene ended: the loop stops, the session is closed (best effort) and the tile goes back
+  /// to its poster.
+  func stop() {
+    guard loop != nil || sid != nil else { return }
+    teardown()
+    machine.reset(asleep: nil)
+    frame = nil
+    publish()
+  }
+
+  /// A zoom across the 1.5x mark asks the hub for the next ladder rung: the session is reopened at the new width, and
+  /// the picture on screen stays until the first new frame.
+  func zoomChanged(to zoom: Double) {
+    let wanted = WatchLiveWire.width(forZoom: zoom)
+    guard wanted != width, machine.phase == .playing || machine.phase == .stalled else { return }
+    width = wanted
+    closeSession()
+    run(from: .openSession)
+  }
+
+  private func teardown() {
+    loop?.cancel()
+    loop = nil
+    ticker?.cancel()
+    ticker = nil
+    closeSession()
+    seq = nil
+    width = WatchLiveWire.pictureWidth
+  }
+
+  private func closeSession() {
+    guard let old = sid else { return }
+    sid = nil
+    let device = deviceId
+    Task {
+      _ = await WatchHub.shared.authorized { base, token in
+        WatchHubWire.liveCloseRequest(hub: base, token: token, cameraId: device, sid: old)
+      }
+    }
+  }
+
+  private func publish() {
+    let before = phase
+    phase = machine.phase
+    ageSeconds = machine.frameAgeSeconds(nowMs: Self.nowMs)
+    if before != phase { log.notice("device \(self.deviceId, privacy: .public) live \(String(describing: self.phase), privacy: .public)") }
+  }
+
+  private func run(from first: WatchLiveStep) {
+    loop?.cancel()
+    ticker?.cancel()
+    ticker = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        guard let self, !Task.isCancelled else { return }
+        self.machine.tick(nowMs: Self.nowMs)
+        self.publish()
+      }
+    }
+    loop = Task { [weak self] in
+      var step = first
+      while !Task.isCancelled, let self {
+        switch step {
+        case .openSession: step = await self.open()
+        case .poll: step = await self.poll()
+        case .wait(let seconds):
+          try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
+          step = self.sid == nil ? .openSession : .poll
+        case .stop:
+          self.ticker?.cancel()
+          self.loop = nil
+          self.publish()
+          return
+        }
+        if Task.isCancelled { return }
+        self.publish()
+      }
+    }
+  }
+
+  private func open() async -> WatchLiveStep {
+    let device = deviceId
+    let wanted = width
+    let result = await WatchHub.shared.authorized { base, token in
+      WatchHubWire.liveSessionRequest(
+        hub: base, token: token, cameraId: device, width: wanted, fps: WatchLiveWire.pictureFps, intent: .play)
+    }
+    if Task.isCancelled { return .stop }
+    switch result {
+    case .unpaired: return machine.handle(.unpaired, nowMs: Self.nowMs)
+    case .unreachable, .oversize: return machine.unreachable(nowMs: Self.nowMs)
+    case .response(let data, let http):
+      if (200..<300).contains(http.statusCode), let opened = WatchHubWire.decodeLiveSession(data) {
+        sid = opened.sid
+        seq = nil
+        return .poll
+      }
+      log.notice("device \(device, privacy: .public) live session status \(http.statusCode, privacy: .public)")
+      return machine.handle(Self.reply(http, nil), nowMs: Self.nowMs)
+    }
+  }
+
+  private func poll() async -> WatchLiveStep {
+    guard let current = sid else { return .openSession }
+    let device = deviceId
+    let after = seq
+    let result = await WatchHub.shared.authorized { base, token in
+      WatchHubWire.liveFrameRequest(hub: base, token: token, cameraId: device, sid: current, after: after)
+    }
+    if Task.isCancelled { return .stop }
+    switch result {
+    case .unpaired: return machine.handle(.unpaired, nowMs: Self.nowMs)
+    case .unreachable, .oversize: return machine.unreachable(nowMs: Self.nowMs)
+    case .response(let data, let http):
+      var reply = Self.reply(http, http.value(forHTTPHeaderField: "X-Frame-Seq"))
+      if case .frame(let next) = reply {
+        if let image = Self.decode(data) {
+          frame = image
+          seq = next ?? seq
+        } else {
+          reply = .keepalive
+        }
+      } else if reply == .reopen {
+        sid = nil
+        seq = nil
+      }
+      if case .frame = reply {} else if reply != .keepalive {
+        log.notice("device \(device, privacy: .public) live frame status \(http.statusCode, privacy: .public)")
+      }
+      return machine.handle(reply, nowMs: Self.nowMs)
+    }
+  }
+
+  private static func reply(_ http: HTTPURLResponse, _ seq: String?) -> WatchLiveReply {
+    WatchLiveWire.reply(
+      status: http.statusCode, refusal: http.value(forHTTPHeaderField: "X-Live-Refusal"),
+      retryAfter: http.value(forHTTPHeaderField: "Retry-After"), seq: seq)
+  }
+
+  nonisolated private static func decode(_ data: Data) -> CGImage? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
+    else { return nil }
+    return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+  }
+}
