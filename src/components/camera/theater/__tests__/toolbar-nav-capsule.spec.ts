@@ -86,8 +86,8 @@ describe('the three toolbar glass capsules', () => {
   it('the quality drop-down is a sibling of the clipped capsule, not inside it', () => {
     const src = readFileSync(join(__dirname, '..', 'TimelineToolbarInline.tsx'), 'utf8')
     const actions = src.slice(src.indexOf('timeline-actions-capsule'))
-    // Menu must sit after the GlassSurface closes — overflow:hidden clips children.
-    const surfaceClose = actions.indexOf('</GlassSurface>')
+    // Menu must sit after the bar, outside its glass — — overflow:hidden clips children.
+    const surfaceClose = actions.indexOf('<GlassActionBar items={actionItems}')
     const menu = actions.indexOf('styles.qualityMenu')
     expect(surfaceClose).toBeGreaterThan(0)
     expect(menu).toBeGreaterThan(surfaceClose)
@@ -97,10 +97,11 @@ describe('the three toolbar glass capsules', () => {
 describe('the floating bottom tools bar', () => {
   it('is a 40 pt glass bar and keeps a 44 pt target through hitSlop (planning#1197)', () => {
     const src = readFileSync(join(__dirname, '..', 'TimelineFloatingTools.tsx'), 'utf8')
-    expect(src).toContain('FLOATING_BAR_HEIGHT')
-    expect(src).toContain('Math.ceil((FLOATING_TOOL_SIZE - FLOATING_BAR_HEIGHT) / 2)')
+    // The standard bar states the 40 on its OUTER box and the 44 through slop itself (planning#1302).
+    expect(src).toContain('<GlassActionBar')
+    expect(src).toContain('divider: true')
     expect(src).not.toMatch(/height: LANE_HEADER_HEIGHT_PX/)
-    expect(src).toContain('<BarDivider />')
     expect(src).not.toContain('hitSlop={4}')
+    expect(readFileSync(join(__dirname, '..', '..', '..', 'ui', 'GlassActionBar.tsx'), 'utf8')).toContain('GLASS_BAR.segment - height')
   })
 })

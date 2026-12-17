@@ -51,7 +51,8 @@ import { useTranslation } from 'react-i18next'
 import { Calendar, X, type LucideIcon } from '../../lib/icons.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { HeaderActionCluster, type HeaderAction } from '../ScreenHeader.js'
+import type { HeaderAction } from '../ScreenHeader.js'
+import { GlassActionBar } from './GlassActionBar.js'
 import { useHeaderOverflowMenu, type OverflowMenuItem } from './HeaderOverflowMenu.js'
 import type { AnchorRect } from './dropdown-placement.js'
 import { DateTimePickerSheet } from './DateTimePicker.js'
@@ -202,9 +203,6 @@ type OpenMenu = { readonly kind: 'filter' | 'action'; readonly id: string }
 
 /** A Library page may hold a day further back than the camera page's year. */
 const DATE_MONTHS_BACK = 36
-
-/** The right-end glass buttons: a size between the chips' and the app bar's. */
-const END_BUTTON_SIZE = 34
 
 export const LibraryFilterBar = memo(function LibraryFilterBar({
   date,
@@ -377,7 +375,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
             </View>
           ))}
         </ScrollView>
-        {endActions.length > 0 ? <HeaderActionCluster actions={endActions} size={END_BUTTON_SIZE} /> : null}
+        {endActions.length > 0 ? <GlassActionBar items={endActions} /> : null}
       </View>
 
       {summary !== undefined ? (

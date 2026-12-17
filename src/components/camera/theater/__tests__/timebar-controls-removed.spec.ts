@@ -46,7 +46,7 @@ describe('a per-camera control appears only where there IS one camera', () => {
    * the export panel stay removed — nothing brought them back.
    */
   it('PTZ and linked devices are drawn only when a callback is supplied', () => {
-    for (const gate of ['props.onOpenPtz ?', 'props.onOpenLinkedDevices ?']) {
+    for (const gate of ['if (props.onOpenPtz)', 'if (props.onOpenLinkedDevices)']) {
       expect(TOOLBAR, gate).toContain(gate)
     }
   })

@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { Info, RotateCw } from '../lib/icons.js'
 import { backOrCameras } from '../navigation/back-or-cameras.js'
 import { inlineActionCount } from '../shell/bar-fit.js'
-import { BAR_BACK_STYLE, ShellBar } from '../shell/ShellBar.js'
+import { ShellBar } from '../shell/ShellBar.js'
 import { ShellBackButton } from '../shell/ShellBackButton.js'
 import type { ShellActionDecl, ShellHeaderSpec } from '../shell/shell-frame-types.js'
 import { useAppInfoStore } from './app-info-store.js'
@@ -79,8 +79,8 @@ export function ShellStrip({ title, railShown, back = true, onReload, header = n
         hasLeading ? (
           <>
             {stripHasAvatar({ railShown }) ? <ShellAppTile /> : null}
-            {back ? <ShellBackButton testID="app-strip-back" onPress={onBack} style={BAR_BACK_STYLE} /> : null}
-            {onHeaderBack === undefined ? null : <ShellBackButton testID="toolbar-back" onPress={onHeaderBack} style={BAR_BACK_STYLE} />}
+            {back ? <ShellBackButton testID="app-strip-back" onPress={onBack} /> : null}
+            {onHeaderBack === undefined ? null : <ShellBackButton testID="toolbar-back" onPress={onHeaderBack} />}
           </>
         ) : null
       }

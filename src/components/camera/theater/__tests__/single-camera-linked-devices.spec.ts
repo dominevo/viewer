@@ -70,8 +70,8 @@ describe('the toolbar chip acknowledges its panel', () => {
     // to arrive as a prop — it was `iconBtn(false)` / hardcoded selected={false},
     // making it the one control that never acknowledged a press. Glass capsules
     // use `selected=` instead of `iconBtn(…)`.
-    expect(TOOLBAR).toMatch(/selected=\{props\.linkedDevicesOpen === true\}/)
-    expect(TOOLBAR).not.toMatch(/selected=\{false\}/)
+    expect(TOOLBAR).toMatch(/active: props\.linkedDevicesOpen === true/)
+    expect(TOOLBAR).not.toMatch(/active: false/)
   })
 
   it('is fed from the SAME state the host renders from', () => {

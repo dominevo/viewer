@@ -29,7 +29,7 @@
  * timeline, not a bigger play button.
  */
 
-import { RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
+import { GLASS_BAR, RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 
 /**
  * Width (pt) at which every token equals its full-size value. A 390pt iPhone
@@ -92,12 +92,10 @@ export const GLYPH_PLAY = 24
 export const GLYPH_CHIP = 16
 
 /**
- * The floating tools bar (planning#1197): 40 glass, 16 glyphs, a 13 pt word beside the glyph of
- * the two entry points (Filters, Clips) and on the range label; the 44 pt hit comes from slop.
+ * The floating tools bar is the standard glass bar (`GLASS_BAR`, planning#1302): its height, the
+ * 44 pt hit coming from slop.
  */
-export const FLOATING_BAR_HEIGHT = 40
-export const FLOATING_BAR_GLYPH = 16
-export const FLOATING_BAR_WORD = 13
+export const FLOATING_BAR_HEIGHT = GLASS_BAR.height
 
 /** The platform touch floor: no control's hit area is under this, whatever its drawn size. */
 export const TOUCH_FLOOR = 44

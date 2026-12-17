@@ -3,19 +3,19 @@
  * where the shell draws no bar of its own (a modal, a route the frame does not cover; planning#964).
  * Under the shell bar a screen never draws this: `ScreenHeader` / `useShellHeader` write the title,
  * Back and actions into the one bar instead. Back within the app, the title (and a quieter line
- * under it), the actions and the ones that did not fit behind `⋯`, laid out exactly as the bar.
+ * under it), the actions and the ones that did not fit behind `⋯`, laid out exactly as the bar: Back a glass disc, the actions one glass pill.
  */
 import React, { useMemo } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 
 import { BAR_BACK_HIT, inlineActionCount } from '../../shell/bar-fit.js'
-import { BAR_BACK_STYLE, RootActionButton } from '../../shell/ShellBar.js'
 import { BarTitle } from '../../shell/BarTitle.js'
 import { ShellBackButton } from '../../shell/ShellBackButton.js'
 import type { ShellActionDecl } from '../../shell/shell-frame-types.js'
 import { useScreenTopInset } from '../../navigation/shell-top-inset.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING, type ColorTokens } from '../../theme/tokens.js'
+import { GlassActionBar } from './GlassActionBar.js'
 import { useHeaderOverflowMenu } from './HeaderOverflowMenu.js'
 
 export const SCREEN_TOOLBAR_TEST_ID = 'screen-toolbar'
@@ -81,25 +81,18 @@ export function ScreenToolbar({
   return (
     <View testID={SCREEN_TOOLBAR_TEST_ID} style={[styles.bar, { paddingTop: topInset }]}>
       {onBack === undefined ? null : (
-        <ShellBackButton testID={TOOLBAR_BACK_TEST_ID} onPress={onBack} style={BAR_BACK_STYLE} />
+        <ShellBackButton testID={TOOLBAR_BACK_TEST_ID} onPress={onBack} />
       )}
-      {leftActions.map((a) => (
-        <View key={a.id} ref={a.anchorRef} collapsable={false}>
-          <RootActionButton action={a} />
-        </View>
-      ))}
+      {leftActions.length > 0 ? <GlassActionBar items={leftActions} /> : null}
       {logo}
       {hasTitle ? (
         <BarTitle title={title} subtitle={subtitle} badge={titleBadge} onPress={onTitlePress} />
       ) : (
         <View style={styles.spacer} />
       )}
-      {shown.map((a) => (
-        <View key={a.id} ref={a.anchorRef} collapsable={false}>
-          <RootActionButton action={a} />
-        </View>
-      ))}
-      {right}
+      {shown.length > 0 || (right !== undefined && right !== null) ? (
+        <GlassActionBar items={shown} trailing={right} />
+      ) : null}
       {moved.length > 0 ? overflow.menu : null}
     </View>
   )

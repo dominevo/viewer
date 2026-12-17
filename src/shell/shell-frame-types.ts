@@ -60,16 +60,11 @@ export interface ShellHeaderSpec {
   /** Actions drawn at the LEFT, right after Back (a picture's navigation / context). */
   readonly leftActions?: readonly ShellActionDecl[];
   /**
-   * `bar`: the left actions are drawn in ONE glass pill (`GlassActionBar`) instead of loose,
-   * the left twin of `actionsStyle` (planning#1294). Absent = loose glyphs.
+   * `plain`: Back is the bare chevron, not a glass disc. Only the camera detail's bar asks for it:
+   * its Back sits beside a glass pill of left actions and keeps the look it had (planning#1302).
    */
-  readonly leftActionsStyle?: "bar";
+  readonly backStyle?: "plain";
   readonly actions?: readonly ShellActionDecl[];
-  /**
-   * `bar`: the actions, their `⋯` and `right` are drawn in one glass pill (`GlassActionBar`),
-   * the one of the Cameras list cards (planning#1219). Absent = loose glyphs, every other screen.
-   */
-  readonly actionsStyle?: "bar";
   /** Actions that did not fit the bar: drawn behind its `⋯` menu, after `actions`. */
   readonly overflowActions?: readonly ShellActionDecl[];
   /** Non-button content after the actions (a text label, a status). */

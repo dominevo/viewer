@@ -11,7 +11,8 @@ const src = readFileSync(join(__dirname, '..', 'ConnectingIndicator.tsx'), 'utf8
 describe('ConnectingIndicator overlay', () => {
   it('is absolute, glass, safe-area aware and lets touches through', () => {
     expect(src).toContain("position: 'absolute'")
-    expect(src).toContain('<GlassSurface')
+    // The pill is the standard glass bar (planning#1302), not a hand-built surface.
+    expect(src).toContain('<GlassActionBar')
     expect(src).toContain('insets.top')
     expect(src).toContain('pointerEvents="box-none"')
   })

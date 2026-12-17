@@ -99,7 +99,7 @@ describe('clips is a mode of the timeline, not a panel', () => {
 
   it('lights the floating clip pill while the mode is on', () => {
     expect(code(FOOTER)).toContain('clipsActive')
-    expect(code(FOOTER)).toContain('active={clipsActive}')
+    expect(code(FOOTER)).toContain('active: clipsActive')
   })
 })
 

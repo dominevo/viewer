@@ -31,14 +31,15 @@ describe('the glass press animation config', () => {
 })
 
 describe('every glass control goes through the one pressable', () => {
-  it('the player toolbar is three GlassSurface capsules of GlassPressables', () => {
+  it('the player toolbar is a back disc and two GlassActionBars (planning#1302)', () => {
     const src = read('components/camera/theater/TimelineToolbarInline.tsx')
     expect(src).toContain('TOOLBAR_CONTROL_SIZE')
     expect(src).toContain('timeline-nav-capsule')
     expect(src).toContain('timeline-date-pill')
     expect(src).toContain('timeline-actions-capsule')
-    expect(src).toContain('<GlassPressable')
-    expect(src).not.toContain('<GlassButton')
+    expect(src).toContain('<GlassActionBar')
+    expect(src).toContain('<GlassButton')
+    expect(src).not.toContain('<GlassSurface')
     expect(src).not.toContain('HEADER_BUTTON_SIZE')
     expect(src).not.toContain('iconBtn')
     expect(src).not.toContain('colors.surface')
@@ -50,10 +51,10 @@ describe('every glass control goes through the one pressable', () => {
     expect(src).not.toContain('<Pressable')
   })
 
-  it('the floating timeline bar is one GlassSurface of GlassPressables', () => {
+  it('the floating timeline bar is one GlassActionBar', () => {
     const src = read('components/camera/theater/TimelineFloatingTools.tsx')
-    expect(src).toContain('<GlassSurface')
-    expect(src).toContain('<GlassPressable')
+    expect(src).toContain('<GlassActionBar')
+    expect(src).not.toContain('<GlassSurface')
     expect(src).not.toContain('<GlassButton')
   })
 })

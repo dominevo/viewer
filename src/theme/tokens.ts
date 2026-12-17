@@ -222,6 +222,33 @@ export const GLASS = {
 } as const
 
 /**
+ * The glass group standard (planning#1302, "Bar 40"): ONE bar for every group of glass controls —
+ * the camera header and cards, the screen header's actions, the playback bar's groups, the
+ * timeline toolbar and floating tools, the connecting pill. `GlassActionBar` draws it; a surface
+ * that needs a different size derives it from here, it does not pick its own.
+ *
+ * `segment` is the 44 pt hit; a `dense` bar (the timeline's rows) draws `height - denseInset`
+ * (36) and keeps the 44 pt hit through slop. A separator is a hairline `divider.height` tall in
+ * `border`, only between sub-groups. The glass edge is a hairline pair, rounded up to `edge`.
+ */
+export const GLASS_BAR = {
+  height: 40,
+  padX: SPACING.sm,
+  segment: 44,
+  denseInset: 4,
+  glyph: 18,
+  slop: 2,
+  edge: 2,
+  caption: { font: 13, padX: SPACING.md, gap: SPACING.sm },
+  divider: { height: 16, marginX: SPACING.sm },
+} as const
+
+/** The width of one segment of a bar `height` tall: the 44 pt hit, or the dense `height - 4`. */
+export function glassBarSegment(height: number, dense: boolean): number {
+  return dense ? height - GLASS_BAR.denseInset : GLASS_BAR.segment
+}
+
+/**
  * A palette colour at a given opacity: `#rgb` / `#rrggbb` in, `rgba()` out
  * (the one form React Native and the web both read). A colour that is not a hex
  * literal is returned unchanged rather than guessed at.

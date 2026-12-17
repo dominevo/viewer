@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated, {
   cancelAnimation,
@@ -11,9 +11,9 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { GLASS_BAR, SPACING } from '../../theme/tokens.js'
 import { timingTo, useReducedMotion } from '../../theme/motion.js'
-import { GlassSurface } from './GlassSurface.js'
+import { GlassActionBar } from './GlassActionBar.js'
 import { nextPhase, type PresencePhase } from './presence.js'
 
 /** Don't flash the indicator for blips shorter than this. */
@@ -124,41 +124,48 @@ export function ConnectingIndicator({ visible, label, dotColor, pulse = true, ac
       pointerEvents="box-none"
       style={[styles.overlay, { top: insets.top + SPACING.sm }, containerStyle]}
     >
-      <GlassSurface variant="bar" dense radius={RADIUS.pill} contentStyle={styles.pill}>
-        <View
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel={label}
-          accessibilityLiveRegion="polite"
-          style={styles.content}
-        >
-          <View style={styles.dotBox}>
-            <Animated.View style={[styles.dot, { backgroundColor: dotColor }, dotStyle]} />
-          </View>
-          <Text style={[styles.label, { color: colors.foreground }]}>{label}</Text>
-        </View>
-        {action ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={action.label}
-            onPress={action.onPress}
-            hitSlop={SPACING.md}
-            testID={action.testID}
+      <GlassActionBar
+        variant="bar"
+        dense
+        leading={
+          <View
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={label}
+            accessibilityLiveRegion="polite"
+            style={styles.content}
           >
-            <Text style={[styles.action, { color: colors.primary }]}>{action.label}</Text>
-          </Pressable>
-        ) : null}
-      </GlassSurface>
+            <View style={styles.dotBox}>
+              <Animated.View style={[styles.dot, { backgroundColor: dotColor }, dotStyle]} />
+            </View>
+            <Text style={[styles.label, { color: colors.foreground }]}>{label}</Text>
+          </View>
+        }
+        items={
+          action
+            ? [
+                { id: 'divider', divider: true },
+                {
+                  id: 'action',
+                  appearance: 'badge',
+                  caption: action.label,
+                  label: action.label,
+                  accent: true,
+                  onPress: action.onPress,
+                  testID: action.testID,
+                },
+              ]
+            : []
+        }
+      />
     </Animated.View>
   )
 }
 
 const styles = StyleSheet.create({
   overlay: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 50 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: SPACING.lg, paddingVertical: SPACING.md, paddingHorizontal: SPACING.lg },
   content: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   dotBox: { width: DOT_SIZE, height: DOT_SIZE, alignItems: 'center', justifyContent: 'center' },
   dot: { width: DOT_SIZE, height: DOT_SIZE, borderRadius: DOT_SIZE / 2 },
-  label: { fontSize: TYPOGRAPHY.size.sm },
-  action: { fontSize: TYPOGRAPHY.size.sm, fontWeight: TYPOGRAPHY.weight.bold },
+  label: { fontSize: GLASS_BAR.caption.font },
 })

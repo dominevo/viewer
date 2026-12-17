@@ -297,7 +297,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
   }, [actions, qualityWord, cameraAction, phone, available, leftActions, rightWidth, dateCompactLabel, dateDayLabel, dateCaption])
 
   useShellHeader(
-    { back: onBack, leftActions: left, leftActionsStyle: 'bar', actions: fit.inline, actionsStyle: 'bar', overflowActions: fit.overflow, right },
+    { back: onBack, backStyle: 'plain', leftActions: left, actions: fit.inline, overflowActions: fit.overflow, right },
     enabled,
   )
 

@@ -2,8 +2,8 @@
  * TimelineFloatingTools — the timeline's tools, floating over the list.
  *
  * Replaces the docked footer band. ONE glass bar at the BOTTOM of the tools
- * overlay, {@link FLOATING_BAR_HEIGHT} (40) tall with 16 pt glyphs, the 44 pt hit coming
- * from slop; Filters and Clips carry their word beside the glyph. Centred in the card column between hour labels and
+ * overlay, a `GlassActionBar` ({@link FLOATING_BAR_HEIGHT}, 18 pt glyphs, the 44 pt hit coming
+ * from slop); Filters and Clips carry their word beside the glyph. Centred in the card column between hour labels and
  * activity lanes:
  *
  *   Filtri · Zona (if any) · `−` range `+` · Clip
@@ -12,8 +12,8 @@
  * inside its content, and only the bar itself takes touches: the rest of the
  * layer — the scrub handle and the cards beside the bar — stays reachable. The
  * list reserves {@link floatingToolsBottomInset} at the bottom so the last
- * cards can scroll above the bar. Idle pills read `foreground` on glass;
- * an engaged one uses `warningFill` / `warningOn`.
+ * cards can scroll above the bar. Idle segments read `foreground` on glass;
+ * an engaged one reads `primaryFill`, like every glass bar.
  *
  * The range label opens Auto + presets; `−` / `+` step the same ladder
  * (`timeline-zoom-step.ts`) and disable at the ends.
@@ -22,16 +22,13 @@ import React, { memo, useCallback, useMemo, useState } from 'react'
 import { View, Text, Pressable, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { Filter, Scan, Clapperboard, Plus, Minus } from '../../../lib/icons.js'
-import type { LucideIcon } from '../../../lib/icons.js'
 
 import { hapticTap } from '../../../lib/haptics.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { SPACING } from '../../../theme/tokens.js'
-import { GlassSurface } from '../../ui/GlassSurface.js'
-import { GlassPressable } from '../../ui/GlassButton.js'
-import { StepButton } from './TimelineStepButton.js'
+import { GlassActionBar, type GlassActionBarEntry } from '../../ui/GlassActionBar.js'
 import { LANE_HEADER_HEIGHT_PX } from './TimelineLaneHeader.js'
-import { FLOATING_BAR_GLYPH, FLOATING_BAR_HEIGHT, FLOATING_BAR_WORD, TOUCH_FLOOR } from './timeline-scale-tokens.js'
+import { FLOATING_BAR_HEIGHT, TOUCH_FLOOR } from './timeline-scale-tokens.js'
 import { useTimelineScale } from './TimelineScaleProvider.js'
 import { zoomSpanLabel } from './mock-data.js'
 import { formatZoomSpan } from './zoom-range-label.js'
@@ -45,10 +42,6 @@ export type { TimelineZoomMode }
 
 /** Minimum hit target (pt) of every floating control. */
 export const FLOATING_TOOL_SIZE = TOUCH_FLOOR
-
-const TOOL_ICON_PX = FLOATING_BAR_GLYPH
-/** The bar is 40 tall; the slop lifts every control to the 44 pt floor. */
-const TOOL_HIT_SLOP = Math.ceil((FLOATING_TOOL_SIZE - FLOATING_BAR_HEIGHT) / 2)
 
 /**
  * Points the scroll content reserves above the axis: the lane-header row (the
@@ -124,83 +117,65 @@ export const TimelineFloatingTools = memo(function TimelineFloatingTools({
     pick(next)
   }
 
-  const activeTint = colors.warningFill
+  const items: GlassActionBarEntry[] = [
+    {
+      id: 'filter',
+      icon: Filter,
+      label: t('v2.theater.filterTitle'),
+      caption: t('v2.theater.filterTitle'),
+      active: filterActive,
+      onPress: () => {
+        setMenuOpen(false)
+        onFilter()
+      },
+    },
+  ]
+  if (onZoneFilter) {
+    items.push({
+      id: 'zone',
+      icon: Scan,
+      label: t('v2.theater.zoneFilter'),
+      active: zoneActive,
+      onPress: () => {
+        setMenuOpen(false)
+        onZoneFilter()
+      },
+    })
+  }
+  items.push(
+    { id: 'divider-zoom', divider: true },
+    { id: 'shorter', icon: Minus, label: t('v2.theater.zoomShorter'), disabled: shorter === null, onPress: () => step('shorter') },
+    {
+      id: 'range',
+      appearance: 'badge',
+      caption: rangeLabel,
+      label: t('v2.theater.zoomRange'),
+      expanded: menuOpen,
+      active: menuOpen,
+      disabled: !zoomEnabled,
+      onPress: () => setMenuOpen((open) => !open),
+    },
+    { id: 'longer', icon: Plus, label: t('v2.theater.zoomLonger'), disabled: longer === null, onPress: () => step('longer') },
+    { id: 'divider-clips', divider: true },
+    {
+      id: 'clips',
+      icon: Clapperboard,
+      label: t('v2.clips.title'),
+      caption: t('v2.clips.title'),
+      active: clipsActive,
+      onPress: () => {
+        setMenuOpen(false)
+        onOpenClips()
+      },
+    },
+  )
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none" accessibilityLabel={t('v2.theater.toolsLayer')}>
       <View
         style={[styles.bar, { bottom: SPACING.sm, left: leftReserve, right: rightReserve }]}
         pointerEvents="box-none"
       >
-        <GlassSurface contentStyle={styles.barRow} testID="timeline-tools-bar">
-          <ToolPill
-            icon={Filter}
-            label={t('v2.theater.filterTitle')}
-            word={t('v2.theater.filterTitle')}
-            active={filterActive}
-            tint={activeTint}
-            onPress={() => {
-              setMenuOpen(false)
-              onFilter()
-            }}
-          />
-          {onZoneFilter ? (
-            <ToolPill
-              icon={Scan}
-              label={t('v2.theater.zoneFilter')}
-              active={zoneActive}
-              tint={activeTint}
-              onPress={() => {
-                setMenuOpen(false)
-                onZoneFilter()
-              }}
-            />
-          ) : null}
-          <BarDivider />
-          <StepButton
-            icon={Minus}
-            label={t('v2.theater.zoomShorter')}
-            disabled={shorter === null}
-            onPress={() => step('shorter')}
-          />
-          <GlassPressable
-            onPress={() => setMenuOpen((open) => !open)}
-            disabled={!zoomEnabled}
-            hitSlop={TOOL_HIT_SLOP}
-            label={t('v2.theater.zoomRange')}
-            expanded={menuOpen}
-            style={[styles.rangeButton, { opacity: zoomEnabled ? 1 : 0.4 }]}
-          >
-            <Text
-              numberOfLines={1}
-              style={{
-                fontSize: FLOATING_BAR_WORD,
-                fontWeight: '700',
-                fontVariant: ['tabular-nums'],
-                color: menuOpen ? colors.primary : colors.foreground,
-              }}
-            >
-              {rangeLabel}
-            </Text>
-          </GlassPressable>
-          <StepButton
-            icon={Plus}
-            label={t('v2.theater.zoomLonger')}
-            disabled={longer === null}
-            onPress={() => step('longer')}
-          />
-          <BarDivider />
-          <ToolPill
-            icon={Clapperboard}
-            label={t('v2.clips.title')}
-            word={t('v2.clips.title')}
-            active={clipsActive}
-            tint={activeTint}
-            onPress={() => {
-              setMenuOpen(false)
-              onOpenClips()
-            }}
-          />
-        </GlassSurface>
+        <GlassActionBar testID="timeline-tools-bar" items={items} />
         <View style={styles.zoomAnchor} pointerEvents="box-none">
           {menuOpen ? (
             <View
@@ -251,79 +226,11 @@ export const TimelineFloatingTools = memo(function TimelineFloatingTools({
   )
 })
 
-interface ToolPillProps {
-  readonly icon: LucideIcon
-  readonly label: string
-  readonly active: boolean
-  readonly tint: string
-  readonly onPress: () => void
-  /** A word beside the glyph (the two entry points). Absent = icon only. */
-  readonly word?: string
-}
-
-function ToolPill({ icon: Icon, label, active, tint, onPress, word }: ToolPillProps) {
-  const { colors } = useTheme()
-  const ink = active ? colors.warningOn : colors.foreground
-  return (
-    <GlassPressable
-      label={label}
-      selected={active}
-      onPress={onPress}
-      hitSlop={TOOL_HIT_SLOP}
-      style={[styles.segment, word === undefined ? null : styles.segmentWord, active ? { backgroundColor: tint } : null]}
-    >
-      <Icon size={TOOL_ICON_PX} color={ink} />
-      {word === undefined ? null : (
-        <Text numberOfLines={1} style={[styles.word, { color: ink }]}>
-          {word}
-        </Text>
-      )}
-    </GlassPressable>
-  )
-}
-
-function BarDivider(): React.JSX.Element {
-  const { colors } = useTheme()
-  return <View style={[styles.divider, { backgroundColor: colors.border }]} />
-}
-
 const styles = StyleSheet.create({
   bar: {
     position: 'absolute',
     flexDirection: 'row',
     alignItems: 'flex-end',
-    justifyContent: 'center',
-  },
-  barRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: FLOATING_BAR_HEIGHT,
-    paddingHorizontal: SPACING.sm,
-    gap: SPACING.xs,
-  },
-  segment: {
-    minWidth: FLOATING_BAR_HEIGHT,
-    height: FLOATING_BAR_HEIGHT,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: FLOATING_BAR_HEIGHT / 2,
-  },
-  /** A segment with a word: the glyph, then the word, padded like a pill. */
-  segmentWord: {
-    flexDirection: 'row',
-    gap: SPACING.sm,
-    paddingHorizontal: SPACING.md,
-  },
-  word: { fontSize: FLOATING_BAR_WORD, fontWeight: '600' },
-  divider: {
-    width: StyleSheet.hairlineWidth,
-    height: 16,
-    marginHorizontal: SPACING.sm,
-  },
-  rangeButton: {
-    height: FLOATING_BAR_HEIGHT,
-    paddingHorizontal: SPACING.sm,
-    alignItems: 'center',
     justifyContent: 'center',
   },
   /** As tall as the bar, so the range menu (`bottom: '100%'`) opens ABOVE it. */

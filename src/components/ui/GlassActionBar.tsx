@@ -13,32 +13,28 @@ import { StyleSheet, Text, View, type GestureResponderEvent, type ViewInstance }
 
 import type { LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
-import {
-  CARD_ACTION_BAR_HEIGHT,
-  CARD_ACTION_GLYPH,
-  CARD_ACTION_SLOP,
-  CARD_ACTION_WIDTH,
-  GLASS_ACTION_BAR_PADDING,
-  GLASS_CAPTIONED_GAP,
-  GLASS_CAPTIONED_PADDING,
-} from '../camera-card-metrics.js'
+import { GLASS_BAR, glassBarSegment, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { GlassPressable } from './GlassButton.js'
 import { GlassSurface } from './GlassSurface.js'
 
 /** The dot on a narrowed glyph. */
 const DOT_SIZE = 8
 /** The word on a captioned segment. */
-const CAPTION_FONT = 13
+const CAPTION_FONT = GLASS_BAR.caption.font
 
 export interface GlassActionBarItem {
   readonly id: string
-  readonly icon: LucideIcon
+  /** The glyph; absent on a word-only segment (`appearance: 'badge'`). */
+  readonly icon?: LucideIcon
   /** Accessible name. */
   readonly label: string
   readonly onPress: (event: GestureResponderEvent) => void
   readonly active?: boolean
+  /** The accent tone without the selected state: a text action that is a call to act (Retry). */
+  readonly accent?: boolean
   readonly disabled?: boolean
+  /** A control that opens a menu: the open state is announced. */
+  readonly expanded?: boolean
   readonly testID?: string
   /** Receives the segment's box, for a menu that anchors to it. */
   readonly anchorRef?: React.Ref<ViewInstance>
@@ -52,20 +48,87 @@ export interface GlassActionBarItem {
   readonly glyph?: React.ReactNode
 }
 
+/** A hairline between two sub-groups of one bar (`GLASS_BAR.divider`); never between neighbours of a kind. */
+export interface GlassActionBarDivider {
+  readonly id: string
+  readonly divider: true
+}
+
+/** A word that is not a control (the range a zoom pair steps through): drawn as a caption between segments. */
+export interface GlassActionBarReadout {
+  readonly id: string
+  readonly readout: string
+  /** Accessible name. */
+  readonly label: string
+}
+
+export type GlassActionBarEntry = GlassActionBarItem | GlassActionBarDivider | GlassActionBarReadout
+
+function isDivider(entry: GlassActionBarEntry): entry is GlassActionBarDivider {
+  return 'divider' in entry
+}
+
+function isReadout(entry: GlassActionBarEntry): entry is GlassActionBarReadout {
+  return 'readout' in entry
+}
+
 export interface GlassActionBarProps {
-  readonly items: readonly GlassActionBarItem[]
+  readonly items: readonly GlassActionBarEntry[]
+  /** Non-button content before the segments (a status), inside the same pill. */
+  readonly leading?: React.ReactNode
   /** Non-button content after the segments (status badges), inside the same pill. */
   readonly trailing?: React.ReactNode
   readonly testID?: string
+  /**
+   * `dense`: the segments are `height - 4` wide (36), the timeline's rows; the 44 pt hit stays
+   * through slop. Default: the 44 pt segment.
+   */
+  readonly segment?: 'default' | 'dense'
+  /** The bar's height; default `GLASS_BAR.height`. Only a row that compacts to fit passes another. */
+  readonly height?: number
+  /** `bar` = the darker wash (a pill over video), `dense` = the wash under native glass (a pill under a fade). */
+  readonly variant?: 'floating' | 'bar'
+  readonly dense?: boolean
 }
 
-export function GlassActionBar({ items, trailing, testID }: GlassActionBarProps): React.JSX.Element {
+export function GlassActionBar({
+  items,
+  leading,
+  trailing,
+  testID,
+  segment = 'default',
+  height = GLASS_BAR.height,
+  variant,
+  dense,
+}: GlassActionBarProps): React.JSX.Element {
   const { colors } = useTheme()
+  const segmentWidth = glassBarSegment(height, segment === 'dense')
+  const slop = Math.max(0, Math.ceil((GLASS_BAR.segment - height) / 2))
+  // The pill's own box is the bar's height, stated on the OUTER box. Left to the content, the native
+  // glass view (`flexGrow: 1`) grows to whatever height its parent offers: in the camera header that
+  // was the 52 pt bar row, so the pill drew ~52 pt with its segments stuck to the top (planning#1294).
+  const box = { height }
   return (
-    <GlassSurface shadow={false} style={styles.pill} contentStyle={styles.row} testID={testID}>
+    <GlassSurface shadow={false} variant={variant} dense={dense} style={box} contentStyle={[styles.row, box]} testID={testID}>
+      {leading === undefined || leading === null ? null : <View style={styles.leading}>{leading}</View>}
       {items.map((item) => {
+        if (isDivider(item)) {
+          return <View key={item.id} style={[styles.divider, { backgroundColor: colors.border }]} />
+        }
+        if (isReadout(item)) {
+          return (
+            <Text
+              key={item.id}
+              accessibilityLabel={item.label}
+              numberOfLines={1}
+              style={[styles.caption, styles.readout, { color: colors.foreground }]}
+            >
+              {item.readout}
+            </Text>
+          )
+        }
         const active = item.active === true
-        const tone = active ? colors.primaryFill : colors.foreground
+        const tone = active || item.accent === true ? colors.primaryFill : colors.foreground
         const wordOnly = item.appearance === 'badge' && item.caption !== undefined
         const Icon = item.icon
         return (
@@ -73,13 +136,14 @@ export function GlassActionBar({ items, trailing, testID }: GlassActionBarProps)
             <GlassPressable
               label={item.label}
               selected={active}
+              expanded={item.expanded}
               disabled={item.disabled === true}
               testID={item.testID}
-              hitSlop={CARD_ACTION_SLOP}
-              style={item.caption === undefined ? styles.segment : styles.captioned}
+              hitSlop={slop}
+              style={[item.caption === undefined ? styles.segment : styles.captioned, { height }, item.caption === undefined ? { width: segmentWidth } : { minWidth: segmentWidth }, item.disabled === true ? styles.disabled : null]}
               onPress={item.onPress}
             >
-              {wordOnly ? null : (item.glyph ?? <Icon size={CARD_ACTION_GLYPH} color={tone} />)}
+              {wordOnly ? null : (item.glyph ?? (Icon === undefined ? null : <Icon size={GLASS_BAR.glyph} color={tone} />))}
               {item.caption === undefined ? null : (
                 <Text style={[styles.caption, { color: tone }]} numberOfLines={1}>
                   {item.caption}
@@ -102,32 +166,27 @@ export function GlassActionBar({ items, trailing, testID }: GlassActionBarProps)
 }
 
 const styles = StyleSheet.create({
-  // The pill's own box is the bar's height, stated on the OUTER box. Left to the content, the native
-  // glass view (`flexGrow: 1`) grows to whatever height its parent offers: in the camera header that
-  // was the 52 pt bar row, so the pill drew ~52 pt with its segments stuck to the top (planning#1294).
-  pill: { height: CARD_ACTION_BAR_HEIGHT },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: CARD_ACTION_BAR_HEIGHT,
-    paddingHorizontal: GLASS_ACTION_BAR_PADDING,
+    paddingHorizontal: GLASS_BAR.padX,
   },
   segment: {
-    width: CARD_ACTION_WIDTH,
-    height: CARD_ACTION_BAR_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
   },
   captioned: {
-    minWidth: CARD_ACTION_WIDTH,
-    height: CARD_ACTION_BAR_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: GLASS_CAPTIONED_GAP,
-    paddingHorizontal: GLASS_CAPTIONED_PADDING,
+    gap: GLASS_BAR.caption.gap,
+    paddingHorizontal: GLASS_BAR.caption.padX,
   },
+  disabled: { opacity: 0.4 },
+  readout: { paddingHorizontal: GLASS_BAR.caption.padX, fontVariant: ['tabular-nums'] },
   caption: { fontSize: CAPTION_FONT, fontWeight: TYPOGRAPHY.weight.bold },
+  divider: { width: StyleSheet.hairlineWidth, height: GLASS_BAR.divider.height, marginHorizontal: GLASS_BAR.divider.marginX },
+  leading: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: GLASS_BAR.caption.padX },
   trailing: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.sm },
   dot: { position: 'absolute', top: SPACING.sm, right: SPACING.sm, width: DOT_SIZE, height: DOT_SIZE, borderRadius: RADIUS.pill },
 })

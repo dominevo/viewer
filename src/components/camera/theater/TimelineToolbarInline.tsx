@@ -1,10 +1,10 @@
 /**
  * TimelineToolbarInline — the inline toolbar above the heatmap.
  *
- * Three glass capsules at {@link TOOLBAR_CONTROL_SIZE}:
- *   1. nav — back, alone
- *   2. date — alone
- *   3. actions — linked · PTZ · cog · quality · camera switch (one surface)
+ * Three glass surfaces (planning#1302), dense `GlassActionBar`s {@link TOOLBAR_CONTROL_SIZE} per segment:
+ *   1. nav — back, a glass disc
+ *   2. date — ‹ date › (one bar)
+ *   3. actions — linked · PTZ · cog · quality · camera switch (one bar)
  *
  * The legend ("help") button left this bar on the operator's decision
  * (2026-10-21); the camera switch took its place at the end of the actions
@@ -41,14 +41,14 @@ import { batteryDetailLines, networkLinkDetailLines } from '../status-detail-lin
 import { StreamBadge, streamBadgeVisible } from '../StreamBadge.js'
 import type { BatteryStatus } from '../../../data/use-battery.js'
 import type { NetworkLinkStatus } from '../../../data/use-network-link.js'
-import { GlassSurface } from '../../ui/GlassSurface.js'
-import { GlassPressable } from '../../ui/GlassButton.js'
+import { GlassActionBar, type GlassActionBarEntry } from '../../ui/GlassActionBar.js'
+import { GlassButton } from '../../ui/GlassButton.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { fitToolbar, type ToolbarActionId } from './timeline-toolbar-fit.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { SPACING } from '../../../theme/tokens.js'
+import { GLASS_BAR, SPACING } from '../../../theme/tokens.js'
 
-/** Diameter / row height of every control in this toolbar — under ScreenHeader's 40. */
+/** Width of a segment of this toolbar's bars (and the status slots' height basis); the bars are `GLASS_BAR.denseInset` taller. */
 export const TOOLBAR_CONTROL_SIZE = 36
 
 export interface TimelineToolbarInlineProps {
@@ -154,132 +154,133 @@ export const TimelineToolbarInline = memo(function TimelineToolbarInline(
     dayArrows: props.onShiftDay !== undefined,
   })
   // Every button is always drawn; the fit only compacts how (gaps, date format,
-  // quality glyph, control size).
+  // quality glyph, control size). The bars are `GLASS_BAR.denseInset` taller than their segments.
   const size = fit.controlSize
+  const barHeight = size + GLASS_BAR.denseInset
   const ICON = Math.round(size * 0.5)
-  const RADIUS = size / 2
-  const sized = useMemo(
-    () => ({
-      capsule: { height: size },
-      capsuleRow: { height: size },
-      segment: { width: size, height: size },
-      qualitySegment: { height: size, minWidth: size },
-      dateSurface: { height: size },
-      dateContent: { height: size },
-      datePress: { height: size },
-      statusSlot: { height: size },
-    }),
-    [size],
-  )
+  const statusSlot = useMemo(() => ({ height: barHeight }), [barHeight])
   const showActions = present.length > 0
 
-  const glyph = (active: boolean | undefined) =>
-    active === true ? colors.primaryFill : colors.foreground
+  const dateItems = useMemo((): readonly GlassActionBarEntry[] => {
+    const items: GlassActionBarEntry[] = []
+    if (props.onShiftDay !== undefined) {
+      items.push({
+        id: 'prev',
+        icon: ChevronLeft,
+        label: t('v2.theater.prevDay'),
+        testID: 'timeline-day-prev',
+        onPress: () => props.onShiftDay?.(-1),
+      })
+    }
+    items.push({
+      id: 'date',
+      icon: Calendar,
+      label: t('v2.theater.selectDate'),
+      caption: fit.dateFormat === 'day' && props.dateDayLabel !== undefined ? props.dateDayLabel() : props.dateLabel(),
+      onPress: () => props.onOpenDatePicker?.(),
+    })
+    if (props.onShiftDay !== undefined) {
+      items.push({
+        id: 'next',
+        icon: ChevronRight,
+        label: t('v2.theater.nextDay'),
+        testID: 'timeline-day-next',
+        disabled: props.nextDayDisabled === true,
+        onPress: () => props.onShiftDay?.(1),
+      })
+    }
+    return items
+  }, [t, fit.dateFormat, props.onShiftDay, props.dateLabel, props.dateDayLabel, props.onOpenDatePicker, props.nextDayDisabled])
+
+  const actionItems: GlassActionBarEntry[] = []
+  if (props.onOpenLinkedDevices) {
+    actionItems.push({
+      id: 'linked',
+      icon: Lightbulb,
+      label: t('v2.linkedDevices.title', 'Linked devices'),
+      active: props.linkedDevicesOpen === true,
+      onPress: props.onOpenLinkedDevices,
+    })
+  }
+  if (props.onOpenPtz) {
+    actionItems.push({ id: 'ptz', icon: Move, label: t('v2.ptz.title', 'PTZ'), active: props.ptzOpen === true, onPress: props.onOpenPtz })
+  }
+  if (props.onToggleMenu) {
+    actionItems.push({
+      id: 'settings',
+      icon: Settings,
+      label: t('v2.cameraMenu.title'),
+      active: props.menuOpen === true,
+      onPress: props.onToggleMenu,
+    })
+  }
+  if (props.qualityLabel !== undefined) {
+    actionItems.push({
+      id: 'quality',
+      icon: Gauge,
+      label: fit.qualityIconOnly
+        ? `${t('v2.theater.quality', 'Quality')}: ${props.qualityLabel}`
+        : t('v2.theater.quality', 'Quality'),
+      ...(fit.qualityIconOnly ? {} : { caption: props.qualityLabel, appearance: 'badge' as const }),
+      active: props.qualityOpen === true,
+      expanded: props.qualityOpen === true,
+      onPress: () => props.onToggleQuality?.(),
+    })
+  }
+  if (props.onPickCamera) {
+    actionItems.push({
+      id: 'camera',
+      icon: Video,
+      label: t('v2.cameraSwitcher.title'),
+      active: props.cameraPickerOpen === true,
+      expanded: props.cameraPickerOpen === true,
+      testID: 'timeline-nav-camera',
+      onPress: props.onPickCamera,
+    })
+  }
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
       <View
         style={[
           styles.row,
-          { gap: fit.gap, paddingLeft: fit.padding, paddingRight: fit.padding + insets.right },
+          { gap: fit.gap, paddingLeft: fit.padding, paddingRight: fit.padding + insets.right, minHeight: barHeight + SPACING.md * 2 },
         ]}
         onLayout={onRowLayout}
       >
         {showNav ? (
-          <GlassSurface
-            radius={RADIUS}
-            style={[styles.capsule, sized.capsule]}
-            contentStyle={[styles.capsuleRow, sized.capsuleRow]}
-            testID="timeline-nav-capsule"
-          >
-            <GlassPressable
-              style={[styles.segment, sized.segment]}
+          <View testID="timeline-nav-capsule">
+            <GlassButton
+              size={barHeight}
               onPress={props.onBack}
               label={t('v2.common.back')}
               testID="timeline-nav-back"
             >
-              <ChevronLeft size={ICON} color={colors.foreground} />
-            </GlassPressable>
-          </GlassSurface>
+              <ChevronLeft size={GLASS_BAR.glyph} color={colors.foreground} />
+            </GlassButton>
+          </View>
         ) : null}
 
-        {props.onShiftDay !== undefined ? (
-          <GlassSurface
-            radius={RADIUS}
-            style={[styles.capsule, sized.capsule]}
-            contentStyle={[styles.capsuleRow, sized.capsuleRow]}
-            testID="timeline-day-prev-capsule"
-          >
-            <GlassPressable
-              style={[styles.segment, sized.segment]}
-              onPress={() => props.onShiftDay?.(-1)}
-              label={t('v2.theater.prevDay')}
-              testID="timeline-day-prev"
-            >
-              <ChevronLeft size={ICON} color={colors.foreground} />
-            </GlassPressable>
-          </GlassSurface>
-        ) : null}
-
-        <GlassSurface
-          radius={RADIUS}
-          style={[styles.dateSurface, sized.dateSurface]}
-          contentStyle={[styles.dateContent, sized.dateContent]}
-          testID="timeline-date-pill"
-        >
-          <GlassPressable
-            onPress={props.onOpenDatePicker}
-            label={t('v2.theater.selectDate')}
-            style={[styles.datePress, sized.datePress]}
-          >
-            <Calendar size={Math.round(ICON * 0.9)} color={colors.foreground} />
-            <Text
-              style={[styles.dateText, { color: colors.foreground }]}
-              numberOfLines={1}
-            >
-              {fit.dateFormat === 'day' && props.dateDayLabel !== undefined ? props.dateDayLabel() : props.dateLabel()}
-            </Text>
-            <ChevronDown size={Math.round(ICON * 0.75)} color={colors.foreground} />
-          </GlassPressable>
-        </GlassSurface>
-
-        {props.onShiftDay !== undefined ? (
-          <GlassSurface
-            radius={RADIUS}
-            style={[styles.capsule, sized.capsule]}
-            contentStyle={[styles.capsuleRow, sized.capsuleRow]}
-            testID="timeline-day-next-capsule"
-          >
-            <GlassPressable
-              style={[styles.segment, sized.segment]}
-              onPress={() => props.onShiftDay?.(1)}
-              label={t('v2.theater.nextDay')}
-              testID="timeline-day-next"
-              disabled={props.nextDayDisabled === true}
-            >
-              <ChevronRight size={ICON} color={colors.foreground} />
-            </GlassPressable>
-          </GlassSurface>
-        ) : null}
+        <GlassActionBar testID="timeline-date-pill" items={dateItems} segment="dense" height={barHeight} />
 
         <View style={styles.spacer} />
 
         {props.battery ? (
-          <View style={[styles.statusSlot, sized.statusSlot]}>
+          <View style={[styles.statusSlot, statusSlot]}>
             <StatusBadgeButton subject="battery" lines={batteryDetailLines(props.battery)} controller={status}>
               <BatteryBadge battery={props.battery} colors={colors} size={ICON} compact neutral="foreground" />
             </StatusBadgeButton>
           </View>
         ) : null}
         {networkLinkBadgeVisible(props.networkLink) && props.networkLink ? (
-          <View style={[styles.statusSlot, sized.statusSlot]}>
+          <View style={[styles.statusSlot, statusSlot]}>
             <StatusBadgeButton subject="link" lines={networkLinkDetailLines(props.networkLink)} controller={status}>
               <NetworkLinkBadge link={props.networkLink} colors={colors} size={ICON} compact neutral="foreground" />
             </StatusBadgeButton>
           </View>
         ) : null}
         {streamShown ? (
-          <View style={[styles.statusSlot, sized.statusSlot]}>
+          <View style={[styles.statusSlot, statusSlot]}>
             <StatusBadgeButton subject="stream" lines={[]} controller={status}>
               <StreamBadge colors={colors} size={ICON} neutral="foreground" />
             </StatusBadgeButton>
@@ -288,85 +289,17 @@ export const TimelineToolbarInline = memo(function TimelineToolbarInline(
 
         {showActions ? (
           // Menu is a SIBLING of the clipped GlassSurface — overflow:hidden on
-          // the capsule would otherwise cut the drop-down (reviewer, 1.0.636).
+          // the bar would otherwise cut the drop-down (reviewer, 1.0.636).
           <View style={styles.actionsOuter} testID="timeline-actions-capsule">
-            <GlassSurface
-              radius={RADIUS}
-              style={[styles.capsule, sized.capsule]}
-              contentStyle={[styles.capsuleRow, sized.capsuleRow]}
-            >
-              {props.onOpenLinkedDevices ? (
-                <GlassPressable
-                  style={[styles.segment, sized.segment]}
-                  onPress={props.onOpenLinkedDevices}
-                  label={t('v2.linkedDevices.title', 'Linked devices')}
-                  selected={props.linkedDevicesOpen === true}
-                >
-                  <Lightbulb size={ICON} color={glyph(props.linkedDevicesOpen)} />
-                </GlassPressable>
-              ) : null}
-              {props.onOpenPtz ? (
-                <GlassPressable
-                  style={[styles.segment, sized.segment]}
-                  onPress={props.onOpenPtz}
-                  label={t('v2.ptz.title', 'PTZ')}
-                  selected={props.ptzOpen === true}
-                >
-                  <Move size={ICON} color={glyph(props.ptzOpen)} />
-                </GlassPressable>
-              ) : null}
-              {props.onToggleMenu ? (
-                <GlassPressable
-                  style={[styles.segment, sized.segment]}
-                  onPress={props.onToggleMenu}
-                  label={t('v2.cameraMenu.title')}
-                  selected={props.menuOpen === true}
-                >
-                  <Settings size={ICON} color={glyph(props.menuOpen)} />
-                </GlassPressable>
-              ) : null}
-              {props.qualityLabel === undefined ? null : (
-                <GlassPressable
-                  style={[styles.qualitySegment, sized.qualitySegment]}
-                  onPress={props.onToggleQuality}
-                  label={
-                    fit.qualityIconOnly
-                      ? `${t('v2.theater.quality', 'Quality')}: ${props.qualityLabel}`
-                      : t('v2.theater.quality', 'Quality')
-                  }
-                  selected={props.qualityOpen === true}
-                  expanded={props.qualityOpen === true}
-                >
-                  {fit.qualityIconOnly ? (
-                    <Gauge size={ICON} color={glyph(props.qualityOpen)} />
-                  ) : (
-                    <Text style={[styles.qualityText, { color: glyph(props.qualityOpen) }]}>
-                      {props.qualityLabel}
-                    </Text>
-                  )}
-                </GlassPressable>
-              )}
-              {props.onPickCamera ? (
-                <GlassPressable
-                  style={[styles.segment, sized.segment]}
-                  onPress={props.onPickCamera}
-                  label={t('v2.cameraSwitcher.title')}
-                  expanded={props.cameraPickerOpen === true}
-                  selected={props.cameraPickerOpen === true}
-                  testID="timeline-nav-camera"
-                >
-                  <Video size={ICON} color={glyph(props.cameraPickerOpen)} />
-                </GlassPressable>
-              ) : null}
-            </GlassSurface>
+            <GlassActionBar items={actionItems} segment="dense" height={barHeight} />
             {props.qualityOpen && props.qualityOptions && props.qualityOptions.length > 0 ? (
               <View
                 style={[
                   styles.qualityMenu,
                   {
                     // Sit under the quality segment: the camera switch (when present)
-                    // is the only control to its right, one control wide.
-                    right: props.onPickCamera ? size : 0,
+                    // is the only control to its right, one segment wide.
+                    right: GLASS_BAR.padX + (props.onPickCamera ? size : 0),
                     marginTop: SPACING.xs,
                     borderRadius: ui.radius.lg,
                     backgroundColor: colors.backgroundElevated,
@@ -431,42 +364,6 @@ const styles = StyleSheet.create({
     gap: SPACING.md,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
-    minHeight: TOOLBAR_CONTROL_SIZE + SPACING.md * 2,
-  },
-  capsule: {
-    height: TOOLBAR_CONTROL_SIZE,
-    flexShrink: 0,
-  },
-  capsuleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: TOOLBAR_CONTROL_SIZE,
-  },
-  segment: {
-    width: TOOLBAR_CONTROL_SIZE,
-    height: TOOLBAR_CONTROL_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dateSurface: {
-    height: TOOLBAR_CONTROL_SIZE,
-    maxWidth: '42%',
-  },
-  dateContent: {
-    height: TOOLBAR_CONTROL_SIZE,
-    justifyContent: 'center',
-  },
-  datePress: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-    height: TOOLBAR_CONTROL_SIZE,
-    paddingHorizontal: SPACING.md,
-  },
-  dateText: {
-    fontSize: 12,
-    fontWeight: '600',
-    flexShrink: 1,
   },
   spacer: {
     flex: 1,
@@ -474,7 +371,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   statusSlot: {
-    height: TOOLBAR_CONTROL_SIZE,
     justifyContent: 'center',
     paddingHorizontal: SPACING.xs,
   },
@@ -482,13 +378,6 @@ const styles = StyleSheet.create({
     position: 'relative',
     zIndex: 40,
     flexShrink: 0,
-  },
-  qualitySegment: {
-    height: TOOLBAR_CONTROL_SIZE,
-    minWidth: TOOLBAR_CONTROL_SIZE,
-    paddingHorizontal: SPACING.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   qualityMenu: {
     position: 'absolute',
@@ -506,9 +395,5 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
-  },
-  qualityText: {
-    fontSize: 11,
-    fontWeight: '700',
   },
 })

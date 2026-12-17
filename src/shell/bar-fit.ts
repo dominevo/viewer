@@ -18,7 +18,7 @@ import {
   GLASS_CAPTIONED_GAP,
   GLASS_CAPTIONED_PADDING,
 } from "../components/camera-card-metrics.js";
-import { SPACING } from "../theme/tokens.js";
+import { GLASS_BAR, SPACING } from "../theme/tokens.js";
 import type { ShellActionDecl } from "./shell-frame-types.js";
 
 /** One bar button: the 44 pt platform touch floor (planning#1197). */
@@ -162,7 +162,11 @@ export function fitBarActions(input: BarFitInput): BarFit {
 /** The title keeps at least this much room before an action moves behind `⋯`. */
 const TITLE_MIN_WIDTH = 96;
 
-/** How many of `actions` stay in a row `width` wide; the rest are the `⋯` menu's. */
+/**
+ * How many of `actions` stay in a row `width` wide; the rest are the `⋯` menu's. Back is a glass
+ * disc, the left and right actions each ONE glass pill: a pill's segments touch, so the pill costs
+ * its chrome once and 44 pt per segment (planning#1302).
+ */
 export function inlineActionCount(input: {
   readonly width: number
   readonly actions: number
@@ -172,10 +176,11 @@ export function inlineActionCount(input: {
   const room =
     input.width -
     2 * SPACING.lg -
-    (input.hasBack ? BAR_BACK_HIT : 0) -
-    input.hasLeft * (BAR_HIT + SPACING.md) -
-    TITLE_MIN_WIDTH
-  const fit = Math.max(1, Math.floor((room + SPACING.md) / (BAR_HIT + SPACING.md)))
+    (input.hasBack ? GLASS_BAR.height + BAR_TIGHT_GAP : 0) -
+    (input.hasLeft > 0 ? input.hasLeft * CARD_ACTION_WIDTH + PILL_CHROME_X + BAR_TIGHT_GAP : 0) -
+    TITLE_MIN_WIDTH -
+    BAR_TIGHT_GAP -
+    PILL_CHROME_X
+  const fit = Math.max(1, Math.floor(room / BAR_HIT))
   return input.actions <= fit ? input.actions : Math.max(0, fit - 1)
 }
-

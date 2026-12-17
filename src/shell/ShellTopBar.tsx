@@ -22,14 +22,12 @@ import { useShellRailShown } from "../apps/use-shell.js";
 import { homeBarVariant } from "../navigation/bar-kind.js";
 import { Settings } from "../lib/icons.js";
 import { isItemActive, routeItems } from "../navigation/nav-items.js";
-import { BAR_BACK_STYLE, RootActionButton, ShellBar } from "./ShellBar.js";
+import { ShellBar } from "./ShellBar.js";
 import { ShellBackButton } from "./ShellBackButton.js";
 import { isAdminFrame } from "./admin-frame.js";
 import { headerFor, useShellHeaderStore } from "./shell-header-store.js";
 import type { ShellActionDecl } from "./shell-frame-types.js";
 import { useToolbarBack } from "./use-toolbar-back.js";
-
-export { RootActionButton };
 
 export const SHELL_TOP_BAR_TEST_ID = "shell-top-bar";
 export const SHELL_BACK_TEST_ID = "shell-back";
@@ -59,7 +57,7 @@ export const ShellTopBar = memo(function ShellTopBar({
   const leading =
     form === "inner" ? (
       onBack === undefined ? null : (
-        <ShellBackButton testID={SHELL_BACK_TEST_ID} onPress={onBack} style={BAR_BACK_STYLE} />
+        <ShellBackButton testID={SHELL_BACK_TEST_ID} onPress={onBack} plain={declared?.backStyle === "plain"} />
       )
     ) : adminFrame ? null : homeBarVariant({ railShown }) === "phone" ? (
       <ShellAppTile />
@@ -85,11 +83,9 @@ export const ShellTopBar = memo(function ShellTopBar({
       title={title}
       subtitle={declared?.subtitle}
       leftActions={declared?.leftActions}
-      leftActionsStyle={declared?.leftActionsStyle}
       actions={[...(declared?.actions ?? []), ...gear]}
       overflowActions={declared?.overflowActions}
       right={declared?.right}
-      actionsStyle={declared?.actionsStyle}
       logo={declared?.logo}
       onTitlePress={declared?.onTitlePress}
       titleBadge={declared?.titleBadge}

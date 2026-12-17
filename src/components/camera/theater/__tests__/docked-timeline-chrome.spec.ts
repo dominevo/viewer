@@ -113,7 +113,9 @@ describe('the docked bands do not float', () => {
     expect(tools).not.toMatch(/styles\.bar, \{ top:/)
     expect(tools).not.toContain('liveRowOffset')
     expect(tools).not.toContain('bottomRight')
-    expect((tools.match(/<GlassSurface/g) ?? []).length).toBe(1)
+    // ONE glass bar: the standard `GlassActionBar` owns the surface (planning#1302).
+    expect((tools.match(/<GlassActionBar/g) ?? []).length).toBe(1)
+    expect(tools).not.toContain('<GlassSurface')
     expect(existsSync(join(THEATER, 'TimelineFooterBar.tsx'))).toBe(false)
   })
 

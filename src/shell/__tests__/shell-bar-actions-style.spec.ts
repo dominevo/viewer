@@ -1,9 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * `actionsStyle: 'bar'` (planning#1219): the camera detail's actions, `⋯` and status badges are
- * drawn in ONE glass pill, the Cameras card's `GlassActionBar`; without the opt-in the bar keeps
- * its loose glyphs.
+ * The shell bar's actions (planning#1219, #1302): the actions, `⋯` and status badges are always
+ * drawn in ONE glass pill, the standard `GlassActionBar`; the left actions have a pill of their
+ * own. There is no loose-glyph style any more.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent } from '@testing-library/react'
@@ -33,26 +33,23 @@ const act = (id: string, icon: ShellActionDecl['icon'], onPress = () => undefine
   onPress,
 })
 
-function bar(props: { actionsStyle?: 'bar'; leftActionsStyle?: 'bar'; leftActions?: readonly ShellActionDecl[]; actions: readonly ShellActionDecl[]; overflow?: readonly ShellActionDecl[] }) {
+function bar(props: { leftActions?: readonly ShellActionDecl[]; actions: readonly ShellActionDecl[]; overflow?: readonly ShellActionDecl[] }) {
   return mountScreen(
     React.createElement(ShellBar, {
       testID: 'bar',
       railShown: false,
       actions: props.actions,
       ...(props.leftActions === undefined ? {} : { leftActions: props.leftActions }),
-      ...(props.leftActionsStyle === undefined ? {} : { leftActionsStyle: props.leftActionsStyle }),
       overflowActions: props.overflow ?? [],
       right: React.createElement('span', { 'data-testid': 'badges' }, 'b'),
-      ...(props.actionsStyle === undefined ? {} : { actionsStyle: props.actionsStyle }),
     }),
   )
 }
 
-describe('ShellBar actionsStyle', () => {
+describe('ShellBar actions pill', () => {
   it('bar: actions and badges live inside the glass pill, and pressing works', () => {
     const onPress = vi.fn()
     const { container } = bar({
-      actionsStyle: 'bar',
       actions: [act('linked', Lightbulb, onPress), act('ptz', Move)],
     })
     const pill = container.querySelector('[data-testid="bar-actions"]')
@@ -66,7 +63,6 @@ describe('ShellBar actionsStyle', () => {
 
   it('bar: what the fit moved still gets its ⋯ segment inside the pill', () => {
     const { container } = bar({
-      actionsStyle: 'bar',
       actions: [act('ptz', Move)],
       overflow: [act('settings', Settings)],
     })
@@ -74,21 +70,19 @@ describe('ShellBar actionsStyle', () => {
     expect(pill?.contains(container.querySelector('[data-testid="bar-overflow"]'))).toBe(true)
   })
 
-  it('without the opt-in no pill is drawn', () => {
+  it('a lone action is still a pill, never a loose glyph', () => {
     const { container } = bar({ actions: [act('linked', Lightbulb)] })
-    expect(container.querySelector('[data-testid="bar-actions"]')).toBeNull()
-    expect(container.querySelector('[data-testid="act-linked"]')).not.toBeNull()
+    const pill = container.querySelector('[data-testid="bar-actions"]')
+    expect(pill?.contains(container.querySelector('[data-testid="act-linked"]'))).toBe(true)
   })
 })
 
-describe('ShellBar leftActionsStyle (planning#1294)', () => {
+describe('ShellBar left actions pill (planning#1294)', () => {
   const left = [act('dayPrev', Lightbulb), { ...act('date', Move), caption: 'Oggi', appearance: 'pill' as const }, act('camera', Settings)]
 
   it('bar: the left actions share ONE glass pill, separate from the right one, and pressing works', () => {
     const onPress = vi.fn()
     const { container } = bar({
-      leftActionsStyle: 'bar',
-      actionsStyle: 'bar',
       leftActions: [act('dayPrev', Lightbulb, onPress), ...left.slice(1)],
       actions: [act('ptz', Move)],
     })
@@ -104,18 +98,15 @@ describe('ShellBar leftActionsStyle (planning#1294)', () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
-  it('without the opt-in the left actions stay loose', () => {
-    const { container } = bar({ leftActions: left, actions: [act('ptz', Move)] })
+  it('no left actions, no left pill', () => {
+    const { container } = bar({ actions: [act('ptz', Move)] })
     expect(container.querySelector('[data-testid="bar-left-actions"]')).toBeNull()
-    expect(container.querySelector('[data-testid="act-date"]')).not.toBeNull()
   })
 })
 
 describe('one haptic per press on a glass pill item', () => {
   it.each(['left', 'right'] as const)('%s pill', (side) => {
     const { container } = bar({
-      leftActionsStyle: 'bar',
-      actionsStyle: 'bar',
       leftActions: [act('l1', Lightbulb)],
       actions: [act('r1', Move)],
     })

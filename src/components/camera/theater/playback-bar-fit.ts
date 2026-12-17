@@ -1,13 +1,15 @@
+import { GLASS_BAR, glassBarSegment, SPACING } from '../../../theme/tokens.js'
+
 /**
  * What the playback bar's ONE row can hold at the width it really has
  * (planning#1296).
  *
  * The bar is always a single row, nothing behind a "more" button:
  *
- *   [ LIVE | speed over quality ]   [ -10 | step | play | step | +10 ]   [ record | v ]
+ *   ( LIVE | speed over quality )   ( -10 step play step +10 )   ( record | v )
  *
- * Its pieces are drawn at fixed points (36 pt buttons, a 42 pt play disc, the
- * 16 pt app gutter) and spread with `space-between` — no grow spacers — so the
+ * Its pieces are drawn at fixed points (the `GLASS_BAR` dense 36 pt segments in three 40 pt
+ * pills, the 12 pt gutter) and spread with `space-between` — no grow spacers — so the
  * row's width is a sum this module can price EXACTLY, with no layout pass and
  * no wrap ladder. The toolbar density setting does not scale this bar: it is
  * the one that has to hold at 375 and 390 pt.
@@ -27,32 +29,39 @@
  * the floor is the narrowest overlay panel (`ONDEMAND_MIN_WIDTH`).
  */
 
-/** The side buttons of the transport and the export face: 36 pt. */
-export const BAR_BUTTON = 36
-/** The play / pause disc: 42 pt. */
-export const BAR_PLAY = 42
-/** The bar's glyph box inside a 36 pt button. */
-export const BAR_GLYPH = 20
-/** The app gutter on each side of the row. */
-export const BAR_GUTTER = 16
+/**
+ * The bar's pieces are the standard glass bar (`GLASS_BAR`, planning#1302): three pills 40 tall,
+ * a 4 pt pad inside each, DENSE 36 pt segments, a 16 pt hairline between sub-groups. The 44 pt hit
+ * comes from slop.
+ */
+/** The height of each of the three glass groups. */
+export const BAR_GROUP_HEIGHT = GLASS_BAR.height
+/** The side padding inside a group, per side. */
+export const BAR_GROUP_PAD = GLASS_BAR.padX
+/** The side buttons of the transport and the export face: the dense 36 pt segment. */
+export const BAR_BUTTON = glassBarSegment(GLASS_BAR.height, true)
+/** The play / pause disc: a dense segment too, inside the transport pill. */
+export const BAR_PLAY = BAR_BUTTON
+/** The bar's glyph box inside a 36 pt segment. */
+export const BAR_GLYPH = GLASS_BAR.glyph
+/** The app gutter on each side of the row: the shell bar's own side padding. */
+export const BAR_GUTTER = SPACING.lg
 /** Below this width the gutter halves: a 240 pt overlay panel has none to spare. */
 export const BAR_NARROW_BELOW = 300
-export const BAR_GUTTER_NARROW = 8
+export const BAR_GUTTER_NARROW = SPACING.md
 /** The least gap `space-between` may leave between the three groups. */
-export const BAR_GROUP_GAP = 6
-/** Gap between a jog button and the transport pill. */
-export const BAR_JOG_GAP = 2
+export const BAR_GROUP_GAP = SPACING.sm
 
 /** The LIVE segment of the left group (word + lock), fixed so it can be priced. */
-export const LIVE_SEGMENT = 48
+export const LIVE_SEGMENT = 44
 /** The speed-over-quality chip segment of the left group. */
-export const CHIP_SEGMENT = 44
-/** The hairline between the two segments. */
-export const SEGMENT_DIVIDER = 1
+export const CHIP_SEGMENT = 38
+/** A hairline between two sub-groups of a pill, with its margins (`GLASS_BAR.divider`). */
+export const SEGMENT_DIVIDER = 1 + 2 * GLASS_BAR.divider.marginX
 
 /** The export split button: the Record face, a hairline, the caret. */
-export const EXPORT_FACE = 34
-export const EXPORT_CARET = 20
+export const EXPORT_FACE = 32
+export const EXPORT_CARET = 18
 /** The armed pair (Discard, then Accept with its figure, two segments wide), in a 1 pt outline. */
 export const ARMED_SEGMENT = BAR_BUTTON
 export const ARMED_SEGMENTS = 3
@@ -90,23 +99,22 @@ export function playbackBarRoom(width: number): number {
   return width - 2 * playbackBarGutter(width)
 }
 
-/** The left glass group: LIVE, and the chip behind a hairline. */
+/** The left glass group: LIVE, and the chip behind a hairline, in one pill. */
 export function leftGroupWidth(chip: boolean): number {
-  return chip ? LIVE_SEGMENT + SEGMENT_DIVIDER + CHIP_SEGMENT : LIVE_SEGMENT
+  return 2 * BAR_GROUP_PAD + (chip ? LIVE_SEGMENT + SEGMENT_DIVIDER + CHIP_SEGMENT : LIVE_SEGMENT)
 }
 
-/** The transport: play, the frame steps joined to it, the jog beside them. */
+/** The transport: ONE pill holding play, the frame steps either side and the jog outside them. */
 export function transportWidth(fit: PlaybackBarFit): number {
-  const pill = BAR_PLAY + (fit.step ? 2 * BAR_BUTTON : 0)
-  const jog = fit.jog ? 2 * (BAR_BUTTON + BAR_JOG_GAP) : 0
-  return pill + jog
+  const segments = 1 + (fit.step ? 2 : 0) + (fit.jog ? 2 : 0)
+  return 2 * BAR_GROUP_PAD + segments * BAR_BUTTON
 }
 
 /** The trailing group. */
 export function trailingWidth(trailing: PlaybackBarTrailing): number {
   switch (trailing) {
     case 'split':
-      return EXPORT_FACE + SEGMENT_DIVIDER + EXPORT_CARET
+      return 2 * BAR_GROUP_PAD + EXPORT_FACE + SEGMENT_DIVIDER + EXPORT_CARET
     case 'armed':
       return ARMED_SEGMENT * ARMED_SEGMENTS + ARMED_OUTLINE
     case 'none':

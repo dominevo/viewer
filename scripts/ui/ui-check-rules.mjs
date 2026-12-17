@@ -123,7 +123,40 @@ export function checkViewerSource(file, source, tokens = new Map()) {
       }
     }
   }
+
+  if (!embed && file.endsWith('.tsx') && !file.startsWith('src/components/ui/')) {
+    for (const { line, match } of glassPressableRows(source)) {
+      push(
+        line,
+        'glass-pressable-row',
+        match,
+        'a `GlassSurface` whose `contentStyle` lays out pressables is a hand-built glass bar → `GlassActionBar` (items, `leading`, dividers; `segment="dense"` for a 40 pt bar)',
+      )
+    }
+  }
   return findings
+}
+
+/**
+ * Every `<GlassSurface … contentStyle=… >` element, outside the kit, that holds a pressable: a ROW
+ * of controls on glass. That is `GlassActionBar` (planning#1302); a surface with `contentStyle`
+ * and no control inside (a card, a pill label) is fine.
+ */
+export function glassPressableRows(source) {
+  const out = []
+  const starts = [...source.matchAll(/<GlassSurface\b/g)].map((m) => m.index ?? 0)
+  for (const [i, start] of starts.entries()) {
+    const next = starts[i + 1] ?? source.length
+    const close = source.indexOf('</GlassSurface>', start)
+    const self = source.indexOf('/>', start)
+    // A surface with children ends at its closing tag; one without, at its own `/>`.
+    const end = close !== -1 && close < next ? close : self !== -1 && self < next ? self : next
+    const element = source.slice(start, end)
+    if (!/\bcontentStyle=/.test(element)) continue
+    if (!/\b(?:Glass)?Pressable\b|\bonPress=/.test(element)) continue
+    out.push({ line: source.slice(0, start).split('\n').length, match: '<GlassSurface contentStyle>' })
+  }
+  return out
 }
 
 export function summarize(findings) {

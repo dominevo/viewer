@@ -14,6 +14,7 @@ import {
   type ToolbarFitInput,
 } from '../timeline-toolbar-fit.js'
 import { drawerWidth } from '../landscape-drawer-geometry.js'
+import { GLASS_BAR } from '../../../../theme/tokens.js'
 
 /** The widest real header: everything on, three status badges. */
 const WIDEST: Omit<ToolbarFitInput, 'rowWidth'> = {
@@ -31,6 +32,9 @@ function narrowestFor(step: number, insetRight = 0): number {
 }
 
 const LAST = COMPACT_STEPS.length
+/** The date bar's and the actions bar's padding + edge, and the back disc's extra over a segment (`GLASS_BAR`). */
+const BAR_CHROME = 2 * GLASS_BAR.padX + GLASS_BAR.edge
+const BAR_DENSE_INSET = GLASS_BAR.denseInset
 
 describe('fitToolbar — compact in steps', () => {
   it("is today's look (step 0) before the row is measured", () => {
@@ -47,7 +51,8 @@ describe('fitToolbar — compact in steps', () => {
   it('is step 0 at full width, with the width the old row needed (portrait / wide unchanged)', () => {
     const fit = fitToolbar({ ...WIDEST, rowWidth: 600 })
     expect(fit.step).toBe(0)
-    expect(fit.needed).toBe(36 + DATE_WIDTH.full + 3 * 28 + (4 * 36 + 44) + 6 * ROW_GAP)
+    // back disc (a dense 36 segment + the bar's 4) + the date bar + 3 badges + the actions bar, 6 gaps.
+    expect(fit.needed).toBe(36 + BAR_DENSE_INSET + (DATE_WIDTH.full + BAR_CHROME) + 3 * 28 + (4 * 36 + 48 + BAR_CHROME) + 6 * ROW_GAP)
   })
 
   it('the widest header at step 0 is wider than any landscape drawer', () => {
@@ -110,7 +115,7 @@ describe('fitToolbar — compact in steps', () => {
     expect(Object.keys(fit).sort()).toEqual(
       ['controlSize', 'dateFormat', 'gap', 'needed', 'padding', 'qualityIconOnly', 'step'].sort(),
     )
-    expect(fit.needed).toBe(30 + DATE_WIDTH.day + 3 * 23 + 5 * 30 + 6 * ROW_GAP_TIGHT)
+    expect(fit.needed).toBe(30 + BAR_DENSE_INSET + (DATE_WIDTH.day + BAR_CHROME) + 3 * 23 + (5 * 30 + BAR_CHROME) + 6 * ROW_GAP_TIGHT)
   })
 
   it.each([
@@ -126,7 +131,7 @@ describe('fitToolbar — compact in steps', () => {
 
   it('the quality step saves nothing when there is no quality chip', () => {
     const input = { showBack: true, actions: ['camera'], statusBadges: 0, rowWidth: 100 } as const
-    expect(fitToolbar(input).needed).toBe(30 + DATE_WIDTH.day + 30 + 3 * ROW_GAP_TIGHT)
+    expect(fitToolbar(input).needed).toBe(30 + BAR_DENSE_INSET + (DATE_WIDTH.day + BAR_CHROME) + (30 + BAR_CHROME) + 3 * ROW_GAP_TIGHT)
   })
 })
 
@@ -146,11 +151,11 @@ describe('TimelineToolbarInline is wired to the fit', () => {
 })
 
 describe('the day arrows (planning#1294)', () => {
-  it('cost two more controls and two more gaps, so a row that just fit without them compacts', () => {
+  it('cost two more segments of the date bar and no gap, so a row that just fit without them compacts', () => {
     const base = { rowWidth: null, showBack: true, actions: ['quality', 'camera'] as const, statusBadges: 1 }
     const without = fitToolbar({ ...base, actions: [...base.actions] })
     const withArrows = fitToolbar({ ...base, actions: [...base.actions], dayArrows: true })
-    expect(withArrows.needed - without.needed).toBe(2 * 36 + 2 * 8)
+    expect(withArrows.needed - without.needed).toBe(2 * 36)
     const tight = without.needed + 2 * ROW_PADDING
     expect(fitToolbar({ ...base, actions: [...base.actions], rowWidth: tight }).step).toBe(0)
     expect(fitToolbar({ ...base, actions: [...base.actions], rowWidth: tight, dayArrows: true }).step).toBeGreaterThan(0)

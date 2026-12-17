@@ -100,7 +100,7 @@ describe('the ACTIVE range is readable without opening the selector', () => {
     // The whole point of collapsing the pair: the button IS the current range.
     // While Auto is engaged the value is the Auto label; otherwise the span.
     const bar = read('TimelineFloatingTools.tsx')
-    expect(bar).toContain('{rangeLabel}')
+    expect(bar).toContain('caption: rangeLabel')
     expect(bar).toContain("zoomMode === 'auto'")
   })
 

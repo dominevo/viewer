@@ -13,7 +13,7 @@ import { Slot } from '@radix-ui/react-slot'
 import React from 'react'
 
 import { mountScreen } from '../../testing/mount.js'
-import { RootActionButton } from '../../shell/ShellTopBar.js'
+import { GlassActionBar } from '../../components/ui/GlassActionBar.js'
 import { Search } from '../../lib/icons.js'
 
 vi.mock('../../connection/ConnectionProvider.js', async () =>
@@ -28,7 +28,7 @@ const slotWrap = (children: React.ReactElement): React.JSX.Element =>
 describe('an asChild slot over a bar action (#919)', () => {
   it('renders without throwing', () => {
     const action = { id: 'a', icon: Search, label: 'Search', testID: 'bar-action', onPress: () => undefined }
-    const view = mountScreen(slotWrap(React.createElement(RootActionButton, { action })))
+    const view = mountScreen(slotWrap(React.createElement(GlassActionBar, { items: [action] })))
     expect(view.getByTestId('bar-action')).toBeTruthy()
   })
 })

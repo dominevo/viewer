@@ -19,3 +19,4 @@ export function summarize(findings: readonly ViewerUiFinding[]): {
   filesByRule: Record<string, number>
   files: number
 }
+export function glassPressableRows(source: string): { line: number; match: string }[]

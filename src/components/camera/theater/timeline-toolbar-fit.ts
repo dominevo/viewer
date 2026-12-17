@@ -23,22 +23,24 @@
  *   2. `short`   — the date pill drops its weekday ("17 ott");
  *   3. `day`     — the date pill is icon + day number;
  *   4. `quality` — the quality chip is a glyph, not a word;
- *   5. `small`   — every control goes from 36 to 30 pt.
+ *   5. `small`   — every segment goes from 36 to 30 pt (the bars from 40 to 34).
  *
  * If even the last step does not fit, the row renders the last step anyway: the
  * date pill has `flexShrink`, nothing is hidden and nothing is clipped. Status
  * badges are never dropped.
  */
-import { SPACING } from '../../../theme/tokens.js'
+import { GLASS_BAR, SPACING } from '../../../theme/tokens.js'
 
 export type ToolbarActionId = 'linked' | 'ptz' | 'settings' | 'quality' | 'camera'
 
-/** Diameter of every toolbar control at step 0 — what `TOOLBAR_CONTROL_SIZE` exports. */
+/** Width of a toolbar segment at step 0 — what `TOOLBAR_CONTROL_SIZE` exports; the bars are `GLASS_BAR.denseInset` taller. */
 export const FIT_CONTROL_SIZE = 36
-/** Diameter once the row has to give up room (step 5). */
+/** Segment width once the row has to give up room (step 5). */
 export const SMALL_CONTROL_SIZE = 30
 /** The quality chip draws a word at steps 0..3 (wider than a control). */
-const QUALITY_WORD_WIDTH = 44
+const QUALITY_WORD_WIDTH = 48
+/** A bar's side padding on both sides plus its glass edge: what the date bar and the actions bar add to their segments. */
+const BAR_CHROME = 2 * GLASS_BAR.padX + GLASS_BAR.edge
 /** A status badge slot at step 0 (glyph + horizontal padding); scales with the control. */
 const STATUS_SLOT_WIDTH = 28
 
@@ -79,7 +81,7 @@ export interface ToolbarFit {
   readonly dateFormat: DateFormat
   /** The quality chip is a glyph (its accessibility label still names the tier). */
   readonly qualityIconOnly: boolean
-  /** Diameter of back, segments and status slots. */
+  /** Width of the segments and status slots; back is a disc `GLASS_BAR.denseInset` larger. */
   readonly controlSize: number
   /** Width the row needs at this step (for tests and diagnostics). */
   readonly needed: number
@@ -103,19 +105,20 @@ function neededWidth(input: ToolbarFitInput, layout: Layout): number {
   const { controlSize, gap } = layout
   const hasActions = input.actions.length > 0
   const statusSlot = Math.round((STATUS_SLOT_WIDTH * controlSize) / FIT_CONTROL_SIZE)
-  // Children: back?, date, spacer, badges…, actions capsule?
+  // Children: back disc?, date bar (the day arrows are segments of it), spacer, badges…, actions bar?
   const arrows = input.dayArrows === true ? 2 : 0
-  const children = (input.showBack ? 1 : 0) + 2 + arrows + input.statusBadges + (hasActions ? 1 : 0)
+  const children = (input.showBack ? 1 : 0) + 2 + input.statusBadges + (hasActions ? 1 : 0)
   const actionsWidth = input.actions.reduce(
     (sum, id) => sum + (id === 'quality' && !layout.qualityIconOnly ? QUALITY_WORD_WIDTH : controlSize),
     0,
   )
   const widths =
-    (input.showBack ? controlSize : 0) +
+    (input.showBack ? controlSize + GLASS_BAR.denseInset : 0) +
     arrows * controlSize +
     DATE_WIDTH[layout.dateFormat] +
+    BAR_CHROME +
     input.statusBadges * statusSlot +
-    actionsWidth
+    (hasActions ? actionsWidth + BAR_CHROME : 0)
   return widths + (children - 1) * gap
 }
 

@@ -1,14 +1,10 @@
 import React, { useContext } from 'react'
-import { View, type ViewInstance } from 'react-native'
-import { useTheme } from '../theme/theme-provider.js'
+import type { ViewInstance } from 'react-native'
 import type { LucideIcon } from '../lib/icons.js'
-import { GlassButton } from './ui/GlassButton.js'
-import { GlassGroup } from './ui/GlassSurface.js'
 import { TopInsetSpentContext } from '../navigation/shell-top-inset.js'
 import { useShellHeader } from '../shell/use-shell-header.js'
 import { useToolbarBack } from '../shell/use-toolbar-back.js'
 import { ScreenToolbar } from './ui/ScreenToolbar.js'
-import { HEADER_ACTION_GAP, HEADER_BUTTON_SIZE } from './screen-header-metrics.js'
 
 /** One glass action button on the right of the header. */
 export interface HeaderAction {
@@ -59,38 +55,6 @@ interface ScreenHeaderProps {
    * root from a cold link) on any screen below an app's root; this replaces what it does.
    */
   readonly onBack?: () => void
-}
-
-/**
- * The glass action buttons of a header — discs. Exported so a header row that is not a
- * `ScreenHeader` (the Library filter bar's right end) draws the SAME buttons
- * rather than a look-alike; `size` is the only thing such a row changes.
- */
-export function HeaderActionCluster({
-  actions,
-  size = HEADER_BUTTON_SIZE,
-}: {
-  readonly actions: readonly HeaderAction[]
-  readonly size?: number
-}): React.JSX.Element {
-  const { colors } = useTheme()
-  return (
-    <GlassGroup style={{ flexDirection: 'row', alignItems: 'center', gap: HEADER_ACTION_GAP }}>
-      {actions.map((a) => (
-        <View key={a.id} ref={a.anchorRef} collapsable={false}>
-            <GlassButton
-              icon={a.icon}
-              label={a.label}
-              onPress={a.onPress}
-              active={a.active}
-              disabled={a.disabled}
-              size={size}
-              testID={a.testID}
-            />
-        </View>
-      ))}
-    </GlassGroup>
-  )
 }
 
 /**

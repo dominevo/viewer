@@ -64,6 +64,23 @@ describe('ui:check — React Native rules', () => {
     expect(rules('src/components/ui/confirm.tsx', "  Alert.alert('t', 'm')\n")).toEqual(['alert-call'])
   })
 
+  it('flags a hand-built row of pressables on glass, and only that', () => {
+    const row =
+      '<GlassSurface fill radius={20} contentStyle={styles.row}>\n  <Pressable onPress={go} />\n</GlassSurface>\n'
+    expect(rules(SCREEN, row)).toEqual(['glass-pressable-row'])
+    // The kit is where the bar is built.
+    expect(rules('src/components/ui/GlassActionBar.tsx', row)).toEqual([])
+    // A card with a content style and nothing to press is a surface, not a bar.
+    expect(rules(SCREEN, '<GlassSurface fill contentStyle={styles.card}><Text>x</Text></GlassSurface>\n')).toEqual([])
+    // A fill with a pressable beside it, not inside it, is fine; so is a surface with no content style.
+    expect(rules(SCREEN, '<GlassSurface fill pointerEvents="none" />\n<Pressable onPress={go} />\n')).toEqual([])
+    expect(rules(SCREEN, row.replace(' contentStyle={styles.row}', ''))).toEqual([])
+    // Two surfaces: the second one's pressable does not leak into the first.
+    expect(
+      rules(SCREEN, '<GlassSurface contentStyle={a} />\n<GlassSurface>\n  <Pressable onPress={go} />\n</GlassSurface>\n'),
+    ).toEqual([])
+  })
+
   it('honours ui-check-ok and skips comments, specs and test helpers', () => {
     expect(rules(SCREEN, "const black = '#000' // ui-check-ok: video letterbox\n")).toEqual([])
     expect(rules(SCREEN, "// was '#ff0000'\n")).toEqual([])
