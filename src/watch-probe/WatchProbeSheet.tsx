@@ -7,7 +7,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutateOrThrowUntyped } from '../data/cap-query.js'
+import { capMutateOrThrow } from '../data/cap-query.js'
 import { useAllCameras } from '../data/use-cameras.js'
 import { log } from '../lib/logger.js'
 import { listOwnDevices } from '../personal-device/registration.js'
@@ -130,12 +130,12 @@ export function WatchProbeSheet({ open, onClose }: { readonly open: boolean; rea
             : null
         },
         create: async (input) => {
-          const created = parseCreatedPairing(await capMutateOrThrowUntyped(client, 'personalDeviceApp', 'createWatchPairing', input))
+          const created = parseCreatedPairing(await capMutateOrThrow(client, 'personalDeviceApp', 'createWatchPairing', input))
           if (created === null) throw new Error('unexpected pairing answer') // i18n-ok: log detail, never shown
           return created
         },
         cancel: async (pairingId) => {
-          await capMutateOrThrowUntyped(client, 'personalDeviceApp', 'cancelWatchPairing', { pairingId })
+          await capMutateOrThrow(client, 'personalDeviceApp', 'cancelWatchPairing', { pairingId })
         },
         send: (handover) => kit.sendWatchPairing({ ...handover, name: 'Apple Watch' }), // i18n-ok: the device name the hub lists
         awaitEvent: pairingEvents.wait,
