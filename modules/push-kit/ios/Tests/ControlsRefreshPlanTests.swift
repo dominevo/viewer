@@ -74,4 +74,19 @@ final class ControlsRefreshPlanTests: XCTestCase {
     plan.listed(state: "unlocked", answered: true, now: at(1))
     XCTAssertEqual(plan.nextDelay(now: at(1)), 10, "the slow refresh carries on after the settle")
   }
+
+  func testAChipWithNoStateIsNeverSettledOrHeldBusy() {
+    var plan = ControlsRefreshPlan()
+    plan.startSettle(key: "action:1", before: nil, now: t0)
+    XCTAssertNil(plan.settlingKey)
+    XCTAssertNil(plan.nextDelay(now: t0))
+  }
+
+  func testAVanishedOrUnknownStateIsNoChangeYet() {
+    var plan = ControlsRefreshPlan()
+    plan.startSettle(key: "device:1", before: "locked", now: t0)
+    plan.listed(state: nil, answered: true, now: at(1))
+    XCTAssertEqual(plan.settlingKey, "device:1")
+    XCTAssertEqual(plan.nextDelay(now: at(1)), 1)
+  }
 }

@@ -46,6 +46,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var autoplayID: String?
   private var legacyStill: (url: URL, kind: AttachmentPolicy.MediaKind)?
 
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    controls?.resume()
+  }
+
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     // After the dismiss animation (tearing down earlier collapses the layout mid-animation);

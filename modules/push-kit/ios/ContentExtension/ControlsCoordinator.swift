@@ -53,9 +53,7 @@ final class ControlsCoordinator {
 
   /// A new notification: no grant means no row, and nothing was asked of the hub.
   func reset(hasGrant: Bool) {
-    generation += 1
     stop()
-    listing = false
     missingLogged = []
     pass = nil
     chips = []
@@ -79,13 +77,28 @@ final class ControlsCoordinator {
 
   /// No usable token (refused, expired, never sent): chips grey, the app is the way on.
   func passUnavailable() {
-    stop()
+    stopPolling()
     degraded = true
     present()
   }
 
-  /// The notification left the screen: nothing is read again until a new one arrives.
+  /// The notification left the screen (or a new one came): nothing is read again, and an answer still in
+  /// flight is dropped, so a late run cannot restart the polling.
   func stop() {
+    generation += 1
+    listing = false
+    running = []
+    stopPolling()
+  }
+
+  /// The same notification is on screen again: read now and carry on.
+  func resume() {
+    guard pass != nil else { return }
+    plan.startVisible(now: now())
+    refresh()
+  }
+
+  private func stopPolling() {
     plan.stop()
     refreshTimer?.cancel()
     refreshTimer = nil
@@ -102,7 +115,10 @@ final class ControlsCoordinator {
 
   func refresh() {
     guard let pass, pass.isValid(now: now()) else { return passUnavailable() }
-    guard !listing else { return }
+    guard !listing else {
+      log.info("controls list skipped", ["reason": "in-flight", "deviceId": pass.deviceID])
+      return
+    }
     listing = true
     let current = generation
     CameraControls.list(pass, transport: transport) { [weak self] result in

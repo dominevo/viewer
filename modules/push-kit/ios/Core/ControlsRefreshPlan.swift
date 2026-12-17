@@ -30,8 +30,10 @@ public struct ControlsRefreshPlan: Equatable {
   /// The notification is on screen with a usable token: the slow refresh starts.
   public mutating func startVisible(now: Date) { slowStart = now }
 
-  /// A run answered: wait for `key` to leave `before`.
+  /// A run answered: wait for `key` to leave `before`. A chip with no state has nothing to leave (an action,
+  /// an unreadable device): there is no settle, and nothing is held busy.
   public mutating func startSettle(key: String, before: String?, now: Date) {
+    guard let before else { return }
     settle = Settle(key: key, before: before, start: now)
   }
 
@@ -42,10 +44,10 @@ public struct ControlsRefreshPlan: Equatable {
   }
 
   /// A read finished (answered or not). `state` is the raw state of the settling chip now; nil when unknown
-  /// or the chip is gone. A failed read passes the unchanged `nil` and only spends time.
+  /// or the chip is gone, which is "no change yet" like a failed read: only a known, different state ends it.
   public mutating func listed(state: String?, answered: Bool, now: Date) {
     guard var current = settle else { return }
-    if answered, state != current.before {
+    if answered, let state, state != current.before {
       settle = nil
       return
     }
