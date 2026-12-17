@@ -37,10 +37,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       en: [
         'Apple Watch: talk through a camera for up to 10 minutes, with no countdown.',
         'Apple Watch: the microphone permission is now in Italian too.',
+        'Your position updates more often while you move, even with the app closed.',
       ],
       it: [
         'Apple Watch: parla da una telecamera fino a 10 minuti, senza conto alla rovescia.',
         'Apple Watch: il permesso del microfono ora è anche in italiano.',
+        'La tua posizione si aggiorna più spesso mentre ti muovi, anche ad app chiusa.',
       ],
     },
   },
