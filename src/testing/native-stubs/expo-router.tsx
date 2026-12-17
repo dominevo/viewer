@@ -99,10 +99,19 @@ interface NavigationStub {
   readonly addListener: () => () => void
   /** Recorded like a router call — a back guard lets a removal through with it. */
   readonly dispatch: (action?: unknown) => void
+  /** The navigator above: the Wall tab states its status bar on it (planning#1318). */
+  readonly getParent: () => { readonly setOptions: () => void }
 }
 
+const PARENT_NAVIGATION_STUB = { setOptions: () => undefined }
+
 export function useNavigation(): NavigationStub {
-  return { setOptions: () => undefined, addListener: () => () => undefined, dispatch: record('dispatch') }
+  return {
+    setOptions: () => undefined,
+    addListener: () => () => undefined,
+    dispatch: record('dispatch'),
+    getParent: () => PARENT_NAVIGATION_STUB,
+  }
 }
 
 /**

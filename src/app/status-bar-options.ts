@@ -35,6 +35,12 @@ export const WALL_STATUS_BAR: StatusBarScreenOptions = {
   statusBarAnimation: 'none',
 }
 
+/** The wall in the Wall tab: hidden while full screen and visible, else the theme's bar for the other tabs. */
+export function tabWallStatusBar(input: { readonly hidden: boolean; readonly mode: 'light' | 'dark' }): StatusBarScreenOptions {
+  if (input.hidden) return WALL_STATUS_BAR
+  return { statusBarHidden: false, statusBarStyle: themeStatusBarStyle(input.mode), statusBarAnimation: 'none' }
+}
+
 /** Camera detail: hidden in fill mode (over black video, light text), else the theme. */
 export function detailStatusBar(input: { readonly fill: boolean; readonly mode: 'light' | 'dark' }): StatusBarScreenOptions {
   return {

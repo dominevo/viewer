@@ -28,6 +28,15 @@ describe('status bar wiring (iOS 27 no-ops the app-level setters)', () => {
     expect(read('src/screens/GridViewScreen.tsx')).toMatch(/<Stack\.Screen options=\{WALL_STATUS_BAR\}/)
     expect(read('src/screens/CameraDetailScreen.tsx')).toMatch(/<Stack\.Screen options=\{detailStatusBar\(/)
   })
+  it('a wall in the Wall tab states the bar on the viewer stack route (planning#1318)', () => {
+    expect(read('src/screens/GridViewScreen.tsx')).toMatch(
+      /useWallTabStatusBar\(\{ hostedByTab: tab !== undefined, hidden: statusBarHidden, mode \}\)/,
+    )
+  })
+  it('the Wall tab is not a native-stack route of its own: its options never reach UIKit', () => {
+    // If this ever changes (the tabs become a native stack), the hook's parent target is wrong.
+    expect(read('app/(app)/(active-app)/(viewer)/(tabs)/_layout.tsx')).toMatch(/<TabsNavigator \/>/)
+  })
   it('the (app) stack defaults to the theme style', () => {
     expect(read('app/(app)/_layout.tsx')).toMatch(/statusBarStyle:\s*themeStatusBarStyle\(mode\)/)
   })

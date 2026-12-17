@@ -83,6 +83,7 @@ import { useWallPanelStore } from '../store/wall-panel-store.js'
 import { clampDrawerWidth, clampPanelHeight, clampPanelWidth, wallStackHeightFor } from '../grid/wall-panel-size.js'
 import { drawerWidth } from '../components/camera/theater/landscape-drawer-geometry.js'
 import { immersiveExitOrientation, type ImmersiveCause } from '../grid/wall-immersive.js'
+import { useWallTabStatusBar } from '../grid/use-wall-tab-status-bar.js'
 import { shouldRestorePortraitLock, useScreenMinSide } from '../hooks/use-responsive.js'
 import { GridLiveEmbed } from '../grid-embed/GridLiveEmbed.js'
 import { GridControlBar } from '../components/grid/GridControlBar.js'
@@ -198,7 +199,7 @@ export function GridViewScreen({
   useShellImmersive(immersive)
   const bottomNavInset = useBottomNavInset()
   const { t } = useTranslation()
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { width: winW, height: winH } = useViewportSize()
@@ -435,6 +436,9 @@ export function GridViewScreen({
     if (!statusBarHidden) return
     return hideStatusBar(RNStatusBar)
   }, [statusBarHidden])
+  // iOS reads the bar from the top native-stack screen: a pushed wall states it on its own route (below), a wall
+  // in the Wall tab on the viewer stack's route that holds the tabs (planning#1318).
+  useWallTabStatusBar({ hostedByTab: tab !== undefined, hidden: statusBarHidden, mode })
 
   // Fullscreen where it works without native code: the web's Fullscreen API.
   // Elsewhere there is nothing to enter (the wall is already immersive), so the
