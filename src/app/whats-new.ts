@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.131',
+    date: '2026-12-17',
+    notes: {
+      en: ['Apple Watch: a diagnostics test, started from debug settings on the iPhone.'],
+      it: ["Apple Watch: un test di diagnostica, avviato dalle impostazioni debug dell'iPhone."],
+    },
+  },
+  {
     version: '0.1.130',
     date: '2026-12-16',
     notes: {
