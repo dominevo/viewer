@@ -13,8 +13,6 @@
 import {
   CARD_ACTION_GLYPH,
   CARD_ACTION_WIDTH,
-  GLASS_ACTION_BAR_PADDING,
-  GLASS_BAR_EDGE,
   GLASS_CAPTIONED_GAP,
   GLASS_CAPTIONED_PADDING,
 } from "../components/camera-card-metrics.js";
@@ -27,6 +25,8 @@ export const BAR_HIT = 44;
 export const BAR_BACK_HIT = 44;
 /** The inner bar's side padding is `SPACING.lg`; ‹ pulls `SPACING.sm` back into it. */
 export const BAR_BACK_PULL = SPACING.sm;
+/** What Back takes in a row: the standard bar's disc. The plain chevron (44 pt, pulled left) is the same width by construction. */
+const BACK_WIDTH = GLASS_BAR.height;
 /** The gap `ShellBar` draws between every child of its row (`styles.bar.gap`), measured on the web build. */
 export const BAR_TIGHT_GAP = SPACING.md;
 /**
@@ -85,8 +85,8 @@ export interface BarFit {
   readonly used: number;
 }
 
-/** The glass pill's chrome (`GlassActionBar`): its side padding on both sides plus its edge (`GLASS_BAR_EDGE`); the badges' own inset in it is `PILL_BADGES_INSET`. */
-const PILL_CHROME_X = 2 * GLASS_ACTION_BAR_PADDING + GLASS_BAR_EDGE;
+/** The glass pill's chrome (`GlassActionBar`): its side padding on both sides plus its edge (`GLASS_BAR`); the badges' own inset in it is `PILL_BADGES_INSET`. */
+const PILL_CHROME_X = 2 * GLASS_BAR.padX + GLASS_BAR.edge;
 const PILL_BADGES_INSET = 2 * SPACING.sm;
 
 /** A segment of the LEFT glass pill: the 44 pt hit, or its glyph and word when it carries a caption. */
@@ -111,7 +111,7 @@ export function barWidth(
       leftPill && left.length > 0
         ? [left.map(glassSegmentWidth).reduce((sum, w) => sum + w, 0) + PILL_CHROME_X]
         : left.map(actionWidth);
-    const leading = [BAR_BACK_HIT - BAR_BACK_PULL, ...leftGroup];
+    const leading = [BACK_WIDTH, ...leftGroup];
     const group = [
       // A pill segment is never narrower than its 44 pt hit (a word-only badge included).
       ...inline.map((a) => Math.max(BAR_HIT, actionWidth(a))),
@@ -123,7 +123,7 @@ export function barWidth(
     return all.reduce((sum, w) => sum + w, 0) + (all.length - 1) * BAR_TIGHT_GAP;
   }
   const widths = [
-    BAR_BACK_HIT - BAR_BACK_PULL,
+    BACK_WIDTH,
     ...left.map(actionWidth),
     ...inline.map(actionWidth),
     ...(hasOverflow ? [BAR_HIT] : []),

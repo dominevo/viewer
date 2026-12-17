@@ -9,6 +9,7 @@ import {
   BAR_CHIP_HEIGHT,
   BAR_CHIP_ICON,
   BAR_HIT,
+  barWidth,
   BAR_TIGHT_GAP,
   BAR_ICON,
   fitBarActions,
@@ -22,7 +23,7 @@ import {
   GLASS_CAPTIONED_GAP,
   GLASS_CAPTIONED_PADDING,
 } from '../../components/camera-card-metrics.js'
-import { SPACING } from '../../theme/tokens.js'
+import { GLASS_BAR, SPACING } from '../../theme/tokens.js'
 import type { ShellActionDecl } from '../shell-frame-types.js'
 
 const act = (id: string, priority: number, caption?: string): ShellActionDecl => ({
@@ -156,5 +157,18 @@ describe('left glass pill (planning#1294): ‹ date › camera share one pill', 
     expect(glassSegmentWidth(LEFT[0] as ShellActionDecl)).toBe(
       2 * GLASS_CAPTIONED_PADDING + CARD_ACTION_GLYPH + GLASS_CAPTIONED_GAP + 'Today'.length * 8,
     )
+  })
+})
+
+describe('the bar prices Back and the pill from the glass standard', () => {
+  it('Back alone is the GLASS_BAR disc, whatever BAR_BACK_HIT and its pull say', () => {
+    expect(barWidth([], [], false, 0)).toBe(GLASS_BAR.height)
+  })
+
+  it('a pill adds exactly the standard pill chrome, once, plus the gap', () => {
+    const one = [act('a', 0)]
+    const loose = barWidth([], one, false, 0, false)
+    const pill = barWidth([], one, false, 0, true)
+    expect(pill - loose).toBe(2 * GLASS_BAR.padX + GLASS_BAR.edge + (Math.max(BAR_HIT, actionWidth(one[0]!)) - actionWidth(one[0]!)))
   })
 })
