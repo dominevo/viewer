@@ -408,10 +408,13 @@ export function TimelinePlaybackBar({
   /**
    * What the ROOM allows (`playback-bar-fit.ts`): the row is one row at fixed
    * points, so the +-10 s jog and then the frame steps (with a clip held: the frame steps only) leave when the sum is
-   * wider than the container (`ui.width`; outside a provider the reference
-   * width, which loses nothing).
+   * wider than the row's own measured width (`ui.width` until it reports).
    */
-  const fit = playbackBarFit(ui.width, {
+  // The row's OWN box wins over the scale provider: the stacked camera page has no provider around
+  // this bar, so `ui.width` is the 390 pt reference on a 375 pt phone and priced room it did not have.
+  const [rowWidth, setRowWidth] = useState<number | null>(null)
+  const barWidth = rowWidth ?? ui.width
+  const fit = playbackBarFit(barWidth, {
     chip: chipOffered,
     jog: layout.showJog,
     jogIsClip: steppingClips,
@@ -420,7 +423,7 @@ export function TimelinePlaybackBar({
   })
   const showJog = layout.showJog && fit.jog
   const showStep = layout.showStep && fit.step
-  const gutter = playbackBarGutter(ui.width)
+  const gutter = playbackBarGutter(barWidth)
 
   // The header drops its own quality button exactly while this bar holds it.
   useEffect(() => {
@@ -1136,6 +1139,10 @@ export function TimelinePlaybackBar({
           With nothing on the trailing side an empty view holds that end, so the
           transport sits in the middle of what the left group leaves. */}
       <View
+        onLayout={(e) => {
+          const next = e.nativeEvent.layout.width
+          if (next > 0) setRowWidth((current) => (current !== null && Math.abs(current - next) < 1 ? current : next))
+        }}
         style={[
           styles.row,
           { paddingHorizontal: gutter, paddingVertical: ui.space.sm },

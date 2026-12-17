@@ -95,6 +95,8 @@ export interface GlassActionBarProps {
   /** `bar` = the darker wash (a pill over video), `dense` = the wash under native glass (a pill under a fade). */
   readonly variant?: 'floating' | 'bar'
   readonly dense?: boolean
+  /** No side padding: the end segments touch the pill's curve (icon-only header actions, no wider than the discs they replace). */
+  readonly flush?: boolean
 }
 
 export function GlassActionBar({
@@ -106,6 +108,7 @@ export function GlassActionBar({
   height = GLASS_BAR.height,
   variant,
   dense,
+  flush = false,
 }: GlassActionBarProps): React.JSX.Element {
   const { colors } = useTheme()
   const segmentWidth = glassBarSegment(height, segment === 'dense')
@@ -115,7 +118,7 @@ export function GlassActionBar({
   // was the 52 pt bar row, so the pill drew ~52 pt with its segments stuck to the top (planning#1294).
   const box = { height }
   return (
-    <GlassSurface shadow={false} variant={variant} dense={dense} style={box} contentStyle={[styles.row, box]} testID={testID}>
+    <GlassSurface shadow={false} variant={variant} dense={dense} style={box} contentStyle={[styles.row, box, flush ? styles.flush : null]} testID={testID}>
       {leading === undefined || leading === null ? null : <View style={styles.leading}>{leading}</View>}
       {items.map((item) => {
         if (isDivider(item)) {
@@ -178,6 +181,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: GLASS_BAR.padX,
   },
+  flush: { paddingHorizontal: 0 },
   segment: {
     alignItems: 'center',
     justifyContent: 'center',

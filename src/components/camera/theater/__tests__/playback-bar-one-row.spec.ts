@@ -24,7 +24,7 @@ import {
   TimelinePlaybackBar,
   type TimelinePlaybackBarProps,
 } from '../TimelinePlaybackBar.js'
-import { estimateRowWidth, playbackBarFit, playbackBarRoom } from '../playback-bar-fit.js'
+import { estimateRowWidth, leftGroupWidth, playbackBarFit, playbackBarRoom, trailingWidth, transportWidth } from '../playback-bar-fit.js'
 
 afterEach(cleanup)
 
@@ -100,6 +100,34 @@ describe('the measured fit is never wider than the room', () => {
   it('an armed pair still fits 375 with the frame steps gone (the mode withdraws them)', () => {
     const armed = { chip: true, jog: true, step: false, trailing: 'armed' } as const
     expect(estimateRowWidth(armed, playbackBarFit(375, armed))).toBeLessThanOrEqual(playbackBarRoom(375))
+  })
+})
+
+describe('the priced widths match a real browser render', () => {
+  // Measured in Chromium (Playwright, 390x844, the camera page, recorded and paused): the left pill
+  // drew 99, the five-button transport 188, the export pair 67, and `space-between` left 4 between
+  // them. At 375 the transport (frame steps only) drew 116. These numbers are not derived from the
+  // constants under test; a priced width that drifts from the render fails here.
+  const MEASURED_LEFT = 99
+  const MEASURED_TRANSPORT_FIVE = 188
+  const MEASURED_TRANSPORT_THREE = 116
+  const MEASURED_TRAILING = 67
+  const MEASURED_GAP = 4
+
+  it('each group is priced at the width the browser drew', () => {
+    expect(leftGroupWidth(true)).toBe(MEASURED_LEFT)
+    expect(transportWidth({ jog: true, step: true })).toBe(MEASURED_TRANSPORT_FIVE)
+    expect(transportWidth({ jog: false, step: true })).toBe(MEASURED_TRANSPORT_THREE)
+    expect(trailingWidth('split')).toBe(MEASURED_TRAILING)
+  })
+
+  it('the row sum is the measured sum, and it fits 390 but not 375', () => {
+    const host = { chip: true, jog: true, step: true, trailing: 'split' } as const
+    expect(estimateRowWidth(host, { jog: true, step: true })).toBe(
+      MEASURED_LEFT + MEASURED_TRANSPORT_FIVE + MEASURED_TRAILING + 2 * MEASURED_GAP,
+    )
+    expect(estimateRowWidth(host, { jog: true, step: true })).toBeLessThanOrEqual(390 - 24)
+    expect(estimateRowWidth(host, { jog: true, step: true })).toBeGreaterThan(375 - 24)
   })
 })
 
