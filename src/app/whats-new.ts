@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.137',
+    date: '2026-12-17',
+    notes: {
+      en: ['Answering a doorbell call now shows the call screen over any app.'],
+      it: ['Rispondendo a una chiamata del campanello ora vedi la chiamata sopra ogni app.'],
+    },
+  },
+  {
     version: '0.1.136',
     date: '2026-12-17',
     notes: {
