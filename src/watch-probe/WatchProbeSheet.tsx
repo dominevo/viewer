@@ -7,7 +7,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { capMutateOrThrow } from '../data/cap-query.js'
+import { capMutateOrThrow, isCapClient } from '../data/cap-query.js'
 import { useAllCameras } from '../data/use-cameras.js'
 import { log } from '../lib/logger.js'
 import { listOwnDevices } from '../personal-device/registration.js'
@@ -53,11 +53,6 @@ const FAILURE_KEY: Record<PairingFailure, string> = {
   expired: 'v2.settings.watchProbe.expired',
   unreachable: 'v2.settings.watchProbe.unreachable',
   failed: 'v2.settings.watchProbe.pairFailed',
-}
-
-/** The tRPC client is an object of routers; anything else cannot be called. */
-function isClientRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function pairingLine(status: PairingStatus, t: (key: string) => string): string | null {
@@ -115,7 +110,7 @@ export function WatchProbeSheet({ open, onClose }: { readonly open: boolean; rea
     const system = controller.getSystem()
     if (system === null || system === undefined) return setPairing({ kind: 'failed', reason: 'no-hub' })
     const client: unknown = system.trpcClient
-    if (!isClientRecord(client)) return setPairing({ kind: 'failed', reason: 'no-hub' })
+    if (!isCapClient(client)) return setPairing({ kind: 'failed', reason: 'no-hub' })
     setPairing({ kind: 'working' })
     void (async (): Promise<void> => {
       const kit = await import('dominevo-push-kit')

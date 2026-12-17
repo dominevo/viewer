@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.143',
+    date: '2026-12-17',
+    notes: {
+      en: ['Apple Watch pairing no longer says the hub is not connected.'],
+      it: ["L'abbinamento dell'Apple Watch non dice più che l'hub non è connesso."],
+    },
+  },
+  {
     version: '0.1.142',
     date: '2026-12-17',
     notes: {
