@@ -74,6 +74,8 @@ export interface GlassPressableProps {
   readonly disabled?: boolean
   readonly testID?: string
   readonly hitSlop?: number
+  /** Spoken after the label: why a control is unavailable. */
+  readonly hint?: string
   /** Layout of the pressable box (size, padding). */
   readonly style?: StyleProp<ViewStyle>
   readonly haptic?: boolean
@@ -88,6 +90,7 @@ export function GlassPressable({
   disabled = false,
   testID,
   hitSlop = 6,
+  hint,
   style,
   haptic = true,
 }: GlassPressableProps): React.JSX.Element {
@@ -105,6 +108,7 @@ export function GlassPressable({
       hitSlop={hitSlop}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={hint}
       accessibilityState={{ selected, expanded, disabled }}
     >
       <Animated.View style={[styles.center, style, press.style]}>{children}</Animated.View>

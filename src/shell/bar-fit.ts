@@ -70,11 +70,11 @@ export interface BarFitInput {
    */
   readonly pinned?: readonly ShellActionDecl[];
   /**
-   * The right-hand actions, `⋯` and badges are drawn in ONE glass pill (`actionsStyle: 'bar'`,
+   * The right-hand actions, `⋯` and badges are drawn in ONE glass pill (`GlassActionBar`,
    * planning#1219): no gap between them, and the pill's own padding is added once.
    */
   readonly pill?: boolean;
-  /** The left actions share ONE glass pill too (`leftActionsStyle: 'bar'`, planning#1294). */
+  /** The left actions share ONE glass pill too (planning#1294). */
   readonly leftPill?: boolean;
 }
 

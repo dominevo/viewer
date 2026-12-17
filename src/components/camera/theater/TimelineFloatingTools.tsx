@@ -124,6 +124,8 @@ export const TimelineFloatingTools = memo(function TimelineFloatingTools({
       label: t('v2.theater.filterTitle'),
       caption: t('v2.theater.filterTitle'),
       active: filterActive,
+      activeTint: colors.warningFill,
+      activeInk: colors.warningOn,
       onPress: () => {
         setMenuOpen(false)
         onFilter()
@@ -136,6 +138,8 @@ export const TimelineFloatingTools = memo(function TimelineFloatingTools({
       icon: Scan,
       label: t('v2.theater.zoneFilter'),
       active: zoneActive,
+      activeTint: colors.warningFill,
+      activeInk: colors.warningOn,
       onPress: () => {
         setMenuOpen(false)
         onZoneFilter()
@@ -163,6 +167,8 @@ export const TimelineFloatingTools = memo(function TimelineFloatingTools({
       label: t('v2.clips.title'),
       caption: t('v2.clips.title'),
       active: clipsActive,
+      activeTint: colors.warningFill,
+      activeInk: colors.warningOn,
       onPress: () => {
         setMenuOpen(false)
         onOpenClips()
@@ -175,7 +181,7 @@ export const TimelineFloatingTools = memo(function TimelineFloatingTools({
         style={[styles.bar, { bottom: SPACING.sm, left: leftReserve, right: rightReserve }]}
         pointerEvents="box-none"
       >
-        <GlassActionBar testID="timeline-tools-bar" items={items} />
+        <GlassActionBar testID="timeline-tools-bar" items={items} segment="dense" />
         <View style={styles.zoomAnchor} pointerEvents="box-none">
           {menuOpen ? (
             <View

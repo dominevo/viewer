@@ -925,6 +925,7 @@ export function TimelinePlaybackBar({
         style={[styles.centred, buttonBox, disabled ? styles.disabled : null]}
         hitSlop={SEGMENT_SLOP}
         label={back ? t('v2.playback.prevFrame') : t('v2.playback.nextFrame')}
+        hint={disabled ? t('v2.playback.stepBackUnavailable') : undefined}
       >
         {back ? (
           <StepBack size={BAR_GLYPH} color={colors.foreground} />

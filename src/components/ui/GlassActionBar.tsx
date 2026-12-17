@@ -13,7 +13,7 @@ import { StyleSheet, Text, View, type GestureResponderEvent, type ViewInstance }
 
 import type { LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { GLASS_BAR, glassBarSegment, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { GLASS_BAR, glassBarSegment, RADIUS, SPACING, TYPOGRAPHY, withAlpha } from '../../theme/tokens.js'
 import { GlassPressable } from './GlassButton.js'
 import { GlassSurface } from './GlassSurface.js'
 
@@ -33,6 +33,12 @@ export interface GlassActionBarItem {
   /** The accent tone without the selected state: a text action that is a call to act (Retry). */
   readonly accent?: boolean
   readonly disabled?: boolean
+  /** Spoken after the label (why a control is disabled). */
+  readonly hint?: string
+  /** Fill of the segment while `active` (default: the primary wash). */
+  readonly activeTint?: string
+  /** Glyph tone on that fill (default: the accent tone). */
+  readonly activeInk?: string
   /** A control that opens a menu: the open state is announced. */
   readonly expanded?: boolean
   readonly testID?: string
@@ -128,7 +134,7 @@ export function GlassActionBar({
           )
         }
         const active = item.active === true
-        const tone = active || item.accent === true ? colors.primaryFill : colors.foreground
+        const tone = active && item.activeInk !== undefined ? item.activeInk : active || item.accent === true ? colors.primaryFill : colors.foreground
         const wordOnly = item.appearance === 'badge' && item.caption !== undefined
         const Icon = item.icon
         return (
@@ -140,7 +146,8 @@ export function GlassActionBar({
               disabled={item.disabled === true}
               testID={item.testID}
               hitSlop={slop}
-              style={[item.caption === undefined ? styles.segment : styles.captioned, { height }, item.caption === undefined ? { width: segmentWidth } : { minWidth: segmentWidth }, item.disabled === true ? styles.disabled : null]}
+              hint={item.hint}
+              style={[item.caption === undefined ? styles.segment : styles.captioned, { height }, active ? { backgroundColor: item.activeTint ?? withAlpha(colors.primary, 0.3), borderRadius: RADIUS.pill } : null, item.caption === undefined ? { width: segmentWidth } : { minWidth: segmentWidth }, item.disabled === true ? styles.disabled : null]}
               onPress={item.onPress}
             >
               {wordOnly ? null : (item.glyph ?? (Icon === undefined ? null : <Icon size={GLASS_BAR.glyph} color={tone} />))}

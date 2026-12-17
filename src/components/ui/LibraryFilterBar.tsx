@@ -375,7 +375,7 @@ export const LibraryFilterBar = memo(function LibraryFilterBar({
             </View>
           ))}
         </ScrollView>
-        {endActions.length > 0 ? <GlassActionBar items={endActions} /> : null}
+        {endActions.length > 0 ? <GlassActionBar items={endActions} segment="dense" /> : null}
       </View>
 
       {summary !== undefined ? (
