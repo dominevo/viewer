@@ -45,7 +45,9 @@ final class WatchComplicationsTests: XCTestCase {
     var pool = WatchTilePool()
     XCTAssertEqual(WatchDeepLink.resolve(.device(5), pool: pool, load: .loading), .pending)
     XCTAssertEqual(WatchDeepLink.resolve(.device(5), pool: pool, load: .unreachable), .home)
-    XCTAssertEqual(WatchDeepLink.resolve(.device(5), pool: pool, load: .loaded), .home)
+    // Loaded but the tile is not there: a top-up may be in flight, so it waits, boundedly.
+    XCTAssertEqual(WatchDeepLink.resolve(.device(5), pool: pool, load: .loaded, waited: 1), .pending)
+    XCTAssertEqual(WatchDeepLink.resolve(.device(5), pool: pool, load: .loaded, waited: WatchDeepLink.loadedGrace), .home)
     pool.apply(ids: [5, 6], answer: .tiles([tile(5), nil], revision: "r"))
     XCTAssertEqual(WatchDeepLink.resolve(.device(5), pool: pool, load: .loaded), .open(5))
     // The hub answered nothing for 6: a device it does not show lands on the home, never waits.

@@ -47,6 +47,9 @@ function addExtensionTarget(project, { options, spec, iosRoot, kitIosDir, versio
   }
   // A watch widget's images (the launcher's mark): a catalog compiled into THIS extension.
   if (spec.assetCatalog) addAssetCatalog(project, spec.assetCatalog, generatedGroup, target.uuid);
+  // The intent parameter titles: one `Localizable.strings` per language, in THIS extension's Resources phase.
+  const stringLanguages = Object.keys(spec.localizedStrings || {});
+  if (stringLanguages.length > 0) addLocalizedStrings(project, "Localizable.strings", stringLanguages, generatedGroup, target.uuid);
   if (spec.appIcon) {
     // A plain resource of THIS target: the header reads it from the extension bundle.
     project.addResourceFile(spec.appIcon.fileName, { target: target.uuid }, generatedGroup);
@@ -235,7 +238,7 @@ function addWatchTarget(project, { options, spec, iosRoot, kitIosDir, version, b
   project.addFile(`${name}.entitlements`, generatedGroup);
   if (spec.assetCatalog) addAssetCatalog(project, spec.assetCatalog, generatedGroup, target.uuid);
   const languages = Object.keys(spec.localizedInfoPlist || {});
-  if (languages.length > 0) addInfoPlistStrings(project, languages, generatedGroup, target.uuid);
+  if (languages.length > 0) addLocalizedStrings(project, "InfoPlist.strings", languages, generatedGroup, target.uuid);
   attachToMainGroup(project, generatedGroup, name);
 
   const relativeKit = path.relative(iosRoot, kitIosDir).split(path.sep).join("/");
@@ -301,27 +304,28 @@ function addAssetCatalog(project, fileName, group, targetUuid) {
 }
 
 /**
- * `InfoPlist.strings` as a localized variant group of THIS target's Resources phase: one `<language>.lproj` file per
- * language, so the system picks the permission text by the device language. The phase is the watch target's own (the
- * library would otherwise use the first target's), and the languages join the project's known regions.
+ * A `.strings` table (`InfoPlist.strings`, `Localizable.strings`) as a localized variant group of THIS target's
+ * Resources phase: one `<language>.lproj` file per language, so the system picks the text by the device language. The
+ * phase is the target's own (the library would otherwise use the first target's), and the languages join the
+ * project's known regions.
  */
-function addInfoPlistStrings(project, languages, group, targetUuid) {
-  const variant = project.pbxCreateVariantGroup("InfoPlist.strings");
+function addLocalizedStrings(project, tableName, languages, group, targetUuid) {
+  const variant = project.pbxCreateVariantGroup(tableName);
   for (const language of languages) {
-    const file = project.addResourceFile(`${language}.lproj/InfoPlist.strings`, { target: targetUuid, variantGroup: true }, variant);
-    if (!file) throw new Error(`push-kit: no file reference for ${language}.lproj/InfoPlist.strings`);
+    const file = project.addResourceFile(`${language}.lproj/${tableName}`, { target: targetUuid, variantGroup: true }, variant);
+    if (!file) throw new Error(`push-kit: no file reference for ${language}.lproj/${tableName}`);
     const reference = project.pbxFileReferenceSection()[file.fileRef];
     reference.name = language;
     reference.lastKnownFileType = "text.plist.strings";
     project.addKnownRegion(language);
   }
-  const entry = new PBXFile("InfoPlist.strings", { target: targetUuid });
+  const entry = new PBXFile(tableName, { target: targetUuid });
   entry.fileRef = variant;
   entry.target = targetUuid;
   entry.uuid = project.generateUuid();
   project.addToPbxBuildFileSection(entry);
   project.addToPbxResourcesBuildPhase(entry);
-  project.addToPbxGroup({ fileRef: variant, basename: "InfoPlist.strings" }, group);
+  project.addToPbxGroup({ fileRef: variant, basename: tableName }, group);
 }
 
 function attachToMainGroup(project, groupKey, comment) {

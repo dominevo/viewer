@@ -74,11 +74,20 @@ public enum WatchDeepLink {
     case home
   }
 
-  public static func resolve(_ target: Target, pool: WatchTilePool, load: WatchHomeLoad) -> Resolution {
+  /// How long a link whose device the pool has no answer for yet keeps waiting once the home is loaded: a favourite
+  /// just added has its tile on the way (a top-up), and a device nobody lists must still land on the home.
+  public static let loadedGrace: Double = 5
+
+  /// `waited` is how long the link has been waiting, in seconds.
+  public static func resolve(_ target: Target, pool: WatchTilePool, load: WatchHomeLoad, waited: Double = 0) -> Resolution {
     guard case .device(let id) = target else { return .home }
     if pool.tile(id) != nil { return .open(id) }
     if pool.isKnown(id) { return .home }
-    return load == .loading ? .pending : .home
+    switch load {
+    case .loading: return .pending
+    case .loaded: return waited < loadedGrace ? .pending : .home
+    case .unauthorized, .notPaired, .unreachable: return .home
+    }
   }
 }
 

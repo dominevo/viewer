@@ -373,6 +373,27 @@ function watchLocalizedInfoPlist(catalogs) {
   return out;
 }
 
+/** The App Intent parameter titles the watch widget spells as compile-time literals, by their locale key. */
+const WIDGET_PARAMETER_KEYS = ["parameterDevice", "parameterTap"];
+
+/**
+ * The watch widget's `Localizable.strings` per language. `@Parameter(title:)` takes a literal, so the table is keyed by
+ * the ENGLISH text of each literal and every language maps it to its own words (`native.watch.complication.*`).
+ */
+function widgetLocalizedStrings(catalogs) {
+  const text = (language, key) => {
+    const value = catalogs[language]?.native?.watch?.complication?.[key];
+    if (typeof value !== "string" || value === "") throw new Error(`push-kit: locales/${language}.json has no native.watch.complication.${key}`);
+    return value;
+  };
+  if (!catalogs.en) throw new Error("push-kit: locales/en.json is required");
+  const out = {};
+  for (const language of Object.keys(catalogs)) {
+    out[language] = Object.fromEntries(WIDGET_PARAMETER_KEYS.map((key) => [text("en", key), text(language, key)]));
+  }
+  return out;
+}
+
 /** The text of one `<language>.lproj/InfoPlist.strings`. */
 function infoPlistStringsFile(entries) {
   const quote = (value) => `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
@@ -467,6 +488,7 @@ module.exports = {
   extensionSpecs,
   watchSpec,
   watchLocalizedInfoPlist,
+  widgetLocalizedStrings,
   infoPlistStringsFile,
   watchAssetContents,
   WATCH_ASSET_CATALOG,

@@ -5568,6 +5568,8 @@
         "unknown": "Sconosciuto",
         "chooseDevice": "Scegli un dispositivo",
         "deviceFallbackName": "Dispositivo",
+        "parameterDevice": "Dispositivo",
+        "parameterTap": "Al tocco",
         "launcherName": "Dominevo",
         "launcherDescription": "Apre Dominevo sull'orologio.",
         "deviceName": "Dispositivo",

@@ -366,6 +366,30 @@ describe('the widget extension targets in the project', () => {
     expect(resourcesOf(options.watchName)).toContain('Assets.xcassets')
   })
 
+  it('localizes the intent parameter titles as Localizable.strings of the watch widget only', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-widget-strings-'))
+    const project = minimalProject(dir)
+    addWatchTarget(project, input(dir, watch))
+    addExtensionTarget(project, input(dir, phoneSpec))
+    const localizedStrings = { en: { Device: 'Device' }, it: { Device: 'Dispositivo' } }
+    addExtensionTarget(project, input(dir, { ...watchSpecWidgets, localizedStrings }))
+    const objects = project.hash.project.objects
+    const resourcesOf = (name: string) => {
+      const target = objects.PBXNativeTarget[keyOf(project, name)]
+      return target.buildPhases
+        .map((p: { value: string }) => objects.PBXResourcesBuildPhase?.[p.value])
+        .filter(Boolean)
+        .flatMap((phase: { files: { comment: string }[] }) => phase.files.map((f) => f.comment.split(' ')[0]))
+    }
+    expect(resourcesOf(options.watchWidgetsName)).toContain('Localizable.strings')
+    expect(resourcesOf(options.widgetsName)).not.toContain('Localizable.strings')
+    expect(resourcesOf(options.watchName)).not.toContain('Localizable.strings')
+    const refs = Object.values(objects.PBXFileReference).filter(
+      (r) => typeof r === 'object' && String((r as { path?: string }).path).includes('Localizable.strings'),
+    ) as { name: string }[]
+    expect(refs.map((r) => r.name).sort()).toEqual(['en', 'it'])
+  })
+
   it('gives the watch widget the keychain entitlement file path of its own target', () => {
     const { project } = build()
     for (const c of settingsOf(project, options.watchWidgetsName)) {

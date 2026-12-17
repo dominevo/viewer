@@ -30,6 +30,7 @@ const {
   extensionSpecs,
   watchSpec,
   watchLocalizedInfoPlist,
+  widgetLocalizedStrings,
   infoPlistStringsFile,
   watchEntitlements,
   watchAssetContents,
@@ -123,9 +124,12 @@ function withPushKit(config, props) {
       fs.writeFileSync(path.join(widgetDir, "Info.plist"), plist.build(spec.infoPlist));
       fs.writeFileSync(path.join(widgetDir, `${spec.name}.entitlements`), plist.build(widgetEntitlements(options, spec)));
       if (spec.assetCatalog) await writeWidgetAssets(widgetDir, spec, path.resolve(cfg.modRequest.projectRoot, options.watchIcon));
+      // Only the watch widget has intent parameters whose titles are literals.
+      const localizedStrings = spec.assetCatalog ? widgetLocalizedStrings(readLocaleCatalogs(cfg.modRequest.projectRoot)) : undefined;
+      if (localizedStrings) writeWidgetStrings(widgetDir, localizedStrings);
       addExtensionTarget(cfg.modResults, {
         options,
-        spec,
+        spec: localizedStrings ? { ...spec, localizedStrings } : spec,
         iosRoot,
         kitIosDir: KIT_IOS_DIR,
         version: cfg.version,
@@ -178,6 +182,15 @@ async function writeWidgetAssets(widgetDir, spec, iconPath) {
   await sharp(iconPath).resize(256, 256).png().toFile(path.join(imageSet, "mark.png"));
 }
 
+/** One `<language>.lproj/Localizable.strings` per language: the intent parameter titles. */
+function writeWidgetStrings(widgetDir, localizedStrings) {
+  for (const [language, entries] of Object.entries(localizedStrings)) {
+    const lproj = path.join(widgetDir, `${language}.lproj`);
+    fs.mkdirSync(lproj, { recursive: true });
+    fs.writeFileSync(path.join(lproj, "Localizable.strings"), infoPlistStringsFile(entries));
+  }
+}
+
 /** EAS must know each extra App ID to create its profile. */
 function withEasExtension(config, options) {
   const extra = { ...(config.extra || {}) };
@@ -214,3 +227,5 @@ function withEasExtension(config, options) {
 
 module.exports = withPushKit;
 module.exports.withEasExtension = withEasExtension;
+module.exports.writeWidgetAssets = writeWidgetAssets;
+module.exports.writeWidgetStrings = writeWidgetStrings;

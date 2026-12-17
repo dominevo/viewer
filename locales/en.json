@@ -5568,6 +5568,8 @@
         "unknown": "Unknown",
         "chooseDevice": "Choose a device",
         "deviceFallbackName": "Device",
+        "parameterDevice": "Device",
+        "parameterTap": "When tapped",
         "launcherName": "Dominevo",
         "launcherDescription": "Opens Dominevo on your watch.",
         "deviceName": "Device",

@@ -41,19 +41,34 @@ struct DeviceEntity: AppEntity {
     id = device.deviceId
     name = device.name
   }
+
+  /// A device the snapshot does not hold (trimmed, or the container was wiped): the pick stays, and draws Unknown.
+  init(missing id: Int) {
+    self.id = id
+    name = WatchComplicationText.text(.deviceFallbackName)
+  }
 }
 
 struct DeviceQuery: EntityQuery {
+  /// The whole hub read of the picker gives up after this long, so the edit sheet never waits on a dead network.
+  static let hubDeadline: Double = 8
+
+  /// A configured device keeps its pick whether or not the snapshot still holds it.
   func entities(for identifiers: [Int]) async throws -> [DeviceEntity] {
-    guard let store = WatchComplicationStore.appGroup() else { return [] }
-    let snapshot = store.load()
-    return identifiers.compactMap { snapshot.device($0).map(DeviceEntity.init) }
+    let snapshot = WatchComplicationStore.appGroup()?.load() ?? WatchComplicationSnapshot()
+    return identifiers.map { id in snapshot.device(id).map(DeviceEntity.init) ?? DeviceEntity(missing: id) }
   }
 
-  /// The favourites first, then the other devices, read from the hub now; the snapshot when the hub does not answer.
+  /// The favourites first, then the other devices: the hub is read under one overall deadline, and whatever the
+  /// snapshot holds when it ends (the hub's answers folded in, or the old one offline) is the list.
   func suggestedEntities() async throws -> [DeviceEntity] {
     guard let store = WatchComplicationStore.appGroup() else { return [] }
-    await Self.refresh(store)
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask { await Self.refresh(store) }
+      group.addTask { try? await Task.sleep(nanoseconds: UInt64(Self.hubDeadline * 1_000_000_000)) }
+      await group.next()
+      group.cancelAll()
+    }
     return WatchComplicationPicker.order(store.load()).map(DeviceEntity.init)
   }
 

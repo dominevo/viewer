@@ -7,15 +7,22 @@ struct WatchHomeView: View {
   @ObservedObject private var favourites = WatchFavouritesModel.shared
   @State private var liveSession: WatchFullScreenLive?
   /// A complication's link not yet answered (the first read is still going), and the device row it opened.
-  @State private var pendingLink: WatchDeepLink.Target?
+  @State private var pendingLink: (target: WatchDeepLink.Target, since: Date)?
   @State private var linkedDevice: Int?
 
   /// Opens the linked device's row once its tile is there; a device the hub did not answer, or a failed read, lands on
-  /// the home. Nothing runs: the row only opens.
+  /// the home. A loaded home whose tile is still on the way waits a bounded while (re-checked when the grace ends).
+  /// Nothing runs: the row only opens.
   private func resolveLink() {
-    guard let target = pendingLink else { return }
-    switch WatchDeepLink.resolve(target, pool: model.pool, load: model.load) {
-    case .pending: return
+    guard let link = pendingLink else { return }
+    let waited = Date().timeIntervalSince(link.since)
+    switch WatchDeepLink.resolve(link.target, pool: model.pool, load: model.load, waited: waited) {
+    case .pending:
+      Task {
+        try? await Task.sleep(nanoseconds: UInt64((WatchDeepLink.loadedGrace + 0.1) * 1_000_000_000))
+        resolveLink()
+      }
+      return
     case .open(let id): linkedDevice = id
     case .home: linkedDevice = nil
     }
@@ -57,7 +64,7 @@ struct WatchHomeView: View {
     .onDisappear { model.sceneEnded() }
     .onOpenURL { url in
       guard let target = WatchDeepLink.parse(url) else { return }
-      pendingLink = target
+      pendingLink = (target, Date())
       resolveLink()
     }
     .onChange(of: model.pool) { resolveLink() }
