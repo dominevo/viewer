@@ -110,6 +110,9 @@ const ALWAYS_SHIP_SCOPES: ReadonlySet<string> = new Set([
   // launch verdict gated on verbose would not have existed. See
   // `lib/crash-record.ts`.
   'crash',
+  // The watch diagnostics probe (planning#1242): the operator runs it once on a real watch and reads the answer
+  // from the hub, debug mode or not. A few lines per run (one per probe result), nothing continuous.
+  'watch:probe',
   // The resume/reconnect reconcile decisions. Its own module states "every
   // outcome is logged, including the ones that do nothing" — and none of them
   // left the device, so the SECOND report of the same stale-camera-list symptom

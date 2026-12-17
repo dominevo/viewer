@@ -948,7 +948,29 @@
       "aboutUpdates": "Info e aggiornamenti",
       "logsShare": "Condividi i log",
       "tileShowImportance": "Mostra l'importanza",
-      "tileShowImportanceHint": "Mostra il badge di importanza sulle schede degli eventi (quando è stata calcolata)."
+      "tileShowImportanceHint": "Mostra il badge di importanza sulle schede degli eventi (quando è stata calcolata).",
+      "watchProbe": {
+        "title": "Diagnostica watch",
+        "hint": "Da eseguire una volta su un watch reale. Invia la configurazione, apri l'app Dominevo sul watch e premi Start; i risultati compaiono lì e qui nei log con ambito watch:probe.",
+        "setup": "Preparazione",
+        "watch": "Watch",
+        "camera": "Telecamera",
+        "noCamera": "Nessuna telecamera online",
+        "noWatch": "Non supportato",
+        "notInstalled": "App watch non installata",
+        "reachable": "Raggiungibile",
+        "notReachable": "Installata, non raggiungibile",
+        "sendConfig": "Invia la configurazione al watch",
+        "sendNotification": "Invia notifica di prova al watch",
+        "configSent": "Configurazione inviata. Apri l'app sul watch.",
+        "notificationScheduled": "Programmata. Blocca ora il telefono così viene replicata sul watch.",
+        "notificationTitle": "Prova watch",
+        "notificationBody": "Blocca il telefono entro {{seconds}} secondi così questa notifica arriva sul watch.",
+        "noLink": "Impossibile ottenere un link live dall'hub.",
+        "failed": "Azione non riuscita.",
+        "results": "Risultati dal watch",
+        "noResults": "Ancora nulla ricevuto"
+      }
     },
     "nc": {
       "title": "Notifiche",

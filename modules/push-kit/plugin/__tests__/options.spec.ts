@@ -230,6 +230,7 @@ describe('push kit plugin options', () => {
       const options = resolveOptions({ ios }, { watch: true })
       expect(watchEntitlements(options)).toEqual(extensionEntitlements(options))
       expect(watchSpec(options)?.folders).toEqual(['Watch'])
+      expect(watchSpec(options)?.resourceFolders).toEqual(['WatchProbeResources'])
     })
 
     it('refuses a target name or suffix that would collide with an extension', () => {

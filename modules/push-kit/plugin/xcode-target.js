@@ -243,6 +243,16 @@ function addWatchTarget(project, { options, spec, iosRoot, kitIosDir, version, b
     attachToMainGroup(project, group, `${name}${folder}`);
   }
 
+  for (const folder of spec.resourceFolders || []) {
+    const group = project.pbxCreateGroup(`${name}${folder}`, q(`${relativeKit}/${folder}`));
+    for (const file of fs.readdirSync(path.join(kitIosDir, folder)).filter((f) => !f.startsWith(".")).sort()) {
+      if (!project.addResourceFile(file, { target: target.uuid }, group)) {
+        throw new Error(`push-kit: no file reference for ${file}`);
+      }
+    }
+    attachToMainGroup(project, group, `${name}${folder}`);
+  }
+
   const common = {
     ASSETCATALOG_COMPILER_APPICON_NAME: "AppIcon",
     // The project-level list names the iOS app's alternate icons; this catalog has none of them.

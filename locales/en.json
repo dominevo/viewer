@@ -948,7 +948,29 @@
       "diagnostics": "Diagnostics",
       "data": "Data",
       "aboutUpdates": "About & updates",
-      "logsShare": "Share logs"
+      "logsShare": "Share logs",
+      "watchProbe": {
+        "title": "Watch diagnostics",
+        "hint": "Run once on a real watch. Send the config, open the Dominevo watch app and press Start; results are shown there and logged here under watch:probe.",
+        "setup": "Setup",
+        "watch": "Watch",
+        "camera": "Camera",
+        "noCamera": "No online camera",
+        "noWatch": "Not supported",
+        "notInstalled": "Watch app not installed",
+        "reachable": "Reachable",
+        "notReachable": "Installed, not reachable",
+        "sendConfig": "Send probe config to watch",
+        "sendNotification": "Send watch test notification",
+        "configSent": "Config sent. Open the watch app.",
+        "notificationScheduled": "Scheduled. Lock the phone now so it mirrors to the watch.",
+        "notificationTitle": "Watch probe",
+        "notificationBody": "Lock the phone within {{seconds}} seconds so this mirrors to the watch.",
+        "noLink": "Could not get a live link from the hub.",
+        "failed": "The action failed.",
+        "results": "Results from the watch",
+        "noResults": "Nothing received yet"
+      }
     },
     "nc": {
       "title": "Notifications",

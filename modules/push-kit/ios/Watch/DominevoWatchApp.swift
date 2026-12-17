@@ -1,11 +1,17 @@
 import SwiftUI
 
-/// The watch app shell (planning#1242 V0): one placeholder screen, no features yet.
+/// The watch app shell. Today it is the diagnostics probe (planning#1242): a test tool the operator runs once on a
+/// real watch, not the product.
 @main
 struct DominevoWatchApp: App {
+  init() {
+    ProbeLink.shared.activate()
+  }
+
   var body: some Scene {
     WindowGroup {
-      PlaceholderView()
+      NavigationStack { DiagnosticsView() }
     }
+    WKNotificationScene(controller: ProbeNotificationController.self, category: ProbeConstants.notificationCategory)
   }
 }

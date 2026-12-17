@@ -304,6 +304,8 @@ function watchSpec(options) {
     name: options.watchName,
     bundleSuffix: options.watchBundleSuffix,
     folders: ["Watch"],
+    // Bundled media of the diagnostics probe (planning#1242): plain resources of the watch target.
+    resourceFolders: ["WatchProbeResources"],
     infoPlist: watchInfoPlist(options),
     assetCatalog: WATCH_ASSET_CATALOG,
   };
@@ -334,6 +336,10 @@ function watchInfoPlist(options) {
     CFBundleShortVersionString: "$(MARKETING_VERSION)",
     CFBundleVersion: "$(CURRENT_PROJECT_VERSION)",
     WKApplication: true,
+    // The diagnostics probe records the microphone and loops audio for five minutes (planning#1242); `audio` keeps
+    // that running with the wrist down. Remove both with the probe.
+    NSMicrophoneUsageDescription: "The diagnostics probe tests the microphone.",
+    WKBackgroundModes: ["audio"],
     WKCompanionAppBundleIdentifier: options.bundleIdentifier,
     ...infoPlistKeys(options),
   };

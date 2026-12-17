@@ -192,6 +192,15 @@ describe('the watch app target in the project', () => {
     expect(configs.every((c) => c.buildSettings.ASSETCATALOG_COMPILER_APPICON_NAME === 'AppIcon')).toBe(true)
   })
 
+  it('bundles the probe media as resources of the watch target and no other', () => {
+    const project = build()
+    const objects = project.hash.project.objects
+    const target = project.pbxTargetByName(`"${options.watchName}"`)
+    const resources = target.buildPhases.map((p: { value: string }) => objects.PBXResourcesBuildPhase[p.value]).find(Boolean)
+    const names = resources.files.map((f: { comment: string }) => f.comment.split(' ')[0]).sort()
+    expect(names).toEqual(expect.arrayContaining(['probe-anim.gif', 'probe-clip.m4a', 'probe-clip.mp4', 'probe-tone-opus.caf']))
+  })
+
   it('is embedded in the iOS app through the Watch content phase', () => {
     const project = build()
     const objects = project.hash.project.objects

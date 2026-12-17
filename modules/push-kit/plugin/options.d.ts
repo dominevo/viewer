@@ -124,6 +124,8 @@ export interface ExtensionSpec {
   storyboard?: { fileName: string; contents: string }
   /** Only the content extension: system frameworks linked explicitly (OTHER_LDFLAGS), as auto-linking drops them. */
   linkFrameworks?: string[]
+  /** Only the watch app: folders whose files are bundled as resources, not compiled. */
+  resourceFolders?: string[]
 }
 export function contentExtensionStoryboard(options: PushKitOptions): string
 export function extensionSpecs(options: PushKitOptions): ExtensionSpec[]
