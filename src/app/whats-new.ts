@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.144',
+    date: '2026-12-17',
+    notes: {
+      en: [
+        'Apple Watch: complications for the watch face, to open the app or show a device.',
+        'Apple Watch: a complication tap opens the device or the app, your choice.',
+        'Apple Watch: pairs on its own; its status is in Settings → Account.',
+      ],
+      it: [
+        "Apple Watch: complicazioni per il quadrante, per aprire l'app o vedere un dispositivo.",
+        "Apple Watch: il tocco su una complicazione apre il dispositivo o l'app, a tua scelta.",
+        "Apple Watch: si abbina da solo; lo stato è in Impostazioni → Account.",
+      ],
+    },
+  },
+  {
     version: '0.1.143',
     date: '2026-12-17',
     notes: {
