@@ -18,6 +18,8 @@ struct LongLookView: View {
         pane
         if model.tiles.showsStrip { LongLookStrip(model: model) }
       }
+      // Below the media, reached with the Crown; nothing is drawn until the tiles query answered.
+      if let rows = model.rows, model.scene != .noLongerAvailable { LongLookRows(model: rows) }
     }
     .onDisappear { model.sceneEnded() }
   }

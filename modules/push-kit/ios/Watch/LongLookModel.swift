@@ -45,6 +45,9 @@ final class LongLookModel: ObservableObject {
   private(set) var live: WatchLiveModel?
   private(set) var talk: WatchTalkModel?
   private(set) var listen: WatchListenModel?
+  /// The camera's linked-device rows; present when the payload names the camera (through its live grant). They ask the
+  /// hub once, when the long look opens, and draw nothing until it answers.
+  private(set) var rows: WatchTilesModel?
   private var task: Task<Void, Never>?
   private var opened = false
 
@@ -79,6 +82,11 @@ final class LongLookModel: ObservableObject {
     let age = WatchLongLook.ageText(seconds: Date().timeIntervalSince(snapshot.date))
     detail = [snapshot.subtitle, age].filter { !$0.isEmpty }.joined(separator: " · ")
     bodyText = model.tiles.isEmpty ? snapshot.body : ""
+    if let camera = WatchLongLook.liveCameraId(userInfo: snapshot.userInfo) {
+      let tilesModel = WatchTilesModel(cameraId: camera)
+      rows = tilesModel
+      tilesModel.load()
+    }
     if model.tiles.contains(where: { $0.kind == .live }), let camera = WatchLongLook.liveCameraId(userInfo: snapshot.userInfo) {
       live = WatchLiveModel(deviceId: camera, asleep: delivery.asleep)
       talk = WatchTalkModel(deviceId: camera)
@@ -102,6 +110,7 @@ final class LongLookModel: ObservableObject {
     live?.stop()
     listen?.sceneEnded()
     talk?.sceneEnded()
+    rows?.sceneEnded()
     task?.cancel()
     task = nil
     fetches.values.forEach { $0.cancel() }

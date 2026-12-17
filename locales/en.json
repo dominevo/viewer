@@ -5507,6 +5507,24 @@
         "liveUnavailable": "Live unavailable",
         "couldNotWake": "Did not wake up",
         "lastPicture": "Last picture {{seconds}} s ago"
+      },
+      "tiles": {
+        "working": "Working",
+        "didNotRespond": "Did not respond",
+        "retry": "Retry",
+        "cancel": "Cancel",
+        "controlsUnavailable": "Controls · Open on iPhone",
+        "openOnPhone": "Open on iPhone",
+        "noAccess": "Not allowed",
+        "notLinked": "No longer linked",
+        "stale": "Changed · try again",
+        "invalidValue": "Not accepted",
+        "phoneLocked": "Unlock your iPhone",
+        "confirmQuestion": "{{action}} {{device}}?",
+        "consequenceUnlock": "It will be unlocked now.",
+        "consequenceDisarm": "The alarm will be disarmed now.",
+        "consequenceGarageOpen": "The garage door will open now.",
+        "consequenceGeneric": "It will run now."
       }
     }
   }

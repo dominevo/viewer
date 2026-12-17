@@ -5507,6 +5507,24 @@
         "liveUnavailable": "Live non disponibile",
         "couldNotWake": "Non si è svegliata",
         "lastPicture": "Ultima immagine {{seconds}} s fa"
+      },
+      "tiles": {
+        "working": "In corso",
+        "didNotRespond": "Non ha risposto",
+        "retry": "Riprova",
+        "cancel": "Annulla",
+        "controlsUnavailable": "Comandi · Apri su iPhone",
+        "openOnPhone": "Apri su iPhone",
+        "noAccess": "Non consentito",
+        "notLinked": "Non più collegato",
+        "stale": "Cambiato · riprova",
+        "invalidValue": "Non accettato",
+        "phoneLocked": "Sblocca l'iPhone",
+        "confirmQuestion": "{{action}} {{device}}?",
+        "consequenceUnlock": "Verrà sbloccato subito.",
+        "consequenceDisarm": "L'allarme verrà disattivato subito.",
+        "consequenceGarageOpen": "Il garage si aprirà subito.",
+        "consequenceGeneric": "Verrà eseguito subito."
       }
     }
   }

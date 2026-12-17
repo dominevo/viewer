@@ -1,0 +1,490 @@
+import Foundation
+
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
+/// The pure half of the long look's linked-device rows (planning#1282, watch phase N3): the tile the hub's
+/// `deviceTiles.getCameraTiles` answers, the requests the watch sends with its own Bearer credential, what a `run`
+/// answer means, and the state machine of one row. No network, no UI, no clock.
+///
+/// Every decoder is tolerant: a field or a value this build does not know is ignored, and a tile it cannot read is
+/// dropped, never a crash and never a half-drawn row.
+
+// MARK: Tile
+
+/// How a tile reads, the hub's `HeroTone`. The watch maps each to a colour it already uses; an unknown tone is muted.
+public enum WatchTileTone: String, Equatable {
+  case success, warning, danger, primary, info, muted
+
+  static func decode(_ raw: Any?) -> WatchTileTone { (raw as? String).flatMap(WatchTileTone.init(rawValue:)) ?? .muted }
+}
+
+/// A tile's button. The watch draws and runs only the primary action.
+public struct WatchTileAction: Equatable {
+  public let id: String
+  public let label: String
+  /// The tile's model asks before running it (unlock, disarm, garage open).
+  public let needsConfirm: Bool
+  /// The device wants a code the watch cannot carry: the iPhone opens instead of running it.
+  public let needsInput: Bool
+  /// Runs on the client (a snapshot), never through `run`.
+  public let local: Bool
+
+  public init(id: String, label: String, needsConfirm: Bool, needsInput: Bool, local: Bool) {
+    self.id = id
+    self.label = label
+    self.needsConfirm = needsConfirm
+    self.needsInput = needsInput
+    self.local = local
+  }
+}
+
+/// One linked device or action of the camera, as a row draws it.
+public struct WatchTile: Equatable, Identifiable {
+  public enum Ref: Equatable {
+    case device(Int)
+    case action(String)
+  }
+
+  public let ref: Ref
+  /// The device `run` is called with: the camera for a linked action, else the tile's own device.
+  public let authority: Int
+  public let kind: String
+  public let name: String
+  public let stateText: String
+  public let value: String?
+  public let tone: WatchTileTone
+  /// A lock, gate, garage door or alarm: the watch asks before it runs, whatever the model says.
+  public let guarded: Bool
+  public let primary: WatchTileAction?
+  /// The primary exists but the model gates it: the row is read-only, not broken.
+  public let primaryGated: Bool
+
+  public var id: String {
+    switch ref {
+    case .device(let id): return "device:\(id)"
+    case .action(let id): return "action:\(id)"
+    }
+  }
+
+  /// A tap runs it on the wrist: a primary the watch can send.
+  public var runnable: Bool {
+    guard let primary else { return false }
+    return !primary.needsInput && !primary.local && !primaryGated
+  }
+
+  /// A tap hands the action to the iPhone: it needs input, or runs on the client.
+  public var opensPhone: Bool {
+    guard let primary else { return false }
+    return primary.needsInput || primary.local
+  }
+
+  /// A guarded device, or an action whose model asks, goes through the confirm sheet before anything is sent.
+  public var needsConfirm: Bool { guarded || (primary?.needsConfirm ?? false) }
+
+  public init(
+    ref: Ref, authority: Int, kind: String, name: String, stateText: String, value: String?, tone: WatchTileTone,
+    guarded: Bool, primary: WatchTileAction?, primaryGated: Bool
+  ) {
+    self.ref = ref
+    self.authority = authority
+    self.kind = kind
+    self.name = name
+    self.stateText = stateText
+    self.value = value
+    self.tone = tone
+    self.guarded = guarded
+    self.primary = primary
+    self.primaryGated = primaryGated
+  }
+}
+
+// MARK: Answers
+
+/// Why a `run` did not run the action: the hub's `TileRunRefusal`. An unknown reason reads as `unavailable`.
+public enum WatchRunRefusal: String, Equatable {
+  case notLinked = "not-linked"
+  case noAccess = "no-access"
+  case phoneLocked = "phone-locked"
+  case stale
+  case invalidValue = "invalid-value"
+  case unavailable
+}
+
+/// What the tiles query came back with.
+public enum WatchTilesAnswer: Equatable {
+  case tiles([WatchTile], revision: String?)
+  /// The hub says nothing changed since the revision the call carried.
+  case unchanged
+  /// The credential may not read tiles (403) or the hub has no such capability (404): "Controls · Open on iPhone".
+  case unauthorized
+  /// A failure to serve, never a verdict on the camera: nothing is drawn and the next open asks again.
+  case unavailable
+  /// The hub refused the credential itself: the watch is no longer paired.
+  case unpaired
+}
+
+/// What a `run` came back with.
+public enum WatchRunOutcome: Equatable {
+  /// The action ran. `tile` is the tile after it settled (nil when the hub could not read it again); `pending` says a
+  /// lock or cover is still moving, so the tile is read again shortly.
+  case done(tile: WatchTile?, pending: Bool)
+  case refused(WatchRunRefusal)
+  case unavailable
+  case unpaired
+}
+
+// MARK: Wire
+
+public enum WatchTilesWire {
+  /// The tRPC router of the `device-tiles` capability.
+  public static let procedurePrefix = "/trpc/deviceTiles."
+
+  /// The language the hub renders the tile's words in: the first preferred one it ships, English otherwise.
+  public static func locale(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    guard let first = preferredLanguages.first?.lowercased() else { return "en" }
+    let code = first.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? first
+    return code == "it" ? "it" : "en"
+  }
+
+  /// Everything but the unreserved set is percent-encoded: a JSON input carries `&`, `+`, `=` and `#`.
+  private static let queryAllowed = CharacterSet(
+    charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
+
+  private static func envelope(_ input: [String: Any]) -> Data? {
+    try? JSONSerialization.data(withJSONObject: ["json": input], options: [.sortedKeys])
+  }
+
+  /// `GET /trpc/deviceTiles.getCameraTiles?input={"json":{…}}`, the credential in the header only.
+  public static func tilesRequest(hub: URL, token: String, cameraId: Int, locale: String, timeout: TimeInterval = 10)
+    -> URLRequest?
+  {
+    guard cameraId > 0, let data = envelope(["deviceId": cameraId, "locale": locale]),
+      let input = String(data: data, encoding: .utf8)?.addingPercentEncoding(withAllowedCharacters: queryAllowed),
+      var request = WatchHubWire.json(
+        WatchHubWire.request(hub, path: procedurePrefix + "getCameraTiles", method: "GET"), body: nil, bearer: token),
+      let url = request.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    else { return nil }
+    parts.percentEncodedQuery = "input=" + input
+    guard let withInput = parts.url else { return nil }
+    request.url = withInput
+    request.timeoutInterval = timeout
+    return request
+  }
+
+  /// `POST /trpc/deviceTiles.run` for a tile's primary action. A guarded tile states `unlocked: true`: the watch asks
+  /// on its own confirm sheet first, and a worn, unlocked watch is the authentication, so this is only ever sent after
+  /// the viewer confirmed. nil for a tile with no action the watch can run.
+  public static func runRequest(hub: URL, token: String, tile: WatchTile, locale: String, timeout: TimeInterval = 10)
+    -> URLRequest?
+  {
+    guard tile.runnable, let action = tile.primary else { return nil }
+    let ref: [String: Any]
+    switch tile.ref {
+    case .device(let id): ref = ["kind": "device", "deviceId": id]
+    case .action(let id): ref = ["kind": "action", "actionId": id]
+    }
+    var input: [String: Any] = ["deviceId": tile.authority, "ref": ref, "action": action.id, "locale": locale]
+    if tile.guarded { input["unlocked"] = true }
+    guard let data = envelope(input),
+      var request = WatchHubWire.json(
+        WatchHubWire.request(hub, path: procedurePrefix + "run", method: "POST"), body: nil, bearer: token)
+    else { return nil }
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = data
+    request.timeoutInterval = timeout
+    return request
+  }
+
+  // MARK: Decoding
+
+  /// The tRPC payload, `result.data.json`; nil for a body of another shape.
+  private static func payload(_ data: Data) -> [String: Any]? {
+    guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+      let result = root["result"] as? [String: Any], let inner = result["data"] as? [String: Any]
+    else { return nil }
+    return inner["json"] as? [String: Any]
+  }
+
+  private static func text(_ value: Any?) -> String? {
+    guard let raw = value as? [String: Any], let text = raw["text"] as? String else { return nil }
+    return text
+  }
+
+  private static func int(_ value: Any?) -> Int? { (value as? NSNumber).flatMap { $0 === kCFBooleanTrue || $0 === kCFBooleanFalse ? nil : $0.intValue } }
+
+  private static func action(_ value: Any?) -> WatchTileAction? {
+    guard let raw = value as? [String: Any], let id = raw["id"] as? String, !id.isEmpty, let label = text(raw["label"])
+    else { return nil }
+    return WatchTileAction(
+      id: id, label: label, needsConfirm: raw["confirm"] is String,
+      // A flag the hub forgot is the safe reading: the iPhone opens, nothing runs on the wrist.
+      needsInput: raw["needsInput"] as? Bool ?? true, local: raw["local"] as? Bool ?? false)
+  }
+
+  /// One tile, or nil when it lacks what a row cannot be drawn without (a ref, an authority, a name, a state line).
+  static func decodeTile(_ value: Any?) -> WatchTile? {
+    guard let raw = value as? [String: Any], let refRaw = raw["ref"] as? [String: Any],
+      let authority = int(raw["authority"]), authority > 0, let name = raw["name"] as? String, !name.isEmpty,
+      let stateText = text(raw["stateText"])
+    else { return nil }
+    let ref: WatchTile.Ref
+    switch refRaw["kind"] as? String {
+    case "device": guard let id = int(refRaw["deviceId"]) else { return nil }; ref = .device(id)
+    case "action": guard let id = refRaw["actionId"] as? String, !id.isEmpty else { return nil }; ref = .action(id)
+    default: return nil
+    }
+    return WatchTile(
+      ref: ref, authority: authority, kind: raw["kind"] as? String ?? "generic", name: name, stateText: stateText,
+      value: text(raw["value"]).flatMap { $0.isEmpty ? nil : $0 }, tone: WatchTileTone.decode(raw["tone"]),
+      // A guard the hub forgot is the safe reading.
+      guarded: raw["guarded"] as? Bool ?? true, primary: action(raw["primary"]),
+      primaryGated: raw["primaryGated"] as? Bool ?? false)
+  }
+
+  /// A request that did not reach a verdict on the camera is `unavailable`; a 401 is the credential's.
+  public static func decodeTiles(status: Int, data: Data) -> WatchTilesAnswer {
+    switch status {
+    case 200..<300:
+      guard let json = payload(data) else { return .unavailable }
+      if json["unchanged"] as? Bool == true { return .unchanged }
+      guard let list = json["tiles"] as? [Any] else { return .unavailable }
+      return .tiles(list.compactMap(decodeTile), revision: json["revision"] as? String)
+    case 401: return .unpaired
+    case 403, 404: return .unauthorized
+    default: return .unavailable
+    }
+  }
+
+  public static func decodeRun(status: Int, data: Data) -> WatchRunOutcome {
+    switch status {
+    case 200..<300:
+      guard let json = payload(data), let verdict = json["status"] as? String else { return .unavailable }
+      switch verdict {
+      case "ok": return .done(tile: decodeTile(json["tile"]), pending: json["pending"] as? Bool ?? false)
+      case "refused":
+        return .refused((json["reason"] as? String).flatMap(WatchRunRefusal.init(rawValue:)) ?? .unavailable)
+      default: return .unavailable
+      }
+    case 401: return .unpaired
+    case 403: return .refused(.noAccess)
+    default: return .unavailable
+    }
+  }
+}
+
+// MARK: Rows
+
+public enum WatchTileRows {
+  /// At most this many rows, then "Open on iPhone".
+  public static let maxRows = 3
+
+  public struct Listing: Equatable {
+    public let shown: [WatchTile]
+    /// More tiles than the long look draws: an "Open on iPhone" row follows.
+    public let overflow: Bool
+  }
+
+  public static func listing(_ tiles: [WatchTile]) -> Listing {
+    Listing(shown: Array(tiles.prefix(maxRows)), overflow: tiles.count > maxRows)
+  }
+
+  public enum Presentation: Equatable {
+    /// Not asked yet, still asking, nothing linked or a failure to serve: not-yet-known is never drawn as absent, and
+    /// an empty answer draws nothing.
+    case hidden
+    case rows(Listing)
+    /// One "Controls · Open on iPhone" row.
+    case controlsUnavailable
+  }
+
+  /// What the long look draws for the query's answer; `nil` is "no answer yet".
+  public static func presentation(for answer: WatchTilesAnswer?) -> Presentation {
+    switch answer {
+    case .tiles(let tiles, _)?:
+      return tiles.isEmpty ? .hidden : .rows(listing(tiles))
+    case .unauthorized?: return .controlsUnavailable
+    case .unchanged?, .unavailable?, .unpaired?, nil: return .hidden
+    }
+  }
+
+  /// The list with the tile a `run` handed back in the place of the one it replaced.
+  public static func replacing(_ tiles: [WatchTile], with tile: WatchTile?) -> [WatchTile] {
+    guard let tile else { return tiles }
+    return tiles.map { $0.id == tile.id ? tile : $0 }
+  }
+}
+
+// MARK: Row state machine
+
+public enum WatchRowFailure: Equatable {
+  case refused(WatchRunRefusal)
+  case unavailable
+}
+
+public enum WatchRowPhase: Equatable {
+  case idle
+  /// The confirm sheet is up; nothing has been sent.
+  case confirming
+  case running
+  case done
+  case failed(WatchRowFailure)
+}
+
+/// What a tap asks the view model to do.
+public enum WatchRowEffect: Equatable {
+  case none
+  case run
+  /// Show the confirm sheet; send nothing.
+  case confirm
+  /// Hand the action to the iPhone.
+  case openPhone
+}
+
+/// The phases of every row and each transition between them, so the view model only performs effects:
+/// idle -> running -> done | failed (a tap again retries), and for a guarded tile idle -> confirming -> running | idle.
+public struct WatchRowBoard: Equatable {
+  public private(set) var phases: [String: WatchRowPhase] = [:]
+
+  public init() {}
+
+  public func phase(of id: String) -> WatchRowPhase { phases[id] ?? .idle }
+
+  public mutating func tap(_ tile: WatchTile) -> WatchRowEffect {
+    switch phase(of: tile.id) {
+    case .running, .confirming: return .none
+    case .idle, .done, .failed: break
+    }
+    if tile.opensPhone { return .openPhone }
+    guard tile.runnable else { return .none }
+    if tile.needsConfirm {
+      // One sheet at a time.
+      for (id, phase) in phases where phase == .confirming { phases[id] = .idle }
+      phases[tile.id] = .confirming
+      return .confirm
+    }
+    phases[tile.id] = .running
+    return .run
+  }
+
+  /// Unlock on the sheet: the only way a guarded tile reaches `running`.
+  public mutating func confirm(_ id: String) -> WatchRowEffect {
+    guard phase(of: id) == .confirming else { return .none }
+    phases[id] = .running
+    return .run
+  }
+
+  /// Cancel, double tap or the back gesture on the sheet.
+  public mutating func cancel(_ id: String) {
+    if phase(of: id) == .confirming { phases[id] = .idle }
+  }
+
+  /// The answer of a run. An answer for a row that is not running (the scene moved on) changes nothing.
+  public mutating func finish(_ id: String, _ outcome: WatchRunOutcome) {
+    guard phase(of: id) == .running else { return }
+    switch outcome {
+    case .done: phases[id] = .done
+    case .refused(let reason): phases[id] = .failed(.refused(reason))
+    case .unavailable, .unpaired: phases[id] = .failed(.unavailable)
+    }
+  }
+}
+
+// MARK: Row text
+
+/// What one row draws: the state line, its tone, and the pill at its end.
+public struct WatchRowLook: Equatable {
+  public enum Pill: Equatable {
+    case none
+    case action(String)
+    case retry
+    case spinner
+  }
+
+  public let line: String
+  /// `danger` after a failure, else the tile's own tone.
+  public let tone: WatchTileTone
+  public let pill: Pill
+}
+
+public enum WatchRowText {
+  public enum Label: Equatable {
+    case working, didNotRespond, retry, controlsUnavailable, openOnPhone, cancel
+    case refusal(WatchRunRefusal)
+    case confirmQuestion(action: String, device: String)
+    case consequence(confirm: ConfirmKind)
+  }
+
+  /// What the confirm sheet says will happen; a guarded tile whose model names no kind gets the generic line.
+  public enum ConfirmKind: Equatable {
+    case unlock, disarm, garageOpen, generic
+
+    /// The action id the hub's `confirm` kinds belong to.
+    static func of(actionId: String) -> ConfirmKind {
+      switch actionId {
+      case "unlock": return .unlock
+      case "disarm": return .disarm
+      case "open": return .garageOpen
+      default: return .generic
+      }
+    }
+  }
+
+  public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    func t(_ key: String, _ values: [String: String] = [:]) -> String {
+      NativeText.text(key, values, preferredLanguages: preferredLanguages)
+    }
+    switch label {
+    case .working: return t("watch.tiles.working")
+    case .didNotRespond: return t("watch.tiles.didNotRespond")
+    case .retry: return t("watch.tiles.retry")
+    case .controlsUnavailable: return t("watch.tiles.controlsUnavailable")
+    case .openOnPhone: return t("watch.tiles.openOnPhone")
+    case .cancel: return t("watch.tiles.cancel")
+    case .refusal(let reason):
+      switch reason {
+      case .noAccess: return t("watch.tiles.noAccess")
+      case .notLinked: return t("watch.tiles.notLinked")
+      case .stale: return t("watch.tiles.stale")
+      case .invalidValue: return t("watch.tiles.invalidValue")
+      case .phoneLocked: return t("watch.tiles.phoneLocked")
+      case .unavailable: return t("watch.tiles.didNotRespond")
+      }
+    case .confirmQuestion(let action, let device): return t("watch.tiles.confirmQuestion", ["action": action, "device": device])
+    case .consequence(let kind):
+      switch kind {
+      case .unlock: return t("watch.tiles.consequenceUnlock")
+      case .disarm: return t("watch.tiles.consequenceDisarm")
+      case .garageOpen: return t("watch.tiles.consequenceGarageOpen")
+      case .generic: return t("watch.tiles.consequenceGeneric")
+      }
+    }
+  }
+
+  /// The consequence line of a tile's confirm sheet.
+  public static func consequence(of tile: WatchTile, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    text(.consequence(confirm: ConfirmKind.of(actionId: tile.primary?.id ?? "")), preferredLanguages: preferredLanguages)
+  }
+
+  /// The row as it reads in a phase.
+  public static func look(
+    of tile: WatchTile, phase: WatchRowPhase, preferredLanguages: [String] = Locale.preferredLanguages
+  ) -> WatchRowLook {
+    let rest = [tile.stateText, tile.value].compactMap { $0 }.joined(separator: " · ")
+    let pill: WatchRowLook.Pill = tile.runnable ? .action(tile.primary?.label ?? "") : (tile.opensPhone ? .action(tile.primary?.label ?? "") : .none)
+    switch phase {
+    case .idle, .done, .confirming:
+      return WatchRowLook(line: rest, tone: tile.tone, pill: pill)
+    case .running:
+      return WatchRowLook(line: text(.working, preferredLanguages: preferredLanguages), tone: tile.tone, pill: .spinner)
+    case .failed(let failure):
+      let line: String
+      switch failure {
+      case .refused(let reason): line = text(.refusal(reason), preferredLanguages: preferredLanguages)
+      case .unavailable: line = text(.didNotRespond, preferredLanguages: preferredLanguages)
+      }
+      return WatchRowLook(line: line, tone: .danger, pill: .retry)
+    }
+  }
+}
