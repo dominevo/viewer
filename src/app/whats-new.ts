@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.153',
+    date: '2026-12-18',
+    notes: {
+      en: [
+        'Watch: camera rows show a snapshot.',
+        'Watch: rooms show the icon set in the admin UI.',
+        'Watch live view shows the mic only for cameras that can talk back.',
+        'Watch: tap a device for its detail page, with every value and control.',
+      ],
+      it: [
+        'Watch: le righe delle telecamere mostrano uno snapshot.',
+        "Watch: le stanze mostrano l'icona scelta nell'admin UI.",
+        'Watch: nella diretta il microfono appare solo sulle camere con audio bidirezionale.',
+        'Watch: tocca un dispositivo per la pagina di dettaglio, con valori e controlli.',
+      ],
+    },
+  },
+  {
     version: '0.1.152',
     date: '2026-12-18',
     notes: {
