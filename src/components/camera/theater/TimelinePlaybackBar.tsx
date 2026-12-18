@@ -17,8 +17,9 @@
  *
  * Sizes are fixed points (36 pt buttons, a 42 pt Play) spread by
  * `space-between`, so the row's width is a sum `playback-bar-fit.ts` prices
- * exactly: at 375 pt the +-10 s drop while paused (the steps stay), at 390 pt
- * all five fit.
+ * exactly: the transport is at the row's exact centre, so each side group must
+ * fit half the room beside it; paused at 375 and 390 pt the +-10 s drop (the
+ * steps stay).
  *
  * What the BAR carries varies with the playback mode (`playbackBarLayout`): at
  * the live edge LIVE and Play; in the recorded modes the whole transport.
@@ -72,11 +73,9 @@ import {
   CHIP_SEGMENT,
   EXPORT_CARET,
   EXPORT_FACE,
-  leftGroupWidth,
   LIVE_SEGMENT,
   playbackBarFit,
   playbackBarGutter,
-  trailingWidth,
   type PlaybackBarTrailing,
 } from './playback-bar-fit.js'
 import { PlaybackBarPopover } from './PlaybackBarPopover.js'
@@ -1163,14 +1162,14 @@ export function TimelinePlaybackBar({
       >
         <View
           testID={SLOT_START_TEST_ID}
-          style={[styles.slot, styles.slotStart, { minWidth: leftGroupWidth(chipOffered), marginRight: BAR_GROUP_GAP }]}
+          style={[styles.slot, styles.slotStart, { marginRight: BAR_GROUP_GAP }]}
         >
           {leftGroup}
         </View>
         {centreEl}
         <View
           testID={SLOT_END_TEST_ID}
-          style={[styles.slot, styles.slotEnd, { minWidth: trailingWidth(trailing), marginLeft: BAR_GROUP_GAP }]}
+          style={[styles.slot, styles.slotEnd, { marginLeft: BAR_GROUP_GAP }]}
         >
           {trailingEl}
         </View>

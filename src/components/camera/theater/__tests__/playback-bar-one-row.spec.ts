@@ -26,7 +26,16 @@ import {
   TimelinePlaybackBar,
   type TimelinePlaybackBarProps,
 } from '../TimelinePlaybackBar.js'
-import { estimateRowWidth, leftGroupWidth, playbackBarFit, playbackBarRoom, trailingWidth, transportWidth } from '../playback-bar-fit.js'
+import {
+  estimateRowWidth,
+  leftGroupWidth,
+  playbackBarCentreDrift,
+  playbackBarFit,
+  playbackBarIsCentred,
+  playbackBarRoom,
+  trailingWidth,
+  transportWidth,
+} from '../playback-bar-fit.js'
 
 afterEach(cleanup)
 
@@ -89,9 +98,9 @@ describe('the measured fit is never wider than the room', () => {
     }
   }
 
-  it('375 pt paused drops the +-10 s and keeps the frame steps; 390 pt keeps all five', () => {
+  it('paused drops the +-10 s and keeps the frame steps at 375 and 390 pt: the centre is exact', () => {
     expect(playbackBarFit(375, FULL_PAUSED)).toEqual({ jog: false, step: true })
-    expect(playbackBarFit(390, FULL_PAUSED)).toEqual({ jog: true, step: true })
+    expect(playbackBarFit(390, FULL_PAUSED)).toEqual({ jog: false, step: true })
   })
 
   it('playing keeps its three buttons at both widths', () => {
@@ -134,9 +143,10 @@ describe('the priced widths match a real browser render', () => {
 })
 
 describe('what the bar draws at a phone width', () => {
-  it('390 pt paused: -10, frame back, play, frame forward, +10', () => {
+  it('390 pt paused: the +-10 s fold away so the centre stays exact; the frame steps stay', () => {
     const root = mountBar(390)
-    for (const label of ['−10s', '+10s', 'Previous frame', 'Next frame']) expect(has(root, label), label).toBe(true)
+    for (const label of ['Previous frame', 'Next frame']) expect(has(root, label), label).toBe(true)
+    for (const label of ['−10s', '+10s']) expect(has(root, label), label).toBe(false)
   })
 
   it('375 pt paused: the +-10 s are gone, the frame steps stay', () => {
@@ -301,5 +311,31 @@ describe('the transport is held at the row centre by two equal side slots (plann
   it('keeps the end slot with nothing on the trailing side, so the half is still held', () => {
     const root = mountBar(390, { record: undefined })
     expect(byId(root, SLOT_END_TEST_ID)).not.toBeNull()
+  })
+})
+
+describe('the transport centre is geometric whatever the sides hold (planning#1337)', () => {
+  const sides = [
+    { chip: true, trailing: 'split' },
+    { chip: false, trailing: 'split' },
+    { chip: true, trailing: 'none' },
+    { chip: false, trailing: 'armed' },
+  ] as const
+  for (const width of [390, 320]) {
+    for (const step of [true, false]) {
+      for (const side of sides) {
+        it(`${width} pt, ${step ? 'paused' : 'playing'}, chip ${side.chip}, ${side.trailing}: no side pushes the centre`, () => {
+          const host = { ...side, jog: true, step }
+          const fit = playbackBarFit(width, host)
+          expect(playbackBarCentreDrift(width, host, fit)).toBe(0)
+          expect(playbackBarIsCentred(width, host, fit)).toBe(true)
+        })
+      }
+    }
+  }
+
+  it('the old rung (all five at 390 pt paused) would have moved the centre', () => {
+    const host = { chip: true, jog: true, step: true, trailing: 'split' } as const
+    expect(playbackBarCentreDrift(390, host, { jog: true, step: true })).toBeGreaterThan(0)
   })
 })

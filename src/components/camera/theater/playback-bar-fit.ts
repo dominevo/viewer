@@ -123,10 +123,9 @@ export function trailingWidth(trailing: PlaybackBarTrailing): number {
 }
 
 /**
- * The row's width at a fit: the three groups and the least gaps between them. The side slots are
- * EQUAL (`flex: 1`) with each group's own width as their floor, so a row wider than this sum has
- * the transport at its exact centre, and one at exactly this sum degrades to the groups' own
- * widths — no control is dropped for the sake of symmetry.
+ * The plain sum of the three groups and the least gaps between them. It is NOT enough for the
+ * centre: the side slots are equal and carry no floor, so `playbackBarFit` also requires each side
+ * to fit `playbackBarSideBudget`.
  */
 export function estimateRowWidth(host: PlaybackBarHost, fit: PlaybackBarFit): number {
   const trailing = trailingWidth(host.trailing)
@@ -134,11 +133,38 @@ export function estimateRowWidth(host: PlaybackBarHost, fit: PlaybackBarFit): nu
 }
 
 /**
+ * The width each side may use so the transport sits at the row's exact centre: the room minus the
+ * transport, halved, minus the gap to the transport. Both sides get the SAME budget.
+ */
+export function playbackBarSideBudget(width: number, fit: PlaybackBarFit): number {
+  return (playbackBarRoom(width) - transportWidth(fit)) / 2 - BAR_GROUP_GAP
+}
+
+/**
+ * How far the centre moves when a side group is wider than its budget and the slot cannot shrink
+ * below it (the old `minWidth` floor): the slots then split the leftover unequally and the
+ * transport shifts by half the difference. 0 means the centre is geometric.
+ */
+export function playbackBarCentreDrift(width: number, host: PlaybackBarHost, fit: PlaybackBarFit): number {
+  const budget = playbackBarSideBudget(width, fit)
+  const left = Math.max(0, leftGroupWidth(host.chip) - budget)
+  const right = Math.max(0, trailingWidth(host.trailing) - budget)
+  return Math.abs(left - right) / 2
+}
+
+/** True when both side groups fit their equal budget, so the centre needs no compromise. */
+export function playbackBarIsCentred(width: number, host: PlaybackBarHost, fit: PlaybackBarFit): boolean {
+  const budget = playbackBarSideBudget(width, fit)
+  return leftGroupWidth(host.chip) <= budget && trailingWidth(host.trailing) <= budget
+}
+
+/**
  * Which controls the row keeps at `width`. The jog goes first, then the frame
  * steps; with a clip held the frame steps go first and the clip pair stays.
+ * A rung is kept only when BOTH sides fit the equal budget around its transport
+ * (the widest side counts twice: the centre is geometric, never pushed).
  */
 export function playbackBarFit(width: number, host: PlaybackBarHost): PlaybackBarFit {
-  const room = playbackBarRoom(width)
   const ladder: readonly PlaybackBarFit[] =
     host.jogIsClip === true
       ? [
@@ -151,7 +177,7 @@ export function playbackBarFit(width: number, host: PlaybackBarHost): PlaybackBa
           { jog: false, step: false },
         ]
   for (const rung of ladder) {
-    if (estimateRowWidth(host, rung) <= room) return rung
+    if (playbackBarIsCentred(width, host, rung)) return rung
   }
   return { jog: host.jogIsClip === true && host.jog, step: false }
 }
