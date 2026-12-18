@@ -5617,6 +5617,22 @@
         "tapTypeName": "Azione al tocco",
         "deviceTypeName": "Dispositivo"
       }
+    },
+    "widget": {
+      "pickDesign": "Scegli un widget",
+      "unsupported": "Aggiorna l'app",
+      "state": {
+        "on": "Acceso",
+        "off": "Spento",
+        "locked": "Chiusa",
+        "unlocked": "Aperta",
+        "open": "Aperto",
+        "closed": "Chiuso",
+        "armed": "Inserito",
+        "disarmed": "Disinserito",
+        "active": "Attivo",
+        "idle": "Inattivo"
+      }
     }
   }
 }

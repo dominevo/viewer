@@ -304,7 +304,7 @@ describe('push kit plugin options', () => {
       const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
       const [phone, watch] = widgetSpecs(options)
       expect(`${options.bundleIdentifier}.${phone.bundleSuffix}`).toBe('app.example.viewer.widgets')
-      expect(phone).toMatchObject({ name: 'DominevoWidgets', platform: 'ios', deploymentTarget: '18.0', folders: ['Widgets'], parentSuffix: null })
+      expect(phone).toMatchObject({ name: 'DominevoWidgets', platform: 'ios', deploymentTarget: '18.0', folders: ['Core', 'WidgetViews', 'Widgets'], parentSuffix: null })
       expect(`${options.bundleIdentifier}.${watch.bundleSuffix}`).toBe('app.example.viewer.watchkitapp.widgets')
       expect(watch).toMatchObject({ name: 'DominevoWatchWidgets', platform: 'watchos', deploymentTarget: '11.0', folders: ['Core', 'WatchCore', 'WatchWidgets'], parentName: 'DominevoWatch' })
       expect(phone.infoPlist.NSExtension).toEqual({ NSExtensionPointIdentifier: 'com.apple.widgetkit-extension' })

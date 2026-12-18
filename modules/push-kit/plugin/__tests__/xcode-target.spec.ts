@@ -339,7 +339,10 @@ describe('the widget extension targets in the project', () => {
       const phase = target.buildPhases.map((p: { value: string }) => objects.PBXSourcesBuildPhase[p.value]).find(Boolean)
       return phase.files.map((f: { comment: string }) => f.comment.split(' ')[0])
     }
-    expect(sourceNames(options.widgetsName)).toEqual(['DominevoWidgets.swift'])
+    // The design widget draws with the shared palette and catalog icons: Core and the renderer compile in too.
+    expect(sourceNames(options.widgetsName)).toEqual(
+      expect.arrayContaining(['DominevoWidgets.swift', 'DominevoDesignWidget.swift', 'WidgetDesignView.swift', 'Palette.generated.swift']),
+    )
     const wrist = sourceNames(options.watchWidgetsName)
     // The complication reads the app's request builders and decoders: WatchCore, and Core under it, compile in too.
     expect(wrist).toEqual(

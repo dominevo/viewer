@@ -5617,6 +5617,22 @@
         "tapTypeName": "Tap action",
         "deviceTypeName": "Device"
       }
+    },
+    "widget": {
+      "pickDesign": "Choose a widget",
+      "unsupported": "Update the app",
+      "state": {
+        "on": "On",
+        "off": "Off",
+        "locked": "Locked",
+        "unlocked": "Unlocked",
+        "open": "Open",
+        "closed": "Closed",
+        "armed": "Armed",
+        "disarmed": "Disarmed",
+        "active": "Active",
+        "idle": "Idle"
+      }
     }
   }
 }

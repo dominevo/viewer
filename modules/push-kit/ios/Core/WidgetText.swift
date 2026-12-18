@@ -1,0 +1,21 @@
+import Foundation
+
+/// The words a widget draws, from the `native.widget.*` catalog.
+public enum WidgetText {
+  public static func pickDesign(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("widget.pickDesign", [:], preferredLanguages: preferredLanguages)
+  }
+
+  public static func unsupported(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("widget.unsupported", [:], preferredLanguages: preferredLanguages)
+  }
+
+  /// A device state in words. A state the catalog has no word for is shown as the hub spelled it; a missing state is
+  /// the dash.
+  public static func state(_ state: String?, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    guard let state, !state.isEmpty else { return WidgetFormatter.dash }
+    let key = "widget.state.\(state)"
+    let word = NativeText.text(key, [:], preferredLanguages: preferredLanguages)
+    return word == key ? state : word
+  }
+}

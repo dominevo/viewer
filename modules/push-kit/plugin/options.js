@@ -462,7 +462,7 @@ function widgetSpecs(options) {
     specs.push({
       name: options.widgetsName,
       bundleSuffix: options.widgetsBundleSuffix,
-      folders: ["Widgets"],
+      folders: ["Core", "WidgetViews", "Widgets"],
       infoPlist: widgetInfoPlist(options, options.widgetsName),
       platform: "ios",
       deploymentTarget: options.widgetsDeploymentTarget,
