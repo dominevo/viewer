@@ -52,6 +52,11 @@ describe('Wall tablet wiring (planning#1356)', () => {
     expect(grid.match(/ScreenOrientation\.lockAsync\(/g)).toHaveLength(1)
     expect(grid).toMatch(/shouldRestorePortraitLock\([^)]*\)\) \{\s*void ScreenOrientation\.lockAsync/)
   })
+  it('both screens feed the tablet idiom into the decision', () => {
+    expect(wall).toContain('tabletIdiom: deviceIsTabletIdiom() }')
+    expect(grid).toContain('const tabletIdiom = tab !== undefined && deviceIsTabletIdiom()')
+    expect(grid).toContain("isWeb: Platform.OS === 'web', tabletIdiom })")
+  })
 })
 
 describe('the tablet idiom on the Wall (planning#1356: iPad mini, 744 pt, under the 768 floor)', () => {
