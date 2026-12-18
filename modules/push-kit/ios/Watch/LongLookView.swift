@@ -125,16 +125,23 @@ private struct LongLookPane: View {
   }
 }
 
-/// The frames of a GIF on a timer, the probe scene's pattern; it advances only while its page is the selected one.
+/// The frames of a GIF at 8 fps. The ticking task exists only while its page is the selected one, and it ends with the
+/// view (the scene ending clears the frames, which removes it): nothing runs off-page.
 private struct GifFramesView: View {
   let frames: [CGImage]
   let isSelected: Bool
   @State private var frame = 0
-  private let ticker = Timer.publish(every: 0.125, on: .main, in: .common).autoconnect()
 
   var body: some View {
     Image(decorative: frames[frame % frames.count], scale: 1).resizable().scaledToFit()
-      .onReceive(ticker) { _ in if isSelected { frame += 1 } }
+      .task(id: isSelected) {
+        guard isSelected else { return }
+        while !Task.isCancelled {
+          try? await Task.sleep(nanoseconds: 125_000_000)
+          if Task.isCancelled { break }
+          frame += 1
+        }
+      }
   }
 }
 

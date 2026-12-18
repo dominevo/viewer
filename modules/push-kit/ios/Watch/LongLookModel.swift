@@ -103,6 +103,8 @@ final class LongLookModel: ObservableObject {
     let keys = snapshot.userInfo.keys.compactMap { $0 as? String }.sorted().joined(separator: ",")
     log.notice("long look attachments=\(snapshot.attachmentURLs.count, privacy: .public) tiles=\(model.tiles.count, privacy: .public) keys=\(keys, privacy: .public)")
     task = Task { await open(model, attachments: snapshot.attachmentURLs) }
+    // A GIF that is selected from the start gets no pager change (a lone tile has no pager): start it here.
+    if let id = WatchTilePolicy.selectedAtOpenFetch(model) { upgradePane(id) }
   }
 
   /// Leaving the Live page stops the session: it is closed within the hub's idle window at the latest.
@@ -122,12 +124,14 @@ final class LongLookModel: ObservableObject {
     task = nil
     fetches.values.forEach { $0.cancel() }
     fetches = [:]
+    gifFrames = [:]
   }
 
   /// A tap on a tile that failed asks again; a gone, disabled or unpaired tile never does, and a tile already loading
   /// is not asked twice. The task is kept so the scene ending cancels it.
   func retry(_ id: String) {
-    guard let tile = tiles.tile(id: id), WatchTilePolicy.retries(state(of: id)), board.begin(id) else { return }
+    guard let tile = tiles.tile(id: id), WatchTilePolicy.startsOnTap(tile.kind, state: state(of: id)), board.begin(id)
+    else { return }
     fetches[id] = Task { [weak self] in
       await self?.request(tile)
       self?.fetches[id] = nil
@@ -137,10 +141,12 @@ final class LongLookModel: ObservableObject {
   /// A still that came as a thumbnail gets its pane-sized picture the first time it is selected.
   func upgradePane(_ id: String) {
     // A GIF is fetched the first time it is selected; a failed one is retried by a tap, not by selecting it again.
-    if let tile = tiles.tile(id: id), WatchTilePolicy.fetchesOnSelection(tile.kind), board.begin(id) {
-      fetches[id] = Task { [weak self] in
-        await self?.requestGif(tile)
-        self?.fetches[id] = nil
+    if let tile = tiles.tile(id: id), WatchTilePolicy.fetchesOnSelection(tile.kind) {
+      if WatchTilePolicy.startsOnSelection(tile.kind, state: state(of: id)), board.begin(id) {
+        fetches[id] = Task { [weak self] in
+          await self?.requestGif(tile)
+          self?.fetches[id] = nil
+        }
       }
       return
     }
@@ -242,5 +248,5 @@ final class LongLookModel: ObservableObject {
 
   nonisolated private static func decode(_ data: Data) async -> DecodedStill? { LongLookImages.decode(data) }
 
-  nonisolated private static func decodeGif(_ data: Data) async -> [CGImage] { LongLookImages.decodeGif(data) }
+  nonisolated private static func decodeGif(_ data: Data) async -> [CGImage] { WatchGifDecoder.decode(data) }
 }

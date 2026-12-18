@@ -211,12 +211,39 @@ final class WatchLongLookTests: XCTestCase {
 
   func testGifFramePlanKeepsAnimationsWithinBudgetAndFallsBackToOneFrame() throws {
     let plan = try XCTUnwrap(WatchTilePolicy.gifFramePlan(frameCount: 60, width: 480, height: 270))
-    XCTAssertEqual(plan.frameIndices.count, GifDecodePlan.maxFrames)
-    XCTAssertLessThanOrEqual(plan.decodedBytes(width: 480, height: 270), WatchTilePolicy.gifWatchByteBudget)
+    XCTAssertGreaterThan(plan.frameIndices.count, 1)
+    XCTAssertLessThanOrEqual(plan.frameIndices.count, WatchTilePolicy.gifMaxFrames)
+    XCTAssertLessThanOrEqual(plan.decodedBytes, WatchTilePolicy.gifWatchByteBudget, "thinned until it fits")
+    XCTAssertLessThanOrEqual(plan.maxPixelSize, WatchTilePolicy.gifFrameMaxPixels)
+    XCTAssertEqual(plan.frameIndices.first, 0)
+    XCTAssertEqual(plan.frameIndices, plan.frameIndices.sorted())
+    XCTAssertEqual(Set(plan.frameIndices).count, plan.frameIndices.count)
     XCTAssertNil(WatchTilePolicy.gifFramePlan(frameCount: 1, width: 480, height: 270), "one frame is a still")
     XCTAssertNil(WatchTilePolicy.gifFramePlan(frameCount: 0, width: 480, height: 270))
-    XCTAssertNil(
-      WatchTilePolicy.gifFramePlan(frameCount: 30, width: 4000, height: 4000), "over the watch budget: frame 0 only")
+    XCTAssertNil(WatchTilePolicy.gifFramePlan(frameCount: 30, width: 480, height: 270, budget: 100_000))
+  }
+
+  func testAGifThatIsTheDefaultOrTheOnlyTileIsFetchedAtOpen() {
+    let only = WatchLongLook.model(userInfo: info([("GIF", "media/d1/GIF")]))
+    XCTAssertEqual(WatchTilePolicy.selectedAtOpenFetch(only), "m0")
+    let withStill = WatchLongLook.model(userInfo: info(mixed))
+    XCTAssertNil(WatchTilePolicy.selectedAtOpenFetch(withStill), "a still default is fetched by the open itself")
+    XCTAssertNil(WatchTilePolicy.selectedAtOpenFetch(WatchLongLook.model(userInfo: [:])))
+  }
+
+  func testAFailedGifIsRetriedByATapNeverByASelection() {
+    XCTAssertTrue(WatchTilePolicy.startsOnSelection(.gif, state: .idle))
+    XCTAssertTrue(WatchTilePolicy.startsOnTap(.gif, state: .idle), "tapping a GIF never fetched starts it")
+    for state in [WatchTileState.failed, .unreachable] {
+      XCTAssertFalse(WatchTilePolicy.startsOnSelection(.gif, state: state), "a swipe back does not refetch")
+      XCTAssertTrue(WatchTilePolicy.startsOnTap(.gif, state: state))
+    }
+    for state in [WatchTileState.loading, .ready, .gone, .notPaired] {
+      XCTAssertFalse(WatchTilePolicy.startsOnSelection(.gif, state: state))
+      XCTAssertFalse(WatchTilePolicy.startsOnTap(.gif, state: state))
+    }
+    XCTAssertFalse(WatchTilePolicy.startsOnTap(.still, state: .idle), "only a GIF starts from idle")
+    XCTAssertTrue(WatchTilePolicy.startsOnTap(.still, state: .failed))
   }
 
   func testStillsAskForThePaneWidthAndOtherStillsForAThumbnail() throws {

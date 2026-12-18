@@ -27,6 +27,14 @@ public enum WatchTileState: Equatable {
   case notPaired
 }
 
+/// Which GIF frames to decode and at what size.
+public struct WatchGifPlan: Equatable {
+  public let frameIndices: [Int]
+  public let maxPixelSize: Int
+  public let frameBytes: Int
+  public var decodedBytes: Int { frameBytes * frameIndices.count }
+}
+
 public enum WatchTilePolicy {
   /// The kinds this build shows: stills, fetched when the long look opens, live, which waits for a tap, and GIF,
   /// fetched on its first selection. Clip and audio arrive in later phases; until then they stay in the strip, dimmed,
@@ -38,16 +46,45 @@ public enum WatchTilePolicy {
   /// A tile fetched the first time it is selected, never at open: a swipe past it costs nothing.
   public static func fetchesOnSelection(_ kind: MediaTileKind) -> Bool { kind == .gif }
 
-  /// Decoded bytes the watch holds for one animation: under the phone extension's 24 MB, enough for a full 30 frames
-  /// of a 480 x 270 hub-resized GIF (about 15.5 MB).
-  public static let gifWatchByteBudget = 16 * 1024 * 1024
+  /// Whether a tile in this state starts its fetch when it is selected (or tapped): a GIF nobody has asked for yet. A
+  /// failed one is NOT started again by a swipe back; only a tap retries it (`startsOnTap`).
+  public static func startsOnSelection(_ kind: MediaTileKind, state: WatchTileState) -> Bool {
+    fetchesOnSelection(kind) && state == .idle
+  }
 
-  /// The frames to decode for an animation, or nil when it is shown as frame 0 only: a single frame is a still, and a
-  /// plan whose decoded size is over the watch budget is never decoded in full.
-  public static func gifFramePlan(frameCount: Int, width: Int, height: Int) -> GifDecodePlan? {
-    guard frameCount > 1 else { return nil }
-    let plan = GifDecodePlan(sourceFrameCount: frameCount, width: width, height: height)
-    return plan.decodedBytes(width: width, height: height) <= gifWatchByteBudget ? plan : nil
+  /// A tap fetches a tile that failed, and a GIF that was never fetched.
+  public static func startsOnTap(_ kind: MediaTileKind, state: WatchTileState) -> Bool {
+    retries(state) || startsOnSelection(kind, state: state)
+  }
+
+  /// Decoded bytes the watch holds for one animation, all frames together. The long look shares the watch's small
+  /// memory limit with the response body and the published copy, so the frames get a modest share.
+  public static let gifWatchByteBudget = 8 * 1024 * 1024
+  /// The longest side of a GIF frame, as the pane's still: twice the widest screen.
+  public static let gifFrameMaxPixels = 420
+  public static let gifMaxFrames = 30
+
+  /// The frames to decode for an animation, or nil when it is shown as frame 0 only: a single frame is a still, and
+  /// the budget must hold at least two. Frames are spread evenly over the clip and thinned until they fit.
+  public static func gifFramePlan(
+    frameCount: Int, width: Int, height: Int, budget: Int = gifWatchByteBudget
+  ) -> WatchGifPlan? {
+    guard frameCount > 1, width > 0, height > 0 else { return nil }
+    let longest = max(width, height)
+    let scale = min(Double(gifFrameMaxPixels) / Double(longest), 1)
+    let frameBytes = max(Int((Double(width) * scale).rounded(.up) * (Double(height) * scale).rounded(.up) * 4), 1)
+    let kept = min(frameCount, gifMaxFrames, budget / frameBytes)
+    guard kept > 1 else { return nil }
+    return WatchGifPlan(
+      frameIndices: (0..<kept).map { $0 * frameCount / kept }, maxPixelSize: min(longest, gifFrameMaxPixels),
+      frameBytes: frameBytes)
+  }
+
+  /// The tile a freshly opened long look fetches at once because it is selected from the start, or nil. A GIF that is
+  /// the default (or the only) tile never gets a pager selection change, so the open itself starts it.
+  public static func selectedAtOpenFetch(_ model: MediaTileModel) -> String? {
+    guard let id = model.defaultID, let tile = model.tile(id: id), fetchesOnSelection(tile.kind) else { return nil }
+    return id
   }
 
   /// A tile that is fetched when the long look opens (the lazy kinds wait for their first selection; live waits for a
