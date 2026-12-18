@@ -28,8 +28,12 @@ struct WatchHomeView: View {
         resolveLink()
       }
       return
-    case .open(let id): path.append(.linkedDevice(id))
-    case .home: break
+    case .open(let id):
+      // The same link twice is one page, as before.
+      if path.last != .linkedDevice(id) { path.append(.linkedDevice(id)) }
+    case .home:
+      // A link that lands on the home closes the page an earlier link opened.
+      if case .linkedDevice = path.last { path.removeLast() }
     }
     pendingLink = nil
   }
