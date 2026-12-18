@@ -5,6 +5,8 @@ import SwiftUI
 struct WatchHomeView: View {
   @StateObject private var model = WatchHomeModel()
   @ObservedObject private var favourites = WatchFavouritesModel.shared
+  @ObservedObject private var pairing = WatchPairingStatus.shared
+  @Environment(\.scenePhase) private var scenePhase
   @State private var liveSession: WatchFullScreenLive?
   /// A complication's link not yet answered (the first read is still going), and the device row it opened.
   @State private var pendingLink: (target: WatchDeepLink.Target, since: Date)?
@@ -62,6 +64,14 @@ struct WatchHomeView: View {
       model.refresh()
     }
     .onDisappear { model.sceneEnded() }
+    // The phone pairs the watch while the home is open: the pairing flag, not only appearing, starts the refresh.
+    .onChange(of: pairing.paired) {
+      if WatchHomeRefresh.shouldRefresh(on: .pairingChanged, load: model.load) { model.refresh() }
+    }
+    .onChange(of: scenePhase) { _, phase in
+      guard phase == .active, WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: model.load) else { return }
+      model.refresh()
+    }
     .onOpenURL { url in
       guard let target = WatchDeepLink.parse(url) else { return }
       pendingLink = (target, Date())

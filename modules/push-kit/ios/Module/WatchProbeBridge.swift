@@ -45,9 +45,12 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     // What the watch last said about its pairing is the latest application context, which JS only hears when it
     // arrives: a JS that subscribes later (or re-activates) is told again.
     if session.activationState == .activated { deliverPairingState(session) }
+    // Before activation completes `isWatchAppInstalled` reads false (or stale): paired, installed and reachable are
+    // reported only from an activated session, and the `watch-state` event sent when activation completes corrects JS.
+    let activated = session.activationState == .activated
     return State(
-      supported: true, paired: session.isPaired, installed: session.isWatchAppInstalled, reachable: session.isReachable,
-      activated: session.activationState == .activated)
+      supported: true, paired: activated && session.isPaired, installed: activated && session.isWatchAppInstalled,
+      reachable: activated && session.isReachable, activated: activated)
   }
 
   private func deliverPairingState(_ session: WCSession) {

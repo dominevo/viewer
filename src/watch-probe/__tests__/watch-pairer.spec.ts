@@ -256,3 +256,19 @@ describe('createWatchPairer', () => {
     expect(h.run).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('createWatchPairer holds', () => {
+  it('logs why it is holding once, when the reason changes, never on every evaluation', async () => {
+    const h = harness()
+    const pairer = createWatchPairer(h.deps)
+    pairer.setInputs(READY)
+    await flush()
+    pairer.foreground()
+    pairer.foreground()
+    pairer.setLink({ activated: false, installed: false })
+    pairer.setLink({ activated: true, installed: false })
+    pairer.foreground()
+    const lines = vi.mocked(h.deps.info).mock.calls.map(([message]) => message)
+    expect(lines).toEqual(['holding session', 'holding watch-app'])
+  })
+})

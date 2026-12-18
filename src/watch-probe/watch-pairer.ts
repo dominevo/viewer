@@ -73,6 +73,8 @@ export function createWatchPairer(deps: WatchPairerDeps): WatchPairer {
   let working = false
   let failure: PairingFailure | null = null
   let disposed = false
+  // The reason of the last logged hold; null after a decision to pair, so a later hold is told again.
+  let lastHold: string | null = null
 
   const snapshot = (): AutoPairInput => ({
     nowMs: deps.now(),
@@ -124,6 +126,12 @@ export function createWatchPairer(deps: WatchPairerDeps): WatchPairer {
   const evaluate = (manual = false): void => {
     if (disposed || inputs.hub === null || loadedFor !== inputs.hub) return publish()
     const decision = decideAutoPair(snapshot(), manual)
+    // A hold is silent otherwise: say why once per change, so "nothing happened" is explained in the log.
+    const why = decision.pair ? null : decision.why
+    if (why !== lastHold) {
+      lastHold = why
+      if (why !== null) deps.info(`holding ${why}`)
+    }
     publish()
     if (decision.pair) void start(inputs.hub, manual)
   }

@@ -233,6 +233,30 @@ public enum WatchHomeLoad: Equatable {
   case unreachable
 }
 
+/// When the home asks the hub again without the person doing anything. Pairing arrives while the home is already on
+/// screen (the phone pairs the watch by itself), so appearing is not the only moment.
+public enum WatchHomeRefresh {
+  public enum Trigger: Equatable {
+    /// The pairing record appeared or was removed.
+    case pairingChanged
+    /// The watch app came to the foreground.
+    case sceneActive
+  }
+
+  /// A pairing change always refreshes. The foreground retries only a state that can recover by itself (not paired yet,
+  /// hub unreachable, credential refused); a loaded or loading home is left alone, so a wrist raise does not refetch.
+  public static func shouldRefresh(on trigger: Trigger, load: WatchHomeLoad) -> Bool {
+    switch trigger {
+    case .pairingChanged: return true
+    case .sceneActive:
+      switch load {
+      case .notPaired, .unreachable, .unauthorized: return true
+      case .loading, .loaded: return false
+      }
+    }
+  }
+}
+
 /// What a page draws instead of, or with, its rows.
 public enum WatchPageState: Equatable {
   case loading

@@ -5,7 +5,23 @@
  * The config is the hub base URL and the id of the one camera the long-poll watches, on the live plane with the
  * WATCH's own credential (planning#1282). It is never the phone's token or any credential. The base is never logged.
  */
-import type { WatchProbeConfig, WatchProbeResult } from 'dominevo-push-kit'
+import { parseWatchLink } from './watch-auto-pair-policy.js'
+import type { WatchProbeConfig, WatchProbeResult, WatchProbeState } from 'dominevo-push-kit'
+
+/** The sheet's watch state after a `watch-state` event: the link facts through the one parser the auto-pair uses, plus
+ *  the paired and reachable flags. Nothing before activation answered (that answer is fresher than any guess), and any
+ *  other event leaves the state alone. */
+export function applyWatchState(previous: WatchProbeState | null, body: unknown): WatchProbeState | null {
+  const link = parseWatchLink(body)
+  if (previous === null || link === null || typeof body !== 'object' || body === null) return previous
+  return {
+    supported: true,
+    paired: Reflect.get(body, 'paired') === true,
+    installed: link.installed,
+    reachable: Reflect.get(body, 'reachable') === true,
+    activated: link.activated,
+  }
+}
 
 export const WATCH_PROBE_SCOPE = 'watch:probe'
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildProbeConfig, formatProbeResult, hubBaseOf, parseProbeResult, scrubProbeText } from '../watch-probe-model.js'
+import { applyWatchState, buildProbeConfig, formatProbeResult, hubBaseOf, parseProbeResult, scrubProbeText } from '../watch-probe-model.js'
 
 describe('buildProbeConfig', () => {
   it('keeps only the hub origin and the camera id', () => {
@@ -47,5 +47,22 @@ describe('the result the watch sent', () => {
       status: 'pass',
       metrics: [{ name: 'k', value: 'v' }],
     })
+  })
+})
+
+describe('applyWatchState', () => {
+  const first = { supported: true, paired: true, installed: false, reachable: false, activated: false }
+
+  it('lets a watch-state event correct what activation answered before the session was ready', () => {
+    const next = applyWatchState(first, { kind: 'watch-state', paired: true, installed: true, reachable: true, activated: true })
+    expect(next).toEqual({ supported: true, paired: true, installed: true, reachable: true, activated: true })
+  })
+
+  it('keeps the previous state for an event that is not a watch-state', () => {
+    expect(applyWatchState(first, { kind: 'watch-pair-state', paired: true })).toBe(first)
+  })
+
+  it('does not invent a state before activation answered', () => {
+    expect(applyWatchState(null, { kind: 'watch-state', paired: true, installed: true })).toBeNull()
   })
 })

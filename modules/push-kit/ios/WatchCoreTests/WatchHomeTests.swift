@@ -255,4 +255,18 @@ final class WatchHomeTests: XCTestCase {
     }
     XCTAssertEqual(WatchHomeText.text(.rooms, preferredLanguages: ["it"]), "Stanze")
   }
+
+  func testAPairingChangeAlwaysRefreshesTheHome() {
+    for load in [WatchHomeLoad.loading, .loaded, .unauthorized, .notPaired, .unreachable] {
+      XCTAssertTrue(WatchHomeRefresh.shouldRefresh(on: .pairingChanged, load: load), "\(load)")
+    }
+  }
+
+  func testComingToTheForegroundRetriesOnlyWhatIsRecoverable() {
+    XCTAssertTrue(WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: .notPaired))
+    XCTAssertTrue(WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: .unreachable))
+    XCTAssertTrue(WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: .unauthorized))
+    XCTAssertFalse(WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: .loaded))
+    XCTAssertFalse(WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: .loading))
+  }
 }

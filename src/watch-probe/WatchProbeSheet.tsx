@@ -17,6 +17,7 @@ import { SheetModal } from '../components/ui/SheetModal.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import {
+  applyWatchState,
   buildProbeConfig,
   formatProbeResult,
   parseProbeResult,
@@ -50,6 +51,8 @@ export function WatchProbeSheet({ open, onClose }: { readonly open: boolean; rea
       if (cancelled) return
       setState(await kit.activateWatchProbe())
       unsubscribe = kit.subscribeWatchProbeResults((body) => {
+        // The watch's reachability and install state change after activation answered: the sheet follows them.
+        setState((previous) => applyWatchState(previous, body))
         const result = parseProbeResult(body)
         if (result === null) return
         log.info(WATCH_PROBE_SCOPE, formatProbeResult(result))
