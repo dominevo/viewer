@@ -220,6 +220,45 @@ export interface PlaybackBarMetrics {
   readonly fit: PlaybackBarFit
   /** The transport button, and the side segments when shrunk: 36 where it fits, down to 30. */
   readonly button: number
+  /**
+   * True when the transport is at the row's exact centre (equal side slots). False only when
+   * centring would DROP a control the plain sum still fits: the row then keeps the controls and
+   * lays the sides out at their own widths, off-centre.
+   */
+  readonly centred: boolean
+}
+
+/** The two side slot widths: equal when centred, each side's own drawn width otherwise. */
+export function playbackBarSlotWidths(
+  host: PlaybackBarHost,
+  metrics: PlaybackBarMetrics,
+): { readonly start: number; readonly end: number } {
+  if (metrics.centred) {
+    const both = playbackBarSlotWidth(host, metrics.button)
+    return { start: both, end: both }
+  }
+  return {
+    start: leftGroupWidth(host.chip, metrics.button),
+    end: trailingWidth(host.trailing, metrics.button),
+  }
+}
+
+/** The number of transport controls a fit keeps (the jog and the steps are a pair each). */
+function keptControls(fit: PlaybackBarFit): number {
+  return (fit.jog ? 2 : 0) + (fit.step ? 2 : 0)
+}
+
+function fitLadder(host: PlaybackBarHost): readonly PlaybackBarFit[] {
+  return host.jogIsClip === true
+    ? [
+        { jog: host.jog, step: host.step },
+        { jog: host.jog, step: false },
+      ]
+    : [
+        { jog: host.jog, step: host.step },
+        { jog: false, step: host.step },
+        { jog: false, step: false },
+      ]
 }
 
 /**
@@ -238,21 +277,26 @@ export function playbackBarFit(width: number, host: PlaybackBarHost): PlaybackBa
  * kept (smaller) before a control is dropped. Derived from the width, never per device.
  */
 export function playbackBarMetrics(width: number, host: PlaybackBarHost): PlaybackBarMetrics {
-  const ladder: readonly PlaybackBarFit[] =
-    host.jogIsClip === true
-      ? [
-          { jog: host.jog, step: host.step },
-          { jog: host.jog, step: false },
-        ]
-      : [
-          { jog: host.jog, step: host.step },
-          { jog: false, step: host.step },
-          { jog: false, step: false },
-        ]
+  const ladder = fitLadder(host)
+  const floor: PlaybackBarFit = { jog: host.jogIsClip === true && host.jog, step: false }
+  const centred = centredMetrics(width, host, ladder, floor)
+  // Never drop a control the plain sum still fits: if centring costs one, keep the controls at the
+  // standard size and let the sides sit at their own widths (the transport is then off-centre).
+  const plain = ladder.find((rung) => estimateRowWidth(host, rung) <= playbackBarRoom(width)) ?? floor
+  if (keptControls(centred.fit) >= keptControls(plain)) return centred
+  return { fit: plain, button: BAR_BUTTON, centred: false }
+}
+
+function centredMetrics(
+  width: number,
+  host: PlaybackBarHost,
+  ladder: readonly PlaybackBarFit[],
+  floor: PlaybackBarFit,
+): PlaybackBarMetrics {
   for (const rung of ladder) {
     for (let button = BAR_BUTTON; button >= BAR_BUTTON_MIN; button--) {
-      if (playbackBarIsCentred(width, host, rung, button)) return { fit: rung, button }
+      if (playbackBarIsCentred(width, host, rung, button)) return { fit: rung, button, centred: true }
     }
   }
-  return { fit: { jog: host.jogIsClip === true && host.jog, step: false }, button: BAR_BUTTON }
+  return { fit: floor, button: BAR_BUTTON, centred: true }
 }

@@ -36,6 +36,7 @@ import {
   playbackBarMetrics,
   playbackBarRoom,
   playbackBarSlotWidth,
+  playbackBarSlotWidths,
   sideWidth,
   trailingWidth,
   transportWidth,
@@ -103,8 +104,8 @@ describe('the measured fit is never wider than the room', () => {
   }
 
   it('paused keeps all five buttons at 375 and 390 pt, the buttons shrunk to the size that fits', () => {
-    expect(playbackBarMetrics(390, FULL_PAUSED)).toEqual({ fit: { jog: true, step: true }, button: 35 })
-    expect(playbackBarMetrics(375, FULL_PAUSED)).toEqual({ fit: { jog: true, step: true }, button: 33 })
+    expect(playbackBarMetrics(390, FULL_PAUSED)).toEqual({ fit: { jog: true, step: true }, button: 35, centred: true })
+    expect(playbackBarMetrics(375, FULL_PAUSED)).toEqual({ fit: { jog: true, step: true }, button: 33, centred: true })
   })
 
   it('a width with room keeps the standard 36 pt button', () => {
@@ -113,7 +114,7 @@ describe('the measured fit is never wider than the room', () => {
   })
 
   it('where even 30 pt cannot hold all five, the +-10 s leave and the three keep the largest size that fits', () => {
-    expect(playbackBarMetrics(320, FULL_PAUSED)).toEqual({ fit: { jog: false, step: true }, button: 35 })
+    expect(playbackBarMetrics(320, FULL_PAUSED)).toEqual({ fit: { jog: false, step: true }, button: 35, centred: true })
   })
 
   it('playing keeps its three buttons at both widths', () => {
@@ -337,7 +338,12 @@ describe('the transport centre is geometric whatever the sides hold (planning#13
       for (const side of sides) {
         it(`${width} pt, ${step ? 'paused' : 'playing'}, chip ${side.chip}, ${side.trailing}: no side pushes the centre`, () => {
           const host = { ...side, jog: true, step }
-          const { fit, button } = playbackBarMetrics(width, host)
+          const { fit, button, centred } = playbackBarMetrics(width, host)
+          // The one case centring would cost a control keeps it off-centre (pinned below).
+          if (!centred) {
+            expect(width === 320 && step && side.chip && side.trailing === 'none').toBe(true)
+            return
+          }
           // The offset is computed from the widths of the groups actually drawn and the slot.
           expect(playbackBarCentreOffset(width, host, fit, button)).toBe(0)
           expect(playbackBarIsCentred(width, host, fit, button)).toBe(true)
@@ -372,6 +378,8 @@ describe('the transport centre is geometric whatever the sides hold (planning#13
     { name: '320, no chip, armed, playing', width: 320, host: { chip: false, jog: true, step: false, trailing: 'armed' }, old: { jog: true, step: false } },
     { name: '390, no chip, armed, paused', width: 390, host: { chip: false, jog: true, step: true, trailing: 'armed' }, old: { jog: true, step: true } },
     { name: '390, chip, split, paused', width: 390, host: { chip: true, jog: true, step: true, trailing: 'split' }, old: { jog: true, step: true } },
+    { name: '320, chip, no trailing, paused', width: 320, host: { chip: true, jog: true, step: true, trailing: 'none' }, old: { jog: true, step: true } },
+    { name: '300, chip, no trailing, playing (on-demand floor)', width: 300, host: { chip: true, jog: true, step: false, trailing: 'none' }, old: { jog: true, step: false } },
     { name: '375, chip, split, paused', width: 375, host: { chip: true, jog: true, step: true, trailing: 'split' }, old: { jog: false, step: true } },
   ] as const
   const kept = (f: { readonly jog: boolean; readonly step: boolean }): number => (f.jog ? 2 : 0) + (f.step ? 2 : 0)
@@ -381,11 +389,16 @@ describe('the transport centre is geometric whatever the sides hold (planning#13
     })
   }
 
-  it('the one conscious loss: 320 pt with the chip drawn and nothing trailing cannot centre all five', () => {
-    // The old bar kept all five here but its transport sat off-centre: a 77-99 pt chip pill on both
-    // sides plus five buttons is wider than the 296 pt row. The centre outranks the +-10 s.
+  it('320 pt with the chip drawn and nothing trailing keeps all five, off-centre, never fewer', () => {
+    // A chip pill on both sides plus five buttons is wider than the 296 pt row, so the centre cannot
+    // hold without dropping the +-10 s. A control the plain sum fits is never dropped: the row keeps
+    // it at the standard size and the sides take their own widths.
     const host = { chip: true, jog: true, step: true, trailing: 'none' } as const
-    expect(playbackBarFit(320, host)).toEqual({ jog: false, step: true })
+    expect(playbackBarMetrics(320, host)).toEqual({ fit: { jog: true, step: true }, button: 36, centred: false })
+    expect(playbackBarSlotWidths(host, playbackBarMetrics(320, host))).toEqual({
+      start: leftGroupWidth(true),
+      end: 0,
+    })
   })
 
   it('all five at the standard 36 pt would put a side past its budget at 390 pt, hence the smaller button', () => {

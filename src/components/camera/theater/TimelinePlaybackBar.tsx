@@ -73,7 +73,8 @@ import {
   playbackBarCompact,
   playbackBarGutter,
   playbackBarMetrics,
-  playbackBarSlotWidth,
+  playbackBarSlotWidths,
+  type PlaybackBarHost,
   type PlaybackBarTrailing,
 } from './playback-bar-fit.js'
 import { PlaybackBarPopover } from './PlaybackBarPopover.js'
@@ -417,20 +418,19 @@ export function TimelinePlaybackBar({
   // this bar, so `ui.width` is the 390 pt reference on a 375 pt phone and priced room it did not have.
   const [rowWidth, setRowWidth] = useState<number | null>(null)
   const barWidth = rowWidth ?? ui.width
-  const { fit, button } = playbackBarMetrics(barWidth, {
+  const barHost: PlaybackBarHost = {
     chip: chipOffered,
     jog: layout.showJog,
     jogIsClip: steppingClips,
     step: layout.showStep,
     trailing,
-  })
+  }
+  const metrics = playbackBarMetrics(barWidth, barHost)
+  const { fit, button } = metrics
   const compact = playbackBarCompact(button)
   const liveWidth = liveSegmentWidth(button)
   const chipWidth = chipSegmentWidth(button)
-  const slotWidth = playbackBarSlotWidth(
-    { chip: chipOffered, jog: layout.showJog, jogIsClip: steppingClips, step: layout.showStep, trailing },
-    button,
-  )
+  const slots = playbackBarSlotWidths(barHost, metrics)
   /** A shrunk segment still reaches the 44 pt hit target through slop. */
   const segmentSlop = Math.ceil((44 - button) / 2)
   const showJog = layout.showJog && fit.jog
@@ -1170,14 +1170,14 @@ export function TimelinePlaybackBar({
       >
         <View
           testID={SLOT_START_TEST_ID}
-          style={[styles.slot, styles.slotStart, { width: slotWidth }]}
+          style={[styles.slot, styles.slotStart, { width: slots.start }]}
         >
           {leftGroup}
         </View>
         {centreEl}
         <View
           testID={SLOT_END_TEST_ID}
-          style={[styles.slot, styles.slotEnd, { width: slotWidth }]}
+          style={[styles.slot, styles.slotEnd, { width: slots.end }]}
         >
           {trailingEl}
         </View>
