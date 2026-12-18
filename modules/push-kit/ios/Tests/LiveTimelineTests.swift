@@ -42,6 +42,19 @@ final class LiveTimelineTests: XCTestCase {
     XCTAssertTrue(timeline.isFinished)
   }
 
+  func testTheSlowestGapNamesTheDtlsWait() {
+    let timeline = LiveTimeline(tapAt: tap, deviceId: 7)
+    _ = timeline.mark("offer-sent", at: at(500))
+    _ = timeline.mark("answer-received", at: at(1000))
+    _ = timeline.mark("ice-connected", at: at(1800), detail: ["pair": "host"])
+    _ = timeline.mark("dtls-connected", at: at(7800))
+    let lines = timeline.mark("first-frame", at: at(8000))
+    let summary = lines[1].metadata
+    XCTAssertEqual(summary["slowest"], "ice-connected>dtls-connected")
+    XCTAssertEqual(summary["slowestMs"], "6000")
+    XCTAssertEqual(summary["t_dtls_connected"], "7800")
+  }
+
   func testNothingIsRecordedAfterTheSummary() {
     let timeline = LiveTimeline(tapAt: tap)
     _ = timeline.mark("first-frame", at: at(100))

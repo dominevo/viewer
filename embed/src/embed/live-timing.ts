@@ -16,6 +16,7 @@ export type LiveTimingStep =
   | 'offer-sent'
   | 'answer-received'
   | 'ice-connected'
+  | 'dtls-connected'
   | 'first-frame'
   | 'retry'
   | 'failure'
@@ -37,9 +38,11 @@ export interface LiveTimingReporter {
   answerReceived(ms: number): void
   /** ICE reached connected. Once. */
   iceConnected(detail?: LiveTimingDetail): void
+  /** The peer connection reached `connected`, which needs DTLS done (ICE alone does not). Once. */
+  dtlsConnected(detail?: LiveTimingDetail): void
   /** The first picture was presented. Once. */
   firstFrame(detail?: LiveTimingDetail): void
-  /** A step failed, named by `step` (`offer`, `ice`, `player`). Every failure is reported. */
+  /** A step failed, named by `step` (`offer`, `ice`, `dtls`, `player`). Every failure is reported. */
   failure(step: string, detail?: LiveTimingDetail): void
 }
 
@@ -53,6 +56,7 @@ export function createLiveTimingReporter(deps: LiveTimingDeps): LiveTimingReport
   let offers = 0
   let answered = false
   let connected = false
+  let dtls = false
   let framed = false
   const emit = (step: LiveTimingStep, detail: LiveTimingDetail = {}): void => {
     deps.post({ step, at: deps.now(), deviceId: deps.deviceId, detail })
@@ -72,6 +76,11 @@ export function createLiveTimingReporter(deps: LiveTimingDeps): LiveTimingReport
       if (connected) return
       connected = true
       emit('ice-connected', detail)
+    },
+    dtlsConnected(detail) {
+      if (dtls) return
+      dtls = true
+      emit('dtls-connected', detail)
     },
     firstFrame(detail) {
       if (framed) return
@@ -195,16 +204,21 @@ export function selectedPair(report: { forEach(cb: (entry: StatsEntry) => void):
 /** The part of a peer connection this watches; a real `RTCPeerConnection` satisfies it. */
 export interface WatchedPeer {
   readonly iceConnectionState: string
-  addEventListener(type: 'iceconnectionstatechange', listener: () => void): void
+  readonly connectionState: string
+  addEventListener(type: 'iceconnectionstatechange' | 'connectionstatechange', listener: () => void): void
   getStats(): Promise<{ forEach(cb: (entry: StatsEntry) => void): void }>
 }
 
 const watchedPeers = new WeakSet<object>()
 
-/** Report ICE reaching connected (with the pair) and ICE going down. A peer is watched once, however often it is handed in. */
+/**
+ * Report ICE reaching connected (with the pair), ICE going down, and the peer reaching `connected` (DTLS done, which
+ * ICE alone does not say). A peer is watched once, however often it is handed in.
+ */
 export function watchPeer(pc: WatchedPeer, reporter: LiveTimingReporter): void {
   if (watchedPeers.has(pc)) return
   watchedPeers.add(pc)
+  let iceFailed = false
   const onState = (): void => {
     const state = pc.iceConnectionState
     if (state === 'connected' || state === 'completed') {
@@ -214,11 +228,19 @@ export function watchPeer(pc: WatchedPeer, reporter: LiveTimingReporter): void {
       )
     } else if (state === 'failed') {
       // `disconnected` is often transient and recovers by itself: it is not a failure, so it is not reported.
+      iceFailed = true
       reporter.failure('ice', { state })
     }
   }
+  const onConnectionState = (): void => {
+    const state = pc.connectionState
+    if (state === 'connected') reporter.dtlsConnected()
+    else if (state === 'failed' && !iceFailed) reporter.failure('dtls', { state })
+  }
   pc.addEventListener('iceconnectionstatechange', onState)
+  pc.addEventListener('connectionstatechange', onConnectionState)
   onState()
+  onConnectionState()
 }
 
 /** The part of a video element the first picture is read from. */

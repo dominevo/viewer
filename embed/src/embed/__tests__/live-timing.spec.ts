@@ -46,6 +46,8 @@ describe('reporter', () => {
     reporter.answerReceived(50)
     reporter.iceConnected({ pair: 'relay' })
     reporter.iceConnected({ pair: 'host' })
+    reporter.dtlsConnected()
+    reporter.dtlsConnected()
     reporter.firstFrame({ width: 640, height: 360 })
     reporter.firstFrame({ width: 1, height: 1 })
     reporter.failure('ice', { state: 'failed' })
@@ -53,12 +55,13 @@ describe('reporter', () => {
     expect(bodies.map((b) => b.step)).toEqual([
       'answer-received',
       'ice-connected',
+      'dtls-connected',
       'first-frame',
       'failure',
       'failure',
     ])
     expect(bodies[0]?.detail).toEqual({ ms: 120 })
-    expect(bodies[3]?.detail).toEqual({ state: 'failed', step: 'ice' })
+    expect(bodies[4]?.detail).toEqual({ state: 'failed', step: 'ice' })
   })
 })
 
@@ -125,19 +128,59 @@ describe('selectedPair', () => {
 })
 
 describe('watchPeer', () => {
-  function fakePeer(state: string, entries: object[] = []): WatchedPeer & { fire: (s: string) => void } {
-    let listener: () => void = () => undefined
+  function fakePeer(
+    state: string,
+    entries: object[] = [],
+    connection = 'new',
+  ): WatchedPeer & { fire: (s: string) => void; fireConnection: (s: string) => void } {
+    const listeners: Record<string, () => void> = {}
     const peer = {
       iceConnectionState: state,
-      addEventListener: (_t: 'iceconnectionstatechange', l: () => void) => void (listener = l),
+      connectionState: connection,
+      addEventListener: (t: string, l: () => void) => void (listeners[t] = l),
       getStats: async () => ({ forEach: (cb: (e: never) => void) => entries.forEach((e) => cb(e as never)) }),
       fire(s: string) {
         ;(peer as { iceConnectionState: string }).iceConnectionState = s
-        listener()
+        listeners.iceconnectionstatechange?.()
+      },
+      fireConnection(s: string) {
+        ;(peer as { connectionState: string }).connectionState = s
+        listeners.connectionstatechange?.()
       },
     }
     return peer
   }
+
+  it('reports dtls-connected once, only when connectionState is connected', () => {
+    const { bodies, reporter } = recorder()
+    const peer = fakePeer('connected', [], 'connecting')
+    watchPeer(peer, reporter)
+    expect(bodies.some((b) => b.step === 'dtls-connected')).toBe(false)
+    peer.fireConnection('connected')
+    peer.fireConnection('connected')
+    expect(bodies.filter((b) => b.step === 'dtls-connected')).toHaveLength(1)
+  })
+
+  it('reports dtls-connected at once when the peer is already connected', () => {
+    const { bodies, reporter } = recorder()
+    watchPeer(fakePeer('new', [], 'connected'), reporter)
+    expect(bodies.map((b) => b.step)).toEqual(['dtls-connected'])
+  })
+
+  it('reports a dtls failure, unless ICE already failed', () => {
+    const first = recorder()
+    const peer = fakePeer('checking')
+    watchPeer(peer, first.reporter)
+    peer.fireConnection('failed')
+    expect(first.bodies.at(-1)).toMatchObject({ step: 'failure', detail: { step: 'dtls', state: 'failed' } })
+
+    const second = recorder()
+    const iceDown = fakePeer('checking')
+    watchPeer(iceDown, second.reporter)
+    iceDown.fire('failed')
+    iceDown.fireConnection('failed')
+    expect(second.bodies.filter((b) => b.step === 'failure')).toHaveLength(1)
+  })
 
   it('reports ICE connected with the selected pair, and a failure when it goes down', async () => {
     const { bodies, reporter } = recorder()
@@ -164,7 +207,7 @@ describe('watchPeer', () => {
     const add = vi.spyOn(peer, 'addEventListener')
     watchPeer(peer, reporter)
     watchPeer(peer, reporter)
-    expect(add).toHaveBeenCalledTimes(1)
+    expect(add).toHaveBeenCalledTimes(2)
   })
 })
 

@@ -28,7 +28,8 @@ public final class LiveTimeline {
   }
 
   static let pageSteps: Set<String> = [
-    "embed-boot", "offer-sent", "answer-received", "ice-connected", "first-frame", "retry", "failure",
+    "embed-boot", "offer-sent", "answer-received", "ice-connected", "dtls-connected", "first-frame", "retry",
+    "failure",
   ]
   /// Detail keys a page step may carry: everything else is dropped, so a stray field never reaches a log.
   static let detailKeys: Set<String> = [
