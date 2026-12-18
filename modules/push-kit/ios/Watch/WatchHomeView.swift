@@ -95,12 +95,31 @@ private func sectionTitle(_ section: WatchHomeSection) -> String {
 
 /// A block of the grid: the section's symbol over its name.
 private struct SectionBlock: View {
-  let symbol: String
+  /// An SF Symbol, or (a room) the hub's catalog icon key.
+  enum Icon {
+    case symbol(String)
+    case catalog(String)
+  }
+
+  let icon: Icon
   let title: String
+
+  init(symbol: String, title: String) {
+    icon = .symbol(symbol)
+    self.title = title
+  }
+
+  init(catalogKey: String, title: String) {
+    icon = .catalog(catalogKey)
+    self.title = title
+  }
 
   var body: some View {
     VStack(spacing: 4) {
-      Image(systemName: symbol).font(.title3).foregroundStyle(Color.accentColor)
+      switch icon {
+      case .symbol(let name): Image(systemName: name).font(.title3).foregroundStyle(Color.accentColor)
+      case .catalog(let key): CatalogGlyph(key: key).foregroundStyle(Color.accentColor)
+      }
       Text(title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
     }
     .frame(maxWidth: .infinity, minHeight: 64)
@@ -304,7 +323,7 @@ private struct CamerasPage: View {
   }
 }
 
-/// The rooms as blocks: a tap opens the room's device list. The symbol is generic until the hub gives the room icon.
+/// The rooms as blocks: a tap opens the room's device list. Each block draws the room's own icon from the hub.
 private struct RoomsPage: View {
   @ObservedObject var model: WatchHomeModel
   @ObservedObject var favourites: WatchFavouritesModel
@@ -317,7 +336,7 @@ private struct RoomsPage: View {
     ) {
       ForEach(list) { room in
         NavigationLink { RoomDetail(model: model, favourites: favourites, room: room) } label: {
-          SectionBlock(symbol: "square.split.bottomrightquarter.fill", title: room.name)
+          SectionBlock(catalogKey: room.icon, title: room.name)
         }
         .buttonStyle(.plain)
       }

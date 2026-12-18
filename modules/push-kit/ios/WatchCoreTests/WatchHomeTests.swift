@@ -35,6 +35,14 @@ final class WatchHomeTests: XCTestCase {
     XCTAssertEqual(sections.rooms, [WatchRoom(id: "kitchen", name: "Kitchen", deviceIds: [7, 3])])
   }
 
+  func testRoomsCarryTheHubsIconAndAnUnknownOrMissingOneIsTheMapPin() {
+    let data = envelope(
+      #"{"cameras":[],"devices":[],"locations":[{"id":"a","name":"A","icon":"house","deviceIds":[]},{"id":"b","name":"B","icon":"no-such-icon-xyz","deviceIds":[]},{"id":"c","name":"C","deviceIds":[]},{"id":"d","name":"D","icon":7,"deviceIds":[]}]}"#)
+    guard case .sections(let sections) = WatchTilesWire.decodeSections(status: 200, data: data) else { return XCTFail("no sections") }
+    XCTAssertEqual(sections.rooms.map(\.icon), ["house", "map-pin", "map-pin", "map-pin"])
+    XCTAssertTrue(CatalogIcons.contains(WatchRoomIcon.fallbackKey))
+  }
+
   func testSectionsAnswersByStatus() {
     XCTAssertEqual(WatchTilesWire.decodeSections(status: 403, data: Data()), .unauthorized)
     XCTAssertEqual(WatchTilesWire.decodeSections(status: 404, data: Data()), .unauthorized)

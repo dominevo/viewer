@@ -206,16 +206,30 @@ public enum WatchTilesAnswer: Equatable {
   case unpaired
 }
 
+/// The icon a room draws: the hub's icon-catalog key (`TileLocation.icon`), drawn from the same generated catalog paths
+/// the notification controls use. A key this build does not have, or none, is the map pin the hub itself falls back to.
+public enum WatchRoomIcon {
+  public static let fallbackKey = "map-pin"
+
+  public static func key(_ raw: String?) -> String {
+    guard let raw, CatalogIcons.contains(raw) else { return fallbackKey }
+    return raw
+  }
+}
+
 /// A room: its devices, as ids.
 public struct WatchRoom: Equatable, Identifiable {
   public let id: String
   public let name: String
   public let deviceIds: [Int]
+  /// A catalog key the build can draw (`WatchRoomIcon.key`).
+  public let icon: String
 
-  public init(id: String, name: String, deviceIds: [Int]) {
+  public init(id: String, name: String, deviceIds: [Int], icon: String? = nil) {
     self.id = id
     self.name = name
     self.deviceIds = deviceIds
+    self.icon = WatchRoomIcon.key(icon)
   }
 }
 
@@ -474,7 +488,8 @@ public enum WatchTilesWire {
         guard let raw = entry as? [String: Any], let id = raw["id"] as? String, !id.isEmpty,
           let name = raw["name"] as? String, !name.isEmpty
         else { return nil }
-        return WatchRoom(id: id, name: name, deviceIds: (raw["deviceIds"] as? [Any] ?? []).compactMap(int))
+        return WatchRoom(
+          id: id, name: name, deviceIds: (raw["deviceIds"] as? [Any] ?? []).compactMap(int), icon: raw["icon"] as? String)
       }
       return .sections(WatchSections(cameras: cameras.compactMap(int), devices: devices.compactMap(int), rooms: rooms))
     case 401, 403, 404: return .unauthorized
