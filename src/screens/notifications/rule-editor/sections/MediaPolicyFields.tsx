@@ -149,6 +149,14 @@ export function MediaPolicyFields({ media, kind, conditions, onChange }: MediaPo
       ) : null}
 
       <ToggleRow
+        label={t('v2.nc.rules.editor.devicesLabel')}
+        description={t('v2.nc.rules.editor.devicesHint')}
+        value={media.devices !== false}
+        // On is the hub's default: turning it back on REMOVES the field.
+        onValueChange={(next) => patch({ devices: next ? undefined : false })}
+      />
+
+      <ToggleRow
         label={t('v2.nc.rules.editor.gifLabel')}
         description={t('v2.nc.rules.editor.gifHint')}
         value={media.gif === true}

@@ -31,6 +31,7 @@ const ACTIVE_LABEL = 'Active'
 const RESET_DEFAULTS = 'Back to hub defaults'
 const LINKED_LABEL = 'Linked cameras'
 const IMAGE_LABEL = 'Image'
+const DEVICES_LABEL = 'Linked devices'
 const WAKE_LABEL = 'Wake a sleeping battery camera for the picture'
 const TRIGGER_ZONE_LABEL = 'Draw the zone that triggered the rule'
 const SUBJECT_PATH_LABEL = "Show the subject's path"
@@ -452,6 +453,48 @@ describe('media parity controls', () => {
     await press(wake)
     await save()
     expect(mediaOf(log.updates[0])).toEqual({ image: 'clean', wakeSleepingCamera: false })
+  })
+
+  it('"Linked devices" is ON by default and writes nothing; turning it off writes devices:false (planning#1336)', async () => {
+    const log: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
+    const screen = await open(log, true, makeRule({ delivery: 'device-event', conditions: {} }))
+    const devices = switchFor(screen, DEVICES_LABEL)
+    expect(devices instanceof HTMLInputElement && devices.checked).toBe(true)
+    await press(devices)
+    await save()
+    expect(mediaOf(log.updates[0])).toEqual({ image: 'clean', devices: false })
+  })
+
+  it('an untouched rule saves no devices field', async () => {
+    const log: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
+    await open(log, true, makeRule({ delivery: 'device-event', conditions: {} }))
+    await save()
+    expect(mediaOf(log.updates[0])).toEqual({ image: 'clean' })
+  })
+
+  it('a stored devices:false round-trips', async () => {
+    const log: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
+    const screen = await open(
+      log,
+      true,
+      makeRule({ delivery: 'device-event', conditions: {}, media: { image: 'clean', devices: false } }),
+    )
+    const devices = switchFor(screen, DEVICES_LABEL)
+    expect(devices instanceof HTMLInputElement && devices.checked).toBe(false)
+    await save()
+    expect(mediaOf(log.updates[0])).toEqual({ image: 'clean', devices: false })
+  })
+
+  it('turning "Linked devices" back on REMOVES the field instead of writing true', async () => {
+    const log: HubLog = { updates: [], meAnswered: false, usersAsked: 0 }
+    const screen = await open(
+      log,
+      true,
+      makeRule({ delivery: 'device-event', conditions: {}, media: { image: 'clean', devices: false } }),
+    )
+    await press(switchFor(screen, DEVICES_LABEL))
+    await save()
+    expect(mediaOf(log.updates[0])).toEqual({ image: 'clean' })
   })
 
   it('turning it back on REMOVES the field instead of writing true', async () => {

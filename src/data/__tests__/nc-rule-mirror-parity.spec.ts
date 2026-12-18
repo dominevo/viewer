@@ -110,6 +110,8 @@ function lines(schema: unknown): string[] {
 const AHEAD_OF_PUBLISHED: readonly string[] = [
   // planning#1234: the unlock method stays a plain string (a method the hub adds later must not drop the rule).
   '$.conditions?.lockMethods?[]: string',
+  // planning#1336: the controls reference switch; the hub ships it before the types release that carries it.
+  '$.media?.devices?: boolean',
 ]
 
 /** Published lines an AHEAD entry REPLACES. Action ids (planning #473) replace sequence bindings and inline steps. */

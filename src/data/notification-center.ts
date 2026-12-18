@@ -782,6 +782,11 @@ export const NcMediaPolicySchema = z.object({
    * mirrored here or an edit from the phone would strip it on save.
    */
   wakeSleepingCamera: z.boolean().optional(),
+  /**
+   * Also carry the controls reference, so the notification lists and runs the camera's linked devices (planning#1336).
+   * Absent = on; only an explicit `false` opts out, so it is mirrored here or a phone save would strip the opt-out.
+   */
+  devices: z.boolean().optional(),
 })
 export type NcMediaPolicy = z.infer<typeof NcMediaPolicySchema>
 

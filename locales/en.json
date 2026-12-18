@@ -1663,6 +1663,8 @@
             "onTimeoutHint": "Notify anyway is the safe choice: a slow or offline model never swallows a notification."
           },
           "linkedCamerasLabel": "Linked cameras",
+          "devicesLabel": "Linked devices",
+          "devicesHint": "Show and control the devices linked to the camera in the notification",
           "wakeSleepingCameraLabel": "Wake a sleeping battery camera for the picture",
           "wakeSleepingCameraHint": "Costs battery and waits up to 15 s before the notification is sent.",
           "linkedCamerasHint": "Every linked camera is photographed the moment the sensor fires; offline cameras are left out, and a sleeping battery camera is woken unless the rule opts out below. Mosaic: one image composed from every linked camera. Each: one image per camera where the notifier accepts several, otherwise the first.",

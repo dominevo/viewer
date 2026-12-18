@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.149',
+    date: '2026-12-18',
+    notes: {
+      en: ['Linked devices show in notifications for 24 hours, even without live view.'],
+      it: ['I dispositivi collegati restano nelle notifiche per 24 ore, anche senza live.'],
+    },
+  },
+  {
     version: '0.1.148',
     date: '2026-12-18',
     notes: {

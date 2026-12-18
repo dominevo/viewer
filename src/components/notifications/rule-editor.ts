@@ -962,6 +962,8 @@ export function pruneMediaPolicy(media: NcMediaPolicy, subject: NcMediaPruneSubj
     ...(linkedCamerasApplies(subject.kind) && image !== 'none' && media.wakeSleepingCamera === false
       ? { wakeSleepingCamera: false }
       : {}),
+    // Absent = the linked devices show (planning#1336); only the opt-out is ever written.
+    ...(media.devices === false ? { devices: false } : {}),
   }
 }
 
