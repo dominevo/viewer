@@ -18,15 +18,6 @@ enum MicrophoneAccess {
     try session.setActive(true)
   }
 
-  /// Push-to-talk is half duplex: the watch only records while it talks, so the category is `.record`, which also
-  /// silences the speaker for the time.
-  static func activateTalkSession() throws {
-    let session = AVAudioSession.sharedInstance()
-    try session.setCategory(.record, mode: .default, options: [])
-    try session.setActive(true)
-  }
-
-  static func deactivate() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
 }
 
 /// The microphone as G.711 µ-law at 8 kHz mono: the engine runs at the hardware rate, `AVAudioConverter` resamples to
@@ -50,21 +41,15 @@ final class TalkCapture: @unchecked Sendable {
 
   func start() throws {
     guard !running else { return }
-    try MicrophoneAccess.activateTalkSession()
+    // The session is the live view's (`LiveAudioSession`, held by the talk model): already active, never touched here.
     let input = engine.inputNode
     let inputFormat = input.outputFormat(forBus: 0)
-    guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
-      MicrophoneAccess.deactivate()
-      throw Failure.noInput
-    }
+    guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw Failure.noInput }
     guard
       let target = AVAudioFormat(
         commonFormat: .pcmFormatInt16, sampleRate: Double(WatchTalkWire.sampleRate), channels: 1, interleaved: true),
       let converter = AVAudioConverter(from: inputFormat, to: target)
-    else {
-      MicrophoneAccess.deactivate()
-      throw Failure.noConverter
-    }
+    else { throw Failure.noConverter }
     let emit = onBytes
     let ratio = target.sampleRate / inputFormat.sampleRate
     input.installTap(onBus: 0, bufferSize: 2048, format: inputFormat) { buffer, _ in
@@ -88,7 +73,6 @@ final class TalkCapture: @unchecked Sendable {
       try engine.start()
     } catch {
       input.removeTap(onBus: 0)
-      MicrophoneAccess.deactivate()
       throw error
     }
     running = true
@@ -106,7 +90,7 @@ final class TalkCapture: @unchecked Sendable {
         guard raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) == .began else { return }
         report("interruption")
       },
-      // Our own `setCategory` posts a category change; only a device appearing or leaving is a different microphone.
+      // Only a device appearing or leaving is a different microphone (a category change is not).
       center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: nil) { note in
         let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
         switch raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:)) {
@@ -124,6 +108,5 @@ final class TalkCapture: @unchecked Sendable {
     observers = []
     engine.stop()
     engine.inputNode.removeTap(onBus: 0)
-    MicrophoneAccess.deactivate()
   }
 }

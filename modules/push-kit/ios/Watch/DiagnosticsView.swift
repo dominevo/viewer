@@ -16,6 +16,7 @@ struct DiagnosticsView: View {
         Button(runner.busy ? "Stop" : "Start") {
           if runner.busy { runner.cancel() } else { runner.startAll() }
         }
+        NavigationLink(WatchAudioDebugText.text(.title)) { AudioDebugView() }
         if !runner.busy {
           Button("WebSocket, long-form audio") { runner.startSocket(.longFormPlayback) }
           Button("Battery: 5 min playback") { runner.startBattery(.playback) }

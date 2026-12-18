@@ -61,7 +61,10 @@ final class WatchTalkModel: ObservableObject {
   /// The scene ended or the screen closed: the mic stops and the session is closed.
   func sceneEnded() {
     apply(machine.abort(nil))
+    LiveAudioSession.release(holder)
   }
+
+  private var holder: String { "talk-\(deviceId)" }
 
   private static var nowMs: Double { Date().timeIntervalSince1970 * 1000 }
 
@@ -122,6 +125,9 @@ final class WatchTalkModel: ObservableObject {
           }
         })
       do {
+        // The live view's session, opened on the first press and kept until the scene ends: later presses only start
+        // the engine (no category switch, no `setActive`).
+        try LiveAudioSession.acquire(holder)
         try capture.start()
         self.capture = capture
       } catch {

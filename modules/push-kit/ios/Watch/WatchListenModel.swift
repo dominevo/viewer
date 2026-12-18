@@ -18,7 +18,7 @@ struct WatchLiveAudio: Equatable {
   }
 }
 
-/// Listen to one camera: an `AVPlayer` on the session's HLS audio, started by the viewer's tap. Half duplex with the
+/// Listen to one camera: a `WatchLiveAudioPlayer` on the session's HLS audio, started by the viewer's tap. Half duplex with the
 /// talk button (muted while talking, resumed after), stopped with the session. Audio fetches do not extend the hub
 /// session, so while it plays a `PATCH` keepalive runs next to the frame poll. Logs carry the device id, the route and
 /// a status; never the URL or a token.
@@ -30,9 +30,10 @@ final class WatchListenModel: ObservableObject {
   @Published private(set) var wanted = false
   @Published private(set) var failed = false
   @Published private(set) var noRoute = false
-  private var player: AVPlayer?
+  private var player: WatchLiveAudioPlayer?
   private var playingURL: URL?
-  private var statusObservation: NSKeyValueObservation?
+  private var playingAudio: WatchLiveAudio?
+  private var holder: String { "listen-\(deviceId)" }
   private var keepalive: Task<Void, Never>?
   private var playingSid: String?
   private var failingSince: Date?
@@ -81,13 +82,12 @@ final class WatchListenModel: ObservableObject {
 
   private func start(_ audio: WatchLiveAudio) {
     stopPlayer(reason: "restart")
-    // A long-form `.playback` session routes ONLY to Bluetooth headphones on watchOS (the watch's own speaker is not
-    // offered to it), so the live audio was silent on a bare wrist. `.playAndRecord` plays on the built-in speaker, the
-    // same category the microphone already needs; push-to-talk switches to `.record` and back through `start`.
-    let session = AVAudioSession.sharedInstance()
+    // AVPlayer on watchOS sends network audio to Bluetooth only (the built-in speaker is never offered), so the live
+    // audio was silent on a bare wrist whatever the category. The player here decodes the segments itself and plays
+    // them through AVAudioEngine on the speaker. The session is the live view's one `.playAndRecord` session, shared
+    // with push-to-talk and kept active across mutes (`LiveAudioSession`).
     do {
-      try session.setCategory(.playAndRecord, mode: .default, options: [])
-      try session.setActive(true)
+      try LiveAudioSession.acquire(holder)
     } catch {
       fail("session \(String(describing: error))")
       return
@@ -97,29 +97,22 @@ final class WatchListenModel: ObservableObject {
 
   /// The player, once the session is active.
   private func play(_ audio: WatchLiveAudio) {
-    let item = AVPlayerItem(url: audio.url)
-    let player = AVPlayer(playerItem: item)
     let device = deviceId
-    statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
-      switch item.status {
-      case .readyToPlay:
-        // Confirms on the wrist that the audio track was received and the player has data (the device check).
-        let tracks = item.tracks.count
-        Task { @MainActor in
-          self?.log.notice("device \(device, privacy: .public) listen ready tracks \(tracks, privacy: .public) route \(Self.route(), privacy: .public)")
-        }
-      case .failed:
-        let reason = (item.error as NSError?).map { "\($0.domain) \($0.code)" } ?? "unknown"
-        Task { @MainActor in self?.fail("item \(reason)") }
-      default: break
+    let player = WatchLiveAudioPlayer(deviceId: device, playlist: audio.url) { [weak self] reason in
+      Task { @MainActor in self?.fail(reason) }
+    }
+    player.start { segments in
+      // Confirms on the wrist that segments were received, decoded and queued (the device check).
+      Task { @MainActor [weak self] in
+        self?.log.notice("device \(device, privacy: .public) listen ready segments \(segments, privacy: .public) route \(Self.route(), privacy: .public)")
       }
     }
     self.player = player
     playingURL = audio.url
     playingSid = audio.sid
+    playingAudio = audio
     failingSince = nil
     observeInterruptions()
-    player.play()
     let route = Self.route()
     noRoute = route == "none"
     log.notice("device \(self.deviceId, privacy: .public) listen start route \(route, privacy: .public) \(WatchHubWire.redactedAudio(audio.url), privacy: .public)")
@@ -129,16 +122,16 @@ final class WatchListenModel: ObservableObject {
   private func stopPlayer(reason: String) {
     keepalive?.cancel()
     keepalive = nil
-    statusObservation = nil
     if let interruption { NotificationCenter.default.removeObserver(interruption) }
     interruption = nil
     playingSid = nil
+    playingAudio = nil
+    // The session stays while the viewer still wants the audio (a mute for talk, a reopen): only the player goes.
+    if !wanted { LiveAudioSession.release(holder) }
     guard let player else { return }
-    player.pause()
-    player.replaceCurrentItem(with: nil)
+    player.stop()
     self.player = nil
     playingURL = nil
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     log.notice("device \(self.deviceId, privacy: .public) listen stopped: \(reason, privacy: .public)")
   }
 
@@ -203,7 +196,7 @@ final class WatchListenModel: ObservableObject {
   }
 
   private func interrupted(_ type: AVAudioSession.InterruptionType?, _ options: AVAudioSession.InterruptionOptions?) {
-    guard let player else { return }
+    guard player != nil, let audio = playingAudio else { return }
     switch type {
     case .began:
       log.notice("device \(self.deviceId, privacy: .public) listen interrupted")
@@ -211,8 +204,9 @@ final class WatchListenModel: ObservableObject {
       let resume = options?.contains(.shouldResume) == true && wanted
       log.notice("device \(self.deviceId, privacy: .public) listen interruption ended resume \(resume, privacy: .public)")
       guard resume else { return }
-      try? AVAudioSession.sharedInstance().setActive(true)
-      player.play()
+      // The system stopped the engine: a fresh player at the live edge.
+      stopPlayer(reason: "interruption")
+      start(audio)
     default: break
     }
   }

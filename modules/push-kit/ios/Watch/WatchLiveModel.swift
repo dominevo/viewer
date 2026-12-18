@@ -250,6 +250,6 @@ final class WatchLiveModel: ObservableObject {
 }
 
 /// The hub address that answered the last call of one `authorized` run.
-private final class HubBaseBox: @unchecked Sendable {
+final class HubBaseBox: @unchecked Sendable {
   var url: URL?
 }
