@@ -9,7 +9,7 @@ import { GLASS_BAR, glassBarSegment, SPACING } from '../../../theme/tokens.js'
  *   ( LIVE | speed over quality )   ( -10 step play step +10 )   ( record | v )
  *
  * Its pieces are drawn at fixed points (the `GLASS_BAR` dense 36 pt segments in three 40 pt
- * pills, the 12 pt gutter) and spread with `space-between` — no grow spacers — so the
+ * pills, the 12 pt gutter) and centred by two equal side slots (the transport sits at the row centre) so the
  * row's width is a sum this module can price EXACTLY, with no layout pass and
  * no wrap ladder. The toolbar density setting does not scale this bar: it is
  * the one that has to hold at 375 and 390 pt.
@@ -122,11 +122,15 @@ export function trailingWidth(trailing: PlaybackBarTrailing): number {
   }
 }
 
-/** The row's width at a fit: the three groups and the least gaps between them. */
+/**
+ * The row's width at a fit: the three groups and the least gaps between them. The side slots are
+ * EQUAL (`flex: 1`) with each group's own width as their floor, so a row wider than this sum has
+ * the transport at its exact centre, and one at exactly this sum degrades to the groups' own
+ * widths — no control is dropped for the sake of symmetry.
+ */
 export function estimateRowWidth(host: PlaybackBarHost, fit: PlaybackBarFit): number {
   const trailing = trailingWidth(host.trailing)
-  const gaps = trailing === 0 ? BAR_GROUP_GAP : 2 * BAR_GROUP_GAP
-  return leftGroupWidth(host.chip) + transportWidth(fit) + trailing + gaps
+  return leftGroupWidth(host.chip) + transportWidth(fit) + trailing + 2 * BAR_GROUP_GAP
 }
 
 /**

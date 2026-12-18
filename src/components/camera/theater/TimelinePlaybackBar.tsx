@@ -60,19 +60,23 @@ import { hapticTap } from '../../../lib/haptics.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { useKindPaint } from '../../../../shared/palette.js'
 import { GLASS_BAR, RADIUS, TABULAR, TYPOGRAPHY } from '../../../theme/tokens.js'
+import { glassAccentPaint } from '../../ui/GlassActionBar.js'
 import { GlassPressable } from '../../ui/GlassButton.js'
 import { GlassSurface } from '../../ui/GlassSurface.js'
 import { playbackBarLayout } from './timeline-layout.js'
 import {
   BAR_BUTTON,
   BAR_GLYPH,
+  BAR_GROUP_GAP,
   BAR_PLAY,
   CHIP_SEGMENT,
   EXPORT_CARET,
   EXPORT_FACE,
+  leftGroupWidth,
   LIVE_SEGMENT,
   playbackBarFit,
   playbackBarGutter,
+  trailingWidth,
   type PlaybackBarTrailing,
 } from './playback-bar-fit.js'
 import { PlaybackBarPopover } from './PlaybackBarPopover.js'
@@ -308,6 +312,10 @@ const CHIP_SUB_FONT = 10
 
 /** Which of the bar's dropdowns is open — one at a time. */
 type OpenMenu = 'none' | 'chip' | 'record' | 'export'
+
+/** The two equal side slots of the row (the transport between them is centred). */
+export const SLOT_START_TEST_ID = 'playback-bar-slot-start'
+export const SLOT_END_TEST_ID = 'playback-bar-slot-end'
 
 /** The speed / quality chip. */
 export const CHIP_TEST_ID = 'playback-bar-chip'
@@ -786,12 +794,20 @@ export function TimelinePlaybackBar({
 
   /** LIVE (or go-live): the left half of the glass group. */
   const liveSegment = ((): React.ReactNode => {
+    // The member wears its colour as the group's ONE accent member
+    // (`glassAccentPaint`): a wash of it over the glass, the colour as ink.
+    const accent = glassAccentPaint(
+      layout.leading === 'goLive' ? colors.danger : locked ? colors.primary : paint('live'),
+    )
     const word = (
-      <Text numberOfLines={1} style={[styles.strong, { color: colors.primaryForeground, fontSize: TYPOGRAPHY.size.xs }]}>
+      <Text numberOfLines={1} style={[styles.strong, { color: accent.ink, fontSize: TYPOGRAPHY.size.xs }]}>
         {t('v2.theater.live')}
       </Text>
     )
-    const box = [styles.liveSegment, { width: LIVE_SEGMENT, height: BAR_BUTTON, borderRadius: BAR_BUTTON / 2 }]
+    const box = [
+      styles.liveSegment,
+      { width: LIVE_SEGMENT, height: BAR_BUTTON, borderRadius: BAR_BUTTON / 2, backgroundColor: accent.wash },
+    ]
     if (layout.leading === 'goLive') {
       return (
         /* leading:goLive */
@@ -800,12 +816,12 @@ export function TimelinePlaybackBar({
             hapticTap()
             onGoLive()
           }}
-          style={[...box, { backgroundColor: colors.danger }]}
+          style={box}
           hitSlop={hitSlopFor(BAR_BUTTON)}
           accessibilityRole="button"
           accessibilityLabel={t('v2.theater.goToLive')}
         >
-          <ArrowUp size={12} color={colors.primaryForeground} />
+          <ArrowUp size={12} color={accent.ink} />
           {word}
         </Pressable>
       )
@@ -815,7 +831,7 @@ export function TimelinePlaybackBar({
       // nothing, because there is nothing here it could offer.
       return (
         /* leading:liveBadge, no lock binding */
-        <View style={[...box, { backgroundColor: paint('live') }]} accessibilityRole="text">
+        <View style={box} accessibilityRole="text">
           {word}
         </View>
       )
@@ -827,18 +843,14 @@ export function TimelinePlaybackBar({
           hapticTap()
           onToggleLiveLock()
         }}
-        style={[...box, { backgroundColor: locked ? colors.primary : paint('live') }]}
+        style={box}
         hitSlop={hitSlopFor(BAR_BUTTON)}
         accessibilityRole="button"
         accessibilityState={{ selected: locked }}
         accessibilityLabel={locked ? t('v2.theater.liveLockOn') : t('v2.theater.liveLockOff')}
       >
         {word}
-        {locked ? (
-          <Lock size={12} color={colors.primaryForeground} />
-        ) : (
-          <LockOpen size={12} color={colors.primaryForeground} />
-        )}
+        {locked ? <Lock size={12} color={accent.ink} /> : <LockOpen size={12} color={accent.ink} />}
       </Pressable>
     )
   })()
@@ -873,7 +885,7 @@ export function TimelinePlaybackBar({
               {chipBody}
             </View>
           )}
-          <PlaybackBarPopover open={openMenu === 'chip'} onClose={closeMenu} anchorRef={chipAnchorRef} align="start">
+          <PlaybackBarPopover open={openMenu === 'chip'} onClose={closeMenu} anchorRef={chipAnchorRef}>
             {chipRows}
           </PlaybackBarPopover>
         </View>
@@ -1135,9 +1147,10 @@ export function TimelinePlaybackBar({
 
   const rows = (
     <>
-      {/* ONE row: the three groups spread by `space-between` (no grow spacers).
-          With nothing on the trailing side an empty view holds that end, so the
-          transport sits in the middle of what the left group leaves. */}
+      {/* ONE row: the transport sits at the row's exact centre because the two
+          side slots are EQUAL (`flex: 1`, basis 0) whatever their groups hold —
+          space-between would centre it between two groups of different widths.
+          An empty trailing slot still holds its half. */}
       <View
         onLayout={(e) => {
           const next = e.nativeEvent.layout.width
@@ -1148,9 +1161,19 @@ export function TimelinePlaybackBar({
           { paddingHorizontal: gutter, paddingVertical: ui.space.sm },
         ]}
       >
-        {leftGroup}
+        <View
+          testID={SLOT_START_TEST_ID}
+          style={[styles.slot, styles.slotStart, { minWidth: leftGroupWidth(chipOffered), marginRight: BAR_GROUP_GAP }]}
+        >
+          {leftGroup}
+        </View>
         {centreEl}
-        {trailingEl}
+        <View
+          testID={SLOT_END_TEST_ID}
+          style={[styles.slot, styles.slotEnd, { minWidth: trailingWidth(trailing), marginLeft: BAR_GROUP_GAP }]}
+        >
+          {trailingEl}
+        </View>
       </View>
       {/* The training sheet has no trigger of its own: the caret's menu row opens it. */}
       {trainingCollect?.render({
@@ -1214,8 +1237,11 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
   },
+  /** One of the two EQUAL side slots that pin the transport to the row's centre. */
+  slot: { flex: 1, flexBasis: 0, flexDirection: 'row', alignItems: 'center' },
+  slotStart: { justifyContent: 'flex-start' },
+  slotEnd: { justifyContent: 'flex-end' },
   /** A glass segmented group: the segments side by side over a glass fill. */
   group: {
     flexDirection: 'row',

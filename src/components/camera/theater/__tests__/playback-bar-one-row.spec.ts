@@ -20,6 +20,8 @@ import { TimelineScaleProvider } from '../TimelineScaleProvider.js'
 import {
   EXPORT_MORE_TEST_ID,
   RECORD_TEST_ID,
+  SLOT_END_TEST_ID,
+  SLOT_START_TEST_ID,
   TRAINING_ROW_TEST_ID,
   TimelinePlaybackBar,
   type TimelinePlaybackBarProps,
@@ -279,5 +281,25 @@ describe('the chip shows a speed only where a speed is meaningful', () => {
 
   it('the live edge: no speed line either', () => {
     expect(chipText(mountBar(390, { mode: 'live' }))).not.toContain('×')
+  })
+})
+
+describe('the transport is held at the row centre by two equal side slots (planning#1337)', () => {
+  it('draws the start slot, the transport and the end slot in that order, groups inside the slots', () => {
+    const root = mountBar(390)
+    const start = byId(root, SLOT_START_TEST_ID)!
+    const end = byId(root, SLOT_END_TEST_ID)!
+    const play = root.querySelector('[aria-label="Play"]')!
+    expect(start.contains(byId(root, 'playback-bar-chip'))).toBe(true)
+    expect(end.contains(byId(root, RECORD_TEST_ID))).toBe(true)
+    expect(start.contains(play)).toBe(false)
+    expect(end.contains(play)).toBe(false)
+    expect(start.compareDocumentPosition(play) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(play.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('keeps the end slot with nothing on the trailing side, so the half is still held', () => {
+    const root = mountBar(390, { record: undefined })
+    expect(byId(root, SLOT_END_TEST_ID)).not.toBeNull()
   })
 })
