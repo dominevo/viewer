@@ -18,6 +18,7 @@ import {
   CARD_ACTION_HIT,
   CARD_ACTION_WIDTH,
   CARD_FOOTER_HEIGHT,
+  staleChipCompact,
 } from '../camera-card-metrics.js'
 import { SPACING } from '../../theme/tokens.js'
 import type { CameraInfo } from '../../data/use-cameras.js'
@@ -95,7 +96,21 @@ describe('camera card footer', () => {
     expect(card).not.toMatch(/ChildStateIcons|childStates|use-children-states|KIND_ICON/)
   })
 
-  it('the favourite heart is in the footer bar, with its filled state and label', () => {
+  it('pressing a pill button does not fire the card press', () => {
+    const h = handlers()
+    const { getByLabelText } = mountScreen(card(h))
+    fireEvent.click(getByLabelText('Add to favourites'))
+    expect(h.onPress).not.toHaveBeenCalled()
+  })
+
+  it('the stale chip goes icon-only when the card leaves no room beside the pill', () => {
+    expect(staleChipCompact(null)).toBe(false)
+    expect(staleChipCompact(390)).toBe(false)
+    expect(staleChipCompact(217)).toBe(true)
+    expect(staleChipCompact(180)).toBe(true)
+  })
+
+  it('the favourite heart is in the action pill, with its filled state and label', () => {
     const toggles = vi.fn()
     const { getByLabelText, container } = mountScreen(
       React.createElement(SnapshotOverviewProvider, {

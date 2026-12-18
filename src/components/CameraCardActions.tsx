@@ -69,5 +69,6 @@ export function CameraCardActions({
       onPress: (e) => swallow(e, onOpenControls),
     },
   ]
-  return <GlassActionBar items={items} testID="camera-card-actions" />
+  // `bar`: the darker wash a pill wears over video, so glyphs keep contrast over a bright frame.
+  return <GlassActionBar items={items} variant="bar" testID="camera-card-actions" />
 }

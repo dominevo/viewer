@@ -1,7 +1,9 @@
 /**
- * The camera card footer's one scale (its numbers are the `GLASS_BAR` tokens, planning#1302) (planning#1197): every action lives in ONE tonal bar, the
- * family of the floating Filters / Clips bar — 40 tall, 18 pt glyphs, segments a 44 pt hit wide
- * with the slop lifting the height to 44 — and the footer holds the bar with `SPACING.md` of air.
+ * The camera card's action scale (its numbers are the `GLASS_BAR` tokens, planning#1302) (planning#1197):
+ * every action lives in ONE tonal bar, the family of the floating Filters / Clips bar — 40 tall,
+ * 18 pt glyphs, segments a 44 pt hit wide with the slop lifting the height to 44. The bar itself sits
+ * on the thumbnail (planning#1355); the footer height is still kept equal to the bar plus
+ * `SPACING.md` of air, so the card's height is unchanged by the move.
  */
 import { GLASS_BAR, SPACING } from '../theme/tokens.js'
 
@@ -17,6 +19,24 @@ export const CARD_ACTION_HIT = CARD_ACTION_BAR_HEIGHT + 2 * CARD_ACTION_SLOP
 export const CARD_ACTION_GLYPH = GLASS_BAR.glyph
 /** The footer's own height: the bar and `SPACING.md` above and below. */
 export const CARD_FOOTER_HEIGHT = CARD_ACTION_BAR_HEIGHT + 2 * SPACING.md
+
+/** The action pill's width: three segments, its side padding and the glass edge. */
+export const CARD_ACTION_PILL_WIDTH = 3 * CARD_ACTION_WIDTH + 2 * GLASS_BAR.padX + GLASS_BAR.edge
+/** The inset of every chip pinned to the picture's corners. */
+export const CARD_PICTURE_INSET = SPACING.sm
+/** The top-left row at its widest: refresh chip (24) + gap (4) + stale chip with a three-character age. */
+export const CARD_TOP_LEFT_FULL_WIDTH = 24 + 4 + 52
+
+/**
+ * Whether the stale chip must drop its age and show only the clock: true when the card's measured
+ * width leaves less room left of the action pill than the full top-left row needs. Unmeasured
+ * (`null`) keeps the full chip.
+ */
+export function staleChipCompact(cardWidth: number | null): boolean {
+  if (cardWidth === null) return false
+  const free = cardWidth - 2 * CARD_PICTURE_INSET - CARD_ACTION_PILL_WIDTH - SPACING.sm
+  return free < CARD_TOP_LEFT_FULL_WIDTH
+}
 
 /**
  * The glass action bar's chrome (`GlassActionBar`), shared with the bar-fit arithmetic so a

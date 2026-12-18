@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import {
@@ -29,7 +29,7 @@ import { useScreenActive } from '../hooks/use-screen-active.js'
 import { useCardSnapshotWidth } from '../hooks/use-responsive.js'
 import { SnapshotImage } from './camera/SnapshotImage.js'
 import { MotionBorder } from './camera/MotionBorder.js'
-import { CARD_FOOTER_HEIGHT } from './camera-card-metrics.js'
+import { CARD_FOOTER_HEIGHT, staleChipCompact } from './camera-card-metrics.js'
 import { CameraCardActions } from './CameraCardActions.js'
 import { CameraStatusDot } from './camera/CameraStatusDot.js'
 import { isLiveEdge, shouldRequestSnapshot, type TileCameraState } from './camera/tile-snapshot-gate.js'
@@ -81,6 +81,8 @@ export const CameraCard = React.memo(function CameraCard({
   // The footer's two glyphs are buttons; one layer, opened over the picture.
   const status = useStatusDetail()
   const styles = useMemo(() => makeStyles(colors), [colors])
+  // The picture's measured width: decides whether the stale chip leaves room for the action pill.
+  const [cardWidth, setCardWidth] = useState<number | null>(null)
 
   const isBattery = camera.features.includes(FEATURE.battery)
 
@@ -189,7 +191,11 @@ export const CameraCard = React.memo(function CameraCard({
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
     >
-      <View style={styles.media} testID="camera-card-media">
+      <View
+        style={styles.media}
+        testID="camera-card-media"
+        onLayout={(event) => setCardWidth(event.nativeEvent.layout.width)}
+      >
         <SnapshotImage source={snapshot} deviceId={camera.id} style={StyleSheet.absoluteFill} />
 
         {showLoading ? (
@@ -233,7 +239,9 @@ export const CameraCard = React.memo(function CameraCard({
               })}
             >
               <Clock size={10} color={colors.onPicture} />
-              <Text style={styles.staleChipText}>{formatSnapshotAge(snapshot.ageMs)}</Text>
+              {staleChipCompact(cardWidth) ? null : (
+                <Text style={styles.staleChipText}>{formatSnapshotAge(snapshot.ageMs)}</Text>
+              )}
             </View>
           ) : null}
         </View>
