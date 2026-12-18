@@ -26,7 +26,7 @@ describe('admin-only hub reads', () => {
 
 const REMOTE_READS: readonly RegExp[] = [
   /enabled: enabled && hasRemote && state === 'connected'/,
-  /enabled: enabled && hasRemote && templateId !== null/,
+  /queryKey: rethrow \? \['v2', 'remote-layout', deviceId, 'strict'\]/,
 ]
 
 describe('the remote reads (device.remote, on by default)', () => {
@@ -39,5 +39,7 @@ describe('the remote reads (device.remote, on by default)', () => {
     expect(src).not.toContain('useIsAdmin')
     expect(src).not.toContain("'template'")
     expect(src).toContain("'getLayout'")
+    expect(src).toContain("'mediaPlayerCommands'")
+    expect(src).not.toContain('templateId')
   })
 })

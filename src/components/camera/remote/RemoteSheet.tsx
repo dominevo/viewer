@@ -12,7 +12,7 @@ import { RemoteControl } from '../../../lib/icons.js'
 import { SheetHeader } from '../../ui/SheetHeader.js'
 import { SheetModal } from '../../ui/SheetModal.js'
 import { useMediaPlayerStatus } from '../../../data/use-accessory-controls-ext.js'
-import { remoteFailureText, useRemoteCommands, useRemoteLayout, useRemotePress } from '../../../data/use-remote.js'
+import { remoteFailureText, useRemoteDescription, useRemoteLayout, useRemotePress } from '../../../data/use-remote.js'
 import { fullScreenBottomPad } from '../../FullScreenFrame.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
@@ -34,9 +34,8 @@ export function RemoteSheet({ deviceId, deviceName, onClose }: RemoteSheetProps)
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   const { height: windowHeight } = useWindowDimensions()
-  const commands = useRemoteCommands(deviceId, true)
-  const templateId = commands.data?.layoutTemplateId ?? null
-  const layout = useRemoteLayout(deviceId, templateId, true)
+  const commands = useRemoteDescription(deviceId, true)
+  const layout = useRemoteLayout(deviceId, true)
   const { press, selectSource, failure, detail } = useRemotePress(deviceId)
   const status = useMediaPlayerStatus(deviceId, true)
   const bound = new Set(commands.data?.roles ?? [])

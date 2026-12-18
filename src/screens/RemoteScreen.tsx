@@ -16,7 +16,7 @@ import { EmptyState } from '../components/ui/EmptyState.js'
 import { RemoteKeyPad, REMOTE_SCREEN_MAX_WIDTH } from '../components/camera/remote/RemoteKeyPad.js'
 import { useCanActuate } from '../hooks/use-user-scope.js'
 import { useHasFeature } from '../data/use-me.js'
-import { remoteFailureText, useRemoteCommands, useRemoteLayout, useRemotePress } from '../data/use-remote.js'
+import { remoteFailureText, useRemoteDescription, useRemoteLayout, useRemotePress } from '../data/use-remote.js'
 import { useMediaPlayerStatus, type MediaPlayerStatus } from '../data/use-accessory-controls-ext.js'
 import { RemoteControl } from '../lib/icons.js'
 import { useTheme } from '../theme/theme-provider.js'
@@ -45,14 +45,12 @@ export function RemoteScreen({ deviceId, deviceName }: RemoteScreenProps): React
   const insets = useSafeAreaInsets()
   const canActuate = useCanActuate()
   const hasRemote = useHasFeature('device.remote')
-  const commands = useRemoteCommands(deviceId, true, true)
-  const templateId = commands.data?.layoutTemplateId ?? null
-  const layout = useRemoteLayout(deviceId, templateId, true, true)
+  const commands = useRemoteDescription(deviceId, true, true)
+  const layout = useRemoteLayout(deviceId, true, true)
   const status = useMediaPlayerStatus(deviceId, true)
   const { press, selectSource, failure, detail } = useRemotePress(deviceId)
   const bound = new Set(commands.data?.roles ?? [])
-  const waiting =
-    commands.isLoading || (templateId !== null && layout.isLoading && layout.data == null)
+  const waiting = commands.isLoading || (layout.isLoading && layout.data == null)
   const title = deviceName === '' ? t('v2.accessories.remote') : t('v2.remote.title', { name: deviceName })
   const failed = commands.isError ? commands.error : layout.isError ? layout.error : null
 

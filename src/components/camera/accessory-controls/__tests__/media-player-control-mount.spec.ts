@@ -48,10 +48,14 @@ const IR_HUB = {
   'mediaPlayer.volumeUp': undefined,
   'mediaPlayer.volumeDown': undefined,
   'mediaPlayer.turnOn': undefined,
-  'remote.listCommands': {
-    layoutTemplateId: 'tpl',
-    power: { mode: 'toggle' },
-    commands: [{ role: 'power', custom: false }, { role: 'volume_up', custom: false }],
+  'mediaPlayerCommands.describe': {
+    roles: [
+      { role: 'power', resolution: 'override', label: 'Power' },
+      { role: 'volume_up', resolution: 'native', label: 'Volume up' },
+      { role: 'mute', resolution: 'absent', label: 'Mute' },
+    ],
+    power: 'toggle',
+    sources: [],
   },
   'remote.getLayout': LAYOUT,
   'remote.sendCommand': { status: 'sent', sends: 1 },

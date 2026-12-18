@@ -100,13 +100,17 @@ const LAYOUT = {
 }
 const BOUND = ['power', 'input', 'custom:netflix', 'up', 'left', 'ok', 'right', 'down', 'volume_up', 'volume_down', 'custom:red', 'custom:green', 'custom:yellow', 'custom:blue', 'digit_1', 'digit_2', 'digit_3']
 
+function roleOf(role: string, resolution = 'native', label = role): Record<string, unknown> {
+  return { role, resolution, label }
+}
+
+function describeOf(roles: readonly Record<string, unknown>[], sources: readonly unknown[] = []): Record<string, unknown> {
+  return { roles, power: 'discrete', sources }
+}
+
 function hub(extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    'remote.listCommands': {
-      layoutTemplateId: 'tpl',
-      power: { mode: 'discrete' },
-      commands: BOUND.map((role) => ({ role, custom: role.startsWith('custom:') })),
-    },
+    'mediaPlayerCommands.describe': describeOf(BOUND.map((role) => roleOf(role))),
     'remote.getLayout': LAYOUT,
     'mediaPlayer.getStatus': { state: 'on', assumedFields: [] },
     'remote.sendCommand': { status: 'sent', sends: 1 },
@@ -128,12 +132,7 @@ const SOURCES = [
 
 function sourceHub(extra: Record<string, unknown> = {}): Record<string, unknown> {
   return hub({
-    'remote.listCommands': {
-      layoutTemplateId: 'tpl',
-      power: { mode: 'discrete' },
-      commands: BOUND.map((role) => ({ role, custom: role.startsWith('custom:') })),
-      sources: SOURCES,
-    },
+    'mediaPlayerCommands.describe': describeOf(BOUND.map((role) => roleOf(role)), SOURCES),
     'mediaPlayer.getStatus': { state: 'on', assumedFields: [], source: 'Rai 2' },
     'remote.sendMediaCommand': { status: 'sent', sends: 3 },
     ...extra,
@@ -159,19 +158,15 @@ const COLOUR_LAYOUT = {
 }
 
 const COLOUR_COMMANDS = [
-  { role: 'custom:color_a', custom: true, label: 'A' },
-  { role: 'custom:color_b', custom: true, label: 'B' },
-  { role: 'custom:k_yellow', custom: true, label: 'Yellow' },
-  { role: 'custom:k_blue', custom: true, label: 'Blue' },
+  roleOf('custom:color_a', 'override', 'A'),
+  roleOf('custom:color_b', 'override', 'B'),
+  roleOf('custom:k_yellow', 'override', 'Yellow'),
+  roleOf('custom:k_blue', 'override', 'Blue'),
 ]
 
 function colourHub(): Record<string, unknown> {
   return hub({
-    'remote.listCommands': {
-      layoutTemplateId: 'tpl',
-      power: { mode: 'discrete' },
-      commands: COLOUR_COMMANDS,
-    },
+    'mediaPlayerCommands.describe': describeOf(COLOUR_COMMANDS),
     'remote.getLayout': COLOUR_LAYOUT,
   })
 }
@@ -218,7 +213,7 @@ describe('RemoteScreen without the device.remote feature', () => {
   it('a revoked user is told it is not for the account, never that there is no remote', async () => {
     features.remote = false
     mountScreen(screenFor('TV'), {
-      hub: hub({ 'remote.listCommands': { layoutTemplateId: null, power: { mode: 'discrete' }, commands: [] } }),
+      hub: hub({ 'mediaPlayerCommands.describe': describeOf([]) }),
     })
     await screen.findByTestId('remote-no-access')
     expect(screen.queryByTestId('remote-none')).toBeNull()
@@ -283,6 +278,34 @@ describe('RemoteScreen', () => {
     expect(sends()).toEqual([])
   })
 
+  it('an absent role, or a resolution this app does not know, is not an active key', async () => {
+    mountScreen(screenFor('TV'), {
+      hub: hub({
+        'mediaPlayerCommands.describe': describeOf([
+          roleOf('power'),
+          roleOf('volume_up', 'absent'),
+          roleOf('ok', 'from-the-future'),
+        ]),
+      }),
+    })
+    await screen.findByTestId('remote-key-pw')
+    expect(screen.getByTestId('remote-key-pw').getAttribute('aria-disabled')).not.toBe('true')
+    expect(screen.getByTestId('remote-key-vu').getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getByTestId('remote-key-ok').getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(screen.getByTestId('remote-key-vu'))
+    await act(async () => { await Promise.resolve() })
+    expect(sends()).toEqual([])
+  })
+
+  it('reads the commands from describe and the layout without any linked template; listCommands is never asked', async () => {
+    mountScreen(screenFor('TV'), { hub: hub() })
+    await screen.findByTestId('remote-key-pw')
+    const paths = hubCalls().map((c) => c.path)
+    expect(paths).toContain('mediaPlayerCommands.describe')
+    expect(paths).toContain('remote.getLayout')
+    expect(paths).not.toContain('remote.listCommands')
+  })
+
   it('an unknown power says unknown; a known one says on', async () => {
     mountScreen(screenFor("TV"), {
       hub: (() => { const h = hub(); delete h['mediaPlayer.getStatus']; return h })(),
@@ -305,11 +328,11 @@ describe('RemoteScreen', () => {
 
   it('a device with no remote says so, and a failed list is an error, not "none"', async () => {
     mountScreen(screenFor("TV"), {
-      hub: hub({ 'remote.listCommands': { layoutTemplateId: null, power: { mode: 'discrete' }, commands: [] } }),
+      hub: hub({ 'mediaPlayerCommands.describe': describeOf([]) }),
     })
     await screen.findByTestId('remote-none')
     cleanup()
-    const failing = hub({ 'remote.listCommands': () => { throw new Error('node not answering') } })
+    const failing = hub({ 'mediaPlayerCommands.describe': () => { throw new Error('node not answering') } })
     mountScreen(screenFor("TV"), { hub: failing })
     expect((await screen.findByTestId('remote-error')).textContent).toContain('node not answering')
   })
@@ -349,12 +372,7 @@ describe.skipIf(SHOTS === undefined)('remote shots', () => {
         const colourRow = COLOUR_LAYOUT.buttons.map((b) => ({ ...b, ...r(9, b.col) }))
         mountScreen(screenFor('Living room TV'), {
           hub: hub({
-            'remote.listCommands': {
-              layoutTemplateId: 'tpl',
-              power: { mode: 'discrete' },
-              commands: [...BOUND.map((role) => ({ role, custom: role.startsWith('custom:') })), ...COLOUR_COMMANDS],
-              sources: SOURCES,
-            },
+            'mediaPlayerCommands.describe': describeOf([...BOUND.map((role) => roleOf(role)), ...COLOUR_COMMANDS], SOURCES),
             'mediaPlayer.getStatus': { state: 'on', assumedFields: [], source: 'Rai 2' },
             'remote.getLayout': { ...LAYOUT, rows: 10, buttons: [...LAYOUT.buttons, ...colourRow] },
           }),

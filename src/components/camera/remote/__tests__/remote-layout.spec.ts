@@ -12,7 +12,7 @@ import {
   keyLegend,
   keyName,
   keyPrintsName,
-  parseRemoteCommandList,
+  parseRemoteDescription,
   parseRemoteLayout,
   rowSpanBox,
   slimRows,
@@ -50,35 +50,44 @@ describe('parseRemoteLayout', () => {
   })
 })
 
-describe('parseRemoteCommandList', () => {
-  it('keeps the layout id and the bound roles', () => {
+const roleEntry = (role: string, resolution: string, label = role) => ({ role, resolution, label })
+
+describe('parseRemoteDescription', () => {
+  it('keeps the roles that resolve and the power style', () => {
     expect(
-      parseRemoteCommandList({
-        layoutTemplateId: 'tpl',
-        power: { mode: 'toggle' },
-        commands: [{ role: 'power', custom: false }, { role: 'custom:netflix', custom: true }],
+      parseRemoteDescription({
+        roles: [roleEntry('power', 'override'), roleEntry('volume_up', 'native'), roleEntry('mute', 'own-method')],
+        power: 'toggle',
+        sources: [],
       }),
-    ).toEqual({ layoutTemplateId: 'tpl', roles: ['power', 'custom:netflix'], names: new Map(), sources: [] })
-  })
-  it('has no layout when none is linked, and is null when unreadable', () => {
-    expect(parseRemoteCommandList({ layoutTemplateId: null, commands: [] })).toEqual({
-      layoutTemplateId: null,
-      roles: [],
-      names: new Map(),
+    ).toEqual({
+      roles: ['power', 'volume_up', 'mute'],
+      names: new Map([['power', 'power'], ['volume_up', 'volume_up'], ['mute', 'mute']]),
+      power: 'toggle',
       sources: [],
     })
-    expect(parseRemoteCommandList('nope')).toBeNull()
-    expect(parseRemoteCommandList({ layoutTemplateId: null })).toBeNull()
   })
-})
-
-describe('parseRemoteCommandList names', () => {
-  it('keeps the name of a command by role', () => {
-    const list = parseRemoteCommandList({
-      layoutTemplateId: null,
-      commands: [{ role: 'custom:x', name: 'Red' }, { role: 'custom:y', label: 'Blue' }, { role: 'power' }],
+  it('an absent role, or a resolution it does not know, is not pressable', () => {
+    const parsed = parseRemoteDescription({
+      roles: [roleEntry('power', 'native'), roleEntry('mute', 'absent'), roleEntry('ok', 'later')],
+      power: 'discrete',
+      sources: [],
     })
-    expect(list?.names).toEqual(new Map([['custom:x', 'Red'], ['custom:y', 'Blue']]))
+    expect(parsed?.roles).toEqual(['power'])
+    expect(parsed?.names.has('mute')).toBe(false)
+  })
+  it('an unknown power style is none; an unreadable answer is null, not "no commands"', () => {
+    expect(parseRemoteDescription({ roles: [], power: 'sideways', sources: [] })?.power).toBe('none')
+    expect(parseRemoteDescription('nope')).toBeNull()
+    expect(parseRemoteDescription({ commands: [] })).toBeNull()
+  })
+  it('keeps the name of a role (a custom key)', () => {
+    const parsed = parseRemoteDescription({
+      roles: [roleEntry('custom:x', 'override', 'Red'), roleEntry('power', 'native', 'Power')],
+      power: 'none',
+      sources: [],
+    })
+    expect(parsed?.names.get('custom:x')).toBe('Red')
   })
 })
 
@@ -164,8 +173,20 @@ describe('remote sources', () => {
 
   it('an absent or non-array sources field is none, not an error', () => {
     expect(parseRemoteSources(undefined)).toEqual([])
-    expect(parseRemoteCommandList({ commands: [], layoutTemplateId: null })?.sources).toEqual([])
-    expect(parseRemoteCommandList({ commands: [], sources: raw })?.sources).toHaveLength(3)
+    expect(parseRemoteDescription({ roles: [], power: 'none' })?.sources).toEqual([])
+    expect(parseRemoteDescription({ roles: [], power: 'none', sources: raw })?.sources).toHaveLength(3)
+  })
+
+  it('keeps an infrared source and a declared category, and sorts the code under Inputs', () => {
+    const parsed = parseRemoteSources([
+      { kind: 'ir', id: 'cast', name: 'Cast', category: 'app', payload: { raw: [1] } },
+      { kind: 'sequence', id: 'hdmi', name: 'HDMI', steps: ['source'], category: 'bogus' },
+    ])
+    expect(parsed).toEqual([
+      { kind: 'ir', id: 'cast', name: 'Cast', category: 'app' },
+      { kind: 'sequence', id: 'hdmi', name: 'HDMI', steps: ['source'] },
+    ])
+    expect(sourceSections(parsed).inputs.map((i) => i.id)).toEqual(['cast', 'hdmi'])
   })
 
   it('splits into Channels (by number) and Inputs', () => {

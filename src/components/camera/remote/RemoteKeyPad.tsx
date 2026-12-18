@@ -55,10 +55,10 @@ export interface RemoteKeyPadProps {
   /** Sends the key; resolves `true` when the hub took it (a held key keeps repeating only while it does). */
   readonly onPress: (role: string) => Promise<boolean>
   readonly maxWidth: number
-  /** Command names by role (`RemoteCommandList.names`), for the colour keys. */
+  /** Command names by role (`RemoteDescription.names`), for the colour keys. */
   readonly names?: ReadonlyMap<string, string>
   /**
-   * The declared sources (`RemoteCommandList.sources`); `undefined` while the remote has not answered.
+   * The declared sources (`RemoteDescription.sources`); `undefined` while the remote has not answered.
    * A `source_select` key is drawn only when there is at least one.
    */
   readonly sources?: readonly RemoteSource[]

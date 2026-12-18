@@ -46,18 +46,41 @@ export interface RemoteLayout {
 /** The role of the widget key that opens the source picker. It is not a command: no bound role backs it. */
 export const SOURCE_SELECT_ROLE = 'source_select'
 
-/** A source the operator declared: a channel by number (`digits`) or an input by key sequence. */
-export type RemoteSource =
-  | { readonly kind: 'digits'; readonly id: string; readonly name: string; readonly number: string }
-  | { readonly kind: 'sequence'; readonly id: string; readonly name: string; readonly steps: readonly string[] }
+/** What a declared source is to the picker, when the hub says (`category`). */
+export type RemoteSourceCategory = 'channel' | 'app' | 'input'
 
-/** The answer of `remote.listCommands`: the layout it points at and the roles a press can reach. */
-export interface RemoteCommandList {
-  readonly layoutTemplateId: string | null
+/**
+ * A source the operator declared: a channel by number (`digits`), an input by key sequence, or a
+ * source with an infrared code of its own (`ir`, picked by name; the hub sends the code).
+ */
+export type RemoteSource =
+  | {
+      readonly kind: 'digits'
+      readonly id: string
+      readonly name: string
+      readonly number: string
+      readonly category?: RemoteSourceCategory
+    }
+  | {
+      readonly kind: 'sequence'
+      readonly id: string
+      readonly name: string
+      readonly steps: readonly string[]
+      readonly category?: RemoteSourceCategory
+    }
+  | { readonly kind: 'ir'; readonly id: string; readonly name: string; readonly category?: RemoteSourceCategory }
+
+/** How the power key of a player is pressed (`none`: the player has neither a discrete pair nor a toggle). */
+export type RemotePowerStyle = 'discrete' | 'toggle' | 'none'
+
+/** The answer of `mediaPlayerCommands.describe`: the roles a press can reach, their names and the sources. */
+export interface RemoteDescription {
+  /** The roles that resolve (override, native or the player's own method); an `absent` role is not here. */
   readonly roles: readonly string[]
-  /** The command's own name by role, when the hub gave one (a custom key's "Red"). */
+  /** The role's own name by role (a custom key's "Red"). */
   readonly names: ReadonlyMap<string, string>
-  /** The declared sources; empty when the hub sent none (or an older hub sent the field not at all). */
+  readonly power: RemotePowerStyle
+  /** The declared sources; empty when the hub sent none. */
   readonly sources: readonly RemoteSource[]
 }
 
@@ -120,42 +143,49 @@ export function parseRemoteLayout(payload: unknown): RemoteLayout | null {
   }
 }
 
-/** The `remote.listCommands` answer, or `null` when it is not that shape (unknown, not "no commands"). */
-export function parseRemoteCommandList(raw: unknown): RemoteCommandList | null {
-  if (!isRecord(raw) || !Array.isArray(raw.commands)) return null
+/** The resolutions a press can reach; `absent`, and any value this app does not know, is not pressable. */
+const PRESSABLE_RESOLUTIONS: ReadonlySet<unknown> = new Set(['override', 'native', 'own-method'])
+
+/** The `mediaPlayerCommands.describe` answer, or `null` when it is not that shape (unknown, not "no commands"). */
+export function parseRemoteDescription(raw: unknown): RemoteDescription | null {
+  if (!isRecord(raw) || !Array.isArray(raw.roles)) return null
   const roles: string[] = []
   const names = new Map<string, string>()
-  for (const entry of raw.commands) {
+  for (const entry of raw.roles) {
     if (!isRecord(entry) || typeof entry.role !== 'string') continue
+    if (!PRESSABLE_RESOLUTIONS.has(entry.resolution)) continue
     roles.push(entry.role)
-    const name = optString(entry.name) ?? optString(entry.label)
+    const name = optString(entry.label)
     if (name !== undefined) names.set(entry.role, name)
   }
-  const id = raw.layoutTemplateId
-  return {
-    layoutTemplateId: typeof id === 'string' && id !== '' ? id : null,
-    roles,
-    names,
-    sources: parseRemoteSources(raw.sources),
-  }
+  const power = raw.power === 'discrete' || raw.power === 'toggle' ? raw.power : 'none'
+  return { roles, names, power, sources: parseRemoteSources(raw.sources) }
+}
+
+function parseCategory(raw: unknown): { readonly category?: RemoteSourceCategory } {
+  return raw === 'channel' || raw === 'app' || raw === 'input' ? { category: raw } : {}
 }
 
 function parseSource(raw: unknown): RemoteSource | null {
   if (!isRecord(raw)) return null
   const { id, name } = raw
   if (typeof id !== 'string' || typeof name !== 'string' || name.trim() === '') return null
+  const category = parseCategory(raw.category)
   if (raw.kind === 'digits') {
-    return typeof raw.number === 'string' && raw.number !== '' ? { kind: 'digits', id, name, number: raw.number } : null
+    return typeof raw.number === 'string' && raw.number !== ''
+      ? { kind: 'digits', id, name, number: raw.number, ...category }
+      : null
   }
   if (raw.kind === 'sequence') {
     if (!Array.isArray(raw.steps)) return null
     const steps = raw.steps.filter((s): s is string => typeof s === 'string')
-    return steps.length > 0 ? { kind: 'sequence', id, name, steps } : null
+    return steps.length > 0 ? { kind: 'sequence', id, name, steps, ...category } : null
   }
+  if (raw.kind === 'ir') return { kind: 'ir', id, name, ...category }
   return null
 }
 
-/** The declared sources out of a `listCommands` answer; anything malformed is left out, absent is none. */
+/** The declared sources out of a `describe` answer; anything malformed is left out, absent is none. */
 export function parseRemoteSources(raw: unknown): readonly RemoteSource[] {
   if (!Array.isArray(raw)) return []
   return raw.map(parseSource).filter((s): s is RemoteSource => s !== null)
@@ -170,21 +200,21 @@ export function isSourceSelect(button: RemoteLayoutButton): boolean {
  * Whether the source picker key is drawn. `commands` undefined/null is the remote not having answered
  * (unknown): nothing is drawn, and nothing is claimed either. Declared sources are the only reason to draw it.
  */
-export function sourceKeyVisible(commands: Pick<RemoteCommandList, 'sources'> | null | undefined): boolean {
+export function sourceKeyVisible(commands: Pick<RemoteDescription, 'sources'> | null | undefined): boolean {
   return commands != null && commands.sources.length > 0
 }
 
 export interface SourceSections {
   /** `digits` sources, in channel-number order. */
   readonly channels: readonly Extract<RemoteSource, { kind: 'digits' }>[]
-  /** `sequence` sources, in declared order. */
-  readonly inputs: readonly Extract<RemoteSource, { kind: 'sequence' }>[]
+  /** Every other source (a key sequence, an infrared code), in declared order. */
+  readonly inputs: readonly Exclude<RemoteSource, { kind: 'digits' }>[]
 }
 
-/** The picker's two sections: Channels (number + name) and Inputs (sequences). */
+/** The picker's two sections: Channels (number + name) and Inputs (sequences, codes). */
 export function sourceSections(sources: readonly RemoteSource[]): SourceSections {
   const channels: Extract<RemoteSource, { kind: 'digits' }>[] = []
-  const inputs: Extract<RemoteSource, { kind: 'sequence' }>[] = []
+  const inputs: Exclude<RemoteSource, { kind: 'digits' }>[] = []
   for (const source of sources) {
     if (source.kind === 'digits') channels.push(source)
     else inputs.push(source)

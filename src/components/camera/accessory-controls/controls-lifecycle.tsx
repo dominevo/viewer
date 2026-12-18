@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { Play, Pause, Square, SkipBack, SkipForward, House, MapPin, Utensils, Power, PowerOff, RemoteControl, Minus, Plus } from '../../../lib/icons.js'
 import { SPACING, TYPOGRAPHY } from '../../../theme/tokens.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { useRemoteCommands } from '../../../data/use-remote.js'
+import { useRemoteDescription } from '../../../data/use-remote.js'
 import { RemoteSheet } from '../remote/RemoteSheet.js'
 import {
   isPlaying, mediaPlayerFeatureFlags, powerOf, titleText, volumeLevelText, volumeViewOf,
@@ -55,7 +55,7 @@ export function MediaPlayerControl({ deviceId, online, features, deviceName, ext
   const { t } = useTranslation()
   const { colors } = useTheme()
   const status = useMediaPlayerStatus(deviceId, online)
-  const remote = useRemoteCommands(deviceId, online)
+  const remote = useRemoteDescription(deviceId, online)
   const mutator = useCapMutator(deviceId)
   const [remoteOpen, setRemoteOpen] = useState(false)
   const flags = mediaPlayerFeatureFlags(features)
