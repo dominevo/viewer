@@ -13,6 +13,8 @@ struct WatchHomeView: View {
   /// A complication's link not yet answered (the first read is still going), and the device row it opened.
   @State private var pendingLink: (target: WatchDeepLink.Target, since: Date)?
   @State private var linkedDevice: Int?
+  /// The device whose detail page a tap on a row's body opened.
+  @State private var detailDevice: Int?
 
   /// Opens the linked device's row once its tile is there; a device the hub did not answer, or a failed read, lands on
   /// the home. A loaded home whose tile is still on the way waits a bounded while (re-checked when the grace ends).
@@ -48,6 +50,9 @@ struct WatchHomeView: View {
         .navigationDestination(item: $linkedDevice) { id in
           LinkedDevicePage(model: model, favourites: favourites, deviceId: id)
         }
+        .navigationDestination(item: $detailDevice) { id in
+          WatchDeviceDetailView(deviceId: id, poolTile: model.pool.tile(id))
+        }
     }
     .tileConfirmSheet(model.controller)
     .sheet(item: $liveSession, onDismiss: { liveSession?.end() }) { session in
@@ -59,6 +64,10 @@ struct WatchHomeView: View {
       model.controller.onOpenLive = { tile in
         guard case .device(let id) = tile.ref else { return }
         liveSession = WatchFullScreenLive(deviceId: id, tileTalk: tile.talk)
+      }
+      model.controller.onOpenDetail = { tile in
+        guard case .device(let id) = tile.ref else { return }
+        detailDevice = id
       }
       model.refresh()
     }
@@ -203,24 +212,32 @@ final class WatchFullScreenLive: Identifiable {
 
 /// The refresh of every list page, one placement: the bottom bar, so it never competes with the back button (leading)
 /// or the devices filter (trailing). A spinner replaces the glyph while the read is going and the button is disabled.
-private struct RefreshButton: ViewModifier {
-  @ObservedObject var model: WatchHomeModel
+struct RefreshButton: ViewModifier {
+  let refreshing: Bool
+  let action: () -> Void
 
   func body(content: Content) -> some View {
     content.toolbar {
       ToolbarItem(placement: .bottomBar) {
-        Button { model.manualRefresh() } label: {
-          if model.refreshing { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+        Button(action: action) {
+          if refreshing { ProgressView() } else { Image(systemName: "arrow.clockwise") }
         }
-        .disabled(!WatchHomeRefresh.manualRefreshAllowed(inFlight: model.refreshing))
+        .disabled(!WatchHomeRefresh.manualRefreshAllowed(inFlight: refreshing))
         .accessibilityLabel(WatchHomeText.text(.refresh))
       }
     }
   }
 }
 
-private extension View {
-  func refreshButton(_ model: WatchHomeModel) -> some View { modifier(RefreshButton(model: model)) }
+extension View {
+  /// The refresh button of a page that reads on its own (the device detail).
+  func refreshButton(refreshing: Bool, action: @escaping () -> Void) -> some View {
+    modifier(RefreshButton(refreshing: refreshing, action: action))
+  }
+
+  @MainActor func refreshButton(_ model: WatchHomeModel) -> some View {
+    refreshButton(refreshing: model.refreshing) { model.manualRefresh() }
+  }
 }
 
 /// A page's chrome: its title in the navigation bar, then a notice for what is not a list, else the content. The rows

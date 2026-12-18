@@ -1,0 +1,263 @@
+import SwiftUI
+
+/// A device's detail page (planning#1342): the hero (the same row as the lists, so its primary runs through the same
+/// confirm flow), then the facts, the badges and every row with its controls. Values are edited with watch-native
+/// controls (a Toggle, a Picker, a Stepper the Digital Crown drives); a control the hub gates behind the phone's lock
+/// asks on the confirm sheet, as the lists do. Every word is the hub's, in the watch's language.
+struct WatchDeviceDetailView: View {
+  @StateObject private var model: WatchDetailModel
+
+  init(deviceId: Int, poolTile: WatchTile?) {
+    _model = StateObject(wrappedValue: WatchDetailModel(deviceId: deviceId, poolTile: poolTile))
+  }
+
+  var body: some View {
+    content
+      .navigationTitle(model.heroTile.map { WatchFavouritesModel.shared.displayName($0) } ?? "")
+      .refreshButton(refreshing: model.refreshing) { model.manualRefresh() }
+      .sheet(
+        item: Binding(get: { model.confirming }, set: { model.confirming = $0 }), onDismiss: { model.cancel() }
+      ) { command in
+        ControlConfirmSheet(model: model, command: command)
+      }
+      .onAppear { model.load() }
+      .onDisappear { model.sceneEnded() }
+  }
+
+  @ViewBuilder private var content: some View {
+    if let hero = model.heroTile, model.state.status == .loading || model.state.status == .shown || model.state.detail != nil {
+      List {
+        TileRow(controller: model.heroController, tile: hero)
+          .tileConfirmSheet(model.heroController)
+        if let detail = model.state.detail {
+          DetailBody(model: model, detail: detail)
+        } else {
+          ProgressView().frame(maxWidth: .infinity)
+        }
+      }
+    } else {
+      ScrollView { notice.padding(.horizontal, 4) }
+    }
+  }
+
+  @ViewBuilder private var notice: some View {
+    switch model.state.status {
+    case .loading: ProgressView().frame(maxWidth: .infinity)
+    case .missing: Text(WatchDetailText.text(.missing)).font(.footnote).foregroundStyle(Color.secondary)
+    case .unauthorized:
+      Label(WatchRowText.text(.controlsUnavailable), systemImage: "iphone").font(.footnote).foregroundStyle(Color.secondary)
+    case .unavailable, .shown:
+      VStack(alignment: .leading, spacing: 8) {
+        Text(WatchRowText.text(.didNotRespond)).font(.footnote).foregroundStyle(Color.secondary)
+        Button(WatchRowText.text(.retry)) { model.load() }
+      }
+    }
+  }
+}
+
+private struct DetailBody: View {
+  @ObservedObject var model: WatchDetailModel
+  let detail: WatchDetail
+
+  var body: some View {
+    ForEach(detail.facts) { fact in
+      HStack(spacing: 6) {
+        if let icon = fact.icon { CatalogGlyph(key: icon, side: 14) }
+        Text(fact.text).font(.caption2).fixedSize(horizontal: false, vertical: true)
+      }
+      .foregroundStyle(TileTone.color(fact.tone))
+    }
+    if !detail.badges.isEmpty {
+      HStack(spacing: 10) {
+        ForEach(detail.badges) { badge in
+          HStack(spacing: 3) {
+            CatalogGlyph(key: badge.icon, side: 14)
+            Text(badge.value.map { WatchControlMath.format($0, unit: "%") } ?? badge.label).font(.caption2)
+          }
+          .foregroundStyle(TileTone.color(badge.tone))
+        }
+      }
+    }
+    ForEach(detail.rows) { row in DetailRowView(model: model, row: row) }
+    if detail.isEmpty {
+      Text(WatchDetailText.text(.nothingToShow)).font(.caption2).foregroundStyle(Color.secondary)
+    }
+  }
+}
+
+private struct DetailRowView: View {
+  @ObservedObject var model: WatchDetailModel
+  let row: WatchDetailRow
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 6) {
+        CatalogGlyph(key: row.icon, side: 16).foregroundStyle(Color.accentColor)
+        if let label = row.label { Text(label).font(.footnote.weight(.semibold)) }
+      }
+      if let status = row.status { Text(status).font(.caption2).foregroundStyle(Color.secondary) }
+      if !row.pills.isEmpty {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 56), spacing: 4, alignment: .leading)], alignment: .leading, spacing: 4) {
+          ForEach(Array(row.pills.enumerated()), id: \.offset) { _, pill in
+            HStack(spacing: 2) {
+              if let icon = pill.icon { CatalogGlyph(key: icon, side: 10) }
+              Text(pill.text).font(.caption2).lineLimit(1)
+            }
+            .foregroundStyle(TileTone.color(pill.tone))
+          }
+        }
+      }
+      ForEach(row.controls) { control in
+        ControlView(model: model, control: control)
+        if let line = WatchDetailText.line(of: model.board.phase(of: control.id)) {
+          Text(line).font(.caption2).foregroundStyle(
+            model.board.phase(of: control.id) == .running(unlocked: false) || model.board.phase(of: control.id) == .running(unlocked: true)
+              ? Color.secondary : Color.red)
+        }
+      }
+    }
+    .padding(.vertical, 2)
+  }
+}
+
+private struct ControlView: View {
+  @ObservedObject var model: WatchDetailModel
+  let control: WatchDetailControl
+
+  private var busy: Bool {
+    switch model.board.phase(of: control.id) {
+    case .running, .confirming: return true
+    case .idle, .done, .failed: return false
+    }
+  }
+
+  var body: some View {
+    switch control {
+    case .action(_, let label, let icon, let primary, _):
+      let button = Button { model.submit(.press(control)) } label: {
+        HStack(spacing: 4) {
+          CatalogGlyph(key: icon, side: 14)
+          Text(label).font(.footnote).lineLimit(2)
+        }
+        .frame(maxWidth: .infinity)
+      }
+      .disabled(busy)
+      if primary { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered) }
+    case .toggle(_, let label, let on):
+      Toggle(label, isOn: Binding(get: { on ?? false }, set: { model.submit(.toggle(control, on: $0)) })).disabled(busy)
+    case .slider(_, let label, let value, let min, let max, let step, let unit):
+      NavigationLink {
+        ValueEditor(model: model, control: control, start: value ?? min, range: min...max, step: step, unit: unit)
+      } label: {
+        valueLabel(label, WatchControlMath.format(value, unit: unit))
+      }
+      .disabled(busy)
+    case .number(_, let label, let value, let step, let unit):
+      NavigationLink {
+        ValueEditor(model: model, control: control, start: value ?? 0, range: nil, step: step ?? 1, unit: unit)
+      } label: {
+        valueLabel(label, WatchControlMath.format(value, unit: unit))
+      }
+      .disabled(busy)
+    case .picker(_, let label, let current, let options):
+      Picker(
+        label, selection: Binding(get: { current ?? "" }, set: { model.submit(.choice(control, $0)) })
+      ) {
+        ForEach(options, id: \.value) { Text($0.label).tag($0.value) }
+      }
+      .pickerStyle(.navigationLink)
+      .disabled(busy)
+    case .text(_, let label, let value):
+      TextEntry(model: model, control: control, label: label, start: value ?? "").disabled(busy)
+    }
+  }
+
+  private func valueLabel(_ label: String, _ shown: String) -> some View {
+    HStack {
+      Text(label).font(.footnote).lineLimit(2)
+      Spacer(minLength: 2)
+      Text(shown).font(.footnote).foregroundStyle(Color.secondary)
+    }
+  }
+}
+
+/// A slider or a number: a Stepper (the Digital Crown turns it) and a Set button that sends the value once. A slider's
+/// range clamps the Stepper and the value is snapped to the control's step before it is sent.
+private struct ValueEditor: View {
+  @ObservedObject var model: WatchDetailModel
+  let control: WatchDetailControl
+  let range: ClosedRange<Double>?
+  let step: Double
+  let unit: String
+  @State private var value: Double
+  @Environment(\.dismiss) private var dismiss
+
+  init(
+    model: WatchDetailModel, control: WatchDetailControl, start: Double, range: ClosedRange<Double>?, step: Double, unit: String
+  ) {
+    self.model = model
+    self.control = control
+    self.range = range
+    self.step = step
+    self.unit = unit
+    _value = State(initialValue: start)
+  }
+
+  var body: some View {
+    VStack(spacing: 8) {
+      Text(control.label).font(.footnote).foregroundStyle(Color.secondary).lineLimit(2)
+      Text(WatchControlMath.format(value, unit: unit)).font(.title3.weight(.semibold))
+      if let range {
+        Stepper("", value: $value, in: range, step: step).labelsHidden()
+      } else {
+        Stepper("", value: $value, step: step).labelsHidden()
+      }
+      Button(WatchDetailText.text(.set)) {
+        model.submit(.number(control, value))
+        dismiss()
+      }
+      .buttonStyle(.borderedProminent)
+    }
+    .navigationTitle(control.label)
+  }
+}
+
+private struct TextEntry: View {
+  @ObservedObject var model: WatchDetailModel
+  let control: WatchDetailControl
+  let label: String
+  @State private var draft: String
+
+  init(model: WatchDetailModel, control: WatchDetailControl, label: String, start: String) {
+    self.model = model
+    self.control = control
+    self.label = label
+    _draft = State(initialValue: start)
+  }
+
+  var body: some View {
+    TextField(label, text: $draft).onSubmit { model.submit(.choice(control, draft)) }
+  }
+}
+
+/// The question of a control the hub asks about (or the phone's lock holds back), in the lists' own words. Cancel is the
+/// primary hand gesture; nothing is sent unless the control's own button is tapped.
+private struct ControlConfirmSheet: View {
+  @ObservedObject var model: WatchDetailModel
+  let command: WatchControlCommand
+
+  var body: some View {
+    let device = model.heroTile.map { WatchFavouritesModel.shared.displayName($0) } ?? ""
+    ScrollView {
+      VStack(spacing: 6) {
+        Text(WatchRowText.text(.confirmQuestion(action: command.label, device: device))).font(.headline)
+          .multilineTextAlignment(.center)
+        Text(WatchRowText.text(.consequence(confirm: command.confirm))).font(.footnote).foregroundStyle(Color.secondary)
+          .multilineTextAlignment(.center)
+        Button(action: model.confirm) { Text(command.label).frame(maxWidth: .infinity) }.tint(Color.red)
+        Button(action: model.cancel) { Text(WatchRowText.text(.cancel)).frame(maxWidth: .infinity) }
+          .cancelOnDoubleTap()
+      }
+    }
+  }
+}

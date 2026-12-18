@@ -5552,6 +5552,11 @@
         "consequenceGarageOpen": "The garage door will open now.",
         "consequenceGeneric": "It will run now."
       },
+      "detail": {
+        "missing": "This device is not available",
+        "set": "Set",
+        "nothingToShow": "Nothing more to show"
+      },
       "home": {
         "favourites": "Favourites",
         "cameras": "Cameras",

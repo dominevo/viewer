@@ -1,0 +1,154 @@
+import Foundation
+import SwiftUI
+import WatchKit
+import os
+
+/// One device's detail page (planning#1342): the read of `getDetail`, the hero's primary action (the row machinery,
+/// `heroController`) and the runs of every other control (`WatchControlBoard`). The decisions are WatchCore's; this
+/// class performs them. Log lines carry a status or a control kind, never the credential, an address or a name.
+@MainActor
+final class WatchDetailModel: ObservableObject {
+  private let log = Logger(subsystem: "watchprobe", category: "detail")
+  let deviceId: Int
+  /// The tile the home already held: the hero while the first read is going.
+  let poolTile: WatchTile?
+  let heroController = WatchRowController()
+  @Published private(set) var state = WatchDetailState()
+  @Published private(set) var refreshing = false
+  @Published private(set) var board = WatchControlBoard()
+  /// The control the confirm sheet is up for.
+  @Published var confirming: WatchControlCommand?
+  private var loadTask: Task<Void, Never>?
+  private var generation = 0
+  private var runTasks: [String: Task<Void, Never>] = [:]
+
+  init(deviceId: Int, poolTile: WatchTile?) {
+    self.deviceId = deviceId
+    self.poolTile = poolTile
+    heroController.onSettled = { [weak self] _, outcome in self?.afterRun(outcome) }
+  }
+
+  var heroTile: WatchTile? { state.detail?.tile ?? poolTile }
+
+  /// Reads the detail, replacing a read still going. A delay lets a lock or cover that is still moving finish first.
+  func load(after delay: TimeInterval = 0) {
+    loadTask?.cancel()
+    generation += 1
+    let mine = generation
+    refreshing = true
+    loadTask = Task { [weak self] in
+      if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
+      await self?.fetch(mine)
+    }
+  }
+
+  func manualRefresh() {
+    guard WatchHomeRefresh.manualRefreshAllowed(inFlight: refreshing) else { return }
+    load()
+  }
+
+  private func fetch(_ mine: Int) async {
+    guard !Task.isCancelled, mine == generation else { return }
+    let id = deviceId
+    let locale = WatchTilesWire.locale()
+    let since = state.ifChangedSince
+    let result = await WatchHub.shared.authorized(maxBody: 256 * 1024, plane: .controls) { base, token in
+      WatchTilesWire.detailRequest(hub: base, token: token, deviceId: id, locale: locale, ifChangedSince: since)
+    }
+    // An older read that lands after a newer one began must not overwrite it.
+    guard !Task.isCancelled, mine == generation else { return }
+    let answer: WatchDetailAnswer
+    switch result {
+    case .unpaired, .unreachable, .oversize: answer = .unavailable
+    case .response(let data, let http):
+      answer = WatchTilesWire.decodeDetail(status: http.statusCode, data: data)
+      log.notice("detail status \(http.statusCode, privacy: .public)")
+    }
+    state.apply(answer)
+    refreshing = false
+  }
+
+  // MARK: Controls
+
+  func submit(_ command: WatchControlCommand?) {
+    guard let command, let tile = heroTile else { return }
+    perform(board.submit(command, tileGuarded: tile.guarded), for: command)
+  }
+
+  /// The sheet's own button.
+  func confirm() {
+    guard let command = confirming else { return }
+    confirming = nil
+    perform(board.confirm(command.controlId), for: command)
+  }
+
+  func cancel() {
+    guard let command = confirming else { return }
+    confirming = nil
+    board.cancel(command.controlId)
+  }
+
+  private func perform(_ effect: WatchControlEffect, for command: WatchControlCommand) {
+    switch effect {
+    case .none: break
+    case .confirm: confirming = command
+    case .run(let unlocked): send(command, unlocked: unlocked)
+    }
+  }
+
+  private func send(_ command: WatchControlCommand, unlocked: Bool) {
+    guard let tile = state.detail?.tile else { return }
+    let authority = tile.authority
+    let locale = WatchTilesWire.locale()
+    let id = command.controlId
+    runTasks[id] = Task { [weak self] in
+      let result = await WatchHub.shared.authorized(maxBody: 64 * 1024, plane: .controls) { base, token in
+        WatchTilesWire.controlRequest(
+          hub: base, token: token, deviceId: authority, command: command, unlocked: unlocked, locale: locale)
+      }
+      guard let self, !Task.isCancelled else { return }
+      self.runTasks[id] = nil
+      self.settle(command, result)
+    }
+  }
+
+  private func settle(_ command: WatchControlCommand, _ result: WatchHubResult) {
+    let outcome: WatchRunOutcome
+    switch result {
+    case .unpaired: outcome = .unpaired
+    case .unreachable, .oversize: outcome = .unavailable
+    case .response(let data, let http):
+      outcome = WatchTilesWire.decodeRun(status: http.statusCode, data: data)
+      log.notice("control run status \(http.statusCode, privacy: .public)")
+    }
+    let effect = board.finish(command.controlId, outcome)
+    if effect == .confirm {
+      // The hub held a guarded call back: ask once, on the same sheet.
+      confirming = command
+      return
+    }
+    switch outcome {
+    case .done: WKInterfaceDevice.current().play(.success)
+    case .refused, .unavailable, .unpaired: WKInterfaceDevice.current().play(.failure)
+    }
+    afterRun(outcome)
+  }
+
+  /// A settled run (a control's or the hero's) reads the detail again: what the device now says is the hub's.
+  private func afterRun(_ outcome: WatchRunOutcome) {
+    switch outcome {
+    case .done(_, let pending): load(after: pending ? 2 : 0)
+    case .refused(.stale), .refused(.notLinked): load()
+    case .refused, .unavailable, .unpaired: break
+    }
+  }
+
+  func sceneEnded() {
+    loadTask?.cancel()
+    loadTask = nil
+    refreshing = false
+    runTasks.values.forEach { $0.cancel() }
+    runTasks = [:]
+    heroController.sceneEnded()
+  }
+}

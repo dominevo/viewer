@@ -5552,6 +5552,11 @@
         "consequenceGarageOpen": "Il garage si aprirà subito.",
         "consequenceGeneric": "Verrà eseguito subito."
       },
+      "detail": {
+        "missing": "Questo dispositivo non è disponibile",
+        "set": "Imposta",
+        "nothingToShow": "Nient'altro da mostrare"
+      },
       "home": {
         "favourites": "Preferiti",
         "cameras": "Telecamere",

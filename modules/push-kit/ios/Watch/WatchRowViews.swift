@@ -21,6 +21,9 @@ final class WatchRowController: ObservableObject {
   var onSettled: ((WatchTile, WatchRunOutcome) -> Void)?
   /// A tap on a camera row; unset where a camera has no live view to open (the long look).
   var onOpenLive: ((WatchTile) -> Void)?
+  /// A tap on the body of a device row (not its pill) opens that device's detail page; unset where there is none (the
+  /// long look, the detail page's own hero).
+  var onOpenDetail: ((WatchTile) -> Void)?
   /// Runs in flight, by tile id; each removes itself when it ends.
   private var runTasks: [String: Task<Void, Never>] = [:]
 
@@ -121,6 +124,8 @@ struct TileRow: View {
       HStack(spacing: 6) {
         if tile.isCamera && controller.onOpenLive != nil {
           Button { controller.tap(tile) } label: { info(look) }.buttonStyle(.plain)
+        } else if !tile.isCamera, case .device = tile.ref, let open = controller.onOpenDetail {
+          Button { open(tile) } label: { info(look) }.buttonStyle(.plain)
         } else {
           info(look)
         }
@@ -293,7 +298,7 @@ extension View {
 
   /// watchOS 11's double tap triggers the primary action of the screen; here that is Cancel, never the device action.
   /// Earlier systems have no double tap, and the back gesture cancels everywhere.
-  @ViewBuilder fileprivate func cancelOnDoubleTap() -> some View {
+  @ViewBuilder func cancelOnDoubleTap() -> some View {
     if #available(watchOS 11.0, *) { handGestureShortcut(.primaryAction) } else { self }
   }
 }

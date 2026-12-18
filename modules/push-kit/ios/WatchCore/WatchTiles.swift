@@ -290,12 +290,12 @@ public enum WatchTilesWire {
   private static let queryAllowed = CharacterSet(
     charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
 
-  private static func envelope(_ input: [String: Any]) -> Data? {
+  static func envelope(_ input: [String: Any]) -> Data? {
     try? JSONSerialization.data(withJSONObject: ["json": input], options: [.sortedKeys])
   }
 
   /// A tRPC query: `GET /trpc/deviceTiles.<procedure>?input={"json":{…}}`, the credential in the header only.
-  private static func query(
+  static func query(
     hub: URL, token: String, procedure: String, input: [String: Any], timeout: TimeInterval
   ) -> URLRequest? {
     guard let data = envelope(input),
@@ -392,19 +392,19 @@ public enum WatchTilesWire {
   }
 
   /// The tRPC payload, `result.data.json`; nil for a body of another shape.
-  private static func payload(_ data: Data) -> [String: Any]? {
+  static func payload(_ data: Data) -> [String: Any]? {
     guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
       let result = root["result"] as? [String: Any], let inner = result["data"] as? [String: Any]
     else { return nil }
     return inner["json"] as? [String: Any]
   }
 
-  private static func text(_ value: Any?) -> String? {
+  static func text(_ value: Any?) -> String? {
     guard let raw = value as? [String: Any], let text = raw["text"] as? String else { return nil }
     return text
   }
 
-  private static func int(_ value: Any?) -> Int? { (value as? NSNumber).flatMap { $0 === kCFBooleanTrue || $0 === kCFBooleanFalse ? nil : $0.intValue } }
+  static func int(_ value: Any?) -> Int? { (value as? NSNumber).flatMap { $0 === kCFBooleanTrue || $0 === kCFBooleanFalse ? nil : $0.intValue } }
 
   private static func action(_ value: Any?) -> WatchTileAction? {
     guard let raw = value as? [String: Any], let id = raw["id"] as? String, !id.isEmpty, let label = text(raw["label"])
@@ -415,7 +415,7 @@ public enum WatchTilesWire {
       needsInput: raw["needsInput"] as? Bool ?? true, local: raw["local"] as? Bool ?? false)
   }
 
-  private static func double(_ value: Any?) -> Double? {
+  static func double(_ value: Any?) -> Double? {
     (value as? NSNumber).flatMap { $0 === kCFBooleanTrue || $0 === kCFBooleanFalse ? nil : $0.doubleValue }
   }
 
