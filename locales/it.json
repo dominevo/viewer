@@ -5487,6 +5487,16 @@
         "connecting": "Connessione",
         "missed": "Persa: {{event}}"
       },
+      "net": {
+        "offline": "Nessuna rete",
+        "policyDenied": "Rete bloccata per questa app",
+        "tls": "Connessione sicura non riuscita",
+        "timeout": "L'hub non ha risposto in tempo",
+        "http": "L'hub ha risposto {{status}}",
+        "cannotResolve": "Indirizzo dell'hub non trovato",
+        "other": "Errore di rete {{code}}",
+        "hint": "Controlla Impostazioni iPhone → Dominevo → Dati cellulare/Wi-Fi."
+      },
       "talk": {
         "talk": "Parla",
         "stop": "Stop",

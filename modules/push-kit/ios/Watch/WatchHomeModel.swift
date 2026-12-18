@@ -15,6 +15,7 @@ final class WatchHomeModel: ObservableObject {
   @Published private(set) var pool = WatchTilePool()
   private var refreshTask: Task<Void, Never>?
   private var generation = 0
+  private var lastFailure: WatchNetFailure?
 
   init() {
     controller.onSettled = { [weak self] tile, outcome in self?.settled(tile, outcome) }
@@ -50,14 +51,15 @@ final class WatchHomeModel: ObservableObject {
     guard current(mine) else { return }
     switch listed {
     case .unpaired: load = .notPaired; return
-    case .unreachable, .oversize: load = .unreachable; return
+    case .unreachable(let failure): fail(failure); return
+    case .oversize: fail(nil); return
     case .response(let data, let http):
       switch WatchTilesWire.decodeSections(status: http.statusCode, data: data) {
       case .sections(let next):
         sections = next
         log.notice("sections cameras \(next.cameras.count, privacy: .public) devices \(next.devices.count, privacy: .public) rooms \(next.rooms.count, privacy: .public)")
       case .unauthorized: load = .unauthorized; return
-      case .unavailable: load = .unreachable; return
+      case .unavailable: fail(.http(status: http.statusCode)); return
       }
     }
     guard let sections else { return }
@@ -65,7 +67,14 @@ final class WatchHomeModel: ObservableObject {
     WatchComplicationSync.record(favourites: favourites, sections: sections)
     let wanted = WatchHomeRows.wanted(favourites: favourites, sections: sections)
     guard let failed = await fetchTiles(wanted, locale: locale, generation: mine) else { return }
-    load = failed ? .unreachable : .loaded
+    if failed { fail(lastFailure) } else { load = .loaded }
+  }
+
+  /// The page could not be read: the reason is kept on the state and logged (codes and a status only).
+  private func fail(_ failure: WatchNetFailure?) {
+    lastFailure = failure
+    load = .unreachable(failure)
+    log.error("home unreachable \(failure?.logLine ?? "no transport failure", privacy: .public)")
   }
 
   /// The favourites changed (a star on the watch, or the phone's list arrived): asks the hub only for the ids the pool
@@ -80,7 +89,9 @@ final class WatchHomeModel: ObservableObject {
     Task { [weak self] in
       guard let self else { return }
       // A failure reads as unreachable (rows already drawn stay), never as a spinner that does not end.
-      if await self.fetchTiles(missing, locale: WatchTilesWire.locale(), generation: mine) == true { self.load = .unreachable }
+      if await self.fetchTiles(missing, locale: WatchTilesWire.locale(), generation: mine) == true {
+        self.fail(self.lastFailure)
+      }
     }
   }
 
@@ -88,6 +99,7 @@ final class WatchHomeModel: ObservableObject {
   /// was lost (the state is already set then).
   private func fetchTiles(_ ids: [Int], locale: String, generation mine: Int) async -> Bool? {
     var failed = false
+    lastFailure = nil
     for batch in WatchTilesWire.batches(ids) {
       let since = pool.revision(for: batch)
       let result = await WatchHub.shared.authorized(maxBody: 512 * 1024, plane: .controls) { base, token in
@@ -96,12 +108,17 @@ final class WatchHomeModel: ObservableObject {
       guard current(mine) else { return nil }
       switch result {
       case .unpaired: load = .notPaired; return nil
-      case .unreachable, .oversize: failed = true
+      case .unreachable(let failure):
+        failed = true
+        lastFailure = failure
+      case .oversize: failed = true
       case .response(let data, let http):
         let answer = WatchTilesWire.decodeBatch(status: http.statusCode, data: data, expected: batch.count)
         switch answer {
         case .unauthorized: load = .unauthorized; return nil
-        case .unavailable: failed = true
+        case .unavailable:
+          failed = true
+          lastFailure = .http(status: http.statusCode)
         case .tiles, .unchanged:
           pool.apply(ids: batch, answer: answer)
           WatchComplicationSync.record(ids: batch, answer: answer)

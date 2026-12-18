@@ -44,7 +44,7 @@ final class WatchComplicationsTests: XCTestCase {
   func testLinkResolutionWaitsForTheFirstReadThenLandsOnTheHome() {
     var pool = WatchTilePool()
     XCTAssertEqual(WatchDeepLink.resolve(.device(5), pool: pool, load: .loading), .pending)
-    XCTAssertEqual(WatchDeepLink.resolve(.device(5), pool: pool, load: .unreachable), .home)
+    XCTAssertEqual(WatchDeepLink.resolve(.device(5), pool: pool, load: .unreachable(nil)), .home)
     // Loaded but the tile is not there: a top-up may be in flight, so it waits, boundedly.
     XCTAssertEqual(WatchDeepLink.resolve(.device(5), pool: pool, load: .loaded, waited: 1), .pending)
     XCTAssertEqual(WatchDeepLink.resolve(.device(5), pool: pool, load: .loaded, waited: WatchDeepLink.loadedGrace), .home)

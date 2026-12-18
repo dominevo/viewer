@@ -205,8 +205,8 @@ final class WatchHomeTests: XCTestCase {
     // Loaded, but this page's own ids are still on the way: never "nothing here yet".
     XCTAssertEqual(WatchHomePage.state(load: .loaded, answered: false, rowCount: 0), .loading)
     XCTAssertEqual(WatchHomePage.state(load: .loaded, answered: false, rowCount: 1), .rows)
-    XCTAssertEqual(WatchHomePage.state(load: .unreachable, answered: false, rowCount: 0), .unreachable)
-    XCTAssertEqual(WatchHomePage.state(load: .unreachable, answered: true, rowCount: 2), .rows)
+    XCTAssertEqual(WatchHomePage.state(load: .unreachable(nil), answered: false, rowCount: 0), .unreachable(nil))
+    XCTAssertEqual(WatchHomePage.state(load: .unreachable(nil), answered: true, rowCount: 2), .rows)
     XCTAssertEqual(WatchHomePage.state(load: .unauthorized, answered: true, rowCount: 2), .unauthorized)
     XCTAssertEqual(WatchHomePage.state(load: .notPaired, answered: false, rowCount: 0), .notPaired)
   }
@@ -257,14 +257,14 @@ final class WatchHomeTests: XCTestCase {
   }
 
   func testAPairingChangeAlwaysRefreshesTheHome() {
-    for load in [WatchHomeLoad.loading, .loaded, .unauthorized, .notPaired, .unreachable] {
+    for load in [WatchHomeLoad.loading, .loaded, .unauthorized, .notPaired, .unreachable(nil)] {
       XCTAssertTrue(WatchHomeRefresh.shouldRefresh(on: .pairingChanged, load: load), "\(load)")
     }
   }
 
   func testComingToTheForegroundRetriesOnlyWhatIsRecoverable() {
     XCTAssertTrue(WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: .notPaired))
-    XCTAssertTrue(WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: .unreachable))
+    XCTAssertTrue(WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: .unreachable(nil)))
     XCTAssertTrue(WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: .unauthorized))
     XCTAssertFalse(WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: .loaded))
     XCTAssertFalse(WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: .loading))

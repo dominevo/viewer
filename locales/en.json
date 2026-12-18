@@ -5487,6 +5487,16 @@
         "connecting": "Connecting",
         "missed": "Missed: {{event}}"
       },
+      "net": {
+        "offline": "No network",
+        "policyDenied": "Network blocked for this app",
+        "tls": "Secure connection failed",
+        "timeout": "The hub did not answer in time",
+        "http": "The hub answered {{status}}",
+        "cannotResolve": "Hub address not found",
+        "other": "Network error {{code}}",
+        "hint": "Check iPhone Settings → Dominevo → Wireless Data."
+      },
       "talk": {
         "talk": "Talk",
         "stop": "Stop",

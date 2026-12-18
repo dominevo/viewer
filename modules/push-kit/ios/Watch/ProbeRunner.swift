@@ -37,6 +37,7 @@ final class ProbeRunner: ObservableObject {
         publish(missingConfig("ws-none", "WebSocket"))
         return
       }
+      await runHttp(config)
       await runSocket(.none, config)
       await runSocket(.playAndRecord, config)
       await runLongPoll(config)
@@ -66,6 +67,15 @@ final class ProbeRunner: ObservableObject {
     publish(running(variant.id, variant.title))
     guard let url = config.webSocketURL else { return publish(missingConfig(variant.id, variant.title)) }
     publish(await WebSocketProbe().run(url: url, variant: variant, holdSeconds: ProbeConstants.holdSeconds))
+  }
+
+  /// The control GET (a public host) and the hub's base: one separates an app-policy refusal from an address problem.
+  private func runHttp(_ config: ProbeConfig) async {
+    publish(running("http-control", "HTTPS GET, public control host"))
+    publish(await HttpProbe.run(id: "http-control", title: "HTTPS GET, public control host", url: HttpProbe.controlURL))
+    publish(running("http-hub", "HTTPS GET, hub base"))
+    let base = await WatchHub.shared.record()?.hubBase ?? config.hub
+    publish(await HttpProbe.run(id: "http-hub", title: "HTTPS GET, hub base", url: URL(string: base)))
   }
 
   private func runLongPoll(_ config: ProbeConfig) async {

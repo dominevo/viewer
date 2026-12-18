@@ -10,8 +10,8 @@ enum WebSocketSessionVariant {
 
   var title: String {
     switch self {
-    case .none: return "WebSocket, no audio session"
-    case .playAndRecord: return "WebSocket, playAndRecord session"
+    case .none: return "WebSocket, no audio session (expected to fail on watchOS without long-form audio)"
+    case .playAndRecord: return "WebSocket, playAndRecord (expected to fail on watchOS without long-form audio)"
     case .longFormPlayback: return "WebSocket, long-form playback session"
     }
   }
