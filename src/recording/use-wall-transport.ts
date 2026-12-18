@@ -11,7 +11,7 @@
  * resuming has to know the rate to return to, held in state, read from a
  * callback that depends on it.
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import {
   resolveJogBase,
@@ -55,6 +55,11 @@ export function useWallTransport(
   // The device's jog level (10 s by default). A jog IS a seek, and it goes
   // through the machine's own `seek`.
   const jogLevelMs = useJogLevelStore((s) => s.levelMs)
+  // The bar may not be mounted yet: read the stored level here too (idempotent).
+  const hydrateJogLevel = useJogLevelStore((s) => s.hydrate)
+  useEffect(() => {
+    void hydrateJogLevel()
+  }, [hydrateJogLevel])
   const machineSeek = playback.seek
   const playhead = playback.state.playhead
   const activeEpoch = selectActiveEpoch(playback.state)

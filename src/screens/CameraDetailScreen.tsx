@@ -149,7 +149,7 @@ import {
 import { evaluateDivergence } from '../recording/position-divergence.js'
 import { log } from '../lib/logger.js'
 import { noteStepCommand, stepLog, stepTracer, type StepKind } from '../lib/step-trace.js'
-import { jogTargetBy } from '../recording/jog-level.js'
+import { createJogSeekScope, jogTargetBy } from '../recording/jog-level.js'
 import { useJogLevelStore } from '../store/jog-level-store.js'
 import { inPipReturnWindow } from '../live/pip-return-clock.js'
 import { useSystemPip } from '../live/use-system-pip.js'
@@ -732,8 +732,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const stepDeviceRef = useRef(deviceId)
   stepDeviceRef.current = deviceId
   const sinkSeekCountRef = useRef(0)
-  // The press id of the ±jog whose `onSeek` is running right now; null otherwise.
-  const jogSeekIdRef = useRef<string | null>(null)
+  // The press id of the ±jog whose `onSeek` is running right now (`jog-level.ts`).
+  const [jogSeekScope] = useState(createJogSeekScope)
   const lastEmbedStateRef = useRef<string | null>(null)
 
   const sink = useMemo<PlaybackControlSink>(
@@ -751,7 +751,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
           hasPlayer: liveRef.current != null,
         })
         // A seek that IS a ±jog press carries the press's id to the page.
-        liveRef.current?.seek(epochMs, jogSeekIdRef.current ?? undefined)
+        liveRef.current?.seek(epochMs, jogSeekScope.current())
       },
       // Return to live = REMOUNT the player (fresh WebView → fresh embed → a new
       // WebRTC session at the live edge, killing the old recorded feeder so its
@@ -780,7 +780,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         setEmbedInitialSeek(undefined)
       },
     }),
-    [],
+    [jogSeekScope],
   )
   const playback = usePlaybackMachine(sink, undefined, VIEWER_PLAYBACK_TELEMETRY)
 
@@ -2885,12 +2885,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         return
       }
       const seeksBefore = sinkSeekCountRef.current
-      jogSeekIdRef.current = press.id
-      try {
-        onSeek(target, 'timeline')
-      } finally {
-        jogSeekIdRef.current = null
-      }
+      jogSeekScope.run(press.id, () => onSeek(target, 'timeline'))
       // A seek the machine swallowed (its commit dedupe) never reaches the
       // player: the count says so here, beside the press.
       stepLog('machine-decision', deviceId, press, {
@@ -2898,7 +2893,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         machineSeeks: sinkSeekCountRef.current - seeksBefore,
       })
     },
-    [playback, onSeek, recPaused, deviceId, jogLevelMs],
+    [playback, onSeek, recPaused, deviceId, jogLevelMs, jogSeekScope],
   )
   const onJogBack = useCallback(() => jog(-1, 'jog-back'), [jog])
   const onJogForward = useCallback(() => jog(1, 'jog-forward'), [jog])

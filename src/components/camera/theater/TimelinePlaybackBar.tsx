@@ -94,7 +94,7 @@ import {
 import type { RecordMenuAction } from '../../../recording/record-menu.js'
 import type { RecordControlBinding } from '../../../recording/record-control.js'
 import { playbackRateMenuOrder, formatRateLabel } from '../recorded-transport.js'
-import { JOG_LEVELS_MS, jogLevelBadge, type JogLevelMs } from '../../../recording/jog-level.js'
+import { JOG_LEVELS_MS, jogBadgeFontSize, jogLevelBadge, type JogLevelMs } from '../../../recording/jog-level.js'
 import { useJogLevelStore } from '../../../store/jog-level-store.js'
 import {
   clipControlDisabled,
@@ -323,6 +323,9 @@ export const CHIP_TEST_ID = 'playback-bar-chip'
 export const JOG_BADGE_TEST_ID = 'playback-bar-jog-badge'
 /** One row of the chip's jog-level section: `${JOG_LEVEL_OPTION_TEST_ID}-${ms}`. */
 export const JOG_LEVEL_OPTION_TEST_ID = 'playback-bar-jog-level-option'
+
+/** The digit's size follows the bar glyph it sits in (0.42x, at least 8 pt). */
+const JOG_BADGE_FONT = jogBadgeFontSize(BAR_GLYPH)
 
 /** The spoken span of each level (menu rows and the jog buttons' labels). */
 const JOG_SPAN_KEYS: Readonly<Record<JogLevelMs, string>> = {
@@ -995,7 +998,7 @@ export function TimelinePlaybackBar({
         <Glyph size={BAR_GLYPH} color={colors.foreground} />
         {clip ? null : (
           <View pointerEvents="none" style={styles.jogBadgeBox}>
-            <Text testID={JOG_BADGE_TEST_ID} style={[styles.jogBadge, TABULAR, { color: colors.foreground }]}>
+            <Text testID={JOG_BADGE_TEST_ID} style={[styles.jogBadge, TABULAR, { color: colors.foreground, fontSize: JOG_BADGE_FONT, lineHeight: JOG_BADGE_FONT + 2 }]}>
               {jogLevelBadge(jogLevelMs)}
             </Text>
           </View>
@@ -1303,7 +1306,7 @@ const styles = StyleSheet.create({
   dockGlass: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   /** The jog level drawn inside the ↺ / ↻ icon: the icon's own box, no layout of its own. */
   jogBadgeBox: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  jogBadge: { fontSize: 6, lineHeight: 8, fontWeight: '700' },
+  jogBadge: { fontWeight: '700' },
   /** A control with nowhere to go — drawn, and visibly not pressable. */
   disabled: { opacity: 0.35 },
   /** Docked over video: no hairline, a gap to the drawer's edge. */

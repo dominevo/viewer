@@ -22,6 +22,36 @@ export function jogTargetBy(baseEpoch: number | null, dir: 1 | -1, levelMs: JogL
   return baseEpoch + dir * levelMs
 }
 
+/**
+ * The press id of the jog whose seek is running RIGHT NOW. The machine's `seek`
+ * reaches the sink synchronously, so the id is set around that one call and read
+ * by the sink; any other seek reads `undefined` and is not tagged as a jog.
+ */
+export interface JogSeekScope {
+  readonly current: () => string | undefined
+  readonly run: (stepId: string, fn: () => void) => void
+}
+
+export function createJogSeekScope(): JogSeekScope {
+  let active: string | undefined
+  return {
+    current: () => active,
+    run: (stepId, fn) => {
+      active = stepId
+      try {
+        fn()
+      } finally {
+        active = undefined
+      }
+    },
+  }
+}
+
+/** The jog digit's point size: 0.42 x the bar glyph, rounded, never under 8. */
+export function jogBadgeFontSize(glyph: number): number {
+  return Math.max(8, Math.round(glyph * 0.42))
+}
+
 /** The number drawn on the jog icon: "1", "5", "10", "30", "1m". */
 export function jogLevelBadge(levelMs: JogLevelMs): string {
   return levelMs >= 60_000 ? `${levelMs / 60_000}m` : String(levelMs / 1_000)
