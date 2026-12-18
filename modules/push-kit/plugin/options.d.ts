@@ -10,6 +10,8 @@ export interface PushKitPluginProps {
   /** Without the team prefix, never a wildcard. Defaults to `<bundle id>.pushkit`. */
   keychainGroup?: string
   servicePrefix?: string
+  /** The app's URL scheme a design widget opens; defaults to `scheme` in the expo config. */
+  scheme?: string
   /** Relative to the app group container. */
   databasePath?: string
   darwinNotificationName?: string
@@ -51,6 +53,8 @@ export interface PushKitPluginProps {
 
 export interface PushKitOptions {
   bundleIdentifier: string
+  /** Empty when the app has no URL scheme. */
+  scheme: string
   teamId: string
   extensionName: string
   extensionBundleSuffix: string
@@ -87,7 +91,7 @@ export interface PushKitOptions {
 export type Entitlements = Record<string, unknown>
 
 export function resolveOptions(
-  expoConfig: { ios?: { bundleIdentifier?: string; appleTeamId?: string } },
+  expoConfig: { scheme?: unknown; ios?: { bundleIdentifier?: string; appleTeamId?: string } },
   props?: PushKitPluginProps,
 ): PushKitOptions
 export function infoPlistKeys(options: PushKitOptions): Record<string, string>
@@ -125,6 +129,7 @@ export function widgetAssetContents(fileName: string): {
   mark: { images: { filename: string; idiom: string }[]; info: Record<string, unknown> }
 }
 export function widgetLocalizedStrings(catalogs: Record<string, unknown>): Record<string, Record<string, string>>
+export function designWidgetLocalizedStrings(catalogs: Record<string, unknown>): Record<string, Record<string, string>>
 export function watchEntitlements(options: PushKitOptions): Entitlements
 export interface ExtensionSpec {
   name: string

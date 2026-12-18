@@ -27,7 +27,7 @@ enum WidgetFixtures {
     WidgetBinding(deviceId: 1, cap: "lock"): WidgetValue(value: .text("locked")),
     WidgetBinding(deviceId: 2, path: "temperature"): WidgetValue(
       value: .number(21.5), quantity: "temperature", display: WidgetValueDisplay(unit: "°C", precision: 1)),
-    WidgetBinding(deviceId: 3, path: "level"): WidgetValue(value: .number(640), quantity: nil),
+    WidgetBinding(deviceId: 3, path: "level"): WidgetValue(value: .number(512), quantity: nil),
     WidgetBinding(deviceId: 3, path: "capacity"): WidgetValue(value: .number(1000), quantity: nil),
   ])
 }

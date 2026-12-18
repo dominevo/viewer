@@ -66,7 +66,7 @@ final class WidgetDesignTests: XCTestCase {
   func testReadLaysAnswersBackByPosition() async throws {
     let design = WidgetFixtures.designs[2]
     let values = await WidgetDesignValues.read(design, from: WidgetFixtures.source)
-    XCTAssertEqual(values.primary.number, 640)
+    XCTAssertEqual(values.primary.number, 512)
     XCTAssertNil(values.min)
     XCTAssertEqual(values.max?.number, 1000)
     XCTAssertEqual(WidgetGauge.fraction(design: design, values: values), 0.64)
