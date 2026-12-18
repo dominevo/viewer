@@ -5535,6 +5535,8 @@
         "working": "Working",
         "didNotRespond": "Did not respond",
         "retry": "Retry",
+        "more": "More",
+        "stop": "Stop",
         "cancel": "Cancel",
         "controlsUnavailable": "Controls · Open on iPhone",
         "openOnPhone": "Open on iPhone",

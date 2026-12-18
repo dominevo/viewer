@@ -58,6 +58,42 @@ public struct WatchTileAction: Equatable {
   }
 }
 
+/// One option of a `modes` control.
+public struct WatchTileModeOption: Equatable {
+  public let value: String
+  public let label: String
+
+  public init(value: String, label: String) {
+    self.value = value
+    self.label = label
+  }
+}
+
+/// A tile's second control, the hub's `TileSecondary` (planning#1342). A `type` this build does not know is skipped on
+/// decode. Only `modes` and a stoppable `position` offer a button on a row; the sliders belong to a detail page.
+public enum WatchTileSecondary: Equatable {
+  case level(value: Double?, step: Int)
+  case speed(value: Double?, steps: Int?)
+  case position(value: Double?, canStop: Bool)
+  case setpoint(value: Double?, unit: String, min: Double, max: Double, step: Double)
+  case modes(current: String?, options: [WatchTileModeOption])
+}
+
+/// An additional action of a row: the hub's `run` takes `action` and, for a value action, `value`.
+public struct WatchTileExtra: Equatable, Identifiable {
+  public let action: String
+  public let value: String?
+  public let label: String
+
+  public var id: String { value.map { "\(action):\($0)" } ?? action }
+
+  public init(action: String, value: String?, label: String) {
+    self.action = action
+    self.value = value
+    self.label = label
+  }
+}
+
 /// One linked device or action of the camera, as a row draws it.
 public struct WatchTile: Equatable, Identifiable {
   public enum Ref: Equatable {
@@ -78,6 +114,29 @@ public struct WatchTile: Equatable, Identifiable {
   public let primary: WatchTileAction?
   /// The primary exists but the model gates it: the row is read-only, not broken.
   public let primaryGated: Bool
+  /// The tile's other controls, as the hub sent them.
+  public let secondary: [WatchTileSecondary]
+
+  /// The additional actions the row offers, read only from `secondary`: one per mode other than the current one, and a
+  /// Stop for a position that can stop. A gated tile and a camera offer none.
+  public func extras(preferredLanguages: [String] = Locale.preferredLanguages) -> [WatchTileExtra] {
+    guard extrasRunnable else { return [] }
+    return secondary.flatMap { control -> [WatchTileExtra] in
+      switch control {
+      case .modes(let current, let options):
+        return options.filter { $0.value != current }.map { WatchTileExtra(action: "setMode", value: $0.value, label: $0.label) }
+      case .position(_, let canStop):
+        guard canStop else { return [] }
+        let label = NativeText.text("watch.tiles.stop", [:], preferredLanguages: preferredLanguages)
+        return [WatchTileExtra(action: "stop", value: nil, label: label)]
+      case .level, .speed, .setpoint:
+        return []
+      }
+    }
+  }
+
+  /// An additional action is sent from the wrist: the model does not gate the tile, and it is not a camera.
+  public var extrasRunnable: Bool { !primaryGated && !isCamera }
 
   public var id: String {
     switch ref {
@@ -106,8 +165,9 @@ public struct WatchTile: Equatable, Identifiable {
 
   public init(
     ref: Ref, authority: Int, kind: String, name: String, stateText: String, value: String?, tone: WatchTileTone,
-    guarded: Bool, primary: WatchTileAction?, primaryGated: Bool
+    guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = []
   ) {
+    self.secondary = secondary
     self.ref = ref
     self.authority = authority
     self.kind = kind
@@ -270,16 +330,27 @@ public enum WatchTilesWire {
   /// `POST /trpc/deviceTiles.run` for a tile's primary action. A guarded tile states `unlocked: true`: the watch asks
   /// on its own confirm sheet first, and a worn, unlocked watch is the authentication, so this is only ever sent after
   /// the viewer confirmed. nil for a tile with no action the watch can run.
-  public static func runRequest(hub: URL, token: String, tile: WatchTile, locale: String, timeout: TimeInterval = 10)
-    -> URLRequest?
-  {
-    guard tile.runnable, let action = tile.primary else { return nil }
+  ///
+  /// With `extra` the request carries that additional action (and its value) instead of the primary, under the same
+  /// guarded / unlocked rule.
+  public static func runRequest(
+    hub: URL, token: String, tile: WatchTile, extra: WatchTileExtra? = nil, locale: String, timeout: TimeInterval = 10
+  ) -> URLRequest? {
+    let actionId: String
+    if let extra {
+      guard tile.extrasRunnable else { return nil }
+      actionId = extra.action
+    } else {
+      guard tile.runnable, let action = tile.primary else { return nil }
+      actionId = action.id
+    }
     let ref: [String: Any]
     switch tile.ref {
     case .device(let id): ref = ["kind": "device", "deviceId": id]
     case .action(let id): ref = ["kind": "action", "actionId": id]
     }
-    var input: [String: Any] = ["deviceId": tile.authority, "ref": ref, "action": action.id, "locale": locale]
+    var input: [String: Any] = ["deviceId": tile.authority, "ref": ref, "action": actionId, "locale": locale]
+    if let value = extra?.value { input["value"] = value }
     if tile.guarded { input["unlocked"] = true }
     guard let data = envelope(input),
       var request = WatchHubWire.json(
@@ -327,6 +398,36 @@ public enum WatchTilesWire {
       needsInput: raw["needsInput"] as? Bool ?? true, local: raw["local"] as? Bool ?? false)
   }
 
+  private static func double(_ value: Any?) -> Double? {
+    (value as? NSNumber).flatMap { $0 === kCFBooleanTrue || $0 === kCFBooleanFalse ? nil : $0.doubleValue }
+  }
+
+  /// One second control, or nil for a `type` this build does not know or a body missing what the type needs.
+  static func decodeSecondary(_ value: Any?) -> WatchTileSecondary? {
+    guard let raw = value as? [String: Any], let type = raw["type"] as? String else { return nil }
+    switch type {
+    case "level":
+      guard let step = int(raw["step"]) else { return nil }
+      return .level(value: double(raw["value"]), step: step)
+    case "speed": return .speed(value: double(raw["value"]), steps: int(raw["steps"]))
+    case "position": return .position(value: double(raw["value"]), canStop: raw["canStop"] as? Bool ?? false)
+    case "setpoint":
+      guard let unit = raw["unit"] as? String, let min = double(raw["min"]), let max = double(raw["max"]),
+        let step = double(raw["step"])
+      else { return nil }
+      return .setpoint(value: double(raw["value"]), unit: unit, min: min, max: max, step: step)
+    case "modes":
+      let options: [WatchTileModeOption] = (raw["options"] as? [Any] ?? []).compactMap { entry in
+        guard let option = entry as? [String: Any], let value = option["value"] as? String, !value.isEmpty,
+          let label = text(option["label"])
+        else { return nil }
+        return WatchTileModeOption(value: value, label: label)
+      }
+      return options.isEmpty ? nil : .modes(current: raw["current"] as? String, options: options)
+    default: return nil
+    }
+  }
+
   /// One tile, or nil when it lacks what a row cannot be drawn without (a ref, an authority, a name, a state line).
   static func decodeTile(_ value: Any?) -> WatchTile? {
     guard let raw = value as? [String: Any], let refRaw = raw["ref"] as? [String: Any],
@@ -344,7 +445,8 @@ public enum WatchTilesWire {
       value: text(raw["value"]).flatMap { $0.isEmpty ? nil : $0 }, tone: WatchTileTone.decode(raw["tone"]),
       // A guard the hub forgot is the safe reading.
       guarded: raw["guarded"] as? Bool ?? true, primary: action(raw["primary"]),
-      primaryGated: raw["primaryGated"] as? Bool ?? false)
+      primaryGated: raw["primaryGated"] as? Bool ?? false,
+      secondary: (raw["secondary"] as? [Any] ?? []).compactMap(decodeSecondary))
   }
 
   /// A request that did not reach a verdict on the camera is `unavailable`; a 401 is the credential's.
@@ -445,6 +547,22 @@ public enum WatchTileRows {
     }
   }
 
+  /// A row's trailing swipe shows at most `maxSwipeButtons` buttons; past that, the first two and a "More" button that
+  /// opens every action.
+  public static let maxSwipeButtons = 3
+
+  public struct SwipeButtons: Equatable {
+    public let inline: [WatchTileExtra]
+    /// A "More" button follows `inline` and opens the full list.
+    public let more: Bool
+  }
+
+  public static func swipeButtons(_ extras: [WatchTileExtra]) -> SwipeButtons {
+    extras.count > maxSwipeButtons
+      ? SwipeButtons(inline: Array(extras.prefix(maxSwipeButtons - 1)), more: true)
+      : SwipeButtons(inline: extras, more: false)
+  }
+
   /// The list with the tile a `run` handed back in the place of the one it replaced.
   public static func replacing(_ tiles: [WatchTile], with tile: WatchTile?) -> [WatchTile] {
     guard let tile else { return tiles }
@@ -491,15 +609,20 @@ public struct WatchRowBoard: Equatable {
 
   /// `opensLive`: the surface can open a camera's live view (the home can, the long look cannot); where it cannot, a
   /// camera tile is judged like any other (opens the phone, or runs its primary).
-  public mutating func tap(_ tile: WatchTile, opensLive: Bool = false) -> WatchRowEffect {
+  ///
+  /// `extra`: an additional action of the row (a mode, a stop) is judged on the tile alone: it never opens the phone or a
+  /// live view, and a guarded tile asks first, as it does for its primary.
+  public mutating func tap(_ tile: WatchTile, extra: WatchTileExtra? = nil, opensLive: Bool = false) -> WatchRowEffect {
     switch phase(of: tile.id) {
     case .running, .confirming: return .none
     case .idle, .done, .failed: break
     }
-    if opensLive && tile.isCamera { return .openLive }
-    if tile.opensPhone { return .openPhone }
-    guard tile.runnable else { return .none }
-    if tile.needsConfirm {
+    if extra == nil {
+      if opensLive && tile.isCamera { return .openLive }
+      if tile.opensPhone { return .openPhone }
+    }
+    guard extra == nil ? tile.runnable : tile.extrasRunnable else { return .none }
+    if extra == nil ? tile.needsConfirm : tile.guarded {
       // One sheet at a time.
       for (id, phase) in phases where phase == .confirming { phases[id] = .idle }
       phases[tile.id] = .confirming
@@ -551,7 +674,7 @@ public struct WatchRowLook: Equatable {
 
 public enum WatchRowText {
   public enum Label: Equatable {
-    case working, didNotRespond, retry, controlsUnavailable, openOnPhone, cancel
+    case working, didNotRespond, retry, controlsUnavailable, openOnPhone, cancel, more
     case refusal(WatchRunRefusal)
     case confirmQuestion(action: String, device: String)
     /// What the confirm sheet says will happen, from the hub's `confirm` kind; nil (a guarded tile whose model names no
@@ -570,6 +693,7 @@ public enum WatchRowText {
     case .controlsUnavailable: return t("watch.tiles.controlsUnavailable")
     case .openOnPhone: return t("watch.tiles.openOnPhone")
     case .cancel: return t("watch.tiles.cancel")
+    case .more: return t("watch.tiles.more")
     case .refusal(let reason):
       switch reason {
       case .noAccess: return t("watch.tiles.noAccess")

@@ -13,6 +13,8 @@ final class WatchRowController: ObservableObject {
   @Published private(set) var board = WatchRowBoard()
   /// The tile the confirm sheet is up for.
   @Published var confirming: WatchTile?
+  /// The additional action the sheet is up for; nil when it asks about the primary.
+  private(set) var confirmingExtra: WatchTileExtra?
   /// A row whose action needs the iPhone, to say so under it.
   @Published private(set) var phoneHint: String?
   /// Called once a run settled, after the board and the haptic.
@@ -24,12 +26,15 @@ final class WatchRowController: ObservableObject {
 
   func phase(of tile: WatchTile) -> WatchRowPhase { board.phase(of: tile.id) }
 
-  func tap(_ tile: WatchTile) {
+  /// `extra`: one of the row's additional actions (a mode, a stop) instead of its primary.
+  func tap(_ tile: WatchTile, extra: WatchTileExtra? = nil) {
     phoneHint = nil
-    switch board.tap(tile, opensLive: onOpenLive != nil) {
+    switch board.tap(tile, extra: extra, opensLive: onOpenLive != nil) {
     case .none: break
-    case .run: send(tile)
-    case .confirm: confirming = tile
+    case .run: send(tile, extra)
+    case .confirm:
+      confirming = tile
+      confirmingExtra = extra
     case .openPhone: phoneHint = tile.id
     case .openLive: onOpenLive?(tile)
     }
@@ -38,14 +43,17 @@ final class WatchRowController: ObservableObject {
   /// Unlock / the action's own label on the sheet.
   func confirm() {
     guard let tile = confirming else { return }
+    let extra = confirmingExtra
     confirming = nil
-    if board.confirm(tile.id) == .run { send(tile) }
+    confirmingExtra = nil
+    if board.confirm(tile.id) == .run { send(tile, extra) }
   }
 
   /// Cancel, double tap and the back gesture all end here; sending nothing.
   func cancel() {
     guard let tile = confirming else { return }
     confirming = nil
+    confirmingExtra = nil
     board.cancel(tile.id)
   }
 
@@ -54,12 +62,12 @@ final class WatchRowController: ObservableObject {
     runTasks = [:]
   }
 
-  private func send(_ tile: WatchTile) {
+  private func send(_ tile: WatchTile, _ extra: WatchTileExtra?) {
     let locale = WatchTilesWire.locale()
     let id = tile.id
     runTasks[id] = Task { [weak self] in
       let result = await WatchHub.shared.authorized(maxBody: 64 * 1024, plane: .controls) { base, token in
-        WatchTilesWire.runRequest(hub: base, token: token, tile: tile, locale: locale)
+        WatchTilesWire.runRequest(hub: base, token: token, tile: tile, extra: extra, locale: locale)
       }
       guard let self, !Task.isCancelled else { return }
       self.runTasks[id] = nil
@@ -87,18 +95,21 @@ final class WatchRowController: ObservableObject {
 
 // MARK: Views
 
-/// One row (planning#1342). A home row (`favourites` given, inside a `List`) is tall, shows the full name over two lines
-/// and the state line under it, and carries no buttons: the leading swipe toggles the favourite, the trailing swipe runs
-/// the tile's primary action (through the same `controller.tap`, so confirm / needs-input / local / gated behave as the
-/// pill did), the long press offers both. A favourite has an accent outline. Without `favourites` (the long look's
-/// stack) the row keeps its pill. A camera's row opens its live view.
+/// One row (planning#1342). A home row (`favourites` given, inside a `List`) is tall and shows the full name over two
+/// lines and the state line under it. A device row shows the hub's primary action as its pill (through
+/// `controller.tap`, so confirm / needs-input / local / gated behave as before); the trailing swipe offers the
+/// additional actions the tile's `secondary` lists (a mode, a stop), folded behind "More" past three; the leading swipe
+/// toggles the favourite; the long press offers all of it. A favourite has an accent outline. A camera's row has no
+/// pill and opens its live view. Without `favourites` (the long look's stack) every row keeps its pill.
 struct TileRow: View {
   @ObservedObject var controller: WatchRowController
   @ObservedObject private var store = WatchFavouritesModel.shared
   let tile: WatchTile
   var favourites: WatchFavouritesModel?
+  @State private var showingMore = false
 
   var body: some View {
+    let extras = tile.extras()
     let look = WatchRowText.look(of: tile, phase: controller.phase(of: tile))
     let deviceId: Int? = { if case .device(let id) = tile.ref { return id } else { return nil } }()
     let isFavourite = deviceId.map { favourites?.isFavourite($0) ?? false } ?? false
@@ -110,7 +121,7 @@ struct TileRow: View {
           info(look)
         }
         Spacer(minLength: 2)
-        if favourites == nil { pill(look.pill) } else if look.pill == .spinner { ProgressView() }
+        if favourites == nil || !tile.isCamera { pill(look.pill) } else if look.pill == .spinner { ProgressView() }
       }
       if controller.phoneHint == tile.id {
         Text(WatchRowText.text(.openOnPhone)).font(.caption2).foregroundStyle(Color.secondary)
@@ -128,8 +139,18 @@ struct TileRow: View {
           .accessibilityLabel(WatchHomeText.text(isFavourite ? .unfavourite : .favourite))
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-          if let label = actionLabel(look.pill) {
-            Button { controller.tap(tile) } label: { Text(label) }.tint(Color.accentColor)
+          if tile.isCamera {
+            if let label = actionLabel(look.pill) {
+              Button { controller.tap(tile) } label: { Text(label) }.tint(Color.accentColor)
+            }
+          } else {
+            let swipe = WatchTileRows.swipeButtons(extras)
+            ForEach(swipe.inline) { extra in
+              Button { controller.tap(tile, extra: extra) } label: { Text(extra.label) }.tint(Color.accentColor)
+            }
+            if swipe.more {
+              Button { showingMore = true } label: { Text(WatchRowText.text(.more)) }.tint(Color.gray)
+            }
           }
         }
         .contextMenu {
@@ -137,6 +158,15 @@ struct TileRow: View {
             Label(WatchHomeText.text(isFavourite ? .unfavourite : .favourite), systemImage: isFavourite ? "star.slash" : "star")
           }
           if let label = actionLabel(look.pill) { Button(label) { controller.tap(tile) } }
+          ForEach(extras) { extra in Button(extra.label) { controller.tap(tile, extra: extra) } }
+        }
+        .sheet(isPresented: $showingMore) {
+          List(extras) { extra in
+            Button(extra.label) {
+              showingMore = false
+              controller.tap(tile, extra: extra)
+            }
+          }
         }
     } else {
       row
@@ -223,12 +253,13 @@ struct TileConfirmSheet: View {
   let tile: WatchTile
 
   var body: some View {
-    let action = tile.primary?.label ?? ""
+    let extra = controller.confirmingExtra
+    let action = extra?.label ?? tile.primary?.label ?? ""
     ScrollView {
       VStack(spacing: 6) {
         Text(WatchRowText.text(.confirmQuestion(action: action, device: WatchFavouritesModel.shared.displayName(tile)))).font(.headline)
           .multilineTextAlignment(.center)
-        Text(WatchRowText.consequence(of: tile)).font(.footnote).foregroundStyle(Color.secondary)
+        Text(extra == nil ? WatchRowText.consequence(of: tile) : WatchRowText.text(.consequence(confirm: nil))).font(.footnote).foregroundStyle(Color.secondary)
           .multilineTextAlignment(.center)
         Button(action: controller.confirm) { Text(action).frame(maxWidth: .infinity) }.tint(Color.red)
         Button(action: controller.cancel) { Text(WatchRowText.text(.cancel)).frame(maxWidth: .infinity) }
