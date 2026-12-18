@@ -50,8 +50,6 @@ export interface GlassActionBarItem {
   readonly activeTint?: string
   /** Glyph tone on that fill (default: the accent tone). */
   readonly activeInk?: string
-  /** A colour this member wears whatever its state (`glassAccentPaint`): the one member of a group that is not neutral. */
-  readonly accentColor?: string
   /** A control that opens a menu: the open state is announced. */
   readonly expanded?: boolean
   readonly testID?: string
@@ -150,15 +148,7 @@ export function GlassActionBar({
           )
         }
         const active = item.active === true
-        const accentPaint = item.accentColor === undefined ? null : glassAccentPaint(item.accentColor)
-        const tone =
-          accentPaint !== null
-            ? accentPaint.ink
-            : active && item.activeInk !== undefined
-              ? item.activeInk
-              : active || item.accent === true
-                ? colors.primaryFill
-                : colors.foreground
+        const tone = active && item.activeInk !== undefined ? item.activeInk : active || item.accent === true ? colors.primaryFill : colors.foreground
         const wordOnly = item.appearance === 'badge' && item.caption !== undefined
         const Icon = item.icon
         return (
@@ -171,11 +161,7 @@ export function GlassActionBar({
               testID={item.testID}
               hitSlop={slop}
               hint={item.hint}
-              style={[item.caption === undefined ? styles.segment : styles.captioned, { height }, accentPaint !== null
-                ? { backgroundColor: accentPaint.wash, borderRadius: RADIUS.pill }
-                : active
-                  ? { backgroundColor: item.activeTint ?? withAlpha(colors.primary, 0.3), borderRadius: RADIUS.pill }
-                  : null, item.caption === undefined ? { width: segmentWidth } : { minWidth: segmentWidth }, item.disabled === true ? styles.disabled : null]}
+              style={[item.caption === undefined ? styles.segment : styles.captioned, { height }, active ? { backgroundColor: item.activeTint ?? withAlpha(colors.primary, 0.3), borderRadius: RADIUS.pill } : null, item.caption === undefined ? { width: segmentWidth } : { minWidth: segmentWidth }, item.disabled === true ? styles.disabled : null]}
               onPress={item.onPress}
             >
               {wordOnly ? null : (item.glyph ?? (Icon === undefined ? null : <Icon size={GLASS_BAR.glyph} color={tone} />))}
