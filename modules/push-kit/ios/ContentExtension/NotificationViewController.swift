@@ -444,6 +444,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     openTimeline = nil
     openAttached = false
     liveRequested = false
+    // The next open is timed from its own tap, never from this one's.
+    liveTapAt = nil
   }
 
   /// Live starts only here: the tile was tapped, or it is the only thing the push has. The still stays under it.

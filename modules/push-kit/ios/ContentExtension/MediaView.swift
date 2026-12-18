@@ -24,7 +24,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   private var webView: WKWebView?
   private var liveOrigin: URL?
   private var liveLog: ((String) -> Void)?
-  /// The timeline of the live open in progress (tap to first picture) and where its lines go (planning#1314).
+  /// The timeline of the live open in progress (expand or tap, to first picture) and where its lines go (planning#1314).
   private var timeline: LiveTimeline?
   private var timingSink: ((LiveTimeline.Line) -> Void)?
   /// What the live page asked of the session: sound on (`audible`), the voice going out (`talking`).

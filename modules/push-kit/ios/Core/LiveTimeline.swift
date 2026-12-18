@@ -1,6 +1,6 @@
 import Foundation
 
-/// One live open, timed from the tap (planning#1314). Pure: the clock is passed in, so a spec drives it.
+/// One live open, timed from the notification expand, or from the tap when live starts on a tap (planning#1314). Pure: the clock is passed in, so a spec drives it.
 ///
 /// The extension marks its own steps (the grant exchange, the web view's navigation) and merges what the live page
 /// posts to `dominevoLiveTiming` (offer, answer, ICE, first picture). Each mark is one `step` line; the open ends in
