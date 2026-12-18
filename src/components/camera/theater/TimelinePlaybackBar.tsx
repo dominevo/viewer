@@ -52,7 +52,7 @@ import { useDockTransitions } from '../../../theme/motion.js'
 import { useTranslation } from 'react-i18next'
 import {
   Play, Pause, RotateCcw, RotateCw, SkipBack, SkipForward, StepBack, StepForward, ChevronDown, ArrowUp,
-  FastForward, Rewind, Lock, LockOpen, Check, X, Repeat, Camera, Clapperboard, Trash2, Download, GraduationCap,
+  FastForward, Rewind, Lock, LockOpen, Radio, Check, X, Repeat, Camera, Clapperboard, Trash2, Download, GraduationCap,
 } from '../../../lib/icons.js'
 
 import { useTimelineScale } from './TimelineScaleProvider.js'
@@ -68,14 +68,12 @@ import { playbackBarLayout } from './timeline-layout.js'
 import {
   BAR_BUTTON,
   BAR_GLYPH,
-  BAR_PLAY,
-  CHIP_SEGMENT,
-  EXPORT_CARET,
-  EXPORT_FACE,
-  LIVE_SEGMENT,
-  playbackBarFit,
+  chipSegmentWidth,
+  liveSegmentWidth,
+  playbackBarCompact,
   playbackBarGutter,
-  SIDE_WIDTH,
+  playbackBarMetrics,
+  sideWidth,
   type PlaybackBarTrailing,
 } from './playback-bar-fit.js'
 import { PlaybackBarPopover } from './PlaybackBarPopover.js'
@@ -304,8 +302,6 @@ const OVERLAY_RADIUS = RADIUS.xl + RADIUS.lg
 /** The three glass groups are `GLASS_BAR` pills: left chip group, transport, export split. */
 const GROUP_HEIGHT = GLASS_BAR.height
 const GROUP_RADIUS = GROUP_HEIGHT / 2
-/** A 36 pt segment reaches the 44 pt hit target through slop. */
-const SEGMENT_SLOP = Math.ceil((44 - BAR_BUTTON) / 2)
 const CHIP_FONT = TYPOGRAPHY.size.sm
 const CHIP_SUB_FONT = 10
 
@@ -421,13 +417,19 @@ export function TimelinePlaybackBar({
   // this bar, so `ui.width` is the 390 pt reference on a 375 pt phone and priced room it did not have.
   const [rowWidth, setRowWidth] = useState<number | null>(null)
   const barWidth = rowWidth ?? ui.width
-  const fit = playbackBarFit(barWidth, {
+  const { fit, button } = playbackBarMetrics(barWidth, {
     chip: chipOffered,
     jog: layout.showJog,
     jogIsClip: steppingClips,
     step: layout.showStep,
     trailing,
   })
+  const compact = playbackBarCompact(button)
+  const liveWidth = liveSegmentWidth(button)
+  const chipWidth = chipSegmentWidth(button)
+  const slotWidth = sideWidth(button)
+  /** A shrunk segment still reaches the 44 pt hit target through slop. */
+  const segmentSlop = Math.ceil((44 - button) / 2)
   const showJog = layout.showJog && fit.jog
   const showStep = layout.showStep && fit.step
   const gutter = playbackBarGutter(barWidth)
@@ -484,15 +486,11 @@ export function TimelinePlaybackBar({
       : t('v2.streamBar.pause')
 
   const buttonBox = {
-    width: BAR_BUTTON,
-    height: BAR_BUTTON,
-    borderRadius: BAR_BUTTON / 2,
+    width: button,
+    height: button,
+    borderRadius: button / 2,
   }
-  const playBox = {
-    width: BAR_PLAY,
-    height: BAR_PLAY,
-    borderRadius: BAR_PLAY / 2,
-  }
+  const playBox = buttonBox
 
   /** A menu row's own text: the menu's scale, never the bar's fixed points. */
   const menuPad = { paddingHorizontal: ui.space.lg, paddingVertical: ui.space.sm }
@@ -798,14 +796,18 @@ export function TimelinePlaybackBar({
     const accent = glassAccentPaint(
       layout.leading === 'goLive' ? colors.danger : locked ? colors.primary : paint('live'),
     )
-    const word = (
+    // Shrunk buttons leave no room for the word: the live icon stands in for it.
+    const word = compact ? (
+      <Radio size={12} color={accent.ink} />
+    ) : (
       <Text numberOfLines={1} style={[styles.strong, { color: accent.ink, fontSize: TYPOGRAPHY.size.xs }]}>
         {t('v2.theater.live')}
       </Text>
     )
+    const lockSize = compact ? 10 : 12
     const box = [
       styles.liveSegment,
-      { width: LIVE_SEGMENT, height: BAR_BUTTON, borderRadius: BAR_BUTTON / 2, backgroundColor: accent.wash },
+      { width: liveWidth, height: BAR_BUTTON, borderRadius: BAR_BUTTON / 2, backgroundColor: accent.wash },
     ]
     if (layout.leading === 'goLive') {
       return (
@@ -816,11 +818,11 @@ export function TimelinePlaybackBar({
             onGoLive()
           }}
           style={box}
-          hitSlop={hitSlopFor(BAR_BUTTON)}
+          hitSlop={hitSlopFor(button)}
           accessibilityRole="button"
           accessibilityLabel={t('v2.theater.goToLive')}
         >
-          <ArrowUp size={12} color={accent.ink} />
+          <ArrowUp size={lockSize} color={accent.ink} />
           {word}
         </Pressable>
       )
@@ -830,7 +832,7 @@ export function TimelinePlaybackBar({
       // nothing, because there is nothing here it could offer.
       return (
         /* leading:liveBadge, no lock binding */
-        <View style={box} accessibilityRole="text">
+        <View style={box} accessibilityRole="text" accessibilityLabel={t('v2.theater.live')}>
           {word}
         </View>
       )
@@ -843,13 +845,13 @@ export function TimelinePlaybackBar({
           onToggleLiveLock()
         }}
         style={box}
-        hitSlop={hitSlopFor(BAR_BUTTON)}
+        hitSlop={hitSlopFor(button)}
         accessibilityRole="button"
         accessibilityState={{ selected: locked }}
         accessibilityLabel={locked ? t('v2.theater.liveLockOn') : t('v2.theater.liveLockOff')}
       >
         {word}
-        {locked ? <Lock size={12} color={accent.ink} /> : <LockOpen size={12} color={accent.ink} />}
+        {locked ? <Lock size={lockSize} color={accent.ink} /> : <LockOpen size={lockSize} color={accent.ink} />}
       </Pressable>
     )
   })()
@@ -860,14 +862,14 @@ export function TimelinePlaybackBar({
       {liveSegment}
       {chipOffered ? <View style={[styles.divider, { backgroundColor: colors.border }]} /> : null}
       {chipOffered ? (
-        <View style={[styles.anchor, { width: CHIP_SEGMENT }]}>
+        <View style={[styles.anchor, { width: chipWidth }]}>
           {chipInteractive ? (
             <Pressable
               ref={chipAnchorRef}
               testID={CHIP_TEST_ID}
               onPress={() => toggleMenu('chip')}
-              style={[styles.chipSegment, { height: BAR_BUTTON }]}
-              hitSlop={hitSlopFor(BAR_BUTTON)}
+              style={[styles.chipSegment, { width: chipWidth, height: BAR_BUTTON }]}
+              hitSlop={hitSlopFor(button)}
               accessibilityRole="button"
               accessibilityState={{ expanded: openMenu === 'chip' }}
               accessibilityLabel={chipLabel}
@@ -877,7 +879,7 @@ export function TimelinePlaybackBar({
           ) : (
             <View
               testID={CHIP_TEST_ID}
-              style={[styles.chipSegment, { height: BAR_BUTTON }]}
+              style={[styles.chipSegment, { width: chipWidth, height: BAR_BUTTON }]}
               accessibilityRole="text"
               accessibilityLabel={chipLabel}
             >
@@ -910,7 +912,7 @@ export function TimelinePlaybackBar({
         }}
         disabled={missing}
         style={[styles.centred, buttonBox, missing ? styles.disabled : null]}
-        hitSlop={SEGMENT_SLOP}
+        hitSlop={segmentSlop}
         label={
           clip
             ? dir === 'back'
@@ -937,7 +939,7 @@ export function TimelinePlaybackBar({
         onPress={() => onStepFrame?.(dir)}
         disabled={disabled}
         style={[styles.centred, buttonBox, disabled ? styles.disabled : null]}
-        hitSlop={SEGMENT_SLOP}
+        hitSlop={segmentSlop}
         label={back ? t('v2.playback.prevFrame') : t('v2.playback.nextFrame')}
         hint={disabled ? t('v2.playback.stepBackUnavailable') : undefined}
       >
@@ -962,7 +964,7 @@ export function TimelinePlaybackBar({
         }}
         disabled={scrubbing}
         style={[styles.centred, playBox, { backgroundColor: colors.primary }]}
-        hitSlop={hitSlopFor(BAR_PLAY)}
+        hitSlop={hitSlopFor(button)}
         accessibilityRole="button"
         accessibilityState={{ disabled: scrubbing }}
         accessibilityLabel={primaryLabel}
@@ -981,7 +983,7 @@ export function TimelinePlaybackBar({
         // AROUND the button, not inside it and not beside it. A FAILING stream
         // rings the same button in the danger colour; the reason and the retry
         // live in the fault notice docked under this bar.
-        <TransportSpinnerRing size={BAR_PLAY} color={faulted ? colors.danger : colors.primary} />
+        <TransportSpinnerRing size={button} color={faulted ? colors.danger : colors.primary} />
       ) : null}
     </View>
   )
@@ -1051,8 +1053,8 @@ export function TimelinePlaybackBar({
             hapticTap()
             clipLoop.onToggle()
           }}
-          style={[styles.face, { width: EXPORT_FACE, backgroundColor: clipLoop.enabled ? colors.primary : undefined }]}
-          hitSlop={hitSlopFor(BAR_BUTTON)}
+          style={[styles.face, { width: liveWidth, backgroundColor: clipLoop.enabled ? colors.primary : undefined }]}
+          hitSlop={hitSlopFor(button)}
           accessibilityRole="button"
           accessibilityState={{ selected: clipLoop.enabled }}
           accessibilityLabel={clipLoop.enabled ? t('v2.clips.loopOn') : t('v2.clips.loopOff')}
@@ -1064,7 +1066,7 @@ export function TimelinePlaybackBar({
     if (record === undefined) return null
     const only = recordVerbs.length === 1 ? recordVerbs[0] : undefined
     return (
-      <View ref={recordAnchorRef} style={[styles.anchor, { width: EXPORT_FACE }]}>
+      <View ref={recordAnchorRef} style={[styles.anchor, { width: liveWidth }]}>
         <Pressable
           testID={RECORD_TEST_ID}
           disabled={!recordIdle || recordVerbs.length === 0}
@@ -1073,8 +1075,8 @@ export function TimelinePlaybackBar({
             if (only !== undefined) record.onMenuAction(only)
             else toggleMenu('record')
           }}
-          style={[styles.face, { width: EXPORT_FACE }, !recordIdle || recordVerbs.length === 0 ? styles.disabled : null]}
-          hitSlop={hitSlopFor(BAR_BUTTON)}
+          style={[styles.face, { width: liveWidth }, !recordIdle || recordVerbs.length === 0 ? styles.disabled : null]}
+          hitSlop={hitSlopFor(button)}
           accessibilityRole="button"
           accessibilityState={{
             disabled: !recordIdle || recordVerbs.length === 0,
@@ -1115,7 +1117,7 @@ export function TimelinePlaybackBar({
       {exportFace}
       {caretRows > 0 ? <View style={[styles.divider, { backgroundColor: colors.border }]} /> : null}
       {caretRows > 0 ? (
-        <View ref={exportAnchorRef} style={[styles.anchor, { width: EXPORT_CARET }]}>
+        <View ref={exportAnchorRef} style={[styles.anchor, { width: chipWidth }]}>
           <Pressable
             testID={EXPORT_MORE_TEST_ID}
             disabled={!snapshotUsable && !trainingEnabled}
@@ -1125,9 +1127,10 @@ export function TimelinePlaybackBar({
             }}
             style={[
               styles.caret,
+              { width: chipWidth },
               !snapshotUsable && !trainingEnabled ? styles.disabled : null,
             ]}
-            hitSlop={hitSlopFor(BAR_BUTTON)}
+            hitSlop={hitSlopFor(button)}
             accessibilityRole="button"
             accessibilityState={{ expanded: openMenu === 'export', disabled: !snapshotUsable && !trainingEnabled }}
             accessibilityLabel={t('v2.recordMenu.exportMore')}
@@ -1146,8 +1149,8 @@ export function TimelinePlaybackBar({
 
   const rows = (
     <>
-      {/* ONE row: the transport sits at the row's exact centre because the two
-          two side slots are the SAME width (`SIDE_WIDTH`): the left and right pills are
+      {/* ONE row: the transport sits at the row's exact centre because the
+          two side slots are the SAME width (`sideWidth(button)`): the left and right pills are
           the same two-segment pill, so `space-between` leaves the transport at the row's middle
           whatever either side holds. An empty trailing slot still holds its width. */}
       <View
@@ -1162,14 +1165,14 @@ export function TimelinePlaybackBar({
       >
         <View
           testID={SLOT_START_TEST_ID}
-          style={[styles.slot, styles.slotStart]}
+          style={[styles.slot, styles.slotStart, { width: slotWidth }]}
         >
           {leftGroup}
         </View>
         {centreEl}
         <View
           testID={SLOT_END_TEST_ID}
-          style={[styles.slot, styles.slotEnd]}
+          style={[styles.slot, styles.slotEnd, { width: slotWidth }]}
         >
           {trailingEl}
         </View>
@@ -1239,7 +1242,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   /** One of the two EQUAL side slots that pin the transport to the row's centre. */
-  slot: { width: SIDE_WIDTH, flexShrink: 0, flexDirection: 'row', alignItems: 'center' },
+  slot: { flexShrink: 0, flexDirection: 'row', alignItems: 'center' },
   slotStart: { justifyContent: 'flex-start' },
   slotEnd: { justifyContent: 'flex-end' },
   /** A glass segmented group: the segments side by side over a glass fill. */
@@ -1280,7 +1283,6 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   chipSegment: {
-    width: CHIP_SEGMENT,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1292,7 +1294,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   caret: {
-    width: EXPORT_CARET,
     height: BAR_BUTTON,
     alignItems: 'center',
     justifyContent: 'center',

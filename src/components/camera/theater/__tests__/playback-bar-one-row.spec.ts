@@ -17,6 +17,7 @@ import { recordBinding } from '../../../../testing/record-binding.js'
 import { ThemeProvider } from '../../../../theme/theme-provider.js'
 import '../../../../app/i18n.js'
 import { TimelineScaleProvider } from '../TimelineScaleProvider.js'
+import { hitSlopFor } from '../timeline-scale-tokens.js'
 import {
   EXPORT_MORE_TEST_ID,
   RECORD_TEST_ID,
@@ -32,8 +33,9 @@ import {
   playbackBarCentreDrift,
   playbackBarFit,
   playbackBarIsCentred,
+  playbackBarMetrics,
   playbackBarRoom,
-  SIDE_WIDTH,
+  sideWidth,
   trailingWidth,
   transportWidth,
 } from '../playback-bar-fit.js'
@@ -93,15 +95,24 @@ describe('the measured fit is never wider than the room', () => {
       ['playing', FULL_PLAYING],
     ] as const) {
       it(`${width} pt, ${name}: the kept controls fit the container`, () => {
-        const fit = playbackBarFit(width, host)
-        expect(estimateRowWidth(host, fit)).toBeLessThanOrEqual(playbackBarRoom(width))
+        const { fit, button } = playbackBarMetrics(width, host)
+        expect(estimateRowWidth(host, fit, button)).toBeLessThanOrEqual(playbackBarRoom(width))
       })
     }
   }
 
-  it('paused drops the +-10 s and keeps the frame steps at 375 and 390 pt: the centre is exact', () => {
-    expect(playbackBarFit(375, FULL_PAUSED)).toEqual({ jog: false, step: true })
-    expect(playbackBarFit(390, FULL_PAUSED)).toEqual({ jog: false, step: true })
+  it('paused keeps all five buttons at 375 and 390 pt, the buttons shrunk to the size that fits', () => {
+    expect(playbackBarMetrics(390, FULL_PAUSED)).toEqual({ fit: { jog: true, step: true }, button: 35 })
+    expect(playbackBarMetrics(375, FULL_PAUSED)).toEqual({ fit: { jog: true, step: true }, button: 33 })
+  })
+
+  it('a width with room keeps the standard 36 pt button', () => {
+    expect(playbackBarMetrics(390, FULL_PLAYING).button).toBe(36)
+    expect(playbackBarMetrics(430, FULL_PAUSED).button).toBe(36)
+  })
+
+  it('where even 30 pt cannot hold all five, the +-10 s leave and the three keep the largest size that fits', () => {
+    expect(playbackBarMetrics(320, FULL_PAUSED)).toEqual({ fit: { jog: false, step: true }, button: 35 })
   })
 
   it('playing keeps its three buttons at both widths', () => {
@@ -111,7 +122,8 @@ describe('the measured fit is never wider than the room', () => {
 
   it('an armed pair still fits 375 with the frame steps gone (the mode withdraws them)', () => {
     const armed = { chip: true, jog: true, step: false, trailing: 'armed' } as const
-    expect(estimateRowWidth(armed, playbackBarFit(375, armed))).toBeLessThanOrEqual(playbackBarRoom(375))
+    const { fit, button } = playbackBarMetrics(375, armed)
+    expect(estimateRowWidth(armed, fit, button)).toBeLessThanOrEqual(playbackBarRoom(375))
   })
 })
 
@@ -144,18 +156,18 @@ describe('the priced widths match a real browser render', () => {
 })
 
 describe('what the bar draws at a phone width', () => {
-  it('390 pt paused: the +-10 s fold away so the centre stays exact; the frame steps stay', () => {
-    const root = mountBar(390)
-    for (const label of ['Previous frame', 'Next frame']) expect(has(root, label), label).toBe(true)
-    for (const label of ['−10s', '+10s']) expect(has(root, label), label).toBe(false)
-  })
+  for (const width of [390, 375]) {
+    it(`${width} pt paused: all five buttons are drawn (-10, frame back, play, frame forward, +10)`, () => {
+      const root = mountBar(width)
+      for (const label of ['−10s', '+10s', 'Previous frame', 'Next frame']) expect(has(root, label), label).toBe(true)
+    })
+  }
 
-  it('375 pt paused: the +-10 s are gone, the frame steps stay', () => {
-    const root = mountBar(375)
-    expect(has(root, '−10s')).toBe(false)
-    expect(has(root, '+10s')).toBe(false)
-    expect(has(root, 'Previous frame')).toBe(true)
-    expect(has(root, 'Next frame')).toBe(true)
+  it('shrunk buttons turn LIVE into an icon that keeps its accessible name', () => {
+    const root = mountBar(390)
+    // Recorded mode: the leading segment is the go-to-live button, named even without the word.
+    expect(root.querySelector('[aria-label="Go to live"]')).not.toBeNull()
+    expect(root.textContent).not.toContain('Live')
   })
 
   it('playing at 375 pt: -10, play, +10 and no frame steps', () => {
@@ -174,12 +186,12 @@ describe('what the bar draws at a phone width', () => {
 describe('a held clip at 375 pt keeps Previous / Next clip', () => {
   const clip = { clipHeld: true, onClipPrev: NOOP, onClipNext: NOOP } as const
 
-  it('paused: the frame steps drop, the clip pair stays', () => {
+  it('paused: the clip pair and the frame steps are all drawn', () => {
     const root = mountBar(375, clip)
     expect(has(root, 'Previous clip')).toBe(true)
     expect(has(root, 'Next clip')).toBe(true)
-    expect(has(root, 'Previous frame')).toBe(false)
-    expect(has(root, 'Next frame')).toBe(false)
+    expect(has(root, 'Previous frame')).toBe(true)
+    expect(has(root, 'Next frame')).toBe(true)
   })
 
   it('playing: the clip pair stays', () => {
@@ -191,13 +203,10 @@ describe('a held clip at 375 pt keeps Previous / Next clip', () => {
   it('the fit never drops the clip pair at any width the bar can have', () => {
     const host = { chip: true, jog: true, jogIsClip: true, step: true, trailing: 'split' } as const
     for (const width of [256, 300, 375, 390]) expect(playbackBarFit(width, host).jog, String(width)).toBe(true)
-    expect(playbackBarFit(375, host)).toEqual({ jog: true, step: false })
-    expect(estimateRowWidth(host, playbackBarFit(375, host))).toBeLessThanOrEqual(playbackBarRoom(375))
-  })
-
-  it('without a clip, 375 pt paused still drops the +-10 s first', () => {
-    expect(has(mountBar(375), '−10s')).toBe(false)
-    expect(has(mountBar(375), 'Previous frame')).toBe(true)
+    expect(playbackBarFit(375, host)).toEqual({ jog: true, step: true })
+    const { fit, button } = playbackBarMetrics(375, host)
+    expect(estimateRowWidth(host, fit, button)).toBeLessThanOrEqual(playbackBarRoom(375))
+    expect(playbackBarFit(300, host)).toEqual({ jog: true, step: false })
   })
 })
 
@@ -327,23 +336,34 @@ describe('the transport centre is geometric whatever the sides hold (planning#13
       for (const side of sides) {
         it(`${width} pt, ${step ? 'paused' : 'playing'}, chip ${side.chip}, ${side.trailing}: no side pushes the centre`, () => {
           const host = { ...side, jog: true, step }
-          const fit = playbackBarFit(width, host)
-          expect(playbackBarCentreDrift()).toBe(0)
-          expect(playbackBarIsCentred(width, host, fit)).toBe(true)
+          const { fit, button } = playbackBarMetrics(width, host)
+          expect(playbackBarCentreDrift(button)).toBe(0)
+          expect(playbackBarIsCentred(width, host, fit, button)).toBe(true)
         })
       }
     }
   }
 
-  it('the two side slots are the same width, so the drift is 0 by construction', () => {
-    expect(SIDE_WIDTH).toBe(leftGroupWidth(true))
-    expect(trailingWidth('split')).toBe(SIDE_WIDTH)
-    expect(playbackBarCentreDrift()).toBe(0)
+  it('the two side slots are the same width at every button size, so the drift is 0 by construction', () => {
+    for (const button of [36, 33, 31, 30]) {
+      expect(leftGroupWidth(true, button)).toBe(sideWidth(button))
+      expect(trailingWidth('split', button)).toBe(sideWidth(button))
+      expect(playbackBarCentreDrift(button)).toBe(0)
+    }
+    expect(sideWidth()).toBe(99)
   })
 
-  it('all five at 390 pt paused would put a side past its budget, so the +-10 s fold away', () => {
+  it('all five at the standard 36 pt would put a side past its budget at 390 pt, hence the smaller button', () => {
     const host = { chip: true, jog: true, step: true, trailing: 'split' } as const
-    expect(playbackBarIsCentred(390, host, { jog: true, step: true })).toBe(false)
-    expect(playbackBarFit(390, host)).toEqual({ jog: false, step: true })
+    expect(playbackBarIsCentred(390, host, { jog: true, step: true }, 36)).toBe(false)
+    expect(playbackBarIsCentred(390, host, { jog: true, step: true }, 35)).toBe(true)
+    expect(playbackBarIsCentred(375, host, { jog: true, step: true }, 33)).toBe(true)
+  })
+
+  it('every shrunk size keeps a 44 pt touch target through hitSlop', () => {
+    for (const button of [33, 31, 30]) {
+      const slop = hitSlopFor(button)
+      expect(button + slop.left + slop.right).toBeGreaterThanOrEqual(44)
+    }
   })
 })

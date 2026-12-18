@@ -106,22 +106,45 @@ export function playbackBarRoom(width: number): number {
  */
 export const SIDE_WIDTH = 2 * BAR_GROUP_PAD + LIVE_SEGMENT + SEGMENT_DIVIDER + CHIP_SEGMENT
 
+/** The smallest button the bar shrinks to so that all five transport buttons fit (planning#1337). */
+export const BAR_BUTTON_MIN = 30
+
+/** True when the buttons were shrunk below the standard: LIVE is then an icon, no word. */
+export function playbackBarCompact(button: number): boolean {
+  return button < BAR_BUTTON
+}
+
+/** The LIVE / Record segment: its own width at the standard size, one button when shrunk. */
+export function liveSegmentWidth(button: number): number {
+  return playbackBarCompact(button) ? button : LIVE_SEGMENT
+}
+
+/** The chip / caret segment: its own width at the standard size, one button when shrunk. */
+export function chipSegmentWidth(button: number): number {
+  return playbackBarCompact(button) ? button : CHIP_SEGMENT
+}
+
+/** The width of each side slot (the twin pills) at a button size. */
+export function sideWidth(button: number = BAR_BUTTON): number {
+  return 2 * BAR_GROUP_PAD + liveSegmentWidth(button) + SEGMENT_DIVIDER + chipSegmentWidth(button)
+}
+
 /** The left glass group: LIVE, and the chip behind a hairline, in one pill. */
-export function leftGroupWidth(chip: boolean): number {
-  return 2 * BAR_GROUP_PAD + (chip ? LIVE_SEGMENT + SEGMENT_DIVIDER + CHIP_SEGMENT : LIVE_SEGMENT)
+export function leftGroupWidth(chip: boolean, button: number = BAR_BUTTON): number {
+  return 2 * BAR_GROUP_PAD + (chip ? sideWidth(button) - 2 * BAR_GROUP_PAD : liveSegmentWidth(button))
 }
 
 /** The transport: ONE pill holding play, the frame steps either side and the jog outside them. */
-export function transportWidth(fit: PlaybackBarFit): number {
+export function transportWidth(fit: PlaybackBarFit, button: number = BAR_BUTTON): number {
   const segments = 1 + (fit.step ? 2 : 0) + (fit.jog ? 2 : 0)
-  return 2 * BAR_GROUP_PAD + segments * BAR_BUTTON
+  return 2 * BAR_GROUP_PAD + segments * button
 }
 
 /** The trailing group. */
-export function trailingWidth(trailing: PlaybackBarTrailing): number {
+export function trailingWidth(trailing: PlaybackBarTrailing, button: number = BAR_BUTTON): number {
   switch (trailing) {
     case 'split':
-      return SIDE_WIDTH
+      return sideWidth(button)
     case 'armed':
       return ARMED_SEGMENT * ARMED_SEGMENTS + ARMED_OUTLINE
     case 'none':
@@ -134,17 +157,25 @@ export function trailingWidth(trailing: PlaybackBarTrailing): number {
  * centre: the side slots are equal and carry no floor, so `playbackBarFit` also requires each side
  * to fit `playbackBarSideBudget`.
  */
-export function estimateRowWidth(host: PlaybackBarHost, fit: PlaybackBarFit): number {
-  const trailing = trailingWidth(host.trailing)
-  return leftGroupWidth(host.chip) + transportWidth(fit) + trailing + 2 * BAR_GROUP_GAP
+export function estimateRowWidth(
+  host: PlaybackBarHost,
+  fit: PlaybackBarFit,
+  button: number = BAR_BUTTON,
+): number {
+  const trailing = trailingWidth(host.trailing, button)
+  return leftGroupWidth(host.chip, button) + transportWidth(fit, button) + trailing + 2 * BAR_GROUP_GAP
 }
 
 /**
  * The width each side may use so the transport sits at the row's exact centre: the room minus the
  * transport, halved, minus the gap to the transport. Both sides get the SAME budget.
  */
-export function playbackBarSideBudget(width: number, fit: PlaybackBarFit): number {
-  return (playbackBarRoom(width) - transportWidth(fit)) / 2 - BAR_GROUP_GAP
+export function playbackBarSideBudget(
+  width: number,
+  fit: PlaybackBarFit,
+  button: number = BAR_BUTTON,
+): number {
+  return (playbackBarRoom(width) - transportWidth(fit, button)) / 2 - BAR_GROUP_GAP
 }
 
 /**
@@ -152,18 +183,32 @@ export function playbackBarSideBudget(width: number, fit: PlaybackBarFit): numbe
  * centre is the row's own middle; it moves only if the slots differ (half the difference). A group
  * wider than its slot overflows outward and moves nothing, but the fit refuses it (below).
  */
-export function playbackBarCentreDrift(): number {
-  const start = SIDE_WIDTH
-  const end = SIDE_WIDTH
+export function playbackBarCentreDrift(button: number = BAR_BUTTON): number {
+  const start = sideWidth(button)
+  const end = sideWidth(button)
   return Math.abs(start - end) / 2
 }
 
 /** True when both side groups fit the equal budget, so no group reaches the transport. */
-export function playbackBarIsCentred(width: number, host: PlaybackBarHost, fit: PlaybackBarFit): boolean {
-  const budget = playbackBarSideBudget(width, fit)
+export function playbackBarIsCentred(
+  width: number,
+  host: PlaybackBarHost,
+  fit: PlaybackBarFit,
+  button: number = BAR_BUTTON,
+): boolean {
+  const budget = playbackBarSideBudget(width, fit, button)
   return (
-    SIDE_WIDTH <= budget && leftGroupWidth(host.chip) <= budget && trailingWidth(host.trailing) <= budget
+    sideWidth(button) <= budget &&
+    leftGroupWidth(host.chip, button) <= budget &&
+    trailingWidth(host.trailing, button) <= budget
   )
+}
+
+/** What the row keeps and how big its buttons are drawn. */
+export interface PlaybackBarMetrics {
+  readonly fit: PlaybackBarFit
+  /** The transport button, and the side segments when shrunk: 36 where it fits, down to 30. */
+  readonly button: number
 }
 
 /**
@@ -173,6 +218,15 @@ export function playbackBarIsCentred(width: number, host: PlaybackBarHost, fit: 
  * (the widest side counts twice: the centre is geometric, never pushed).
  */
 export function playbackBarFit(width: number, host: PlaybackBarHost): PlaybackBarFit {
+  return playbackBarMetrics(width, host).fit
+}
+
+/**
+ * The fit AND the button size. Each rung is tried at the standard button first, then smaller down
+ * to `BAR_BUTTON_MIN`: the first rung that is centred at some size wins, so all five buttons are
+ * kept (smaller) before a control is dropped. Derived from the width, never per device.
+ */
+export function playbackBarMetrics(width: number, host: PlaybackBarHost): PlaybackBarMetrics {
   const ladder: readonly PlaybackBarFit[] =
     host.jogIsClip === true
       ? [
@@ -185,7 +239,9 @@ export function playbackBarFit(width: number, host: PlaybackBarHost): PlaybackBa
           { jog: false, step: false },
         ]
   for (const rung of ladder) {
-    if (playbackBarIsCentred(width, host, rung)) return rung
+    for (let button = BAR_BUTTON; button >= BAR_BUTTON_MIN; button--) {
+      if (playbackBarIsCentred(width, host, rung, button)) return { fit: rung, button }
+    }
   }
-  return { jog: host.jogIsClip === true && host.jog, step: false }
+  return { fit: { jog: host.jogIsClip === true && host.jog, step: false }, button: BAR_BUTTON }
 }
