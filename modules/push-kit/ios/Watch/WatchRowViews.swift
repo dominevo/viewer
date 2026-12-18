@@ -14,7 +14,7 @@ final class WatchRowController: ObservableObject {
   /// The tile the confirm sheet is up for.
   @Published var confirming: WatchTile?
   /// The additional action the sheet is up for; nil when it asks about the primary.
-  private(set) var confirmingExtra: WatchTileExtra?
+  @Published private(set) var confirmingExtra: WatchTileExtra?
   /// A row whose action needs the iPhone, to say so under it.
   @Published private(set) var phoneHint: String?
   /// Called once a run settled, after the board and the haptic.
@@ -107,6 +107,8 @@ struct TileRow: View {
   let tile: WatchTile
   var favourites: WatchFavouritesModel?
   @State private var showingMore = false
+  /// The extra picked in the More sheet, run when that sheet has dismissed.
+  @State private var pickedExtra: WatchTileExtra?
 
   var body: some View {
     let extras = tile.extras()
@@ -160,11 +162,16 @@ struct TileRow: View {
           if let label = actionLabel(look.pill) { Button(label) { controller.tap(tile) } }
           ForEach(extras) { extra in Button(extra.label) { controller.tap(tile, extra: extra) } }
         }
-        .sheet(isPresented: $showingMore) {
+        .sheet(isPresented: $showingMore, onDismiss: {
+          // Run only once this sheet is gone: a guarded extra raises the confirm sheet next.
+          guard let extra = pickedExtra else { return }
+          pickedExtra = nil
+          controller.tap(tile, extra: extra)
+        }) {
           List(extras) { extra in
             Button(extra.label) {
+              pickedExtra = extra
               showingMore = false
-              controller.tap(tile, extra: extra)
             }
           }
         }
