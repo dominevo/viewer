@@ -31,6 +31,32 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.150',
+    date: '2026-12-18',
+    notes: {
+      en: [
+        'Watch: a grid home with sections, and lists that stay smooth with many devices.',
+        'Watch: rows show the main action; swipe for favourite or extra modes and stop.',
+        'Watch: favourites have an outline.',
+        'Watch: camera names follow the ones you set on the phone.',
+        'Watch live view: controls below the picture, pan when zoomed, audio fixed.',
+        'Watch: device filter in its own sheet, with a clear filtered state and reset.',
+        'New Watch page in General settings, with a clearer link status.',
+        'App menu rows line up with the account row.',
+      ],
+      it: [
+        'Watch: home a griglia con le sezioni e liste fluide anche con molti dispositivi.',
+        'Watch: le righe mostrano l’azione principale; swipe per preferito, modalità e stop.',
+        'Watch: i preferiti hanno un bordo.',
+        'Watch: i nomi delle camere seguono quelli impostati sul telefono.',
+        'Watch live: comandi sotto l’immagine, pan con lo zoom, audio sistemato.',
+        'Watch: filtro dispositivi in un foglio dedicato, con stato filtrato e reset.',
+        'Nuova pagina Watch nelle Impostazioni generali, con stato del collegamento chiaro.',
+        'Le righe del menu app sono allineate a quella dell’account.',
+      ],
+    },
+  },
+  {
     version: '0.1.149',
     date: '2026-12-18',
     notes: {
