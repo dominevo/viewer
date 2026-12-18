@@ -31,6 +31,18 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.159',
+    date: '2026-12-18',
+    notes: {
+      en: [
+        'Playback: choose the skip step (1 s to 1 min) from the speed menu; the buttons show it.',
+      ],
+      it: [
+        'Riproduzione: scegli l’ampiezza del salto (da 1 s a 1 min) dal menu velocità; i pulsanti la mostrano.',
+      ],
+    },
+  },
+  {
     version: '0.1.158',
     date: '2026-12-18',
     notes: {
