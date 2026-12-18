@@ -48,11 +48,14 @@ public enum LiveGrant {
     public let warning: String?
     /// What the hub refused with, when it did: the broker tells the credential slot about a 401.
     public let refusal: HubRefusal?
+    /// The pass came from the keychain: no exchange happened (the open timeline names its source).
+    public let fromCache: Bool
 
     public init(
       liveURL: URL?, failure: Failure?, logLine: String, pass: LivePass? = nil, warning: String? = nil,
-      refusal: HubRefusal? = nil
+      refusal: HubRefusal? = nil, fromCache: Bool = false
     ) {
+      self.fromCache = fromCache
       self.refusal = refusal
       self.liveURL = liveURL
       self.failure = failure
@@ -65,7 +68,7 @@ public enum LiveGrant {
     static func cached(_ pass: LivePass) -> Outcome {
       Outcome(
         liveURL: LiveGrant.liveURL(for: Session(embedURL: pass.embedURL, shareToken: pass.shareToken)),
-        failure: nil, logLine: "live pass from cache", pass: pass)
+        failure: nil, logLine: "live pass from cache", pass: pass, fromCache: true)
     }
   }
 

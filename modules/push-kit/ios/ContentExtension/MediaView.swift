@@ -132,7 +132,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
   /// until the page has loaded. Non-persistent store: nothing the page keeps
   /// outlives the notification. A failed load leaves the still image visible.
   func showLive(
-    url: URL, stillFileURL: URL?, tapAt: Date, deviceId: Int?, log: @escaping (String) -> Void,
+    url: URL, stillFileURL: URL?, timeline open: LiveTimeline, log: @escaping (String) -> Void,
     timing: @escaping (LiveTimeline.Line) -> Void
   ) {
     reset()
@@ -140,7 +140,7 @@ final class MediaView: UIView, WKNavigationDelegate, WKUIDelegate, WKScriptMessa
     liveLog = log
     liveOrigin = url
     timingSink = timing
-    timeline = LiveTimeline(tapAt: tapAt, deviceId: deviceId)
+    timeline = open
     mark("show-live")
     if let still = stillFileURL { imageView.image = MediaView.downsampled(still) }
     let configuration = WKWebViewConfiguration()

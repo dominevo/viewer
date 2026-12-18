@@ -101,6 +101,83 @@ final class LiveTimelineTests: XCTestCase {
     XCTAssertNil(LiveTimeline.deviceId(fromGrantPath: "live/x/abc"))
   }
 
+  // The open before the tap (planning#1314): expand is the origin, the pass fetched at expand is on the summary.
+
+  func testExpandIsTheOriginWhenLiveStartsWithoutATap() {
+    let timeline = LiveTimeline(expandAt: tap, deviceId: 3)
+    _ = timeline.mark("pass-start", at: at(10))
+    _ = timeline.mark("pass-end", at: at(410), detail: ["source": "network"])
+    _ = timeline.mark("show-live", at: at(450))
+    let summary = timeline.mark("first-frame", at: at(2000))[1].metadata
+    XCTAssertEqual(summary["origin"], "expand")
+    XCTAssertEqual(summary["total"], "2000")
+    XCTAssertEqual(summary["t_show_live"], "450")
+    XCTAssertEqual(summary["pass_ms"], "400")
+    XCTAssertEqual(summary["pass_end_source"], "network")
+    XCTAssertNil(summary["t_expand_to_tap"])
+  }
+
+  func testTapAfterExpandReportsTheWaitAndCountsFromTheTap() {
+    let timeline = LiveTimeline(expandAt: tap)
+    timeline.network = "wifi"
+    _ = timeline.mark("pass-start", at: at(5))
+    _ = timeline.mark("pass-end", at: at(205), detail: ["source": "cache"])
+    timeline.tapped(at: at(5000))
+    timeline.tapped(at: at(9000))  // the first tap stays
+    _ = timeline.mark("show-live", at: at(5100))
+    let summary = timeline.mark("first-frame", at: at(6200))[1].metadata
+    XCTAssertEqual(summary["origin"], "tap")
+    XCTAssertEqual(summary["t_expand_to_tap"], "5000")
+    XCTAssertEqual(summary["total"], "1200")
+    XCTAssertEqual(summary["t_pass_end"], "-4795")
+    XCTAssertEqual(summary["pass_ms"], "200")
+    XCTAssertEqual(summary["network"], "wifi")
+    // The wait before the tap is not a gap of the open.
+    XCTAssertEqual(summary["slowest"], "show-live>first-frame")
+  }
+
+  func testAbandonedWritesOneSummaryWithTheLastStepReached() {
+    let timeline = LiveTimeline(expandAt: tap, deviceId: 4)
+    _ = timeline.mark("pass-start", at: at(10))
+    _ = timeline.mark("pass-end", at: at(300), detail: ["source": "network"])
+    _ = timeline.mark("nav-commit", at: at(900))
+    let line = timeline.abandon(at: at(3200))
+    XCTAssertEqual(line?.metadata["outcome"], "abandoned")
+    XCTAssertEqual(line?.metadata["lastStep"], "nav-commit")
+    XCTAssertEqual(line?.metadata["total"], "3200")
+    XCTAssertEqual(line?.urgent, true)
+    XCTAssertNil(timeline.abandon(at: at(4000)))
+    XCTAssertTrue(timeline.mark("first-frame", at: at(5000)).isEmpty)
+  }
+
+  func testAbandonedBeforeAnyStepStillReports() {
+    let timeline = LiveTimeline(expandAt: tap)
+    let line = timeline.abandon(at: at(700))
+    XCTAssertEqual(line?.metadata["outcome"], "abandoned")
+    XCTAssertEqual(line?.metadata["total"], "700")
+    XCTAssertNil(line?.metadata["lastStep"])
+  }
+
+  func testNoAbandonedSummaryAfterPlaying() {
+    let timeline = LiveTimeline(expandAt: tap)
+    _ = timeline.mark("first-frame", at: at(900))
+    XCTAssertNil(timeline.abandon(at: at(1000)))
+  }
+
+  func testAFailedPassMakesTheAbandonedSummaryFailed() {
+    let timeline = LiveTimeline(expandAt: tap)
+    _ = timeline.mark("failure", at: at(400), detail: ["step": "pass"])
+    XCTAssertEqual(timeline.abandon(at: at(900))?.metadata["outcome"], "failed")
+  }
+
+  func testNetworkLabels() {
+    XCTAssertEqual(LiveTimeline.networkLabel(satisfied: false, wifi: true, cellular: false, wired: false), "offline")
+    XCTAssertEqual(LiveTimeline.networkLabel(satisfied: true, wifi: true, cellular: true, wired: false), "wifi")
+    XCTAssertEqual(LiveTimeline.networkLabel(satisfied: true, wifi: false, cellular: true, wired: false), "cellular")
+    XCTAssertEqual(LiveTimeline.networkLabel(satisfied: true, wifi: false, cellular: false, wired: true), "wired")
+    XCTAssertEqual(LiveTimeline.networkLabel(satisfied: true, wifi: false, cellular: false, wired: false), "other")
+  }
+
   func testPageDeviceIdFillsInWhenNativeDidNotKnowIt() {
     let timeline = LiveTimeline(tapAt: tap)
     XCTAssertNil(timeline.mark("nav-commit", at: at(10))[0].metadata["deviceId"])

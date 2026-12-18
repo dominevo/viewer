@@ -38,23 +38,49 @@ public final class LiveTimeline {
   static let maxValue = 60
 
   public private(set) var deviceId: Int?
-  private let tapAt: Date
-  private var firsts: [(step: String, t: Int)] = []
+  /// When the notification was expanded: the origin until the viewer taps, and always the origin when the live view
+  /// starts without a tap (the only thing the push has).
+  private let expandAt: Date
+  private var tapAt: Date?
+  private var firsts: [(step: String, at: Date)] = []
   private var firstDetail: [String: String] = [:]
   private var counts: [String: Int] = [:]
   private var lastT = 0
+  private var lastStep: String?
   private var lastFailure: String?
   private var finished = false
+  /// `wifi`, `cellular`, `wired`, `other` or `offline`; set by the extension when its path monitor has answered.
+  public var network: String?
 
+  /// An open timed from the tap alone (the expand moment is unknown).
   public init(tapAt: Date, deviceId: Int? = nil) {
+    self.expandAt = tapAt
     self.tapAt = tapAt
+    self.expandKnown = false
     self.deviceId = deviceId
   }
 
+  /// An open that starts at the notification's expand: the origin until `tapped(at:)`.
+  public init(expandAt: Date, deviceId: Int? = nil) {
+    self.expandAt = expandAt
+    self.expandKnown = true
+    self.deviceId = deviceId
+  }
+
+  private let expandKnown: Bool
+
   public var isFinished: Bool { finished }
 
-  /// Milliseconds since the tap.
-  func ms(_ date: Date) -> Int { Int((date.timeIntervalSince(tapAt) * 1000).rounded()) }
+  /// The viewer asked for the live pane: from now on `t` counts from this moment. Once only.
+  public func tapped(at date: Date) {
+    guard !finished, tapAt == nil else { return }
+    tapAt = date
+  }
+
+  private var origin: Date { tapAt ?? expandAt }
+
+  /// Milliseconds since the origin (the tap, else the expand); negative for what happened before the tap.
+  func ms(_ date: Date) -> Int { Int((date.timeIntervalSince(origin) * 1000).rounded()) }
 
   /// Records a step. A first picture ends the open with its summary, so the result is one line, or two.
   /// After the summary nothing is recorded: a late ICE change belongs to a view that already played.
@@ -64,15 +90,17 @@ public final class LiveTimeline {
     let t = ms(at)
     let seen = counts[step, default: 0]
     counts[step] = seen + 1
+    lastStep = step
     if seen == 0 {
-      firsts.append((step, t))
+      firsts.append((step, at))
       firstDetail.merge(detail.mapKeys { "\(step.replacingOccurrences(of: "-", with: "_"))_\($0)" }) { _, new in new }
     }
     if step == "failure" { lastFailure = detail["step"] ?? "unknown" }
     var metadata = detail
     metadata["step"] = step
     metadata["t"] = String(t)
-    metadata["since"] = String(t - lastT)
+    metadata["since"] = String(max(0, t - lastT))
+    metadata["origin"] = tapAt == nil ? "expand" : "tap"
     if let id = self.deviceId { metadata["deviceId"] = String(id) }
     lastT = t
     var lines = [Line(message: "live step", metadata: metadata, urgent: step == "failure")]
@@ -91,7 +119,14 @@ public final class LiveTimeline {
     var metadata = firstDetail
     metadata["outcome"] = outcome
     metadata["total"] = String(total)
-    for (step, t) in firsts { metadata["t_" + step.replacingOccurrences(of: "-", with: "_")] = String(t) }
+    for (step, date) in firsts { metadata["t_" + step.replacingOccurrences(of: "-", with: "_")] = String(ms(date)) }
+    if let tapAt, expandKnown { metadata["t_expand_to_tap"] = String(Int((tapAt.timeIntervalSince(expandAt) * 1000).rounded())) }
+    metadata["origin"] = tapAt == nil ? "expand" : "tap"
+    if let network { metadata["network"] = network }
+    if let lastStep { metadata["lastStep"] = lastStep }
+    if let start = firsts.first(where: { $0.step == "pass-start" }), let end = firsts.first(where: { $0.step == "pass-end" }) {
+      metadata["pass_ms"] = String(max(0, Int((end.at.timeIntervalSince(start.at) * 1000).rounded())))
+    }
     metadata["failures"] = String(counts["failure", default: 0])
     metadata["retries"] = String(counts["retry", default: 0])
     metadata["redirects"] = String(counts["nav-redirect", default: 0])
@@ -106,14 +141,24 @@ public final class LiveTimeline {
 
   /// The longest wait between two consecutive first-times, the tap and the end included.
   private func longestGap(total: Int) -> (label: String, ms: Int)? {
-    var previous = ("tap", 0)
+    var previous = (tapAt == nil ? "expand" : "tap", 0)
     var best: (label: String, ms: Int)?
-    for point in firsts.sorted(by: { $0.t < $1.t }) + [("end", total)] {
+    // What happened before the origin (the pass fetched at expand) is reported on its own, not as a gap.
+    let points = firsts.map { ($0.step, ms($0.at)) }.filter { $0.1 >= 0 }.sorted(by: { $0.1 < $1.1 })
+    for point in points + [("end", total)] {
       let gap = point.1 - previous.1
       if best == nil || gap > best!.ms { best = ("\(previous.0)>\(point.0)", gap) }
       previous = point
     }
     return best
+  }
+
+  /// The path the open ran over, from the facts a path monitor reports (no address, no interface name).
+  public static func networkLabel(satisfied: Bool, wifi: Bool, cellular: Bool, wired: Bool) -> String {
+    guard satisfied else { return "offline" }
+    if wifi { return "wifi" }
+    if cellular { return "cellular" }
+    return wired ? "wired" : "other"
   }
 
   /// `nil` for anything that is not `{ step, at, deviceId?, detail? }` of a known step with an epoch-ms `at`.

@@ -36,8 +36,18 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// `controls/<cameraId>/<deliveryId>`: the reference the linked-device chips take their pass from, when the push
   /// carries one. Without it (an older hub) the chips use the live pass, as before.
   private var controlsPath: String?
-  /// When the viewer asked for the live pane: the zero of its open timeline.
+  /// When the viewer tapped the live tile; nil while the live view starts on its own (then the expand is the zero).
   private var liveTapAt: Date?
+  /// When this notification was expanded: the origin of the open timeline until the tap (planning#1314).
+  private var expandAt = Date()
+  /// The open of this notification, from expand to the first picture. Written once: `playing`, or `abandoned`/`failed`.
+  private var openTimeline: LiveTimeline?
+  /// `openTimeline` is on screen in the media view (which abandons it when the pane is replaced).
+  private var openAttached = false
+  /// The live pane was asked for (tap, or the live tile is the default): only then is an unfinished open reported.
+  private var liveRequested = false
+  private var networkLabel: String?
+  private let networkProbe = NetworkPathProbe()
   /// The hub slot that sent the notification on screen: the icon picks of THAT hub are the ones that apply.
   private var pushSlot: PushSlot = .legacy
   /// The device credential of the slot that opened this notification; every hub call of the view carries it.
@@ -62,6 +72,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     // the live page keeps decoding video until then.
     controls?.stop()
     session?.cancel()
+    // The process is suspended right after: the open that never showed a picture is written now.
+    abandonOpen()
     mediaView.tearDown()
     log.flush()
   }
@@ -71,6 +83,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     // First line of the process: written now, so a later crash cannot lose proof the extension launched.
     log.info("view loaded")
     log.flush()
+    networkProbe.start { [weak self] label in
+      self?.networkLabel = label
+      self?.openTimeline?.network = label
+    }
     header.onTap = { [weak self] in self?.openApp() }
 
     mediaView.translatesAutoresizingMaskIntoConstraints = false
@@ -116,6 +132,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   }
 
   deinit {
+    abandonOpen()
+    log.flush()
+    networkProbe.stop()
     scopedURL?.stopAccessingSecurityScopedResource()
     mediaView.tearDown()
   }
@@ -196,6 +215,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     scopedURL?.stopAccessingSecurityScopedResource()
     scopedURL = nil
     session?.cancel()
+    // A newer notification replaces the one on screen: its unfinished open ends here.
+    abandonOpen()
+    expandAt = Date()
+    liveTapAt = nil
     notificationID = id
     var attachment: (url: URL, kind: AttachmentPolicy.MediaKind)?
     if let first = content.attachments.first, first.url.startAccessingSecurityScopedResource() {
@@ -209,6 +232,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     liveURL = LiveHandOver.url(fromUserInfo: content.userInfo)
     grantPath = LiveHandOver.grantPath(fromUserInfo: content.userInfo)
     controlsPath = ControlsHandOver.path(fromUserInfo: content.userInfo)
+    // The open is timed from this expand, so the pass fetched below is on it before anyone taps.
+    if liveURL != nil || grantPath != nil { _ = liveOpen() }
     let config = try? PushKitConfig.load()
     let slot = (content.userInfo[PushKitUserInfo.slot] as? String).map { PushSlot(id: $0) } ?? .legacy
     pushSlot = slot
@@ -288,6 +313,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     guard let session, let tile = session.model.tile(id: id) else { return }
     // Audio plays only when the viewer picked it: it is never started by the notification opening.
     autoplayID = userTapped && tile.kind == .audio ? id : nil
+    if userTapped, tile.kind == .live, liveTapAt == nil {
+      let tap = Date()
+      liveTapAt = tap
+      openTimeline?.tapped(at: tap)
+    }
     session.select(id)
     strip.select(id)
     display(id)
@@ -341,6 +371,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       startLive(poster: poster)
       return
     }
+    // Another tile took the pane: a live open still waiting for its pass or its picture is over.
+    if liveRequested { abandonOpen() }
     guard let item = tile.item else { return }
     switch state {
     case .ready(let url)?:
@@ -372,19 +404,51 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// The live pane with its open timeline (planning#1314): timed from the tap, every step written to the log and
   /// the summary, and each failure, flushed at once because the process may be suspended right after.
   private func showLive(_ url: URL, poster: URL?) {
+    // A live view shown again is a new open: the old one ends where it was.
+    if openAttached { abandonOpen() }
+    let open = liveOpen()
+    openAttached = true
+    liveRequested = true
     mediaView.showLive(
-      url: url, stillFileURL: poster, tapAt: liveTapAt ?? Date(),
-      deviceId: grantPath.flatMap(LiveTimeline.deviceId(fromGrantPath:)),
+      url: url, stillFileURL: poster, timeline: open,
       log: { [log] message in log.warning(message) },
-      timing: { [log] line in
-        log.info(line.message, line.metadata)
-        if line.urgent { log.flush() }
-      })
+      timing: { [weak self] line in self?.emit(line) })
+  }
+
+  /// The open timeline of this notification: kept while unfinished, else a new one from the same expand.
+  private func liveOpen() -> LiveTimeline {
+    if let open = openTimeline, !open.isFinished { return open }
+    let open = LiveTimeline(
+      expandAt: expandAt, deviceId: grantPath.flatMap(LiveTimeline.deviceId(fromGrantPath:)))
+    open.network = networkLabel
+    if let tap = liveTapAt { open.tapped(at: tap) }
+    openTimeline = open
+    openAttached = false
+    return open
+  }
+
+  private func emit(_ line: LiveTimeline.Line) {
+    log.info(line.message, line.metadata)
+    if line.urgent { log.flush() }
+  }
+
+  private func markOpen(_ step: String, detail: [String: String] = [:]) {
+    guard let open = openTimeline else { return }
+    for line in open.mark(step, at: Date(), detail: detail) { emit(line) }
+  }
+
+  /// Ends the open without a picture, once: a finished open (played, or already abandoned) writes nothing.
+  private func abandonOpen() {
+    // A notification whose live tile was never asked for has no open to report; its pass steps are dropped.
+    if liveRequested, let open = openTimeline, let line = open.abandon(at: Date()) { emit(line) }
+    openTimeline = nil
+    openAttached = false
+    liveRequested = false
   }
 
   /// Live starts only here: the tile was tapped, or it is the only thing the push has. The still stays under it.
   private func startLive(poster: URL?) {
-    liveTapAt = Date()
+    liveRequested = true
     if let live = liveURL {
       showLive(live, poster: poster)
     } else if let grant = grantPath {
@@ -400,6 +464,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// The pass is asked for at expand (the chips need it) and again whenever the live pane is shown after it
   /// expired; the broker reuses a valid one. Never in the service extension.
   private func acquirePass(_ grant: String, id: String, announceFailure: Bool) {
+    markOpen("pass-start")
     passBroker.pass(id: id, path: grant, credentials: hubCredentials, onCredentialRefused: onCredentialRefused) { [weak self] outcome in
       DispatchQueue.main.async {
         guard let self = self else { return }
@@ -408,6 +473,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         self.log.flush()
         // The user moved on to another notification: its view is not this one's.
         guard self.grantGate.isCurrent(id) else { return }
+        let source = outcome.fromCache ? "cache" : (outcome.pass == nil && outcome.liveURL == nil ? "failed" : "network")
+        self.markOpen("pass-end", detail: ["source": source])
+        if outcome.liveURL == nil, outcome.failure != nil, announceFailure {
+          self.markOpen("failure", detail: ["step": "pass"])
+        }
         // With a controls reference the chips are fed by it; the live pass drives the live view only.
         if self.controlsPath == nil, self.controlsFedID != id {
           self.controlsFedID = id

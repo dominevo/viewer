@@ -162,7 +162,7 @@ public final class LivePassBroker {
       return completion(
         kind == .live
           ? LiveGrant.Outcome.cached(cached)
-          : LiveGrant.Outcome(liveURL: nil, failure: nil, logLine: "controls pass from cache", pass: cached))
+          : LiveGrant.Outcome(liveURL: nil, failure: nil, logLine: "controls pass from cache", pass: cached, fromCache: true))
     }
     lock.lock()
     if let final = gone[key] {
