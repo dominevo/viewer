@@ -180,3 +180,31 @@ final class ControlsGrantTests: XCTestCase {
     XCTAssertTrue(stub.requests[1].url?.path.contains("/live/") == true)
   }
 }
+
+final class ControlsPassRenewalTests: XCTestCase {
+  func testFirstLossRenewsAndASecondBeforeAnAnswerIsFinal() {
+    var renewal = ControlsPassRenewal()
+    XCTAssertEqual(renewal.onPassLost(canRenew: true), .renew)
+    XCTAssertEqual(renewal.onPassLost(canRenew: true), .unavailable)
+  }
+
+  func testAnAnsweredListReArmsTheRenewal() {
+    var renewal = ControlsPassRenewal()
+    XCTAssertEqual(renewal.onPassLost(canRenew: true), .renew)
+    renewal.onListed()
+    XCTAssertEqual(renewal.onPassLost(canRenew: true), .renew)
+  }
+
+  func testWithoutAControlsReferenceNothingRenews() {
+    var renewal = ControlsPassRenewal()
+    XCTAssertEqual(renewal.onPassLost(canRenew: false), .unavailable)
+    XCTAssertFalse(renewal.hasRenewed)
+  }
+
+  func testResetForgetsTheRenewal() {
+    var renewal = ControlsPassRenewal()
+    _ = renewal.onPassLost(canRenew: true)
+    renewal.reset()
+    XCTAssertEqual(renewal.onPassLost(canRenew: true), .renew)
+  }
+}

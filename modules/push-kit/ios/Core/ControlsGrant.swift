@@ -110,3 +110,32 @@ public enum ControlsHandOver {
     (userInfo[PushKitUserInfo.controlsGrantPath] as? String).flatMap { ControlsGrant.segments(of: $0) == nil ? nil : $0 }
   }
 }
+
+/// When a controls pass is asked for again. One renewal per stretch without a good answer: the first expiry or 401
+/// renews, a second one before any list has answered goes to `unavailable`, so a hub that keeps refusing cannot loop.
+public struct ControlsPassRenewal: Equatable {
+  public enum Decision: Equatable {
+    case renew
+    case unavailable
+  }
+
+  private var renewed = false
+
+  public init() {}
+
+  /// The pass expired or the hub refused it. `canRenew` is false when the push has no controls reference.
+  public mutating func onPassLost(canRenew: Bool) -> Decision {
+    guard canRenew, !renewed else { return .unavailable }
+    renewed = true
+    return .renew
+  }
+
+  /// A list answered: the renewed pass (or the first one) works.
+  public mutating func onListed() { renewed = false }
+
+  /// A new notification.
+  public mutating func reset() { renewed = false }
+
+  /// Whether a renewal is outstanding (a refusal now is the second one).
+  public var hasRenewed: Bool { renewed }
+}

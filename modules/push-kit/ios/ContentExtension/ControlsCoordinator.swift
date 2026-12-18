@@ -37,9 +37,8 @@ final class ControlsCoordinator {
   /// Asks for a fresh pass (the argument: the hub refused the current one). Set only when the notification carries a
   /// controls reference, which stays valid long after one pass; nil keeps the old behaviour (expired means grey).
   var renewPass: ((_ refused: Bool) -> Void)?
-  /// A pass was asked for again and no list has answered since: the next failure is final, so a hub that keeps
-  /// refusing cannot loop.
-  private var renewed = false
+  /// The one-renewal bound (`ControlsPassRenewal`): a hub that keeps refusing cannot loop.
+  private var renewal = ControlsPassRenewal()
 
   init(
     row: ControlGridView, transport: CameraControls.Transport = URLSessionControlsTransport(), log: PushKitLog,
@@ -63,7 +62,7 @@ final class ControlsCoordinator {
     stop()
     missingLogged = []
     pass = nil
-    renewed = false
+    renewal.reset()
     chips = []
     arm.reset()
     running = []
@@ -123,8 +122,7 @@ final class ControlsCoordinator {
 
   /// The pass is gone (expired, or refused by the hub): ask for another once, else grey the chips.
   private func renewOrGiveUp(refused: Bool) {
-    guard let renewPass, !renewed else { return passUnavailable() }
-    renewed = true
+    guard renewal.onPassLost(canRenew: renewPass != nil) == .renew, let renewPass else { return passUnavailable() }
     stopPolling()
     log.info("controls pass renew", ["reason": refused ? "refused" : "expired"])
     renewPass(refused)
@@ -146,13 +144,13 @@ final class ControlsCoordinator {
         switch result {
         case .success(let entries):
           answered = true
-          self.renewed = false
+          self.renewal.onListed()
           self.chips = ControlChips.chips(from: entries)
           self.degraded = false
           self.log.info("controls listed", ["count": entries.count, "chips": self.chips.count])
         case .failure(let failure):
           self.log.info("controls list failed", ["reason": "\(failure)"])
-          if failure == .unauthorized, self.renewPass != nil, !self.renewed {
+          if failure == .unauthorized, self.renewPass != nil, !self.renewal.hasRenewed {
             self.log.flush()
             return self.renewOrGiveUp(refused: true)
           }
