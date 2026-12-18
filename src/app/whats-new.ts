@@ -31,6 +31,28 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.160',
+    date: '2026-12-18',
+    notes: {
+      en: [
+        'Cameras: the card actions sit on the image, the name gets the full row.',
+        'Cameras: the occupancy overlay is gone from the list.',
+        'Wall on iPad mini: full screen only from its button, rotation stays free.',
+        'Watch: live camera audio plays on the speaker.',
+        'Watch: an audio test page in Diagnostics.',
+        'iPhone: the playback skip step from 0.1.159 now reaches iOS too.',
+      ],
+      it: [
+        'Camere: le azioni della scheda stanno sull’immagine, il nome ha tutta la riga.',
+        'Camere: tolto l’indicatore di occupazione dalla lista.',
+        'Wall su iPad mini: schermo intero solo dal pulsante, la rotazione resta libera.',
+        'Watch: l’audio live delle camere esce dall’altoparlante.',
+        'Watch: una pagina di test audio in Diagnostica.',
+        'iPhone: il passo di salto della riproduzione della 0.1.159 arriva anche su iOS.',
+      ],
+    },
+  },
+  {
     version: '0.1.159',
     date: '2026-12-18',
     notes: {

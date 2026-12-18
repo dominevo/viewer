@@ -47,9 +47,9 @@ describe('the camera card', () => {
   })
 
   it('mounts the layer INSIDE the picture, which the card cannot clip away', () => {
-    const media = CARD.indexOf('<View style={styles.media}>')
+    const media = CARD.indexOf('style={styles.media}')
     const popover = CARD.indexOf('<StatusDetailPopover')
-    const footer = CARD.indexOf('<View style={styles.footer}>')
+    const footer = CARD.indexOf('<View style={styles.footer}')
     expect(media).toBeGreaterThan(0)
     expect(popover).toBeGreaterThan(media)
     expect(popover).toBeLessThan(footer)
