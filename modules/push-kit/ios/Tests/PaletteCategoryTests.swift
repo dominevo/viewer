@@ -1,0 +1,52 @@
+import XCTest
+
+@testable import PushKitCore
+
+final class PaletteCategoryTests: XCTestCase {
+  func testPaletteCarriesTheThemeTokens() {
+    XCTAssertEqual(Palette.dark.background, PaletteColor(0x0c0a09))
+    XCTAssertEqual(Palette.dark.primary, PaletteColor(0xf59e42))
+    XCTAssertEqual(Palette.light.primary, PaletteColor(0xe67e22))
+    XCTAssertEqual(Palette.light.warningOn, PaletteColor(0xffffff))
+    XCTAssertEqual(PaletteColor(0xff8000).green, 128.0 / 255, accuracy: 0.0001)
+  }
+
+  func testCategoryOfTheTwoVocabularies() {
+    let expected: [(String, ControlCategory)] = [
+      ("light", .light), ("lock", .lock), ("gate", .lock), ("garage", .lock), ("alarm", .lock), ("cover", .lock),
+      ("sensor-binary", .sensor), ("sensor-measurement", .sensor), ("switch", .plug), ("climate", .climate),
+      ("heater", .climate), ("camera", .camera), ("fan", .other), ("action", .other), ("never-heard-of", .other),
+    ]
+    for (vocabulary, category) in expected { XCTAssertEqual(ControlCategory.of(vocabulary), category, vocabulary) }
+  }
+
+  func testRoleMapping() {
+    XCTAssertEqual(ControlCategory.light.role(state: "on"), .warning)
+    XCTAssertEqual(ControlCategory.lock.role(state: "locked"), .success)
+    XCTAssertEqual(ControlCategory.lock.role(state: "unlocked"), .danger)
+    XCTAssertEqual(ControlCategory.lock.role(state: "open"), .danger)
+    XCTAssertEqual(ControlCategory.lock.role(state: nil), .success, "an unknown state does not cry danger")
+    XCTAssertEqual(ControlCategory.sensor.role(state: "active"), .info)
+    XCTAssertEqual(ControlCategory.plug.role(state: "off"), .info)
+    XCTAssertEqual(ControlCategory.climate.role(state: "on"), .primary)
+    XCTAssertEqual(ControlCategory.camera.role(state: nil), .live)
+    XCTAssertEqual(ControlCategory.other.role(state: "on"), .primary)
+  }
+
+  func testRoleResolvesToThePaletteToken() {
+    XCTAssertEqual(PaletteRole.warning.color(in: .dark), Palette.dark.warning)
+    XCTAssertEqual(PaletteRole.live.color(in: .light), Palette.light.live)
+    XCTAssertEqual(PaletteRole.danger.fillPair(in: .light).on, Palette.light.dangerOn)
+    XCTAssertEqual(ControlCategory.Section.cameras.role, .info)
+    XCTAssertEqual(ControlCategory.Section.rooms.role, .warning)
+  }
+
+  func testLitState() {
+    XCTAssertTrue(ControlCategory.light.isLit(state: "on"))
+    XCTAssertFalse(ControlCategory.light.isLit(state: "off"))
+    XCTAssertFalse(ControlCategory.plug.isLit(state: nil))
+    XCTAssertTrue(ControlCategory.lock.isLit(state: "locked"), "a locked door is lit in success")
+    XCTAssertTrue(ControlCategory.lock.isLit(state: "unlocked"))
+    XCTAssertFalse(ControlCategory.lock.isLit(state: nil))
+  }
+}

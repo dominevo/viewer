@@ -1,0 +1,102 @@
+import Foundation
+
+/// One opaque colour of the palette, as the 0xRRGGBB the theme tokens spell. Core has no UIKit / SwiftUI, so each target
+/// converts this to its own colour type (`UIColor` in the content extension, `Color` on the watch).
+public struct PaletteColor: Equatable {
+  public let hex: UInt32
+
+  public init(_ hex: UInt32) { self.hex = hex }
+
+  public var red: Double { Double((hex >> 16) & 0xFF) / 255 }
+  public var green: Double { Double((hex >> 8) & 0xFF) / 255 }
+  public var blue: Double { Double(hex & 0xFF) / 255 }
+}
+
+public enum PaletteScheme: Equatable {
+  case dark, light
+
+  public var palette: Palette { self == .dark ? Palette.dark : Palette.light }
+}
+
+/// A status colour a category resolves to. The one place a category is turned into a token (planning#1350).
+public enum PaletteRole: Equatable {
+  case warning, success, danger, info, primary, live
+
+  public func color(in palette: Palette) -> PaletteColor {
+    switch self {
+    case .warning: return palette.warning
+    case .success: return palette.success
+    case .danger: return palette.danger
+    case .info: return palette.info
+    case .primary: return palette.primary
+    case .live: return palette.live
+    }
+  }
+
+  /// Opaque fill and the ink put on it (a filled chip): `live` has no pair of its own and reads as the info pair.
+  public func fillPair(in palette: Palette) -> (fill: PaletteColor, on: PaletteColor) {
+    switch self {
+    case .warning: return (palette.warningFill, palette.warningOn)
+    case .success: return (palette.successFill, palette.successOn)
+    case .danger: return (palette.dangerFill, palette.dangerOn)
+    case .info, .live: return (palette.infoFill, palette.infoOn)
+    case .primary: return (palette.primaryFill, palette.primaryOn)
+    }
+  }
+}
+
+/// What a device is, for colour: derived from the two vocabularies the native side already receives, a control chip's
+/// `family` ("lock", "light", "switch"...) and a watch tile's `kind` ("light", "sensor-binary", "climate"...). Nothing
+/// new comes from the hub.
+public enum ControlCategory: Equatable {
+  case light, lock, sensor, plug, climate, camera, other
+
+  public static func of(_ vocabulary: String) -> ControlCategory {
+    switch vocabulary {
+    case "light": return .light
+    case "lock", "gate", "garage", "alarm", "cover": return .lock
+    case "sensor", "sensor-binary", "sensor-measurement": return .sensor
+    case "switch", "plug", "outlet": return .plug
+    case "climate", "heater", "thermostat": return .climate
+    case "camera": return .camera
+    default: return .other
+    }
+  }
+
+  /// States of a lock-like device that read as secured; every other known state reads as exposed.
+  static let securedStates: Set<String> = ["locked", "closed", "armed"]
+
+  /// The colour role: lights warn, locks are success while secured and danger when unlocked or open, sensors and plugs are
+  /// info, climate is the accent, cameras are live. A lock-like device whose state is unknown reads as secured.
+  public func role(state: String?) -> PaletteRole {
+    switch self {
+    case .light: return .warning
+    case .lock: return state.map { ControlCategory.securedStates.contains($0) ? .success : .danger } ?? .success
+    case .sensor, .plug: return .info
+    case .climate, .other: return .primary
+    case .camera: return .live
+    }
+  }
+
+  /// Whether the tile is lit in the category colour. A lock-like device is lit in either known state (its colour
+  /// already says secured or exposed); everything else is lit while it is engaged.
+  public func isLit(state: String?) -> Bool {
+    if self == .lock, let state { return ControlGlyph.isActive(state: state) || ControlCategory.securedStates.contains(state) }
+    return ControlGlyph.isActive(state: state)
+  }
+
+  /// The home sections of the watch, and a room's own block: fixed tokens, not derived from a device.
+  public enum Section: Equatable {
+    case favourites, cameras, rooms, devices, notifications
+
+    public var role: PaletteRole {
+      switch self {
+      case .favourites: return .danger
+      case .cameras: return .info
+      case .rooms: return .warning
+      case .devices: return .success
+      case .notifications: return .primary
+      }
+    }
+  }
+}

@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest'
+// @ts-expect-error plain .mjs script
+import { TOKENS, drift, expectedSource, readMode, readPalettes } from '../generate-native-palette.mjs'
+
+describe('the native palette generator', () => {
+  it('reads the opaque tokens of both modes from tokens.ts', () => {
+    const palettes = readPalettes()
+    expect(palettes.dark.get('background')).toBe('#0c0a09')
+    expect(palettes.light.get('primary')).toBe('#e67e22')
+    for (const token of TOKENS) expect(palettes.dark.has(token) && palettes.light.has(token)).toBe(true)
+  })
+
+  it('refuses a token that is missing or not an opaque #rrggbb', () => {
+    const source = "const dark: ColorTokens = {\n  background: '#0c0a09',\n  scrim: '#00000099',\n}\nconst light: ColorTokens = {\n}\n"
+    expect([...readMode(source, 'dark').keys()]).toEqual(['background'])
+    expect(() => readPalettes(source)).toThrow(/no opaque/)
+  })
+
+  it('writes a token change into the Swift source, so a stale file is drift', () => {
+    const palettes = readPalettes()
+    const changed = { dark: new Map(palettes.dark), light: palettes.light }
+    changed.dark.set('success', '#123456')
+    expect(expectedSource(changed)).toContain('success: PaletteColor(0x123456)')
+    expect(expectedSource(changed)).not.toBe(expectedSource(palettes))
+    expect(drift(expectedSource(changed))).toBe('stale')
+  })
+
+  it('is in sync with the committed file', () => {
+    expect(drift()).toBeNull()
+  })
+})
