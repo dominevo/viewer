@@ -61,7 +61,7 @@ function finite(value: number | null | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
-type LocationPart = NonNullable<PersonalDeviceReport['location']>
+type LocationPart = NonNullable<PersonalDeviceReport['locations']>[number]
 
 function buildLocation(fix: RawFix | null | undefined, takenAt: number): { part?: LocationPart; skipped?: SkippedReading } {
   if (fix === null || fix === undefined) return { skipped: 'location-missing' }
@@ -116,7 +116,7 @@ export function buildReport({ deviceId, installationId, settings, readings }: Bu
   if (settings.location) {
     const built = buildLocation(readings.location, readings.takenAt)
     if (built.part !== undefined) {
-      report.location = built.part
+      report.locations = [built.part]
       carries = true
     } else if (built.skipped !== undefined) skipped.push(built.skipped)
   }

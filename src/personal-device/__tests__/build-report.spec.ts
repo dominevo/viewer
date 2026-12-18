@@ -20,7 +20,7 @@ describe('buildReport', () => {
   it('stamps at with the time the readings were taken and keeps the fix time', () => {
     const { report } = build(on, readings)
     expect(report?.at).toBe(NOW)
-    expect(report?.location?.fixAt).toBe(NOW - 5_000)
+    expect(report?.locations?.[0]?.fixAt).toBe(NOW - 5_000)
     expect(report?.battery).toEqual({ level: 46, charging: true })
     expect(report?.network).toEqual({ type: 'wifi', ssid: 'Casa' })
   })
@@ -33,7 +33,7 @@ describe('buildReport', () => {
       { ...fix, mocked: true },
     ]) {
       const built = build(on, { ...readings, location: bad })
-      expect(built.report?.location).toBeUndefined()
+      expect(built.report?.locations).toBeUndefined()
       expect(built.skipped).toContain('location-invalid')
     }
     expect(build(on, { ...readings, location: null }).skipped).toContain('location-missing')
@@ -41,13 +41,13 @@ describe('buildReport', () => {
 
   it('does not send a stale fix as fresh', () => {
     const built = build(on, { ...readings, location: { ...fix, timestamp: NOW - MAX_FIX_AGE_MS - 1 } })
-    expect(built.report?.location).toBeUndefined()
+    expect(built.report?.locations).toBeUndefined()
     expect(built.skipped).toContain('location-stale')
   })
 
   it('omits negative heading, speed and accuracy instead of zeroing them', () => {
     const { report } = build(on, { ...readings, location: { ...fix, heading: -1, speed: -1, accuracy: -1 } })
-    expect(report?.location).toEqual({ latitude: 45.07, longitude: 7.68, fixAt: NOW - 5_000 })
+    expect(report?.locations).toEqual([{ latitude: 45.07, longitude: 7.68, fixAt: NOW - 5_000 }])
   })
 
   it('respects the toggles', () => {

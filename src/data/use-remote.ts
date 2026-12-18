@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useConnection } from '../connection/ConnectionProvider.js'
-import { isRecord, capQuery, capQueryUntyped, capMutateOrThrowUntyped } from './cap-query.js'
+import { isRecord, capQuery, capMutateOrThrowUntyped } from './cap-query.js'
 import { useHasFeature } from './use-me.js'
 import {
   parseRemoteDescription,
@@ -40,8 +40,8 @@ export function useRemoteDescription(
     queryFn: async () => {
       const system = controller.getSystem()
       if (!system) return null
-      // untyped until the hub's `media-player-commands` cap reaches the published `@dominevo/types`; the answer is parsed below.
-      const raw = await capQueryUntyped(
+      // typed is not validated: the answer is still parsed at the boundary below.
+      const raw = await capQuery(
         system.trpcClient as unknown as Record<string, unknown>,
         'mediaPlayerCommands',
         'describe',

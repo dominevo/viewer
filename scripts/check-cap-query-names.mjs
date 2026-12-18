@@ -121,7 +121,6 @@ const KNOWN_BROKEN = new Map()
  * the day the release carries it, this guard fails until the entry is deleted.
  */
 const AHEAD_OF_PUBLISHED = new Map([
-  ['mediaPlayerCommands.describe', 'the media-player-commands cap (planning#1340) reaches the published types with the server publish'],
 ])
 
 /**
