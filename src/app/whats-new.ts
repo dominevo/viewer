@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.146',
+    date: '2026-12-18',
+    notes: {
+      en: [
+        'Apple Watch: pages load as soon as the watch is paired.',
+        'Apple Watch notifications: taps stay in the notification and images use the full height.',
+        'Apple Watch notifications: GIFs animate.',
+        'Apple Watch notifications name the camera of each event.',
+      ],
+      it: [
+        "Apple Watch: le pagine si caricano appena l'orologio è abbinato.",
+        "Notifiche Apple Watch: i tocchi restano nella notifica e le immagini usano tutta l'altezza.",
+        'Notifiche Apple Watch: le GIF sono animate.',
+        'Le notifiche su Apple Watch indicano la telecamera di ogni evento.',
+      ],
+    },
+  },
+  {
     version: '0.1.145',
     date: '2026-12-17',
     notes: {
