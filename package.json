@@ -1,7 +1,7 @@
 {
   "name": "dominevo",
   "main": "index.js",
-  "version": "0.1.146",
+  "version": "0.1.147",
   "scripts": {
     "start": "expo start",
     "start:dev": "expo start --dev-client",
