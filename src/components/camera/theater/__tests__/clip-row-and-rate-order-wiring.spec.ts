@@ -88,8 +88,7 @@ describe('the speed menu lists its rates the way it OPENS', () => {
     // The two are one decision. If the menu ever flips, the order flips with
     // it through `playbackRateMenuOrder`, and this comment is the reason.
     const POPOVER = read(THEATER, 'PlaybackBarPopover.tsx')
-    expect(POPOVER).toContain('it opens UPWARD')
-    // …and the portalled one PREFERS up, flipping only when there is no room.
+    // The menu PREFERS up, flipping only when there is no room.
     expect(POPOVER).toContain("placePopover(anchor, size, viewport, 'up')")
   })
 })

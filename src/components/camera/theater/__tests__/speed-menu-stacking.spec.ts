@@ -28,10 +28,6 @@ import path from 'node:path'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const source = readFileSync(path.join(here, '..', 'TimelinePlaybackBar.tsx'), 'utf8')
-/** The menu itself lives in the popover; the bar keeps the anchor. On web it
- *  is portalled out of the bar altogether (`popover-placement.spec.ts`); the
- *  rules below are the in-bar (native) menu's. */
-const popover = readFileSync(path.join(here, '..', 'PlaybackBarPopover.tsx'), 'utf8')
 
 /** The body of a named entry in the `StyleSheet.create({ … })` block. */
 function styleBlock(name: string, from: string = source): string {
@@ -41,19 +37,6 @@ function styleBlock(name: string, from: string = source): string {
 }
 
 describe('the speed menu stacks above the clip track, and opens away from it', () => {
-  it('opens UPWARD', () => {
-    const menu = styleBlock('inlineMenu', popover)
-    expect(menu).toContain("bottom: '100%'")
-    expect(menu).not.toContain("top: '100%'")
-  })
-
-  it('leaves its gap on the side it actually opens from', () => {
-    // `marginTop` was the gap for a downward menu; kept, it would put the
-    // space on the far side and let the menu touch the chip it hangs off.
-    expect(popover).toContain('marginBottom: ui.space.xs')
-    expect(popover).not.toContain('marginTop: ui.space.xs')
-  })
-
   it('the ANCHOR outranks the clip progress track, not just the body', () => {
     // The container's rank is for siblings outside it. `ClipProgressBar`
     // renders inside, after the transport row, so only a rank on the anchor

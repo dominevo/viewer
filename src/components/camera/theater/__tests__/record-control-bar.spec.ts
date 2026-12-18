@@ -70,8 +70,10 @@ function mountBar(
   return container
 }
 
-const byId = (root: HTMLElement, id: string): HTMLElement | null =>
-  root.querySelector(`[data-testid="${id}"]`)
+/** Searched from the document: a popover is portalled to the window on every
+ *  platform (planning#1337), so its rows are not inside the bar's container. */
+const byId = (_root: HTMLElement, id: string): HTMLElement | null =>
+  document.body.querySelector(`[data-testid="${id}"]`)
 
 const binding = recordBinding
 
@@ -101,7 +103,7 @@ describe('the export split button: one record face, a caret with Snapshot (plann
       fireEvent.click(byId(root, RECORD_TEST_ID)!)
       expect(bind.onMenuAction).toHaveBeenCalledTimes(1)
       expect(bind.onMenuAction).toHaveBeenLastCalledWith(only)
-      expect(root.querySelectorAll('[role="menuitem"]')).toHaveLength(0)
+      expect(document.body.querySelectorAll('[role="menuitem"]')).toHaveLength(0)
       openCaret(root)
       fireEvent.click(byId(root, `${RECORD_TEST_ID}-snapshot`)!)
       expect(bind.onMenuAction).toHaveBeenCalledTimes(2)
@@ -114,7 +116,7 @@ describe('the export split button: one record face, a caret with Snapshot (plann
     const root = mountBar(bind, { mode: 'playback' })
     fireEvent.click(byId(root, RECORD_TEST_ID)!)
     expect(bind.onMenuAction).not.toHaveBeenCalled()
-    const rows = [...root.querySelectorAll('[role="menuitem"]')].map((el) => el.getAttribute('aria-label'))
+    const rows = [...document.body.querySelectorAll('[role="menuitem"]')].map((el) => el.getAttribute('aria-label'))
     expect(rows).toEqual(['Export', 'Delete'])
     fireEvent.click(byId(root, `${RECORD_TEST_ID}-deleteRecording`)!)
     expect(bind.onMenuAction).toHaveBeenCalledWith('deleteRecording')

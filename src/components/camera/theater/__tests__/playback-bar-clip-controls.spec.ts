@@ -67,7 +67,8 @@ function rateRows(root: HTMLElement): readonly HTMLElement[] {
   const chip = root.querySelector('[data-testid="playback-bar-chip"]')
   expect(chip).not.toBeNull()
   fireEvent.click(chip as Element)
-  return [...root.querySelectorAll('[role="menuitem"]')] as HTMLElement[]
+  // Portalled to the window on every platform (planning#1337).
+  return [...document.body.querySelectorAll('[role="menuitem"]')] as HTMLElement[]
 }
 
 const labels = (rows: readonly HTMLElement[]): readonly string[] =>
