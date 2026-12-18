@@ -86,7 +86,7 @@ import { useTimelineCursorScroll } from './core/use-timeline-cursor-scroll.js'
 import { CLIP_AXIS_MIN_GAP_MS, useTimelineListAxis } from './core/use-timeline-list-axis.js'
 import { MAX_LOOKBACK_DAYS, useTimelineDayWindow } from './core/use-timeline-day-window.js'
 import { useTimelineCursorMotion } from './core/use-timeline-cursor-motion.js'
-import { beginAutoZoom, mapAutoZoomSample } from '../../../utils/auto-zoom-map.js'
+import { autoZoomMayFollow, beginAutoZoom, mapAutoZoomSample } from '../../../utils/auto-zoom-map.js'
 import type { TimelineZoomMode } from './timeline-zoom-mode.js'
 import { clipsModeDefaultFor } from './clips-mode-default.js'
 import { clipExitResumeMs } from '../../../clips/clip-exit-resume.js'
@@ -1642,7 +1642,7 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
       lastScrubEpochRef.current = epochMs
       // Auto zoom reads the same velocity stream as fine/coarse (touch AND web
       // wheel/trackpad — use-timeline-scrub emits the hint on every sample).
-      if (zoomModeRef.current === 'auto' && hint && source === 'timeline') {
+      if (autoZoomMayFollow(zoomModeRef.current, selectingRef.current, source, hint !== undefined) && hint) {
         const next = mapAutoZoomSample(
           autoZoomRef.current,
           hint.velocityPxPerS,

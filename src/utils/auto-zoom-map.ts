@@ -180,3 +180,19 @@ export function mapAutoZoomSample(
     gestureStartedAtMs: state.gestureStartedAtMs,
   }
 }
+
+/**
+ * Whether a scrub sample may move the Auto zoom. Never while a selection is
+ * armed: the range is drawn on the timeline's own scale, so every zoom step
+ * during the drag re-lays the whole strip under the finger — the band jumps
+ * and the list re-lays out per step (the choppy, "vibrating" drag of
+ * planning#1337). The zoom is the operator's to change before or after.
+ */
+export function autoZoomMayFollow(
+  zoomMode: 'auto' | 'fixed',
+  selecting: boolean,
+  source: 'timeline' | string,
+  hasHint: boolean,
+): boolean {
+  return zoomMode === 'auto' && !selecting && hasHint && source === 'timeline'
+}

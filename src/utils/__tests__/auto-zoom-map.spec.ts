@@ -4,6 +4,7 @@ import {
   mapAutoZoomSample,
   targetZoomIndexFromVelocity,
   candidateZoomIndex,
+  autoZoomMayFollow,
   type AutoZoomState,
 } from '../auto-zoom-map'
 
@@ -107,5 +108,19 @@ describe('mapAutoZoomSample — settle, hold, freeze semantics', () => {
     const state = beginAutoZoom(2, T0)
     expect(state.zoomIndex).toBe(2)
     expect(state.candidateIndex).toBeNull()
+  })
+})
+
+describe('autoZoomMayFollow', () => {
+  it('follows a timeline drag in Auto', () => {
+    expect(autoZoomMayFollow('auto', false, 'timeline', true)).toBe(true)
+  })
+  it('holds the zoom while a selection is armed', () => {
+    expect(autoZoomMayFollow('auto', true, 'timeline', true)).toBe(false)
+  })
+  it('ignores fixed zoom, other sources and samples without a velocity hint', () => {
+    expect(autoZoomMayFollow('fixed', false, 'timeline', true)).toBe(false)
+    expect(autoZoomMayFollow('auto', false, 'heatmap', true)).toBe(false)
+    expect(autoZoomMayFollow('auto', false, 'timeline', false)).toBe(false)
   })
 })
