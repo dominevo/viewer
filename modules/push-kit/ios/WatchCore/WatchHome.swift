@@ -325,8 +325,7 @@ public enum WatchHomeText {
   public enum Label: Equatable {
     case favourites, cameras, rooms, devices, settings, loading, allKinds, kindFilter, refresh
     case emptyFavourites, emptyCameras, emptyRooms, emptyDevices, emptyRoom
-    case unauthorized, favourite, unfavourite, resetFilter, diagnostics
-    case filtered(kind: String)
+    case unauthorized, favourite, unfavourite, resetFilter, roomFilter, filtersDone, filters, diagnostics
     case kind(String)
   }
 
@@ -351,9 +350,10 @@ public enum WatchHomeText {
     case .favourite: return t("watch.home.favourite")
     case .unfavourite: return t("watch.home.unfavourite")
     case .resetFilter: return t("watch.home.resetFilter")
+    case .roomFilter: return t("watch.home.roomFilter")
+    case .filtersDone: return t("watch.home.filtersDone")
+    case .filters: return t("watch.home.filters")
     case .diagnostics: return t("watch.home.diagnostics")
-    case .filtered(let kind):
-      return NativeText.text("watch.home.filtered", ["kind": text(.kind(kind), preferredLanguages: preferredLanguages)], preferredLanguages: preferredLanguages)
     case .kind(let kind): return t("watch.home.kind.\(WatchDeviceKinds.normalised(kind))")
     }
   }

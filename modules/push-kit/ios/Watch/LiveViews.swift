@@ -87,13 +87,15 @@ struct LiveFullScreenView: View {
   @ObservedObject var listen: WatchListenModel
   /// The tile's `talk` flag, known before any session opens; the session's own flag takes over once it is there.
   var tileTalk: Bool?
+  @Environment(\.dismiss) private var dismiss
   @State private var zoom = 1.0
+  @State private var showingActions = false
   @State private var pan = WatchPan.zero
   /// The pan the running drag started from.
   @State private var panStart: WatchPan?
 
   var body: some View {
-    VStack(spacing: 0) {
+    ZStack {
       GeometryReader { proxy in
         let width = Double(proxy.size.width)
         let height = Double(proxy.size.height)
@@ -124,15 +126,8 @@ struct LiveFullScreenView: View {
           pan = pan.clamped(zoom: value, width: width, height: height)
         }
       }
-      .ignoresSafeArea(edges: [.top, .horizontal])
-      HStack(alignment: .center, spacing: 4) {
-        if live.audio != nil || listen.wanted { ListenButton(live: live, talk: talk, listen: listen) }
-        if WatchTalkText.offersTalk(talk.phase, available: WatchTalkText.talkAvailable(tile: tileTalk, session: live.sessionTalk)) {
-          TalkButton(talk: talk)
-        }
-      }
-      .frame(maxWidth: .infinity)
-      .padding(.vertical, 2)
+      .ignoresSafeArea()
+      corners
     }
     .focusable()
     .digitalCrownRotation($zoom, from: 1, through: WatchLiveWire.maxZoom, by: 0.05, sensitivity: .medium)
@@ -151,6 +146,70 @@ struct LiveFullScreenView: View {
   private func syncListen() {
     listen.sync(audio: live.audio, phase: live.phase, talking: talk.isActive)
   }
+
+  /// The controls sit in the four corners (planning#1350), so nothing covers the middle of the picture: back top-left,
+  /// the actions menu top-right (only when it has an action), listen bottom-left, talk bottom-right. A notice from the
+  /// listen or talk session rides the bottom edge between the two.
+  private var corners: some View {
+    let offersListen = live.audio != nil || listen.wanted
+    let offersTalk = WatchTalkText.offersTalk(
+      talk.phase, available: WatchTalkText.talkAvailable(tile: tileTalk, session: live.sessionTalk))
+    return VStack {
+      HStack(alignment: .top) {
+        CornerButton(symbol: "chevron.left", label: WatchLiveText.text(.back)) { dismiss() }
+        Spacer(minLength: 0)
+        if zoom > 1 {
+          // watchOS has no `Menu`: the actions come up as a confirmation dialog.
+          CornerButton(symbol: "ellipsis", label: WatchRowText.text(.more)) { showingActions = true }
+            .confirmationDialog(WatchRowText.text(.more), isPresented: $showingActions) {
+              Button(WatchLiveText.text(.resetZoom)) { zoom = 1 }
+            }
+        }
+      }
+      Spacer(minLength: 0)
+      HStack(alignment: .bottom) {
+        if offersListen { ListenButton(live: live, talk: talk, listen: listen) }
+        Spacer(minLength: 0)
+        if let notice = talk.notice ?? listen.notice {
+          Text(notice).font(.system(size: 10)).foregroundStyle(WatchPalette.color(WatchPalette.palette.warning))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 4).padding(.vertical, 2)
+            .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+        }
+        Spacer(minLength: 0)
+        if offersTalk { TalkButton(talk: talk) }
+      }
+    }
+    .padding(.horizontal, 6)
+  }
+}
+
+/// A round control over the picture: a dim disc and a white glyph, 36 pt, so it stays legible on any frame.
+struct CornerButton: View {
+  let symbol: String
+  let label: String
+  /// The disc colour; the dim default, or a palette colour while the control is engaged.
+  var fill: Color = Color.black.opacity(0.55)
+  var ink: Color = WatchPalette.color(WatchPalette.palette.onPicture)
+  var enabled = true
+  let action: () -> Void
+
+  static let side: CGFloat = 36
+
+  var body: some View {
+    Button(action: action) { Self.face(symbol: symbol, fill: fill, ink: ink) }
+      .buttonStyle(.plain)
+      .disabled(!enabled)
+      .opacity(enabled ? 1 : 0.4)
+      .accessibilityLabel(label)
+  }
+
+  static func face(
+    symbol: String, fill: Color = Color.black.opacity(0.55), ink: Color = WatchPalette.color(WatchPalette.palette.onPicture)
+  ) -> some View {
+    Image(systemName: symbol).font(.footnote.weight(.semibold)).foregroundStyle(ink)
+      .frame(width: side, height: side).background(fill, in: Circle())
+  }
 }
 
 /// The listen toggle, beside the talk button: shown only when the session has audio. Muted while talking.
@@ -160,19 +219,11 @@ struct ListenButton: View {
   @ObservedObject var listen: WatchListenModel
 
   var body: some View {
-    VStack(spacing: 2) {
-      if let notice = listen.notice {
-        Text(notice).font(.system(size: 10)).foregroundStyle(Color.orange).multilineTextAlignment(.center)
-      }
-      Button { listen.toggle(audio: live.audio, talking: talk.isActive) } label: {
-        Label(
-          listen.wanted ? WatchListenText.text(.stop) : WatchListenText.text(.listen),
-          systemImage: listen.wanted ? "speaker.slash.fill" : "speaker.wave.2.fill"
-        ).font(.footnote)
-      }
-      .tint(listen.wanted ? Color.red : Color.accentColor)
-    }
-    .padding(.bottom, 2)
+    CornerButton(
+      symbol: listen.wanted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+      label: listen.wanted ? WatchListenText.text(.stop) : WatchListenText.text(.listen),
+      fill: listen.wanted ? WatchPalette.danger : Color.black.opacity(0.55)
+    ) { listen.toggle(audio: live.audio, talking: talk.isActive) }
   }
 }
 
@@ -180,17 +231,11 @@ struct TalkButton: View {
   @ObservedObject var talk: WatchTalkModel
 
   var body: some View {
-    VStack(spacing: 2) {
-      if let notice = talk.notice {
-        Text(notice).font(.system(size: 10)).foregroundStyle(Color.orange).multilineTextAlignment(.center)
-      }
-      Button(action: talk.toggle) {
-        Label(talk.buttonTitle, systemImage: talking ? "stop.fill" : "mic.fill").font(.footnote)
-      }
-      .tint(talking ? Color.red : Color.accentColor)
-      .disabled(!talk.buttonEnabled)
-    }
-    .padding(.bottom, 2)
+    CornerButton(
+      symbol: talking ? "stop.fill" : "mic.fill", label: talk.buttonTitle,
+      fill: talking ? WatchPalette.danger : WatchPalette.primary,
+      ink: WatchPalette.color(talking ? WatchPalette.palette.dangerOn : WatchPalette.palette.primaryOn),
+      enabled: talk.buttonEnabled, action: talk.toggle)
   }
 
   private var talking: Bool {

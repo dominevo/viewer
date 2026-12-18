@@ -130,4 +130,49 @@ final class WatchHomeLayoutTests: XCTestCase {
     XCTAssertFalse(WatchHomeSection.gridSections.contains(.settings))
     XCTAssertEqual(Set(WatchHomeSection.allCases.map(\.symbol)).count, 5)
   }
+
+  func testSelectionNarrowsByTypeAndRoomAndStaleOnesFallBack() {
+    let tiles = [cameraTile(id: 1, name: "A", kind: "light"), cameraTile(id: 2, name: "B", kind: "lock"), cameraTile(id: 3, name: "C", kind: "light")]
+    let rooms = [WatchRoom(id: "r1", name: "Living", deviceIds: [1, 2])]
+    XCTAssertEqual(WatchDeviceSelection.none.apply(tiles, rooms: rooms).map(\.name), ["A", "B", "C"])
+    XCTAssertFalse(WatchDeviceSelection.none.isActive)
+
+    let light = WatchDeviceSelection.none.pickingKind("light")
+    XCTAssertEqual(light.apply(tiles, rooms: rooms).map(\.name), ["A", "C"])
+    let both = light.pickingRoom("r1")
+    XCTAssertTrue(both.isActive)
+    XCTAssertEqual(both.apply(tiles, rooms: rooms).map(\.name), ["A"])
+    XCTAssertEqual(both.pickingRoom("r1"), light, "picking the room again clears it, the type stays")
+    XCTAssertEqual(both.pickingKind("light").roomID, "r1")
+
+    let stale = WatchDeviceSelection(kind: "fan", roomID: "gone")
+    XCTAssertEqual(stale.effective(presentKinds: ["light", "lock"], rooms: rooms), .none)
+    XCTAssertEqual(both.effective(presentKinds: ["light", "lock"], rooms: rooms), both)
+  }
+
+  func testRowIconRoleFollowsTheCategoryAndALocksTone() {
+    func tile(_ kind: String, _ tone: WatchTileTone) -> WatchTile {
+      WatchTile(
+        ref: .device(1), authority: 1, kind: kind, name: "n", stateText: "", value: nil, tone: tone, guarded: false,
+        primary: nil, primaryGated: false)
+    }
+    XCTAssertEqual(WatchTilePalette.role(of: tile("light", .primary)), .warning)
+    XCTAssertEqual(WatchTilePalette.role(of: tile("lock", .success)), .success)
+    XCTAssertEqual(WatchTilePalette.role(of: tile("lock", .warning)), .danger)
+    XCTAssertEqual(WatchTilePalette.role(of: tile("cover", .danger)), .danger)
+    XCTAssertEqual(WatchTilePalette.role(of: tile("switch", .muted)), .info)
+    XCTAssertEqual(WatchTilePalette.role(of: tile("camera", .muted)), .live)
+    XCTAssertEqual(WatchTilePalette.role(of: tile("climate", .info)), .primary)
+  }
+
+  func testEverySectionBlockButSettingsHasAColour() {
+    XCTAssertEqual(WatchHomeSection.gridSections.compactMap(\.role), [.favourite, .live, .warning, .success])
+    XCTAssertNil(WatchHomeSection.settings.role)
+  }
+
+  func testSheetIsOfferedForAKindChoiceOrAnyRoom() {
+    XCTAssertFalse(WatchDeviceSelection.offered(presentKinds: ["light"], rooms: []))
+    XCTAssertTrue(WatchDeviceSelection.offered(presentKinds: ["light", "lock"], rooms: []))
+    XCTAssertTrue(WatchDeviceSelection.offered(presentKinds: ["light"], rooms: [WatchRoom(id: "r", name: "R", deviceIds: [])]))
+  }
 }

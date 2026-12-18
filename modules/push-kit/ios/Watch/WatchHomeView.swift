@@ -112,27 +112,35 @@ private struct SectionBlock: View {
 
   let icon: Icon
   let title: String
+  /// The section's colour (planning#1350); nil is the neutral block (settings).
+  let role: PaletteRole?
 
-  init(symbol: String, title: String) {
+  init(symbol: String, title: String, role: PaletteRole?) {
     icon = .symbol(symbol)
     self.title = title
+    self.role = role
   }
 
-  init(catalogKey: String, title: String) {
+  init(catalogKey: String, title: String, role: PaletteRole?) {
     icon = .catalog(catalogKey)
     self.title = title
+    self.role = role
   }
+
+  private var tint: Color { role.map { WatchPalette.role($0) } ?? Color.accentColor }
 
   var body: some View {
     VStack(spacing: 4) {
       switch icon {
-      case .symbol(let name): Image(systemName: name).font(.title3).foregroundStyle(Color.accentColor)
-      case .catalog(let key): CatalogGlyph(key: key).foregroundStyle(Color.accentColor)
+      case .symbol(let name): Image(systemName: name).font(.title3).foregroundStyle(tint)
+      case .catalog(let key): CatalogGlyph(key: key).foregroundStyle(tint)
       }
       Text(title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
     }
     .frame(maxWidth: .infinity, minHeight: 64)
-    .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .background(
+      role.map { WatchPalette.role($0, opacity: 0.22) } ?? Color.white.opacity(0.12),
+      in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
   }
 }
@@ -144,12 +152,14 @@ private struct HomeGrid: View {
     ScrollView {
       LazyVGrid(columns: columns, spacing: 6) {
         ForEach(WatchHomeSection.gridSections) { section in
-          NavigationLink(value: section) { SectionBlock(symbol: section.symbol, title: sectionTitle(section)) }
+          NavigationLink(value: section) {
+            SectionBlock(symbol: section.symbol, title: sectionTitle(section), role: section.role)
+          }
             .buttonStyle(.plain)
         }
       }
       NavigationLink(value: WatchHomeSection.settings) {
-        SectionBlock(symbol: WatchHomeSection.settings.symbol, title: sectionTitle(.settings))
+        SectionBlock(symbol: WatchHomeSection.settings.symbol, title: sectionTitle(.settings), role: nil)
       }
       .buttonStyle(.plain)
       .padding(.top, 6)
@@ -358,7 +368,7 @@ private struct RoomsPage: View {
     ) {
       ForEach(list) { room in
         NavigationLink { RoomDetail(model: model, favourites: favourites, room: room) } label: {
-          SectionBlock(catalogKey: room.icon, title: room.name)
+          SectionBlock(catalogKey: room.icon, title: room.name, role: WatchHomeSection.rooms.role)
         }
         .buttonStyle(.plain)
       }
@@ -384,75 +394,91 @@ private struct RoomDetail: View {
 private struct DevicesPage: View {
   @ObservedObject var model: WatchHomeModel
   @ObservedObject var favourites: WatchFavouritesModel
-  @State private var selected: String?
+  @State private var selected = WatchDeviceSelection.none
   @State private var picking = false
 
   var body: some View {
     let ids = model.sections?.devices ?? []
     let tiles = WatchHomeRows.tiles(ids: ids, pool: model.pool)
     let present = WatchDeviceKinds.groups(tiles).map(\.kind)
-    // A kind that left the list (the filter outlived its devices) falls back to every kind.
-    let active = WatchDeviceFilter.effective(selected: selected, present: present)
-    let groups = WatchDeviceKinds.filtered(tiles, kind: active)
+    let rooms = model.sections?.rooms ?? []
+    // A type or a room that left the list (the filter outlived its devices) falls back to unconstrained.
+    let active = selected.effective(presentKinds: present, rooms: rooms)
+    let groups = WatchDeviceKinds.groups(active.apply(tiles, rooms: rooms))
     PageFrame(
       model: model, title: WatchHomeText.text(.devices), emptyText: WatchHomeText.text(.emptyDevices),
       state: WatchHomePage.state(
         load: model.load, answered: model.sections != nil && WatchHomeRows.answered(ids: ids, pool: model.pool),
         rowCount: tiles.count)
     ) {
-      if let active {
-        HStack {
-          Text(WatchHomeText.text(.filtered(kind: active))).font(.caption2).foregroundStyle(Color.secondary).lineLimit(1)
-          Spacer(minLength: 2)
-          Button(WatchHomeText.text(.resetFilter)) { selected = nil }.buttonStyle(.bordered).controlSize(.mini)
-        }
-        .listRowBackground(Color.clear)
-      }
       ForEach(groups) { group in
         Section(WatchHomeText.text(.kind(group.kind))) { rows(group.tiles, model: model, favourites: favourites) }
       }
     }
     .toolbar {
-      if WatchDeviceFilter.offered(present: present) {
+      if WatchDeviceSelection.offered(presentKinds: present, rooms: rooms) {
         ToolbarItem(placement: .topBarTrailing) {
           Button { picking = true } label: {
-            Image(systemName: active == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            // Filled and in the accent while a filter narrows the list.
+            Image(systemName: active.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+              .foregroundStyle(active.isActive ? WatchPalette.primary : Color.primary)
           }
-          .accessibilityLabel(WatchHomeText.text(.kindFilter))
+          .accessibilityLabel(WatchHomeText.text(.filters))
         }
       }
     }
     .sheet(isPresented: $picking) {
-      KindFilterSheet(present: present, selected: $selected, dismiss: { picking = false })
+      DeviceFilterSheet(present: present, rooms: rooms, selected: $selected, dismiss: { picking = false })
     }
   }
 }
 
-/// The kind selection: a standard list with a checkmark on the chosen kind; "All" clears it.
-private struct KindFilterSheet: View {
+/// The filters sheet (planning#1350): TYPE and ROOM sections with a checkmark on the chosen row, "Reset filters" at the
+/// bottom and "Done" to close. Picking the chosen row again clears it. The page behind it shows no filter text: the
+/// toolbar icon is the only sign.
+private struct DeviceFilterSheet: View {
   let present: [String]
-  @Binding var selected: String?
+  let rooms: [WatchRoom]
+  @Binding var selected: WatchDeviceSelection
   let dismiss: () -> Void
 
   var body: some View {
     NavigationStack {
       List {
-        row(WatchHomeText.text(.allKinds), kind: nil)
-        ForEach(present, id: \.self) { row(WatchHomeText.text(.kind($0)), kind: $0) }
+        if WatchDeviceFilter.offered(present: present) {
+          Section(WatchHomeText.text(.kindFilter)) {
+            ForEach(present, id: \.self) { kind in
+              row(WatchHomeText.text(.kind(kind)), on: selected.kind == kind) { selected = selected.pickingKind(kind) }
+            }
+          }
+        }
+        if !rooms.isEmpty {
+          Section(WatchHomeText.text(.roomFilter)) {
+            ForEach(rooms) { room in
+              row(room.name, on: selected.roomID == room.id) { selected = selected.pickingRoom(room.id) }
+            }
+          }
+        }
+        Button(role: .destructive) { selected = .none } label: {
+          Text(WatchHomeText.text(.resetFilter)).frame(maxWidth: .infinity)
+        }
+        .disabled(!selected.isActive)
       }
-      .navigationTitle(WatchHomeText.text(.kindFilter))
+      .navigationTitle(WatchHomeText.text(.filters))
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) {
+          Button(WatchHomeText.text(.filtersDone), action: dismiss)
+        }
+      }
     }
   }
 
-  private func row(_ title: String, kind: String?) -> some View {
-    Button {
-      selected = kind.flatMap { WatchDeviceFilter.picking($0, selected: selected) }
-      dismiss()
-    } label: {
+  private func row(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
       HStack {
-        Text(title)
+        Text(title).fixedSize(horizontal: false, vertical: true)
         Spacer()
-        if selected == kind { Image(systemName: "checkmark") }
+        if on { Image(systemName: "checkmark").foregroundStyle(WatchPalette.primary) }
       }
     }
   }

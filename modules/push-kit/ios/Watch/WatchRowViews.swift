@@ -121,16 +121,18 @@ struct TileRow: View {
     let deviceId: Int? = { if case .device(let id) = tile.ref { return id } else { return nil } }()
     let isFavourite = deviceId.map { favourites?.isFavourite($0) ?? false } ?? false
     let row = VStack(alignment: .leading, spacing: 2) {
-      HStack(spacing: 6) {
-        if tile.isCamera && controller.onOpenLive != nil {
-          Button { controller.tap(tile) } label: { info(look) }.buttonStyle(.plain)
-        } else if !tile.isCamera, case .device = tile.ref, let open = controller.onOpenDetail {
-          Button { open(tile) } label: { info(look) }.buttonStyle(.plain)
-        } else {
-          info(look)
+      if tile.isCamera {
+        HStack(spacing: 6) {
+          if controller.onOpenLive != nil {
+            Button { controller.tap(tile) } label: { info(look) }.buttonStyle(.plain)
+          } else {
+            info(look)
+          }
+          Spacer(minLength: 2)
+          if favourites == nil { pill(look.pill) } else if look.pill == .spinner { ProgressView() }
         }
-        Spacer(minLength: 2)
-        if favourites == nil || !tile.isCamera { pill(look.pill) } else if look.pill == .spinner { ProgressView() }
+      } else {
+        deviceLines(look)
       }
       if controller.phoneHint == tile.id {
         Text(WatchRowText.text(.openOnPhone)).font(.caption2).foregroundStyle(Color.secondary)
@@ -195,24 +197,46 @@ struct TileRow: View {
     }
   }
 
+  /// A camera's leading thumbnail and its name over the state line.
   private func info(_ look: WatchRowLook) -> some View {
     HStack(spacing: 6) {
-      if tile.isCamera {
-        if let thumbnailEpoch, case .device(let id) = tile.ref {
-          CameraThumbnail(
-            deviceId: id, epoch: thumbnailEpoch, symbol: TileSymbol.name(for: tile.kind), tint: TileTone.color(tile.tone))
-        } else {
-          RowThumbnail(symbol: TileSymbol.name(for: tile.kind), tint: TileTone.color(tile.tone), image: nil)
-        }
+      if let thumbnailEpoch, case .device(let id) = tile.ref {
+        CameraThumbnail(
+          deviceId: id, epoch: thumbnailEpoch, symbol: TileSymbol.name(for: tile.kind), tint: TileTone.color(tile.tone))
       } else {
-        Image(systemName: TileSymbol.name(for: tile.kind)).font(.footnote)
-          .foregroundStyle(TileTone.color(tile.tone)).frame(width: 18)
+        RowThumbnail(symbol: TileSymbol.name(for: tile.kind), tint: TileTone.color(tile.tone), image: nil)
       }
       VStack(alignment: .leading, spacing: 1) {
         Text(store.displayName(tile)).font(.footnote.weight(.semibold)).lineLimit(2)
           .fixedSize(horizontal: false, vertical: true)
         Text(look.line).font(.caption2).foregroundStyle(TileTone.color(look.tone)).lineLimit(1)
       }
+    }
+  }
+
+  /// The generic device row (planning#1350): the category-coloured icon beside the whole name, which wraps and is never
+  /// cut; under it the state on the left and the primary action on the right. A tap on the name or the state opens the
+  /// device's page; the action is its own button.
+  @ViewBuilder private func deviceLines(_ look: WatchRowLook) -> some View {
+    let pair = WatchTilePalette.role(of: tile).fillPair(in: WatchPalette.palette)
+    let lines = VStack(alignment: .leading, spacing: 4) {
+      HStack(alignment: .top, spacing: 8) {
+        Image(systemName: TileSymbol.name(for: tile.kind)).font(.caption.weight(.semibold))
+          .foregroundStyle(WatchPalette.color(pair.on)).frame(width: 26, height: 26)
+          .background(WatchPalette.color(pair.fill), in: Circle())
+          .accessibilityHidden(true)
+        Text(store.displayName(tile)).font(.footnote.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+      }
+      Text(look.line).font(.caption2).foregroundStyle(TileTone.color(look.tone)).lineLimit(1)
+    }
+    HStack(alignment: .bottom, spacing: 6) {
+      if case .device = tile.ref, let open = controller.onOpenDetail {
+        Button { open(tile) } label: { lines }.buttonStyle(.plain)
+      } else {
+        lines
+      }
+      Spacer(minLength: 2)
+      pill(look.pill)
     }
   }
 

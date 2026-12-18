@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
 /// The pure half of the watch home's grid layout (planning#1342): the sections of the grid, the device-kind filter state,
 /// the renamed-camera map the phone sends, and the pan maths of the full-screen live. No UI, no clock.
 
@@ -13,6 +17,17 @@ public enum WatchHomeSection: String, CaseIterable, Identifiable, Equatable {
 
   /// The 2-column grid holds the first four; settings spans the full width under them.
   public static let gridSections: [WatchHomeSection] = [.favourites, .cameras, .rooms, .devices]
+
+  /// The block's colour role; settings is neutral.
+  public var role: PaletteRole? {
+    switch self {
+    case .favourites: return ControlCategory.Section.favourites.role
+    case .cameras: return ControlCategory.Section.cameras.role
+    case .rooms: return ControlCategory.Section.rooms.role
+    case .devices: return ControlCategory.Section.devices.role
+    case .settings: return nil
+    }
+  }
 
   public var symbol: String {
     switch self {
@@ -40,6 +55,55 @@ public enum WatchDeviceFilter {
 
   /// The filter is worth offering only when there is more than one kind to choose between.
   public static func offered(present: [String]) -> Bool { present.count > 1 }
+}
+
+/// The devices page's whole selection (planning#1350): a type and a room, each optional, held by the filter sheet. A room
+/// narrows to the devices the hub lists in it; nothing new is asked of the hub.
+public struct WatchDeviceSelection: Equatable {
+  public let kind: String?
+  public let roomID: String?
+
+  public init(kind: String? = nil, roomID: String? = nil) {
+    self.kind = kind
+    self.roomID = roomID
+  }
+
+  public static let none = WatchDeviceSelection()
+
+  /// A filter is narrowing the list: the toolbar icon is filled.
+  public var isActive: Bool { kind != nil || roomID != nil }
+
+  /// Picking what is already selected clears it; anything else replaces it.
+  public func pickingKind(_ picked: String) -> WatchDeviceSelection {
+    WatchDeviceSelection(kind: kind == picked ? nil : picked, roomID: roomID)
+  }
+
+  public func pickingRoom(_ picked: String) -> WatchDeviceSelection {
+    WatchDeviceSelection(kind: kind, roomID: roomID == picked ? nil : picked)
+  }
+
+  /// What still narrows: a type no tile has, or a room that left the hub's list, falls back to unconstrained.
+  public func effective(presentKinds: [String], rooms: [WatchRoom]) -> WatchDeviceSelection {
+    WatchDeviceSelection(
+      kind: WatchDeviceFilter.effective(selected: kind, present: presentKinds),
+      roomID: roomID.flatMap { id in rooms.contains { $0.id == id } ? id : nil })
+  }
+
+  /// The tiles the selection lets through, in their own order.
+  public func apply(_ tiles: [WatchTile], rooms: [WatchRoom]) -> [WatchTile] {
+    let inRoom = roomID.flatMap { id in rooms.first { $0.id == id }.map { Set($0.deviceIds) } }
+    return tiles.filter { tile in
+      if let kind, WatchDeviceKinds.normalised(tile.kind) != kind { return false }
+      guard let inRoom else { return roomID == nil }
+      guard case .device(let id) = tile.ref else { return false }
+      return inRoom.contains(id)
+    }
+  }
+
+  /// The sheet is worth offering when there is something to choose between.
+  public static func offered(presentKinds: [String], rooms: [WatchRoom]) -> Bool {
+    WatchDeviceFilter.offered(present: presentKinds) || !rooms.isEmpty
+  }
 }
 
 // MARK: Renamed cameras

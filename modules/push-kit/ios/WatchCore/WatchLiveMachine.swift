@@ -274,7 +274,7 @@ public enum WatchLiveText {
   public enum Label: Equatable {
     case tapForLive, connecting, reconnecting, wake, waking, wakingHint, liveUnavailable, couldNotWake
     case lastPicture(seconds: Int)
-    case tapToResume
+    case tapToResume, back, resetZoom
   }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
@@ -292,6 +292,8 @@ public enum WatchLiveText {
     case .couldNotWake: return t("watch.live.couldNotWake")
     case .lastPicture(let seconds): return t("watch.live.lastPicture", ["seconds": String(seconds)])
     case .tapToResume: return t("watch.live.tapToResume")
+    case .back: return t("watch.live.back")
+    case .resetZoom: return t("watch.live.resetZoom")
     }
   }
 

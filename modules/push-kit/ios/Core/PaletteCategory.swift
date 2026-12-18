@@ -31,7 +31,7 @@ public enum PaletteScheme: Equatable {
 
 /// A status colour a category resolves to. The one place a category is turned into a token (planning#1350).
 public enum PaletteRole: Equatable {
-  case warning, success, danger, info, primary, live
+  case warning, success, danger, info, primary, live, favourite
 
   public func color(in palette: Palette) -> PaletteColor {
     switch self {
@@ -41,6 +41,7 @@ public enum PaletteRole: Equatable {
     case .info: return palette.info
     case .primary: return palette.primary
     case .live: return palette.live
+    case .favourite: return palette.favourite
     }
   }
 
@@ -49,7 +50,7 @@ public enum PaletteRole: Equatable {
     switch self {
     case .warning: return (palette.warningFill, palette.warningOn)
     case .success: return (palette.successFill, palette.successOn)
-    case .danger: return (palette.dangerFill, palette.dangerOn)
+    case .danger, .favourite: return (palette.dangerFill, palette.dangerOn)
     case .info, .live: return (palette.infoFill, palette.infoOn)
     case .primary: return (palette.primaryFill, palette.primaryOn)
     }
@@ -102,8 +103,8 @@ public enum ControlCategory: Equatable {
 
     public var role: PaletteRole {
       switch self {
-      case .favourites: return .danger
-      case .cameras: return .info
+      case .favourites: return .favourite
+      case .cameras: return .live
       case .rooms: return .warning
       case .devices: return .success
       case .notifications: return .primary

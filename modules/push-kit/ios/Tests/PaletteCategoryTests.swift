@@ -37,7 +37,8 @@ final class PaletteCategoryTests: XCTestCase {
     XCTAssertEqual(PaletteRole.warning.color(in: .dark), Palette.dark.warning)
     XCTAssertEqual(PaletteRole.live.color(in: .light), Palette.light.live)
     XCTAssertEqual(PaletteRole.danger.fillPair(in: .light).on, Palette.light.dangerOn)
-    XCTAssertEqual(ControlCategory.Section.cameras.role, .info)
+    XCTAssertEqual(ControlCategory.Section.cameras.role, .live)
+    XCTAssertEqual(ControlCategory.Section.favourites.role.color(in: .dark), Palette.dark.favourite)
     XCTAssertEqual(ControlCategory.Section.rooms.role, .warning)
   }
 

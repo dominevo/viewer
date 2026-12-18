@@ -5524,6 +5524,8 @@
       "live": {
         "tapForLive": "Tap for live",
         "tapToResume": "Tap to resume",
+        "back": "Back",
+        "resetZoom": "Reset zoom",
         "reconnecting": "Reconnecting",
         "wake": "Tap to wake and go live",
         "waking": "Waking up",
@@ -5574,9 +5576,11 @@
         "unauthorized": "Not available for this watch. Open on iPhone",
         "favourite": "Add to favourites",
         "unfavourite": "Remove from favourites",
-        "resetFilter": "Reset",
+        "resetFilter": "Reset filters",
+        "roomFilter": "Room",
+        "filtersDone": "Done",
+        "filters": "Filters",
         "diagnostics": "Diagnostics",
-        "filtered": "Filtered: {{kind}}",
         "kind": {
           "light": "Lights",
           "switch": "Switches",
