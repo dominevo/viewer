@@ -85,6 +85,7 @@ import { drawerWidth } from '../components/camera/theater/landscape-drawer-geome
 import { immersiveExitOrientation, type ImmersiveCause } from '../grid/wall-immersive.js'
 import { useWallTabStatusBar } from '../grid/use-wall-tab-status-bar.js'
 import { shouldRestorePortraitLock, useScreenMinSide } from '../hooks/use-responsive.js'
+import { deviceIsTabletIdiom } from '../hooks/use-tablet-idiom.js'
 import { GridLiveEmbed } from '../grid-embed/GridLiveEmbed.js'
 import { GridControlBar } from '../components/grid/GridControlBar.js'
 import { GridShareDialog } from '../components/grid/GridShareDialog.js'
@@ -396,6 +397,8 @@ export function GridViewScreen({
   // it stayed there: a detail screen still mounted never re-runs its own
   // `unlockAsync`. See `shouldRestorePortraitLock`.
   const screenMinSide = useScreenMinSide()
+  // Hosted by the Wall tab: its tablet decision includes the device idiom (an iPad mini is 744 pt), planning#1356.
+  const tabletIdiom = tab !== undefined && deviceIsTabletIdiom()
   const immersiveCause: ImmersiveCause = tab?.immersiveCause ?? 'user'
   const leavingRef = useRef(false)
   const immersiveRef = useRef(immersive)
@@ -418,13 +421,13 @@ export function GridViewScreen({
         stillImmersive: immersiveRef.current,
       })
       if (exit === 'none') return
-      if (shouldRestorePortraitLock({ screenMinSide, isWeb: Platform.OS === 'web' })) {
+      if (shouldRestorePortraitLock({ screenMinSide, isWeb: Platform.OS === 'web', tabletIdiom })) {
         void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP)
         return
       }
       void ScreenOrientation.unlockAsync()
     }
-  }, [screenMinSide, immersive, immersiveCause])
+  }, [screenMinSide, immersive, immersiveCause, tabletIdiom])
 
   // The status bar is HIDDEN while the wall is the visible screen, on Android
   // and iOS alike (planning#797) — the expo component below states it for the

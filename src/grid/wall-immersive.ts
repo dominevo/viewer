@@ -17,14 +17,28 @@
 import { resolveDetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
 import { isTabletViewport, type ViewportInput } from '../hooks/sidebar-rules.js'
 
+/**
+ * The Wall's viewport: the shared one plus the device's own class. An iPad mini (744 pt) is under
+ * the viewport rule's 768 pt floor, so only the idiom tells the Wall it is a tablet. Wall only —
+ * every other layout keeps the viewport rule.
+ */
+export interface WallViewportInput extends ViewportInput {
+  readonly tabletIdiom?: boolean
+}
+
+/** True when the Wall's device is a tablet: by its idiom, or by the app's one viewport rule. */
+export function wallIsTablet(input: WallViewportInput): boolean {
+  return input.tabletIdiom === true || isTabletViewport(input)
+}
+
 /** True when the Wall is full screen BECAUSE the device is turned sideways: a phone only, never a tablet. */
-export function wallRotationImmersive(input: ViewportInput): boolean {
-  if (isTabletViewport(input)) return false
+export function wallRotationImmersive(input: WallViewportInput): boolean {
+  if (wallIsTablet(input)) return false
   return resolveDetailLayoutMode({ ...input, fullscreen: false }) === 'fill'
 }
 
 /** True when the Wall is full screen: the operator asked for it, or the phone is in landscape. */
-export function wallIsImmersive(input: ViewportInput & { readonly fullscreen: boolean }): boolean {
+export function wallIsImmersive(input: WallViewportInput & { readonly fullscreen: boolean }): boolean {
   return input.fullscreen || wallRotationImmersive(input)
 }
 

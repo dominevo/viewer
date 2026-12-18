@@ -53,3 +53,26 @@ describe('Wall tablet wiring (planning#1356)', () => {
     expect(grid).toMatch(/shouldRestorePortraitLock\([^)]*\)\) \{\s*void ScreenOrientation\.lockAsync/)
   })
 })
+
+describe('the tablet idiom on the Wall (planning#1356: iPad mini, 744 pt, under the 768 floor)', () => {
+  const mini = { ...base, screenMinSide: 744 }
+  const miniPortrait = { ...mini, width: 744, height: 1133 }
+  const miniLandscape = { ...mini, width: 1133, height: 744 }
+  it('without the idiom the iPad mini is read as a phone: the rotation rule applies', () => {
+    expect(wallRotationImmersive(miniLandscape)).toBe(true)
+  })
+  it('with the idiom it is a tablet: no rotation full screen in either orientation', () => {
+    expect(wallRotationImmersive({ ...miniLandscape, tabletIdiom: true })).toBe(false)
+    expect(wallRotationImmersive({ ...miniPortrait, tabletIdiom: true })).toBe(false)
+    expect(wallIsImmersive({ ...miniLandscape, tabletIdiom: true })).toBe(false)
+    expect(wallIsImmersive({ ...miniLandscape, tabletIdiom: true, fullscreen: true })).toBe(true)
+  })
+  it('a real phone keeps the rotation rule, idiom absent or false', () => {
+    const phone = { ...base, width: 844, height: 390, screenMinSide: 390 }
+    expect(wallRotationImmersive({ ...phone, tabletIdiom: false })).toBe(true)
+  })
+  it('the idiom never restores the portrait lock on exit; the same size without it does', () => {
+    expect(shouldRestorePortraitLock({ screenMinSide: 744, isWeb: false })).toBe(true)
+    expect(shouldRestorePortraitLock({ screenMinSide: 744, isWeb: false, tabletIdiom: true })).toBe(false)
+  })
+})

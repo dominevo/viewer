@@ -156,6 +156,8 @@ export interface PortraitRestoreInput {
   /** Shortest side (pt) of the physical screen; `undefined` on web by design. */
   readonly screenMinSide: number | undefined
   readonly isWeb: boolean
+  /** The device reports the tablet idiom (an iPad mini is 744 pt, under {@link TABLET_MIN_SIDE}): never a portrait lock. */
+  readonly tabletIdiom?: boolean
 }
 
 /**
@@ -182,8 +184,9 @@ export interface PortraitRestoreInput {
 export function shouldRestorePortraitLock({
   screenMinSide,
   isWeb,
+  tabletIdiom = false,
 }: PortraitRestoreInput): boolean {
-  if (isWeb) return false
+  if (isWeb || tabletIdiom) return false
   if (screenMinSide === undefined || !isMeasured(screenMinSide)) return true
   return screenMinSide < TABLET_MIN_SIDE
 }
