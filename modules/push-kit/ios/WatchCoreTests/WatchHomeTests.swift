@@ -283,4 +283,11 @@ final class WatchHomeTests: XCTestCase {
     XCTAssertFalse(WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: .loaded))
     XCTAssertFalse(WatchHomeRefresh.shouldRefresh(on: .sceneActive, load: .loading))
   }
+
+  func testTheRefreshButtonIsRefusedOnlyWhileAReadIsInFlight() {
+    XCTAssertTrue(WatchHomeRefresh.manualRefreshAllowed(inFlight: false))
+    XCTAssertFalse(WatchHomeRefresh.manualRefreshAllowed(inFlight: true))
+    XCTAssertEqual(WatchHomeText.text(.refresh, preferredLanguages: ["en"]), "Refresh")
+    XCTAssertEqual(WatchHomeText.text(.refresh, preferredLanguages: ["it"]), "Aggiorna")
+  }
 }

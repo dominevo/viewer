@@ -276,6 +276,10 @@ public enum WatchHomeRefresh {
       }
     }
   }
+
+  /// The refresh button of a list page: a press while a read is already going does nothing (the button is disabled and
+  /// shows a spinner), any other state reads again.
+  public static func manualRefreshAllowed(inFlight: Bool) -> Bool { !inFlight }
 }
 
 /// What a page draws instead of, or with, its rows.
@@ -307,7 +311,7 @@ public enum WatchHomePage {
 
 public enum WatchHomeText {
   public enum Label: Equatable {
-    case favourites, cameras, rooms, devices, settings, loading, allKinds, kindFilter
+    case favourites, cameras, rooms, devices, settings, loading, allKinds, kindFilter, refresh
     case emptyFavourites, emptyCameras, emptyRooms, emptyDevices, emptyRoom
     case unauthorized, favourite, unfavourite, resetFilter, diagnostics
     case filtered(kind: String)
@@ -325,6 +329,7 @@ public enum WatchHomeText {
     case .loading: return t("watch.common.loading")
     case .allKinds: return t("watch.home.allKinds")
     case .kindFilter: return t("watch.home.kindFilter")
+    case .refresh: return t("watch.home.refresh")
     case .emptyFavourites: return t("watch.home.emptyFavourites")
     case .emptyCameras: return t("watch.home.emptyCameras")
     case .emptyRooms: return t("watch.home.emptyRooms")

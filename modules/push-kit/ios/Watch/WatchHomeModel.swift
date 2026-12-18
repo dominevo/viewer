@@ -13,6 +13,8 @@ final class WatchHomeModel: ObservableObject {
   @Published private(set) var load = WatchHomeLoad.loading
   @Published private(set) var sections: WatchSections?
   @Published private(set) var pool = WatchTilePool()
+  /// A read of the sections and tiles is going (the refresh button shows a spinner meanwhile).
+  @Published private(set) var refreshing = false
   private var refreshTask: Task<Void, Never>?
   private var generation = 0
   private var lastFailure: WatchNetFailure?
@@ -27,12 +29,25 @@ final class WatchHomeModel: ObservableObject {
     refreshTask?.cancel()
     generation += 1
     let mine = generation
-    refreshTask = Task { [weak self] in await self?.run(generation: mine) }
+    refreshing = true
+    refreshTask = Task { [weak self] in
+      await self?.run(generation: mine)
+      // A superseded run leaves the flag to the newer one.
+      if let self, self.current(mine) { self.refreshing = false }
+    }
+  }
+
+  /// The refresh button: the same read as appearing. The tile batches still ask with the pool's revision, which is a
+  /// real read of the hub (an unchanged answer is the hub's own), not a cache.
+  func manualRefresh() {
+    guard WatchHomeRefresh.manualRefreshAllowed(inFlight: refreshing) else { return }
+    refresh()
   }
 
   func sceneEnded() {
     refreshTask?.cancel()
     refreshTask = nil
+    refreshing = false
     controller.sceneEnded()
   }
 

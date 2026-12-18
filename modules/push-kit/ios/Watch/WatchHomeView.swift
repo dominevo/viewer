@@ -180,6 +180,28 @@ final class WatchFullScreenLive: Identifiable {
 
 // MARK: Pages
 
+/// The refresh of every list page, one placement: the bottom bar, so it never competes with the back button (leading)
+/// or the devices filter (trailing). A spinner replaces the glyph while the read is going and the button is disabled.
+private struct RefreshButton: ViewModifier {
+  @ObservedObject var model: WatchHomeModel
+
+  func body(content: Content) -> some View {
+    content.toolbar {
+      ToolbarItem(placement: .bottomBar) {
+        Button { model.manualRefresh() } label: {
+          if model.refreshing { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+        }
+        .disabled(!WatchHomeRefresh.manualRefreshAllowed(inFlight: model.refreshing))
+        .accessibilityLabel(WatchHomeText.text(.refresh))
+      }
+    }
+  }
+}
+
+private extension View {
+  func refreshButton(_ model: WatchHomeModel) -> some View { modifier(RefreshButton(model: model)) }
+}
+
 /// A page's chrome: its title in the navigation bar, then a notice for what is not a list, else the content. The rows
 /// live in a `List` (lazy, swipe actions); `grid` draws the content as a lazy two-column grid instead.
 private struct PageFrame<Content: View>: View {
@@ -211,6 +233,7 @@ private struct PageFrame<Content: View>: View {
       }
     }
     .navigationTitle(title)
+    .refreshButton(model)
   }
 
   @ViewBuilder private var notices: some View {
