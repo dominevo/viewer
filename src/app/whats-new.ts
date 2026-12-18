@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.156',
+    date: '2026-12-18',
+    notes: {
+      en: [
+        'Watch: the thumbnail cache no longer grows across app restarts.',
+        'Personal devices: location reports reach the hub again.',
+      ],
+      it: [
+        'Watch: la cache delle miniature non cresce più tra un riavvio e l’altro.',
+        'Dispositivi personali: le posizioni arrivano di nuovo all’hub.',
+      ],
+    },
+  },
+  {
     version: '0.1.155',
     date: '2026-12-18',
     notes: {
