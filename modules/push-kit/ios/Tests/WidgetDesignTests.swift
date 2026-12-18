@@ -69,7 +69,7 @@ final class WidgetDesignTests: XCTestCase {
     XCTAssertEqual(values.primary.number, 512)
     XCTAssertNil(values.min)
     XCTAssertEqual(values.max?.number, 1000)
-    XCTAssertEqual(WidgetGauge.fraction(design: design, values: values), 0.64)
+    XCTAssertEqual(WidgetGauge.fraction(design: design, values: values), 0.512)
   }
 }
 
