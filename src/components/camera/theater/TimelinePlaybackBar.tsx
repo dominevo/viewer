@@ -68,7 +68,6 @@ import { playbackBarLayout } from './timeline-layout.js'
 import {
   BAR_BUTTON,
   BAR_GLYPH,
-  BAR_GROUP_GAP,
   BAR_PLAY,
   CHIP_SEGMENT,
   EXPORT_CARET,
@@ -76,6 +75,7 @@ import {
   LIVE_SEGMENT,
   playbackBarFit,
   playbackBarGutter,
+  SIDE_WIDTH,
   type PlaybackBarTrailing,
 } from './playback-bar-fit.js'
 import { PlaybackBarPopover } from './PlaybackBarPopover.js'
@@ -1147,9 +1147,9 @@ export function TimelinePlaybackBar({
   const rows = (
     <>
       {/* ONE row: the transport sits at the row's exact centre because the two
-          side slots are EQUAL (`flex: 1`, basis 0) whatever their groups hold —
-          space-between would centre it between two groups of different widths.
-          An empty trailing slot still holds its half. */}
+          two side slots are the SAME width (`SIDE_WIDTH`): the left and right pills are
+          the same two-segment pill, so `space-between` leaves the transport at the row's middle
+          whatever either side holds. An empty trailing slot still holds its width. */}
       <View
         onLayout={(e) => {
           const next = e.nativeEvent.layout.width
@@ -1162,14 +1162,14 @@ export function TimelinePlaybackBar({
       >
         <View
           testID={SLOT_START_TEST_ID}
-          style={[styles.slot, styles.slotStart, { marginRight: BAR_GROUP_GAP }]}
+          style={[styles.slot, styles.slotStart]}
         >
           {leftGroup}
         </View>
         {centreEl}
         <View
           testID={SLOT_END_TEST_ID}
-          style={[styles.slot, styles.slotEnd, { marginLeft: BAR_GROUP_GAP }]}
+          style={[styles.slot, styles.slotEnd]}
         >
           {trailingEl}
         </View>
@@ -1236,9 +1236,10 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
   },
   /** One of the two EQUAL side slots that pin the transport to the row's centre. */
-  slot: { flex: 1, flexBasis: 0, flexDirection: 'row', alignItems: 'center' },
+  slot: { width: SIDE_WIDTH, flexShrink: 0, flexDirection: 'row', alignItems: 'center' },
   slotStart: { justifyContent: 'flex-start' },
   slotEnd: { justifyContent: 'flex-end' },
   /** A glass segmented group: the segments side by side over a glass fill. */

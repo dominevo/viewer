@@ -33,6 +33,7 @@ import {
   playbackBarFit,
   playbackBarIsCentred,
   playbackBarRoom,
+  SIDE_WIDTH,
   trailingWidth,
   transportWidth,
 } from '../playback-bar-fit.js'
@@ -122,7 +123,8 @@ describe('the priced widths match a real browser render', () => {
   const MEASURED_LEFT = 99
   const MEASURED_TRANSPORT_FIVE = 188
   const MEASURED_TRANSPORT_THREE = 116
-  const MEASURED_TRAILING = 67
+  // The right pill is now the left pill's twin (Record face + caret at the LIVE and chip widths).
+  const MEASURED_TRAILING = MEASURED_LEFT
   const MEASURED_GAP = 4
 
   it('each group is priced at the width the browser drew', () => {
@@ -132,13 +134,12 @@ describe('the priced widths match a real browser render', () => {
     expect(trailingWidth('split')).toBe(MEASURED_TRAILING)
   })
 
-  it('the row sum is the measured sum, and it fits 390 but not 375', () => {
+  it('the row sum is the measured sum; identical sides leave no room for all five at 390', () => {
     const host = { chip: true, jog: true, step: true, trailing: 'split' } as const
     expect(estimateRowWidth(host, { jog: true, step: true })).toBe(
       MEASURED_LEFT + MEASURED_TRANSPORT_FIVE + MEASURED_TRAILING + 2 * MEASURED_GAP,
     )
-    expect(estimateRowWidth(host, { jog: true, step: true })).toBeLessThanOrEqual(390 - 24)
-    expect(estimateRowWidth(host, { jog: true, step: true })).toBeGreaterThan(375 - 24)
+    expect(estimateRowWidth(host, { jog: true, step: true })).toBeGreaterThan(390 - 24)
   })
 })
 
@@ -327,15 +328,22 @@ describe('the transport centre is geometric whatever the sides hold (planning#13
         it(`${width} pt, ${step ? 'paused' : 'playing'}, chip ${side.chip}, ${side.trailing}: no side pushes the centre`, () => {
           const host = { ...side, jog: true, step }
           const fit = playbackBarFit(width, host)
-          expect(playbackBarCentreDrift(width, host, fit)).toBe(0)
+          expect(playbackBarCentreDrift()).toBe(0)
           expect(playbackBarIsCentred(width, host, fit)).toBe(true)
         })
       }
     }
   }
 
-  it('the old rung (all five at 390 pt paused) would have moved the centre', () => {
+  it('the two side slots are the same width, so the drift is 0 by construction', () => {
+    expect(SIDE_WIDTH).toBe(leftGroupWidth(true))
+    expect(trailingWidth('split')).toBe(SIDE_WIDTH)
+    expect(playbackBarCentreDrift()).toBe(0)
+  })
+
+  it('all five at 390 pt paused would put a side past its budget, so the +-10 s fold away', () => {
     const host = { chip: true, jog: true, step: true, trailing: 'split' } as const
-    expect(playbackBarCentreDrift(390, host, { jog: true, step: true })).toBeGreaterThan(0)
+    expect(playbackBarIsCentred(390, host, { jog: true, step: true })).toBe(false)
+    expect(playbackBarFit(390, host)).toEqual({ jog: false, step: true })
   })
 })

@@ -60,8 +60,8 @@ export const CHIP_SEGMENT = 38
 export const SEGMENT_DIVIDER = 1 + 2 * GLASS_BAR.divider.marginX
 
 /** The export split button: the Record face, a hairline, the caret. */
-export const EXPORT_FACE = 32
-export const EXPORT_CARET = 18
+export const EXPORT_FACE = LIVE_SEGMENT
+export const EXPORT_CARET = CHIP_SEGMENT
 /** The armed pair (Discard, then Accept with its figure, two segments wide), in a 1 pt outline. */
 export const ARMED_SEGMENT = BAR_BUTTON
 export const ARMED_SEGMENTS = 3
@@ -99,6 +99,13 @@ export function playbackBarRoom(width: number): number {
   return width - 2 * playbackBarGutter(width)
 }
 
+/**
+ * The ONE width of each side slot: the left pill (LIVE, hairline, chip) and the right pill (Record,
+ * hairline, caret) are the same pill, two segments of the same two sizes, so the two slots are equal
+ * by construction whatever either side holds.
+ */
+export const SIDE_WIDTH = 2 * BAR_GROUP_PAD + LIVE_SEGMENT + SEGMENT_DIVIDER + CHIP_SEGMENT
+
 /** The left glass group: LIVE, and the chip behind a hairline, in one pill. */
 export function leftGroupWidth(chip: boolean): number {
   return 2 * BAR_GROUP_PAD + (chip ? LIVE_SEGMENT + SEGMENT_DIVIDER + CHIP_SEGMENT : LIVE_SEGMENT)
@@ -114,7 +121,7 @@ export function transportWidth(fit: PlaybackBarFit): number {
 export function trailingWidth(trailing: PlaybackBarTrailing): number {
   switch (trailing) {
     case 'split':
-      return 2 * BAR_GROUP_PAD + EXPORT_FACE + SEGMENT_DIVIDER + EXPORT_CARET
+      return SIDE_WIDTH
     case 'armed':
       return ARMED_SEGMENT * ARMED_SEGMENTS + ARMED_OUTLINE
     case 'none':
@@ -141,21 +148,22 @@ export function playbackBarSideBudget(width: number, fit: PlaybackBarFit): numbe
 }
 
 /**
- * How far the centre moves when a side group is wider than its budget and the slot cannot shrink
- * below it (the old `minWidth` floor): the slots then split the leftover unequally and the
- * transport shifts by half the difference. 0 means the centre is geometric.
+ * How far the transport sits from the row centre: the two side slots are `SIDE_WIDTH` each, so the
+ * centre is the row's own middle; it moves only if the slots differ (half the difference). A group
+ * wider than its slot overflows outward and moves nothing, but the fit refuses it (below).
  */
-export function playbackBarCentreDrift(width: number, host: PlaybackBarHost, fit: PlaybackBarFit): number {
-  const budget = playbackBarSideBudget(width, fit)
-  const left = Math.max(0, leftGroupWidth(host.chip) - budget)
-  const right = Math.max(0, trailingWidth(host.trailing) - budget)
-  return Math.abs(left - right) / 2
+export function playbackBarCentreDrift(): number {
+  const start = SIDE_WIDTH
+  const end = SIDE_WIDTH
+  return Math.abs(start - end) / 2
 }
 
-/** True when both side groups fit their equal budget, so the centre needs no compromise. */
+/** True when both side groups fit the equal budget, so no group reaches the transport. */
 export function playbackBarIsCentred(width: number, host: PlaybackBarHost, fit: PlaybackBarFit): boolean {
   const budget = playbackBarSideBudget(width, fit)
-  return leftGroupWidth(host.chip) <= budget && trailingWidth(host.trailing) <= budget
+  return (
+    SIDE_WIDTH <= budget && leftGroupWidth(host.chip) <= budget && trailingWidth(host.trailing) <= budget
+  )
 }
 
 /**
