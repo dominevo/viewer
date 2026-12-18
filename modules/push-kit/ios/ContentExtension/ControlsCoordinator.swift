@@ -249,6 +249,7 @@ final class ControlsCoordinator {
       return RenderedChip(
         key: chip.key, title: chip.title, actionLine: line,
         iconName: iconName(for: chip), active: chip.isActive,
+        category: ControlCategory.of(chip.family), rawState: chip.rawState,
         guarded: chip.isGuarded, enabled: chip.isEnabled && !degraded, armed: armed,
         busy: running.contains(chip.key) || plan.settlingKey == chip.key)
     }

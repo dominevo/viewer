@@ -10,6 +10,9 @@ struct RenderedChip: Equatable {
   let iconName: String
   /// Filled glyph (on, open, unlocked, active) versus outlined grey.
   let active: Bool
+  /// What the device is, for colour; and its raw state, which decides the colour of a lock-like device.
+  let category: ControlCategory
+  let rawState: String?
   let guarded: Bool
   let enabled: Bool
   /// Waiting for its second tap.
@@ -17,10 +20,15 @@ struct RenderedChip: Equatable {
   let busy: Bool
 }
 
-/// One cell: a 36 pt circular glyph on the left, the name and the action line to its right. System colours only.
+/// One cell: a 30 pt glyph (no disc) on the left, the name and the action line to its right, on a bordered surface tile.
+/// Lit, the tile takes its category's colour (planning#1350); the palette is the shared one in `Core`.
 private final class ControlCell: UIControl {
-  private static let glyphSize: CGFloat = 36
-  private static let iconSize: CGFloat = 20
+  private static let glyphSize: CGFloat = 30
+  private static let iconSize: CGFloat = 30
+  /// The category colour over the surface when lit, and at what alpha its border draws.
+  private static let litFill = 0.22
+  private static let litBorderAlpha: CGFloat = 0.55
+  private static let armedFill = 0.14
   private let glyph = UIView()
   private let symbolView = UIImageView()
   private let badge = UIImageView()
@@ -31,21 +39,20 @@ private final class ControlCell: UIControl {
   override init(frame: CGRect) {
     super.init(frame: frame)
     layer.cornerRadius = 12
-    glyph.layer.cornerRadius = ControlCell.glyphSize / 2
-    glyph.layer.borderWidth = 1.5
+    layer.borderWidth = 1
     glyph.isUserInteractionEnabled = false
     symbolView.contentMode = .scaleAspectFit
     badge.image = UIImage(systemName: "lock.fill")
     badge.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 8, weight: .bold)
     badge.contentMode = .center
-    badge.tintColor = .secondaryLabel
-    badge.backgroundColor = .systemBackground
+    badge.tintColor = PaletteColors.foregroundMuted
+    badge.backgroundColor = PaletteColors.background
     badge.layer.cornerRadius = 7
     badge.clipsToBounds = true
 
     nameLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold))
     nameLabel.adjustsFontForContentSizeCategory = true
-    nameLabel.textColor = .label
+    nameLabel.textColor = PaletteColors.foreground
     nameLabel.numberOfLines = 3
     nameLabel.lineBreakMode = .byTruncatingTail
     actionLabel.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11))
@@ -66,7 +73,7 @@ private final class ControlCell: UIControl {
       glyph.addSubview(item)
     }
     NSLayoutConstraint.activate([
-      glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+      glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
       glyph.centerYAnchor.constraint(equalTo: centerYAnchor),
       glyph.widthAnchor.constraint(equalToConstant: ControlCell.glyphSize),
       glyph.heightAnchor.constraint(equalToConstant: ControlCell.glyphSize),
@@ -80,8 +87,8 @@ private final class ControlCell: UIControl {
       badge.heightAnchor.constraint(equalToConstant: 14),
       badge.trailingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: 2),
       badge.bottomAnchor.constraint(equalTo: glyph.bottomAnchor, constant: 2),
-      texts.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: 8),
-      texts.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+      texts.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: 10),
+      texts.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
       texts.centerYAnchor.constraint(equalTo: centerYAnchor),
     ])
   }
@@ -118,13 +125,24 @@ private final class ControlCell: UIControl {
   /// Colours that depend on the appearance: resolved again when light/dark changes and when the cell lands in a window.
   private func refreshColors() {
     guard let chip else { return }
-    let accent = chip.armed ? UIColor.systemOrange : tintColor ?? .systemBlue
-    actionLabel.textColor = chip.armed ? .systemOrange : tintColor
-    symbolView.tintColor = chip.active ? .white : .secondaryLabel
-    glyph.backgroundColor = chip.active ? accent : .clear
-    glyph.layer.borderColor = (chip.armed ? UIColor.systemOrange : UIColor.systemGray3).resolvedColor(with: traitCollection).cgColor
-    glyph.layer.borderWidth = chip.active ? 0 : 1.5
-    backgroundColor = chip.armed ? UIColor.systemOrange.withAlphaComponent(0.12) : .clear
+    let role = chip.category.role(state: chip.rawState)
+    let lit = chip.category.isLit(state: chip.rawState)
+    let fill: UIColor
+    let border: UIColor
+    if chip.armed {
+      fill = PaletteColors.role(.primary, over: ControlCell.armedFill)
+      border = PaletteColors.primary
+    } else if lit {
+      fill = PaletteColors.role(role, over: ControlCell.litFill)
+      border = PaletteColors.role(role, alpha: ControlCell.litBorderAlpha)
+    } else {
+      fill = PaletteColors.surface
+      border = PaletteColors.border
+    }
+    actionLabel.textColor = chip.armed ? PaletteColors.primary : PaletteColors.foregroundMuted
+    symbolView.tintColor = chip.armed ? PaletteColors.primary : lit ? PaletteColors.role(role) : PaletteColors.foregroundMuted
+    backgroundColor = fill.resolvedColor(with: traitCollection)
+    layer.borderColor = border.resolvedColor(with: traitCollection).cgColor
   }
 
   override func didMoveToWindow() {
@@ -180,8 +198,8 @@ final class ControlGridView: UIView {
     if let title = openAppTitle {
       all.append(
         RenderedChip(
-          key: "open-app", title: title, actionLine: nil, iconName: ControlIcon.openAppKey, active: false, guarded: false,
-          enabled: true, armed: false, busy: false))
+          key: "open-app", title: title, actionLine: nil, iconName: ControlIcon.openAppKey, active: false, category: .other,
+          rawState: nil, guarded: false, enabled: true, armed: false, busy: false))
     }
     cells = all.map { chip in
       let cell = ControlCell()

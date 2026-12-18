@@ -41,6 +41,14 @@ final class PaletteCategoryTests: XCTestCase {
     XCTAssertEqual(ControlCategory.Section.rooms.role, .warning)
   }
 
+  func testMixingOverTheSurface() {
+    let black = PaletteColor(0x000000), white = PaletteColor(0xffffff)
+    XCTAssertEqual(white.mixed(over: black, amount: 0.22), PaletteColor(0x383838))
+    XCTAssertEqual(white.mixed(over: black, amount: 0), black)
+    XCTAssertEqual(white.mixed(over: black, amount: 4), white, "clamped")
+    XCTAssertEqual(Palette.dark.warning.mixed(over: Palette.dark.surface, amount: 0.22), PaletteColor(0x4d3e1a))
+  }
+
   func testLitState() {
     XCTAssertTrue(ControlCategory.light.isLit(state: "on"))
     XCTAssertFalse(ControlCategory.light.isLit(state: "off"))

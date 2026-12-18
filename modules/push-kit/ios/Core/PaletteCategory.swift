@@ -10,6 +10,17 @@ public struct PaletteColor: Equatable {
   public var red: Double { Double((hex >> 16) & 0xFF) / 255 }
   public var green: Double { Double((hex >> 8) & 0xFF) / 255 }
   public var blue: Double { Double(hex & 0xFF) / 255 }
+
+  /// This colour at `amount` (0...1) laid over `base`, as an opaque colour: a tile tinted with its category colour at 22%
+  /// over the surface, without a translucent layer whose result would depend on what is behind it.
+  public func mixed(over base: PaletteColor, amount: Double) -> PaletteColor {
+    let t = min(max(amount, 0), 1)
+    func channel(_ shift: UInt32) -> UInt32 {
+      let top = Double((hex >> shift) & 0xFF), bottom = Double((base.hex >> shift) & 0xFF)
+      return UInt32((top * t + bottom * (1 - t)).rounded())
+    }
+    return PaletteColor(channel(16) << 16 | channel(8) << 8 | channel(0))
+  }
 }
 
 public enum PaletteScheme: Equatable {

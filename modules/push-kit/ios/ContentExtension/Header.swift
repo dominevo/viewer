@@ -52,7 +52,8 @@ final class HeaderView: UIStackView {
     iconView.clipsToBounds = true
     iconView.layer.cornerRadius = Self.iconSide * 0.22
     glyphView.translatesAutoresizingMaskIntoConstraints = false
-    glyphView.tintColor = .white
+    // Ink on the bucket's identity colour: `onPicture` does not flip with the appearance, the disc does not either.
+    glyphView.tintColor = PaletteColors.fixed(Palette.dark.onPicture)
     glyphView.contentMode = .scaleAspectFit
     iconView.addSubview(glyphView)
     NSLayoutConstraint.activate([

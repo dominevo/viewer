@@ -2,7 +2,13 @@ import UIKit
 
 /// The bucket drawn as a round avatar: its own image when it is in the app group, else its glyph in white on a disc
 /// of its colour, else the first letter of its name on that disc (`BucketAvatarPlan`).
+///
+/// The disc's colour is the bucket's identity hash (`BucketIdentity.rgb`): deliberately per bucket, so it is not a palette
+/// token. The ink on it is, and it is the same in both appearances.
 enum BucketAvatar {
+  private static let onPicture = UIColor(
+    red: Palette.dark.onPicture.red, green: Palette.dark.onPicture.green, blue: Palette.dark.onPicture.blue, alpha: 1)
+
   static func pngData(for bucket: BucketIdentity, store: BucketImageStore? = nil, side: CGFloat = 120) -> Data? {
     let size = CGSize(width: side, height: side)
     guard var plan = BucketAvatarPlan.plan(for: bucket, store: store) else { return nil }
@@ -22,7 +28,7 @@ enum BucketAvatar {
       let configuration = UIImage.SymbolConfiguration(pointSize: side * 0.46, weight: .semibold)
       guard
         let symbol = UIImage(systemName: glyph.symbolName, withConfiguration: configuration)?
-          .withTintColor(.white, renderingMode: .alwaysOriginal)
+          .withTintColor(onPicture, renderingMode: .alwaysOriginal)
       else { return nil }
       return disc(bucket, side: side) { _ in
         let fitted = symbol.size
@@ -35,7 +41,7 @@ enum BucketAvatar {
         let text = NSAttributedString(
           string: String(letter),
           attributes: [
-            .font: UIFont.systemFont(ofSize: side * 0.5, weight: .semibold), .foregroundColor: UIColor.white,
+            .font: UIFont.systemFont(ofSize: side * 0.5, weight: .semibold), .foregroundColor: onPicture,
           ])
         let fitted = text.size()
         text.draw(at: CGPoint(x: (side - fitted.width) / 2, y: (side - fitted.height) / 2))
