@@ -30,11 +30,12 @@ import {
 import {
   estimateRowWidth,
   leftGroupWidth,
-  playbackBarCentreDrift,
+  playbackBarCentreOffset,
   playbackBarFit,
   playbackBarIsCentred,
   playbackBarMetrics,
   playbackBarRoom,
+  playbackBarSlotWidth,
   sideWidth,
   trailingWidth,
   transportWidth,
@@ -337,20 +338,54 @@ describe('the transport centre is geometric whatever the sides hold (planning#13
         it(`${width} pt, ${step ? 'paused' : 'playing'}, chip ${side.chip}, ${side.trailing}: no side pushes the centre`, () => {
           const host = { ...side, jog: true, step }
           const { fit, button } = playbackBarMetrics(width, host)
-          expect(playbackBarCentreDrift(button)).toBe(0)
+          // The offset is computed from the widths of the groups actually drawn and the slot.
+          expect(playbackBarCentreOffset(width, host, fit, button)).toBe(0)
           expect(playbackBarIsCentred(width, host, fit, button)).toBe(true)
+          expect(leftGroupWidth(host.chip, button)).toBeLessThanOrEqual(playbackBarSlotWidth(host, button))
+          expect(trailingWidth(host.trailing, button)).toBeLessThanOrEqual(playbackBarSlotWidth(host, button))
         })
       }
     }
   }
 
-  it('the two side slots are the same width at every button size, so the drift is 0 by construction', () => {
-    for (const button of [36, 33, 31, 30]) {
-      expect(leftGroupWidth(true, button)).toBe(sideWidth(button))
-      expect(trailingWidth('split', button)).toBe(sideWidth(button))
-      expect(playbackBarCentreDrift(button)).toBe(0)
-    }
+  it('a slot is the wider drawn group: an empty or light side does not bind the budget', () => {
+    const none = { chip: false, jog: true, step: true, trailing: 'none' } as const
+    expect(playbackBarSlotWidth(none, 36)).toBe(leftGroupWidth(false, 36))
+    expect(playbackBarSlotWidth({ ...none, chip: true }, 36)).toBe(leftGroupWidth(true, 36))
+    expect(playbackBarSlotWidth({ ...none, trailing: 'armed' }, 36)).toBe(trailingWidth('armed', 36))
     expect(sideWidth()).toBe(99)
+  })
+
+  it('a slot that does not fit its budget really moves the transport off the centre', () => {
+    // 36 pt, all five, chip + split at 390: the slots (99) squeeze the 188 transport out of the middle.
+    const host = { chip: true, jog: true, step: true, trailing: 'split' } as const
+    expect(playbackBarCentreOffset(390, host, { jog: true, step: true }, 36)).not.toBe(0)
+  })
+
+  // What the pre-fit bar (dba7c087, estimate <= room, no symmetry) kept, hard-coded: the number of
+  // transport controls each case showed. The centred bar must keep at least as many; the one case it
+  // cannot is pinned with its reason.
+  const OLD_KEPT = [
+    { name: '300, no chip, no trailing, paused', width: 300, host: { chip: false, jog: true, step: true, trailing: 'none' }, old: { jog: true, step: true } },
+    { name: '256, no chip, no trailing, playing', width: 256, host: { chip: false, jog: true, step: false, trailing: 'none' }, old: { jog: true, step: false } },
+    { name: '256, no chip, no trailing, paused', width: 256, host: { chip: false, jog: true, step: true, trailing: 'none' }, old: { jog: false, step: true } },
+    { name: '320, no chip, armed, playing', width: 320, host: { chip: false, jog: true, step: false, trailing: 'armed' }, old: { jog: true, step: false } },
+    { name: '390, no chip, armed, paused', width: 390, host: { chip: false, jog: true, step: true, trailing: 'armed' }, old: { jog: true, step: true } },
+    { name: '390, chip, split, paused', width: 390, host: { chip: true, jog: true, step: true, trailing: 'split' }, old: { jog: true, step: true } },
+    { name: '375, chip, split, paused', width: 375, host: { chip: true, jog: true, step: true, trailing: 'split' }, old: { jog: false, step: true } },
+  ] as const
+  const kept = (f: { readonly jog: boolean; readonly step: boolean }): number => (f.jog ? 2 : 0) + (f.step ? 2 : 0)
+  for (const c of OLD_KEPT) {
+    it(`loses no control the old bar kept: ${c.name}`, () => {
+      expect(kept(playbackBarFit(c.width, c.host))).toBeGreaterThanOrEqual(kept(c.old))
+    })
+  }
+
+  it('the one conscious loss: 320 pt with the chip drawn and nothing trailing cannot centre all five', () => {
+    // The old bar kept all five here but its transport sat off-centre: a 77-99 pt chip pill on both
+    // sides plus five buttons is wider than the 296 pt row. The centre outranks the +-10 s.
+    const host = { chip: true, jog: true, step: true, trailing: 'none' } as const
+    expect(playbackBarFit(320, host)).toEqual({ jog: false, step: true })
   })
 
   it('all five at the standard 36 pt would put a side past its budget at 390 pt, hence the smaller button', () => {

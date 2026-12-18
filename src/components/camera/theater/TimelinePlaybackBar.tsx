@@ -73,7 +73,7 @@ import {
   playbackBarCompact,
   playbackBarGutter,
   playbackBarMetrics,
-  sideWidth,
+  playbackBarSlotWidth,
   type PlaybackBarTrailing,
 } from './playback-bar-fit.js'
 import { PlaybackBarPopover } from './PlaybackBarPopover.js'
@@ -427,7 +427,10 @@ export function TimelinePlaybackBar({
   const compact = playbackBarCompact(button)
   const liveWidth = liveSegmentWidth(button)
   const chipWidth = chipSegmentWidth(button)
-  const slotWidth = sideWidth(button)
+  const slotWidth = playbackBarSlotWidth(
+    { chip: chipOffered, jog: layout.showJog, jogIsClip: steppingClips, step: layout.showStep, trailing },
+    button,
+  )
   /** A shrunk segment still reaches the 44 pt hit target through slop. */
   const segmentSlop = Math.ceil((44 - button) / 2)
   const showJog = layout.showJog && fit.jog
@@ -1004,6 +1007,7 @@ export function TimelinePlaybackBar({
   const acceptSegment = (r: RecordControlBinding): React.ReactNode => (
     <CaptureSegment
       span={2}
+      segment={button}
       testID={RECORD_ACCEPT_TEST_ID}
       disabled={!r.canAccept || r.busy}
       onPress={() => {
@@ -1100,6 +1104,7 @@ export function TimelinePlaybackBar({
           nothing. */}
       <CaptureSegment
         first
+        segment={button}
         testID={RECORD_DISCARD_TEST_ID}
         onPress={() => {
           hapticTap()
@@ -1150,9 +1155,9 @@ export function TimelinePlaybackBar({
   const rows = (
     <>
       {/* ONE row: the transport sits at the row's exact centre because the
-          two side slots are the SAME width (`sideWidth(button)`): the left and right pills are
-          the same two-segment pill, so `space-between` leaves the transport at the row's middle
-          whatever either side holds. An empty trailing slot still holds its width. */}
+          two side slots are the SAME width (`playbackBarSlotWidth`: the wider of the two groups
+          drawn), so `space-between` leaves the transport at the row's middle whatever either
+          side holds. An empty trailing slot still holds its width. */}
       <View
         onLayout={(e) => {
           const next = e.nativeEvent.layout.width

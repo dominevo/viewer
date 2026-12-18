@@ -146,7 +146,7 @@ export function trailingWidth(trailing: PlaybackBarTrailing, button: number = BA
     case 'split':
       return sideWidth(button)
     case 'armed':
-      return ARMED_SEGMENT * ARMED_SEGMENTS + ARMED_OUTLINE
+      return button * ARMED_SEGMENTS + ARMED_OUTLINE
     case 'none':
       return 0
   }
@@ -179,14 +179,29 @@ export function playbackBarSideBudget(
 }
 
 /**
- * How far the transport sits from the row centre: the two side slots are `SIDE_WIDTH` each, so the
- * centre is the row's own middle; it moves only if the slots differ (half the difference). A group
- * wider than its slot overflows outward and moves nothing, but the fit refuses it (below).
+ * The width of BOTH side slots: the wider of the two groups actually drawn (an absent chip or an
+ * absent trailing group does not bind it). The slots are equal, so the transport is centred.
  */
-export function playbackBarCentreDrift(button: number = BAR_BUTTON): number {
-  const start = sideWidth(button)
-  const end = sideWidth(button)
-  return Math.abs(start - end) / 2
+export function playbackBarSlotWidth(host: PlaybackBarHost, button: number = BAR_BUTTON): number {
+  return Math.max(leftGroupWidth(host.chip, button), trailingWidth(host.trailing, button))
+}
+
+/**
+ * How far the transport's centre sits from the row's centre, from the drawn widths: two
+ * non-shrinking slots of `playbackBarSlotWidth` around the transport under `space-between`. When
+ * they fit, the transport takes the middle; when they do not, they push it off.
+ */
+export function playbackBarCentreOffset(
+  width: number,
+  host: PlaybackBarHost,
+  fit: PlaybackBarFit,
+  button: number = BAR_BUTTON,
+): number {
+  const room = playbackBarRoom(width)
+  const slot = playbackBarSlotWidth(host, button)
+  const transport = transportWidth(fit, button)
+  const transportStart = slot + Math.max(0, (room - 2 * slot - transport) / 2)
+  return transportStart + transport / 2 - room / 2
 }
 
 /** True when both side groups fit the equal budget, so no group reaches the transport. */
@@ -197,11 +212,7 @@ export function playbackBarIsCentred(
   button: number = BAR_BUTTON,
 ): boolean {
   const budget = playbackBarSideBudget(width, fit, button)
-  return (
-    sideWidth(button) <= budget &&
-    leftGroupWidth(host.chip, button) <= budget &&
-    trailingWidth(host.trailing, button) <= budget
-  )
+  return playbackBarSlotWidth(host, button) <= budget
 }
 
 /** What the row keeps and how big its buttons are drawn. */

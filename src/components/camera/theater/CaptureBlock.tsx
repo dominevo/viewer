@@ -38,6 +38,8 @@ export function CaptureBlock({ children }: { readonly children: React.ReactNode 
 export interface CaptureSegmentProps {
   /** How many segments wide: 1 for an icon, 2 for Accept with its duration. */
   readonly span?: 1 | 2
+  /** One segment's width: the bar's button size (shrunk with it), the standard segment by default. */
+  readonly segment?: number
   /** The first segment draws no divider on its left. */
   readonly first?: boolean
   readonly disabled?: boolean
@@ -53,6 +55,7 @@ export interface CaptureSegmentProps {
 /** One segment: a full-height press target `span` segments wide. */
 export function CaptureSegment({
   span = 1,
+  segment = ARMED_SEGMENT,
   first = false,
   disabled = false,
   label,
@@ -69,13 +72,13 @@ export function CaptureSegment({
       {...(testID === undefined ? {} : { testID })}
       disabled={disabled}
       onPress={onPress}
-      hitSlop={hitSlopFor(BAR_BUTTON)}
+      hitSlop={hitSlopFor(segment)}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled, ...(expanded === undefined ? {} : { expanded }) }}
       style={[
         styles.segment,
-        { width: ARMED_SEGMENT * span, gap: ui.space.xs },
+        { width: segment * span, gap: ui.space.xs },
         first ? null : { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
         fill,
         disabled ? styles.dim : null,
