@@ -40,12 +40,31 @@ final class WatchLiveBoundsTests: XCTestCase {
     XCTAssertEqual(machine.phase, .capped)
   }
 
-  func testTheCapClockStartsAtTheFirstTimedEventWhenTheTapCarriesNoTime() {
-    var machine = WatchLiveMachine(asleep: false)
-    XCTAssertTrue(machine.tap())
-    _ = machine.handle(.frame(seq: 1), nowMs: 50_000)
-    XCTAssertEqual(machine.tick(nowMs: 229_999), .poll)
-    XCTAssertEqual(machine.tick(nowMs: 230_000), .stop)
+  func testLeavingAfterAPauseResetsAndAWristUpResumesNothing() {
+    var machine = playing()
+    XCTAssertEqual(machine.scene(active: false, nowMs: 10_000, keepSession: false), .pause(closeSession: true))
+    machine.reset(asleep: false)
+    XCTAssertEqual(machine.phase, .notStarted(asleep: false))
+    XCTAssertEqual(machine.scene(active: true, nowMs: 20_000, keepSession: false), .none)
+    XCTAssertTrue(machine.tap(nowMs: 20_000), "the tile can be started again")
+  }
+
+  func testLeavingAFailedLiveGoesBackToThePoster() {
+    var machine = playing()
+    _ = machine.unreachable(nowMs: 1_000)
+    XCTAssertEqual(machine.unreachable(nowMs: 31_000), .stop)
+    machine.reset(asleep: false)
+    XCTAssertEqual(machine.phase, .notStarted(asleep: false))
+    XCTAssertNil(machine.lastFrameAtMs)
+  }
+
+  func testListeningEndingWhilePausedAsksForTheSessionToClose() {
+    var machine = playing()
+    XCTAssertFalse(machine.sessionNoLongerKept(), "not paused")
+    _ = machine.scene(active: false, nowMs: 5_000, keepSession: true)
+    XCTAssertTrue(machine.sessionNoLongerKept())
+    XCTAssertFalse(machine.sessionNoLongerKept(), "once")
+    XCTAssertEqual(machine.scene(active: true, nowMs: 9_000, keepSession: false), .resume(openSession: true))
   }
 
   func testThirtySecondsOfUnreachableStopsFailed() {

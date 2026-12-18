@@ -386,29 +386,29 @@ final class WatchLiveMachineTests: XCTestCase {
 
   func testTapStartsAndAsleepTapWakes() {
     var machine = WatchLiveMachine(asleep: true)
-    XCTAssertTrue(machine.tap())
+    XCTAssertTrue(machine.tap(nowMs: 0))
     XCTAssertEqual(machine.phase, .connecting(waking: true))
     XCTAssertEqual(WatchLiveText.notice(for: machine.phase, preferredLanguages: ["en"]), "Waking up · Up to 10 s")
     var awake = WatchLiveMachine(asleep: false)
-    XCTAssertTrue(awake.tap())
+    XCTAssertTrue(awake.tap(nowMs: 0))
     XCTAssertEqual(awake.phase, .connecting(waking: false))
     XCTAssertEqual(WatchLiveText.notice(for: awake.phase, preferredLanguages: ["en"]), "Connecting")
   }
 
   func testFramesPlayAndATapOnAPlayingTileIsNotAStart() {
     var machine = WatchLiveMachine(asleep: false)
-    _ = machine.tap()
+    _ = machine.tap(nowMs: 0)
     XCTAssertEqual(machine.handle(.frame(seq: 1), nowMs: 1_000), .poll)
     XCTAssertEqual(machine.phase, .playing)
     XCTAssertNil(WatchLiveText.notice(for: machine.phase, preferredLanguages: ["en"]))
     XCTAssertEqual(machine.handle(.keepalive, nowMs: 2_000), .poll)
     XCTAssertEqual(machine.phase, .playing)
-    XCTAssertFalse(machine.tap())
+    XCTAssertFalse(machine.tap(nowMs: 0))
   }
 
   func testNoPictureForFiveSecondsStallsWithTheFramesAge() {
     var machine = WatchLiveMachine(asleep: false)
-    _ = machine.tap()
+    _ = machine.tap(nowMs: 0)
     _ = machine.handle(.frame(seq: 1), nowMs: 10_000)
     machine.tick(nowMs: 14_999)
     XCTAssertEqual(machine.phase, .playing)
@@ -425,7 +425,7 @@ final class WatchLiveMachineTests: XCTestCase {
 
   func testSessionGoneReopensOnceThenStalls() {
     var machine = WatchLiveMachine(asleep: false)
-    _ = machine.tap()
+    _ = machine.tap(nowMs: 0)
     _ = machine.handle(.frame(seq: 1), nowMs: 1_000)
     XCTAssertEqual(machine.handle(.reopen, nowMs: 2_000), .openSession)
     XCTAssertEqual(machine.handle(.reopen, nowMs: 2_100), .wait(seconds: 2))
@@ -437,7 +437,7 @@ final class WatchLiveMachineTests: XCTestCase {
 
   func testCapacityStallsWithTheRetryAfterBounded() {
     var machine = WatchLiveMachine(asleep: false)
-    _ = machine.tap()
+    _ = machine.tap(nowMs: 0)
     let reply = WatchLiveWire.reply(status: 503, refusal: "capacity", retryAfter: "99", seq: nil)
     XCTAssertEqual(reply, .retry(afterS: 10))
     XCTAssertEqual(machine.handle(reply, nowMs: 1_000), .wait(seconds: 10))
@@ -464,14 +464,14 @@ final class WatchLiveMachineTests: XCTestCase {
 
   func testAsleepAnswerShowsTheWakePageAndFailedWakeSaysSo() {
     var machine = WatchLiveMachine(asleep: nil)
-    _ = machine.tap()
+    _ = machine.tap(nowMs: 0)
     XCTAssertEqual(machine.handle(.asleep, nowMs: 1), .stop)
     XCTAssertEqual(machine.phase, .notStarted(asleep: true))
-    XCTAssertTrue(machine.tap())
+    XCTAssertTrue(machine.tap(nowMs: 0))
     XCTAssertEqual(machine.handle(.unavailable, nowMs: 2), .stop)
     XCTAssertEqual(machine.phase, .failed(couldNotWake: true))
     XCTAssertEqual(WatchLiveText.notice(for: machine.phase, preferredLanguages: ["en"]), "Did not wake up · Tap to retry")
-    XCTAssertTrue(machine.tap())
+    XCTAssertTrue(machine.tap(nowMs: 0))
     _ = machine.handle(.unavailable, nowMs: 3)
     XCTAssertEqual(machine.phase, .failed(couldNotWake: false))
     XCTAssertEqual(WatchLiveText.notice(for: machine.phase, preferredLanguages: ["it"]), "Live non disponibile · Tocca per riprovare")
@@ -479,10 +479,10 @@ final class WatchLiveMachineTests: XCTestCase {
 
   func testUnpairedAndZoomWidth() {
     var machine = WatchLiveMachine(asleep: false)
-    _ = machine.tap()
+    _ = machine.tap(nowMs: 0)
     XCTAssertEqual(machine.handle(.unpaired, nowMs: 1), .stop)
     XCTAssertEqual(machine.phase, .notPaired)
-    XCTAssertFalse(machine.tap())
+    XCTAssertFalse(machine.tap(nowMs: 0))
     XCTAssertEqual(WatchLiveWire.width(forZoom: 1.5), 320)
     XCTAssertEqual(WatchLiveWire.width(forZoom: 1.51), 480)
     XCTAssertEqual(WatchLiveWire.clampZoom(9), 3)

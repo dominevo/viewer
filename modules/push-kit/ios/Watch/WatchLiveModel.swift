@@ -66,10 +66,15 @@ final class WatchLiveModel: ObservableObject {
     publish()
   }
 
+  /// Listening ended while the live is paused: the session it kept alive is closed (the resume reopens it).
+  func listeningEnded() {
+    guard machine.sessionNoLongerKept() else { return }
+    closeSessionAndForget()
+  }
+
   /// The tile was left or the scene ended: the loop stops, the session is closed (best effort) and the tile goes back
-  /// to its poster.
+  /// to its poster. Always a full reset: a paused, capped or failed live leaves nothing to resume.
   func stop() {
-    guard loop != nil || sid != nil || phase == .capped else { return }
     teardown()
     machine.reset(asleep: knownAsleep)
     frame = nil

@@ -28,12 +28,16 @@ struct LivePaneView: View {
 private struct LiveSceneForwarder: ViewModifier {
   @Environment(\.scenePhase) private var scenePhase
   let live: WatchLiveModel
-  let listen: WatchListenModel
+  @ObservedObject var listen: WatchListenModel
 
   func body(content: Content) -> some View {
-    content.onChange(of: scenePhase) { _, phase in
-      live.sceneChanged(active: phase == .active, keepSession: listen.wanted)
-    }
+    content
+      .onChange(of: scenePhase) { _, phase in
+        live.sceneChanged(active: phase == .active, keepSession: listen.wanted)
+      }
+      .onChange(of: listen.wanted) { _, wanted in
+        if !wanted, scenePhase != .active { live.listeningEnded() }
+      }
   }
 }
 

@@ -110,8 +110,7 @@ public struct WatchLiveMachine: Equatable {
   private var bankedMs: Double = 0
   /// False while paused by the scene; true from a start tap until the live ends.
   private var stretchOpen = false
-  /// Start of the open stretch; nil until the first timed event when the tap carried no time.
-  private var stretchStartMs: Double?
+  private var stretchStartMs: Double = 0
   /// Since when no frame has arrived while the hub fails or asks to wait.
   private var failingSinceMs: Double?
   /// Set while paused by the scene: whether the session was closed on the way out.
@@ -122,9 +121,9 @@ public struct WatchLiveMachine: Equatable {
 
   /// A tap on the tile or its pane. True when it starts (or restarts) the session, which is the explicit Live tap that
   /// may wake a battery camera, and a tap on a capped or failed live. It resets the cap and the failure window. A tap
-  /// while playing is the caller's (full screen); while connecting or stalled it is ignored. `nowMs` nil starts the
-  /// cap clock at the first timed event.
-  public mutating func tap(nowMs: Double? = nil) -> Bool {
+  /// while playing is the caller's (full screen); while connecting or stalled it is ignored. `nowMs` starts the cap
+  /// clock.
+  public mutating func tap(nowMs: Double) -> Bool {
     switch phase {
     case .notStarted(let asleep):
       phase = .connecting(waking: asleep)
@@ -145,12 +144,10 @@ public struct WatchLiveMachine: Equatable {
   /// The scene went inactive (wrist down) or active again. A running live pauses (the picture stays, the cap clock
   /// stops) and resumes where it was; `keepSession` is true while listening holds the hub session alive.
   public mutating func scene(active: Bool, nowMs: Double, keepSession: Bool) -> WatchLiveSceneAction {
-    observe(nowMs)
     if !active {
       guard isRunning, stretchOpen else { return .none }
       bankedMs = elapsedMs(nowMs)
       stretchOpen = false
-      stretchStartMs = nil
       pausedClosedSession = !keepSession
       return .pause(closeSession: !keepSession)
     }
@@ -163,14 +160,21 @@ public struct WatchLiveMachine: Equatable {
     return .resume(openSession: closed)
   }
 
+  /// Listening ended while the live was paused with its session kept: the session is not needed any more. True when
+  /// the caller must close it (the resume then reopens).
+  public mutating func sessionNoLongerKept() -> Bool {
+    guard pausedClosedSession == false else { return false }
+    pausedClosedSession = true
+    return true
+  }
+
   /// The tile was left: the session is closed by the caller, the next visit starts from the poster again.
   public mutating func reset(asleep: Bool?) {
     self = WatchLiveMachine(asleep: asleep)
   }
 
   public mutating func handle(_ reply: WatchLiveReply, nowMs: Double) -> WatchLiveStep {
-    observe(nowMs)
-    return enforce(apply(reply, nowMs: nowMs), nowMs: nowMs)
+    enforce(apply(reply, nowMs: nowMs), nowMs: nowMs)
   }
 
   private mutating func apply(_ reply: WatchLiveReply, nowMs: Double) -> WatchLiveStep {
@@ -212,7 +216,6 @@ public struct WatchLiveMachine: Equatable {
 
   /// No answer at all (offline): the picture holds, and the loop tries again.
   public mutating func unreachable(nowMs: Double) -> WatchLiveStep {
-    observe(nowMs)
     if phase != .playing || stalledFor(nowMs: nowMs) { phase = .stalled }
     failingSinceMs = failingSinceMs ?? nowMs
     return enforce(.wait(seconds: WatchLiveWire.defaultRetryS), nowMs: nowMs)
@@ -222,7 +225,6 @@ public struct WatchLiveMachine: Equatable {
   /// retry window ran out (the phase says which): the caller halts the loop and closes the session.
   @discardableResult
   public mutating func tick(nowMs: Double) -> WatchLiveStep {
-    observe(nowMs)
     guard isRunning, stretchOpen else { return .poll }
     if phase == .playing, stalledFor(nowMs: nowMs) {
       phase = .stalled
@@ -238,12 +240,8 @@ public struct WatchLiveMachine: Equatable {
     }
   }
 
-  private mutating func observe(_ nowMs: Double) {
-    if stretchOpen, stretchStartMs == nil { stretchStartMs = nowMs }
-  }
-
   private func elapsedMs(_ nowMs: Double) -> Double {
-    bankedMs + (stretchOpen ? max(nowMs - (stretchStartMs ?? nowMs), 0) : 0)
+    bankedMs + (stretchOpen ? max(nowMs - stretchStartMs, 0) : 0)
   }
 
   /// The two bounds: video time past the cap ends the live resumable; a failure window past its limit ends it failed.
