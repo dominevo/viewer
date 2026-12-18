@@ -5523,6 +5523,7 @@
       },
       "live": {
         "tapForLive": "Tocca per il live",
+        "tapToResume": "Tocca per riprendere",
         "reconnecting": "Riconnessione",
         "wake": "Tocca per svegliare e andare live",
         "waking": "Riattivazione",

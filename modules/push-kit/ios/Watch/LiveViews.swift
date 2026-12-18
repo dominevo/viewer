@@ -19,6 +19,21 @@ struct LivePaneView: View {
     .contentShape(Rectangle())
     .onTapGesture { if !live.tap() && live.phase == .playing { fullScreen = true } }
     .sheet(isPresented: $fullScreen) { LiveFullScreenView(live: live, talk: talk, listen: listen) }
+    .modifier(LiveSceneForwarder(live: live, listen: listen))
+  }
+}
+
+/// Forwards the scene phase to the live model (wrist down pauses video, wrist up resumes); the timing rules are the
+/// machine's. Both the pane and the full-screen view carry it: a repeated call changes nothing.
+private struct LiveSceneForwarder: ViewModifier {
+  @Environment(\.scenePhase) private var scenePhase
+  let live: WatchLiveModel
+  let listen: WatchListenModel
+
+  func body(content: Content) -> some View {
+    content.onChange(of: scenePhase) { _, phase in
+      live.sceneChanged(active: phase == .active, keepSession: listen.wanted)
+    }
   }
 }
 
@@ -52,6 +67,7 @@ private struct LiveOverlay: View {
     switch live.phase {
     case .notStarted(let asleep): return asleep ? "moon.zzz.fill" : "play.fill"
     case .failed: return "exclamationmark.triangle.fill"
+    case .capped: return "play.fill"
     default: return nil
     }
   }
@@ -114,6 +130,7 @@ struct LiveFullScreenView: View {
     .digitalCrownRotation($zoom, from: 1, through: WatchLiveWire.maxZoom, by: 0.05, sensitivity: .medium)
     .onChange(of: zoom) { _, value in live.zoomChanged(to: value) }
     .onTapGesture { if live.phase != .playing { live.tap() } }
+    .modifier(LiveSceneForwarder(live: live, listen: listen))
     .onDisappear {
       talk.sceneEnded()
       listen.sceneEnded()

@@ -64,7 +64,7 @@ final class WatchListenModel: ObservableObject {
   /// no session in it ends the choice.
   func sync(audio: WatchLiveAudio?, phase: WatchLivePhase?, talking: Bool) {
     switch phase {
-    case .notStarted, .failed, .notPaired:
+    case .notStarted, .failed, .notPaired, .capped:
       wanted = false
     default: break
     }

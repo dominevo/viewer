@@ -40,17 +40,36 @@ final class WatchLiveModel: ObservableObject {
   /// for a tap on a playing picture, which the caller turns into full screen.
   @discardableResult
   func tap() -> Bool {
-    guard machine.tap() else { return false }
+    guard machine.tap(nowMs: Self.nowMs) else { return false }
     log.notice("device \(self.deviceId, privacy: .public) live tap")
     run(from: .openSession)
     publish()
     return true
   }
 
+  /// The scene went inactive (wrist down) or active again. The machine decides; this only stops or restarts the loop.
+  /// `keepSession`: listening is on, its keepalive holds the hub session while no frame is polled.
+  func sceneChanged(active: Bool, keepSession: Bool) {
+    switch machine.scene(active: active, nowMs: Self.nowMs, keepSession: keepSession) {
+    case .none: return
+    case .pause(let closeSession):
+      loop?.cancel()
+      loop = nil
+      ticker?.cancel()
+      ticker = nil
+      if closeSession {
+        closeSessionAndForget()
+      }
+    case .resume(let openSession):
+      run(from: openSession ? .openSession : .poll)
+    }
+    publish()
+  }
+
   /// The tile was left or the scene ended: the loop stops, the session is closed (best effort) and the tile goes back
   /// to its poster.
   func stop() {
-    guard loop != nil || sid != nil else { return }
+    guard loop != nil || sid != nil || phase == .capped else { return }
     teardown()
     machine.reset(asleep: knownAsleep)
     frame = nil
@@ -75,6 +94,20 @@ final class WatchLiveModel: ObservableObject {
     closeSession()
     seq = nil
     width = WatchLiveWire.pictureWidth
+  }
+
+  /// The live ended by its own bounds (cap or retry window): nothing polls, the session goes, the picture stays.
+  private func halt() {
+    loop?.cancel()
+    loop = nil
+    ticker?.cancel()
+    ticker = nil
+    closeSessionAndForget()
+  }
+
+  private func closeSessionAndForget() {
+    closeSession()
+    seq = nil
   }
 
   private func closeSession() {
@@ -108,8 +141,12 @@ final class WatchLiveModel: ObservableObject {
       while !Task.isCancelled {
         try? await Task.sleep(nanoseconds: 1_000_000_000)
         guard let self, !Task.isCancelled else { return }
-        self.machine.tick(nowMs: Self.nowMs)
+        let step = self.machine.tick(nowMs: Self.nowMs)
         self.publish()
+        if step == .stop {
+          self.halt()
+          return
+        }
       }
     }
     loop = Task { [weak self] in
@@ -124,6 +161,7 @@ final class WatchLiveModel: ObservableObject {
         case .stop:
           self.ticker?.cancel()
           self.loop = nil
+          self.closeSessionAndForget()
           self.publish()
           return
         }

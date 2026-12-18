@@ -17,6 +17,17 @@ public enum WatchLivePhase: Equatable {
   /// "Live unavailable · Tap to retry". `couldNotWake`: the camera was asked to wake and did not.
   case failed(couldNotWake: Bool)
   case notPaired
+  /// The live cap was reached: the last picture stays and a tap resumes ("Tap to resume").
+  case capped
+}
+
+/// What the watch layer does with the scene going inactive or active again.
+public enum WatchLiveSceneAction: Equatable {
+  case none
+  /// Stop polling and the ticker; `closeSession` is false while something else (listening) keeps the session alive.
+  case pause(closeSession: Bool)
+  /// Poll again, or open a new session when the old one was closed on the way out.
+  case resume(openSession: Bool)
 }
 
 /// What one answer of the live plane means to the loop.
@@ -46,6 +57,11 @@ public enum WatchLiveStep: Equatable {
 public enum WatchLiveWire {
   /// No new picture for this long: the tile reads "Reconnecting" with the age of the last one.
   public static let stallAfterMs: Double = 5_000
+  /// Battery bounds (planning#1343): video plays this long from the viewer's tap (time with the wrist down does not
+  /// count), then the live ends and a tap resumes it.
+  public static let liveCapMs: Double = 180_000
+  /// Continuous failure (no frame, hub unreachable or answering retry) this long ends the live in `failed`.
+  public static let retryWindowMs: Double = 30_000
   public static let defaultRetryS = 2
   public static let maxRetryS = 10
   public static let pictureWidth = 320
@@ -90,24 +106,61 @@ public struct WatchLiveMachine: Equatable {
   public private(set) var phase: WatchLivePhase
   public private(set) var lastFrameAtMs: Double?
   private var reopened = false
+  /// Video time spent in earlier stretches of this live (a wrist-down pause closes a stretch).
+  private var bankedMs: Double = 0
+  /// False while paused by the scene; true from a start tap until the live ends.
+  private var stretchOpen = false
+  /// Start of the open stretch; nil until the first timed event when the tap carried no time.
+  private var stretchStartMs: Double?
+  /// Since when no frame has arrived while the hub fails or asks to wait.
+  private var failingSinceMs: Double?
+  /// Set while paused by the scene: whether the session was closed on the way out.
+  private var pausedClosedSession: Bool?
 
   /// `asleep` is the hub's flag from the notification; nil is "unknown", which is never treated as asleep.
   public init(asleep: Bool?) { phase = .notStarted(asleep: asleep == true) }
 
   /// A tap on the tile or its pane. True when it starts (or restarts) the session, which is the explicit Live tap that
-  /// may wake a battery camera. A tap while playing is the caller's (full screen); while connecting or stalled it is
-  /// ignored.
-  public mutating func tap() -> Bool {
+  /// may wake a battery camera, and a tap on a capped or failed live. It resets the cap and the failure window. A tap
+  /// while playing is the caller's (full screen); while connecting or stalled it is ignored. `nowMs` nil starts the
+  /// cap clock at the first timed event.
+  public mutating func tap(nowMs: Double? = nil) -> Bool {
     switch phase {
     case .notStarted(let asleep):
       phase = .connecting(waking: asleep)
-      return true
-    case .failed:
+    case .failed, .capped:
       phase = .connecting(waking: false)
-      return true
     case .playing, .connecting, .stalled, .notPaired:
       return false
     }
+    bankedMs = 0
+    stretchOpen = true
+    stretchStartMs = nowMs
+    failingSinceMs = nil
+    pausedClosedSession = nil
+    reopened = false
+    return true
+  }
+
+  /// The scene went inactive (wrist down) or active again. A running live pauses (the picture stays, the cap clock
+  /// stops) and resumes where it was; `keepSession` is true while listening holds the hub session alive.
+  public mutating func scene(active: Bool, nowMs: Double, keepSession: Bool) -> WatchLiveSceneAction {
+    observe(nowMs)
+    if !active {
+      guard isRunning, stretchOpen else { return .none }
+      bankedMs = elapsedMs(nowMs)
+      stretchOpen = false
+      stretchStartMs = nil
+      pausedClosedSession = !keepSession
+      return .pause(closeSession: !keepSession)
+    }
+    guard let closed = pausedClosedSession else { return .none }
+    pausedClosedSession = nil
+    stretchOpen = true
+    stretchStartMs = nowMs
+    failingSinceMs = nil
+    if closed { phase = .connecting(waking: false) }
+    return .resume(openSession: closed)
   }
 
   /// The tile was left: the session is closed by the caller, the next visit starts from the poster again.
@@ -116,23 +169,32 @@ public struct WatchLiveMachine: Equatable {
   }
 
   public mutating func handle(_ reply: WatchLiveReply, nowMs: Double) -> WatchLiveStep {
+    observe(nowMs)
+    return enforce(apply(reply, nowMs: nowMs), nowMs: nowMs)
+  }
+
+  private mutating func apply(_ reply: WatchLiveReply, nowMs: Double) -> WatchLiveStep {
     switch reply {
     case .frame:
       phase = .playing
       lastFrameAtMs = nowMs
       reopened = false
+      failingSinceMs = nil
       return .poll
     case .keepalive:
+      failingSinceMs = nil
       return .poll
     case .reopen:
       guard !reopened else {
         phase = .stalled
+        failingSinceMs = failingSinceMs ?? nowMs
         return .wait(seconds: WatchLiveWire.defaultRetryS)
       }
       reopened = true
       return .openSession
     case .retry(let seconds):
       if phase != .playing || stalledFor(nowMs: nowMs) { phase = .stalled }
+      failingSinceMs = failingSinceMs ?? nowMs
       return .wait(seconds: seconds)
     case .asleep:
       phase = .notStarted(asleep: true)
@@ -150,13 +212,52 @@ public struct WatchLiveMachine: Equatable {
 
   /// No answer at all (offline): the picture holds, and the loop tries again.
   public mutating func unreachable(nowMs: Double) -> WatchLiveStep {
+    observe(nowMs)
     if phase != .playing || stalledFor(nowMs: nowMs) { phase = .stalled }
-    return .wait(seconds: WatchLiveWire.defaultRetryS)
+    failingSinceMs = failingSinceMs ?? nowMs
+    return enforce(.wait(seconds: WatchLiveWire.defaultRetryS), nowMs: nowMs)
   }
 
-  /// About once a second: a playing tile that has had no picture for 5 s is stalled.
-  public mutating func tick(nowMs: Double) {
-    if phase == .playing, stalledFor(nowMs: nowMs) { phase = .stalled }
+  /// About once a second: a playing tile that has had no picture for 5 s is stalled. `.stop` means the live cap or the
+  /// retry window ran out (the phase says which): the caller halts the loop and closes the session.
+  @discardableResult
+  public mutating func tick(nowMs: Double) -> WatchLiveStep {
+    observe(nowMs)
+    guard isRunning, stretchOpen else { return .poll }
+    if phase == .playing, stalledFor(nowMs: nowMs) {
+      phase = .stalled
+      failingSinceMs = failingSinceMs ?? nowMs
+    }
+    return enforce(.poll, nowMs: nowMs)
+  }
+
+  private var isRunning: Bool {
+    switch phase {
+    case .connecting, .playing, .stalled: return true
+    case .notStarted, .failed, .notPaired, .capped: return false
+    }
+  }
+
+  private mutating func observe(_ nowMs: Double) {
+    if stretchOpen, stretchStartMs == nil { stretchStartMs = nowMs }
+  }
+
+  private func elapsedMs(_ nowMs: Double) -> Double {
+    bankedMs + (stretchOpen ? max(nowMs - (stretchStartMs ?? nowMs), 0) : 0)
+  }
+
+  /// The two bounds: video time past the cap ends the live resumable; a failure window past its limit ends it failed.
+  private mutating func enforce(_ step: WatchLiveStep, nowMs: Double) -> WatchLiveStep {
+    guard step != .stop, isRunning, stretchOpen else { return step }
+    if elapsedMs(nowMs) >= WatchLiveWire.liveCapMs {
+      phase = .capped
+      return .stop
+    }
+    if let since = failingSinceMs, nowMs - since >= WatchLiveWire.retryWindowMs {
+      phase = .failed(couldNotWake: false)
+      return .stop
+    }
+    return step
   }
 
   /// Seconds since the last picture, for "Last picture 8 s ago"; nil when none arrived.
@@ -175,6 +276,7 @@ public enum WatchLiveText {
   public enum Label: Equatable {
     case tapForLive, connecting, reconnecting, wake, waking, wakingHint, liveUnavailable, couldNotWake
     case lastPicture(seconds: Int)
+    case tapToResume
   }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
@@ -191,6 +293,7 @@ public enum WatchLiveText {
     case .liveUnavailable: return t("watch.live.liveUnavailable")
     case .couldNotWake: return t("watch.live.couldNotWake")
     case .lastPicture(let seconds): return t("watch.live.lastPicture", ["seconds": String(seconds)])
+    case .tapToResume: return t("watch.live.tapToResume")
     }
   }
 
@@ -207,6 +310,7 @@ public enum WatchLiveText {
     case .failed(let couldNotWake):
       let tapToRetry = WatchText.text(.tapToRetry, preferredLanguages: preferredLanguages)
       return "\(couldNotWake ? t(.couldNotWake) : t(.liveUnavailable)) · \(tapToRetry)"
+    case .capped: return t(.tapToResume)
     case .notPaired: return WatchText.text(.pairWatch, preferredLanguages: preferredLanguages)
     }
   }
