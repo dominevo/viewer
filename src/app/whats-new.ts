@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.148',
+    date: '2026-12-18',
+    notes: {
+      en: ["Apple Watch: a page the hub refuses no longer reads as 'hub not reachable'."],
+      it: ["Apple Watch: una pagina rifiutata dall'hub non appare più come 'hub non raggiungibile'."],
+    },
+  },
+  {
     version: '0.1.147',
     date: '2026-12-18',
     notes: {
