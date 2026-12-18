@@ -51,14 +51,14 @@ struct WatchHomeView: View {
     }
     .tileConfirmSheet(model.controller)
     .sheet(item: $liveSession, onDismiss: { liveSession?.end() }) { session in
-      LiveFullScreenView(live: session.live, talk: session.talk, listen: session.listen)
+      LiveFullScreenView(live: session.live, talk: session.talk, listen: session.listen, tileTalk: session.tileTalk)
         .onAppear { session.live.tap() }
         .onDisappear { session.end() }
     }
     .onAppear {
       model.controller.onOpenLive = { tile in
         guard case .device(let id) = tile.ref else { return }
-        liveSession = WatchFullScreenLive(deviceId: id)
+        liveSession = WatchFullScreenLive(deviceId: id, tileTalk: tile.talk)
       }
       model.refresh()
     }
@@ -183,8 +183,10 @@ final class WatchFullScreenLive: Identifiable {
   let live: WatchLiveModel
   let talk: WatchTalkModel
   let listen: WatchListenModel
+  let tileTalk: Bool
 
-  @MainActor init(deviceId: Int) {
+  @MainActor init(deviceId: Int, tileTalk: Bool) {
+    self.tileTalk = tileTalk
     live = WatchLiveModel(deviceId: deviceId, asleep: nil)
     talk = WatchTalkModel(deviceId: deviceId)
     listen = WatchListenModel(deviceId: deviceId)

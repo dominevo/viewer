@@ -128,6 +128,9 @@ public struct WatchLiveSession: Equatable {
   /// The camera's live audio (`audio.url`), absent when it has no audio track or is hosted by an agent. The URL carries
   /// a credential in its path: resolve it with `WatchHubWire.audioURL`, never log it (`redactedAudio`).
   public let audioURL: String?
+  /// The camera can be talked to (an intercom binding, the hub's own rule): a mic is drawn only when true. A hub that
+  /// sends no flag is `false`.
+  public let talk: Bool
 }
 
 /// A refusal body of the live plane (`X-Live-Refusal`, JSON `{reason}`).
@@ -379,7 +382,8 @@ public enum WatchHubWire {
     else { return nil }
     let audio = (raw["audio"] as? [String: Any])?["url"] as? String
     return WatchLiveSession(
-      sid: sid, w: w, fps: fps, keepaliveMs: keepaliveMs, pollMs: pollMs, audioURL: audio.flatMap { $0.isEmpty ? nil : $0 })
+      sid: sid, w: w, fps: fps, keepaliveMs: keepaliveMs, pollMs: pollMs, audioURL: audio.flatMap { $0.isEmpty ? nil : $0 },
+      talk: raw["talk"] as? Bool ?? false)
   }
 
   /// The playable audio URL: https only, an absolute URL as is, a path resolved under the base path of the hub that answered.

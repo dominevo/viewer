@@ -116,6 +116,8 @@ public struct WatchTile: Equatable, Identifiable {
   public let primaryGated: Bool
   /// The tile's other controls, as the hub sent them.
   public let secondary: [WatchTileSecondary]
+  /// The device can be talked to (an intercom binding): a surface draws a mic only when true. Absent is false.
+  public let talk: Bool
 
   /// The additional actions the row offers, read only from `secondary`: one per mode other than the current one, and a
   /// Stop for a position that can stop. A gated tile and a camera offer none.
@@ -165,9 +167,10 @@ public struct WatchTile: Equatable, Identifiable {
 
   public init(
     ref: Ref, authority: Int, kind: String, name: String, stateText: String, value: String?, tone: WatchTileTone,
-    guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = []
+    guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = [], talk: Bool = false
   ) {
     self.secondary = secondary
+    self.talk = talk
     self.ref = ref
     self.authority = authority
     self.kind = kind
@@ -460,7 +463,7 @@ public enum WatchTilesWire {
       // A guard the hub forgot is the safe reading.
       guarded: raw["guarded"] as? Bool ?? true, primary: action(raw["primary"]),
       primaryGated: raw["primaryGated"] as? Bool ?? false,
-      secondary: (raw["secondary"] as? [Any] ?? []).compactMap(decodeSecondary))
+      secondary: (raw["secondary"] as? [Any] ?? []).compactMap(decodeSecondary), talk: raw["talk"] as? Bool ?? false)
   }
 
   /// A request that did not reach a verdict on the camera is `unavailable`; a 401 is the credential's.

@@ -16,6 +16,8 @@ final class WatchLiveModel: ObservableObject {
   @Published private(set) var ageSeconds: Int?
   /// The session's live audio, present while a session that has an audio track is open; nil in between (a zoom reopen).
   @Published private(set) var audio: WatchLiveAudio?
+  /// Whether the camera can be talked to, as the last session said; nil until one opened. Kept across a reopen.
+  @Published private(set) var sessionTalk: Bool?
   private var machine: WatchLiveMachine
   private var loop: Task<Void, Never>?
   private var ticker: Task<Void, Never>?
@@ -194,6 +196,7 @@ final class WatchLiveModel: ObservableObject {
         sid = opened.sid
         seq = nil
         audio = WatchLiveAudio(session: opened, hub: answeredBy.url)
+        sessionTalk = opened.talk
         return .poll
       }
       log.notice("device \(device, privacy: .public) live session status \(http.statusCode, privacy: .public)")

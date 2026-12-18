@@ -301,8 +301,13 @@ public enum WatchTalkText {
     }
   }
 
+  /// Whether the camera can be talked to: the live session's flag once a session said it, else the tile's. Absent is
+  /// false: a surface draws a mic only on a `true` the hub sent.
+  public static func talkAvailable(tile: Bool?, session: Bool?) -> Bool { session ?? tile ?? false }
+
   /// A camera without an intercom has no talk button at all.
-  public static func offersTalk(_ phase: WatchTalkPhase) -> Bool {
+  public static func offersTalk(_ phase: WatchTalkPhase, available: Bool) -> Bool {
+    guard available else { return false }
     if case .refused(.unsupported, _) = phase { return false }
     return true
   }

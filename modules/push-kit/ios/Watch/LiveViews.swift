@@ -85,6 +85,8 @@ struct LiveFullScreenView: View {
   @ObservedObject var live: WatchLiveModel
   @ObservedObject var talk: WatchTalkModel
   @ObservedObject var listen: WatchListenModel
+  /// The tile's `talk` flag, known before any session opens; the session's own flag takes over once it is there.
+  var tileTalk: Bool?
   @State private var zoom = 1.0
   @State private var pan = WatchPan.zero
   /// The pan the running drag started from.
@@ -125,7 +127,9 @@ struct LiveFullScreenView: View {
       .ignoresSafeArea(edges: [.top, .horizontal])
       HStack(alignment: .center, spacing: 4) {
         if live.audio != nil || listen.wanted { ListenButton(live: live, talk: talk, listen: listen) }
-        if WatchTalkText.offersTalk(talk.phase) { TalkButton(talk: talk) }
+        if WatchTalkText.offersTalk(talk.phase, available: WatchTalkText.talkAvailable(tile: tileTalk, session: live.sessionTalk)) {
+          TalkButton(talk: talk)
+        }
       }
       .frame(maxWidth: .infinity)
       .padding(.vertical, 2)

@@ -231,13 +231,13 @@ final class WatchTalkMachineTests: XCTestCase {
     XCTAssertEqual(machine.opened(.refused(WatchTalkWire.Refusal(reason: .busy, retryAfterS: 30)), nowMs: 0), [])
     XCTAssertEqual(machine.phase, .refused(.busy, retryAfterS: 30))
     XCTAssertEqual(WatchTalkText.notice(for: machine.phase, preferredLanguages: ["en"]), "Someone else is talking")
-    XCTAssertTrue(WatchTalkText.offersTalk(machine.phase))
+    XCTAssertTrue(WatchTalkText.offersTalk(machine.phase, available: true))
     // The hub asked for 30 s: a tap before that opens nothing, a tap after it tries again.
     XCTAssertEqual(machine.tap(nowMs: 1), [])
     XCTAssertEqual(machine.phase, .refused(.busy, retryAfterS: 30))
     XCTAssertEqual(machine.tap(nowMs: 30_000), [.openSession])
     _ = machine.opened(.refused(WatchTalkWire.Refusal(reason: .unsupported)), nowMs: 1)
-    XCTAssertFalse(WatchTalkText.offersTalk(machine.phase))
+    XCTAssertFalse(WatchTalkText.offersTalk(machine.phase, available: true))
   }
 
   func testUnreachableAndUnpairedOpenFailures() {
