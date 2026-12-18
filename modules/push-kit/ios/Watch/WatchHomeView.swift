@@ -152,7 +152,7 @@ private struct LinkedDevicePage: View {
   var body: some View {
     List {
       if let tile = model.pool.tile(deviceId) {
-        TileRow(controller: model.controller, tile: tile, favourites: favourites)
+        TileRow(controller: model.controller, tile: tile, favourites: favourites, thumbnailEpoch: model.thumbnailEpoch)
       }
     }
   }
@@ -261,11 +261,11 @@ private struct PageFrame<Content: View>: View {
   }
 }
 
-private func rows(
+@MainActor private func rows(
   _ tiles: [WatchTile], model: WatchHomeModel, favourites: WatchFavouritesModel
 ) -> some View {
   ForEach(tiles) { tile in
-    TileRow(controller: model.controller, tile: tile, favourites: favourites)
+    TileRow(controller: model.controller, tile: tile, favourites: favourites, thumbnailEpoch: model.thumbnailEpoch)
   }
 }
 

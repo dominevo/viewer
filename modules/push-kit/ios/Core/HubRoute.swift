@@ -9,6 +9,8 @@ public enum HubRoute {
   public enum Namespace: String {
     case personalDevices = "/addon/provider-personal-devices/"
     case pipelineAnalytics = "/addon/pipeline-analytics/"
+    /// The per-device snapshot route (`media/<deviceId>.jpg`); the watch reads only its cache-only form.
+    case snapshot = "/addon/snapshot/"
   }
 
   public static let maxPathLength = 256

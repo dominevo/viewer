@@ -106,6 +106,8 @@ struct TileRow: View {
   @ObservedObject private var store = WatchFavouritesModel.shared
   let tile: WatchTile
   var favourites: WatchFavouritesModel?
+  /// The page's refresh epoch: given, a camera row draws the hub's held frame; nil (the long look) keeps the symbol.
+  var thumbnailEpoch: Int?
   @State private var showingMore = false
   /// The extra picked in the More sheet, run when that sheet has dismissed.
   @State private var pickedExtra: WatchTileExtra?
@@ -191,7 +193,12 @@ struct TileRow: View {
   private func info(_ look: WatchRowLook) -> some View {
     HStack(spacing: 6) {
       if tile.isCamera {
-        RowThumbnail(symbol: TileSymbol.name(for: tile.kind), tint: TileTone.color(tile.tone), image: nil)
+        if let thumbnailEpoch, case .device(let id) = tile.ref {
+          CameraThumbnail(
+            deviceId: id, epoch: thumbnailEpoch, symbol: TileSymbol.name(for: tile.kind), tint: TileTone.color(tile.tone))
+        } else {
+          RowThumbnail(symbol: TileSymbol.name(for: tile.kind), tint: TileTone.color(tile.tone), image: nil)
+        }
       } else {
         Image(systemName: TileSymbol.name(for: tile.kind)).font(.footnote)
           .foregroundStyle(TileTone.color(tile.tone)).frame(width: 18)

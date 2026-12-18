@@ -15,6 +15,8 @@ final class WatchHomeModel: ObservableObject {
   @Published private(set) var pool = WatchTilePool()
   /// A read of the sections and tiles is going (the refresh button shows a spinner meanwhile).
   @Published private(set) var refreshing = false
+  /// Bumped by every refresh (appearing, the button, the scene): the camera thumbnails read the hub once per value.
+  @Published private(set) var thumbnailEpoch = 0
   private var refreshTask: Task<Void, Never>?
   private var generation = 0
   private var lastFailure: WatchNetFailure?
@@ -28,6 +30,7 @@ final class WatchHomeModel: ObservableObject {
   func refresh() {
     refreshTask?.cancel()
     generation += 1
+    thumbnailEpoch += 1
     let mine = generation
     refreshing = true
     refreshTask = Task { [weak self] in
