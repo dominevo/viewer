@@ -149,6 +149,7 @@ final class WatchDetailModel: ObservableObject {
     refreshing = false
     runTasks.values.forEach { $0.cancel() }
     runTasks = [:]
+    board.abandonRunning()
     heroController.sceneEnded()
   }
 }

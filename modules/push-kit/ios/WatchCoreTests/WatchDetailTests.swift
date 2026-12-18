@@ -231,6 +231,18 @@ final class WatchDetailTests: XCTestCase {
     XCTAssertEqual(board.phase(of: "c"), .done)
   }
 
+  func testLeavingThePageSettlesARunningControlButKeepsAPendingConfirm() {
+    var board = WatchControlBoard()
+    let a = WatchControlCommand(controlId: "a", label: "A", value: nil, confirm: nil)
+    let b = WatchControlCommand(controlId: "b", label: "B", value: nil, confirm: .other)
+    _ = board.submit(a, tileGuarded: false)
+    _ = board.submit(b, tileGuarded: false)
+    board.abandonRunning()
+    XCTAssertEqual(board.phase(of: "a"), .idle)
+    XCTAssertEqual(board.phase(of: "b"), .confirming)
+    XCTAssertEqual(board.submit(a, tileGuarded: false), .run(unlocked: false), "an abandoned run can be sent again")
+  }
+
   func testOnlyOneConfirmSheetAtATime() {
     var board = WatchControlBoard()
     let a = WatchControlCommand(controlId: "a", label: "A", value: nil, confirm: .other)

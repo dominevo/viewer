@@ -381,6 +381,14 @@ public struct WatchControlBoard: Equatable {
     if phase(of: id) == .confirming { phases[id] = .idle }
   }
 
+  /// The page went away with runs in flight: their answers will never arrive, so each is
+  /// settled to idle and can be sent again. A control waiting for its confirm is left alone.
+  public mutating func abandonRunning() {
+    for (id, phase) in phases {
+      if case .running = phase { phases[id] = .idle }
+    }
+  }
+
   /// The answer of a run. `.confirm` is the escalation: an unconfirmed request the hub answered `phone-locked`.
   public mutating func finish(_ id: String, _ outcome: WatchRunOutcome) -> WatchControlEffect {
     guard case .running(let unlocked) = phase(of: id) else { return .none }
