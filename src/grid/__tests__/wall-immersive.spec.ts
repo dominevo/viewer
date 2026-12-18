@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { wallIsImmersive } from '../wall-immersive'
+import { shouldRestorePortraitLock } from '../../hooks/sidebar-rules'
+import { wallIsImmersive, wallRotationImmersive } from '../wall-immersive'
 
 const base = { isWeb: false, fullscreen: false }
 
@@ -16,5 +19,37 @@ describe('wallIsImmersive', () => {
   })
   it('is on whenever the operator chose full screen', () => {
     expect(wallIsImmersive({ ...base, fullscreen: true, width: 1194, height: 834, screenMinSide: 834 })).toBe(true)
+  })
+})
+
+describe('wallRotationImmersive (planning#1356)', () => {
+  const tabletLandscape = { ...base, width: 1194, height: 834, screenMinSide: 834 }
+  it('is never on for a tablet, in either orientation', () => {
+    expect(wallRotationImmersive(tabletLandscape)).toBe(false)
+    expect(wallRotationImmersive({ ...tabletLandscape, width: 834, height: 1194 })).toBe(false)
+  })
+  it('stays on for a phone in landscape, so its toggle stays hidden', () => {
+    expect(wallRotationImmersive({ ...base, width: 844, height: 390, screenMinSide: 390 })).toBe(true)
+  })
+  it('a tablet enters and leaves full screen only through the choice', () => {
+    expect(wallIsImmersive({ ...tabletLandscape, fullscreen: true })).toBe(true)
+    expect(wallIsImmersive({ ...tabletLandscape, fullscreen: false })).toBe(false)
+  })
+  it('a tablet leaves the orientation unlocked on exit; only a phone gets the portrait lock back', () => {
+    expect(shouldRestorePortraitLock({ screenMinSide: 834, isWeb: false })).toBe(false)
+    expect(shouldRestorePortraitLock({ screenMinSide: 390, isWeb: false })).toBe(true)
+  })
+})
+
+describe('Wall tablet wiring (planning#1356)', () => {
+  const wall = readFileSync(join(__dirname, '..', '..', 'screens', 'WallScreen.tsx'), 'utf8')
+  const grid = readFileSync(join(__dirname, '..', '..', 'screens', 'GridViewScreen.tsx'), 'utf8')
+  it('the toggle is hidden by the rotation decision alone, which a tablet never takes', () => {
+    expect(wall).toContain('const landscapeFull = wallRotationImmersive(viewport)')
+    expect(wall).toContain('fullscreenHidden={landscapeFull}')
+  })
+  it('the only lockAsync is behind the phone-only portrait restore', () => {
+    expect(grid.match(/ScreenOrientation\.lockAsync\(/g)).toHaveLength(1)
+    expect(grid).toMatch(/shouldRestorePortraitLock\([^)]*\)\) \{\s*void ScreenOrientation\.lockAsync/)
   })
 })

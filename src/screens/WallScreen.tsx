@@ -38,7 +38,7 @@ import { useMotionRecency } from '../data/use-motion-recency.js'
 import { useUserScope } from '../hooks/use-user-scope.js'
 import { useViewportSize } from '../hooks/use-viewport-size.js'
 import { useScreenMinSide } from '../hooks/use-responsive.js'
-import { wallIsImmersive, type ImmersiveCause } from '../grid/wall-immersive.js'
+import { wallIsImmersive, wallRotationImmersive, type ImmersiveCause } from '../grid/wall-immersive.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { useCameraFavouritesStore } from '../store/camera-favourites-store.js'
@@ -171,10 +171,11 @@ export function WallScreen(): React.JSX.Element {
 
   const [fullscreenChosen, setFullscreen] = useState(false)
   // A phone in landscape is full screen on its own (same decision as the camera view); the
-  // header, tab bar and grid picker then live on the wall's tap-to-show overlay.
+  // header, tab bar and grid picker then live on the wall's tap-to-show overlay. A tablet is
+  // full screen only on the operator's toggle, which stays offered and enters AND exits.
   const viewport = { width, height, screenMinSide, isWeb: Platform.OS === 'web' }
   const fullscreen = wallIsImmersive({ ...viewport, fullscreen: fullscreenChosen })
-  const landscapeFull = wallIsImmersive({ ...viewport, fullscreen: false })
+  const landscapeFull = wallRotationImmersive(viewport)
   const [chromeShown, setChromeShown] = useState(true)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [anchor, setAnchor] = useState<AnchorRect | null>(null)

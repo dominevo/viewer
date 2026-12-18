@@ -8,14 +8,24 @@
  * on both screens, and a tablet or a wide web window (`wide`) keeps its header
  * and tab bar.
  *
+ * A TABLET never goes full screen by rotation, whatever the layout helper says
+ * about its window: the frame stays until the operator taps the toggle, which
+ * enters and exits, and the rotation stays free in both states (planning#1356).
+ *
  * Pure — no React, no I/O.
  */
 import { resolveDetailLayoutMode } from '../screens/camera-detail/detail-layout.js'
-import type { ViewportInput } from '../hooks/sidebar-rules.js'
+import { isTabletViewport, type ViewportInput } from '../hooks/sidebar-rules.js'
+
+/** True when the Wall is full screen BECAUSE the device is turned sideways: a phone only, never a tablet. */
+export function wallRotationImmersive(input: ViewportInput): boolean {
+  if (isTabletViewport(input)) return false
+  return resolveDetailLayoutMode({ ...input, fullscreen: false }) === 'fill'
+}
 
 /** True when the Wall is full screen: the operator asked for it, or the phone is in landscape. */
 export function wallIsImmersive(input: ViewportInput & { readonly fullscreen: boolean }): boolean {
-  return resolveDetailLayoutMode(input) === 'fill'
+  return input.fullscreen || wallRotationImmersive(input)
 }
 
 /** Why the Wall is full screen: the operator asked (`user`), or the phone is sideways (`rotation`). */
