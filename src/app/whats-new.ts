@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.151',
+    date: '2026-12-18',
+    notes: {
+      en: [
+        'Watch live view pauses when you lower your wrist; listening keeps only the audio.',
+        'Watch live view stops after 3 minutes; tap to resume.',
+        'Watch live view stops retrying after 30 seconds without a picture.',
+      ],
+      it: [
+        'La live sul Watch va in pausa col polso giù; in ascolto resta solo l’audio.',
+        'La live sul Watch si ferma dopo 3 minuti; tocca per riprendere.',
+        'La live sul Watch smette di riprovare dopo 30 secondi senza immagine.',
+      ],
+    },
+  },
+  {
     version: '0.1.150',
     date: '2026-12-18',
     notes: {
