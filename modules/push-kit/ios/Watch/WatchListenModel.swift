@@ -32,8 +32,6 @@ final class WatchListenModel: ObservableObject {
   @Published private(set) var noRoute = false
   private var player: AVPlayer?
   private var playingURL: URL?
-  /// The URL whose session activation is in flight; a stop or a restart clears it so a late answer is dropped.
-  private var pendingURL: URL?
   private var statusObservation: NSKeyValueObservation?
   private var keepalive: Task<Void, Never>?
   private var playingSid: String?
@@ -72,7 +70,7 @@ final class WatchListenModel: ObservableObject {
       stopPlayer(reason: wanted ? (talking ? "muted for talk" : "no session") : "off")
       return
     }
-    guard audio.url != playingURL, audio.url != pendingURL else { return }
+    guard audio.url != playingURL else { return }
     start(audio)
   }
 
@@ -83,42 +81,38 @@ final class WatchListenModel: ObservableObject {
 
   private func start(_ audio: WatchLiveAudio) {
     stopPlayer(reason: "restart")
-    // watchOS gives a route only to a long-form audio session that is activated asynchronously: a plain `setActive`
-    // succeeds without one. The player starts once the activation answered.
+    // A long-form `.playback` session routes ONLY to Bluetooth headphones on watchOS (the watch's own speaker is not
+    // offered to it), so the live audio was silent on a bare wrist. `.playAndRecord` plays on the built-in speaker, the
+    // same category the microphone already needs; push-to-talk switches to `.record` and back through `start`.
     let session = AVAudioSession.sharedInstance()
     do {
-      try session.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
+      try session.setCategory(.playAndRecord, mode: .default, options: [])
+      try session.setActive(true)
     } catch {
-      fail("session category \(String(describing: error))")
+      fail("session \(String(describing: error))")
       return
     }
-    let device = deviceId
-    let url = audio.url
-    session.activate(options: []) { [weak self] success, error in
-      Task { @MainActor in
-        guard let self else { return }
-        // The viewer may have stopped, or the stream moved on, while the system was activating.
-        guard self.wanted, self.player == nil, self.pendingURL == url else { return }
-        self.pendingURL = nil
-        guard success else {
-          self.log.error("device \(device, privacy: .public) listen activation failed route \(Self.route(), privacy: .public): \(String(describing: error), privacy: .public)")
-          self.fail("activation \(error.map { String(describing: $0) } ?? "refused")")
-          return
-        }
-        self.play(audio)
-      }
-    }
-    pendingURL = url
+    play(audio)
   }
 
   /// The player, once the session is active.
   private func play(_ audio: WatchLiveAudio) {
     let item = AVPlayerItem(url: audio.url)
     let player = AVPlayer(playerItem: item)
+    let device = deviceId
     statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
-      guard item.status == .failed else { return }
-      let reason = (item.error as NSError?).map { "\($0.domain) \($0.code)" } ?? "unknown"
-      Task { @MainActor in self?.fail("item \(reason)") }
+      switch item.status {
+      case .readyToPlay:
+        // Confirms on the wrist that the audio track was received and the player has data (the device check).
+        let tracks = item.tracks.count
+        Task { @MainActor in
+          self?.log.notice("device \(device, privacy: .public) listen ready tracks \(tracks, privacy: .public) route \(Self.route(), privacy: .public)")
+        }
+      case .failed:
+        let reason = (item.error as NSError?).map { "\($0.domain) \($0.code)" } ?? "unknown"
+        Task { @MainActor in self?.fail("item \(reason)") }
+      default: break
+      }
     }
     self.player = player
     playingURL = audio.url
@@ -139,11 +133,6 @@ final class WatchListenModel: ObservableObject {
     if let interruption { NotificationCenter.default.removeObserver(interruption) }
     interruption = nil
     playingSid = nil
-    if pendingURL != nil {
-      // Stopped while the system was still activating: release the session the late answer will no longer use.
-      pendingURL = nil
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
     guard let player else { return }
     player.pause()
     player.replaceCurrentItem(with: nil)

@@ -155,6 +155,8 @@ private struct HomeGrid: View {
       .padding(.top, 6)
     }
     .padding(.horizontal, 4)
+    // The app's name beside the clock; the product name is the same in every language.
+    .navigationTitle(WatchHomeText.appName)
   }
 }
 
@@ -331,7 +333,8 @@ private struct CamerasPage: View {
   @ObservedObject var favourites: WatchFavouritesModel
 
   var body: some View {
-    let ids = model.sections?.cameras ?? []
+    // The phone's arrangement over the hub's list: one ordering rule, the phone's own.
+    let ids = WatchCameraOrder.apply(model.sections?.cameras ?? [], order: favourites.cameraOrder)
     let tiles = WatchHomeRows.tiles(ids: ids, pool: model.pool)
     PageFrame(
       model: model, title: WatchHomeText.text(.cameras), emptyText: WatchHomeText.text(.emptyCameras),

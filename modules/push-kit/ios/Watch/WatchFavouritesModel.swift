@@ -34,6 +34,9 @@ final class WatchFavouritesModel: ObservableObject {
   /// The cameras the phone renamed, by device id (persisted with the list).
   var names: [Int: String] { state.names }
 
+  /// The phone's saved camera order (persisted with the list).
+  var cameraOrder: [Int] { state.order }
+
   /// The name to draw for a tile: the phone's override for a camera, else the hub's.
   func displayName(_ tile: WatchTile) -> String { WatchCameraNames.display(tile, names: state.names) }
 

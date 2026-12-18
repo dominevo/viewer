@@ -24,6 +24,7 @@ function setup(stored: Record<string, string[]> = {}) {
     ids: () => useCameraFavouritesStore.getState().ids,
     hub: () => useCameraFavouritesStore.getState().serverId,
     names: () => ({}),
+    order: () => [],
     setMember: (id, on) => useCameraFavouritesStore.getState().setMember(id, on),
     send: (ids, applied, hub) => {
       sent.push({ ids: [...ids], applied: [...applied], hub })
@@ -163,6 +164,7 @@ describe('the list carries the renames', () => {
       ids: () => useCameraFavouritesStore.getState().ids,
       hub: () => useCameraFavouritesStore.getState().serverId,
       names: () => names,
+      order: () => [],
       setMember: () => undefined,
       send: (_ids, _applied, _hub, sentNames) => {
         sent.push({ ...sentNames })
@@ -175,5 +177,28 @@ describe('the list carries the renames', () => {
     names = { '10': 'Gate' }
     await sync.push()
     expect(sent).toEqual([{ '10': 'Garage' }, { '10': 'Gate' }])
+  })
+
+  it('sends the phone saved camera order with every list', async () => {
+    let order: readonly number[] = [3, 1]
+    const sent: (readonly number[])[] = []
+    useCameraFavouritesStore.setState({ ids: new Set([10]), hydrated: true, serverId: 'hub-a' })
+    const sync = createWatchFavouritesSync({
+      ids: () => useCameraFavouritesStore.getState().ids,
+      hub: () => useCameraFavouritesStore.getState().serverId,
+      names: () => ({}),
+      order: () => order,
+      setMember: () => undefined,
+      send: (_ids, _applied, _hub, _names, sentOrder) => {
+        sent.push([...sentOrder])
+        return Promise.resolve(true)
+      },
+      loadApplied: () => Promise.resolve([]),
+      saveApplied: () => undefined,
+    })
+    await sync.push()
+    order = [1, 3, 2]
+    await sync.push()
+    expect(sent).toEqual([[3, 1], [1, 3, 2]])
   })
 })

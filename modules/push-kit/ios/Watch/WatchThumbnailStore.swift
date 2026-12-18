@@ -50,7 +50,15 @@ actor WatchThumbnailStore {
     let answer: WatchThumbnailAnswer
     var body = Data()
     switch result {
-    case .unpaired, .unreachable, .oversize: answer = .failed
+    case .unpaired:
+      log.notice("thumbnail not read: watch unpaired device \(key.deviceId, privacy: .public)")
+      answer = .failed
+    case .unreachable(let failure):
+      log.error("thumbnail not read: unreachable \(failure?.logLine ?? "no transport failure", privacy: .public) device \(key.deviceId, privacy: .public)")
+      answer = .failed
+    case .oversize:
+      log.error("thumbnail not read: body over the cap device \(key.deviceId, privacy: .public)")
+      answer = .failed
     case .response(let data, let http):
       body = data
       answer = WatchThumbnailWire.decode(status: http.statusCode, etag: http.value(forHTTPHeaderField: "ETag"), hasBody: !data.isEmpty)
@@ -60,6 +68,7 @@ actor WatchThumbnailStore {
     case .store(let etag):
       guard let image = Self.decode(body, maxPixels: key.width) else {
         // Bytes that are no picture: nothing held, the slot keeps what it had.
+        log.error("thumbnail bytes did not decode device \(key.deviceId, privacy: .public) size \(body.count, privacy: .public)")
         return memory[key]
       }
       memory[key] = image

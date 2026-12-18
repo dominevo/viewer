@@ -93,6 +93,36 @@ final class WatchHomeLayoutTests: XCTestCase {
     XCTAssertEqual(WatchPan(x: 100, y: 0).clamped(zoom: 1.5, width: 100, height: 80), WatchPan(x: 25, y: 0))
   }
 
+  // MARK: camera order
+
+  func testOrderAbsentOrMalformedMeansNoArrangement() {
+    XCTAssertEqual(WatchCameraOrder.decode(["kind": "watch-favourites"]), [])
+    XCTAssertEqual(WatchCameraOrder.decode(["order": "nope"]), [])
+    XCTAssertEqual(WatchCameraOrder.decode(["order": [3, -1, "x", true, 1] as [Any]]), [3, 1])
+  }
+
+  func testNamedCamerasTakeTheOrderAndUnknownOnesFollowInHubOrder() {
+    // 9 and 4 were never arranged: they keep the hub's relative order, after every named one. 99 is gone: no hole.
+    XCTAssertEqual(WatchCameraOrder.apply([4, 1, 9, 3, 2], order: [3, 99, 2, 1]), [3, 2, 1, 4, 9])
+  }
+
+  func testEmptyOrderKeepsTheHubOrderAndAnOrderNeverHidesACamera() {
+    XCTAssertEqual(WatchCameraOrder.apply([5, 2, 8], order: []), [5, 2, 8])
+    XCTAssertEqual(Set(WatchCameraOrder.apply([5, 2, 8], order: [8])), [5, 2, 8])
+    XCTAssertEqual(WatchCameraOrder.apply([5, 2, 8], order: [2, 2, 8]), [2, 8, 5])
+  }
+
+  func testTheListMessageCarriesTheOrderAndAnOlderStateDecodesWithNone() throws {
+    let body: [String: Any] = ["kind": "watch-favourites", "ids": [1], "order": [7, 3]]
+    XCTAssertEqual(WatchFavourites.decode(body)?.order, [7, 3])
+    var state = WatchFavouritesState()
+    state.receive(WatchFavouritesSnapshot(ids: [1], applied: [], order: [7, 3]), now: 1)
+    let stored = try JSONEncoder().encode(state)
+    XCTAssertEqual(try JSONDecoder().decode(WatchFavouritesState.self, from: stored).order, [7, 3])
+    let legacy = #"{"ids":[1],"received":true,"pending":[],"hub":"A"}"#.data(using: .utf8)!
+    XCTAssertEqual(try JSONDecoder().decode(WatchFavouritesState.self, from: legacy).order, [])
+  }
+
   // MARK: sections
 
   func testGridHoldsFourSectionsAndSettingsIsSeparate() {

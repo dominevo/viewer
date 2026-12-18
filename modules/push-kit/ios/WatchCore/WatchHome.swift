@@ -37,12 +37,15 @@ public struct WatchFavouritesSnapshot: Equatable {
   public let hub: String
   /// The cameras the phone renamed, by device id; empty = no overrides.
   public let names: [Int: String]
+  /// The phone's saved camera arrangement (`viewer.cameras` order); empty = the hub's own order.
+  public let order: [Int]
 
-  public init(ids: [Int], applied: [String], hub: String = "", names: [Int: String] = [:]) {
+  public init(ids: [Int], applied: [String], hub: String = "", names: [Int: String] = [:], order: [Int] = []) {
     self.ids = ids
     self.applied = applied
     self.hub = hub
     self.names = names
+    self.order = order
   }
 }
 
@@ -58,16 +61,19 @@ public struct WatchFavouritesState: Equatable, Codable {
   public private(set) var hub: String
   /// The phone's camera-name overrides, kept next to the list.
   public private(set) var names: [Int: String]
+  /// The phone's saved camera order, kept next to the list.
+  public private(set) var order: [Int]
 
   public init(
     ids: [Int] = [], received: Bool = false, pending: [WatchFavouriteEdit] = [], hub: String = "",
-    names: [Int: String] = [:]
+    names: [Int: String] = [:], order: [Int] = []
   ) {
     self.ids = ids
     self.received = received
     self.pending = pending
     self.hub = hub
     self.names = names
+    self.order = order
   }
 
   /// A state stored before the names existed decodes with no overrides.
@@ -78,6 +84,7 @@ public struct WatchFavouritesState: Equatable, Codable {
     pending = try c.decode([WatchFavouriteEdit].self, forKey: .pending)
     hub = try c.decode(String.self, forKey: .hub)
     names = try c.decodeIfPresent([Int: String].self, forKey: .names) ?? [:]
+    order = try c.decodeIfPresent([Int].self, forKey: .order) ?? []
   }
 
   /// The phone's list replaces the held one; the edits it names as handled are acknowledged and leave. An edit made
@@ -87,6 +94,7 @@ public struct WatchFavouritesState: Equatable, Codable {
     received = true
     hub = snapshot.hub
     names = snapshot.names
+    order = snapshot.order
     let applied = Set(snapshot.applied)
     pending = pending.filter { !applied.contains($0.id) && $0.hub == snapshot.hub }
     expire(now: now)
@@ -137,7 +145,8 @@ public enum WatchFavourites {
     let ids = raw.compactMap { ($0 as? NSNumber).flatMap { $0 === kCFBooleanTrue || $0 === kCFBooleanFalse ? nil : $0.intValue } }
     return WatchFavouritesSnapshot(
       ids: ids.filter { $0 >= 0 }, applied: (body["applied"] as? [Any] ?? []).compactMap { $0 as? String },
-      hub: body["hub"] as? String ?? "", names: WatchCameraNames.decode(body))
+      hub: body["hub"] as? String ?? "", names: WatchCameraNames.decode(body),
+      order: WatchCameraOrder.decode(body))
   }
 
   /// What the watch queues for the phone.
@@ -310,6 +319,9 @@ public enum WatchHomePage {
 // MARK: Text
 
 public enum WatchHomeText {
+  /// The title of the root view, beside the clock.
+  public static let appName = "Dominevo"
+
   public enum Label: Equatable {
     case favourites, cameras, rooms, devices, settings, loading, allKinds, kindFilter, refresh
     case emptyFavourites, emptyCameras, emptyRooms, emptyDevices, emptyRoom

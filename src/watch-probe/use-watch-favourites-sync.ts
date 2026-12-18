@@ -51,7 +51,8 @@ export function useWatchFavouritesSync(): void {
         hub: () => useCameraFavouritesStore.getState().serverId,
         names: () => localNamesOf(useCameraPrefsStore.getState().prefs.byId),
         setMember: (deviceId, on) => useCameraFavouritesStore.getState().setMember(deviceId, on),
-        send: (ids, applied, hub, names) => kit.sendWatchFavourites(ids, applied, hub, names),
+        order: () => useCameraPrefsStore.getState().prefs.order,
+        send: (ids, applied, hub, names, order) => kit.sendWatchFavourites(ids, applied, hub, names, order),
         loadApplied,
         saveApplied,
       })
@@ -63,11 +64,11 @@ export function useWatchFavouritesSync(): void {
       unsubscribeStore = useCameraFavouritesStore.subscribe((state, previous) => {
         if (state.ids !== previous.ids || state.serverId !== previous.serverId) void sync.push()
       })
-      // A rename resends the list; any other camera pref change leaves the names equal and sends nothing.
+      // A rename or a new arrangement resends the list; any other camera pref change sends nothing.
       unsubscribePrefs = useCameraPrefsStore.subscribe((state, previous) => {
-        if (state.prefs.byId !== previous.prefs.byId && !sameNames(localNamesOf(state.prefs.byId), localNamesOf(previous.prefs.byId))) {
-          void sync.push()
-        }
+        const renamed =
+          state.prefs.byId !== previous.prefs.byId && !sameNames(localNamesOf(state.prefs.byId), localNamesOf(previous.prefs.byId))
+        if (renamed || state.prefs.order !== previous.prefs.order) void sync.push()
       })
       void sync.push()
     })

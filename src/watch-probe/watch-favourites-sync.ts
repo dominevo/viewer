@@ -67,9 +67,17 @@ export interface WatchFavouritesDeps {
   readonly hub: () => string | null
   /** The phone's camera renames, sent with the list so the watch shows the same names. */
   readonly names: () => WatchNames
+  /** The phone's saved camera order (`viewer.cameras`): the watch lists its cameras by the same arrangement. */
+  readonly order: () => readonly number[]
   readonly setMember: (deviceId: number, on: boolean) => void
   /** Queues the list for the watch; false when no watch can receive it. */
-  readonly send: (ids: readonly number[], applied: readonly string[], hub: string, names: WatchNames) => Promise<boolean>
+  readonly send: (
+    ids: readonly number[],
+    applied: readonly string[],
+    hub: string,
+    names: WatchNames,
+    order: readonly number[],
+  ) => Promise<boolean>
   /** The handled edit ids kept for a hub. */
   readonly loadApplied: (hub: string) => Promise<readonly string[]>
   readonly saveApplied: (hub: string, applied: readonly string[]) => void
@@ -95,7 +103,7 @@ export function createWatchFavouritesSync(deps: WatchFavouritesDeps): WatchFavou
   }
 
   const sendList = async (hub: string): Promise<void> => {
-    await deps.send([...deps.ids()], await appliedOf(hub), hub, deps.names())
+    await deps.send([...deps.ids()], await appliedOf(hub), hub, deps.names(), deps.order())
   }
 
   const push = (): Promise<void> => {

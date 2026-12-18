@@ -500,6 +500,10 @@ public enum WatchTilesWire {
     }
   }
 
+  /// How many rooms the hub listed, before any this build cannot read is dropped: with the decoded count it tells a hub
+  /// that sent none from a parse that lost them (the device check for the rooms page).
+  public static func listedRoomCount(data: Data) -> Int { (payload(data)?["locations"] as? [Any])?.count ?? 0 }
+
   /// `getTiles`'s answer for `expected` ids: one entry per id in request order, `nil` for a device the hub does not
   /// show (or a tile this build cannot draw). An answer of another length cannot be matched to the ids: unavailable.
   public static func decodeBatch(status: Int, data: Data, expected: Int) -> WatchBatchAnswer {

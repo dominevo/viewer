@@ -70,6 +70,29 @@ public enum WatchCameraNames {
   public static func display(deviceId: Int, fallback: String, names: [Int: String]) -> String { names[deviceId] ?? fallback }
 }
 
+// MARK: Camera order
+
+/// The phone's camera arrangement (`viewer.cameras` order), applied to the hub's camera list with the SAME rule as the
+/// phone's `applySavedOrder`: a camera named in the order takes its position, one it never heard of follows in the hub's
+/// own order, an id that is gone leaves no hole. The result is always a permutation of the input.
+public enum WatchCameraOrder {
+  /// Absent or not a list = no arrangement. A non-integer or negative entry is ignored.
+  public static func decode(_ body: [String: Any]) -> [Int] {
+    guard let raw = body["order"] as? [Any] else { return [] }
+    return raw.compactMap { ($0 as? NSNumber).flatMap { $0 === kCFBooleanTrue || $0 === kCFBooleanFalse ? nil : $0.intValue } }
+      .filter { $0 >= 0 }
+  }
+
+  public static func apply(_ ids: [Int], order: [Int]) -> [Int] {
+    guard !order.isEmpty else { return ids }
+    var rank: [Int: Int] = [:]
+    for (index, id) in order.enumerated() where rank[id] == nil { rank[id] = index }
+    let named = ids.enumerated().compactMap { entry in rank[entry.element].map { (rank: $0, id: entry.element) } }
+    let rest = ids.filter { rank[$0] == nil }
+    return named.sorted { $0.rank < $1.rank }.map(\.id) + rest
+  }
+}
+
 // MARK: Pan
 
 /// The pan of a zoomed live picture, in points.

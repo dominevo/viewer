@@ -75,7 +75,7 @@ final class WatchHomeModel: ObservableObject {
       switch WatchTilesWire.decodeSections(status: http.statusCode, data: data) {
       case .sections(let next):
         sections = next
-        log.notice("sections cameras \(next.cameras.count, privacy: .public) devices \(next.devices.count, privacy: .public) rooms \(next.rooms.count, privacy: .public)")
+        log.notice("sections cameras \(next.cameras.count, privacy: .public) devices \(next.devices.count, privacy: .public) rooms \(next.rooms.count, privacy: .public) of \(WatchTilesWire.listedRoomCount(data: data), privacy: .public) listed")
       case .unauthorized: load = .unauthorized; return
       case .unavailable: fail(.http(status: WatchTilesWire.effectiveStatus(http.statusCode, data: data))); return
       }
