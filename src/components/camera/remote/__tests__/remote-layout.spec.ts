@@ -62,7 +62,7 @@ describe('parseRemoteDescription', () => {
       }),
     ).toEqual({
       roles: ['power', 'volume_up', 'mute'],
-      names: new Map([['power', 'power'], ['volume_up', 'volume_up'], ['mute', 'mute']]),
+      names: new Map(),
       power: 'toggle',
       sources: [],
     })
@@ -81,13 +81,15 @@ describe('parseRemoteDescription', () => {
     expect(parseRemoteDescription('nope')).toBeNull()
     expect(parseRemoteDescription({ commands: [] })).toBeNull()
   })
-  it('keeps the name of a role (a custom key)', () => {
+  it('keeps the name of a custom key only; a standard role is named in the device language', () => {
     const parsed = parseRemoteDescription({
-      roles: [roleEntry('custom:x', 'override', 'Red'), roleEntry('power', 'native', 'Power')],
+      roles: [roleEntry('custom:x', 'override', 'Red'), roleEntry('color_red', 'native', 'Red'), roleEntry('power', 'native', 'Power')],
       power: 'none',
       sources: [],
     })
     expect(parsed?.names.get('custom:x')).toBe('Red')
+    expect(parsed?.names.has('color_red')).toBe(false)
+    expect(parsed?.names.has('power')).toBe(false)
   })
 })
 

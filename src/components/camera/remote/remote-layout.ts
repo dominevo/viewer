@@ -155,7 +155,9 @@ export function parseRemoteDescription(raw: unknown): RemoteDescription | null {
     if (!isRecord(entry) || typeof entry.role !== 'string') continue
     if (!PRESSABLE_RESOLUTIONS.has(entry.resolution)) continue
     roles.push(entry.role)
-    const name = optString(entry.label)
+    // Only a custom key's label is its own name; a standard role's label is the hub's
+    // English word, and the key pad names those in the device's language instead.
+    const name = entry.role.startsWith('custom:') ? optString(entry.label) : undefined
     if (name !== undefined) names.set(entry.role, name)
   }
   const power = raw.power === 'discrete' || raw.power === 'toggle' ? raw.power : 'none'
