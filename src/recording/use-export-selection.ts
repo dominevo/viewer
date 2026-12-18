@@ -33,7 +33,7 @@ import { useConfirm, useNotice } from '../components/ui/confirm.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { formatBytes } from '../data/export-format.js'
 import { useIsAdmin } from '../data/use-me.js'
-import { useDeleteFootprint } from '../data/use-storage-management.js'
+import { invalidateFootageReads, useDeleteFootprint } from '../data/use-storage-management.js'
 import { log } from '../lib/logger.js'
 import {
   formatSelectionDuration,
@@ -51,9 +51,6 @@ import {
 import { useRunExport } from './use-run-export.js'
 
 type DeleteCommit = Extract<SelectionCommit, { readonly action: 'delete' }>
-
-/** The recording queries (coverage, days, profiles) a delete makes stale. */
-const RECORDING_QUERIES = ['v2', 'recording'] as const
 
 /** The screen's half of the timeline's `exportSelection` binding. */
 export interface ExportSelectionBinding {
@@ -157,7 +154,7 @@ export function useScopeExportSelection(
         if (result === null) failed = true
         else reclaimedBytes += result.reclaimedBytes
       }
-      void queryClient.invalidateQueries({ queryKey: RECORDING_QUERIES })
+      invalidateFootageReads(queryClient)
       notice({
         title: t('v2.deleteSelection.title'),
         message: failed

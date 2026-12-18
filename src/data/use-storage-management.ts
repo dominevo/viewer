@@ -13,6 +13,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query'
@@ -146,6 +147,23 @@ function toEventPruneCounts(raw: unknown): EventPruneCounts {
 // ── Query keys ───────────────────────────────────────────────────────────────
 
 const STORAGE_KEY = ['v2', 'storage-usage'] as const
+
+/**
+ * Every cached read that DRAWS recorded footage. The timeline's `recording`
+ * lane comes from `['v2','analytics','activity']` (staleTime Infinity for a
+ * past window), not only from `['v2','recording']` — invalidating the second
+ * alone left a deleted span drawn as continuous footage (planning#1337).
+ */
+export const FOOTAGE_READ_KEYS: readonly (readonly string[])[] = [
+  ['v2', 'recording'],
+  ['v2', 'analytics', 'activity'],
+]
+
+export function invalidateFootageReads(queryClient: QueryClient): void {
+  for (const queryKey of FOOTAGE_READ_KEYS) {
+    void queryClient.invalidateQueries({ queryKey })
+  }
+}
 const EVENT_FOOTPRINT_KEY = ['v2', 'event-footprint'] as const
 
 // ── Recording hooks ───────────────────────────────────────────────────────────
@@ -239,6 +257,7 @@ export function useDeleteFootprint(): UseMutationResult<
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: STORAGE_KEY })
+      invalidateFootageReads(queryClient)
     },
   })
 }
