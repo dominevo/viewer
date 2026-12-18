@@ -2,8 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect } from 'react'
 import { Platform } from 'react-native'
 import { useCameraFavouritesStore } from '../store/camera-favourites-store.js'
+import { useCameraPrefsStore } from '../store/camera-prefs-store.js'
 import { scopedStorageKey } from '../store/server-scope.js'
-import { createWatchFavouritesSync, MAX_APPLIED } from './watch-favourites-sync.js'
+import { createWatchFavouritesSync, localNamesOf, MAX_APPLIED, sameNames } from './watch-favourites-sync.js'
 
 /** The handled watch edit ids, per hub (declared in `storage-levels.ts`). */
 export const WATCH_APPLIED_STORAGE_KEY = 'dominevo.watch-favourites-applied.v1'
@@ -42,17 +43,19 @@ export function useWatchFavouritesSync(): void {
     let cancelled = false
     let unsubscribeResults: (() => void) | undefined
     let unsubscribeStore: (() => void) | undefined
+    let unsubscribePrefs: (() => void) | undefined
     void import('dominevo-push-kit').then(async (kit) => {
       if (cancelled || !kit.isWatchProbeAvailable) return
       const sync = createWatchFavouritesSync({
         ids: () => useCameraFavouritesStore.getState().ids,
         hub: () => useCameraFavouritesStore.getState().serverId,
+        names: () => localNamesOf(useCameraPrefsStore.getState().prefs.byId),
         setMember: (deviceId, on) => useCameraFavouritesStore.getState().setMember(deviceId, on),
-        send: (ids, applied, hub) => kit.sendWatchFavourites(ids, applied, hub),
+        send: (ids, applied, hub, names) => kit.sendWatchFavourites(ids, applied, hub, names),
         loadApplied,
         saveApplied,
       })
-      const hydrated = useCameraFavouritesStore.getState().hydrate()
+      const hydrated = Promise.all([useCameraFavouritesStore.getState().hydrate(), useCameraPrefsStore.getState().hydrate()])
       unsubscribeResults = kit.subscribeWatchProbeResults((body) => void hydrated.then(() => sync.receive(body)))
       await kit.activateWatchProbe()
       await hydrated
@@ -60,12 +63,19 @@ export function useWatchFavouritesSync(): void {
       unsubscribeStore = useCameraFavouritesStore.subscribe((state, previous) => {
         if (state.ids !== previous.ids || state.serverId !== previous.serverId) void sync.push()
       })
+      // A rename resends the list; any other camera pref change leaves the names equal and sends nothing.
+      unsubscribePrefs = useCameraPrefsStore.subscribe((state, previous) => {
+        if (state.prefs.byId !== previous.prefs.byId && !sameNames(localNamesOf(state.prefs.byId), localNamesOf(previous.prefs.byId))) {
+          void sync.push()
+        }
+      })
       void sync.push()
     })
     return () => {
       cancelled = true
       unsubscribeResults?.()
       unsubscribeStore?.()
+      unsubscribePrefs?.()
     }
   }, [])
 }

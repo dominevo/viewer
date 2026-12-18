@@ -14,13 +14,29 @@ import type { WatchProbeConfig, WatchProbeResult, WatchProbeState } from 'domine
 export function applyWatchState(previous: WatchProbeState | null, body: unknown): WatchProbeState | null {
   const link = parseWatchLink(body)
   if (previous === null || link === null || typeof body !== 'object' || body === null) return previous
+  const contact: unknown = Reflect.get(body, 'lastContactAt')
+  const lastContactAt = typeof contact === 'number' && contact > 0 ? contact : previous.lastContactAt
   return {
     supported: true,
     paired: Reflect.get(body, 'paired') === true,
     installed: link.installed,
     reachable: Reflect.get(body, 'reachable') === true,
     activated: link.activated,
+    ...(lastContactAt === undefined ? {} : { lastContactAt }),
   }
+}
+
+export type WatchStatusId = 'paired' | 'installed' | 'open'
+
+/** One row per fact the phone can read, each a plain yes/no: `open` is WCSession.isReachable, the watch app in the
+ *  foreground right now, which is NOT the same as installed. No rows before the first answer or without a watch. */
+export function watchStatusRows(state: WatchProbeState | null): readonly { readonly id: WatchStatusId; readonly on: boolean }[] {
+  if (state === null || !state.supported) return []
+  return [
+    { id: 'paired', on: state.paired },
+    { id: 'installed', on: state.installed },
+    { id: 'open', on: state.reachable },
+  ]
 }
 
 export const WATCH_PROBE_SCOPE = 'watch:probe'

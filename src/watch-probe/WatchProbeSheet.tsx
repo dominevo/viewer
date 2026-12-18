@@ -1,7 +1,7 @@
-/** Settings → Advanced → Watch diagnostics (debug mode, iOS): the phone half of the watch probe (planning#1242).
+/** Settings → Watch → Watch diagnostics (debug mode, iOS): the phone half of the watch probe (planning#1242).
  *  Hands the watch the hub base and the camera the live-plane long-poll watches (never a phone token), schedules the
  *  mirrored test notification, and logs what the watch measured under the scope `watch:probe`. A test tool, not a
- *  product surface. Pairing is not here: it is automatic, and Settings → Account → Apple Watch redoes it. */
+ *  product surface. Pairing is not here: it is automatic, and Settings → Watch redoes it. */
 import React, { useCallback, useEffect, useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
@@ -17,14 +17,13 @@ import { SheetModal } from '../components/ui/SheetModal.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import {
-  applyWatchState,
   buildProbeConfig,
   formatProbeResult,
   parseProbeResult,
   scrubProbeText,
   WATCH_PROBE_SCOPE,
 } from './watch-probe-model.js'
-import type { WatchProbeConfig, WatchProbeResult, WatchProbeState } from 'dominevo-push-kit'
+import type { WatchProbeConfig, WatchProbeResult } from 'dominevo-push-kit'
 
 /** Seconds between pressing the notification button and the notification, so the phone can be locked first. */
 const NOTIFICATION_DELAY_S = 15
@@ -38,7 +37,6 @@ export function WatchProbeSheet({ open, onClose }: { readonly open: boolean; rea
   const { controller } = useConnection()
   const cameras = useAllCameras()
   const camera = (cameras.data ?? []).find((candidate) => candidate.online && !candidate.disabled) ?? null
-  const [state, setState] = useState<WatchProbeState | null>(null)
   const [results, setResults] = useState<readonly WatchProbeResult[]>([])
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -49,23 +47,12 @@ export function WatchProbeSheet({ open, onClose }: { readonly open: boolean; rea
     let cancelled = false
     void import('dominevo-push-kit').then(async (kit: Kit) => {
       if (cancelled) return
-      // Subscribe BEFORE activating: activation completes asynchronously and its watch-state event may arrive
-      // before activateWatchProbe resolves. Events seen before the first state are replayed onto it.
-      const early: unknown[] = []
-      let activated = false
       unsubscribe = kit.subscribeWatchProbeResults((body) => {
-        // The watch's reachability and install state change after activation answered: the sheet follows them.
-        if (!activated) early.push(body)
-        setState((previous) => applyWatchState(previous, body))
         const result = parseProbeResult(body)
         if (result === null) return
         log.info(WATCH_PROBE_SCOPE, formatProbeResult(result))
         setResults((previous) => [...previous.filter((entry) => entry.id !== result.id), result])
       })
-      const initial = await kit.activateWatchProbe()
-      activated = true
-      if (cancelled) return
-      setState(early.reduce<WatchProbeState | null>((state, body) => applyWatchState(state, body), initial))
     })
     return () => {
       cancelled = true
@@ -98,8 +85,6 @@ export function WatchProbeSheet({ open, onClose }: { readonly open: boolean; rea
     })()
   }
 
-  const watchLine = state === null ? '…' : !state.supported ? t('v2.settings.watchProbe.noWatch') : !state.installed ? t('v2.settings.watchProbe.notInstalled') : state.reachable ? t('v2.settings.watchProbe.reachable') : t('v2.settings.watchProbe.notReachable')
-
   return (
     <SheetModal
       visible={open}
@@ -113,7 +98,6 @@ export function WatchProbeSheet({ open, onClose }: { readonly open: boolean; rea
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={[styles.hint, { color: colors.foregroundMuted }]}>{t('v2.settings.watchProbe.hint')}</Text>
         <Section title={t('v2.settings.watchProbe.setup')}>
-          <Row label={t('v2.settings.watchProbe.watch')} value={watchLine} />
           <Row label={t('v2.settings.watchProbe.camera')} value={camera?.name ?? t('v2.settings.watchProbe.noCamera')} last />
         </Section>
         <View style={styles.actions}>

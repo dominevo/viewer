@@ -11,6 +11,8 @@
  * Pure of the native module and of React: the dependencies are injected, so the rules are testable.
  */
 
+import type { AppCameraPrefs } from '../store/camera-prefs-store.js'
+
 /** Edit ids remembered for the acknowledgement; older ones belong to an edit the watch has long since dropped. */
 export const MAX_APPLIED = 32
 
@@ -42,13 +44,32 @@ export function isWatchReady(body: unknown): boolean {
   return Reflect.get(body, 'kind') === 'watch-state' && Reflect.get(body, 'paired') === true && Reflect.get(body, 'installed') === true
 }
 
+/** The renames the phone keeps, as the watch reads them: device id (a string) → name; only cameras that HAVE one. */
+export type WatchNames = Readonly<Record<string, string>>
+
+export function localNamesOf(byId: AppCameraPrefs['byId']): WatchNames {
+  const names: Record<string, string> = {}
+  for (const [id, pref] of Object.entries(byId)) {
+    const name = pref.localName?.trim()
+    if (name !== undefined && name !== '') names[id] = name
+  }
+  return names
+}
+
+export function sameNames(a: WatchNames, b: WatchNames): boolean {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
+}
+
 export interface WatchFavouritesDeps {
   readonly ids: () => ReadonlySet<number>
   /** The opaque id of the hub `ids` belong to; null before the store is scoped. */
   readonly hub: () => string | null
+  /** The phone's camera renames, sent with the list so the watch shows the same names. */
+  readonly names: () => WatchNames
   readonly setMember: (deviceId: number, on: boolean) => void
   /** Queues the list for the watch; false when no watch can receive it. */
-  readonly send: (ids: readonly number[], applied: readonly string[], hub: string) => Promise<boolean>
+  readonly send: (ids: readonly number[], applied: readonly string[], hub: string, names: WatchNames) => Promise<boolean>
   /** The handled edit ids kept for a hub. */
   readonly loadApplied: (hub: string) => Promise<readonly string[]>
   readonly saveApplied: (hub: string, applied: readonly string[]) => void
@@ -74,7 +95,7 @@ export function createWatchFavouritesSync(deps: WatchFavouritesDeps): WatchFavou
   }
 
   const sendList = async (hub: string): Promise<void> => {
-    await deps.send([...deps.ids()], await appliedOf(hub), hub)
+    await deps.send([...deps.ids()], await appliedOf(hub), hub, deps.names())
   }
 
   const push = (): Promise<void> => {

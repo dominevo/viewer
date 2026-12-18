@@ -4,7 +4,16 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { PAGE_PARAM, SETTINGS_PATH, pageHref, pageParam, parsePage, resolvePage, serversForList, statusDotLit, statusKind } from '../settings-pages.js'
+import { appPagesFor, PAGE_PARAM, SETTINGS_PATH, pageHref, pageParam, parsePage, resolvePage, serversForList, statusDotLit, statusKind } from '../settings-pages.js'
+
+describe('the Watch page', () => {
+  it('is listed on iOS only, and a route naming it parses everywhere', () => {
+    expect(appPagesFor('ios')).toContain('watch')
+    expect(appPagesFor('android')).not.toContain('watch')
+    expect(appPagesFor('web')).toEqual(['general', 'diagnostics', 'about'])
+    expect(parsePage('app:watch')).toEqual({ kind: 'app', id: 'watch' })
+  })
+})
 
 describe('settings pages', () => {
   it('a server row leads to /general-settings?page=server:<id>', () => {

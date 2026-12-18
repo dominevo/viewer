@@ -13,6 +13,7 @@ import { routerCalls } from '../../testing/native-stubs/expo-router.js'
 import { useAppStore } from '../app-store.js'
 import { ShellAppTile } from '../ShellAppTile.js'
 import { ShellRail } from '../ShellRail.js'
+import { AVATAR_SIZE } from '../../navigation/UserAvatar.js'
 import { ShellSheet } from '../ShellSheet.js'
 import { HOST_API } from '../../plugins/host-registry.js'
 
@@ -171,6 +172,16 @@ describe('the sheet: one status line and the route on the merged row', () => {
     const unnamed = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
     expect(unnamed.queryByText('LAN')).toBeNull()
     expect(unnamed.queryByText('Remote')).toBeNull()
+  })
+})
+
+describe('the shell sheet rows line up', () => {
+  it('the General settings leading takes the avatar footprint, so icon and text share the avatar row column', () => {
+    const view = mountScreen(React.createElement(ShellSheet, { kind: 'full' }), { hub: HUB })
+    const leading = within(view.getByTestId('shell-row-general-settings')).getByTestId('general-settings-leading')
+    const size = getComputedStyle(leading)
+    expect(size.width).toBe(`${AVATAR_SIZE}px`)
+    expect(size.height).toBe(`${AVATAR_SIZE}px`)
   })
 })
 

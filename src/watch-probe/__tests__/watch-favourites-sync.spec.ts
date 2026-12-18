@@ -6,7 +6,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 
 import { useCameraFavouritesStore } from '../../store/camera-favourites-store.js'
 import { parseAppliedIds } from '../use-watch-favourites-sync.js'
-import { createWatchFavouritesSync, isWatchReady, MAX_APPLIED, parseFavouriteEdit } from '../watch-favourites-sync.js'
+import { createWatchFavouritesSync, isWatchReady, localNamesOf, MAX_APPLIED, parseFavouriteEdit, sameNames } from '../watch-favourites-sync.js'
 
 const edit = (editId: string, deviceId: number, on: boolean, hub = 'hub-a') => ({ kind: 'watch-fav-edit', editId, deviceId, on, hub })
 
@@ -23,6 +23,7 @@ function setup(stored: Record<string, string[]> = {}) {
   const sync = createWatchFavouritesSync({
     ids: () => useCameraFavouritesStore.getState().ids,
     hub: () => useCameraFavouritesStore.getState().serverId,
+    names: () => ({}),
     setMember: (id, on) => useCameraFavouritesStore.getState().setMember(id, on),
     send: (ids, applied, hub) => {
       sent.push({ ids: [...ids], applied: [...applied], hub })
@@ -135,5 +136,44 @@ describe('createWatchFavouritesSync', () => {
     const { sync } = setup()
     await Promise.all([sync.receive(edit('a', 70, true)), sync.receive(edit('b', 70, false))])
     expect(useCameraFavouritesStore.getState().ids.has(70)).toBe(false)
+  })
+})
+
+describe('localNamesOf', () => {
+  it('keeps only cameras with a rename, keyed by the id as a string', () => {
+    expect(localNamesOf({ 5: { localName: 'Garage' }, 6: { hidden: true }, 7: { localName: '  ' }, 8: { localName: ' Porch ' } })).toEqual({
+      '5': 'Garage',
+      '8': 'Porch',
+    })
+    expect(localNamesOf({})).toEqual({})
+  })
+  it('compares by content', () => {
+    expect(sameNames({ '5': 'a' }, { '5': 'a' })).toBe(true)
+    expect(sameNames({ '5': 'a' }, { '5': 'b' })).toBe(false)
+    expect(sameNames({ '5': 'a' }, {})).toBe(false)
+  })
+})
+
+describe('the list carries the renames', () => {
+  it('sends the current names with every list, and push resends after a rename', async () => {
+    let names: Record<string, string> = { '10': 'Garage' }
+    const sent: Record<string, string>[] = []
+    useCameraFavouritesStore.setState({ ids: new Set([10]), hydrated: true, serverId: 'hub-a' })
+    const sync = createWatchFavouritesSync({
+      ids: () => useCameraFavouritesStore.getState().ids,
+      hub: () => useCameraFavouritesStore.getState().serverId,
+      names: () => names,
+      setMember: () => undefined,
+      send: (_ids, _applied, _hub, sentNames) => {
+        sent.push({ ...sentNames })
+        return Promise.resolve(true)
+      },
+      loadApplied: () => Promise.resolve([]),
+      saveApplied: () => undefined,
+    })
+    await sync.push()
+    names = { '10': 'Gate' }
+    await sync.push()
+    expect(sent).toEqual([{ '10': 'Garage' }, { '10': 'Gate' }])
   })
 })

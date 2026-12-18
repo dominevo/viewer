@@ -17,6 +17,21 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
 
   private func deliver(_ body: [String: Any]) { relay.deliver(body) }
 
+  private static let lastContactKey = "dominevo.watch.lastContactAt"
+
+  /// Epoch milliseconds of the last message the watch app sent the phone (WCSession keeps no history). Kept across
+  /// launches; nil until the watch has ever written.
+  var lastContactAt: Double? {
+    let stored = UserDefaults.standard.double(forKey: Self.lastContactKey)
+    return stored > 0 ? stored : nil
+  }
+
+  /// Called for everything the watch sends (message, user info, application context), never for what the phone
+  /// announces about itself.
+  private func noteContact() {
+    UserDefaults.standard.set(Date().timeIntervalSince1970 * 1000, forKey: Self.lastContactKey)
+  }
+
   public struct State {
     public let supported: Bool
     public let paired: Bool
@@ -25,11 +40,24 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     /// The WatchConnectivity session finished activating: nothing can be queued for the watch before that.
     public let activated: Bool
 
-    var body: [String: Bool] {
-      [
+    public let lastContactAt: Double?
+
+    init(supported: Bool, paired: Bool, installed: Bool, reachable: Bool, activated: Bool, lastContactAt: Double? = nil) {
+      self.supported = supported
+      self.paired = paired
+      self.installed = installed
+      self.reachable = reachable
+      self.activated = activated
+      self.lastContactAt = lastContactAt
+    }
+
+    var body: [String: Any] {
+      var body: [String: Any] = [
         "supported": supported, "paired": paired, "installed": installed, "reachable": reachable,
         "activated": activated,
       ]
+      if let lastContactAt { body["lastContactAt"] = lastContactAt }
+      return body
     }
   }
 
@@ -50,7 +78,7 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     let activated = session.activationState == .activated
     return State(
       supported: true, paired: activated && session.isPaired, installed: activated && session.isWatchAppInstalled,
-      reachable: activated && session.isReachable, activated: activated)
+      reachable: activated && session.isReachable, activated: activated, lastContactAt: lastContactAt)
   }
 
   private func deliverPairingState(_ session: WCSession) {
@@ -143,10 +171,12 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
   /// The watch became usable (activated, paired, app installed, reachable): JS sends the favourites then, not only at
   /// start, so a watch paired later receives the list.
   private func announceState(_ session: WCSession) {
-    deliver([
+    var body: [String: Any] = [
       "kind": "watch-state", "paired": session.isPaired, "installed": session.isWatchAppInstalled,
       "reachable": session.isReachable, "activated": session.activationState == .activated,
-    ])
+    ]
+    if let lastContactAt { body["lastContactAt"] = lastContactAt }
+    deliver(body)
   }
 
   public func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
@@ -157,6 +187,7 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
 
   /// The watch's pairing state (a flag and a hub address): the latest value wins.
   public func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+    noteContact()
     deliver(applicationContext)
   }
   public func sessionDidBecomeInactive(_ session: WCSession) {}
@@ -170,6 +201,12 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     deliver(["kind": "watch-pair-undelivered", "pairingId": userInfoTransfer.userInfo["pairingId"] ?? ""])
   }
 
-  public func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { deliver(message) }
-  public func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) { deliver(userInfo) }
+  public func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+    noteContact()
+    deliver(message)
+  }
+  public func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+    noteContact()
+    deliver(userInfo)
+  }
 }

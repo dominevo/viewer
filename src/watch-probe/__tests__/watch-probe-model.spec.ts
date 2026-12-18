@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyWatchState, buildProbeConfig, formatProbeResult, hubBaseOf, parseProbeResult, scrubProbeText } from '../watch-probe-model.js'
+import { applyWatchState, watchStatusRows, buildProbeConfig, formatProbeResult, hubBaseOf, parseProbeResult, scrubProbeText } from '../watch-probe-model.js'
 
 describe('buildProbeConfig', () => {
   it('keeps only the hub origin and the camera id', () => {
@@ -64,5 +64,29 @@ describe('applyWatchState', () => {
 
   it('does not invent a state before activation answered', () => {
     expect(applyWatchState(null, { kind: 'watch-state', paired: true, installed: true })).toBeNull()
+  })
+
+  it('takes the last contact the bridge reports and keeps the previous one when an event has none', () => {
+    const withContact = applyWatchState(first, { kind: 'watch-state', paired: true, installed: true, reachable: false, activated: true, lastContactAt: 1000 })
+    expect(withContact?.lastContactAt).toBe(1000)
+    expect(applyWatchState(withContact, { kind: 'watch-state', paired: true, installed: true, reachable: true, activated: true })?.lastContactAt).toBe(1000)
+  })
+})
+
+describe('watchStatusRows', () => {
+  const base = { supported: true, paired: true, installed: true, reachable: false, activated: true }
+
+  it('says what each flag measures: installed but not open now is not "not reachable"', () => {
+    expect(watchStatusRows(base)).toEqual([
+      { id: 'paired', on: true },
+      { id: 'installed', on: true },
+      { id: 'open', on: false },
+    ])
+    expect(watchStatusRows({ ...base, reachable: true }).find((row) => row.id === 'open')?.on).toBe(true)
+  })
+
+  it('has no rows before the first answer or without a watch', () => {
+    expect(watchStatusRows(null)).toEqual([])
+    expect(watchStatusRows({ ...base, supported: false })).toEqual([])
   })
 })

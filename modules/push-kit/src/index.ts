@@ -406,6 +406,8 @@ export interface WatchProbeState {
   readonly reachable: boolean
   /** The WatchConnectivity session finished activating; a grant can only be queued after that. */
   readonly activated: boolean
+  /** Epoch milliseconds of the last message the watch app sent the phone; absent when it never has. */
+  readonly lastContactAt?: number
 }
 
 interface WatchProbeNative {
@@ -445,10 +447,16 @@ export async function sendWatchPairing(handover: WatchPairingHandover): Promise<
 /**
  * Queues the favourites for the watch (`transferUserInfo`: guaranteed, ordered; a newer list replaces an older queued one).
  * `hub` is the opaque id of the hub the list belongs to (the watch tags its edits with it); `applied` names the watch
- * edits already handled (applied or skipped). False when no watch with the app can receive it.
+ * edits already handled (applied or skipped). `names` are the phone's camera renames (device id as a string → name,
+ * only renamed cameras). False when no watch with the app can receive it.
  */
-export async function sendWatchFavourites(ids: readonly number[], applied: readonly string[], hub: string): Promise<boolean> {
-  return (await watchProbeNative?.sendFavourites({ kind: 'watch-favourites', ids: [...ids], applied: [...applied], hub })) === true
+export async function sendWatchFavourites(
+  ids: readonly number[],
+  applied: readonly string[],
+  hub: string,
+  names: Readonly<Record<string, string>> = {},
+): Promise<boolean> {
+  return (await watchProbeNative?.sendFavourites({ kind: 'watch-favourites', ids: [...ids], applied: [...applied], hub, names: { ...names } })) === true
 }
 
 /** Schedules the local notification (image attachment, the probe category) that mirrors to the watch once the phone locks. */

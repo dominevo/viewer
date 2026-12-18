@@ -18,7 +18,7 @@ public final class WatchProbeModule: Module {
 
     OnDestroy { WatchProbeBridge.shared.relay.detach() }
 
-    AsyncFunction("activate") { () -> [String: Bool] in WatchProbeBridge.shared.activate().body }.runOnQueue(.main)
+    AsyncFunction("activate") { () -> [String: Any] in WatchProbeBridge.shared.activate().body }.runOnQueue(.main)
 
     AsyncFunction("sendConfig") { (config: [String: Any]) -> Bool in WatchProbeBridge.shared.sendConfig(config) }
       .runOnQueue(.main)

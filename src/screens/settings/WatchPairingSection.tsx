@@ -1,5 +1,5 @@
 /**
- * Settings → Account → Apple Watch (planning#1242): where the watch stands (paired, pairing, waiting, or why it
+ * Settings → Watch → Apple Watch (planning#1242, #1342): where the watch stands (paired, pairing, waiting, or why it
  * failed) and "Pair again". The watch pairs by itself (`use-watch-auto-pair.ts`); this row is only the state and the
  * way out of a failure. iOS only, and only once a watch with the app is known.
  */

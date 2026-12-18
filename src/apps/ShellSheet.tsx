@@ -23,7 +23,7 @@ import { serverLabelOf } from '../connection/server-name.js'
 import { useMe } from '../data/use-me.js'
 import { hapticTap } from '../lib/haptics.js'
 import { ChevronRight, Settings, X } from '../lib/icons.js'
-import { UserAvatar } from '../navigation/UserAvatar.js'
+import { AVATAR_SIZE, UserAvatar } from '../navigation/UserAvatar.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { useAppStore, type ShellSheetKind } from './app-store.js'
@@ -86,7 +86,20 @@ export function ShellSheet({ kind }: ShellSheetProps): React.JSX.Element {
           />
         )
       case 'general-settings':
-        return <MenuRow key={id} testID="shell-row-general-settings" icon={Settings} label={t('v2.apps.generalSettings')} onPress={onPress} />
+        // The icon sits centred in the avatar's footprint, so both rows' text starts in one column.
+        return (
+          <MenuRow
+            key={id}
+            testID="shell-row-general-settings"
+            leading={
+              <View testID="general-settings-leading" style={{ width: AVATAR_SIZE, height: AVATAR_SIZE, alignItems: 'center', justifyContent: 'center' }}>
+                <Settings size={MENU_ROW_ICON_SIZE} color={colors.foregroundMuted} />
+              </View>
+            }
+            label={t('v2.apps.generalSettings')}
+            onPress={onPress}
+          />
+        )
     }
   }
 

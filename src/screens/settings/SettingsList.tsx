@@ -4,7 +4,7 @@
  * "Add server". A row opens its page; the screen decides whether that pushes (phone) or fills the right pane.
  */
 import React from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 
@@ -20,7 +20,7 @@ import { useNotificationsRowState } from '../../notifications/use-notifications-
 import { isAdminFrame } from '../../shell/admin-frame.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING } from '../../theme/tokens.js'
-import { APP_PAGES, APP_PAGE_LABEL_KEYS, STATUS_KEYS, serversForList, statusDotHollow, statusDotLit, statusKind, type SettingsPage } from './settings-pages.js'
+import { APP_PAGE_LABEL_KEYS, appPagesFor, STATUS_KEYS, serversForList, statusDotHollow, statusDotLit, statusKind, type SettingsPage } from './settings-pages.js'
 
 export interface SettingsListProps {
   readonly selected: SettingsPage | null
@@ -31,16 +31,17 @@ export function SettingsList({ selected, onOpen }: SettingsListProps): React.JSX
   const { t } = useTranslation()
   const router = useRouter()
   const { servers, server } = useServer()
+  const appPages = appPagesFor(Platform.OS)
   return (
     <View style={{ gap: SPACING['2xl'] }} testID="settings-list">
       <Section title={t('v2.settingsHome.groupApp')} testID="settings-group-app">
-        {APP_PAGES.map((id, i) => (
+        {appPages.map((id, i) => (
           <Row
             key={id}
             label={t(APP_PAGE_LABEL_KEYS[id])}
             onPress={() => onOpen({ kind: 'app', id })}
             selected={selected?.kind === 'app' && selected.id === id}
-            last={i === APP_PAGES.length - 1}
+            last={i === appPages.length - 1}
             testID={`settings-app-${id}`}
           />
         ))}

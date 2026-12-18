@@ -6,10 +6,10 @@
  *   • Data        — export the settings, clear the cache, reset.
  */
 import React, { useState } from 'react'
-import { Platform, Share } from 'react-native'
+import { Share } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bug, Download, RefreshCw, RotateCcw, ScrollText, Smartphone, Trash2 } from '../../lib/icons.js'
+import { Bug, Download, RefreshCw, RotateCcw, ScrollText, Trash2 } from '../../lib/icons.js'
 import { Section } from '../../components/ui/Section.js'
 import { Row } from '../../components/ui/Row.js'
 import { ToggleRow } from '../../components/ui/ToggleRow.js'
@@ -22,7 +22,6 @@ import { clearAppCache } from '../../data/clear-cache.js'
 import { useUpdateTrack } from '../../app/update-track-native.js'
 import { useDeviceSettingsStore } from '../../store/device-settings-store.js'
 import { LogsModal } from './LogsModal.js'
-import { WatchProbeSheet } from '../../watch-probe/WatchProbeSheet.js'
 
 const HUB_UPDATE_SOURCE_KEY = {
   hub: 'v2.settings.hubUpdatesSource.hub',
@@ -37,7 +36,6 @@ export function DiagnosticsSection() {
   const setDebugMode = useDeviceSettingsStore((s) => s.setDebugMode)
   const { server } = useServer()
   const [logsOpen, setLogsOpen] = useState(false)
-  const [watchProbeOpen, setWatchProbeOpen] = useState(false)
   const { track } = useUpdateTrack()
   const updateState = readUpdateState(planHubUpdates({ serverUrl: server?.serverUrl, track }))
 
@@ -63,14 +61,9 @@ export function DiagnosticsSection() {
             })}
           />
         ) : null}
-        {/* A test tool for the watch app (planning#1242): iOS and debug mode only. */}
-        {debugMode && Platform.OS === 'ios' ? (
-          <Row icon={Smartphone} label={t('v2.settings.watchProbe.title')} onPress={() => setWatchProbeOpen(true)} />
-        ) : null}
         <Row icon={ScrollText} label={t('v2.settings.viewLogs')} onPress={() => setLogsOpen(true)} last />
       </Section>
       <LogsModal open={logsOpen} onClose={() => setLogsOpen(false)} />
-      {watchProbeOpen ? <WatchProbeSheet open={watchProbeOpen} onClose={() => setWatchProbeOpen(false)} /> : null}
     </>
   )
 }
