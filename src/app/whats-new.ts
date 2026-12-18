@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.158',
+    date: '2026-12-18',
+    notes: {
+      en: [
+        'Notification controls: larger icons in bordered tiles tinted by device type.',
+        'Watch: live controls sit in the corners, away from the picture.',
+        'Watch: device names are shown in full, with colours by device type.',
+        'Watch: devices filter by type and room, with a reset button.',
+      ],
+      it: [
+        'Controlli nelle notifiche: icone più grandi in riquadri colorati per tipo.',
+        'Watch: i comandi del live stanno negli angoli, fuori dall’immagine.',
+        'Watch: nomi dei dispositivi interi, con colori per tipo.',
+        'Watch: filtro dei dispositivi per tipo e stanza, con reimposta.',
+      ],
+    },
+  },
+  {
     version: '0.1.157',
     date: '2026-12-18',
     notes: {
