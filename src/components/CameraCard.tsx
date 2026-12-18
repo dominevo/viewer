@@ -189,7 +189,7 @@ export const CameraCard = React.memo(function CameraCard({
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
     >
-      <View style={styles.media}>
+      <View style={styles.media} testID="camera-card-media">
         <SnapshotImage source={snapshot} deviceId={camera.id} style={StyleSheet.absoluteFill} />
 
         {showLoading ? (
@@ -203,18 +203,6 @@ export const CameraCard = React.memo(function CameraCard({
           </View>
         ) : null}
 
-        {/* Snapshot refresh in flight behind the painted frame — a subtle
-            top-right chip so the periodic update is visible without blanking
-            or dimming the current image. */}
-        {snapshotRefreshing && !showLoading ? (
-          <View
-            style={styles.refreshChip}
-            pointerEvents="none"
-            accessibilityLabel={t('v2.cameras.refreshing')}
-          >
-            <ActivityIndicator size="small" color={colors.onPicture} style={styles.refreshSpinner} />
-          </View>
-        ) : null}
 
         {/* The frame's age, honestly labelled: the tile always paints the frame
             the hub names (blanking the grid on every resume from background was
@@ -223,9 +211,19 @@ export const CameraCard = React.memo(function CameraCard({
             current — old, asleep, offline, disabled — because the reason itself
             is already in the picture, drawn there by the service that composed
             it. */}
-        {/* TOP-LEFT: the frame's age, when the frame is not current. The favourite
-            heart left the picture for the footer's action bar (planning#1197). */}
+        {/* TOP-LEFT: the frame's age, when the frame is not current, and the
+            refresh-in-flight spinner (moved here from the top-right, which the
+            action pill now owns). */}
         <View style={styles.topLeft} pointerEvents="box-none">
+          {snapshotRefreshing && !showLoading ? (
+            <View
+              style={styles.refreshChip}
+              pointerEvents="none"
+              accessibilityLabel={t('v2.cameras.refreshing')}
+            >
+              <ActivityIndicator size="small" color={colors.onPicture} style={styles.refreshSpinner} />
+            </View>
+          ) : null}
           {showStaleChip ? (
             <View
               style={styles.staleChip}
@@ -238,6 +236,16 @@ export const CameraCard = React.memo(function CameraCard({
               <Text style={styles.staleChipText}>{formatSnapshotAge(snapshot.ageMs)}</Text>
             </View>
           ) : null}
+        </View>
+
+        {/* TOP-RIGHT: every action of the card in one glass pill over the picture. */}
+        <View style={styles.topRight} pointerEvents="box-none">
+          <CameraCardActions
+            isFavourite={isFavourite}
+            onToggleFavourite={onToggleFavourite}
+            onOpenOverlay={onOpenOverlay}
+            onOpenControls={onOpenControls}
+          />
         </View>
 
         {/* Live motion — a pulsing ring around the whole card. Mounted only
@@ -261,7 +269,7 @@ export const CameraCard = React.memo(function CameraCard({
         />
       </View>
 
-      <View style={styles.footer}>
+      <View style={styles.footer} testID="camera-card-footer">
         <View style={styles.dot}>
           {isSleeping && !camera.disabled ? (
             <Moon size={12} color={colors.foregroundMuted} />
@@ -291,12 +299,6 @@ export const CameraCard = React.memo(function CameraCard({
           ) : null}
         </View>
         </View>
-        <CameraCardActions
-          isFavourite={isFavourite}
-          onToggleFavourite={onToggleFavourite}
-          onOpenOverlay={onOpenOverlay}
-          onOpenControls={onOpenControls}
-        />
       </View>
     </Pressable>
   )
@@ -320,10 +322,12 @@ function makeStyles(colors: ColorTokens) {
       justifyContent: 'center',
     },
     overlay: { alignItems: 'center', justifyContent: 'center', gap: SPACING.xs },
-    refreshChip: {
+    topRight: {
       position: 'absolute',
       top: SPACING.sm,
       right: SPACING.sm,
+    },
+    refreshChip: {
       width: 24,
       height: 24,
       borderRadius: 12,

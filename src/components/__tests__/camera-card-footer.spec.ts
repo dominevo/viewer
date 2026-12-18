@@ -116,6 +116,17 @@ describe('camera card footer', () => {
     expect(toggles).toHaveBeenCalledTimes(1)
   })
 
+  it('the action pill sits on the picture, not in the footer (planning#1355)', () => {
+    const { container } = mountScreen(card(handlers()))
+    const media = container.querySelector('[data-testid="camera-card-media"]')
+    const footer = container.querySelector('[data-testid="camera-card-footer"]')
+    const bar = container.querySelector('[data-testid="camera-card-actions"]')
+    expect(bar).not.toBeNull()
+    expect(media?.contains(bar)).toBe(true)
+    expect(footer?.contains(bar)).toBe(false)
+    expect(footer?.textContent).toContain('Porch')
+  })
+
   it('a starred camera offers to remove the favourite', () => {
     const { getByLabelText } = mountScreen(
       React.createElement(SnapshotOverviewProvider, {
