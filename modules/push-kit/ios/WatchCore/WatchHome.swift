@@ -323,7 +323,7 @@ public enum WatchHomeText {
   public static let appName = "Dominevo"
 
   public enum Label: Equatable {
-    case favourites, cameras, rooms, devices, settings, loading, allKinds, kindFilter, refresh
+    case favourites, cameras, rooms, devices, settings, loading, kindFilter, refresh
     case emptyFavourites, emptyCameras, emptyRooms, emptyDevices, emptyRoom
     case unauthorized, favourite, unfavourite, resetFilter, roomFilter, filtersDone, filters, diagnostics
     case kind(String)
@@ -338,7 +338,6 @@ public enum WatchHomeText {
     case .devices: return t("watch.home.devices")
     case .settings: return t("watch.home.settings")
     case .loading: return t("watch.common.loading")
-    case .allKinds: return t("watch.home.allKinds")
     case .kindFilter: return t("watch.home.kindFilter")
     case .refresh: return t("watch.home.refresh")
     case .emptyFavourites: return t("watch.home.emptyFavourites")

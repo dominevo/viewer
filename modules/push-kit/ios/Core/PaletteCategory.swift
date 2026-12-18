@@ -61,12 +61,13 @@ public enum PaletteRole: Equatable {
 /// `family` ("lock", "light", "switch"...) and a watch tile's `kind` ("light", "sensor-binary", "climate"...). Nothing
 /// new comes from the hub.
 public enum ControlCategory: Equatable {
-  case light, lock, sensor, plug, climate, camera, other
+  case light, lock, cover, sensor, plug, climate, camera, other
 
   public static func of(_ vocabulary: String) -> ControlCategory {
     switch vocabulary {
     case "light": return .light
-    case "lock", "gate", "garage", "alarm", "cover": return .lock
+    case "lock", "gate", "garage", "alarm": return .lock
+    case "cover": return .cover
     case "sensor", "sensor-binary", "sensor-measurement": return .sensor
     case "switch", "plug", "outlet": return .plug
     case "climate", "heater", "thermostat": return .climate
@@ -84,16 +85,21 @@ public enum ControlCategory: Equatable {
     switch self {
     case .light: return .warning
     case .lock: return state.map { ControlCategory.securedStates.contains($0) ? .success : .danger } ?? .success
-    case .sensor, .plug: return .info
+    case .sensor, .plug, .cover: return .info
     case .climate, .other: return .primary
     case .camera: return .live
     }
   }
 
+  /// A blind or shutter that is open or part way: lit. Closed is the resting state and never lit, and its colour is never
+  /// a verdict (an open blind is not an alarm).
+  static let coverLitStates: Set<String> = ["open", "opening", "partial", "partially-open"]
+
   /// Whether the tile is lit in the category colour. A lock-like device is lit in either known state (its colour
-  /// already says secured or exposed); everything else is lit while it is engaged.
+  /// already says secured or exposed); a cover is lit while open or partly open; everything else is lit while engaged.
   public func isLit(state: String?) -> Bool {
     if self == .lock, let state { return ControlGlyph.isActive(state: state) || ControlCategory.securedStates.contains(state) }
+    if self == .cover { return state.map(ControlCategory.coverLitStates.contains) ?? false }
     return ControlGlyph.isActive(state: state)
   }
 

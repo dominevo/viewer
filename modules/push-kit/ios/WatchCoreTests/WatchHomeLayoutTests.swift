@@ -61,10 +61,7 @@ final class WatchHomeLayoutTests: XCTestCase {
     XCTAssertNil(WatchDeviceFilter.effective(selected: nil, present: ["light"]))
   }
 
-  func testFilterPickingTogglesAndIsOfferedOnlyWithChoice() {
-    XCTAssertEqual(WatchDeviceFilter.picking("light", selected: nil), "light")
-    XCTAssertEqual(WatchDeviceFilter.picking("lock", selected: "light"), "lock")
-    XCTAssertNil(WatchDeviceFilter.picking("light", selected: "light"))
+  func testFilterIsOfferedOnlyWithChoice() {
     XCTAssertFalse(WatchDeviceFilter.offered(present: ["light"]))
     XCTAssertTrue(WatchDeviceFilter.offered(present: ["light", "lock"]))
   }
@@ -159,7 +156,8 @@ final class WatchHomeLayoutTests: XCTestCase {
     XCTAssertEqual(WatchTilePalette.role(of: tile("light", .primary)), .warning)
     XCTAssertEqual(WatchTilePalette.role(of: tile("lock", .success)), .success)
     XCTAssertEqual(WatchTilePalette.role(of: tile("lock", .warning)), .danger)
-    XCTAssertEqual(WatchTilePalette.role(of: tile("cover", .danger)), .danger)
+    XCTAssertEqual(WatchTilePalette.role(of: tile("cover", .danger)), .info, "an open blind is not an alarm")
+    XCTAssertEqual(WatchTilePalette.role(of: tile("cover", .success)), .info)
     XCTAssertEqual(WatchTilePalette.role(of: tile("switch", .muted)), .info)
     XCTAssertEqual(WatchTilePalette.role(of: tile("camera", .muted)), .live)
     XCTAssertEqual(WatchTilePalette.role(of: tile("climate", .info)), .primary)

@@ -13,7 +13,7 @@ final class PaletteCategoryTests: XCTestCase {
 
   func testCategoryOfTheTwoVocabularies() {
     let expected: [(String, ControlCategory)] = [
-      ("light", .light), ("lock", .lock), ("gate", .lock), ("garage", .lock), ("alarm", .lock), ("cover", .lock),
+      ("light", .light), ("lock", .lock), ("gate", .lock), ("garage", .lock), ("alarm", .lock), ("cover", .cover),
       ("sensor-binary", .sensor), ("sensor-measurement", .sensor), ("switch", .plug), ("climate", .climate),
       ("heater", .climate), ("camera", .camera), ("fan", .other), ("action", .other), ("never-heard-of", .other),
     ]
@@ -26,6 +26,9 @@ final class PaletteCategoryTests: XCTestCase {
     XCTAssertEqual(ControlCategory.lock.role(state: "unlocked"), .danger)
     XCTAssertEqual(ControlCategory.lock.role(state: "open"), .danger)
     XCTAssertEqual(ControlCategory.lock.role(state: nil), .success, "an unknown state does not cry danger")
+    for state in ["open", "closed", "partial", nil] {
+      XCTAssertEqual(ControlCategory.cover.role(state: state), .info, "a blind is never a verdict: \(state ?? "nil")")
+    }
     XCTAssertEqual(ControlCategory.sensor.role(state: "active"), .info)
     XCTAssertEqual(ControlCategory.plug.role(state: "off"), .info)
     XCTAssertEqual(ControlCategory.climate.role(state: "on"), .primary)
@@ -57,5 +60,9 @@ final class PaletteCategoryTests: XCTestCase {
     XCTAssertTrue(ControlCategory.lock.isLit(state: "locked"), "a locked door is lit in success")
     XCTAssertTrue(ControlCategory.lock.isLit(state: "unlocked"))
     XCTAssertFalse(ControlCategory.lock.isLit(state: nil))
+    XCTAssertTrue(ControlCategory.cover.isLit(state: "open"))
+    XCTAssertTrue(ControlCategory.cover.isLit(state: "partial"))
+    XCTAssertFalse(ControlCategory.cover.isLit(state: "closed"), "a closed blind is the resting state")
+    XCTAssertFalse(ControlCategory.cover.isLit(state: nil))
   }
 }

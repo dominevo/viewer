@@ -127,7 +127,7 @@ private struct SectionBlock: View {
     self.role = role
   }
 
-  private var tint: Color { role.map { WatchPalette.role($0) } ?? Color.accentColor }
+  private var tint: Color { role.map { WatchPalette.role($0) } ?? WatchPalette.primary }
 
   var body: some View {
     VStack(spacing: 4) {
@@ -139,7 +139,7 @@ private struct SectionBlock: View {
     }
     .frame(maxWidth: .infinity, minHeight: 64)
     .background(
-      role.map { WatchPalette.role($0, opacity: 0.22) } ?? Color.white.opacity(0.12),
+      role.map { WatchPalette.role($0, opacity: 0.22) } ?? WatchPalette.surface,
       in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
   }

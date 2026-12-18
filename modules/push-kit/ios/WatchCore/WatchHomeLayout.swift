@@ -50,9 +50,6 @@ public enum WatchDeviceFilter {
     return selected
   }
 
-  /// Picking the kind already selected clears it; any other kind replaces it.
-  public static func picking(_ kind: String, selected: String?) -> String? { selected == kind ? nil : kind }
-
   /// The filter is worth offering only when there is more than one kind to choose between.
   public static func offered(present: [String]) -> Bool { present.count > 1 }
 }

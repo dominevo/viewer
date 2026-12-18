@@ -170,11 +170,13 @@ struct LiveFullScreenView: View {
       HStack(alignment: .bottom) {
         if offersListen { ListenButton(live: live, talk: talk, listen: listen) }
         Spacer(minLength: 0)
-        if let notice = talk.notice ?? listen.notice {
-          Text(notice).font(.system(size: 10)).foregroundStyle(WatchPalette.color(WatchPalette.palette.warning))
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 4).padding(.vertical, 2)
-            .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+        VStack(spacing: 2) {
+          ForEach([talk.notice, listen.notice].compactMap { $0 }, id: \.self) { notice in
+            Text(notice).font(.system(size: 10)).foregroundStyle(WatchPalette.color(WatchPalette.palette.warning))
+              .multilineTextAlignment(.center)
+              .padding(.horizontal, 4).padding(.vertical, 2)
+              .background(WatchPalette.scrim, in: RoundedRectangle(cornerRadius: 6))
+          }
         }
         Spacer(minLength: 0)
         if offersTalk { TalkButton(talk: talk) }
@@ -189,7 +191,7 @@ struct CornerButton: View {
   let symbol: String
   let label: String
   /// The disc colour; the dim default, or a palette colour while the control is engaged.
-  var fill: Color = Color.black.opacity(0.55)
+  var fill: Color = WatchPalette.scrim
   var ink: Color = WatchPalette.color(WatchPalette.palette.onPicture)
   var enabled = true
   let action: () -> Void
@@ -205,7 +207,7 @@ struct CornerButton: View {
   }
 
   static func face(
-    symbol: String, fill: Color = Color.black.opacity(0.55), ink: Color = WatchPalette.color(WatchPalette.palette.onPicture)
+    symbol: String, fill: Color = WatchPalette.scrim, ink: Color = WatchPalette.color(WatchPalette.palette.onPicture)
   ) -> some View {
     Image(systemName: symbol).font(.footnote.weight(.semibold)).foregroundStyle(ink)
       .frame(width: side, height: side).background(fill, in: Circle())
@@ -222,7 +224,7 @@ struct ListenButton: View {
     CornerButton(
       symbol: listen.wanted ? "speaker.slash.fill" : "speaker.wave.2.fill",
       label: listen.wanted ? WatchListenText.text(.stop) : WatchListenText.text(.listen),
-      fill: listen.wanted ? WatchPalette.danger : Color.black.opacity(0.55)
+      fill: listen.wanted ? WatchPalette.danger : WatchPalette.scrim
     ) { listen.toggle(audio: live.audio, talking: talk.isActive) }
   }
 }

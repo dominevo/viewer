@@ -267,7 +267,7 @@ final class WatchHomeTests: XCTestCase {
 
   func testEveryHomeLabelIsTranslatedInBothLanguages() {
     let labels: [WatchHomeText.Label] =
-      [.favourites, .cameras, .rooms, .devices, .settings, .allKinds, .kindFilter, .emptyFavourites, .emptyCameras, .emptyRooms,
+      [.favourites, .cameras, .rooms, .devices, .settings, .kindFilter, .emptyFavourites, .emptyCameras, .emptyRooms,
        .emptyDevices, .emptyRoom, .unauthorized, .favourite, .unfavourite] + WatchDeviceKinds.order.map { .kind($0) }
     for label in labels {
       let en = WatchHomeText.text(label, preferredLanguages: ["en"])
