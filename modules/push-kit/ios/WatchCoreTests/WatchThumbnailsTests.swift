@@ -115,6 +115,29 @@ final class WatchThumbnailsTests: XCTestCase {
     XCTAssertTrue(WatchThumbnailPolicy.evictions(Array(entries.prefix(WatchThumbnailPolicy.maxEntries))).isEmpty)
   }
 
+  func testFilesLeftFromAPreviousRunAreEvictedWhenTheCapIsExceeded() {
+    // Nothing in memory (`used` empty): only the folder listing is known, as after a restart.
+    let total = WatchThumbnailPolicy.maxEntries + 2
+    let files = (0..<total).flatMap { index -> [(name: String, modified: Double)] in
+      [("\(index + 1)-160.jpg", Double(index)), ("\(index + 1)-160.etag", Double(index))]
+    }
+    let out = WatchThumbnailPolicy.evictions(files: files)
+    XCTAssertEqual(Set(out), ["1-160.jpg", "1-160.etag", "2-160.jpg", "2-160.etag"])
+  }
+
+  func testMemoryUseKeepsAFileWhoseModificationDateIsOld() {
+    let files = (0..<(WatchThumbnailPolicy.maxEntries + 1)).map { (name: "\($0 + 1)-160.jpg", modified: Double($0)) }
+    let used = [WatchThumbnailKey(deviceId: 1, width: 160): 1000.0]
+    XCTAssertEqual(WatchThumbnailPolicy.evictions(files: files, used: used), ["2-160.jpg"])
+  }
+
+  func testForeignFilesAreNeverEvictedAndAtTheCapNothingGoes() {
+    let files = (0..<WatchThumbnailPolicy.maxEntries).map { (name: "\($0 + 1)-240.jpg", modified: Double($0)) }
+    XCTAssertTrue(WatchThumbnailPolicy.evictions(files: files + [("notes.txt", -1), ("x-y.jpg", -1)]).isEmpty)
+    XCTAssertNil(WatchThumbnailPolicy.key(fileName: "12-160.png"))
+    XCTAssertEqual(WatchThumbnailPolicy.key(fileName: "12-160.etag"), WatchThumbnailKey(deviceId: 12, width: 160))
+  }
+
   func testDirectoryNameNeverEscapes() {
     XCTAssertEqual(WatchThumbnailPolicy.directoryName(hubId: "../etc/x"), "___etc_x")
     XCTAssertEqual(WatchThumbnailPolicy.directoryName(hubId: ""), "hub")

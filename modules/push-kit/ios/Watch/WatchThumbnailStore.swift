@@ -127,11 +127,21 @@ actor WatchThumbnailStore {
   }
 
   private func evict() {
-    let entries = memory.keys.map { (key: $0, lastUsed: used[$0] ?? 0) }
-    for key in WatchThumbnailPolicy.evictions(entries) {
-      memory[key] = nil
-      used[key] = nil
-      removeFromDisk(key)
+    // The folder is the truth: files left by a previous run are not in `memory` but count toward the cap.
+    guard let directory,
+      let urls = try? FileManager.default.contentsOfDirectory(
+        at: directory, includingPropertiesForKeys: [.contentModificationDateKey])
+    else { return }
+    let files = urls.map { url -> (name: String, modified: Double) in
+      let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+      return (url.lastPathComponent, date?.timeIntervalSince1970 ?? 0)
+    }
+    for name in WatchThumbnailPolicy.evictions(files: files, used: used) {
+      if let key = WatchThumbnailPolicy.key(fileName: name) {
+        memory[key] = nil
+        used[key] = nil
+      }
+      try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
     }
   }
 

@@ -175,6 +175,30 @@ public enum WatchThumbnailPolicy {
     return entries.sorted { $0.lastUsed < $1.lastUsed }.prefix(entries.count - maxEntries).map(\.key)
   }
 
+  /// The key a cache file belongs to (`<deviceId>-<width>.jpg` or `.etag`); nil for any other name.
+  public static func key(fileName: String) -> WatchThumbnailKey? {
+    let parts = fileName.split(separator: ".", omittingEmptySubsequences: false)
+    guard parts.count == 2, parts[1] == "jpg" || parts[1] == "etag" else { return nil }
+    let numbers = parts[0].split(separator: "-", omittingEmptySubsequences: false)
+    guard numbers.count == 2, let deviceId = Int(numbers[0]), let width = Int(numbers[1]) else { return nil }
+    return WatchThumbnailKey(deviceId: deviceId, width: width)
+  }
+
+  /// The files to delete from what the folder holds, so files left by a previous run count toward the cap. A key's
+  /// last use is the newer of its files' modification time and `used` (memory hits do not touch the file). Both
+  /// files of an evicted key go; names that are not cache files are left alone.
+  public static func evictions(
+    files: [(name: String, modified: Double)], used: [WatchThumbnailKey: Double] = [:]
+  ) -> [String] {
+    var lastUsed: [WatchThumbnailKey: Double] = [:]
+    for file in files {
+      guard let key = key(fileName: file.name) else { continue }
+      lastUsed[key] = max(lastUsed[key] ?? file.modified, file.modified, used[key] ?? file.modified)
+    }
+    let doomed = Set(evictions(lastUsed.map { (key: $0.key, lastUsed: $0.value) }))
+    return files.filter { key(fileName: $0.name).map(doomed.contains) ?? false }.map(\.name)
+  }
+
   /// A directory name from the hub's id: nothing outside the unreserved set survives.
   public static func directoryName(hubId: String) -> String {
     let kept = hubId.unicodeScalars.map { scalar -> Character in
