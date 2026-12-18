@@ -69,6 +69,8 @@ import {
   BAR_BUTTON,
   BAR_GLYPH,
   chipSegmentWidth,
+  EXPORT_CARET,
+  EXPORT_FACE,
   liveSegmentWidth,
   playbackBarCompact,
   playbackBarGutter,
@@ -430,6 +432,9 @@ export function TimelinePlaybackBar({
   const compact = playbackBarCompact(button)
   const liveWidth = liveSegmentWidth(button)
   const chipWidth = chipSegmentWidth(button)
+  // Off-centre (a control kept that centring would cost) the export pill is the compact one.
+  const exportFaceWidth = metrics.centred ? liveWidth : EXPORT_FACE
+  const exportCaretWidth = metrics.centred ? chipWidth : EXPORT_CARET
   const slots = playbackBarSlotWidths(barHost, metrics)
   /** A shrunk segment still reaches the 44 pt hit target through slop. */
   const segmentSlop = Math.ceil((44 - button) / 2)
@@ -1057,7 +1062,7 @@ export function TimelinePlaybackBar({
             hapticTap()
             clipLoop.onToggle()
           }}
-          style={[styles.face, { width: liveWidth, backgroundColor: clipLoop.enabled ? colors.primary : undefined }]}
+          style={[styles.face, { width: exportFaceWidth, backgroundColor: clipLoop.enabled ? colors.primary : undefined }]}
           hitSlop={hitSlopFor(button)}
           accessibilityRole="button"
           accessibilityState={{ selected: clipLoop.enabled }}
@@ -1070,7 +1075,7 @@ export function TimelinePlaybackBar({
     if (record === undefined) return null
     const only = recordVerbs.length === 1 ? recordVerbs[0] : undefined
     return (
-      <View ref={recordAnchorRef} style={[styles.anchor, { width: liveWidth }]}>
+      <View ref={recordAnchorRef} style={[styles.anchor, { width: exportFaceWidth }]}>
         <Pressable
           testID={RECORD_TEST_ID}
           disabled={!recordIdle || recordVerbs.length === 0}
@@ -1079,7 +1084,7 @@ export function TimelinePlaybackBar({
             if (only !== undefined) record.onMenuAction(only)
             else toggleMenu('record')
           }}
-          style={[styles.face, { width: liveWidth }, !recordIdle || recordVerbs.length === 0 ? styles.disabled : null]}
+          style={[styles.face, { width: exportFaceWidth }, !recordIdle || recordVerbs.length === 0 ? styles.disabled : null]}
           hitSlop={hitSlopFor(button)}
           accessibilityRole="button"
           accessibilityState={{
@@ -1122,7 +1127,7 @@ export function TimelinePlaybackBar({
       {exportFace}
       {caretRows > 0 ? <View style={[styles.divider, { backgroundColor: colors.border }]} /> : null}
       {caretRows > 0 ? (
-        <View ref={exportAnchorRef} style={[styles.anchor, { width: chipWidth }]}>
+        <View ref={exportAnchorRef} style={[styles.anchor, { width: exportCaretWidth }]}>
           <Pressable
             testID={EXPORT_MORE_TEST_ID}
             disabled={!snapshotUsable && !trainingEnabled}
@@ -1132,7 +1137,7 @@ export function TimelinePlaybackBar({
             }}
             style={[
               styles.caret,
-              { width: chipWidth },
+              { width: exportCaretWidth },
               !snapshotUsable && !trainingEnabled ? styles.disabled : null,
             ]}
             hitSlop={hitSlopFor(button)}

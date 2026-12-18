@@ -59,9 +59,12 @@ export const CHIP_SEGMENT = 38
 /** A hairline between two sub-groups of a pill, with its margins (`GLASS_BAR.divider`). */
 export const SEGMENT_DIVIDER = 1 + 2 * GLASS_BAR.divider.marginX
 
-/** The export split button: the Record face, a hairline, the caret. */
-export const EXPORT_FACE = LIVE_SEGMENT
-export const EXPORT_CARET = CHIP_SEGMENT
+/**
+ * The COMPACT export split button (the Record face, a hairline, the caret): the old pill, narrower
+ * than the left twin. The row draws it only off-centre, where it keeps a control centring would cost.
+ */
+export const EXPORT_FACE = 32
+export const EXPORT_CARET = 18
 /** The armed pair (Discard, then Accept with its figure, two segments wide), in a 1 pt outline. */
 export const ARMED_SEGMENT = BAR_BUTTON
 export const ARMED_SEGMENTS = 3
@@ -141,10 +144,14 @@ export function transportWidth(fit: PlaybackBarFit, button: number = BAR_BUTTON)
 }
 
 /** The trailing group. */
-export function trailingWidth(trailing: PlaybackBarTrailing, button: number = BAR_BUTTON): number {
+export function trailingWidth(
+  trailing: PlaybackBarTrailing,
+  button: number = BAR_BUTTON,
+  compact = false,
+): number {
   switch (trailing) {
     case 'split':
-      return sideWidth(button)
+      return compact ? 2 * BAR_GROUP_PAD + EXPORT_FACE + SEGMENT_DIVIDER + EXPORT_CARET : sideWidth(button)
     case 'armed':
       return button * ARMED_SEGMENTS + ARMED_OUTLINE
     case 'none':
@@ -161,8 +168,9 @@ export function estimateRowWidth(
   host: PlaybackBarHost,
   fit: PlaybackBarFit,
   button: number = BAR_BUTTON,
+  compactTrailing = false,
 ): number {
-  const trailing = trailingWidth(host.trailing, button)
+  const trailing = trailingWidth(host.trailing, button, compactTrailing)
   return leftGroupWidth(host.chip, button) + transportWidth(fit, button) + trailing + 2 * BAR_GROUP_GAP
 }
 
@@ -239,7 +247,7 @@ export function playbackBarSlotWidths(
   }
   return {
     start: leftGroupWidth(host.chip, metrics.button),
-    end: trailingWidth(host.trailing, metrics.button),
+    end: trailingWidth(host.trailing, metrics.button, true),
   }
 }
 
@@ -280,10 +288,12 @@ export function playbackBarMetrics(width: number, host: PlaybackBarHost): Playba
   const ladder = fitLadder(host)
   const floor: PlaybackBarFit = { jog: host.jogIsClip === true && host.jog, step: false }
   const centred = centredMetrics(width, host, ladder, floor)
-  // Never drop a control the plain sum still fits: if centring costs one, keep the controls at the
-  // standard size and let the sides sit at their own widths (the transport is then off-centre).
-  const plain = ladder.find((rung) => estimateRowWidth(host, rung) <= playbackBarRoom(width)) ?? floor
-  if (keptControls(centred.fit) >= keptControls(plain)) return centred
+  // Never drop a control the plain sum still fits: whenever it keeps MORE than the centred result,
+  // keep them at the standard size with the compact pills and let the sides sit at their own widths
+  // (the transport is then off-centre).
+  const plain =
+    ladder.find((rung) => estimateRowWidth(host, rung, BAR_BUTTON, true) <= playbackBarRoom(width)) ?? floor
+  if (keptControls(plain) <= keptControls(centred.fit)) return centred
   return { fit: plain, button: BAR_BUTTON, centred: false }
 }
 
