@@ -339,10 +339,14 @@ describe('the widget extension targets in the project', () => {
       const phase = target.buildPhases.map((p: { value: string }) => objects.PBXSourcesBuildPhase[p.value]).find(Boolean)
       return phase.files.map((f: { comment: string }) => f.comment.split(' ')[0])
     }
-    // The design widget draws with the shared palette and catalog icons: Core and the renderer compile in too.
-    expect(sourceNames(options.widgetsName)).toEqual(
-      expect.arrayContaining(['DominevoWidgets.swift', 'DominevoDesignWidget.swift', 'WidgetDesignView.swift', 'Palette.generated.swift']),
-    )
+    // The design widget draws with the shared palette and catalog icons: Core and the renderer compile in too. The list
+    // is exactly the .swift files of its three folders (a stray file, or a folder that did not compile in, fails here).
+    const [phone] = widgetSpecs(options)
+    const phoneFolders = ['Core', 'WidgetViews', 'Widgets']
+    expect(phone.folders).toEqual(phoneFolders)
+    const onDisk = phoneFolders.flatMap((folder) => fs.readdirSync(path.join(KIT, folder)).filter((f) => f.endsWith('.swift')))
+    expect(sourceNames(options.widgetsName).sort()).toEqual(onDisk.sort())
+    expect(onDisk).toEqual(expect.arrayContaining(['DominevoWidgets.swift', 'DominevoDesignWidget.swift', 'WidgetDesignView.swift']))
     const wrist = sourceNames(options.watchWidgetsName)
     // The complication reads the app's request builders and decoders: WatchCore, and Core under it, compile in too.
     expect(wrist).toEqual(

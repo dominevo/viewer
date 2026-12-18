@@ -6,7 +6,9 @@ import WidgetKit
 struct DominevoWidgetBundle: WidgetBundle {
   var body: some Widget {
     DominevoPlaceholderWidget()
-    DominevoDesignWidget()
+    // DominevoDesignWidget() stays out of the shipped bundle until the hub client (`deviceTiles.readValues`, the
+    // `viewer.widgets` list written into the App Group) lands: until then it could only draw "—". The code compiles
+    // and is typechecked meanwhile; adding it here is the whole switch (planning#1353).
   }
 }
 

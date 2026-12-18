@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { resolveOptions, widgetAssetContents, widgetLocalizedStrings, widgetSpecs } from '../options'
+import { designWidgetLocalizedStrings, resolveOptions, widgetAssetContents, widgetLocalizedStrings, widgetSpecs } from '../options'
 
 const { writeWidgetAssets, writeWidgetStrings } = createRequire(import.meta.url)('../index')
 
@@ -48,6 +48,17 @@ describe('the watch widget resources', () => {
     expect(strings.it.Device).toBe('Dispositivo')
     expect(strings.it['When tapped']).not.toBe('When tapped')
     expect(strings.it['Open the app']).not.toBe('Open the app')
+  })
+
+  it('translates every literal of the design widget, keyed by its English text', () => {
+    const strings = designWidgetLocalizedStrings(catalogs)
+    const source = fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/Widgets/DominevoDesignWidget.swift'), 'utf8')
+    const literalSite =
+      /(?:title: |TypeDisplayRepresentation = |LocalizedStringResource = |IntentDescription\(|configurationDisplayName\(|\.description\()"([^"\\]+)"/g
+    const literals = new Set([...source.matchAll(literalSite)].map((m) => m[1]))
+    expect([...literals].sort()).toEqual(Object.keys(strings.en).sort())
+    expect(strings.it['Dominevo widget']).not.toBe('Dominevo widget')
+    expect(() => designWidgetLocalizedStrings({ en: {}, it: {} })).toThrow(/native\.widget\.intent/)
   })
 
   it('refuses a missing key and one English text translated two ways', () => {

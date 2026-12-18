@@ -244,6 +244,23 @@ final class WidgetGaugeTests: XCTestCase {
     XCTAssertNil(WidgetGauge.fraction(value: 5, min: 0, max: .infinity))
   }
 
+  func testFixedEndsAreTypedInTheDisplayUnit() {
+    let design = WidgetDesign(
+      id: "f", name: "f", families: [], template: .gauge, bindings: [WidgetDesign.primaryKey: WidgetBinding(deviceId: 1)],
+      format: WidgetFormat(unit: "°F"), range: WidgetRange(min: .fixed(32), max: .fixed(212)))
+    let values = WidgetDesignValues(primary: WidgetValue(value: .number(50), quantity: "temperature"))
+    XCTAssertEqual(try XCTUnwrap(WidgetGauge.fraction(design: design, values: values)), 0.5, accuracy: 1e-9)
+    // A device-bound end stays base: 0 degC .. 100 degC read from a device gives the same arc.
+    let bound = WidgetDesign(
+      id: "b", name: "b", families: [], template: .gauge, bindings: [WidgetDesign.primaryKey: WidgetBinding(deviceId: 1)],
+      format: WidgetFormat(unit: "°F"),
+      range: WidgetRange(min: .device(WidgetBinding(deviceId: 2)), max: .device(WidgetBinding(deviceId: 3))))
+    let read = WidgetDesignValues(primary: values.primary, min: WidgetValue(value: .number(0)), max: WidgetValue(value: .number(100)))
+    XCTAssertEqual(try XCTUnwrap(WidgetGauge.fraction(design: bound, values: read)), 0.5, accuracy: 1e-9)
+    // Without the conversion the fixed range 32..212 read as base would give (50-32)/180 = 0.1.
+    XCTAssertNotEqual(WidgetGauge.fraction(design: design, values: values), 0.1)
+  }
+
   func testDeviceBoundEndNeedsItsRead() {
     let design = WidgetDesign(
       id: "g", name: "g", families: [], template: .gauge,

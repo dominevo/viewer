@@ -329,6 +329,15 @@ describe('push kit plugin options', () => {
       for (const spec of [phone, watch]) expect(spec.infoPlist.PushKitAppGroup).toBe('group.app.example.viewer')
     })
 
+    it("carry the app's URL scheme for the design widget's tap, from the expo config or the prop", () => {
+      const [fromConfig] = widgetSpecs(resolveOptions({ ios, scheme: 'dominevo.dev' }, { widgets: true }))
+      expect(fromConfig.infoPlist.WidgetTargetScheme).toBe('dominevo.dev')
+      const [fromProp] = widgetSpecs(resolveOptions({ ios, scheme: 'dominevo' }, { widgets: true, scheme: 'other' }))
+      expect(fromProp.infoPlist.WidgetTargetScheme).toBe('other')
+      const [none] = widgetSpecs(resolveOptions({ ios }, { widgets: true }))
+      expect(none.infoPlist).not.toHaveProperty('WidgetTargetScheme')
+    })
+
     it('refuse watchWidgets without the watch app', () => {
       expect(() => resolveOptions({ ios }, { watchWidgets: true })).toThrow(/watchWidgets needs `watch`/)
       expect(() => resolveOptions({ ios }, { watch: true, watchWidgets: true })).not.toThrow()

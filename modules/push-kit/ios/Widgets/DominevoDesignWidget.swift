@@ -7,8 +7,9 @@ import WidgetKit
 
 // MARK: Intent
 
-// App Intents titles are read at BUILD time, so they are literals (the iOS widget has no Localizable.strings yet).
-// TODO(planning#1353): translate these literals the way the watch widget's table does.
+// App Intents titles are read at BUILD time, so each one is a string literal: the English text of its
+// `native.widget.intent.*` key, translated through this widget's Localizable.strings (the push-kit plugin writes it from
+// the locale catalogs, keyed by the English text; a spec checks every literal is in the table).
 
 struct DesignEntity: AppEntity {
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Widget design"
@@ -25,15 +26,19 @@ struct DesignEntity: AppEntity {
   }
 }
 
+enum DesignList {
+  /// The designs the app wrote. A store that cannot be opened is an empty list, never made-up designs.
+  static func current() -> [WidgetDesign] { WidgetDesignStore.appGroup()?.load().designs ?? [] }
+}
+
 struct DesignQuery: EntityQuery {
   /// A configured design keeps its pick whether or not the list still holds it (the entry then asks to pick again).
   func entities(for identifiers: [String]) async throws -> [DesignEntity] {
-    let designs = WidgetDesignStore.appGroup()?.load().designs ?? WidgetFixtures.designs
-    return designs.filter { identifiers.contains($0.id) }.map(DesignEntity.init)
+    DesignList.current().filter { identifiers.contains($0.id) }.map(DesignEntity.init)
   }
 
   func suggestedEntities() async throws -> [DesignEntity] {
-    (WidgetDesignStore.appGroup()?.load().designs ?? WidgetFixtures.designs).map(DesignEntity.init)
+    DesignList.current().map(DesignEntity.init)
   }
 }
 
@@ -59,12 +64,12 @@ struct DesignProvider: AppIntentTimelineProvider {
   /// How often the values are read again. The system decides the real cadence; this is the earliest it is asked for.
   static let refreshInterval: TimeInterval = 15 * 60
 
-  /// The values come from the fixture until the hub read (`deviceTiles.readValues`) exists.
-  // TODO(planning#1353): replace `WidgetFixtures.source` with the hub client behind `WidgetValueSource`.
-  private let source: WidgetValueSource = WidgetFixtures.source
+  /// No hub read exists yet (`deviceTiles.readValues`): every value draws as "—".
+  // TODO(planning#1353): replace with the hub client behind `WidgetValueSource`.
+  private let source: WidgetValueSource = UnavailableWidgetValueSource()
 
   func placeholder(in context: Context) -> DesignEntry {
-    DesignEntry(date: Date(), design: WidgetFixtures.designs[1], values: WidgetDesignValues(primary: WidgetValue(value: .number(21.5), quantity: "temperature")))
+    DesignEntry(date: Date(), design: nil, values: WidgetDesignValues())
   }
 
   func snapshot(for configuration: DesignWidgetIntent, in context: Context) async -> DesignEntry {
@@ -77,8 +82,7 @@ struct DesignProvider: AppIntentTimelineProvider {
   }
 
   func recommendations() -> [AppIntentRecommendation<DesignWidgetIntent>] {
-    let designs = WidgetDesignStore.appGroup()?.load().designs ?? WidgetFixtures.designs
-    return designs.map { design in
+    DesignList.current().map { design in
       let intent = DesignWidgetIntent()
       intent.design = DesignEntity(design)
       return AppIntentRecommendation(intent: intent, description: Text(design.name))
@@ -87,8 +91,7 @@ struct DesignProvider: AppIntentTimelineProvider {
 
   private func entry(for configuration: DesignWidgetIntent) async -> DesignEntry {
     guard let id = configuration.design?.id else { return DesignEntry(date: Date(), design: nil, values: WidgetDesignValues()) }
-    let designs = WidgetDesignStore.appGroup()?.load().designs ?? WidgetFixtures.designs
-    guard let design = designs.first(where: { $0.id == id }) else {
+    guard let design = DesignList.current().first(where: { $0.id == id }) else {
       return DesignEntry(date: Date(), design: nil, values: WidgetDesignValues())
     }
     return DesignEntry(date: Date(), design: design, values: await WidgetDesignValues.read(design, from: source))

@@ -130,7 +130,17 @@ public struct WidgetDesignValues: Equatable, Sendable {
   }
 }
 
-/// A source that answers from a table: the hub client's stand-in until `deviceTiles.readValues` exists, and the test double.
+/// The source of a widget that has no hub client yet (planning#1353): every read fails, so a widget draws "—", never a
+/// made-up number. Replaced by the hub client behind `WidgetValueSource`.
+public struct UnavailableWidgetValueSource: WidgetValueSource {
+  public init() {}
+
+  public func values(for bindings: [WidgetBinding]) async -> [WidgetValue] {
+    bindings.map { _ in .missing(.readFailed) }
+  }
+}
+
+/// A source that answers from a table: the test double and the preview source.
 public struct FixtureWidgetValueSource: WidgetValueSource {
   private let table: [WidgetBinding: WidgetValue]
 

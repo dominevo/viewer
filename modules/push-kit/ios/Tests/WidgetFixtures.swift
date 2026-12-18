@@ -1,11 +1,12 @@
 import Foundation
 
-/// Designs and values the widget draws until the hub endpoint (`viewer.widgets`, `deviceTiles.readValues`) exists.
-/// planning#1353: replaced by the hub client; nothing else reads this.
-public enum WidgetFixtures {
+@testable import PushKitCore
+
+/// Designs and values the tests draw. Never compiled into an extension: a widget with no data shows nothing, not these.
+enum WidgetFixtures {
   private static let all: [WidgetFamilyName] = [.systemSmall, .accessoryCircular, .accessoryRectangular, .accessoryInline]
 
-  public static let designs: [WidgetDesign] = [
+  static let designs: [WidgetDesign] = [
     WidgetDesign(
       id: "fixture-front-door", name: "Front door", families: all, template: .deviceState,
       bindings: [WidgetDesign.primaryKey: WidgetBinding(deviceId: 1, cap: "lock")],
@@ -22,7 +23,7 @@ public enum WidgetFixtures {
       range: WidgetRange(min: .fixed(0), max: .device(WidgetBinding(deviceId: 3, path: "capacity"))), tap: .openDevice),
   ]
 
-  public static let source = FixtureWidgetValueSource([
+  static let source = FixtureWidgetValueSource([
     WidgetBinding(deviceId: 1, cap: "lock"): WidgetValue(value: .text("locked")),
     WidgetBinding(deviceId: 2, path: "temperature"): WidgetValue(
       value: .number(21.5), quantity: "temperature", display: WidgetValueDisplay(unit: "°C", precision: 1)),

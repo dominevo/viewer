@@ -14,6 +14,8 @@ function resolveOptions(expoConfig, props = {}) {
   const options = {
     bundleIdentifier,
     teamId,
+    // The app's URL scheme (the variant's own): the widget opens the app on it. Empty when the app has none.
+    scheme: props.scheme || (typeof expoConfig.scheme === "string" ? expoConfig.scheme : ""),
     extensionName: props.extensionName || "PushKitNotificationService",
     extensionBundleSuffix: props.extensionBundleSuffix || "PushKitNotificationService",
     contentExtensionName: props.contentExtensionName || "PushKitNotificationContent",
@@ -413,6 +415,27 @@ function widgetLocalizedStrings(catalogs) {
   return out;
 }
 
+/** The literals the design widget (iOS) spells at build time, by their `native.widget.intent.*` key. */
+const DESIGN_WIDGET_KEYS = ["designName", "parameterDesign", "displayName", "description"];
+
+/**
+ * The iOS design widget's `Localizable.strings` per language, keyed by the English text of each literal like the watch
+ * widget's table: `title:`, `TypeDisplayRepresentation`, `IntentDescription` and `configurationDisplayName` literals.
+ */
+function designWidgetLocalizedStrings(catalogs) {
+  const text = (language, key) => {
+    const value = catalogs[language]?.native?.widget?.intent?.[key];
+    if (typeof value !== "string" || value === "") throw new Error(`push-kit: locales/${language}.json has no native.widget.intent.${key}`);
+    return value;
+  };
+  if (!catalogs.en) throw new Error("push-kit: locales/en.json is required");
+  const out = {};
+  for (const language of Object.keys(catalogs)) {
+    out[language] = Object.fromEntries(DESIGN_WIDGET_KEYS.map((key) => [text("en", key), text(language, key)]));
+  }
+  return out;
+}
+
 /** The text of one `<language>.lproj/InfoPlist.strings`. */
 function infoPlistStringsFile(entries) {
   const quote = (value) => `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
@@ -445,6 +468,8 @@ function widgetInfoPlist(options, displayName, { keychain = false } = {}) {
     CFBundleShortVersionString: "$(MARKETING_VERSION)",
     CFBundleVersion: "$(CURRENT_PROJECT_VERSION)",
     NSExtension: { NSExtensionPointIdentifier: "com.apple.widgetkit-extension" },
+    // The URL scheme a design widget's tap opens the app on (`WidgetDeepLink`); absent when the app has none.
+    ...(options.scheme ? { WidgetTargetScheme: options.scheme } : {}),
     // Everything the kit reads except the keychain group, which only a widget with the keychain entitlement carries.
     ...Object.fromEntries(
       Object.entries(infoPlistKeys(options)).filter(([key]) => keychain || key !== "PushKitKeychainGroup"),
@@ -508,6 +533,7 @@ module.exports = {
   watchSpec,
   watchLocalizedInfoPlist,
   widgetLocalizedStrings,
+  designWidgetLocalizedStrings,
   infoPlistStringsFile,
   watchAssetContents,
   WATCH_ASSET_CATALOG,

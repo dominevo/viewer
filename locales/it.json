@@ -5619,6 +5619,12 @@
       }
     },
     "widget": {
+      "intent": {
+        "designName": "Design del widget",
+        "parameterDesign": "Design",
+        "displayName": "Widget Dominevo",
+        "description": "Un widget che hai disegnato nell'app."
+      },
       "pickDesign": "Scegli un widget",
       "unsupported": "Aggiorna l'app",
       "state": {

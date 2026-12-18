@@ -35,6 +35,12 @@ public enum WidgetUnits {
 
   public static func canonical(_ unit: String) -> String { aliases[unit] ?? unit }
 
+  /// A number typed in `unit`, in the quantity's base unit; nil when this quantity/unit pair is not one the table knows.
+  public static func toBase(_ shown: Double, quantity: String?, from unit: String) -> Double? {
+    guard let quantity, let scale = scales[quantity]?[canonical(unit)] else { return nil }
+    return shown * scale.factor + scale.offset
+  }
+
   /// The number in `unit`, or nil when this quantity/unit pair is not one the table knows.
   public static func convert(_ base: Double, quantity: String?, to unit: String) -> Double? {
     guard let quantity, let scale = scales[quantity]?[canonical(unit)] else { return nil }
@@ -107,10 +113,15 @@ public enum WidgetGauge {
     return Swift.min(Swift.max(fraction, 0), 1)
   }
 
-  /// A fixed end, or the number a device-bound end was read as.
-  public static func bound(_ end: WidgetRangeEnd?, read: WidgetValue?) -> Double? {
+  /// An end in the BASE unit. A fixed end is typed in the display unit (the one the format names, else the hub's), so it
+  /// is converted back to base; a device-bound end is the number read, already base. A fixed end with no known unit
+  /// conversion is taken as it is.
+  public static func bound(_ end: WidgetRangeEnd?, read: WidgetValue?, primary: WidgetValue, format: WidgetFormat) -> Double? {
     switch end {
-    case .fixed(let value): return value.isFinite ? value : nil
+    case .fixed(let value):
+      guard value.isFinite else { return nil }
+      let unit = WidgetFormatter.unit(primary, format: format)
+      return unit.flatMap { WidgetUnits.toBase(value, quantity: primary.quantity, from: $0) } ?? value
     case .device: return read?.number
     case nil: return nil
     }
@@ -118,8 +129,10 @@ public enum WidgetGauge {
 
   /// The fraction a design's gauge draws for the values read.
   public static func fraction(design: WidgetDesign, values: WidgetDesignValues) -> Double? {
-    fraction(
-      value: values.primary.number, min: bound(design.range?.min, read: values.min),
-      max: bound(design.range?.max, read: values.max))
+    let primary = values.primary
+    return fraction(
+      value: primary.number,
+      min: bound(design.range?.min, read: values.min, primary: primary, format: design.format),
+      max: bound(design.range?.max, read: values.max, primary: primary, format: design.format))
   }
 }

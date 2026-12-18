@@ -31,6 +31,7 @@ const {
   watchSpec,
   watchLocalizedInfoPlist,
   widgetLocalizedStrings,
+  designWidgetLocalizedStrings,
   infoPlistStringsFile,
   watchEntitlements,
   watchAssetContents,
@@ -124,12 +125,13 @@ function withPushKit(config, props) {
       fs.writeFileSync(path.join(widgetDir, "Info.plist"), plist.build(spec.infoPlist));
       fs.writeFileSync(path.join(widgetDir, `${spec.name}.entitlements`), plist.build(widgetEntitlements(options, spec)));
       if (spec.assetCatalog) await writeWidgetAssets(widgetDir, spec, path.resolve(cfg.modRequest.projectRoot, options.watchIcon));
-      // Only the watch widget has intent parameters whose titles are literals.
-      const localizedStrings = spec.assetCatalog ? widgetLocalizedStrings(readLocaleCatalogs(cfg.modRequest.projectRoot)) : undefined;
-      if (localizedStrings) writeWidgetStrings(widgetDir, localizedStrings);
+      // Intent titles are build-time literals: each widget extension gets its own table, keyed by the English text.
+      const catalogs = readLocaleCatalogs(cfg.modRequest.projectRoot);
+      const localizedStrings = spec.assetCatalog ? widgetLocalizedStrings(catalogs) : designWidgetLocalizedStrings(catalogs);
+      writeWidgetStrings(widgetDir, localizedStrings);
       addExtensionTarget(cfg.modResults, {
         options,
-        spec: localizedStrings ? { ...spec, localizedStrings } : spec,
+        spec: { ...spec, localizedStrings },
         iosRoot,
         kitIosDir: KIT_IOS_DIR,
         version: cfg.version,
