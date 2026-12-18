@@ -32,6 +32,7 @@ import {
   useCreateRetrainCollection,
   useRetrainCollections,
 } from '../../../data/use-retrain-collections.js'
+import { trainingFrameInstant } from '../../../recording/record-menu.js'
 import { useHasFeature } from '../../../data/use-me.js'
 import { isForbiddenError, NOT_FOR_YOUR_ACCOUNT_KEY } from '../../../auth/forbidden.js'
 import { GraduationCap, Plus } from '../../../lib/icons.js'
@@ -45,6 +46,8 @@ export interface SendFrameToTrainingControlProps {
   readonly deviceId: number
   /** Playhead instant, or `null` while live / unknown. */
   readonly epochMs: number | null
+  /** At the live edge: the frame is the recording's newest moment (`trainingFrameInstant`). */
+  readonly isLive?: boolean
   /** `hidden` — no trigger (a menu row opens the sheet); default compact strip (unused in product). */
   readonly appearance?: 'hidden' | 'strip'
   /** The frame can be sent now (recorded, paused, nothing armed). False keeps the menu row dimmed. */
@@ -58,6 +61,7 @@ export interface SendFrameToTrainingControlProps {
 export function SendFrameToTrainingControl({
   deviceId,
   epochMs,
+  isLive = false,
   appearance = 'strip',
   enabled = true,
   openRef,
@@ -91,15 +95,16 @@ export function SendFrameToTrainingControl({
   }, [send.isPending, create.isPending])
 
   const onOpen = useCallback(() => {
-    if (epochMs === null) return
+    const at = trainingFrameInstant({ playheadMs: epochMs, isLive, nowMs: Date.now() })
+    if (at === null) return
     hapticTap()
-    setInstant(epochMs)
+    setInstant(at)
     setCollectionId(null)
     setNewName('')
     setCreateError(null)
     setFilter('')
     setOpen(true)
-  }, [epochMs])
+  }, [epochMs, isLive])
 
   const onCreate = useCallback(async () => {
     setCreateError(null)
@@ -154,7 +159,7 @@ export function SendFrameToTrainingControl({
     }
   }, [collectionId, instant, send, deviceId, list, notice, t])
 
-  const openable = canRetrain && enabled && epochMs !== null
+  const openable = canRetrain && enabled && (epochMs !== null || isLive)
   useEffect(() => {
     if (openRef !== undefined) openRef.current = openable ? onOpen : null
     return () => {
@@ -167,7 +172,6 @@ export function SendFrameToTrainingControl({
   }, [canRetrain, onAvailable])
 
   if (!canRetrain) return null
-  if (epochMs === null) return null
 
   const busy = send.isPending || create.isPending
   const addLabel = t('v2.theater.training.addFrame', 'Add frame to collection')

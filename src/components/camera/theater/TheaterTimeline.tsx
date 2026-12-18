@@ -46,7 +46,6 @@ import { useBattery } from '../../../data/use-battery.js'
 import { useIsAdmin } from '../../../data/use-me.js'
 import type { LaneSelection } from './activity-view-types.js'
 import { lanesActiveAt } from './timeline-lanes-layout.js'
-import { trainingCollectVisible } from '../../../recording/record-menu.js'
 import { useNetworkLink } from '../../../data/use-network-link.js'
 import { useTranslation } from 'react-i18next'
 import { compactBottomInset, compactCardHeight, compactTopInset } from './compact-timeline.js'
@@ -2411,20 +2410,16 @@ export const TheaterTimeline = memo(function TheaterTimeline(props: TheaterTimel
             liveLocked: props.liveLocked,
             onToggleLiveLock: props.onToggleLiveLock,
             record: recordBinding,
-            // The "Training export" row of the export button's menu: dimmed
-            // unless the frame can be sent — recorded and paused, and never
-            // while a selection is armed (the bar then carries Save / Delete
-            // and the jog, and a training collect beside them is a second act
-            // on a frame the operator is no longer looking at).
+            // The "Training export" row of the export button's menu: always
+            // available (only a running live capture dims it, in the bar) —
+            // the playhead frame when recorded, the recording's newest moment
+            // at the live edge.
             trainingCollect: {
-              enabled: trainingCollectVisible({
-                isLive,
-                paused: props.paused,
-                selectionArmed: selectionView.armed,
-              }),
+              enabled: true,
               render: (view) => (
                 <SendFrameToTrainingControl
                   {...view}
+                  isLive={isLive}
                   deviceId={props.deviceId}
                   epochMs={props.activeEpoch ?? null}
                 />

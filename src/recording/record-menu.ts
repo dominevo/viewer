@@ -43,16 +43,25 @@ export function resolveRecordMenu(input: RecordMenuInput): readonly RecordMenuAc
 }
 
 /**
- * Whether the bar offers "send this frame to training".
- *
- * Only on a paused recorded frame — and never while a selection is armed: the
- * bar then carries Save / Delete and the jog, and a training collect beside
- * them is a second act on a frame the operator is no longer looking at.
+ * How far behind "now" a live training frame is taken. The hub decodes the
+ * still from the RECORDING, which trails the live edge by the segment being
+ * written; asking for the instant itself is refused as unavailable.
  */
-export function trainingCollectVisible(input: {
+export const LIVE_TRAINING_LAG_MS = 5_000
+
+/**
+ * The instant "send this frame to training" freezes, or `null` when there is
+ * none. Always available: on a recorded frame it is the playhead (playing,
+ * paused or with a selection armed alike — the hub decodes any recorded
+ * instant); at the live edge it is the recording's newest moment, `now` minus
+ * the lag. The gate used to demand "paused, recorded, nothing armed", so the
+ * row was dimmed or absent in every other state.
+ */
+export function trainingFrameInstant(input: {
+  readonly playheadMs: number | null
   readonly isLive: boolean
-  readonly paused: boolean
-  readonly selectionArmed: boolean
-}): boolean {
-  return !input.isLive && input.paused && !input.selectionArmed
+  readonly nowMs: number
+}): number | null {
+  if (input.playheadMs !== null) return input.playheadMs
+  return input.isLive ? input.nowMs - LIVE_TRAINING_LAG_MS : null
 }

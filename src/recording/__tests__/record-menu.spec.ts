@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest'
 
-import { resolveRecordMenu, trainingCollectVisible, type RecordMenuInput } from '../record-menu.js'
+import {
+  LIVE_TRAINING_LAG_MS,
+  resolveRecordMenu,
+  trainingFrameInstant,
+  type RecordMenuInput,
+} from '../record-menu.js'
 import type { PlaybackMachineMode } from '@dominevo/ui-library/playback'
 
 const RECORDED: readonly PlaybackMachineMode[] = ['seeking', 'playback', 'gap', 'error']
@@ -68,16 +73,17 @@ describe('an empty menu means no button', () => {
 })
 
 describe('the training collect', () => {
-  it('shows on a paused recorded frame', () => {
-    expect(trainingCollectVisible({ isLive: false, paused: true, selectionArmed: false })).toBe(true)
+  it('freezes the playhead on a recorded frame, whatever else the bar is doing', () => {
+    expect(trainingFrameInstant({ playheadMs: 1_000, isLive: false, nowMs: 9_000 })).toBe(1_000)
   })
 
-  it('is hidden while a selection is armed — export or delete', () => {
-    expect(trainingCollectVisible({ isLive: false, paused: true, selectionArmed: true })).toBe(false)
+  it('at the live edge takes the recording newest moment, behind now', () => {
+    expect(trainingFrameInstant({ playheadMs: null, isLive: true, nowMs: 100_000 })).toBe(
+      100_000 - LIVE_TRAINING_LAG_MS,
+    )
   })
 
-  it('is hidden live and while playing, as before', () => {
-    expect(trainingCollectVisible({ isLive: true, paused: true, selectionArmed: false })).toBe(false)
-    expect(trainingCollectVisible({ isLive: false, paused: false, selectionArmed: false })).toBe(false)
+  it('has no instant when nothing is on screen', () => {
+    expect(trainingFrameInstant({ playheadMs: null, isLive: false, nowMs: 9_000 })).toBeNull()
   })
 })
