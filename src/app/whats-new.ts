@@ -31,6 +31,14 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.154',
+    date: '2026-12-18',
+    notes: {
+      en: ['Expanded notifications no longer jump while the image and devices load.'],
+      it: ['Le notifiche espanse non saltano più mentre caricano immagine e dispositivi.'],
+    },
+  },
+  {
     version: '0.1.153',
     date: '2026-12-18',
     notes: {
