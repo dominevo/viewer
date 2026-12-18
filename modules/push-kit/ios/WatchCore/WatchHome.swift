@@ -230,7 +230,8 @@ public enum WatchHomeLoad: Equatable {
   case loaded
   case unauthorized
   case notPaired
-  case unreachable
+  /// The hub did not give a usable answer; the failure is kept when the transport reported one.
+  case unreachable(WatchNetFailure? = nil)
 }
 
 /// When the home asks the hub again without the person doing anything. Pairing arrives while the home is already on
@@ -264,7 +265,7 @@ public enum WatchPageState: Equatable {
   case empty
   case unauthorized
   case notPaired
-  case unreachable
+  case unreachable(WatchNetFailure? = nil)
 }
 
 public enum WatchHomePage {
@@ -275,7 +276,7 @@ public enum WatchHomePage {
     case .notPaired: return .notPaired
     case .unauthorized: return .unauthorized
     case .loading: return rowCount > 0 ? .rows : (answered ? .empty : .loading)
-    case .unreachable: return rowCount > 0 ? .rows : (answered ? .empty : .unreachable)
+    case .unreachable(let failure): return rowCount > 0 ? .rows : (answered ? .empty : .unreachable(failure))
     // Loaded but the page's own ids are still unanswered (a favourite just added, its tile on the way): not empty yet.
     case .loaded: return rowCount > 0 ? .rows : (answered ? .empty : .loading)
     }

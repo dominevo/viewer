@@ -44,10 +44,24 @@ enum WatchHubResult {
   case response(Data, HTTPURLResponse)
   /// The hub said the credential is gone (or there is none): the watch is unpaired.
   case unpaired
-  /// No hub address answered.
-  case unreachable
+  /// No hub address answered; the failure of the last address tried, when there was one.
+  case unreachable(WatchNetFailure? = nil)
   /// A 2xx whose body is past the cap the caller named: it was not read.
   case oversize
+}
+
+extension WatchNetFailure {
+  /// The failure of a thrown transport error: domain and code, and the path the URL loading system attached.
+  static func from(_ error: Error) -> WatchNetFailure {
+    let ns = error as NSError
+    let path = ns.userInfo["_NSURLErrorNWPathKey"].map { String(describing: $0) }
+    return .make(domain: ns.domain, code: ns.code, path: path)
+  }
+
+  /// A line for the log: codes and the path status, never a URL.
+  var logLine: String {
+    "kind \(String(describing: kind)) domain \(domain) code \(code) path \(pathStatus ?? "none")"
+  }
 }
 
 /// The watch's hub client: redeems the phone's grant, keeps the credential fresh, reports, and makes the Bearer calls
@@ -61,6 +75,8 @@ actor WatchHub {
   private var lastReportAttemptMs: Double?
   private var preferredBase: String?
   private var refreshing: Task<WatchRefreshOutcome, Never>?
+  /// Why the last credential refresh got no answer; the reason of an `.unreachable` that never reached a page fetch.
+  private var lastRefreshFailure: WatchNetFailure?
 
   init() {
     let configuration = URLSessionConfiguration.ephemeral
@@ -129,7 +145,14 @@ actor WatchHub {
           hub: base, grant: grant.grant, installationId: installation, facts: facts(name: grant.name),
           replaceDeviceId: replace)
       else { continue }
-      guard let (data, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse else {
+      let data: Data
+      let http: HTTPURLResponse
+      do {
+        let (body, response) = try await session.data(for: request)
+        guard let answered = response as? HTTPURLResponse else { continue }
+        (data, http) = (body, answered)
+      } catch {
+        log.error("pairing redeem failed \(WatchNetFailure.from(error).logLine, privacy: .public)")
         continue
       }
       let answer = http.statusCode == 201 ? WatchHubWire.decodePair(data) : nil
@@ -181,9 +204,20 @@ actor WatchHub {
         log.notice("hub address skipped: not https")
         continue
       }
-      guard let request = WatchHubWire.credentialRequest(hub: url, token: current.credential.token),
-        let (data, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse
-      else { continue }
+      guard let request = WatchHubWire.credentialRequest(hub: url, token: current.credential.token) else { continue }
+      let data: Data
+      let http: HTTPURLResponse
+      do {
+        let (body, response) = try await session.data(for: request)
+        guard let answered = response as? HTTPURLResponse else { continue }
+        (data, http) = (body, answered)
+      } catch {
+        let failure = WatchNetFailure.from(error)
+        lastRefreshFailure = failure
+        log.error("credential refresh failed \(failure.logLine, privacy: .public)")
+        continue
+      }
+      lastRefreshFailure = nil
       let answer = http.statusCode == 200 ? WatchHubWire.decodeCredential(data) : nil
       switch WatchHubWire.refreshStep(
         status: http.statusCode, decoded: answer != nil, sentToken: current.credential.token,
@@ -256,9 +290,12 @@ actor WatchHub {
     case .unpaired: return .unpaired
     case .refreshed: break
     case .transientFailure:
-      guard let held = record(), !held.credential.expired(nowMs: Self.nowMs) else { return .unreachable }
+      guard let held = record(), !held.credential.expired(nowMs: Self.nowMs) else {
+        return .unreachable(lastRefreshFailure)
+      }
     }
     guard var current = record() else { return .unpaired }
+    var lastFailure: WatchNetFailure?
     for base in orderedBases(current) {
       guard let url = WatchHubWire.hubURL(base) else {
         log.notice("hub address skipped: not https")
@@ -268,7 +305,15 @@ actor WatchHub {
       while attempts < 2 {
         attempts += 1
         let sent = current.credential.token
-        guard let request = build(url, sent), let fetched = await fetch(request, maxBody: maxBody) else { break }
+        guard let request = build(url, sent) else { break }
+        let outcome = await fetch(request, maxBody: maxBody)
+        guard case .success(let fetched) = outcome else {
+          if case .failure(let failure) = outcome {
+            lastFailure = failure
+            log.error("call failed \(failure.logLine, privacy: .public)")
+          }
+          break
+        }
         let (data, http) = (fetched.data, fetched.http)
         let reason = http.statusCode == 401 ? WatchHubWire.decodeLiveRefusal(data, header: http.value(forHTTPHeaderField: "X-Live-Refusal"))?.reason : nil
         switch WatchHubWire.bearerVerdict(status: http.statusCode, refusalReason: reason, plane: plane) {
@@ -299,7 +344,7 @@ actor WatchHub {
         }
       }
     }
-    return .unreachable
+    return .unreachable(lastFailure ?? lastRefreshFailure)
   }
 
   private struct Fetched {
@@ -310,31 +355,42 @@ actor WatchHub {
 
   /// One request. Without `maxBody` the whole body is read. With it, a 2xx body is read as a stream and dropped the
   /// moment it passes the bound; any other status keeps only the first few KB (a refusal reason).
-  private func fetch(_ request: URLRequest, maxBody: Int?) async -> Fetched? {
+  private func fetch(_ request: URLRequest, maxBody: Int?) async -> Result<Fetched, WatchNetFailure> {
+    let notHTTP = WatchNetFailure.make(domain: "watch", code: 0, path: nil)
     guard let maxBody else {
-      guard let (data, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse
-      else { return nil }
-      return Fetched(data: data, http: http, oversize: false)
+      do {
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { return .failure(notHTTP) }
+        return .success(Fetched(data: data, http: http, oversize: false))
+      } catch {
+        return .failure(.from(error))
+      }
     }
-    guard let (bytes, response) = try? await session.bytes(for: request), let http = response as? HTTPURLResponse
-    else { return nil }
+    let bytes: URLSession.AsyncBytes
+    let response: URLResponse
+    do {
+      (bytes, response) = try await session.bytes(for: request)
+    } catch {
+      return .failure(.from(error))
+    }
+    guard let http = response as? HTTPURLResponse else { return .failure(notHTTP) }
     let success = (200..<300).contains(http.statusCode)
     let bound = success ? maxBody : 4096
     if success, response.expectedContentLength > Int64(maxBody) {
-      return Fetched(data: Data(), http: http, oversize: true)
+      return .success(Fetched(data: Data(), http: http, oversize: true))
     }
     var body = WatchBodyAccumulator(bound: bound)
     do {
       for try await byte in bytes {
         guard body.push(byte) else {
-          if success { return Fetched(data: Data(), http: http, oversize: true) }
+          if success { return .success(Fetched(data: Data(), http: http, oversize: true)) }
           break
         }
       }
     } catch {
-      return nil
+      return .failure(.from(error))
     }
-    return Fetched(data: body.finish(), http: http, oversize: false)
+    return .success(Fetched(data: body.finish(), http: http, oversize: false))
   }
 }
 

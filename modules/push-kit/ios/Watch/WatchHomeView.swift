@@ -138,8 +138,14 @@ private struct PageFrame<Content: View>: View {
         case .empty: notice(emptyText)
         case .unauthorized: notice(WatchHomeText.text(.unauthorized), symbol: "iphone")
         case .notPaired: notice(WatchText.text(.pairWatch), symbol: "iphone")
-        case .unreachable:
+        case .unreachable(let failure):
           notice(WatchText.text(.homeUnreachable), symbol: "wifi.exclamationmark")
+          if let failure {
+            Text(WatchNetText.reason(failure.kind, code: failure.code)).font(.caption2).foregroundStyle(Color.secondary)
+            if let hint = WatchNetText.hint(failure.kind) {
+              Text(hint).font(.caption2).foregroundStyle(Color.secondary)
+            }
+          }
           Button(WatchRowText.text(.retry)) { model.refresh() }
         }
       }
