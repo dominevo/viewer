@@ -36,7 +36,7 @@ export function ActivityPopover({ visible, onClose, anchor, menuAlign }: Activit
   const { t } = useTranslation()
   const { colors } = useTheme()
   const { listed, listFailed, canClearFinished, nowMs, clearFinished, clearItem, onDownload, onShare, onOpenResult } =
-    useActivityList(visible)
+    useActivityList(visible, onClose)
 
   const { height } = useViewportSize()
   // As tall as its rows, up to about half the window; the list scrolls inside

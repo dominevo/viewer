@@ -9,6 +9,7 @@ import React from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
+import { useAppStore } from '../apps/app-store.js'
 import { useViewportSize } from '../hooks/use-viewport-size.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
@@ -25,8 +26,9 @@ export function ActivitySection(): React.JSX.Element | null {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const { height } = useViewportSize()
+  const closeShellSheet = useAppStore((s) => s.closeShellSheet)
   const { listed, listFailed, canClearFinished, nowMs, clearFinished, clearItem, onDownload, onShare, onOpenResult } =
-    useActivityList(true)
+    useActivityList(true, closeShellSheet)
   // Nothing listed and the hub answered: nothing to show. A hub that did not answer is said, not hidden.
   if (listed.length === 0 && !listFailed) return null
   return (

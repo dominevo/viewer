@@ -7,7 +7,7 @@
  * that finishes under the operator's eyes leaves no dot behind it.
  */
 import { useCallback, useEffect, useMemo } from 'react'
-import { Linking } from 'react-native'
+import { Linking, Platform } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
 import { useNotice } from '../components/ui/confirm.js'
@@ -24,6 +24,7 @@ import {
   type DisplayItem,
   type HubJobItem,
 } from './hub-jobs-model.js'
+import { presentAfterDismiss, waitMs } from './present-after-dismiss.js'
 import { useActivityCollect } from './use-activity-collect.js'
 import { useHubActivity } from './use-hub-activity.js'
 
@@ -40,8 +41,12 @@ export interface ActivityListState {
   readonly onOpenResult: (job: HubJobItem) => Promise<void>
 }
 
-/** `visible`: the list is on screen (marks seen, asks the hub for its full list). */
-export function useActivityList(visible: boolean): ActivityListState {
+/**
+ * `visible`: the list is on screen (marks seen, asks the hub for its full list).
+ * `dismissSurface`: closes the popover or sheet the list is drawn in; a download or
+ * share runs after it has closed.
+ */
+export function useActivityList(visible: boolean, dismissSurface: () => void): ActivityListState {
   const { t } = useTranslation()
   const notice = useNotice()
   const items = useActivityStore((s) => s.items)
@@ -134,17 +139,24 @@ export function useActivityList(visible: boolean): ActivityListState {
     (): void => notice({ title: t('v2.activity.title'), message: t('v2.activity.collectFailed') }),
     [notice, t],
   )
+  // A file handed to the OS share sheet is handed over from the ROOT, after the
+  // surface this list lives in has finished closing (`present-after-dismiss.ts`).
+  const present = useCallback(
+    (run: () => Promise<boolean>): Promise<boolean> =>
+      presentAfterDismiss(run, { dismiss: dismissSurface, native: Platform.OS !== 'web', wait: waitMs }),
+    [dismissSurface],
+  )
   const onDownload = useCallback(
     async (item: DisplayItem): Promise<void> => {
-      if (!(await collect.download(item))) failed()
+      if (!(await present(() => collect.download(item)))) failed()
     },
-    [collect, failed],
+    [collect, failed, present],
   )
   const onShare = useCallback(
     async (item: DisplayItem): Promise<void> => {
-      if (!(await collect.share(item))) failed()
+      if (!(await present(() => collect.share(item)))) failed()
     },
-    [collect, failed],
+    [collect, failed, present],
   )
 
   return { listed, listFailed, canClearFinished, nowMs, clearFinished, clearItem, onDownload, onShare, onOpenResult }
