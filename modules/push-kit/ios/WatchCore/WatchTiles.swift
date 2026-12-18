@@ -241,11 +241,21 @@ public struct WatchSections: Equatable {
   public let cameras: [Int]
   public let devices: [Int]
   public let rooms: [WatchRoom]
+  /// The devices that group other devices; absent from an older hub, so empty.
+  public let containers: [WatchContainer]
 
-  public init(cameras: [Int], devices: [Int], rooms: [WatchRoom]) {
+  /// A child of a listed container never stays in the devices or a room's list: its container is the row.
+  public init(cameras: [Int], devices: [Int], rooms: [WatchRoom], containers: [WatchContainer] = []) {
     self.cameras = cameras
-    self.devices = devices
-    self.rooms = rooms
+    self.containers = containers
+    self.devices = WatchContainers.withoutChildren(devices, containers: containers)
+    self.rooms = containers.isEmpty
+      ? rooms
+      : rooms.map {
+        WatchRoom(
+          id: $0.id, name: $0.name, deviceIds: WatchContainers.withoutChildren($0.deviceIds, containers: containers),
+          icon: $0.icon)
+      }
   }
 }
 
@@ -494,7 +504,14 @@ public enum WatchTilesWire {
         return WatchRoom(
           id: id, name: name, deviceIds: (raw["deviceIds"] as? [Any] ?? []).compactMap(int), icon: raw["icon"] as? String)
       }
-      return .sections(WatchSections(cameras: cameras.compactMap(int), devices: devices.compactMap(int), rooms: rooms))
+      let containers: [WatchContainer] = (json["containers"] as? [Any] ?? []).compactMap { entry in
+        guard let raw = entry as? [String: Any], let id = int(raw["id"]) else { return nil }
+        return WatchContainer(
+          id: id, primaryChildId: int(raw["primaryChildId"]), childIds: (raw["childIds"] as? [Any] ?? []).compactMap(int))
+      }
+      return .sections(
+        WatchSections(
+          cameras: cameras.compactMap(int), devices: devices.compactMap(int), rooms: rooms, containers: containers))
     case 401, 403, 404: return .unauthorized
     default: return .unavailable
     }

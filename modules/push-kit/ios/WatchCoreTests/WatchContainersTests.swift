@@ -1,0 +1,86 @@
+import XCTest
+
+@testable import PushKitCore
+@testable import WatchCore
+
+final class WatchContainersTests: XCTestCase {
+  private func envelope(_ json: String) -> Data { Data(#"{"result":{"data":{"json":\#(json)}}}"#.utf8) }
+
+  private func tile(_ id: Int) throws -> WatchTile {
+    let json = """
+      {"v":1,"ref":{"kind":"device","deviceId":\(id)},"authority":\(id),"kind":"light","name":"Dev \(id)","tone":"muted",
+       "stateText":{"key":"s","params":{},"text":"Off"},"value":null,"guarded":false,
+       "primary":{"id":"turnOn","label":{"key":"k","params":{},"text":"On"},"confirm":null,"needsInput":false,"local":false},
+       "primaryGated":false}
+      """
+    let data = envelope(#"{"unchanged":false,"tiles":[\#(json)],"revision":"r"}"#)
+    guard case .tiles(let list, _) = WatchTilesWire.decodeBatch(status: 200, data: data, expected: 1), let first = list[0]
+    else { throw XCTSkip("fixture did not decode") }
+    return first
+  }
+
+  private func pool(_ ids: [Int]) throws -> WatchTilePool {
+    var pool = WatchTilePool()
+    pool.apply(ids: ids, answer: .tiles(try ids.map { try tile($0) }, revision: nil))
+    return pool
+  }
+
+  private let ac = WatchContainer(id: 100, primaryChildId: 11, childIds: [10, 11, 12])
+
+  func testDecodeContainersAbsentIsEmptyAndPresentIsRead() {
+    let absent = envelope(#"{"cameras":[],"devices":[1],"locations":[]}"#)
+    guard case .sections(let none) = WatchTilesWire.decodeSections(status: 200, data: absent) else { return XCTFail() }
+    XCTAssertEqual(none.containers, [])
+
+    let present = envelope(
+      #"{"cameras":[],"devices":[100],"locations":[],"containers":[{"id":100,"primaryChildId":11,"childIds":[10,11,12]},{"id":101,"primaryChildId":null,"childIds":[20]},{"bad":1}]}"#)
+    guard case .sections(let sections) = WatchTilesWire.decodeSections(status: 200, data: present) else { return XCTFail() }
+    XCTAssertEqual(
+      sections.containers,
+      [ac, WatchContainer(id: 101, primaryChildId: nil, childIds: [20])])
+  }
+
+  func testAChildOfAListedContainerNeverStaysInTheDevicesOrARoom() {
+    let sections = WatchSections(
+      cameras: [], devices: [100, 10, 5, 12], rooms: [WatchRoom(id: "k", name: "K", deviceIds: [11, 100, 6])],
+      containers: [ac])
+    XCTAssertEqual(sections.devices, [100, 5])
+    XCTAssertEqual(sections.rooms.first?.deviceIds, [100, 6])
+  }
+
+  func testWithoutContainersNothingIsFiltered() {
+    let sections = WatchSections(cameras: [], devices: [10, 5], rooms: [WatchRoom(id: "k", name: "K", deviceIds: [10])])
+    XCTAssertEqual(sections.devices, [10, 5])
+    XCTAssertEqual(sections.rooms.first?.deviceIds, [10])
+  }
+
+  func testWantedAsksForTheChildrenOfTheContainersToo() {
+    let sections = WatchSections(cameras: [], devices: [100, 5], rooms: [], containers: [ac])
+    XCTAssertEqual(WatchHomeRows.wanted(favourites: [], sections: sections), [100, 5, 11, 10, 12])
+  }
+
+  func testPageIsThePrimaryOnTopThenTheOtherChildrenOnce() throws {
+    let page = WatchContainers.page(ac, pool: try pool([10, 11, 12]))
+    XCTAssertEqual(page.primary?.name, "Dev 11")
+    XCTAssertEqual(page.others.map(\.name), ["Dev 10", "Dev 12"])
+  }
+
+  func testPageWithoutAPrimaryOrWithItsTileMissingHasNoTopRow() throws {
+    let none = WatchContainer(id: 101, primaryChildId: nil, childIds: [10, 12])
+    XCTAssertNil(WatchContainers.page(none, pool: try pool([10, 12])).primary)
+    let missing = WatchContainers.page(ac, pool: try pool([10, 12]))
+    XCTAssertNil(missing.primary)
+    XCTAssertEqual(missing.others.map(\.name), ["Dev 10", "Dev 12"])
+  }
+
+  func testRouteOpensAContainerOrADevice() {
+    XCTAssertEqual(WatchRoute.opening(100, containers: [ac]), .container(100))
+    XCTAssertEqual(WatchRoute.opening(11, containers: [ac]), .device(11))
+    XCTAssertEqual(WatchRoute.opening(5, containers: []), .device(5))
+  }
+
+  func testAnsweredCountsThePrimaryAndEveryChild() throws {
+    XCTAssertTrue(WatchContainers.answered(ac, pool: try pool([10, 11, 12])))
+    XCTAssertFalse(WatchContainers.answered(ac, pool: try pool([10, 11])))
+  }
+}

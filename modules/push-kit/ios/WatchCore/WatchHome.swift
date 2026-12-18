@@ -210,11 +210,12 @@ public enum WatchHomeRows {
   /// The ids of `wanted` the pool has no answer for: what a changed favourites list still has to ask the hub.
   public static func missing(wanted: [Int], pool: WatchTilePool) -> [Int] { wanted.filter { !pool.isKnown($0) } }
 
-  /// Every id a refresh asks the hub for: the favourites first (the first page), then cameras, devices and the rooms'
-  /// own devices; a repeat is asked once.
+  /// Every id a refresh asks the hub for: the favourites first (the first page), then cameras, devices, the rooms'
+  /// own devices and the children of the containers (their pages); a repeat is asked once.
   public static func wanted(favourites: [Int], sections: WatchSections) -> [Int] {
     var seen = Set<Int>()
-    let all = favourites + sections.cameras + sections.devices + sections.rooms.flatMap(\.deviceIds)
+    let children = sections.containers.flatMap { ($0.primaryChildId.map { [$0] } ?? []) + $0.childIds }
+    let all = favourites + sections.cameras + sections.devices + sections.rooms.flatMap(\.deviceIds) + children
     return all.filter { seen.insert($0).inserted }
   }
 }
@@ -324,7 +325,7 @@ public enum WatchHomeText {
 
   public enum Label: Equatable {
     case favourites, cameras, rooms, devices, settings, loading, kindFilter, refresh
-    case emptyFavourites, emptyCameras, emptyRooms, emptyDevices, emptyRoom
+    case emptyFavourites, emptyCameras, emptyRooms, emptyDevices, emptyRoom, containerChildren
     case unauthorized, favourite, unfavourite, resetFilter, roomFilter, filtersDone, filters, diagnostics
     case kind(String)
   }
@@ -345,6 +346,7 @@ public enum WatchHomeText {
     case .emptyRooms: return t("watch.home.emptyRooms")
     case .emptyDevices: return t("watch.home.emptyDevices")
     case .emptyRoom: return t("watch.home.emptyRoom")
+    case .containerChildren: return t("watch.home.containerChildren")
     case .unauthorized: return t("watch.home.unauthorized")
     case .favourite: return t("watch.home.favourite")
     case .unfavourite: return t("watch.home.unfavourite")

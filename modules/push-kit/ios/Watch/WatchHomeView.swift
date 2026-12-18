@@ -12,9 +12,8 @@ struct WatchHomeView: View {
   @State private var liveSession: WatchFullScreenLive?
   /// A complication's link not yet answered (the first read is still going), and the device row it opened.
   @State private var pendingLink: (target: WatchDeepLink.Target, since: Date)?
-  @State private var linkedDevice: Int?
-  /// The device whose detail page a tap on a row's body opened.
-  @State private var detailDevice: Int?
+  /// Every pushed page, one path: Back pops exactly one entry.
+  @State private var path: [WatchRoute] = []
 
   /// Opens the linked device's row once its tile is there; a device the hub did not answer, or a failed read, lands on
   /// the home. A loaded home whose tile is still on the way waits a bounded while (re-checked when the grace ends).
@@ -29,29 +28,31 @@ struct WatchHomeView: View {
         resolveLink()
       }
       return
-    case .open(let id): linkedDevice = id
-    case .home: linkedDevice = nil
+    case .open(let id): path.append(.linkedDevice(id))
+    case .home: break
     }
     pendingLink = nil
   }
 
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       HomeGrid()
-        .navigationDestination(for: WatchHomeSection.self) { section in
-          switch section {
-          case .favourites: FavouritesPage(model: model, favourites: favourites)
-          case .cameras: CamerasPage(model: model, favourites: favourites)
-          case .rooms: RoomsPage(model: model, favourites: favourites)
-          case .devices: DevicesPage(model: model, favourites: favourites)
-          case .settings: SettingsPage()
+        .navigationDestination(for: WatchRoute.self) { route in
+          switch route {
+          case .section(let section):
+            switch section {
+            case .favourites: FavouritesPage(model: model, favourites: favourites)
+            case .cameras: CamerasPage(model: model, favourites: favourites)
+            case .rooms: RoomsPage(model: model, favourites: favourites)
+            case .devices: DevicesPage(model: model, favourites: favourites)
+            case .settings: SettingsPage()
+            }
+          case .room(let id): RoomDetail(model: model, favourites: favourites, roomId: id)
+          case .container(let id): ContainerPage(model: model, favourites: favourites, containerId: id)
+          case .device(let id): WatchDeviceDetailView(deviceId: id, poolTile: model.pool.tile(id))
+          case .linkedDevice(let id): LinkedDevicePage(model: model, favourites: favourites, deviceId: id)
+          case .diagnostics: DiagnosticsView()
           }
-        }
-        .navigationDestination(item: $linkedDevice) { id in
-          LinkedDevicePage(model: model, favourites: favourites, deviceId: id)
-        }
-        .navigationDestination(item: $detailDevice) { id in
-          WatchDeviceDetailView(deviceId: id, poolTile: model.pool.tile(id))
         }
     }
     .tileConfirmSheet(model.controller)
@@ -67,7 +68,7 @@ struct WatchHomeView: View {
       }
       model.controller.onOpenDetail = { tile in
         guard case .device(let id) = tile.ref else { return }
-        detailDevice = id
+        path.append(WatchRoute.opening(id, containers: model.sections?.containers ?? []))
       }
       model.refresh()
     }
@@ -152,13 +153,13 @@ private struct HomeGrid: View {
     ScrollView {
       LazyVGrid(columns: columns, spacing: 6) {
         ForEach(WatchHomeSection.gridSections) { section in
-          NavigationLink(value: section) {
+          NavigationLink(value: WatchRoute.section(section)) {
             SectionBlock(symbol: section.symbol, title: sectionTitle(section), role: section.role)
           }
             .buttonStyle(.plain)
         }
       }
-      NavigationLink(value: WatchHomeSection.settings) {
+      NavigationLink(value: WatchRoute.section(.settings)) {
         SectionBlock(symbol: WatchHomeSection.settings.symbol, title: sectionTitle(.settings), role: nil)
       }
       .buttonStyle(.plain)
@@ -174,7 +175,7 @@ private struct HomeGrid: View {
 private struct SettingsPage: View {
   var body: some View {
     List {
-      NavigationLink { DiagnosticsView() } label: {
+      NavigationLink(value: WatchRoute.diagnostics) {
         Label(WatchHomeText.text(.diagnostics), systemImage: "stethoscope")
       }
     }
@@ -367,7 +368,7 @@ private struct RoomsPage: View {
       state: WatchHomePage.state(load: model.load, answered: model.sections != nil, rowCount: list.count), grid: true
     ) {
       ForEach(list) { room in
-        NavigationLink { RoomDetail(model: model, favourites: favourites, room: room) } label: {
+        NavigationLink(value: WatchRoute.room(room.id)) {
           SectionBlock(catalogKey: room.icon, title: room.name, role: WatchHomeSection.rooms.role)
         }
         .buttonStyle(.plain)
@@ -376,39 +377,81 @@ private struct RoomsPage: View {
   }
 }
 
+/// A room's page is the Devices composition over the room's own devices: the same kind sections and rows and the type
+/// filter; the room filter is not offered (the page is one room already).
 private struct RoomDetail: View {
   @ObservedObject var model: WatchHomeModel
   @ObservedObject var favourites: WatchFavouritesModel
-  let room: WatchRoom
+  let roomId: String
 
   var body: some View {
-    let tiles = WatchHomeRows.tiles(ids: room.deviceIds, pool: model.pool)
-    PageFrame(
-      model: model, title: room.name, emptyText: WatchHomeText.text(.emptyRoom),
-      state: WatchHomePage.state(
-        load: model.load, answered: WatchHomeRows.answered(ids: room.deviceIds, pool: model.pool), rowCount: tiles.count)
-    ) { rows(tiles, model: model, favourites: favourites) }
+    let room = model.sections?.rooms.first { $0.id == roomId }
+    DeviceListPage(
+      model: model, favourites: favourites, title: room?.name ?? "", emptyText: WatchHomeText.text(.emptyRoom),
+      ids: room?.deviceIds ?? [], rooms: [], listed: model.sections != nil)
   }
 }
 
 private struct DevicesPage: View {
   @ObservedObject var model: WatchHomeModel
   @ObservedObject var favourites: WatchFavouritesModel
+
+  var body: some View {
+    DeviceListPage(
+      model: model, favourites: favourites, title: WatchHomeText.text(.devices),
+      emptyText: WatchHomeText.text(.emptyDevices), ids: model.sections?.devices ?? [],
+      rooms: model.sections?.rooms ?? [], listed: model.sections != nil)
+  }
+}
+
+/// A container is one device: its page draws the primary child's row on top, then the other children under a header.
+private struct ContainerPage: View {
+  @ObservedObject var model: WatchHomeModel
+  @ObservedObject var favourites: WatchFavouritesModel
+  let containerId: Int
+
+  var body: some View {
+    let container = model.sections.flatMap { WatchContainers.container(containerId, in: $0.containers) }
+    let page = container.map { WatchContainers.page($0, pool: model.pool) }
+    let count = (page?.others.count ?? 0) + (page?.primary == nil ? 0 : 1)
+    PageFrame(
+      model: model, title: model.pool.tile(containerId)?.name ?? "", emptyText: WatchHomeText.text(.emptyDevices),
+      state: WatchHomePage.state(
+        load: model.load, answered: container.map { WatchContainers.answered($0, pool: model.pool) } ?? false,
+        rowCount: count)
+    ) {
+      if let primary = page?.primary { rows([primary], model: model, favourites: favourites) }
+      if let others = page?.others, !others.isEmpty {
+        Section(WatchHomeText.text(.containerChildren)) { rows(others, model: model, favourites: favourites) }
+      }
+    }
+  }
+}
+
+/// The one list of devices (kind sections, rows, type filter) of the Devices page and of a room. `rooms` is what the
+/// room filter offers: empty inside a room.
+private struct DeviceListPage: View {
+  @ObservedObject var model: WatchHomeModel
+  @ObservedObject var favourites: WatchFavouritesModel
+  let title: String
+  let emptyText: String
+  let ids: [Int]
+  let rooms: [WatchRoom]
+  /// The hub listed the sections the ids come from.
+  let listed: Bool
   @State private var selected = WatchDeviceSelection.none
   @State private var picking = false
 
   var body: some View {
-    let ids = model.sections?.devices ?? []
     let tiles = WatchHomeRows.tiles(ids: ids, pool: model.pool)
     let present = WatchDeviceKinds.groups(tiles).map(\.kind)
-    let rooms = model.sections?.rooms ?? []
     // A type or a room that left the list (the filter outlived its devices) falls back to unconstrained.
     let active = selected.effective(presentKinds: present, rooms: rooms)
     let groups = WatchDeviceKinds.groups(active.apply(tiles, rooms: rooms))
     PageFrame(
-      model: model, title: WatchHomeText.text(.devices), emptyText: WatchHomeText.text(.emptyDevices),
+      model: model, title: title, emptyText: emptyText,
       state: WatchHomePage.state(
-        load: model.load, answered: model.sections != nil && WatchHomeRows.answered(ids: ids, pool: model.pool),
+        load: model.load, answered: listed && WatchHomeRows.answered(ids: ids, pool: model.pool),
         rowCount: tiles.count)
     ) {
       ForEach(groups) { group in

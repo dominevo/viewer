@@ -5613,6 +5613,7 @@
         "emptyRooms": "Nessuna stanza",
         "emptyDevices": "Nessun dispositivo",
         "emptyRoom": "Nulla in questa stanza",
+        "containerChildren": "Anche in questo dispositivo",
         "unauthorized": "Non disponibile per questo orologio. Apri su iPhone",
         "favourite": "Aggiungi ai preferiti",
         "unfavourite": "Rimuovi dai preferiti",

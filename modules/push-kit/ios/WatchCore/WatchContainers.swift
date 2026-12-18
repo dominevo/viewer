@@ -1,0 +1,79 @@
+import Foundation
+
+/// Containers on the watch (planning#1361): a device that groups other devices (an air conditioner with a climate and a
+/// switch child) is ONE row in the lists; a tap opens a page with its primary child on top, then the other children. The
+/// hub lists the container id in place of its children; the rules below also keep a child out of a list defensively.
+
+/// One container as `deviceTiles.listSections` sends it.
+public struct WatchContainer: Equatable, Identifiable {
+  public let id: Int
+  /// The child the container's own tile projects; nil when the hub picked none.
+  public let primaryChildId: Int?
+  public let childIds: [Int]
+
+  public init(id: Int, primaryChildId: Int?, childIds: [Int]) {
+    self.id = id
+    self.primaryChildId = primaryChildId
+    self.childIds = childIds
+  }
+}
+
+/// What a container's page draws: the primary child's tile on top, then the other children.
+public struct WatchContainerPage: Equatable {
+  public let primary: WatchTile?
+  public let others: [WatchTile]
+
+  public var isEmpty: Bool { primary == nil && others.isEmpty }
+}
+
+public enum WatchContainers {
+  /// Every id that is a child of a listed container.
+  public static func childIds(_ containers: [WatchContainer]) -> Set<Int> {
+    Set(containers.flatMap(\.childIds))
+  }
+
+  /// A list of ids without the children of a listed container (a container id stays: it is the row). Order is kept.
+  public static func withoutChildren(_ ids: [Int], containers: [WatchContainer]) -> [Int] {
+    guard !containers.isEmpty else { return ids }
+    let children = childIds(containers)
+    let containerIds = Set(containers.map(\.id))
+    return ids.filter { containerIds.contains($0) || !children.contains($0) }
+  }
+
+  public static func container(_ id: Int, in containers: [WatchContainer]) -> WatchContainer? {
+    containers.first { $0.id == id }
+  }
+
+  /// The page's composition: the primary child's tile first (only when the hub named one and its tile is in the pool),
+  /// then every other child whose tile is in the pool, in the hub's order; a repeated child is drawn once.
+  public static func page(_ container: WatchContainer, pool: WatchTilePool) -> WatchContainerPage {
+    let primary = container.primaryChildId.flatMap { pool.tile($0) }
+    var seen = Set<Int>()
+    let others = container.childIds.compactMap { id -> WatchTile? in
+      guard id != container.primaryChildId, seen.insert(id).inserted else { return nil }
+      return pool.tile(id)
+    }
+    return WatchContainerPage(primary: primary, others: others)
+  }
+
+  /// Every child id of the page was answered (a tile or nothing), the primary included.
+  public static func answered(_ container: WatchContainer, pool: WatchTilePool) -> Bool {
+    let ids = container.childIds + (container.primaryChildId.map { [$0] } ?? [])
+    return ids.allSatisfy(pool.isKnown)
+  }
+}
+
+/// One pushed page of the watch's single navigation path: Back pops exactly one of these.
+public enum WatchRoute: Hashable {
+  case section(WatchHomeSection)
+  case room(String)
+  case container(Int)
+  case device(Int)
+  case linkedDevice(Int)
+  case diagnostics
+
+  /// Where a tap on a row's body goes: a container's page when the id is a listed container, else the device's page.
+  public static func opening(_ deviceId: Int, containers: [WatchContainer]) -> WatchRoute {
+    WatchContainers.container(deviceId, in: containers) != nil ? .container(deviceId) : .device(deviceId)
+  }
+}
