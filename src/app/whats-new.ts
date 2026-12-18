@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.157',
+    date: '2026-12-18',
+    notes: {
+      en: [
+        'Playback bar: the five centre buttons sit exactly in the middle.',
+        'Deleting a recording no longer leaves the screen unresponsive.',
+        'Extending a selection on the timeline is smooth again.',
+        'Watch: camera audio plays on the speaker; cameras follow the phone order.',
+      ],
+      it: [
+        'Barra di riproduzione: i cinque pulsanti centrali sono esattamente al centro.',
+        'Cancellare una registrazione non blocca più lo schermo.',
+        'Estendere una selezione sulla timeline è di nuovo fluido.',
+        'Watch: l’audio delle camere esce dallo speaker; ordine camere come sul telefono.',
+      ],
+    },
+  },
+  {
     version: '0.1.156',
     date: '2026-12-18',
     notes: {
