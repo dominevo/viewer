@@ -199,6 +199,7 @@ actor WatchHub {
   /// after an await is read again, because another caller may have replaced the token meanwhile.
   private func performRefresh() async -> WatchRefreshOutcome {
     guard let current = record() else { return .unpaired }
+    lastRefreshFailure = nil
     for base in orderedBases(current) {
       guard let url = WatchHubWire.hubURL(base) else {
         log.notice("hub address skipped: not https")
