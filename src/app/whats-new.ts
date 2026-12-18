@@ -34,8 +34,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     version: '0.1.149',
     date: '2026-12-18',
     notes: {
-      en: ['Linked devices show in notifications for 24 hours, even without live view.'],
-      it: ['I dispositivi collegati restano nelle notifiche per 24 ore, anche senza live.'],
+      en: [
+        'Linked devices show in notifications for 24 hours, even without live view.',
+        'Saving a notification rule on the phone keeps its live view and audio.',
+      ],
+      it: [
+        'I dispositivi collegati restano nelle notifiche per 24 ore, anche senza live.',
+        'Salvare una regola di notifica dal telefono mantiene live e audio.',
+      ],
     },
   },
   {
