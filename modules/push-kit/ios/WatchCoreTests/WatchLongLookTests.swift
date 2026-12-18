@@ -37,7 +37,7 @@ final class WatchLongLookTests: XCTestCase {
     let fetched = model.tiles.filter { WatchTilePolicy.fetchesAtOpen($0.kind) }.map(\.id)
     XCTAssertEqual(fetched, ["m0", "m2"])
     // Live is shown but never fetched at open: it waits for a tap (a swipe or a grid never wakes a camera).
-    for tile in model.tiles where !WatchTilePolicy.fetchesAtOpen(tile.kind) && tile.kind != .live {
+    for tile in model.tiles where !WatchTilePolicy.fetchesAtOpen(tile.kind) && tile.kind != .live && tile.kind != .gif {
       XCTAssertEqual(WatchTilePolicy.initialState(for: tile.kind), .disabled)
     }
     XCTAssertFalse(WatchTilePolicy.fetchesAtOpen(.live))
@@ -195,6 +195,55 @@ final class WatchLongLookTests: XCTestCase {
     // The same facts as they arrive in the mirrored notification's userInfo.
     let info: [AnyHashable: Any] = [PushKitUserInfo.delivery: ["sentAt": 1_900_000.0, "ttl": 30.0]]
     XCTAssertTrue(WatchLongLook.isMissed(facts: DeliveryHandOver.facts(fromUserInfo: info), now: now))
+  }
+
+  func testAGifIsShownOnTheWatchFetchedOnSelectionAtThePaneWidth() {
+    XCTAssertTrue(WatchTilePolicy.isShownOnWatch(.gif))
+    XCTAssertEqual(WatchTilePolicy.initialState(for: .gif), .idle)
+    XCTAssertFalse(WatchTilePolicy.fetchesAtOpen(.gif), "a GIF waits for its first selection")
+    XCTAssertTrue(WatchTilePolicy.fetchesOnSelection(.gif))
+    XCTAssertFalse(WatchTilePolicy.fetchesOnSelection(.still))
+    XCTAssertFalse(WatchTilePolicy.fetchesOnSelection(.clip))
+    XCTAssertEqual(WatchTilePolicy.openWidth(for: .gif), WatchHubWire.StillWidth.pane)
+    XCTAssertFalse(WatchTilePolicy.isShownOnWatch(.clip))
+    XCTAssertFalse(WatchTilePolicy.isShownOnWatch(.audio))
+  }
+
+  func testGifFramePlanKeepsAnimationsWithinBudgetAndFallsBackToOneFrame() throws {
+    let plan = try XCTUnwrap(WatchTilePolicy.gifFramePlan(frameCount: 60, width: 480, height: 270))
+    XCTAssertGreaterThan(plan.frameIndices.count, 1)
+    XCTAssertLessThanOrEqual(plan.frameIndices.count, WatchTilePolicy.gifMaxFrames)
+    XCTAssertLessThanOrEqual(plan.decodedBytes, WatchTilePolicy.gifWatchByteBudget, "thinned until it fits")
+    XCTAssertLessThanOrEqual(plan.maxPixelSize, WatchTilePolicy.gifFrameMaxPixels)
+    XCTAssertEqual(plan.frameIndices.first, 0)
+    XCTAssertEqual(plan.frameIndices, plan.frameIndices.sorted())
+    XCTAssertEqual(Set(plan.frameIndices).count, plan.frameIndices.count)
+    XCTAssertNil(WatchTilePolicy.gifFramePlan(frameCount: 1, width: 480, height: 270), "one frame is a still")
+    XCTAssertNil(WatchTilePolicy.gifFramePlan(frameCount: 0, width: 480, height: 270))
+    XCTAssertNil(WatchTilePolicy.gifFramePlan(frameCount: 30, width: 480, height: 270, budget: 100_000))
+  }
+
+  func testAGifThatIsTheDefaultOrTheOnlyTileIsFetchedAtOpen() {
+    let only = WatchLongLook.model(userInfo: info([("GIF", "media/d1/GIF")]))
+    XCTAssertEqual(WatchTilePolicy.selectedAtOpenFetch(only), "m0")
+    let withStill = WatchLongLook.model(userInfo: info(mixed))
+    XCTAssertNil(WatchTilePolicy.selectedAtOpenFetch(withStill), "a still default is fetched by the open itself")
+    XCTAssertNil(WatchTilePolicy.selectedAtOpenFetch(WatchLongLook.model(userInfo: [:])))
+  }
+
+  func testAFailedGifIsRetriedByATapNeverByASelection() {
+    XCTAssertTrue(WatchTilePolicy.startsOnSelection(.gif, state: .idle))
+    XCTAssertTrue(WatchTilePolicy.startsOnTap(.gif, state: .idle), "tapping a GIF never fetched starts it")
+    for state in [WatchTileState.failed, .unreachable] {
+      XCTAssertFalse(WatchTilePolicy.startsOnSelection(.gif, state: state), "a swipe back does not refetch")
+      XCTAssertTrue(WatchTilePolicy.startsOnTap(.gif, state: state))
+    }
+    for state in [WatchTileState.loading, .ready, .gone, .notPaired] {
+      XCTAssertFalse(WatchTilePolicy.startsOnSelection(.gif, state: state))
+      XCTAssertFalse(WatchTilePolicy.startsOnTap(.gif, state: state))
+    }
+    XCTAssertFalse(WatchTilePolicy.startsOnTap(.still, state: .idle), "only a GIF starts from idle")
+    XCTAssertTrue(WatchTilePolicy.startsOnTap(.still, state: .failed))
   }
 
   func testStillsAskForThePaneWidthAndOtherStillsForAThumbnail() throws {

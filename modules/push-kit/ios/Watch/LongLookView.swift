@@ -1,5 +1,6 @@
 import SwiftUI
 import WatchKit
+import os
 
 /// The long look: header, the pane (a pager over the tiles), the strip. Both select the same tile; the Digital Crown
 /// stays the system's and only scrolls.
@@ -37,14 +38,28 @@ struct LongLookView: View {
     Text(text).font(.footnote).foregroundStyle(Color.orange)
   }
 
-  private var pane: some View {
+  /// One tile is drawn directly, with no pager; several are paged. The pager is keyed by its tile ids, so it lays out
+  /// afresh when the tiles land in the same update that inserts it (a page measured before then stayed half height).
+  @ViewBuilder private var pane: some View {
+    if model.tiles.tiles.count == 1, let only = model.tiles.tiles.first {
+      LongLookPane(model: model, tile: only).frame(height: Self.paneHeight).modifier(PaneSizeLog())
+    } else {
+      pager
+    }
+  }
+
+  private static let paneHeight: CGFloat = 104
+
+  private var pager: some View {
     TabView(selection: $model.selected) {
       ForEach(model.tiles.tiles, id: \.id) { tile in
         LongLookPane(model: model, tile: tile).tag(Optional(tile.id))
       }
     }
+    .id(model.tiles.tiles.map(\.id))
     .tabViewStyle(.page(indexDisplayMode: .never))
-    .frame(height: 104)
+    .frame(height: Self.paneHeight)
+    .modifier(PaneSizeLog())
     .onChange(of: model.selected) { _, id in
       WKInterfaceDevice.current().play(.click)
       model.selectionChanged(to: id)
@@ -53,11 +68,34 @@ struct LongLookView: View {
   }
 }
 
+/// Logs the pane's size the first time it is laid out, so a device run can confirm it is the full 104 pt box.
+private struct PaneSizeLog: ViewModifier {
+  private static let log = Logger(subsystem: "watch", category: "longlook")
+  @State private var logged = false
+
+  func body(content: Content) -> some View {
+    content.background(
+      GeometryReader { proxy in
+        Color.clear.onAppear {
+          guard !logged else { return }
+          logged = true
+          Self.log.notice(
+            "pane first size \(Int(proxy.size.width), privacy: .public)x\(Int(proxy.size.height), privacy: .public)")
+        }
+      })
+  }
+}
+
 private struct LongLookPane: View {
   @ObservedObject var model: LongLookModel
   let tile: MediaTile
 
   var body: some View {
+    // An explicit box, so a page never takes the size of its first (still empty) content.
+    pageContent.frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  @ViewBuilder private var pageContent: some View {
     if tile.kind == .live, let live = model.live, let talk = model.talk, let listen = model.listen {
       LivePaneView(live: live, talk: talk, listen: listen, poster: model.picture(of: tile))
     } else {
@@ -69,7 +107,9 @@ private struct LongLookPane: View {
     let state = model.state(of: tile.id)
     return ZStack {
       Color.black
-      if let picture = model.picture(of: tile) {
+      if let frames = model.gifFrames[tile.id], frames.count > 1 {
+        GifFramesView(frames: frames, isSelected: model.selected == tile.id)
+      } else if let picture = model.picture(of: tile) {
         Image(decorative: picture, scale: 1).resizable().scaledToFit()
           .opacity(state == .ready ? 1 : 0.35)
       }
@@ -82,6 +122,26 @@ private struct LongLookPane: View {
     .clipShape(RoundedRectangle(cornerRadius: 8))
     .contentShape(Rectangle())
     .onTapGesture { model.retry(tile.id) }
+  }
+}
+
+/// The frames of a GIF at 8 fps. The ticking task exists only while its page is the selected one, and it ends with the
+/// view (the scene ending clears the frames, which removes it): nothing runs off-page.
+private struct GifFramesView: View {
+  let frames: [CGImage]
+  let isSelected: Bool
+  @State private var frame = 0
+
+  var body: some View {
+    Image(decorative: frames[frame % frames.count], scale: 1).resizable().scaledToFit()
+      .task(id: isSelected) {
+        guard isSelected else { return }
+        while !Task.isCancelled {
+          try? await Task.sleep(nanoseconds: 125_000_000)
+          if Task.isCancelled { break }
+          frame += 1
+        }
+      }
   }
 }
 

@@ -9,6 +9,10 @@ final class LongLookController: WKUserNotificationHostingController<LongLookView
 
   override var body: LongLookView { LongLookView(model: model) }
 
+  /// Without this the system forwards every tap in the long look to the app (it opens), and the strip, retry, rows
+  /// and Live tile never see it.
+  override class var isInteractive: Bool { true }
+
   override func didReceive(_ notification: UNNotification) {
     let snapshot = LongLookSnapshot(notification)
     // The service extension copied the hub's send time and lifetime into `userInfo`; a hub that sends neither leaves
