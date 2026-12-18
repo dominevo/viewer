@@ -31,6 +31,18 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.161',
+    date: '2026-12-18',
+    notes: {
+      en: [
+        'Watch: the full-screen live view shows one back button, not two.',
+      ],
+      it: [
+        'Watch: il live a schermo intero mostra un solo pulsante indietro, non due.',
+      ],
+    },
+  },
+  {
     version: '0.1.160',
     date: '2026-12-18',
     notes: {

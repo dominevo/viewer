@@ -134,6 +134,8 @@ struct LiveFullScreenView: View {
     .onChange(of: zoom) { _, value in live.zoomChanged(to: value) }
     .onTapGesture { if live.phase != .playing { live.tap() } }
     .modifier(LiveSceneForwarder(live: live, listen: listen))
+    // The view is a sheet: the system would add its own close button next to the corner back button.
+    .toolbar(.hidden, for: .navigationBar)
     .onDisappear {
       talk.sceneEnded()
       listen.sceneEnded()
