@@ -204,6 +204,11 @@ final class ControlGridView: UIView {
       scaled: Double(UIFontMetrics(forTextStyle: .footnote).scaledValue(for: CGFloat(ControlGrid.rowHeight), compatibleWith: traitCollection)))
   }
 
+  /// One row of chips: the space held for the row while the linked devices are still being listed.
+  func reservedHeight(width: CGFloat) -> Double {
+    ControlGrid.height(count: 1, width: Double(width), rowHeight: rowHeight)
+  }
+
   private func gridHeight(width: CGFloat) -> CGFloat {
     CGFloat(ControlGrid.height(count: cells.count, width: Double(width), rowHeight: rowHeight))
   }

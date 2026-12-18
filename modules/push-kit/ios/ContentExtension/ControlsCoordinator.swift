@@ -34,6 +34,9 @@ final class ControlsCoordinator {
   /// The row appeared, changed size or went away.
   var onChange: (() -> Void)?
 
+  /// A grant was given and the first list (or its failure) has not been drawn yet: the row's space is held.
+  private(set) var isAwaitingFirstAnswer = false
+
   /// Asks for a fresh pass (the argument: the hub refused the current one). Set only when the notification carries a
   /// controls reference, which stays valid long after one pass; nil keeps the old behaviour (expired means grey).
   var renewPass: ((_ refused: Bool) -> Void)?
@@ -72,6 +75,7 @@ final class ControlsCoordinator {
     row.setMessage(nil)
     row.isHidden = true
     row.render([], openAppTitle: nil)
+    isAwaitingFirstAnswer = hasGrant
     if hasGrant { onChange?() }
   }
 
@@ -250,6 +254,7 @@ final class ControlsCoordinator {
     }
     row.render(rendered, openAppTitle: degraded ? ControlChips.text(.openApp) : nil)
     row.isHidden = rendered.isEmpty && !degraded
+    isAwaitingFirstAnswer = false
     onChange?()
   }
 

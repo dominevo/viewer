@@ -20,6 +20,13 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private let mediaView = MediaView()
   private let strip = MediaStrip()
   private let controlsRow = ControlGridView()
+  /// Holds the chips row's space (a neutral block) from expand until the linked devices answer.
+  private let controlsPlaceholder = UIView()
+  private var controlsPlaceholderHeight: NSLayoutConstraint?
+  /// The push carries media (tiles or a still): the pane's space is held from expand until it resolves.
+  private var mediaExpected = false
+  /// Fires once when an unresolved reservation times out, so the space of a hub that never answers is given back.
+  private var reservationTimer: DispatchWorkItem?
   private var controls: ControlsCoordinator?
   /// The notification whose pass already reached the chips: a second answer for it (expand, then LIVE) is not fed again.
   private var controlsFedID: String?
@@ -104,6 +111,13 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     strip.onSelect = { [weak self] id in self?.choose(id, userTapped: true) }
     strip.onRetry = { [weak self] id in self?.session?.retry(id) }
 
+    controlsPlaceholder.translatesAutoresizingMaskIntoConstraints = false
+    controlsPlaceholder.backgroundColor = .secondarySystemFill
+    controlsPlaceholder.layer.cornerRadius = 12
+    controlsPlaceholder.isHidden = true
+    controlsPlaceholderHeight = controlsPlaceholder.heightAnchor.constraint(equalToConstant: 0)
+    controlsPlaceholderHeight?.isActive = true
+
     controlsRow.translatesAutoresizingMaskIntoConstraints = false
     controlsRow.isHidden = true
     controlsRow.onOpenApp = { [weak self] in self?.openApp() }
@@ -121,6 +135,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     stack.addArrangedSubview(header)
     stack.addArrangedSubview(mediaView)
     stack.addArrangedSubview(strip)
+    stack.addArrangedSubview(controlsPlaceholder)
     stack.addArrangedSubview(controlsRow)
     stack.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(stack)
@@ -148,19 +163,54 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// at every state change: content applied, media loaded or failed, tile switched, controls changed.
   private func refreshSize() {
     let width = view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width
-    let media = mediaView.kind == nil ? 0 : mediaView.preferredHeight(forWidth: width)
-    if mediaHeight?.constant != media { mediaHeight?.constant = media }
-    mediaView.isHidden = mediaView.kind == nil
+    let waited = Date().timeIntervalSince(expandAt)
+    let media = ContentSizing.height(of: mediaPartState(width: width), waited: waited)
+    if mediaHeight?.constant != CGFloat(media ?? 0) { mediaHeight?.constant = CGFloat(media ?? 0) }
+    mediaView.isHidden = media == nil
     let fit = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
     func fitted(_ part: UIView) -> Double? {
       part.isHidden ? nil : Double(part.systemLayoutSizeFitting(fit, withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height)
     }
-    let total = ContentSizing.totalHeight(parts: [
-      fitted(header), mediaView.kind == nil ? nil : Double(media), strip.isHidden ? nil : Double(MediaStrip.height),
-      fitted(controlsRow),
-    ])
+    // Chips: the real row once it is drawn, else one row of neutral placeholder until the devices answer.
+    let reservedChips = controlsRow.reservedHeight(width: width)
+    let chips: ContentSizing.PartState
+    if let real = fitted(controlsRow) {
+      chips = .loaded(real)
+    } else if controls?.isAwaitingFirstAnswer == true {
+      chips = .loading(reserved: reservedChips, observed: 0)
+    } else {
+      chips = .hidden
+    }
+    let chipsHeight = ContentSizing.height(of: chips, waited: waited)
+    controlsPlaceholder.isHidden = controlsRow.isHidden == false || chipsHeight == nil
+    controlsPlaceholderHeight?.constant = CGFloat(chipsHeight ?? 0)
+    let total = ContentSizing.totalHeight(
+      states: [
+        fitted(header).map { .loaded($0) } ?? .hidden, mediaPartState(width: width),
+        strip.isHidden ? .hidden : .loaded(Double(MediaStrip.height)), chips,
+      ], waited: waited)
     let size = CGSize(width: width, height: CGFloat(total))
     if preferredContentSize != size { preferredContentSize = size }
+  }
+
+  /// What the media pane stands for: held at 16:9 from expand while the file or the live view is on its way,
+  /// the real height once it is drawn, nothing when it failed without leaving a stage.
+  private func mediaPartState(width: CGFloat) -> ContentSizing.PartState {
+    let observed = mediaView.kind == nil ? 0 : Double(mediaView.preferredHeight(forWidth: width))
+    guard mediaExpected else { return observed > 0 ? .loaded(observed) : .hidden }
+    let selected = session?.selectedID.flatMap { id in session?.model.tile(id: id) }
+    let state = session?.selectedID.flatMap { session?.states[$0] }
+    if mediaView.kind == nil {
+      switch state {
+      case .failed?, .gone?: return .failed
+      default: break
+      }
+    }
+    let waitingForLive = selected?.kind == .live && mediaView.kind != .live
+    if mediaView.kind == nil || waitingForLive || state == .loading {
+      return .loading(reserved: ContentSizing.reservedMediaHeight(width: Double(width)), observed: observed)
+    }
+    return .loaded(observed)
   }
 
   // MARK: UNNotificationContentExtension
@@ -250,6 +300,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     let items = MediaHandOver.items(fromUserInfo: content.userInfo)
     let model = MediaTileModel.build(items: items, hasLive: liveURL != nil || grantPath != nil)
     legacyStill = items.isEmpty ? attachment : nil
+    mediaExpected = !model.tiles.isEmpty || legacyStill != nil
+    reservationTimer?.cancel()
+    let timer = DispatchWorkItem { [weak self] in self?.refreshSize() }
+    reservationTimer = timer
+    DispatchQueue.main.asyncAfter(deadline: .now() + ContentSizing.reservationTimeout + 0.05, execute: timer)
     let prefetcher = MediaPrefetcher(appGroup: config?.appGroup, credentials: hubCredentials, onCredentialRefused: onCredentialRefused, log: log)
     prefetcher.prune(protected: Set(items.map(MediaCache.fileName(for:))))
     var preloaded: [String: URL] = [:]

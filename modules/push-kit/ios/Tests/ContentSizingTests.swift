@@ -40,3 +40,44 @@ extension ContentSizingTests {
       ContentSizing.totalHeight(parts: [10, 10]), 20 + ContentSizing.spacing + ContentSizing.bottomPadding)
   }
 }
+
+extension ContentSizingTests {
+  func testAPartStillLoadingContributesItsReservedHeight() {
+    XCTAssertEqual(ContentSizing.height(of: .loading(reserved: 225, observed: 0), waited: 0), 225)
+    // A pane measuring less than its reservation (the 200 pt stand-in) does not shrink the container.
+    XCTAssertEqual(ContentSizing.height(of: .loading(reserved: 225, observed: 200), waited: 3), 225)
+    XCTAssertEqual(ContentSizing.height(of: .loading(reserved: 225, observed: 300), waited: 3), 300)
+  }
+
+  func testALoadedPartContributesItsRealHeightEvenBelowTheReservation() {
+    XCTAssertEqual(ContentSizing.height(of: .loaded(120), waited: 1), 120)
+  }
+
+  func testAFailedOrHiddenPartContributesNothing() {
+    XCTAssertNil(ContentSizing.height(of: .failed, waited: 0))
+    XCTAssertNil(ContentSizing.height(of: .hidden, waited: 0))
+  }
+
+  func testAnUnresolvedReservationIsDroppedAfterTheTimeout() {
+    let timeout = ContentSizing.reservationTimeout
+    XCTAssertEqual(ContentSizing.height(of: .loading(reserved: 64, observed: 0), waited: timeout - 0.1), 64)
+    XCTAssertNil(ContentSizing.height(of: .loading(reserved: 64, observed: 0), waited: timeout))
+    XCTAssertEqual(ContentSizing.height(of: .loading(reserved: 225, observed: 200), waited: timeout), 200)
+  }
+
+  func testTheContainerOpensAtItsFinalHeightWhenEveryPartIsReserved() {
+    let reserved: [ContentSizing.PartState] = [
+      .loaded(60), .loading(reserved: 225, observed: 0), .loaded(88), .loading(reserved: 64, observed: 0),
+    ]
+    let settled: [ContentSizing.PartState] = [.loaded(60), .loaded(225), .loaded(88), .loaded(64)]
+    XCTAssertEqual(
+      ContentSizing.totalHeight(states: reserved, waited: 0), ContentSizing.totalHeight(states: settled, waited: 0))
+    // Without the reservation (the old behaviour) the open was shorter by the media and the chips.
+    XCTAssertEqual(ContentSizing.totalHeight(parts: [60, nil, 88, nil]), 60 + 88 + 8 + 8)
+  }
+
+  func testReservedMediaHeightIsSixteenByNineBounded() {
+    XCTAssertEqual(ContentSizing.reservedMediaHeight(width: 320), 180)
+    XCTAssertEqual(ContentSizing.reservedMediaHeight(width: 1000), 360)
+  }
+}

@@ -27,6 +27,42 @@ public enum ContentSizing {
     }
   }
 
+  /// How long an unresolved reservation holds its space; a hub that never answers leaves no hole after it.
+  public static let reservationTimeout: Double = 8
+
+  /// Where one part of the notification stands. A part that is still on its way holds a reserved height from the
+  /// first frame, so the container opens near its final size instead of growing as each part appears.
+  public enum PartState: Equatable {
+    /// Not part of this notification.
+    case hidden
+    /// On its way: `reserved` is the space held for it, `observed` what it measures now (0 when not drawn yet).
+    case loading(reserved: Double, observed: Double)
+    /// Resolved: its real height.
+    case loaded(Double)
+    /// Resolved without anything to show: the reservation is dropped.
+    case failed
+  }
+
+  /// Placeholder height of a media pane that has no picture yet: 16:9 of the width, bounded like a clip.
+  public static func reservedMediaHeight(width: Double) -> Double { min(width * 9 / 16, maxMediaHeight) }
+
+  /// What one part contributes after `waited` seconds. A loading part never shrinks below its reservation (nor
+  /// below what it already measures) and holds it until the timeout, then falls back to what it measures.
+  public static func height(of part: PartState, waited: Double) -> Double? {
+    switch part {
+    case .hidden, .failed: return nil
+    case .loaded(let height): return height
+    case .loading(let reserved, let observed):
+      if waited >= reservationTimeout { return observed > 0 ? observed : nil }
+      return max(reserved, observed)
+    }
+  }
+
+  /// Total height of the parts by state, the reservations of the unresolved ones included.
+  public static func totalHeight(states: [PartState], waited: Double) -> Double {
+    totalHeight(parts: states.map { height(of: $0, waited: waited) })
+  }
+
   /// Total height of the stacked parts. A hidden part passes `nil` and takes no space and no gap.
   public static func totalHeight(parts: [Double?]) -> Double {
     let shown = parts.compactMap { $0 }.filter { $0 > 0 }
