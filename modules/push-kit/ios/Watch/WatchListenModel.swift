@@ -33,7 +33,7 @@ final class WatchListenModel: ObservableObject {
   private var player: WatchLiveAudioPlayer?
   private var playingURL: URL?
   private var playingAudio: WatchLiveAudio?
-  private var holder: String { "listen-\(deviceId)" }
+  private let holder: String
   private var keepalive: Task<Void, Never>?
   private var playingSid: String?
   private var failingSince: Date?
@@ -42,7 +42,16 @@ final class WatchListenModel: ObservableObject {
   /// last gated call anyway.
   private static let unreachableLimit: TimeInterval = 15
 
-  init(deviceId: Int) { self.deviceId = deviceId }
+  init(deviceId: Int) {
+    self.deviceId = deviceId
+    holder = "listen-\(deviceId)"
+  }
+
+  /// A model dropped without `sceneEnded` (its screen was replaced) must not keep the session or the engine.
+  deinit {
+    player?.stop()
+    LiveAudioSession.release(holder)
+  }
 
   var listening: Bool { wanted && player != nil }
 

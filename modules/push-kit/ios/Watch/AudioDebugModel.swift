@@ -67,6 +67,7 @@ enum AudioDebugFailure: Error { case refused, noCamera, noAudio, session(String)
 @MainActor
 final class AudioDebugModel: ObservableObject {
   private let log = Logger(subsystem: "watchprobe", category: "audiodebug")
+  private static let holder = "audio-debug"
   @Published var source = AudioDebugSource.tone
   @Published var player = AudioDebugPlayer.engine
   @Published var session = AudioDebugSession.playAndRecord
@@ -120,7 +121,7 @@ final class AudioDebugModel: ObservableObject {
         }
       }
     }
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    LiveAudioSession.release(Self.holder)
     playing = false
     state = .stateIdle
     log.notice("audio debug stopped: \(reason, privacy: .public)")
@@ -136,6 +137,8 @@ final class AudioDebugModel: ObservableObject {
     do {
       do {
         try await session.activate()
+        // The page picked its own category above; the shared session only keeps the books so the deactivation is its.
+        LiveAudioSession.adopt(Self.holder)
       } catch {
         throw AudioDebugFailure.session(Self.describe(error))
       }

@@ -16,7 +16,10 @@ final class WatchTalkModel: ObservableObject {
   private var capture: TalkCapture?
   private var ticker: Task<Void, Never>?
 
-  init(deviceId: Int) { self.deviceId = deviceId }
+  init(deviceId: Int) {
+    self.deviceId = deviceId
+    holder = "talk-\(deviceId)"
+  }
 
   var buttonEnabled: Bool { machine.buttonEnabled }
 
@@ -64,7 +67,13 @@ final class WatchTalkModel: ObservableObject {
     LiveAudioSession.release(holder)
   }
 
-  private var holder: String { "talk-\(deviceId)" }
+  private let holder: String
+
+  /// A model dropped without `sceneEnded` (its screen was replaced) must not keep the microphone or the session.
+  deinit {
+    capture?.stop()
+    LiveAudioSession.release(holder)
+  }
 
   private static var nowMs: Double { Date().timeIntervalSince1970 * 1000 }
 
@@ -132,6 +141,8 @@ final class WatchTalkModel: ObservableObject {
         self.capture = capture
       } catch {
         log.error("device \(device, privacy: .public) capture failed: \(String(describing: error), privacy: .public)")
+        // No session is held for a talk that could not start; the next press acquires it again.
+        LiveAudioSession.release(holder)
         // `perform` is mid-`apply`: end the attempt after it returns.
         Task { apply(machine.abort(.audio)) }
       }

@@ -1,25 +1,50 @@
 import AVFoundation
 import Foundation
+import os
 
 /// The one audio session of a live view. Listening (speaker) and push-to-talk (microphone) share a single
 /// `.playAndRecord` session that stays active from the first holder to the last: a category switch plus `setActive` per
-/// press was the talk delay. A holder is a name ("listen-<id>", "talk-<id>"); the session opens with the first and
-/// closes with the last release.
+/// press was the talk delay. A holder is a name ("listen-<id>", "talk-<id>"). The bookkeeping is `WatchAudioSessionCore`;
+/// this wrapper owns the real session and the interruption observer, so a call or an alarm that deactivates the session
+/// is undone for every holder (at the interruption's end, and at the next `acquire`).
 enum LiveAudioSession {
-  private static let lock = NSLock()
-  nonisolated(unsafe) private static var holders = Set<String>()
+  private static let log = Logger(subsystem: "watchprobe", category: "audiosession")
+  private static let core = WatchAudioSessionCore(driver: SessionDriver())
+  private static let observer: NSObjectProtocol = {
+    NotificationCenter.default.addObserver(
+      forName: AVAudioSession.interruptionNotification, object: nil, queue: nil
+    ) { note in
+      let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+      switch raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) {
+      case .began:
+        core.interruptionBegan()
+        log.notice("audio session interrupted, holders \(core.holderCount, privacy: .public)")
+      case .ended:
+        let back = core.interruptionEnded()
+        log.notice("audio session interruption ended, reactivated \(back, privacy: .public)")
+      default: break
+      }
+    }
+  }()
 
   static func acquire(_ holder: String) throws {
-    lock.lock()
-    defer { lock.unlock() }
-    if holders.isEmpty { try MicrophoneAccess.activateRecordingSession() }
-    holders.insert(holder)
+    _ = observer
+    try core.acquire(holder)
   }
 
-  static func release(_ holder: String) {
-    lock.lock()
-    defer { lock.unlock() }
-    guard holders.remove(holder) != nil, holders.isEmpty else { return }
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+  /// For a holder that configured and activated the session itself (the audio debug page).
+  static func adopt(_ holder: String) {
+    _ = observer
+    core.adopt(holder)
+  }
+
+  static func release(_ holder: String) { core.release(holder) }
+
+  private final class SessionDriver: WatchAudioSessionDriver {
+    func activate() throws { try MicrophoneAccess.activateRecordingSession() }
+
+    func deactivate() {
+      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
   }
 }

@@ -17,22 +17,18 @@ public enum WatchAudioStream {
   public static func parsePlaylist(_ text: String) -> [WatchAudioSegmentRef]? {
     let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
     guard lines.first == "#EXTM3U" else { return nil }
-    var next = 0
     var pendingMs: Int?
     var refs: [WatchAudioSegmentRef] = []
     for line in lines.dropFirst() {
-      if let value = line.dropPrefix("#EXT-X-MEDIA-SEQUENCE:") {
-        next = Int(value) ?? 0
-      } else if let value = line.dropPrefix("#EXTINF:") {
+      if let value = line.dropPrefix("#EXTINF:") {
         let seconds = Double(value.split(separator: ",").first ?? "") ?? 0
         pendingMs = Int((seconds * 1000).rounded())
       } else if !line.hasPrefix("#"), !line.isEmpty {
-        defer {
-          next += 1
-          pendingMs = nil
-        }
-        guard let ms = pendingMs, isSegmentName(line) else { continue }
-        refs.append(WatchAudioSegmentRef(seq: next, name: line, durationMs: ms))
+        defer { pendingMs = nil }
+        // The sequence is the one in the segment's name (the hub names `seg-<seq>.aac`), so a gap or a media sequence
+        // that jumps ahead cannot shift it.
+        guard let ms = pendingMs, isSegmentName(line), let seq = Int(line.dropFirst(4).dropLast(4)) else { continue }
+        refs.append(WatchAudioSegmentRef(seq: seq, name: line, durationMs: ms))
       }
     }
     return refs
