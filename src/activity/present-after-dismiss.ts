@@ -39,3 +39,16 @@ export async function presentAfterDismiss<T>(
 export function waitMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
+
+/**
+ * How much of a modal's dismissal is still to run, given when the last one
+ * closed. Zero when none closed or it has had its time. A dialog that opens
+ * while the previous one is still animating out is presented onto a
+ * controller that is being dismissed — the same lost-dismissal defect the
+ * share sheet had, here between two dialogs of one queue (a confirm whose
+ * handler raises a notice as soon as a fast write returns).
+ */
+export function remainingDismissMs(closedAtMs: number | null, nowMs: number): number {
+  if (closedAtMs === null) return 0
+  return Math.min(MODAL_DISMISS_SETTLE_MS, Math.max(0, closedAtMs + MODAL_DISMISS_SETTLE_MS - nowMs))
+}

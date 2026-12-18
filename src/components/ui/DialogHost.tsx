@@ -39,6 +39,7 @@ import { useTranslation } from 'react-i18next'
 
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
+import { remainingDismissMs } from '../../activity/present-after-dismiss.js'
 import { ROOT_HOST_DEPTH, type DialogQueue, type DialogRequest } from './dialog-queue.js'
 import { KeyboardInsetView } from './KeyboardInset.js'
 import { MODAL_ORIENTATIONS } from './modal-orientations.js'
@@ -161,12 +162,33 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
     if (head !== undefined && head.kind === 'prompt') setDraft(head.initialValue)
   }
 
+  // When this host last closed a dialog; null until it has (a first dialog has
+  // no dismissal to wait out, so it mounts at once).
+  const [closedAt, setClosedAt] = useState<number | null>(null)
   const settle = useCallback(
     (request: DialogRequest, accepted: boolean, text?: string): void => {
+      setClosedAt(Date.now())
       queue.settle(request.id, accepted, text)
     },
     [queue],
   )
+
+  // A dialog that opens while the previous one is still animating out is
+  // presented onto a controller that is being dismissed: on iOS the dismissal
+  // is lost and a transparent controller stays on top, swallowing every touch
+  // (planning#1337 — a delete confirm whose fast write raised its notice
+  // within the fade). So a head waits out what is left of the last dialog's
+  // dismissal before its Modal mounts. Not on the web: nothing refuses there.
+  const [releasedId, setReleasedId] = useState<number | null>(null)
+  useEffect(() => {
+    if (headId === null || closedAt === null || Platform.OS === 'web') return undefined
+    const timer = setTimeout(() => {
+      setReleasedId(headId)
+    }, remainingDismissMs(closedAt, Date.now()))
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [headId, closedAt])
 
   // A presentation the platform refused (iOS: another modal was still being
   // dismissed) leaves a dialog nobody can answer at the head of the queue.
@@ -188,6 +210,7 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
   }, [queue, headId, attempt, retryMs])
 
   if (head === undefined) return null
+  if (Platform.OS !== 'web' && closedAt !== null && releasedId !== head.id) return null
   return (
     <Modal
       // A new key is a new native presentation.
