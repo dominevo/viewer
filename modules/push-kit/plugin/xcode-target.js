@@ -312,8 +312,14 @@ function addAssetCatalog(project, fileName, group, targetUuid) {
 function addLocalizedStrings(project, tableName, languages, group, targetUuid) {
   const variant = project.pbxCreateVariantGroup(tableName);
   for (const language of languages) {
-    const file = project.addResourceFile(`${language}.lproj/${tableName}`, { target: targetUuid, variantGroup: true }, variant);
-    if (!file) throw new Error(`push-kit: no file reference for ${language}.lproj/${tableName}`);
+    // Not `addResourceFile`: it refuses a path the project already holds, and every target carries its own
+    // `en.lproj/Localizable.strings` (a different file in its own generated directory).
+    const file = new PBXFile(`${language}.lproj/${tableName}`, { target: targetUuid, variantGroup: true });
+    file.uuid = project.generateUuid();
+    file.fileRef = project.generateUuid();
+    file.target = targetUuid;
+    project.addToPbxFileReferenceSection(file);
+    project.addToPbxVariantGroup(file, variant);
     const reference = project.pbxFileReferenceSection()[file.fileRef];
     reference.name = language;
     reference.lastKnownFileType = "text.plist.strings";

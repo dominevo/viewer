@@ -397,6 +397,29 @@ describe('the widget extension targets in the project', () => {
     expect(refs.map((r) => r.name).sort()).toEqual(['en', 'it'])
   })
 
+  it('gives each target that carries a Localizable.strings table its own variant group with en and it', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pushkit-two-strings-'))
+    const project = minimalProject(dir)
+    addWatchTarget(project, input(dir, watch))
+    const localizedStrings = { en: { Device: 'Device' }, it: { Device: 'Dispositivo' } }
+    addExtensionTarget(project, input(dir, { ...phoneSpec, localizedStrings }))
+    addExtensionTarget(project, input(dir, { ...watchSpecWidgets, localizedStrings }))
+    const objects = project.hash.project.objects
+    for (const name of [options.widgetsName, options.watchWidgetsName]) {
+      const target = objects.PBXNativeTarget[keyOf(project, name)]
+      const built = target.buildPhases
+        .map((p: { value: string }) => objects.PBXResourcesBuildPhase?.[p.value])
+        .filter(Boolean)
+        .flatMap((phase: { files: { value: string }[] }) => phase.files.map((f) => objects.PBXBuildFile[f.value].fileRef))
+      const variants = built
+        .map((ref: string) => objects.PBXVariantGroup[ref])
+        .filter((v: { name?: string } | undefined) => v && String(v.name).includes('Localizable.strings'))
+      expect(variants).toHaveLength(1)
+      const languages = variants[0].children.map((c: { value: string }) => objects.PBXFileReference[c.value].name).sort()
+      expect(languages).toEqual(['en', 'it'])
+    }
+  })
+
   it('gives the watch widget the keychain entitlement file path of its own target', () => {
     const { project } = build()
     for (const c of settingsOf(project, options.watchWidgetsName)) {
