@@ -36,11 +36,24 @@ public final class WatchAudioSessionCore {
     }
   }
 
-  /// A holder whose own code already activated the session (the audio debug page picks its own category).
-  public func adopt(_ holder: String) {
+  /// One holder per model INSTANCE: two models of the same camera (a replaced screen) must not share a name, or the old
+  /// one's `deinit` would release the new one's hold.
+  public static func token(_ kind: String, deviceId: Int) -> String { "\(kind)-\(deviceId)-\(UUID().uuidString)" }
+
+  /// True when no holder other than `holder` exists, so a page may set its own category without upsetting a live view.
+  public func canAdopt(_ holder: String) -> Bool {
+    lock.withLock { holders.subtracting([holder]).isEmpty }
+  }
+
+  /// A holder whose own code already activated the session (the audio debug page picks its own category). Refused
+  /// (false, nothing changed) while another holder exists.
+  @discardableResult
+  public func adopt(_ holder: String) -> Bool {
     lock.withLock {
+      guard holders.subtracting([holder]).isEmpty else { return false }
       holders.insert(holder)
       active = true
+      return true
     }
   }
 

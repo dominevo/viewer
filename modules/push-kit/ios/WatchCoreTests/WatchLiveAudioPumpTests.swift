@@ -74,6 +74,33 @@ final class WatchAudioSessionCoreTests: XCTestCase {
     XCTAssertEqual(driver.activations, 1)
   }
 
+  func testTwoModelsOfTheSameCameraHoldSeparately() throws {
+    let driver = FakeDriver()
+    let core = WatchAudioSessionCore(driver: driver)
+    let old = WatchAudioSessionCore.token("listen", deviceId: 5)
+    let new = WatchAudioSessionCore.token("listen", deviceId: 5)
+    XCTAssertNotEqual(old, new, "a replaced screen builds a second model of the same camera")
+    try core.acquire(old)
+    try core.acquire(new)
+    core.release(old)  // the old model's deinit
+    XCTAssertEqual(driver.deactivations, 0, "the live view still holds the session")
+    XCTAssertTrue(core.isActive)
+    core.release(new)
+    XCTAssertEqual(driver.deactivations, 1)
+  }
+
+  func testAPageThatSetsItsOwnCategoryIsRefusedUnderALiveView() throws {
+    let driver = FakeDriver()
+    let core = WatchAudioSessionCore(driver: driver)
+    try core.acquire("listen")
+    XCTAssertFalse(core.canAdopt("debug"))
+    XCTAssertFalse(core.adopt("debug"))
+    XCTAssertEqual(core.holderCount, 1)
+    core.release("listen")
+    XCTAssertTrue(core.canAdopt("debug"))
+    XCTAssertTrue(core.adopt("debug"))
+  }
+
   func testAnAdoptedHolderDeactivatesThroughTheCore() {
     let driver = FakeDriver()
     let core = WatchAudioSessionCore(driver: driver)

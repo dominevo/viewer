@@ -5554,6 +5554,7 @@
         "camera": "Camera",
         "none": "none",
         "noCamera": "No camera: send the config from the phone",
+        "liveViewOpen": "A live view is open",
         "stateIdle": "idle",
         "statePreparing": "preparing",
         "statePlaying": "playing",

@@ -18,7 +18,7 @@ final class WatchTalkModel: ObservableObject {
 
   init(deviceId: Int) {
     self.deviceId = deviceId
-    holder = "talk-\(deviceId)"
+    holder = LiveAudioSession.token("talk", deviceId: deviceId)
   }
 
   var buttonEnabled: Bool { machine.buttonEnabled }

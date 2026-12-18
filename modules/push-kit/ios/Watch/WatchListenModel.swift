@@ -44,7 +44,7 @@ final class WatchListenModel: ObservableObject {
 
   init(deviceId: Int) {
     self.deviceId = deviceId
-    holder = "listen-\(deviceId)"
+    holder = LiveAudioSession.token("listen", deviceId: deviceId)
   }
 
   /// A model dropped without `sceneEnded` (its screen was replaced) must not keep the session or the engine.

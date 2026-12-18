@@ -11,7 +11,7 @@ public enum WatchAudioDebugText {
     case sourceTone, sourceCamera
     case playerAVPlayer, playerEngine
     case sessionLongForm, sessionPlayback, sessionPlayAndRecord, sessionAmbient
-    case route, category, policy, state, received, lastError, camera, none, noCamera
+    case route, category, policy, state, received, lastError, camera, none, noCamera, liveViewOpen
     case stateIdle, statePreparing, statePlaying, stateWaiting, statePaused, stateFailed
   }
 

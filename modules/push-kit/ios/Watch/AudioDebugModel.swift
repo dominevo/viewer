@@ -132,6 +132,13 @@ final class AudioDebugModel: ObservableObject {
     log.notice("audio debug play \(attempt, privacy: .public)")
     lastError = nil
     received = ""
+    // The test sets its own category: never under a live view that holds the shared session.
+    guard LiveAudioSession.canAdopt(Self.holder) else {
+      log.notice("audio debug refused: a live view holds the audio session")
+      lastError = WatchAudioDebugText.text(.liveViewOpen)
+      state = .stateFailed
+      return
+    }
     state = .statePreparing
     playing = true
     do {

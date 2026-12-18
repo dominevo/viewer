@@ -33,10 +33,15 @@ enum LiveAudioSession {
   }
 
   /// For a holder that configured and activated the session itself (the audio debug page).
-  static func adopt(_ holder: String) {
+  @discardableResult
+  static func adopt(_ holder: String) -> Bool {
     _ = observer
-    core.adopt(holder)
+    return core.adopt(holder)
   }
+
+  static func canAdopt(_ holder: String) -> Bool { core.canAdopt(holder) }
+
+  static func token(_ kind: String, deviceId: Int) -> String { WatchAudioSessionCore.token(kind, deviceId: deviceId) }
 
   static func release(_ holder: String) { core.release(holder) }
 
