@@ -929,6 +929,10 @@ export function pruneMediaPolicy(media: NcMediaPolicy, subject: NcMediaPruneSubj
   const cutsFootage = media.gif === true || media.clip === true
   return {
     image,
+    // Stored by the admin UI, with no phone control: carried unchanged (planning#1339), so a save removes only
+    // what the phone owns.
+    ...(media.live !== undefined ? { live: media.live } : {}),
+    ...(media.audio !== undefined ? { audio: media.audio } : {}),
     ...(media.showTriggerZone === true && triggerZoneDrawable(image, subject.conditions)
       ? { showTriggerZone: true }
       : {}),

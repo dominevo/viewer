@@ -746,7 +746,7 @@ export const NcMediaPolicySchema = z.object({
   showTriggerZone: z.boolean().optional(),
   /** Draw the subject's path on the picture (D901) — any mode, a crop included; a tracked subject only. */
   showSubjectPath: z.boolean().optional(),
-  /** Also give the recipient a live view of the camera (planning#971): kept so a save from the phone does not strip it. */
+  /** Also give the recipient a live view of the camera (planning#971): no phone switch; `pruneMediaPolicy` carries it unchanged. */
   live: z.boolean().optional(),
   /** @deprecated D897 — read only (`legacyImageMode`), never written. */
   attach: z.enum(['best', 'best-matching', 'keyFrame', 'none']).optional(),
@@ -772,7 +772,7 @@ export const NcMediaPolicySchema = z.object({
    * phone once wiped the media policy the admin UI had configured.
    */
   clipSpeed: z.number().min(1).max(8).optional(),
-  /** Also attach the event's audio, when the hub captured one. Mirrored so a save from the phone does not strip it. */
+  /** Also attach the event's audio, when the hub captured one. No phone switch; `pruneMediaPolicy` carries it unchanged. */
   audio: z.boolean().optional(),
   /** Sensor rules only — see {@link NcLinkedCameraModeSchema}. */
   linkedCameras: NcLinkedCameraModeSchema.optional(),

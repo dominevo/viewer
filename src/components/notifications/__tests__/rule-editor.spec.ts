@@ -556,6 +556,16 @@ describe('media policy — absence IS the default', () => {
     expect(pruneMediaPolicy({ gif: true, clipSpeed: 1 }, detection)).toEqual({ image: 'crop', gif: true, clipSpeed: 1 })
   })
 
+  it('carries live and audio through a phone save: the phone has no switch for them (planning#1339)', () => {
+    expect(pruneMediaPolicy({ image: 'crop', live: true, audio: true }, detection)).toEqual({
+      image: 'crop',
+      live: true,
+      audio: true,
+    })
+    // An explicit false is stored data too, and a kind with no media keeps its early return.
+    expect(pruneMediaPolicy({ live: false }, detection)).toEqual({ image: 'crop', live: false })
+  })
+
   it('drops the cut fields with no gif/clip to cut', () => {
     expect(pruneMediaPolicy({ clipPreRollSec: 10, clipPostRollSec: 20, profile: 'high' }, detection)).toEqual({
       image: 'crop',
