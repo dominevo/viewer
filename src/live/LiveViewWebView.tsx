@@ -74,6 +74,7 @@ import {
 } from './pip-request.js'
 import { parseRecordingHostMessage } from '../recording/recording-messages.js'
 import { LiveCaptureAssembler, parseLiveCapturePayload } from './live-capture-protocol.js'
+import { createLiveCaptureWait, type LiveCaptureWait } from './live-capture-wait.js'
 import { SnapshotBroker, parseSnapshotPayload } from './frame-snapshot-protocol.js'
 import type { PlaybackMode } from '@dominevo/ui-library/playback'
 // ONE mapper for both hosts — and the one place `ended` stops being an error.
@@ -302,10 +303,7 @@ export const LiveViewWebView = forwardRef<LiveViewHandle, LiveViewProps>(functio
   const statsPrevRef = useRef<{ total: number; tsMs: number } | null>(null)
   const captureAssemblerRef = useRef(new LiveCaptureAssembler())
   const snapshotBrokerRef = useRef(new SnapshotBroker())
-  const captureWaiterRef = useRef<{
-    resolve: (v: { mime: string; base64: string }) => void
-    reject: (err: Error) => void
-  } | null>(null)
+  const captureWaiterRef = useRef<LiveCaptureWait | null>(null)
 
 /** How long the injected `fit` keeps looking for the embed's API. */
 const FIT_RETRY_MS = 100
@@ -728,17 +726,15 @@ go();})(); true;`
       goLive: (): void => inject({ kind: 'goLive' }),
       timelineWarm: (epochMs: number): void => inject({ kind: 'timelineWarm', epochMs }),
       startLiveCapture: (): void => inject({ kind: 'startLiveCapture' }),
-      stopLiveCapture: (): Promise<{ mime: string; base64: string }> =>
-        new Promise((resolve, reject) => {
-          captureWaiterRef.current = { resolve, reject }
-          inject({ kind: 'stopLiveCapture' })
-          setTimeout(() => {
-            if (captureWaiterRef.current?.reject === reject) {
-              captureWaiterRef.current = null
-              reject(new Error('capture timeout'))
-            }
-          }, 15_000)
-        }),
+      stopLiveCapture: (): Promise<{ mime: string; base64: string }> => {
+        const wait = createLiveCaptureWait(undefined, () => {
+          if (captureWaiterRef.current === wait) captureWaiterRef.current = null
+          log.warn('live:capture', 'stop timed out waiting for the embed', { deviceId })
+        })
+        captureWaiterRef.current = wait
+        inject({ kind: 'stopLiveCapture' })
+        return wait.promise
+      },
       captureSnapshot: () =>
         snapshotBrokerRef.current.request((id) => inject({ kind: 'snapshot', id })),
       // The host bar's recovery control — see `LiveViewHandle.retry`.
@@ -996,6 +992,7 @@ go();})(); true;`
     }
     const cap = parseLiveCapturePayload(raw)
     if (cap) {
+      captureWaiterRef.current?.touch()
       const result = captureAssemblerRef.current.push(cap)
       if (result) {
         const waiter = captureWaiterRef.current
@@ -1003,8 +1000,10 @@ go();})(); true;`
         if (result.kind === 'complete') {
           waiter?.resolve({ mime: result.mime, base64: result.base64 })
         } else if (waiter) {
+          log.warn('live:capture', 'embed reported a capture error', { deviceId, reason: result.message })
           waiter.reject(new Error(result.message))
         } else {
+          log.warn('live:capture', 'embed reported a capture error while recording', { deviceId, reason: result.message })
           onLiveCaptureError?.(result.message)
         }
       }

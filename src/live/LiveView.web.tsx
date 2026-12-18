@@ -34,6 +34,7 @@ import { useScreenWakeLock } from './use-screen-wake-lock.js'
 import { playbackCommandToMessage } from './live-control-map.js'
 import type { PipStartResult } from './pip-request.js'
 import { LiveCaptureAssembler, parseLiveCapturePayload } from './live-capture-protocol.js'
+import { createLiveCaptureWait, type LiveCaptureWait } from './live-capture-wait.js'
 import { SnapshotBroker, parseSnapshotPayload } from './frame-snapshot-protocol.js'
 // ONE mapper for both hosts — and the one place `ended` stops being an error.
 import { mapRecState } from './rec-state.js'
@@ -126,10 +127,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
   mutedRef.current = muted
   const captureAssemblerRef = useRef(new LiveCaptureAssembler())
   const snapshotBrokerRef = useRef(new SnapshotBroker())
-  const captureWaiterRef = useRef<{
-    resolve: (v: { mime: string; base64: string }) => void
-    reject: (err: Error) => void
-  } | null>(null)
+  const captureWaiterRef = useRef<LiveCaptureWait | null>(null)
 
   // The embed's 1 Hz stream-debug sample and its diagnostics — the SAME router
   // the native host uses (`embed-log-route.ts`). Without it the PWA's status
@@ -166,6 +164,7 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
     }
     const cap = parseLiveCapturePayload(data)
     if (cap) {
+      captureWaiterRef.current?.touch()
       const result = captureAssemblerRef.current.push(cap)
       if (result) {
         const waiter = captureWaiterRef.current
@@ -173,8 +172,10 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
         if (result.kind === 'complete') {
           waiter?.resolve({ mime: result.mime, base64: result.base64 })
         } else if (waiter) {
+          log.warn('live:capture', 'embed reported a capture error', { deviceId, reason: result.message })
           waiter.reject(new Error(result.message))
         } else {
+          log.warn('live:capture', 'embed reported a capture error while recording', { deviceId, reason: result.message })
           onLiveCaptureError?.(result.message)
         }
       }
@@ -367,17 +368,15 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
       timelineWarm: (epochMs: number): void =>
         postCommand(playbackCommandToMessage({ kind: 'timelineWarm', epochMs })),
       startLiveCapture: (): void => postCommand(playbackCommandToMessage({ kind: 'startLiveCapture' })),
-      stopLiveCapture: (): Promise<{ mime: string; base64: string }> =>
-        new Promise((resolve, reject) => {
-          captureWaiterRef.current = { resolve, reject }
-          postCommand(playbackCommandToMessage({ kind: 'stopLiveCapture' }))
-          setTimeout(() => {
-            if (captureWaiterRef.current?.reject === reject) {
-              captureWaiterRef.current = null
-              reject(new Error('capture timeout'))
-            }
-          }, 15_000)
-        }),
+      stopLiveCapture: (): Promise<{ mime: string; base64: string }> => {
+        const wait = createLiveCaptureWait(undefined, () => {
+          if (captureWaiterRef.current === wait) captureWaiterRef.current = null
+          log.warn('live:capture', 'stop timed out waiting for the embed', { deviceId })
+        })
+        captureWaiterRef.current = wait
+        postCommand(playbackCommandToMessage({ kind: 'stopLiveCapture' }))
+        return wait.promise
+      },
       captureSnapshot: () =>
         snapshotBrokerRef.current.request((id) =>
           postCommand(playbackCommandToMessage({ kind: 'snapshot', id })),
