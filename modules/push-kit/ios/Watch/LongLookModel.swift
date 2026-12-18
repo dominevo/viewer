@@ -33,6 +33,8 @@ final class LongLookModel: ObservableObject {
   @Published private(set) var board = WatchTileBoard(tiles: [])
   @Published private(set) var panePictures: [String: CGImage] = [:]
   @Published private(set) var thumbnails: [String: CGImage] = [:]
+  /// Decoded GIF frames per tile, within the watch budget; one frame when the animation was over it.
+  @Published private(set) var gifFrames: [String: [CGImage]] = [:]
   @Published var selected: String?
   @Published private(set) var title = ""
   @Published private(set) var detail = ""
@@ -62,7 +64,7 @@ final class LongLookModel: ObservableObject {
   /// A tile's own picture, else the still it borrows (a GIF or a clip), else its thumbnail while the pane picture is
   /// on its way, else nothing.
   func picture(of tile: MediaTile) -> CGImage? {
-    panePictures[tile.id] ?? tile.posterID.flatMap { panePictures[$0] } ?? thumbnails[tile.id]
+    panePictures[tile.id] ?? gifFrames[tile.id]?.first ?? tile.posterID.flatMap { panePictures[$0] } ?? thumbnails[tile.id]
   }
 
   func thumbnail(of tile: MediaTile) -> CGImage? {
@@ -134,6 +136,14 @@ final class LongLookModel: ObservableObject {
 
   /// A still that came as a thumbnail gets its pane-sized picture the first time it is selected.
   func upgradePane(_ id: String) {
+    // A GIF is fetched the first time it is selected; a failed one is retried by a tap, not by selecting it again.
+    if let tile = tiles.tile(id: id), WatchTilePolicy.fetchesOnSelection(tile.kind), board.begin(id) {
+      fetches[id] = Task { [weak self] in
+        await self?.requestGif(tile)
+        self?.fetches[id] = nil
+      }
+      return
+    }
     guard let tile = tiles.tile(id: id), tile.kind == .otherStill, state(of: id) == .ready,
       panePictures[id] == nil, !upgrading.contains(id)
     else { return }
@@ -169,6 +179,7 @@ final class LongLookModel: ObservableObject {
   /// The effect half of a fetch: the tile was claimed (`.loading`) by the caller; the board decides the outcome. A
   /// pane upgrade (`claimed: false`) never touches the board: its tile is already shown, and a failure keeps it.
   private func request(_ tile: MediaTile, width: Int? = nil, claimed: Bool = true) async {
+    if tile.kind == .gif { return await requestGif(tile) }
     guard let item = tile.item else { return }
     let path = item.path
     let width = width ?? WatchTilePolicy.openWidth(for: tile.kind)
@@ -203,5 +214,33 @@ final class LongLookModel: ObservableObject {
     }
   }
 
+  /// A GIF tile (already claimed): fetched at the pane width, decoded within the watch budget. A fetch failure leaves
+  /// the poster; an animation over budget, or whose frames do not decode, shows its first frame.
+  private func requestGif(_ tile: MediaTile) async {
+    guard let item = tile.item else { return }
+    let path = item.path
+    let width = WatchTilePolicy.openWidth(for: tile.kind)
+    let result = await WatchHub.shared.authorized(maxBody: item.byteCap) { base, token in
+      WatchHubWire.mediaRequest(hub: base, token: token, path: path, width: width)
+    }
+    if Task.isCancelled { return }
+    switch result {
+    case .unpaired: board.finish(tile.id, .unpaired)
+    case .unreachable: board.finish(tile.id, .unreachable)
+    case .oversize: board.finish(tile.id, .oversize)
+    case .response(let data, let http):
+      var frames: [CGImage] = []
+      if (200..<300).contains(http.statusCode) {
+        frames = await Self.decodeGif(data)
+        if Task.isCancelled { return }
+        if !frames.isEmpty { gifFrames[tile.id] = frames }
+      }
+      board.finish(tile.id, .body(status: http.statusCode, decodable: !frames.isEmpty))
+      log.notice("media gif status \(http.statusCode, privacy: .public) frames \(frames.count, privacy: .public)")
+    }
+  }
+
   nonisolated private static func decode(_ data: Data) async -> DecodedStill? { LongLookImages.decode(data) }
+
+  nonisolated private static func decodeGif(_ data: Data) async -> [CGImage] { LongLookImages.decodeGif(data) }
 }

@@ -37,7 +37,7 @@ final class WatchLongLookTests: XCTestCase {
     let fetched = model.tiles.filter { WatchTilePolicy.fetchesAtOpen($0.kind) }.map(\.id)
     XCTAssertEqual(fetched, ["m0", "m2"])
     // Live is shown but never fetched at open: it waits for a tap (a swipe or a grid never wakes a camera).
-    for tile in model.tiles where !WatchTilePolicy.fetchesAtOpen(tile.kind) && tile.kind != .live {
+    for tile in model.tiles where !WatchTilePolicy.fetchesAtOpen(tile.kind) && tile.kind != .live && tile.kind != .gif {
       XCTAssertEqual(WatchTilePolicy.initialState(for: tile.kind), .disabled)
     }
     XCTAssertFalse(WatchTilePolicy.fetchesAtOpen(.live))
@@ -195,6 +195,28 @@ final class WatchLongLookTests: XCTestCase {
     // The same facts as they arrive in the mirrored notification's userInfo.
     let info: [AnyHashable: Any] = [PushKitUserInfo.delivery: ["sentAt": 1_900_000.0, "ttl": 30.0]]
     XCTAssertTrue(WatchLongLook.isMissed(facts: DeliveryHandOver.facts(fromUserInfo: info), now: now))
+  }
+
+  func testAGifIsShownOnTheWatchFetchedOnSelectionAtThePaneWidth() {
+    XCTAssertTrue(WatchTilePolicy.isShownOnWatch(.gif))
+    XCTAssertEqual(WatchTilePolicy.initialState(for: .gif), .idle)
+    XCTAssertFalse(WatchTilePolicy.fetchesAtOpen(.gif), "a GIF waits for its first selection")
+    XCTAssertTrue(WatchTilePolicy.fetchesOnSelection(.gif))
+    XCTAssertFalse(WatchTilePolicy.fetchesOnSelection(.still))
+    XCTAssertFalse(WatchTilePolicy.fetchesOnSelection(.clip))
+    XCTAssertEqual(WatchTilePolicy.openWidth(for: .gif), WatchHubWire.StillWidth.pane)
+    XCTAssertFalse(WatchTilePolicy.isShownOnWatch(.clip))
+    XCTAssertFalse(WatchTilePolicy.isShownOnWatch(.audio))
+  }
+
+  func testGifFramePlanKeepsAnimationsWithinBudgetAndFallsBackToOneFrame() throws {
+    let plan = try XCTUnwrap(WatchTilePolicy.gifFramePlan(frameCount: 60, width: 480, height: 270))
+    XCTAssertEqual(plan.frameIndices.count, GifDecodePlan.maxFrames)
+    XCTAssertLessThanOrEqual(plan.decodedBytes(width: 480, height: 270), WatchTilePolicy.gifWatchByteBudget)
+    XCTAssertNil(WatchTilePolicy.gifFramePlan(frameCount: 1, width: 480, height: 270), "one frame is a still")
+    XCTAssertNil(WatchTilePolicy.gifFramePlan(frameCount: 0, width: 480, height: 270))
+    XCTAssertNil(
+      WatchTilePolicy.gifFramePlan(frameCount: 30, width: 4000, height: 4000), "over the watch budget: frame 0 only")
   }
 
   func testStillsAskForThePaneWidthAndOtherStillsForAThumbnail() throws {

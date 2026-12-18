@@ -21,6 +21,26 @@ enum LongLookImages {
     return decode(source)
   }
 
+  /// The frames of an animated GIF, planned by the shared `GifDecodePlan` and held to the watch's byte budget. An
+  /// animation over the budget (or one that does not decode in full) gives its first frame; empty only when the data is
+  /// not an image at all.
+  static func decodeGif(_ data: Data) -> [CGImage] {
+    guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
+    else { return [] }
+    let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+    let width = properties?[kCGImagePropertyPixelWidth] as? Int ?? 0
+    let height = properties?[kCGImagePropertyPixelHeight] as? Int ?? 0
+    if width > 0, height > 0,
+      let plan = WatchTilePolicy.gifFramePlan(frameCount: CGImageSourceGetCount(source), width: width, height: height)
+    {
+      let frames = plan.frameIndices.compactMap { index in
+        thumbnail(source, index: index, maxPixels: plan.maxPixelSize)
+      }
+      if frames.count == plan.frameIndices.count { return frames }
+    }
+    return decode(source).map { [$0.pane] } ?? []
+  }
+
   static func decode(fileURL: URL) -> DecodedStill? {
     let scoped = fileURL.startAccessingSecurityScopedResource()
     defer { if scoped { fileURL.stopAccessingSecurityScopedResource() } }
@@ -37,13 +57,13 @@ enum LongLookImages {
   }
 
   /// ImageIO decodes straight to the target size, so a large JPEG never exists as a full bitmap in memory.
-  private static func thumbnail(_ source: CGImageSource, maxPixels: Int) -> CGImage? {
+  private static func thumbnail(_ source: CGImageSource, index: Int = 0, maxPixels: Int) -> CGImage? {
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
       kCGImageSourceCreateThumbnailWithTransform: true,
       kCGImageSourceShouldCacheImmediately: true,
       kCGImageSourceThumbnailMaxPixelSize: maxPixels,
     ]
-    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    return CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary)
   }
 }

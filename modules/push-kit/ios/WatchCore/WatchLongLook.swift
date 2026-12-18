@@ -28,10 +28,26 @@ public enum WatchTileState: Equatable {
 }
 
 public enum WatchTilePolicy {
-  /// The kinds this build shows: stills, fetched when the long look opens, and live, which waits for a tap. GIF, clip
-  /// and audio arrive in later phases; until then they stay in the strip, dimmed, and nothing is requested for them.
+  /// The kinds this build shows: stills, fetched when the long look opens, live, which waits for a tap, and GIF,
+  /// fetched on its first selection. Clip and audio arrive in later phases; until then they stay in the strip, dimmed,
+  /// and nothing is requested for them.
   public static func isShownOnWatch(_ kind: MediaTileKind) -> Bool {
-    kind == .still || kind == .otherStill || kind == .live
+    kind == .still || kind == .otherStill || kind == .live || kind == .gif
+  }
+
+  /// A tile fetched the first time it is selected, never at open: a swipe past it costs nothing.
+  public static func fetchesOnSelection(_ kind: MediaTileKind) -> Bool { kind == .gif }
+
+  /// Decoded bytes the watch holds for one animation: under the phone extension's 24 MB, enough for a full 30 frames
+  /// of a 480 x 270 hub-resized GIF (about 15.5 MB).
+  public static let gifWatchByteBudget = 16 * 1024 * 1024
+
+  /// The frames to decode for an animation, or nil when it is shown as frame 0 only: a single frame is a still, and a
+  /// plan whose decoded size is over the watch budget is never decoded in full.
+  public static func gifFramePlan(frameCount: Int, width: Int, height: Int) -> GifDecodePlan? {
+    guard frameCount > 1 else { return nil }
+    let plan = GifDecodePlan(sourceFrameCount: frameCount, width: width, height: height)
+    return plan.decodedBytes(width: width, height: height) <= gifWatchByteBudget ? plan : nil
   }
 
   /// A tile that is fetched when the long look opens (the lazy kinds wait for their first selection; live waits for a
@@ -68,7 +84,7 @@ public enum WatchTilePolicy {
   /// is selected. nil for a kind with no `?w=`.
   public static func openWidth(for kind: MediaTileKind) -> Int? {
     switch kind {
-    case .still: return WatchHubWire.StillWidth.pane
+    case .still, .gif: return WatchHubWire.StillWidth.pane
     case .otherStill: return WatchHubWire.StillWidth.thumbnail
     default: return nil
     }
