@@ -49,15 +49,23 @@ export function WatchProbeSheet({ open, onClose }: { readonly open: boolean; rea
     let cancelled = false
     void import('dominevo-push-kit').then(async (kit: Kit) => {
       if (cancelled) return
-      setState(await kit.activateWatchProbe())
+      // Subscribe BEFORE activating: activation completes asynchronously and its watch-state event may arrive
+      // before activateWatchProbe resolves. Events seen before the first state are replayed onto it.
+      const early: unknown[] = []
+      let activated = false
       unsubscribe = kit.subscribeWatchProbeResults((body) => {
         // The watch's reachability and install state change after activation answered: the sheet follows them.
+        if (!activated) early.push(body)
         setState((previous) => applyWatchState(previous, body))
         const result = parseProbeResult(body)
         if (result === null) return
         log.info(WATCH_PROBE_SCOPE, formatProbeResult(result))
         setResults((previous) => [...previous.filter((entry) => entry.id !== result.id), result])
       })
+      const initial = await kit.activateWatchProbe()
+      activated = true
+      if (cancelled) return
+      setState(early.reduce<WatchProbeState | null>((state, body) => applyWatchState(state, body), initial))
     })
     return () => {
       cancelled = true
