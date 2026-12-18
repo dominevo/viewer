@@ -29,7 +29,12 @@ import { useScreenActive } from '../hooks/use-screen-active.js'
 import { useCardSnapshotWidth } from '../hooks/use-responsive.js'
 import { SnapshotImage } from './camera/SnapshotImage.js'
 import { MotionBorder } from './camera/MotionBorder.js'
-import { CARD_FOOTER_HEIGHT, staleChipCompact } from './camera-card-metrics.js'
+import {
+  CARD_FOOTER_HEIGHT,
+  CARD_REFRESH_CHIP_SIZE,
+  CARD_TOP_LEFT_GAP,
+  staleChipCompact,
+} from './camera-card-metrics.js'
 import { CameraCardActions } from './CameraCardActions.js'
 import { CameraStatusDot } from './camera/CameraStatusDot.js'
 import { isLiveEdge, shouldRequestSnapshot, type TileCameraState } from './camera/tile-snapshot-gate.js'
@@ -336,9 +341,9 @@ function makeStyles(colors: ColorTokens) {
       right: SPACING.sm,
     },
     refreshChip: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
+      width: CARD_REFRESH_CHIP_SIZE,
+      height: CARD_REFRESH_CHIP_SIZE,
+      borderRadius: CARD_REFRESH_CHIP_SIZE / 2,
       backgroundColor: withAlpha(colors.mediaBlack, 0.35),
       alignItems: 'center',
       justifyContent: 'center',
@@ -350,7 +355,7 @@ function makeStyles(colors: ColorTokens) {
       left: SPACING.sm,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
+      gap: CARD_TOP_LEFT_GAP,
     },
     staleChip: {
       flexDirection: 'row',

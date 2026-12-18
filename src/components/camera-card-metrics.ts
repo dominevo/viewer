@@ -24,13 +24,21 @@ export const CARD_FOOTER_HEIGHT = CARD_ACTION_BAR_HEIGHT + 2 * SPACING.md
 export const CARD_ACTION_PILL_WIDTH = 3 * CARD_ACTION_WIDTH + 2 * GLASS_BAR.padX + GLASS_BAR.edge
 /** The inset of every chip pinned to the picture's corners. */
 export const CARD_PICTURE_INSET = SPACING.sm
-/** The top-left row at its widest: refresh chip (24) + gap (4) + stale chip with a three-character age. */
-export const CARD_TOP_LEFT_FULL_WIDTH = 24 + 4 + 52
+/** The refresh-in-flight chip's side. */
+export const CARD_REFRESH_CHIP_SIZE = 24
+/** The gap between the chips of the top-left row. */
+export const CARD_TOP_LEFT_GAP = 4
+/** An ESTIMATE of the stale chip with a three-character age ("59m"): clock + age + padding. */
+export const CARD_STALE_CHIP_FULL_ESTIMATE = 52
+/** The top-left row at its widest: refresh chip + gap + the full stale chip. */
+export const CARD_TOP_LEFT_FULL_WIDTH =
+  CARD_REFRESH_CHIP_SIZE + CARD_TOP_LEFT_GAP + CARD_STALE_CHIP_FULL_ESTIMATE
 
 /**
  * Whether the stale chip must drop its age and show only the clock: true when the card's measured
  * width leaves less room left of the action pill than the full top-left row needs. Unmeasured
- * (`null`) keeps the full chip.
+ * (`null`) keeps the full chip. With the current tokens (inset 4, pill 142, gap 4, row 80) the
+ * cutoff is a card narrower than 234 pt.
  */
 export function staleChipCompact(cardWidth: number | null): boolean {
   if (cardWidth === null) return false

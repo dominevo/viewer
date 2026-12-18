@@ -17,7 +17,10 @@ import {
   CARD_ACTION_BAR_HEIGHT,
   CARD_ACTION_HIT,
   CARD_ACTION_WIDTH,
+  CARD_ACTION_PILL_WIDTH,
   CARD_FOOTER_HEIGHT,
+  CARD_PICTURE_INSET,
+  CARD_TOP_LEFT_FULL_WIDTH,
   staleChipCompact,
 } from '../camera-card-metrics.js'
 import { SPACING } from '../../theme/tokens.js'
@@ -108,6 +111,14 @@ describe('camera card footer', () => {
     expect(staleChipCompact(390)).toBe(false)
     expect(staleChipCompact(217)).toBe(true)
     expect(staleChipCompact(180)).toBe(true)
+  })
+
+  it('the compact cutoff is exact: the row needs inset + pill + gap + its own width', () => {
+    const cutoff =
+      2 * CARD_PICTURE_INSET + CARD_ACTION_PILL_WIDTH + SPACING.sm + CARD_TOP_LEFT_FULL_WIDTH
+    expect(cutoff).toBe(234)
+    expect(staleChipCompact(cutoff - 1)).toBe(true)
+    expect(staleChipCompact(cutoff)).toBe(false)
   })
 
   it('the favourite heart is in the action pill, with its filled state and label', () => {
