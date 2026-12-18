@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.162',
+    date: '2026-12-18',
+    notes: {
+      en: [
+        'Watch: a room shows its devices like the Devices page, grouped by type.',
+        'Watch: Back returns to the page you came from, not to the home.',
+        'Watch: a device that groups others opens a page with its parts (needs a hub update).',
+      ],
+      it: [
+        'Watch: una stanza mostra i dispositivi come la pagina Dispositivi, per tipo.',
+        'Watch: Indietro torna alla pagina da cui arrivi, non alla home.',
+        'Watch: un dispositivo che ne raggruppa altri apre una pagina con le sue parti (serve un aggiornamento hub).',
+      ],
+    },
+  },
+  {
     version: '0.1.161',
     date: '2026-12-18',
     notes: {
