@@ -31,6 +31,12 @@ final class WatchFavouritesModel: ObservableObject {
   /// The list to show: the phone's with the unacknowledged edits on top.
   var ids: [Int] { state.merged(now: Self.now) }
 
+  /// The cameras the phone renamed, by device id (persisted with the list).
+  var names: [Int: String] { state.names }
+
+  /// The name to draw for a tile: the phone's override for a camera, else the hub's.
+  func displayName(_ tile: WatchTile) -> String { WatchCameraNames.display(tile, names: state.names) }
+
   func isFavourite(_ deviceId: Int) -> Bool { state.isFavourite(deviceId, now: Self.now) }
 
   func toggle(_ deviceId: Int) {

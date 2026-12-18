@@ -1,0 +1,103 @@
+import XCTest
+
+@testable import PushKitCore
+@testable import WatchCore
+
+final class WatchHomeLayoutTests: XCTestCase {
+  private func cameraTile(id: Int, name: String, kind: String = "camera") -> WatchTile {
+    WatchTile(
+      ref: .device(id), authority: id, kind: kind, name: name, stateText: "", value: nil, tone: .muted, guarded: false,
+      primary: nil, primaryGated: false)
+  }
+
+  // MARK: names
+
+  func testNamesAbsentMeansNoOverrides() {
+    XCTAssertEqual(WatchCameraNames.decode(["kind": "watch-favourites", "ids": [1]]), [:])
+    XCTAssertEqual(WatchCameraNames.decode(["names": "nope"]), [:])
+  }
+
+  func testNamesDecodeKeepsValidEntriesAndIgnoresMalformedOnes() {
+    let body: [String: Any] = [
+      "names": ["12": "Porch", "x": "Bad key", "-3": "Negative", "7": 5, "8": "   ", "9": "  Garage  "] as [String: Any]
+    ]
+    XCTAssertEqual(WatchCameraNames.decode(body), [12: "Porch", 9: "Garage"])
+  }
+
+  func testDisplayOverridesOnlyCameras() {
+    let names = [4: "Porch", 5: "Lamp name"]
+    XCTAssertEqual(WatchCameraNames.display(cameraTile(id: 4, name: "Cam 4"), names: names), "Porch")
+    XCTAssertEqual(WatchCameraNames.display(cameraTile(id: 3, name: "Cam 3"), names: names), "Cam 3")
+    XCTAssertEqual(WatchCameraNames.display(cameraTile(id: 5, name: "Lamp", kind: "light"), names: names), "Lamp")
+    XCTAssertEqual(WatchCameraNames.display(deviceId: 4, fallback: "Cam 4", names: names), "Porch")
+    XCTAssertEqual(WatchCameraNames.display(deviceId: 9, fallback: "Cam 9", names: names), "Cam 9")
+  }
+
+  func testSnapshotCarriesNamesAndStatePersistsThem() throws {
+    let body: [String: Any] = ["kind": "watch-favourites", "ids": [1], "names": ["1": "Porch"]]
+    let snapshot = try XCTUnwrap(WatchFavourites.decode(body))
+    XCTAssertEqual(snapshot.names, [1: "Porch"])
+    var state = WatchFavouritesState()
+    state.receive(snapshot, now: 10)
+    let round = try JSONDecoder().decode(WatchFavouritesState.self, from: JSONEncoder().encode(state))
+    XCTAssertEqual(round.names, [1: "Porch"])
+    // A newer list without the map clears the overrides (the phone renamed the camera back).
+    state.receive(WatchFavouritesSnapshot(ids: [1], applied: []), now: 11)
+    XCTAssertEqual(state.names, [:])
+  }
+
+  func testStateStoredBeforeNamesStillDecodes() throws {
+    let old = Data(#"{"ids":[1,2],"received":true,"pending":[],"hub":"h"}"#.utf8)
+    let state = try JSONDecoder().decode(WatchFavouritesState.self, from: old)
+    XCTAssertEqual(state.ids, [1, 2])
+    XCTAssertEqual(state.names, [:])
+  }
+
+  // MARK: filter
+
+  func testFilterFallsBackWhenKindLeft() {
+    XCTAssertEqual(WatchDeviceFilter.effective(selected: "light", present: ["light", "lock"]), "light")
+    XCTAssertNil(WatchDeviceFilter.effective(selected: "fan", present: ["light", "lock"]))
+    XCTAssertNil(WatchDeviceFilter.effective(selected: nil, present: ["light"]))
+  }
+
+  func testFilterPickingTogglesAndIsOfferedOnlyWithChoice() {
+    XCTAssertEqual(WatchDeviceFilter.picking("light", selected: nil), "light")
+    XCTAssertEqual(WatchDeviceFilter.picking("lock", selected: "light"), "lock")
+    XCTAssertNil(WatchDeviceFilter.picking("light", selected: "light"))
+    XCTAssertFalse(WatchDeviceFilter.offered(present: ["light"]))
+    XCTAssertTrue(WatchDeviceFilter.offered(present: ["light", "lock"]))
+  }
+
+  // MARK: pan
+
+  func testPanIsZeroAtOrBelowOneX() {
+    XCTAssertEqual(WatchPan(x: 30, y: -20).clamped(zoom: 1, width: 100, height: 80), .zero)
+    XCTAssertEqual(WatchPan(x: 30, y: -20).clamped(zoom: 0.9, width: 100, height: 80), .zero)
+  }
+
+  func testPanClampsToTheZoomedPictureBounds() {
+    // Overflow per side = size * (zoom - 1) / 2: zoom 2 on 100x80 gives 50 and 40.
+    XCTAssertEqual(WatchPan(x: 500, y: -500).clamped(zoom: 2, width: 100, height: 80), WatchPan(x: 50, y: -40))
+    XCTAssertEqual(WatchPan(x: 20, y: -10).clamped(zoom: 2, width: 100, height: 80), WatchPan(x: 20, y: -10))
+    XCTAssertEqual(WatchPan(x: 500, y: 0).clamped(zoom: 3, width: 100, height: 80), WatchPan(x: 100, y: 0))
+  }
+
+  func testDragAddsToTheStartAndClamps() {
+    let start = WatchPan(x: 40, y: 0)
+    let moved = WatchPan.dragged(from: start, translation: (x: 30, y: 10), zoom: 2, width: 100, height: 80)
+    XCTAssertEqual(moved, WatchPan(x: 50, y: 10))
+  }
+
+  func testShrinkingZoomPullsAnOldPanBackInside() {
+    XCTAssertEqual(WatchPan(x: 100, y: 0).clamped(zoom: 1.5, width: 100, height: 80), WatchPan(x: 25, y: 0))
+  }
+
+  // MARK: sections
+
+  func testGridHoldsFourSectionsAndSettingsIsSeparate() {
+    XCTAssertEqual(WatchHomeSection.gridSections, [.favourites, .cameras, .rooms, .devices])
+    XCTAssertFalse(WatchHomeSection.gridSections.contains(.settings))
+    XCTAssertEqual(Set(WatchHomeSection.allCases.map(\.symbol)).count, 5)
+  }
+}

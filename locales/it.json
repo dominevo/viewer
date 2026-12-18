@@ -5558,6 +5558,9 @@
         "unauthorized": "Non disponibile per questo orologio. Apri su iPhone",
         "favourite": "Aggiungi ai preferiti",
         "unfavourite": "Rimuovi dai preferiti",
+        "resetFilter": "Reimposta",
+        "diagnostics": "Diagnostica",
+        "filtered": "Filtro: {{kind}}",
         "kind": {
           "light": "Luci",
           "switch": "Interruttori",

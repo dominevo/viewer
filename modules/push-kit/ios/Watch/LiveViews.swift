@@ -45,11 +45,6 @@ private struct LiveOverlay: View {
         Text(notice).font(.caption2).multilineTextAlignment(.center).padding(4)
           .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
       }
-      if live.phase == .playing {
-        Text(MediaText.text(.live)).font(.system(size: 9, weight: .bold)).padding(.horizontal, 4)
-          .background(Color.red, in: Capsule()).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-          .padding(4)
-      }
     }
   }
 
@@ -62,25 +57,58 @@ private struct LiveOverlay: View {
   }
 }
 
-/// Edge-to-edge live with the Digital Crown on the zoom (1x to 3x; above 1.5x the hub is asked for the larger picture)
-/// and the push-to-talk button. The long look's Crown stays the system's; this screen takes it.
+/// Full-screen live (planning#1342): the picture full width at the top (safe area ignored), a fixed bar under it with
+/// only Listen and Talk. The Digital Crown zooms (1x to 3x; above 1.5x the hub is asked for the larger picture); a drag
+/// pans a zoomed picture, clamped to its bounds and reset when the zoom returns to 1. The long look's Crown stays the
+/// system's; this screen takes it.
 struct LiveFullScreenView: View {
   @ObservedObject var live: WatchLiveModel
   @ObservedObject var talk: WatchTalkModel
   @ObservedObject var listen: WatchListenModel
   @State private var zoom = 1.0
+  @State private var pan = WatchPan.zero
+  /// The pan the running drag started from.
+  @State private var panStart: WatchPan?
 
   var body: some View {
-    ZStack(alignment: .bottom) {
-      Color.black.ignoresSafeArea()
-      LivePicture(image: live.frame, dimmed: live.phase != .playing)
-        .scaleEffect(zoom)
+    VStack(spacing: 0) {
+      GeometryReader { proxy in
+        let width = Double(proxy.size.width)
+        let height = Double(proxy.size.height)
+        ZStack {
+          Color.black
+          LivePicture(image: live.frame, dimmed: live.phase != .playing)
+            .scaleEffect(zoom)
+            .offset(x: pan.x, y: pan.y)
+          LiveOverlay(live: live)
+        }
+        .frame(width: proxy.size.width, height: proxy.size.height)
         .clipped()
-      LiveOverlay(live: live)
-      HStack(alignment: .bottom, spacing: 4) {
+        .contentShape(Rectangle())
+        .gesture(
+          DragGesture(minimumDistance: 4)
+            .onChanged { drag in
+              guard zoom > 1 else { return }
+              let start = panStart ?? pan
+              panStart = start
+              pan = WatchPan.dragged(
+                from: start, translation: (Double(drag.translation.width), Double(drag.translation.height)), zoom: zoom,
+                width: width, height: height)
+            }
+            .onEnded { _ in panStart = nil }
+        )
+        .onChange(of: zoom) { _, value in
+          // The overflow shrinks with the zoom: an old offset is pulled back inside, and 1x resets it.
+          pan = pan.clamped(zoom: value, width: width, height: height)
+        }
+      }
+      .ignoresSafeArea(edges: [.top, .horizontal])
+      HStack(alignment: .center, spacing: 4) {
         if live.audio != nil || listen.wanted { ListenButton(live: live, talk: talk, listen: listen) }
         if WatchTalkText.offersTalk(talk.phase) { TalkButton(talk: talk) }
       }
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 2)
     }
     .focusable()
     .digitalCrownRotation($zoom, from: 1, through: WatchLiveWire.maxZoom, by: 0.05, sensitivity: .medium)

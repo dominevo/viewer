@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// The watch's home (planning#1242 S2): four vertical pages scrolled with the Digital Crown (favourites, cameras, rooms,
-/// devices) and a gear that opens the diagnostics. A page draws only what the hub answered; not-yet-known is a spinner.
+/// The watch's home (planning#1342): a NavigationStack whose root is a 2-column grid of section blocks (favourites,
+/// cameras, rooms, devices) and a full-width settings block. Each section is a pushed page with the standard back;
+/// a section's own settings sit in its top-right corner (the devices filter), the app's settings in the Settings
+/// section. Every list is lazy. A page draws only what the hub answered; not-yet-known is a spinner.
 struct WatchHomeView: View {
   @StateObject private var model = WatchHomeModel()
   @ObservedObject private var favourites = WatchFavouritesModel.shared
@@ -33,22 +35,19 @@ struct WatchHomeView: View {
 
   var body: some View {
     NavigationStack {
-      TabView {
-        FavouritesPage(model: model, favourites: favourites)
-        CamerasPage(model: model, favourites: favourites)
-        RoomsPage(model: model, favourites: favourites)
-        DevicesPage(model: model, favourites: favourites)
-      }
-      .tabViewStyle(.verticalPage)
-      .navigationDestination(item: $linkedDevice) { id in
-        LinkedDevicePage(model: model, favourites: favourites, deviceId: id)
-      }
-      .toolbar {
-        ToolbarItem(placement: .topBarTrailing) {
-          NavigationLink { DiagnosticsView() } label: { Image(systemName: "gearshape") }
-            .accessibilityLabel(WatchHomeText.text(.settings))
+      HomeGrid()
+        .navigationDestination(for: WatchHomeSection.self) { section in
+          switch section {
+          case .favourites: FavouritesPage(model: model, favourites: favourites)
+          case .cameras: CamerasPage(model: model, favourites: favourites)
+          case .rooms: RoomsPage(model: model, favourites: favourites)
+          case .devices: DevicesPage(model: model, favourites: favourites)
+          case .settings: SettingsPage()
+          }
         }
-      }
+        .navigationDestination(item: $linkedDevice) { id in
+          LinkedDevicePage(model: model, favourites: favourites, deviceId: id)
+        }
     }
     .tileConfirmSheet(model.controller)
     .sheet(item: $liveSession, onDismiss: { liveSession?.end() }) { session in
@@ -82,17 +81,78 @@ struct WatchHomeView: View {
   }
 }
 
-/// The row of the device a complication opened: the same row as the pages, so its own tap is the only thing that runs.
+// MARK: Grid
+
+private func sectionTitle(_ section: WatchHomeSection) -> String {
+  switch section {
+  case .favourites: return WatchHomeText.text(.favourites)
+  case .cameras: return WatchHomeText.text(.cameras)
+  case .rooms: return WatchHomeText.text(.rooms)
+  case .devices: return WatchHomeText.text(.devices)
+  case .settings: return WatchHomeText.text(.settings)
+  }
+}
+
+/// A block of the grid: the section's symbol over its name.
+private struct SectionBlock: View {
+  let symbol: String
+  let title: String
+
+  var body: some View {
+    VStack(spacing: 4) {
+      Image(systemName: symbol).font(.title3).foregroundStyle(Color.accentColor)
+      Text(title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+    }
+    .frame(maxWidth: .infinity, minHeight: 64)
+    .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+  }
+}
+
+private struct HomeGrid: View {
+  private let columns = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
+
+  var body: some View {
+    ScrollView {
+      LazyVGrid(columns: columns, spacing: 6) {
+        ForEach(WatchHomeSection.gridSections) { section in
+          NavigationLink(value: section) { SectionBlock(symbol: section.symbol, title: sectionTitle(section)) }
+            .buttonStyle(.plain)
+        }
+      }
+      NavigationLink(value: WatchHomeSection.settings) {
+        SectionBlock(symbol: WatchHomeSection.settings.symbol, title: sectionTitle(.settings))
+      }
+      .buttonStyle(.plain)
+      .padding(.top, 6)
+    }
+    .padding(.horizontal, 4)
+  }
+}
+
+/// The app's own settings section: the diagnostics for now.
+private struct SettingsPage: View {
+  var body: some View {
+    List {
+      NavigationLink { DiagnosticsView() } label: {
+        Label(WatchHomeText.text(.diagnostics), systemImage: "stethoscope")
+      }
+    }
+    .navigationTitle(WatchHomeText.text(.settings))
+  }
+}
+
+/// The row of the device a complication opened: the same row as the pages, so its own swipes are the only thing that
+/// runs.
 private struct LinkedDevicePage: View {
   @ObservedObject var model: WatchHomeModel
   @ObservedObject var favourites: WatchFavouritesModel
   let deviceId: Int
 
   var body: some View {
-    ScrollView {
+    List {
       if let tile = model.pool.tile(deviceId) {
         TileRow(controller: model.controller, tile: tile, favourites: favourites)
-          .padding(.horizontal, 4)
       }
     }
   }
@@ -120,36 +180,55 @@ final class WatchFullScreenLive: Identifiable {
 
 // MARK: Pages
 
-/// A page's chrome: its title, then a notice for what is not a list, else the content.
+/// A page's chrome: its title in the navigation bar, then a notice for what is not a list, else the content. The rows
+/// live in a `List` (lazy, swipe actions); `grid` draws the content as a lazy two-column grid instead.
 private struct PageFrame<Content: View>: View {
   @ObservedObject var model: WatchHomeModel
   let title: String
   let emptyText: String
   let state: WatchPageState
+  var grid = false
   @ViewBuilder let content: Content
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 8) {
-        Text(title).font(.headline)
-        switch state {
-        case .loading: ProgressView().frame(maxWidth: .infinity)
-        case .rows: content
-        case .empty: notice(emptyText)
-        case .unauthorized: notice(WatchHomeText.text(.unauthorized), symbol: "iphone")
-        case .notPaired: notice(WatchText.text(.pairWatch), symbol: "iphone")
-        case .unreachable(let failure):
-          notice(WatchText.text(.homeUnreachable), symbol: "wifi.exclamationmark")
-          if let failure {
-            Text(WatchNetText.reason(failure.kind, code: failure.code)).font(.caption2).foregroundStyle(Color.secondary)
-            if let hint = WatchNetText.hint(failure.kind) {
-              Text(hint).font(.caption2).foregroundStyle(Color.secondary)
+    Group {
+      switch state {
+      case .rows:
+        if grid {
+          ScrollView {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+              content
             }
+            .padding(.horizontal, 4)
           }
-          Button(WatchRowText.text(.retry)) { model.refresh() }
+        } else {
+          List { content }
+        }
+      default:
+        ScrollView {
+          VStack(alignment: .leading, spacing: 8) { notices }.padding(.horizontal, 4)
         }
       }
-      .padding(.horizontal, 4)
+    }
+    .navigationTitle(title)
+  }
+
+  @ViewBuilder private var notices: some View {
+    switch state {
+    case .loading: ProgressView().frame(maxWidth: .infinity)
+    case .rows: EmptyView()
+    case .empty: notice(emptyText)
+    case .unauthorized: notice(WatchHomeText.text(.unauthorized), symbol: "iphone")
+    case .notPaired: notice(WatchText.text(.pairWatch), symbol: "iphone")
+    case .unreachable(let failure):
+      notice(WatchText.text(.homeUnreachable), symbol: "wifi.exclamationmark")
+      if let failure {
+        Text(WatchNetText.reason(failure.kind, code: failure.code)).font(.caption2).foregroundStyle(Color.secondary)
+        if let hint = WatchNetText.hint(failure.kind) {
+          Text(hint).font(.caption2).foregroundStyle(Color.secondary)
+        }
+      }
+      Button(WatchRowText.text(.retry)) { model.refresh() }
     }
   }
 
@@ -202,6 +281,7 @@ private struct CamerasPage: View {
   }
 }
 
+/// The rooms as blocks: a tap opens the room's device list. The symbol is generic until the hub gives the room icon.
 private struct RoomsPage: View {
   @ObservedObject var model: WatchHomeModel
   @ObservedObject var favourites: WatchFavouritesModel
@@ -210,12 +290,13 @@ private struct RoomsPage: View {
     let list = model.sections?.rooms ?? []
     PageFrame(
       model: model, title: WatchHomeText.text(.rooms), emptyText: WatchHomeText.text(.emptyRooms),
-      state: WatchHomePage.state(load: model.load, answered: model.sections != nil, rowCount: list.count)
+      state: WatchHomePage.state(load: model.load, answered: model.sections != nil, rowCount: list.count), grid: true
     ) {
       ForEach(list) { room in
         NavigationLink { RoomDetail(model: model, favourites: favourites, room: room) } label: {
-          Label(room.name, systemImage: "square.split.bottomrightquarter").font(.footnote).lineLimit(1)
+          SectionBlock(symbol: "square.split.bottomrightquarter.fill", title: room.name)
         }
+        .buttonStyle(.plain)
       }
     }
   }
@@ -239,14 +320,15 @@ private struct RoomDetail: View {
 private struct DevicesPage: View {
   @ObservedObject var model: WatchHomeModel
   @ObservedObject var favourites: WatchFavouritesModel
-  @State private var kind: String?
+  @State private var selected: String?
+  @State private var picking = false
 
   var body: some View {
     let ids = model.sections?.devices ?? []
     let tiles = WatchHomeRows.tiles(ids: ids, pool: model.pool)
     let present = WatchDeviceKinds.groups(tiles).map(\.kind)
     // A kind that left the list (the filter outlived its devices) falls back to every kind.
-    let active = kind.flatMap { present.contains($0) ? $0 : nil }
+    let active = WatchDeviceFilter.effective(selected: selected, present: present)
     let groups = WatchDeviceKinds.filtered(tiles, kind: active)
     PageFrame(
       model: model, title: WatchHomeText.text(.devices), emptyText: WatchHomeText.text(.emptyDevices),
@@ -254,15 +336,59 @@ private struct DevicesPage: View {
         load: model.load, answered: model.sections != nil && WatchHomeRows.answered(ids: ids, pool: model.pool),
         rowCount: tiles.count)
     ) {
-      if present.count > 1 {
-        Picker(WatchHomeText.text(.kindFilter), selection: $kind) {
-          Text(WatchHomeText.text(.allKinds)).tag(String?.none)
-          ForEach(present, id: \.self) { Text(WatchHomeText.text(.kind($0))).tag(Optional($0)) }
+      if let active {
+        HStack {
+          Text(WatchHomeText.text(.filtered(kind: active))).font(.caption2).foregroundStyle(Color.secondary).lineLimit(1)
+          Spacer(minLength: 2)
+          Button(WatchHomeText.text(.resetFilter)) { selected = nil }.buttonStyle(.bordered).controlSize(.mini)
         }
+        .listRowBackground(Color.clear)
       }
       ForEach(groups) { group in
-        Text(WatchHomeText.text(.kind(group.kind))).font(.caption2.weight(.semibold)).foregroundStyle(Color.secondary)
-        rows(group.tiles, model: model, favourites: favourites)
+        Section(WatchHomeText.text(.kind(group.kind))) { rows(group.tiles, model: model, favourites: favourites) }
+      }
+    }
+    .toolbar {
+      if WatchDeviceFilter.offered(present: present) {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button { picking = true } label: {
+            Image(systemName: active == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+          }
+          .accessibilityLabel(WatchHomeText.text(.kindFilter))
+        }
+      }
+    }
+    .sheet(isPresented: $picking) {
+      KindFilterSheet(present: present, selected: $selected, dismiss: { picking = false })
+    }
+  }
+}
+
+/// The kind selection: a standard list with a checkmark on the chosen kind; "All" clears it.
+private struct KindFilterSheet: View {
+  let present: [String]
+  @Binding var selected: String?
+  let dismiss: () -> Void
+
+  var body: some View {
+    NavigationStack {
+      List {
+        row(WatchHomeText.text(.allKinds), kind: nil)
+        ForEach(present, id: \.self) { row(WatchHomeText.text(.kind($0)), kind: $0) }
+      }
+      .navigationTitle(WatchHomeText.text(.kindFilter))
+    }
+  }
+
+  private func row(_ title: String, kind: String?) -> some View {
+    Button {
+      selected = kind.flatMap { WatchDeviceFilter.picking($0, selected: selected) }
+      dismiss()
+    } label: {
+      HStack {
+        Text(title)
+        Spacer()
+        if selected == kind { Image(systemName: "checkmark") }
       }
     }
   }

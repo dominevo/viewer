@@ -87,16 +87,22 @@ final class WatchRowController: ObservableObject {
 
 // MARK: Views
 
-/// One row: the kind's symbol, the name, the state line and the pill. `favourites` adds the star of the home pages; a
-/// camera's row opens its live view.
+/// One row (planning#1342). A home row (`favourites` given, inside a `List`) is tall, shows the full name over two lines
+/// and the state line under it, and carries no buttons: the leading swipe toggles the favourite, the trailing swipe runs
+/// the tile's primary action (through the same `controller.tap`, so confirm / needs-input / local / gated behave as the
+/// pill did), the long press offers both. A favourite has an accent outline. Without `favourites` (the long look's
+/// stack) the row keeps its pill. A camera's row opens its live view.
 struct TileRow: View {
   @ObservedObject var controller: WatchRowController
+  @ObservedObject private var store = WatchFavouritesModel.shared
   let tile: WatchTile
   var favourites: WatchFavouritesModel?
 
   var body: some View {
     let look = WatchRowText.look(of: tile, phase: controller.phase(of: tile))
-    VStack(alignment: .leading, spacing: 2) {
+    let deviceId: Int? = { if case .device(let id) = tile.ref { return id } else { return nil } }()
+    let isFavourite = deviceId.map { favourites?.isFavourite($0) ?? false } ?? false
+    let row = VStack(alignment: .leading, spacing: 2) {
       HStack(spacing: 6) {
         if tile.isCamera && controller.onOpenLive != nil {
           Button { controller.tap(tile) } label: { info(look) }.buttonStyle(.plain)
@@ -104,21 +110,58 @@ struct TileRow: View {
           info(look)
         }
         Spacer(minLength: 2)
-        pill(look.pill)
-        if let favourites, case .device(let id) = tile.ref { star(favourites, id: id) }
+        if favourites == nil { pill(look.pill) } else if look.pill == .spinner { ProgressView() }
       }
       if controller.phoneHint == tile.id {
         Text(WatchRowText.text(.openOnPhone)).font(.caption2).foregroundStyle(Color.secondary)
       }
     }
+    if let favourites, let deviceId {
+      row
+        .padding(.vertical, 6)
+        .listRowBackground(RowBackground(favourite: isFavourite))
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+          Button { favourites.toggle(deviceId) } label: {
+            Image(systemName: isFavourite ? "star.slash.fill" : "star.fill")
+          }
+          .tint(Color.yellow)
+          .accessibilityLabel(WatchHomeText.text(isFavourite ? .unfavourite : .favourite))
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+          if let label = actionLabel(look.pill) {
+            Button { controller.tap(tile) } label: { Text(label) }.tint(Color.accentColor)
+          }
+        }
+        .contextMenu {
+          Button { favourites.toggle(deviceId) } label: {
+            Label(WatchHomeText.text(isFavourite ? .unfavourite : .favourite), systemImage: isFavourite ? "star.slash" : "star")
+          }
+          if let label = actionLabel(look.pill) { Button(label) { controller.tap(tile) } }
+        }
+    } else {
+      row
+    }
+  }
+
+  private func actionLabel(_ pill: WatchRowLook.Pill) -> String? {
+    switch pill {
+    case .action(let label): return label
+    case .retry: return WatchRowText.text(.retry)
+    case .none, .spinner: return nil
+    }
   }
 
   private func info(_ look: WatchRowLook) -> some View {
     HStack(spacing: 6) {
-      Image(systemName: TileSymbol.name(for: tile.kind)).font(.footnote)
-        .foregroundStyle(TileTone.color(tile.tone)).frame(width: 18)
-      VStack(alignment: .leading, spacing: 0) {
-        Text(tile.name).font(.footnote.weight(.semibold)).lineLimit(1)
+      if tile.isCamera {
+        RowThumbnail(symbol: TileSymbol.name(for: tile.kind), tint: TileTone.color(tile.tone), image: nil)
+      } else {
+        Image(systemName: TileSymbol.name(for: tile.kind)).font(.footnote)
+          .foregroundStyle(TileTone.color(tile.tone)).frame(width: 18)
+      }
+      VStack(alignment: .leading, spacing: 1) {
+        Text(store.displayName(tile)).font(.footnote.weight(.semibold)).lineLimit(2)
+          .fixedSize(horizontal: false, vertical: true)
         Text(look.line).font(.caption2).foregroundStyle(TileTone.color(look.tone)).lineLimit(1)
       }
     }
@@ -137,12 +180,39 @@ struct TileRow: View {
     Button { controller.tap(tile) } label: { Text(label).font(.caption2).lineLimit(1) }
       .buttonStyle(.bordered).controlSize(.mini).tint(Color.accentColor)
   }
+}
 
-  private func star(_ favourites: WatchFavouritesModel, id: Int) -> some View {
-    let on = favourites.isFavourite(id)
-    return Button { favourites.toggle(id) } label: { Image(systemName: on ? "star.fill" : "star").font(.caption2) }
-      .buttonStyle(.plain).foregroundStyle(on ? Color.yellow : Color.secondary)
-      .accessibilityLabel(WatchHomeText.text(on ? .unfavourite : .favourite))
+/// A home row's card: a favourite is outlined with the accent colour.
+private struct RowBackground: View {
+  let favourite: Bool
+
+  var body: some View {
+    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.12))
+      .overlay {
+        if favourite { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.accentColor, lineWidth: 2) }
+      }
+  }
+}
+
+/// The fixed leading slot of a camera row: the kind symbol now; a hub snapshot drops into `image` later without moving
+/// anything.
+struct RowThumbnail: View {
+  static let size: CGFloat = 40
+  let symbol: String
+  let tint: Color
+  let image: CGImage?
+
+  var body: some View {
+    ZStack {
+      RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.black.opacity(0.4))
+      if let image {
+        Image(decorative: image, scale: 1).resizable().scaledToFill()
+      } else {
+        Image(systemName: symbol).font(.footnote).foregroundStyle(tint)
+      }
+    }
+    .frame(width: Self.size, height: Self.size)
+    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
   }
 }
 
@@ -156,7 +226,7 @@ struct TileConfirmSheet: View {
     let action = tile.primary?.label ?? ""
     ScrollView {
       VStack(spacing: 6) {
-        Text(WatchRowText.text(.confirmQuestion(action: action, device: tile.name))).font(.headline)
+        Text(WatchRowText.text(.confirmQuestion(action: action, device: WatchFavouritesModel.shared.displayName(tile)))).font(.headline)
           .multilineTextAlignment(.center)
         Text(WatchRowText.consequence(of: tile)).font(.footnote).foregroundStyle(Color.secondary)
           .multilineTextAlignment(.center)

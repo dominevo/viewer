@@ -1,0 +1,102 @@
+import Foundation
+
+/// The pure half of the watch home's grid layout (planning#1342): the sections of the grid, the device-kind filter state,
+/// the renamed-camera map the phone sends, and the pan maths of the full-screen live. No UI, no clock.
+
+// MARK: Sections
+
+/// One block of the home grid. Each is a pushed page; settings is the app's own section (diagnostics live there).
+public enum WatchHomeSection: String, CaseIterable, Identifiable, Equatable {
+  case favourites, cameras, rooms, devices, settings
+
+  public var id: String { rawValue }
+
+  /// The 2-column grid holds the first four; settings spans the full width under them.
+  public static let gridSections: [WatchHomeSection] = [.favourites, .cameras, .rooms, .devices]
+
+  public var symbol: String {
+    switch self {
+    case .favourites: return "star.fill"
+    case .cameras: return "video.fill"
+    case .rooms: return "square.split.bottomrightquarter.fill"
+    case .devices: return "switch.2"
+    case .settings: return "gearshape.fill"
+    }
+  }
+}
+
+// MARK: Devices filter
+
+/// The kind selection of the devices page (held in a sheet). `selected` may name a kind that left the list.
+public enum WatchDeviceFilter {
+  /// The kind that really narrows the list: the selection if some tile still has it, else every kind (nil).
+  public static func effective(selected: String?, present: [String]) -> String? {
+    guard let selected, present.contains(selected) else { return nil }
+    return selected
+  }
+
+  /// Picking the kind already selected clears it; any other kind replaces it.
+  public static func picking(_ kind: String, selected: String?) -> String? { selected == kind ? nil : kind }
+
+  /// The filter is worth offering only when there is more than one kind to choose between.
+  public static func offered(present: [String]) -> Bool { present.count > 1 }
+}
+
+// MARK: Renamed cameras
+
+/// The camera names the phone keeps locally (`names` of the favourites message): only renamed cameras are in it.
+public enum WatchCameraNames {
+  /// Absent or not a map = no overrides. An entry with a non-numeric key, a negative id, a non-string or a blank name
+  /// is ignored; the rest stay.
+  public static func decode(_ body: [String: Any]) -> [Int: String] {
+    guard let raw = body["names"] as? [String: Any] else { return [:] }
+    var out: [Int: String] = [:]
+    for (key, value) in raw {
+      guard let id = Int(key), id >= 0, let name = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+        !name.isEmpty
+      else { continue }
+      out[id] = name
+    }
+    return out
+  }
+
+  /// The name to draw for a tile: the phone's override for a device, else the hub's own.
+  public static func display(_ tile: WatchTile, names: [Int: String]) -> String {
+    guard case .device(let id) = tile.ref, tile.isCamera, let override = names[id] else { return tile.name }
+    return override
+  }
+
+  /// The name of a device the caller only has an id and a fallback for (a live title).
+  public static func display(deviceId: Int, fallback: String, names: [Int: String]) -> String { names[deviceId] ?? fallback }
+}
+
+// MARK: Pan
+
+/// The pan of a zoomed live picture, in points.
+public struct WatchPan: Equatable {
+  public var x: Double
+  public var y: Double
+
+  public static let zero = WatchPan(x: 0, y: 0)
+
+  public init(x: Double, y: Double) {
+    self.x = x
+    self.y = y
+  }
+
+  /// A zoomed picture of `width` x `height` overflows its frame by `size * (zoom - 1)` in total, half on each side: the
+  /// offset stays within that. At zoom 1 (or below) there is nothing to pan.
+  public func clamped(zoom: Double, width: Double, height: Double) -> WatchPan {
+    guard zoom > 1 else { return .zero }
+    let maxX = width * (zoom - 1) / 2
+    let maxY = height * (zoom - 1) / 2
+    return WatchPan(x: min(max(x, -maxX), maxX), y: min(max(y, -maxY), maxY))
+  }
+
+  /// The pan after a drag of `translation` from the pan the drag began at, clamped to the zoomed picture.
+  public static func dragged(
+    from start: WatchPan, translation: (x: Double, y: Double), zoom: Double, width: Double, height: Double
+  ) -> WatchPan {
+    WatchPan(x: start.x + translation.x, y: start.y + translation.y).clamped(zoom: zoom, width: width, height: height)
+  }
+}

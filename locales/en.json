@@ -5558,6 +5558,9 @@
         "unauthorized": "Not available for this watch. Open on iPhone",
         "favourite": "Add to favourites",
         "unfavourite": "Remove from favourites",
+        "resetFilter": "Reset",
+        "diagnostics": "Diagnostics",
+        "filtered": "Filtered: {{kind}}",
         "kind": {
           "light": "Lights",
           "switch": "Switches",

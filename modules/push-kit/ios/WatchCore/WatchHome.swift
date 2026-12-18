@@ -35,11 +35,14 @@ public struct WatchFavouritesSnapshot: Equatable {
   public let ids: [Int]
   public let applied: [String]
   public let hub: String
+  /// The cameras the phone renamed, by device id; empty = no overrides.
+  public let names: [Int: String]
 
-  public init(ids: [Int], applied: [String], hub: String = "") {
+  public init(ids: [Int], applied: [String], hub: String = "", names: [Int: String] = [:]) {
     self.ids = ids
     self.applied = applied
     self.hub = hub
+    self.names = names
   }
 }
 
@@ -53,12 +56,28 @@ public struct WatchFavouritesState: Equatable, Codable {
   public private(set) var pending: [WatchFavouriteEdit]
   /// The hub the held list belongs to.
   public private(set) var hub: String
+  /// The phone's camera-name overrides, kept next to the list.
+  public private(set) var names: [Int: String]
 
-  public init(ids: [Int] = [], received: Bool = false, pending: [WatchFavouriteEdit] = [], hub: String = "") {
+  public init(
+    ids: [Int] = [], received: Bool = false, pending: [WatchFavouriteEdit] = [], hub: String = "",
+    names: [Int: String] = [:]
+  ) {
     self.ids = ids
     self.received = received
     self.pending = pending
     self.hub = hub
+    self.names = names
+  }
+
+  /// A state stored before the names existed decodes with no overrides.
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    ids = try c.decode([Int].self, forKey: .ids)
+    received = try c.decode(Bool.self, forKey: .received)
+    pending = try c.decode([WatchFavouriteEdit].self, forKey: .pending)
+    hub = try c.decode(String.self, forKey: .hub)
+    names = try c.decodeIfPresent([Int: String].self, forKey: .names) ?? [:]
   }
 
   /// The phone's list replaces the held one; the edits it names as handled are acknowledged and leave. An edit made
@@ -67,6 +86,7 @@ public struct WatchFavouritesState: Equatable, Codable {
     ids = snapshot.ids
     received = true
     hub = snapshot.hub
+    names = snapshot.names
     let applied = Set(snapshot.applied)
     pending = pending.filter { !applied.contains($0.id) && $0.hub == snapshot.hub }
     expire(now: now)
@@ -117,7 +137,7 @@ public enum WatchFavourites {
     let ids = raw.compactMap { ($0 as? NSNumber).flatMap { $0 === kCFBooleanTrue || $0 === kCFBooleanFalse ? nil : $0.intValue } }
     return WatchFavouritesSnapshot(
       ids: ids.filter { $0 >= 0 }, applied: (body["applied"] as? [Any] ?? []).compactMap { $0 as? String },
-      hub: body["hub"] as? String ?? "")
+      hub: body["hub"] as? String ?? "", names: WatchCameraNames.decode(body))
   }
 
   /// What the watch queues for the phone.
@@ -289,7 +309,8 @@ public enum WatchHomeText {
   public enum Label: Equatable {
     case favourites, cameras, rooms, devices, settings, loading, allKinds, kindFilter
     case emptyFavourites, emptyCameras, emptyRooms, emptyDevices, emptyRoom
-    case unauthorized, favourite, unfavourite
+    case unauthorized, favourite, unfavourite, resetFilter, diagnostics
+    case filtered(kind: String)
     case kind(String)
   }
 
@@ -312,6 +333,10 @@ public enum WatchHomeText {
     case .unauthorized: return t("watch.home.unauthorized")
     case .favourite: return t("watch.home.favourite")
     case .unfavourite: return t("watch.home.unfavourite")
+    case .resetFilter: return t("watch.home.resetFilter")
+    case .diagnostics: return t("watch.home.diagnostics")
+    case .filtered(let kind):
+      return NativeText.text("watch.home.filtered", ["kind": text(.kind(kind), preferredLanguages: preferredLanguages)], preferredLanguages: preferredLanguages)
     case .kind(let kind): return t("watch.home.kind.\(WatchDeviceKinds.normalised(kind))")
     }
   }
