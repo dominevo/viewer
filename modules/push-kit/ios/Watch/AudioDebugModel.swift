@@ -145,7 +145,12 @@ final class AudioDebugModel: ObservableObject {
       do {
         try await session.activate()
         // The page picked its own category above; the shared session only keeps the books so the deactivation is its.
-        LiveAudioSession.adopt(Self.holder)
+        // A live view that opened during the activation wins: the test does not run under it.
+        guard LiveAudioSession.adopt(Self.holder) else {
+          throw AudioDebugFailure.session(WatchAudioDebugText.text(.liveViewOpen))
+        }
+      } catch let failure as AudioDebugFailure {
+        throw failure
       } catch {
         throw AudioDebugFailure.session(Self.describe(error))
       }
