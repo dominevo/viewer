@@ -19,7 +19,9 @@ export type PlaybackCommand =
       offsetMs: number
       profile?: string
     }
-  | { kind: 'seek'; epochMs: number }
+  // `stepId`: set when the seek IS a ±jog press (`lib/step-trace.ts`), so the page
+  // logs what follows under the press's id, as `stepFrame` does.
+  | { kind: 'seek'; epochMs: number; stepId?: string }
   // `dragId` names the scrub gesture (`ui-library/playback/scrub-drag-id`) — optional, carried
   // through to its commit so the hub and the app's own logs join without
   // depending on either clock.
@@ -114,7 +116,10 @@ export function playbackCommandToScript(cmd: PlaybackCommand): string {
         return cmd.profile !== undefined
           ? `window.__dominevoEmbed.playClip(${cmd.deviceId},${JSON.stringify(cmd.clipId)},${JSON.stringify(cmd.provider)},${Math.max(0, Math.round(cmd.offsetMs))},${JSON.stringify(cmd.profile)})`
           : `window.__dominevoEmbed.playClip(${cmd.deviceId},${JSON.stringify(cmd.clipId)},${JSON.stringify(cmd.provider)},${Math.max(0, Math.round(cmd.offsetMs))})`
-      case 'seek': return `window.__dominevoEmbed.seek(${cmd.epochMs})`
+      case 'seek':
+        return cmd.stepId !== undefined
+          ? `window.__dominevoEmbed.seek(${cmd.epochMs},${JSON.stringify(cmd.stepId)})`
+          : `window.__dominevoEmbed.seek(${cmd.epochMs})`
       case 'scrubStart':
         return cmd.dragId !== undefined
           ? `window.__dominevoEmbed.scrubStart(${JSON.stringify(cmd.dragId)})`
@@ -167,7 +172,7 @@ export type PlaybackCommandMessage =
       readonly offsetMs: number
       readonly profile?: string
     }
-  | { readonly kind: 'seek'; readonly value: number }
+  | { readonly kind: 'seek'; readonly value: number; readonly stepId?: string }
   | { readonly kind: 'scrubStart'; readonly dragId?: string }
   | { readonly kind: 'scrubTo'; readonly value: number; readonly m?: 'fine' | 'coarse'; readonly v?: number }
   | { readonly kind: 'scrubEnd'; readonly value: number }
@@ -194,7 +199,10 @@ export function playbackCommandToMessage(cmd: PlaybackCommand): PlaybackCommandM
       } as const
       return cmd.profile !== undefined ? { ...base, profile: cmd.profile } : base
     }
-    case 'seek': return { kind: 'seek', value: cmd.epochMs }
+    case 'seek':
+      return cmd.stepId !== undefined
+        ? { kind: 'seek', value: cmd.epochMs, stepId: cmd.stepId }
+        : { kind: 'seek', value: cmd.epochMs }
     case 'scrubStart':
       return cmd.dragId !== undefined ? { kind: 'scrubStart', dragId: cmd.dragId } : { kind: 'scrubStart' }
     case 'scrubTo':

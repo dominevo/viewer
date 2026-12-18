@@ -68,7 +68,8 @@ function rateRows(root: HTMLElement): readonly HTMLElement[] {
   expect(chip).not.toBeNull()
   fireEvent.click(chip as Element)
   // Portalled to the window on every platform (planning#1337).
-  return [...document.body.querySelectorAll('[role="menuitem"]')] as HTMLElement[]
+  // The jog-step rows share the menu; this spec is about the speed ladder.
+  return [...document.body.querySelectorAll('[role="menuitem"]:not([data-testid^="playback-bar-jog-level-option"])')] as HTMLElement[]
 }
 
 const labels = (rows: readonly HTMLElement[]): readonly string[] =>

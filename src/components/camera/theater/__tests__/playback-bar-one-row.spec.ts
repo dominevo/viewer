@@ -161,7 +161,7 @@ describe('what the bar draws at a phone width', () => {
   for (const width of [390, 375]) {
     it(`${width} pt paused: all five buttons are drawn (-10, frame back, play, frame forward, +10)`, () => {
       const root = mountBar(width)
-      for (const label of ['−10s', '+10s', 'Previous frame', 'Next frame']) expect(has(root, label), label).toBe(true)
+      for (const label of ['Back 10 seconds', 'Forward 10 seconds', 'Previous frame', 'Next frame']) expect(has(root, label), label).toBe(true)
     })
   }
 
@@ -174,8 +174,8 @@ describe('what the bar draws at a phone width', () => {
 
   it('playing at 375 pt: -10, play, +10 and no frame steps', () => {
     const root = mountBar(375, { paused: false })
-    expect(has(root, '−10s')).toBe(true)
-    expect(has(root, '+10s')).toBe(true)
+    expect(has(root, 'Back 10 seconds')).toBe(true)
+    expect(has(root, 'Forward 10 seconds')).toBe(true)
     expect(has(root, 'Previous frame')).toBe(false)
   })
 
@@ -217,7 +217,7 @@ describe('a held clip', () => {
     const onClipPrev = vi.fn()
     const onClipNext = vi.fn()
     const root = mountBar(390, { clipHeld: true, onClipPrev, onClipNext })
-    expect(has(root, '−10s')).toBe(false)
+    expect(has(root, 'Back 10 seconds')).toBe(false)
     fireEvent.click(root.querySelector('[aria-label="Previous clip"]')!)
     fireEvent.click(root.querySelector('[aria-label="Next clip"]')!)
     expect(onClipPrev).toHaveBeenCalledTimes(1)

@@ -138,7 +138,6 @@ import { useStreamFullscreen } from '../hooks/use-stream-fullscreen.js'
 import { useTheaterOrientation } from '../hooks/use-theater-orientation.js'
 import {
   jogBaseFor,
-  jogTarget,
   resolveInitialSeekAction,
   selectActiveEpoch,
   selectPlaybackStatus,
@@ -150,6 +149,8 @@ import {
 import { evaluateDivergence } from '../recording/position-divergence.js'
 import { log } from '../lib/logger.js'
 import { noteStepCommand, stepLog, stepTracer, type StepKind } from '../lib/step-trace.js'
+import { jogTargetBy } from '../recording/jog-level.js'
+import { useJogLevelStore } from '../store/jog-level-store.js'
 import { inPipReturnWindow } from '../live/pip-return-clock.js'
 import { useSystemPip } from '../live/use-system-pip.js'
 import { shouldShowOverlayPlayPause } from './camera-detail/overlay-play-pause.js'
@@ -731,6 +732,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
   const stepDeviceRef = useRef(deviceId)
   stepDeviceRef.current = deviceId
   const sinkSeekCountRef = useRef(0)
+  // The press id of the ±jog whose `onSeek` is running right now; null otherwise.
+  const jogSeekIdRef = useRef<string | null>(null)
   const lastEmbedStateRef = useRef<string | null>(null)
 
   const sink = useMemo<PlaybackControlSink>(
@@ -747,7 +750,8 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
           epochMs,
           hasPlayer: liveRef.current != null,
         })
-        liveRef.current?.seek(epochMs)
+        // A seek that IS a ±jog press carries the press's id to the page.
+        liveRef.current?.seek(epochMs, jogSeekIdRef.current ?? undefined)
       },
       // Return to live = REMOUNT the player (fresh WebView → fresh embed → a new
       // WebRTC session at the live edge, killing the old recorded feeder so its
@@ -2852,18 +2856,19 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
     }),
     [wallShowing, streamFailed, playerState, playerReason, onRetryStream],
   )
-  // ±10s jog routes THROUGH the machine (re-arms the seek anchor so the reconcile
+  // The jog (the device's chosen level, 10 s by default) routes THROUGH the machine (re-arms the seek anchor so the reconcile
   // holds the new position) rather than a raw imperative seek. The jog BASE is
   // the playhead, but during a settling seek the playhead can briefly be null —
   // fall back to the indicator's active epoch (seek preview) so the jog never
   // silently no-ops. Debug logging lets on-device captures show exactly why a
   // jog resolved to null when it does.
+  const jogLevelMs = useJogLevelStore((s) => s.levelMs)
   const jog = useCallback(
     (dir: 1 | -1, kind: StepKind) => {
       const press = stepTracer.begin(kind)
       const active = selectActiveEpoch(playback.state)
       const base = jogBaseFor(playback.state.selectionAnchor !== null, playback.state.playhead, active)
-      const target = jogTarget(base, dir)
+      const target = jogTargetBy(base, dir, jogLevelMs)
       const jogData = {
         recPaused,
         playhead: playback.state.playhead,
@@ -2880,7 +2885,12 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         return
       }
       const seeksBefore = sinkSeekCountRef.current
-      onSeek(target, 'timeline')
+      jogSeekIdRef.current = press.id
+      try {
+        onSeek(target, 'timeline')
+      } finally {
+        jogSeekIdRef.current = null
+      }
       // A seek the machine swallowed (its commit dedupe) never reaches the
       // player: the count says so here, beside the press.
       stepLog('machine-decision', deviceId, press, {
@@ -2888,7 +2898,7 @@ export function CameraDetailScreen({ deviceId, initialSeekMs }: CameraDetailScre
         machineSeeks: sinkSeekCountRef.current - seeksBefore,
       })
     },
-    [playback, onSeek, recPaused, deviceId],
+    [playback, onSeek, recPaused, deviceId, jogLevelMs],
   )
   const onJogBack = useCallback(() => jog(-1, 'jog-back'), [jog])
   const onJogForward = useCallback(() => jog(1, 'jog-forward'), [jog])

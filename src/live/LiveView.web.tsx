@@ -351,7 +351,10 @@ export const LiveView = forwardRef<LiveViewHandle, LiveViewProps>(function LiveV
             ...(profile === undefined ? {} : { profile }),
           }),
         ),
-      seek: (epochMs: number): void => postCommand(playbackCommandToMessage({ kind: 'seek', epochMs })),
+      seek: (epochMs: number, stepId?: string): void =>
+        postCommand(
+          playbackCommandToMessage(stepId === undefined ? { kind: 'seek', epochMs } : { kind: 'seek', epochMs, stepId }),
+        ),
       scrubStart: (dragId?: string): void =>
         postCommand(playbackCommandToMessage({ kind: 'scrubStart', dragId })),
       scrubTo: (epochMs: number, m?: 'fine' | 'coarse', v?: number): void =>

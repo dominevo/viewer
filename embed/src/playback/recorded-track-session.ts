@@ -125,6 +125,15 @@ export const ACK_LOG_MS = 250
 /** The most often a presented epoch is reported to the host. */
 export const PRESENTED_REPORT_MS = 200
 
+/**
+ * Whether a presented frame is reported now. Inside a step window (`everyFrame`,
+ * planning#1295) every frame is, so the log shows how the player plays out a
+ * paused prefix; outside it the report is throttled to {@link PRESENTED_REPORT_MS}.
+ */
+export function presentedReportDue(nowMs: number, lastReportMs: number, everyFrame: boolean): boolean {
+  return everyFrame || nowMs - lastReportMs >= PRESENTED_REPORT_MS
+}
+
 /** The rendered-frame callback surface (structurally HTMLVideoElement). */
 export interface RecordedVideoLike {
   requestVideoFrameCallback?(cb: (now: number, metadata?: { readonly rtpTimestamp?: number }) => void): number
@@ -178,6 +187,9 @@ export interface RecordedTrackSessionDeps {
    * callback; otherwise `onPosition` (the send cursor) is all there is.
    */
   readonly onPresented?: (epochMs: number) => void
+  /** True while a step window is open: every presented frame is then reported
+   *  (`presentedReportDue`), not one per {@link PRESENTED_REPORT_MS}. */
+  readonly presentedEveryFrame?: () => boolean
   /** Effective physical tier selected by the live adaptive session. */
   readonly onLiveProfile?: (profile: 'high' | 'mid' | 'low') => void
   /**
@@ -1155,7 +1167,7 @@ export class RecordedTrackSession {
       if (this.disposed || this.begun) return
       const epoch = presentedEpoch(this.presentedAnchor, metadata?.rtpTimestamp)
       const at = Date.now()
-      if (epoch !== null && at - this.lastPresentedAt >= PRESENTED_REPORT_MS) {
+      if (epoch !== null && presentedReportDue(at, this.lastPresentedAt, this.deps.presentedEveryFrame?.() ?? false)) {
         this.lastPresentedAt = at
         this.deps.onPresented?.(epoch)
       }

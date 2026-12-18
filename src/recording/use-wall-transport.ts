@@ -14,11 +14,13 @@
 import { useCallback, useState } from 'react'
 
 import {
-  jogTarget,
   resolveJogBase,
   selectActiveEpoch,
   type PlaybackMachine,
 } from '@dominevo/ui-library/playback'
+
+import { useJogLevelStore } from '../store/jog-level-store.js'
+import { jogTargetBy } from './jog-level.js'
 
 export interface WallTransport {
   readonly rate: number
@@ -50,16 +52,18 @@ export function useWallTransport(
     setRate(next ? 0 : rate)
   }, [paused, rate, setRate])
 
-  // ±10 s. A jog IS a seek, and it goes through the machine's own `seek`.
+  // The device's jog level (10 s by default). A jog IS a seek, and it goes
+  // through the machine's own `seek`.
+  const jogLevelMs = useJogLevelStore((s) => s.levelMs)
   const machineSeek = playback.seek
   const playhead = playback.state.playhead
   const activeEpoch = selectActiveEpoch(playback.state)
   const jog = useCallback(
     (dir: 1 | -1): void => {
-      const target = jogTarget(resolveJogBase(playhead, activeEpoch), dir)
+      const target = jogTargetBy(resolveJogBase(playhead, activeEpoch), dir, jogLevelMs)
       if (target != null) machineSeek(target, 'timeline')
     },
-    [playhead, activeEpoch, machineSeek],
+    [playhead, activeEpoch, machineSeek, jogLevelMs],
   )
   const onJogBack = useCallback(() => jog(-1), [jog])
   const onJogForward = useCallback(() => jog(1), [jog])

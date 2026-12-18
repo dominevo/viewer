@@ -3339,6 +3339,16 @@
       "prevFrame": "Previous frame",
       "nextFrame": "Next frame",
       "speed": "Playback speed",
+      "jogLevel": "Skip step",
+      "jogBack": "Back {{span}}",
+      "jogForward": "Forward {{span}}",
+      "jogSpan": {
+        "s1": "1 second",
+        "s5": "5 seconds",
+        "s10": "10 seconds",
+        "s30": "30 seconds",
+        "m1": "1 minute"
+      },
       "rateUnavailable": "Not available for this camera's clips",
       "stepBackUnavailable": "This camera's clips cannot step backward — the frames behind the picture were never kept",
       "closeMenu": "Close menu"

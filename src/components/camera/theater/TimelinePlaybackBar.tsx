@@ -94,6 +94,8 @@ import {
 import type { RecordMenuAction } from '../../../recording/record-menu.js'
 import type { RecordControlBinding } from '../../../recording/record-control.js'
 import { playbackRateMenuOrder, formatRateLabel } from '../recorded-transport.js'
+import { JOG_LEVELS_MS, jogLevelBadge, type JogLevelMs } from '../../../recording/jog-level.js'
+import { useJogLevelStore } from '../../../store/jog-level-store.js'
 import {
   clipControlDisabled,
   clipRateAllowed,
@@ -317,6 +319,20 @@ export const SLOT_END_TEST_ID = 'playback-bar-slot-end'
 
 /** The speed / quality chip. */
 export const CHIP_TEST_ID = 'playback-bar-chip'
+/** The level drawn on the ↺ / ↻ icons (absent while a clip holds the frame). */
+export const JOG_BADGE_TEST_ID = 'playback-bar-jog-badge'
+/** One row of the chip's jog-level section: `${JOG_LEVEL_OPTION_TEST_ID}-${ms}`. */
+export const JOG_LEVEL_OPTION_TEST_ID = 'playback-bar-jog-level-option'
+
+/** The spoken span of each level (menu rows and the jog buttons' labels). */
+const JOG_SPAN_KEYS: Readonly<Record<JogLevelMs, string>> = {
+  1000: 'v2.playback.jogSpan.s1',
+  5000: 'v2.playback.jogSpan.s5',
+  10000: 'v2.playback.jogSpan.s10',
+  30000: 'v2.playback.jogSpan.s30',
+  60000: 'v2.playback.jogSpan.m1',
+}
+
 /** One row of the chip's quality section: `${QUALITY_OPTION_TEST_ID}-${value}`. */
 export const QUALITY_OPTION_TEST_ID = 'playback-bar-quality-option'
 /** The export split button's caret: Snapshot and Training export. */
@@ -410,6 +426,16 @@ export function TimelinePlaybackBar({
     (mode !== 'live' && servedTier !== undefined && servedTier !== null)
   const chipOffered = rateOffered || qualityOffered || badgeShown
   const chipInteractive = rateOffered || qualityOffered
+  // The jog's step, a third choice in the menu the chip already opens. It never
+  // creates the chip (that would move the bar's layout): it rides one that is there,
+  // and not while a clip holds the frame, where the pair means prev / next clip.
+  const jogLevelOffered = chipInteractive && layout.showJog && !steppingClips
+  const jogLevelMs = useJogLevelStore((s) => s.levelMs)
+  const setJogLevel = useJogLevelStore((s) => s.setLevel)
+  const hydrateJogLevel = useJogLevelStore((s) => s.hydrate)
+  useEffect(() => {
+    void hydrateJogLevel()
+  }, [hydrateJogLevel])
 
   /**
    * What the ROOM allows (`playback-bar-fit.ts`): the row is one row at fixed
@@ -724,8 +750,46 @@ export function TimelinePlaybackBar({
     </Text>
   )
 
-  /** The chip's one menu: speed, then quality — the section nearer the chip last. */
+  /** The jog-level rows, shortest step first (the order of the levels themselves). */
+  const jogLevelRows = (): React.ReactNode =>
+    JOG_LEVELS_MS.map((level) => {
+      const active = level === jogLevelMs
+      const label = t(JOG_SPAN_KEYS[level])
+      return (
+        <Pressable
+          key={level}
+          testID={`${JOG_LEVEL_OPTION_TEST_ID}-${level}`}
+          onPress={() => {
+            hapticTap()
+            setJogLevel(level)
+            closeMenu()
+          }}
+          style={[styles.menuItem, menuPad, active ? { backgroundColor: colors.primary } : null]}
+          accessibilityRole="menuitem"
+          accessibilityState={{ selected: active }}
+          accessibilityLabel={label}
+        >
+          <Text
+            style={[
+              styles.strong,
+              TABULAR,
+              { fontSize: ui.font.sm, color: active ? colors.primaryForeground : colors.foreground },
+            ]}
+          >
+            {label}
+          </Text>
+        </Pressable>
+      )
+    })
+
+  /** The chip's one menu: speed, quality, and the jog step — speed furthest from the chip. */
   const chipRows = (direction: PopoverDirection): React.ReactNode => {
+    const jogSection = jogLevelOffered ? (
+      <React.Fragment key="jog">
+        {sectionHeader('jog-h', t('v2.playback.jogLevel'))}
+        {jogLevelRows()}
+      </React.Fragment>
+    ) : null
     const speed = rateOffered ? (
       <React.Fragment key="speed">
         {sectionHeader('speed-h', t('v2.playback.speed'))}
@@ -742,22 +806,19 @@ export function TimelinePlaybackBar({
         {qualityRows()}
       </React.Fragment>
     ) : null
-    const divider =
-      speed !== null && qualitySection !== null ? (
-        <View key="divider" style={[styles.menuDivider, { backgroundColor: colors.border }]} />
-      ) : null
-    // Speed sits furthest from the chip whichever way the menu opened.
-    return direction === 'up' ? (
+    // Speed sits furthest from the chip whichever way the menu opened, the jog
+    // step nearest to it; a divider between the sections that are there.
+    const upward = [speed, qualitySection, jogSection].filter((section) => section !== null)
+    const sections = direction === 'up' ? upward : [...upward].reverse()
+    return (
       <>
-        {speed}
-        {divider}
-        {qualitySection}
-      </>
-    ) : (
-      <>
-        {qualitySection}
-        {divider}
-        {speed}
+        {sections.map((section, i) => (
+          // eslint-disable-next-line react/no-array-index-key -- a fixed, ordered list of at most three sections
+          <React.Fragment key={i}>
+            {i > 0 ? <View style={[styles.menuDivider, { backgroundColor: colors.border }]} /> : null}
+            {section}
+          </React.Fragment>
+        ))}
       </>
     )
   }
@@ -926,12 +987,19 @@ export function TimelinePlaybackBar({
             ? dir === 'back'
               ? t('v2.clips.previousClip')
               : t('v2.clips.nextClip')
-            : dir === 'back'
-              ? '−10s'
-              : '+10s'
+            : t(dir === 'back' ? 'v2.playback.jogBack' : 'v2.playback.jogForward', {
+                span: t(JOG_SPAN_KEYS[jogLevelMs]),
+              })
         }
       >
         <Glyph size={BAR_GLYPH} color={colors.foreground} />
+        {clip ? null : (
+          <View pointerEvents="none" style={styles.jogBadgeBox}>
+            <Text testID={JOG_BADGE_TEST_ID} style={[styles.jogBadge, TABULAR, { color: colors.foreground }]}>
+              {jogLevelBadge(jogLevelMs)}
+            </Text>
+          </View>
+        )}
       </GlassPressable>
     )
   }
@@ -1233,6 +1301,9 @@ export function TimelinePlaybackBar({
 const styles = StyleSheet.create({
   // The overlay bar's glass layer: the bar's own box, behind its rows.
   dockGlass: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  /** The jog level drawn inside the ↺ / ↻ icon: the icon's own box, no layout of its own. */
+  jogBadgeBox: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  jogBadge: { fontSize: 6, lineHeight: 8, fontWeight: '700' },
   /** A control with nowhere to go — drawn, and visibly not pressable. */
   disabled: { opacity: 0.35 },
   /** Docked over video: no hairline, a gap to the drawer's edge. */

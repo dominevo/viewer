@@ -18,6 +18,8 @@
 
 export const STEP_WATCH_WINDOW_MS = 3000
 export const STEP_WATCH_MAX_LINES = 14
+/** Presented-frame lines per window (`step:frame`), on top of the 14 above. */
+export const STEP_WATCH_MAX_FRAME_LINES = 120
 /** A forward step that lands more than this behind where it started, is a rewind. */
 export const STEP_REWIND_TOLERANCE_MS = 500
 
@@ -39,6 +41,7 @@ interface ActiveStep {
   readonly baseEpochMs: number | null
   readonly basePresentedMs: number | null
   lines: number
+  frameLines: number
   answers: number
   firstPositionMs: number | null
   lastPositionMs: number | null
@@ -79,6 +82,7 @@ export class StepWatch {
       baseEpochMs: this.lastPositionMs,
       basePresentedMs: this.lastPresentedMs,
       lines: 0,
+      frameLines: 0,
       answers: 0,
       firstPositionMs: null,
       lastPositionMs: null,
@@ -95,6 +99,16 @@ export class StepWatch {
       ...context,
     })
     return id
+  }
+
+  /**
+   * A ±jog seek arrived under the host's press id. There is no `dir` on a seek:
+   * it is read from where the pointer was last known to be.
+   */
+  beginSeek(hostId: string, epochMs: number, context: Record<string, unknown> = {}): string {
+    const from = this.lastPositionMs
+    const dir = from === null || epochMs >= from ? 1 : -1
+    return this.begin(hostId, dir, { seekEpochMs: epochMs, ...context })
   }
 
   /** Something went out on the control channel (`t`: the message type). */
@@ -142,6 +156,7 @@ export class StepWatch {
     const step = this.live()
     if (step === null) return
     const first = step.lastPresentedMs === null
+    this.sayFrame(step, epochMs)
     step.lastPresentedMs = epochMs
     const wrong = stepWentWrongWay(step.dir, step.basePresentedMs, epochMs)
     if (first || wrong) {
@@ -193,6 +208,23 @@ export class StepWatch {
       wrongWay:
         stepWentWrongWay(step.dir, step.baseEpochMs, step.lastPositionMs ?? Number.NaN) ||
         stepWentWrongWay(step.dir, step.basePresentedMs, step.lastPresentedMs ?? Number.NaN),
+    })
+  }
+
+  /**
+   * Every frame presented inside the window, with its own cap: the paused
+   * prefix of a step is played out frame by frame and this is what shows how
+   * (at 1x, or dropped). `step:frame` lines are bounded by `STEP_WATCH_MAX_FRAME_LINES`.
+   */
+  private sayFrame(step: ActiveStep, epochMs: number): void {
+    if (step.frameLines >= STEP_WATCH_MAX_FRAME_LINES) return
+    step.frameLines += 1
+    this.deps.emit('step:frame', {
+      tags: { deviceId: this.deps.deviceId },
+      stepId: step.id,
+      sinceMs: this.deps.now() - step.at,
+      epochMs,
+      stepMs: step.lastPresentedMs === null ? null : epochMs - step.lastPresentedMs,
     })
   }
 

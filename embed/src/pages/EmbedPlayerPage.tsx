@@ -202,7 +202,7 @@ declare global {
         offsetMs: number,
         profile?: string,
       ) => void
-      seek: (epochMs: number) => void
+      seek: (epochMs: number, stepId?: string) => void
       // `dragId` names the scrub gesture this call belongs to (optional — see
       // `RecordedTrackSession.begin`/`commit`): joins this page's own
       // diagnostic lines to the host's, and rides the wire on `scrubStart`/
@@ -872,9 +872,11 @@ function EmbedPlayer({
           data: { deviceId: devId, sent },
         })
       },
-      seek: (epochMs) => {
+      seek: (epochMs, stepId) => {
         // Defensive: a malformed command (missing epoch) must be a NO-OP.
         if (!Number.isFinite(epochMs)) return
+        // A ±jog press (planning#1295): its id opens the same watch a frame step does.
+        if (stepId !== undefined) stepWatchRef.current.beginSeek(stepId, epochMs)
         overlayFeed.seek(epochMs)
         // A bare seek (heatmap tap, date change) is "play from here": send it
         // as playRecorded so it carries the PLAYBACK profile — a plain seek
@@ -1046,7 +1048,10 @@ function EmbedPlayer({
           // a completely different recording moment; scrub commits no-oping).
           // `value` is kept as a fallback for any legacy sender.
           case 'seek':
-            api.seek((command.epochMs ?? command.value) as number)
+            api.seek(
+              (command.epochMs ?? command.value) as number,
+              typeof command.stepId === 'string' ? command.stepId : undefined,
+            )
             break
           case 'scrubCommit':
             api.scrubCommit(
@@ -1242,6 +1247,7 @@ function EmbedPlayer({
               emitHost({ type: 'position', positionMs: epochMs })
             },
             // The frame on screen, not the send cursor (planning#728 P2).
+            presentedEveryFrame: () => stepWatchRef.current.activeId() !== null,
             onPresented: (epochMs) => {
               stepWatchRef.current.presented(epochMs)
               overlayFeed.presented(epochMs)

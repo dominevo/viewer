@@ -217,8 +217,9 @@ export interface LiveViewHandle {
    * provider's own default rather than a tier this side invented.
    */
   playClip(clipId: string, provider: string, offsetMs: number, profile?: string): void
-  /** Seek recorded playback to `epochMs`. */
-  seek(epochMs: number): void
+  /** Seek recorded playback to `epochMs`. `stepId` names the ±jog press that
+   *  caused it (`lib/step-trace.ts`) so the page logs under that id. */
+  seek(epochMs: number, stepId?: string): void
   /** Begin a scrub drag (suspend background loading until the scrub settles).
    *  `dragId` names the gesture (`ui-library/playback/scrub-drag-id`) — carried through to its
    *  commit so the hub and the app's own logs can be joined without depending

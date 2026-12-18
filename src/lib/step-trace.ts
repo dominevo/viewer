@@ -81,6 +81,15 @@ function randomSalt(): string {
 
 export const stepTracer = new StepTracer(() => Date.now(), randomSalt())
 
+/**
+ * The camera of a step line. The hub lifts a TOP-LEVEL `deviceId` of an entry's
+ * data into `tags.deviceId` (`entryDeviceId`, client-log-ingest); `tags` alone
+ * stayed in meta and the line did not group per camera.
+ */
+export function stepDeviceFields(deviceId: number | null): { deviceId?: number; tags?: { deviceId: number } } {
+  return deviceId === null ? {} : { deviceId, tags: { deviceId } }
+}
+
 /** Per-press summary line (info — shipped without debug mode). */
 export function stepLog(
   msg: string,
@@ -89,7 +98,7 @@ export function stepLog(
   data: Record<string, unknown> = {},
 ): void {
   log.info(STEP_SCOPE, msg, {
-    ...(deviceId === null ? {} : { tags: { deviceId } }),
+    ...stepDeviceFields(deviceId),
     stepId: press.id,
     kind: press.kind,
     sinceMs: Date.now() - press.at,
@@ -110,7 +119,7 @@ export function noteStepCommand(
   const act = stepTracer.takeAfterSlot()
   if (act === null) return
   log.info(STEP_SCOPE, 'after-step', {
-    ...(deviceId === null ? {} : { tags: { deviceId } }),
+    ...stepDeviceFields(deviceId),
     stepId: act.id,
     kind: act.kind,
     sinceMs: act.sinceMs,

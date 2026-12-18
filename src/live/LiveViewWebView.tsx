@@ -713,7 +713,8 @@ go();})(); true;`
           ...(profile === undefined ? {} : { profile }),
         })
       },
-      seek: (epochMs: number): void => inject({ kind: 'seek', epochMs }),
+      seek: (epochMs: number, stepId?: string): void =>
+        inject(stepId === undefined ? { kind: 'seek', epochMs } : { kind: 'seek', epochMs, stepId }),
       scrubStart: (dragId?: string): void => inject({ kind: 'scrubStart', dragId }),
       scrubTo: (epochMs: number, m?: 'fine' | 'coarse', v?: number): void =>
         inject({ kind: 'scrubTo', epochMs, m, v }),

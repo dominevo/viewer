@@ -214,8 +214,8 @@ describe('the armed bar gives back the width it no longer uses', () => {
     })
     expect(root.querySelector('[aria-label="Playback speed"]')).toBeNull()
     expect(root.querySelector('[aria-label="Next frame"]')).toBeNull()
-    expect(root.querySelector('[aria-label="−10s"]')).not.toBeNull()
-    expect(root.querySelector('[aria-label="+10s"]')).not.toBeNull()
+    expect(root.querySelector('[aria-label="Back 10 seconds"]')).not.toBeNull()
+    expect(root.querySelector('[aria-label="Forward 10 seconds"]')).not.toBeNull()
     // LIVE-to-go + play + two jogs + Discard + Accept.
     expect(root.querySelectorAll('[role="button"]').length).toBeLessThanOrEqual(6)
   })

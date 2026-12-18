@@ -3339,6 +3339,16 @@
       "prevFrame": "Frame precedente",
       "nextFrame": "Frame successivo",
       "speed": "Velocità riproduzione",
+      "jogLevel": "Salto avanti e indietro",
+      "jogBack": "Indietro di {{span}}",
+      "jogForward": "Avanti di {{span}}",
+      "jogSpan": {
+        "s1": "1 secondo",
+        "s5": "5 secondi",
+        "s10": "10 secondi",
+        "s30": "30 secondi",
+        "m1": "1 minuto"
+      },
       "rateUnavailable": "Non disponibile per le clip di questa camera",
       "stepBackUnavailable": "Le clip di questa camera non tornano indietro di un fotogramma: i frame prima dell'immagine non sono stati conservati",
       "closeMenu": "Chiudi menu"
