@@ -40,7 +40,7 @@ const LEGACY_SETTINGS = {
   highlight: { motionColor: '#ABCDEF', thickness: 5 }, // ACCOUNT
   clusters: { gapPercent: 22, cardWidthFraction: 0.72, showClass: false }, // mixed
   events: { reelThumbSize: 'large', reelThumbSizeRev: 2, gridDensity: 'compact', tileLabelMode: 'label', reelChromeRev: 2 },
-  cameraList: { occupancy: 'top-left' }, // ACCOUNT
+  cameraList: { motionBadge: 'top-left' }, // ACCOUNT
   deviceInfo: 'bottom-right', // DEVICE
   haptics: { uiFeedback: false }, // DEVICE
 }
@@ -106,7 +106,7 @@ describe('planTwoLevelsMigration (pure)', () => {
         highlight: { motionColor: '#ABCDEF', thickness: 5 },
         clusters: { gapPercent: 22, showClass: false },
         events: { tileLabelMode: 'label' },
-        cameraList: { occupancy: 'top-left' },
+        cameraList: { motionBadge: 'top-left' },
       })
       expect(account).not.toHaveProperty('deviceInfo')
       expect(account).not.toHaveProperty('haptics')

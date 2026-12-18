@@ -433,43 +433,43 @@ describe('galleryColumns — device class + available width', () => {
 })
 
 describe('camera-list overlay settings (global card overlays)', () => {
-  it('defaults: motion ring on, occupancy off until the operator places it', () => {
+  it('defaults: motion ring on, no occupancy field on the list', () => {
     expect(DEFAULTS.cameraList.motionBorder).toBe(true)
-    expect(DEFAULTS.cameraList.occupancy).toBe('off')
+    expect(DEFAULTS.cameraList).not.toHaveProperty('occupancy')
   })
 
   it('setCameraListEntry is immutable and per-field', () => {
     const base = resetSettingsEntry()
-    const next = setCameraListEntry(base, 'occupancy', 'top-center')
-    expect(next.cameraList.occupancy).toBe('top-center')
+    const next = setCameraListEntry(base, 'motionBadge', 'top-center')
+    expect(next.cameraList.motionBadge).toBe('top-center')
     expect(next.cameraList.motionBorder).toBe(true)
-    expect(base.cameraList.occupancy).toBe('off')
+    expect(base.cameraList.motionBadge).toBe('off')
     const off = setCameraListEntry(next, 'motionBorder', false)
     expect(off.cameraList.motionBorder).toBe(false)
-    expect(off.cameraList.occupancy).toBe('top-center')
+    expect(off.cameraList.motionBadge).toBe('top-center')
+  })
+
+  it('a stored occupancy anchor is dropped on parse', () => {
+    const parsed = parseSettings(JSON.stringify({ cameraList: { occupancy: 'top-left' } }))
+    expect(parsed.cameraList).not.toHaveProperty('occupancy')
   })
 
   it('parseSettings round-trips a stored value and rejects junk field-by-field', () => {
-    const stored = JSON.stringify({ cameraList: { motionBorder: false, occupancy: 'top-right' } })
+    const stored = JSON.stringify({ cameraList: { motionBorder: false, motionBadge: 'top-right' } })
     const parsed = parseSettings(stored)
     expect(parsed.cameraList.motionBorder).toBe(false)
-    expect(parsed.cameraList.occupancy).toBe('top-right')
+    expect(parsed.cameraList.motionBadge).toBe('top-right')
 
     const junk = parseSettings(
-      JSON.stringify({ cameraList: { motionBorder: 'yes', occupancy: 'centre-ish' } }),
+      JSON.stringify({ cameraList: { motionBorder: 'yes', motionBadge: 'centre-ish' } }),
     )
     expect(junk.cameraList.motionBorder).toBe(DEFAULTS.cameraList.motionBorder)
-    expect(junk.cameraList.occupancy).toBe(DEFAULTS.cameraList.occupancy)
+    expect(junk.cameraList.motionBadge).toBe(DEFAULTS.cameraList.motionBadge)
   })
 
   it('a pre-cameraList document degrades to the defaults, never a throw', () => {
     const parsed = parseSettings(JSON.stringify({ grid: {}, stream: {} }))
     expect(parsed.cameraList).toEqual(DEFAULTS.cameraList)
-  })
-
-  it("'off' is a valid stored occupancy (it is how the strip is hidden)", () => {
-    const parsed = parseSettings(JSON.stringify({ cameraList: { occupancy: 'off' } }))
-    expect(parsed.cameraList.occupancy).toBe('off')
   })
 
   it('motionBadge defaults off — the ring is the default motion treatment', () => {
@@ -487,9 +487,9 @@ describe('camera-list overlay settings (global card overlays)', () => {
   })
 
   it('a pre-motionBadge document degrades that one field, not the rest', () => {
-    const parsed = parseSettings(JSON.stringify({ cameraList: { occupancy: 'top-left' } }))
+    const parsed = parseSettings(JSON.stringify({ cameraList: { motionBorder: false } }))
     expect(parsed.cameraList.motionBadge).toBe(DEFAULTS.cameraList.motionBadge)
-    expect(parsed.cameraList.occupancy).toBe('top-left')
+    expect(parsed.cameraList.motionBorder).toBe(false)
   })
 })
 

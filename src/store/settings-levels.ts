@@ -53,7 +53,7 @@ export const SETTINGS_LEVELS: SettingsLevels = {
   // Same level as the events tiles' details (`tileDetailCamera`): a reading
   // preference of the person, not of the screen.
   review: { facesShowDate: 'account', facesShowCamera: 'account', platesShowDate: 'account', platesShowCamera: 'account' },
-  cameraList: { motionBorder: 'account', motionBadge: 'account', occupancy: 'account' },
+  cameraList: { motionBorder: 'account', motionBadge: 'account' },
   deviceInfo: 'device',
   haptics: { enabled: 'device', motion: 'device', detection: 'device', person: 'device', uiFeedback: 'device' },
 }

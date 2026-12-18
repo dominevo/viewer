@@ -33,8 +33,6 @@ import { CARD_FOOTER_HEIGHT } from './camera-card-metrics.js'
 import { CameraCardActions } from './CameraCardActions.js'
 import { CameraStatusDot } from './camera/CameraStatusDot.js'
 import { isLiveEdge, shouldRequestSnapshot, type TileCameraState } from './camera/tile-snapshot-gate.js'
-import { OccupancyBadge } from './camera/OccupancyBadge.js'
-import { OverlayStack } from './camera/overlay/OverlayStack.js'
 
 interface CameraCardProps {
   readonly camera: CameraInfo
@@ -101,8 +99,8 @@ export const CameraCard = React.memo(function CameraCard({
 
   // A disabled camera is OUT OF SERVICE at the hub: the stream, the detections
   // and the recording have all stopped there. Polling it would ask a device
-  // that has been told to be quiet, and would draw a battery or an occupancy
-  // count that no longer refreshes — a stale number reads as a live one.
+  // that has been told to be quiet, and would draw a battery
+  // reading that no longer refreshes — a stale number reads as a live one.
   const off = camera.disabled
 
   // Battery: prefer the screen's ONE aggregate call. Its own query stays as
@@ -241,22 +239,6 @@ export const CameraCard = React.memo(function CameraCard({
             </View>
           ) : null}
         </View>
-
-        {/* Live occupancy — compact class chips, bottom-left over the thumbnail
-            (only at the live edge for online, awake cams). Renders nothing when
-            the scene is empty or the analytics cap is absent. */}
-        {listOverlays.occupancy !== 'off' ? (
-          <OverlayStack
-            userOrder={[]}
-            entries={[
-              {
-                id: 'occupancy',
-                anchor: listOverlays.occupancy,
-                node: <OccupancyBadge deviceId={camera.id} enabled={liveEdge} />,
-              },
-            ]}
-          />
-        ) : null}
 
         {/* Live motion — a pulsing ring around the whole card. Mounted only
             while motion (with linger) is active AND the list setting asks

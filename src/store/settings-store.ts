@@ -181,9 +181,6 @@ export interface CameraListOverlaySettings {
    *  the SAME motion subscription as the ring, so offering it costs nothing —
    *  the subscription opens when either of the two is on. */
   readonly motionBadge: OverlayPosition
-  /** Occupancy strip anchor on the thumbnail, or `off` to hide it (also stops
-   *  the per-card occupancy poll). */
-  readonly occupancy: OverlayPosition
 }
 
 /** Global highlight appearance — the border color per trigger type + a shared
@@ -485,12 +482,10 @@ export const DEFAULTS: AppSettings = Object.freeze({
   }) as ReviewPagePreferences,
   // Opt-in (master off) but every kind pre-armed — see HAPTICS_DEFAULTS.
   haptics: Object.freeze({ ...HAPTICS_DEFAULTS }) as HapticsConfig,
-  // Ring on (it replaced the pill). Occupancy off until the operator places
-  // it — same default as the player / grid overlay.
+  // Ring on (it replaced the pill).
   cameraList: Object.freeze({
     motionBorder: true,
     motionBadge: 'off',
-    occupancy: 'off',
   }) as CameraListOverlaySettings,
   deviceInfo: 'off',
 }) as AppSettings
@@ -869,9 +864,6 @@ export function parseSettings(raw: string | null): AppSettings {
       motionBadge: isOverlayPosition(cameraList.motionBadge)
         ? cameraList.motionBadge
         : DEFAULTS.cameraList.motionBadge,
-      occupancy: isOverlayPosition(cameraList.occupancy)
-        ? cameraList.occupancy
-        : DEFAULTS.cameraList.occupancy,
     },
     deviceInfo: parseDeviceInfoPosition(data),
   }

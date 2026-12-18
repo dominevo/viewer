@@ -45,20 +45,19 @@ describe('global timeline presentation is edited in Settings, not in a camera pa
 })
 
 describe('the camera-list cards draw what the global camera-list settings say', () => {
-  it('CameraCard gates BOTH offered overlays on settings.cameraList', () => {
-    // The gate must also stop the QUERY, not merely the pixels — an occupancy
-    // strip turned off that keeps polling would be all cost and no picture.
+  it('CameraCard gates the motion ring on settings.cameraList and draws no occupancy (planning#1357)', () => {
     const src = read('components/CameraCard.tsx')
     expect(src).toContain('settings.cameraList')
-    expect(src).toContain("listOverlays.occupancy !== 'off'")
     expect(src).toContain('listOverlays.motionBorder')
+    expect(src).not.toContain('OccupancyBadge')
+    expect(src).not.toContain('listOverlays.occupancy')
   })
 
-  it('the Cameras display sheet edits them with the shared nine-position picker', () => {
+  it('the Cameras display sheet edits the ring and offers no occupancy position', () => {
     const src = read('components/camera/CamerasDisplaySheet.tsx')
-    expect(src).toContain('<OverlayPositionPicker')
     expect(src).toContain("setCameraList('motionBorder'")
-    expect(src).toContain("setCameraList('occupancy'")
+    expect(src).not.toContain("setCameraList('occupancy'")
+    expect(src).not.toContain('OverlayPositionPicker')
   })
 
   it('the card does NOT mount the per-frame detail overlays', () => {

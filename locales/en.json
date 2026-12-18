@@ -931,7 +931,6 @@
       "listMotionBorder": "Motion ring",
       "listMotionBorderHint": "Pulse a ring around a card while the camera sees motion.",
       "listMotionBadge": "Motion badge position",
-      "listOccupancy": "Occupancy position",
       "useNativeRenderer": "Use the built-in renderer",
       "useNativeRendererHint": "Render Recent and Events inside the app instead of loading the hub-hosted embed.",
       "toolbarDensity": "Full-screen toolbar height",

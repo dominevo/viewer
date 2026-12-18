@@ -17,7 +17,6 @@ import { ToggleRow } from '../ui/ToggleRow.js'
 import { SegmentBlock } from '../ui/SegmentBlock.js'
 import { type SegmentOption } from '../ui/SegmentedControl.js'
 import { useSettings } from '../../data/use-settings.js'
-import { OverlayPositionPicker } from './overlay/OverlayPositionPicker.js'
 import {
   REEL_THUMB_SIZES,
   TILE_LABEL_MODES,
@@ -75,16 +74,6 @@ export const CamerasDisplaySheet = memo(function CamerasDisplaySheet({
             value={settings.cameraList.motionBorder}
             onValueChange={(v) => setCameraList('motionBorder', v)}
           />
-          <View style={styles.positionRow}>
-            <Text style={[styles.positionLabel, { color: colors.foreground }]}>
-              {t('v2.settings.listOccupancy')}
-            </Text>
-            <OverlayPositionPicker
-              value={settings.cameraList.occupancy}
-              onChange={(position) => setCameraList('occupancy', position)}
-              allowOff
-            />
-          </View>
         </Section>
 
         <Section title={t('v2.settings.reel')}>
@@ -117,14 +106,6 @@ export const CamerasDisplaySheet = memo(function CamerasDisplaySheet({
 const styles = StyleSheet.create({
   sheet: { maxHeight: '85%', borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl, paddingHorizontal: SPACING.md, paddingTop: SPACING.md },
   scroll: { gap: SPACING.xl, paddingVertical: SPACING.sm },
-  positionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.md,
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-  },
-  positionLabel: { flexShrink: 1, fontSize: 15, fontWeight: '500' },
   footer: { flexDirection: 'row', gap: SPACING.sm, paddingTop: SPACING.sm },
   footerBtn: { flex: 1, alignItems: 'center', paddingVertical: SPACING.md, borderRadius: RADIUS.md },
   footerBtnText: { fontSize: 15, fontWeight: '700' },
