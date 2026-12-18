@@ -59,7 +59,7 @@ final class WatchHomeModel: ObservableObject {
         sections = next
         log.notice("sections cameras \(next.cameras.count, privacy: .public) devices \(next.devices.count, privacy: .public) rooms \(next.rooms.count, privacy: .public)")
       case .unauthorized: load = .unauthorized; return
-      case .unavailable: fail(.http(status: http.statusCode)); return
+      case .unavailable: fail(.http(status: WatchTilesWire.effectiveStatus(http.statusCode, data: data))); return
       }
     }
     guard let sections else { return }
@@ -118,7 +118,7 @@ final class WatchHomeModel: ObservableObject {
         case .unauthorized: load = .unauthorized; return nil
         case .unavailable:
           failed = true
-          lastFailure = .http(status: http.statusCode)
+          lastFailure = .http(status: WatchTilesWire.effectiveStatus(http.statusCode, data: data))
         case .tiles, .unchanged:
           pool.apply(ids: batch, answer: answer)
           WatchComplicationSync.record(ids: batch, answer: answer)

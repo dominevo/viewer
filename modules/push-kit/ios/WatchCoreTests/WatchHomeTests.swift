@@ -42,6 +42,20 @@ final class WatchHomeTests: XCTestCase {
     XCTAssertEqual(WatchTilesWire.decodeSections(status: 200, data: envelope(#"{"cameras":[]}"#)), .unavailable)
   }
 
+  /// A proxy in front of the hub delivers a tRPC error with HTTP 200: the envelope's own status decides (planning#1242).
+  func testATrpcErrorDeliveredAs200ReadsAsTheStatusItCarries() {
+    let refused = Data(
+      #"{"error":{"json":{"message":"UNAUTHORIZED","code":-32001,"data":{"code":"UNAUTHORIZED","httpStatus":401,"path":"deviceTiles.listSections"}}}}"#.utf8)
+    XCTAssertEqual(WatchTilesWire.decodeSections(status: 200, data: refused), .unauthorized)
+    XCTAssertEqual(WatchTilesWire.decodeBatch(status: 200, data: refused, expected: 1), .unauthorized)
+    XCTAssertEqual(WatchTilesWire.effectiveStatus(200, data: refused), 401)
+    let failed = Data(#"{"error":{"json":{"data":{"httpStatus":500}}}}"#.utf8)
+    XCTAssertEqual(WatchTilesWire.effectiveStatus(200, data: failed), 500)
+    XCTAssertEqual(WatchTilesWire.decodeSections(status: 200, data: failed), .unavailable)
+    XCTAssertEqual(WatchTilesWire.effectiveStatus(200, data: envelope(#"{"cameras":[]}"#)), 200)
+    XCTAssertEqual(WatchTilesWire.effectiveStatus(503, data: Data()), 503)
+  }
+
   func testSectionsRequestIsAGetWithTheBearerOnly() throws {
     let request = try XCTUnwrap(WatchTilesWire.sectionsRequest(hub: hub, token: "tok"))
     XCTAssertEqual(request.httpMethod, "GET")

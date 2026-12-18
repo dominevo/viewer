@@ -293,6 +293,16 @@ public enum WatchTilesWire {
 
   // MARK: Decoding
 
+  /// The status the hub meant. A tRPC error carries its own `error.json.data.httpStatus`, and a proxy in front of the
+  /// hub may deliver that error with HTTP 200: the envelope's status wins over the transport's.
+  public static func effectiveStatus(_ status: Int, data: Data) -> Int {
+    guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+      let error = root["error"] as? [String: Any], let json = error["json"] as? [String: Any],
+      let details = json["data"] as? [String: Any], let meant = int(details["httpStatus"]), meant >= 400
+    else { return status }
+    return meant
+  }
+
   /// The tRPC payload, `result.data.json`; nil for a body of another shape.
   private static func payload(_ data: Data) -> [String: Any]? {
     guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -339,7 +349,7 @@ public enum WatchTilesWire {
 
   /// A request that did not reach a verdict on the camera is `unavailable`; a 401 is the credential's.
   public static func decodeTiles(status: Int, data: Data) -> WatchTilesAnswer {
-    switch status {
+    switch effectiveStatus(status, data: data) {
     case 200..<300:
       guard let json = payload(data) else { return .unavailable }
       if json["unchanged"] as? Bool == true { return .unchanged }
@@ -354,7 +364,7 @@ public enum WatchTilesWire {
 
   /// `listSections`'s answer. A room or an id this build cannot read is dropped, never a half-drawn page.
   public static func decodeSections(status: Int, data: Data) -> WatchSectionsAnswer {
-    switch status {
+    switch effectiveStatus(status, data: data) {
     case 200..<300:
       guard let json = payload(data), let cameras = json["cameras"] as? [Any], let devices = json["devices"] as? [Any]
       else { return .unavailable }
@@ -373,7 +383,7 @@ public enum WatchTilesWire {
   /// `getTiles`'s answer for `expected` ids: one entry per id in request order, `nil` for a device the hub does not
   /// show (or a tile this build cannot draw). An answer of another length cannot be matched to the ids: unavailable.
   public static func decodeBatch(status: Int, data: Data, expected: Int) -> WatchBatchAnswer {
-    switch status {
+    switch effectiveStatus(status, data: data) {
     case 200..<300:
       guard let json = payload(data) else { return .unavailable }
       if json["unchanged"] as? Bool == true { return .unchanged }
@@ -385,7 +395,7 @@ public enum WatchTilesWire {
   }
 
   public static func decodeRun(status: Int, data: Data) -> WatchRunOutcome {
-    switch status {
+    switch effectiveStatus(status, data: data) {
     case 200..<300:
       guard let json = payload(data), let verdict = json["status"] as? String else { return .unavailable }
       switch verdict {
