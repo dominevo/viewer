@@ -237,7 +237,7 @@ final class NotificationService: UNNotificationServiceExtension {
     let keep = ExtensionCategory.needed(
       hasButtons: info[PushKitUserInfo.buttons] != nil, hasImage: !content.attachments.isEmpty,
       hasLive: info[PushKitUserInfo.liveURL] != nil, hasGrant: info[PushKitUserInfo.liveGrantPath] != nil,
-      hasMedia: info[PushKitUserInfo.media] != nil)
+      hasMedia: info[PushKitUserInfo.media] != nil, hasControls: info[PushKitUserInfo.controlsGrantPath] != nil)
     if !keep {
       content.categoryIdentifier = ""
       log.info("category dropped: nothing for the extension to show")
@@ -255,6 +255,13 @@ final class NotificationService: UNNotificationServiceExtension {
       log.info("live grant handed over, not requested")
     } else if payload.attachments.contains(where: { $0.mediaType == LiveGrant.mediaType }) {
       log.warning("live grant refused: not a live/<camera>/<delivery> path")
+    }
+    // The controls reference travels the same way: handed over, never requested here, never a media download.
+    if let controls = ControlsHandOver.userInfoValue(for: payload) {
+      content.userInfo[PushKitUserInfo.controlsGrantPath] = controls
+      log.info("controls grant handed over, not requested")
+    } else if payload.attachments.contains(where: { $0.mediaType == ControlsGrant.mediaType }) {
+      log.warning("controls grant refused: not a controls/<camera>/<delivery> path")
     }
     let live = payload.attachments.filter { $0.mediaType == AttachmentPolicy.liveMediaType }
     guard !live.isEmpty else { return }

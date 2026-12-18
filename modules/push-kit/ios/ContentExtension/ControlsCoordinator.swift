@@ -34,6 +34,13 @@ final class ControlsCoordinator {
   /// The row appeared, changed size or went away.
   var onChange: (() -> Void)?
 
+  /// Asks for a fresh pass (the argument: the hub refused the current one). Set only when the notification carries a
+  /// controls reference, which stays valid long after one pass; nil keeps the old behaviour (expired means grey).
+  var renewPass: ((_ refused: Bool) -> Void)?
+  /// A pass was asked for again and no list has answered since: the next failure is final, so a hub that keeps
+  /// refusing cannot loop.
+  private var renewed = false
+
   init(
     row: ControlGridView, transport: CameraControls.Transport = URLSessionControlsTransport(), log: PushKitLog,
     now: @escaping () -> Date = Date.init, isLocked: (() -> Bool)? = nil,
@@ -56,6 +63,7 @@ final class ControlsCoordinator {
     stop()
     missingLogged = []
     pass = nil
+    renewed = false
     chips = []
     arm.reset()
     running = []
@@ -113,8 +121,17 @@ final class ControlsCoordinator {
     DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: timer)
   }
 
+  /// The pass is gone (expired, or refused by the hub): ask for another once, else grey the chips.
+  private func renewOrGiveUp(refused: Bool) {
+    guard let renewPass, !renewed else { return passUnavailable() }
+    renewed = true
+    stopPolling()
+    log.info("controls pass renew", ["reason": refused ? "refused" : "expired"])
+    renewPass(refused)
+  }
+
   func refresh() {
-    guard let pass, pass.isValid(now: now()) else { return passUnavailable() }
+    guard let pass, pass.isValid(now: now()) else { return renewOrGiveUp(refused: false) }
     guard !listing else {
       log.info("controls list skipped", ["reason": "in-flight", "deviceId": pass.deviceID])
       return
@@ -129,12 +146,17 @@ final class ControlsCoordinator {
         switch result {
         case .success(let entries):
           answered = true
+          self.renewed = false
           self.chips = ControlChips.chips(from: entries)
           self.degraded = false
           self.log.info("controls listed", ["count": entries.count, "chips": self.chips.count])
         case .failure(let failure):
-          self.degraded = true
           self.log.info("controls list failed", ["reason": "\(failure)"])
+          if failure == .unauthorized, self.renewPass != nil, !self.renewed {
+            self.log.flush()
+            return self.renewOrGiveUp(refused: true)
+          }
+          self.degraded = true
         }
         self.log.flush()
         let settling = self.plan.settlingKey
@@ -170,7 +192,7 @@ final class ControlsCoordinator {
   }
 
   private func run(_ chip: ControlChip, target: CameraControls.Target) {
-    guard let pass, pass.isValid(now: now()) else { return passUnavailable() }
+    guard let pass, pass.isValid(now: now()) else { return renewOrGiveUp(refused: false) }
     running.insert(chip.key)
     let before = chip.rawState
     present()
@@ -188,7 +210,7 @@ final class ControlsCoordinator {
         case .failure(.unauthorized):
           self.log.info("control run refused", ["status": "unauthorized"])
           self.log.flush()
-          return self.passUnavailable()
+          return self.renewOrGiveUp(refused: true)
         case .failure(.unavailable):
           self.log.info("control run failed", ["status": "unavailable"])
           self.flash(ControlChips.text(for: .unavailable))

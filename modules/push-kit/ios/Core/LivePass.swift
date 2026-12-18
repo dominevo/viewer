@@ -121,41 +121,82 @@ public final class LivePassBroker {
     self.now = now
   }
 
+  /// Which reference the pass is exchanged for. The two kinds never share a cache record or a request in flight.
+  public enum Kind: Equatable {
+    case live, controls
+
+    fileprivate var label: String { self == .live ? "live grant" : "controls grant" }
+    fileprivate func key(_ id: String) -> String { self == .live ? id : "controls.\(id)" }
+    fileprivate func request(path: String, credentials: ApiCredentials) -> URLRequest? {
+      self == .live
+        ? LiveGrant.request(path: path, credentials: credentials)
+        : ControlsGrant.request(path: path, credentials: credentials)
+    }
+  }
+
+  /// The live pass of a notification (the live page and, on a hub without the controls reference, the chips).
   public func pass(
     id: String, path: String, credentials: ApiCredentials?, onCredentialRefused: CredentialRefusedHandler? = nil,
     completion: @escaping (LiveGrant.Outcome) -> Void
   ) {
-    if let cached = cache?.read(id: id, now: now()) {
-      return completion(LiveGrant.Outcome.cached(cached))
+    pass(kind: .live, id: id, path: path, credentials: credentials, onCredentialRefused: onCredentialRefused, completion: completion)
+  }
+
+  /// The controls pass of a notification. `renew` skips a still-valid cached pass: the hub refused it (401) although
+  /// its own clock said it was good, so the reference is exchanged again.
+  public func controlsPass(
+    id: String, path: String, credentials: ApiCredentials?, renew: Bool = false,
+    onCredentialRefused: CredentialRefusedHandler? = nil, completion: @escaping (LiveGrant.Outcome) -> Void
+  ) {
+    pass(
+      kind: .controls, id: id, path: path, credentials: credentials, renew: renew,
+      onCredentialRefused: onCredentialRefused, completion: completion)
+  }
+
+  private func pass(
+    kind: Kind, id: String, path: String, credentials: ApiCredentials?, renew: Bool = false,
+    onCredentialRefused: CredentialRefusedHandler?, completion: @escaping (LiveGrant.Outcome) -> Void
+  ) {
+    let key = kind.key(id)
+    if !renew, let cached = cache?.read(id: key, now: now()) {
+      return completion(
+        kind == .live
+          ? LiveGrant.Outcome.cached(cached)
+          : LiveGrant.Outcome(liveURL: nil, failure: nil, logLine: "controls pass from cache", pass: cached))
     }
     lock.lock()
-    if let final = gone[id] {
+    if let final = gone[key] {
       lock.unlock()
       return completion(final)
     }
-    if waiting[id] != nil {
-      waiting[id]?.append(completion)
+    if waiting[key] != nil {
+      waiting[key]?.append(completion)
       lock.unlock()
       return
     }
     guard let credentials = credentials else {
       lock.unlock()
-      return completion(LiveGrant.Outcome(liveURL: nil, failure: .unavailable, logLine: "live grant not requested: no-credentials"))
+      return completion(LiveGrant.Outcome(liveURL: nil, failure: .unavailable, logLine: "\(kind.label) not requested: no-credentials"))
     }
-    guard let request = LiveGrant.request(path: path, credentials: credentials) else {
+    guard let request = kind.request(path: path, credentials: credentials) else {
       lock.unlock()
-      return completion(LiveGrant.Outcome(liveURL: nil, failure: .unavailable, logLine: "live grant not requested: \(HubRoute.unavailableReason(path: path, credentials: credentials))"))
+      return completion(LiveGrant.Outcome(liveURL: nil, failure: .unavailable, logLine: "\(kind.label) not requested: \(HubRoute.unavailableReason(path: path, credentials: credentials))"))
     }
-    waiting[id] = [completion]
+    waiting[key] = [completion]
     lock.unlock()
-    LiveGrant.exchange(request, transport: transport, now: now()) { [self] outcome in
-      if let pass = outcome.pass { cache?.write(pass, id: id, now: now()) }
+    let done: (LiveGrant.Outcome) -> Void = { [self] outcome in
+      if let pass = outcome.pass { cache?.write(pass, id: key, now: now()) }
       outcome.refusal?.reportRefusal(token: credentials.token, to: onCredentialRefused)
       lock.lock()
-      let callbacks = waiting.removeValue(forKey: id) ?? []
-      if outcome.failure == .gone { gone[id] = outcome }
+      let callbacks = waiting.removeValue(forKey: key) ?? []
+      if outcome.failure == .gone { gone[key] = outcome }
       lock.unlock()
       for callback in callbacks { callback(outcome) }
+    }
+    switch kind {
+    case .live: LiveGrant.exchange(request, transport: transport, now: now(), completion: done)
+    case .controls:
+      ControlsGrant.exchange(request, endpoint: credentials.endpoint, transport: transport, now: now(), completion: done)
     }
   }
 }

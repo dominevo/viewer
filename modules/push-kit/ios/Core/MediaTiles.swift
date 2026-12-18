@@ -57,7 +57,9 @@ public enum MediaHandOver {
   }
 
   /// Attachment types that are not strip media at all (a live page, its grant, the sender avatar): not a drop.
-  private static let nonMediaTypes: Set<String> = [AttachmentPolicy.liveMediaType, LiveGrant.mediaType, "ICON"]
+  private static let nonMediaTypes: Set<String> = [
+    AttachmentPolicy.liveMediaType, LiveGrant.mediaType, ControlsGrant.mediaType, "ICON",
+  ]
 
   /// Payload order, only the kinds the extension can show and only web URLs.
   public static func items(for payload: PushPayload) -> [MediaItem] { parse(for: payload).items }

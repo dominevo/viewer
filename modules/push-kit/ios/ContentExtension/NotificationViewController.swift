@@ -33,6 +33,9 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var liveURL: URL?
   /// `live/<cameraId>/<deliveryId>`: POSTed with the device credential when the live pane is shown.
   private var grantPath: String?
+  /// `controls/<cameraId>/<deliveryId>`: the reference the linked-device chips take their pass from, when the push
+  /// carries one. Without it (an older hub) the chips use the live pass, as before.
+  private var controlsPath: String?
   /// When the viewer asked for the live pane: the zero of its open timeline.
   private var liveTapAt: Date?
   /// The hub slot that sent the notification on screen: the icon picks of THAT hub are the ones that apply.
@@ -205,13 +208,17 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     }
     liveURL = LiveHandOver.url(fromUserInfo: content.userInfo)
     grantPath = LiveHandOver.grantPath(fromUserInfo: content.userInfo)
+    controlsPath = ControlsHandOver.path(fromUserInfo: content.userInfo)
     let config = try? PushKitConfig.load()
     let slot = (content.userInfo[PushKitUserInfo.slot] as? String).map { PushSlot(id: $0) } ?? .legacy
     pushSlot = slot
     hubCredentials = config.flatMap { ApiCredentials.stored(config: $0, slot: slot) }
     onCredentialRefused = config.map { RegistrationStore(config: $0, slot: slot).credentialRefused() }
     let exchangeNow = grantGate.show(id: id, hasLiveURL: liveURL != nil, hasGrant: grantPath != nil)
-    controls?.reset(hasGrant: grantPath != nil)
+    controls?.reset(hasGrant: ControlsGrant.source(controlsPath: controlsPath, livePath: grantPath) != nil)
+    controls?.renewPass = controlsPath.map { path in
+      { [weak self] refused in self?.acquireControlsPass(path, id: id, renew: refused) }
+    }
     controlsFedID = nil
 
     // Drops are logged once, by the service extension; this list is what it already accepted.
@@ -237,8 +244,31 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     } else if let legacy = legacyStill {
       mediaView.show(fileURL: legacy.url, kind: legacy.kind)
     }
-    // The pass is asked for here, at expand: one token serves the chips and the live tile.
-    if exchangeNow, let grant = grantPath { acquirePass(grant, id: id, announceFailure: false) }
+    // The chips' pass is asked for here, at expand. A push without a controls reference (an older hub) uses the live
+    // pass for both.
+    // With a controls reference the chips never wait on the live exchange (which the hub refuses after 30 minutes):
+    // that one is asked for when the live pane is shown.
+    switch ControlsGrant.source(controlsPath: controlsPath, livePath: grantPath) {
+    case .controls(let path): acquireControlsPass(path, id: id, renew: false)
+    case .live(let path): if exchangeNow { acquirePass(path, id: id, announceFailure: false) }
+    case nil: break
+    }
+  }
+
+  /// The controls pass: from the keychain while valid, else exchanged from the 24-hour reference. `renew` is set when
+  /// the hub refused the cached one. It feeds the chips and nothing else.
+  private func acquireControlsPass(_ path: String, id: String, renew: Bool) {
+    passBroker.controlsPass(
+      id: id, path: path, credentials: hubCredentials, renew: renew, onCredentialRefused: onCredentialRefused
+    ) { [weak self] outcome in
+      DispatchQueue.main.async {
+        guard let self = self else { return }
+        self.log.info(outcome.logLine)
+        self.log.flush()
+        guard self.grantGate.isCurrent(id) else { return }
+        if let pass = outcome.pass { self.controls?.passArrived(pass) } else { self.controls?.passUnavailable() }
+      }
+    }
   }
 
   /// The tile the notification attachment stands for: the still, else the first item of its kind.
@@ -378,7 +408,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         self.log.flush()
         // The user moved on to another notification: its view is not this one's.
         guard self.grantGate.isCurrent(id) else { return }
-        if self.controlsFedID != id {
+        // With a controls reference the chips are fed by it; the live pass drives the live view only.
+        if self.controlsPath == nil, self.controlsFedID != id {
           self.controlsFedID = id
           if let pass = outcome.pass { self.controls?.passArrived(pass) } else { self.controls?.passUnavailable() }
         }
