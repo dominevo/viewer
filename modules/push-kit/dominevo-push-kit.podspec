@@ -18,7 +18,9 @@ Pod::Spec.new do |s|
   s.source_files   = 'ios/Core/*.swift', 'ios/Walkie/*.swift', 'ios/Module/*.swift'
   s.requires_arc   = true
   # The doorbell ring (planning#972): the call-push registry and the system call provider.
-  s.frameworks     = 'PushKit', 'CallKit', 'WatchConnectivity', 'UserNotifications', 'WidgetKit', 'PushToTalk'
+  s.frameworks     = 'PushKit', 'CallKit', 'WatchConnectivity', 'UserNotifications', 'WidgetKit'
+  # iOS 16: weak, so the pod (iOS 15.1) still loads on iOS 15.
+  s.weak_frameworks = 'PushToTalk'
 
   s.dependency "ExpoModulesCore"
   s.dependency "ExpoNotifications"

@@ -59,6 +59,7 @@ final class WalkieEngine {
   private var listener: WalkieListenSocket?
   private var player: WalkiePlayer?
   private var draining = false
+  private var gate = WalkieEndGate()
 
   /// The phase after every event, for the UI and the host.
   var onPhase: ((WalkiePhase) -> Void)?
@@ -92,7 +93,12 @@ final class WalkieEngine {
     guard let id = lastSpeakerDeviceId else { log.warning("reply dropped: no speaker to answer"); return }
     press(.device(id))
   }
-  func abort() { dispatch(.abort) }
+  func abort() {
+    gate.discard()
+    dispatch(.abort)
+    // A tail, a socket or the audio engine may outlive the phase (the end waits for the drain): stop them too.
+    if player != nil || listener != nil { closeListen() }
+  }
 
   /// Local flag plus the hub's (which stops waking this device at all). The hub call is best effort and logged.
   func setDoNotDisturb(_ enabled: Bool) {
@@ -110,7 +116,7 @@ final class WalkieEngine {
     let effects = floor.handle(event)
     for effect in effects { run(effect) }
     if case .ended(let end) = floor.phase, floor.phase != before {
-      onEnd?(end)
+      if let now = gate.ended(end, playingTail: draining) { onEnd?(now) }
       // A listen that ended normally is acknowledged when its tail has been played, not now.
       if !draining { floor.handle(.acknowledge).forEach(run) }
     }
@@ -123,6 +129,12 @@ final class WalkieEngine {
       let hub = self.hub
       Task { [weak self] in
         let result = await hub.start(target)
+        if case .started(let session) = result {
+          log.notice("walkie start: woken \(session.woken ?? -1, privacy: .public) skipped \(session.skipped.count, privacy: .public)")
+          for skip in session.skipped {
+            log.warning("walkie skipped device \(skip.deviceId, privacy: .public): \(skip.reason, privacy: .public)")
+          }
+        }
         self?.dispatch(.started(result))
       }
     case .beginStreaming(let session): beginStreaming(session)
@@ -182,6 +194,7 @@ final class WalkieEngine {
 
   private func openListen(_ voice: WalkieIncoming) {
     closeListen()
+    gate.discard()
     draining = false
     guard let player = WalkiePlayer(onDrained: { [weak self] in Task { @MainActor in self?.drained() } }) else {
       dispatch(.listenFailed("no playback format"))
@@ -213,7 +226,9 @@ final class WalkieEngine {
 
   private func drained() {
     guard draining else { return }
+    let end = gate.drained()
     closeListen()
+    if let end { onEnd?(end) }
     floor.handle(.acknowledge).forEach(run)
     onPhase?(floor.phase)
   }

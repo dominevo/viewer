@@ -24,6 +24,7 @@ final class WalkieChannel: NSObject {
   private var pendingTalk: WalkieTarget?
   private var pendingVoice: WalkieIncoming?
   private var token: String?
+  private var rejoining = false
 
   private static let channelKey = "push-kit.walkie.channel"
   private static let tokenKey = "push-kit.walkie.token"
@@ -118,6 +119,15 @@ final class WalkieChannel: NSObject {
     manager?.stopTransmitting(channelUUID: Self.channelUUID)
   }
 
+  /// The relay answered 410 for the channel token: forget it and join again, which makes the system issue a new one.
+  @MainActor func rejoin() {
+    token = nil
+    UserDefaults.standard.removeObject(forKey: Self.tokenKey)
+    guard let manager = manager, joined else { return join() }
+    rejoining = true
+    manager.leaveChannel(channelUUID: Self.channelUUID)
+  }
+
   @MainActor func setDoNotDisturb(_ enabled: Bool) {
     Self.doNotDisturb = enabled
     makeEngine().setDoNotDisturb(enabled)
@@ -202,6 +212,10 @@ extension WalkieChannel: PTChannelManagerDelegate {
     joined = false
     log.info("walkie: left (\(String(describing: reason), privacy: .public))")
     emit?("onWalkieJoined", ["joined": false])
+    if rejoining {
+      rejoining = false
+      if !Self.doNotDisturb { join() }
+    }
   }
 
   func channelManager(_ channelManager: PTChannelManager, failedToJoinChannel channelUUID: UUID, error: Error) {

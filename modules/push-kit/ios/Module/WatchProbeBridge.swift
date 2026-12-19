@@ -99,6 +99,15 @@ public final class WatchProbeBridge: NSObject, WCSessionDelegate {
     return true
   }
 
+  /// Asks the watch to send its walkie registration again (the relay dropped its call token). Queued like a pairing.
+  func requestWalkieRegistration() -> Bool {
+    _ = activate()
+    let session = WCSession.default
+    guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return false }
+    _ = session.transferUserInfo(["kind": "walkie-resend"])
+    return true
+  }
+
   /// Queues the pairing grant for the watch. `transferUserInfo` is delivered in order, once, even when the watch app is
   /// not running (it is woken to receive it), and unlike the application context it does not linger as a stale value
   /// holding a spent grant. A newer pairing replaces a queued older one.

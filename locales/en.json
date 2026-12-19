@@ -5501,8 +5501,8 @@
       "retry": "Retry"
     },
     "walkie": {
-      "title": "Intercom",
-      "call": "Intercom · {{speaker}}",
+      "title": "Walkie-talkie",
+      "call": "Walkie-talkie · {{speaker}}",
       "someone": "Someone",
       "hold": "Hold to talk",
       "reply": "Reply",

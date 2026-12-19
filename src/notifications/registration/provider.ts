@@ -50,6 +50,9 @@ export interface PushRegistrationRef {
   readonly attempts?: number
 }
 
+/** The walkie token the relay says it dropped (410 `gone`): `pushtotalk` is the iPhone channel, `watch-voip` the watch. */
+export type WalkieTokenKind = 'pushtotalk' | 'watch-voip'
+
 export type PushRegistrationFailureReason = 'unreachable' | 'rejected' | 'unauthorized' | 'unsupported'
 
 export interface PushRegistrationFailure {
@@ -57,6 +60,8 @@ export interface PushRegistrationFailure {
   readonly reason: PushRegistrationFailureReason
   /** A relay device made and not revoked (the revoke failed): the coordinator queues it, no secret inside. */
   readonly revokeLater?: PushRegistrationRef
+  /** The relay answered 410 for this walkie token: it must be dropped here and asked for again. */
+  readonly goneToken?: WalkieTokenKind
 }
 
 /** What the phone holds for the walkie: the channel's token and the watch's registration; null = none. */

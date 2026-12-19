@@ -11,7 +11,7 @@
  * is hashed is the very string that is sent.
  */
 import { sha256 } from '../../device-cert/sha256.js'
-import type { PushRegistrationFailureReason } from './provider.js'
+import type { PushRegistrationFailureReason, WalkieTokenKind } from './provider.js'
 
 const API_PREFIX = '/api/v1/relay'
 
@@ -43,7 +43,9 @@ export interface RelayClientDeps {
   readonly attest: RelayAttestPort
 }
 
-export type RelayResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: PushRegistrationFailureReason }
+export type RelayResult<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly reason: PushRegistrationFailureReason; readonly goneToken?: WalkieTokenKind }
 
 export interface RelayRegistered {
   readonly relayDeviceId: string
@@ -164,6 +166,11 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
     if (answer === null) return { ok: false, reason: 'unreachable' }
     // A revoked device answers 403 {status:'revoked'}: not an authorization problem, the device must be made again.
     if (answer.status === 403 && stringField(answer.body, 'status') === 'revoked') return { ok: false, reason: 'rejected' }
+    // A dead walkie token answers 410 {status:'gone', tokenKind}: the relay still knows the device, just not that token.
+    if (answer.status === 410 && stringField(answer.body, 'status') === 'gone') {
+      const kind = stringField(answer.body, 'tokenKind')
+      if (kind === 'pushtotalk' || kind === 'watch-voip') return { ok: false, reason: 'rejected', goneToken: kind }
+    }
     if (answer.status < 200 || answer.status >= 300) return { ok: false, reason: failureOf(answer.status) }
     return { ok: true, value: undefined }
   }

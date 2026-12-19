@@ -27,8 +27,8 @@ import { createPersonalDeviceIdentity } from './device-identity.js'
 import { capQuery } from '../../data/cap-query.js'
 import { createHubPushApi } from './hub-push-calls.js'
 import { createHubRelayProvider } from './hub-relay-provider.js'
-import type { PushRegistrationProvider, PushWalkieTokens } from './provider.js'
-import { readWalkieTokens } from './walkie-tokens.js'
+import type { PushRegistrationProvider, PushWalkieTokens, WalkieTokenKind } from './provider.js'
+import { forgetWatchWalkie, readWalkieTokens } from './walkie-tokens.js'
 import { retryRemovedHubRevokes, revokeOnRemove, type RemovedHubDeps } from './removed-hub-revoke.js'
 import { createRemovedHubSession } from './removed-hub-wire.js'
 import { selectRegistrationProvider } from './provider-selection.js'
@@ -303,6 +303,14 @@ async function readWalkie(): Promise<PushWalkieTokens> {
   }
 }
 
+/** The relay dropped a walkie token: forget our copy and make the system (or the watch) issue it again. */
+async function walkieTokenGone(kind: WalkieTokenKind): Promise<void> {
+  const kit = await import('dominevo-push-kit')
+  if (kind === 'pushtotalk') return kit.rejoinWalkieChannel()
+  await forgetWatchWalkie(AsyncStorage)
+  await kit.requestWatchWalkieRegistration()
+}
+
 /** The PushKit call token, or null: a binary without the ring, a build with it switched off, or none handed out yet. */
 async function readVoipToken(): Promise<string | null> {
   try {
@@ -419,6 +427,7 @@ function getCoordinator(): RegistrationCoordinator {
     },
     readCallToken: readVoipToken,
     readWalkieTokens: readWalkie,
+    onWalkieTokenGone: walkieTokenGone,
     appId: Constants.expoConfig?.ios?.bundleIdentifier ?? '',
     // the native binary's version, so the hub learns a native upgrade (planning#1172)
     appVersion: () => createPersonalDeviceIdentity().describe().appVersion,

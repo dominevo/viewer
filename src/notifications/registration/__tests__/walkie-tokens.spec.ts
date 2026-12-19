@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WalkieWatchRegistration } from 'dominevo-push-kit'
-import { readWalkieTokens, rememberWatchWalkie, WALKIE_WATCH_STORAGE_KEY, type WalkieTokenKit } from '../walkie-tokens.js'
+import { forgetWatchWalkie, readWalkieTokens, rememberWatchWalkie, WALKIE_WATCH_STORAGE_KEY, type WalkieTokenKit } from '../walkie-tokens.js'
 
 const WATCH: WalkieWatchRegistration = { voipToken: 'wv-1', publicKeyJwk: '{"kty":"EC"}', keyFingerprint: 'fp-w' }
 
@@ -10,6 +10,7 @@ function memory() {
     items,
     getItem: async (key: string) => items.get(key) ?? null,
     setItem: async (key: string, value: string) => void items.set(key, value),
+    removeItem: async (key: string) => void items.delete(key),
   }
 }
 
@@ -34,6 +35,13 @@ describe('walkie tokens', () => {
     const storage = memory()
     await rememberWatchWalkie(kit(), storage, { kind: 'watch-state' })
     expect(storage.items.has(WALKIE_WATCH_STORAGE_KEY)).toBe(false)
+  })
+
+  it('forgetting the watch registration means a restart reports none', async () => {
+    const storage = memory()
+    await rememberWatchWalkie(kit(), storage, { kind: 'walkie-watch' })
+    await forgetWatchWalkie(storage)
+    expect((await readWalkieTokens(kit(), storage)).watch).toBeNull()
   })
 
   it('a damaged stored copy is no registration', async () => {

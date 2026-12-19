@@ -20,6 +20,7 @@ import type {
   PushRegistrationRef,
   PushUnregisterResult,
   PushWalkieTokens,
+  WalkieTokenKind,
 } from './provider.js'
 import { RELAY_ONLY_PREFIX } from './provider.js'
 
@@ -156,6 +157,11 @@ export interface CoordinatorDeps {
    * registration (null until the watch shared it). Absent: this build has no walkie.
    */
   readonly readWalkieTokens?: () => Promise<PushWalkieTokens>
+  /**
+   * The relay dropped a walkie token (410 `gone`): the host forgets its copy and asks for a new one (the phone
+   * rejoins the channel; the watch is asked to send its registration again). Absent: nothing to ask.
+   */
+  readonly onWalkieTokenGone?: (kind: WalkieTokenKind) => Promise<void>
   readonly appId: string
   readonly deviceName: () => string
   /**
@@ -511,6 +517,20 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     await deps.meta.save(hubKey, { ...rest, hubId: result.hubId, ...(voipToken === null ? {} : { voipToken }) })
   }
 
+  /** The relay no longer holds this token: forget what was remembered for it and ask the host for a new one. */
+  async function dropGoneWalkieToken(hubKey: string, meta: RegistrationMeta, kind: WalkieTokenKind): Promise<void> {
+    deps.onError('relay dropped a walkie token', kind)
+    if (await stillSaved(hubKey)) {
+      const { pttToken, watchVoipToken, watchKeyFingerprint, ...rest } = meta
+      const kept = kind === 'pushtotalk' ? { watchVoipToken, watchKeyFingerprint } : { pttToken }
+      await deps.meta.save(hubKey, {
+        ...rest,
+        ...Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined)),
+      })
+    }
+    await deps.onWalkieTokenGone?.(kind).catch((e: unknown) => deps.onError('walkie token could not be requested again', e))
+  }
+
   /** The walkie tokens follow the call token's rule: remembered only once both the relay and the hub took them. */
   async function syncWalkieTokens(provider: PushRegistrationProvider, hubKey: string): Promise<void> {
     if (deps.readWalkieTokens === undefined) return
@@ -531,6 +551,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     if (!(await stillSaved(hubKey))) return
     const result = await provider.setWalkieTokens(refOf(meta), tokens)
     if (!result.ok) {
+      if (result.goneToken !== undefined) await dropGoneWalkieToken(hubKey, meta, result.goneToken)
       deps.onError('walkie tokens could not be registered', result.reason)
       return
     }

@@ -15,6 +15,7 @@ export interface WalkieTokenKit {
 }
 
 export interface WalkieTokenStorage {
+  readonly removeItem: (key: string) => Promise<void>
   readonly getItem: (key: string) => Promise<string | null>
   readonly setItem: (key: string, value: string) => Promise<void>
 }
@@ -24,6 +25,11 @@ export async function rememberWatchWalkie(kit: WalkieTokenKit, storage: WalkieTo
   const registration = kit.parseWalkieWatchRegistration(body)
   if (registration === null) return
   await storage.setItem(WALKIE_WATCH_STORAGE_KEY, JSON.stringify({ kind: 'walkie-watch', ...registration }))
+}
+
+/** The relay dropped the watch's token: the stored copy is stale, so a restart must not send it again. */
+export async function forgetWatchWalkie(storage: Pick<WalkieTokenStorage, 'removeItem'>): Promise<void> {
+  await storage.removeItem(WALKIE_WATCH_STORAGE_KEY)
 }
 
 async function storedWatch(kit: WalkieTokenKit, storage: WalkieTokenStorage): Promise<WalkieWatchRegistration | null> {

@@ -76,11 +76,18 @@ final class WalkieWireTests: XCTestCase {
     let absolute = reply(#"{"ok":true,"sessionId":"s-1","sendUrl":"wss://hub.example.test/addon/personal-devices/walkie/s-1/send","codec":"g711-ulaw-8k","frameMs":20,"woken":2,"skipped":0}"#)
     XCTAssertEqual(
       WalkieWire.decodeStart(absolute),
-      .started(WalkieSession(sessionId: "s-1", sendURL: URL(string: "wss://hub.example.test/addon/personal-devices/walkie/s-1/send")!)))
+      .started(WalkieSession(sessionId: "s-1", sendURL: URL(string: "wss://hub.example.test/addon/personal-devices/walkie/s-1/send")!, woken: 2)))
     let relative = reply(#"{"ok":true,"sessionId":"s-1","sendUrl":"/addon/personal-devices/walkie/s-1/send","codec":"g711-ulaw-8k"}"#)
     XCTAssertEqual(
       WalkieWire.decodeStart(relative),
       .started(WalkieSession(sessionId: "s-1", sendURL: URL(string: "wss://hub.example.test/addon/personal-devices/walkie/s-1/send")!)))
+  }
+
+  func testAStartKeepsHowManyWereWokenAndWhyTheOthersWereSkipped() {
+    let granted = reply(#"{"ok":true,"sessionId":"s-1","sendUrl":"wss://hub.example.test/x","codec":"g711-ulaw-8k","frameMs":20,"woken":1,"skipped":[{"deviceId":103,"reason":"dnd"},{"reason":"no id"}]}"#)
+    guard case .started(let session) = WalkieWire.decodeStart(granted) else { return XCTFail("expected a start") }
+    XCTAssertEqual(session.woken, 1)
+    XCTAssertEqual(session.skipped, [WalkieSkipped(deviceId: 103, reason: "dnd")])
   }
 
   func testEveryRefusalWordIsNamedAndAnUnknownOneIsKept() {

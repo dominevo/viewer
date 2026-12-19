@@ -5501,8 +5501,8 @@
       "retry": "Riprova"
     },
     "walkie": {
-      "title": "Interfono",
-      "call": "Interfono · {{speaker}}",
+      "title": "Walkie-talkie",
+      "call": "Walkie-talkie · {{speaker}}",
       "someone": "Qualcuno",
       "hold": "Tieni premuto per parlare",
       "reply": "Rispondi",

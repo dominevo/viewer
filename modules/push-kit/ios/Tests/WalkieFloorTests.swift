@@ -120,11 +120,35 @@ final class WalkieFloorTests: XCTestCase {
     XCTAssertEqual(listening.phase, .idle)
   }
 
+  func testAbortAfterAnEndedListenStillClosesTheTailAndTheSocket() {
+    var floor = WalkieFloor()
+    _ = floor.handle(.incoming(voice()))
+    XCTAssertEqual(floor.handle(.listenEnded), [.finishListen])
+    XCTAssertEqual(floor.handle(.abort), [.closeListen])
+    XCTAssertEqual(floor.phase, .idle)
+  }
+
+  func testARemoteEndWaitsForTheTailBeforeItIsAnnounced() {
+    var gate = WalkieEndGate()
+    XCTAssertNil(gate.ended(.remoteEnded, playingTail: true))
+    XCTAssertEqual(gate.drained(), .remoteEnded)
+    XCTAssertNil(gate.drained())
+  }
+
+  func testEveryOtherEndIsAnnouncedAtOnceAndAnAbortedTailIsNeverAnnounced() {
+    var gate = WalkieEndGate()
+    XCTAssertEqual(gate.ended(.listenFailed("x"), playingTail: true), .listenFailed("x"))
+    XCTAssertEqual(gate.ended(.remoteEnded, playingTail: false), .remoteEnded)
+    _ = gate.ended(.remoteEnded, playingTail: true)
+    gate.discard()
+    XCTAssertNil(gate.drained())
+  }
+
   func testTheNoticeForEachEndIsTranslatedAndTheSpeakerLettingGoNeedsNone() {
     XCTAssertEqual(WalkieText.notice(for: .refused(.busy), preferredLanguages: ["it"]), "Qualcuno sta già parlando")
     XCTAssertEqual(WalkieText.notice(for: .refused(.noTransport), preferredLanguages: ["en"]), "This device can't be reached right now")
     XCTAssertNil(WalkieText.notice(for: .remoteEnded))
-    XCTAssertEqual(WalkieText.callTitle(speaker: "Anna", preferredLanguages: ["it"]), "Interfono · Anna")
-    XCTAssertEqual(WalkieText.callTitle(speaker: nil, preferredLanguages: ["en"]), "Intercom · Someone")
+    XCTAssertEqual(WalkieText.callTitle(speaker: "Anna", preferredLanguages: ["it"]), "Walkie-talkie · Anna")
+    XCTAssertEqual(WalkieText.callTitle(speaker: nil, preferredLanguages: ["en"]), "Walkie-talkie · Someone")
   }
 }

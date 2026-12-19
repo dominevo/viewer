@@ -154,6 +154,9 @@ public struct WalkieFloor: Equatable {
     switch phase {
     case .talking(let session): return [.stopStreaming(sessionId: session.sessionId)]
     case .receiving: return [.closeListen]
+    // The speaker's tail may still be playing (the end waits for it); an abort must not leave the engine and the
+    // socket waiting for a drain that no longer comes. Closing is idempotent.
+    case .ended: return [.closeListen]
     default: return []
     }
   }

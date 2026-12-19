@@ -42,10 +42,27 @@ public enum WalkieRefusal: Equatable {
 public struct WalkieSession: Equatable {
   public let sessionId: String
   public let sendURL: URL
+  /// How many devices the hub woke for this talk; nil when it did not say.
+  public let woken: Int?
+  /// The devices of the target the hub could not reach, each with its reason.
+  public let skipped: [WalkieSkipped]
 
-  public init(sessionId: String, sendURL: URL) {
+  public init(sessionId: String, sendURL: URL, woken: Int? = nil, skipped: [WalkieSkipped] = []) {
     self.sessionId = sessionId
     self.sendURL = sendURL
+    self.woken = woken
+    self.skipped = skipped
+  }
+}
+
+/// A device of the target that was not woken, and why (`dnd`, `no-transport`, ...).
+public struct WalkieSkipped: Equatable {
+  public let deviceId: Int
+  public let reason: String
+
+  public init(deviceId: Int, reason: String) {
+    self.deviceId = deviceId
+    self.reason = reason
   }
 }
 
@@ -270,7 +287,12 @@ public enum WalkieWire {
     guard raw["codec"] as? String == codec else { return .failed("codec \(String(describing: raw["codec"]))") }
     guard let hub = reply.hub, let send = (raw["sendUrl"] as? String).flatMap({ socketURL($0, hub: hub) })
     else { return .failed("no usable send url") }
-    return .started(WalkieSession(sessionId: sessionId, sendURL: send))
+    let skipped: [WalkieSkipped] = ((raw["skipped"] as? [Any]) ?? []).compactMap { item in
+      guard let entry = item as? [String: Any], let id = (entry["deviceId"] as? NSNumber)?.intValue else { return nil }
+      return WalkieSkipped(deviceId: id, reason: String(((entry["reason"] as? String) ?? "unknown").prefix(40)))
+    }
+    return .started(
+      WalkieSession(sessionId: sessionId, sendURL: send, woken: (raw["woken"] as? NSNumber)?.intValue, skipped: skipped))
   }
 
   public static func refusal(_ word: String) -> WalkieRefusal {

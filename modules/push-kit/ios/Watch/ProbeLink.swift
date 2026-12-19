@@ -84,6 +84,10 @@ final class ProbeLink: NSObject, WCSessionDelegate, ObservableObject {
       }
       return
     }
+    if body["kind"] as? String == "walkie-resend" {
+      Task { @MainActor in WalkieWatch.shared.shareRegistration() }
+      return
+    }
     if let favourites = WatchFavourites.decode(body) {
       Task { @MainActor in WatchFavouritesModel.shared.receive(favourites) }
       return

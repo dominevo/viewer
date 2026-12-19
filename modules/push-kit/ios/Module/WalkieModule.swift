@@ -54,6 +54,10 @@ public final class WalkieModule: Module {
       return true
     }.runOnQueue(.main)
 
+    AsyncFunction("rejoinChannel") { () in
+      if #available(iOS 16.0, *) { WalkieChannel.shared.rejoin() }
+    }.runOnQueue(.main)
+
     AsyncFunction("replyTalk") { () in
       if #available(iOS 16.0, *) { WalkieChannel.shared.replyTalk() }
     }.runOnQueue(.main)

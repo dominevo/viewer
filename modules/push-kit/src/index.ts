@@ -495,6 +495,7 @@ interface WatchProbeNative {
   sendConfig(config: WatchProbeConfig): Promise<boolean>
   sendPairing(body: Record<string, unknown>): Promise<boolean>
   sendFavourites(body: Record<string, unknown>): Promise<boolean>
+  requestWalkieRegistration(): Promise<boolean>
   scheduleTestNotification(config: WatchProbeConfig, title: string, body: string, delaySeconds: number): Promise<boolean>
   addListener(event: 'onWatchProbeResult', listener: (body: unknown) => void): RingSubscription
 }
@@ -508,6 +509,11 @@ const NO_WATCH: WatchProbeState = { supported: false, paired: false, installed: 
 /** Starts the WatchConnectivity session and answers what it can see of the watch. */
 export async function activateWatchProbe(): Promise<WatchProbeState> {
   return (await watchProbeNative?.activate()) ?? NO_WATCH
+}
+
+/** Asks the watch to send its walkie registration again; false when no paired watch has the app. */
+export async function requestWatchWalkieRegistration(): Promise<boolean> {
+  return (await watchProbeNative?.requestWalkieRegistration()) === true
 }
 
 /** Hands the config to the watch app (latest value wins; delivered when the app next runs). */
@@ -589,6 +595,7 @@ interface WalkieNative {
   startTalk(kind: string, id: number): Promise<boolean>
   stopTalk(): Promise<void>
   replyTalk(): Promise<void>
+  rejoinChannel(): Promise<void>
   configureWalkie(deviceId: number, installationId: string): Promise<void>
   setDoNotDisturb(enabled: boolean): Promise<void>
   isDoNotDisturb(): Promise<boolean>
@@ -627,6 +634,11 @@ export async function stopWalkieTalk(): Promise<void> {
 /** Hold-to-reply: a talk to the device that spoke last. Dropped (and logged natively) when nobody has. */
 export async function replyWalkieTalk(): Promise<void> {
   await walkieNative?.replyTalk()
+}
+
+/** The relay dropped the channel token: forgets it and joins again so the system issues a new one. */
+export async function rejoinWalkieChannel(): Promise<void> {
+  await walkieNative?.rejoinChannel()
 }
 
 /** Hands the native channel this install's personal device, so its hub calls are made as it. */
