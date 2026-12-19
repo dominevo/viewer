@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.171',
+    date: '2026-12-19',
+    notes: {
+      en: [
+        'Walkie-talkie: the iPhone rings as an Intercom call; no push-to-talk badge stays on.',
+        'An unanswered walkie call stops ringing after 30 seconds.',
+      ],
+      it: [
+        "Walkie-talkie: l'iPhone squilla come chiamata Interfono; niente più badge push-to-talk.",
+        'Una chiamata walkie senza risposta smette di squillare dopo 30 secondi.',
+      ],
+    },
+  },
+  {
     version: '0.1.170',
     date: '2026-12-19',
     notes: {
