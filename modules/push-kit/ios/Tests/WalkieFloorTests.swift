@@ -254,7 +254,7 @@ final class WalkieFloorTests: XCTestCase {
     XCTAssertEqual(WalkieText.notice(for: .refused(.busy), preferredLanguages: ["it"]), "Qualcuno sta già parlando")
     XCTAssertEqual(WalkieText.notice(for: .refused(.noTransport), preferredLanguages: ["en"]), "This device can't be reached right now")
     XCTAssertNil(WalkieText.notice(for: .remoteEnded))
-    XCTAssertEqual(WalkieText.callTitle(speaker: "Anna", preferredLanguages: ["it"]), "Walkie-talkie · Anna")
-    XCTAssertEqual(WalkieText.callTitle(speaker: nil, preferredLanguages: ["en"]), "Walkie-talkie · Someone")
+    XCTAssertEqual(WalkieText.callTitle(speaker: "Anna", preferredLanguages: ["it"]), "Interfono · Anna")
+    XCTAssertEqual(WalkieText.callTitle(speaker: nil, preferredLanguages: ["en"]), "Intercom · Someone")
   }
 }

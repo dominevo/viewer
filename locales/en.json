@@ -5535,8 +5535,8 @@
       "retry": "Retry"
     },
     "walkie": {
-      "title": "Walkie-talkie",
-      "call": "Walkie-talkie · {{speaker}}",
+      "title": "Intercom",
+      "call": "Intercom · {{speaker}}",
       "someone": "Someone",
       "hold": "Hold to talk",
       "reply": "Reply",
@@ -5718,9 +5718,9 @@
         "deviceTypeName": "Device",
         "parameterTarget": "Target",
         "talkTargetTypeName": "Target",
-        "talkName": "Walkie-talkie",
+        "talkName": "Intercom",
         "talkDescription": "Talk to one device or group. Tap to open the app ready to talk.",
-        "talkFallbackName": "Walkie-talkie",
+        "talkFallbackName": "Intercom",
         "chooseTarget": "Choose who to talk to"
       }
     },

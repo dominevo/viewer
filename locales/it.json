@@ -5535,8 +5535,8 @@
       "retry": "Riprova"
     },
     "walkie": {
-      "title": "Walkie-talkie",
-      "call": "Walkie-talkie · {{speaker}}",
+      "title": "Interfono",
+      "call": "Interfono · {{speaker}}",
       "someone": "Qualcuno",
       "hold": "Tieni premuto per parlare",
       "reply": "Rispondi",
@@ -5718,9 +5718,9 @@
         "deviceTypeName": "Dispositivo",
         "parameterTarget": "Destinatario",
         "talkTargetTypeName": "Destinatario",
-        "talkName": "Walkie-talkie",
+        "talkName": "Interfono",
         "talkDescription": "Parla con un dispositivo o un gruppo. Tocca per aprire l'app pronta a parlare.",
-        "talkFallbackName": "Walkie-talkie",
+        "talkFallbackName": "Interfono",
         "chooseTarget": "Scegli con chi parlare"
       }
     },

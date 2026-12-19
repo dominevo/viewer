@@ -45,7 +45,7 @@ struct TalkTargetQuery: EntityQuery {
 }
 
 struct TalkComplicationIntent: WidgetConfigurationIntent {
-  static let title: LocalizedStringResource = "Walkie-talkie"
+  static let title: LocalizedStringResource = "Intercom"
   static let description = IntentDescription("Talk to one device or group. Tap to open the app ready to talk.")
 
   @Parameter(title: "Target") var target: TalkTargetEntity?
