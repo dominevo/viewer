@@ -21,6 +21,10 @@ public struct CalendarCacheFile: Codable, Equatable, Sendable {
     self.ranges = ranges
   }
 
+  /// The file after a sign-out of the hub it belongs to: nothing cached, and STILL stamped with its slot. An unstamped
+  /// file means "the first usable credential", which could be another hub's (the no-cross-hub rule).
+  public func cleared() -> CalendarCacheFile { CalendarCacheFile(slot: slot) }
+
   /// The most ranges the file keeps: the three periods of the widget, with room for a few widgets and a few steps.
   public static let maxRanges = 24
 

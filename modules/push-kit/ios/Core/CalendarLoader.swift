@@ -35,7 +35,7 @@ public enum CalendarLoader {
     var stale: [CalendarPeriod] = []
     for period in periods {
       if let cached = file.ranges[period.rangeKey], now.timeIntervalSince(cached.updatedAt) < freshFor {
-        reads[period.rangeKey] = .answered(cached.events, truncated: false)
+        reads[period.rangeKey] = .answered(cached.events, truncated: cached.truncated)
       } else if reads[period.rangeKey] == nil {
         stale.append(period)
       }
@@ -58,7 +58,9 @@ public enum CalendarLoader {
         next.calendarsUpdatedAt = now
       }
       for (key, read) in answers {
-        if case .answered(let events, _) = read { next = next.setting(CalendarCachedRange(events: events, updatedAt: now), for: key) }
+        if case .answered(let events, let truncated) = read {
+          next = next.setting(CalendarCachedRange(events: events, updatedAt: now, truncated: truncated), for: key)
+        }
       }
       return next
     }

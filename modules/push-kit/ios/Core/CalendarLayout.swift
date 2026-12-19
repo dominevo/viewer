@@ -13,10 +13,20 @@ public enum CalendarHubRead: Equatable, Sendable {
 public struct CalendarCachedRange: Codable, Equatable, Sendable {
   public let events: [CalendarEventItem]
   public let updatedAt: Date
+  /// The hub stopped at its event ceiling: the list is a prefix, and is served back as one.
+  public let truncated: Bool
 
-  public init(events: [CalendarEventItem], updatedAt: Date) {
+  public init(events: [CalendarEventItem], updatedAt: Date, truncated: Bool = false) {
     self.events = events
     self.updatedAt = updatedAt
+    self.truncated = truncated
+  }
+
+  public init(from decoder: Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    events = try values.decode([CalendarEventItem].self, forKey: .events)
+    updatedAt = try values.decode(Date.self, forKey: .updatedAt)
+    truncated = try values.decodeIfPresent(Bool.self, forKey: .truncated) ?? false
   }
 }
 

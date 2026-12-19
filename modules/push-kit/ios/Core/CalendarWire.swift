@@ -87,16 +87,19 @@ public enum CalendarWire {
   }
 
   /// nil: the hub did not answer (a non-200 or a body that is not the envelope). An answer with no calendar is `[]`.
-  /// Hidden and disabled calendars are not offered.
+  /// A hidden or disabled calendar is listed with `visible: false`: the list is what the cache keeps, and what is drawn is
+  /// decided at render time from the current list.
   public static func decodeCalendars(status: Int, body: Data) -> [CalendarInfo]? {
     guard status == 200, let envelope = try? JSONDecoder().decode(Envelope<WireCalendar>.self, from: body) else { return nil }
-    return envelope.result.data.json.compactMap(\.value).filter { $0.enabled != false && $0.visible != false }.map {
-      CalendarInfo(id: $0.id, name: $0.name, colorHex: validColor($0.color) ?? fallbackColor, source: .hub)
+    return envelope.result.data.json.compactMap(\.value).map {
+      CalendarInfo(
+        id: $0.id, name: $0.name, colorHex: validColor($0.color) ?? fallbackColor, source: .hub,
+        visible: $0.enabled != false && $0.visible != false)
     }
   }
 
-  /// nil: the hub did not answer. `calendars` is the list read with it; an event of a calendar not in it (hidden or
-  /// disabled) is dropped, and with no list the events keep the fallback colour.
+  /// nil: the hub did not answer. `calendars` is the list read with it; an event of a calendar not in it is dropped (a hidden
+  /// calendar is in it: its events are kept, see `CalendarInfo.visible`), and with no list the events keep the fallback colour.
   public static func decodeEvents(status: Int, body: Data, calendars: [CalendarInfo]?, calendar: Calendar)
     -> CalendarHubRead
   {

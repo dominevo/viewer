@@ -64,7 +64,10 @@ struct PhoneCalendarEntity: AppEntity {
 /// The calendars the configuration offers. The hub's come from its last answer (a read of the hub is tried first when a
 /// credential is held), the phone's from EventKit; neither is ever made up.
 enum CalendarCatalog {
-  static func hub() async -> [CalendarInfo] {
+  /// The calendars the picker offers: a hidden or disabled one is not.
+  static func hub() async -> [CalendarInfo] { await allHub().filter(\.visible) }
+
+  private static func allHub() async -> [CalendarInfo] {
     let store = CalendarStore.appGroup()
     let file = store?.load()
     if let access = DesignHub.access(preferredSlot: file?.slot) {
@@ -157,6 +160,8 @@ struct CalendarEntry: TimelineEntry {
   let snapshot: CalendarSnapshot
   let size: CalendarSize
   let isLockScreen: Bool
+  /// The configuration the entry was built with: the view draws its weekday symbols from the same calendar.
+  let config: CalendarWidgetConfig
 }
 
 struct CalendarProvider: AppIntentTimelineProvider {
@@ -224,7 +229,7 @@ struct CalendarProvider: AppIntentTimelineProvider {
       lock
       ? CalendarSnapshot.lockScreen(config: config, now: now, calendar: calendar, locale: locale, load: load, phone: phone, phoneRead: phoneRead)
       : CalendarSnapshot.make(config: config, size: size, offset: offset, now: now, calendar: calendar, locale: locale, load: load, phone: phone, phoneRead: phoneRead)
-    return CalendarEntry(date: now, snapshot: snapshot, size: size, isLockScreen: lock)
+    return CalendarEntry(date: now, snapshot: snapshot, size: size, isLockScreen: lock, config: config)
   }
 
   static func calendar(_ config: CalendarWidgetConfig) -> Calendar {
@@ -259,7 +264,7 @@ struct CalendarEntryView: View {
   let entry: CalendarEntry
 
   var body: some View {
-    let env = CalendarEnvironmentValue(calendar: CalendarProvider.calendar(CalendarWidgetConfig(firstWeekday: .auto)), locale: .current)
+    let env = CalendarEnvironmentValue(calendar: CalendarProvider.calendar(entry.config), locale: .current)
     switch family {
     case .accessoryRectangular:
       CalendarRectangularView(snapshot: entry.snapshot, env: env).containerBackground(.fill.tertiary, for: .widget)

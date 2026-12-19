@@ -240,7 +240,7 @@ public final class PushKitModule: Module {
         if let store = WidgetDesignStore.appGroup(), store.load().slot == slot.id {
           if store.save(WidgetDesignList(designs: [])) { WidgetCenter.shared.reloadAllTimelines() }
         }
-        if let calendars = CalendarStore.appGroup(), calendars.load().slot == slot.id, calendars.save(CalendarCacheFile()) {
+        if let calendars = CalendarStore.appGroup(), calendars.load().slot == slot.id, calendars.save(calendars.load().cleared()) {
           WidgetCenter.shared.reloadTimelines(ofKind: CalendarStore.widgetKind)
         }
       }

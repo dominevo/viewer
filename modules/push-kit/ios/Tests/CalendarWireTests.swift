@@ -59,7 +59,7 @@ final class CalendarWireTests: XCTestCase {
 
   // MARK: Decoding
 
-  func testCalendarsKeepTheirColourAndDropHiddenOnes() {
+  func testCalendarsKeepTheirColourAndListHiddenOnesAsNotVisible() {
     let rows = """
       {"id":"a","name":"A","color":"#00ff00","visible":true,"enabled":true},
       {"id":"b","name":"B","color":"#0000FF","visible":false,"enabled":true},
@@ -68,8 +68,9 @@ final class CalendarWireTests: XCTestCase {
       {"broken":1}
       """
     let decoded = CalendarWire.decodeCalendars(status: 200, body: body(rows))
-    XCTAssertEqual(decoded?.map(\.id), ["a", "c"])
-    XCTAssertEqual(decoded?.map(\.colorHex), ["#00FF00", CalendarWire.fallbackColor])
+    XCTAssertEqual(decoded?.map(\.id), ["a", "b", "c", "d"])
+    XCTAssertEqual(decoded?.map(\.visible), [true, false, true, false])
+    XCTAssertEqual(decoded?.map(\.colorHex), ["#00FF00", "#0000FF", CalendarWire.fallbackColor, "#123456"])
     XCTAssertNil(CalendarWire.decodeCalendars(status: 403, body: body("")))
     XCTAssertNil(CalendarWire.decodeCalendars(status: 200, body: Data("nope".utf8)))
   }
@@ -99,6 +100,15 @@ final class CalendarWireTests: XCTestCase {
     XCTAssertEqual(events[0].source, .hub)
     XCTAssertEqual(events[0].start, CalendarFixture.date(2026, 12, 19, 18, 30))
     XCTAssertEqual(events[0].end, CalendarFixture.date(2026, 12, 19, 19, 30))
+  }
+
+  func testTheEventsOfAHiddenCalendarAreKeptSoUnhidingItShowsThemAtOnce() throws {
+    let start = CalendarFixture.date(2026, 12, 19, 18, 30).timeIntervalSince1970 * 1000
+    let listed = [CalendarInfo(id: "ha:hidden", name: "H", colorHex: "#00FF00", source: .hub, visible: false)]
+    let rows = eventRow("1", start: start, end: start + 3_600_000, calendarId: "ha:hidden")
+    let read = CalendarWire.decodeEvents(status: 200, body: body(rows), calendars: listed, calendar: calendar)
+    guard case .answered(let events, _) = read else { return XCTFail("not answered") }
+    XCTAssertEqual(events.map(\.id), ["1"])
   }
 
   func testAnAllDayEventIsReadAsLocalDatesNotAsUtcInstants() throws {

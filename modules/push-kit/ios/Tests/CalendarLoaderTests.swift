@@ -117,6 +117,44 @@ final class CalendarLoaderTests: XCTestCase {
     XCTAssertEqual(large.byDay.count, 35)
   }
 
+  func testTheCeilingFlagSurvivesTheCacheAndIsServedBack() async throws {
+    let (store, dir) = try store()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let http = CountingHub()
+    http.eventRows = (0..<CalendarWire.maxEvents).map { row("e\($0)") }.joined(separator: ",")
+    let hub = HubCalendarSource(credentials: credentials, calendar: calendar, http: http)
+    _ = await CalendarLoader.load(periods: periods, hub: hub, store: store, now: now)
+    let served = await CalendarLoader.load(periods: periods, hub: hub, store: store, now: now.addingTimeInterval(60))
+    XCTAssertEqual(http.eventCalls, 3, "served from the cache")
+    guard case .answered(_, let truncated)? = served.reads[periods[1].rangeKey] else { return XCTFail("not served") }
+    XCTAssertTrue(truncated)
+  }
+
+  func testAHiddenCalendarIsLeftOutAndShownAgainWithoutAFetch() {
+    let hidden = CalendarInfo(id: "ha:cal.family", name: "F", colorHex: "#FF0000", source: .hub, visible: false)
+    let event = CalendarFixture.event("g", CalendarFixture.date(2026, 12, 19, 18), CalendarFixture.date(2026, 12, 19, 19), calendarId: "ha:cal.family")
+    let key = CalendarPeriods.period(kind: .week, now: now, offset: 0, calendar: calendar).rangeKey
+    func snapshot(_ info: CalendarInfo) -> CalendarSnapshot {
+      let load = CalendarLoad(calendars: [info], reads: [key: .answered([event], truncated: false)], cached: [:], paired: true)
+      return CalendarSnapshot.make(
+        config: CalendarWidgetConfig(view: .week), size: .medium, offset: 0, now: now, calendar: calendar,
+        locale: CalendarFixture.it, load: load, phone: [], phoneRead: false)
+    }
+    XCTAssertEqual(snapshot(hidden).events, [])
+    XCTAssertEqual(snapshot(CalendarInfo(id: hidden.id, name: "F", colorHex: "#FF0000", source: .hub)).events.map(\.id), ["g"])
+  }
+
+  func testTheWeekAndMonthColumnsStartOnTheConfiguredWeekday() {
+    let sunday = CalendarFixture.calendar(.sunday)
+    let load = CalendarLoad(calendars: [], reads: [:], cached: [:], paired: true)
+    for kind in [CalendarViewKind.week, .month] {
+      let snapshot = CalendarSnapshot.make(
+        config: CalendarWidgetConfig(view: kind, firstWeekday: .sunday), size: .large, offset: 0, now: now, calendar: sunday,
+        locale: CalendarFixture.it, load: load, phone: [], phoneRead: false)
+      XCTAssertEqual(sunday.component(.weekday, from: snapshot.period.days[0]), 1, "\(kind) starts on a Sunday")
+    }
+  }
+
   func testTheTwoAnswersOfTheHubAreNotTheSameThing() async throws {
     // An empty hub answer is "nothing scheduled" (fresh); a refusal is "unknown" until a read lands.
     let (store, dir) = try store()

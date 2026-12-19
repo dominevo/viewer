@@ -44,7 +44,9 @@ public struct CalendarSnapshot: Equatable, Sendable {
   ) -> CalendarSnapshot {
     let read = load.reads[period.rangeKey] ?? .unanswered
     let merged = CalendarLayout.merge(hub: read, cached: load.cached[period.rangeKey], phone: phone)
-    let events = config.filter(merged.events)
+    // The cache keeps the events of a hidden calendar; the current list decides whether they are drawn.
+    let hidden = Set(load.calendars.filter { !$0.visible }.map(\.id))
+    let events = config.filter(merged.events.filter { $0.source != .hub || !hidden.contains($0.calendarId) })
     let hub: CalendarHubFreshness = load.paired ? merged.hub : .unknown
     return CalendarSnapshot(
       configKey: config.key, view: view, period: period, title: CalendarPeriods.title(period, calendar: calendar, locale: locale),

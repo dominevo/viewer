@@ -16,12 +16,26 @@ public struct CalendarInfo: Codable, Equatable, Hashable, Sendable {
   public let name: String
   public let colorHex: String
   public let source: CalendarSource
+  /// False for a hub calendar the hub hides or disables. Its events stay in the cache (unhiding it shows them at once)
+  /// and are left out when a list is drawn; the picker does not offer it.
+  public let visible: Bool
 
-  public init(id: String, name: String, colorHex: String, source: CalendarSource) {
+  public init(id: String, name: String, colorHex: String, source: CalendarSource, visible: Bool = true) {
     self.id = id
     self.name = name
     self.colorHex = colorHex
     self.source = source
+    self.visible = visible
+  }
+
+  /// A cache written before `visible` existed reads as visible.
+  public init(from decoder: Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    id = try values.decode(String.self, forKey: .id)
+    name = try values.decode(String.self, forKey: .name)
+    colorHex = try values.decode(String.self, forKey: .colorHex)
+    source = try values.decode(CalendarSource.self, forKey: .source)
+    visible = try values.decodeIfPresent(Bool.self, forKey: .visible) ?? true
   }
 }
 
