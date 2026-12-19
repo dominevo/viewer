@@ -20,6 +20,13 @@ export const STEP_WATCH_WINDOW_MS = 3000
 export const STEP_WATCH_MAX_LINES = 14
 /** Presented-frame lines per window (`step:frame`), on top of the 14 above. */
 export const STEP_WATCH_MAX_FRAME_LINES = 120
+/**
+ * A seek (jog) step says every DISTINCT presented frame as `step:answer:presented`
+ * up to this many lines, on top of the shared budget: the phases of a +10 s jump.
+ */
+export const STEP_WATCH_MAX_PRESENTED_LINES = 40
+/** A presented frame this close to a seek's target has landed on it. */
+export const STEP_SEEK_LANDED_TOLERANCE_MS = 500
 /** A forward step that lands more than this behind where it started, is a rewind. */
 export const STEP_REWIND_TOLERANCE_MS = 500
 
@@ -40,6 +47,10 @@ interface ActiveStep {
   readonly at: number
   readonly baseEpochMs: number | null
   readonly basePresentedMs: number | null
+  /** Where a seek (jog) step was told to go; null for a one-frame step. */
+  readonly targetEpochMs: number | null
+  presentedLines: number
+  landedOnTarget: boolean
   lines: number
   frameLines: number
   answers: number
@@ -71,7 +82,12 @@ export class StepWatch {
   }
 
   /** A press arrived. `hostId` is the host's id; absent from an older host. */
-  begin(hostId: string | undefined, dir: 1 | -1, context: Record<string, unknown> = {}): string {
+  begin(
+    hostId: string | undefined,
+    dir: 1 | -1,
+    context: Record<string, unknown> = {},
+    targetEpochMs: number | null = null,
+  ): string {
     this.settle('superseded')
     this.localSeq += 1
     const id = hostId ?? `embed-${this.localSeq}`
@@ -81,6 +97,9 @@ export class StepWatch {
       at: this.deps.now(),
       baseEpochMs: this.lastPositionMs,
       basePresentedMs: this.lastPresentedMs,
+      targetEpochMs,
+      presentedLines: 0,
+      landedOnTarget: false,
       lines: 0,
       frameLines: 0,
       answers: 0,
@@ -108,7 +127,7 @@ export class StepWatch {
   beginSeek(hostId: string, epochMs: number, context: Record<string, unknown> = {}): string {
     const from = this.lastPositionMs
     const dir = from === null || epochMs >= from ? 1 : -1
-    return this.begin(hostId, dir, { seekEpochMs: epochMs, ...context })
+    return this.begin(hostId, dir, { seekEpochMs: epochMs, ...context }, epochMs)
   }
 
   /** Something went out on the control channel (`t`: the message type). */
@@ -156,8 +175,13 @@ export class StepWatch {
     const step = this.live()
     if (step === null) return
     const first = step.lastPresentedMs === null
+    const previous = step.lastPresentedMs
     this.sayFrame(step, epochMs)
     step.lastPresentedMs = epochMs
+    if (step.targetEpochMs !== null) {
+      if (epochMs !== previous) this.sayPhase(step, epochMs, step.targetEpochMs)
+      return
+    }
     const wrong = stepWentWrongWay(step.dir, step.basePresentedMs, epochMs)
     if (first || wrong) {
       this.say(step, 'answer:presented', {
@@ -203,6 +227,8 @@ export class StepWatch {
       firstPositionMs: step.firstPositionMs,
       lastPositionMs: step.lastPositionMs,
       lastPresentedMs: step.lastPresentedMs,
+      targetEpochMs: step.targetEpochMs,
+      landedOnTarget: step.targetEpochMs === null ? null : step.landedOnTarget,
       // No answer at all is the "the hub did not move" case, said out loud.
       silent: step.answers === 0,
       wrongWay:
@@ -225,6 +251,28 @@ export class StepWatch {
       sinceMs: this.deps.now() - step.at,
       epochMs,
       stepMs: step.lastPresentedMs === null ? null : epochMs - step.lastPresentedMs,
+    })
+  }
+
+  /**
+   * One phase of a seek: a distinct frame presented, with its distance to the
+   * target. Own cap; silent once a frame has landed on the target.
+   */
+  private sayPhase(step: ActiveStep, epochMs: number, target: number): void {
+    if (step.landedOnTarget || step.presentedLines >= STEP_WATCH_MAX_PRESENTED_LINES) return
+    step.presentedLines += 1
+    const targetDeltaMs = epochMs - target
+    const onTarget = Math.abs(targetDeltaMs) <= STEP_SEEK_LANDED_TOLERANCE_MS
+    if (onTarget) step.landedOnTarget = true
+    this.deps.emit('step:answer:presented', {
+      tags: { deviceId: this.deps.deviceId },
+      stepId: step.id,
+      sinceMs: this.deps.now() - step.at,
+      epochMs,
+      deltaMs: step.basePresentedMs === null ? null : epochMs - step.basePresentedMs,
+      targetDeltaMs,
+      onTarget,
+      wrongWay: stepWentWrongWay(step.dir, step.basePresentedMs, epochMs),
     })
   }
 

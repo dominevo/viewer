@@ -3,6 +3,7 @@ import {
   StepWatch,
   stepWentWrongWay,
   STEP_WATCH_MAX_LINES,
+  STEP_WATCH_MAX_PRESENTED_LINES,
   STEP_WATCH_WINDOW_MS,
 } from '../step-watch.js'
 
@@ -119,6 +120,62 @@ describe('StepWatch', () => {
     h.fire()
     expect(h.lines.length).toBeGreaterThan(6)
     for (const l of h.lines) expect(l.data.tags, l.msg).toEqual({ deviceId: 42 })
+  })
+
+  describe('a seek (jog) step', () => {
+    function presentedLines(h: ReturnType<typeof harness>): Line[] {
+      return h.lines.filter((l) => l.msg === 'step:answer:presented')
+    }
+
+    it('says every distinct presented frame with its delta to the target, until it lands on it', () => {
+      const h = harness()
+      h.watch.presented(100_000)
+      h.watch.beginSeek('s3ch-12', 110_000)
+      h.watch.presented(100_040)
+      h.watch.presented(100_040) // same frame again: not a new phase
+      h.watch.presented(103_000)
+      h.watch.presented(109_980) // on the target: the last phase
+      h.watch.presented(110_040) // after settling: silent
+      const lines = presentedLines(h)
+      expect(lines.map((l) => l.data.epochMs)).toEqual([100_040, 103_000, 109_980])
+      expect(lines.map((l) => l.data.targetDeltaMs)).toEqual([-9960, -7000, -20])
+      expect(lines.map((l) => l.data.onTarget)).toEqual([false, false, true])
+      for (const l of lines) {
+        expect(l.data.stepId).toBe('s3ch-12')
+        expect(l.data.tags).toEqual({ deviceId: 42 })
+      }
+    })
+
+    it('bounds the presented lines of one step and does not spend the shared line budget', () => {
+      const h = harness()
+      h.watch.beginSeek('s', 1_000_000)
+      for (let i = 0; i < 200; i += 1) h.watch.presented(100_000 + i * 10)
+      const n = presentedLines(h).length
+      expect(n).toBeGreaterThan(STEP_WATCH_MAX_LINES)
+      expect(n).toBeLessThanOrEqual(STEP_WATCH_MAX_PRESENTED_LINES)
+      h.watch.note('late')
+      expect(h.lines.some((l) => l.msg === 'step:after-step')).toBe(true)
+    })
+
+    it('carries the target and whether it landed in the settled summary', () => {
+      const h = harness()
+      h.watch.beginSeek('s', 110_000)
+      h.watch.presented(103_000)
+      h.fire()
+      expect(h.lines.find((l) => l.msg === 'step:settled')?.data).toMatchObject({
+        targetEpochMs: 110_000,
+        landedOnTarget: false,
+      })
+    })
+
+    it('a frame step keeps its old behaviour (no per-frame presented lines)', () => {
+      const h = harness()
+      h.watch.begin('f', 1)
+      h.watch.presented(1000)
+      h.watch.presented(1040)
+      h.watch.presented(1080)
+      expect(presentedLines(h)).toHaveLength(1)
+    })
   })
 
   it('stepWentWrongWay is direction aware and unknown-safe', () => {
