@@ -63,6 +63,12 @@ describe('TrackDetailView wiring', () => {
     expect(src).toContain('resolveHeroMode(clipOpenFor, trackKey, clipWindow)')
   })
 
+  it('forgets the opened Clip on a track change, so A -> B -> A returns on the still', () => {
+    // The key rule alone cannot do it: A's key matches again on the way back.
+    expect(view()).toContain('useEffect(() => { setClipOpenFor(null) }, [trackKey])')
+    expect(resolveHeroMode('1:a', '1:a', WIN)).toBe('clip')
+  })
+
   it('the bar names its go-live slot "Restart" for a clip, in both languages', () => {
     expect(read('components/events/track/TrackClipPlayer.tsx')).toContain('restartLabel={t(')
     const tracks = (l: unknown): Record<string, string> =>

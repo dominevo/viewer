@@ -464,6 +464,9 @@ export const TrackDetailView = memo(function TrackDetailView({
 
   // Reset the selected media when the track changes.
   useEffect(() => { setSelection(null); setShowFull(false) }, [track.trackId])
+  // The Clip is opened FOR one track and forgotten when it changes: A → B → A
+  // must come back on the still, not re-open the player (and its audio).
+  useEffect(() => { setClipOpenFor(null) }, [trackKey])
 
   // The file the large viewer renders: the group's native variant only when the
   // user opted into full-res AND one exists, else the fast small variant. The
