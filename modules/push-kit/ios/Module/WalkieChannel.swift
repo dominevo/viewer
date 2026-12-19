@@ -62,7 +62,17 @@ final class WalkieChannel: NSObject {
     set { UserDefaults.standard.set(newValue, forKey: dndKey) }
   }
 
-  private var descriptor: PTChannelDescriptor { PTChannelDescriptor(name: WalkieText.channelName, image: nil) }
+  private var descriptor: PTChannelDescriptor { PTChannelDescriptor(name: WalkieText.channelName, image: Self.appIcon) }
+
+  /// The app's own icon, so the system's channel screen shows the Dominevo logo instead of a letter. Read from the
+  /// Info.plist the asset catalog generates (a documented type boundary); absent, the system draws its letter.
+  private static let appIcon: UIImage? = {
+    guard let icons = Bundle.main.infoDictionary?["CFBundleIcons"] as? [String: Any],
+          let primary = icons["CFBundlePrimaryIcon"] as? [String: Any],
+          let name = (primary["CFBundleIconFiles"] as? [String])?.last
+    else { return nil }
+    return UIImage(named: name)
+  }()
 
   // MARK: start
 
