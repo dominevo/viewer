@@ -1,6 +1,9 @@
 import ExpoModulesCore
 import ExpoNotifications
 import Foundation
+import WidgetKit
+
+enum WidgetDesignWriteError: Error { case refused }
 
 /// `hubKey` names the server the key and registration belong to; absent means the legacy slot of an earlier build.
 struct RotateOptions: Record {
@@ -115,6 +118,18 @@ public final class PushKitModule: Module {
       }
     }
 
+    // The designs the design widget offers (planning#1353), already validated by the app: the whole list replaces the
+    // App Group file, stamped with the slot of the hub they belong to, and the widget timelines are reloaded. A list this
+    // build cannot decode is refused (the file keeps the last good one).
+    AsyncFunction("writeWidgetDesigns") { (json: String, hubKey: String?) throws in
+      guard let list = WidgetDesignList.decode(Data(json.utf8)), let store = WidgetDesignStore.appGroup() else {
+        throw WidgetDesignWriteError.refused
+      }
+      let stamped = WidgetDesignList(version: list.version, designs: list.designs, slot: Self.slot(hubKey).id)
+      guard store.save(stamped) else { throw WidgetDesignWriteError.refused }
+      WidgetCenter.shared.reloadAllTimelines()
+    }
+
     AsyncFunction("writeRegistration") { (record: RegistrationRecord) throws in
       let config = try Self.config()
       try RegistrationStore(config: config, slot: Self.slot(record.hubKey)).write(
@@ -169,6 +184,8 @@ public final class PushKitModule: Module {
       if options?.all == true {
         try RegistrationStore.clearAll(config: config, store: KeychainSecretStore(config: config))
         ControlIconPicks(config: config)?.clearAll()
+        // Signed out of the device: the widget has no designs and no credential, it asks to pick again.
+        if WidgetDesignStore.appGroup()?.save(WidgetDesignList(designs: [])) == true { WidgetCenter.shared.reloadAllTimelines() }
         DecryptionFailureFlag(config: config)?.clear()
       } else {
         // One server's slot: the others keep decrypting.

@@ -58,15 +58,40 @@ struct DesignEntry: TimelineEntry {
   /// nil: no design picked yet, or the picked one is gone.
   let design: WidgetDesign?
   let values: WidgetDesignValues
+  /// What a tap does: run the primary action here, or open the app.
+  let tap: WidgetTapPlan
+
+  init(date: Date, design: WidgetDesign?, values: WidgetDesignValues, tap: WidgetTapPlan = .open) {
+    self.date = date
+    self.design = design
+    self.values = values
+    self.tap = tap
+  }
+}
+
+/// The hub credential a widget reads with: the slot the app wrote the designs for, else the first usable one. Read
+/// only. A refused credential is acted on like the other extensions do (the slot, never the app's session).
+enum DesignHub {
+  struct Access {
+    let credentials: ApiCredentials
+    let onRefused: CredentialRefusedHandler
+  }
+
+  static func access(preferredSlot: String?) -> Access? {
+    guard let config = try? PushKitConfig.load() else { return nil }
+    let slots = PushKeyIndex(config: config, store: KeychainSecretStore(config: config)).slots()
+    guard
+      let pick = WidgetCredentialPick.pick(
+        preferred: preferredSlot.map { PushSlot(id: $0) }, slots: slots,
+        read: { ApiCredentials.stored(config: config, slot: $0) }, now: Date())
+    else { return nil }
+    return Access(credentials: pick.credentials, onRefused: RegistrationStore(config: config, slot: pick.slot).credentialRefused())
+  }
 }
 
 struct DesignProvider: AppIntentTimelineProvider {
   /// How often the values are read again. The system decides the real cadence; this is the earliest it is asked for.
   static let refreshInterval: TimeInterval = 15 * 60
-
-  /// No hub read exists yet (`deviceTiles.readValues`): every value draws as "—".
-  // TODO(planning#1353): replace with the hub client behind `WidgetValueSource`.
-  private let source: WidgetValueSource = UnavailableWidgetValueSource()
 
   func placeholder(in context: Context) -> DesignEntry {
     DesignEntry(date: Date(), design: nil, values: WidgetDesignValues())
@@ -91,10 +116,46 @@ struct DesignProvider: AppIntentTimelineProvider {
 
   private func entry(for configuration: DesignWidgetIntent) async -> DesignEntry {
     guard let id = configuration.design?.id else { return DesignEntry(date: Date(), design: nil, values: WidgetDesignValues()) }
-    guard let design = DesignList.current().first(where: { $0.id == id }) else {
+    let list = WidgetDesignStore.appGroup()?.load()
+    guard let design = list?.designs.first(where: { $0.id == id }) else {
       return DesignEntry(date: Date(), design: nil, values: WidgetDesignValues())
     }
-    return DesignEntry(date: Date(), design: design, values: await WidgetDesignValues.read(design, from: source))
+    // No credential is every value missing (the renderer's own empty state), never a made-up number.
+    let access = DesignHub.access(preferredSlot: list?.slot)
+    let source = HubWidgetValueSource(credentials: access?.credentials, onCredentialRefused: access?.onRefused)
+    async let values = WidgetDesignValues.read(design, from: source)
+    async let tap = tapPlan(design, access: access)
+    return await DesignEntry(date: Date(), design: design, values: values, tap: tap)
+  }
+
+  /// Only a primary-action design looks at the device's tile: a plain device runs from the widget, a lock, gate, garage
+  /// or alarm (a tile the hub guards) and a tile that cannot be read open the app.
+  private func tapPlan(_ design: WidgetDesign, access: DesignHub.Access?) async -> WidgetTapPlan {
+    guard design.tap == .primaryAction, let access, let id = design.primary?.deviceId, id > 0 else { return .open }
+    let tile = await WidgetPrimaryAction.tile(deviceId: id, credentials: access.credentials, http: URLSessionHTTP())
+    return WidgetTapPlan.resolve(design: design, tile: tile)
+  }
+}
+
+/// Runs the primary action of the widget's device. Reads the tile again and runs only what a widget may: see
+/// `WidgetTapPlan`. A LOCK or an ALARM never reaches here (the entry's tap is `.open` and the widget URL opens the
+/// device page), because a widget cannot confirm; the check in `WidgetPrimaryAction.run` is the second line.
+struct RunPrimaryActionIntent: AppIntent {
+  static let title: LocalizedStringResource = "Run the widget action"
+
+  @Parameter(title: "Device") var deviceId: Int
+
+  init() {}
+
+  init(deviceId: Int) { self.deviceId = deviceId }
+
+  func perform() async throws -> some IntentResult {
+    let list = WidgetDesignStore.appGroup()?.load()
+    if let access = DesignHub.access(preferredSlot: list?.slot) {
+      _ = await WidgetPrimaryAction.run(deviceId: deviceId, credentials: access.credentials, http: URLSessionHTTP())
+    }
+    WidgetCenter.shared.reloadTimelines(ofKind: DominevoDesignWidget.kind)
+    return .result()
   }
 }
 
@@ -109,8 +170,7 @@ struct DesignEntryView: View {
     Group {
       if let design = entry.design {
         let content = WidgetContent.make(design: design, values: entry.values)
-        WidgetDesignView(design: design, values: entry.values, family: family)
-          .widgetURL(Self.link(design))
+        tapTarget(design, content: WidgetDesignView(design: design, values: entry.values, family: family))
           .containerBackground(for: .widget) {
             if family == .systemSmall {
               WidgetDesignView.containerColor(content: content, scheme: colorScheme)
@@ -126,8 +186,17 @@ struct DesignEntryView: View {
     }
   }
 
-  /// The tap. A primary action runs nothing from a widget yet: it opens the device like `openDevice`.
-  // TODO(planning#1353): primaryAction runs through an App Intent button with a confirmation for locks and alarms.
+  /// The tap: an App Intent button for a primary action a widget may run, the widget URL otherwise (which opens the
+  /// device, the camera or the home).
+  @ViewBuilder
+  private func tapTarget(_ design: WidgetDesign, content: some View) -> some View {
+    if case .run(let deviceId) = entry.tap {
+      Button(intent: RunPrimaryActionIntent(deviceId: deviceId)) { content }.buttonStyle(.plain)
+    } else {
+      content.widgetURL(Self.link(design))
+    }
+  }
+
   static func link(_ design: WidgetDesign) -> URL? {
     let scheme = Bundle.main.object(forInfoDictionaryKey: WidgetDeepLink.schemeKey) as? String ?? ""
     return WidgetDeepLink.url(for: design, scheme: scheme)
@@ -135,7 +204,7 @@ struct DesignEntryView: View {
 }
 
 struct DominevoDesignWidget: Widget {
-  static let kind = "DominevoDesign"
+  nonisolated static let kind = "DominevoDesign"
 
   var body: some WidgetConfiguration {
     AppIntentConfiguration(kind: Self.kind, intent: DesignWidgetIntent.self, provider: DesignProvider()) {

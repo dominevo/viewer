@@ -342,7 +342,7 @@ describe('the widget extension targets in the project', () => {
     // The design widget draws with the shared palette and catalog icons: Core and the renderer compile in too. The list
     // is exactly the .swift files of its three folders (a stray file, or a folder that did not compile in, fails here).
     const [phone] = widgetSpecs(options)
-    const phoneFolders = ['Core', 'WidgetViews', 'Widgets']
+    const phoneFolders = ['Core', 'WatchCore', 'WidgetViews', 'Widgets']
     expect(phone.folders).toEqual(phoneFolders)
     const onDisk = phoneFolders.flatMap((folder) => fs.readdirSync(path.join(KIT, folder)).filter((f) => f.endsWith('.swift')))
     expect(sourceNames(options.widgetsName).sort()).toEqual(onDisk.sort())

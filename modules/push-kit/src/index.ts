@@ -97,6 +97,8 @@ interface PushKitNative {
   writeBucketCache?(entries: BucketCacheEntry[]): Promise<void>
   /** Absent on a binary built before the control icon picks existed. */
   writeControlIcons?(record: { hubKey: string; picks: ControlIconPicks }): Promise<void>
+  /** Absent on a binary built before the design widget existed. */
+  writeWidgetDesigns?(json: string, hubKey: string | null): Promise<void>
   /** Absent on a binary built before bucket images existed. */
   writeBucketImage?(hash: string, base64: string): Promise<void>
   listBucketImages?(): Promise<string[]>
@@ -346,6 +348,16 @@ export type ControlIconPicks = Readonly<Record<string, Readonly<Record<string, s
 export async function writeControlIcons(hubKey: string, picks: ControlIconPicks): Promise<void> {
   if (native === null || typeof native.writeControlIcons !== 'function') return
   await native.writeControlIcons({ hubKey, picks })
+}
+
+/**
+ * Replaces the design list the design widget offers (planning#1353): `json` is the NATIVE shape (`{version, designs}`),
+ * written for the hub `hubKey` (the registration slot whose credential the widget reads values with), and the widget
+ * timelines reload. A binary without the widget does nothing; one that cannot decode the list rejects.
+ */
+export async function writeWidgetDesigns(json: string, hubKey: string | null): Promise<void> {
+  if (native === null || typeof native.writeWidgetDesigns !== 'function') return
+  await native.writeWidgetDesigns(json, hubKey)
 }
 
 /** The bucket images on the device (content hashes); empty on a binary without them. */

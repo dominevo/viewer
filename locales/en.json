@@ -5665,7 +5665,9 @@
         "designName": "Widget design",
         "parameterDesign": "Design",
         "displayName": "Dominevo widget",
-        "description": "A widget you designed in the app."
+        "description": "A widget you designed in the app.",
+        "runAction": "Run the widget action",
+        "parameterDevice": "Device"
       },
       "pickDesign": "Choose a widget",
       "unsupported": "Update the app",

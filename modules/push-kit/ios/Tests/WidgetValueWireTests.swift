@@ -1,0 +1,145 @@
+import XCTest
+
+@testable import PushKitCore
+
+private final class ScriptedHub: HTTPSending, @unchecked Sendable {
+  private(set) var requests: [URLRequest] = []
+  let response: HTTPResponse?
+  init(_ response: HTTPResponse?) { self.response = response }
+  func send(_ request: URLRequest) async throws -> Int { try await exchange(request).status }
+  func exchange(_ request: URLRequest) async throws -> HTTPResponse {
+    requests.append(request)
+    guard let response else { throw URLError(.notConnectedToInternet) }
+    return response
+  }
+}
+
+final class WidgetValueWireTests: XCTestCase {
+  private let credentials = ApiCredentials(endpoint: URL(string: "https://hub.example.com/")!, token: "tok")
+  private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+  private func body(_ items: String) -> Data { Data(#"{"result":{"data":{"json":{"items":[\#(items)]}}}}"#.utf8) }
+
+  private var gauge: WidgetDesign {
+    WidgetDesign(
+      id: "g", name: "Tank", families: [.systemSmall], template: .gauge,
+      bindings: [WidgetDesign.primaryKey: WidgetBinding(deviceId: 101, path: "level")],
+      range: WidgetRange(min: .fixed(0), max: .device(WidgetBinding(deviceId: 101, path: "capacity"))))
+  }
+
+  func testRequestCarriesEveryItemInOneGetWithTheBearerInTheHeaderOnly() throws {
+    let request = try XCTUnwrap(
+      WidgetValueWire.request(
+        bindings: [WidgetBinding(deviceId: 101, path: "level"), WidgetBinding(deviceId: 102, cap: "lock")],
+        credentials: credentials))
+    XCTAssertEqual(request.httpMethod, "GET")
+    XCTAssertEqual(request.url?.path, "/trpc/deviceTiles.readValues")
+    XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+    let query = try XCTUnwrap(request.url?.query?.removingPercentEncoding)
+    XCTAssertEqual(
+      query, #"input={"json":{"items":[{"deviceId":101,"path":"level"},{"cap":"lock","deviceId":102}]}}"#)
+    XCTAssertFalse(request.url?.absoluteString.contains("tok") ?? true)
+  }
+
+  func testRequestRefusesClearTextAndOversizeBatches() {
+    let clear = ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "tok")
+    XCTAssertNil(WidgetValueWire.request(bindings: [WidgetBinding(deviceId: 101)], credentials: clear))
+    let many = (0...WidgetValueWire.batchMax).map { WidgetBinding(deviceId: $0) }
+    XCTAssertNil(WidgetValueWire.request(bindings: many, credentials: credentials))
+    XCTAssertNil(WidgetValueWire.request(bindings: [], credentials: credentials))
+  }
+
+  func testDecodeKeepsValueUnitAndReasonPerItem() {
+    let answers = WidgetValueWire.decode(
+      status: 200,
+      body: body(
+        #"{"value":512,"quantity":"volume","display":{"unit":"L","precision":0}},"#
+          + #"{"value":null,"quantity":null,"display":null,"reason":"not-visible"},"#
+          + #"{"value":"locked","quantity":null,"display":null},"#
+          + #"{"value":null,"quantity":null,"display":null}"#),
+      expected: 4)
+    XCTAssertEqual(answers[0].number, 512)
+    XCTAssertEqual(answers[0].display, WidgetValueDisplay(unit: "L", precision: 0))
+    XCTAssertEqual(answers[1], .missing(.notVisible))
+    XCTAssertEqual(answers[2].value?.text, "locked")
+    // A null with no reason is "no value", never a zero.
+    XCTAssertEqual(answers[3], .missing(.noValue))
+    XCTAssertNil(answers[3].number)
+  }
+
+  func testDecodeFailsEveryItemOnAWrongStatusOrLength() {
+    let one = body(#"{"value":1,"quantity":null,"display":null}"#)
+    for answers in [
+      WidgetValueWire.decode(status: 403, body: one, expected: 1),
+      WidgetValueWire.decode(status: 200, body: one, expected: 2),
+      WidgetValueWire.decode(status: 200, body: Data("nope".utf8), expected: 2),
+    ] {
+      XCTAssertTrue(answers.allSatisfy { $0 == .missing(.readFailed) })
+    }
+  }
+
+  func testAnUnreadableItemFailsThatItemOnly() {
+    let answers = WidgetValueWire.decode(
+      status: 200, body: body(#"{"value":{"x":1}},{"value":3,"quantity":null,"display":null}"#), expected: 2)
+    XCTAssertEqual(answers[0], .missing(.readFailed))
+    XCTAssertEqual(answers[1].number, 3)
+  }
+
+  func testAGaugeReadsValueMinAndMaxInOneBatch() async throws {
+    let hub = ScriptedHub(
+      HTTPResponse(
+        status: 200,
+        body: body(#"{"value":512,"quantity":null,"display":null},{"value":1000,"quantity":null,"display":null}"#)))
+    let values = await WidgetDesignValues.read(gauge, from: HubWidgetValueSource(credentials: credentials, http: hub))
+    XCTAssertEqual(hub.requests.count, 1)
+    XCTAssertEqual(values.primary.number, 512)
+    XCTAssertNil(values.min)
+    XCTAssertEqual(values.max?.number, 1000)
+  }
+
+  func testNoCredentialNoAnswerAndAnExpiredCredentialAreMissingNeverZero() async {
+    let expired = ApiCredentials(endpoint: credentials.endpoint, token: "tok", expiresAt: Date(timeIntervalSince1970: 1))
+    let offline = ScriptedHub(nil)
+    let sources: [HubWidgetValueSource] = [
+      HubWidgetValueSource(credentials: nil, http: ScriptedHub(nil)),
+      HubWidgetValueSource(credentials: credentials, http: offline),
+      HubWidgetValueSource(credentials: expired, http: ScriptedHub(nil)),
+    ]
+    for source in sources {
+      let values = await WidgetDesignValues.read(gauge, from: source)
+      XCTAssertEqual(values.primary, .missing(.readFailed))
+      XCTAssertNil(values.primary.number)
+    }
+  }
+
+  func testARefusedCredentialIsReportedToTheSlot() async {
+    var seen: [(CredentialRefusal, String)] = []
+    let hub = ScriptedHub(HTTPResponse(status: 401, body: Data(#"{"reason":"revoked"}"#.utf8)))
+    let source = HubWidgetValueSource(credentials: credentials, http: hub, onCredentialRefused: { seen.append(($0, $1)) })
+    let answers = await source.values(for: [WidgetBinding(deviceId: 101)])
+    XCTAssertEqual(answers, [.missing(.readFailed)])
+    XCTAssertEqual(seen.count, 1)
+    XCTAssertEqual(seen.first?.0, .revoked)
+    XCTAssertEqual(seen.first?.1, "tok")
+  }
+
+  func testTheDesignsSlotIsTriedFirstThenHubSlotsThenLegacy() {
+    let mine = PushSlot(id: "aaaa"), other = PushSlot(id: "bbbb")
+    let live: (PushSlot) -> ApiCredentials? = { _ in self.credentials }
+    XCTAssertEqual(
+      WidgetCredentialPick.pick(preferred: other, slots: [.legacy, mine, other], read: live, now: now)?.slot, other)
+    XCTAssertEqual(WidgetCredentialPick.pick(preferred: nil, slots: [.legacy, mine, other], read: live, now: now)?.slot, mine)
+    let onlyLegacy: (PushSlot) -> ApiCredentials? = { $0.isLegacy ? self.credentials : nil }
+    XCTAssertEqual(
+      WidgetCredentialPick.pick(preferred: other, slots: [.legacy, mine], read: onlyLegacy, now: now)?.slot, .legacy)
+    let dead = ApiCredentials(endpoint: credentials.endpoint, token: "t", expiresAt: now.addingTimeInterval(-1))
+    XCTAssertNil(WidgetCredentialPick.pick(preferred: nil, slots: [mine], read: { _ in dead }, now: now))
+  }
+
+  func testTheListKeepsTheSlotItWasWrittenFor() throws {
+    let list = WidgetDesignList(designs: [gauge], slot: "aaaa")
+    let back = try XCTUnwrap(WidgetDesignList.decode(try XCTUnwrap(list.encode())))
+    XCTAssertEqual(back.slot, "aaaa")
+    XCTAssertNil(WidgetDesignList.decode(Data(#"{"version":1,"designs":[]}"#.utf8))?.slot)
+  }
+}

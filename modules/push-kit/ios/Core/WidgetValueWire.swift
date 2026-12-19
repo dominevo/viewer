@@ -1,0 +1,120 @@
+import Foundation
+
+/// The widget's read of the hub (planning#1353): `GET /trpc/deviceTiles.readValues` with the device credential the
+/// extensions already hold (the `device-tiles` grant). One batch carries every binding a design needs, the gauge's
+/// device-bound min and max included. Pure: no clock, no keychain; the transport is injected.
+public enum WidgetValueWire {
+  public static let procedure = "/trpc/deviceTiles.readValues"
+  /// The hub takes at most this many items in one call (`WIDGET_VALUE_BATCH_MAX`).
+  public static let batchMax = 32
+  public static let timeout: TimeInterval = 10
+
+  private static let queryAllowed = CharacterSet(
+    charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
+
+  /// nil for no binding, more than `batchMax`, or an endpoint that is not https (the bearer never travels in the clear).
+  public static func request(bindings: [WidgetBinding], credentials: ApiCredentials) -> URLRequest? {
+    guard !bindings.isEmpty, bindings.count <= batchMax, credentials.endpoint.scheme?.lowercased() == "https" else {
+      return nil
+    }
+    let items: [[String: Any]] = bindings.map { binding in
+      var item: [String: Any] = ["deviceId": binding.deviceId]
+      if let cap = binding.cap { item["cap"] = cap }
+      if let path = binding.path { item["path"] = path }
+      return item
+    }
+    guard let data = try? JSONSerialization.data(withJSONObject: ["json": ["items": items]], options: [.sortedKeys]),
+      let encoded = String(data: data, encoding: .utf8)?.addingPercentEncoding(withAllowedCharacters: queryAllowed)
+    else { return nil }
+    let text = credentials.endpoint.absoluteString
+    let base = text.hasSuffix("/") ? String(text.dropLast()) : text
+    guard let url = URL(string: base + procedure + "?input=" + encoded) else { return nil }
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+    request.httpMethod = "GET"
+    request.setValue("Bearer \(credentials.token)", forHTTPHeaderField: "Authorization")
+    return request
+  }
+
+  /// One entry that cannot be read is a failed read for that item only.
+  private struct Lenient: Decodable {
+    let value: WidgetValue?
+    init(from decoder: Decoder) throws { value = try? WidgetValue(from: decoder) }
+  }
+
+  private struct Envelope: Decodable {
+    struct Result: Decodable {
+      struct Data: Decodable {
+        struct Json: Decodable { let items: [Lenient] }
+        let json: Json
+      }
+      let data: Data
+    }
+    let result: Result
+  }
+
+  /// One answer per asked item. A non-200 or an unreadable body, or an answer of another length, fails every item: it is
+  /// never matched by guess. A null with no reason is "no value". Never a zero.
+  public static func decode(status: Int, body: Data, expected: Int) -> [WidgetValue] {
+    let failed = [WidgetValue](repeating: .missing(.readFailed), count: expected)
+    guard status == 200, let envelope = try? JSONDecoder().decode(Envelope.self, from: body),
+      envelope.result.data.json.items.count == expected
+    else { return failed }
+    return envelope.result.data.json.items.map { entry in
+      guard let value = entry.value else { return .missing(.readFailed) }
+      if value.value == nil, value.reason == nil { return .missing(.noValue) }
+      return value
+    }
+  }
+}
+
+/// The hub client behind `WidgetValueSource`. No credential, a refused call or no answer is every value missing with a
+/// reason, so a widget draws its empty state and never a made-up number.
+public struct HubWidgetValueSource: WidgetValueSource, @unchecked Sendable {
+  private let credentials: ApiCredentials?
+  private let http: HTTPSending
+  private let onCredentialRefused: CredentialRefusedHandler?
+
+  public init(
+    credentials: ApiCredentials?, http: HTTPSending = URLSessionHTTP(), onCredentialRefused: CredentialRefusedHandler? = nil
+  ) {
+    self.credentials = credentials
+    self.http = http
+    self.onCredentialRefused = onCredentialRefused
+  }
+
+  public func values(for bindings: [WidgetBinding]) async -> [WidgetValue] {
+    var answers: [WidgetValue] = []
+    var rest = bindings[...]
+    while !rest.isEmpty {
+      let batch = Array(rest.prefix(WidgetValueWire.batchMax))
+      rest = rest.dropFirst(batch.count)
+      answers += await read(batch)
+    }
+    return answers
+  }
+
+  private func read(_ batch: [WidgetBinding]) async -> [WidgetValue] {
+    let failed = [WidgetValue](repeating: .missing(.readFailed), count: batch.count)
+    guard let credentials, !credentials.isExpired(at: Date()),
+      let request = WidgetValueWire.request(bindings: batch, credentials: credentials),
+      let response = try? await http.exchange(request)
+    else { return failed }
+    HubRefusal.of(status: response.status, body: response.body).reportRefusal(
+      token: credentials.token, to: onCredentialRefused)
+    return WidgetValueWire.decode(status: response.status, body: response.body, expected: batch.count)
+  }
+}
+
+/// Which stored credential a widget reads with: the slot the app wrote the designs for, else the first slot holding a
+/// credential that has not expired (hub slots before the legacy one).
+public enum WidgetCredentialPick {
+  public static func pick(
+    preferred: PushSlot?, slots: [PushSlot], read: (PushSlot) -> ApiCredentials?, now: Date
+  ) -> (slot: PushSlot, credentials: ApiCredentials)? {
+    let order = ([preferred].compactMap { $0 } + slots.filter { !$0.isLegacy } + slots.filter(\.isLegacy))
+    for slot in order {
+      if let credentials = read(slot), !credentials.isExpired(at: now) { return (slot, credentials) }
+    }
+    return nil
+  }
+}

@@ -1,7 +1,7 @@
 import Foundation
 
-// What the hub answers for a widget's bindings (the planned `deviceTiles.readValues`), and the seam the widget reads
-// through. The hub client comes later; the fixture source stands in for it.
+// What the hub answers for a widget's bindings (`deviceTiles.readValues`), and the seam the widget reads through. The
+// hub client is `HubWidgetValueSource` (WidgetValueWire.swift); a fixture source lives in the tests only.
 
 /// A JSON scalar: a number (measurements, always in the quantity's BASE unit), a text (a state) or a flag.
 public enum WidgetScalar: Equatable, Sendable, Codable {
@@ -130,23 +130,3 @@ public struct WidgetDesignValues: Equatable, Sendable {
   }
 }
 
-/// The source of a widget that has no hub client yet (planning#1353): every read fails, so a widget draws "—", never a
-/// made-up number. Replaced by the hub client behind `WidgetValueSource`.
-public struct UnavailableWidgetValueSource: WidgetValueSource {
-  public init() {}
-
-  public func values(for bindings: [WidgetBinding]) async -> [WidgetValue] {
-    bindings.map { _ in .missing(.readFailed) }
-  }
-}
-
-/// A source that answers from a table: the test double and the preview source.
-public struct FixtureWidgetValueSource: WidgetValueSource {
-  private let table: [WidgetBinding: WidgetValue]
-
-  public init(_ table: [WidgetBinding: WidgetValue]) { self.table = table }
-
-  public func values(for bindings: [WidgetBinding]) async -> [WidgetValue] {
-    bindings.map { table[$0] ?? .missing(.noValue) }
-  }
-}

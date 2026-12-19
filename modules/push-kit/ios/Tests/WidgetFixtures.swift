@@ -2,6 +2,17 @@ import Foundation
 
 @testable import PushKitCore
 
+/// A source that answers from a table: test only, never compiled into an extension.
+struct FixtureWidgetValueSource: WidgetValueSource {
+  private let table: [WidgetBinding: WidgetValue]
+
+  init(_ table: [WidgetBinding: WidgetValue]) { self.table = table }
+
+  func values(for bindings: [WidgetBinding]) async -> [WidgetValue] {
+    bindings.map { table[$0] ?? .missing(.noValue) }
+  }
+}
+
 /// Designs and values the tests draw. Never compiled into an extension: a widget with no data shows nothing, not these.
 enum WidgetFixtures {
   private static let all: [WidgetFamilyName] = [.systemSmall, .accessoryCircular, .accessoryRectangular, .accessoryInline]

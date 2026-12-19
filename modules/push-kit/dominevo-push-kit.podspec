@@ -18,7 +18,7 @@ Pod::Spec.new do |s|
   s.source_files   = 'ios/Core/*.swift', 'ios/Module/*.swift'
   s.requires_arc   = true
   # The doorbell ring (planning#972): the call-push registry and the system call provider.
-  s.frameworks     = 'PushKit', 'CallKit', 'WatchConnectivity', 'UserNotifications'
+  s.frameworks     = 'PushKit', 'CallKit', 'WatchConnectivity', 'UserNotifications', 'WidgetKit'
 
   s.dependency "ExpoModulesCore"
   s.dependency "ExpoNotifications"

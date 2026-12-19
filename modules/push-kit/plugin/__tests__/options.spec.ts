@@ -304,29 +304,31 @@ describe('push kit plugin options', () => {
       const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
       const [phone, watch] = widgetSpecs(options)
       expect(`${options.bundleIdentifier}.${phone.bundleSuffix}`).toBe('app.example.viewer.widgets')
-      expect(phone).toMatchObject({ name: 'DominevoWidgets', platform: 'ios', deploymentTarget: '18.0', folders: ['Core', 'WidgetViews', 'Widgets'], parentSuffix: null })
+      expect(phone).toMatchObject({ name: 'DominevoWidgets', platform: 'ios', deploymentTarget: '18.0', folders: ['Core', 'WatchCore', 'WidgetViews', 'Widgets'], parentSuffix: null })
       expect(`${options.bundleIdentifier}.${watch.bundleSuffix}`).toBe('app.example.viewer.watchkitapp.widgets')
       expect(watch).toMatchObject({ name: 'DominevoWatchWidgets', platform: 'watchos', deploymentTarget: '11.0', folders: ['Core', 'WatchCore', 'WatchWidgets'], parentName: 'DominevoWatch' })
       expect(phone.infoPlist.NSExtension).toEqual({ NSExtensionPointIdentifier: 'com.apple.widgetkit-extension' })
       expect(watch.infoPlist.NSExtension).toEqual({ NSExtensionPointIdentifier: 'com.apple.widgetkit-extension' })
     })
 
-    it('share the App Group, and only the watch widget also the watch app keychain group', () => {
+    it('share the App Group and the kit keychain group (the design widget reads the push credential)', () => {
       const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
       const [phone, watch] = widgetSpecs(options)
-      expect(widgetEntitlements(options, phone)).toEqual({ 'com.apple.security.application-groups': ['group.app.example.viewer'] })
-      expect(widgetEntitlements(options, watch)).toEqual({
-        'com.apple.security.application-groups': ['group.app.example.viewer'],
-        'keychain-access-groups': watchEntitlements(options)['keychain-access-groups'],
-      })
+      for (const spec of [phone, watch]) {
+        expect(widgetEntitlements(options, spec)).toEqual({
+          'com.apple.security.application-groups': ['group.app.example.viewer'],
+          'keychain-access-groups': watchEntitlements(options)['keychain-access-groups'],
+        })
+      }
     })
 
-    it('carry the keychain group key only where they carry the keychain entitlement', () => {
+    it('carry the keychain group key where they carry the keychain entitlement', () => {
       const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
       const [phone, watch] = widgetSpecs(options)
-      expect(phone.infoPlist).not.toHaveProperty('PushKitKeychainGroup')
-      expect(watch.infoPlist.PushKitKeychainGroup).toBe('app.example.viewer.pushkit')
-      for (const spec of [phone, watch]) expect(spec.infoPlist.PushKitAppGroup).toBe('group.app.example.viewer')
+      for (const spec of [phone, watch]) {
+        expect(spec.infoPlist.PushKitKeychainGroup).toBe('app.example.viewer.pushkit')
+        expect(spec.infoPlist.PushKitAppGroup).toBe('group.app.example.viewer')
+      }
     })
 
     it("carry the app's URL scheme for the design widget's tap, from the expo config or the prop", () => {
@@ -345,13 +347,13 @@ describe('push kit plugin options', () => {
 
     it('list their App IDs in EAS, each with its parent', () => {
       const options = resolveOptions({ ios }, { watch: true, widgets: true, watchWidgets: true })
-      const [, watch] = widgetSpecs(options)
+      const [phone, watch] = widgetSpecs(options)
       const entries = withEasExtension({}, options).extra.eas.build.experimental.ios.appExtensions
       expect(entries.find((e: { targetName: string }) => e.targetName === 'DominevoWidgets')).toEqual({
         targetName: 'DominevoWidgets',
         bundleIdentifier: 'app.example.viewer.widgets',
         parentBundleIdentifier: 'app.example.viewer',
-        entitlements: widgetEntitlements(options),
+        entitlements: widgetEntitlements(options, phone),
       })
       expect(entries.find((e: { targetName: string }) => e.targetName === 'DominevoWatchWidgets')).toEqual({
         targetName: 'DominevoWatchWidgets',

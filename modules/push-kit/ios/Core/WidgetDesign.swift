@@ -262,10 +262,14 @@ public struct WidgetDesignList: Codable, Equatable, Sendable {
 
   public let version: Int
   public let designs: [WidgetDesign]
+  /// The push slot of the hub these designs belong to (`PushSlot.id`): the widget reads values with that hub's
+  /// credential. Absent: the first usable slot.
+  public let slot: String?
 
-  public init(version: Int = WidgetDesignList.currentVersion, designs: [WidgetDesign]) {
+  public init(version: Int = WidgetDesignList.currentVersion, designs: [WidgetDesign], slot: String? = nil) {
     self.version = version
     self.designs = designs
+    self.slot = slot
   }
 
   public static func decode(_ data: Data) -> WidgetDesignList? {

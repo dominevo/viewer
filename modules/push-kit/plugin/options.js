@@ -416,7 +416,7 @@ function widgetLocalizedStrings(catalogs) {
 }
 
 /** The literals the design widget (iOS) spells at build time, by their `native.widget.intent.*` key. */
-const DESIGN_WIDGET_KEYS = ["designName", "parameterDesign", "displayName", "description"];
+const DESIGN_WIDGET_KEYS = ["designName", "parameterDesign", "displayName", "description", "runAction", "parameterDevice"];
 
 /**
  * The iOS design widget's `Localizable.strings` per language, keyed by the English text of each literal like the watch
@@ -447,8 +447,9 @@ function watchEntitlements(options) {
 }
 
 /**
- * A widget extension shares the App Group (the complication snapshot). The WATCH widget also carries the watch app's
- * keychain group, so it reads the paired credential the app keeps there (read only); the iOS widget reads no keychain item.
+ * A widget extension shares the App Group (the complication snapshot, the design list). Both widgets also carry a
+ * keychain group, so they read the credential the app keeps there (read only): the WATCH widget the watch app's paired
+ * one, the iOS design widget the push credential of the kit.
  */
 function widgetEntitlements(options, spec = {}) {
   const entitlements = { "com.apple.security.application-groups": [options.appGroup] };
@@ -487,8 +488,11 @@ function widgetSpecs(options) {
     specs.push({
       name: options.widgetsName,
       bundleSuffix: options.widgetsBundleSuffix,
-      folders: ["Core", "WidgetViews", "Widgets"],
-      infoPlist: widgetInfoPlist(options, options.widgetsName),
+      // `WatchCore` is the tiles request builders and decoders (`getTiles` / `run`) the primary action reuses.
+      folders: ["Core", "WatchCore", "WidgetViews", "Widgets"],
+      // The design widget reads the push credential the app keeps in the kit's keychain group (read only).
+      keychain: true,
+      infoPlist: widgetInfoPlist(options, options.widgetsName, { keychain: true }),
       platform: "ios",
       deploymentTarget: options.widgetsDeploymentTarget,
       parentSuffix: null,
