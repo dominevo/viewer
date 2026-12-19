@@ -19,6 +19,17 @@ export interface IconSection {
   readonly keys: readonly IconKey[]
 }
 
+/** A catalog key read as a name: `alarm-clock` is "Alarm clock". The catalog has no localized label of its own. */
+export function iconDisplayName(key: string): string {
+  const words = key.replace(/[-_]+/g, ' ').trim()
+  return words === '' ? key : words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/** The tile edge that fills `width` exactly with `columns` tiles and `gap` between them. */
+export function tileSizeFor(width: number, columns: number, gap: number): number {
+  return Math.floor((width - gap * (columns - 1)) / columns)
+}
+
 /** A flat row of the virtualised list: a section header or up to N tiles. */
 export type IconListRow =
   | { readonly kind: 'header'; readonly id: string; readonly category: IconCategoryId }

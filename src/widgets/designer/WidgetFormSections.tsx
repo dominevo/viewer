@@ -15,6 +15,7 @@ import { StepperRow } from '../../components/ui/StepperRow.js'
 import { TextField } from '../../components/ui/TextField.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { DEFAULT_ICON_KEY } from './preview-content.js'
 import {
   MAX_DECIMALS,
   MULTI_MAX_ROWS,
@@ -126,6 +127,7 @@ export function NameSection({ draft, update, errors }: SectionsProps): React.JSX
         options={options}
         value={draft.template}
         onChange={(template) => update({ template })}
+        presentation="sheet"
         last
       />
     </Section>
@@ -253,6 +255,7 @@ export function LookSection({ draft, update }: SectionsProps): React.JSX.Element
         <CatalogIconPicker
           label={t('v2.widgets.field.icon')}
           defaultLabel={t('v2.widgets.field.iconDefault')}
+          defaultIconKey={DEFAULT_ICON_KEY}
           value={draft.icon}
           onChange={(icon) => update({ icon })}
           testID="widget-icon"

@@ -8,6 +8,7 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { CatalogIcon } from '../CatalogIcon.js'
 import { CatalogIconSheet } from './CatalogIconSheet.js'
+import { iconDisplayName } from './catalog-icon-sheet-model.js'
 
 export interface CatalogIconPickerProps {
   /** The picked icon, or null when none. */
@@ -17,6 +18,8 @@ export interface CatalogIconPickerProps {
   readonly label: string
   /** What the cleared state reads as ("Default icon"); also the sheet's clearing tile. */
   readonly defaultLabel: string
+  /** Drawn as the thumbnail while nothing is picked (what the default stands for). */
+  readonly defaultIconKey?: IconKey
   readonly disabled?: boolean
   readonly testID?: string
 }
@@ -30,6 +33,7 @@ export function CatalogIconPicker({
   onChange,
   label,
   defaultLabel,
+  defaultIconKey,
   disabled = false,
   testID,
 }: CatalogIconPickerProps): React.JSX.Element {
@@ -48,10 +52,14 @@ export function CatalogIconPicker({
         style={[styles.field, { backgroundColor: colors.background, borderColor: colors.border, opacity: disabled ? 0.4 : 1 }]}
       >
         <View style={[styles.glyph, { backgroundColor: colors.surface }]}>
-          {value === null ? null : <CatalogIcon iconKey={value} size={ICON.lg} color={colors.foreground} />}
+          {value !== null ? (
+            <CatalogIcon iconKey={value} size={ICON.lg} color={colors.foreground} />
+          ) : defaultIconKey !== undefined ? (
+            <CatalogIcon iconKey={defaultIconKey} size={ICON.lg} color={colors.foregroundMuted} />
+          ) : null}
         </View>
         <Text numberOfLines={1} style={[styles.text, { color: value === null ? colors.foregroundMuted : colors.foreground }]}>
-          {value === null ? defaultLabel : value}
+          {value === null ? defaultLabel : iconDisplayName(value)}
         </Text>
         <ChevronRight size={ICON.md} color={colors.foregroundSubtle} />
       </Pressable>

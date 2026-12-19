@@ -4847,8 +4847,6 @@
         "invalid": "Questo widget non è abbastanza completo per essere salvato. Controlla i campi evidenziati.",
         "notReady": "L'elenco dei widget non è ancora arrivato dall'hub. Riprova tra un momento."
       },
-      "backToList": "Tutti i widget",
-      "cancelNew": "Annulla",
       "unsaved": "Modifiche non salvate",
       "unnamed": "questo widget",
       "delete": "Elimina widget",

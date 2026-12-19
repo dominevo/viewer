@@ -43,6 +43,24 @@ export interface WidgetEditFormProps {
 
 const NO_ERRORS: DraftErrors = {}
 
+/** The home-screen families are drawn at their real size (155 pt) in the preview; the pinned strip draws them smaller. */
+const HOME_SCALE = 0.62
+const HOME_SIZE: Partial<Record<WidgetFamily, { readonly width: number; readonly height: number }>> = {
+  small: { width: 155, height: 155 },
+  medium: { width: 358, height: 155 },
+}
+
+/** The preview at a scale that keeps the pinned strip short; the lock-screen families are already small. */
+function ScaledPreview({ family, children }: { readonly family: WidgetFamily; readonly children: React.ReactNode }): React.JSX.Element {
+  const size = HOME_SIZE[family]
+  if (size === undefined) return <View style={styles.stage}>{children}</View>
+  return (
+    <View style={[styles.stage, { width: size.width * HOME_SCALE, height: size.height * HOME_SCALE }]}>
+      <View style={[styles.stageInner, { width: size.width, height: size.height, transform: [{ scale: HOME_SCALE }] }]}>{children}</View>
+    </View>
+  )
+}
+
 /**
  * WidgetEditForm — one scrolling form for one widget design, its live preview pinned at the top, Save / Discard at the
  * foot. The edits live in a local draft; Save writes the design once, Discard puts the form back to what is stored.
@@ -85,6 +103,8 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
     if (result === 'saved') {
       setSaveProblem(null)
       setSaved(draft)
+      // Saved: back to the list (the shell's back leaves the page; the form has no back of its own).
+      onClose()
     } else {
       setSaveProblem(result)
     }
@@ -108,19 +128,6 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
     })
   })
 
-  const back = async (): Promise<void> => {
-    if (dirty) {
-      const leave = await confirm({
-        title: t('v2.widgets.discardTitle'),
-        message: t('v2.widgets.discardMessage'),
-        confirmLabel: t('v2.widgets.discardConfirm'),
-        destructive: true,
-      })
-      if (!leave) return
-    }
-    onClose()
-  }
-
   const remove = async (): Promise<void> => {
     const yes = await confirm({
       title: t('v2.widgets.deleteTitle', { name: draft.name.trim() === '' ? t('v2.widgets.unnamed') : draft.name.trim() }),
@@ -141,12 +148,6 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
         contentContainerStyle={styles.content}
       >
         <View style={[styles.sticky, { backgroundColor: colors.background, borderBottomColor: colors.borderSubtle }]}>
-          <Button
-            kind="secondary"
-            label={existing ? t('v2.widgets.backToList') : t('v2.widgets.cancelNew')}
-            onPress={() => void back()}
-            testID="widget-back"
-          />
           <FilterChips
             mode="single"
             options={offered.map((id) => ({ id, label: t(`v2.widgets.family.${id}`) }))}
@@ -155,11 +156,12 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
               const picked = offered.find((id) => id === next[0])
               if (picked !== undefined) setFamily(picked)
             }}
+            wrap
             testID="widget-family-chips"
           />
-          <View style={styles.stage}>
+          <ScaledPreview family={shown}>
             <WidgetFamilyPreview family={shown} content={content} testID="widget-preview" />
-          </View>
+          </ScaledPreview>
         </View>
         <View style={styles.body}>
           <NameSection {...props} />
@@ -193,11 +195,12 @@ const styles = StyleSheet.create({
   content: { paddingBottom: SPACING['3xl'] },
   sticky: {
     paddingHorizontal: SCREEN_GUTTER,
-    paddingVertical: SPACING.lg,
-    gap: SPACING.lg,
+    paddingVertical: SPACING.md,
+    gap: SPACING.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    alignItems: 'flex-start',
+    alignItems: 'stretch',
   },
-  stage: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: SPACING.md },
+  stage: { alignSelf: 'center' },
+  stageInner: { position: 'absolute', left: 0, top: 0, transformOrigin: 'top left' },
   body: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.xl, gap: SPACING['2xl'] },
 })

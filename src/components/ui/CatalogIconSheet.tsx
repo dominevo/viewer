@@ -21,7 +21,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native'
 import { useTranslation } from 'react-i18next'
@@ -30,13 +29,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { IconKey } from '@dominevo/types'
 
-import { Search, X } from '../../lib/icons.js'
+import { X } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { SheetModal } from './SheetModal.js'
 import { hapticTap } from '../../lib/haptics.js'
 import { CatalogIcon } from '../CatalogIcon.js'
-import { iconListRows, iconSections, type IconListRow } from './catalog-icon-sheet-model.js'
+import { SearchField } from './SearchField.js'
+import { iconListRows, iconSections, tileSizeFor, type IconListRow } from './catalog-icon-sheet-model.js'
 
 export interface CatalogIconSheetProps {
   readonly title: string
@@ -48,6 +48,7 @@ export interface CatalogIconSheetProps {
   readonly onClose: () => void
 }
 
+/** The smallest tile; the columns that fit are then widened to fill the row. */
 const TILE = 56
 
 function rowKey(row: IconListRow): string {
@@ -82,6 +83,7 @@ export const CatalogIconSheet = memo(function CatalogIconSheet({
 
   const [width, setWidth] = useState(0)
   const columns = Math.max(1, Math.floor((width + SPACING.sm) / (TILE + SPACING.sm)))
+  const tile = width > 0 ? tileSizeFor(width, columns, SPACING.sm) : TILE
   const rows = useMemo(() => iconListRows(iconSections(query), columns), [query, columns])
   const onBodyLayout = useCallback((event: LayoutChangeEvent) => {
     setWidth(event.nativeEvent.layout.width - SPACING.lg * 2)
@@ -129,18 +131,8 @@ export const CatalogIconSheet = memo(function CatalogIconSheet({
         </Pressable>
       </View>
 
-      <View style={[styles.searchRow, { backgroundColor: colors.surface }]}>
-        <Search size={14} color={colors.foregroundMuted} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          autoCorrect={false}
-          autoCapitalize="none"
-          placeholder={t('v2.accessoryPanel.iconSearchPlaceholder')}
-          placeholderTextColor={colors.foregroundSubtle}
-          accessibilityLabel={t('v2.accessoryPanel.iconSearchPlaceholder')}
-          style={[styles.searchInput, { color: colors.foreground }]}
-        />
+      <View style={styles.searchRow}>
+        <SearchField value={query} onChange={setQuery} placeholder={t('v2.accessoryPanel.iconSearchPlaceholder')} />
       </View>
 
       <FlatList
@@ -160,11 +152,7 @@ export const CatalogIconSheet = memo(function CatalogIconSheet({
             accessibilityRole="button"
             accessibilityLabel={defaultLabel}
             accessibilityState={{ selected: current === null }}
-            style={[
-              styles.tile,
-              styles.defaultTile,
-              { borderColor: current === null ? colors.primary : colors.border },
-            ]}
+            style={[styles.defaultTile, { borderColor: current === null ? colors.primary : colors.border }]}
           >
             <Text style={[styles.defaultLabel, { color: colors.foregroundMuted }]} numberOfLines={2}>
               {defaultLabel}
@@ -197,8 +185,10 @@ export const CatalogIconSheet = memo(function CatalogIconSheet({
                     style={[
                       styles.tile,
                       {
-                        backgroundColor: selected ? colors.primary : colors.surface,
-                        borderColor: selected ? colors.primary : colors.borderSubtle,
+                        width: tile,
+                        height: tile,
+                        backgroundColor: selected ? colors.primary : colors.surfaceHover,
+                        borderColor: selected ? colors.primary : colors.border,
                       },
                     ]}
                   >
@@ -220,8 +210,17 @@ export const CatalogIconSheet = memo(function CatalogIconSheet({
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xl, gap: SPACING.sm },
-  defaultLabel: { fontSize: 11, fontWeight: '600', textAlign: 'center' },
-  defaultTile: { width: TILE * 2 + SPACING.sm, borderStyle: 'dashed', paddingHorizontal: SPACING.xs },
+  defaultLabel: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  defaultTile: {
+    height: 44,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.md,
+    marginBottom: SPACING.sm,
+  },
   empty: { fontSize: 14, paddingVertical: SPACING.xl, textAlign: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
   header: {
@@ -233,16 +232,7 @@ const styles = StyleSheet.create({
     paddingBottom: SPACING.md,
   },
   iconBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  searchInput: { flex: 1, fontSize: 14, paddingVertical: SPACING.sm },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-    marginHorizontal: SPACING.lg,
-    marginBottom: SPACING.md,
-    paddingHorizontal: SPACING.md,
-    borderRadius: RADIUS.md,
-  },
+  searchRow: { marginHorizontal: SPACING.lg, marginBottom: SPACING.md },
   sectionTitle: {
     fontSize: 12,
     fontWeight: '700',
@@ -253,8 +243,6 @@ const styles = StyleSheet.create({
   sheet: { maxHeight: '92%', borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl },
   title: { flex: 1, fontSize: 16, fontWeight: '700' },
   tile: {
-    width: TILE,
-    height: TILE,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',

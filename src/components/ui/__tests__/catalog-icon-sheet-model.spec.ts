@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { ICON_KEYS } from '@dominevo/types/client'
 
-import { iconListRows, iconSections } from '../catalog-icon-sheet-model.js'
+import { iconDisplayName, iconListRows, iconSections, tileSizeFor } from '../catalog-icon-sheet-model.js'
 
 describe('iconSections', () => {
   it('offers every catalog icon exactly once', () => {
@@ -33,5 +33,20 @@ describe('iconListRows', () => {
     expect(rows.filter((row) => row.kind === 'header').length).toBe(sections.length)
     expect(rows.every((row) => row.kind === 'header' || row.keys.length <= 6)).toBe(true)
     expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length)
+  })
+})
+
+describe('iconDisplayName', () => {
+  it('reads a catalog key as a name, never the raw id', () => {
+    expect(iconDisplayName('alarm-clock')).toBe('Alarm clock')
+    expect(iconDisplayName('thermometer')).toBe('Thermometer')
+  })
+})
+
+describe('tileSizeFor', () => {
+  it('widens the tiles so the columns fill the row to the pixel, with no empty strip on the right', () => {
+    const size = tileSizeFor(350, 6, 8)
+    expect(size * 6 + 8 * 5).toBeLessThanOrEqual(350)
+    expect(size * 7 + 8 * 6).toBeGreaterThan(350)
   })
 })

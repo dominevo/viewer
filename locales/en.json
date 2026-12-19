@@ -4847,8 +4847,6 @@
         "invalid": "This widget is not complete enough to save. Check the highlighted fields.",
         "notReady": "The widget list has not arrived from the hub yet. Try again in a moment."
       },
-      "backToList": "All widgets",
-      "cancelNew": "Cancel",
       "unsaved": "Unsaved changes",
       "unnamed": "this widget",
       "delete": "Delete widget",

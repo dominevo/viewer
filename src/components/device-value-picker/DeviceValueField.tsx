@@ -214,6 +214,6 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
   },
   chipText: { fontSize: TYPOGRAPHY.size.sm + 1, flexShrink: 1 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACING.md, rowGap: SPACING.sm },
   root: { gap: SPACING.sm },
 })

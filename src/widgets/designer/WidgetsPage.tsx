@@ -68,7 +68,6 @@ export function WidgetsPage(): React.JSX.Element {
           const plan = planSave(store.raw, listReadyToWrite(store.raw, useAccountSyncStore.getState().status), draft)
           if (plan.kind !== 'ok') return plan.kind
           store.setDesigns(plan.list)
-          setEditing({ draft, existing: true })
           return 'saved'
         }}
         onDelete={() => {
