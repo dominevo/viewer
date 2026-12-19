@@ -4,7 +4,7 @@ import { replyToRing, REPLY_ATTEMPTS, type RingReplyPorts } from '../ring-reply.
 function setup(overrides: Partial<RingReplyPorts> = {}) {
   const calls: Array<[string, unknown]> = []
   const client = {
-    personalDeviceApp: {
+    personalDeviceSelf: {
       answerCall: { mutate: async (input: unknown) => (calls.push(['answerCall', input]), { known: true }) },
       declineCall: { mutate: async (input: unknown) => (calls.push(['declineCall', input]), { known: true }) },
     },
@@ -45,7 +45,7 @@ describe('replying to a ring', () => {
     const none = setup({ deviceIdFor: async () => null })
     expect(await replyToRing('answer', { callId: 'evt-1', serverId: null }, none.ports)).toBe(false)
     expect(none.calls).toEqual([])
-    const refused = setup({ client: () => ({ personalDeviceApp: { answerCall: { mutate: async () => Promise.reject(new Error('nope')) } } }) })
+    const refused = setup({ client: () => ({ personalDeviceSelf: { answerCall: { mutate: async () => Promise.reject(new Error('nope')) } } }) })
     expect(await replyToRing('answer', { callId: 'evt-1', serverId: null }, refused.ports)).toBe(false)
   })
 })

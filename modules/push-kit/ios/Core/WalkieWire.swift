@@ -6,14 +6,14 @@ import Foundation
 /// The published schemas live in `@dominevo/types` (`walkie/walkie-protocol`); `walkie.spec.ts` pins the constants.
 ///
 /// ```
-/// tRPC  personalDeviceApp.walkieTargets({deviceId, installationId})      (query)
+/// tRPC  personalDeviceSelf.walkieTargets({deviceId, installationId})      (query)
 ///           -> {devices:[{deviceId,name,ownerName,available,reason?:dnd|no-transport}],
 ///               groups:[{groupId:string,name,memberCount}], dnd}
-///       personalDeviceApp.walkieStart({deviceId, installationId, target:{kind:'device',deviceId}|{kind:'group',groupId}})
+///       personalDeviceSelf.walkieStart({deviceId, installationId, target:{kind:'device',deviceId}|{kind:'group',groupId}})
 ///           -> {ok:true, sessionId, sendUrl, codec:'g711-ulaw-8k', frameMs:20, woken, skipped:[{deviceId,reason}]}
 ///            | {ok:false, refused:'busy'|'unavailable'|'no-target'|'no-transport'}
-///       personalDeviceApp.walkieRelease({deviceId, installationId, sessionId})
-///       personalDeviceApp.setWalkieDnd({deviceId, installationId, dnd})
+///       personalDeviceSelf.walkieRelease({deviceId, installationId, sessionId})
+///       personalDeviceSelf.setWalkieDnd({deviceId, installationId, dnd})
 /// WS    <addon prefix>/walkie/<sid>/send                                 up: binary 160 B frames, text {"t":"end"}
 /// WS    <addon prefix>/walkie/<sid>/listen?lt=<listenToken>              down: text {"t":"hello"}, <=150 replay
 ///                                       frames, live frames, text {"t":"ended","reason":released|idle|max|revoked}
@@ -282,7 +282,7 @@ public protocol WalkieHubAPI {
 
 public enum WalkieWire {
   public static let codec = "g711-ulaw-8k"
-  public static let routerKey = "personalDeviceApp"
+  public static let routerKey = "personalDeviceSelf"
   /// The text message a sender ends with.
   public static let endMessage = #"{"t":"end"}"#
   static let maxIdLength = 128

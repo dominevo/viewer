@@ -41,8 +41,8 @@ export async function replyToRing(
       const payload = { deviceId, installationId: await ports.installationId(), callId: input.callId }
       const answer =
         reply === 'answer'
-          ? await capMutateOrThrow(client, 'personalDeviceApp', 'answerCall', payload)
-          : await capMutateOrThrow(client, 'personalDeviceApp', 'declineCall', payload)
+          ? await capMutateOrThrow(client, 'personalDeviceSelf', 'answerCall', payload)
+          : await capMutateOrThrow(client, 'personalDeviceSelf', 'declineCall', payload)
       return answer.known
     } catch (error: unknown) {
       ports.warn('ring reply failed', { reply, error: error instanceof Error ? error.message : String(error) })

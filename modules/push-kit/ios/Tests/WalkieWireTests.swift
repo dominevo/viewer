@@ -52,7 +52,7 @@ final class WalkieWireTests: XCTestCase {
   func testAMutationIsAPostWithTheEnvelopeAndTheBearer() throws {
     let request = try XCTUnwrap(WalkieWire.urlRequest(hub: hub, token: "tok", call: WalkieWire.startCall(.device(101), as: me)))
     XCTAssertEqual(request.httpMethod, "POST")
-    XCTAssertEqual(request.url?.path, "/trpc/personalDeviceApp.walkieStart")
+    XCTAssertEqual(request.url?.path, "/trpc/personalDeviceSelf.walkieStart")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
     let body = try XCTUnwrap(request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
     XCTAssertNotNil(body["json"])
