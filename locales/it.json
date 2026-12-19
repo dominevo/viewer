@@ -5667,7 +5667,25 @@
         "displayName": "Widget Dominevo",
         "description": "Un widget che hai disegnato nell'app.",
         "runAction": "Esegui l'azione del widget",
-        "parameterDevice": "Dispositivo"
+        "parameterDevice": "Dispositivo",
+        "calendarName": "Calendario",
+        "calendarDescription": "I tuoi prossimi eventi, dall'hub e dall'iPhone.",
+        "calendarIntentName": "Widget calendario",
+        "calendarMove": "Sposta il calendario",
+        "calendarParamView": "Vista",
+        "calendarParamHub": "Calendari dell'hub",
+        "calendarParamPhone": "Calendari dell'iPhone",
+        "calendarParamWeekday": "Primo giorno",
+        "calendarViewType": "Vista del calendario",
+        "calendarWeekdayType": "Primo giorno",
+        "calendarViewAgenda": "Agenda",
+        "calendarViewWeek": "Settimana",
+        "calendarViewMonth": "Mese",
+        "calendarViewDay": "Giorno",
+        "calendarWeekdayAuto": "Automatico",
+        "calendarWeekdayMonday": "Lunedì",
+        "calendarWeekdaySunday": "Domenica",
+        "calendarWeekdaySaturday": "Sabato"
       },
       "pickDesign": "Scegli un widget",
       "unsupported": "Aggiorna l'app",
@@ -5683,6 +5701,15 @@
         "active": "Attivo",
         "idle": "Inattivo"
       }
+    },
+    "calendar": {
+      "empty": "Niente in programma",
+      "notPaired": "Apri Dominevo per collegare l'hub",
+      "today": "Oggi",
+      "allDay": "Tutto il giorno",
+      "then": "poi",
+      "more": "+{{count}}",
+      "updatedAt": "aggiornato alle {{time}}"
     }
   }
 }

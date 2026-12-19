@@ -1,0 +1,87 @@
+import Foundation
+
+/// What the widget says besides the events, and when. The words come from the `native.calendar.*` catalog.
+public enum CalendarBanner: Equatable, Sendable {
+  case none
+  /// No hub credential and no phone calendar: there is nothing to draw until the app pairs.
+  case notPaired
+  /// The hub did not answer: the events are the ones of the last answer, at this time.
+  case updatedAt(Date)
+
+  public static func resolve(paired: Bool, phoneRead: Bool, hub: CalendarHubFreshness) -> CalendarBanner {
+    if !paired && !phoneRead { return .notPaired }
+    if case .stale(let at) = hub { return .updatedAt(at) }
+    return .none
+  }
+}
+
+public enum CalendarText {
+  public static func empty(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.empty", [:], preferredLanguages: preferredLanguages)
+  }
+
+  public static func notPaired(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.notPaired", [:], preferredLanguages: preferredLanguages)
+  }
+
+  public static func today(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.today", [:], preferredLanguages: preferredLanguages)
+  }
+
+  public static func allDay(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.allDay", [:], preferredLanguages: preferredLanguages)
+  }
+
+  public static func then(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.then", [:], preferredLanguages: preferredLanguages)
+  }
+
+  /// "+3": the events a cell leaves out.
+  public static func more(_ count: Int, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("calendar.more", ["count": String(count)], preferredLanguages: preferredLanguages)
+  }
+
+  /// "aggiornato alle 18:30".
+  public static func updatedAt(
+    _ date: Date, calendar: Calendar, locale: Locale, preferredLanguages: [String] = Locale.preferredLanguages
+  ) -> String {
+    NativeText.text(
+      "calendar.updatedAt", ["time": time(date, calendar: calendar, locale: locale)], preferredLanguages: preferredLanguages)
+  }
+
+  public static func banner(
+    _ banner: CalendarBanner, calendar: Calendar, locale: Locale, preferredLanguages: [String] = Locale.preferredLanguages
+  ) -> String? {
+    switch banner {
+    case .none: return nil
+    case .notPaired: return notPaired(preferredLanguages: preferredLanguages)
+    case .updatedAt(let at):
+      return updatedAt(at, calendar: calendar, locale: locale, preferredLanguages: preferredLanguages)
+    }
+  }
+
+  /// The start time of a row: "18:30", or "tutto il giorno".
+  public static func when(_ event: CalendarEventItem, calendar: Calendar, locale: Locale) -> String {
+    event.allDay ? allDay() : time(event.start, calendar: calendar, locale: locale)
+  }
+
+  public static func time(_ date: Date, calendar: Calendar, locale: Locale) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = locale
+    formatter.calendar = calendar
+    formatter.timeZone = calendar.timeZone
+    formatter.dateStyle = .none
+    formatter.timeStyle = .short
+    return formatter.string(from: date)
+  }
+
+  /// Two letters or one of the weekday for a column header: "L", "Lun".
+  public static func weekdaySymbol(_ date: Date, calendar: Calendar, locale: Locale, short: Bool) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = locale
+    formatter.calendar = calendar
+    formatter.timeZone = calendar.timeZone
+    formatter.setLocalizedDateFormatFromTemplate(short ? "EEEEE" : "EEE")
+    return formatter.string(from: date).capitalized
+  }
+}

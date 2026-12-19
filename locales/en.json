@@ -5667,7 +5667,25 @@
         "displayName": "Dominevo widget",
         "description": "A widget you designed in the app.",
         "runAction": "Run the widget action",
-        "parameterDevice": "Device"
+        "parameterDevice": "Device",
+        "calendarName": "Calendar",
+        "calendarDescription": "Your next events, from the hub and the iPhone.",
+        "calendarIntentName": "Calendar widget",
+        "calendarMove": "Move the calendar",
+        "calendarParamView": "View",
+        "calendarParamHub": "Hub calendars",
+        "calendarParamPhone": "iPhone calendars",
+        "calendarParamWeekday": "First weekday",
+        "calendarViewType": "Calendar view",
+        "calendarWeekdayType": "First weekday",
+        "calendarViewAgenda": "Agenda",
+        "calendarViewWeek": "Week",
+        "calendarViewMonth": "Month",
+        "calendarViewDay": "Day",
+        "calendarWeekdayAuto": "Automatic",
+        "calendarWeekdayMonday": "Monday",
+        "calendarWeekdaySunday": "Sunday",
+        "calendarWeekdaySaturday": "Saturday"
       },
       "pickDesign": "Choose a widget",
       "unsupported": "Update the app",
@@ -5683,6 +5701,15 @@
         "active": "Active",
         "idle": "Idle"
       }
+    },
+    "calendar": {
+      "empty": "Nothing scheduled",
+      "notPaired": "Open Dominevo to connect the hub",
+      "today": "Today",
+      "allDay": "All day",
+      "then": "then",
+      "more": "+{{count}}",
+      "updatedAt": "updated at {{time}}"
     }
   }
 }
