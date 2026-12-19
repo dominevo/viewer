@@ -3,13 +3,13 @@
  *
  * The layout is NOT designed yet (co-designed with the operator). It is the smallest screen that carries
  * the chain — a ring answered in the system call UI lands here on the camera's
- * live picture with the microphone open — and the real one is co-designed with
+ * live picture listen only, the microphone off until the user turns it on — and the real one is co-designed with
  * the operator. Everything on it is an existing piece: `LiveView` (the same
  * WebRTC session as the camera screen), `useIntercom` (the talk session), the
  * shared `ScreenHeader` and the kit `Button`.
  */
 import { router } from 'expo-router'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Platform, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -21,12 +21,10 @@ import { LiveView } from '../live/LiveView.js'
 import { useIntercom } from '../live/use-intercom.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../theme/tokens.js'
-import { answeredCallServer, isAnsweredCall, talkStartDecision } from '../call/answered-ring.js'
+import { answeredCallServer, isAnsweredCall } from '../call/answered-ring.js'
+import { systemMuteNeedsToggle } from '../live/talk-toggle.js'
 import { ringReplyPorts } from '../call/ring-reply-ports.js'
 import { replyToRing } from '../call/ring-reply.js'
-
-/** How long talk waits for the system to hand over the call audio before starting anyway. */
-const AUDIO_WAIT_MS = 1500
 
 export interface CallScreenProps {
   readonly deviceId: number
@@ -44,10 +42,7 @@ export function CallScreen({ deviceId, callId }: CallScreenProps): React.JSX.Ele
   const hasTwoWayAudio = camera !== null && camera.features.includes(FEATURE.twoWayAudio)
   const name = camera?.name ?? t('v2.cameraDetail.fallbackName', { id: deviceId })
 
-  const { talking, busy, error: talkError, toggle } = useIntercom(deviceId)
-  const [audioActive, setAudioActive] = useState(false)
-  const [waitedOut, setWaitedOut] = useState(false)
-  const autoStarted = useRef(false)
+  const { talking, busy, error: talkError, toggle } = useIntercom(deviceId, isAnsweredCall(callId))
   const closed = useRef(false)
 
   // The live state of the talk session, readable from a callback that must not re-subscribe.
@@ -61,7 +56,6 @@ export function CallScreen({ deviceId, callId }: CallScreenProps): React.JSX.Ele
       if (closed.current) return
       closed.current = true
       log.info('ring', 'call screen closing', { deviceId, cause })
-      if (talkingRef.current) toggleRef.current()
       void (async () => {
         try {
           const kit = await import('dominevo-push-kit')
@@ -77,18 +71,20 @@ export function CallScreen({ deviceId, callId }: CallScreenProps): React.JSX.Ele
     [callId, deviceId],
   )
 
-  // The system's side of the call: its audio hand-over, and an end that did not start here
+  // The system's side of the call: its mute button, and an end that did not start here
   // (hang-up from the system call UI, the lock screen, a headset, or the hub's cancel).
   useEffect(() => {
     let cancelled = false
     const unsubscribes: Array<() => void> = []
-    const timer = setTimeout(() => setWaitedOut(true), AUDIO_WAIT_MS)
     void (async () => {
       try {
         const kit = await import('dominevo-push-kit')
         if (cancelled || !kit.isRingAvailable) return
         unsubscribes.push(
-          kit.onRingEvent('onRingAudio', (body) => setAudioActive(body['active'] === true)),
+          kit.onRingEvent('onRingMuted', (body) => {
+            if (callId === undefined || body['callId'] !== callId || typeof body['muted'] !== 'boolean') return
+            if (systemMuteNeedsToggle({ micLive: talkingRef.current, systemMuted: body['muted'] })) toggleRef.current()
+          }),
           kit.onRingEvent('onRingEnded', (body) => {
             if (callId !== undefined && body['callId'] === callId) {
               close(typeof body['cause'] === 'string' ? body['cause'] : 'ended', false)
@@ -105,7 +101,6 @@ export function CallScreen({ deviceId, callId }: CallScreenProps): React.JSX.Ele
     })()
     return () => {
       cancelled = true
-      clearTimeout(timer)
       for (const unsubscribe of unsubscribes) unsubscribe()
     }
   }, [callId, close, deviceId])
@@ -118,15 +113,14 @@ export function CallScreen({ deviceId, callId }: CallScreenProps): React.JSX.Ele
     void replyToRing('answer', { callId, serverId: answeredCallServer(callId) }, ringReplyPorts())
   }, [callId])
 
-  // Answering IS asking to talk: the microphone opens once, without a second tap.
-  // A link can open this route too; only an answered ring opens the microphone by itself.
-  const decision = talkStartDecision({ answered: isAnsweredCall(callId), hasTwoWayAudio, audioActive, waitedOut })
+  // The microphone is off at the answer: listen only, talk on demand with the mic button (or the system mute).
+  // The system call UI is told the app's mute state, so its button always shows the truth; an echo is ignored above.
   useEffect(() => {
-    if (autoStarted.current || decision !== 'start') return
-    autoStarted.current = true
-    log.info('ring', 'talk starts with the answer', { deviceId, audioActive })
-    toggleRef.current()
-  }, [decision, deviceId, audioActive])
+    if (callId === undefined || !isAnsweredCall(callId)) return
+    void import('dominevo-push-kit')
+      .then((kit) => kit.setRingMuted(callId, !talking))
+      .catch((e: unknown) => log.warn('ring', 'mute sync failed', { deviceId, error: e instanceof Error ? e.message : String(e) }))
+  }, [callId, deviceId, talking])
 
   // Leaving the screen any other way (back gesture) ends the call too.
   useEffect(() => () => close('unmount', true), [close])

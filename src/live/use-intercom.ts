@@ -33,12 +33,13 @@ import {
   hasAudioSessionControl,
 } from './audio-session.js'
 import { captureMicStream } from './mic-capture.js'
+import { decideTalkToggle, isMicLive, restoresPlayback } from './talk-toggle.js'
 
 /** Diagnostic tag for the native-captured logs. */
 const LOG = '[intercom]'
 
 export interface IntercomController {
-  /** True while a talk session is open (mic live). */
+  /** True while the microphone is live (in a ring call: session open AND not muted). */
   readonly talking: boolean
   /** True while starting/stopping (toggle is a no-op until it settles). */
   readonly busy: boolean
@@ -83,17 +84,24 @@ function waitForIceGathering(pc: PcIceTarget): Promise<void> {
   })
 }
 
-export function useIntercom(deviceId: number): IntercomController {
+/**
+ * `ringCall`: the screen is an answered ring call. The system owns the call's audio session, so the first toggle opens
+ * the talk session and every later one only mutes/unmutes its track; the session and the audio category stay up until
+ * the screen unmounts (the call is over). Outside a ring call a toggle opens and closes the session.
+ */
+export function useIntercom(deviceId: number, ringCall = false): IntercomController {
   const { controller } = useConnection()
-  const [talking, setTalking] = useState(false)
+  const [sessionOpen, setSessionOpen] = useState(false)
+  const [muted, setMuted] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const talking = isMicLive({ ringCall, sessionOpen, muted })
 
   const pcRef = useRef<RTCPeerConnection | null>(null)
   const micRef = useRef<MediaStream | null>(null)
   const sessionRef = useRef<string | null>(null)
 
-  const stop = useCallback(async (): Promise<void> => {
+  const stop = useCallback(async (restorePlayback: boolean): Promise<void> => {
     const system = controller.getSystem()
     const sid = sessionRef.current
     console.warn(LOG, 'stop: tearing down', { deviceId, sessionId: sid })
@@ -110,7 +118,8 @@ export function useIntercom(deviceId: number): IntercomController {
         console.warn(LOG, 'stop: stopSession failed', e instanceof Error ? e.message : String(e))
       }
     }
-    // Restore the playback-only session so the live stream audio resumes.
+    // Restore the playback-only session so the live stream audio resumes (never under a live ring call).
+    if (!restorePlayback) return
     try {
       await configureForPlayback()
       console.warn(LOG, 'stop: audio session restored to playback')
@@ -183,30 +192,42 @@ export function useIntercom(deviceId: number): IntercomController {
   const toggle = useCallback((): void => {
     if (busy) return
     setError(null)
+    const action = decideTalkToggle({ ringCall, sessionOpen, muted })
+    if (action === 'mute' || action === 'unmute') {
+      const live = action === 'unmute'
+      micRef.current?.getAudioTracks().forEach((track) => {
+        track.enabled = live
+      })
+      setMuted(!live)
+      return
+    }
     setBusy(true)
-    if (talking) {
-      void stop().finally(() => {
-        setTalking(false)
+    if (action === 'stop') {
+      void stop(restoresPlayback({ ringCall, callEnded: false })).finally(() => {
+        setSessionOpen(false)
         setBusy(false)
       })
     } else {
       void start()
-        .then(() => setTalking(true))
+        .then(() => {
+          setMuted(false)
+          setSessionOpen(true)
+        })
         .catch((e: unknown) => {
           setError(e instanceof Error ? e.message : 'intercom-failed')
-          void stop()
-          setTalking(false)
+          void stop(restoresPlayback({ ringCall, callEnded: false }))
+          setSessionOpen(false)
         })
         .finally(() => setBusy(false))
     }
-  }, [busy, talking, start, stop])
+  }, [busy, ringCall, sessionOpen, muted, start, stop])
 
-  // Tear the session down on unmount (leaving the screen ends talk-back).
+  // Tear the session down on unmount (leaving the screen ends talk-back, and the call).
   useEffect(() => {
     return () => {
-      void stop()
+      void stop(restoresPlayback({ ringCall, callEnded: true }))
     }
-  }, [stop])
+  }, [stop, ringCall])
 
   return { talking, busy, error, toggle }
 }

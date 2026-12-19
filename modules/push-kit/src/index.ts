@@ -256,7 +256,7 @@ export interface RingWire {
 /** What native reports when a ring is answered; unvalidated (the app parses it). */
 export type RingEventBody = Readonly<Record<string, unknown>>
 
-export type RingEventName = 'onVoipToken' | 'onRingAnswered' | 'onRingEnded' | 'onRingAudio'
+export type RingEventName = 'onVoipToken' | 'onRingAnswered' | 'onRingEnded' | 'onRingAudio' | 'onRingMuted'
 
 interface RingSubscription {
   remove(): void
@@ -269,6 +269,8 @@ interface RingNative {
   endCall(callId: string): Promise<void>
   simulateRing(ring: RingWire): Promise<boolean>
   addListener(event: RingEventName, listener: (body: RingEventBody) => void): RingSubscription
+  /** iOS only: asks the system call UI to show the call as muted / unmuted. */
+  setMuted?(callId: string, muted: boolean): Promise<void>
   /** Android only. */
   canUseFullScreenIntent?(): Promise<boolean>
   openFullScreenIntentSettings?(): Promise<boolean>
@@ -299,6 +301,12 @@ export async function consumeAnsweredRing(): Promise<RingEventBody | null> {
 /** Hang up: ends the system call (iOS) or the ring / talk notification (Android). */
 export async function endRingCall(callId: string): Promise<void> {
   await ringNative?.endCall(callId)
+}
+
+/** iOS: mirrors the app's microphone mute into the system call UI (it answers with `onRingMuted`). A no-op elsewhere. */
+export async function setRingMuted(callId: string, muted: boolean): Promise<void> {
+  if (ringNative === null || typeof ringNative.setMuted !== 'function') return
+  await ringNative.setMuted(callId, muted)
 }
 
 /** Debug: shows a ring exactly as a call push would. False when nothing was shown. */

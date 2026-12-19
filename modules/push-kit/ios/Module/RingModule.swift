@@ -7,7 +7,7 @@ public final class RingModule: Module {
   public func definition() -> ModuleDefinition {
     Name("PushKitRing")
 
-    Events("onVoipToken", "onRingAnswered", "onRingEnded", "onRingAudio")
+    Events("onVoipToken", "onRingAnswered", "onRingEnded", "onRingAudio", "onRingMuted")
 
     OnCreate {
       RingCallCenter.shared.emit = { [weak self] event, body in self?.sendEvent(event, body) }
@@ -28,6 +28,10 @@ public final class RingModule: Module {
     }.runOnQueue(.main)
 
     AsyncFunction("endCall") { (callId: String) in RingCallCenter.shared.endCall(callId: callId) }.runOnQueue(.main)
+
+    AsyncFunction("setMuted") { (callId: String, muted: Bool) in
+      RingCallCenter.shared.setMuted(callId: callId, muted: muted)
+    }.runOnQueue(.main)
 
     // Debug builds only: the same path a call push takes, without a push.
     AsyncFunction("simulateRing") { (ring: [String: Any], promise: Promise) in

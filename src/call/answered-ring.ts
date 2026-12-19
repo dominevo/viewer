@@ -49,8 +49,9 @@ export function createRingDedupe(): (ring: AnsweredRing) => boolean {
 
 /**
  * The calls the user ANSWERED in this run of the app, and the saved server each one belongs to (null: the active one).
- * The call route is a URL like any other, so a link can open it; only an answer recorded here may open the
- * microphone without a tap.
+ * The call route is a URL like any other, so a link can open it; only an answer recorded here is a system call
+ * (its audio session belongs to the system, and the talk button mutes instead of closing the session). The
+ * microphone is never opened by an answer: it is off until the user turns it on.
  */
 const answeredCalls = new Map<string, string | null>()
 
@@ -88,25 +89,4 @@ export function decideRingServer(input: {
     return serverIdForHub === activeServerId ? { kind: 'active' } : { kind: 'switch', serverId: serverIdForHub }
   }
   return savedServerIds.length <= 1 ? { kind: 'active' } : { kind: 'refuse' }
-}
-
-/** Why the talk session of an answered call starts, or does not. */
-export type TalkStart = 'start' | 'wait-audio' | 'no-two-way-audio' | 'not-answered'
-
-/**
- * iOS: the system owns the audio session of a call and activates it a moment
- * after the answer; capturing the microphone before that fails silently. So
- * talk waits for the activation (or for the fallback timer, on a platform or a
- * build that never reports one).
- */
-export function talkStartDecision(input: {
-  /** False when the screen was reached by a link rather than by answering a ring. */
-  readonly answered: boolean
-  readonly hasTwoWayAudio: boolean
-  readonly audioActive: boolean
-  readonly waitedOut: boolean
-}): TalkStart {
-  if (!input.hasTwoWayAudio) return 'no-two-way-audio'
-  if (!input.answered) return 'not-answered'
-  return input.audioActive || input.waitedOut ? 'start' : 'wait-audio'
 }

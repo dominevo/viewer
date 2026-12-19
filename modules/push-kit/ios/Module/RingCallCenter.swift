@@ -203,6 +203,16 @@ final class RingCallCenter: NSObject {
       if let error = error { self?.log.warning("ring: end request refused", ["error": "\(error)"]) }
     }
   }
+
+  /// JS muted or unmuted the microphone: the system call UI is asked to show the same. The system answers through
+  /// `CXSetMutedCallAction`, which JS receives as `onRingMuted` and ignores when it already matches.
+  func setMuted(callId: String, muted: Bool) {
+    let uuid = RingPayload.callUUID(for: callId)
+    guard answered.contains(uuid) else { return }
+    callController.request(CXTransaction(action: CXSetMutedCallAction(call: uuid, muted: muted))) { [weak self] error in
+      if let error = error { self?.log.warning("ring: mute request refused", ["error": "\(error)"]) }
+    }
+  }
 }
 
 // MARK: - PushKit
@@ -259,6 +269,13 @@ extension RingCallCenter: CXProviderDelegate {
     let wasAnswered = answered.contains(action.callUUID)
     if !wasAnswered { answeredStore?.clear() }
     forget(action.callUUID, cause: wasAnswered ? "hangup" : "declined")
+    action.fulfill()
+  }
+
+  /// The mute button of the system call UI (lock screen, Dynamic Island, headset), or JS's own request coming back.
+  func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
+    guard let ring = rings[action.callUUID] else { return action.fail() }
+    emit?("onRingMuted", ["callId": ring.callId, "muted": action.isMuted])
     action.fulfill()
   }
 

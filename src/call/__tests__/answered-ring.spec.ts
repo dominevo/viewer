@@ -5,7 +5,6 @@ import {
   isAnsweredCall,
   noteAnsweredCall,
   parseAnsweredRing,
-  talkStartDecision,
 } from '../answered-ring.js'
 
 describe('answered ring', () => {
@@ -40,19 +39,9 @@ describe('answered ring', () => {
     expect(isNew({ callId: 'b', deviceId: 1 })).toBe(true)
   })
 
-  it('starts talking only once the call audio is ready', () => {
-    expect(talkStartDecision({ answered: true, hasTwoWayAudio: false, audioActive: true, waitedOut: true })).toBe('no-two-way-audio')
-    expect(talkStartDecision({ answered: true, hasTwoWayAudio: true, audioActive: false, waitedOut: false })).toBe('wait-audio')
-    expect(talkStartDecision({ answered: true, hasTwoWayAudio: true, audioActive: true, waitedOut: false })).toBe('start')
-    expect(talkStartDecision({ answered: true, hasTwoWayAudio: true, audioActive: false, waitedOut: true })).toBe('start')
-  })
-
-  it('never opens the microphone for a call route reached by a link', () => {
+  it('only an answer recorded in this run is a system call', () => {
     expect(isAnsweredCall('evt-link')).toBe(false)
     expect(isAnsweredCall(undefined)).toBe(false)
-    expect(talkStartDecision({ answered: false, hasTwoWayAudio: true, audioActive: true, waitedOut: true })).toBe(
-      'not-answered',
-    )
     noteAnsweredCall('evt-answered')
     expect(isAnsweredCall('evt-answered')).toBe(true)
     expect(isAnsweredCall('evt-link')).toBe(false)
