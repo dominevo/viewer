@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.164',
+    date: '2026-12-19',
+    notes: {
+      en: [
+        'New calendar widget: agenda, day, week and month, with event names.',
+        'Arrows move to the next or previous period; it returns to today on its own.',
+        'Show iPhone calendars next to the hub ones, if you allow it.',
+      ],
+      it: [
+        'Nuovo widget calendario: agenda, giorno, settimana e mese, con i nomi degli eventi.',
+        'Le frecce passano al periodo dopo o prima; torna da solo a oggi.',
+        "Mostra i calendari dell'iPhone accanto a quelli dell'hub, se lo consenti.",
+      ],
+    },
+  },
+  {
     version: '0.1.163',
     date: '2026-12-19',
     notes: {
