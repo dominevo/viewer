@@ -116,6 +116,13 @@ describe('hold to talk', () => {
     expect(run([{ type: 'started', ok: true }])).toEqual(TALK_IDLE)
   })
 
+  it('an end that overtakes the start answer still lets a refusal show, and drops a grant', () => {
+    const ended = run([{ type: 'press', row: row('device:7') }, { type: 'ended' }])
+    expect(ended).toMatchObject({ phase: 'starting', ended: true })
+    expect(run([{ type: 'started', ok: false }], ended).phase).toBe('refused')
+    expect(run([{ type: 'started', ok: true }], ended)).toEqual(TALK_IDLE)
+  })
+
   it('holds the floor while starting and talking only', () => {
     expect(holdsFloor(TALK_IDLE)).toBe(false)
     const starting = run([{ type: 'press', row: row('device:7') }])

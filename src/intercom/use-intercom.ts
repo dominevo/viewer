@@ -3,6 +3,7 @@
  * the hold-to-talk machine. Every native call goes through the {@link IntercomPort}.
  */
 import { useCallback, useEffect, useReducer, useState } from 'react'
+import { AppState } from 'react-native'
 
 import { log } from '../lib/logger.js'
 import { loadIntercomPort, type IntercomPort } from './intercom-native.js'
@@ -138,8 +139,21 @@ export function useIntercom(): IntercomHandle {
 
   useEffect(() => {
     if (port === null) return
-    return port.onEvent('onWalkieEnded', () => dispatch({ type: 'ended' }))
+    return port.onEvent('onWalkieEnded', () => {
+      dispatch({ type: 'ended' })
+      // An end that overtakes the start's answer keeps the state waiting; the microphone must not wait with it.
+      void port.stop().catch(() => undefined)
+    })
   }, [port])
+
+  // A finger held while the app leaves the foreground never gets its release: let go of the floor.
+  useEffect(() => {
+    if (!onFloor) return
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') dispatch({ type: 'release' })
+    })
+    return () => subscription.remove()
+  }, [onFloor])
 
   const press = useCallback((row: IntercomRow) => dispatch({ type: 'press', row }), [])
   const release = useCallback(() => dispatch({ type: 'release' }), [])

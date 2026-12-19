@@ -86,8 +86,11 @@ export function needsRejoin(token: string | null): boolean {
 
 export type TalkState =
   | { readonly phase: 'idle' }
-  /** The floor was asked for; `released` is a finger that lifted before the answer. */
-  | { readonly phase: 'starting'; readonly target: IntercomRow; readonly released: boolean }
+  /**
+   * The floor was asked for; `released` is a finger that lifted before the answer, `ended` a channel end that
+   * overtook it. A refusal still lands as `refused` in both cases; a grant is dropped.
+   */
+  | { readonly phase: 'starting'; readonly target: IntercomRow; readonly released: boolean; readonly ended: boolean }
   | { readonly phase: 'talking'; readonly target: IntercomRow }
   /** The system or the hub refused the floor (busy, nobody reachable). */
   | { readonly phase: 'refused'; readonly target: IntercomRow }
@@ -107,16 +110,18 @@ export function talkReducer(state: TalkState, event: TalkEvent): TalkState {
     case 'press':
       // One floor at a time, and only on a row that can be talked to.
       if ((state.phase !== 'idle' && state.phase !== 'refused') || !isTalkable(event.row)) return state
-      return { phase: 'starting', target: event.row, released: false }
+      return { phase: 'starting', target: event.row, released: false, ended: false }
     case 'release':
       if (state.phase === 'starting') return state.released ? state : { ...state, released: true }
       return state.phase === 'talking' ? TALK_IDLE : state
     case 'started':
       if (state.phase !== 'starting') return state
       if (!event.ok) return { phase: 'refused', target: state.target }
-      return state.released ? TALK_IDLE : { phase: 'talking', target: state.target }
+      return state.released || state.ended ? TALK_IDLE : { phase: 'talking', target: state.target }
     case 'ended':
-      return state.phase === 'starting' || state.phase === 'talking' ? TALK_IDLE : state
+      // Native can emit the end before the start's own answer: keep waiting for it so a refusal is still shown.
+      if (state.phase === 'starting') return state.ended ? state : { ...state, ended: true }
+      return state.phase === 'talking' ? TALK_IDLE : state
     case 'dismiss':
       return state.phase === 'refused' ? TALK_IDLE : state
   }
