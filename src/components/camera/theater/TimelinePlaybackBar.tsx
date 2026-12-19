@@ -934,7 +934,7 @@ export function TimelinePlaybackBar({
 
   const leftGroup = (
     <View style={[styles.group, { height: GROUP_HEIGHT, borderRadius: GROUP_RADIUS }]}>
-      <GlassSurface fill radius={GROUP_RADIUS} pointerEvents="none" />
+      <GlassSurface fill radius={GROUP_RADIUS} shadow pointerEvents="none" />
       {liveSegment}
       {chipOffered ? <View style={[styles.divider, { backgroundColor: colors.border }]} /> : null}
       {chipOffered ? (
@@ -1075,7 +1075,7 @@ export function TimelinePlaybackBar({
   const centreHeight = centreGroupHeight(button)
   const centreEl = (
     <View style={[styles.group, { height: centreHeight, borderRadius: centreHeight / 2 }]}>
-      <GlassSurface fill radius={centreHeight / 2} pointerEvents="none" />
+      <GlassSurface fill radius={centreHeight / 2} shadow pointerEvents="none" />
       {showJog ? jogButton('back') : null}
       {showStep ? stepButton(-1) : null}
       {playButton}
@@ -1199,7 +1199,7 @@ export function TimelinePlaybackBar({
     </CaptureBlock>
   ) : exportShown ? (
     <View style={[styles.group, { height: GROUP_HEIGHT, borderRadius: GROUP_RADIUS }]}>
-      <GlassSurface fill radius={GROUP_RADIUS} pointerEvents="none" />
+      <GlassSurface fill radius={GROUP_RADIUS} shadow pointerEvents="none" />
       {exportFace}
       {caretRows > 0 ? <View style={[styles.divider, { backgroundColor: colors.border }]} /> : null}
       {caretRows > 0 ? (

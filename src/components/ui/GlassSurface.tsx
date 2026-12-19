@@ -46,7 +46,9 @@ export interface GlassSurfaceProps extends Pick<ViewProps, 'testID' | 'pointerEv
    * The soft drop shadow under blur / solid glass. Off for a small chip that
    * sits ON a picture and is repeated dozens of times in a list: a blurred
    * 18 px shadow per chip is pure overdraw there, and over an image it reads as
-   * a smudge rather than lift.
+   * a smudge rather than lift. Undefined = on for blur / solid, OFF on native glass
+   * (the tab bar and pills over a stream keep the system look); a group over a flat
+   * page passes `true` to get the shadow on native glass too.
    */
   readonly shadow?: boolean
   /**
@@ -80,7 +82,7 @@ export function GlassSurface({
   variant = 'floating',
   fill = false,
   contentStyle,
-  shadow = true,
+  shadow,
   dense = false,
   opaque = false,
   testID,
@@ -168,7 +170,7 @@ export function GlassSurface({
       testID={testID}
       pointerEvents={pointerEvents}
       onLayout={onLayout}
-      style={[{ borderRadius: radius }, fill ? StyleSheet.absoluteFill : null, shadow ? look.dropShadow : null, style]}
+      style={[{ borderRadius: radius }, fill ? StyleSheet.absoluteFill : null, dropShadowShown(effective, shadow) ? look.dropShadow : null, style]}
     >
       {surface}
       {/* The native glass draws no rim of its own: over a flat page the group would vanish. The blur and solid
@@ -181,6 +183,11 @@ export function GlassSurface({
       ) : null}
     </View>
   )
+}
+
+/** Blur / solid: on unless `shadow` is false. Native glass: only when `shadow` is true (a group over a flat page). */
+export function dropShadowShown(mode: GlassMode, shadow: boolean | undefined): boolean {
+  return mode === 'glass' ? shadow === true : shadow !== false
 }
 
 /** The wash a `dense` surface lays under the native glass: the bar's for a bar, the blur fallback's otherwise. */
