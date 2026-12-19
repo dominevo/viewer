@@ -58,8 +58,11 @@ public enum WatchGlyph {
         fill: .dashed, tone: .muted, icon: tile.icon, spinner: busy, motion: .none, badge: nil, tappable: false)
     }
     let fill: WatchGlyphPaint.Fill = tile.primary == nil || tile.tone == .muted ? .outline : .solid
+    // An off device wears its catalog `-off` sibling when the build-time pairing has one (planning#1382); the hub
+    // sends one icon key, never a per-state one.
+    let icon = tile.tone == .muted ? CatalogIcons.offVariants[tile.icon] ?? tile.icon : tile.icon
     return WatchGlyphPaint(
-      fill: fill, tone: tile.tone, icon: tile.icon, spinner: busy, motion: motion, badge: tile.guarded ? .lock : nil,
+      fill: fill, tone: tile.tone, icon: icon, spinner: busy, motion: motion, badge: tile.guarded ? .lock : nil,
       tappable: actionable)
   }
 

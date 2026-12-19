@@ -2,7 +2,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ICON_KEYS } from '@dominevo/types/client'
-import { CATALOG_FILE, dOf, drift, pathOf, readIconNodes } from '../generate-catalog-icons.mjs'
+import { CATALOG_FILE, dOf, drift, offVariantsOf, pathOf, readIconNodes } from '../generate-catalog-icons.mjs'
 
 const CONTROL_ICON_SWIFT = path.resolve(__dirname, '../../modules/push-kit/ios/Core/ControlIcon.swift')
 
@@ -16,6 +16,18 @@ describe('native icon catalog (planning#1297)', () => {
   it('has a path entry for every key of the @dominevo/types icon catalog', () => {
     const have = new Set(catalogKeys())
     expect(ICON_KEYS.filter((key) => !have.has(key))).toEqual([])
+  })
+
+  it('pairs a key with its -off sibling at build time, and only where the sibling exists (planning#1382)', () => {
+    const source = fs.readFileSync(CATALOG_FILE, 'utf8')
+    const pairs = new Map([...source.matchAll(/^ {4}"([^"]+)": "([^"]+-off)",$/gm)].map((m) => [m[1], m[2]]))
+    expect(pairs.get('lightbulb')).toBe('lightbulb-off')
+    expect(pairs.get('bell')).toBe('bell-off')
+    // `bell-ring` has no `bell-ring-off`, `wifi-off` is itself an off icon with no `wifi-off-off`.
+    expect(pairs.has('bell-ring')).toBe(false)
+    expect(pairs.has('wifi-off')).toBe(false)
+    expect(offVariantsOf(['a', 'a-off', 'b'])).toEqual([['a', 'a-off']])
+    for (const [key, off] of pairs) expect(catalogKeys(), key).toContain(off)
   })
 
   it('is exactly what the generator writes', () => {

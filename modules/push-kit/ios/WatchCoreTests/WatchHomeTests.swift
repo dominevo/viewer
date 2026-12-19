@@ -239,10 +239,13 @@ final class WatchHomeTests: XCTestCase {
     XCTAssertEqual(board.tap(try tile(6, kind: "light"), opensLive: true), .run)
   }
 
-  func testACameraTileOnASurfaceWithoutLiveIsJudgedLikeAnyOther() throws {
-    // The long look has no live view to open: a camera tile there keeps the order it had (runs its primary).
+  func testACameraTileHasNoActionOnASurfaceWithoutLiveNorAsAnExtra() throws {
+    // A camera has no sensible action (planning#1382): the long look has no live view to open, so the tap is nothing.
     var board = WatchRowBoard()
-    XCTAssertEqual(board.tap(try tile(5, kind: "camera")), .run)
+    XCTAssertEqual(board.tap(try tile(5, kind: "camera")), .none)
+    XCTAssertEqual(board.phase(of: try tile(5, kind: "camera").id), .idle)
+    let extra = WatchTileExtra(action: "setMode", value: "cool", label: "Cool", focus: nil)
+    XCTAssertEqual(board.tap(try tile(5, kind: "camera"), extra: extra, opensLive: true), .none)
   }
 
   func testTopUpAsksOnlyForIdsTheHubHasNotAnswered() throws {

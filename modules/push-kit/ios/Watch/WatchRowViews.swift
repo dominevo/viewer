@@ -114,7 +114,7 @@ final class WatchRowController: ObservableObject {
 /// confirm / needs-input / local / gated behave as before); the leading swipe (finger to the right) offers the
 /// additional actions the tile's `secondary` lists (a mode, a stop), folded behind "More" past three; the trailing swipe
 /// (finger to the left) toggles the favourite; the long press offers all of it. A favourite has an accent outline. A
-/// camera's row has no pill and opens its live view. Without `favourites` (the long look's stack) a camera keeps its pill.
+/// camera's row has no pill, no action and no leading swipe: a tap opens its live view (nothing, where there is none).
 struct TileRow: View {
   @ObservedObject var controller: WatchRowController
   @ObservedObject private var store = WatchFavouritesModel.shared
@@ -146,7 +146,6 @@ struct TileRow: View {
             info(look)
           }
           Spacer(minLength: 2)
-          if favourites == nil { pill(look.pill) } else if look.pill == .spinner { ProgressView() }
         }
       } else {
         deviceLines(look)
@@ -168,12 +167,9 @@ struct TileRow: View {
           .tint(WatchPalette.role(.favourite))
           .accessibilityLabel(WatchHomeText.text(isFavourite ? .unfavourite : .favourite))
         }
+        // A camera has no sensible action: no leading swipe, only the detail (its stream) on a tap.
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-          if tile.isCamera {
-            if let label = actionLabel(look.pill) {
-              Button { controller.tap(tile) } label: { Text(label) }.tint(WatchPalette.primary)
-            }
-          } else {
+          if !tile.isCamera {
             let swipe = WatchTileRows.swipeButtons(extras)
             ForEach(swipe.inline) { extra in
               Button { controller.tap(tile, extra: extra) } label: { Text(extra.label) }.tint(WatchPalette.primary)
@@ -187,7 +183,7 @@ struct TileRow: View {
           Button { favourites.toggle(deviceId) } label: {
             CatalogLabel(WatchHomeText.text(isFavourite ? .unfavourite : .favourite), key: isFavourite ? "star-off" : "star")
           }
-          if let label = actionLabel(look.pill) { Button(label) { controller.tap(tile) } }
+          if !tile.isCamera, let label = actionLabel(look.pill) { Button(label) { controller.tap(tile) } }
           ForEach(extras) { extra in Button(extra.label) { controller.tap(tile, extra: extra) } }
         }
         .sheet(isPresented: $showingMore, onDismiss: {
@@ -268,21 +264,6 @@ struct TileRow: View {
     } else {
       content
     }
-  }
-
-  /// The camera row's trailing pill (a device row has none: its glyph is the action).
-  @ViewBuilder private func pill(_ pill: WatchRowLook.Pill) -> some View {
-    switch pill {
-    case .none: EmptyView()
-    case .spinner: ProgressView()
-    case .action(let label): pillButton(label)
-    case .retry: pillButton(WatchRowText.text(.retry))
-    }
-  }
-
-  private func pillButton(_ label: String) -> some View {
-    Button { controller.tap(tile) } label: { Text(label).font(.caption2).lineLimit(1) }
-      .buttonStyle(.bordered).controlSize(.mini).tint(WatchPalette.primary)
   }
 }
 

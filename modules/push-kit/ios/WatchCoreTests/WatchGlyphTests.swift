@@ -35,6 +35,17 @@ final class WatchGlyphTests: XCTestCase {
     XCTAssertEqual(colors.ring, Palette.dark.foregroundSubtle)
   }
 
+  func testAnOffLightPaintsTheCatalogOffVariantAndAnOnLightTheBaseIcon() {
+    XCTAssertEqual(WatchGlyph.paint(of: tile(state: "on"), phase: .idle).icon, "lightbulb")
+    XCTAssertEqual(WatchGlyph.paint(of: tile(state: "off", tone: .muted), phase: .idle).icon, "lightbulb-off")
+  }
+
+  func testAnOffTileWhoseKeyHasNoOffSiblingKeepsItsIcon() {
+    XCTAssertNil(CatalogIcons.offVariants["bell-ring"])
+    XCTAssertEqual(
+      WatchGlyph.paint(of: tile(state: "off", tone: .muted, icon: "bell-ring"), phase: .idle).icon, "bell-ring")
+  }
+
   func testUnknownIsDashedAndInert() {
     let paint = WatchGlyph.paint(of: tile(state: "unknown", tone: .warning), phase: .idle)
     XCTAssertEqual(paint.fill, .dashed)

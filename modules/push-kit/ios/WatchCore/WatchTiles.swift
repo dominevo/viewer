@@ -730,7 +730,7 @@ public struct WatchRowBoard: Equatable {
   public func phase(of id: String) -> WatchRowPhase { phases[id] ?? .idle }
 
   /// `opensLive`: the surface can open a camera's live view (the home can, the long look cannot); where it cannot, a
-  /// camera tile is judged like any other (opens the phone, or runs its primary).
+  /// camera tile does nothing.
   ///
   /// `extra`: an additional action of the row (a mode, a stop) is judged on the tile alone: it never opens the phone or a
   /// live view, and a guarded tile asks first, as it does for its primary.
@@ -739,8 +739,9 @@ public struct WatchRowBoard: Equatable {
     case .running, .confirming: return .none
     case .idle, .done, .failed: break
     }
+    // A camera has no sensible action (planning#1382): a tap opens its live view, and where there is none it does nothing.
+    if tile.isCamera { return opensLive && extra == nil ? .openLive : .none }
     if extra == nil {
-      if opensLive && tile.isCamera { return .openLive }
       if tile.opensPhone { return .openPhone }
     }
     guard extra == nil ? tile.runnable : tile.extrasRunnable else { return .none }
