@@ -243,6 +243,11 @@ export function bindPushHubClient(getter: (() => HubClient | null) | null, serve
   hubServerId = getter === null ? null : serverId
 }
 
+/** The saved-server key of the bound hub; null while no hub is bound yet. */
+export function boundHubKey(): string | null {
+  return hubServerId
+}
+
 let hubHttpGetter: (() => HubHttpSession | null) | null = null
 
 /** The connected hub's address and live session token for plain HTTP (bucket images); `null` unbinds it. */

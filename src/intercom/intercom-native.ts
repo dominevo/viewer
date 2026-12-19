@@ -52,10 +52,13 @@ export const UNSUPPORTED_PORT: IntercomPort = {
 
 /**
  * This phone's personal device id at the bound hub, from its push registration (the same record the walkie join
- * reads in `configureWalkieIdentity`); null when it has none. Throws when the read itself fails.
+ * reads in `configureWalkieIdentity`); null when it has none; undefined (not known yet) while no hub is bound, so a
+ * phone still binding is never told it is not set up. Throws when the read itself fails.
  */
-export async function readPersonalDeviceId(): Promise<number | null> {
-  return (await import('../notifications/registration/runtime.js')).personalDeviceIdAtHub(null)
+export async function readPersonalDeviceId(): Promise<number | null | undefined> {
+  const runtime = await import('../notifications/registration/runtime.js')
+  if (runtime.boundHubKey() === null) return undefined
+  return runtime.personalDeviceIdAtHub(null)
 }
 
 /** The port of this binary; the unsupported one when the kit cannot be loaded at all. */
