@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.170',
+    date: '2026-12-19',
+    notes: {
+      en: [
+        'Track detail: switch the Best shot to the Clip to watch the whole track with audio.',
+        'Apple Watch: a Running complication shows time left, end time or progress of an appliance.',
+      ],
+      it: [
+        'Dettaglio traccia: passa dal Best shot alla Clip per vedere tutta la traccia con audio.',
+        "Apple Watch: la complicazione In funzione mostra tempo rimasto, fine o avanzamento.",
+      ],
+    },
+  },
+  {
     version: '0.1.169',
     date: '2026-12-19',
     notes: {
