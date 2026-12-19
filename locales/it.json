@@ -5689,6 +5689,7 @@
         "filtersDone": "Fine",
         "filters": "Filtri",
         "diagnostics": "Diagnostica",
+        "version": "Versione",
         "kind": {
           "light": "Luci",
           "switch": "Interruttori",

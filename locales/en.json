@@ -5689,6 +5689,7 @@
         "filtersDone": "Done",
         "filters": "Filters",
         "diagnostics": "Diagnostics",
+        "version": "Version",
         "kind": {
           "light": "Lights",
           "switch": "Switches",

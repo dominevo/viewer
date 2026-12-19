@@ -326,7 +326,7 @@ public enum WatchHomeText {
   public enum Label: Equatable {
     case favourites, cameras, rooms, devices, settings, loading, kindFilter, refresh
     case emptyFavourites, emptyCameras, emptyRooms, emptyDevices, emptyRoom, containerChildren
-    case unauthorized, favourite, unfavourite, resetFilter, roomFilter, filtersDone, filters, diagnostics
+    case unauthorized, favourite, unfavourite, resetFilter, roomFilter, filtersDone, filters, diagnostics, version
     case kind(String)
   }
 
@@ -355,7 +355,25 @@ public enum WatchHomeText {
     case .filtersDone: return t("watch.home.filtersDone")
     case .filters: return t("watch.home.filters")
     case .diagnostics: return t("watch.home.diagnostics")
+    case .version: return t("watch.home.version")
     case .kind(let kind): return t("watch.home.kind.\(WatchDeviceKinds.normalised(kind))")
+    }
+  }
+}
+
+// MARK: Version
+
+/// The installed build as the settings page shows it, "0.1.172 (74)": the marketing version and the build number, so a
+/// report from the wrist names exactly which build it came from.
+public enum WatchAppVersion {
+  public static func display(info: [String: Any]?) -> String {
+    let short = info?["CFBundleShortVersionString"] as? String ?? ""
+    let build = info?["CFBundleVersion"] as? String ?? ""
+    switch (short.isEmpty, build.isEmpty) {
+    case (false, false): return "\(short) (\(build))"
+    case (false, true): return short
+    case (true, false): return "(\(build))"
+    case (true, true): return "—"
     }
   }
 }

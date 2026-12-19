@@ -175,13 +175,14 @@ private struct HomeGrid: View {
   }
 }
 
-/// The app's own settings section: the diagnostics for now.
+/// The app's own settings section: the diagnostics and the installed version.
 private struct SettingsPage: View {
   var body: some View {
     List {
       NavigationLink(value: WatchRoute.diagnostics) {
         CatalogLabel(WatchHomeText.text(.diagnostics), key: "stethoscope")
       }
+      LabeledContent(WatchHomeText.text(.version), value: WatchAppVersion.display(info: Bundle.main.infoDictionary))
     }
     .navigationTitle(WatchHomeText.text(.settings))
   }

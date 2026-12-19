@@ -301,4 +301,13 @@ final class WatchHomeTests: XCTestCase {
     XCTAssertEqual(WatchHomeText.text(.refresh, preferredLanguages: ["en"]), "Refresh")
     XCTAssertEqual(WatchHomeText.text(.refresh, preferredLanguages: ["it"]), "Aggiorna")
   }
+
+  func testVersionShowsMarketingVersionAndBuild() {
+    XCTAssertEqual(WatchAppVersion.display(info: ["CFBundleShortVersionString": "0.1.172", "CFBundleVersion": "74"]), "0.1.172 (74)")
+    XCTAssertEqual(WatchAppVersion.display(info: ["CFBundleShortVersionString": "0.1.172"]), "0.1.172")
+    XCTAssertEqual(WatchAppVersion.display(info: ["CFBundleVersion": "74"]), "(74)")
+    XCTAssertEqual(WatchAppVersion.display(info: nil), "—")
+    XCTAssertEqual(WatchHomeText.text(.version, preferredLanguages: ["en"]), "Version")
+    XCTAssertEqual(WatchHomeText.text(.version, preferredLanguages: ["it"]), "Versione")
+  }
 }
