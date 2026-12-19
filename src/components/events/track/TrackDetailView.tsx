@@ -73,7 +73,8 @@ import {
 import { TrajectoryOverlay } from '../../camera/theater/detail/TrajectoryOverlay.js'
 import { TrackFrameOverlay } from './TrackFrameOverlay.js'
 import { TrackClipPlayer } from './TrackClipPlayer.js'
-import { resolveClipPlayback, trackClipWindow } from './track-clip-window.js'
+import { trackClipWindow } from './track-clip-window.js'
+import { useHeldClipWindow } from './use-held-clip-window.js'
 import { useRecordingAvailability } from '../../../data/use-recording.js'
 import { hostsFrameOverlay } from './frame-overlay.js'
 import { buildPublicLink, trackShareTarget } from '../../../data/track-share.js'
@@ -442,13 +443,19 @@ export const TrackDetailView = memo(function TrackDetailView({
   const clipCoverage = useRecordingAvailability(
     track.deviceId, requestedClip.startMs, requestedClip.endMs, true,
   )
-  const clipWindow = useMemo(
-    () => resolveClipPlayback(requestedClip, clipCoverage.data?.ranges),
-    [requestedClip, clipCoverage.data],
+  // The gate is HELD: a moving `lastSeen` re-keys the read, and neither the
+  // in-flight read nor (while the tile is selected) its answer may drop or
+  // re-dial the clip. See `useHeldClipWindow`.
+  const clipSelectedIntent = selection?.kind === 'clip'
+  const clipWindow = useHeldClipWindow(
+    `${track.deviceId}:${track.trackId}`,
+    requestedClip,
+    clipCoverage.data?.ranges,
+    clipSelectedIntent,
   )
   const clipBase = pathBase ?? defaultGroup
   const clipAvailable = clipWindow !== null && clipBase !== null
-  const clipSelected = selection?.kind === 'clip' && clipAvailable
+  const clipSelected = clipSelectedIntent && clipAvailable
 
   const activeGroup = pathSelected
     ? pathBase
@@ -849,6 +856,21 @@ export const TrackDetailView = memo(function TrackDetailView({
             {/* Large viewer for the selected group's shown variant. */}
             {/* ui-check-ok: a picture's letterbox stays black on every theme, like the player's */}
             <View style={[styles.frame, { height: frameHeight, backgroundColor: '#000' }]}>
+              {/* CLIP view: the recorded window, looping, bounded to it. While
+                  the Clip tile is selected the still, its overlays and the
+                  full-res badge are NOT mounted, and no session is dialled
+                  until the operator asks. */}
+              {clipSelected && clipWindow !== null ? (
+                frameHeight > 0 ? (
+                  <TrackClipPlayer
+                    deviceId={track.deviceId}
+                    window={clipWindow}
+                    width={contentWidth}
+                    height={frameHeight}
+                  />
+                ) : null
+              ) : (
+              <>
               {/* THREE states, and they are never allowed to look alike.
                   A read that failed painted as an empty frame once, and an
                   empty frame is indistinguishable from "the pipeline stored
@@ -986,20 +1008,8 @@ export const TrackDetailView = memo(function TrackDetailView({
                 />
               ) : null}
 
-              {/* CLIP view: the recorded window, looping, bounded to it. It
-                  covers the still above (same frame box) and is mounted only
-                  while the Clip tile is selected, so no session is dialled
-                  until the operator asks. */}
-              {clipSelected && clipWindow !== null && frameHeight > 0 ? (
-                <View style={StyleSheet.absoluteFill}>
-                  <TrackClipPlayer
-                    deviceId={track.deviceId}
-                    window={clipWindow}
-                    width={contentWidth}
-                    height={frameHeight}
-                  />
-                </View>
-              ) : null}
+              </>
+              )}
             </View>
 
             {/* Position counter + strip of grouped media (incl. the path tile). */}

@@ -57,20 +57,20 @@ export const TrackClipPlayer = memo(function TrackClipPlayer({
   const [loading, setLoading] = useState(true)
   const [playerState, setPlayerState] = useState<PlayerConnectionState>('connecting')
 
-  // A different window (another track) is a fresh session at its start.
-  useEffect(() => {
-    setSeedSeekMs(window.startMs)
-    setLoading(true)
-    setReloadKey((k) => k + 1)
-  }, [deviceId, window.startMs, window.endMs])
+  // The loop's memo: one seek per crossing of the end.
+  const armRef = useRef<ClipLoopArm>('armed')
 
   const restart = useCallback((): void => {
+    armRef.current = 'armed'
     setSeedSeekMs(window.startMs)
     setLoading(true)
     setPaused(false)
     setRate(1)
     setReloadKey((k) => k + 1)
   }, [window.startMs])
+
+  // Restart also resets the machine: seeded at the window start, off whatever
+  // mode or seek memory the last pass left. `playback` is built below.
 
   const sink = useMemo<PlaybackControlSink>(
     () => ({
@@ -89,8 +89,28 @@ export const TrackClipPlayer = memo(function TrackClipPlayer({
   const { state } = playback
   const playhead = selectActiveEpoch(state)
 
+  const { swapCamera } = playback
+  const restartClip = useCallback((): void => {
+    restart()
+    swapCamera(window.startMs)
+  }, [restart, swapCamera, window.startMs])
+
+  // A DIFFERENT window (another track or camera) is a fresh session at its
+  // start. The first run is the mount itself, which already dials once through
+  // the initial seed, so it is skipped by comparing against the previous values.
+  const previousRef = useRef({ deviceId, startMs: window.startMs, endMs: window.endMs })
+  useEffect(() => {
+    const previous = previousRef.current
+    if (
+      previous.deviceId === deviceId &&
+      previous.startMs === window.startMs &&
+      previous.endMs === window.endMs
+    ) return
+    previousRef.current = { deviceId, startMs: window.startMs, endMs: window.endMs }
+    restartClip()
+  }, [deviceId, window.startMs, window.endMs, restartClip])
+
   // The loop: one seek per crossing of the end (see `stepClipLoop`).
-  const armRef = useRef<ClipLoopArm>('armed')
   useEffect(() => {
     const step = stepClipLoop(armRef.current, playhead, window)
     armRef.current = step.arm
@@ -104,11 +124,9 @@ export const TrackClipPlayer = memo(function TrackClipPlayer({
   )
 
   const onTogglePause = useCallback(() => {
-    setPaused((p) => {
-      liveRef.current?.setRate(p ? rate : 0)
-      return !p
-    })
-  }, [rate])
+    liveRef.current?.setRate(paused ? rate : 0)
+    setPaused(!paused)
+  }, [paused, rate])
   const onSelectRate = useCallback((next: number) => {
     setRate(next)
     setPaused(false)
@@ -158,7 +176,7 @@ export const TrackClipPlayer = memo(function TrackClipPlayer({
             onJogBack={() => playback.seek(clampToClipWindow(jogFrom - JOG_MS, window), 'timeline')}
             onJogForward={() => playback.seek(clampToClipWindow(jogFrom + JOG_MS, window), 'timeline')}
             onSelectRate={onSelectRate}
-            onGoLive={restart}
+            onGoLive={restartClip}
           />
         </View>
       </TimelineScaleProvider>
