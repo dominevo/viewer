@@ -16,12 +16,18 @@ public struct WatchReadCoalescer: Equatable {
 
   public private(set) var inFlight = false
   private var followUp = false
+  private var followUpQuiet = true
+  /// After `finish()` returned true: whether the follow-up read is quiet (every request it covers was).
+  public private(set) var nextQuiet = false
 
   public init() {}
 
-  public mutating func request() -> Decision {
+  /// `quiet`: a re-read the person did not ask for (the pending-run loop): it must not show the refresh spinner or bump
+  /// the thumbnail epoch. A loud request folded into a quiet one makes the follow-up loud.
+  public mutating func request(quiet: Bool = false) -> Decision {
     if inFlight {
       followUp = true
+      if !quiet { followUpQuiet = false }
       return .coalesced
     }
     inFlight = true
@@ -29,10 +35,12 @@ public struct WatchReadCoalescer: Equatable {
   }
 
   /// The running read ended. True when requests arrived meanwhile: the caller starts exactly one more read (which
-  /// stays in flight).
+  /// stays in flight), quiet or not as `nextQuiet` says.
   public mutating func finish() -> Bool {
     if followUp {
       followUp = false
+      nextQuiet = followUpQuiet
+      followUpQuiet = true
       return true
     }
     inFlight = false
@@ -43,6 +51,30 @@ public struct WatchReadCoalescer: Equatable {
   public mutating func reset() {
     inFlight = false
     followUp = false
+    followUpQuiet = true
+  }
+}
+
+/// Which task owns a row's pending flag. A task that was replaced (cancelled by a newer one for the same row) must not
+/// clear the flag the newer one set.
+public struct WatchRowReadTokens: Equatable {
+  private var current: [String: Int] = [:]
+  private var counter = 0
+
+  public init() {}
+
+  /// A new owner for the row; every earlier token of that row is stale from now on.
+  public mutating func begin(_ id: String) -> Int {
+    counter += 1
+    current[id] = counter
+    return counter
+  }
+
+  /// The owner ended. True only when it is still the row's current owner (the flag is then its to clear).
+  public mutating func end(_ id: String, token: Int) -> Bool {
+    guard current[id] == token else { return false }
+    current[id] = nil
+    return true
   }
 }
 

@@ -21,6 +21,13 @@ final class WatchHomeModel: ObservableObject {
   private var coalescer = WatchReadCoalescer()
   /// Per-row reads in flight (the pending-run loop, the single-device re-read after a `stale`), by tile id.
   private var rowReads: [String: Task<Void, Never>] = [:]
+  private var rowTokens = WatchRowReadTokens()
+
+  private func endRowRead(_ id: String, _ token: Int) {
+    guard rowTokens.end(id, token: token) else { return }
+    rowReads[id] = nil
+    controller.endAwaiting(id)
+  }
   private var generation = 0
   private var lastFailure: WatchNetFailure?
 
@@ -33,28 +40,33 @@ final class WatchHomeModel: ObservableObject {
   /// Coalesced (planning#1389): while a read is going this never cancels it, it only owes one follow-up read.
   func refresh() {
     guard coalescer.request() == .start else { return }
-    startRead()
+    startRead(quiet: false)
   }
 
-  private func startRead() {
+  /// `quiet`: the pending-run loop's re-read; no spinner and no new thumbnail epoch, as `run` alone never had.
+  private func startRead(quiet: Bool) {
     generation += 1
-    thumbnailEpoch += 1
     let mine = generation
-    refreshing = true
+    if !quiet {
+      thumbnailEpoch += 1
+      refreshing = true
+    }
     refreshTask = Task { [weak self] in
       await self?.run(generation: mine)
       guard let self, mine == self.generation else { return }
       if self.coalescer.finish() {
-        self.startRead()
+        let nextQuiet = self.coalescer.nextQuiet
+        if nextQuiet { self.refreshing = false }
+        self.startRead(quiet: nextQuiet)
       } else {
         self.refreshing = false
       }
     }
   }
 
-  /// Reads now and returns when the list read that covers this request ended.
+  /// Reads now, quietly, and returns when the list read that covers this request ended.
   private func readAndWait() async {
-    refresh()
+    if coalescer.request(quiet: true) == .start { startRead(quiet: true) }
     while coalescer.inFlight, let task = refreshTask {
       await task.value
       if Task.isCancelled { return }
@@ -73,6 +85,7 @@ final class WatchHomeModel: ObservableObject {
     refreshTask = nil
     rowReads.values.forEach { $0.cancel() }
     rowReads = [:]
+    rowTokens = WatchRowReadTokens()
     generation += 1
     coalescer.reset()
     refreshing = false
@@ -184,9 +197,10 @@ final class WatchHomeModel: ObservableObject {
     let id = baseline.id
     rowReads[id]?.cancel()
     controller.beginAwaiting(id)
+    let token = rowTokens.begin(id)
     rowReads[id] = Task { [weak self] in
-      // Every exit (settled, used up, cancelled) ends the row's spinner.
-      defer { self?.controller.endAwaiting(id) }
+      // Every exit (settled, used up, cancelled) ends the row's spinner, unless a newer read took the row over.
+      defer { self?.endRowRead(id, token) }
       var attempt = 0
       while let delay = WatchPendingReread.delay(afterAttempts: attempt) {
         try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -206,8 +220,9 @@ final class WatchHomeModel: ObservableObject {
     let id = tile.id
     rowReads[id]?.cancel()
     controller.beginAwaiting(id)
+    let token = rowTokens.begin(id)
     rowReads[id] = Task { [weak self] in
-      defer { self?.controller.endAwaiting(id) }
+      defer { self?.endRowRead(id, token) }
       guard let self else { return }
       if await self.fetchTiles([device], locale: WatchTilesWire.locale(), generation: nil, forced: true) == true {
         self.log.error("stale row reread failed")

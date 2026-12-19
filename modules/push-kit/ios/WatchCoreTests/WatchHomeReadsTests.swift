@@ -40,6 +40,27 @@ final class WatchHomeReadsTests: XCTestCase {
     XCTAssertEqual(reads.request(), .start)
   }
 
+  func testFollowUpIsQuietOnlyWhenEveryRequestWas() {
+    var reads = WatchReadCoalescer()
+    _ = reads.request()
+    _ = reads.request(quiet: true)
+    XCTAssertTrue(reads.finish())
+    XCTAssertTrue(reads.nextQuiet)
+    _ = reads.request(quiet: true)
+    _ = reads.request()
+    XCTAssertTrue(reads.finish())
+    XCTAssertFalse(reads.nextQuiet, "a loud request among them makes the follow-up loud")
+  }
+
+  func testReplacedRowReadCannotEndTheNewerOnesFlag() {
+    var tokens = WatchRowReadTokens()
+    let old = tokens.begin("device:7")
+    let new = tokens.begin("device:7")
+    XCTAssertFalse(tokens.end("device:7", token: old))
+    XCTAssertTrue(tokens.end("device:7", token: new))
+    XCTAssertFalse(tokens.end("device:7", token: new), "ending twice is a no-op")
+  }
+
   func testQuietReadOwesNoFollowUp() {
     var reads = WatchReadCoalescer()
     _ = reads.request()
