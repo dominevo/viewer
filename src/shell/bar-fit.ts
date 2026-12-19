@@ -16,7 +16,7 @@ import {
   GLASS_CAPTIONED_GAP,
   GLASS_CAPTIONED_PADDING,
 } from "../components/camera-card-metrics.js";
-import { GLASS_BAR, GLASS_BAR_COMPACT, SPACING } from "../theme/tokens.js";
+import { GLASS_BAR, GLASS_BAR_BADGES, GLASS_BAR_COMPACT, SPACING } from "../theme/tokens.js";
 import type { ShellActionDecl } from "./shell-frame-types.js";
 
 /** One bar button: the 44 pt platform touch floor (planning#1197). */
@@ -121,11 +121,12 @@ export function barWidth(
       // A pill segment is never narrower than its 44 pt hit (a word-only badge included).
       ...inline.map((a) => Math.max(BAR_HIT, actionWidth(a))),
       ...(hasOverflow ? [BAR_HIT] : []),
-      ...(rightWidth > 0 ? [rightWidth + PILL_BADGES_INSET] : []),
+      ...(rightWidth > 0 ? [rightWidth + (leftCompact ? 2 * GLASS_BAR_BADGES.inset : PILL_BADGES_INSET)] : []),
     ];
     const groupWidth = group.length === 0 ? 0 : group.reduce((sum, w) => sum + w, 0) + PILL_CHROME_X;
     const all = group.length === 0 ? leading : [...leading, groupWidth];
-    return all.reduce((sum, w) => sum + w, 0) + (all.length - 1) * BAR_TIGHT_GAP;
+    const gap = leftCompact ? GLASS_BAR_BADGES.gapBar : BAR_TIGHT_GAP;
+    return all.reduce((sum, w) => sum + w, 0) + (all.length - 1) * gap;
   }
   const widths = [
     BACK_WIDTH,

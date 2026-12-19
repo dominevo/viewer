@@ -8,11 +8,11 @@ import { describe, expect, it } from 'vitest'
 import { fitBarActions, glassSegmentWidth } from '../../../../shell/bar-fit.js'
 import type { ShellActionDecl } from '../../../../shell/shell-frame-types.js'
 import { Calendar } from '../../../../lib/icons.js'
-import { SPACING } from '../../../../theme/tokens.js'
+import { GLASS_BAR_BADGES, SPACING } from '../../../../theme/tokens.js'
 import { compactDateLabel } from '../../../../lib/friendly-date.js'
 import { DAY_ARROW_IDS, fitCameraBar } from '../camera-bar-fit.js'
 
-const BADGE_ICON = 16
+const BADGE_ICON = GLASS_BAR_BADGES.icon
 const WIDTH_390 = 390 - 2 * SPACING.lg
 
 const decl = (id: string, priority?: number): ShellActionDecl => ({
@@ -28,7 +28,7 @@ const CAMERA = decl('camera')
 // linked and PTZ are the last to go (planning#1371).
 const ACTIONS = [decl('linked', 4), decl('ptz', 3), decl('settings', 1), { ...decl('quality', 2), appearance: 'badge' as const }]
 const rightWidthOf = (badges: number): number =>
-  badges === 0 ? 0 : badges * BADGE_ICON + (badges - 1) * SPACING.md
+  badges === 0 ? 0 : badges * BADGE_ICON + (badges - 1) * GLASS_BAR_BADGES.gap
 
 const NOW = new Date(2026, 11, 8, 14, 32).getTime()
 const day = (y: number, m: number, d: number): number => new Date(y, m, d).getTime()
@@ -315,14 +315,17 @@ describe('the compact left pill gives its room to the right-hand actions (planni
     expect(leftPillWidth(true) / leftPillWidth(false)).toBeLessThanOrEqual(0.8)
   })
 
-  it('390 pt, two badges: linked now stays flat where the old left pill pushed everything behind the menu', () => {
-    const old = run(390, 2, false)
+  it('390 pt, two badges: linked AND ptz stay flat (tighter badges, compact left pill)', () => {
     const now = run(390, 2, true)
-    expect(old.fit.inline.map((a) => a.id)).toEqual([])
-    expect(now.fit.inline.map((a) => a.id)).toEqual(['linked'])
-    // PTZ needs 44 more points than the room left: it stays the next to leave, never before linked.
-    expect(now.fit.overflow.map((a) => a.id)).toEqual(['ptz', 'settings', 'quality'])
+    expect(now.fit.inline.map((a) => a.id)).toEqual(['linked', 'ptz'])
+    expect(now.fit.overflow.map((a) => a.id)).toEqual(['settings', 'quality'])
     expect(now.fit.used).toBeLessThanOrEqual(390 - 2 * SPACING.lg)
+  })
+
+  it('375 pt, two badges: linked stays flat, ptz is the next to leave', () => {
+    const now = run(375, 2, true)
+    expect(now.fit.inline.map((a) => a.id)).toEqual(['linked'])
+    expect(now.fit.used).toBeLessThanOrEqual(375 - 2 * SPACING.lg)
   })
 
   it('390 pt, no badge: linked AND ptz stay flat; the old pill kept only linked', () => {

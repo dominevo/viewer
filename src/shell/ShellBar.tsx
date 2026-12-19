@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { homeBarHeight, homeBarVariant } from "../navigation/bar-kind.js";
 import { useTheme } from "../theme/theme-provider.js";
-import { SPACING, type ColorTokens } from "../theme/tokens.js";
+import { GLASS_BAR_BADGES, SPACING, type ColorTokens } from "../theme/tokens.js";
 import { inlineActionCount } from "./bar-fit.js";
 import { GlassActionBar } from "../components/ui/GlassActionBar.js";
 import { useHeaderOverflowMenu } from "../components/ui/HeaderOverflowMenu.js";
@@ -95,6 +95,7 @@ export const ShellBar = memo(function ShellBar({
       testID={testID}
       style={[
         styles.bar,
+        leftSegment === "compact" ? { gap: GLASS_BAR_BADGES.gapBar } : null,
         {
           height: homeBarHeight(homeBarVariant({ railShown })) + insets.top,
           paddingTop: insets.top,
@@ -115,7 +116,7 @@ export const ShellBar = memo(function ShellBar({
         <View style={styles.spacer} />
       )}
       {shown.length > 0 || (right !== undefined && right !== null) ? (
-        <GlassActionBar testID={`${testID}-actions`} items={shown} trailing={right} />
+        <GlassActionBar testID={`${testID}-actions`} items={shown} trailing={right} trailingInset={leftSegment === "compact" ? GLASS_BAR_BADGES.inset : undefined} />
       ) : null}
       {moved.length > 0 ? overflow.menu : null}
       {trailing}

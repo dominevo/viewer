@@ -59,9 +59,17 @@ function layout(input: CameraBarFitInput, caption: string): CameraBarLayout {
   const run = (leftNow: readonly ShellActionDecl[]): BarFit =>
     fitBarActions({ available, left: leftNow, actions: captioned, rightWidth, ...(pinned === undefined ? {} : { pinned }), ...(pill === true ? { pill } : {}), ...(leftPill === true ? { leftPill } : {}), ...(leftCompact === true ? { leftCompact } : {}) })
   const fit = run(left)
-  if (fit.used <= available) return { fit, left, dateCaption: caption }
   const bare = left.filter((a) => !DAY_ARROW_IDS.includes(a.id))
   if (bare.length === left.length) return { fit, left, dateCaption: caption }
+  if (fit.used <= available) {
+    // The arrows also yield to the highest-priority action (linked devices keeps precedence): when
+    // it would sit behind `⋯` with them and flat without them, they go.
+    const top = captioned.reduce((a, b) => ((b.priority ?? 0) > (a.priority ?? 0) ? b : a), captioned[0])
+    if (top === undefined || !fit.overflow.includes(top)) return { fit, left, dateCaption: caption }
+    const without = run(bare)
+    if (without.used <= available && without.inline.includes(top)) return { fit: without, left: bare, dateCaption: caption }
+    return { fit, left, dateCaption: caption }
+  }
   return { fit: run(bare), left: bare, dateCaption: caption }
 }
 

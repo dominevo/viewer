@@ -250,6 +250,13 @@ export const GLASS_BAR = {
  */
 export const GLASS_BAR_COMPACT = { segment: 32, captionPadX: 5 } as const
 
+/**
+ * The status badges at the end of the camera header's right pill (planning#1374): tighter than
+ * the default so linked devices AND PTZ stay flat on a phone. `gap` between badges, `inset` the
+ * pill's side padding around them, `gapBar` the bar's gap between its three children.
+ */
+export const GLASS_BAR_BADGES = { icon: 14, gap: SPACING.xs, inset: 0, gapBar: SPACING.sm } as const
+
 /** The width of one segment of a bar `height` tall: the 44 pt hit, or the dense `height - 4`. */
 export function glassBarSegment(height: number, dense: boolean): number {
   return dense ? height - GLASS_BAR.denseInset : GLASS_BAR.segment

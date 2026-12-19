@@ -95,6 +95,8 @@ export interface GlassActionBarProps {
   readonly leading?: React.ReactNode
   /** Non-button content after the segments (status badges), inside the same pill. */
   readonly trailing?: React.ReactNode
+  /** The side padding around `trailing`; default `SPACING.sm`. The camera header asks for `GLASS_BAR_BADGES.inset`. */
+  readonly trailingInset?: number
   readonly testID?: string
   /**
    * `dense`: the segments are `height - 4` wide (36), the timeline's rows; the 44 pt hit stays
@@ -114,6 +116,7 @@ export function GlassActionBar({
   items,
   leading,
   trailing,
+  trailingInset,
   testID,
   segment = 'default',
   height = GLASS_BAR.height,
@@ -184,7 +187,9 @@ export function GlassActionBar({
           </View>
         )
       })}
-      {trailing === undefined || trailing === null ? null : <View style={styles.trailing}>{trailing}</View>}
+      {trailing === undefined || trailing === null ? null : (
+        <View style={[styles.trailing, trailingInset === undefined ? null : { paddingHorizontal: trailingInset }]}>{trailing}</View>
+      )}
     </GlassSurface>
   )
 }

@@ -32,12 +32,12 @@ import { MenuRow } from '../../ui/MenuRow.js'
 import { Calendar, Check, ChevronLeft, ChevronRight, Gauge, Lightbulb, Move, Settings, Video } from '../../../lib/icons.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { useShellRailShown } from '../../../apps/use-shell.js'
-import { BAR_CHIP_ICON, BAR_HIT, type BarFit } from '../../../shell/bar-fit.js'
+import { BAR_HIT, type BarFit } from '../../../shell/bar-fit.js'
 import { fitCameraBar } from './camera-bar-fit.js'
 import type { ShellActionDecl } from '../../../shell/shell-frame-types.js'
 import { useShellHeader } from '../../../shell/use-shell-header.js'
 import { useTheme } from '../../../theme/theme-provider.js'
-import { SPACING } from '../../../theme/tokens.js'
+import { GLASS_BAR_BADGES, SPACING } from '../../../theme/tokens.js'
 import type { TimelineToolbarInlineProps } from './TimelineToolbarInline.js'
 
 export const CAMERA_BAR_TEST_IDS = {
@@ -60,7 +60,7 @@ export const CAMERA_BAR_TEST_IDS = {
 const PRIORITY = { linked: 4, ptz: 3, quality: 2, settings: 1 } as const
 
 /** The status glyphs' size in the bar. */
-const BADGE_ICON = BAR_CHIP_ICON
+const BADGE_ICON = GLASS_BAR_BADGES.icon
 /** Height of one `MenuRow`, for placing the quality menu before it is measured. */
 const MENU_ROW_ESTIMATE = 48
 
@@ -278,7 +278,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
 
   const phone = !useShellRailShown()
   const badgeCount = [batteryShown, linkShown, streamShown].filter(Boolean).length
-  const rightWidth = badgeCount === 0 ? 0 : badgeCount * BADGE_ICON + (badgeCount - 1) * SPACING.md
+  const rightWidth = badgeCount === 0 ? 0 : badgeCount * BADGE_ICON + (badgeCount - 1) * GLASS_BAR_BADGES.gap
   const available = windowWidth - 2 * SPACING.lg - insets.left - insets.right
   // The date chip wears its compact caption only where that moves no control behind `⋯` that the
   // bare day number kept in the bar (`fitCameraBar`); the tier word and the caption give way, the
@@ -362,7 +362,7 @@ function noop(): void {
 }
 
 const styles = StyleSheet.create({
-  badges: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
+  badges: { flexDirection: 'row', alignItems: 'center', gap: GLASS_BAR_BADGES.gap },
   statusHost: {
     position: 'absolute',
     top: 0,

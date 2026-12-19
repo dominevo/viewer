@@ -301,7 +301,7 @@ describe('room in the bar', () => {
   })
 
   it('a narrower phone keeps the badges and puts the rest behind ⋯', async () => {
-    setTestViewport({ width: 340, height: 700 })
+    setTestViewport({ width: 320, height: 700 })
     const root = await open(BUSY_CAMERA, BUSY_HUB)
     await settle()
     const labels = [...bar(root).querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? '')
@@ -324,6 +324,14 @@ describe('room in the bar', () => {
     expect(rows).toContain('View options')
     expect(rows).not.toContain('Linked devices')
     expect(has(root, 'timeline-action-linked')).toBe(true)
+  })
+
+  it('at 340 pt the compact left pill and tight badges keep the high-priority actions flat; quality leaves first', async () => {
+    setTestViewport({ width: 340, height: 700 })
+    const root = await open(BUSY_CAMERA, BUSY_HUB)
+    await settle()
+    expect(has(root, 'timeline-action-linked')).toBe(true)
+    expect(has(root, QUALITY_HEADER)).toBe(false)
   })
 })
 
