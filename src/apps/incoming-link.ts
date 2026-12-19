@@ -18,6 +18,17 @@ export function incomingLinkPath(raw: string): string {
   return `${isWeb ? '' : `/${host}`}${path}${query}`
 }
 
+/** The home a design widget's tap names (`<scheme>://home`, planning#1353): the cameras, the default landing. */
+export const WIDGET_HOME_LINK_PATH = '/home'
+
+/**
+ * The route a system link opens. A widget's `device/<id>` and `camera/<id>` are already the device and camera routes;
+ * only `home` is no route of its own, and opens the cameras. Any other link is unchanged.
+ */
+export function systemLinkRoute(raw: string): string {
+  return incomingLinkPath(raw) === WIDGET_HOME_LINK_PATH ? '/cameras' : raw
+}
+
 export interface IncomingLinkInput {
   readonly storeAppId: AppId
   readonly path: string

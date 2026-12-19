@@ -1,6 +1,26 @@
 import { describe, expect, it } from 'vitest'
 
-import { framedAppAfterIncomingLink, incomingLinkPath } from '../incoming-link.js'
+import { framedAppAfterIncomingLink, incomingLinkPath, systemLinkRoute } from '../incoming-link.js'
+
+describe('systemLinkRoute (a design widget tap)', () => {
+  it('device and camera links are the routes the app already serves, whatever the scheme variant', () => {
+    expect(incomingLinkPath('dominevo://device/101')).toBe('/device/101')
+    expect(incomingLinkPath('dominevo.dev://camera/101')).toBe('/camera/101')
+    expect(systemLinkRoute('dominevo://device/101')).toBe('dominevo://device/101')
+    expect(framedAppAfterIncomingLink({ storeAppId: 'admin', path: incomingLinkPath('dominevo://device/101') })).toBe(null)
+    expect(framedAppAfterIncomingLink({ storeAppId: 'admin', path: incomingLinkPath('dominevo://camera/101') })).toBe(null)
+  })
+  it('home opens the cameras instead of a route that does not exist', () => {
+    expect(systemLinkRoute('dominevo://home')).toBe('/cameras')
+    expect(systemLinkRoute('dominevo.dev://home')).toBe('/cameras')
+    expect(systemLinkRoute('/home')).toBe('/cameras')
+  })
+  it('leaves every other link alone', () => {
+    expect(systemLinkRoute('/camera/9?at=1')).toBe('/camera/9?at=1')
+    expect(systemLinkRoute('dominevo://homework')).toBe('dominevo://homework')
+    expect(systemLinkRoute('/cameras')).toBe('/cameras')
+  })
+})
 
 describe('framedAppAfterIncomingLink', () => {
   it('a camera link clears a framed app', () => {
