@@ -20,6 +20,9 @@ const probe = vi.hoisted(() => ({
   bar: null as null | { onJogForward: () => void; onGoLive: () => void },
 }))
 
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (_key: string, fallback?: string) => fallback ?? _key }),
+}))
 vi.mock('../../../../connection/use-route-channel.js', () => ({ useRouteChannel: () => 'lan' }))
 vi.mock('../../../../live/LiveView.js', async () => {
   const react = await import('react')

@@ -2923,6 +2923,7 @@
       "mediaEntryError": "This media is indexed but could not be read",
       "mediaEntryAbsent": "Not stored for this track",
       "clip": "Clip",
+      "clipRestart": "Restart",
       "path": "Path",
       "pathSummary": "{{count}} points · {{seconds}}s",
       "pathNoLocalization": "no precise position",

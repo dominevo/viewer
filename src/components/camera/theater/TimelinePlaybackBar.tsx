@@ -222,6 +222,9 @@ export interface TimelinePlaybackBarProps {
   readonly onSelectRate: (rate: number) => void
   /** Return the player to the live edge (remounts the WebRTC session). */
   readonly onGoLive: () => void
+  /** A surface with no live edge (a recorded clip) names the go-live slot
+   *  "restart": the slot then draws a restart glyph and speaks this label. */
+  readonly restartLabel?: string
   /**
    * The live lock, drawn as part of the leading control.
    *
@@ -374,6 +377,7 @@ export function TimelinePlaybackBar({
   onStepFrame,
   onSelectRate,
   onGoLive,
+  restartLabel,
   liveLocked = false,
   onToggleLiveLock,
   record,
@@ -896,10 +900,18 @@ export function TimelinePlaybackBar({
           style={box}
           hitSlop={hitSlopFor(button)}
           accessibilityRole="button"
-          accessibilityLabel={t('v2.theater.goToLive')}
+          accessibilityLabel={restartLabel ?? t('v2.theater.goToLive')}
         >
-          <ArrowUp size={lockSize} color={accent.ink} />
-          {word}
+          {restartLabel !== undefined ? (
+            // A clip has no live edge: the slot is "from the top", an icon only
+            // (the segment is 40pt wide), named for assistive tech.
+            <RotateCcw size={lockSize + 2} color={accent.ink} />
+          ) : (
+            <>
+              <ArrowUp size={lockSize} color={accent.ink} />
+              {word}
+            </>
+          )}
         </Pressable>
       )
     }

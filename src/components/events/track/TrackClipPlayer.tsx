@@ -16,6 +16,7 @@
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
 import { LiveView, type LiveViewHandle } from '../../../live/LiveView.js'
 import { useRouteChannel } from '../../../connection/use-route-channel.js'
 import { qualityToTargetForRoute } from '../../../live/quality-target.js'
@@ -47,6 +48,7 @@ export interface TrackClipPlayerProps {
 export const TrackClipPlayer = memo(function TrackClipPlayer({
   deviceId, window, width, height,
 }: TrackClipPlayerProps) {
+  const { t } = useTranslation()
   const liveRef = useRef<LiveViewHandle | null>(null)
   const routeChannel = useRouteChannel()
   const target = useMemo(() => qualityToTargetForRoute('auto', routeChannel), [routeChannel])
@@ -135,8 +137,8 @@ export const TrackClipPlayer = memo(function TrackClipPlayer({
   const jogFrom = playhead ?? window.startMs
 
   return (
-    <View style={{ width, height }}>
-      <View style={styles.picture}>
+    <View style={{ width }}>
+      <View style={[styles.picture, { width, height }]}>
         <LiveView
           key={`track-clip-${deviceId}-${reloadKey}`}
           ref={liveRef}
@@ -177,6 +179,7 @@ export const TrackClipPlayer = memo(function TrackClipPlayer({
             onJogForward={() => playback.seek(clampToClipWindow(jogFrom + JOG_MS, window), 'timeline')}
             onSelectRate={onSelectRate}
             onGoLive={restartClip}
+            restartLabel={t('v2.tracks.clipRestart', 'Restart')}
           />
         </View>
       </TimelineScaleProvider>
@@ -186,6 +189,6 @@ export const TrackClipPlayer = memo(function TrackClipPlayer({
 
 const styles = StyleSheet.create({
   // ui-check-ok: video letterbox — a camera picture sits on black in both themes
-  picture: { flex: 1, minHeight: 0, backgroundColor: '#000' },
+  picture: { backgroundColor: '#000' },
   chrome: { paddingBottom: SPACING.xs },
 })

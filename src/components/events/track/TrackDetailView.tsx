@@ -28,7 +28,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { Image } from 'expo-image'
 import * as Linking from 'expo-linking'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Download, X, Crosshair, ImageOff, Star, UserRound, UserRoundPlus, Info, Link2, Check, Maximize2, Route, Play, ChevronLeft, ChevronRight, TriangleAlert } from '../../../lib/icons.js'
+import { Download, X, Crosshair, ImageOff, Star, UserRound, UserRoundPlus, Info, Link2, Check, Maximize2, Route, ChevronLeft, ChevronRight, TriangleAlert } from '../../../lib/icons.js'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING, mediaScrim } from '../../../theme/tokens.js'
@@ -73,7 +73,7 @@ import {
 import { TrajectoryOverlay } from '../../camera/theater/detail/TrajectoryOverlay.js'
 import { TrackFrameOverlay } from './TrackFrameOverlay.js'
 import { TrackClipPlayer } from './TrackClipPlayer.js'
-import { trackClipWindow } from './track-clip-window.js'
+import { resolveHeroMode, trackClipWindow, type HeroMode } from './track-clip-window.js'
 import { useHeldClipWindow } from './use-held-clip-window.js'
 import { useRecordingAvailability } from '../../../data/use-recording.js'
 import { hostsFrameOverlay } from './frame-overlay.js'
@@ -85,6 +85,7 @@ import { TrackCopyLinkMenu } from './TrackCopyLinkMenu.js'
 import type { AnchorRect } from '../../ui/dropdown-placement.js'
 import type { ObjectEvent } from '../../camera/theater/event-cluster.js'
 import { SectionLabel } from '../../ui/SectionLabel.js'
+import { SegmentedControl, type SegmentOption } from '../../ui/SegmentedControl.js'
 
 /** The Download button that opens the shared event menu. */
 export const TRACK_DETAIL_DOWNLOAD_TEST_ID = 'track-detail-download'
@@ -181,14 +182,11 @@ const MediaGroupTile = memo(function MediaGroupTile({ group, selected, onPress, 
 type ViewerSelection =
   | { readonly kind: 'group'; readonly id: string }
   | { readonly kind: 'path' }
-  | { readonly kind: 'clip' }
 
-/** One tile in the media strip: a media group, or a synthetic tile (the path,
- *  the recorded clip). */
+/** One tile in the media strip: a media group, or the synthetic path tile. */
 type DetailTile =
   | { readonly kind: 'group'; readonly group: MediaGroup }
   | { readonly kind: 'path'; readonly base: MediaGroup }
-  | { readonly kind: 'clip'; readonly base: MediaGroup }
 
 interface PathTileProps {
   /** The base frame the path is drawn on — its thumb identifies the tile. */
@@ -226,35 +224,6 @@ const PathTile = memo(function PathTile({ base, selected, onPress, serverUrl, me
       </View>
       <Text numberOfLines={1} style={[styles.tileLabel, { color: selected ? colors.foreground : colors.foregroundMuted }]}>
         {t('v2.tracks.path', 'Path')}
-      </Text>
-    </Pressable>
-  )
-})
-
-/** The recorded-clip tile: the base frame with a Play badge, next to Path. It
- *  exists only when the camera's recording covers the track's window. */
-const ClipTile = memo(function ClipTile({ base, selected, onPress, serverUrl, mediaHeaders }: PathTileProps) {
-  const { colors } = useTheme()
-  const { t } = useTranslation()
-  const border = {
-    borderColor: selected ? colors.primary : colors.border,
-    borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
-  }
-  return (
-    <Pressable onPress={onPress} hitSlop={4} style={styles.tileWrap}>
-      <View style={[styles.tile, border, { backgroundColor: colors.surface }]}>
-        <Image
-          source={mediaImageSource(mediaFileUri(base.display, serverUrl, { thumbSize: 320 }), mediaHeaders)}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          cachePolicy="memory"
-        />
-        <View style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: mediaScrim(colors) }]} pointerEvents="none">
-          <Play size={22} color={colors.foreground} />
-        </View>
-      </View>
-      <Text numberOfLines={1} style={[styles.tileLabel, { color: selected ? colors.foreground : colors.foregroundMuted }]}>
-        {t('v2.tracks.clip', 'Clip')}
       </Text>
     </Pressable>
   )
@@ -433,9 +402,10 @@ export const TrackDetailView = memo(function TrackDetailView({
 
   const pathSelected = selection?.kind === 'path' && pathAvailable
 
-  // The recorded CLIP tile: offered only when the camera's recording overlaps
-  // the track's padded window (`resolveClipPlayback`). One availability read
-  // for this camera and this window; it reuses the hook the timeline uses.
+  // The recorded CLIP: offered (the Best shot | Clip switch) only when the
+  // camera's recording overlaps the track's padded window
+  // (`resolveClipPlayback`). One availability read for this camera and this
+  // window; it reuses the hook the timeline uses.
   const requestedClip = useMemo(
     () => trackClipWindow(track.firstSeen, track.lastSeen),
     [track.firstSeen, track.lastSeen],
@@ -444,18 +414,22 @@ export const TrackDetailView = memo(function TrackDetailView({
     track.deviceId, requestedClip.startMs, requestedClip.endMs, true,
   )
   // The gate is HELD: a moving `lastSeen` re-keys the read, and neither the
-  // in-flight read nor (while the tile is selected) its answer may drop or
+  // in-flight read nor (while the Clip is open) its answer may drop or
   // re-dial the clip. See `useHeldClipWindow`.
-  const clipSelectedIntent = selection?.kind === 'clip'
+  const trackKey = `${track.deviceId}:${track.trackId}`
+  // The track the Clip was opened FOR, not a bare flag: prev/next swaps the
+  // track in place, and a flag would carry the player (and its audio) onto the
+  // next track. A different track reads as "Best shot" on the same render.
+  const [clipOpenFor, setClipOpenFor] = useState<string | null>(null)
+  const clipOpenIntent = clipOpenFor === trackKey
   const clipWindow = useHeldClipWindow(
-    `${track.deviceId}:${track.trackId}`,
+    trackKey,
     requestedClip,
     clipCoverage.data?.ranges,
-    clipSelectedIntent,
+    clipOpenIntent,
   )
-  const clipBase = pathBase ?? defaultGroup
-  const clipAvailable = clipWindow !== null && clipBase !== null
-  const clipSelected = clipSelectedIntent && clipAvailable
+  const clipAvailable = clipWindow !== null
+  const clipShown = resolveHeroMode(clipOpenFor, trackKey, clipWindow) === 'clip'
 
   const activeGroup = pathSelected
     ? pathBase
@@ -553,29 +527,27 @@ export const TrackDetailView = memo(function TrackDetailView({
     setSelection({ kind: 'path' })
     setShowFull(false)
   }, [])
-  const onSelectClip = useCallback((): void => {
+  const heroOptions = useMemo<readonly SegmentOption<HeroMode>[]>(() => [
+    { value: 'shot', label: t('v2.tracks.bestShot', 'Best shot') },
+    { value: 'clip', label: t('v2.tracks.clip', 'Clip') },
+  ], [t])
+  const onSelectHeroMode = useCallback((mode: HeroMode): void => {
     hapticTap()
-    setSelection({ kind: 'clip' })
-    setShowFull(false)
-  }, [])
+    setClipOpenFor(mode === 'clip' ? trackKey : null)
+  }, [trackKey])
 
   // The strip's tiles: every media group, plus — when the track HAS a drawable
   // trajectory and a full frame to host it — the synthetic PATH tile, placed
   // right after the frame it draws on.
   const tiles = useMemo<DetailTile[]>(() => {
     const out: DetailTile[] = groups.map((group) => ({ kind: 'group', group }))
-    // Synthetic tiles, in order: Path right after the frame it draws on, then
-    // Clip right after Path (or after that frame when there is no Path).
-    const synthetic: DetailTile[] = []
-    if (pathAvailable && pathBase !== null) synthetic.push({ kind: 'path', base: pathBase })
-    if (clipAvailable && clipBase !== null) synthetic.push({ kind: 'clip', base: clipBase })
-    if (synthetic.length === 0) return out
-    const anchor = pathBase ?? clipBase
-    const at = out.findIndex((tile) => tile.kind === 'group' && tile.group.id === anchor?.id)
+    if (!pathAvailable || pathBase === null) return out
+    const at = out.findIndex((tile) => tile.kind === 'group' && tile.group.id === pathBase.id)
+    const path: DetailTile = { kind: 'path', base: pathBase }
     return at >= 0
-      ? [...out.slice(0, at + 1), ...synthetic, ...out.slice(at + 1)]
-      : [...out, ...synthetic]
-  }, [groups, pathAvailable, pathBase, clipAvailable, clipBase])
+      ? [...out.slice(0, at + 1), path, ...out.slice(at + 1)]
+      : [...out, path]
+  }, [groups, pathAvailable, pathBase])
 
   // Virtualized strip renderer — the FlatList mounts (and thus DECODES) only the
   // tiles near the viewport, so opening the modal never decodes every media file
@@ -591,24 +563,16 @@ export const TrackDetailView = memo(function TrackDetailView({
           serverUrl={serverUrl}
           mediaHeaders={mediaHeaders}
         />
-      ) : item.kind === 'clip' ? (
-        <ClipTile
-          base={item.base}
-          selected={clipSelected}
-          onPress={onSelectClip}
-          serverUrl={serverUrl}
-          mediaHeaders={mediaHeaders}
-        />
       ) : (
         <MediaGroupTile
           group={item.group}
-          selected={!pathSelected && !clipSelected && item.group.id === activeGroupId}
+          selected={!pathSelected && item.group.id === activeGroupId}
           onPress={() => onSelectGroup(item.group.id)}
           serverUrl={serverUrl}
           mediaHeaders={mediaHeaders}
         />
       ),
-    [activeGroupId, onSelectGroup, onSelectPath, onSelectClip, pathSelected, clipSelected, serverUrl, mediaHeaders],
+    [activeGroupId, onSelectGroup, onSelectPath, pathSelected, serverUrl, mediaHeaders],
   )
   const tileKey = useCallback(
     (tile: DetailTile): string => (tile.kind === 'group' ? tile.group.id : tile.kind),
@@ -777,9 +741,37 @@ export const TrackDetailView = memo(function TrackDetailView({
         {media.loading ? <TrackDetailSkeleton /> : (
         <>
         {/* 1 — the BEST SHOT (same resolution as the timeline card). */}
-        <SectionLabel style={styles.sectionLabel}>
-          {t('v2.tracks.bestShot', 'Best shot')}
-        </SectionLabel>
+        {/* The label row carries the Best shot | Clip switch — present ONLY when
+            the camera's recording covers the track (one option is no switch).
+            The Clip lives here, not in Media: that section is a strip of stored
+            files and is absent whenever the manifest is empty or failed. */}
+        <View style={styles.labelRow}>
+          <SectionLabel style={styles.sectionLabel}>
+            {t('v2.tracks.bestShot', 'Best shot')}
+          </SectionLabel>
+          {clipAvailable ? (
+            <View style={styles.heroSwitch}>
+              <SegmentedControl<HeroMode>
+                size="sm"
+                options={heroOptions}
+                value={clipShown ? 'clip' : 'shot'}
+                onChange={onSelectHeroMode}
+              />
+            </View>
+          ) : null}
+        </View>
+        {clipShown && clipWindow !== null ? (
+          <View onLayout={(e) => onContentLayout(e.nativeEvent.layout.width)} style={styles.clipBlock}>
+            {frameHeight > 0 ? (
+              <TrackClipPlayer
+                deviceId={track.deviceId}
+                window={clipWindow}
+                width={contentWidth}
+                height={frameHeight}
+              />
+            ) : null}
+          </View>
+        ) : (
         <View
           // ui-check-ok: a picture's letterbox stays black on every theme, like the player's
           style={[styles.hero, { backgroundColor: '#000' }]}
@@ -799,6 +791,7 @@ export const TrackDetailView = memo(function TrackDetailView({
             </ZoomableImage>
           ) : null}
         </View>
+        )}
 
         {/* Share actions — copy an authenticated deep link into the viewer (opens
             this track's detail) + the Download button, which opens the shared event
@@ -856,21 +849,6 @@ export const TrackDetailView = memo(function TrackDetailView({
             {/* Large viewer for the selected group's shown variant. */}
             {/* ui-check-ok: a picture's letterbox stays black on every theme, like the player's */}
             <View style={[styles.frame, { height: frameHeight, backgroundColor: '#000' }]}>
-              {/* CLIP view: the recorded window, looping, bounded to it. While
-                  the Clip tile is selected the still, its overlays and the
-                  full-res badge are NOT mounted, and no session is dialled
-                  until the operator asks. */}
-              {clipSelected && clipWindow !== null ? (
-                frameHeight > 0 ? (
-                  <TrackClipPlayer
-                    deviceId={track.deviceId}
-                    window={clipWindow}
-                    width={contentWidth}
-                    height={frameHeight}
-                  />
-                ) : null
-              ) : (
-              <>
               {/* THREE states, and they are never allowed to look alike.
                   A read that failed painted as an empty frame once, and an
                   empty frame is indistinguishable from "the pipeline stored
@@ -1007,9 +985,6 @@ export const TrackDetailView = memo(function TrackDetailView({
                   label={showFull ? t('v2.tracks.fullResBadge', 'Full') : t('v2.tracks.viewFullRes', 'Full resolution')}
                 />
               ) : null}
-
-              </>
-              )}
             </View>
 
             {/* Position counter + strip of grouped media (incl. the path tile). */}
@@ -1018,11 +993,9 @@ export const TrackDetailView = memo(function TrackDetailView({
                 {Math.max(
                   0,
                   tiles.findIndex((tile) =>
-                    clipSelected
-                      ? tile.kind === 'clip'
-                      : pathSelected
-                        ? tile.kind === 'path'
-                        : tile.kind === 'group' && tile.group.id === activeGroup?.id,
+                    pathSelected
+                      ? tile.kind === 'path'
+                      : tile.kind === 'group' && tile.group.id === activeGroup?.id,
                   ),
                 ) + 1}/{tiles.length}
               </Text>
@@ -1246,7 +1219,10 @@ const styles = StyleSheet.create({
   flagError: { fontSize: 12, lineHeight: 16, marginBottom: SPACING.xs },
   scroll: { paddingBottom: SPACING.md },
   sectionLabel: { marginTop: SPACING.sm, marginBottom: SPACING.xs },
+  labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  heroSwitch: { width: 160, marginTop: SPACING.sm, marginBottom: SPACING.xs },
   hero: { width: '100%', aspectRatio: FRAME_ASPECT, borderRadius: RADIUS.md, overflow: 'hidden' },
+  clipBlock: { width: '100%', borderRadius: RADIUS.md, overflow: 'hidden' },
   frame: { width: '100%', borderRadius: RADIUS.md, overflow: 'hidden' },
   center: { alignItems: 'center', justifyContent: 'center' },
   shareRow: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.sm },

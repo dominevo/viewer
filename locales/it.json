@@ -2923,6 +2923,7 @@
       "mediaEntryError": "Media presente in indice ma non leggibile",
       "mediaEntryAbsent": "Non archiviato per questa traccia",
       "clip": "Clip",
+      "clipRestart": "Ricomincia",
       "path": "Percorso",
       "pathSummary": "{{count}} punti · {{seconds}}s",
       "pathNoLocalization": "nessuna posizione precisa",

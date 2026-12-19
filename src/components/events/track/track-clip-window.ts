@@ -112,3 +112,21 @@ export function stepClipLoop(
   if (arm === 'fired') return { seekTo: null, arm: 'fired' }
   return { seekTo: window.startMs, arm: 'fired' }
 }
+
+/** What the detail's top block shows. */
+export type HeroMode = 'shot' | 'clip'
+
+/**
+ * The top block's mode. The Clip was opened FOR a track (`clipOpenFor` is that
+ * track's key, not a flag): prev/next swaps the track in place, so a different
+ * key reads as the still on the same render and the player unmounts. And the
+ * Clip is shown only while a recording covers the window (`window` non-null) —
+ * the same answer that decides whether the switch exists at all.
+ */
+export function resolveHeroMode(
+  clipOpenFor: string | null,
+  trackKey: string,
+  window: ClipWindow | null,
+): HeroMode {
+  return clipOpenFor === trackKey && window !== null ? 'clip' : 'shot'
+}
