@@ -31,7 +31,8 @@ const {
   watchSpec,
   watchLocalizedInfoPlist,
   widgetLocalizedStrings,
-  designWidgetLocalizedStrings,
+  iosWidgetLocalizedStrings,
+  calendarUsageInfoPlist,
   infoPlistStringsFile,
   watchEntitlements,
   watchAssetContents,
@@ -49,7 +50,12 @@ function withPushKit(config, props) {
   const options = resolveOptions(config, props);
 
   config = withInfoPlist(config, (cfg) => {
-    Object.assign(cfg.modResults, infoPlistKeys(options), ringInfoPlistKeys(options));
+    Object.assign(
+      cfg.modResults,
+      infoPlistKeys(options),
+      ringInfoPlistKeys(options),
+      calendarUsageInfoPlist(readLocaleCatalogs(cfg.modRequest.projectRoot)),
+    );
     if (options.ring) {
       cfg.modResults.UIBackgroundModes = backgroundModes(cfg.modResults.UIBackgroundModes, options);
     }
@@ -127,7 +133,7 @@ function withPushKit(config, props) {
       if (spec.assetCatalog) await writeWidgetAssets(widgetDir, spec, path.resolve(cfg.modRequest.projectRoot, options.watchIcon));
       // Intent titles are build-time literals: each widget extension gets its own table, keyed by the English text.
       const catalogs = readLocaleCatalogs(cfg.modRequest.projectRoot);
-      const localizedStrings = spec.assetCatalog ? widgetLocalizedStrings(catalogs) : designWidgetLocalizedStrings(catalogs);
+      const localizedStrings = spec.assetCatalog ? widgetLocalizedStrings(catalogs) : iosWidgetLocalizedStrings(catalogs);
       writeWidgetStrings(widgetDir, localizedStrings);
       addExtensionTarget(cfg.modResults, {
         options,

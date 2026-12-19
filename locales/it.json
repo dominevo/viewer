@@ -3145,6 +3145,12 @@
       },
       "openDoor": "Apri porta"
     },
+    "calendarAccess": {
+      "title": "Mostrare anche i calendari dell'iPhone?",
+      "body": "Il widget li legge solo su questo telefono: non vengono inviati all'hub.",
+      "allow": "Consenti",
+      "hubOnly": "Solo hub"
+    },
     "updates": {
       "install": "Riavvia ora",
       "later": "Più tardi",
@@ -5685,7 +5691,8 @@
         "calendarWeekdayAuto": "Automatico",
         "calendarWeekdayMonday": "Lunedì",
         "calendarWeekdaySunday": "Domenica",
-        "calendarWeekdaySaturday": "Sabato"
+        "calendarWeekdaySaturday": "Sabato",
+        "calendarToday": "Oggi"
       },
       "pickDesign": "Scegli un widget",
       "unsupported": "Aggiorna l'app",
@@ -5709,7 +5716,8 @@
       "allDay": "Tutto il giorno",
       "then": "poi",
       "more": "+{{count}}",
-      "updatedAt": "aggiornato alle {{time}}"
+      "updatedAt": "aggiornato alle {{time}}",
+      "accessUsage": "Dominevo mostra i calendari dell'iPhone nel widget del calendario. Vengono letti solo su questo telefono e mai inviati all'hub."
     }
   }
 }

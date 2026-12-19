@@ -436,6 +436,72 @@ function designWidgetLocalizedStrings(catalogs) {
   return out;
 }
 
+/** The literals the calendar widget spells at build time, by their `native.widget.intent.*` key. */
+const CALENDAR_WIDGET_KEYS = [
+  "calendarName",
+  "calendarDescription",
+  "calendarIntentName",
+  "calendarMove",
+  "calendarViewType",
+  "calendarWeekdayType",
+  "calendarParamHub",
+  "calendarParamPhone",
+  "calendarParamWeekday",
+  "calendarToday",
+  "calendarViewAgenda",
+  "calendarViewWeek",
+  "calendarViewMonth",
+  "calendarViewDay",
+  "calendarWeekdayAuto",
+  "calendarWeekdayMonday",
+  "calendarWeekdaySunday",
+  "calendarWeekdaySaturday",
+];
+
+/**
+ * The calendar widget's rows of the iOS widget extension's `Localizable.strings`, keyed by the English text of each
+ * literal like the design widget's table. The extension hosts both widgets, so the two tables are merged.
+ */
+function calendarWidgetLocalizedStrings(catalogs) {
+  const text = (language, key) => {
+    const value = catalogs[language]?.native?.widget?.intent?.[key];
+    if (typeof value !== "string" || value === "") throw new Error(`push-kit: locales/${language}.json has no native.widget.intent.${key}`);
+    return value;
+  };
+  if (!catalogs.en) throw new Error("push-kit: locales/en.json is required");
+  const out = {};
+  for (const language of Object.keys(catalogs)) {
+    const table = {};
+    for (const key of CALENDAR_WIDGET_KEYS) {
+      const english = text("en", key);
+      const translated = text(language, key);
+      if (english in table && table[english] !== translated) {
+        throw new Error(`push-kit: locales/${language}.json translates "${english}" two ways (native.widget.intent.${key})`);
+      }
+      table[english] = translated;
+    }
+    out[language] = table;
+  }
+  return out;
+}
+
+/** Both widgets of the iOS extension, one table per language. */
+function iosWidgetLocalizedStrings(catalogs) {
+  const design = designWidgetLocalizedStrings(catalogs);
+  const calendar = calendarWidgetLocalizedStrings(catalogs);
+  return Object.fromEntries(Object.keys(design).map((language) => [language, { ...design[language], ...calendar[language] }]));
+}
+
+/**
+ * The app's calendar permission text (`native.calendar.accessUsage`, English as the base value): the widget reads the
+ * iPhone's calendars with the app's grant. The pre-iOS 17 key carries the same text.
+ */
+function calendarUsageInfoPlist(catalogs) {
+  const text = catalogs.en?.native?.calendar?.accessUsage;
+  if (typeof text !== "string" || text === "") throw new Error("push-kit: locales/en.json has no native.calendar.accessUsage");
+  return { NSCalendarsFullAccessUsageDescription: text, NSCalendarsUsageDescription: text };
+}
+
 /** The text of one `<language>.lproj/InfoPlist.strings`. */
 function infoPlistStringsFile(entries) {
   const quote = (value) => `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
@@ -538,6 +604,9 @@ module.exports = {
   watchLocalizedInfoPlist,
   widgetLocalizedStrings,
   designWidgetLocalizedStrings,
+  calendarWidgetLocalizedStrings,
+  iosWidgetLocalizedStrings,
+  calendarUsageInfoPlist,
   infoPlistStringsFile,
   watchAssetContents,
   WATCH_ASSET_CATALOG,

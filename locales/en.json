@@ -3145,6 +3145,12 @@
       },
       "openDoor": "Open door"
     },
+    "calendarAccess": {
+      "title": "Show the iPhone calendars too?",
+      "body": "The widget reads them on this phone only: they are not sent to the hub.",
+      "allow": "Allow",
+      "hubOnly": "Hub only"
+    },
     "updates": {
       "install": "Restart now",
       "later": "Later",
@@ -5685,7 +5691,8 @@
         "calendarWeekdayAuto": "Automatic",
         "calendarWeekdayMonday": "Monday",
         "calendarWeekdaySunday": "Sunday",
-        "calendarWeekdaySaturday": "Saturday"
+        "calendarWeekdaySaturday": "Saturday",
+        "calendarToday": "Today"
       },
       "pickDesign": "Choose a widget",
       "unsupported": "Update the app",
@@ -5709,7 +5716,8 @@
       "allDay": "All day",
       "then": "then",
       "more": "+{{count}}",
-      "updatedAt": "updated at {{time}}"
+      "updatedAt": "updated at {{time}}",
+      "accessUsage": "Dominevo shows your iPhone calendars in its calendar widget. They are read on this phone only and never sent to the hub."
     }
   }
 }

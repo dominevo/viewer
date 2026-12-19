@@ -130,6 +130,9 @@ export function widgetAssetContents(fileName: string): {
 }
 export function widgetLocalizedStrings(catalogs: Record<string, unknown>): Record<string, Record<string, string>>
 export function designWidgetLocalizedStrings(catalogs: Record<string, unknown>): Record<string, Record<string, string>>
+export function calendarWidgetLocalizedStrings(catalogs: Record<string, unknown>): Record<string, Record<string, string>>
+export function iosWidgetLocalizedStrings(catalogs: Record<string, unknown>): Record<string, Record<string, string>>
+export function calendarUsageInfoPlist(catalogs: Record<string, unknown>): Record<string, string>
 export function watchEntitlements(options: PushKitOptions): Entitlements
 export interface ExtensionSpec {
   name: string
