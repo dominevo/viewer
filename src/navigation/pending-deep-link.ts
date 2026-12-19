@@ -56,6 +56,7 @@ const DESTINATION_FAMILIES = [
   '/kit-showroom',
   '/design-gallery',
   '/media',
+  '/intercom',
   '/apps',
   '/share',
 ] as const

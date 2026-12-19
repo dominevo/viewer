@@ -1,0 +1,60 @@
+/**
+ * intercom-native — the one door from the Intercom screen to the walkie module of `dominevo-push-kit`.
+ *
+ * The module is loaded lazily and is absent on web, Android and a binary built before it: every function then
+ * answers "not supported" and never throws. The screen talks to this port, so a spec can supply a fake.
+ */
+import type { WalkieEventName, WalkieTargetItem, WalkieTargetRef } from 'dominevo-push-kit'
+
+export interface IntercomPort {
+  readonly moduleAvailable: boolean
+  isEnabled(): Promise<boolean>
+  token(): Promise<string | null>
+  targets(): Promise<readonly WalkieTargetItem[] | null>
+  start(target: WalkieTargetRef): Promise<boolean>
+  stop(): Promise<void>
+  rejoin(): Promise<void>
+  setDoNotDisturb(enabled: boolean): Promise<void>
+  isDoNotDisturb(): Promise<boolean>
+  onEvent(event: WalkieEventName, listener: () => void): () => void
+}
+
+type Kit = typeof import('dominevo-push-kit')
+
+export function createIntercomPort(kit: Kit): IntercomPort {
+  return {
+    moduleAvailable: kit.isWalkieAvailable,
+    isEnabled: () => kit.isWalkieEnabled(),
+    token: () => kit.pushToTalkToken(),
+    targets: () => kit.walkieTargets(),
+    start: (target) => kit.startWalkieTalk(target),
+    stop: () => kit.stopWalkieTalk(),
+    rejoin: () => kit.rejoinWalkieChannel(),
+    setDoNotDisturb: (enabled) => kit.setWalkieDoNotDisturb(enabled),
+    isDoNotDisturb: () => kit.isWalkieDoNotDisturb(),
+    onEvent: (event, listener) => kit.onWalkieEvent(event, () => listener()),
+  }
+}
+
+/** A port that does nothing: what a platform without the module gets. */
+export const UNSUPPORTED_PORT: IntercomPort = {
+  moduleAvailable: false,
+  isEnabled: () => Promise.resolve(false),
+  token: () => Promise.resolve(null),
+  targets: () => Promise.resolve(null),
+  start: () => Promise.resolve(false),
+  stop: () => Promise.resolve(),
+  rejoin: () => Promise.resolve(),
+  setDoNotDisturb: () => Promise.resolve(),
+  isDoNotDisturb: () => Promise.resolve(false),
+  onEvent: () => () => undefined,
+}
+
+/** The port of this binary; the unsupported one when the kit cannot be loaded at all. */
+export async function loadIntercomPort(): Promise<IntercomPort> {
+  try {
+    return createIntercomPort(await import('dominevo-push-kit'))
+  } catch {
+    return UNSUPPORTED_PORT
+  }
+}

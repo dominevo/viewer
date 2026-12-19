@@ -45,6 +45,7 @@ import { GridBuilderScreen } from '../GridBuilderScreen.js'
 import { GridBuilderScreen as GridBuilderScreenWeb } from '../GridBuilderScreen.web.js'
 import { GridViewScreen } from '../GridViewScreen.js'
 import { WallScreen } from '../WallScreen.js'
+import { IntercomScreen } from '../IntercomScreen.js'
 import { LibraryScreen } from '../LibraryScreen.js'
 import { LoginScreen } from '../LoginScreen.js'
 import { AlarmSettingsScreen } from '../notifications/AlarmSettingsScreen.js'
@@ -249,6 +250,13 @@ const SMOKE: Readonly<Record<string, SmokeCase>> = {
     // carries no title); what proves the page mounted is its Back control.
     expectKeyContent: async () => {
       expect((await screen.findAllByTestId('grid-toolbar-back')).length).toBeGreaterThan(0)
+    },
+  },
+  'IntercomScreen.tsx': {
+    element: () => h(IntercomScreen),
+    // No native walkie module in a unit test: the screen shows its unsupported state, never a crash.
+    expectKeyContent: async () => {
+      await seesText(t('v2.intercom.unsupportedTitle'))
     },
   },
   'LibraryScreen.tsx': {

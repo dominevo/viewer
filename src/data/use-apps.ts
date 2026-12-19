@@ -12,8 +12,9 @@ import { useQuery } from '@tanstack/react-query'
 
 import { useServer } from '../app/ServerProvider.js'
 import { sessionDiscriminator } from '../app/session-key.js'
-import { catalogOf, filterAppsByFeature, parseAppInfos, type AppCatalog } from '../apps/app-catalog.js'
+import { catalogOf, filterAppsByDevice, filterAppsByFeature, parseAppInfos, type AppCatalog } from '../apps/app-catalog.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
+import { useWalkieSupport } from '../intercom/use-intercom.js'
 import { capQuery } from './cap-query.js'
 import { useGrantedFeatures } from './use-me.js'
 
@@ -33,6 +34,7 @@ export function useAppCatalog(): AppCatalogHandle {
   const { controller, state } = useConnection()
   const { server, sessionToken } = useServer()
   const granted = useGrantedFeatures()
+  const walkie = useWalkieSupport() === 'supported'
   const query = useQuery({
     queryKey: appsQueryKey(server?.serverUrl ?? null, sessionToken),
     enabled: state === 'connected',
@@ -50,8 +52,12 @@ export function useAppCatalog(): AppCatalogHandle {
   const { status, data, refetch } = query
   // Not connected yet is pending (no answer), not a failure.
   const catalog = useMemo(
-    () => filterAppsByFeature(catalogOf({ status: state === 'connected' || status !== 'pending' ? status : 'pending', data }), granted),
-    [state, status, data, granted],
+    () =>
+      filterAppsByDevice(
+        filterAppsByFeature(catalogOf({ status: state === 'connected' || status !== 'pending' ? status : 'pending', data }), granted),
+        { walkie },
+      ),
+    [state, status, data, granted, walkie],
   )
   return { catalog, refetch: () => void refetch() }
 }

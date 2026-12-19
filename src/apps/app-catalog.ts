@@ -257,6 +257,27 @@ function gatingFeature(entry: ShellAppEntry): ViewerFeatureId | null {
   return null
 }
 
+/** The route family of the household walkie-talkie: it exists only on a device that can join the channel (planning#1305). */
+export const INTERCOM_ROUTE_FAMILY = '/intercom'
+
+/** What THIS device can run, as opposed to what the session may use. */
+export interface DeviceSupport {
+  readonly walkie: boolean
+}
+
+function isIntercomEntry(entry: ShellAppEntry): boolean {
+  if (entry.kind !== 'native') return false
+  const route = entry.route.split(/[?#]/, 1)[0] ?? entry.route
+  return route === INTERCOM_ROUTE_FAMILY || route.startsWith(`${INTERCOM_ROUTE_FAMILY}/`)
+}
+
+/** Drops a native app this device cannot run: an Intercom entry where the walkie is not available (Android, web, .dev). */
+export function filterAppsByDevice(catalog: AppCatalog, support: DeviceSupport): AppCatalog {
+  if (catalog.status !== 'answered' || support.walkie) return catalog
+  const apps = catalog.apps.filter((info) => !isIntercomEntry(info.app.entry))
+  return apps.length === catalog.apps.length ? catalog : { status: 'answered', apps }
+}
+
 /** Drops the apps whose native route needs a feature the session does not hold. */
 export function filterAppsByFeature(catalog: AppCatalog, granted: readonly ViewerFeatureId[]): AppCatalog {
   if (catalog.status !== 'answered') return catalog
