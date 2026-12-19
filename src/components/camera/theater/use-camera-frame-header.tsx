@@ -120,9 +120,10 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
               // where that button sits.
               setQualityAnchor({
                 x: windowWidth - SPACING.lg - insets.right - BAR_HIT,
-                y: insets.top,
+                y: 0,
+                // The status inset plus the bar: the menu opens just under the bar.
                 width: BAR_HIT,
-                height: BAR_HIT,
+                height: 2 * BAR_HIT,
               })
               onToggleQuality()
               return
@@ -132,7 +133,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
               onToggleQuality()
             })
           },
-    [onToggleQuality, windowWidth, insets.right, insets.top],
+    [onToggleQuality, windowWidth, insets.right],
   )
 
   // ‹ date › then the camera switch: the picture's navigation, flat at the left on every width

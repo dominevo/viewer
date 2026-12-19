@@ -185,6 +185,8 @@ describe('each control keeps its gate', () => {
     setTestViewport(IPHONE_PORTRAIT)
     expect(byId(await open(), 'timeline-action-ptz')).toBeNull()
     cleanup()
+    // A wide window: on a phone with three badges even PTZ may go behind ⋯ (the fit specs pin it).
+    setTestViewport(IPAD_LANDSCAPE)
     expect(byId(await open(BUSY_CAMERA, BUSY_HUB), 'timeline-action-ptz')).not.toBeNull()
   })
 
@@ -318,7 +320,10 @@ describe('room in the bar', () => {
     })
     const rows = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)
     expect(rows).not.toContain('Switch camera')
-    expect(rows).toContain('Linked devices')
+    // Settings (then quality) go behind ⋯ first; linked devices stays flat (planning#1371).
+    expect(rows).toContain('View options')
+    expect(rows).not.toContain('Linked devices')
+    expect(has(root, 'timeline-action-linked')).toBe(true)
   })
 })
 
