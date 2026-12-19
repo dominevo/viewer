@@ -31,6 +31,28 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.168',
+    date: '2026-12-19',
+    notes: {
+      en: [
+        'Intercom on iPhone, with the app icon on the system channel screen.',
+        'Camera page: an Autotrack switch in the PTZ panel when the camera supports it.',
+        'Camera bar: linked devices and PTZ stay visible more often on phones.',
+        'Playback bar: bigger play controls in the centre.',
+        'Apple Watch: swipe a device to set its level, speed or temperature.',
+        'Apple Watch: device names use the full row; icons and colours match the app.',
+      ],
+      it: [
+        "Interfono su iPhone, con l'icona dell'app nella schermata del canale.",
+        'Pagina camera: interruttore Autotrack nel pannello PTZ se la camera lo supporta.',
+        'Barra camera: dispositivi collegati e PTZ restano visibili più spesso sul telefono.',
+        'Barra di riproduzione: comandi centrali più grandi.',
+        'Apple Watch: scorri un dispositivo per regolarne livello, velocità o temperatura.',
+        "Apple Watch: i nomi occupano tutta la riga; icone e colori come nell'app.",
+      ],
+    },
+  },
+  {
     version: '0.1.167',
     date: '2026-12-19',
     notes: {
