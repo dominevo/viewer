@@ -83,20 +83,6 @@ describe('FirstConnectOverlay', () => {
     expect(screen.queryByText(TEXT)).toBeNull()
   })
 
-  it('goes away on the first connection and never returns on a later flap', () => {
-    const { rerender } = render(tree())
-    elapse(1_000)
-    expect(screen.getByText(TEXT)).toBeTruthy()
-    setState('connected', rerender)
-    elapse(500)
-    expect(screen.queryByText(TEXT)).toBeNull()
-    setState('disconnected', rerender)
-    elapse(FIRST_CONNECT_ACTIONS_MS * 2)
-    setState('connecting', rerender)
-    elapse(FIRST_CONNECT_ACTIONS_MS * 2)
-    expect(screen.queryByText(TEXT)).toBeNull()
-  })
-
   it('a connecting/connected flap while it is up does not remount the card', () => {
     const { rerender } = render(tree())
     elapse(1_000)

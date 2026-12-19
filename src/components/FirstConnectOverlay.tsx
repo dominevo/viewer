@@ -49,7 +49,8 @@ export function FirstConnectOverlay(): React.JSX.Element | null {
   }, [hasConnected])
 
   const phase = firstConnectPhase({ hasConnected, dismissed, elapsedMs })
-  if (hasConnected) return null
+  // Never `return null` here: unmounting a VISIBLE native Modal (a cold-start tap connects while the card fades in)
+  // can leave an invisible window over the app on iOS. `phase` is `hidden` once connected, so the Modal closes itself.
 
   const name =
     server === null
