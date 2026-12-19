@@ -324,9 +324,19 @@ final class WalkiePageModel: ObservableObject {
   func refresh() async {
     let walkie = WalkieWatch.shared
     walkie.onPhaseChange = { [weak self] phase in self?.phase = phase }
+    // One read at a time for every caller (appearing and the button); a caller that arrives meanwhile has nothing to add.
+    guard !refreshing else { return }
     refreshing = true
     defer { refreshing = false }
-    if let entries = await walkie.loadTargets() { load = .loaded(entries) } else { load = .failed }
+    let entries = await walkie.loadTargets()
+    // A cancelled read (the page went away) changes nothing.
+    guard !Task.isCancelled else { return }
+    if let entries {
+      load = .loaded(entries)
+    } else if case .loading = load {
+      // Only a first load may become `.failed`: a list already shown survives a refresh that got no answer.
+      load = .failed
+    }
   }
 
   /// The refresh button: the same read as appearing, one at a time.

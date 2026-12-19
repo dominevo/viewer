@@ -246,19 +246,20 @@ struct RefreshButton: ViewModifier {
     content
       .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: Self.reservedHeight) }
       .toolbar {
-      ToolbarItem(placement: .bottomBar) {
-        Button(action: action) {
-          if refreshing { ProgressView() } else { CatalogGlyph(key: "refresh-cw", side: 18) }
+        ToolbarItem(placement: .bottomBar) {
+          Button(action: action) {
+            if refreshing { ProgressView() } else { CatalogGlyph(key: "refresh-cw", side: 18) }
+          }
+          .disabled(!WatchHomeRefresh.manualRefreshAllowed(inFlight: refreshing))
+          .accessibilityLabel(WatchHomeText.text(.refresh))
         }
-        .disabled(!WatchHomeRefresh.manualRefreshAllowed(inFlight: refreshing))
-        .accessibilityLabel(WatchHomeText.text(.refresh))
       }
-    }
   }
 }
 
 extension View {
-  /// The refresh button of a page that reads on its own (the device detail).
+  /// The refresh button of any page that reads from the hub: `refreshing` drives the spinner and `action` is the read
+  /// (the device detail and the walkie pages own theirs; the home models use `refreshButton(_:)`).
   func refreshButton(refreshing: Bool, action: @escaping () -> Void) -> some View {
     modifier(RefreshButton(refreshing: refreshing, action: action))
   }
