@@ -13,19 +13,12 @@ import Foundation
 
 // MARK: Tile
 
-/// How a tile reads, the hub's `HeroTone`. The watch maps each to a colour it already uses; an unknown tone is muted.
-public enum WatchTileTone: String, Equatable {
-  case success, warning, danger, primary, info, muted
-
-  static func decode(_ raw: Any?) -> WatchTileTone { (raw as? String).flatMap(WatchTileTone.init(rawValue:)) ?? .muted }
-}
+/// How a tile reads, the hub's `HeroTone`; an unknown tone is muted. Defined in `Core` beside the glyph rule both the
+/// watch and the phone's notification extension draw from.
+public typealias WatchTileTone = GlyphTone
 
 /// The hub's `TileAnimation`: what a tile's glyph does while the device runs. An unknown value is none.
-public enum WatchTileAnimation: String, Equatable {
-  case none, pulse, spin
-
-  static func decode(_ raw: Any?) -> WatchTileAnimation { (raw as? String).flatMap(WatchTileAnimation.init(rawValue:)) ?? .none }
-}
+public typealias WatchTileAnimation = GlyphAnimation
 
 /// What the hub's tile says an action asks before it runs (`TileConfirm`: unlock | disarm | garage-open). A kind this
 /// build does not know still asks, and reads with the generic consequence.

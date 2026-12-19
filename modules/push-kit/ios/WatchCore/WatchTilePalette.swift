@@ -10,16 +10,7 @@ import Foundation
 public enum WatchTilePalette {
   /// The colour a hub tone draws in: the palette token of the same name (the phone's `toneColor`). Muted is the
   /// foreground-muted ink.
-  public static func color(of tone: WatchTileTone, in palette: Palette) -> PaletteColor {
-    switch tone {
-    case .success: return palette.success
-    case .warning: return palette.warning
-    case .danger: return palette.danger
-    case .primary: return palette.primary
-    case .info: return palette.info
-    case .muted: return palette.foregroundMuted
-    }
-  }
+  public static func color(of tone: WatchTileTone, in palette: Palette) -> PaletteColor { tone.color(in: palette) }
 
   public static func category(of tile: WatchTile) -> ControlCategory { ControlCategory.of(tile.kind) }
 

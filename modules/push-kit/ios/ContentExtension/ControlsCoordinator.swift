@@ -246,12 +246,13 @@ final class ControlsCoordinator {
       else if armed { line = ControlChips.text(.confirm) }
       else if chip.isGuarded && locked && chip.isEnabled { line = ControlChips.text(.unlockToUse) }
       else { line = chip.actionLine }
+      let busy = running.contains(chip.key) || plan.settlingKey == chip.key
+      let enabled = chip.isEnabled && !degraded
       return RenderedChip(
         key: chip.key, title: chip.title, actionLine: line,
-        iconName: iconName(for: chip), active: chip.isActive,
+        paint: ControlChipPaint.paint(of: chip, icon: iconName(for: chip), busy: busy, enabled: enabled),
         category: ControlCategory.of(chip.family), rawState: chip.rawState,
-        guarded: chip.isGuarded, enabled: chip.isEnabled && !degraded, armed: armed,
-        busy: running.contains(chip.key) || plan.settlingKey == chip.key)
+        guarded: chip.isGuarded, enabled: enabled, armed: armed, busy: busy)
     }
     row.render(rendered, openAppTitle: degraded ? ControlChips.text(.openApp) : nil)
     row.isHidden = rendered.isEmpty && !degraded

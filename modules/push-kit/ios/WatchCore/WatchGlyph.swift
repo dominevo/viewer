@@ -4,94 +4,32 @@ import Foundation
   import PushKitCore
 #endif
 
-/// How a device row's glyph is painted (planning#1382): the phone's `resolveGlyphPaint` rule over what the watch's tile
-/// carries. Pure; the view only draws what is decided here.
-///
-/// - on / active (a tone that is not muted): `solid`, the tone's fill with its own ink on it;
-/// - off (muted tone): `outline`, a ring in the muted ink;
-/// - `unknown`: `dashed`, never a status colour, no action;
-/// - `offline`: outline with the wifi-off icon, no action;
-/// - a tile with no primary (a sensor): `outline` in its own tone, no action;
-/// - a run in flight, or a pending one the hub has not confirmed: a spinner over the ring;
-/// - the hub's animation (a cover moving): the icon pulses or turns;
-/// - a guarded device: the lock badge.
-public struct WatchGlyphPaint: Equatable {
-  public enum Fill: Equatable {
-    case solid, outline, dashed
-  }
-
-  public enum Badge: Equatable {
-    case lock
-  }
-
-  public let fill: Fill
-  /// The tone of the fill or the ring; a dashed glyph is always muted.
-  public let tone: WatchTileTone
-  /// A catalog key.
-  public let icon: String
-  /// A spinner over the glyph: the tap has not been confirmed by the hub yet.
-  public let spinner: Bool
-  public let motion: WatchTileAnimation
-  public let badge: Badge?
-  /// A tap on the glyph does something (runs, asks, or hands to the phone).
-  public let tappable: Bool
-}
+/// How a device row's glyph is painted (planning#1382). The rule itself (on / off / unknown / offline / sensor / busy /
+/// guarded) is ONE implementation in `Core` (`GlyphRule`), shared with the phone's notification content extension; this
+/// file only reads a watch tile into it.
+public typealias WatchGlyphPaint = GlyphPaint
 
 public enum WatchGlyph {
-  /// The icon an offline device draws.
-  public static let offlineIcon = "wifi-off"
-  public static let offlineState = "offline"
-  public static let unknownState = "unknown"
+  public static let offlineIcon = GlyphRule.offlineIcon
+  public static let offlineState = GlyphRule.offlineState
+  public static let unknownState = GlyphRule.unknownState
 
   /// `awaiting`: the run settled but the hub is still moving the device (the list is being read again until it changes).
   public static func paint(of tile: WatchTile, phase: WatchRowPhase, awaiting: Bool = false) -> WatchGlyphPaint {
-    let busy = phase == .running || awaiting
-    let actionable = !busy && (tile.runnable || tile.opensPhone)
-    let motion = busy ? .none : tile.animation
-    if tile.state == offlineState {
-      let icon = CatalogIcons.contains(offlineIcon) ? offlineIcon : tile.icon
-      return WatchGlyphPaint(
-        fill: .outline, tone: .muted, icon: icon, spinner: busy, motion: .none, badge: nil, tappable: false)
-    }
-    if tile.state == unknownState {
-      return WatchGlyphPaint(
-        fill: .dashed, tone: .muted, icon: tile.icon, spinner: busy, motion: .none, badge: nil, tappable: false)
-    }
-    let fill: WatchGlyphPaint.Fill = tile.primary == nil || tile.tone == .muted ? .outline : .solid
-    // An off device wears its catalog `-off` sibling when the build-time pairing has one (planning#1382); the hub
-    // sends one icon key, never a per-state one.
-    let icon = tile.tone == .muted ? CatalogIcons.offVariants[tile.icon] ?? tile.icon : tile.icon
-    return WatchGlyphPaint(
-      fill: fill, tone: tile.tone, icon: icon, spinner: busy, motion: motion, badge: tile.guarded ? .lock : nil,
-      tappable: actionable)
+    GlyphRule.paint(
+      state: tile.state, tone: tile.tone, hasPrimary: tile.primary != nil, icon: tile.icon, guarded: tile.guarded,
+      animation: tile.animation, busy: phase == .running || awaiting, actionable: tile.runnable || tile.opensPhone)
   }
 
   /// The colour roles of a paint, as palette colours: `(background, ink, ring)`; nil where the paint draws none.
   public static func colors(of paint: WatchGlyphPaint, in palette: Palette)
     -> (background: PaletteColor?, ink: PaletteColor, ring: PaletteColor?)
   {
-    switch paint.fill {
-    case .solid:
-      let pair = fillPair(of: paint.tone, in: palette)
-      return (pair.fill, pair.on, nil)
-    case .outline:
-      let ink = WatchTilePalette.color(of: paint.tone, in: palette)
-      return (nil, ink, paint.tone == .muted ? palette.foregroundSubtle : ink)
-    case .dashed:
-      return (nil, palette.foregroundSubtle, palette.foregroundSubtle)
-    }
+    GlyphRule.colors(of: paint, in: palette)
   }
 
-  /// The opaque fill of a tone and the ink put on it; a muted tone has no fill pair of its own (it is outlined).
   public static func fillPair(of tone: WatchTileTone, in palette: Palette) -> (fill: PaletteColor, on: PaletteColor) {
-    switch tone {
-    case .success: return (palette.successFill, palette.successOn)
-    case .warning: return (palette.warningFill, palette.warningOn)
-    case .danger: return (palette.dangerFill, palette.dangerOn)
-    case .primary: return (palette.primaryFill, palette.primaryOn)
-    case .info: return (palette.infoFill, palette.infoOn)
-    case .muted: return (palette.surface, palette.foregroundMuted)
-    }
+    tone.fillPair(in: palette)
   }
 }
 

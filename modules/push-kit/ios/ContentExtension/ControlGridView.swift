@@ -6,11 +6,9 @@ struct RenderedChip: Equatable {
   let title: String
   /// The action line: the verb, or the confirm / unlock-to-use text.
   let actionLine: String?
-  /// The icon-catalog asset the glyph draws.
-  let iconName: String
-  /// Filled glyph (on, open, unlocked, active) versus outlined grey.
-  let active: Bool
-  /// What the device is, for colour; and its raw state, which decides the colour of a lock-like device.
+  /// How the glyph disc is painted (planning#1382): decided in Core by the rule the watch row shares.
+  let paint: GlyphPaint
+  /// What the device is, for the tile's colour; and its raw state, which decides the colour of a lock-like device.
   let category: ControlCategory
   let rawState: String?
   let guarded: Bool
@@ -20,19 +18,16 @@ struct RenderedChip: Equatable {
   let busy: Bool
 }
 
-/// One cell: a 30 pt glyph (no disc) on the left, the name and the action line to its right, on a bordered surface tile.
+/// One cell, the same base device row as the watch (planning#1382): the two-state glyph disc on the left (the primary
+/// action, the cell being the touch target), the whole name and the action line to its right, on a bordered surface tile.
 /// Lit, the tile takes its category's colour (planning#1350); the palette is the shared one in `Core`.
 private final class ControlCell: UIControl {
-  private static let glyphSize: CGFloat = 30
-  private static let iconSize: CGFloat = 30
+  private static let glyphSize: CGFloat = 36
   /// The category colour over the surface when lit, and at what alpha its border draws.
   private static let litFill = 0.22
   private static let litBorderAlpha: CGFloat = 0.55
   private static let armedFill = 0.14
-  private let glyph = UIView()
-  private let symbolView = UIImageView()
-  private let badge = UIImageView()
-  private let spinner = UIActivityIndicatorView(style: .medium)
+  private let glyph = GlyphDiscView(side: ControlCell.glyphSize)
   private let nameLabel = UILabel()
   private let actionLabel = UILabel()
 
@@ -40,21 +35,11 @@ private final class ControlCell: UIControl {
     super.init(frame: frame)
     layer.cornerRadius = 12
     layer.borderWidth = 1
-    glyph.isUserInteractionEnabled = false
-    symbolView.contentMode = .scaleAspectFit
-    badge.image = UIImage(systemName: "lock.fill")
-    badge.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 8, weight: .bold)
-    badge.contentMode = .center
-    badge.tintColor = PaletteColors.foregroundMuted
-    badge.backgroundColor = PaletteColors.background
-    badge.layer.cornerRadius = 7
-    badge.clipsToBounds = true
-
     nameLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold))
     nameLabel.adjustsFontForContentSizeCategory = true
     nameLabel.textColor = PaletteColors.foreground
-    nameLabel.numberOfLines = 3
-    nameLabel.lineBreakMode = .byTruncatingTail
+    // The whole name, never cut: it wraps within the width left beside the glyph.
+    nameLabel.numberOfLines = 0
     actionLabel.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11))
     actionLabel.adjustsFontForContentSizeCategory = true
     actionLabel.numberOfLines = 1
@@ -68,25 +53,10 @@ private final class ControlCell: UIControl {
       item.translatesAutoresizingMaskIntoConstraints = false
       addSubview(item)
     }
-    for item in [symbolView, badge, spinner] as [UIView] {
-      item.translatesAutoresizingMaskIntoConstraints = false
-      glyph.addSubview(item)
-    }
     NSLayoutConstraint.activate([
-      glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+      glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
       glyph.centerYAnchor.constraint(equalTo: centerYAnchor),
-      glyph.widthAnchor.constraint(equalToConstant: ControlCell.glyphSize),
-      glyph.heightAnchor.constraint(equalToConstant: ControlCell.glyphSize),
-      symbolView.centerXAnchor.constraint(equalTo: glyph.centerXAnchor),
-      symbolView.centerYAnchor.constraint(equalTo: glyph.centerYAnchor),
-      symbolView.widthAnchor.constraint(equalToConstant: ControlCell.iconSize),
-      symbolView.heightAnchor.constraint(equalToConstant: ControlCell.iconSize),
-      spinner.centerXAnchor.constraint(equalTo: glyph.centerXAnchor),
-      spinner.centerYAnchor.constraint(equalTo: glyph.centerYAnchor),
-      badge.widthAnchor.constraint(equalToConstant: 14),
-      badge.heightAnchor.constraint(equalToConstant: 14),
-      badge.trailingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: 2),
-      badge.bottomAnchor.constraint(equalTo: glyph.bottomAnchor, constant: 2),
+      texts.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 4),
       texts.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: 10),
       texts.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
       texts.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -106,10 +76,7 @@ private final class ControlCell: UIControl {
     nameLabel.text = chip.title
     actionLabel.text = chip.actionLine
     actionLabel.isHidden = chip.actionLine == nil
-    symbolView.image = CatalogIconImage.image(for: chip.iconName, side: ControlCell.iconSize)
-    badge.isHidden = !chip.guarded
-    symbolView.isHidden = chip.busy
-    if chip.busy { spinner.startAnimating() } else { spinner.stopAnimating() }
+    glyph.apply(chip.paint)
     isEnabled = chip.enabled && !chip.busy
     alpha = chip.enabled && !chip.busy ? 1 : 0.45
     refreshColors()
@@ -140,7 +107,6 @@ private final class ControlCell: UIControl {
       border = PaletteColors.border
     }
     actionLabel.textColor = chip.armed ? PaletteColors.primary : PaletteColors.foregroundMuted
-    symbolView.tintColor = chip.armed ? PaletteColors.primary : lit ? PaletteColors.role(role) : PaletteColors.foregroundMuted
     backgroundColor = fill.resolvedColor(with: traitCollection)
     layer.borderColor = border.resolvedColor(with: traitCollection).cgColor
   }
@@ -198,8 +164,11 @@ final class ControlGridView: UIView {
     if let title = openAppTitle {
       all.append(
         RenderedChip(
-          key: "open-app", title: title, actionLine: nil, iconName: ControlIcon.openAppKey, active: false, category: .other,
-          rawState: nil, guarded: false, enabled: true, armed: false, busy: false))
+          key: "open-app", title: title, actionLine: nil,
+          paint: GlyphRule.paint(
+            state: "", tone: .primary, hasPrimary: false, icon: ControlIcon.openAppKey, guarded: false, busy: false,
+            actionable: true),
+          category: .other, rawState: nil, guarded: false, enabled: true, armed: false, busy: false))
     }
     cells = all.map { chip in
       let cell = ControlCell()

@@ -17,47 +17,16 @@ final class WatchGlyphTests: XCTestCase {
       primary: primary ? action() : nil, primaryGated: false, icon: icon, state: state, animation: animation)
   }
 
-  func testOnIsSolidInTheTone() {
-    let paint = WatchGlyph.paint(of: tile(), phase: .idle)
-    XCTAssertEqual(paint.fill, .solid)
-    XCTAssertEqual(paint.tone, .warning)
-    XCTAssertTrue(paint.tappable)
-    XCTAssertFalse(paint.spinner)
-  }
-
-  func testOffIsAnOutlineInTheMutedInk() {
-    let paint = WatchGlyph.paint(of: tile(state: "off", tone: .muted), phase: .idle)
-    XCTAssertEqual(paint.fill, .outline)
-    XCTAssertEqual(paint.tone, .muted)
-    XCTAssertTrue(paint.tappable)
-    let colors = WatchGlyph.colors(of: paint, in: Palette.dark)
-    XCTAssertNil(colors.background)
-    XCTAssertEqual(colors.ring, Palette.dark.foregroundSubtle)
-  }
-
-  func testAnOffLightPaintsTheCatalogOffVariantAndAnOnLightTheBaseIcon() {
-    XCTAssertEqual(WatchGlyph.paint(of: tile(state: "on"), phase: .idle).icon, "lightbulb")
-    XCTAssertEqual(WatchGlyph.paint(of: tile(state: "off", tone: .muted), phase: .idle).icon, "lightbulb-off")
-  }
-
-  func testAnOffTileWhoseKeyHasNoOffSiblingKeepsItsIcon() {
-    XCTAssertNil(CatalogIcons.offVariants["bell-ring"])
-    XCTAssertEqual(
-      WatchGlyph.paint(of: tile(state: "off", tone: .muted, icon: "bell-ring"), phase: .idle).icon, "bell-ring")
-  }
-
-  func testUnknownIsDashedAndInert() {
-    let paint = WatchGlyph.paint(of: tile(state: "unknown", tone: .warning), phase: .idle)
-    XCTAssertEqual(paint.fill, .dashed)
-    XCTAssertEqual(paint.tone, .muted)
-    XCTAssertFalse(paint.tappable)
-  }
-
-  func testOfflineIsAnOutlineWithTheWifiOffIconAndInert() {
-    let paint = WatchGlyph.paint(of: tile(state: "offline", tone: .muted), phase: .idle)
-    XCTAssertEqual(paint.fill, .outline)
-    XCTAssertEqual(paint.icon, WatchGlyph.offlineIcon)
-    XCTAssertFalse(paint.tappable)
+  // The on / off / unknown / offline rule is tested once, in Core (`GlyphRuleTests`); here a tile is read into it.
+  func testATileReadsIntoTheSharedRule() {
+    let on = WatchGlyph.paint(of: tile(), phase: .idle)
+    XCTAssertEqual(on.fill, .solid)
+    XCTAssertEqual(on.icon, "lightbulb")
+    XCTAssertTrue(on.tappable)
+    let off = WatchGlyph.paint(of: tile(state: "off", tone: .muted), phase: .idle)
+    XCTAssertEqual(off.fill, .outline)
+    XCTAssertEqual(off.icon, "lightbulb-off")
+    XCTAssertFalse(WatchGlyph.paint(of: tile(state: "offline", tone: .muted), phase: .idle).tappable)
   }
 
   func testASensorWithoutAPrimaryIsAnOutlineInItsToneAndInert() {
