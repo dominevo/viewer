@@ -1,29 +1,27 @@
 /**
  * The hand-off of the widget designs to the native widgets (planning#1353).
  *
- * What goes to `writeWidgetDesigns` is the published `WidgetDesignList` v1 as
- * the hub keeps it, serialised from the PARSED value: the list is validated with
- * `WidgetDesignListSchema` here, at the last boundary before native, so a list
- * that skipped the store's own parse can never reach the App Group file.
+ * What goes to `writeWidgetDesigns` is the published `WidgetDesignList` v1, built
+ * from the hub's value one design at a time (`validDesigns`, `WidgetDesignSchema`):
+ * a design this build cannot draw is left out and logged, never sent, and the
+ * list is validated once more with `WidgetDesignListSchema` right before native.
+ * The account value itself is never trimmed (see `widget-designs-store.ts`).
  */
 import { WidgetDesignListSchema } from '@dominevo/types/client'
 import { log } from '../lib/logger.js'
+import { validDesigns } from '../store/widget-designs-store.js'
 
 export type NativeDesignWriter = (json: string, hubKey: string | null) => Promise<void>
 
-/** The JSON native decodes, or `null` when `designs` is not a valid list. */
-export function widgetDesignsJson(designs: unknown): string | null {
-  const parsed = WidgetDesignListSchema.safeParse({ designs })
+/** The JSON native decodes: the valid designs of the hub's `raw` value. */
+export function widgetDesignsJson(raw: unknown): string | null {
+  const parsed = WidgetDesignListSchema.safeParse({ designs: validDesigns(raw).designs })
   return parsed.success ? JSON.stringify(parsed.data) : null
 }
 
-/** Write the designs for `hubKey`; resolves false when they were invalid or native refused. */
-export async function writeWidgetDesignsToNative(
-  designs: unknown,
-  hubKey: string,
-  write: NativeDesignWriter,
-): Promise<boolean> {
-  const json = widgetDesignsJson(designs)
+/** Write the valid designs for `hubKey`; resolves false when native refused. */
+export async function writeWidgetDesignsToNative(raw: unknown, hubKey: string, write: NativeDesignWriter): Promise<boolean> {
+  const json = widgetDesignsJson(raw)
   if (json === null) {
     log.warn('app', 'widget designs are not a valid list; native keeps the last good one')
     return false

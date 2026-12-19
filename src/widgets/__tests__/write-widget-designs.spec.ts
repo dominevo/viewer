@@ -13,8 +13,10 @@ import {
   WidgetDesignListSchema,
 } from '@dominevo/types/client'
 import { widgetDesignsJson, writeWidgetDesignsToNative } from '../write-widget-designs.js'
-import { parseWidgetDesigns, useWidgetDesignsStore } from '../../store/widget-designs-store.js'
+import { WIDGET_DESIGNS_MAX, useWidgetDesignsStore, validDesigns } from '../../store/widget-designs-store.js'
 import { buildAccountSections } from '../../account/account-sections.js'
+import { createAccountSettingsSync } from '../../account/account-settings-sync.js'
+import { createMemoryAccountPort } from '../../account/memory-account-port.js'
 
 const IOS = join(__dirname, '../../../modules/push-kit/ios')
 const fixture: unknown = JSON.parse(readFileSync(join(IOS, 'Tests/Fixtures/widget-designs-v1.json'), 'utf8'))
@@ -63,12 +65,14 @@ describe('writeWidgetDesignsToNative', () => {
     expect(JSON.parse(json)).toEqual({ designs: [gauge] })
   })
 
-  it('never hands native an invalid list, the old draft shape included', async () => {
+  it('hands native only the valid designs; a design this build cannot read never reaches it', async () => {
     const write = vi.fn().mockResolvedValue(undefined)
     for (const bad of [[oldDraft], [{ ...gauge, version: 2 }], [{ ...gauge, template: 'clock' }], 'x', null]) {
-      expect(await writeWidgetDesignsToNative(bad, 'hub-a', write)).toBe(false)
+      expect(await writeWidgetDesignsToNative(bad, 'hub-a', write)).toBe(true)
+      expect(JSON.parse(write.mock.calls.at(-1)?.[0])).toEqual({ designs: [] })
     }
-    expect(write).not.toHaveBeenCalled()
+    expect(await writeWidgetDesignsToNative([oldDraft, gauge], 'hub-a', write)).toBe(true)
+    expect(JSON.parse(write.mock.calls.at(-1)?.[0])).toEqual({ designs: [gauge] })
   })
 
   it('reports a native refusal instead of throwing', async () => {
@@ -82,27 +86,61 @@ describe('writeWidgetDesignsToNative', () => {
   })
 })
 
-describe('the viewer.widgets account section', () => {
-  const widgets = () => {
-    const found = buildAccountSections().find((s) => s.namespace === WIDGETS_PREFERENCE_NAMESPACE)
-    if (found === undefined) throw new Error('no viewer.widgets section')
-    return found
+describe('the viewer.widgets section through the sync ENGINE', () => {
+  const HUB = 'hub-a'
+  const newer = { ...gauge, id: 'w-2', version: 2 }
+  const unknownTemplate = { ...gauge, id: 'w-3', template: 'clock' }
+
+  function engine() {
+    const section = buildAccountSections().find((s) => s.namespace === WIDGETS_PREFERENCE_NAMESPACE)
+    if (section === undefined) throw new Error('no viewer.widgets section')
+    const port = createMemoryAccountPort()
+    const map = new Map<string, string>()
+    const sync = createAccountSettingsSync({
+      port,
+      sections: [section],
+      storage: { getItem: async (k) => map.get(k) ?? null, setItem: async (k, v) => void map.set(k, v) },
+      debounceMs: 0,
+    })
+    useWidgetDesignsStore.setState({ raw: undefined, hydrated: true, serverId: HUB })
+    return { port, sync }
   }
 
-  it('adopts a published list, keeps the last valid one on the old draft', () => {
-    useWidgetDesignsStore.setState({ designs: [], hydrated: true, serverId: 'hub-a' })
-    widgets().apply([gauge])
-    expect(useWidgetDesignsStore.getState().designs).toEqual([gauge])
-    expect(widgets().read()).toEqual([gauge])
-    widgets().apply([oldDraft])
-    expect(useWidgetDesignsStore.getState().designs).toEqual([gauge])
+  it('never writes a trimmed list over a hub row this build only partly understands, and native gets the valid designs', async () => {
+    const { port, sync } = engine()
+    const row = [gauge, newer, unknownTemplate]
+    port.writeAsAnotherDevice(WIDGETS_PREFERENCE_NAMESPACE, { designs: row })
+    await sync.start(HUB)
+    await sync.poll()
+    await sync.flush()
+    expect(port.calls.filter((c) => c.startsWith('put'))).toEqual([])
+    expect(port.row(WIDGETS_PREFERENCE_NAMESPACE)?.value).toEqual({ designs: row })
+    const write = vi.fn().mockResolvedValue(undefined)
+    await writeWidgetDesignsToNative(useWidgetDesignsStore.getState().raw, HUB, write)
+    expect(JSON.parse(write.mock.calls[0][0])).toEqual({ designs: [gauge] })
+  })
+
+  it('first contact with no row makes no put', async () => {
+    const { port, sync } = engine()
+    await sync.start(HUB)
+    await sync.poll()
+    await sync.flush()
+    expect(port.calls.filter((c) => c.startsWith('put'))).toEqual([])
+    expect(port.row(WIDGETS_PREFERENCE_NAMESPACE)).toBeUndefined()
   })
 })
 
-describe('the store boundary', () => {
-  it('adopts a valid list and refuses the old draft shape', () => {
-    expect(parseWidgetDesigns([gauge])).toEqual([gauge])
-    expect(parseWidgetDesigns([oldDraft])).toBeNull()
-    expect(parseWidgetDesigns({ designs: [gauge] })).toBeNull()
+describe('validDesigns', () => {
+  it('keeps the valid designs, counts the rest, and refuses the old draft shape', () => {
+    expect(validDesigns([gauge, oldDraft])).toEqual({ designs: [gauge], dropped: 1 })
+    expect(validDesigns({ designs: [gauge] }).designs).toEqual([])
+    expect(validDesigns(undefined)).toEqual({ designs: [], dropped: 0 })
+  })
+
+  it('caps the list at the published maximum', () => {
+    const many = Array.from({ length: WIDGET_DESIGNS_MAX + 1 }, (_, i) => ({ ...gauge, id: `w-${i}` }))
+    const out = validDesigns(many)
+    expect(out.designs).toHaveLength(WIDGET_DESIGNS_MAX)
+    expect(out.dropped).toBe(1)
   })
 })

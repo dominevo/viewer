@@ -5,81 +5,105 @@
  * ACCOUNT level, one cached copy per hub (`scopedStorageKey`), synced by
  * `account/account-settings-sync.ts` as the `viewer.widgets` namespace
  * (`WIDGETS_PREFERENCE_NAMESPACE`). The shape is the hub's published
- * `WidgetDesignList`: it is validated here with `WidgetDesignListSchema`
- * whatever put it there (the account, the cache), never mirrored by hand.
+ * `WidgetDesignList`, never mirrored by hand.
  *
- * An invalid list is NOT adopted: the last valid one stays, so a hub that
- * speaks a newer design version never blanks the widgets of an older app.
+ * LOSSLESS: the viewer never authors designs in this phase, so `raw` keeps the
+ * hub's `designs` value exactly as received and `read` returns it untouched.
+ * The sync engine therefore never sees a local change and never writes an
+ * older or trimmed list over a newer one (a 65th design, a `version: 2`
+ * design, a template word this build does not know). Filtering to what this
+ * build can draw happens only on the way to native (`validDesigns`).
  */
 import { create } from 'zustand'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { WidgetDesignListSchema, type WidgetDesign } from '@dominevo/types/client'
+import { WidgetDesignSchema, type WidgetDesign } from '@dominevo/types/client'
 import { log } from '../lib/logger.js'
 import { onServerScopeChange, scopedStorageKey, whenServerScoped } from './server-scope.js'
 
 /** Base key; an ACCOUNT setting, so one cached copy per hub. */
 export const WIDGET_DESIGNS_STORAGE_KEY = 'dominevo.v2.widget-designs'
 
-export const WIDGET_DESIGNS_DEFAULTS: readonly WidgetDesign[] = Object.freeze([])
+/** The most designs one list holds (`WidgetDesignListSchema`). */
+export const WIDGET_DESIGNS_MAX = 64
 
-/**
- * The designs of a stored or received list, or `null` when it is not a valid
- * `WidgetDesignList`. The list is the namespace value `{ designs }`; the
- * account hands the `designs` section, the cache stores the same array.
- */
-export function parseWidgetDesigns(raw: unknown): readonly WidgetDesign[] | null {
-  const parsed = WidgetDesignListSchema.safeParse({ designs: raw })
-  return parsed.success ? parsed.data.designs : null
+export const NO_WIDGET_DESIGNS: readonly WidgetDesign[] = Object.freeze([])
+
+export interface ValidDesigns {
+  readonly designs: readonly WidgetDesign[]
+  /** How many entries of the raw value this build cannot draw. */
+  readonly dropped: number
+}
+
+/** The designs of `raw` that the published schema accepts; the rest are counted, never fatal. */
+export function validDesigns(raw: unknown): ValidDesigns {
+  if (raw === undefined) return { designs: NO_WIDGET_DESIGNS, dropped: 0 }
+  if (!Array.isArray(raw)) return { designs: NO_WIDGET_DESIGNS, dropped: 1 }
+  const valid: WidgetDesign[] = []
+  const reasons = new Set<string>()
+  for (const entry of raw) {
+    const parsed = WidgetDesignSchema.safeParse(entry)
+    if (!parsed.success) {
+      reasons.add(parsed.error.issues[0]?.path.join('.') || 'shape')
+    } else if (valid.length < WIDGET_DESIGNS_MAX) {
+      valid.push(parsed.data)
+    } else {
+      reasons.add('over the list limit')
+    }
+  }
+  const dropped = raw.length - valid.length
+  if (dropped > 0) {
+    log.warn('app', 'widget designs this build cannot draw were left out', { dropped, of: raw.length, reasons: [...reasons] })
+  }
+  return { designs: valid, dropped }
 }
 
 interface WidgetDesignsState {
-  readonly designs: readonly WidgetDesign[]
+  /** The hub's `designs` value exactly as received; `undefined` until a row (or a cache) says something. */
+  readonly raw: unknown
   readonly hydrated: boolean
-  /** The hub `designs` belong to; `null` before the first load. */
+  /** The hub `raw` belongs to; `null` before the first load. */
   readonly serverId: string | null
   hydrate: () => Promise<void>
-  /** Adopt a list from the account (validated here). */
+  /** Adopt the hub's value, unchanged. */
   applyAccount: (raw: unknown) => void
 }
 
-function persist(serverId: string | null, designs: readonly WidgetDesign[]): void {
+function persist(serverId: string | null, raw: unknown): void {
   if (serverId === null) return
   const key = scopedStorageKey(WIDGET_DESIGNS_STORAGE_KEY, serverId)
-  const write = designs.length === 0 ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, JSON.stringify(designs))
+  const write = raw === undefined ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, JSON.stringify(raw))
   void write.catch(() => {})
 }
 
-async function readScoped(serverId: string): Promise<readonly WidgetDesign[]> {
+/** One hub's cached value, or `undefined` when it has none. */
+export async function readCachedWidgetDesigns(serverId: string): Promise<unknown> {
   try {
-    const raw = await AsyncStorage.getItem(scopedStorageKey(WIDGET_DESIGNS_STORAGE_KEY, serverId))
-    return (raw ? parseWidgetDesigns(JSON.parse(raw)) : null) ?? WIDGET_DESIGNS_DEFAULTS
+    const text = await AsyncStorage.getItem(scopedStorageKey(WIDGET_DESIGNS_STORAGE_KEY, serverId))
+    if (text === null) return undefined
+    const parsed: unknown = JSON.parse(text)
+    return parsed
   } catch {
-    return WIDGET_DESIGNS_DEFAULTS
+    return undefined
   }
 }
 
 export const useWidgetDesignsStore = create<WidgetDesignsState>((set, get) => ({
-  designs: WIDGET_DESIGNS_DEFAULTS,
+  raw: undefined,
   hydrated: false,
   serverId: null,
   hydrate: async () => {
     if (get().hydrated) return
     const serverId = await whenServerScoped()
-    const designs = await readScoped(serverId)
+    const raw = await readCachedWidgetDesigns(serverId)
     if (get().hydrated) return
-    set({ designs, serverId, hydrated: true })
+    set({ raw, serverId, hydrated: true })
   },
   applyAccount: (raw) => {
-    const designs = parseWidgetDesigns(raw)
-    if (designs === null) {
-      log.warn('app', 'widget designs from the account are not a valid list; keeping the last valid one')
-      return
-    }
-    set({ designs })
-    persist(get().serverId, designs)
+    set({ raw })
+    persist(get().serverId, raw)
   },
 }))
 
 onServerScopeChange((serverId) => {
-  void readScoped(serverId).then((designs) => useWidgetDesignsStore.setState({ designs, serverId, hydrated: true }))
+  void readCachedWidgetDesigns(serverId).then((raw) => useWidgetDesignsStore.setState({ raw, serverId, hydrated: true }))
 })

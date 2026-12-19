@@ -42,8 +42,7 @@ import { CAMERA_PREFS_STORAGE_KEY, useCameraPrefsStore } from '../store/camera-p
 import { accountGridsOf, useGridStore } from '../store/grid-store.js'
 import { WIDGETS_PREFERENCE_NAMESPACE } from '@dominevo/types/client'
 import {
-  WIDGET_DESIGNS_DEFAULTS,
-  WIDGET_DESIGNS_STORAGE_KEY,
+  readCachedWidgetDesigns,
   useWidgetDesignsStore,
 } from '../store/widget-designs-store.js'
 
@@ -205,16 +204,16 @@ export function buildAccountSections(): readonly AccountSection[] {
       apply: (v) => useWallSpansStore.getState().applyAccount(v),
       readCached: (id) => cachedJson(WALL_SPANS_STORAGE_KEY, id, WALL_SPANS_DEFAULTS),
     }),
-    // The namespace value is the published `WidgetDesignList` `{ designs }`: this section IS its `designs`.
+    // The namespace value is the published `WidgetDesignList` `{ designs }`: this section IS its `designs`, kept LOSSLESS (read returns the hub value as received, undefined before any row), so the engine never writes it back.
     section({
       namespace: WIDGETS_PREFERENCE_NAMESPACE,
       name: 'designs',
       store: useWidgetDesignsStore,
-      slice: (s) => s.designs,
+      slice: (s) => s.raw,
       scope: (s) => (s.hydrated ? s.serverId : null),
-      read: (s) => s.designs,
+      read: (s) => s.raw,
       apply: (v) => useWidgetDesignsStore.getState().applyAccount(v),
-      readCached: (id) => cachedJson(WIDGET_DESIGNS_STORAGE_KEY, id, WIDGET_DESIGNS_DEFAULTS),
+      readCached: (id) => readCachedWidgetDesigns(id),
     }),
   ]
 }
