@@ -45,7 +45,7 @@ struct WatchHomeView: View {
 
   var body: some View {
     NavigationStack(path: $path) {
-      HomeGrid()
+      HomeGrid(model: model)
         .navigationDestination(for: WatchRoute.self) { route in
           switch route {
           case .section(let section):
@@ -145,6 +145,7 @@ private struct SectionBlock: View {
 }
 
 private struct HomeGrid: View {
+  @ObservedObject var model: WatchHomeModel
   private let columns = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
 
   var body: some View {
@@ -172,6 +173,7 @@ private struct HomeGrid: View {
     .padding(.horizontal, 4)
     // The app's name beside the clock; the product name is the same in every language.
     .navigationTitle(WatchHomeText.appName)
+    .refreshButton(model)
   }
 }
 
@@ -201,6 +203,7 @@ private struct LinkedDevicePage: View {
         TileRow(controller: model.controller, tile: tile, favourites: favourites, thumbnailEpoch: model.thumbnailEpoch)
       }
     }
+    .refreshButton(model)
   }
 }
 
@@ -228,8 +231,10 @@ final class WatchFullScreenLive: Identifiable {
 
 // MARK: Pages
 
-/// The refresh of every list page, one placement: the bottom bar, so it never competes with the back button (leading)
-/// or the devices filter (trailing). A spinner replaces the glyph while the read is going and the button is disabled.
+/// The refresh of every page that reads from the hub (the home, the lists, the detail, the linked device, the walkie
+/// targets), one placement: the bottom bar, so it never competes with the back button (leading) or the devices filter
+/// (trailing). A page with nothing to read (settings, diagnostics, the live view) has none. A spinner replaces the
+/// glyph while the read is going and the button is disabled.
 struct RefreshButton: ViewModifier {
   let refreshing: Bool
   let action: () -> Void

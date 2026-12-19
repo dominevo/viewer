@@ -16,6 +16,11 @@
 
     var body: some View {
       List {
+        Section("Refresh placement") {
+          ForEach(RefreshProbePage.Shape.allCases) { shape in
+            NavigationLink(shape.rawValue) { RefreshProbePage(shape: shape) }
+          }
+        }
         ForEach(RowFixtures.rows) { tile in
           TileRow(controller: controller, tile: tile, favourites: favourites)
         }
@@ -74,6 +79,35 @@
         }
       }
       .navigationTitle(RowFixtures.tile(containerId).name)
+    }
+  }
+
+  /// The refresh button's placement over every page shape (a List, a ScrollView, a List with a trailing filter), with the
+  /// real `refreshButton` modifier and no hub.
+  private struct RefreshProbePage: View {
+    enum Shape: String, CaseIterable, Identifiable {
+      case list = "Refresh: list"
+      case scroll = "Refresh: scroll"
+      case filtered = "Refresh: list + filter"
+      var id: String { rawValue }
+    }
+
+    let shape: Shape
+
+    var body: some View {
+      Group {
+        switch shape {
+        case .scroll: ScrollView { Text("Notice").padding(.horizontal, 4) }
+        default: List { Text("Row one"); Text("Row two"); Text("Row three") }
+        }
+      }
+      .navigationTitle(shape.rawValue)
+      .refreshButton(refreshing: false) {}
+      .toolbar {
+        if shape == .filtered {
+          ToolbarItem(placement: .topBarTrailing) { CatalogGlyph(key: "list-filter", side: 20) }
+        }
+      }
     }
   }
 

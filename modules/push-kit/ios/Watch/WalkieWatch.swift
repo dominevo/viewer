@@ -318,12 +318,21 @@ final class WalkiePageModel: ObservableObject {
   @Published private(set) var load: Load = .loading
   @Published private(set) var phase: WalkiePhase = .idle
   @Published private(set) var notice: String?
+  @Published private(set) var refreshing = false
   private var holding: WalkieTarget?
 
   func refresh() async {
     let walkie = WalkieWatch.shared
     walkie.onPhaseChange = { [weak self] phase in self?.phase = phase }
+    refreshing = true
+    defer { refreshing = false }
     if let entries = await walkie.loadTargets() { load = .loaded(entries) } else { load = .failed }
+  }
+
+  /// The refresh button: the same read as appearing, one at a time.
+  func manualRefresh() {
+    guard WatchHomeRefresh.manualRefreshAllowed(inFlight: refreshing) else { return }
+    Task { await refresh() }
   }
 
   func press(_ target: WalkieTarget) {
@@ -366,6 +375,7 @@ struct WalkiePage: View {
       }
     }
     .navigationTitle(WalkieText.title())
+    .refreshButton(refreshing: model.refreshing) { model.manualRefresh() }
     .task { await model.refresh() }
   }
 }
@@ -389,6 +399,7 @@ struct WalkieTargetPage: View {
       }
     }
     .navigationTitle(WalkieText.title())
+    .refreshButton(refreshing: model.refreshing) { model.manualRefresh() }
     .task { await model.refresh() }
   }
 }
