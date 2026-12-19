@@ -143,4 +143,10 @@ File-based routing in `app/`. The model: the shell stack (`app/(app)/_layout.tsx
   `src/__tests__/types-client-entry.spec.ts`; specs are exempt. A value missing
   from `/client` is added to `packages/types/src/client.ts` in dominevo-server
   and published — never imported from the root.
+- **Device icons and colours on every native surface (Watch, NCE, widgets,
+  complications) come ONLY from generated files** — `CatalogIcons.generated.swift`
+  through `CatalogGlyph`, `Palette.generated.swift` from `src/theme/tokens.ts`.
+  Never a hand-written SF Symbol name or system colour; a gap is fixed in the
+  generator (`npm run gen:catalog-icons`, `npm run gen:native-palette`), never
+  patched in Swift/Kotlin, and never by editing a `.generated.*` file. (planning#1373)
 - Custom native modules: `modules/dominevo-webrtc-audio/`, `plugins/withAudioSessionControl`, `plugins/withNativeLogCapture`
