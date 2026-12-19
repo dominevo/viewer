@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.167',
+    date: '2026-12-19',
+    notes: {
+      en: [
+        'Groundwork for the household walkie-talkie on iPhone and Apple Watch.',
+        'Home Screen widgets read their designs from your account.',
+        'Doorbell calls answer with the microphone off; muting keeps the video.',
+      ],
+      it: [
+        'Basi per il walkie-talkie di casa su iPhone e Apple Watch.',
+        "I widget della schermata Home leggono i loro modelli dall'account.",
+        'Le chiamate del campanello si aprono col microfono spento; il muto non ferma il video.',
+      ],
+    },
+  },
+  {
     version: '0.1.166',
     date: '2026-12-19',
     notes: {

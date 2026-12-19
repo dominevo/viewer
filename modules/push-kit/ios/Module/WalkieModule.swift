@@ -46,44 +46,44 @@ public final class WalkieModule: Module {
         case .group(let id): return ["kind": "group", "id": id, "name": entry.name]
         }
       }
-      // No `.runOnQueue`: an `async` closure is a concurrent function, which has none (the build fails); `targets()`
-      // is `@MainActor` and hops on its own.
+      // No `.runOnQueue` on any async closure here: a concurrent function has none (the build fails). The channel
+      // methods are `@MainActor`, so the `await` hops to the main actor.
     }
 
     // `kind` is `device` (id: the device number as text) or `group` (id: the group id). Resolves once the system
     // accepted the request; the audio follows.
-    AsyncFunction("startTalk") { (kind: String, id: String) -> Bool in
+    AsyncFunction("startTalk") { (kind: String, id: String) async -> Bool in
       guard #available(iOS 16.0, *) else { return false }
       switch kind {
       case "device":
         guard let deviceId = Int(id) else { return false }
-        WalkieChannel.shared.startTalk(target: .device(deviceId))
-      case "group": WalkieChannel.shared.startTalk(target: .group(id))
+        await WalkieChannel.shared.startTalk(target: .device(deviceId))
+      case "group": await WalkieChannel.shared.startTalk(target: .group(id))
       default: return false
       }
       return true
-    }.runOnQueue(.main)
+    }
 
-    AsyncFunction("rejoinChannel") { () in
-      if #available(iOS 16.0, *) { WalkieChannel.shared.rejoin() }
-    }.runOnQueue(.main)
+    AsyncFunction("rejoinChannel") { () async in
+      if #available(iOS 16.0, *) { await WalkieChannel.shared.rejoin() }
+    }
 
-    AsyncFunction("replyTalk") { () in
-      if #available(iOS 16.0, *) { WalkieChannel.shared.replyTalk() }
-    }.runOnQueue(.main)
+    AsyncFunction("replyTalk") { () async in
+      if #available(iOS 16.0, *) { await WalkieChannel.shared.replyTalk() }
+    }
 
     // The app's own personal device on the hub: every hub call of the channel is made as it.
     AsyncFunction("configureWalkie") { (deviceId: Int, installationId: String) in
       WalkieChannel.configure(deviceId: deviceId, installationId: installationId)
     }
 
-    AsyncFunction("stopTalk") { () in
-      if #available(iOS 16.0, *) { WalkieChannel.shared.stopTalk() }
-    }.runOnQueue(.main)
+    AsyncFunction("stopTalk") { () async in
+      if #available(iOS 16.0, *) { await WalkieChannel.shared.stopTalk() }
+    }
 
-    AsyncFunction("setDoNotDisturb") { (enabled: Bool) in
-      if #available(iOS 16.0, *) { WalkieChannel.shared.setDoNotDisturb(enabled) }
-    }.runOnQueue(.main)
+    AsyncFunction("setDoNotDisturb") { (enabled: Bool) async in
+      if #available(iOS 16.0, *) { await WalkieChannel.shared.setDoNotDisturb(enabled) }
+    }
 
     AsyncFunction("isDoNotDisturb") { () -> Bool in
       if #available(iOS 16.0, *) { return WalkieChannel.shared.isDoNotDisturb }
