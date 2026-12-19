@@ -70,8 +70,8 @@ public struct WidgetInterpreter {
     return Self.stateWord(value)
   }
 
-  var accentRole: PaletteRole { design.style.paletteRole(state: primaryState) }
-  var lit: Bool { design.style.isLit(state: primaryState) }
+  public var accentRole: PaletteRole { design.style.paletteRole(state: primaryState) }
+  public var lit: Bool { design.style.isLit(state: primaryState) }
 
   static func stateWord(_ value: WidgetValue) -> String? {
     switch value.value {

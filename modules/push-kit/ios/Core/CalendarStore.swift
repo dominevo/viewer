@@ -42,8 +42,8 @@ public struct CalendarCacheFile: Codable, Equatable, Sendable {
 
 public struct CalendarStore {
   public static let fileName = "calendar-widget.json"
-  /// The WidgetKit kind of the calendar widget: the app and the arrows reload it by this name.
-  public static let widgetKind = "DominevoCalendar"
+  /// The WidgetKit kind of the design widget (a calendar is a design): the app and the arrows reload it by this name.
+  public static let widgetKind = "DominevoDesign"
   private let url: URL
 
   public init(directory: URL) { url = directory.appendingPathComponent(Self.fileName) }

@@ -1,12 +1,25 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
-// The one renderer of a widget design (planning#1353): three templates, four families, colours only from the shared
-// palette (`Palette.generated.swift`). The extension compiles `Core` next to this folder; the layout decisions (text,
-// arc fraction, role) are `WidgetContent`, tested in Core.
+// The one SwiftUI host of the widget engine (planning#1399). It paints a `WidgetDraw` tree that `WidgetInterpreter`
+// (Core, tested) resolved: sizes and spacing are the token scale below, colours are the shared palette
+// (`Palette.generated.swift`) or the colour a bound item carries, icons are the generated catalog. Nothing here decides
+// what is shown.
 
-private extension PaletteColor {
+extension PaletteColor {
   var swiftUI: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: 1) }
+}
+
+extension Color {
+  /// `#RRGGBB` (an event's calendar colour, data from the hub or the phone, not a palette entry).
+  init(dataHex hex: String) {
+    var value: UInt64 = 0
+    Scanner(string: String(hex.drop(while: { $0 == "#" }))).scanHexInt64(&value)
+    self.init(
+      .sRGB, red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255,
+      blue: Double(value & 0xFF) / 255, opacity: 1)
+  }
 }
 
 /// A catalog icon stroked the way the notification cells draw it: the generated path in its 24 box, 2 wide, round caps.
@@ -46,315 +59,293 @@ struct GaugeArc: Shape {
   }
 }
 
-struct WidgetDesignView: View {
-  let design: WidgetDesign
-  let values: WidgetDesignValues
-  let family: WidgetFamily
+private struct SparklineShape: Shape {
+  let points: [Double]
+
+  func path(in rect: CGRect) -> Path {
+    guard points.count > 1, let low = points.min(), let high = points.max() else { return Path() }
+    let span = max(high - low, .leastNonzeroMagnitude)
+    var path = Path()
+    for (index, point) in points.enumerated() {
+      let x = rect.minX + rect.width * CGFloat(index) / CGFloat(points.count - 1)
+      let y = rect.maxY - rect.height * CGFloat((point - low) / span)
+      if index == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+    }
+    return path
+  }
+}
+
+/// The token scale: the one place a token becomes points on iOS (a web host has its own).
+enum WidgetScale {
+  static func space(_ space: WidgetSpace) -> CGFloat {
+    switch space {
+    case .none: return 0
+    case .xs: return 2
+    case .s: return 4
+    case .m: return 8
+    case .l: return 12
+    case .xl: return 16
+    }
+  }
+
+  static func text(_ size: WidgetSize) -> CGFloat {
+    switch size {
+    case .xs: return 10
+    case .s: return 12
+    case .m: return 14
+    case .l: return 18
+    case .xl: return 22
+    case .xxl: return 28
+    case .display: return 34
+    }
+  }
+
+  static func icon(_ size: WidgetSize) -> CGFloat {
+    switch size {
+    case .xs: return 14
+    case .s: return 18
+    case .m: return 22
+    case .l: return 26
+    case .xl: return 40
+    case .xxl: return 56
+    case .display: return 72
+    }
+  }
+
+  static func gauge(_ size: WidgetSize) -> CGFloat { icon(size) * 2 }
+
+  static func weight(_ weight: WidgetWeight) -> Font.Weight {
+    switch weight {
+    case .regular: return .regular
+    case .medium: return .medium
+    case .semibold: return .semibold
+    }
+  }
+}
+
+struct WidgetDrawView: View {
+  let draw: WidgetDraw
+  /// The design the tree belongs to: the key the calendar's offset is kept under.
+  let designId: String
   @Environment(\.colorScheme) private var colorScheme
 
   private var palette: Palette { (colorScheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette }
-  private var content: WidgetContent { WidgetContent.make(design: design, values: values) }
 
-  /// What the widget's container is filled with: the surface, or the category tinted over it for a lit state tile.
-  static func containerColor(content: WidgetContent, scheme: ColorScheme) -> Color {
-    let palette = (scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette
-    guard content.lit else { return palette.surface.swiftUI }
-    return content.role.color(in: palette).mixed(over: palette.surface, amount: litFill).swiftUI
-  }
+  var body: some View { node(draw).widgetAccentable() }
 
-  static let litFill = 0.22
-  static let litBorder = 0.55
+  // MARK: Inks
 
-  /// The family in the design vocabulary (the one `WidgetContent` sizes its rows by). `accessoryCorner` exists on the
-  /// watch only; `systemMedium` on the phone only.
-  private var familyName: WidgetFamilyName {
-    switch family {
-    case .accessoryCircular: return .accessoryCircular
-    case .accessoryRectangular: return .accessoryRectangular
-    case .accessoryInline: return .accessoryInline
-    #if os(watchOS)
-    case .accessoryCorner: return .accessoryCorner
-    #else
-    case .systemMedium: return .medium
-    #endif
-    default: return .small
+  private func color(_ ink: DrawInk) -> Color {
+    switch ink {
+    case .foreground: return palette.foreground.swiftUI
+    case .muted: return palette.foregroundMuted.swiftUI
+    case .subtle: return palette.foregroundSubtle.swiftUI
+    case .onPicture: return palette.onPicture.swiftUI
+    case .role(let role): return role.color(in: palette).swiftUI
+    case .hex(let hex): return Color(dataHex: hex)
     }
   }
 
-  var body: some View {
-    let content = content
-    Group {
-      switch familyName {
-      case .accessoryCircular: circular(content)
-      case .accessoryRectangular: rectangular(content)
-      case .accessoryInline: inline(content)
-      case .accessoryCorner: corner(content)
-      case .medium: medium(content)
-      case .small, .unsupported: small(content)
+  // MARK: Nodes
+
+  private func node(_ draw: WidgetDraw) -> AnyView {
+    switch draw {
+    case .stack(let axis, let space, let align, let box, let children):
+      let spacing = WidgetScale.space(space)
+      let inner = children.map(node)
+      if axis == .row {
+        return boxed(
+          AnyView(HStack(alignment: vertical(align), spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }),
+          box)
       }
+      return boxed(
+        AnyView(VStack(alignment: horizontal(align), spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }),
+        box)
+    case .grid(let cols, let space, let box, let children):
+      let spacing = WidgetScale.space(space)
+      let inner = children.map(node)
+      let columns = Array(repeating: GridItem(.flexible(), spacing: spacing), count: max(cols, 1))
+      return boxed(
+        AnyView(LazyVGrid(columns: columns, spacing: spacing) { ForEach(inner.indices, id: \.self) { inner[$0] } }), box)
+    case .spacer: return AnyView(Spacer(minLength: 0))
+    case .text(let value, let size, let weight, let ink, let lines, let shrink):
+      return AnyView(
+        Text(value).font(.system(size: WidgetScale.text(size), weight: WidgetScale.weight(weight)))
+          .foregroundStyle(color(ink)).lineLimit(lines).minimumScaleFactor(shrink ? 0.5 : 1))
+    case .timer(let date, _, let size, let weight, let ink):
+      return AnyView(
+        Text(date, style: .timer).font(.system(size: WidgetScale.text(size), weight: WidgetScale.weight(weight)).monospacedDigit())
+          .foregroundStyle(color(ink)).lineLimit(1).multilineTextAlignment(.trailing))
+    case .icon(let key, let size, let ink):
+      return AnyView(CatalogIconView(key: key, side: WidgetScale.icon(size)).foregroundStyle(color(ink)))
+    case .gauge(let fraction, let style, let size, let ink, let center):
+      return gauge(fraction: fraction, style: style, size: size, ink: ink, center: center)
+    case .sparkline(let points, let ink, let size):
+      return AnyView(
+        SparklineShape(points: points).stroke(color(ink), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+          .frame(height: WidgetScale.icon(size)))
+    case .image(let data): return picture(data)
+    case .tile(let item): return tile(item)
+    case .button(let action, let child): return button(action, child)
+    case .swatch(let ink, let size):
+      return AnyView(Capsule().fill(color(ink)).frame(width: 3, height: WidgetScale.text(size) + 2))
+    case .notice(let text):
+      return AnyView(Text(text).font(.footnote).foregroundStyle(palette.foregroundMuted.swiftUI))
     }
-    .widgetAccentable()
   }
 
-  // MARK: Camera picture
+  private func vertical(_ align: WidgetAlign) -> VerticalAlignment {
+    switch align {
+    case .start: return .top
+    case .center: return .center
+    case .end: return .bottom
+    case .baseline: return .firstTextBaseline
+    }
+  }
 
-  /// The camera's picture filling the widget container; the surface when there is none yet.
-  @ViewBuilder static func snapshotFill(values: WidgetDesignValues, scheme: ColorScheme) -> some View {
-    let palette = (scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette
+  private func horizontal(_ align: WidgetAlign) -> HorizontalAlignment {
+    switch align {
+    case .start, .baseline: return .leading
+    case .center: return .center
+    case .end: return .trailing
+    }
+  }
+
+  private func boxed(_ view: AnyView, _ box: DrawBox) -> AnyView {
+    var out = view
+    if box.pad != .none { out = AnyView(out.padding(WidgetScale.space(box.pad))) }
+    if let fill = box.fill {
+      let base = color(fill).opacity(box.soft ? 0.22 : 1)
+      out = AnyView(out.background(shape(box.shape).fill(base)))
+    }
+    if let outline = box.outline {
+      out = AnyView(out.overlay(shape(box.shape).stroke(color(outline), lineWidth: 1)))
+    }
+    if box.dim { out = AnyView(out.opacity(0.4)) }
+    if box.grow { out = AnyView(out.frame(maxWidth: .infinity, alignment: .leading)) }
+    return out
+  }
+
+  private func shape(_ shape: WidgetShape) -> AnyShape {
+    switch shape {
+    case .rect: return AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+    case .circle: return AnyShape(Circle())
+    case .capsule: return AnyShape(Capsule())
+    }
+  }
+
+  private func gauge(fraction: Double?, style: WidgetGaugeStyle, size: WidgetSize, ink: DrawInk, center: WidgetDraw?) -> AnyView {
+    let side = WidgetScale.gauge(size)
+    let line = max(side * 0.1, 3)
+    let inner = center.map(node)
+    if style == .bar {
+      return AnyView(ProgressView(value: fraction ?? 0).progressViewStyle(.linear).tint(color(ink)))
+    }
+    return AnyView(
+      ZStack {
+        GaugeArc(fraction: 1).stroke(palette.border.swiftUI, style: StrokeStyle(lineWidth: line, lineCap: .round))
+        if let fraction {
+          GaugeArc(fraction: fraction).stroke(color(ink), style: StrokeStyle(lineWidth: line, lineCap: .round))
+        }
+        if let inner { inner.padding(.horizontal, line * 1.5) }
+      }
+      .padding(line / 2)
+      .frame(width: side, height: side))
+  }
+
+  private func picture(_ data: Data?) -> AnyView {
     #if canImport(UIKit)
-    if let data = values.snapshot, let image = UIImage(data: data) {
-      Image(uiImage: image).resizable().scaledToFill()
+    if let data, let image = UIImage(data: data) {
+      return AnyView(Image(uiImage: image).resizable().scaledToFill().frame(maxWidth: .infinity, maxHeight: .infinity).clipped())
+    }
+    #endif
+    let key = CatalogIcons.paths["camera"] != nil ? "camera" : ControlIcon.neutralKey
+    return AnyView(
+      CatalogIconView(key: key, side: WidgetScale.icon(.l)).foregroundStyle(palette.foregroundMuted.swiftUI)
+        .frame(maxWidth: .infinity, maxHeight: .infinity))
+  }
+
+  /// The common device tile (planning#1282): the catalog glyph in the tile's tone, the name and the state word.
+  private func tile(_ item: WidgetItem) -> AnyView {
+    func text(_ key: String) -> String {
+      if case .text(let value)? = item[key] { return value }
+      return ""
+    }
+    var tone = palette.foregroundMuted.swiftUI
+    if case .ink(let ink)? = item["tone"] { tone = color(Self.drawInk(ink)) }
+    let icon = CatalogIcons.paths[text("icon")] != nil ? text("icon") : ControlIcon.neutralKey
+    return AnyView(
+      VStack(alignment: .leading, spacing: 2) {
+        CatalogIconView(key: icon, side: WidgetScale.icon(.m)).foregroundStyle(tone)
+        Text(text("name")).font(.system(size: WidgetScale.text(.s), weight: .semibold)).foregroundStyle(palette.foreground.swiftUI)
+          .lineLimit(1)
+        Text(text("stateText")).font(.system(size: WidgetScale.text(.xs))).foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading))
+  }
+
+  /// A tile's tone is one of the concrete inks (the data inks resolve against an item the tile does not carry).
+  private static func drawInk(_ ink: WidgetInk) -> DrawInk {
+    switch ink {
+    case .foreground: return .foreground
+    case .onPicture: return .onPicture
+    case .primary: return .role(.primary)
+    case .success: return .role(.success)
+    case .warning: return .role(.warning)
+    case .danger: return .role(.danger)
+    case .info: return .role(.info)
+    case .live: return .role(.live)
+    case .favourite: return .role(.favourite)
+    case .subtle: return .subtle
+    case .muted, .accent, .tone, .data: return .muted
+    }
+  }
+
+  private func button(_ action: WidgetAction, _ child: WidgetDraw) -> AnyView {
+    let intent: MoveCalendarIntent
+    switch action {
+    case .calendarPrevious: intent = MoveCalendarIntent(configKey: DesignCalendar.offsetKey(designId), delta: -1, today: false)
+    case .calendarNext: intent = MoveCalendarIntent(configKey: DesignCalendar.offsetKey(designId), delta: 1, today: false)
+    case .calendarToday: intent = MoveCalendarIntent(configKey: DesignCalendar.offsetKey(designId), delta: 0, today: true)
+    }
+    return AnyView(Button(intent: intent) { node(child) }.buttonStyle(.plain))
+  }
+}
+
+/// What a widget's container is filled with: the camera's picture, the surface, or the accent tinted over it for a lit
+/// state (a lock that is open, a light that is on). Accessories are drawn on the system's own background.
+enum WidgetBackdrop {
+  static let litFill = 0.22
+
+  @ViewBuilder static func view(
+    interpreter: WidgetInterpreter, draw: WidgetDraw, scheme: ColorScheme, accessory: Bool
+  ) -> some View {
+    let palette = (scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette
+    if accessory {
+      Color.clear
+    } else if let picture = firstPicture(draw), let image = image(picture) {
+      image
+    } else if interpreter.lit {
+      interpreter.accentRole.color(in: palette).mixed(over: palette.surface, amount: litFill).swiftUI
     } else {
       palette.surface.swiftUI
     }
+  }
+
+  /// The first picture in the tree, when there is one: it fills the container and the text over it takes the picture ink.
+  private static func firstPicture(_ draw: WidgetDraw) -> Data? {
+    switch draw {
+    case .image(let data): return data
+    case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.lazy.compactMap(firstPicture).first
+    default: return nil
+    }
+  }
+
+  private static func image(_ data: Data) -> AnyView? {
+    #if canImport(UIKit)
+    return UIImage(data: data).map { AnyView(Image(uiImage: $0).resizable().scaledToFill()) }
     #else
-    palette.surface.swiftUI
+    return nil
     #endif
-  }
-
-  /// The name over the picture, on the palette's picture ink; the camera's icon while there is no picture.
-  private func snapshotCaption(_ content: WidgetContent) -> some View {
-    VStack(alignment: .leading, spacing: 0) {
-      if design.template == .cameraSnapshot, values.snapshot == nil {
-        CatalogIconView(key: content.iconKey, side: 22).foregroundStyle(palette.foregroundMuted.swiftUI)
-      }
-      Spacer(minLength: 0)
-      Text(content.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-        .foregroundStyle(values.snapshot == nil ? palette.foreground.swiftUI : palette.onPicture.swiftUI)
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-  }
-
-  // MARK: Several readings
-
-  private func multiRow(_ row: WidgetRow, size: CGFloat) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: 6) {
-      if let caption = row.caption {
-        Text(caption).font(.system(size: size - 2)).foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1)
-      }
-      Spacer(minLength: 2)
-      Text(row.headline).font(.system(size: size, weight: .semibold)).foregroundStyle(palette.foreground.swiftUI)
-        .minimumScaleFactor(0.6).lineLimit(1)
-    }
-  }
-
-  private func multiSmall(_ content: WidgetContent, accent: Color) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 6) {
-        CatalogIconView(key: content.iconKey, side: 18).foregroundStyle(accent)
-        Text(content.title).font(.system(size: 12)).foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1)
-      }
-      Spacer(minLength: 0)
-      ForEach(Array(content.visibleRows(for: .small).enumerated()), id: \.offset) { _, row in multiRow(row, size: 15) }
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-  }
-
-  // MARK: systemMedium
-
-  @ViewBuilder private func medium(_ content: WidgetContent) -> some View {
-    let accent = content.role.color(in: palette).swiftUI
-    if content.isSnapshot {
-      snapshotCaption(content)
-    } else if design.template == .multi {
-      VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 6) {
-          CatalogIconView(key: content.iconKey, side: 20).foregroundStyle(accent)
-          Text(content.title).font(.system(size: 13)).foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1)
-        }
-        let rows = content.visibleRows(for: .medium)
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible())], alignment: .leading, spacing: 8) {
-          ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-            VStack(alignment: .leading, spacing: 0) {
-              Text(row.headline).font(.system(size: 22, weight: .semibold)).foregroundStyle(palette.foreground.swiftUI)
-                .minimumScaleFactor(0.5).lineLimit(1)
-              if let caption = row.caption {
-                Text(caption).font(.system(size: 12)).foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1)
-              }
-            }
-          }
-        }
-        Spacer(minLength: 0)
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    } else {
-      HStack(spacing: 16) {
-        if content.isGauge {
-          gaugeSmall(content, accent: accent).frame(maxWidth: 130)
-        } else {
-          CatalogIconView(key: content.iconKey, side: 40).foregroundStyle(accent)
-        }
-        VStack(alignment: .leading, spacing: 2) {
-          Text(content.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(palette.foreground.swiftUI)
-            .lineLimit(2)
-          if content.isGauge || design.template == .deviceState {
-            Text(content.headline).font(.system(size: 20)).foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1)
-          } else {
-            valueLine(content)
-          }
-        }
-        Spacer(minLength: 0)
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    }
-  }
-
-  // MARK: systemSmall
-
-  @ViewBuilder private func small(_ content: WidgetContent) -> some View {
-    let accent = content.role.color(in: palette).swiftUI
-    if content.isSnapshot {
-      snapshotCaption(content)
-    } else if design.template == .multi {
-      multiSmall(content, accent: accent)
-    } else {
-      smallSingle(content, accent: accent)
-    }
-  }
-
-  @ViewBuilder private func smallSingle(_ content: WidgetContent, accent: Color) -> some View {
-    ZStack {
-      if content.lit {
-        RoundedRectangle(cornerRadius: 22, style: .continuous)
-          .strokeBorder(content.role.color(in: palette).swiftUI.opacity(Self.litBorder), lineWidth: 1)
-          .padding(-14)
-      }
-      if content.isGauge {
-        gaugeSmall(content, accent: accent)
-      } else {
-        VStack(alignment: .leading, spacing: 0) {
-          HStack(alignment: .top) {
-            CatalogIconView(key: content.iconKey, side: 22).foregroundStyle(accent)
-            Spacer(minLength: 4)
-            if !content.lit {
-              Text(content.title).font(.system(size: 12)).foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1)
-            }
-          }
-          Spacer(minLength: 2)
-          if content.lit {
-            Text(content.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(palette.foreground.swiftUI)
-              .lineLimit(2)
-            Text(content.headline).font(.system(size: 13)).foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1)
-          } else {
-            valueLine(content)
-          }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      }
-    }
-  }
-
-  private func valueLine(_ content: WidgetContent) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: 3) {
-      Text(content.number).font(.system(size: 34, weight: .semibold)).minimumScaleFactor(0.5).lineLimit(1)
-        .foregroundStyle(palette.foreground.swiftUI)
-      if let unit = content.unit {
-        Text(unit).font(.system(size: 16, weight: .medium)).foregroundStyle(palette.foregroundMuted.swiftUI)
-      }
-    }
-  }
-
-  private func gaugeSmall(_ content: WidgetContent, accent: Color) -> some View {
-    VStack(spacing: 0) {
-      ZStack {
-        GaugeArc(fraction: 1).stroke(palette.border.swiftUI, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-        if let fraction = content.fraction {
-          GaugeArc(fraction: fraction).stroke(accent, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-        }
-        VStack(spacing: 0) {
-          Text(content.number).font(.system(size: 22, weight: .semibold)).minimumScaleFactor(0.5).lineLimit(1)
-            .foregroundStyle(palette.foreground.swiftUI)
-          if let unit = content.unit {
-            Text(unit).font(.system(size: 11)).foregroundStyle(palette.foregroundMuted.swiftUI)
-          }
-        }
-        .padding(.horizontal, 20)
-      }
-      .padding(6)
-      Text(content.title).font(.system(size: 12)).foregroundStyle(palette.foregroundMuted.swiftUI).lineLimit(1)
-    }
-  }
-
-  // MARK: Accessories (the system tints them; the palette colour is the accent only)
-
-  private func circular(_ content: WidgetContent) -> some View {
-    ZStack {
-      AccessoryWidgetBackground()
-      if content.isGauge {
-        ZStack {
-          GaugeArc(fraction: 1).stroke(.secondary.opacity(0.4), style: StrokeStyle(lineWidth: 5, lineCap: .round))
-          if let fraction = content.fraction {
-            GaugeArc(fraction: fraction).stroke(style: StrokeStyle(lineWidth: 5, lineCap: .round))
-          }
-          Text(content.number).font(.system(size: 14, weight: .semibold)).minimumScaleFactor(0.5).lineLimit(1)
-            .padding(.horizontal, 12)
-        }
-        .padding(4)
-      } else if design.template == .deviceState || content.isSnapshot {
-        CatalogIconView(key: content.iconKey, side: 26)
-      } else {
-        VStack(spacing: 0) {
-          Text(content.number).font(.system(size: 17, weight: .semibold)).minimumScaleFactor(0.5).lineLimit(1)
-          if let unit = content.unit { Text(unit).font(.system(size: 10)).lineLimit(1) }
-        }
-        .padding(.horizontal, 4)
-      }
-    }
-  }
-
-  private func rectangular(_ content: WidgetContent) -> some View {
-    VStack(alignment: .leading, spacing: 1) {
-      Label {
-        Text(content.title).lineLimit(1)
-      } icon: {
-        CatalogIconView(key: content.iconKey, side: 14)
-      }
-      .font(.headline)
-      if design.template == .multi {
-        ForEach(Array(content.visibleRows(for: .accessoryRectangular).enumerated()), id: \.offset) { _, row in
-          HStack {
-            if let caption = row.caption { Text(caption).lineLimit(1) }
-            Spacer(minLength: 2)
-            Text(row.headline).fontWeight(.semibold).lineLimit(1)
-          }
-          .font(.system(size: 14))
-        }
-      } else if !content.isSnapshot {
-        Text(content.headline).font(.system(size: 22, weight: .semibold)).minimumScaleFactor(0.6).lineLimit(1)
-      }
-      if let fraction = content.fraction {
-        ProgressView(value: fraction).progressViewStyle(.linear)
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  private func inline(_ content: WidgetContent) -> some View {
-    if design.template == .multi {
-      return Text(content.visibleRows(for: .accessoryInline).map(\.headline).joined(separator: " · "))
-    }
-    return Text(content.isSnapshot ? content.title : "\(content.title) · \(content.headline)")
-  }
-
-  // MARK: accessoryCorner (watch)
-
-  /// The corner holds one glyph or number; the curved label carries the rest (a gauge becomes the curved bar).
-  private func corner(_ content: WidgetContent) -> some View {
-    Group {
-      if content.isGauge || design.template == .value || design.template == .multi {
-        Text(content.number).font(.system(size: 18, weight: .semibold)).minimumScaleFactor(0.5).lineLimit(1)
-      } else {
-        CatalogIconView(key: content.iconKey, side: 22)
-      }
-    }
-    .widgetLabel {
-      if let fraction = content.fraction {
-        Gauge(value: fraction) { Text(content.title) } currentValueLabel: { Text(content.headline) }
-      } else if design.template == .multi {
-        Text(content.visibleRows(for: .accessoryCorner).map(\.headline).joined(separator: " · "))
-      } else {
-        Text(content.isSnapshot ? content.title : content.headline)
-      }
-    }
   }
 }
