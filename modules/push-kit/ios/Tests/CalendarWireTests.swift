@@ -37,13 +37,13 @@ final class CalendarWireTests: XCTestCase {
     let request = try XCTUnwrap(CalendarWire.eventsRequest(range: december, credentials: credentials, calendar: calendar))
     XCTAssertEqual(request.httpMethod, "GET")
     XCTAssertEqual(request.url?.path, "/trpc/\(CalendarWire.capPath).listEvents")
-    XCTAssertEqual(CalendarWire.capPath, "calendars")
+    XCTAssertEqual(CalendarWire.capPath, "calendarsRead")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
     let query = try XCTUnwrap(request.url?.query?.removingPercentEncoding)
     XCTAssertTrue(query.hasPrefix(#"input={"json":{"endMs":"#), query)
     XCTAssertFalse(request.url?.absoluteString.contains("tok") ?? true)
     let list = try XCTUnwrap(CalendarWire.calendarsRequest(credentials: credentials))
-    XCTAssertEqual(list.url?.path, "/trpc/calendars.listCalendars")
+    XCTAssertEqual(list.url?.path, "/trpc/calendarsRead.listCalendars")
     XCTAssertNil(list.url?.query)
   }
 

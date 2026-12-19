@@ -1,13 +1,14 @@
 import Foundation
 
-/// The widget's read of the hub `calendars` capability: `listCalendars` and `listEvents` over tRPC GET with the device
-/// credential the extensions already hold. Built against `calendars.cap.ts` / `calendar-source.cap.ts` (an event is
+/// The widget's read of the hub `calendars-read` capability (router key `calendarsRead`, feature `calendars.view`):
+/// `listCalendars` and `listEvents` over tRPC GET with the device credential the extensions already hold. The admin
+/// `calendars` cap refuses that credential. Built against `calendars-read.cap.ts` (an event is
 /// `{ id, calendarId, title, startMs, endMs, allDay?, location? }`, a calendar `{ id, name, color, visible, enabled }`).
 /// Pure: no clock, no keychain; the transport is injected.
 public enum CalendarWire {
   /// THE one place that names the capability's router key. Which procedures the extension credential may call is the
   /// hub's grant (planning#1364), not this client's: a refusal is an unanswered read, never an empty one.
-  public static let capPath = "calendars"
+  public static let capPath = "calendarsRead"
   public static let timeout: TimeInterval = 10
   /// A call spans at most this many days and the hub answers at most this many events (`maxEvents` reached means the
   /// answer may be cut short).
