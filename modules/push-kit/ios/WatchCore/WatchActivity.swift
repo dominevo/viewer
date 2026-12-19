@@ -20,6 +20,8 @@ public enum WatchActivityEndSource: String, Codable, Equatable {
 
 public struct WatchTileActivity: Codable, Equatable {
   /// 0...1 of the current cycle.
+  /// The hub's verdict: true running, false stopped, nil unknown. Never inferred from the times or the progress.
+  public let running: Bool?
   public let progress: Double?
   public let startedAt: Double?
   public let endsAt: Double?
@@ -32,9 +34,10 @@ public struct WatchTileActivity: Codable, Equatable {
   public let label: String?
 
   public init(
-    progress: Double? = nil, startedAt: Double? = nil, endsAt: Double? = nil, endsAtSource: WatchActivityEndSource? = nil,
+    running: Bool? = nil, progress: Double? = nil, startedAt: Double? = nil, endsAt: Double? = nil, endsAtSource: WatchActivityEndSource? = nil,
     estimateSamples: Int? = nil, energyKwh: Double? = nil, lastEndedAt: Double? = nil, label: String? = nil
   ) {
+    self.running = running
     self.progress = progress.map { min(max($0, 0), 1) }
     self.startedAt = startedAt
     self.endsAt = endsAt
@@ -45,16 +48,13 @@ public struct WatchTileActivity: Codable, Equatable {
     self.label = label
   }
 
-  /// A cycle is going: the hub says when it started, when it ends, or how far along it is.
-  public var isRunning: Bool { startedAt != nil || endsAt != nil || progress != nil }
-
   /// nil for anything that is not an object; every field of an object is read on its own, a malformed one is nil.
   public static func decode(_ value: Any?) -> WatchTileActivity? {
     guard let raw = value as? [String: Any] else { return nil }
     func seconds(_ key: String) -> Double? { WatchTilesWire.double(raw[key]).map { $0 / 1000 } }
     let label = WatchTilesWire.text(raw["label"]).flatMap { $0.isEmpty ? nil : $0 }
     return WatchTileActivity(
-      progress: WatchTilesWire.double(raw["progress"]), startedAt: seconds("startedAt"), endsAt: seconds("endsAt"),
+      running: raw["running"] as? Bool, progress: WatchTilesWire.double(raw["progress"]), startedAt: seconds("startedAt"), endsAt: seconds("endsAt"),
       endsAtSource: (raw["endsAtSource"] as? String).flatMap(WatchActivityEndSource.init(rawValue:)),
       estimateSamples: WatchTilesWire.int(raw["estimateSamples"]), energyKwh: WatchTilesWire.double(raw["energyKwh"]),
       lastEndedAt: seconds("lastEndedAt"), label: label)
@@ -114,7 +114,7 @@ public struct WatchRunningLook: Equatable {
   }
 
   /// `entry` is the device's last good read. A read too old, or no read, is Unknown and muted; a device without an
-  /// `activity` is "Not running" (the hub may not carry the block yet).
+  /// `activity` or a null `running` is Unknown too: unknown must not read as stopped.
   public static func make(
     entry: WatchDeviceSnapshot?, metric: WatchRunningMetric, now: Double, lastReadFailed: Bool,
     timeZone: TimeZone = .current, preferredLanguages: [String] = Locale.preferredLanguages
@@ -141,9 +141,15 @@ public struct WatchRunningLook: Equatable {
       WatchComplicationText.text(label, ["time": time(at, estimate: estimate)], preferredLanguages: preferredLanguages)
     }
 
-    guard let activity = entry.activity, activity.isRunning else {
+    // Only the hub's own verdict decides: no block, or a null `running`, is Unknown (never "Not running").
+    guard let activity = entry.activity, let isRunning = activity.running else {
+      return WatchRunningLook(
+        icon: icon, title: entry.name, tone: .muted, phase: .unknown, primary: .text(t(.unknown)), endText: nil, progress: nil,
+        energyText: nil)
+    }
+    guard isRunning else {
       // Stopped: when the last cycle ended, never a bare "Stopped".
-      if let ended = entry.activity?.lastEndedAt {
+      if let ended = activity.lastEndedAt {
         return WatchRunningLook(
           icon: icon, title: entry.name, tone: tone, phase: .finished, primary: .text(line(.runningFinished, ended)),
           endText: nil, progress: nil, energyText: nil)
@@ -155,7 +161,8 @@ public struct WatchRunningLook: Equatable {
 
     let estimate = activity.endsAtSource == .estimate
     let end = activity.endsAt.flatMap { $0 > now ? $0 : nil }
-    let endText = end.map { line(.runningEnds, $0, estimate: estimate) }
+    // The end line outlives the end: from `endsAt` until the hub refreshes it still says when the cycle was due.
+    let endText = activity.endsAt.map { line(.runningEnds, $0, estimate: estimate) }
     let energy = activity.energyKwh.map { WatchRunningText.energy($0, preferredLanguages: preferredLanguages) }
     // What the hub says about the state, when the picked metric has no value: never an invented one.
     let fallback = WatchRunningLook.Primary.text(activity.label ?? WatchComplicationLook.line(of: entry))
@@ -165,6 +172,7 @@ public struct WatchRunningLook: Equatable {
     switch metric {
     case .remaining:
       if let end { primary = .countdown(end: end, estimate: estimate) }
+      else if let endText { primary = .text(endText) }
       else if let start = activity.startedAt { primary = .elapsed(start: start) }
     case .since:
       if let start = activity.startedAt { primary = .elapsed(start: start) }
@@ -238,6 +246,16 @@ public enum WatchRunningTimeline {
 // MARK: Picker
 
 public enum WatchRunningPicker {
+  /// The ids the picker's hub read asks for, in order: the devices first, then the favourites, rooms and containers'
+  /// children. A camera carries no activity and never competes for the bounded read, however many there are.
+  public static func wanted(favourites: [Int], sections: WatchSections) -> [Int] {
+    let cameras = Set(sections.cameras)
+    let others = WatchSections(cameras: [], devices: sections.devices, rooms: sections.rooms, containers: sections.containers)
+    return (sections.devices + WatchHomeRows.wanted(favourites: favourites, sections: others)).reduce(into: [Int]()) {
+      if !cameras.contains($1), !$0.contains($1) { $0.append($1) }
+    }
+  }
+
   /// The devices whose tile carries an `activity`, in the device picker's order.
   public static func order(_ snapshot: WatchComplicationSnapshot) -> [WatchDeviceSnapshot] {
     WatchComplicationPicker.order(snapshot).filter { $0.activity != nil }

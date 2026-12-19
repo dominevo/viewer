@@ -70,11 +70,13 @@ struct DeviceQuery: EntityQuery {
     return WatchComplicationPicker.order(store.load()).map(DeviceEntity.init)
   }
 
-  static func refresh(_ store: WatchComplicationStore) async {
+  /// `order` picks the ids to read, bounded by the listing limit; the device picker's own order is the default.
+  static func refresh(
+    _ store: WatchComplicationStore, order: ([Int], WatchSections) -> [Int] = { WatchHomeRows.wanted(favourites: $0, sections: $1) }
+  ) async {
     guard let sections = await WatchWidgetHub.sections() else { return }
     let known = store.load()
-    let wanted = Array(
-      WatchHomeRows.wanted(favourites: known.favourites, sections: sections).prefix(WatchWidgetHub.listingLimit))
+    let wanted = Array(order(known.favourites, sections).prefix(WatchWidgetHub.listingLimit))
     store.update { $0.setListed(sections.cameras + sections.devices) }
     for batch in WatchTilesWire.batches(wanted) {
       guard let tiles = await WatchWidgetHub.tiles(batch) else { continue }

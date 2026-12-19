@@ -67,7 +67,7 @@ struct RunningDeviceQuery: EntityQuery {
   func suggestedEntities() async throws -> [RunningDeviceEntity] {
     guard let store = WatchComplicationStore.appGroup() else { return [] }
     await withTaskGroup(of: Void.self) { group in
-      group.addTask { await DeviceQuery.refresh(store) }
+      group.addTask { await DeviceQuery.refresh(store, order: WatchRunningPicker.wanted) }
       group.addTask { try? await Task.sleep(nanoseconds: UInt64(DeviceQuery.hubDeadline * 1_000_000_000)) }
       await group.next()
       group.cancelAll()

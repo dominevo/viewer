@@ -63,9 +63,16 @@ final class WatchActivityTests: XCTestCase {
 
   func testNullFieldsAndUnknownSourceAreTolerated() {
     let tile = decodedTile(
-      "{\"progress\":null,\"startedAt\":null,\"endsAt\":null,\"endsAtSource\":\"oracle\",\"energyKwh\":null,\"label\":null}")
+      "{\"running\":null,\"progress\":null,\"startedAt\":null,\"endsAt\":null,\"endsAtSource\":\"oracle\",\"energyKwh\":null,\"label\":null}")
     XCTAssertEqual(tile?.activity, WatchTileActivity())
-    XCTAssertFalse(tile?.activity?.isRunning ?? true)
+    XCTAssertNil(tile?.activity?.running)
+  }
+
+  func testRunningDecodesTrueFalseAndNull() {
+    XCTAssertEqual(decodedTile("{\"running\":true}")?.activity?.running, true)
+    XCTAssertEqual(decodedTile("{\"running\":false}")?.activity?.running, false)
+    XCTAssertNil(decodedTile("{\"running\":\"yes\"}")?.activity?.running)
+    XCTAssertNil(decodedTile("{\"startedAt\":1797700000000}")?.activity?.running)
   }
 
   func testActivityOfTheWrongShapeIsAbsent() {
@@ -78,7 +85,7 @@ final class WatchActivityTests: XCTestCase {
   }
 
   func testSnapshotKeepsActivityAndAnOldFileWithoutItStillLoads() throws {
-    let snapshot = WatchComplicationSnapshot(devices: [entry(WatchTileActivity(startedAt: 5, energyKwh: 2))])
+    let snapshot = WatchComplicationSnapshot(devices: [entry(WatchTileActivity(running: true, startedAt: 5, energyKwh: 2))])
     let data = try XCTUnwrap(snapshot.encode())
     XCTAssertEqual(WatchComplicationSnapshot.decode(data)?.device(3)?.activity?.energyKwh, 2)
     let old =
@@ -89,49 +96,84 @@ final class WatchActivityTests: XCTestCase {
   }
 
   func testAnActivityChangeRedrawsTheComplication() {
-    var snapshot = WatchComplicationSnapshot(devices: [entry(WatchTileActivity(progress: 0.1))])
+    var snapshot = WatchComplicationSnapshot(devices: [entry(WatchTileActivity(running: true, progress: 0.1))])
     func tile(_ activity: WatchTileActivity?) -> WatchTile {
       WatchTile(
         ref: .device(3), authority: 3, kind: "generic", name: "Washer", stateText: "Washing", value: nil, tone: .primary,
         guarded: false, primary: nil, primaryGated: false, icon: "settings", activity: activity)
     }
-    XCTAssertFalse(snapshot.apply(ids: [3], tiles: [tile(WatchTileActivity(progress: 0.1))], now: now + 1))
-    XCTAssertTrue(snapshot.apply(ids: [3], tiles: [tile(WatchTileActivity(progress: 0.5))], now: now + 2))
+    XCTAssertFalse(snapshot.apply(ids: [3], tiles: [tile(WatchTileActivity(running: true, progress: 0.1))], now: now + 1))
+    XCTAssertTrue(snapshot.apply(ids: [3], tiles: [tile(WatchTileActivity(running: true, progress: 0.5))], now: now + 2))
+    XCTAssertTrue(snapshot.apply(ids: [3], tiles: [tile(WatchTileActivity(running: false, progress: 0.5))], now: now + 3))
   }
 
   // MARK: remaining time
 
   func testRemainingIsACountdownToTheDeviceEnd() {
-    let l = look(WatchTileActivity(startedAt: now - 600, endsAt: now + 1800, endsAtSource: .device), .remaining)
+    let l = look(WatchTileActivity(running: true, startedAt: now - 600, endsAt: now + 1800, endsAtSource: .device), .remaining)
     XCTAssertEqual(l.primary, .countdown(end: now + 1800, estimate: false))
   }
 
   func testRemainingOfAnEstimateIsMarked() {
-    let l = look(WatchTileActivity(startedAt: now - 600, endsAt: now + 1800, endsAtSource: .estimate), .remaining)
+    let l = look(WatchTileActivity(running: true, startedAt: now - 600, endsAt: now + 1800, endsAtSource: .estimate), .remaining)
     XCTAssertEqual(l.primary, .countdown(end: now + 1800, estimate: true))
   }
 
   func testEndTimeIsFormattedInTheReadersZoneAndLanguage() {
-    let a = WatchTileActivity(startedAt: now - 600, endsAt: now + 7200 + 900, endsAtSource: .device)
+    let a = WatchTileActivity(running: true, startedAt: now - 600, endsAt: now + 7200 + 900, endsAtSource: .device)
     XCTAssertEqual(look(a, .endTime, languages: it).primary, .text("Termina alle 20:15"))
-    let estimated = WatchTileActivity(startedAt: now - 600, endsAt: now + 7200 + 900, endsAtSource: .estimate)
+    let estimated = WatchTileActivity(running: true, startedAt: now - 600, endsAt: now + 7200 + 900, endsAtSource: .estimate)
     XCTAssertEqual(look(estimated, .endTime, languages: it).primary, .text("Termina alle ~20:15"))
     XCTAssertEqual(look(estimated, .endTime, languages: it).endText, "Termina alle ~20:15")
   }
 
   func testRemainingWithoutAnEndFallsBackToRunningSince() {
-    let l = look(WatchTileActivity(startedAt: now - 600), .remaining)
+    let l = look(WatchTileActivity(running: true, startedAt: now - 600), .remaining)
     XCTAssertEqual(l.primary, .elapsed(start: now - 600))
     XCTAssertNil(l.endText)
   }
 
-  func testAnEndInThePastIsNotACountdown() {
-    let l = look(WatchTileActivity(startedAt: now - 600, endsAt: now - 5, endsAtSource: .device), .remaining)
-    XCTAssertEqual(l.primary, .elapsed(start: now - 600))
+  func testAtTheEndTheRemainingPickKeepsTheEndTimeNotRunningSince() {
+    let due = now + 7200 + 900 - 3600 * 2  // 18:15 UTC
+    for entryAt in [due, due + 300] {
+      let l = WatchRunningLook.make(
+        entry: entry(WatchTileActivity(running: true, startedAt: due - 3000, endsAt: due, endsAtSource: .estimate), readAt: now),
+        metric: .remaining, now: entryAt, lastReadFailed: false, timeZone: utc, preferredLanguages: it)
+      XCTAssertEqual(l.phase, .running)
+      XCTAssertEqual(l.primary, .text("Termina alle ~18:15"), "now == endsAt and after it")
+    }
+    let device = look(WatchTileActivity(running: true, startedAt: now - 600, endsAt: now - 5, endsAtSource: .device), .remaining, languages: it)
+    XCTAssertEqual(device.primary, .text("Termina alle 17:59"))
+  }
+
+  func testRunningNullWithTimesIsUnknownNeverStopped() {
+    let l = look(WatchTileActivity(startedAt: now - 600, endsAt: now + 600, lastEndedAt: now - 9000), .remaining)
+    XCTAssertEqual(l.phase, .unknown)
+    XCTAssertEqual(l.primary, .text("Unknown"))
+    XCTAssertEqual(l.tone, .muted)
+    XCTAssertEqual(look(nil, .remaining).phase, .unknown, "no activity block is Unknown too")
+  }
+
+  func testRunningTrueWithNoTimesFallsBackToTheHubLabel() {
+    for metric in WatchRunningMetric.allCases {
+      let l = look(WatchTileActivity(running: true, label: "Drying"), metric)
+      XCTAssertEqual(l.phase, .running)
+      XCTAssertEqual(l.primary, .text("Drying"), "\(metric)")
+    }
+    XCTAssertEqual(look(WatchTileActivity(running: true), .remaining).primary, .text("Washing"), "the tile state text")
+  }
+
+  func testRunningWithoutAStartedAtOrEtaIsNotInferredFromProgress() {
+    XCTAssertEqual(look(WatchTileActivity(progress: 0.5), .progress).phase, .unknown)
+  }
+
+  func testRunningFalseWithAnEndShowsFinished() {
+    let l = look(WatchTileActivity(running: false, startedAt: now - 9, lastEndedAt: now + 900), .remaining)
+    XCTAssertEqual(l.phase, .finished)
   }
 
   func testRunningSinceAndProgress() {
-    let a = WatchTileActivity(progress: 0.47, startedAt: now - 60, endsAt: now + 60)
+    let a = WatchTileActivity(running: true, progress: 0.47, startedAt: now - 60, endsAt: now + 60)
     XCTAssertEqual(look(a, .since).primary, .elapsed(start: now - 60))
     let p = look(a, .progress)
     XCTAssertEqual(p.progress, 0.47)
@@ -140,7 +182,7 @@ final class WatchActivityTests: XCTestCase {
   }
 
   func testPickedMetricWithoutAValueSaysWhatTheHubSaid() {
-    let l = look(WatchTileActivity(startedAt: now - 60, label: "Rinsing"), .progress)
+    let l = look(WatchTileActivity(running: true, startedAt: now - 60, label: "Rinsing"), .progress)
     XCTAssertEqual(l.primary, .text("Rinsing"))
     XCTAssertNil(l.progress)
   }
@@ -148,24 +190,23 @@ final class WatchActivityTests: XCTestCase {
   // MARK: stopped
 
   func testStoppedShowsWhenTheLastCycleEnded() {
-    let l = look(WatchTileActivity(lastEndedAt: now + 7200 + 900 - 3600 * 2), .remaining, languages: it)
+    let l = look(WatchTileActivity(running: false, lastEndedAt: now + 7200 + 900 - 3600 * 2), .remaining, languages: it)
     XCTAssertEqual(l.phase, .finished)
     XCTAssertEqual(l.primary, .text("Terminato alle 18:15"))
-    let en = look(WatchTileActivity(lastEndedAt: now + 900), .remaining)
+    let en = look(WatchTileActivity(running: false, lastEndedAt: now + 900), .remaining)
     guard case .text(let text) = en.primary else { return XCTFail("a finished line is text") }
     // Newer systems put a narrow no-break space before PM.
     XCTAssertEqual(text.replacingOccurrences(of: "\u{202F}", with: " "), "Finished 6:15 PM", "English draws the 12-hour clock")
   }
 
   func testStoppedWithoutAnEndIsNotRunningNeverBareStopped() {
-    let l = look(WatchTileActivity(), .remaining)
+    let l = look(WatchTileActivity(running: false), .remaining)
     XCTAssertEqual(l.phase, .notRunning)
     XCTAssertEqual(l.primary, .text("Not running"))
-    XCTAssertEqual(look(nil, .remaining).primary, .text("Not running"), "no activity block: not running, gracefully")
   }
 
   func testStoppedNeverShowsEnergyOrAGauge() {
-    let l = look(WatchTileActivity(energyKwh: 3, lastEndedAt: now - 60), .energy)
+    let l = look(WatchTileActivity(running: false, energyKwh: 3, lastEndedAt: now - 60), .energy)
     XCTAssertNil(l.energyText)
     XCTAssertNil(l.progress)
   }
@@ -173,13 +214,13 @@ final class WatchActivityTests: XCTestCase {
   // MARK: energy
 
   func testEnergyIsHiddenWhenNull() {
-    let l = look(WatchTileActivity(startedAt: now - 60, endsAt: now + 60), .energy)
+    let l = look(WatchTileActivity(running: true, startedAt: now - 60, endsAt: now + 60), .energy)
     XCTAssertNil(l.energyText)
     XCTAssertNotEqual(l.primary, .text(""))
   }
 
   func testEnergyOfTheCurrentCycleIsShown() {
-    let a = WatchTileActivity(startedAt: now - 60, endsAt: now + 60, energyKwh: 1.256)
+    let a = WatchTileActivity(running: true, startedAt: now - 60, endsAt: now + 60, energyKwh: 1.256)
     XCTAssertEqual(look(a, .energy).energyText, "1.26 kWh")
     XCTAssertEqual(look(a, .energy).primary, .text("1.26 kWh"))
     XCTAssertEqual(look(a, .remaining).energyText, "1.26 kWh", "the rectangular family draws it under any metric")
@@ -189,7 +230,7 @@ final class WatchActivityTests: XCTestCase {
   // MARK: staleness and timeline
 
   func testAStaleReadIsUnknownAndMuted() {
-    let stale = entry(WatchTileActivity(startedAt: now - 60, endsAt: now + 60), readAt: now - 3600)
+    let stale = entry(WatchTileActivity(running: true, startedAt: now - 60, endsAt: now + 60), readAt: now - 3600)
     let l = WatchRunningLook.make(
       entry: stale, metric: .remaining, now: now, lastReadFailed: false, timeZone: utc, preferredLanguages: en)
     XCTAssertEqual(l.phase, .unknown)
@@ -197,12 +238,27 @@ final class WatchActivityTests: XCTestCase {
   }
 
   func testTimelineCarriesAnEntryWhenTheEndPasses() {
-    let e = entry(WatchTileActivity(startedAt: now - 60, endsAt: now + 600))
+    let e = entry(WatchTileActivity(running: true, startedAt: now - 60, endsAt: now + 600))
     let dates = WatchRunningTimeline.entryDates(entry: e, now: now, lastReadFailed: false)
     XCTAssertTrue(dates.contains(now + 600))
     XCTAssertEqual(dates.first, now)
     let none = WatchRunningTimeline.entryDates(entry: entry(nil), now: now, lastReadFailed: false)
     XCTAssertFalse(none.contains(now + 600))
+  }
+
+  func testPickerReadsDevicesBeforeCamerasSoAWasherIsNotCrowdedOut() {
+    let cameras = Array(100..<400)  // more than the bounded read (3 batches)
+    let sections = WatchSections(cameras: cameras, devices: [3], rooms: [])
+    let limit = WatchTilesWire.batchLimit * 3
+    let old = Array(WatchHomeRows.wanted(favourites: [], sections: sections).prefix(limit))
+    XCTAssertFalse(old.contains(3), "the device picker's order puts 300 cameras first (the old order drops the washer)")
+    let wanted = Array(WatchRunningPicker.wanted(favourites: [], sections: sections).prefix(limit))
+    XCTAssertTrue(wanted.contains(3))
+    XCTAssertTrue(Set(wanted).isDisjoint(with: cameras))
+    XCTAssertEqual(wanted.first, 3)
+    // A favourite camera is skipped, a favourite device is still read; the device picker's own order is untouched.
+    XCTAssertEqual(WatchRunningPicker.wanted(favourites: [100, 7], sections: sections), [3, 7])
+    XCTAssertEqual(Array(WatchHomeRows.wanted(favourites: [100, 7], sections: sections).prefix(3)), [100, 7, 101])
   }
 
   func testPickerOffersOnlyDevicesWithAnActivity() {
@@ -215,7 +271,7 @@ final class WatchActivityTests: XCTestCase {
 
   func testTheLookKeepsTheHubToneAndEachToneHasItsOwnPaletteColour() {
     for tone in ["success", "warning", "danger", "primary", "info", "muted"] {
-      XCTAssertEqual(look(WatchTileActivity(startedAt: now - 1), .since, tone: tone).tone.rawValue, tone)
+      XCTAssertEqual(look(WatchTileActivity(running: true, startedAt: now - 1), .since, tone: tone).tone.rawValue, tone)
     }
     let palette = Palette.dark
     XCTAssertEqual(WatchTilePalette.color(of: .success, in: palette), palette.success)
@@ -228,7 +284,7 @@ final class WatchActivityTests: XCTestCase {
   }
 
   func testIconComesFromTheTileCatalogKey() {
-    XCTAssertEqual(look(WatchTileActivity(startedAt: 1), .since).icon, "settings")
+    XCTAssertEqual(look(WatchTileActivity(running: true, startedAt: 1), .since).icon, "settings")
     XCTAssertEqual(WatchComplicationKind.running, "DominevoWatchRunning")
   }
 }
