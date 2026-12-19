@@ -7,6 +7,7 @@ public struct Palette: Equatable {
   public let border: PaletteColor
   public let foreground: PaletteColor
   public let foregroundMuted: PaletteColor
+  public let foregroundSubtle: PaletteColor
   public let primary: PaletteColor
   public let primaryFill: PaletteColor
   public let primaryOn: PaletteColor
@@ -32,6 +33,7 @@ public struct Palette: Equatable {
     border: PaletteColor,
     foreground: PaletteColor,
     foregroundMuted: PaletteColor,
+    foregroundSubtle: PaletteColor,
     primary: PaletteColor,
     primaryFill: PaletteColor,
     primaryOn: PaletteColor,
@@ -56,6 +58,7 @@ public struct Palette: Equatable {
     self.border = border
     self.foreground = foreground
     self.foregroundMuted = foregroundMuted
+    self.foregroundSubtle = foregroundSubtle
     self.primary = primary
     self.primaryFill = primaryFill
     self.primaryOn = primaryOn
@@ -82,6 +85,7 @@ public struct Palette: Equatable {
     border: PaletteColor(0x292524),
     foreground: PaletteColor(0xfafaf9),
     foregroundMuted: PaletteColor(0xa8a29e),
+    foregroundSubtle: PaletteColor(0x78716c),
     primary: PaletteColor(0xf59e42),
     primaryFill: PaletteColor(0xf59e42),
     primaryOn: PaletteColor(0x0c0a09),
@@ -108,6 +112,7 @@ public struct Palette: Equatable {
     border: PaletteColor(0xd6d3d1),
     foreground: PaletteColor(0x1c1917),
     foregroundMuted: PaletteColor(0x57534e),
+    foregroundSubtle: PaletteColor(0x78716c),
     primary: PaletteColor(0xe67e22),
     primaryFill: PaletteColor(0xc2410c),
     primaryOn: PaletteColor(0xffffff),

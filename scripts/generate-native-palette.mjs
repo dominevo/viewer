@@ -25,6 +25,7 @@ export const TOKENS = [
   'border',
   'foreground',
   'foregroundMuted',
+  'foregroundSubtle',
   'primary',
   'primaryFill',
   'primaryOn',
