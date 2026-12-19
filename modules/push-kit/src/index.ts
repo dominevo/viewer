@@ -576,7 +576,7 @@ export function subscribeWatchProbeResults(listener: (body: unknown) => void): (
 export type WalkieTargetRef = Readonly<{ kind: 'device' | 'group'; id: number }>
 
 /** One row of `walkieTargets`, named for display. */
-export type WalkieTargetItem = WalkieTargetRef & Readonly<{ name: string }>
+export type WalkieTargetItem = WalkieTargetRef & Readonly<{ name: string; ownerName?: string; available?: boolean }>
 
 export type WalkieEventName = 'onWalkieToken' | 'onWalkieJoined' | 'onWalkiePhase' | 'onWalkieEnded'
 
@@ -588,6 +588,8 @@ interface WalkieNative {
   walkieTargets(): Promise<WalkieTargetItem[] | null>
   startTalk(kind: string, id: number): Promise<boolean>
   stopTalk(): Promise<void>
+  replyTalk(): Promise<void>
+  configureWalkie(deviceId: number, installationId: string): Promise<void>
   setDoNotDisturb(enabled: boolean): Promise<void>
   isDoNotDisturb(): Promise<boolean>
   addListener(event: WalkieEventName, listener: (body: WalkieEventBody) => void): RingSubscription
@@ -620,6 +622,16 @@ export async function startWalkieTalk(target: WalkieTargetRef): Promise<boolean>
 
 export async function stopWalkieTalk(): Promise<void> {
   await walkieNative?.stopTalk()
+}
+
+/** Hold-to-reply: a talk to the device that spoke last. Dropped (and logged natively) when nobody has. */
+export async function replyWalkieTalk(): Promise<void> {
+  await walkieNative?.replyTalk()
+}
+
+/** Hands the native channel this install's personal device, so its hub calls are made as it. */
+export async function configureWalkie(identity: Readonly<{ deviceId: number; installationId: string }>): Promise<void> {
+  await walkieNative?.configureWalkie(identity.deviceId, identity.installationId)
 }
 
 /** Do not disturb: this device neither plays nor is woken (the hub is told too). */

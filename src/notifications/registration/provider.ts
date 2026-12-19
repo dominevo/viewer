@@ -59,6 +59,12 @@ export interface PushRegistrationFailure {
   readonly revokeLater?: PushRegistrationRef
 }
 
+/** What the phone holds for the walkie: the channel's token and the watch's registration; null = none. */
+export interface PushWalkieTokens {
+  readonly pttToken: string | null
+  readonly watch: { readonly voipToken: string; readonly publicKeyJwk: string; readonly keyFingerprint: string } | null
+}
+
 export type PushRegisterResult = { readonly ok: true; readonly registration: PushRegistration } | PushRegistrationFailure
 export type PushUnregisterResult = { readonly ok: true } | PushRegistrationFailure
 /** The call token reached BOTH the relay and the hub; `hubId` is the hub's id at the relay (the name a ring carries). */
@@ -73,6 +79,11 @@ export interface PushRegistrationProvider {
    * know the phone can be rung (planning#972). `null` withdraws it at both. Relay first; ok only when both took it.
    */
   setCallToken(ref: PushRegistrationRef, voipToken: string | null): Promise<PushCallTokenResult>
+  /**
+   * Hands the walkie's tokens (the iPhone PushToTalk token and the watch's call token plus wake key) to the relay AND
+   * the hub, relay first, exactly as the call token. `null` fields withdraw. ok only when both took them.
+   */
+  setWalkieTokens(ref: PushRegistrationRef, tokens: PushWalkieTokens): Promise<PushCallTokenResult>
   /** The phone made a new key (the old one was lost, or a rotation). */
   rotateKey(ref: PushRegistrationRef, publicKeyJwk: string, keyFingerprint: string): Promise<PushUnregisterResult>
   /**

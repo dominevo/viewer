@@ -10,6 +10,7 @@ import type { HubDeviceDescription, HubPushApi, HubRegisterPushAnswer } from './
 import type {
   ExtensionCredential,
   PushCallTokenResult,
+  PushWalkieTokens,
   PushRegisterResult,
   PushRegistrationFailure,
   PushRegistrationProvider,
@@ -178,6 +179,30 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
         deviceId,
         installationId: await deps.identity.installationId(),
         voipToken,
+      })
+      return updated.ok ? { ok: true, hubId: relay.hubId } : updated
+    },
+
+    async setWalkieTokens(ref: PushRegistrationRef, tokens: PushWalkieTokens): Promise<PushCallTokenResult> {
+      const deviceId = parseDeviceId(ref)
+      if (deviceId === null || ref.relayDeviceId === undefined || ref.appAttestKeyId === undefined) {
+        return { ok: false, reason: 'rejected' }
+      }
+      const relay = await relayFor()
+      if (!relay.ok) return relay
+      // Relay first, as the call token: a hub that believes in a token the relay lacks would wake nobody.
+      const held = await relay.relay.setWalkieTokens({
+        relayDeviceId: ref.relayDeviceId,
+        appAttestKeyId: ref.appAttestKeyId,
+        pushToTalkToken: tokens.pttToken,
+        watchVoipToken: tokens.watch?.voipToken ?? null,
+      })
+      if (!held.ok) return held
+      const updated = await deps.hub.updatePush({
+        deviceId,
+        installationId: await deps.identity.installationId(),
+        pttToken: tokens.pttToken,
+        watch: tokens.watch,
       })
       return updated.ok ? { ok: true, hubId: relay.hubId } : updated
     },

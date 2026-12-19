@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useServer } from '../app/ServerProvider.js'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { useAppForeground } from '../hooks/use-screen-active.js'
@@ -8,6 +9,7 @@ import { createWatchPairer, type WatchPairer } from './watch-pairer.js'
 import { currentHubBases, pairingEvents, pairWatchOnce } from './watch-pair-runner.js'
 import { loadPairingOutcome, savePairingOutcome, useWatchPairingStore } from './watch-pairing-store.js'
 import { bringUpWatchLink } from './watch-link-bootstrap.js'
+import { rememberWatchWalkie } from '../notifications/registration/walkie-tokens.js'
 import { WATCH_PROBE_SCOPE } from './watch-probe-model.js'
 
 /**
@@ -45,7 +47,13 @@ export function useWatchAutoPair(): void {
     pairerRef.current = pairer
     useWatchPairingStore.getState().bind(pairer.pairAgain)
     void import('dominevo-push-kit').then(async (kit) => {
-      unsubscribe = (await bringUpWatchLink(kit, { pushEvent: pairingEvents.push, receive: pairer.receive }, () => cancelled)) ?? undefined
+      unsubscribe = (await bringUpWatchLink(kit, {
+          pushEvent: pairingEvents.push,
+          receive: pairer.receive,
+          observe: (body) => {
+            void rememberWatchWalkie(kit, AsyncStorage, body).catch((e: unknown) => log.warn(WATCH_PROBE_SCOPE, 'walkie registration not kept', { error: String(e) }))
+          },
+        }, () => cancelled)) ?? undefined
     })
     return () => {
       cancelled = true

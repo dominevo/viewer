@@ -34,7 +34,10 @@ public final class WalkieModule: Module {
       guard #available(iOS 16.0, *), let entries = await WalkieChannel.shared.targets() else { return nil }
       return entries.map { entry in
         switch entry.target {
-        case .device(let id): return ["kind": "device", "id": id, "name": entry.name]
+        case .device(let id):
+          var row: [String: Any] = ["kind": "device", "id": id, "name": entry.name, "available": entry.available]
+          if let owner = entry.ownerName { row["ownerName"] = owner }
+          return row
         case .group(let id): return ["kind": "group", "id": id, "name": entry.name]
         }
       }
@@ -50,6 +53,15 @@ public final class WalkieModule: Module {
       }
       return true
     }.runOnQueue(.main)
+
+    AsyncFunction("replyTalk") { () in
+      if #available(iOS 16.0, *) { WalkieChannel.shared.replyTalk() }
+    }.runOnQueue(.main)
+
+    // The app's own personal device on the hub: every hub call of the channel is made as it.
+    AsyncFunction("configureWalkie") { (deviceId: Int, installationId: String) in
+      WalkieChannel.configure(deviceId: deviceId, installationId: installationId)
+    }
 
     AsyncFunction("stopTalk") { () in
       if #available(iOS 16.0, *) { WalkieChannel.shared.stopTalk() }

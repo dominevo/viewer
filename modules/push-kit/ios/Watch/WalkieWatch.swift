@@ -30,6 +30,14 @@ struct WatchWalkieTransport: WalkieTransport {
   }
 }
 
+/// The watch's own personal device: its pairing record plus the keychain installation id.
+enum WatchWalkieIdentity {
+  static func current() async -> WalkieIdentity? {
+    guard let record = await WatchHub.shared.record(), let installation = await WatchHub.shared.installationId() else { return nil }
+    return WalkieIdentity(deviceId: record.deviceId, installationId: installation)
+  }
+}
+
 enum WatchWalkieAccess {
   /// The address and token the sockets use: the credential is refreshed first when it is due.
   static func current() async -> WalkieAccess? {
@@ -81,7 +89,7 @@ final class WalkieWatch: NSObject {
   lazy var engine: WalkieEngine = {
     let engine = WalkieEngine(
       doNotDisturb: UserDefaults.standard.bool(forKey: "watch.walkie.dnd"), transport: WatchWalkieTransport(),
-      access: { await WatchWalkieAccess.current() })
+      identity: { await WatchWalkieIdentity.current() }, access: { await WatchWalkieAccess.current() })
     engine.onPhase = { [weak self] phase in self?.phaseChanged(phase) }
     engine.onEnd = { [weak self] _ in self?.endCall() }
     return engine
@@ -130,6 +138,15 @@ final class WalkieWatch: NSObject {
   }
 
   func release() { engine.release() }
+
+  /// Hold-to-reply: the watch talks to whoever spoke last.
+  func reply() async {
+    guard let id = engine.lastSpeakerDeviceId else {
+      log.warning("walkie: reply dropped, nobody has spoken")
+      return
+    }
+    await press(.device(id))
+  }
 
   var onPhaseChange: ((WalkiePhase) -> Void)?
 
@@ -309,6 +326,13 @@ final class WalkiePageModel: ObservableObject {
     Task { await WalkieWatch.shared.press(target) }
   }
 
+  func reply() {
+    guard holding == nil else { return }
+    holding = .device(0)
+    notice = nil
+    Task { await WalkieWatch.shared.reply() }
+  }
+
   func release() {
     guard holding != nil else { return }
     holding = nil
@@ -321,6 +345,9 @@ struct WalkiePage: View {
 
   var body: some View {
     List {
+      if WalkieWatch.shared.engine.lastSpeakerDeviceId != nil {
+        ReplyRow(model: model)
+      }
       switch model.load {
       case .loading: ProgressView()
       case .failed: Text(WalkieText.loadFailed()).foregroundStyle(.secondary)
@@ -333,6 +360,24 @@ struct WalkiePage: View {
     }
     .navigationTitle(WalkieText.title())
     .task { await model.refresh() }
+  }
+}
+
+private struct ReplyRow: View {
+  @ObservedObject var model: WalkiePageModel
+  @State private var held = false
+
+  var body: some View {
+    Label(WalkieText.reply(), systemImage: held ? "arrowshape.turn.up.left.fill" : "arrowshape.turn.up.left")
+      .foregroundStyle(held ? Color.red : Color.primary)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .contentShape(Rectangle())
+      .onLongPressGesture(minimumDuration: .infinity, maximumDistance: 60) {
+      } onPressingChanged: { pressing in
+        held = pressing
+        if pressing { model.reply() } else { model.release() }
+      }
+      .accessibilityHint(WalkieText.hold())
   }
 }
 

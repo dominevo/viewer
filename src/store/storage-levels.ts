@@ -75,6 +75,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'dominevo.v2.whats-new.seen', match: 'exact', level: 'device', what: "what's-new seen" },
   { key: 'dominevo.v2.native-release.prompted', match: 'exact', level: 'device', what: 'native release prompt seen' },
   { key: 'dominevo.v2.notification-push-token', match: 'exact', level: 'device', what: 'native APNs device token' },
+  { key: 'dominevo.v2.walkie-watch-registration', match: 'exact', level: 'device', what: 'the watch walkie call token and wake public key, as the watch last sent them' },
   { key: 'dominevo.v2.notifications-enabled', match: 'exact', level: 'device', what: 'receive notifications on this device' },
   { key: 'dominevo.v2.push-registration', match: 'exact', level: 'device', what: 'which device id and APNs token the push registration was made for (no secret)' },
   { key: 'dominevo.v2.push-registration@', match: 'prefix', level: 'device', what: 'per-server push registration meta: device id, APNs token, key fingerprint (no secret)' },

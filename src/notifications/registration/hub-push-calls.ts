@@ -15,8 +15,17 @@ export type HubPushResult<T> =
 
 export type HubPushRelayInfo = CapOutput<'personalDeviceApp', 'getPushRelayInfo'>
 export type HubPersonalDeviceInput = CapInput<'personalDeviceApp', 'register'>
-export type HubRegisterPushInput = CapInput<'personalDeviceApp', 'registerPush'>
-export type HubUpdatePushInput = CapInput<'personalDeviceApp', 'updatePush'>
+/**
+ * The walkie's two push identities (planning#1305, contract v1), on `registerPush` and `updatePush`: the iPhone
+ * PushToTalk token (1..512) and the watch's call token with the public half of its wake key. `null` withdraws.
+ * Declared here until the generated caps carry them; an intersection stays assignable to the generated input.
+ */
+export interface HubWalkieFields {
+  readonly pttToken?: string | null
+  readonly watch?: { readonly voipToken: string; readonly publicKeyJwk: string; readonly keyFingerprint: string } | null
+}
+export type HubRegisterPushInput = CapInput<'personalDeviceApp', 'registerPush'> & HubWalkieFields
+export type HubUpdatePushInput = CapInput<'personalDeviceApp', 'updatePush'> & HubWalkieFields
 
 /** What the hub shows for a phone besides its name and installation. */
 export type HubDeviceDescription = Omit<HubPersonalDeviceInput, 'installationId' | 'name'>

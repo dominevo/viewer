@@ -5505,6 +5505,7 @@
       "call": "Intercom · {{speaker}}",
       "someone": "Someone",
       "hold": "Hold to talk",
+      "reply": "Reply",
       "talking": "Talking",
       "receiving": "{{speaker}} is talking",
       "busy": "Someone is already talking",

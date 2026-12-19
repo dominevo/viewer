@@ -56,18 +56,34 @@ public enum WalkieStart: Equatable {
   case failed(String)
 }
 
+/// The caller of every walkie procedure: this install's own personal device on the hub.
+public struct WalkieIdentity: Equatable {
+  public let deviceId: Int
+  public let installationId: String
+
+  public init(deviceId: Int, installationId: String) {
+    self.deviceId = deviceId
+    self.installationId = installationId
+  }
+}
+
 /// A voice that is coming to this device, from a push.
 public struct WalkieIncoming: Equatable {
   public let sessionId: String
   public let speakerName: String?
   public let targetName: String?
+  /// The speaker's device: a reply goes to it (`walkieStart` with a device target).
+  public let fromDeviceId: Int?
   /// The listen socket, with its token (`lt`) in the query.
   public let listenURL: URL
 
-  public init(sessionId: String, speakerName: String? = nil, targetName: String? = nil, listenURL: URL) {
+  public init(
+    sessionId: String, speakerName: String? = nil, targetName: String? = nil, fromDeviceId: Int? = nil, listenURL: URL
+  ) {
     self.sessionId = sessionId
     self.speakerName = speakerName
     self.targetName = targetName
+    self.fromDeviceId = fromDeviceId
     self.listenURL = listenURL
   }
 }
@@ -76,10 +92,16 @@ public struct WalkieIncoming: Equatable {
 public struct WalkieTargetEntry: Equatable, Identifiable {
   public let target: WalkieTarget
   public let name: String
+  /// A device's owner (a group has none).
+  public let ownerName: String?
+  /// False for a device that is in do-not-disturb or has no transport: shown, not selectable.
+  public let available: Bool
 
-  public init(target: WalkieTarget, name: String) {
+  public init(target: WalkieTarget, name: String, ownerName: String? = nil, available: Bool = true) {
     self.target = target
     self.name = name
+    self.ownerName = ownerName
+    self.available = available
   }
 
   public var id: WalkieTarget { target }
@@ -162,20 +184,29 @@ public enum WalkieWire {
 
   // Calls
 
-  public static func startCall(_ target: WalkieTarget) -> WalkieCall {
+  // Every procedure is the caller's own personal device: `{ deviceId, installationId }` plus its own fields.
+
+  public static func startCall(_ target: WalkieTarget, as identity: WalkieIdentity) -> WalkieCall {
     let body: [String: Any]
     switch target {
     case .device(let id): body = ["kind": "device", "deviceId": id]
     case .group(let id): body = ["kind": "group", "groupId": id]
     }
-    return call(.mutation, "walkieStart", ["target": body])
+    return call(.mutation, "walkieStart", identity, ["target": body])
   }
 
-  public static func targetsCall() -> WalkieCall { call(.query, "walkieTargets", [:]) }
-  public static func releaseCall(sessionId: String) -> WalkieCall { call(.mutation, "walkieRelease", ["sessionId": sessionId]) }
-  public static func dndCall(_ enabled: Bool) -> WalkieCall { call(.mutation, "setWalkieDnd", ["enabled": enabled]) }
+  public static func targetsCall(as identity: WalkieIdentity) -> WalkieCall { call(.query, "walkieTargets", identity, [:]) }
+  public static func releaseCall(sessionId: String, as identity: WalkieIdentity) -> WalkieCall {
+    call(.mutation, "walkieRelease", identity, ["sessionId": sessionId])
+  }
+  public static func dndCall(_ dnd: Bool, as identity: WalkieIdentity) -> WalkieCall {
+    call(.mutation, "setWalkieDnd", identity, ["dnd": dnd])
+  }
 
-  private static func call(_ kind: WalkieCall.Kind, _ procedure: String, _ input: [String: Any]) -> WalkieCall {
+  private static func call(
+    _ kind: WalkieCall.Kind, _ procedure: String, _ identity: WalkieIdentity, _ fields: [String: Any]
+  ) -> WalkieCall {
+    let input = fields.merging(["deviceId": identity.deviceId, "installationId": identity.installationId]) { mine, _ in mine }
     let data = (try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys])) ?? Data("{}".utf8)
     return WalkieCall(kind: kind, procedure: procedure, input: data)
   }
@@ -274,23 +305,23 @@ public enum WalkieWire {
   public static func decodeTargets(_ reply: WalkieReply) -> [WalkieTargetEntry]? {
     let status = effectiveStatus(reply.status, data: reply.data)
     guard (200..<300).contains(status), reply.status != 0, let body = payload(reply.data) else { return nil }
-    let list = (body as? [Any]) ?? ((body as? [String: Any])?["targets"] as? [Any])
-    guard let list else { return nil }
-    return list.prefix(maxTargets).compactMap { item in
-      guard let raw = item as? [String: Any],
-        let name = (raw["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty,
-        let target = decodeTarget((raw["target"] as? [String: Any]) ?? raw)
+    // `{ devices: [{ deviceId, name, ownerName, available, reason? }], groups: [{ groupId, name, memberCount }] }`
+    guard let raw = body as? [String: Any], raw["devices"] is [Any] || raw["groups"] is [Any] else { return nil }
+    let devices: [WalkieTargetEntry] = ((raw["devices"] as? [Any]) ?? []).compactMap { item in
+      guard let device = item as? [String: Any], let id = (device["deviceId"] as? NSNumber)?.intValue,
+        let name = cleanName(device["name"])
       else { return nil }
-      return WalkieTargetEntry(target: target, name: String(name.prefix(maxNameLength)))
+      return WalkieTargetEntry(
+        target: .device(id), name: name, ownerName: cleanName(device["ownerName"]),
+        available: (device["available"] as? Bool) ?? false)
     }
-  }
-
-  static func decodeTarget(_ raw: [String: Any]) -> WalkieTarget? {
-    switch raw["kind"] as? String {
-    case "device": return (raw["deviceId"] as? NSNumber).map { .device($0.intValue) }
-    case "group": return (raw["groupId"] as? NSNumber).map { .group($0.intValue) }
-    default: return nil
+    let groups: [WalkieTargetEntry] = ((raw["groups"] as? [Any]) ?? []).compactMap { item in
+      guard let group = item as? [String: Any], let id = (group["groupId"] as? NSNumber)?.intValue,
+        let name = cleanName(group["name"])
+      else { return nil }
+      return WalkieTargetEntry(target: .group(id), name: name)
     }
+    return Array((groups + devices).prefix(maxTargets))
   }
 
   // The push
@@ -314,7 +345,8 @@ public enum WalkieWire {
     return .voice(
       WalkieIncoming(
         sessionId: sessionId, speakerName: cleanName((wake["from"] as? [String: Any])?["name"]),
-        targetName: cleanName((wake["target"] as? [String: Any])?["name"]), listenURL: listen))
+        targetName: cleanName((wake["target"] as? [String: Any])?["name"]),
+        fromDeviceId: ((wake["from"] as? [String: Any])?["deviceId"] as? NSNumber)?.intValue, listenURL: listen))
   }
 
   /// The listen address of a wake, with the token in `lt` when the address does not carry it already.
@@ -358,20 +390,33 @@ public enum WalkieWire {
 /// The hub client: wire in, transport out. The same type serves the phone and the watch; only the transport differs.
 public struct WalkieHub: WalkieHubAPI {
   private let transport: WalkieTransport
+  private let identity: () async -> WalkieIdentity?
 
-  public init(transport: WalkieTransport) { self.transport = transport }
+  /// `identity` is the caller's own personal device; nil (not registered yet) refuses every call, visibly.
+  public init(transport: WalkieTransport, identity: @escaping () async -> WalkieIdentity?) {
+    self.transport = transport
+    self.identity = identity
+  }
 
   public func start(_ target: WalkieTarget) async -> WalkieStart {
-    WalkieWire.decodeStart(await transport.send(WalkieWire.startCall(target)))
+    guard let who = await identity() else { return .failed("no registered device") }
+    return WalkieWire.decodeStart(await transport.send(WalkieWire.startCall(target, as: who)))
   }
 
   public func targets() async -> [WalkieTargetEntry]? {
-    WalkieWire.decodeTargets(await transport.send(WalkieWire.targetsCall()))
+    guard let who = await identity() else { return nil }
+    return WalkieWire.decodeTargets(await transport.send(WalkieWire.targetsCall(as: who)))
   }
 
-  public func release(sessionId: String) async -> Bool { await succeeded(WalkieWire.releaseCall(sessionId: sessionId)) }
+  public func release(sessionId: String) async -> Bool {
+    guard let who = await identity() else { return false }
+    return await succeeded(WalkieWire.releaseCall(sessionId: sessionId, as: who))
+  }
 
-  public func setDoNotDisturb(_ enabled: Bool) async -> Bool { await succeeded(WalkieWire.dndCall(enabled)) }
+  public func setDoNotDisturb(_ enabled: Bool) async -> Bool {
+    guard let who = await identity() else { return false }
+    return await succeeded(WalkieWire.dndCall(enabled, as: who))
+  }
 
   private func succeeded(_ call: WalkieCall) async -> Bool {
     let reply = await transport.send(call)

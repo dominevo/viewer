@@ -19,6 +19,7 @@ import type {
   PushRegistrationProvider,
   PushRegistrationRef,
   PushUnregisterResult,
+  PushWalkieTokens,
 } from './provider.js'
 import { RELAY_ONLY_PREFIX } from './provider.js'
 
@@ -39,6 +40,10 @@ export interface RegistrationMeta {
   readonly keySlot?: 'legacy'
   /** The call token (PushKit) both the relay and this hub hold for the phone; absent: none handed over. */
   readonly voipToken?: string
+  /** The walkie tokens both the relay and this hub hold (planning#1305); absent: none handed over. */
+  readonly pttToken?: string
+  readonly watchVoipToken?: string
+  readonly watchKeyFingerprint?: string
   /** This hub's id at the relay: the name a ring carries, so an answered ring finds its saved server. */
   readonly hubId?: string
   /** The native app version the hub was last told (`describe().appVersion`); absent on a registration made before it was kept. */
@@ -146,6 +151,11 @@ export interface CoordinatorDeps {
    * the system withdrew it). Absent: this build never registers a call token.
    */
   readonly readCallToken?: () => Promise<string | null>
+  /**
+   * The walkie's tokens right now: the PushToTalk channel's (null once the channel is left) and the watch's
+   * registration (null until the watch shared it). Absent: this build has no walkie.
+   */
+  readonly readWalkieTokens?: () => Promise<PushWalkieTokens>
   readonly appId: string
   readonly deviceName: () => string
   /**
@@ -501,11 +511,44 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     await deps.meta.save(hubKey, { ...rest, hubId: result.hubId, ...(voipToken === null ? {} : { voipToken }) })
   }
 
+  /** The walkie tokens follow the call token's rule: remembered only once both the relay and the hub took them. */
+  async function syncWalkieTokens(provider: PushRegistrationProvider, hubKey: string): Promise<void> {
+    if (deps.readWalkieTokens === undefined) return
+    const meta = await deps.meta.load(hubKey)
+    if (meta === null) return
+    let tokens: PushWalkieTokens
+    try {
+      tokens = await deps.readWalkieTokens()
+    } catch (e: unknown) {
+      deps.onError('walkie tokens could not be read', e)
+      return
+    }
+    const unchanged =
+      tokens.pttToken === (meta.pttToken ?? null) &&
+      (tokens.watch?.voipToken ?? null) === (meta.watchVoipToken ?? null) &&
+      (tokens.watch?.keyFingerprint ?? null) === (meta.watchKeyFingerprint ?? null)
+    if (unchanged) return
+    if (!(await stillSaved(hubKey))) return
+    const result = await provider.setWalkieTokens(refOf(meta), tokens)
+    if (!result.ok) {
+      deps.onError('walkie tokens could not be registered', result.reason)
+      return
+    }
+    if (!(await stillSaved(hubKey))) return
+    const { pttToken: _p, watchVoipToken: _v, watchKeyFingerprint: _f, ...rest } = meta
+    await deps.meta.save(hubKey, {
+      ...rest,
+      ...(tokens.pttToken === null ? {} : { pttToken: tokens.pttToken }),
+      ...(tokens.watch === null ? {} : { watchVoipToken: tokens.watch.voipToken, watchKeyFingerprint: tokens.watch.keyFingerprint }),
+    })
+  }
+
   async function run(hubKey: string | null): Promise<RegistrationState> {
     const used: { provider: PushRegistrationProvider | null } = { provider: null }
     const state = await registerAndKeep(hubKey, used)
     if (state.kind === 'registered' && hubKey !== null && used.provider !== null) {
       await syncCallToken(used.provider, hubKey).catch((e: unknown) => deps.onError('call token sync failed', e))
+      await syncWalkieTokens(used.provider, hubKey).catch((e: unknown) => deps.onError('walkie token sync failed', e))
       await deps.afterRegistered?.(hubKey).catch((e: unknown) => deps.onError('after-registered refresh failed', e))
     }
     return state

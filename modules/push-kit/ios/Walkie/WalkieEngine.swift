@@ -65,9 +65,12 @@ final class WalkieEngine {
   /// A talk or a listen ended; the host releases its audio session.
   var onEnd: ((WalkieEnd) -> Void)?
 
-  init(doNotDisturb: Bool, transport: WalkieTransport, access: @escaping @Sendable () async -> WalkieAccess?) {
+  init(
+    doNotDisturb: Bool, transport: WalkieTransport, identity: @escaping @Sendable () async -> WalkieIdentity?,
+    access: @escaping @Sendable () async -> WalkieAccess?
+  ) {
     self.access = access
-    hub = WalkieHub(transport: transport)
+    hub = WalkieHub(transport: transport, identity: identity)
     floor = WalkieFloor(doNotDisturb: doNotDisturb)
   }
 
@@ -76,7 +79,19 @@ final class WalkieEngine {
 
   func press(_ target: WalkieTarget) { dispatch(.press(target)) }
   func release() { dispatch(.release) }
-  func receive(_ voice: WalkieIncoming) { dispatch(.incoming(voice)) }
+  /// The device that spoke last, kept past the end of its session so a reply can target it.
+  private(set) var lastSpeakerDeviceId: Int?
+
+  func receive(_ voice: WalkieIncoming) {
+    if let from = voice.fromDeviceId { lastSpeakerDeviceId = from }
+    dispatch(.incoming(voice))
+  }
+
+  /// Hold-to-reply: a talk to whoever spoke last. Logged and dropped when nobody has.
+  func reply() {
+    guard let id = lastSpeakerDeviceId else { log.warning("reply dropped: no speaker to answer"); return }
+    press(.device(id))
+  }
   func abort() { dispatch(.abort) }
 
   /// Local flag plus the hub's (which stops waking this device at all). The hub call is best effort and logged.

@@ -13,6 +13,10 @@ public enum WalkieText {
     NativeText.text("walkie.hold", preferredLanguages: preferredLanguages)
   }
 
+  public static func reply(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    NativeText.text("walkie.reply", preferredLanguages: preferredLanguages)
+  }
+
   /// The speaker as the call screen and the page name them; a push without a name is "Someone".
   public static func speaker(_ name: String?, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     name ?? NativeText.text("walkie.someone", preferredLanguages: preferredLanguages)

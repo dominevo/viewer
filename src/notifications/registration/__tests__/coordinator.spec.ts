@@ -787,6 +787,56 @@ describe('a binary without key slots keeps the one shared key (planning#1118)', 
   })
 })
 
+describe('registration coordinator: the walkie tokens (planning#1305)', () => {
+  const WATCH = { voipToken: 'wv-1', publicKeyJwk: '{"kty":"EC"}', keyFingerprint: 'fp-w' }
+
+  it('hands the channel token and the watch registration to the provider and remembers both', async () => {
+    const t = setup({ readWalkieTokens: async () => ({ pttToken: 'ptt-1', watch: WATCH }) })
+    await t.coordinator.sync()
+    expect(t.provider.walkieTokens.map((c) => c.tokens)).toEqual([{ pttToken: 'ptt-1', watch: WATCH }])
+    expect(t.getMeta()).toMatchObject({ pttToken: 'ptt-1', watchVoipToken: 'wv-1', watchKeyFingerprint: 'fp-w' })
+  })
+
+  it('sends once, then only a change; leaving the channel withdraws it (null) and forgets it', async () => {
+    let ptt: string | null = 'ptt-1'
+    const t = setup({ readWalkieTokens: async () => ({ pttToken: ptt, watch: null }) })
+    await t.coordinator.sync()
+    await t.coordinator.sync()
+    expect(t.provider.walkieTokens).toHaveLength(1)
+    ptt = null
+    await t.coordinator.sync()
+    expect(t.provider.walkieTokens.at(-1)?.tokens).toEqual({ pttToken: null, watch: null })
+    expect(t.getMeta()?.pttToken).toBeUndefined()
+  })
+
+  it('a watch that rotated its wake key is re-sent', async () => {
+    let watch = WATCH
+    const t = setup({ readWalkieTokens: async () => ({ pttToken: null, watch }) })
+    await t.coordinator.sync()
+    watch = { ...WATCH, keyFingerprint: 'fp-w2' }
+    await t.coordinator.sync()
+    expect(t.provider.walkieTokens.map((c) => c.tokens.watch?.keyFingerprint)).toEqual(['fp-w', 'fp-w2'])
+  })
+
+  it('a failed hand-over never fails the registration and is retried', async () => {
+    const onError = vi.fn()
+    const t = setup({ readWalkieTokens: async () => ({ pttToken: 'ptt-1', watch: null }), onError })
+    t.provider.failNextWith({ ok: false, reason: 'unreachable' }, ['setWalkieTokens'])
+    expect((await t.coordinator.sync()).kind).toBe('registered')
+    expect(t.getMeta()?.pttToken).toBeUndefined()
+    expect(onError).toHaveBeenCalledWith('walkie tokens could not be registered', 'unreachable')
+    t.provider.failNextWith(null)
+    await t.coordinator.sync()
+    expect(t.getMeta()?.pttToken).toBe('ptt-1')
+  })
+
+  it('a build without the walkie never touches it', async () => {
+    const t = setup()
+    await t.coordinator.sync()
+    expect(t.provider.walkieTokens).toEqual([])
+  })
+})
+
 describe('registration coordinator: the call token (planning#972)', () => {
   const REF = { deviceId: 'fake-device-1', relayDeviceId: 'fake-relay-1', appAttestKeyId: 'fake-attest-1' }
 

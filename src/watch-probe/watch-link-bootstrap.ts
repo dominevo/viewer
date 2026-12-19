@@ -13,6 +13,8 @@ export interface WatchLinkKit {
 export interface WatchLinkSink {
   readonly pushEvent: (event: PairingEvent) => void
   readonly receive: (body: unknown) => void
+  /** Sees every message from the watch first (the walkie registration is kept by someone other than the pairer). */
+  readonly observe?: (body: unknown) => void
 }
 
 /** Brings the link up; returns the unsubscribe, or null when the kit is absent or the caller cancelled meanwhile. */
@@ -23,6 +25,7 @@ export async function bringUpWatchLink(
 ): Promise<(() => void) | null> {
   if (isCancelled() || !kit.isWatchProbeAvailable) return null
   const unsubscribe = kit.subscribeWatchProbeResults((body) => {
+    sink.observe?.(body)
     const event = parsePairingEvent(body)
     if (event !== null) sink.pushEvent(event)
     else sink.receive(body)

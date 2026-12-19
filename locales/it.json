@@ -5505,6 +5505,7 @@
       "call": "Interfono · {{speaker}}",
       "someone": "Qualcuno",
       "hold": "Tieni premuto per parlare",
+      "reply": "Rispondi",
       "talking": "Stai parlando",
       "receiving": "{{speaker}} sta parlando",
       "busy": "Qualcuno sta già parlando",

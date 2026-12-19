@@ -28,6 +28,21 @@ final class WalkieChannel: NSObject {
   private static let channelKey = "push-kit.walkie.channel"
   private static let tokenKey = "push-kit.walkie.token"
   private static let dndKey = "push-kit.walkie.dnd"
+  private static let deviceIdKey = "push-kit.walkie.deviceId"
+  private static let installationKey = "push-kit.walkie.installationId"
+
+  /// This install's personal device on the hub, handed over by the app once it is registered. Nil before that: the hub
+  /// calls then refuse, visibly.
+  static var identity: WalkieIdentity? {
+    let id = UserDefaults.standard.integer(forKey: deviceIdKey)
+    guard id > 0, let installation = UserDefaults.standard.string(forKey: installationKey), !installation.isEmpty else { return nil }
+    return WalkieIdentity(deviceId: id, installationId: installation)
+  }
+
+  static func configure(deviceId: Int, installationId: String) {
+    UserDefaults.standard.set(deviceId, forKey: deviceIdKey)
+    UserDefaults.standard.set(installationId, forKey: installationKey)
+  }
 
   /// The Push to Talk background mode is the build's switch: the plugin writes it only when `walkie` is on.
   static var isEnabled: Bool {
@@ -73,7 +88,9 @@ final class WalkieChannel: NSObject {
 
   @MainActor private func makeEngine() -> WalkieEngine {
     if let engine = engine { return engine }
-    let engine = WalkieEngine(doNotDisturb: Self.doNotDisturb, transport: WalkieURLTransport(access: Self.access), access: Self.access)
+    let engine = WalkieEngine(
+      doNotDisturb: Self.doNotDisturb, transport: WalkieURLTransport(access: Self.access),
+      identity: { Self.identity }, access: Self.access)
     engine.onPhase = { [weak self] phase in self?.emit?("onWalkiePhase", ["phase": Self.name(phase)]) }
     engine.onEnd = { [weak self] end in self?.finished(end) }
     self.engine = engine
@@ -112,6 +129,15 @@ final class WalkieChannel: NSObject {
   }
 
   var isDoNotDisturb: Bool { Self.doNotDisturb }
+
+  /// Hold-to-reply: a talk to the device that spoke last.
+  @MainActor func replyTalk() {
+    guard let id = makeEngine().lastSpeakerDeviceId else {
+      log.warning("walkie: reply dropped, nobody has spoken")
+      return
+    }
+    startTalk(target: .device(id))
+  }
 
   @MainActor func targets() async -> [WalkieTargetEntry]? { await makeEngine().targets() }
 

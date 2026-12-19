@@ -221,6 +221,31 @@ describe('hub relay provider', () => {
   })
 })
 
+describe('hub relay provider: the walkie tokens (planning#1305)', () => {
+  const REF = { deviceId: '42', relayDeviceId: RELAY_ID, appAttestKeyId: 'attest-key' }
+  const WATCH = { voipToken: 'wv-1', publicKeyJwk: '{"kty":"EC"}', keyFingerprint: 'fp-w' }
+
+  it('hands the PushToTalk token and the watch registration to the relay, then to the hub as pttToken and watch', async () => {
+    const t = setup()
+    expect(await t.provider.setWalkieTokens(REF, { pttToken: 'ptt-1', watch: WATCH })).toEqual({ ok: true, hubId: 'hub-0001-aaaa' })
+    expect(t.relayCalls.find((c) => c.init.method === 'PATCH')?.init.body).toBe('{"pushToTalkToken":"ptt-1","watchVoipToken":"wv-1"}')
+    expect(t.hubCalls).toContainEqual(['updatePush', { deviceId: 42, installationId: 'install-1', pttToken: 'ptt-1', watch: WATCH }])
+  })
+
+  it('a channel that was left sends null at both', async () => {
+    const t = setup()
+    await t.provider.setWalkieTokens(REF, { pttToken: null, watch: null })
+    expect(t.relayCalls.find((c) => c.init.method === 'PATCH')?.init.body).toBe('{"pushToTalkToken":null,"watchVoipToken":null}')
+    expect(t.hubCalls).toContainEqual(['updatePush', { deviceId: 42, installationId: 'install-1', pttToken: null, watch: null }])
+  })
+
+  it('does not tell the hub about tokens the relay refused', async () => {
+    const t = setup({ challengeStatus: 503 })
+    expect(await t.provider.setWalkieTokens(REF, { pttToken: 'ptt-1', watch: null })).toEqual({ ok: false, reason: 'unreachable' })
+    expect(t.hubCalls.some(([name]) => name === 'updatePush')).toBe(false)
+  })
+})
+
 describe('hub relay provider: the call token (planning#972)', () => {
   const REF = { deviceId: '42', relayDeviceId: RELAY_ID, appAttestKeyId: 'attest-key' }
 

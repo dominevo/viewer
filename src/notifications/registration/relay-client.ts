@@ -69,6 +69,11 @@ export interface RelayClient {
    * The phone's CALL token (PushKit), by assertion; `null` withdraws it. A separate call from the alert token: the
    * relay takes it only on a PATCH, never on the registration (planning#972).
    */
+  /**
+   * Relay token kinds `pushtotalk` (the iPhone channel) and `watch-voip` (the watch). The patch body names them
+   * `pushToTalkToken` / `watchVoipToken`: a GUESS until the relay documents the field names.
+   */
+  setWalkieTokens(input: { relayDeviceId: string; appAttestKeyId: string; pushToTalkToken: string | null; watchVoipToken: string | null }): Promise<RelayResult<void>>
   setVoipToken(input: { relayDeviceId: string; appAttestKeyId: string; voipToken: string | null }): Promise<RelayResult<void>>
   revoke(input: { relayDeviceId: string; credential: string }): Promise<RelayResult<void>>
   /** Revoke with an App Attest assertion (no body), for a device whose credential was never kept. */
@@ -200,6 +205,9 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
 
     updateToken: ({ relayDeviceId, appAttestKeyId, apnsToken }) =>
       patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ apnsToken })),
+
+    setWalkieTokens: ({ relayDeviceId, appAttestKeyId, pushToTalkToken, watchVoipToken }) =>
+      patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ pushToTalkToken, watchVoipToken })),
 
     setVoipToken: ({ relayDeviceId, appAttestKeyId, voipToken }) =>
       patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ voipToken })),

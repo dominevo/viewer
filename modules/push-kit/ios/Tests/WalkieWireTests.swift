@@ -7,6 +7,8 @@ import XCTest
 final class WalkieWireTests: XCTestCase {
   private let hub = URL(string: "https://hub.example.test")!
 
+  private let me = WalkieIdentity(deviceId: 201, installationId: "inst-1")
+
   private func reply(_ json: String, status: Int = 200) -> WalkieReply {
     WalkieReply(status: status, data: Data(#"{"result":{"data":{"json":\#(json)}}}"#.utf8), hub: hub)
   }
@@ -14,14 +16,41 @@ final class WalkieWireTests: XCTestCase {
   // Calls
 
   func testStartCallNamesTheKindAndTheId() throws {
-    let device = try XCTUnwrap(JSONSerialization.jsonObject(with: WalkieWire.startCall(.device(101)).input) as? [String: Any])
+    let device = try XCTUnwrap(JSONSerialization.jsonObject(with: WalkieWire.startCall(.device(101), as: me).input) as? [String: Any])
     XCTAssertEqual(device["target"] as? [String: AnyHashable], ["kind": "device", "deviceId": 101])
-    let group = try XCTUnwrap(JSONSerialization.jsonObject(with: WalkieWire.startCall(.group(102)).input) as? [String: Any])
+    let group = try XCTUnwrap(JSONSerialization.jsonObject(with: WalkieWire.startCall(.group(102), as: me).input) as? [String: Any])
     XCTAssertEqual(group["target"] as? [String: AnyHashable], ["kind": "group", "groupId": 102])
   }
 
+  func testEveryCallCarriesTheCallersIdentityAndDndIsNamedDnd() throws {
+    func input(_ call: WalkieCall) throws -> [String: AnyHashable] {
+      try XCTUnwrap(JSONSerialization.jsonObject(with: call.input) as? [String: AnyHashable])
+    }
+    let identity: [String: AnyHashable] = ["deviceId": 201, "installationId": "inst-1"]
+    XCTAssertEqual(try input(WalkieWire.targetsCall(as: me)), identity)
+    XCTAssertEqual(try input(WalkieWire.releaseCall(sessionId: "s-1", as: me)), identity.merging(["sessionId": "s-1"]) { a, _ in a })
+    XCTAssertEqual(try input(WalkieWire.dndCall(true, as: me)), identity.merging(["dnd": true]) { a, _ in a })
+    XCTAssertEqual(try input(WalkieWire.startCall(.device(101), as: me))["installationId"], "inst-1")
+  }
+
+  func testAHubWithoutAnIdentityRefusesEveryCallBeforeTheWire() async {
+    final class Spy: WalkieTransport, @unchecked Sendable {
+      var sent = 0
+      func send(_ call: WalkieCall) async -> WalkieReply { sent += 1; return WalkieReply(status: 0) }
+    }
+    let spy = Spy()
+    let hub = WalkieHub(transport: spy, identity: { nil })
+    let started = await hub.start(.device(101))
+    XCTAssertEqual(started, .failed("no registered device"))
+    let targets = await hub.targets()
+    XCTAssertNil(targets)
+    let released = await hub.release(sessionId: "s-1")
+    XCTAssertFalse(released)
+    XCTAssertEqual(spy.sent, 0)
+  }
+
   func testAMutationIsAPostWithTheEnvelopeAndTheBearer() throws {
-    let request = try XCTUnwrap(WalkieWire.urlRequest(hub: hub, token: "tok", call: WalkieWire.startCall(.device(101))))
+    let request = try XCTUnwrap(WalkieWire.urlRequest(hub: hub, token: "tok", call: WalkieWire.startCall(.device(101), as: me)))
     XCTAssertEqual(request.httpMethod, "POST")
     XCTAssertEqual(request.url?.path, "/trpc/personalDeviceApp.walkieStart")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
@@ -30,7 +59,7 @@ final class WalkieWireTests: XCTestCase {
   }
 
   func testAQueryCarriesItsInputInTheUrlAndTheCredentialOnlyInTheHeader() throws {
-    let request = try XCTUnwrap(WalkieWire.urlRequest(hub: hub, token: "tok", call: WalkieWire.targetsCall()))
+    let request = try XCTUnwrap(WalkieWire.urlRequest(hub: hub, token: "tok", call: WalkieWire.targetsCall(as: me)))
     XCTAssertEqual(request.httpMethod, "GET")
     XCTAssertTrue(request.url?.absoluteString.contains("walkieTargets?input=") == true)
     XCTAssertFalse(request.url?.absoluteString.contains("tok") == true)
@@ -38,7 +67,7 @@ final class WalkieWireTests: XCTestCase {
   }
 
   func testAClearTextHubGetsNoRequest() {
-    XCTAssertNil(WalkieWire.urlRequest(hub: URL(string: "http://hub.example.test")!, token: "t", call: WalkieWire.targetsCall()))
+    XCTAssertNil(WalkieWire.urlRequest(hub: URL(string: "http://hub.example.test")!, token: "t", call: WalkieWire.targetsCall(as: me)))
   }
 
   // Start
@@ -81,14 +110,21 @@ final class WalkieWireTests: XCTestCase {
 
   // Targets
 
-  func testTargetsAreReadFromEitherShapeAndTheMalformedAreSkipped() {
-    let nested = reply(#"{"targets":[{"target":{"kind":"device","deviceId":101},"name":"Kitchen"},{"target":{"kind":"group","groupId":102},"name":"Family"},{"name":"No target"},{"target":{"kind":"device","deviceId":103},"name":" "}]}"#)
+  func testTargetsAreReadFromDevicesAndGroupsOnlyAndTheMalformedAreSkipped() {
+    let body = reply(#"{"devices":[{"deviceId":101,"name":"Kitchen","ownerName":"Anna","available":true},{"deviceId":103,"name":"Hall","ownerName":"Bruno","available":false,"reason":"dnd"},{"name":"No id","available":true},{"deviceId":104,"name":" ","available":true}],"groups":[{"groupId":102,"name":"Family","memberCount":3}]}"#)
     XCTAssertEqual(
-      WalkieWire.decodeTargets(nested),
-      [WalkieTargetEntry(target: .device(101), name: "Kitchen"), WalkieTargetEntry(target: .group(102), name: "Family")])
-    let flat = reply(#"[{"kind":"device","deviceId":101,"name":"Kitchen"}]"#)
-    XCTAssertEqual(WalkieWire.decodeTargets(flat), [WalkieTargetEntry(target: .device(101), name: "Kitchen")])
+      WalkieWire.decodeTargets(body),
+      [
+        WalkieTargetEntry(target: .group(102), name: "Family"),
+        WalkieTargetEntry(target: .device(101), name: "Kitchen", ownerName: "Anna", available: true),
+        WalkieTargetEntry(target: .device(103), name: "Hall", ownerName: "Bruno", available: false),
+      ])
     XCTAssertNil(WalkieWire.decodeTargets(WalkieReply(status: 500, data: Data(), hub: hub)))
+  }
+
+  func testTheGuessedTargetShapesAreNoLongerRead() {
+    XCTAssertNil(WalkieWire.decodeTargets(reply(#"[{"kind":"device","deviceId":101,"name":"Kitchen"}]"#)))
+    XCTAssertNil(WalkieWire.decodeTargets(reply(#"{"targets":[{"target":{"kind":"device","deviceId":101},"name":"Kitchen"}]}"#)))
   }
 
   // The push
@@ -115,6 +151,7 @@ final class WalkieWireTests: XCTestCase {
     XCTAssertEqual(voice.sessionId, "s-1")
     XCTAssertEqual(voice.speakerName, "Anna")
     XCTAssertEqual(voice.targetName, "Family")
+    XCTAssertEqual(voice.fromDeviceId, 101)
     XCTAssertEqual(voice.listenURL.absoluteString, "wss://hub.example.test/addon/personal-devices/walkie/s-1/listen?lt=tok-1")
   }
 

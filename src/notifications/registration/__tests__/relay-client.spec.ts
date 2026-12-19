@@ -273,6 +273,19 @@ describe('relay client: revoke with the credential', () => {
   })
 })
 
+describe('relay client: the walkie tokens (planning#1305)', () => {
+  it('PATCHes both tokens under an assertion, null withdrawing', async () => {
+    const t = setup([
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 200, body: { status: 'ok' } },
+    ])
+    const input = { relayDeviceId: REGISTERED.relayDeviceId, appAttestKeyId: 'KEY-ID+/=' }
+    expect(await t.client.setWalkieTokens({ ...input, pushToTalkToken: 'ab', watchVoipToken: null })).toEqual({ ok: true, value: undefined })
+    expect(t.calls[1]?.init.method).toBe('PATCH')
+    expect(t.calls[1]?.init.body).toBe('{"pushToTalkToken":"ab","watchVoipToken":null}')
+  })
+})
+
 describe('relay client: the call token (planning#972)', () => {
   const PATH = `/api/v1/relay/devices/${REGISTERED.relayDeviceId}`
 

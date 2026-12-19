@@ -27,7 +27,8 @@ import { createPersonalDeviceIdentity } from './device-identity.js'
 import { capQuery } from '../../data/cap-query.js'
 import { createHubPushApi } from './hub-push-calls.js'
 import { createHubRelayProvider } from './hub-relay-provider.js'
-import type { PushRegistrationProvider } from './provider.js'
+import type { PushRegistrationProvider, PushWalkieTokens } from './provider.js'
+import { readWalkieTokens } from './walkie-tokens.js'
 import { retryRemovedHubRevokes, revokeOnRemove, type RemovedHubDeps } from './removed-hub-revoke.js'
 import { createRemovedHubSession } from './removed-hub-wire.js'
 import { selectRegistrationProvider } from './provider-selection.js'
@@ -82,6 +83,9 @@ function parseMeta(parsed: unknown): LegacyRegistrationMeta | null {
     appAttestKeyId: optionalString(parsed, 'appAttestKeyId'),
     ...(Reflect.get(parsed, 'keySlot') === 'legacy' ? { keySlot: 'legacy' as const } : {}),
     voipToken: optionalString(parsed, 'voipToken'),
+    pttToken: optionalString(parsed, 'pttToken'),
+    watchVoipToken: optionalString(parsed, 'watchVoipToken'),
+    watchKeyFingerprint: optionalString(parsed, 'watchKeyFingerprint'),
     hubId: optionalString(parsed, 'hubId'),
     refusedBy: stringList(Reflect.get(parsed, 'refusedBy')),
   }
@@ -289,6 +293,16 @@ export async function resolveRegistrationProvider(): Promise<PushRegistrationPro
   })
 }
 
+/** The walkie's tokens: none (and so withdrawn) on a binary without the module. */
+async function readWalkie(): Promise<PushWalkieTokens> {
+  try {
+    const kit = await import('dominevo-push-kit')
+    return await readWalkieTokens(kit, AsyncStorage)
+  } catch {
+    return { pttToken: null, watch: null }
+  }
+}
+
 /** The PushKit call token, or null: a binary without the ring, a build with it switched off, or none handed out yet. */
 async function readVoipToken(): Promise<string | null> {
   try {
@@ -371,6 +385,23 @@ function refreshBucketCacheFromHub(): Promise<void> {
   return bucketCacheRefresher.refresh()
 }
 
+/** The registration is kept: refresh the bucket cache, and hand the walkie channel the device it calls the hub as. */
+async function afterRegistered(hubKey: string): Promise<void> {
+  await configureWalkieIdentity(hubKey).catch((e: unknown) => {
+    log.warn('notifications', 'walkie identity could not be handed over', { error: e instanceof Error ? e.message : String(e) })
+  })
+  await refreshBucketCacheFromHub()
+}
+
+async function configureWalkieIdentity(hubKey: string): Promise<void> {
+  const meta = await metaStore.load(hubKey)
+  const deviceId = Number(meta?.deviceId)
+  if (!Number.isInteger(deviceId) || deviceId <= 0) return
+  const kit = await import('dominevo-push-kit')
+  if (!kit.isWalkieAvailable) return
+  await kit.configureWalkie({ deviceId, installationId: await createPersonalDeviceIdentity().installationId() })
+}
+
 let coordinator: RegistrationCoordinator | null = null
 
 function getCoordinator(): RegistrationCoordinator {
@@ -387,13 +418,14 @@ function getCoordinator(): RegistrationCoordinator {
       return (await fetchAndStorePushToken().catch(() => null)) ?? (await getPushToken())
     },
     readCallToken: readVoipToken,
+    readWalkieTokens: readWalkie,
     appId: Constants.expoConfig?.ios?.bundleIdentifier ?? '',
     // the native binary's version, so the hub learns a native upgrade (planning#1172)
     appVersion: () => createPersonalDeviceIdentity().describe().appVersion,
     // the name the operator confirmed on the first-run screen wins: `register` would otherwise rename the record
     deviceName: () => chosenDeviceName() ?? defaultDeviceName(),
     onState: (state, hubKey) => useRegistrationStatus.setState({ state, hubKey }),
-    afterRegistered: refreshBucketCacheFromHub,
+    afterRegistered: afterRegistered,
     onError: (message, error) => {
       log.warn('notifications', message, { error: error instanceof Error ? error.message : String(error) })
     },

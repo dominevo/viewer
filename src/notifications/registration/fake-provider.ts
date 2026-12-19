@@ -1,6 +1,7 @@
 import type {
   ExtensionCredential,
   PushCallTokenResult,
+  PushWalkieTokens,
   PushRegisterResult,
   PushRegistrationFailure,
   PushRegistrationProvider,
@@ -9,7 +10,7 @@ import type {
   PushUnregisterResult,
 } from './provider.js'
 
-export type FakeProviderCall = 'register' | 'updateToken' | 'rotateKey' | 'unregister' | 'confirmOwnership' | 'setCallToken'
+export type FakeProviderCall = 'register' | 'updateToken' | 'rotateKey' | 'unregister' | 'confirmOwnership' | 'setCallToken' | 'setWalkieTokens'
 
 /** Deterministic provider for specs and the dev-only switch. It never leaves the process. */
 export class FakeRegistrationProvider implements PushRegistrationProvider {
@@ -60,6 +61,13 @@ export class FakeRegistrationProvider implements PushRegistrationProvider {
   async updateToken(ref: PushRegistrationRef, apnsToken: string): Promise<PushUnregisterResult> {
     this.tokenUpdates.push({ ref, apnsToken })
     return this.failureFor('updateToken') ?? { ok: true }
+  }
+
+  readonly walkieTokens: Array<{ ref: PushRegistrationRef; tokens: PushWalkieTokens }> = []
+
+  async setWalkieTokens(ref: PushRegistrationRef, tokens: PushWalkieTokens): Promise<PushCallTokenResult> {
+    this.walkieTokens.push({ ref, tokens })
+    return this.failureFor('setWalkieTokens') ?? { ok: true, hubId: 'fake-hub' }
   }
 
   async setCallToken(ref: PushRegistrationRef, voipToken: string | null): Promise<PushCallTokenResult> {
