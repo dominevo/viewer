@@ -250,7 +250,7 @@ final class ControlsCoordinator {
       let enabled = chip.isEnabled && !degraded
       return RenderedChip(
         key: chip.key, title: chip.title, actionLine: line,
-        paint: ControlChipPaint.paint(of: chip, icon: iconName(for: chip), busy: busy, enabled: enabled),
+        paint: ControlChipPaint.paint(of: chip, icon: iconName(for: chip), busy: busy, enabled: enabled, armed: armed),
         category: ControlCategory.of(chip.family), rawState: chip.rawState,
         guarded: chip.isGuarded, enabled: enabled, armed: armed, busy: busy)
     }

@@ -82,10 +82,14 @@ public struct GlyphPaint: Equatable {
   public let badge: Badge?
   /// A tap on the glyph does something (runs, asks, or hands to the phone).
   public let tappable: Bool
+  /// The control waits for its second tap (a guarded one): drawn as an accent outline.
+  public let armed: Bool
 
   public init(
-    fill: Fill, tone: GlyphTone, icon: String, spinner: Bool, motion: GlyphAnimation, badge: Badge?, tappable: Bool
+    fill: Fill, tone: GlyphTone, icon: String, spinner: Bool, motion: GlyphAnimation, badge: Badge?, tappable: Bool,
+    armed: Bool = false
   ) {
+    self.armed = armed
     self.fill = fill
     self.tone = tone
     self.icon = icon
@@ -101,12 +105,14 @@ public enum GlyphRule {
   public static let offlineIcon = "wifi-off"
   public static let offlineState = "offline"
   public static let unknownState = "unknown"
+  public static let offState = "off"
 
   /// `state`: the device's raw state ("on", "off", "unknown", "offline"…). `hasPrimary`: it has a primary action.
   /// `busy`: a run is in flight, or pending until the hub confirms it. `actionable`: a tap would do something.
+  /// `armed`: the control waits for its second tap.
   public static func paint(
     state: String, tone: GlyphTone, hasPrimary: Bool, icon: String, guarded: Bool, animation: GlyphAnimation = .none,
-    busy: Bool, actionable: Bool
+    busy: Bool, actionable: Bool, armed: Bool = false
   ) -> GlyphPaint {
     if state == offlineState {
       return GlyphPaint(
@@ -117,9 +123,16 @@ public enum GlyphRule {
       return GlyphPaint(
         fill: .dashed, tone: .muted, icon: icon, spinner: busy, motion: .none, badge: nil, tappable: false)
     }
-    // An off device wears its catalog `-off` sibling when the build-time pairing has one; the hub sends one icon key,
-    // never a per-state one.
-    let drawn = tone == .muted ? CatalogIcons.offVariants[icon] ?? icon : icon
+    // Waiting for its second tap: an outline in the accent, the base icon, still a button.
+    if armed {
+      return GlyphPaint(
+        fill: .outline, tone: .primary, icon: icon, spinner: busy, motion: .none, badge: guarded ? .lock : nil,
+        tappable: actionable && !busy, armed: true)
+    }
+    // A device that is OFF in the toggle sense (an on/off primary and the state "off") wears its catalog `-off` sibling
+    // when the build-time pairing has one; the hub sends one icon key, never a per-state one. A sensor that is merely
+    // idle keeps its base icon, outline only.
+    let drawn = hasPrimary && state == offState ? CatalogIcons.offVariants[icon] ?? icon : icon
     return GlyphPaint(
       fill: !hasPrimary || tone == .muted ? .outline : .solid, tone: tone, icon: drawn, spinner: busy,
       motion: busy ? .none : animation, badge: guarded ? .lock : nil, tappable: actionable && !busy)
@@ -147,11 +160,12 @@ public enum GlyphRule {
 public enum ControlChipPaint {
   /// `icon`: the catalog key the extension resolved for the chip (the phone's pick, the hub's `ik`, or the neutral
   /// one). `busy`: a run is in flight or settling. `enabled`: the cell can be tapped at all.
-  public static func paint(of chip: ControlChip, icon: String, busy: Bool, enabled: Bool) -> GlyphPaint {
+  public static func paint(of chip: ControlChip, icon: String, busy: Bool, enabled: Bool, armed: Bool = false) -> GlyphPaint {
     let category = ControlCategory.of(chip.family)
     let lit = category.isLit(state: chip.rawState)
     return GlyphRule.paint(
       state: chip.rawState ?? "", tone: lit ? GlyphTone(role: category.role(state: chip.rawState)) : .muted,
-      hasPrimary: chip.isEnabled, icon: icon, guarded: chip.isGuarded, busy: busy, actionable: enabled && !busy)
+      hasPrimary: chip.isEnabled, icon: icon, guarded: chip.isGuarded, busy: busy, actionable: enabled && !busy,
+      armed: armed)
   }
 }

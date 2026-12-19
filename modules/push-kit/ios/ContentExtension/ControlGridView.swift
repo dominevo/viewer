@@ -23,6 +23,10 @@ struct RenderedChip: Equatable {
 /// Lit, the tile takes its category's colour (planning#1350); the palette is the shared one in `Core`.
 private final class ControlCell: UIControl {
   private static let glyphSize: CGFloat = 36
+  private static let leadingInset: CGFloat = 10
+  private static let trailingInset: CGFloat = 8
+  private static let textGap: CGFloat = 10
+  private static let verticalInset: CGFloat = 8
   /// The category colour over the surface when lit, and at what alpha its border draws.
   private static let litFill = 0.22
   private static let litBorderAlpha: CGFloat = 0.55
@@ -42,8 +46,8 @@ private final class ControlCell: UIControl {
     nameLabel.numberOfLines = 0
     actionLabel.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 11))
     actionLabel.adjustsFontForContentSizeCategory = true
-    actionLabel.numberOfLines = 1
-    actionLabel.lineBreakMode = .byTruncatingTail
+    // "Tap again to confirm" and the unlock line are shown whole too; the grid grows its row for them.
+    actionLabel.numberOfLines = 0
 
     let texts = UIStackView(arrangedSubviews: [nameLabel, actionLabel])
     texts.axis = .vertical
@@ -54,11 +58,11 @@ private final class ControlCell: UIControl {
       addSubview(item)
     }
     NSLayoutConstraint.activate([
-      glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+      glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ControlCell.leadingInset),
       glyph.centerYAnchor.constraint(equalTo: centerYAnchor),
-      texts.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 4),
-      texts.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: 10),
-      texts.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+      texts.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: ControlCell.verticalInset),
+      texts.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: ControlCell.textGap),
+      texts.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -ControlCell.trailingInset),
       texts.centerYAnchor.constraint(equalTo: centerYAnchor),
     ])
   }
@@ -109,6 +113,16 @@ private final class ControlCell: UIControl {
     actionLabel.textColor = chip.armed ? PaletteColors.primary : PaletteColors.foregroundMuted
     backgroundColor = fill.resolvedColor(with: traitCollection)
     layer.borderColor = border.resolvedColor(with: traitCollection).cgColor
+  }
+
+  /// The height this cell needs at `width`: the glyph's side or the name over the action line, whichever is taller, with
+  /// a little air above and below. The grid takes the tallest cell of a row (never below its base row).
+  func requiredHeight(width: CGFloat) -> CGFloat {
+    let textWidth = max(0, width - ControlCell.leadingInset - ControlCell.glyphSize - ControlCell.textGap - ControlCell.trailingInset)
+    let room = CGSize(width: textWidth, height: .greatestFiniteMagnitude)
+    var text = nameLabel.sizeThatFits(room).height
+    if !actionLabel.isHidden { text += 1 + actionLabel.sizeThatFits(room).height }
+    return ceil(max(text, ControlCell.glyphSize) + 2 * ControlCell.verticalInset)
   }
 
   override func didMoveToWindow() {
@@ -196,8 +210,18 @@ final class ControlGridView: UIView {
     ControlGrid.height(count: 1, width: Double(width), rowHeight: rowHeight)
   }
 
+  /// Each row is as tall as its tallest cell needs for its whole name and action line (never cut), and never below the
+  /// 64 pt base row (scaled with Dynamic Type): with short names this is exactly the fixed grid, so nothing jumps.
+  private func measuredRowHeights(width: CGFloat) -> [Double] {
+    let columns = ControlGrid.columns(width: Double(width))
+    let cellWidth = ControlGrid.cellWidth(width: Double(width), columns: columns)
+    return ControlGrid.rowHeights(
+      cellHeights: cells.map { Double($0.requiredHeight(width: CGFloat(cellWidth))) }, width: Double(width),
+      minimum: rowHeight)
+  }
+
   private func gridHeight(width: CGFloat) -> CGFloat {
-    CGFloat(ControlGrid.height(count: cells.count, width: Double(width), rowHeight: rowHeight))
+    CGFloat(ControlGrid.height(rowHeights: measuredRowHeights(width: width)))
   }
 
   override func traitCollectionDidChange(_ previous: UITraitCollection?) {
@@ -213,12 +237,18 @@ final class ControlGridView: UIView {
     let width = Double(bounds.width)
     let columns = ControlGrid.columns(width: width)
     let cellWidth = CGFloat(ControlGrid.cellWidth(width: width, columns: columns))
+    let heights = measuredRowHeights(width: bounds.width)
+    var rowTop = CGFloat(ControlGrid.verticalPadding)
+    var rowTops: [CGFloat] = []
+    for height in heights {
+      rowTops.append(rowTop)
+      rowTop += CGFloat(height + ControlGrid.rowGap)
+    }
     for (index, cell) in cells.enumerated() {
       let row = index / columns, column = index % columns
       cell.frame = CGRect(
         x: CGFloat(ControlGrid.horizontalPadding) + CGFloat(column) * (cellWidth + CGFloat(ControlGrid.columnGap)),
-        y: CGFloat(ControlGrid.verticalPadding) + CGFloat(row) * CGFloat(rowHeight + ControlGrid.rowGap),
-        width: cellWidth, height: CGFloat(rowHeight))
+        y: rowTops[row], width: cellWidth, height: CGFloat(heights[row]))
     }
     let top = gridHeight(width: bounds.width)
     messageLabel.frame = CGRect(x: CGFloat(ControlGrid.horizontalPadding) - 4, y: top, width: bounds.width, height: messageHeight)

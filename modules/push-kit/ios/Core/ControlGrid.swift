@@ -28,6 +28,21 @@ public enum ControlGrid {
     return max(0, usable / Double(columns))
   }
 
+  /// The height of each row when a cell's own text may need more than the base row (planning#1382: the whole name is
+  /// shown, never cut): a row is as tall as its tallest cell, never below `minimum`. `cellHeights` is in cell order.
+  public static func rowHeights(cellHeights: [Double], width: Double, minimum: Double) -> [Double] {
+    let perRow = columns(width: width)
+    return stride(from: 0, to: cellHeights.count, by: perRow).map { start in
+      max(minimum, cellHeights[start..<min(start + perRow, cellHeights.count)].max() ?? minimum)
+    }
+  }
+
+  /// Height of a grid whose rows have the given heights; 0 when there are none.
+  public static func height(rowHeights: [Double]) -> Double {
+    guard !rowHeights.isEmpty else { return 0 }
+    return rowHeights.reduce(0, +) + Double(rowHeights.count - 1) * rowGap + 2 * verticalPadding
+  }
+
   /// Height of the grid for `count` cells; 0 when there are none (the grid is hidden then).
   public static func height(count: Int, width: Double, rowHeight: Double = ControlGrid.rowHeight) -> Double {
     guard count > 0 else { return 0 }

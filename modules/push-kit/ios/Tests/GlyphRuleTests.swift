@@ -36,6 +36,28 @@ final class GlyphRuleTests: XCTestCase {
     XCTAssertEqual(paint("off", tone: .muted, icon: "bell-ring").icon, "bell-ring")
   }
 
+  func testAnIdleMutedSensorKeepsItsBaseIconAndOnlyAToggleThatIsOffWearsTheOffVariant() {
+    // `bell` has a `bell-off` sibling, so only the rule keeps the sensor on the base icon.
+    XCTAssertEqual(CatalogIcons.offVariants["bell"], "bell-off")
+    XCTAssertEqual(paint("idle", tone: .muted, hasPrimary: false, icon: "bell", actionable: false).icon, "bell")
+    XCTAssertEqual(paint("off", tone: .muted, hasPrimary: false, icon: "bell", actionable: false).icon, "bell")
+    // A muted device with a primary whose state is not "off" (idle, closed) is not an off toggle either.
+    XCTAssertEqual(paint("idle", tone: .muted, icon: "bell").icon, "bell")
+    XCTAssertEqual(paint("off", tone: .muted, icon: "lightbulb").icon, "lightbulb-off")
+  }
+
+  func testAnArmedControlIsAnAccentOutlineThatStaysAButton() {
+    let armed = GlyphRule.paint(
+      state: "locked", tone: .success, hasPrimary: true, icon: "lock", guarded: true, busy: false, actionable: true,
+      armed: true)
+    XCTAssertTrue(armed.armed)
+    XCTAssertEqual(armed.fill, .outline)
+    XCTAssertEqual(armed.tone, .primary)
+    XCTAssertEqual(armed.badge, .lock)
+    XCTAssertTrue(armed.tappable)
+    XCTAssertFalse(paint().armed)
+  }
+
   func testUnknownIsDashedMutedAndInert() {
     let unknown = paint("unknown", tone: .warning)
     XCTAssertEqual(unknown.fill, .dashed)
@@ -118,6 +140,13 @@ final class ControlChipPaintTests: XCTestCase {
     XCTAssertEqual(locked.badge, .lock)
     XCTAssertEqual(locked.tone, .success)
     XCTAssertEqual(paint(chip(family: "lock", state: "unlocked", icon: "lock")).tone, .danger)
+  }
+
+  func testAnArmedChipPaintsTheArmedOutline() {
+    let armed = ControlChipPaint.paint(
+      of: chip(family: "lock", state: "locked", icon: "lock"), icon: "lock", busy: false, enabled: true, armed: true)
+    XCTAssertTrue(armed.armed)
+    XCTAssertEqual(armed.tone, .primary)
   }
 
   func testABusyOrDisabledChipIsNotTappable() {

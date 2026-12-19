@@ -13,6 +13,18 @@ final class ControlGridTests: XCTestCase {
     XCTAssertEqual(ControlGrid.cellWidth(width: 390, columns: 2), (390 - 28 - 10) / 2, accuracy: 0.001)
   }
 
+  func testARowGrowsToItsTallestCellAndNeverBelowTheMinimum() {
+    let heights = ControlGrid.rowHeights(cellHeights: [40, 120, 64, 70, 200], width: 390, minimum: 64)
+    XCTAssertEqual(heights, [120, 70, 200])
+    XCTAssertEqual(ControlGrid.rowHeights(cellHeights: [10, 20], width: 390, minimum: 64), [64])
+    XCTAssertEqual(ControlGrid.height(rowHeights: [120, 70, 200]), 390 + 2 * 6 + 8)
+    // With every cell within the minimum the measured grid is exactly the fixed one: nothing jumps.
+    XCTAssertEqual(
+      ControlGrid.height(rowHeights: ControlGrid.rowHeights(cellHeights: [30, 50, 64], width: 390, minimum: 64)),
+      ControlGrid.height(count: 3, width: 390))
+    XCTAssertEqual(ControlGrid.height(rowHeights: []), 0)
+  }
+
   func testHeightCountsWrappedRows() {
     XCTAssertEqual(ControlGrid.height(count: 0, width: 390), 0)
     XCTAssertEqual(ControlGrid.height(count: 2, width: 390), 64 + 8)
