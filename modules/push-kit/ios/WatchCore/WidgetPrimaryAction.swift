@@ -35,6 +35,16 @@ public enum WidgetPrimaryAction {
     case needsApp
     case refused(WatchRunRefusal)
     case unavailable
+
+    /// The flag form: what is kept for the app's diagnostics.
+    public var flag: (outcome: WidgetActionOutcomeFlag.Outcome, reason: String?) {
+      switch self {
+      case .done: return (.done, nil)
+      case .needsApp: return (.needsApp, nil)
+      case .refused(let reason): return (.refused, reason.rawValue)
+      case .unavailable: return (.unavailable, nil)
+      }
+    }
   }
 
   /// The device's tile as the hub shows it to this credential; nil when it cannot be read or is not visible.

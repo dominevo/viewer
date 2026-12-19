@@ -69,8 +69,8 @@ struct DesignEntry: TimelineEntry {
   }
 }
 
-/// The hub credential a widget reads with: the slot the app wrote the designs for, else the first usable one. Read
-/// only. A refused credential is acted on like the other extensions do (the slot, never the app's session).
+/// The hub credential a widget reads with: the slot the app wrote the designs for (and never another hub's when that
+/// one has none usable), else, for an unstamped list, the first usable one. Read only. A refused credential is acted on like the other extensions do (the slot, never the app's session).
 enum DesignHub {
   struct Access {
     let credentials: ApiCredentials
@@ -151,8 +151,16 @@ struct RunPrimaryActionIntent: AppIntent {
 
   func perform() async throws -> some IntentResult {
     let list = WidgetDesignStore.appGroup()?.load()
+    // A list stamped for a hub runs only with that hub's credential; without one nothing runs (no other hub's).
+    let outcome: WidgetPrimaryAction.Outcome
     if let access = DesignHub.access(preferredSlot: list?.slot) {
-      _ = await WidgetPrimaryAction.run(deviceId: deviceId, credentials: access.credentials, http: URLSessionHTTP())
+      outcome = await WidgetPrimaryAction.run(deviceId: deviceId, credentials: access.credentials, http: URLSessionHTTP())
+    } else {
+      outcome = .unavailable
+    }
+    // Kept for the app's diagnostics: a tap that did nothing says why.
+    if let config = try? PushKitConfig.load(), let flag = WidgetActionOutcomeFlag(config: config) {
+      flag.set(outcome.flag.outcome, reason: outcome.flag.reason)
     }
     WidgetCenter.shared.reloadTimelines(ofKind: DominevoDesignWidget.kind)
     return .result()

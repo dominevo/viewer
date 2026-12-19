@@ -99,6 +99,8 @@ interface PushKitNative {
   writeControlIcons?(record: { hubKey: string; picks: ControlIconPicks }): Promise<void>
   /** Absent on a binary built before the design widget existed. */
   writeWidgetDesigns?(json: string, hubKey: string | null): Promise<void>
+  /** Absent on a binary built before the design widget existed. */
+  readWidgetActionOutcome?(): Promise<WidgetActionOutcome | null>
   /** Absent on a binary built before bucket images existed. */
   writeBucketImage?(hash: string, base64: string): Promise<void>
   listBucketImages?(): Promise<string[]>
@@ -358,6 +360,34 @@ export async function writeControlIcons(hubKey: string, picks: ControlIconPicks)
 export async function writeWidgetDesigns(json: string, hubKey: string | null): Promise<void> {
   if (native === null || typeof native.writeWidgetDesigns !== 'function') return
   await native.writeWidgetDesigns(json, hubKey)
+}
+
+/** Why a design write was refused: the exception name the native side throws. */
+export type WidgetDesignWriteFailure = 'decode' | 'save' | 'no-app-group'
+
+const WIDGET_DESIGN_FAILURES: Readonly<Record<string, WidgetDesignWriteFailure>> = {
+  ERR_WIDGET_DESIGNS_DECODE: 'decode',
+  ERR_WIDGET_DESIGNS_SAVE: 'save',
+  ERR_WIDGET_DESIGNS_NO_APP_GROUP: 'no-app-group',
+}
+
+/** The reason a `writeWidgetDesigns` rejection carries, or null for any other error. */
+export function widgetDesignWriteFailure(error: unknown): WidgetDesignWriteFailure | null {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? (error as { code?: unknown }).code : null
+  return typeof code === 'string' ? (WIDGET_DESIGN_FAILURES[code] ?? null) : null
+}
+
+/** What the last primary action a widget ran came to; null when none ran or the binary has no widget. */
+export interface WidgetActionOutcome {
+  readonly outcome: 'done' | 'needs-app' | 'refused' | 'unavailable'
+  /** The hub's refusal reason, `refused` only. */
+  readonly reason: string | null
+  readonly at: number
+}
+
+export async function readWidgetActionOutcome(): Promise<WidgetActionOutcome | null> {
+  if (native === null || typeof native.readWidgetActionOutcome !== 'function') return null
+  return (await native.readWidgetActionOutcome()) ?? null
 }
 
 /** The bucket images on the device (content hashes); empty on a binary without them. */

@@ -3,7 +3,23 @@ import ExpoNotifications
 import Foundation
 import WidgetKit
 
-enum WidgetDesignWriteError: Error { case refused }
+/// Why the widget designs were not written; the JS side receives the code as the exception name.
+enum WidgetDesignWriteError: Error {
+  /// The list is not one this build can decode.
+  case decode
+  /// The App Group file could not be written.
+  case save
+  /// The bundle has no App Group container.
+  case noAppGroup
+
+  var exception: Exception {
+    switch self {
+    case .decode: return Exception(name: "ERR_WIDGET_DESIGNS_DECODE", description: "the widget design list cannot be decoded")
+    case .save: return Exception(name: "ERR_WIDGET_DESIGNS_SAVE", description: "the widget design list cannot be saved")
+    case .noAppGroup: return Exception(name: "ERR_WIDGET_DESIGNS_NO_APP_GROUP", description: "the app has no App Group container")
+    }
+  }
+}
 
 /// `hubKey` names the server the key and registration belong to; absent means the legacy slot of an earlier build.
 struct RotateOptions: Record {
@@ -122,11 +138,10 @@ public final class PushKitModule: Module {
     // App Group file, stamped with the slot of the hub they belong to, and the widget timelines are reloaded. A list this
     // build cannot decode is refused (the file keeps the last good one).
     AsyncFunction("writeWidgetDesigns") { (json: String, hubKey: String?) throws in
-      guard let list = WidgetDesignList.decode(Data(json.utf8)), let store = WidgetDesignStore.appGroup() else {
-        throw WidgetDesignWriteError.refused
-      }
+      guard let store = WidgetDesignStore.appGroup() else { throw WidgetDesignWriteError.noAppGroup.exception }
+      guard let list = WidgetDesignList.decode(Data(json.utf8)) else { throw WidgetDesignWriteError.decode.exception }
       let stamped = WidgetDesignList(version: list.version, designs: list.designs, slot: Self.slot(hubKey).id)
-      guard store.save(stamped) else { throw WidgetDesignWriteError.refused }
+      guard store.save(stamped) else { throw WidgetDesignWriteError.save.exception }
       WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -191,7 +206,21 @@ public final class PushKitModule: Module {
         // One server's slot: the others keep decrypting.
         try RegistrationStore(config: config, slot: Self.slot(options?.hubKey)).clear()
         ControlIconPicks(config: config)?.clear(slot: Self.slot(options?.hubKey))
+        // The designs written for this hub go with its credential; another hub's list is left alone.
+        let slot = Self.slot(options?.hubKey)
+        if let store = WidgetDesignStore.appGroup(), store.load().slot == slot.id {
+          if store.save(WidgetDesignList(designs: [])) { WidgetCenter.shared.reloadAllTimelines() }
+        }
       }
+    }
+
+    // What the last primary action a widget ran came to (outcome, hub refusal reason, epoch ms), or nil: none yet.
+    AsyncFunction("readWidgetActionOutcome") { () throws -> [String: Any]? in
+      let config = try Self.config()
+      guard let record = WidgetActionOutcomeFlag(config: config)?.read() else { return nil }
+      return [
+        "outcome": record.outcome.rawValue, "reason": record.reason as Any, "at": record.at.timeIntervalSince1970 * 1000,
+      ]
     }
 
     AsyncFunction("readDecryptionFailure") { () throws -> [String: Any]? in

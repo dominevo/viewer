@@ -123,17 +123,41 @@ final class WidgetValueWireTests: XCTestCase {
     XCTAssertEqual(seen.first?.1, "tok")
   }
 
-  func testTheDesignsSlotIsTriedFirstThenHubSlotsThenLegacy() {
+  func testAStampedSlotUsesOnlyItsOwnCredentialAndAnUnstampedListTakesHubSlotsThenLegacy() {
     let mine = PushSlot(id: "aaaa"), other = PushSlot(id: "bbbb")
     let live: (PushSlot) -> ApiCredentials? = { _ in self.credentials }
     XCTAssertEqual(
       WidgetCredentialPick.pick(preferred: other, slots: [.legacy, mine, other], read: live, now: now)?.slot, other)
     XCTAssertEqual(WidgetCredentialPick.pick(preferred: nil, slots: [.legacy, mine, other], read: live, now: now)?.slot, mine)
     let onlyLegacy: (PushSlot) -> ApiCredentials? = { $0.isLegacy ? self.credentials : nil }
-    XCTAssertEqual(
-      WidgetCredentialPick.pick(preferred: other, slots: [.legacy, mine], read: onlyLegacy, now: now)?.slot, .legacy)
+    XCTAssertEqual(WidgetCredentialPick.pick(preferred: nil, slots: [.legacy, mine], read: onlyLegacy, now: now)?.slot, .legacy)
     let dead = ApiCredentials(endpoint: credentials.endpoint, token: "t", expiresAt: now.addingTimeInterval(-1))
     XCTAssertNil(WidgetCredentialPick.pick(preferred: nil, slots: [mine], read: { _ in dead }, now: now))
+  }
+
+  func testAStampedSlotWithNoCredentialNeverReadsAnotherHub() {
+    let mine = PushSlot(id: "aaaa"), other = PushSlot(id: "bbbb")
+    let onlyOther: (PushSlot) -> ApiCredentials? = { $0 == other ? self.credentials : nil }
+    XCTAssertNil(WidgetCredentialPick.pick(preferred: mine, slots: [mine, other, .legacy], read: onlyOther, now: now))
+    let onlyLegacy: (PushSlot) -> ApiCredentials? = { $0.isLegacy ? self.credentials : nil }
+    XCTAssertNil(WidgetCredentialPick.pick(preferred: mine, slots: [mine, .legacy], read: onlyLegacy, now: now))
+    let dead = ApiCredentials(endpoint: credentials.endpoint, token: "t", expiresAt: now.addingTimeInterval(-1))
+    let expiredMine: (PushSlot) -> ApiCredentials? = { $0 == mine ? dead : self.credentials }
+    XCTAssertNil(WidgetCredentialPick.pick(preferred: mine, slots: [mine, other], read: expiredMine, now: now))
+  }
+
+  func testTheLastActionOutcomeIsKeptWithItsReason() throws {
+    let suite = "widget-outcome-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let flag = WidgetActionOutcomeFlag(defaults: defaults, servicePrefix: "p")
+    XCTAssertNil(flag.read())
+    let at = Date(timeIntervalSince1970: 1_700_000_000)
+    flag.set(.refused, reason: "phone-locked", at: at)
+    XCTAssertEqual(flag.read(), WidgetActionOutcomeFlag.Record(outcome: .refused, reason: "phone-locked", at: at))
+    flag.set(.unavailable, at: at)
+    XCTAssertEqual(flag.read()?.reason, nil)
+    XCTAssertEqual(flag.read()?.outcome, .unavailable)
   }
 
   func testTheListKeepsTheSlotItWasWrittenFor() throws {
