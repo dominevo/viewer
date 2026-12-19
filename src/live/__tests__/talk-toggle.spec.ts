@@ -42,3 +42,13 @@ describe('system mute sync', () => {
     expect(systemMuteNeedsToggle({ micLive: true, systemMuted: true })).toBe(true)
   })
 })
+
+describe('ring mute assertion', () => {
+  it('asserts the real mic state once a start settles, and nothing while it is in flight', async () => {
+    const { ringMuteToAssert } = await import('../talk-toggle.js')
+    expect(ringMuteToAssert({ talking: false, busy: true })).toBeNull()
+    // a start that failed: busy fell, talking stayed false, so the system UI is told muted again
+    expect(ringMuteToAssert({ talking: false, busy: false })).toBe(true)
+    expect(ringMuteToAssert({ talking: true, busy: false })).toBe(false)
+  })
+})

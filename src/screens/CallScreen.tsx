@@ -22,7 +22,7 @@ import { useIntercom } from '../live/use-intercom.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../theme/tokens.js'
 import { answeredCallServer, isAnsweredCall } from '../call/answered-ring.js'
-import { systemMuteNeedsToggle } from '../live/talk-toggle.js'
+import { ringMuteToAssert, systemMuteNeedsToggle } from '../live/talk-toggle.js'
 import { ringReplyPorts } from '../call/ring-reply-ports.js'
 import { replyToRing } from '../call/ring-reply.js'
 
@@ -115,12 +115,15 @@ export function CallScreen({ deviceId, callId }: CallScreenProps): React.JSX.Ele
 
   // The microphone is off at the answer: listen only, talk on demand with the mic button (or the system mute).
   // The system call UI is told the app's mute state, so its button always shows the truth; an echo is ignored above.
+  // It re-asserts when a start settles (busy true to false): a system report swallowed while starting, or a start
+  // that failed, would otherwise leave the system UI unmuted over a dead microphone.
+  const muteToAssert = ringMuteToAssert({ talking, busy })
   useEffect(() => {
-    if (callId === undefined || !isAnsweredCall(callId)) return
+    if (callId === undefined || !isAnsweredCall(callId) || muteToAssert === null) return
     void import('dominevo-push-kit')
-      .then((kit) => kit.setRingMuted(callId, !talking))
+      .then((kit) => kit.setRingMuted(callId, muteToAssert))
       .catch((e: unknown) => log.warn('ring', 'mute sync failed', { deviceId, error: e instanceof Error ? e.message : String(e) }))
-  }, [callId, deviceId, talking])
+  }, [callId, deviceId, muteToAssert, talkError])
 
   // Leaving the screen any other way (back gesture) ends the call too.
   useEffect(() => () => close('unmount', true), [close])
@@ -131,7 +134,9 @@ export function CallScreen({ deviceId, callId }: CallScreenProps): React.JSX.Ele
       ? t('v2.call.listenOnly')
       : talking
         ? t('v2.call.talking')
-        : t('v2.call.connecting')
+        : busy
+          ? t('v2.call.connecting')
+          : t('v2.call.micOff')
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>

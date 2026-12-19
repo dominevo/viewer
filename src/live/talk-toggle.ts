@@ -39,3 +39,12 @@ export function restoresPlayback(input: { readonly ringCall: boolean; readonly c
 export function systemMuteNeedsToggle(input: { readonly micLive: boolean; readonly systemMuted: boolean }): boolean {
   return input.micLive === input.systemMuted
 }
+
+/**
+ * The mute state the system call UI must show, or null while a start is in flight (the answer is not known yet).
+ * Asserted again whenever a start settles, so a system report that was ignored while busy, and a start that failed,
+ * cannot leave the system UI showing a microphone that is not there.
+ */
+export function ringMuteToAssert(input: { readonly talking: boolean; readonly busy: boolean }): boolean | null {
+  return input.busy ? null : !input.talking
+}

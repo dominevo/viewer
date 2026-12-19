@@ -507,6 +507,7 @@
     "call": {
       "connecting": "Connessione…",
       "talking": "Microfono attivo",
+      "micOff": "Microfono disattivato. Puoi ascoltare.",
       "listenOnly": "Questa camera non ha l'audio bidirezionale. Puoi guardare e ascoltare.",
       "muteMic": "Disattiva microfono",
       "unmuteMic": "Attiva microfono",

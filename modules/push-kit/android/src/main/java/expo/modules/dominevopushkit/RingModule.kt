@@ -22,7 +22,7 @@ class RingModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("PushKitRing")
 
-    Events("onVoipToken", "onRingAnswered", "onRingEnded", "onRingAudio")
+    Events("onVoipToken", "onRingAnswered", "onRingEnded")
 
     OnCreate { RingBus.emit = { event, body -> sendEvent(event, body) } }
 

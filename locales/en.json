@@ -507,6 +507,7 @@
     "call": {
       "connecting": "Connecting…",
       "talking": "Microphone on",
+      "micOff": "Microphone off. You can listen.",
       "listenOnly": "This camera has no two-way audio. You can watch and listen.",
       "muteMic": "Mute microphone",
       "unmuteMic": "Unmute microphone",

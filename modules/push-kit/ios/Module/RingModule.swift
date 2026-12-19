@@ -7,7 +7,7 @@ public final class RingModule: Module {
   public func definition() -> ModuleDefinition {
     Name("PushKitRing")
 
-    Events("onVoipToken", "onRingAnswered", "onRingEnded", "onRingAudio", "onRingMuted")
+    Events("onVoipToken", "onRingAnswered", "onRingEnded", "onRingMuted")
 
     OnCreate {
       RingCallCenter.shared.emit = { [weak self] event, body in self?.sendEvent(event, body) }

@@ -279,13 +279,4 @@ extension RingCallCenter: CXProviderDelegate {
     action.fulfill()
   }
 
-  /// The system owns the audio session for the length of the call. The talk
-  /// session (WebRTC) must start capturing only after this, and JS is told.
-  func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
-    emit?("onRingAudio", ["active": true])
-  }
-
-  func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
-    emit?("onRingAudio", ["active": false])
-  }
 }

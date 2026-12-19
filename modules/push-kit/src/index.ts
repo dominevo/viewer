@@ -256,7 +256,7 @@ export interface RingWire {
 /** What native reports when a ring is answered; unvalidated (the app parses it). */
 export type RingEventBody = Readonly<Record<string, unknown>>
 
-export type RingEventName = 'onVoipToken' | 'onRingAnswered' | 'onRingEnded' | 'onRingAudio' | 'onRingMuted'
+export type RingEventName = 'onVoipToken' | 'onRingAnswered' | 'onRingEnded' | 'onRingMuted'
 
 interface RingSubscription {
   remove(): void
