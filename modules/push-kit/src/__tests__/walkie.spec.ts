@@ -31,7 +31,6 @@ import {
   isWalkieEnabled,
   onWalkieEvent,
   parseWalkieWatchRegistration,
-  pushToTalkToken,
   startWalkieTalk,
   walkieTargets,
 } from '../index'
@@ -40,11 +39,10 @@ describe('the walkie JS API without the native module', () => {
   it('does nothing and answers "not available" rather than throwing', async () => {
     expect(isWalkieAvailable).toBe(false)
     expect(await isWalkieEnabled()).toBe(false)
-    expect(await pushToTalkToken()).toBeNull()
     // Null, not []: an unanswered list must never read as "nobody to talk to".
     expect(await walkieTargets()).toBeNull()
     expect(await startWalkieTalk({ kind: 'device', id: 101 })).toBe(false)
-    expect(onWalkieEvent('onWalkieToken', () => undefined)()).toBeUndefined()
+    expect(onWalkieEvent('onWalkieEnded', () => undefined)()).toBeUndefined()
   })
 })
 

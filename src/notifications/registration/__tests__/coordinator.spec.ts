@@ -790,28 +790,37 @@ describe('a binary without key slots keeps the one shared key (planning#1118)', 
 describe('registration coordinator: the walkie tokens (planning#1305)', () => {
   const WATCH = { voipToken: 'wv-1', publicKeyJwk: '{"kty":"EC"}', keyFingerprint: 'fp-w' }
 
-  it('hands the channel token and the watch registration to the provider and remembers both', async () => {
-    const t = setup({ readWalkieTokens: async () => ({ pttToken: 'ptt-1', watch: WATCH }) })
+  it('hands the watch registration to the provider and remembers it', async () => {
+    const t = setup({ readWalkieTokens: async () => ({ watch: WATCH }) })
     await t.coordinator.sync()
-    expect(t.provider.walkieTokens.map((c) => c.tokens)).toEqual([{ pttToken: 'ptt-1', watch: WATCH }])
-    expect(t.getMeta()).toMatchObject({ pttToken: 'ptt-1', watchVoipToken: 'wv-1', watchKeyFingerprint: 'fp-w' })
+    expect(t.provider.walkieTokens.map((c) => c.tokens)).toEqual([{ watch: WATCH }])
+    expect(t.getMeta()).toMatchObject({ watchVoipToken: 'wv-1', watchKeyFingerprint: 'fp-w' })
   })
 
-  it('sends once, then only a change; leaving the channel withdraws it (null) and forgets it', async () => {
-    let ptt: string | null = 'ptt-1'
-    const t = setup({ readWalkieTokens: async () => ({ pttToken: ptt, watch: null }) })
+  it('sends once, then only a change', async () => {
+    const t = setup({ readWalkieTokens: async () => ({ watch: WATCH }) })
     await t.coordinator.sync()
     await t.coordinator.sync()
     expect(t.provider.walkieTokens).toHaveLength(1)
-    ptt = null
+  })
+
+  it('a channel token an earlier build left behind is cleared by one more send, and then forgotten', async () => {
+    const t = setup({ readWalkieTokens: async () => ({ watch: null }) })
     await t.coordinator.sync()
-    expect(t.provider.walkieTokens.at(-1)?.tokens).toEqual({ pttToken: null, watch: null })
+    const before = t.provider.walkieTokens.length
+    const meta = t.getMeta()
+    if (meta === null) throw new Error('no meta after a sync')
+    t.seedMeta('hub-a', { ...meta, pttToken: 'ptt-old' })
+    await t.coordinator.sync()
+    expect(t.provider.walkieTokens).toHaveLength(before + 1)
     expect(t.getMeta()?.pttToken).toBeUndefined()
+    await t.coordinator.sync()
+    expect(t.provider.walkieTokens).toHaveLength(before + 1)
   })
 
   it('a watch that rotated its wake key is re-sent', async () => {
     let watch = WATCH
-    const t = setup({ readWalkieTokens: async () => ({ pttToken: null, watch }) })
+    const t = setup({ readWalkieTokens: async () => ({ watch }) })
     await t.coordinator.sync()
     watch = { ...WATCH, keyFingerprint: 'fp-w2' }
     await t.coordinator.sync()
@@ -820,39 +829,19 @@ describe('registration coordinator: the walkie tokens (planning#1305)', () => {
 
   it('a failed hand-over never fails the registration and is retried', async () => {
     const onError = vi.fn()
-    const t = setup({ readWalkieTokens: async () => ({ pttToken: 'ptt-1', watch: null }), onError })
+    const t = setup({ readWalkieTokens: async () => ({ watch: WATCH }), onError })
     t.provider.failNextWith({ ok: false, reason: 'unreachable' }, ['setWalkieTokens'])
     expect((await t.coordinator.sync()).kind).toBe('registered')
-    expect(t.getMeta()?.pttToken).toBeUndefined()
+    expect(t.getMeta()?.watchVoipToken).toBeUndefined()
     expect(onError).toHaveBeenCalledWith('walkie tokens could not be registered', 'unreachable')
     t.provider.failNextWith(null)
     await t.coordinator.sync()
-    expect(t.getMeta()?.pttToken).toBe('ptt-1')
-  })
-
-  it('a token the relay dropped (410) is forgotten locally and asked for again, the other kept', async () => {
-    let ptt: string | null = 'ptt-1'
-    const gone: string[] = []
-    const t = setup({
-      readWalkieTokens: async () => ({ pttToken: ptt, watch: WATCH }),
-      onWalkieTokenGone: async (kind: string) => void gone.push(kind),
-    })
-    await t.coordinator.sync()
-    ptt = 'ptt-2'
-    t.provider.failNextWith({ ok: false, reason: 'rejected', goneToken: 'pushtotalk' }, ['setWalkieTokens'])
-    await t.coordinator.sync()
-    expect(gone).toEqual(['pushtotalk'])
-    expect(t.getMeta()?.pttToken).toBeUndefined()
     expect(t.getMeta()?.watchVoipToken).toBe('wv-1')
-    // the new token the system issued after the rejoin goes out on the next sync
-    t.provider.failNextWith(null)
-    await t.coordinator.sync()
-    expect(t.getMeta()?.pttToken).toBe('ptt-2')
   })
 
   it('a watch token the relay dropped asks the host for the watch registration again', async () => {
     const gone: string[] = []
-    const t = setup({ readWalkieTokens: async () => ({ pttToken: null, watch: WATCH }), onWalkieTokenGone: async (kind: string) => void gone.push(kind) })
+    const t = setup({ readWalkieTokens: async () => ({ watch: WATCH }), onWalkieTokenGone: async (kind: string) => void gone.push(kind) })
     t.provider.failNextWith({ ok: false, reason: 'rejected', goneToken: 'watch-voip' }, ['setWalkieTokens'])
     await t.coordinator.sync()
     expect(gone).toEqual(['watch-voip'])

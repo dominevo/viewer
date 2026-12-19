@@ -17,7 +17,6 @@ function memory() {
 function kit(overrides: Partial<WalkieTokenKit> = {}): WalkieTokenKit {
   return {
     isWalkieAvailable: true,
-    pushToTalkToken: async () => 'ptt-1',
     parseWalkieWatchRegistration: (body) =>
       typeof body === 'object' && body !== null && Reflect.get(body, 'kind') === 'walkie-watch' ? WATCH : null,
     ...overrides,
@@ -28,7 +27,7 @@ describe('walkie tokens', () => {
   it('keeps the watch registration across a restart: a fresh read still reports it, not "none"', async () => {
     const storage = memory()
     await rememberWatchWalkie(kit(), storage, { kind: 'walkie-watch' })
-    expect(await readWalkieTokens(kit(), storage)).toEqual({ pttToken: 'ptt-1', watch: WATCH })
+    expect(await readWalkieTokens(kit(), storage)).toEqual({ watch: WATCH })
   })
 
   it('ignores a message from the watch that is not the registration', async () => {
@@ -50,8 +49,7 @@ describe('walkie tokens', () => {
     expect((await readWalkieTokens(kit(), storage)).watch).toBeNull()
   })
 
-  it('a binary without the walkie reports nothing, and a left channel reports a null token', async () => {
-    expect(await readWalkieTokens(kit({ isWalkieAvailable: false }), memory())).toEqual({ pttToken: null, watch: null })
-    expect((await readWalkieTokens(kit({ pushToTalkToken: async () => null }), memory())).pttToken).toBeNull()
+  it('a binary without the walkie reports nothing', async () => {
+    expect(await readWalkieTokens(kit({ isWalkieAvailable: false }), memory())).toEqual({ watch: null })
   })
 })

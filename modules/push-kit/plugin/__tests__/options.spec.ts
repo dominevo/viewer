@@ -218,11 +218,17 @@ describe('push kit plugin options', () => {
       expect(watchInfoPlist(resolveOptions({ ios }, { watch: true })).UIBackgroundModes).toEqual(['audio'])
     })
 
-    it('takes the Push to Talk entitlement and its background modes on the app, keeping the ring mode', () => {
+    it('has no Push to Talk entitlement or background mode: the wake is a call push', () => {
       const on = resolveOptions({ ios }, { walkie: true, ring: true })
-      expect(appEntitlements({}, on)['com.apple.developer.push-to-talk']).toBe(true)
-      expect(backgroundModes(['audio'], on)).toEqual(['audio', 'voip', 'push-to-talk'])
-      expect(backgroundModes(undefined, resolveOptions({ ios }, { walkie: true }))).toEqual(['push-to-talk', 'audio'])
+      expect(appEntitlements({}, on)).not.toHaveProperty('com.apple.developer.push-to-talk')
+      expect(backgroundModes(['audio'], on)).toEqual(['audio', 'voip'])
+      expect(backgroundModes(undefined, resolveOptions({ ios }, { walkie: true }))).toEqual(['voip', 'audio'])
+      expect(backgroundModes(undefined, on)).not.toContain('push-to-talk')
+    })
+
+    it('switches the walkie on in the Info.plist without switching the doorbell on', () => {
+      expect(ringInfoPlistKeys(resolveOptions({ ios }, { walkie: true }))).toEqual({ PushKitWalkieEnabled: true })
+      expect(ringInfoPlistKeys(resolveOptions({ ios }))).toEqual({})
     })
 
     it('lets the watch be woken by a call push', () => {

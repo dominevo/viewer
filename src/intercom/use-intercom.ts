@@ -9,9 +9,7 @@ import { log } from '../lib/logger.js'
 import { loadIntercomPort, readPersonalDeviceId, type IntercomPort } from './intercom-native.js'
 import {
   TALK_IDLE,
-  canBeCalled,
   holdsFloor,
-  needsRejoin,
   registrationOf,
   supportOf,
   type IntercomRegistration,
@@ -30,7 +28,7 @@ export interface IntercomHandle {
   /** `null` until the first read settles. */
   readonly targets: IntercomTargets | null
   readonly doNotDisturb: boolean
-  readonly joined: boolean
+  /** Other devices can call this one: it is a registered personal device and not in do-not-disturb. */
   readonly canBeCalled: boolean
   readonly talk: TalkState
   readonly press: (row: IntercomRow) => void
@@ -74,7 +72,6 @@ export function useIntercom(): IntercomHandle {
   const [support, setSupport] = useState<IntercomSupport>('checking')
   const [targets, setTargets] = useState<IntercomTargets | null>(null)
   const [doNotDisturb, setDnd] = useState(false)
-  const [joined, setJoined] = useState(false)
   const [registration, setRegistration] = useState<IntercomRegistration | null>(null)
   const [reads, setReads] = useState(0)
   const [talk, dispatch] = useReducer(talkReducer, TALK_IDLE)
@@ -112,17 +109,15 @@ export function useIntercom(): IntercomHandle {
     }
   }, [supported])
 
-  // Join (or rejoin) the channel, then read what this device may talk to and its own switch.
+  // Read what this device may talk to and its own switch.
   useEffect(() => {
-    // Not before the registration answered: an unregistered phone must not join a channel it cannot call from.
+    // Not before the registration answered: an unregistered phone has no personal device to call the hub as.
     if (port === null || !supported || registration === null || registration === 'missing') return
     let cancelled = false
     void (async () => {
       try {
-        if (needsRejoin(await port.token())) await port.rejoin()
-        const [items, dnd, token] = await Promise.all([port.targets(), port.isDoNotDisturb(), port.token()])
+        const [items, dnd] = await Promise.all([port.targets(), port.isDoNotDisturb()])
         if (cancelled) return
-        setJoined(!needsRejoin(token))
         setDnd(dnd)
         setTargets(targetsOf(items))
       } catch (error) {
@@ -200,8 +195,7 @@ export function useIntercom(): IntercomHandle {
     registration,
     targets,
     doNotDisturb,
-    joined,
-    canBeCalled: canBeCalled({ joined, doNotDisturb }),
+    canBeCalled: registration === 'registered' && !doNotDisturb,
     talk,
     press,
     release,

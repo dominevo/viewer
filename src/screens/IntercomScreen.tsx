@@ -1,7 +1,7 @@
 /**
  * Intercom (`/intercom`): the household walkie-talkie (planning#1305). Groups and devices with a hold-to-talk control
  * per row, a talking view while the floor is held, and this device's own switches (do not disturb, can be called).
- * The system push-to-talk UI covers day-to-day talking once the channel is joined; opening the screen joins it.
+ * Listening needs no screen: a wake rings the phone as a call (CallKit), answering opens the listen.
  */
 import React from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'

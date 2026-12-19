@@ -304,14 +304,13 @@ async function readWalkie(): Promise<PushWalkieTokens> {
     const kit = await import('dominevo-push-kit')
     return await readWalkieTokens(kit, AsyncStorage)
   } catch {
-    return { pttToken: null, watch: null }
+    return { watch: null }
   }
 }
 
-/** The relay dropped a walkie token: forget our copy and make the system (or the watch) issue it again. */
-async function walkieTokenGone(kind: WalkieTokenKind): Promise<void> {
+/** The relay dropped the watch's token: forget our copy and ask the watch to send its registration again. */
+async function walkieTokenGone(_kind: WalkieTokenKind): Promise<void> {
   const kit = await import('dominevo-push-kit')
-  if (kind === 'pushtotalk') return kit.rejoinWalkieChannel()
   await forgetWatchWalkie(AsyncStorage)
   await kit.requestWatchWalkieRegistration()
 }

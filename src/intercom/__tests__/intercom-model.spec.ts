@@ -4,9 +4,7 @@ import type { WalkieTargetItem } from 'dominevo-push-kit'
 import {
   TALK_IDLE,
   buildIntercomList,
-  canBeCalled,
   holdsFloor,
-  needsRejoin,
   registrationOf,
   supportOf,
   talkReducer,
@@ -66,22 +64,18 @@ describe('support', () => {
     expect(supportOf({ moduleAvailable: true, enabled: true })).toBe('supported')
   })
 
-  it('can be called only when joined and not in do-not-disturb', () => {
-    expect(canBeCalled({ joined: true, doNotDisturb: false })).toBe(true)
-    expect(canBeCalled({ joined: true, doNotDisturb: true })).toBe(false)
-    expect(canBeCalled({ joined: false, doNotDisturb: false })).toBe(false)
-  })
-
   it('claims "not set up" only from an answer of no registration', () => {
     expect(registrationOf(undefined)).toBe('unknown')
     expect(registrationOf(null)).toBe('missing')
     expect(registrationOf(12)).toBe('registered')
   })
 
-  it('rejoins when the system has issued no channel token', () => {
-    expect(needsRejoin(null)).toBe(true)
-    expect(needsRejoin('')).toBe(true)
-    expect(needsRejoin('ab12')).toBe(false)
+  it('reads an unavailable device with a reason or a field it does not know as unreachable, never talkable', () => {
+    const item = { kind: 'device', id: 5, name: 'Wrist', available: false, reason: 'offline', form: 'watch' } as unknown as WalkieTargetItem
+    const rows = buildIntercomList([item]).devices
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.state).toBe('unreachable')
+    expect(run([{ type: 'press', row: rows[0]! }])).toEqual(TALK_IDLE)
   })
 })
 

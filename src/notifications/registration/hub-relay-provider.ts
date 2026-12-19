@@ -194,14 +194,13 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
       const held = await relay.relay.setWalkieTokens({
         relayDeviceId: ref.relayDeviceId,
         appAttestKeyId: ref.appAttestKeyId,
-        pushToTalkToken: tokens.pttToken,
         watchVoipToken: tokens.watch?.voipToken ?? null,
       })
       if (!held.ok) return held
       const updated = await deps.hub.updatePush({
         deviceId,
         installationId: await deps.identity.installationId(),
-        pttToken: tokens.pttToken,
+        pttToken: null,
         watch: tokens.watch,
       })
       return updated.ok ? { ok: true, hubId: relay.hubId } : updated

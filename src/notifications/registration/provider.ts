@@ -50,8 +50,8 @@ export interface PushRegistrationRef {
   readonly attempts?: number
 }
 
-/** The walkie token the relay says it dropped (410 `gone`): `pushtotalk` is the iPhone channel, `watch-voip` the watch. */
-export type WalkieTokenKind = 'pushtotalk' | 'watch-voip'
+/** The walkie token the relay says it dropped (410 `gone`): the watch's call token. */
+export type WalkieTokenKind = 'watch-voip'
 
 export type PushRegistrationFailureReason = 'unreachable' | 'rejected' | 'unauthorized' | 'unsupported'
 
@@ -64,9 +64,8 @@ export interface PushRegistrationFailure {
   readonly goneToken?: WalkieTokenKind
 }
 
-/** What the phone holds for the walkie: the channel's token and the watch's registration; null = none. */
+/** What the phone holds for the walkie: the watch's registration; null = none. The phone is woken by its call token. */
 export interface PushWalkieTokens {
-  readonly pttToken: string | null
   readonly watch: { readonly voipToken: string; readonly publicKeyJwk: string; readonly keyFingerprint: string } | null
 }
 
@@ -85,8 +84,9 @@ export interface PushRegistrationProvider {
    */
   setCallToken(ref: PushRegistrationRef, voipToken: string | null): Promise<PushCallTokenResult>
   /**
-   * Hands the walkie's tokens (the iPhone PushToTalk token and the watch's call token plus wake key) to the relay AND
-   * the hub, relay first, exactly as the call token. `null` fields withdraw. ok only when both took them.
+   * Hands the walkie's tokens (the watch's call token plus wake key) to the relay AND the hub, relay first, exactly
+   * as the call token. `null` withdraws. The hub's `pttToken` is always sent null: the phone has no channel any more,
+   * so a token an earlier build left there is cleared. ok only when both took them.
    */
   setWalkieTokens(ref: PushRegistrationRef, tokens: PushWalkieTokens): Promise<PushCallTokenResult>
   /** The phone made a new key (the old one was lost, or a rotation). */

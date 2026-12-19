@@ -417,15 +417,22 @@ private struct WalkieRow: View {
   @State private var held = false
 
   var body: some View {
-    CatalogLabel(entry.name, key: "mic")
-      .foregroundStyle(held ? WatchPalette.danger : WatchPalette.foreground)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .contentShape(Rectangle())
-      .onLongPressGesture(minimumDuration: .infinity, maximumDistance: 60) {
-      } onPressingChanged: { pressing in
-        held = pressing
-        if pressing { model.press(entry.target) } else { model.release() }
+    // An unavailable device is shown, greyed, with the hub's reason, and its press never reaches the model.
+    VStack(alignment: .leading, spacing: 2) {
+      CatalogLabel(entry.name, key: "mic")
+        .foregroundStyle(entry.available ? (held ? WatchPalette.danger : WatchPalette.foreground) : WatchPalette.muted)
+      if !entry.available {
+        Text(WalkieText.unavailable(entry.reason)).font(.footnote).foregroundStyle(WatchPalette.muted)
       }
-      .accessibilityHint(WalkieText.hold())
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .contentShape(Rectangle())
+    .onLongPressGesture(minimumDuration: .infinity, maximumDistance: 60) {
+    } onPressingChanged: { pressing in
+      guard entry.available else { return }
+      held = pressing
+      if pressing { model.press(entry.target) } else { model.release() }
+    }
+    .accessibilityHint(entry.available ? WalkieText.hold() : WalkieText.unavailable(entry.reason))
   }
 }

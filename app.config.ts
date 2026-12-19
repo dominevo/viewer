@@ -217,9 +217,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         // A doorbell press rings as a system call (planning#972): call-push registration and the `voip` background
         // mode. Every call push is reported to the system as a call, so only a real ring is ever sent on that class.
         ring: true,
-        // The household walkie-talkie (planning#1305): the Push to Talk entitlement + background modes. Only the
-        // production App ID carries the Push to Talk capability, so the `.dev` variant leaves it off.
-        walkie: !bundleIdentifier.endsWith(".dev"),
+        // The household walkie-talkie (planning#1305): a wake is a call push reported by the ring registry, so it
+        // needs no capability of its own (no Push to Talk) and the `.dev` variant carries it too.
+        walkie: true,
         // The watchOS app `<bundle id>.watchkitapp` (planning#1242): its App ID and profile exist only for the production bundle id, not the `.dev` variant.
         watch: !bundleIdentifier.endsWith(".dev"),
         // The WidgetKit extensions `<bundle id>.widgets` and `<bundle id>.watchkitapp.widgets` (planning#1242 S3): same gate, their App IDs exist only for the production bundle id.

@@ -584,8 +584,8 @@ export function subscribeWatchProbeResults(listener: (body: unknown) => void): (
 
 // ── The household walkie-talkie (planning#1305) ──────────────────────
 //
-// A third native module (`PushKitWalkie`), iOS 16+ only: the Push to Talk channel, the talk start/stop and the
-// do-not-disturb switch. No UI. Null on web, Android and a binary built before it existed: every function does nothing.
+// A third native module (`PushKitWalkie`), iOS only: the talk start/stop, hold-to-reply and the do-not-disturb switch.
+// A wake is a call push the ring registry reports as a call: there is no channel to join and no token to register. No UI. Null on web, Android and a binary built before it existed: every function does nothing.
 
 /** Who a walkie talk is addressed to. */
 export type WalkieTargetRef =
@@ -596,18 +596,16 @@ export type WalkieTargetRef =
 export type WalkieTargetItem = WalkieTargetRef &
   Readonly<{ name: string; ownerName?: string; available?: boolean; reason?: WalkieUnavailableReason }>
 
-export type WalkieEventName = 'onWalkieToken' | 'onWalkieJoined' | 'onWalkiePhase' | 'onWalkieEnded'
+export type WalkieEventName = 'onWalkiePhase' | 'onWalkieEnded'
 
 export type WalkieEventBody = Readonly<Record<string, unknown>>
 
 interface WalkieNative {
   isWalkieEnabled(): Promise<boolean>
-  pushToTalkToken(): Promise<string | null>
   walkieTargets(): Promise<WalkieTargetItem[] | null>
   startTalk(kind: string, id: string): Promise<boolean>
   stopTalk(): Promise<void>
   replyTalk(): Promise<void>
-  rejoinChannel(): Promise<void>
   configureWalkie(deviceId: number, installationId: string): Promise<void>
   setDoNotDisturb(enabled: boolean): Promise<void>
   isDoNotDisturb(): Promise<boolean>
@@ -619,14 +617,9 @@ const walkieNative = requireOptionalNativeModule<WalkieNative>('PushKitWalkie')
 /** True when this binary carries the walkie module (it may still be switched off in the build). */
 export const isWalkieAvailable = walkieNative !== null
 
-/** True when this build joined (or can join) the walkie channel. */
+/** True when this build carries the walkie switch (the plugin's `walkie` option). */
 export async function isWalkieEnabled(): Promise<boolean> {
   return (await walkieNative?.isWalkieEnabled()) === true
-}
-
-/** The channel's ephemeral token (hex): the `pttToken` of `registerPush`. Null until the system issued one. */
-export async function pushToTalkToken(): Promise<string | null> {
-  return (await walkieNative?.pushToTalkToken()) ?? null
 }
 
 /** The devices and groups this device may talk to; null when the hub did not answer (never an empty list). */
@@ -634,7 +627,7 @@ export async function walkieTargets(): Promise<WalkieTargetItem[] | null> {
   return (await walkieNative?.walkieTargets()) ?? null
 }
 
-/** Asks the system for the floor on the channel; the microphone follows its audio session. False: refused up front. */
+/** Opens the microphone and asks the hub for the floor. False: the microphone or the audio session refused up front. */
 export async function startWalkieTalk(target: WalkieTargetRef): Promise<boolean> {
   return (await walkieNative?.startTalk(target.kind, String(target.id))) === true
 }
@@ -648,12 +641,7 @@ export async function replyWalkieTalk(): Promise<void> {
   await walkieNative?.replyTalk()
 }
 
-/** The relay dropped the channel token: forgets it and joins again so the system issues a new one. */
-export async function rejoinWalkieChannel(): Promise<void> {
-  await walkieNative?.rejoinChannel()
-}
-
-/** Hands the native channel this install's personal device, so its hub calls are made as it. */
+/** Hands the native walkie this install's personal device, so its hub calls are made as it. */
 export async function configureWalkie(identity: Readonly<{ deviceId: number; installationId: string }>): Promise<void> {
   await walkieNative?.configureWalkie(identity.deviceId, identity.installationId)
 }

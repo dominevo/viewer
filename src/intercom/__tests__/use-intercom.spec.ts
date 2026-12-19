@@ -24,7 +24,6 @@ function makeFake(): Fake {
   const port: IntercomPort = {
     moduleAvailable: true,
     isEnabled: () => Promise.resolve(true),
-    token: () => Promise.resolve('tok'),
     targets: () => {
       targetReads += 1
       return Promise.resolve([{ kind: 'device', id: 7, name: 'Kitchen', available: true }])
@@ -34,7 +33,6 @@ function makeFake(): Fake {
         answer = resolve
       }),
     stop,
-    rejoin: () => Promise.resolve(),
     setDoNotDisturb: () => Promise.resolve(),
     isDoNotDisturb: () => Promise.resolve(false),
     onEvent: (event, listener) => {
@@ -85,7 +83,7 @@ afterEach(() => {
 })
 
 describe('a phone that is not a personal device on the hub', () => {
-  it('is told so, and never joins the channel or reads targets', async () => {
+  it('is told so, and never reads targets', async () => {
     registered = null
     const { result } = renderHook(() => useIntercom())
     await waitFor(() => expect(result.current.registration).toBe('missing'))

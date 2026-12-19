@@ -41,7 +41,8 @@ export interface RegistrationMeta {
   readonly keySlot?: 'legacy'
   /** The call token (PushKit) both the relay and this hub hold for the phone; absent: none handed over. */
   readonly voipToken?: string
-  /** The walkie tokens both the relay and this hub hold (planning#1305); absent: none handed over. */
+  /** The watch's walkie tokens both the relay and this hub hold (planning#1305); absent: none handed over. */
+  /** A channel token an earlier build left at the hub: present means one sync must clear it, and the save drops it. */
   readonly pttToken?: string
   readonly watchVoipToken?: string
   readonly watchKeyFingerprint?: string
@@ -153,13 +154,12 @@ export interface CoordinatorDeps {
    */
   readonly readCallToken?: () => Promise<string | null>
   /**
-   * The walkie's tokens right now: the PushToTalk channel's (null once the channel is left) and the watch's
-   * registration (null until the watch shared it). Absent: this build has no walkie.
+   * The walkie's tokens right now: the watch's registration (null until the watch shared it). Absent: this build has no walkie.
    */
   readonly readWalkieTokens?: () => Promise<PushWalkieTokens>
   /**
-   * The relay dropped a walkie token (410 `gone`): the host forgets its copy and asks for a new one (the phone
-   * rejoins the channel; the watch is asked to send its registration again). Absent: nothing to ask.
+   * The relay dropped a walkie token (410 `gone`): the host forgets its copy and asks for a new one (the watch
+   * is asked to send its registration again). Absent: nothing to ask.
    */
   readonly onWalkieTokenGone?: (kind: WalkieTokenKind) => Promise<void>
   readonly appId: string
@@ -521,12 +521,8 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
   async function dropGoneWalkieToken(hubKey: string, meta: RegistrationMeta, kind: WalkieTokenKind): Promise<void> {
     deps.onError('relay dropped a walkie token', kind)
     if (await stillSaved(hubKey)) {
-      const { pttToken, watchVoipToken, watchKeyFingerprint, ...rest } = meta
-      const kept = kind === 'pushtotalk' ? { watchVoipToken, watchKeyFingerprint } : { pttToken }
-      await deps.meta.save(hubKey, {
-        ...rest,
-        ...Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined)),
-      })
+      const { watchVoipToken: _v, watchKeyFingerprint: _f, ...rest } = meta
+      await deps.meta.save(hubKey, rest)
     }
     await deps.onWalkieTokenGone?.(kind).catch((e: unknown) => deps.onError('walkie token could not be requested again', e))
   }
@@ -544,7 +540,7 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
       return
     }
     const unchanged =
-      tokens.pttToken === (meta.pttToken ?? null) &&
+      meta.pttToken === undefined &&
       (tokens.watch?.voipToken ?? null) === (meta.watchVoipToken ?? null) &&
       (tokens.watch?.keyFingerprint ?? null) === (meta.watchKeyFingerprint ?? null)
     if (unchanged) return
@@ -559,7 +555,6 @@ export function createRegistrationCoordinator(deps: CoordinatorDeps): Registrati
     const { pttToken: _p, watchVoipToken: _v, watchKeyFingerprint: _f, ...rest } = meta
     await deps.meta.save(hubKey, {
       ...rest,
-      ...(tokens.pttToken === null ? {} : { pttToken: tokens.pttToken }),
       ...(tokens.watch === null ? {} : { watchVoipToken: tokens.watch.voipToken, watchKeyFingerprint: tokens.watch.keyFingerprint }),
     })
   }

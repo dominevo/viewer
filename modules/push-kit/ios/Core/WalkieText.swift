@@ -2,8 +2,16 @@ import Foundation
 
 /// The walkie's words, from the app's locale files through `NativeText` (`native.walkie.*`).
 public enum WalkieText {
-  /// The one PushToTalk channel of the app; the product name reads the same in every language.
-  public static let channelName = "Dominevo"
+  /// Why a row is greyed: the hub's reason when it is one we know, else the generic "unavailable".
+  public static func unavailable(_ reason: WalkieUnavailableReason?, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+    let key: String
+    switch reason {
+    case .dnd?: key = "walkie.dnd"
+    case .noTransport?: key = "walkie.noTransport"
+    case .other?, nil: key = "walkie.unavailable"
+    }
+    return NativeText.text(key, preferredLanguages: preferredLanguages)
+  }
 
   public static func title(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
     NativeText.text("walkie.title", preferredLanguages: preferredLanguages)

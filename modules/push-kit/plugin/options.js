@@ -37,8 +37,9 @@ function resolveOptions(expoConfig, props = {}) {
     // registers for call pushes must report every one of them to the system as a call.
     ring: props.ring === true,
     ringCallerLabel: props.ringCallerLabel || "Doorbell",
-    // The household walkie-talkie (planning#1305): the Push to Talk entitlement and background mode on the app, the
-    // call mode on the watch. Off unless asked for: a build with the entitlement but no channel is refused by Apple.
+    // The household walkie-talkie (planning#1305): a wake is a call push, so the app and the watch take the call
+    // background mode (no Push to Talk entitlement, no channel). Off unless asked for: a binary that registers for
+    // call pushes must report every one of them as a call.
     walkie: props.walkie === true,
     // The watchOS app target (planning#1242). Off unless asked for. Its target name differs from the iOS app's,
     // and its bundle id is `<main bundle id>.<suffix>`; Apple requires the `.watchkitapp` form for a companion.
@@ -132,7 +133,6 @@ function infoPlistKeys(options) {
 const COMMUNICATION_ENTITLEMENT = "com.apple.developer.usernotifications.communication";
 const APP_ATTEST_ENTITLEMENT = "com.apple.developer.devicecheck.appattest-environment";
 const INTENT_ACTIVITY = "INSendMessageIntent";
-const PUSH_TO_TALK_ENTITLEMENT = "com.apple.developer.push-to-talk";
 
 /**
  * `keychain-access-groups` REPLACES the implicit default group. The app's own
@@ -153,7 +153,6 @@ function appEntitlements(existing, options) {
   if (options.communication) next[COMMUNICATION_ENTITLEMENT] = true;
   // App only: an extension never attests.
   if (options.appAttestEnvironment !== "none") next[APP_ATTEST_ENTITLEMENT] = options.appAttestEnvironment;
-  if (options.walkie) next[PUSH_TO_TALK_ENTITLEMENT] = true;
   return next;
 }
 
@@ -166,19 +165,25 @@ function extensionEntitlements(options) {
 
 const RING_BACKGROUND_MODE = "voip";
 
-/** App only: the switch `RingCallCenter` reads. Empty when the ring is off. */
+/**
+ * App only: the switches `RingCallCenter` and `WalkiePhone` read. Empty when both are off. The walkie needs no
+ * channel: its wake is a call push, reported by the same registry as the ring.
+ */
 function ringInfoPlistKeys(options) {
-  if (!options.ring) return {};
-  return { PushKitRingEnabled: true, PushKitRingCallerLabel: options.ringCallerLabel };
+  return {
+    ...(options.ring ? { PushKitRingEnabled: true, PushKitRingCallerLabel: options.ringCallerLabel } : {}),
+    ...(options.walkie ? { PushKitWalkieEnabled: true } : {}),
+  };
 }
 
-/** `UIBackgroundModes` with the call mode added when the ring is on; otherwise unchanged. */
+/** `UIBackgroundModes` with the call mode added when the ring or the walkie is on; otherwise unchanged. */
 function backgroundModes(existing, options) {
   const modes = existing || [];
   const wanted = [
-    ...(options.ring ? [RING_BACKGROUND_MODE] : []),
-    // Push to Talk keeps the channel alive; `audio` lets the mic and the speaker run while the app is not frontmost.
-    ...(options.walkie ? ["push-to-talk", "audio"] : []),
+    // A walkie wake is a VoIP push that must be reported as a call, like a ring.
+    ...(options.ring || options.walkie ? [RING_BACKGROUND_MODE] : []),
+    // `audio` lets the mic and the speaker run while the app is not frontmost.
+    ...(options.walkie ? ["audio"] : []),
   ];
   return wanted.length > 0 ? unique([...modes, ...wanted]) : modes;
 }

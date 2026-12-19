@@ -274,28 +274,35 @@ describe('relay client: revoke with the credential', () => {
 })
 
 describe('relay client: the walkie tokens (planning#1305)', () => {
-  it('PATCHes both tokens under an assertion, null withdrawing', async () => {
+  it('PATCHes the watch token under an assertion, null withdrawing', async () => {
     const t = setup([
       { status: 200, body: { challenge: CHALLENGE } },
       { status: 200, body: { status: 'ok' } },
     ])
     const input = { relayDeviceId: REGISTERED.relayDeviceId, appAttestKeyId: 'KEY-ID+/=' }
-    expect(await t.client.setWalkieTokens({ ...input, pushToTalkToken: 'ab', watchVoipToken: null })).toEqual({ ok: true, value: undefined })
+    expect(await t.client.setWalkieTokens({ ...input, watchVoipToken: 'wv' })).toEqual({ ok: true, value: undefined })
     expect(t.calls[1]?.init.method).toBe('PATCH')
-    expect(t.calls[1]?.init.body).toBe('{"pushToTalkToken":"ab","watchVoipToken":null}')
+    expect(t.calls[1]?.init.body).toBe('{"watchVoipToken":"wv"}')
   })
 })
 
 describe('relay client: a dead walkie token (410 gone)', () => {
-  it('names the kind the relay dropped, for the pushtotalk and the watch-voip token alike', async () => {
-    for (const kind of ['pushtotalk', 'watch-voip']) {
-      const t = setup([
-        { status: 200, body: { challenge: CHALLENGE } },
-        { status: 410, body: { status: 'gone', tokenKind: kind } },
-      ])
-      const input = { relayDeviceId: REGISTERED.relayDeviceId, appAttestKeyId: 'k', pushToTalkToken: 'ab', watchVoipToken: null }
-      expect(await t.client.setWalkieTokens(input)).toEqual({ ok: false, reason: 'rejected', goneToken: kind })
-    }
+  it('names the kind the relay dropped: the watch-voip token', async () => {
+    const t = setup([
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 410, body: { status: 'gone', tokenKind: 'watch-voip' } },
+    ])
+    const input = { relayDeviceId: REGISTERED.relayDeviceId, appAttestKeyId: 'k', watchVoipToken: 'ab' }
+    expect(await t.client.setWalkieTokens(input)).toEqual({ ok: false, reason: 'rejected', goneToken: 'watch-voip' })
+  })
+
+  it('a channel token kind is no longer known: an ordinary failure', async () => {
+    const t = setup([
+      { status: 200, body: { challenge: CHALLENGE } },
+      { status: 410, body: { status: 'gone', tokenKind: 'pushtotalk' } },
+    ])
+    const result = await t.client.setWalkieTokens({ relayDeviceId: REGISTERED.relayDeviceId, appAttestKeyId: 'k', watchVoipToken: 'ab' })
+    expect(result.ok === false && result.goneToken).toBeFalsy()
   })
 
   it('a 410 that names no known kind is an ordinary failure', async () => {
@@ -303,7 +310,7 @@ describe('relay client: a dead walkie token (410 gone)', () => {
       { status: 200, body: { challenge: CHALLENGE } },
       { status: 410, body: { status: 'gone', tokenKind: 'other' } },
     ])
-    const result = await t.client.setWalkieTokens({ relayDeviceId: REGISTERED.relayDeviceId, appAttestKeyId: 'k', pushToTalkToken: 'ab', watchVoipToken: null })
+    const result = await t.client.setWalkieTokens({ relayDeviceId: REGISTERED.relayDeviceId, appAttestKeyId: 'k', watchVoipToken: 'ab' })
     expect(result.ok).toBe(false)
     expect(result.ok === false && result.goneToken).toBeFalsy()
   })

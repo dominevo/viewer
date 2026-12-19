@@ -4936,7 +4936,7 @@
       "calledRow": "Questo dispositivo può essere chiamato",
       "calledYes": "Sì",
       "calledNo": "No",
-      "systemHint": "Dopo esserti unito, puoi parlare anche dalla schermata di blocco e dalla Dynamic Island."
+      "systemHint": "Quando qualcuno ti parla, il telefono squilla come una chiamata da Interfono. Rispondi per ascoltare, tieni premuto Rispondi per replicare."
     },
     "personalDevice": {
       "section": "Questo dispositivo · {{hub}}",
@@ -5548,6 +5548,7 @@
       "receiving": "{{speaker}} sta parlando",
       "busy": "Qualcuno sta già parlando",
       "unavailable": "Non disponibile in questo momento",
+      "dnd": "Non disturbare",
       "noTarget": "Nessun destinatario",
       "noTransport": "Questo dispositivo non è raggiungibile ora",
       "failed": "Impossibile avviare la conversazione",

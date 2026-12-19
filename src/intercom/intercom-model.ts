@@ -84,16 +84,6 @@ export function registrationOf(deviceId: number | null | undefined): IntercomReg
   return deviceId === null ? 'missing' : 'registered'
 }
 
-/** Other devices can call this one: it joined the channel and is not in do-not-disturb. */
-export function canBeCalled(input: { readonly joined: boolean; readonly doNotDisturb: boolean }): boolean {
-  return input.joined && !input.doNotDisturb
-}
-
-/** The channel token is issued by the system once joined; none yet means the screen must (re)join. */
-export function needsRejoin(token: string | null): boolean {
-  return token === null || token === ''
-}
-
 // ── Hold-to-talk ─────────────────────────────────────────────────────
 
 export type TalkState =

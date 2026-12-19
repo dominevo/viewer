@@ -72,10 +72,10 @@ export interface RelayClient {
    * relay takes it only on a PATCH, never on the registration (planning#972).
    */
   /**
-   * Relay token kinds `pushtotalk` (the iPhone channel) and `watch-voip` (the watch). The patch body names them
-   * `pushToTalkToken` / `watchVoipToken`: a GUESS until the relay documents the field names.
+   * Relay token kind `watch-voip` (the watch). The patch body names it `watchVoipToken`: a GUESS until the relay
+   * documents the field name.
    */
-  setWalkieTokens(input: { relayDeviceId: string; appAttestKeyId: string; pushToTalkToken: string | null; watchVoipToken: string | null }): Promise<RelayResult<void>>
+  setWalkieTokens(input: { relayDeviceId: string; appAttestKeyId: string; watchVoipToken: string | null }): Promise<RelayResult<void>>
   setVoipToken(input: { relayDeviceId: string; appAttestKeyId: string; voipToken: string | null }): Promise<RelayResult<void>>
   revoke(input: { relayDeviceId: string; credential: string }): Promise<RelayResult<void>>
   /** Revoke with an App Attest assertion (no body), for a device whose credential was never kept. */
@@ -169,7 +169,7 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
     // A dead walkie token answers 410 {status:'gone', tokenKind}: the relay still knows the device, just not that token.
     if (answer.status === 410 && stringField(answer.body, 'status') === 'gone') {
       const kind = stringField(answer.body, 'tokenKind')
-      if (kind === 'pushtotalk' || kind === 'watch-voip') return { ok: false, reason: 'rejected', goneToken: kind }
+      if (kind === 'watch-voip') return { ok: false, reason: 'rejected', goneToken: kind }
     }
     if (answer.status < 200 || answer.status >= 300) return { ok: false, reason: failureOf(answer.status) }
     return { ok: true, value: undefined }
@@ -213,8 +213,8 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
     updateToken: ({ relayDeviceId, appAttestKeyId, apnsToken }) =>
       patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ apnsToken })),
 
-    setWalkieTokens: ({ relayDeviceId, appAttestKeyId, pushToTalkToken, watchVoipToken }) =>
-      patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ pushToTalkToken, watchVoipToken })),
+    setWalkieTokens: ({ relayDeviceId, appAttestKeyId, watchVoipToken }) =>
+      patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ watchVoipToken })),
 
     setVoipToken: ({ relayDeviceId, appAttestKeyId, voipToken }) =>
       patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ voipToken })),

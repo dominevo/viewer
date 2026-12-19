@@ -42,6 +42,10 @@ final class RingCallCenter: NSObject {
   private var answered: Set<UUID> = []
   private var timeouts: [UUID: DispatchWorkItem] = [:]
   private var voipToken: String?
+  /// Walkie calls this process is showing (planning#1305): kept apart from `rings` so a walkie never reaches JS as a
+  /// doorbell (`onRingAnswered`) and a ring never opens a listen.
+  private var walkieCalls: [UUID: WalkieIncoming] = [:]
+  private var answeredWalkie: UUID?
   private let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", category: "ring", source: "app")
 
   private static let tokenDefaultsKey = "push-kit.ring.voipToken"
@@ -50,7 +54,7 @@ final class RingCallCenter: NSObject {
 
   /// Idempotent. Main thread.
   func start() {
-    guard RingConfig.isEnabled, registry == nil else { return }
+    guard RingConfig.isEnabled || WalkiePhone.isEnabled, registry == nil else { return }
     let configuration = CXProviderConfiguration()
     configuration.supportsVideo = true
     configuration.maximumCallGroups = 1
@@ -92,11 +96,17 @@ final class RingCallCenter: NSObject {
       completion()
       return
     }
-    // `f` names the key the hub sealed this ring for (one key per saved server); the same lookup the notification
-    // extension uses, so a ring opens with the slot of the hub that sent it.
+    // `f` names the key the hub sealed this push for (one key per saved server); the same lookup the notification
+    // extension uses, so a push opens with the slot of the hub that sent it.
     let candidates = keyCandidates(fingerprint: userInfo["f"] as? String)
-    let parsed = RingPayload.parse(userInfo: userInfo) { sealed in
+    // One registry, two kinds of call push: a doorbell ring and a household walkie wake (planning#1305).
+    let route = CallPushRoute.route(userInfo: userInfo) { sealed in
       try PushKeyResolver.decrypt(sealed, candidates: candidates).data
+    }
+    let parsed: RingPayload.Parsed
+    switch route {
+    case .walkie(let wake): return handleWalkie(wake, provider: provider, completion: completion)
+    case .ring(let ring): parsed = ring
     }
     switch RingDecision.decide(parsed, liveCalls: Set(rings.keys)) {
     case .reportThenEnd(let uuid, let name, let reason, let why):
@@ -157,6 +167,66 @@ final class RingCallCenter: NSObject {
       self?.forget(uuid, cause: "remote")
       completion()
     }
+  }
+
+  // MARK: the walkie wake
+
+  /// Every wake is reported as a call, then (when it cannot ring) ended at once: the system punishes an unreported one.
+  private func handleWalkie(_ wake: WalkieWakeParsed, provider: CXProvider, completion: @escaping () -> Void) {
+    let decision = WalkieCallDecision.decide(
+      wake, doNotDisturb: WalkiePhone.doNotDisturb, busy: !walkieCalls.isEmpty || WalkieCallState.engineBusy)
+    switch decision {
+    case .reportThenEnd(let speaker, let why):
+      log.warning("walkie: push not played, \(why); reported and ended")
+      reportAndEndWalkie(provider, speaker: speaker, completion: completion)
+    case .ring(let voice):
+      if UIApplication.shared.applicationState == .active {
+        // In the foreground there is no ring: the call is reported (the push contract), ended at once, and the voice plays.
+        reportAndEndWalkie(provider, speaker: voice.speakerName) {
+          completion()
+          Task { @MainActor in WalkiePhone.shared.playForeground(voice) }
+        }
+        return
+      }
+      let uuid = UUID()
+      walkieCalls[uuid] = voice
+      provider.reportNewIncomingCall(with: uuid, update: walkieUpdate(speaker: voice.speakerName)) { [weak self] error in
+        if let error = error {
+          self?.log.warning("walkie: the system refused the call", ["error": "\(error)"])
+          self?.walkieCalls[uuid] = nil
+        }
+        completion()
+      }
+    }
+  }
+
+  private func walkieUpdate(speaker: String?) -> CXCallUpdate {
+    let update = CXCallUpdate()
+    let title = WalkieText.callTitle(speaker: speaker)
+    update.remoteHandle = CXHandle(type: .generic, value: title)
+    update.localizedCallerName = title
+    update.hasVideo = false
+    update.supportsHolding = false
+    update.supportsGrouping = false
+    update.supportsUngrouping = false
+    update.supportsDTMF = false
+    return update
+  }
+
+  private func reportAndEndWalkie(_ provider: CXProvider, speaker: String?, completion: @escaping () -> Void) {
+    let uuid = UUID()
+    provider.reportNewIncomingCall(with: uuid, update: walkieUpdate(speaker: speaker)) { _ in
+      provider.reportCall(with: uuid, endedAt: Date(), reason: .failed)
+      completion()
+    }
+  }
+
+  /// The listen ended (the speaker let go, the hub closed it): the system call ends with it.
+  func walkieListenEnded() {
+    guard let uuid = answeredWalkie else { return }
+    provider?.reportCall(with: uuid, endedAt: Date(), reason: .remoteEnded)
+    walkieCalls[uuid] = nil
+    answeredWalkie = nil
   }
 
   private func keyCandidates(fingerprint: String?) -> [PushKeyCandidate] {
@@ -250,9 +320,19 @@ extension RingCallCenter: CXProviderDelegate {
   func providerDidReset(_ provider: CXProvider) {
     log.warning("ring: provider reset")
     for uuid in Array(rings.keys) { forget(uuid, cause: "reset") }
+    walkieCalls.removeAll()
+    answeredWalkie = nil
+    Task { @MainActor in WalkiePhone.shared.abort() }
   }
 
   func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
+    if walkieCalls[action.callUUID] != nil {
+      answeredWalkie = action.callUUID
+      // The category is set before the system activates the session; the listen starts in `didActivate`.
+      try? WalkiePhone.configureSessionCategory()
+      action.fulfill()
+      return
+    }
     guard let ring = rings[action.callUUID] else { return action.fail() }
     timeouts.removeValue(forKey: action.callUUID)?.cancel()
     answered.insert(action.callUUID)
@@ -266,6 +346,15 @@ extension RingCallCenter: CXProviderDelegate {
   }
 
   func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
+    if walkieCalls[action.callUUID] != nil {
+      walkieCalls[action.callUUID] = nil
+      if answeredWalkie == action.callUUID {
+        answeredWalkie = nil
+        Task { @MainActor in WalkiePhone.shared.abort() }
+      }
+      action.fulfill()
+      return
+    }
     let wasAnswered = answered.contains(action.callUUID)
     if !wasAnswered { answeredStore?.clear() }
     forget(action.callUUID, cause: wasAnswered ? "hangup" : "declined")
@@ -279,4 +368,15 @@ extension RingCallCenter: CXProviderDelegate {
     action.fulfill()
   }
 
+  /// The system's audio session is active for the answered walkie call: the listen may start.
+  func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
+    guard let uuid = answeredWalkie, let voice = walkieCalls[uuid] else { return }
+    Task { @MainActor in WalkiePhone.shared.listen(voice) }
+  }
+}
+
+/// The walkie engine's state as the call-push handler reads it, which runs on the main queue and cannot await the
+/// engine's main actor. Written only by `WalkiePhone`, on the main thread.
+enum WalkieCallState {
+  static var engineBusy = false
 }

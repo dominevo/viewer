@@ -9,11 +9,9 @@ import type { WalkieEventName, WalkieTargetItem, WalkieTargetRef } from 'dominev
 export interface IntercomPort {
   readonly moduleAvailable: boolean
   isEnabled(): Promise<boolean>
-  token(): Promise<string | null>
   targets(): Promise<readonly WalkieTargetItem[] | null>
   start(target: WalkieTargetRef): Promise<boolean>
   stop(): Promise<void>
-  rejoin(): Promise<void>
   setDoNotDisturb(enabled: boolean): Promise<void>
   isDoNotDisturb(): Promise<boolean>
   onEvent(event: WalkieEventName, listener: () => void): () => void
@@ -25,11 +23,9 @@ export function createIntercomPort(kit: Kit): IntercomPort {
   return {
     moduleAvailable: kit.isWalkieAvailable,
     isEnabled: () => kit.isWalkieEnabled(),
-    token: () => kit.pushToTalkToken(),
     targets: () => kit.walkieTargets(),
     start: (target) => kit.startWalkieTalk(target),
     stop: () => kit.stopWalkieTalk(),
-    rejoin: () => kit.rejoinWalkieChannel(),
     setDoNotDisturb: (enabled) => kit.setWalkieDoNotDisturb(enabled),
     isDoNotDisturb: () => kit.isWalkieDoNotDisturb(),
     onEvent: (event, listener) => kit.onWalkieEvent(event, () => listener()),
@@ -40,11 +36,9 @@ export function createIntercomPort(kit: Kit): IntercomPort {
 export const UNSUPPORTED_PORT: IntercomPort = {
   moduleAvailable: false,
   isEnabled: () => Promise.resolve(false),
-  token: () => Promise.resolve(null),
   targets: () => Promise.resolve(null),
   start: () => Promise.resolve(false),
   stop: () => Promise.resolve(),
-  rejoin: () => Promise.resolve(),
   setDoNotDisturb: () => Promise.resolve(),
   isDoNotDisturb: () => Promise.resolve(false),
   onEvent: () => () => undefined,

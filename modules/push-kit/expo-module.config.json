@@ -3,7 +3,7 @@
   "apple": {
     "podspecPath": "dominevo-push-kit.podspec",
     "modules": ["PushKitModule", "RingModule", "WalkieModule", "ShareInboxModule", "WatchProbeModule"],
-    "appDelegateSubscribers": ["RingAppDelegateSubscriber", "WalkieAppDelegateSubscriber"]
+    "appDelegateSubscribers": ["RingAppDelegateSubscriber"]
   },
   "android": {
     "modules": ["expo.modules.dominevopushkit.RingModule", "expo.modules.dominevopushkit.ShareInboxModule"]

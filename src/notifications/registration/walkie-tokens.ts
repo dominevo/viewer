@@ -1,6 +1,6 @@
 /**
- * What the phone holds for the walkie (planning#1305): the PushToTalk channel token and the watch's registration.
- * The watch shares its registration when it launches; it is kept here so a phone restart does not read "none" and
+ * What the phone holds for the walkie (planning#1305): the watch's registration. The phone itself is woken by its call
+ * token, like the doorbell, so it has no walkie token of its own. The watch shares its registration when it launches; it is kept here so a phone restart does not read "none" and
  * withdraw it at the hub.
  */
 import type { WalkieWatchRegistration } from 'dominevo-push-kit'
@@ -10,7 +10,6 @@ export const WALKIE_WATCH_STORAGE_KEY = 'dominevo.v2.walkie-watch-registration'
 
 export interface WalkieTokenKit {
   readonly isWalkieAvailable: boolean
-  readonly pushToTalkToken: () => Promise<string | null>
   readonly parseWalkieWatchRegistration: (body: unknown) => WalkieWatchRegistration | null
 }
 
@@ -43,8 +42,8 @@ async function storedWatch(kit: WalkieTokenKit, storage: WalkieTokenStorage): Pr
   }
 }
 
-/** The tokens to hand the relay and the hub. `pttToken` is null once the channel is left; no walkie: all null. */
+/** The tokens to hand the relay and the hub; no walkie: none. */
 export async function readWalkieTokens(kit: WalkieTokenKit, storage: WalkieTokenStorage): Promise<PushWalkieTokens> {
-  if (!kit.isWalkieAvailable) return { pttToken: null, watch: null }
-  return { pttToken: await kit.pushToTalkToken(), watch: await storedWatch(kit, storage) }
+  if (!kit.isWalkieAvailable) return { watch: null }
+  return { watch: await storedWatch(kit, storage) }
 }

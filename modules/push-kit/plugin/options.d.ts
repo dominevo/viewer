@@ -25,7 +25,7 @@ export interface PushKitPluginProps {
   appAttestEnvironment?: 'production' | 'development' | 'none'
   /** Doorbell ring as an incoming call: call-push registration + the `voip` background mode. Default false. */
   ring?: boolean
-  /** Household walkie-talkie: the Push to Talk entitlement + background modes, and `voip` on the watch. Default false. */
+  /** Household walkie-talkie: a wake is a call push, so the app and the watch take `voip` (no Push to Talk channel). Default false. */
   walkie?: boolean
   /** Add the watchOS app target (companion, `<bundle id>.watchkitapp`). Default false. */
   watch?: boolean
