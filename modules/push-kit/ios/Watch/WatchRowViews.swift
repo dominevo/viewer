@@ -138,7 +138,7 @@ struct TileRow: View {
         deviceLines(look)
       }
       if controller.phoneHint == tile.id {
-        Text(WatchRowText.text(.openOnPhone)).font(.caption2).foregroundStyle(Color.secondary)
+        Text(WatchRowText.text(.openOnPhone)).font(.caption2).foregroundStyle(WatchPalette.muted)
       }
     }
     if let favourites, let deviceId {
@@ -147,23 +147,23 @@ struct TileRow: View {
         .listRowBackground(RowBackground(favourite: isFavourite))
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
           Button { favourites.toggle(deviceId) } label: {
-            Image(systemName: isFavourite ? "star.slash.fill" : "star.fill")
+            CatalogGlyph(key: isFavourite ? "star-off" : "star", side: 20)
           }
-          .tint(Color.yellow)
+          .tint(WatchPalette.role(.favourite))
           .accessibilityLabel(WatchHomeText.text(isFavourite ? .unfavourite : .favourite))
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
           if tile.isCamera {
             if let label = actionLabel(look.pill) {
-              Button { controller.tap(tile) } label: { Text(label) }.tint(Color.accentColor)
+              Button { controller.tap(tile) } label: { Text(label) }.tint(WatchPalette.primary)
             }
           } else {
             let swipe = WatchTileRows.swipeButtons(extras)
             ForEach(swipe.inline) { extra in
-              Button { controller.tap(tile, extra: extra) } label: { Text(extra.label) }.tint(Color.accentColor)
+              Button { controller.tap(tile, extra: extra) } label: { Text(extra.label) }.tint(WatchPalette.primary)
             }
             if swipe.more {
-              Button { showingMore = true } label: { Text(WatchRowText.text(.more)) }.tint(Color.gray)
+              Button { showingMore = true } label: { Text(WatchRowText.text(.more)) }.tint(WatchPalette.muted)
             }
           }
         }
@@ -205,14 +205,14 @@ struct TileRow: View {
     HStack(spacing: 6) {
       if let thumbnailEpoch, case .device(let id) = tile.ref {
         CameraThumbnail(
-          deviceId: id, epoch: thumbnailEpoch, symbol: TileSymbol.name(for: tile.kind), tint: TileTone.color(tile.tone))
+          deviceId: id, epoch: thumbnailEpoch, icon: tile.icon, tint: WatchPalette.tone(tile.tone))
       } else {
-        RowThumbnail(symbol: TileSymbol.name(for: tile.kind), tint: TileTone.color(tile.tone), image: nil)
+        RowThumbnail(icon: tile.icon, tint: WatchPalette.tone(tile.tone), image: nil)
       }
       VStack(alignment: .leading, spacing: 1) {
         Text(store.displayName(tile)).font(.footnote.weight(.semibold)).lineLimit(2)
           .fixedSize(horizontal: false, vertical: true)
-        Text(look.line).font(.caption2).foregroundStyle(TileTone.color(look.tone)).lineLimit(1)
+        Text(look.line).font(.caption2).foregroundStyle(WatchPalette.tone(look.tone)).lineLimit(1)
       }
     }
   }
@@ -223,14 +223,13 @@ struct TileRow: View {
   @ViewBuilder private func deviceLines(_ look: WatchRowLook) -> some View {
     let pair = WatchTilePalette.role(of: tile).fillPair(in: WatchPalette.palette)
     let name = HStack(alignment: .top, spacing: 8) {
-      Image(systemName: TileSymbol.name(for: tile.kind)).font(.caption.weight(.semibold))
+      CatalogGlyph(key: tile.icon, side: 14)
         .foregroundStyle(WatchPalette.color(pair.on)).frame(width: 26, height: 26)
         .background(WatchPalette.color(pair.fill), in: Circle())
-        .accessibilityHidden(true)
       Text(store.displayName(tile)).font(.footnote.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    let state = Text(look.line).font(.caption2).foregroundStyle(TileTone.color(look.tone)).lineLimit(1)
+    let state = Text(look.line).font(.caption2).foregroundStyle(WatchPalette.tone(look.tone)).lineLimit(1)
     VStack(alignment: .leading, spacing: 4) {
       openingDetail(name)
       HStack(alignment: .center, spacing: 6) {
@@ -261,7 +260,7 @@ struct TileRow: View {
 
   private func pillButton(_ label: String) -> some View {
     Button { controller.tap(tile) } label: { Text(label).font(.caption2).lineLimit(1) }
-      .buttonStyle(.bordered).controlSize(.mini).tint(Color.accentColor)
+      .buttonStyle(.bordered).controlSize(.mini).tint(WatchPalette.primary)
   }
 }
 
@@ -272,7 +271,7 @@ private struct RowBackground: View {
   var body: some View {
     RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.12))
       .overlay {
-        if favourite { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.accentColor, lineWidth: 2) }
+        if favourite { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(WatchPalette.primary, lineWidth: 2) }
       }
   }
 }
@@ -281,7 +280,7 @@ private struct RowBackground: View {
 /// anything.
 struct RowThumbnail: View {
   static let size: CGFloat = 40
-  let symbol: String
+  let icon: String
   let tint: Color
   let image: CGImage?
 
@@ -291,7 +290,7 @@ struct RowThumbnail: View {
       if let image {
         Image(decorative: image, scale: 1).resizable().scaledToFill()
       } else {
-        Image(systemName: symbol).font(.footnote).foregroundStyle(tint)
+        CatalogGlyph(key: icon, side: 18).foregroundStyle(tint)
       }
     }
     .frame(width: Self.size, height: Self.size)
@@ -312,9 +311,9 @@ struct TileConfirmSheet: View {
       VStack(spacing: 6) {
         Text(WatchRowText.text(.confirmQuestion(action: action, device: WatchFavouritesModel.shared.displayName(tile)))).font(.headline)
           .multilineTextAlignment(.center)
-        Text(extra == nil ? WatchRowText.consequence(of: tile) : WatchRowText.text(.consequence(confirm: nil))).font(.footnote).foregroundStyle(Color.secondary)
+        Text(extra == nil ? WatchRowText.consequence(of: tile) : WatchRowText.text(.consequence(confirm: nil))).font(.footnote).foregroundStyle(WatchPalette.muted)
           .multilineTextAlignment(.center)
-        Button(action: controller.confirm) { Text(action).frame(maxWidth: .infinity) }.tint(Color.red)
+        Button(action: controller.confirm) { Text(action).frame(maxWidth: .infinity) }.tint(WatchPalette.danger)
         Button(action: controller.cancel) { Text(WatchRowText.text(.cancel)).frame(maxWidth: .infinity) }
           .cancelOnDoubleTap()
       }
@@ -337,38 +336,3 @@ extension View {
   }
 }
 
-/// The hub's tone to the colours the watch already uses (the live pill, the notices).
-enum TileTone {
-  static func color(_ tone: WatchTileTone) -> Color {
-    switch tone {
-    case .success: return .green
-    case .warning: return .orange
-    case .danger: return .red
-    case .primary: return .accentColor
-    case .info: return .blue
-    case .muted: return .secondary
-    }
-  }
-}
-
-enum TileSymbol {
-  static func name(for kind: String) -> String {
-    switch kind {
-    case "lock": return "lock.fill"
-    case "light": return "lightbulb.fill"
-    case "switch": return "powerplug.fill"
-    case "fan": return "fan.fill"
-    case "heater", "climate": return "thermometer.medium"
-    case "siren": return "bell.fill"
-    case "alarm": return "shield.fill"
-    case "cover": return "arrow.up.and.down"
-    case "valve": return "drop.fill"
-    case "action": return "play.fill"
-    case "camera": return "video.fill"
-    case "vacuum", "mower": return "fan.fill"
-    case "media": return "play.rectangle.fill"
-    case "sensor-binary", "sensor-measurement": return "sensor.fill"
-    default: return "circle.fill"
-    }
-  }
-}

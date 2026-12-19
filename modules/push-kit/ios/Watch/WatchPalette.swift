@@ -10,6 +10,9 @@ enum WatchPalette {
 
   static func role(_ role: PaletteRole, opacity: Double = 1) -> Color { color(role.color(in: palette), opacity: opacity) }
 
+  /// The colour of a hub tone: its palette token (`WatchTilePalette.color`).
+  static func tone(_ tone: WatchTileTone) -> Color { color(WatchTilePalette.color(of: tone, in: palette)) }
+
   /// The icon colour of a tile's row.
   static func icon(for tile: WatchTile) -> Color { role(WatchTilePalette.role(of: tile)) }
 
@@ -17,5 +20,6 @@ enum WatchPalette {
   /// The dark disc behind a control drawn over the live picture.
   static let scrim = color(palette.background, opacity: 0.55)
   static let primary = color(palette.primary)
+  static let muted = color(palette.foregroundMuted)
   static let danger = color(palette.danger)
 }

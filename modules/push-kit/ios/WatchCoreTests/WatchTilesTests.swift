@@ -51,6 +51,28 @@ final class WatchTilesTests: XCTestCase {
     XCTAssertTrue(decoded.runnable)
   }
 
+  func testTileIconIsTheHubCatalogKey() throws {
+    let decoded = try tile(tileJSON(extra: #","icon":"lock""#))
+    XCTAssertEqual(decoded.icon, "lock")
+    XCTAssertNotNil(CatalogIcons.path(for: decoded.icon))
+  }
+
+  func testMissingOrUnknownIconIsTheNeutralCircle() throws {
+    XCTAssertEqual(try tile(tileJSON()).icon, ControlIcon.neutralKey)
+    XCTAssertEqual(try tile(tileJSON(extra: #","icon":"not-in-this-catalog-zz""#)).icon, ControlIcon.neutralKey)
+    XCTAssertNotNil(CatalogIcons.path(for: ControlIcon.neutralKey))
+  }
+
+  func testEveryToneResolvesToItsPaletteToken() {
+    let p = Palette.dark
+    XCTAssertEqual(WatchTilePalette.color(of: .success, in: p), p.success)
+    XCTAssertEqual(WatchTilePalette.color(of: .warning, in: p), p.warning)
+    XCTAssertEqual(WatchTilePalette.color(of: .danger, in: p), p.danger)
+    XCTAssertEqual(WatchTilePalette.color(of: .primary, in: p), p.primary)
+    XCTAssertEqual(WatchTilePalette.color(of: .info, in: p), p.info)
+    XCTAssertEqual(WatchTilePalette.color(of: .muted, in: p), p.foregroundMuted)
+  }
+
   func testUnknownToneAndUnknownFieldsAreIgnored() throws {
     let decoded = try tile(tileJSON(tone: "sparkly", extra: #","futureField":{"a":1},"state":"zzz""#))
     XCTAssertEqual(decoded.tone, .muted)

@@ -172,13 +172,13 @@ actor WatchThumbnailStore {
 struct CameraThumbnail: View {
   let deviceId: Int
   let epoch: Int
-  let symbol: String
+  let icon: String
   let tint: Color
   @Environment(\.displayScale) private var scale
   @State private var image: CGImage?
 
   var body: some View {
-    RowThumbnail(symbol: symbol, tint: tint, image: image)
+    RowThumbnail(icon: icon, tint: tint, image: image)
       .task(id: epoch) {
         let key = WatchThumbnailKey(
           deviceId: deviceId, width: WatchThumbnailWire.width(points: Double(RowThumbnail.size), scale: Double(scale)))

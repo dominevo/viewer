@@ -140,6 +140,9 @@ public struct WatchTile: Equatable, Identifiable {
   /// The device `run` is called with: the camera for a linked action, else the tile's own device.
   public let authority: Int
   public let kind: String
+  /// The hub's icon-catalog key for this device (`DeviceTile.icon`, the operator's override already applied), always one
+  /// this build can draw: a key it cannot is the neutral circle (`ControlIcon.neutralKey`).
+  public let icon: String
   public let name: String
   public let stateText: String
   public let value: String?
@@ -212,8 +215,10 @@ public struct WatchTile: Equatable, Identifiable {
 
   public init(
     ref: Ref, authority: Int, kind: String, name: String, stateText: String, value: String?, tone: WatchTileTone,
-    guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = [], talk: Bool = false
+    guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = [], talk: Bool = false,
+    icon: String? = nil
   ) {
+    self.icon = WatchTileIcon.key(icon)
     self.secondary = secondary
     self.talk = talk
     self.ref = ref
@@ -262,6 +267,18 @@ public enum WatchRoomIcon {
   public static func key(_ raw: String?) -> String {
     guard let raw, CatalogIcons.contains(raw) else { return fallbackKey }
     return raw
+  }
+}
+
+/// The icon a device row draws: the hub's catalog key on the tile, or the neutral circle when it is missing or this build
+/// does not have it. The watch carries no kind-to-icon table of its own: the hub already resolved type, role and the
+/// operator's override into `DeviceTile.icon`.
+public enum WatchTileIcon {
+  public static func key(_ raw: String?) -> String {
+    switch ControlIcon.resolve(local: nil, hub: raw, exists: CatalogIcons.contains) {
+    case .icon(let key): return key
+    case .neutral: return ControlIcon.neutralKey
+    }
   }
 }
 
@@ -518,7 +535,8 @@ public enum WatchTilesWire {
       // A guard the hub forgot is the safe reading.
       guarded: raw["guarded"] as? Bool ?? true, primary: action(raw["primary"]),
       primaryGated: raw["primaryGated"] as? Bool ?? false,
-      secondary: (raw["secondary"] as? [Any] ?? []).compactMap(decodeSecondary), talk: raw["talk"] as? Bool ?? false)
+      secondary: (raw["secondary"] as? [Any] ?? []).compactMap(decodeSecondary), talk: raw["talk"] as? Bool ?? false,
+      icon: raw["icon"] as? String)
   }
 
   /// A request that did not reach a verdict on the camera is `unavailable`; a 401 is the credential's.

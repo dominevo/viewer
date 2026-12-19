@@ -57,12 +57,12 @@ struct WatchDeviceDetailView: View {
   @ViewBuilder private var notice: some View {
     switch model.state.status {
     case .loading: ProgressView().frame(maxWidth: .infinity)
-    case .missing: Text(WatchDetailText.text(.missing)).font(.footnote).foregroundStyle(Color.secondary)
+    case .missing: Text(WatchDetailText.text(.missing)).font(.footnote).foregroundStyle(WatchPalette.muted)
     case .unauthorized:
-      Label(WatchRowText.text(.controlsUnavailable), systemImage: "iphone").font(.footnote).foregroundStyle(Color.secondary)
+      Label(WatchRowText.text(.controlsUnavailable), systemImage: "iphone").font(.footnote).foregroundStyle(WatchPalette.muted)
     case .unavailable, .shown:
       VStack(alignment: .leading, spacing: 8) {
-        Text(WatchRowText.text(.didNotRespond)).font(.footnote).foregroundStyle(Color.secondary)
+        Text(WatchRowText.text(.didNotRespond)).font(.footnote).foregroundStyle(WatchPalette.muted)
         Button(WatchRowText.text(.retry)) { model.load() }
       }
     }
@@ -79,7 +79,7 @@ private struct DetailBody: View {
         if let icon = fact.icon { CatalogGlyph(key: icon, side: 14) }
         Text(fact.text).font(.caption2).fixedSize(horizontal: false, vertical: true)
       }
-      .foregroundStyle(TileTone.color(fact.tone))
+      .foregroundStyle(WatchPalette.tone(fact.tone))
     }
     if !detail.badges.isEmpty {
       HStack(spacing: 10) {
@@ -88,13 +88,13 @@ private struct DetailBody: View {
             CatalogGlyph(key: badge.icon, side: 14)
             Text(badge.value.map { WatchControlMath.format($0, unit: "%") } ?? badge.label).font(.caption2)
           }
-          .foregroundStyle(TileTone.color(badge.tone))
+          .foregroundStyle(WatchPalette.tone(badge.tone))
         }
       }
     }
     ForEach(detail.rows) { row in DetailRowView(model: model, row: row) }
     if detail.isEmpty {
-      Text(WatchDetailText.text(.nothingToShow)).font(.caption2).foregroundStyle(Color.secondary)
+      Text(WatchDetailText.text(.nothingToShow)).font(.caption2).foregroundStyle(WatchPalette.muted)
     }
   }
 }
@@ -106,10 +106,10 @@ private struct DetailRowView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 6) {
-        CatalogGlyph(key: row.icon, side: 16).foregroundStyle(Color.accentColor)
+        CatalogGlyph(key: row.icon, side: 16).foregroundStyle(WatchPalette.primary)
         if let label = row.label { Text(label).font(.footnote.weight(.semibold)) }
       }
-      if let status = row.status { Text(status).font(.caption2).foregroundStyle(Color.secondary) }
+      if let status = row.status { Text(status).font(.caption2).foregroundStyle(WatchPalette.muted) }
       if !row.pills.isEmpty {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 56), spacing: 4, alignment: .leading)], alignment: .leading, spacing: 4) {
           ForEach(Array(row.pills.enumerated()), id: \.offset) { _, pill in
@@ -117,7 +117,7 @@ private struct DetailRowView: View {
               if let icon = pill.icon { CatalogGlyph(key: icon, side: 10) }
               Text(pill.text).font(.caption2).lineLimit(1)
             }
-            .foregroundStyle(TileTone.color(pill.tone))
+            .foregroundStyle(WatchPalette.tone(pill.tone))
           }
         }
       }
@@ -126,7 +126,7 @@ private struct DetailRowView: View {
         if let line = WatchDetailText.line(of: model.board.phase(of: control.id)) {
           Text(line).font(.caption2).foregroundStyle(
             model.board.phase(of: control.id) == .running(unlocked: false) || model.board.phase(of: control.id) == .running(unlocked: true)
-              ? Color.secondary : Color.red)
+              ? WatchPalette.muted : WatchPalette.danger)
         }
       }
     }
@@ -190,7 +190,7 @@ private struct ControlView: View {
     HStack {
       Text(label).font(.footnote).lineLimit(2)
       Spacer(minLength: 2)
-      Text(shown).font(.footnote).foregroundStyle(Color.secondary)
+      Text(shown).font(.footnote).foregroundStyle(WatchPalette.muted)
     }
   }
 }
@@ -219,7 +219,7 @@ private struct ValueEditor: View {
 
   var body: some View {
     VStack(spacing: 8) {
-      Text(control.label).font(.footnote).foregroundStyle(Color.secondary).lineLimit(2)
+      Text(control.label).font(.footnote).foregroundStyle(WatchPalette.muted).lineLimit(2)
       Text(WatchControlMath.format(value, unit: unit)).font(.title3.weight(.semibold))
       if let range {
         Stepper("", value: $value, in: range, step: step).labelsHidden()
@@ -266,9 +266,9 @@ private struct ControlConfirmSheet: View {
       VStack(spacing: 6) {
         Text(WatchRowText.text(.confirmQuestion(action: command.label, device: device))).font(.headline)
           .multilineTextAlignment(.center)
-        Text(WatchRowText.text(.consequence(confirm: command.confirm))).font(.footnote).foregroundStyle(Color.secondary)
+        Text(WatchRowText.text(.consequence(confirm: command.confirm))).font(.footnote).foregroundStyle(WatchPalette.muted)
           .multilineTextAlignment(.center)
-        Button(action: model.confirm) { Text(command.label).frame(maxWidth: .infinity) }.tint(Color.red)
+        Button(action: model.confirm) { Text(command.label).frame(maxWidth: .infinity) }.tint(WatchPalette.danger)
         Button(action: model.cancel) { Text(WatchRowText.text(.cancel)).frame(maxWidth: .infinity) }
           .cancelOnDoubleTap()
       }
