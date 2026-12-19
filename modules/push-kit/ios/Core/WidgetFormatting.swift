@@ -114,7 +114,7 @@ public enum WidgetGauge {
   }
 
   /// An end in the BASE unit. A fixed end is typed in the display unit (the one the format names, else the hub's), so it
-  /// is converted back to base; a device-bound end is the number read, already base. A fixed end with no known unit
+  /// is converted back to base; a source-bound end is the number read, already base. A fixed end with no known unit
   /// conversion is taken as it is.
   public static func bound(_ end: WidgetRangeEnd?, read: WidgetValue?, primary: WidgetValue, format: WidgetFormat) -> Double? {
     switch end {
@@ -122,17 +122,23 @@ public enum WidgetGauge {
       guard value.isFinite else { return nil }
       let unit = WidgetFormatter.unit(primary, format: format)
       return unit.flatMap { WidgetUnits.toBase(value, quantity: primary.quantity, from: $0) } ?? value
-    case .device: return read?.number
+    case .source: return read?.number
     case nil: return nil
     }
   }
+}
 
-  /// The fraction a design's gauge draws for the values read.
-  public static func fraction(design: WidgetDesign, values: WidgetDesignValues) -> Double? {
-    let primary = values.primary
+extension WidgetGauge {
+  /// The fraction a source's gauge draws given everything read: its range ends are fixed numbers or other sources.
+  public static func fraction(source: WidgetSource, values: [String: WidgetValue]) -> Double? {
+    guard let primary = values[source.key] else { return nil }
+    func read(_ end: WidgetRangeEnd?) -> WidgetValue? {
+      if case .source(let key) = end { return values[key] }
+      return nil
+    }
     return fraction(
       value: primary.number,
-      min: bound(design.range?.min, read: values.min, primary: primary, format: design.format),
-      max: bound(design.range?.max, read: values.max, primary: primary, format: design.format))
+      min: bound(source.range?.min, read: read(source.range?.min), primary: primary, format: source.format),
+      max: bound(source.range?.max, read: read(source.range?.max), primary: primary, format: source.format))
   }
 }

@@ -1,0 +1,5 @@
+{"version":2,"id":"p-camera","name":"Driveway","families":["small","medium"],
+ "sources":[{"key":"cam","kind":"camera","deviceId":201}],"style":{"icon":"camera"},"tap":"open-camera-live",
+ "sizes":{
+  "small":{"kind":"column","children":[{"kind":"image","bind":"cam"}]},
+  "medium":{"kind":"column","children":[{"kind":"image","bind":"cam"}]}}}

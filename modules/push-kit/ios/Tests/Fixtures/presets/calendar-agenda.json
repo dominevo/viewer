@@ -1,0 +1,335 @@
+{
+ "version": 2,
+ "id": "p-cal-agenda",
+ "name": "Calendar",
+ "families": [
+  "small",
+  "medium",
+  "large"
+ ],
+ "sources": [
+  {
+   "key": "cal",
+   "kind": "calendar",
+   "calendar": {
+    "view": "agenda",
+    "palette": "calendar"
+   }
+  }
+ ],
+ "style": {
+  "icon": "calendar"
+ },
+ "tap": "open-app",
+ "sizes": {
+  "small": {
+   "kind": "column",
+   "pad": "m",
+   "space": "xs",
+   "children": [
+    {
+     "kind": "row",
+     "space": "s",
+     "align": "center",
+     "children": [
+      {
+       "kind": "button",
+       "action": "calendar.previous",
+       "child": {
+        "kind": "icon",
+        "key": "chevron-left",
+        "size": "s",
+        "ink": "muted"
+       }
+      },
+      {
+       "kind": "text",
+       "bind": "cal.title",
+       "size": "m",
+       "weight": "semibold",
+       "shrink": true
+      },
+      {
+       "kind": "spacer"
+      },
+      {
+       "kind": "button",
+       "action": "calendar.today",
+       "child": {
+        "kind": "text",
+        "bind": "cal.todayLabel",
+        "size": "s",
+        "ink": "primary"
+       }
+      },
+      {
+       "kind": "button",
+       "action": "calendar.next",
+       "child": {
+        "kind": "icon",
+        "key": "chevron-right",
+        "size": "s",
+        "ink": "muted"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "bind": "cal.banner",
+     "size": "xs",
+     "ink": "warning"
+    },
+    {
+     "kind": "list",
+     "of": "cal.rows",
+     "axis": "column",
+     "space": "xs",
+     "limit": 4,
+     "item": {
+      "kind": "row",
+      "space": "s",
+      "align": "center",
+      "children": [
+       {
+        "kind": "swatch",
+        "ink": "data",
+        "size": "s"
+       },
+       {
+        "kind": "text",
+        "bind": "$.when",
+        "size": "s",
+        "ink": "muted"
+       },
+       {
+        "kind": "text",
+        "bind": "$.title",
+        "size": "s",
+        "shrink": true
+       }
+      ]
+     },
+     "overflow": {
+      "kind": "text",
+      "bind": "$.moreText",
+      "size": "xs",
+      "ink": "muted"
+     },
+     "empty": {
+      "kind": "text",
+      "bind": "cal.emptyText",
+      "size": "s",
+      "ink": "muted"
+     }
+    }
+   ]
+  },
+  "medium": {
+   "kind": "column",
+   "pad": "m",
+   "space": "xs",
+   "children": [
+    {
+     "kind": "row",
+     "space": "s",
+     "align": "center",
+     "children": [
+      {
+       "kind": "button",
+       "action": "calendar.previous",
+       "child": {
+        "kind": "icon",
+        "key": "chevron-left",
+        "size": "s",
+        "ink": "muted"
+       }
+      },
+      {
+       "kind": "text",
+       "bind": "cal.title",
+       "size": "m",
+       "weight": "semibold",
+       "shrink": true
+      },
+      {
+       "kind": "spacer"
+      },
+      {
+       "kind": "button",
+       "action": "calendar.today",
+       "child": {
+        "kind": "text",
+        "bind": "cal.todayLabel",
+        "size": "s",
+        "ink": "primary"
+       }
+      },
+      {
+       "kind": "button",
+       "action": "calendar.next",
+       "child": {
+        "kind": "icon",
+        "key": "chevron-right",
+        "size": "s",
+        "ink": "muted"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "bind": "cal.banner",
+     "size": "xs",
+     "ink": "warning"
+    },
+    {
+     "kind": "list",
+     "of": "cal.rows",
+     "axis": "column",
+     "space": "xs",
+     "limit": 5,
+     "item": {
+      "kind": "row",
+      "space": "s",
+      "align": "center",
+      "children": [
+       {
+        "kind": "swatch",
+        "ink": "data",
+        "size": "s"
+       },
+       {
+        "kind": "text",
+        "bind": "$.when",
+        "size": "s",
+        "ink": "muted"
+       },
+       {
+        "kind": "text",
+        "bind": "$.title",
+        "size": "s",
+        "shrink": true
+       }
+      ]
+     },
+     "overflow": {
+      "kind": "text",
+      "bind": "$.moreText",
+      "size": "xs",
+      "ink": "muted"
+     },
+     "empty": {
+      "kind": "text",
+      "bind": "cal.emptyText",
+      "size": "s",
+      "ink": "muted"
+     }
+    }
+   ]
+  },
+  "large": {
+   "kind": "column",
+   "pad": "m",
+   "space": "xs",
+   "children": [
+    {
+     "kind": "row",
+     "space": "s",
+     "align": "center",
+     "children": [
+      {
+       "kind": "button",
+       "action": "calendar.previous",
+       "child": {
+        "kind": "icon",
+        "key": "chevron-left",
+        "size": "s",
+        "ink": "muted"
+       }
+      },
+      {
+       "kind": "text",
+       "bind": "cal.title",
+       "size": "m",
+       "weight": "semibold",
+       "shrink": true
+      },
+      {
+       "kind": "spacer"
+      },
+      {
+       "kind": "button",
+       "action": "calendar.today",
+       "child": {
+        "kind": "text",
+        "bind": "cal.todayLabel",
+        "size": "s",
+        "ink": "primary"
+       }
+      },
+      {
+       "kind": "button",
+       "action": "calendar.next",
+       "child": {
+        "kind": "icon",
+        "key": "chevron-right",
+        "size": "s",
+        "ink": "muted"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "bind": "cal.banner",
+     "size": "xs",
+     "ink": "warning"
+    },
+    {
+     "kind": "list",
+     "of": "cal.rows",
+     "axis": "column",
+     "space": "xs",
+     "limit": 12,
+     "item": {
+      "kind": "row",
+      "space": "s",
+      "align": "center",
+      "children": [
+       {
+        "kind": "swatch",
+        "ink": "data",
+        "size": "s"
+       },
+       {
+        "kind": "text",
+        "bind": "$.when",
+        "size": "s",
+        "ink": "muted"
+       },
+       {
+        "kind": "text",
+        "bind": "$.title",
+        "size": "s",
+        "shrink": true
+       }
+      ]
+     },
+     "overflow": {
+      "kind": "text",
+      "bind": "$.moreText",
+      "size": "xs",
+      "ink": "muted"
+     },
+     "empty": {
+      "kind": "text",
+      "bind": "cal.emptyText",
+      "size": "s",
+      "ink": "muted"
+     }
+    }
+   ]
+  }
+ }
+}

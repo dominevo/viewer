@@ -12,17 +12,12 @@ public enum WidgetValueWire {
   private static let queryAllowed = CharacterSet(
     charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
 
-  /// nil for no binding, more than `batchMax`, or an endpoint that is not https (the bearer never travels in the clear).
-  public static func request(bindings: [WidgetBinding], credentials: ApiCredentials) -> URLRequest? {
-    guard !bindings.isEmpty, bindings.count <= batchMax, credentials.endpoint.scheme?.lowercased() == "https" else {
+  /// nil for no source, more than `batchMax`, or an endpoint that is not https (the bearer never travels in the clear).
+  public static func request(sources: [WidgetSource], credentials: ApiCredentials) -> URLRequest? {
+    guard !sources.isEmpty, sources.count <= batchMax, credentials.endpoint.scheme?.lowercased() == "https" else {
       return nil
     }
-    let items: [[String: Any]] = bindings.map { binding in
-      var item: [String: Any] = ["deviceId": binding.deviceId]
-      if let cap = binding.cap { item["cap"] = cap }
-      if let path = binding.path { item["path"] = path }
-      return item
-    }
+    let items: [[String: Any]] = sources.map(\.readItem)
     guard let data = try? JSONSerialization.data(withJSONObject: ["json": ["items": items]], options: [.sortedKeys]),
       let encoded = String(data: data, encoding: .utf8)?.addingPercentEncoding(withAllowedCharacters: queryAllowed)
     else { return nil }
@@ -82,9 +77,9 @@ public struct HubWidgetValueSource: WidgetValueSource, @unchecked Sendable {
     self.onCredentialRefused = onCredentialRefused
   }
 
-  public func values(for bindings: [WidgetBinding]) async -> [WidgetValue] {
+  public func values(for sources: [WidgetSource]) async -> [WidgetValue] {
     var answers: [WidgetValue] = []
-    var rest = bindings[...]
+    var rest = sources[...]
     while !rest.isEmpty {
       let batch = Array(rest.prefix(WidgetValueWire.batchMax))
       rest = rest.dropFirst(batch.count)
@@ -93,10 +88,10 @@ public struct HubWidgetValueSource: WidgetValueSource, @unchecked Sendable {
     return answers
   }
 
-  private func read(_ batch: [WidgetBinding]) async -> [WidgetValue] {
+  private func read(_ batch: [WidgetSource]) async -> [WidgetValue] {
     let failed = [WidgetValue](repeating: .missing(.readFailed), count: batch.count)
     guard let credentials, !credentials.isExpired(at: Date()),
-      let request = WidgetValueWire.request(bindings: batch, credentials: credentials),
+      let request = WidgetValueWire.request(sources: batch, credentials: credentials),
       let response = try? await http.exchange(request)
     else { return failed }
     HubRefusal.of(status: response.status, body: response.body).reportRefusal(
@@ -118,5 +113,24 @@ public enum WidgetCredentialPick {
       if let credentials = read(slot), !credentials.isExpired(at: now) { return (slot, credentials) }
     }
     return nil
+  }
+}
+
+extension WidgetSource {
+  /// The item the hub's `readValues` takes for this source: a device read by id, cap and path; a node metric or a pipeline
+  /// figure by its metric (admin only, the hub answers `not-visible` to anyone else).
+  var readItem: [String: Any] {
+    var item: [String: Any] = [:]
+    switch kind {
+    case .nodeMetric, .pipeline:
+      item["source"] = kind == .pipeline ? "pipeline" : "node-metric"
+      if let nodeId { item["nodeId"] = nodeId }
+      if let metric { item["metric"] = metric }
+    default:
+      item["deviceId"] = deviceId
+      if let cap { item["cap"] = cap }
+      if let path { item["path"] = path }
+    }
+    return item
   }
 }

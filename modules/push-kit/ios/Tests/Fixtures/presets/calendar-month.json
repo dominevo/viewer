@@ -1,0 +1,15 @@
+{"version":2,"id":"p-cal-month","name":"Calendar","families":["large"],
+ "sources":[{"key":"cal","kind":"calendar","calendar":{"view":"month","weekNumbers":true,"palette":"mono"}}],"style":{"icon":"calendar"},"tap":"open-app",
+ "sizes":{
+  "large":{"kind":"column","pad":"s","space":"xs","children":[
+    {"kind":"text","bind":"cal.title","size":"m","weight":"semibold"},
+    {"kind":"list","of":"cal.weekdays","axis":"row","space":"xs","limit":7,"item":{"kind":"text","bind":"$.label","size":"xs","ink":"muted","grow":true}},
+    {"kind":"list","of":"cal.weeks","axis":"column","space":"xs","limit":6,"item":
+      {"kind":"row","space":"xs","children":[
+        {"kind":"text","bind":"$.weekNumber","size":"xs","ink":"subtle"},
+        {"kind":"list","of":"$.days","axis":"row","space":"xs","limit":7,"item":
+          {"kind":"column","space":"none","dimUnless":"$.inPeriod","grow":true,"children":[
+            {"kind":"text","bind":"$.label","size":"xs","weight":"semibold"},
+            {"kind":"list","of":"$.events","axis":"column","space":"none","limit":2,
+             "item":{"kind":"text","bind":"$.title","size":"xs","ink":"data","shrink":true},
+             "overflow":{"kind":"text","bind":"$.moreText","size":"xs","ink":"muted"}}]}}]}}]}}}

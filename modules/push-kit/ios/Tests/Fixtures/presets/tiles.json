@@ -1,0 +1,5 @@
+{"version":2,"id":"p-tiles","name":"Favourites","families":["medium"],
+ "sources":[{"key":"t","kind":"device-tiles","deviceIds":[101,102,103],"limit":3}],"style":{"icon":"star"},"tap":"open-app",
+ "sizes":{
+  "medium":{"kind":"row","pad":"m","space":"s","children":[
+    {"kind":"list","of":"t.items","axis":"row","space":"s","limit":3,"item":{"kind":"device-tile","bind":"$"}}]}}}

@@ -1,0 +1,9 @@
+{"version":2,"id":"p-running","name":"Appliances","families":["medium"],
+ "sources":[{"key":"run","kind":"running","deviceIds":[301,302],"limit":3}],"style":{"icon":"washing-machine"},"tap":"open-app",
+ "sizes":{
+  "medium":{"kind":"column","pad":"m","space":"s","children":[
+    {"kind":"list","of":"run.items","axis":"column","space":"s","limit":3,"item":
+      {"kind":"row","space":"s","align":"center","children":[
+        {"kind":"icon","bind":"$.icon","size":"m","ink":"tone"},
+        {"kind":"text","bind":"$.title","size":"s","shrink":true},{"kind":"spacer"},
+        {"kind":"text","bind":"$.timer","size":"m","weight":"semibold","ink":"tone"}]}}]}}}

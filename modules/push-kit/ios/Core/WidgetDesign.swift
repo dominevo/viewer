@@ -1,111 +1,204 @@
 import Foundation
 
-// The widget design (planning#1353): what the operator composes in Settings -> Widgets and the hub keeps in the account
-// settings (`viewer.widgets`). One design drives every widget family through one renderer. This is the hub's published
-// `WidgetDesign` v1 (`@dominevo/types`, `WidgetDesignSchema`) exactly: kebab-case template and tap ids, a `bindings`
-// array, a per-design `version`. There is no other shape. The app validates the list against the published schema before
-// it writes it, so the words below are the schema's; an unknown template or family word still decodes into a harmless
-// case (a design newer than this build draws a notice, never fails the list).
+// The widget design, v2 (planning#1399): what the operator composes (or a preset provides) and the hub keeps in the
+// account settings (`viewer.widgets`). A design is DATA SOURCES plus one TREE of primitives per size class (see
+// `WidgetTree.swift`); there are no templates. v2 REPLACES v1: the hub converted every stored v1 design once, and this
+// build decodes `version: 2` only (any other version fails the design's decode and the list drops it). Everything a
+// design says is a token or a key: no colour value, no point size.
 
-/// Where one number or state comes from: a device, optionally one capability and a path inside its state. `key` names
-/// the pick inside its design.
-public struct WidgetBinding: Codable, Equatable, Hashable, Sendable {
+/// The size classes a design has a tree for. `small` / `medium` / `large` are the iPhone home screen, `s` / `m` / `l`
+/// the generic classes the web dashboard uses (`s` = `small`...), `accessory*` the lock screen and the watch.
+public enum WidgetSizeClass: String, Codable, Hashable, Sendable, CaseIterable {
+  case s, m, l
+  case small, medium, large
+  case accessoryCircular, accessoryRectangular, accessoryInline, accessoryCorner
+
+  /// The trees to try for this class, in order: its own, then its generic twin.
+  public var lookup: [WidgetSizeClass] {
+    switch self {
+    case .small: return [.small, .s]
+    case .medium: return [.medium, .m]
+    case .large: return [.large, .l]
+    case .s: return [.s, .small]
+    case .m: return [.m, .medium]
+    case .l: return [.l, .large]
+    // The corner is a watch-only family: it reads the circular tree when it has no tree of its own.
+    case .accessoryCorner: return [.accessoryCorner, .accessoryCircular]
+    default: return [self]
+    }
+  }
+}
+
+/// Where a source reads from. A word this build does not know is `unsupported`: its binds draw the dash.
+public enum WidgetSourceKind: Equatable, Hashable, Sendable, Codable {
+  case device, nodeMetric, pipeline, camera, deviceTiles, running, calendar
+  case unsupported(String)
+
+  public init(from decoder: Decoder) throws {
+    let word = try decoder.singleValueContainer().decode(String.self)
+    switch word {
+    case "device": self = .device
+    case "node-metric": self = .nodeMetric
+    case "pipeline": self = .pipeline
+    case "camera": self = .camera
+    case "device-tiles": self = .deviceTiles
+    case "running": self = .running
+    case "calendar": self = .calendar
+    default: self = .unsupported(word)
+    }
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.singleValueContainer()
+    switch self {
+    case .device: try container.encode("device")
+    case .nodeMetric: try container.encode("node-metric")
+    case .pipeline: try container.encode("pipeline")
+    case .camera: try container.encode("camera")
+    case .deviceTiles: try container.encode("device-tiles")
+    case .running: try container.encode("running")
+    case .calendar: try container.encode("calendar")
+    case .unsupported(let word): try container.encode(word)
+    }
+  }
+
+  /// The kinds the `readValues` batch answers (one `WidgetValue` per item).
+  public var readsValue: Bool {
+    switch self {
+    case .device, .nodeMetric, .pipeline: return true
+    default: return false
+    }
+  }
+}
+
+/// The calendar source's options. Every field has a default; an unknown word falls to it.
+public struct WidgetCalendarOptions: Codable, Equatable, Hashable, Sendable {
+  public enum Palette: String, Codable, Hashable, Sendable {
+    /// Each event in its calendar's own colour (data from the hub or the phone).
+    case calendar
+    /// One ink for every event: the design's `accent`.
+    case mono
+  }
+
+  public let view: CalendarViewKind
+  public let firstWeekday: CalendarFirstWeekday
+  public let weekNumbers: Bool
+  public let palette: Palette
+  /// The calendars of each source; absent or empty = all.
+  public let hub: [String]?
+  public let phone: [String]?
+
+  public init(
+    view: CalendarViewKind = .agenda, firstWeekday: CalendarFirstWeekday = .auto, weekNumbers: Bool = false,
+    palette: Palette = .calendar, hub: [String]? = nil, phone: [String]? = nil
+  ) {
+    self.view = view
+    self.firstWeekday = firstWeekday
+    self.weekNumbers = weekNumbers
+    self.palette = palette
+    self.hub = hub
+    self.phone = phone
+  }
+
+  private enum Key: String, CodingKey { case view, firstWeekday, weekNumbers, palette, hub, phone }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: Key.self)
+    view = container.token(.view, CalendarViewKind.agenda)
+    firstWeekday = container.token(.firstWeekday, CalendarFirstWeekday.auto)
+    weekNumbers = container.token(.weekNumbers, false)
+    palette = container.token(.palette, Palette.calendar)
+    hub = container.optionalToken(.hub)
+    phone = container.optionalToken(.phone)
+  }
+}
+
+/// A data source of a design, addressed by its `key` from the tree's binds.
+public struct WidgetSource: Codable, Equatable, Hashable, Sendable {
   public let key: String
+  public let kind: WidgetSourceKind
+  /// The device of a `device` / `camera` source; 0 when the kind has none.
   public let deviceId: Int
+  /// The devices of a `device-tiles` / `running` source (`running`: absent = every running device).
+  public let deviceIds: [Int]?
   public let cap: String?
   public let path: String?
-  /// The caption of this pick inside a `multi` widget. NOT in the published `WidgetBindingSchema` yet: the decode
-  /// tolerates its absence (the row then falls back to `key`), and reads it the day the hub adds it.
+  /// The caption of this source (a row's name).
   public let label: String?
+  /// `node-metric`: one node (absent = the cluster); `metric`: the metric word of `node-metric` and `pipeline`.
+  public let nodeId: String?
+  public let metric: String?
+  /// How many items a collection source reads at most.
+  public let limit: Int?
+  /// The unit and precision this source's numbers are drawn with (the default is what the hub reports).
+  public let format: WidgetFormat
+  /// The bounds of the fraction a gauge draws.
+  public let range: WidgetRange?
+  public let calendar: WidgetCalendarOptions?
 
-  public init(key: String = "main", deviceId: Int, cap: String? = nil, path: String? = nil, label: String? = nil) {
+  public init(
+    key: String = "main", kind: WidgetSourceKind = .device, deviceId: Int = 0, deviceIds: [Int]? = nil, cap: String? = nil,
+    path: String? = nil, label: String? = nil, nodeId: String? = nil, metric: String? = nil, limit: Int? = nil,
+    format: WidgetFormat = WidgetFormat(), range: WidgetRange? = nil, calendar: WidgetCalendarOptions? = nil
+  ) {
     self.key = key
+    self.kind = kind
     self.deviceId = deviceId
+    self.deviceIds = deviceIds
     self.cap = cap
     self.path = path
     self.label = label
+    self.nodeId = nodeId
+    self.metric = metric
+    self.limit = limit
+    self.format = format
+    self.range = range
+    self.calendar = calendar
   }
 
-  /// What a multi row is called: its label, else its key, never the default key `main` (a lone unnamed pick).
-  public var caption: String? {
-    if let label, !label.isEmpty { return label }
-    return key.isEmpty || key == "main" ? nil : key
+  private enum Key: String, CodingKey {
+    case key, kind, deviceId, deviceIds, cap, path, label, nodeId, metric, limit, format, range, calendar
   }
-}
-
-/// How many bindings a `multi` widget reads and draws at most (the largest family shows four).
-public enum WidgetMulti {
-  public static let maxRows = 4
-}
-
-public enum WidgetTemplate: Equatable, Sendable, Codable {
-  case deviceState, value, gauge
-  /// A camera's latest picture, and several readings in one widget.
-  case cameraSnapshot, multi
-  /// A word the published schema does not (yet) have: the widget draws the same notice, never crashes.
-  case unsupported(String)
 
   public init(from decoder: Decoder) throws {
-    let word = try decoder.singleValueContainer().decode(String.self)
-    switch word {
-    case "device-state": self = .deviceState
-    case "value": self = .value
-    case "gauge": self = .gauge
-    case "camera-snapshot": self = .cameraSnapshot
-    case "multi": self = .multi
-    default: self = .unsupported(word)
-    }
+    let container = try decoder.container(keyedBy: Key.self)
+    key = try container.decode(String.self, forKey: .key)
+    kind = try container.decode(WidgetSourceKind.self, forKey: .kind)
+    deviceId = try container.decodeIfPresent(Int.self, forKey: .deviceId) ?? 0
+    deviceIds = container.optionalToken(.deviceIds)
+    cap = try container.decodeIfPresent(String.self, forKey: .cap)
+    path = try container.decodeIfPresent(String.self, forKey: .path)
+    label = try container.decodeIfPresent(String.self, forKey: .label)
+    nodeId = try container.decodeIfPresent(String.self, forKey: .nodeId)
+    metric = try container.decodeIfPresent(String.self, forKey: .metric)
+    limit = container.optionalToken(.limit)
+    format = container.token(.format, WidgetFormat())
+    range = container.optionalToken(.range)
+    calendar = container.optionalToken(.calendar)
   }
 
   public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    switch self {
-    case .deviceState: try container.encode("device-state")
-    case .value: try container.encode("value")
-    case .gauge: try container.encode("gauge")
-    case .cameraSnapshot: try container.encode("camera-snapshot")
-    case .multi: try container.encode("multi")
-    case .unsupported(let word): try container.encode(word)
-    }
+    var container = encoder.container(keyedBy: Key.self)
+    try container.encode(key, forKey: .key)
+    try container.encode(kind, forKey: .kind)
+    if deviceId > 0 { try container.encode(deviceId, forKey: .deviceId) }
+    try container.encodeIfPresent(deviceIds, forKey: .deviceIds)
+    try container.encodeIfPresent(cap, forKey: .cap)
+    try container.encodeIfPresent(path, forKey: .path)
+    try container.encodeIfPresent(label, forKey: .label)
+    try container.encodeIfPresent(nodeId, forKey: .nodeId)
+    try container.encodeIfPresent(metric, forKey: .metric)
+    try container.encodeIfPresent(limit, forKey: .limit)
+    try container.encode(format, forKey: .format)
+    try container.encodeIfPresent(range, forKey: .range)
+    try container.encodeIfPresent(calendar, forKey: .calendar)
   }
 }
 
-/// The widget families a design may be offered in (`WIDGET_FAMILIES`).
-public enum WidgetFamilyName: Equatable, Sendable, Codable {
-  case small, medium, accessoryCircular, accessoryRectangular, accessoryInline, accessoryCorner
-  case unsupported(String)
-
-  public init(from decoder: Decoder) throws {
-    let word = try decoder.singleValueContainer().decode(String.self)
-    switch word {
-    case "small": self = .small
-    case "medium": self = .medium
-    case "accessoryCircular": self = .accessoryCircular
-    case "accessoryRectangular": self = .accessoryRectangular
-    case "accessoryInline": self = .accessoryInline
-    case "accessoryCorner": self = .accessoryCorner
-    default: self = .unsupported(word)
-    }
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    switch self {
-    case .small: try container.encode("small")
-    case .medium: try container.encode("medium")
-    case .accessoryCircular: try container.encode("accessoryCircular")
-    case .accessoryRectangular: try container.encode("accessoryRectangular")
-    case .accessoryInline: try container.encode("accessoryInline")
-    case .accessoryCorner: try container.encode("accessoryCorner")
-    case .unsupported(let word): try container.encode(word)
-    }
-  }
-}
-
-/// How the widget is coloured: a palette entry (`colorRole`) and/or a device category (`TileKind` vocabulary), plus the
+/// How the design is coloured: a palette entry (`colorRole`) and/or a device category (`TileKind` vocabulary), plus the
 /// catalog icon key. Nothing here is a colour value; the renderer takes colours from the app palette only, so an entry
 /// the app palette has no role for falls to the category's role, then to the accent.
-public struct WidgetStyle: Codable, Equatable, Sendable {
+public struct WidgetStyle: Codable, Equatable, Hashable, Sendable {
   public let category: String?
   public let colorRole: String?
   public let icon: String?
@@ -152,9 +245,22 @@ extension PaletteRole {
     default: return nil
     }
   }
+
+  /// The ink token of this role.
+  public var ink: WidgetInk {
+    switch self {
+    case .warning: return .warning
+    case .success: return .success
+    case .danger: return .danger
+    case .info: return .info
+    case .primary: return .primary
+    case .live: return .live
+    case .favourite: return .favourite
+    }
+  }
 }
 
-public struct WidgetFormat: Codable, Equatable, Sendable {
+public struct WidgetFormat: Codable, Equatable, Hashable, Sendable {
   public let unit: String?
   public let precision: Int?
 
@@ -164,19 +270,19 @@ public struct WidgetFormat: Codable, Equatable, Sendable {
   }
 }
 
-/// One end of a gauge: a number, or another device's value (a tank's capacity, a thermostat's setpoint range).
-/// `{kind:'fixed', value}` | `{kind:'device', binding}`.
-public enum WidgetRangeEnd: Equatable, Sendable, Codable {
+/// One end of a gauge: a number, or the number of another source (a tank's capacity, a thermostat's setpoint range).
+/// `{kind:'fixed', value}` | `{kind:'source', key}`.
+public enum WidgetRangeEnd: Equatable, Hashable, Sendable, Codable {
   case fixed(Double)
-  case device(WidgetBinding)
+  case source(String)
 
-  private enum Key: String, CodingKey { case kind, value, binding }
+  private enum Key: String, CodingKey { case kind, value, key }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
     switch try container.decode(String.self, forKey: .kind) {
     case "fixed": self = .fixed(try container.decode(Double.self, forKey: .value))
-    case "device": self = .device(try container.decode(WidgetBinding.self, forKey: .binding))
+    case "source": self = .source(try container.decode(String.self, forKey: .key))
     case let other:
       throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown range kind \(other)")
     }
@@ -188,22 +294,16 @@ public enum WidgetRangeEnd: Equatable, Sendable, Codable {
     case .fixed(let value):
       try container.encode("fixed", forKey: .kind)
       try container.encode(value, forKey: .value)
-    case .device(let binding):
-      try container.encode("device", forKey: .kind)
-      try container.encode(binding, forKey: .binding)
+    case .source(let key):
+      try container.encode("source", forKey: .kind)
+      try container.encode(key, forKey: .key)
     }
-  }
-
-  /// The binding this end needs read, if any.
-  public var binding: WidgetBinding? {
-    if case .device(let binding) = self { return binding }
-    return nil
   }
 }
 
 /// A gauge's bounds. An end that is absent, or whose kind this app does not know, reads as missing: the gauge then
 /// draws the value without an arc.
-public struct WidgetRange: Codable, Equatable, Sendable {
+public struct WidgetRange: Codable, Equatable, Hashable, Sendable {
   public let min: WidgetRangeEnd?
   public let max: WidgetRangeEnd?
 
@@ -216,8 +316,8 @@ public struct WidgetRange: Codable, Equatable, Sendable {
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
-    min = try? container.decodeIfPresent(WidgetRangeEnd.self, forKey: .min)
-    max = try? container.decodeIfPresent(WidgetRangeEnd.self, forKey: .max)
+    min = container.optionalToken(.min)
+    max = container.optionalToken(.max)
   }
 }
 
@@ -245,69 +345,85 @@ public enum WidgetTap: Equatable, Sendable, Codable {
   }
 }
 
-public struct WidgetDesign: Codable, Equatable, Sendable, Identifiable {
-  /// The one design version this build reads (`WidgetDesignSchema.version`); another number fails the decode.
-  public static let supportedVersion = 1
+public struct WidgetDesign: Equatable, Sendable, Identifiable {
+  /// The one design version this build reads.
+  public static let supportedVersion = 2
 
   public let version: Int
   public let id: String
   public let name: String
-  public let families: [WidgetFamilyName]
-  public let template: WidgetTemplate
-  public let bindings: [WidgetBinding]
+  /// The size classes the design offers; each has a tree in `sizes`.
+  public let families: [WidgetSizeClass]
+  public let sources: [WidgetSource]
   public let style: WidgetStyle
-  public let format: WidgetFormat
-  public let range: WidgetRange?
+  public let sizes: [WidgetSizeClass: WidgetNode]
   public let tap: WidgetTap
 
   public init(
-    id: String, name: String, families: [WidgetFamilyName], template: WidgetTemplate,
-    bindings: [WidgetBinding], style: WidgetStyle = WidgetStyle(), format: WidgetFormat = WidgetFormat(),
-    range: WidgetRange? = nil, tap: WidgetTap = .openApp
+    id: String, name: String, families: [WidgetSizeClass], sources: [WidgetSource], sizes: [WidgetSizeClass: WidgetNode],
+    style: WidgetStyle = WidgetStyle(), tap: WidgetTap = .openApp
   ) {
     self.version = Self.supportedVersion
     self.id = id
     self.name = name
     self.families = families
-    self.template = template
-    self.bindings = bindings
+    self.sources = sources
     self.style = style
-    self.format = format
-    self.range = range
+    self.sizes = sizes.mapValues { $0.bounded() }
     self.tap = tap
   }
 
-  private enum Key: String, CodingKey { case version, id, name, families, template, bindings, style, format, range, tap }
+  /// The tree this size class draws: its own, then its generic twin. nil draws the notice.
+  public func tree(for size: WidgetSizeClass) -> WidgetNode? {
+    size.lookup.lazy.compactMap { sizes[$0] }.first
+  }
+
+  /// The device the tap acts on: the first source that names one.
+  public var primaryDeviceId: Int? { sources.first { $0.deviceId > 0 }?.deviceId ?? sources.first?.deviceIds?.first }
+
+  public func source(_ key: String) -> WidgetSource? { sources.first { $0.key == key } }
+}
+
+extension WidgetDesign: Codable {
+  private enum Key: String, CodingKey { case version, id, name, families, sources, style, sizes, tap }
+
+  /// One entry that cannot be read is dropped, never the whole design.
+  private struct Lenient<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+  }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
-    version = try container.decode(Int.self, forKey: .version)
+    let version = try container.decode(Int.self, forKey: .version)
     guard version == Self.supportedVersion else {
       throw DecodingError.dataCorruptedError(
         forKey: .version, in: container, debugDescription: "unsupported design version \(version)")
     }
+    self.version = version
     id = try container.decode(String.self, forKey: .id)
     name = try container.decode(String.self, forKey: .name)
-    families = try container.decode([WidgetFamilyName].self, forKey: .families)
-    template = try container.decode(WidgetTemplate.self, forKey: .template)
-    bindings = try container.decode([WidgetBinding].self, forKey: .bindings)
-    style = try container.decodeIfPresent(WidgetStyle.self, forKey: .style) ?? WidgetStyle()
-    format = try container.decodeIfPresent(WidgetFormat.self, forKey: .format) ?? WidgetFormat()
-    range = try container.decodeIfPresent(WidgetRange.self, forKey: .range)
-    tap = try container.decodeIfPresent(WidgetTap.self, forKey: .tap) ?? .openApp
+    families = (try container.decode([Lenient<WidgetSizeClass>].self, forKey: .families)).compactMap(\.value)
+    sources = (try container.decode([Lenient<WidgetSource>].self, forKey: .sources)).compactMap(\.value)
+    style = container.token(.style, WidgetStyle())
+    let trees = try container.decode([String: Lenient<WidgetNode>].self, forKey: .sizes)
+    sizes = trees.reduce(into: [:]) { result, entry in
+      if let size = WidgetSizeClass(rawValue: entry.key), let node = entry.value.value { result[size] = node.bounded() }
+    }
+    tap = container.token(.tap, WidgetTap.openApp)
   }
 
-  /// The value a template is about: the first binding the operator picked.
-  public var primary: WidgetBinding? { bindings.first }
-
-  /// Every binding one render reads, in a stable order: the primary one, then a device-bound min and max. A `multi`
-  /// design reads its first `WidgetMulti.maxRows` picks; a camera snapshot reads no value (the picture is its own read).
-  public var readPlan: [WidgetBinding] {
-    switch template {
-    case .cameraSnapshot: return []
-    case .multi: return Array(bindings.prefix(WidgetMulti.maxRows))
-    default: return [primary, range?.min?.binding, range?.max?.binding].compactMap { $0 }
-    }
+  /// Written back whole (the app stamps a slot on the hub's list and stores it for the widget): trees included.
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: Key.self)
+    try container.encode(version, forKey: .version)
+    try container.encode(id, forKey: .id)
+    try container.encode(name, forKey: .name)
+    try container.encode(families, forKey: .families)
+    try container.encode(sources, forKey: .sources)
+    try container.encode(style, forKey: .style)
+    try container.encode(Dictionary(uniqueKeysWithValues: sizes.map { ($0.key.rawValue, $0.value) }), forKey: .sizes)
+    try container.encode(tap, forKey: .tap)
   }
 }
 
@@ -328,5 +444,6 @@ public struct WidgetDesignList: Codable, Equatable, Sendable {
     try? JSONDecoder().decode(WidgetDesignList.self, from: data)
   }
 
+  /// The list is the hub's document: the app stamps the slot on it and the widget reads it back.
   public func encode() -> Data? { try? JSONEncoder().encode(self) }
 }

@@ -22,15 +22,17 @@ final class WidgetValueWireTests: XCTestCase {
 
   private var gauge: WidgetDesign {
     WidgetDesign(
-      id: "g", name: "Tank", families: [.small], template: .gauge,
-      bindings: [WidgetBinding(deviceId: 101, path: "level")],
-      range: WidgetRange(min: .fixed(0), max: .device(WidgetBinding(deviceId: 101, path: "capacity"))))
+      id: "g", name: "Tank", families: [.small],
+      sources: [
+        WidgetSource(key: "level", deviceId: 101, path: "level", range: WidgetRange(min: .fixed(0), max: .source("capacity"))),
+        WidgetSource(key: "capacity", deviceId: 101, path: "capacity"),
+      ], sizes: [.small: .gauge(bind: "level", style: .ring, size: .m, ink: .accent, center: nil)])
   }
 
   func testRequestCarriesEveryItemInOneGetWithTheBearerInTheHeaderOnly() throws {
     let request = try XCTUnwrap(
       WidgetValueWire.request(
-        bindings: [WidgetBinding(deviceId: 101, path: "level"), WidgetBinding(deviceId: 102, cap: "lock")],
+        sources: [WidgetSource(deviceId: 101, path: "level"), WidgetSource(deviceId: 102, cap: "lock")],
         credentials: credentials))
     XCTAssertEqual(request.httpMethod, "GET")
     XCTAssertEqual(request.url?.path, "/trpc/deviceTiles.readValues")
@@ -43,10 +45,10 @@ final class WidgetValueWireTests: XCTestCase {
 
   func testRequestRefusesClearTextAndOversizeBatches() {
     let clear = ApiCredentials(endpoint: URL(string: "http://hub.example.com")!, token: "tok")
-    XCTAssertNil(WidgetValueWire.request(bindings: [WidgetBinding(deviceId: 101)], credentials: clear))
-    let many = (0...WidgetValueWire.batchMax).map { WidgetBinding(deviceId: $0) }
-    XCTAssertNil(WidgetValueWire.request(bindings: many, credentials: credentials))
-    XCTAssertNil(WidgetValueWire.request(bindings: [], credentials: credentials))
+    XCTAssertNil(WidgetValueWire.request(sources: [WidgetSource(deviceId: 101)], credentials: clear))
+    let many = (0...WidgetValueWire.batchMax).map { WidgetSource(deviceId: $0) }
+    XCTAssertNil(WidgetValueWire.request(sources: many, credentials: credentials))
+    XCTAssertNil(WidgetValueWire.request(sources: [], credentials: credentials))
   }
 
   func testDecodeKeepsValueUnitAndReasonPerItem() {
@@ -90,11 +92,11 @@ final class WidgetValueWireTests: XCTestCase {
       HTTPResponse(
         status: 200,
         body: body(#"{"value":512,"quantity":null,"display":null},{"value":1000,"quantity":null,"display":null}"#)))
-    let values = await WidgetDesignValues.read(gauge, from: HubWidgetValueSource(credentials: credentials, http: hub))
+    let data = await WidgetData.read(gauge, values: HubWidgetValueSource(credentials: credentials, http: hub))
     XCTAssertEqual(hub.requests.count, 1)
-    XCTAssertEqual(values.primary.number, 512)
-    XCTAssertNil(values.min)
-    XCTAssertEqual(values.max?.number, 1000)
+    XCTAssertEqual(data.values["level"]?.number, 512)
+    XCTAssertEqual(data.values["capacity"]?.number, 1000)
+    XCTAssertEqual(WidgetGauge.fraction(source: gauge.sources[0], values: data.values), 0.512)
   }
 
   func testNoCredentialNoAnswerAndAnExpiredCredentialAreMissingNeverZero() async {
@@ -106,9 +108,9 @@ final class WidgetValueWireTests: XCTestCase {
       HubWidgetValueSource(credentials: expired, http: ScriptedHub(nil)),
     ]
     for source in sources {
-      let values = await WidgetDesignValues.read(gauge, from: source)
-      XCTAssertEqual(values.primary, .missing(.readFailed))
-      XCTAssertNil(values.primary.number)
+      let data = await WidgetData.read(gauge, values: source)
+      XCTAssertEqual(data.values["level"], .missing(.readFailed))
+      XCTAssertNil(data.values["level"]?.number)
     }
   }
 
@@ -116,7 +118,7 @@ final class WidgetValueWireTests: XCTestCase {
     var seen: [(CredentialRefusal, String)] = []
     let hub = ScriptedHub(HTTPResponse(status: 401, body: Data(#"{"reason":"revoked"}"#.utf8)))
     let source = HubWidgetValueSource(credentials: credentials, http: hub, onCredentialRefused: { seen.append(($0, $1)) })
-    let answers = await source.values(for: [WidgetBinding(deviceId: 101)])
+    let answers = await source.values(for: [WidgetSource(deviceId: 101)])
     XCTAssertEqual(answers, [.missing(.readFailed)])
     XCTAssertEqual(seen.count, 1)
     XCTAssertEqual(seen.first?.0, .revoked)

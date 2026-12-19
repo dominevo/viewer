@@ -1,0 +1,11 @@
+{"version":2,"id":"p-value","name":"Living room","families":["small","accessoryCircular","accessoryRectangular","accessoryInline"],
+ "sources":[{"key":"main","kind":"device","deviceId":102,"path":"temperature","format":{"unit":"°C","precision":1}}],
+ "style":{"category":"climate","icon":"thermometer"},"tap":"open-device",
+ "sizes":{
+  "small":{"kind":"column","pad":"m","space":"xs","children":[
+    {"kind":"icon","bind":"design.icon","size":"l","ink":"accent"},{"kind":"spacer"},
+    {"kind":"text","bind":"design.name","size":"s","ink":"muted"},
+    {"kind":"value","bind":"main","size":"xxl","weight":"semibold"}]},
+  "accessoryCircular":{"kind":"column","align":"center","children":[{"kind":"text","bind":"main.number","size":"l","weight":"semibold","shrink":true}]},
+  "accessoryRectangular":{"kind":"column","children":[{"kind":"text","bind":"design.name","size":"s","ink":"muted"},{"kind":"value","bind":"main","size":"l","weight":"semibold"}]},
+  "accessoryInline":{"kind":"value","bind":"main","size":"s"}}}

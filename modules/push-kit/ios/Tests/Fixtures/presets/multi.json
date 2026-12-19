@@ -1,0 +1,14 @@
+{"version":2,"id":"p-multi","name":"House","families":["small","medium"],
+ "sources":[{"key":"a","kind":"device","deviceId":101,"cap":"lock","label":"Door"},
+            {"key":"b","kind":"device","deviceId":102,"path":"temperature","label":"Living","format":{"unit":"°C","precision":1}},
+            {"key":"c","kind":"device","deviceId":104,"path":"humidity","label":"Humidity"}],
+ "style":{"icon":"home"},"tap":"open-app",
+ "sizes":{
+  "medium":{"kind":"column","pad":"m","space":"s","children":[
+    {"kind":"text","bind":"design.name","size":"s","ink":"muted"},
+    {"kind":"row","space":"s","children":[{"kind":"text","bind":"a.label","size":"m","ink":"muted"},{"kind":"spacer"},{"kind":"value","bind":"a","size":"m","weight":"semibold"}]},
+    {"kind":"row","space":"s","children":[{"kind":"text","bind":"b.label","size":"m","ink":"muted"},{"kind":"spacer"},{"kind":"value","bind":"b","size":"m","weight":"semibold"}]},
+    {"kind":"row","space":"s","children":[{"kind":"text","bind":"c.label","size":"m","ink":"muted"},{"kind":"spacer"},{"kind":"value","bind":"c","size":"m","weight":"semibold"}]}]},
+  "small":{"kind":"column","pad":"m","space":"xs","children":[
+    {"kind":"text","bind":"a.label","size":"s","ink":"muted"},{"kind":"value","bind":"a","size":"m","weight":"semibold"},
+    {"kind":"text","bind":"b.label","size":"s","ink":"muted"},{"kind":"value","bind":"b","size":"m","weight":"semibold"}]}}}

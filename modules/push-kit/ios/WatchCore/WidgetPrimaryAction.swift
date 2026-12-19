@@ -18,7 +18,7 @@ public enum WidgetTapPlan: Equatable {
   case run(deviceId: Int)
 
   public static func resolve(design: WidgetDesign, tile: WatchTile?) -> WidgetTapPlan {
-    guard design.tap == .primaryAction, let id = design.primary?.deviceId, id > 0, let tile, canRun(tile) else {
+    guard design.tap == .primaryAction, let id = design.primaryDeviceId, id > 0, let tile, canRun(tile) else {
       return .open
     }
     return .run(deviceId: id)

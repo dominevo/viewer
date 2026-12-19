@@ -1,0 +1,270 @@
+import Foundation
+
+// The interpreter (planning#1399): a `WidgetNode` tree plus the `WidgetData` its sources answered, resolved to a
+// `WidgetDraw` tree. Pure and platform neutral: every binding is looked up, every value formatted, every ink turned into
+// a palette role here, so the one SwiftUI host only paints (and a spec can assert what is drawn).
+
+/// An ink the host can paint: a palette entry, never a number and never a system colour. `hex` is data a bound item carries.
+public enum DrawInk: Equatable, Sendable {
+  case foreground, muted, subtle, onPicture
+  case role(PaletteRole)
+  case hex(String)
+}
+
+public struct DrawBox: Equatable, Sendable {
+  public var pad: WidgetSpace = .none
+  public var fill: DrawInk?
+  public var soft = false
+  public var outline: DrawInk?
+  public var shape: WidgetShape = .rect
+  public var grow = false
+  public var dim = false
+  public init() {}
+}
+
+public indirect enum WidgetDraw: Equatable, Sendable {
+  case stack(axis: WidgetAxis, space: WidgetSpace, align: WidgetAlign, box: DrawBox, children: [WidgetDraw])
+  case grid(cols: Int, space: WidgetSpace, box: DrawBox, children: [WidgetDraw])
+  case spacer
+  case text(String, size: WidgetSize, weight: WidgetWeight, ink: DrawInk, lines: Int, shrink: Bool)
+  /// A timer the system draws live, in the text style of the node.
+  case timer(Date, countdown: Bool, size: WidgetSize, weight: WidgetWeight, ink: DrawInk)
+  case icon(key: String, size: WidgetSize, ink: DrawInk)
+  case gauge(fraction: Double?, style: WidgetGaugeStyle, size: WidgetSize, ink: DrawInk, center: WidgetDraw?)
+  case sparkline([Double], ink: DrawInk, size: WidgetSize)
+  /// A camera picture; nil draws the camera's placeholder, never a stale one.
+  case image(Data?)
+  case tile(WidgetItem)
+  case button(WidgetAction, WidgetDraw)
+  case swatch(ink: DrawInk, size: WidgetSize)
+  /// A node kind this build does not know, or a tree beyond the bounds.
+  case notice(String)
+}
+
+public struct WidgetInterpreter {
+  public let design: WidgetDesign
+  public let data: WidgetData
+  public let locale: Locale
+  public let languages: [String]
+
+  public init(
+    design: WidgetDesign, data: WidgetData, locale: Locale = .current, languages: [String] = Locale.preferredLanguages
+  ) {
+    self.design = design
+    self.data = data
+    self.locale = locale
+    self.languages = languages
+  }
+
+  /// The tree of a size class, resolved. A design with no tree for the class (nor its twin) draws the notice.
+  public func draw(_ size: WidgetSizeClass) -> WidgetDraw {
+    guard let tree = design.tree(for: size) else { return .notice(WidgetText.unsupported(preferredLanguages: languages)) }
+    return resolve(tree.bounded(), item: nil)
+  }
+
+  // MARK: The design's own state
+
+  /// The state word the design's accent follows: the first value source's text (a state) or flag.
+  private var primaryState: String? {
+    guard let source = design.sources.first(where: { $0.kind.readsValue }), let value = data.values[source.key] else { return nil }
+    return Self.stateWord(value)
+  }
+
+  var accentRole: PaletteRole { design.style.paletteRole(state: primaryState) }
+  var lit: Bool { design.style.isLit(state: primaryState) }
+
+  static func stateWord(_ value: WidgetValue) -> String? {
+    switch value.value {
+    case .text(let text): return text
+    case .flag(let on): return on ? "on" : "off"
+    case .number, nil: return nil
+    }
+  }
+
+  // MARK: Binding
+
+  /// The datum behind a bind path: `$.<field>` (the repeated item), `design.<field>`, `<sourceKey>.<field>` or a bare source key.
+  func field(_ path: String, item: WidgetItem?) -> WidgetField? {
+    if path == "$" { return nil }
+    if path.hasPrefix("$.") { return item?[String(path.dropFirst(2))] }
+    let parts = path.split(separator: ".", maxSplits: 1).map(String.init)
+    guard let head = parts.first else { return nil }
+    let name = parts.count > 1 ? parts[1] : nil
+    if head == "design" {
+      switch name {
+      case "name": return .text(design.name)
+      case "icon": return .text(iconKey(design.style.icon))
+      case "lit": return .flag(lit)
+      default: return nil
+      }
+    }
+    if let value = data.values[head], let source = design.source(head) {
+      return valueField(source, value, name ?? "text")
+    }
+    if let name, let collection = data.collections[path] { _ = name; return .items(collection) }
+    if let name, let found = data.records[head]?[name] { return found }
+    return nil
+  }
+
+  private func valueField(_ source: WidgetSource, _ value: WidgetValue, _ name: String) -> WidgetField? {
+    switch name {
+    case "text":
+      if let state = Self.stateWord(value) { return .text(WidgetText.state(state, preferredLanguages: languages)) }
+      return .text(WidgetFormatter.measurement(value, format: source.format, locale: locale))
+    case "number": return .text(WidgetFormatter.bareNumber(value, format: source.format, locale: locale))
+    case "unit": return .text(WidgetFormatter.unit(value, format: source.format).map(WidgetUnits.canonical) ?? "")
+    case "label": return .text(source.label ?? "")
+    case "state": return Self.stateWord(value).map(WidgetField.text)
+    case "fraction": return WidgetGauge.fraction(source: source, values: data.values).map(WidgetField.number)
+    case "series": return value.series.map(WidgetField.series)
+    default: return nil
+    }
+  }
+
+  private func iconKey(_ asked: String?) -> String {
+    switch ControlIcon.resolve(local: nil, hub: asked, exists: { CatalogIcons.paths[$0] != nil }) {
+    case .icon(let key): return key
+    case .neutral: return ControlIcon.neutralKey
+    }
+  }
+
+  private func text(of field: WidgetField?) -> String {
+    switch field {
+    case .text(let value)?: return value
+    case .number(let value)?: return WidgetFormatter.number(value, precision: nil, locale: locale)
+    case .flag(let on)?: return on ? "on" : "off"
+    default: return WidgetFormatter.dash
+    }
+  }
+
+  // MARK: Inks
+
+  func ink(_ ink: WidgetInk, item: WidgetItem?) -> DrawInk {
+    switch ink {
+    case .foreground: return .foreground
+    case .muted: return .muted
+    case .subtle: return .subtle
+    case .onPicture: return .onPicture
+    case .primary: return .role(.primary)
+    case .success: return .role(.success)
+    case .warning: return .role(.warning)
+    case .danger: return .role(.danger)
+    case .info: return .role(.info)
+    case .live: return .role(.live)
+    case .favourite: return .role(.favourite)
+    case .accent: return .role(accentRole)
+    case .tone:
+      if case .ink(let tone)? = item?["tone"] { return self.ink(tone, item: nil) }
+      return .role(accentRole)
+    case .data:
+      if !data.mono, case .color(let hex)? = item?["color"] { return .hex(hex) }
+      return .role(accentRole)
+    }
+  }
+
+  private func ink(_ ink: WidgetInk, bind: String?, item: WidgetItem?) -> DrawInk {
+    guard let bind, let found = field(bind, item: item) else { return self.ink(ink, item: item) }
+    switch found {
+    case .ink(let word): return self.ink(word, item: item)
+    case .color(let hex): return data.mono ? .role(accentRole) : .hex(hex)
+    default: return self.ink(ink, item: item)
+    }
+  }
+
+  private func box(_ box: WidgetBox, item: WidgetItem?) -> DrawBox {
+    var out = DrawBox()
+    out.pad = box.pad
+    out.soft = box.soft
+    out.shape = box.shape
+    out.grow = box.grow
+    if let bind = box.fillBind { out.fill = ink(.data, bind: bind, item: item) }
+    else if let fill = box.fill { out.fill = ink(fill, item: item) }
+    out.outline = box.outline.map { ink($0, item: item) }
+    if let flag = box.dimUnless, case .flag(let on)? = field(flag, item: item) { out.dim = !on }
+    return out
+  }
+
+  // MARK: Resolve
+
+  func resolve(_ node: WidgetNode, item: WidgetItem?) -> WidgetDraw {
+    switch node {
+    case .stack(let axis, let space, let align, let boxed, let children):
+      return .stack(axis: axis, space: space, align: align, box: box(boxed, item: item), children: children.map { resolve($0, item: item) })
+    case .grid(let cols, let space, let boxed, let children):
+      return .grid(cols: cols, space: space, box: box(boxed, item: item), children: children.map { resolve($0, item: item) })
+    case .list(let of, let axis, let space, let limit, let boxed, let template, let overflow, let empty):
+      return list(of, axis, space, limit, boxed, template, overflow, empty, item: item)
+    case .spacer: return .spacer
+    case .text(let literal, let bind, let style):
+      let color = ink(style.ink, bind: style.inkBind, item: item)
+      if let bind, let timer = field(bind, item: item) {
+        switch timer {
+        case .countdown(let date): return .timer(date, countdown: true, size: style.size, weight: style.weight, ink: color)
+        case .elapsed(let date): return .timer(date, countdown: false, size: style.size, weight: style.weight, ink: color)
+        default: break
+        }
+      }
+      let shown = literal ?? bind.map { text(of: field($0, item: item)) } ?? ""
+      return .text(shown, size: style.size, weight: style.weight, ink: color, lines: style.lines, shrink: style.shrink)
+    case .icon(let key, let bind, let size, let tint):
+      let asked = key ?? bind.flatMap { field($0, item: item) }.flatMap { found -> String? in
+        if case .text(let word) = found { return word }
+        return nil
+      }
+      return .icon(key: iconKey(asked), size: size, ink: ink(tint, item: item))
+    case .value(let bind, let unit, let size, let weight, let tint):
+      return .text(valueText(bind, unit: unit, item: item), size: size, weight: weight, ink: ink(tint, item: item), lines: 1, shrink: true)
+    case .gauge(let bind, let style, let size, let tint, let center):
+      let key = bind.split(separator: ".").first.map(String.init) ?? bind
+      let fraction = design.source(key).flatMap { WidgetGauge.fraction(source: $0, values: data.values) }
+      return .gauge(
+        fraction: fraction, style: style, size: size, ink: ink(tint, item: item), center: center.map { resolve($0, item: item) })
+    case .sparkline(let bind, let tint, let size):
+      var points: [Double] = []
+      if case .series(let found)? = field(bind.contains(".") ? bind : bind + ".series", item: item) { points = found }
+      return .sparkline(points, ink: ink(tint, item: item), size: size)
+    case .image(let bind): return .image(data.pictures[bind])
+    case .deviceTile(let bind):
+      if bind == "$" { return item.map(WidgetDraw.tile) ?? .notice(WidgetFormatter.dash) }
+      return data.records[bind].map(WidgetDraw.tile) ?? .notice(WidgetFormatter.dash)
+    case .button(let action, let child): return .button(action, resolve(child, item: item))
+    case .swatch(let tint, let size): return .swatch(ink: ink(tint, item: item), size: size)
+    case .unsupported: return .notice(WidgetText.unsupported(preferredLanguages: languages))
+    }
+  }
+
+  private func valueText(_ bind: String, unit: String?, item: WidgetItem?) -> String {
+    let key = bind.split(separator: ".").first.map(String.init) ?? bind
+    guard let source = design.source(key), let value = data.values[key] else { return text(of: field(bind, item: item)) }
+    if let state = Self.stateWord(value) { return WidgetText.state(state, preferredLanguages: languages) }
+    let format = WidgetFormat(unit: unit ?? source.format.unit, precision: source.format.precision)
+    return WidgetFormatter.measurement(value, format: format, locale: locale)
+  }
+
+  private func list(
+    _ of: String, _ axis: WidgetAxis, _ space: WidgetSpace, _ limit: Int, _ boxed: WidgetBox, _ template: WidgetNode,
+    _ overflow: WidgetNode?, _ empty: WidgetNode?, item: WidgetItem?
+  ) -> WidgetDraw {
+    var rows: [WidgetItem] = []
+    if case .items(let found)? = field(of, item: item) { rows = found }
+    else if let found = data.collections[of] { rows = found }
+    let framed = box(boxed, item: item)
+    if rows.isEmpty {
+      guard let empty else { return .stack(axis: axis, space: space, align: .start, box: framed, children: []) }
+      return resolve(empty, item: item)
+    }
+    var shown = rows
+    var tail: WidgetDraw?
+    if rows.count > limit, let overflow {
+      // The last slot is given to the "+N" mark, so the list never exceeds its limit.
+      let kept = max(1, limit - 1)
+      shown = Array(rows.prefix(kept))
+      let more = rows.count - kept
+      tail = resolve(overflow, item: ["more": .number(Double(more)), "moreText": .text("+\(more)")])
+    } else {
+      shown = Array(rows.prefix(limit))
+    }
+    let children = shown.map { resolve(template, item: $0) } + (tail.map { [$0] } ?? [])
+    return .stack(axis: axis, space: space, align: .start, box: framed, children: children)
+  }
+}

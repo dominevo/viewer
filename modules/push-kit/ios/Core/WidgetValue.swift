@@ -75,10 +75,14 @@ public struct WidgetValue: Codable, Equatable, Sendable {
   public let quantity: String?
   public let display: WidgetValueDisplay?
   public let reason: WidgetValueReason?
+  /// A short history of the reading, oldest first, in the same base unit (a sparkline draws it). Absent when the source keeps none.
+  public let series: [Double]?
 
   public init(
-    value: WidgetScalar?, quantity: String? = nil, display: WidgetValueDisplay? = nil, reason: WidgetValueReason? = nil
+    value: WidgetScalar?, quantity: String? = nil, display: WidgetValueDisplay? = nil, reason: WidgetValueReason? = nil,
+    series: [Double]? = nil
   ) {
+    self.series = series
     self.value = value
     self.quantity = quantity
     self.display = display
@@ -95,57 +99,7 @@ public struct WidgetValue: Codable, Equatable, Sendable {
   public var number: Double? { value?.number }
 }
 
-/// One answer per asked binding, in the order asked.
+/// One answer per asked source, in the order asked. Only a source of a value kind is asked (`WidgetSourceKind.readsValue`).
 public protocol WidgetValueSource: Sendable {
-  func values(for bindings: [WidgetBinding]) async -> [WidgetValue]
+  func values(for sources: [WidgetSource]) async -> [WidgetValue]
 }
-
-/// What one render draws from: the primary value and, for a gauge, a device-bound min and max; for a `multi` widget one
-/// value per pick; for a camera snapshot the picture.
-public struct WidgetDesignValues: Equatable, Sendable {
-  public let primary: WidgetValue
-  public let min: WidgetValue?
-  public let max: WidgetValue?
-  /// One answer per bound pick of a `multi` design, in binding order (empty for every other template).
-  public let rows: [WidgetValue]
-  /// The camera's latest JPEG; nil draws the camera's placeholder, never a stale or made-up picture.
-  public let snapshot: Data?
-
-  public init(
-    primary: WidgetValue = .missing(.noBinding), min: WidgetValue? = nil, max: WidgetValue? = nil,
-    rows: [WidgetValue] = [], snapshot: Data? = nil
-  ) {
-    self.primary = primary
-    self.min = min
-    self.max = max
-    self.rows = rows
-    self.snapshot = snapshot
-  }
-
-  /// The same values with a camera picture.
-  public func with(snapshot: Data?) -> WidgetDesignValues {
-    WidgetDesignValues(primary: primary, min: min, max: max, rows: rows, snapshot: snapshot)
-  }
-
-  /// One read for the whole design (`readPlan`), the answers laid back by position. A source that answers fewer
-  /// items than asked leaves the rest missing with a read failure.
-  public static func read(_ design: WidgetDesign, from source: WidgetValueSource) async -> WidgetDesignValues {
-    let plan = design.readPlan
-    if plan.isEmpty { return WidgetDesignValues() }
-    let answers = await source.values(for: plan)
-    if design.template == .multi {
-      let rows = plan.indices.map { $0 < answers.count ? answers[$0] : WidgetValue.missing(.readFailed) }
-      return WidgetDesignValues(primary: rows[0], rows: rows)
-    }
-    var next = 0
-    func take() -> WidgetValue {
-      defer { next += 1 }
-      return next < answers.count ? answers[next] : .missing(.readFailed)
-    }
-    let primary = design.primary == nil ? WidgetValue.missing(.noBinding) : take()
-    let min = design.range?.min?.binding == nil ? nil : take()
-    let max = design.range?.max?.binding == nil ? nil : take()
-    return WidgetDesignValues(primary: primary, min: min, max: max)
-  }
-}
-

@@ -33,8 +33,7 @@ final class WidgetPrimaryActionTests: XCTestCase {
 
   private func design(_ tap: WidgetTap) -> WidgetDesign {
     WidgetDesign(
-      id: "d", name: "D", families: [.small], template: .deviceState,
-      bindings: [WidgetBinding(deviceId: 101)], tap: tap)
+      id: "d", name: "D", families: [.small], sources: [WidgetSource(deviceId: 101)], sizes: [.small: .spacer], tap: tap)
   }
 
   private func tile(kind: String, guarded: Bool, confirm: String = "null") throws -> WatchTile {

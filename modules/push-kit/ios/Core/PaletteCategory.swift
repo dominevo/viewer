@@ -30,7 +30,7 @@ public enum PaletteScheme: Equatable {
 }
 
 /// A status colour a category resolves to. The one place a category is turned into a token (planning#1350).
-public enum PaletteRole: Equatable {
+public enum PaletteRole: Equatable, Sendable {
   case warning, success, danger, info, primary, live, favourite
 
   public func color(in palette: Palette) -> PaletteColor {

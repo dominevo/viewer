@@ -11,7 +11,7 @@ public enum WidgetDeepLink {
   public static func url(for design: WidgetDesign, scheme: String) -> URL? {
     var components = URLComponents()
     components.scheme = scheme.isEmpty ? fallbackScheme : scheme
-    let device = design.primary.map(\.deviceId).flatMap { $0 > 0 ? $0 : nil }
+    let device = design.primaryDeviceId.flatMap { $0 > 0 ? $0 : nil }
     switch (design.tap, device) {
     case (.openDevice, let id?), (.primaryAction, let id?):
       components.host = "device"

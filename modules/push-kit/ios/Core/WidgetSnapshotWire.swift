@@ -12,7 +12,12 @@ public enum WidgetSnapshotWire {
   /// A widget timeline entry is held in memory by the system: a picture larger than this is not drawn.
   public static let maxBytes = 1_500_000
 
-  public static func width(for family: WidgetFamilyName) -> Int { family == .medium ? mediumWidth : smallWidth }
+  public static func width(for size: WidgetSizeClass) -> Int {
+    switch size {
+    case .m, .medium, .l, .large: return mediumWidth
+    default: return smallWidth
+    }
+  }
 
   /// nil for an id the route would not accept or an endpoint that is not https.
   public static func request(deviceId: Int, width: Int, credentials: ApiCredentials) -> URLRequest? {
@@ -62,16 +67,5 @@ public struct HubWidgetSnapshotSource: WidgetSnapshotSource, @unchecked Sendable
     HubRefusal.of(status: response.status, body: response.body).reportRefusal(
       token: credentials.token, to: onCredentialRefused)
     return WidgetSnapshotWire.decode(status: response.status, body: response.body)
-  }
-}
-
-extension WidgetDesignValues {
-  /// The values of a design plus, for a camera snapshot design, the picture of its first pick.
-  public static func read(
-    _ design: WidgetDesign, values source: WidgetValueSource, snapshots: WidgetSnapshotSource, family: WidgetFamilyName
-  ) async -> WidgetDesignValues {
-    let values = await read(design, from: source)
-    guard design.template == .cameraSnapshot, let id = design.primary?.deviceId else { return values }
-    return values.with(snapshot: await snapshots.snapshot(deviceId: id, width: WidgetSnapshotWire.width(for: family)))
   }
 }

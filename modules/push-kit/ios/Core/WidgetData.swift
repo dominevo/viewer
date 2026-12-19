@@ -1,0 +1,72 @@
+import Foundation
+
+// What the sources of a design answered (planning#1399): the input of `WidgetInterpreter`. Everything a tree binds to is
+// one of these, so a source of any kind (a device, a calendar, a list of tiles) reaches the layout the same way.
+
+/// One resolved datum. A leaf of the tree draws it; a list repeats over `items`.
+public indirect enum WidgetField: Equatable, Sendable {
+  case text(String)
+  case number(Double)
+  case flag(Bool)
+  /// A palette ink word (`WidgetInk`): the tone of a tile, a state colour.
+  case ink(WidgetInk)
+  /// A colour the item carries (a calendar's colour): drawn only through the `data` ink.
+  case color(String)
+  case series([Double])
+  /// A running timer, drawn live by the system: counts down to the date, or up from it.
+  case countdown(Date)
+  case elapsed(Date)
+  case items([WidgetItem])
+}
+
+public typealias WidgetItem = [String: WidgetField]
+
+public struct WidgetData: Equatable, Sendable {
+  /// One answer per value source (device, node metric, pipeline), by source key.
+  public var values: [String: WidgetValue]
+  /// A camera source's picture, by source key.
+  public var pictures: [String: Data]
+  /// The fields of a source that is one record (a calendar's header: title, banner), by source key.
+  public var records: [String: WidgetItem]
+  /// The collections of a source, by `<key>.<name>` (a calendar's `days`, a tiles source's `items`).
+  public var collections: [String: [WidgetItem]]
+  /// The calendar painting its marks in the design's accent instead of each calendar's colour.
+  public var mono: Bool
+
+  public init(
+    values: [String: WidgetValue] = [:], pictures: [String: Data] = [:], records: [String: WidgetItem] = [:],
+    collections: [String: [WidgetItem]] = [:], mono: Bool = false
+  ) {
+    self.values = values
+    self.pictures = pictures
+    self.records = records
+    self.collections = collections
+    self.mono = mono
+  }
+
+  /// The value sources of a design, read through the seam. A source that answers fewer items than asked leaves the rest
+  /// missing with a read failure; a design with no value source asks nothing.
+  public static func read(_ design: WidgetDesign, values source: WidgetValueSource) async -> WidgetData {
+    let asked = design.sources.filter { $0.kind.readsValue }
+    if asked.isEmpty { return WidgetData() }
+    let answers = await source.values(for: asked)
+    var values: [String: WidgetValue] = [:]
+    for (index, item) in asked.enumerated() {
+      values[item.key] = index < answers.count ? answers[index] : .missing(.readFailed)
+    }
+    return WidgetData(values: values)
+  }
+
+  /// The data plus the picture of every camera source (cache only: a widget refresh never wakes a camera).
+  public static func read(
+    _ design: WidgetDesign, values source: WidgetValueSource, snapshots: WidgetSnapshotSource, width: Int
+  ) async -> WidgetData {
+    var data = await read(design, values: source)
+    for camera in design.sources where camera.kind == .camera && camera.deviceId > 0 {
+      if let picture = await snapshots.snapshot(deviceId: camera.deviceId, width: width) {
+        data.pictures[camera.key] = picture
+      }
+    }
+    return data
+  }
+}

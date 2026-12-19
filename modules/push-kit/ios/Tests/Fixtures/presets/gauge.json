@@ -1,0 +1,9 @@
+{"version":2,"id":"p-gauge","name":"Tank","families":["small","accessoryCircular"],
+ "sources":[{"key":"main","kind":"device","deviceId":103,"path":"level","format":{"precision":0},"range":{"min":{"kind":"fixed","value":0},"max":{"kind":"source","key":"cap"}}},
+            {"key":"cap","kind":"device","deviceId":103,"path":"capacity"}],
+ "style":{"category":"sensor","icon":"droplet"},"tap":"open-device",
+ "sizes":{
+  "small":{"kind":"column","pad":"m","space":"xs","align":"center","children":[
+    {"kind":"gauge","bind":"main","style":"ring","size":"xl","ink":"accent","center":{"kind":"text","bind":"main.number","size":"l","weight":"semibold"}},
+    {"kind":"text","bind":"design.name","size":"s","ink":"muted"}]},
+  "accessoryCircular":{"kind":"gauge","bind":"main","style":"ring","size":"l","ink":"accent","center":{"kind":"text","bind":"main.number","size":"s"}}}}
