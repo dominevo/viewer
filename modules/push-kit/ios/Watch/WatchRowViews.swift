@@ -169,7 +169,7 @@ struct TileRow: View {
         }
         .contextMenu {
           Button { favourites.toggle(deviceId) } label: {
-            Label(WatchHomeText.text(isFavourite ? .unfavourite : .favourite), systemImage: isFavourite ? "star.slash" : "star")
+            CatalogLabel(WatchHomeText.text(isFavourite ? .unfavourite : .favourite), key: isFavourite ? "star-off" : "star")
           }
           if let label = actionLabel(look.pill) { Button(label) { controller.tap(tile) } }
           ForEach(extras) { extra in Button(extra.label) { controller.tap(tile, extra: extra) } }
@@ -269,7 +269,7 @@ private struct RowBackground: View {
   let favourite: Bool
 
   var body: some View {
-    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.12))
+    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(WatchPalette.color(WatchPalette.palette.foreground, opacity: 0.12))
       .overlay {
         if favourite { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(WatchPalette.primary, lineWidth: 2) }
       }
@@ -286,7 +286,7 @@ struct RowThumbnail: View {
 
   var body: some View {
     ZStack {
-      RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.black.opacity(0.4))
+      RoundedRectangle(cornerRadius: 6, style: .continuous).fill(WatchPalette.color(WatchPalette.palette.background, opacity: 0.4))
       if let image {
         Image(decorative: image, scale: 1).resizable().scaledToFill()
       } else {

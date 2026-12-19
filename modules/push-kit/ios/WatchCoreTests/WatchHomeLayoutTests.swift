@@ -125,7 +125,8 @@ final class WatchHomeLayoutTests: XCTestCase {
   func testGridHoldsFourSectionsAndSettingsIsSeparate() {
     XCTAssertEqual(WatchHomeSection.gridSections, [.favourites, .cameras, .rooms, .devices])
     XCTAssertFalse(WatchHomeSection.gridSections.contains(.settings))
-    XCTAssertEqual(Set(WatchHomeSection.allCases.map(\.symbol)).count, 5)
+    XCTAssertEqual(Set(WatchHomeSection.allCases.map(\.icon)).count, 5)
+    XCTAssertTrue(WatchHomeSection.allCases.allSatisfy { CatalogIcons.contains($0.icon) })
   }
 
   func testSelectionNarrowsByTypeAndRoomAndStaleOnesFallBack() {

@@ -47,10 +47,10 @@ struct ResultRow: View {
 
   private var tint: Color {
     switch result.status {
-    case .pass: return .green
-    case .fail: return .red
-    case .unsupported: return .orange
-    default: return .secondary
+    case .pass: return WatchPalette.success
+    case .fail: return WatchPalette.danger
+    case .unsupported: return WatchPalette.warning
+    default: return WatchPalette.muted
     }
   }
 
@@ -62,7 +62,7 @@ struct ResultRow: View {
         Text("\(metric.name): \(metric.value)").font(.caption2)
       }
       if let error = result.error {
-        Text(ProbeText.scrub(error)).font(.caption2).foregroundColor(.red)
+        Text(ProbeText.scrub(error)).font(.caption2).foregroundColor(WatchPalette.danger)
       }
     }
   }

@@ -22,4 +22,10 @@ enum WatchPalette {
   static let primary = color(palette.primary)
   static let muted = color(palette.foregroundMuted)
   static let danger = color(palette.danger)
+  static let warning = color(palette.warning)
+  static let success = color(palette.success)
+  static let foreground = color(palette.foreground)
+  /// The page behind a picture, and the ink drawn over a picture.
+  static let background = color(palette.background)
+  static let onPicture = color(palette.onPicture)
 }

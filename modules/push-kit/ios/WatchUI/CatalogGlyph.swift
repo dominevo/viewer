@@ -24,3 +24,20 @@ struct CatalogGlyph: View {
       .accessibilityHidden(true)
   }
 }
+
+/// A title with a catalog icon in front, in the place of `Label(_, systemImage:)`.
+struct CatalogLabel: View {
+  let title: String
+  let key: String
+  var side: CGFloat = 16
+
+  init(_ title: String, key: String, side: CGFloat = 16) {
+    self.title = title
+    self.key = key
+    self.side = side
+  }
+
+  var body: some View {
+    Label { Text(title) } icon: { CatalogGlyph(key: key, side: side) }
+  }
+}

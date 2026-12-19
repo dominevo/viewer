@@ -31,7 +31,7 @@ struct AudioDebugView: View {
         line(.state, text(model.state))
         if !model.received.isEmpty { line(.received, model.received) }
         if let error = model.lastError {
-          Text("\(text(.lastError)): \(error)").font(.caption2).foregroundColor(.red)
+          Text("\(text(.lastError)): \(error)").font(.caption2).foregroundColor(WatchPalette.danger)
         }
       }
     }

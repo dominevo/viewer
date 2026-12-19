@@ -59,7 +59,7 @@ struct WatchDeviceDetailView: View {
     case .loading: ProgressView().frame(maxWidth: .infinity)
     case .missing: Text(WatchDetailText.text(.missing)).font(.footnote).foregroundStyle(WatchPalette.muted)
     case .unauthorized:
-      Label(WatchRowText.text(.controlsUnavailable), systemImage: "iphone").font(.footnote).foregroundStyle(WatchPalette.muted)
+      CatalogLabel(WatchRowText.text(.controlsUnavailable), key: "smartphone").font(.footnote).foregroundStyle(WatchPalette.muted)
     case .unavailable, .shown:
       VStack(alignment: .leading, spacing: 8) {
         Text(WatchRowText.text(.didNotRespond)).font(.footnote).foregroundStyle(WatchPalette.muted)

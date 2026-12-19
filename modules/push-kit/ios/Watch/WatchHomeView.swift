@@ -117,25 +117,14 @@ private func sectionTitle(_ section: WatchHomeSection) -> String {
 
 /// A block of the grid: the section's symbol over its name.
 private struct SectionBlock: View {
-  /// An SF Symbol, or (a room) the hub's catalog icon key.
-  enum Icon {
-    case symbol(String)
-    case catalog(String)
-  }
-
-  let icon: Icon
+  /// A key of the generated icon catalog.
+  let icon: String
   let title: String
   /// The section's colour (planning#1350); nil is the neutral block (settings).
   let role: PaletteRole?
 
-  init(symbol: String, title: String, role: PaletteRole?) {
-    icon = .symbol(symbol)
-    self.title = title
-    self.role = role
-  }
-
   init(catalogKey: String, title: String, role: PaletteRole?) {
-    icon = .catalog(catalogKey)
+    icon = catalogKey
     self.title = title
     self.role = role
   }
@@ -144,10 +133,7 @@ private struct SectionBlock: View {
 
   var body: some View {
     VStack(spacing: 4) {
-      switch icon {
-      case .symbol(let name): Image(systemName: name).font(.title3).foregroundStyle(tint)
-      case .catalog(let key): CatalogGlyph(key: key).foregroundStyle(tint)
-      }
+      CatalogGlyph(key: icon).foregroundStyle(tint)
       Text(title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
     }
     .frame(maxWidth: .infinity, minHeight: 64)
@@ -166,19 +152,19 @@ private struct HomeGrid: View {
       LazyVGrid(columns: columns, spacing: 6) {
         ForEach(WatchHomeSection.gridSections) { section in
           NavigationLink(value: WatchRoute.section(section)) {
-            SectionBlock(symbol: section.symbol, title: sectionTitle(section), role: section.role)
+            SectionBlock(catalogKey: section.icon, title: sectionTitle(section), role: section.role)
           }
             .buttonStyle(.plain)
         }
       }
       // The household walkie (planning#1305): a full-width block like settings, outside `gridSections`.
       NavigationLink(value: WatchRoute.walkie) {
-        SectionBlock(symbol: "mic.circle", title: WalkieText.title(), role: nil)
+        SectionBlock(catalogKey: "mic", title: WalkieText.title(), role: nil)
       }
       .buttonStyle(.plain)
       .padding(.top, 6)
       NavigationLink(value: WatchRoute.section(.settings)) {
-        SectionBlock(symbol: WatchHomeSection.settings.symbol, title: sectionTitle(.settings), role: nil)
+        SectionBlock(catalogKey: WatchHomeSection.settings.icon, title: sectionTitle(.settings), role: nil)
       }
       .buttonStyle(.plain)
       .padding(.top, 6)
@@ -194,7 +180,7 @@ private struct SettingsPage: View {
   var body: some View {
     List {
       NavigationLink(value: WatchRoute.diagnostics) {
-        Label(WatchHomeText.text(.diagnostics), systemImage: "stethoscope")
+        CatalogLabel(WatchHomeText.text(.diagnostics), key: "stethoscope")
       }
     }
     .navigationTitle(WatchHomeText.text(.settings))
@@ -251,7 +237,7 @@ struct RefreshButton: ViewModifier {
     content.toolbar {
       ToolbarItem(placement: .bottomBar) {
         Button(action: action) {
-          if refreshing { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+          if refreshing { ProgressView() } else { CatalogGlyph(key: "refresh-cw", side: 18) }
         }
         .disabled(!WatchHomeRefresh.manualRefreshAllowed(inFlight: refreshing))
         .accessibilityLabel(WatchHomeText.text(.refresh))
@@ -310,23 +296,23 @@ private struct PageFrame<Content: View>: View {
     case .loading: ProgressView().frame(maxWidth: .infinity)
     case .rows: EmptyView()
     case .empty: notice(emptyText)
-    case .unauthorized: notice(WatchHomeText.text(.unauthorized), symbol: "iphone")
-    case .notPaired: notice(WatchText.text(.pairWatch), symbol: "iphone")
+    case .unauthorized: notice(WatchHomeText.text(.unauthorized), icon: "smartphone")
+    case .notPaired: notice(WatchText.text(.pairWatch), icon: "smartphone")
     case .unreachable(let failure):
-      notice(WatchText.text(.homeUnreachable), symbol: "wifi.exclamationmark")
+      notice(WatchText.text(.homeUnreachable), icon: "wifi-off")
       if let failure {
-        Text(WatchNetText.reason(failure.kind, code: failure.code)).font(.caption2).foregroundStyle(Color.secondary)
+        Text(WatchNetText.reason(failure.kind, code: failure.code)).font(.caption2).foregroundStyle(WatchPalette.muted)
         if let hint = WatchNetText.hint(failure.kind) {
-          Text(hint).font(.caption2).foregroundStyle(Color.secondary)
+          Text(hint).font(.caption2).foregroundStyle(WatchPalette.muted)
         }
       }
       Button(WatchRowText.text(.retry)) { model.refresh() }
     }
   }
 
-  private func notice(_ text: String, symbol: String? = nil) -> some View {
-    Label { Text(text) } icon: { if let symbol { Image(systemName: symbol) } }
-      .font(.footnote).foregroundStyle(Color.secondary)
+  private func notice(_ text: String, icon: String? = nil) -> some View {
+    Label { Text(text) } icon: { if let icon { CatalogGlyph(key: icon, side: 16) } }
+      .font(.footnote).foregroundStyle(WatchPalette.muted)
   }
 }
 
@@ -481,8 +467,8 @@ private struct DeviceListPage: View {
         ToolbarItem(placement: .topBarTrailing) {
           Button { picking = true } label: {
             // Filled and in the accent while a filter narrows the list.
-            Image(systemName: active.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-              .foregroundStyle(active.isActive ? WatchPalette.primary : Color.primary)
+            CatalogGlyph(key: "list-filter", side: 20)
+              .foregroundStyle(active.isActive ? WatchPalette.primary : WatchPalette.foreground)
           }
           .accessibilityLabel(WatchHomeText.text(.filters))
         }
@@ -539,7 +525,7 @@ private struct DeviceFilterSheet: View {
       HStack {
         Text(title).fixedSize(horizontal: false, vertical: true)
         Spacer()
-        if on { Image(systemName: "checkmark").foregroundStyle(WatchPalette.primary) }
+        if on { CatalogGlyph(key: "check", side: 16).foregroundStyle(WatchPalette.primary) }
       }
     }
   }

@@ -11,7 +11,7 @@ struct LivePaneView: View {
 
   var body: some View {
     ZStack {
-      Color.black
+      WatchPalette.background
       LivePicture(image: live.frame ?? poster, dimmed: live.phase != .playing)
       LiveOverlay(live: live)
     }
@@ -59,19 +59,19 @@ private struct LiveOverlay: View {
   var body: some View {
     ZStack {
       if case .connecting = live.phase { ProgressView() }
-      if let mark { Image(systemName: mark).font(.title3).foregroundStyle(Color.white) }
+      if let mark { CatalogGlyph(key: mark, side: 20).foregroundStyle(WatchPalette.onPicture) }
       if let notice = live.notice {
         Text(notice).font(.caption2).multilineTextAlignment(.center).padding(4)
-          .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+          .background(WatchPalette.scrim, in: RoundedRectangle(cornerRadius: 6))
       }
     }
   }
 
   private var mark: String? {
     switch live.phase {
-    case .notStarted(let asleep): return asleep ? "moon.zzz.fill" : "play.fill"
-    case .failed: return "exclamationmark.triangle.fill"
-    case .capped: return "play.fill"
+    case .notStarted(let asleep): return asleep ? "moon" : "play"
+    case .failed: return "triangle-alert"
+    case .capped: return "play"
     default: return nil
     }
   }
@@ -100,7 +100,7 @@ struct LiveFullScreenView: View {
         let width = Double(proxy.size.width)
         let height = Double(proxy.size.height)
         ZStack {
-          Color.black
+          WatchPalette.background
           LivePicture(image: live.frame, dimmed: live.phase != .playing)
             .scaleEffect(zoom)
             .offset(x: pan.x, y: pan.y)
@@ -158,11 +158,11 @@ struct LiveFullScreenView: View {
       talk.phase, available: WatchTalkText.talkAvailable(tile: tileTalk, session: live.sessionTalk))
     return VStack {
       HStack(alignment: .top) {
-        CornerButton(symbol: "chevron.left", label: WatchLiveText.text(.back)) { dismiss() }
+        CornerButton(icon: "chevron-left", label: WatchLiveText.text(.back)) { dismiss() }
         Spacer(minLength: 0)
         if zoom > 1 {
           // watchOS has no `Menu`: the actions come up as a confirmation dialog.
-          CornerButton(symbol: "ellipsis", label: WatchRowText.text(.more)) { showingActions = true }
+          CornerButton(icon: "ellipsis", label: WatchRowText.text(.more)) { showingActions = true }
             .confirmationDialog(WatchRowText.text(.more), isPresented: $showingActions) {
               Button(WatchLiveText.text(.resetZoom)) { zoom = 1 }
             }
@@ -190,7 +190,7 @@ struct LiveFullScreenView: View {
 
 /// A round control over the picture: a dim disc and a white glyph, 36 pt, so it stays legible on any frame.
 struct CornerButton: View {
-  let symbol: String
+  let icon: String
   let label: String
   /// The disc colour; the dim default, or a palette colour while the control is engaged.
   var fill: Color = WatchPalette.scrim
@@ -201,7 +201,7 @@ struct CornerButton: View {
   static let side: CGFloat = 36
 
   var body: some View {
-    Button(action: action) { Self.face(symbol: symbol, fill: fill, ink: ink) }
+    Button(action: action) { Self.face(icon: icon, fill: fill, ink: ink) }
       .buttonStyle(.plain)
       .disabled(!enabled)
       .opacity(enabled ? 1 : 0.4)
@@ -209,9 +209,9 @@ struct CornerButton: View {
   }
 
   static func face(
-    symbol: String, fill: Color = WatchPalette.scrim, ink: Color = WatchPalette.color(WatchPalette.palette.onPicture)
+    icon: String, fill: Color = WatchPalette.scrim, ink: Color = WatchPalette.color(WatchPalette.palette.onPicture)
   ) -> some View {
-    Image(systemName: symbol).font(.footnote.weight(.semibold)).foregroundStyle(ink)
+    CatalogGlyph(key: icon, side: 16).foregroundStyle(ink)
       .frame(width: side, height: side).background(fill, in: Circle())
   }
 }
@@ -224,7 +224,7 @@ struct ListenButton: View {
 
   var body: some View {
     CornerButton(
-      symbol: listen.wanted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+      icon: listen.wanted ? "volume-x" : "volume-2",
       label: listen.wanted ? WatchListenText.text(.stop) : WatchListenText.text(.listen),
       fill: listen.wanted ? WatchPalette.danger : WatchPalette.scrim
     ) { listen.toggle(audio: live.audio, talking: talk.isActive) }
@@ -236,7 +236,7 @@ struct TalkButton: View {
 
   var body: some View {
     CornerButton(
-      symbol: talking ? "stop.fill" : "mic.fill", label: talk.buttonTitle,
+      icon: talking ? "square" : "mic", label: talk.buttonTitle,
       fill: talking ? WatchPalette.danger : WatchPalette.primary,
       ink: WatchPalette.color(talking ? WatchPalette.palette.dangerOn : WatchPalette.palette.primaryOn),
       enabled: talk.buttonEnabled, action: talk.toggle)

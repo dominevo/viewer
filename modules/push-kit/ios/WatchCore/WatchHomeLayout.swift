@@ -29,13 +29,13 @@ public enum WatchHomeSection: String, CaseIterable, Identifiable, Equatable {
     }
   }
 
-  public var symbol: String {
+  public var icon: String {
     switch self {
-    case .favourites: return "star.fill"
-    case .cameras: return "video.fill"
-    case .rooms: return "square.split.bottomrightquarter.fill"
-    case .devices: return "switch.2"
-    case .settings: return "gearshape.fill"
+    case .favourites: return "star"
+    case .cameras: return "video"
+    case .rooms: return "layout-grid"
+    case .devices: return "power"
+    case .settings: return "settings"
     }
   }
 }

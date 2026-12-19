@@ -11,7 +11,7 @@ struct LongLookView: View {
     VStack(alignment: .leading, spacing: 4) {
       Text(model.title).font(.headline).lineLimit(2)
       if !model.detail.isEmpty {
-        Text(model.detail).font(.caption2).foregroundStyle(model.missed ? Color.orange : Color.secondary).lineLimit(1)
+        Text(model.detail).font(.caption2).foregroundStyle(model.missed ? WatchPalette.warning : WatchPalette.muted).lineLimit(1)
       }
       if !model.bodyText.isEmpty { Text(model.bodyText).font(.footnote) }
       sceneBanner
@@ -35,7 +35,7 @@ struct LongLookView: View {
   }
 
   private func banner(_ text: String) -> some View {
-    Text(text).font(.footnote).foregroundStyle(Color.orange)
+    Text(text).font(.footnote).foregroundStyle(WatchPalette.warning)
   }
 
   /// One tile is drawn directly, with no pager; several are paged. The pager is keyed by its tile ids, so it lays out
@@ -106,7 +106,7 @@ private struct LongLookPane: View {
   private var stillPane: some View {
     let state = model.state(of: tile.id)
     return ZStack {
-      Color.black
+      WatchPalette.background
       if let frames = model.gifFrames[tile.id], frames.count > 1 {
         GifFramesView(frames: frames, isSelected: model.selected == tile.id)
       } else if let picture = model.picture(of: tile) {
@@ -116,7 +116,7 @@ private struct LongLookPane: View {
       if state == .loading { ProgressView() }
       if let notice = WatchText.paneNotice(for: state) {
         Text(notice).font(.caption2).multilineTextAlignment(.center).padding(4)
-          .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+          .background(WatchPalette.scrim, in: RoundedRectangle(cornerRadius: 6))
       }
     }
     .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -181,29 +181,29 @@ private struct LongLookThumbnail: View {
   var body: some View {
     let state = model.state(of: tile.id)
     ZStack(alignment: .bottomTrailing) {
-      Color.gray.opacity(0.3)
+      WatchPalette.color(WatchPalette.palette.foregroundMuted, opacity: 0.3)
       if let image = model.thumbnail(of: tile) {
         Image(decorative: image, scale: 1).resizable().scaledToFill()
       }
       if state == .loading { ProgressView().scaleEffect(0.5) }
-      if let mark = mark(for: state) { Image(systemName: mark).font(.system(size: 10)).foregroundStyle(Color.white) }
+      if let mark = mark(for: state) { CatalogGlyph(key: mark, side: 10).foregroundStyle(WatchPalette.onPicture) }
       if let badge = WatchTilePolicy.badge(for: tile.kind) {
         Text(MediaText.text(badge)).font(.system(size: 8, weight: .bold)).padding(.horizontal, 2)
-          .background(.black.opacity(0.7), in: Capsule()).padding(1)
+          .background(WatchPalette.color(WatchPalette.palette.background, opacity: 0.7), in: Capsule()).padding(1)
       }
     }
     .frame(width: 39, height: 27)
     .clipShape(RoundedRectangle(cornerRadius: 5))
     .opacity(state == .disabled ? 0.45 : 1)
-    .overlay(RoundedRectangle(cornerRadius: 5).stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 2))
+    .overlay(RoundedRectangle(cornerRadius: 5).stroke(isSelected ? WatchPalette.primary : Color.clear, lineWidth: 2))
   }
 
   private func mark(for state: WatchTileState) -> String? {
     switch state {
-    case .failed, .unreachable: return "exclamationmark.triangle.fill"
-    case .gone: return "xmark.circle.fill"
-    case .notPaired: return "iphone"
-    case .disabled: return "iphone"
+    case .failed, .unreachable: return "triangle-alert"
+    case .gone: return "circle-x"
+    case .notPaired: return "smartphone"
+    case .disabled: return "smartphone"
     case .idle, .loading, .ready: return nil
     }
   }

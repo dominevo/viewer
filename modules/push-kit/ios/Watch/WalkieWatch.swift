@@ -357,8 +357,8 @@ struct WalkiePage: View {
       }
       switch model.load {
       case .loading: ProgressView()
-      case .failed: Text(WalkieText.loadFailed()).foregroundStyle(.secondary)
-      case .loaded(let entries) where entries.isEmpty: Text(WalkieText.empty()).foregroundStyle(.secondary)
+      case .failed: Text(WalkieText.loadFailed()).foregroundStyle(WatchPalette.muted)
+      case .loaded(let entries) where entries.isEmpty: Text(WalkieText.empty()).foregroundStyle(WatchPalette.muted)
       case .loaded(let entries):
         ForEach(entries) { entry in
           WalkieRow(entry: entry, model: model)
@@ -379,12 +379,12 @@ struct WalkieTargetPage: View {
     List {
       switch model.load {
       case .loading: ProgressView()
-      case .failed: Text(WalkieText.loadFailed()).foregroundStyle(.secondary)
+      case .failed: Text(WalkieText.loadFailed()).foregroundStyle(WatchPalette.muted)
       case .loaded(let entries):
         if let entry = entries.first(where: { $0.target == target }) {
           WalkieRow(entry: entry, model: model).disabled(!entry.available)
         } else {
-          Text(WalkieText.notice(for: .refused(.noTarget)) ?? WalkieText.empty()).foregroundStyle(.secondary)
+          Text(WalkieText.notice(for: .refused(.noTarget)) ?? WalkieText.empty()).foregroundStyle(WatchPalette.muted)
         }
       }
     }
@@ -398,8 +398,8 @@ private struct ReplyRow: View {
   @State private var held = false
 
   var body: some View {
-    Label(WalkieText.reply(), systemImage: held ? "arrowshape.turn.up.left.fill" : "arrowshape.turn.up.left")
-      .foregroundStyle(held ? Color.red : Color.primary)
+    CatalogLabel(WalkieText.reply(), key: "reply")
+      .foregroundStyle(held ? WatchPalette.danger : WatchPalette.foreground)
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
       .onLongPressGesture(minimumDuration: .infinity, maximumDistance: 60) {
@@ -417,8 +417,8 @@ private struct WalkieRow: View {
   @State private var held = false
 
   var body: some View {
-    Label(entry.name, systemImage: held ? "mic.fill" : "mic")
-      .foregroundStyle(held ? Color.red : Color.primary)
+    CatalogLabel(entry.name, key: "mic")
+      .foregroundStyle(held ? WatchPalette.danger : WatchPalette.foreground)
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
       .onLongPressGesture(minimumDuration: .infinity, maximumDistance: 60) {

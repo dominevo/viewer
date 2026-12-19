@@ -114,6 +114,6 @@ struct LongLookRows: View {
   }
 
   private func phoneRow(_ text: String) -> some View {
-    Label(text, systemImage: "iphone").font(.footnote).foregroundStyle(Color.secondary)
+    CatalogLabel(text, key: "smartphone").font(.footnote).foregroundStyle(WatchPalette.muted)
   }
 }
