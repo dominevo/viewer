@@ -6,13 +6,15 @@ import { useCallback, useEffect, useReducer, useState } from 'react'
 import { AppState } from 'react-native'
 
 import { log } from '../lib/logger.js'
-import { loadIntercomPort, type IntercomPort } from './intercom-native.js'
+import { loadIntercomPort, readPersonalDeviceId, type IntercomPort } from './intercom-native.js'
 import {
   TALK_IDLE,
   canBeCalled,
   holdsFloor,
   needsRejoin,
+  registrationOf,
   supportOf,
+  type IntercomRegistration,
   talkReducer,
   targetsOf,
   type IntercomRow,
@@ -23,6 +25,8 @@ import {
 
 export interface IntercomHandle {
   readonly support: IntercomSupport
+  /** Whether this phone is a personal device on the hub; `null` until the read answers. */
+  readonly registration: IntercomRegistration | null
   /** `null` until the first read settles. */
   readonly targets: IntercomTargets | null
   readonly doNotDisturb: boolean
@@ -71,6 +75,7 @@ export function useIntercom(): IntercomHandle {
   const [targets, setTargets] = useState<IntercomTargets | null>(null)
   const [doNotDisturb, setDnd] = useState(false)
   const [joined, setJoined] = useState(false)
+  const [registration, setRegistration] = useState<IntercomRegistration | null>(null)
   const [reads, setReads] = useState(0)
   const [talk, dispatch] = useReducer(talkReducer, TALK_IDLE)
 
@@ -89,9 +94,28 @@ export function useIntercom(): IntercomHandle {
 
   const supported = support === 'supported'
 
+  // Is this phone a personal device on the hub? The hub lists the app to everyone, so the screen has to ask.
+  useEffect(() => {
+    if (!supported) return
+    let cancelled = false
+    readPersonalDeviceId()
+      .then(registrationOf)
+      .catch((error: unknown) => {
+        log.warn('intercom', 'could not read the personal device registration', { error: error instanceof Error ? error.message : String(error) })
+        return registrationOf(undefined)
+      })
+      .then((next) => {
+        if (!cancelled) setRegistration(next)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [supported])
+
   // Join (or rejoin) the channel, then read what this device may talk to and its own switch.
   useEffect(() => {
-    if (port === null || !supported) return
+    // Not before the registration answered: an unregistered phone must not join a channel it cannot call from.
+    if (port === null || !supported || registration === null || registration === 'missing') return
     let cancelled = false
     void (async () => {
       try {
@@ -109,7 +133,7 @@ export function useIntercom(): IntercomHandle {
     return () => {
       cancelled = true
     }
-  }, [port, supported, reads])
+  }, [port, supported, registration, reads])
 
   const target = talk.phase === 'starting' ? talk.target : null
   useEffect(() => {
@@ -173,6 +197,7 @@ export function useIntercom(): IntercomHandle {
 
   return {
     support,
+    registration,
     targets,
     doNotDisturb,
     joined,

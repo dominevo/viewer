@@ -5,6 +5,7 @@
  */
 import React from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 
 import { ScreenHeader } from '../components/ScreenHeader.js'
@@ -16,7 +17,8 @@ import { ToggleRow } from '../components/ui/ToggleRow.js'
 import { HoldToTalkButton } from '../intercom/HoldToTalkButton.js'
 import { isTalkable, type IntercomList, type IntercomRow } from '../intercom/intercom-model.js'
 import { useIntercom, type IntercomHandle } from '../intercom/use-intercom.js'
-import { BellOff, Mic, Radio, Users } from '../lib/icons.js'
+import { BellOff, Mic, Radio, Smartphone, Users } from '../lib/icons.js'
+import { PERSONAL_DEVICE_SETUP_ROUTE } from './settings/PersonalDeviceSection.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { RADIUS, SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 
@@ -131,8 +133,21 @@ function TalkingOverlay({ handle }: { readonly handle: IntercomHandle }): React.
 function Body({ handle }: { readonly handle: IntercomHandle }): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
+  const router = useRouter()
   const { targets, talk } = handle
-  if (handle.support === 'checking' || (targets === null && handle.support === 'supported')) {
+  if (handle.support === 'supported' && handle.registration === 'missing') {
+    return (
+      <EmptyState
+        testID="intercom-not-set-up"
+        icon={Smartphone}
+        title={t('v2.intercom.notSetUpTitle')}
+        body={t('v2.intercom.notSetUpBody')}
+        action={{ label: t('v2.intercom.notSetUpAction'), onPress: () => router.push(PERSONAL_DEVICE_SETUP_ROUTE) }}
+      />
+    )
+  }
+  const reading = handle.support === 'supported' && (handle.registration === null || targets === null)
+  if (handle.support === 'checking' || reading) {
     return (
       <View style={styles.center} testID="intercom-checking">
         <ActivityIndicator color={colors.foregroundMuted} />

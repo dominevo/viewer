@@ -7,6 +7,7 @@ import {
   canBeCalled,
   holdsFloor,
   needsRejoin,
+  registrationOf,
   supportOf,
   talkReducer,
   targetsOf,
@@ -69,6 +70,12 @@ describe('support', () => {
     expect(canBeCalled({ joined: true, doNotDisturb: false })).toBe(true)
     expect(canBeCalled({ joined: true, doNotDisturb: true })).toBe(false)
     expect(canBeCalled({ joined: false, doNotDisturb: false })).toBe(false)
+  })
+
+  it('claims "not set up" only from an answer of no registration', () => {
+    expect(registrationOf(undefined)).toBe('unknown')
+    expect(registrationOf(null)).toBe('missing')
+    expect(registrationOf(12)).toBe('registered')
   })
 
   it('rejoins when the system has issued no channel token', () => {

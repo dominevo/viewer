@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { AppState } from 'react-native'
+import { AppState, type AppStateStatus } from 'react-native'
 import type { WalkieEventName } from 'dominevo-push-kit'
 
 import type { IntercomPort } from '../intercom-native.js'
@@ -25,7 +25,10 @@ function makeFake(): Fake {
     moduleAvailable: true,
     isEnabled: () => Promise.resolve(true),
     token: () => Promise.resolve('tok'),
-    targets: () => Promise.resolve([{ kind: 'device', id: 7, name: 'Kitchen', available: true }]),
+    targets: () => {
+      targetReads += 1
+      return Promise.resolve([{ kind: 'device', id: 7, name: 'Kitchen', available: true }])
+    },
     start: () =>
       new Promise<boolean>((resolve) => {
         answer = resolve
@@ -43,11 +46,15 @@ function makeFake(): Fake {
 }
 
 let fake: Fake
-let appStateListener: ((state: string) => void) | null = null
+let appStateListener: ((state: AppStateStatus) => void) | null = null
+/** What the registration read answers: an id, null (none), or a failure. */
+let registered: number | null | 'fails' = 7
+let targetReads = 0
 
 vi.mock('../intercom-native.js', async (orig) => ({
   ...(await orig<typeof import('../intercom-native.js')>()),
   loadIntercomPort: () => Promise.resolve(fake.port),
+  readPersonalDeviceId: () => (registered === 'fails' ? Promise.reject(new Error('meta unreadable')) : Promise.resolve(registered)),
 }))
 
 import { useIntercom } from '../use-intercom.js'
@@ -64,6 +71,8 @@ async function mounted() {
 
 beforeEach(() => {
   fake = makeFake()
+  registered = 7
+  targetReads = 0
   appStateListener = null
   vi.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     appStateListener = listener
@@ -73,6 +82,28 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+describe('a phone that is not a personal device on the hub', () => {
+  it('is told so, and never joins the channel or reads targets', async () => {
+    registered = null
+    const { result } = renderHook(() => useIntercom())
+    await waitFor(() => expect(result.current.registration).toBe('missing'))
+    expect(targetReads).toBe(0)
+    expect(result.current.targets).toBeNull()
+  })
+
+  it('is not told so when the registration read failed: unknown is not absent', async () => {
+    registered = 'fails'
+    const { result } = renderHook(() => useIntercom())
+    await waitFor(() => expect(result.current.targets?.status).toBe('answered'))
+    expect(result.current.registration).toBe('unknown')
+  })
+
+  it('is a registered one when the hub knows it', async () => {
+    const { result } = await mounted()
+    expect(result.current.registration).toBe('registered')
+  })
 })
 
 describe('the hook stops the microphone', () => {

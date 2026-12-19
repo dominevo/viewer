@@ -72,6 +72,18 @@ export function supportOf(input: { readonly moduleAvailable: boolean; readonly e
   return input.enabled ? 'supported' : 'unsupported'
 }
 
+/**
+ * Whether this phone is a personal device on the hub. `unknown` is a read that has not answered or failed:
+ * "not set up" is claimed only from `missing`, an answer of "no registration" (D315).
+ */
+export type IntercomRegistration = 'unknown' | 'registered' | 'missing'
+
+/** `undefined`: not read yet or the read failed; `null`: read, and there is none. */
+export function registrationOf(deviceId: number | null | undefined): IntercomRegistration {
+  if (deviceId === undefined) return 'unknown'
+  return deviceId === null ? 'missing' : 'registered'
+}
+
 /** Other devices can call this one: it joined the channel and is not in do-not-disturb. */
 export function canBeCalled(input: { readonly joined: boolean; readonly doNotDisturb: boolean }): boolean {
   return input.joined && !input.doNotDisturb
