@@ -89,8 +89,9 @@ describe('the Swift walkie constants', () => {
 describe('the answers the Swift decoders are written against', () => {
   it('accepts a walkieTargets answer carrying dnd and a string group id', () => {
     const parsed = WalkieTargetsResultSchema.parse({
-      devices: [{ deviceId: 101, name: 'Kitchen', ownerName: 'Anna', available: false, reason: 'dnd' }],
+      devices: [{ deviceId: 101, name: 'Kitchen', form: 'phone', ownerName: 'Anna', available: false, reason: 'dnd' }],
       groups: [{ groupId: 'g-102', name: 'Family', memberCount: 3 }],
+      talk: [{ deviceId: 103, name: 'Porch', kind: 'camera', available: true }],
       dnd: true,
     })
     expect(parsed.dnd).toBe(true)

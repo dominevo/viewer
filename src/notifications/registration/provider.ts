@@ -85,8 +85,7 @@ export interface PushRegistrationProvider {
   setCallToken(ref: PushRegistrationRef, voipToken: string | null): Promise<PushCallTokenResult>
   /**
    * Hands the walkie's tokens (the watch's call token plus wake key) to the relay AND the hub, relay first, exactly
-   * as the call token. `null` withdraws. The hub's `pttToken` is always sent null: the phone has no channel any more,
-   * so a token an earlier build left there is cleared. ok only when both took them.
+   * as the call token. `null` withdraws. ok only when both took them.
    */
   setWalkieTokens(ref: PushRegistrationRef, tokens: PushWalkieTokens): Promise<PushCallTokenResult>
   /** The phone made a new key (the old one was lost, or a rotation). */

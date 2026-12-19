@@ -200,7 +200,6 @@ export function createHubRelayProvider(deps: HubRelayProviderDeps): PushRegistra
       const updated = await deps.hub.updatePush({
         deviceId,
         installationId: await deps.identity.installationId(),
-        pttToken: null,
         watch: tokens.watch,
       })
       return updated.ok ? { ok: true, hubId: relay.hubId } : updated

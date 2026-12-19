@@ -15,7 +15,7 @@ export type HubPushResult<T> =
 
 export type HubPushRelayInfo = CapOutput<'personalDeviceApp', 'getPushRelayInfo'>
 export type HubPersonalDeviceInput = CapInput<'personalDeviceApp', 'register'>
-/** `registerPush` / `updatePush` carry the walkie's push identities (`watch`; `pttToken` is cleared) in the generated input. */
+/** `registerPush` / `updatePush` carry the walkie's push identities (`watch`) in the generated input. */
 export type HubRegisterPushInput = CapInput<'personalDeviceApp', 'registerPush'>
 export type HubUpdatePushInput = CapInput<'personalDeviceApp', 'updatePush'>
 
