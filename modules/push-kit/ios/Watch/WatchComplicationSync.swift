@@ -9,6 +9,7 @@ enum WatchComplicationSync {
 
   private static func reload() {
     WidgetCenter.shared.reloadTimelines(ofKind: WatchComplicationKind.device)
+    WidgetCenter.shared.reloadTimelines(ofKind: WatchComplicationKind.running)
   }
 
   /// One batch's answer: tiles replace their devices (an absent tile removes it); `unchanged` confirms the held ones.

@@ -70,7 +70,7 @@ struct DeviceQuery: EntityQuery {
     return WatchComplicationPicker.order(store.load()).map(DeviceEntity.init)
   }
 
-  private static func refresh(_ store: WatchComplicationStore) async {
+  static func refresh(_ store: WatchComplicationStore) async {
     guard let sections = await WatchWidgetHub.sections() else { return }
     let known = store.load()
     let wanted = Array(

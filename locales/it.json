@@ -5728,7 +5728,20 @@
         "talkName": "Interfono",
         "talkDescription": "Parla con un dispositivo o un gruppo. Tocca per aprire l'app pronta a parlare.",
         "talkFallbackName": "Interfono",
-        "chooseTarget": "Scegli con chi parlare"
+        "chooseTarget": "Scegli con chi parlare",
+        "runningName": "In corso",
+        "runningDescription": "Un elettrodomestico in funzione: tempo rimanente, avanzamento o fine del ciclo. Tocca per aprirlo o aprire l'app.",
+        "parameterMetric": "Mostra",
+        "metricTypeName": "Visualizzazione",
+        "metricRemaining": "Tempo rimanente",
+        "metricSince": "In corso da",
+        "metricEndTime": "Ora di fine",
+        "metricProgress": "Avanzamento",
+        "metricEnergy": "Energia del ciclo",
+        "runningNotRunning": "Non in funzione",
+        "runningFinished": "Terminato alle {{time}}",
+        "runningEnds": "Termina alle {{time}}",
+        "runningEnergy": "{{value}} kWh"
       }
     },
     "widget": {

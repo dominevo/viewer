@@ -8,6 +8,7 @@ struct DominevoWatchWidgetBundle: WidgetBundle {
     DominevoLauncherWidget()
     DeviceComplicationWidget()
     TalkComplicationWidget()
+    RunningComplicationWidget()
   }
 }
 

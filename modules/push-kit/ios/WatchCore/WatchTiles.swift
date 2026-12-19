@@ -156,6 +156,8 @@ public struct WatchTile: Equatable, Identifiable {
   public let secondary: [WatchTileSecondary]
   /// The device can be talked to (an intercom binding): a surface draws a mic only when true. Absent is false.
   public let talk: Bool
+  /// The running-appliance block (planning#1369); nil when the hub sent none.
+  public let activity: WatchTileActivity?
 
   /// The additional actions the row offers, read only from `secondary`: one per mode other than the current one, and a
   /// Stop for a position that can stop, and one opener per continuous secondary when `canOpenDetail` (the surface has a
@@ -216,8 +218,9 @@ public struct WatchTile: Equatable, Identifiable {
   public init(
     ref: Ref, authority: Int, kind: String, name: String, stateText: String, value: String?, tone: WatchTileTone,
     guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = [], talk: Bool = false,
-    icon: String? = nil
+    icon: String? = nil, activity: WatchTileActivity? = nil
   ) {
+    self.activity = activity
     self.icon = WatchTileIcon.key(icon)
     self.secondary = secondary
     self.talk = talk
@@ -536,7 +539,7 @@ public enum WatchTilesWire {
       guarded: raw["guarded"] as? Bool ?? true, primary: action(raw["primary"]),
       primaryGated: raw["primaryGated"] as? Bool ?? false,
       secondary: (raw["secondary"] as? [Any] ?? []).compactMap(decodeSecondary), talk: raw["talk"] as? Bool ?? false,
-      icon: raw["icon"] as? String)
+      icon: raw["icon"] as? String, activity: WatchTileActivity.decode(raw["activity"]))
   }
 
   /// A request that did not reach a verdict on the camera is `unavailable`; a 401 is the credential's.

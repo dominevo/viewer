@@ -40,11 +40,11 @@ describe('the watch widget resources', () => {
     expect(Object.keys(strings)).toEqual(['en', 'it'])
     // The App Intents metadata processor accepts only literals here (a computed title fails the archive), so the
     // literals the source spells are exactly the table's keys: none untranslated, none missing from the source.
-    const source = ['DeviceComplication.swift', 'TalkComplication.swift']
+    const source = ['DeviceComplication.swift', 'TalkComplication.swift', 'RunningComplication.swift']
       .map((file) => fs.readFileSync(path.join(ROOT, 'modules/push-kit/ios/WatchWidgets', file), 'utf8'))
       .join('\n')
     const literalSite =
-      /(?:title: |TypeDisplayRepresentation = |LocalizedStringResource = |IntentDescription\(|\.open\w+: )"([^"\\]+)"/g
+      /(?:title: |TypeDisplayRepresentation = |LocalizedStringResource = |IntentDescription\(|\.(?:open|show)\w+: )"([^"\\]+)"/g
     const literals = new Set([...source.matchAll(literalSite)].map((m) => m[1]))
     expect([...literals].sort()).toEqual(Object.keys(strings.en).sort())
     expect(strings.it.Device).toBe('Dispositivo')

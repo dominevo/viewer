@@ -20,6 +20,8 @@ public enum WatchComplicationKind {
   public static let device = "DominevoWatchDevice"
   /// The walkie complication: one device or group to talk to.
   public static let talk = "DominevoWatchTalk"
+  /// The running-appliance complication: one device whose tile carries an `activity`.
+  public static let running = "DominevoWatchRunning"
 }
 
 /// Where the watch app keeps its credential. The widget extension carries the same keychain access group, so it reads
@@ -125,14 +127,17 @@ public struct WatchDeviceSnapshot: Codable, Equatable {
   public let tone: WatchTileTone.RawValue
   /// The tile's catalog icon key. A snapshot written before the key existed has none and draws the neutral circle.
   public let icon: String?
+  /// The tile's running-appliance block; nil when the hub sent none (an older snapshot has none either).
+  public let activity: WatchTileActivity?
   /// Seconds since 1970 of the last SUCCESSFUL read that confirmed this state.
   public let readAt: Double
 
   public init(
     deviceId: Int, kind: String, name: String, stateText: String, value: String?, tone: String, icon: String? = nil,
-    readAt: Double
+    activity: WatchTileActivity? = nil, readAt: Double
   ) {
     self.icon = icon
+    self.activity = activity
     self.deviceId = deviceId
     self.kind = kind
     self.name = name
@@ -147,18 +152,19 @@ public struct WatchDeviceSnapshot: Codable, Equatable {
     guard case .device(let id) = tile.ref else { return nil }
     self.init(
       deviceId: id, kind: tile.kind, name: tile.name, stateText: tile.stateText, value: tile.value,
-      tone: tile.tone.rawValue, icon: tile.icon, readAt: readAt)
+      tone: tile.tone.rawValue, icon: tile.icon, activity: tile.activity, readAt: readAt)
   }
 
   /// The same facts, ignoring when they were read: what decides whether a complication has to redraw.
   func sameState(as other: WatchDeviceSnapshot) -> Bool {
     kind == other.kind && name == other.name && stateText == other.stateText && value == other.value && tone == other.tone
-      && icon == other.icon
+      && icon == other.icon && activity == other.activity
   }
 
   func read(at: Double) -> WatchDeviceSnapshot {
     WatchDeviceSnapshot(
-      deviceId: deviceId, kind: kind, name: name, stateText: stateText, value: value, tone: tone, icon: icon, readAt: at)
+      deviceId: deviceId, kind: kind, name: name, stateText: stateText, value: value, tone: tone, icon: icon,
+      activity: activity, readAt: at)
   }
 }
 
@@ -420,11 +426,20 @@ public enum WatchComplicationText {
     case launcherName, launcherDescription, deviceName, deviceDescription
     case tapOpenDevice, tapOpenApp, tapTypeName, deviceTypeName
     case talkName, talkDescription, talkFallbackName, chooseTarget, parameterTarget, talkTargetTypeName
+    case runningNotRunning, runningFinished, runningEnds, runningEnergy, runningName, runningDescription
   }
 
-  public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
-    func t(_ key: String) -> String { NativeText.text("watch.complication.\(key)", [:], preferredLanguages: preferredLanguages) }
+  public static func text(
+    _ label: Label, _ values: [String: String] = [:], preferredLanguages: [String] = Locale.preferredLanguages
+  ) -> String {
+    func t(_ key: String) -> String { NativeText.text("watch.complication.\(key)", values, preferredLanguages: preferredLanguages) }
     switch label {
+    case .runningNotRunning: return t("runningNotRunning")
+    case .runningFinished: return t("runningFinished")
+    case .runningEnds: return t("runningEnds")
+    case .runningEnergy: return t("runningEnergy")
+    case .runningName: return t("runningName")
+    case .runningDescription: return t("runningDescription")
     case .appName: return t("appName")
     case .unknown: return t("unknown")
     case .chooseDevice: return t("chooseDevice")

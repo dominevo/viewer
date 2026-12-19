@@ -5728,7 +5728,20 @@
         "talkName": "Intercom",
         "talkDescription": "Talk to one device or group. Tap to open the app ready to talk.",
         "talkFallbackName": "Intercom",
-        "chooseTarget": "Choose who to talk to"
+        "chooseTarget": "Choose who to talk to",
+        "runningName": "Running",
+        "runningDescription": "A running appliance: the time left, its progress or when it finished. Tap to open it or the app.",
+        "parameterMetric": "Show",
+        "metricTypeName": "Display",
+        "metricRemaining": "Time remaining",
+        "metricSince": "Running since",
+        "metricEndTime": "End time",
+        "metricProgress": "Progress",
+        "metricEnergy": "Energy this cycle",
+        "runningNotRunning": "Not running",
+        "runningFinished": "Finished {{time}}",
+        "runningEnds": "Ends {{time}}",
+        "runningEnergy": "{{value}} kWh"
       }
     },
     "widget": {

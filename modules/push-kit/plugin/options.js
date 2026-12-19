@@ -400,6 +400,15 @@ const WIDGET_PARAMETER_KEYS = [
   "talkTargetTypeName",
   "talkName",
   "talkDescription",
+  "runningName",
+  "runningDescription",
+  "parameterMetric",
+  "metricTypeName",
+  "metricRemaining",
+  "metricSince",
+  "metricEndTime",
+  "metricProgress",
+  "metricEnergy",
 ];
 
 /**
