@@ -23,7 +23,8 @@ final class WatchRowController: ObservableObject {
   var onOpenLive: ((WatchTile) -> Void)?
   /// A tap on the body of a device row (not its pill) opens that device's detail page; unset where there is none (the
   /// long look, the detail page's own hero).
-  var onOpenDetail: ((WatchTile) -> Void)?
+  /// `focus`: the continuous control a swipe button asked for (nil for a tap on the row's body).
+  var onOpenDetail: ((WatchTile, Int?) -> Void)?
   /// Runs in flight, by tile id; each removes itself when it ends.
   private var runTasks: [String: Task<Void, Never>] = [:]
 
@@ -40,6 +41,7 @@ final class WatchRowController: ObservableObject {
       confirmingExtra = extra
     case .openPhone: phoneHint = tile.id
     case .openLive: onOpenLive?(tile)
+    case .openDetail(let focus): onOpenDetail?(tile, focus)
     }
   }
 
@@ -241,7 +243,7 @@ struct TileRow: View {
   /// `content` as a tap that opens the device's page, when the row has one.
   @ViewBuilder private func openingDetail<Content: View>(_ content: Content) -> some View {
     if case .device = tile.ref, let open = controller.onOpenDetail {
-      Button { open(tile) } label: { content }.buttonStyle(.plain)
+      Button { open(tile, nil) } label: { content }.buttonStyle(.plain)
     } else {
       content
     }

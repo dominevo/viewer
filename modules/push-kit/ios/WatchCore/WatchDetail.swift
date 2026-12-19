@@ -78,6 +78,18 @@ public struct WatchDetail: Equatable {
 
   /// There is nothing under the hero: the page says so rather than drawing a bare header.
   public var isEmpty: Bool { facts.isEmpty && badges.isEmpty && rows.isEmpty }
+
+  /// The id of the `focus`-th continuous control (a slider or a number, in page order): where a secondary's swipe
+  /// button lands. nil when the page has fewer, so the page simply opens at the top.
+  public func continuousControlId(focus: Int) -> String? {
+    let ids = rows.flatMap(\.controls).compactMap { control -> String? in
+      switch control {
+      case .slider, .number: return control.id
+      case .action, .toggle, .picker, .text: return nil
+      }
+    }
+    return ids.indices.contains(focus) ? ids[focus] : nil
+  }
 }
 
 // MARK: Answers

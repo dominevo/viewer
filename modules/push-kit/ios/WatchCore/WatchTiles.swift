@@ -81,16 +81,26 @@ public enum WatchTileSecondary: Equatable {
 
 /// An additional action of a row: the hub's `run` takes `action` and, for a value action, `value`.
 public struct WatchTileExtra: Equatable, Identifiable {
+  /// The action of an extra that is not run on the hub: it opens the device's detail page on a continuous control.
+  public static let openDetailAction = "openDetail"
+
   public let action: String
   public let value: String?
   public let label: String
+  /// For an `openDetail` extra: the position of the control among the tile's continuous secondaries (setpoint, level,
+  /// speed, position), in the order the hub sent them. The detail page focuses its matching continuous control.
+  public let focus: Int?
 
   public var id: String { value.map { "\(action):\($0)" } ?? action }
 
-  public init(action: String, value: String?, label: String) {
+  /// A button that navigates instead of running: never sent to the hub, never confirmed.
+  public var opensDetail: Bool { action == Self.openDetailAction }
+
+  public init(action: String, value: String?, label: String, focus: Int? = nil) {
     self.action = action
     self.value = value
     self.label = label
+    self.focus = focus
   }
 }
 
@@ -123,16 +133,24 @@ public struct WatchTile: Equatable, Identifiable {
   /// Stop for a position that can stop. A gated tile and a camera offer none.
   public func extras(preferredLanguages: [String] = Locale.preferredLanguages) -> [WatchTileExtra] {
     guard extrasRunnable else { return [] }
+    var focus = 0
+    func opener(_ kind: String) -> [WatchTileExtra] {
+      defer { focus += 1 }
+      let label = NativeText.text("watch.tiles.secondary\(kind)", [:], preferredLanguages: preferredLanguages)
+      return [WatchTileExtra(action: WatchTileExtra.openDetailAction, value: kind.lowercased(), label: label, focus: focus)]
+    }
     return secondary.flatMap { control -> [WatchTileExtra] in
       switch control {
       case .modes(let current, let options):
         return options.filter { $0.value != current }.map { WatchTileExtra(action: "setMode", value: $0.value, label: $0.label) }
       case .position(_, let canStop):
-        guard canStop else { return [] }
+        let open = opener("Position")
+        guard canStop else { return open }
         let label = NativeText.text("watch.tiles.stop", [:], preferredLanguages: preferredLanguages)
-        return [WatchTileExtra(action: "stop", value: nil, label: label)]
-      case .level, .speed, .setpoint:
-        return []
+        return open + [WatchTileExtra(action: "stop", value: nil, label: label)]
+      case .level: return opener("Level")
+      case .speed: return opener("Speed")
+      case .setpoint: return opener("Setpoint")
       }
     }
   }
@@ -365,7 +383,7 @@ public enum WatchTilesWire {
   ) -> URLRequest? {
     let actionId: String
     if let extra {
-      guard tile.extrasRunnable else { return nil }
+      guard tile.extrasRunnable, !extra.opensDetail else { return nil }
       actionId = extra.action
     } else {
       guard tile.runnable, let action = tile.primary else { return nil }
@@ -635,6 +653,8 @@ public enum WatchRowEffect: Equatable {
   case openPhone
   /// A camera: its live view.
   case openLive
+  /// A continuous secondary's swipe button: the device's detail page, focused on that control.
+  case openDetail(focus: Int?)
 }
 
 /// The phases of every row and each transition between them, so the view model only performs effects:
@@ -661,6 +681,7 @@ public struct WatchRowBoard: Equatable {
       if tile.opensPhone { return .openPhone }
     }
     guard extra == nil ? tile.runnable : tile.extrasRunnable else { return .none }
+    if let extra, extra.opensDetail { return .openDetail(focus: extra.focus) }
     if extra == nil ? tile.needsConfirm : tile.guarded {
       // One sheet at a time.
       for (id, phase) in phases where phase == .confirming { phases[id] = .idle }

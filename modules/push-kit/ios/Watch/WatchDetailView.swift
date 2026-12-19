@@ -7,8 +7,13 @@ import SwiftUI
 struct WatchDeviceDetailView: View {
   @StateObject private var model: WatchDetailModel
 
-  init(deviceId: Int, poolTile: WatchTile?) {
+  /// The continuous control a secondary's swipe button asked for: the page scrolls to it once the detail is read.
+  private let focus: Int?
+  @State private var focused = false
+
+  init(deviceId: Int, poolTile: WatchTile?, focus: Int? = nil) {
     _model = StateObject(wrappedValue: WatchDetailModel(deviceId: deviceId, poolTile: poolTile))
+    self.focus = focus
   }
 
   var body: some View {
@@ -26,13 +31,20 @@ struct WatchDeviceDetailView: View {
 
   @ViewBuilder private var content: some View {
     if let hero = model.heroTile, model.state.status == .loading || model.state.status == .shown || model.state.detail != nil {
-      List {
-        TileRow(controller: model.heroController, tile: hero)
-          .tileConfirmSheet(model.heroController)
-        if let detail = model.state.detail {
-          DetailBody(model: model, detail: detail)
-        } else {
-          ProgressView().frame(maxWidth: .infinity)
+      ScrollViewReader { proxy in
+        List {
+          TileRow(controller: model.heroController, tile: hero)
+            .tileConfirmSheet(model.heroController)
+          if let detail = model.state.detail {
+            DetailBody(model: model, detail: detail)
+          } else {
+            ProgressView().frame(maxWidth: .infinity)
+          }
+        }
+        .onChange(of: model.state.detail) { _, detail in
+          guard !focused, let focus, let id = detail?.continuousControlId(focus: focus) else { return }
+          focused = true
+          withAnimation { proxy.scrollTo(id, anchor: .center) }
         }
       }
     } else {
@@ -108,7 +120,7 @@ private struct DetailRowView: View {
         }
       }
       ForEach(row.controls) { control in
-        ControlView(model: model, control: control)
+        ControlView(model: model, control: control).id(control.id)
         if let line = WatchDetailText.line(of: model.board.phase(of: control.id)) {
           Text(line).font(.caption2).foregroundStyle(
             model.board.phase(of: control.id) == .running(unlocked: false) || model.board.phase(of: control.id) == .running(unlocked: true)

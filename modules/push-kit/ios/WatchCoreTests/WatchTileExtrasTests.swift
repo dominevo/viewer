@@ -63,15 +63,39 @@ final class WatchTileExtrasTests: XCTestCase {
 
   func testStopOnlyForAPositionThatCanStop() throws {
     let can = try tile(secondary: #"[{"type":"position","value":50,"canStop":true}]"#, kind: "cover").extras(preferredLanguages: ["en"])
-    XCTAssertEqual(can, [WatchTileExtra(action: "stop", value: nil, label: "Stop")])
-    XCTAssertEqual(try tile(secondary: #"[{"type":"position","value":50,"canStop":false}]"#, kind: "cover").extras(), [])
-    XCTAssertEqual(try tile(secondary: #"[{"type":"position","value":50,"canStop":true}]"#, kind: "cover").extras(preferredLanguages: ["it"]).first?.label, "Ferma")
+    XCTAssertEqual(can.filter { !$0.opensDetail }, [WatchTileExtra(action: "stop", value: nil, label: "Stop")])
+    XCTAssertEqual(try tile(secondary: #"[{"type":"position","value":50,"canStop":false}]"#, kind: "cover").extras().filter { !$0.opensDetail }, [])
+    XCTAssertEqual(
+      try tile(secondary: #"[{"type":"position","value":50,"canStop":true}]"#, kind: "cover").extras(preferredLanguages: ["it"]).map(\.label),
+      ["Posizione", "Ferma"])
   }
 
-  func testSlidersOfferNoButton() throws {
+  func testEveryContinuousSecondaryOpensTheDetailPageOnItsOwnControl() throws {
     let sliders = try tile(
       secondary: #"[{"type":"level","value":1,"step":5},{"type":"speed","value":1,"steps":null},{"type":"setpoint","value":1,"unit":"°F","min":0,"max":9,"step":1}]"#)
-    XCTAssertEqual(sliders.extras(), [])
+    let extras = sliders.extras(preferredLanguages: ["en"])
+    XCTAssertEqual(extras.map(\.label), ["Level", "Speed", "Target"])
+    XCTAssertEqual(extras.map(\.focus), [0, 1, 2])
+    XCTAssertTrue(extras.allSatisfy(\.opensDetail))
+    XCTAssertEqual(Set(extras.map(\.id)).count, 3)
+  }
+
+  func testAClimateTileOffersItsSetpointBesideTheModes() throws {
+    let secondary = #"[{"type":"setpoint","value":21,"unit":"°C","min":10,"max":30,"step":0.5},"#
+      + String(modes(3, current: "m0").dropFirst())
+    let extras = try tile(secondary: secondary).extras(preferredLanguages: ["en"])
+    XCTAssertEqual(extras.map(\.label), ["Target", "Mode 1", "Mode 2"])
+    XCTAssertEqual(extras.first?.focus, 0)
+    XCTAssertEqual(extras.dropFirst().map(\.opensDetail), [false, false])
+  }
+
+  func testAnOpenDetailExtraNavigatesAndNeverRuns() throws {
+    let climate = try tile(secondary: #"[{"type":"level","value":1,"step":5}]"#, guarded: "true")
+    let open = try XCTUnwrap(climate.extras().first)
+    XCTAssertNil(WatchTilesWire.runRequest(hub: hub, token: "t", tile: climate, extra: open, locale: "en"))
+    var board = WatchRowBoard()
+    XCTAssertEqual(board.tap(climate, extra: open), .openDetail(focus: 0))
+    XCTAssertEqual(board.phase(of: climate.id), .idle)
   }
 
   func testAGatedTileAndACameraOfferNoExtras() throws {
@@ -94,7 +118,7 @@ final class WatchTileExtrasTests: XCTestCase {
 
   func testStopRequestHasNoValueAndAGuardedTileStatesUnlocked() throws {
     let cover = try tile(secondary: #"[{"type":"position","value":50,"canStop":true}]"#, guarded: "true", kind: "cover")
-    let body = try input(WatchTilesWire.runRequest(hub: hub, token: "t", tile: cover, extra: try XCTUnwrap(cover.extras().first), locale: "en"))
+    let body = try input(WatchTilesWire.runRequest(hub: hub, token: "t", tile: cover, extra: try XCTUnwrap(cover.extras().first { $0.action == "stop" }), locale: "en"))
     XCTAssertEqual(body["action"] as? String, "stop")
     XCTAssertNil(body["value"])
     XCTAssertEqual(body["unlocked"] as? Bool, true)

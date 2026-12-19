@@ -5653,7 +5653,11 @@
         "consequenceUnlock": "Verrà sbloccato subito.",
         "consequenceDisarm": "L'allarme verrà disattivato subito.",
         "consequenceGarageOpen": "Il garage si aprirà subito.",
-        "consequenceGeneric": "Verrà eseguito subito."
+        "consequenceGeneric": "Verrà eseguito subito.",
+        "secondarySetpoint": "Obiettivo",
+        "secondaryLevel": "Livello",
+        "secondarySpeed": "Velocità",
+        "secondaryPosition": "Posizione"
       },
       "detail": {
         "missing": "Questo dispositivo non è disponibile",

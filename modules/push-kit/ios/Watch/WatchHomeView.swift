@@ -59,6 +59,7 @@ struct WatchHomeView: View {
           case .room(let id): RoomDetail(model: model, favourites: favourites, roomId: id)
           case .container(let id): ContainerPage(model: model, favourites: favourites, containerId: id)
           case .device(let id): WatchDeviceDetailView(deviceId: id, poolTile: model.pool.tile(id))
+          case .deviceFocused(let id, let focus): WatchDeviceDetailView(deviceId: id, poolTile: model.pool.tile(id), focus: focus)
           case .linkedDevice(let id): LinkedDevicePage(model: model, favourites: favourites, deviceId: id)
           case .diagnostics: DiagnosticsView()
           case .walkie: WalkiePage()
@@ -77,9 +78,13 @@ struct WatchHomeView: View {
         guard case .device(let id) = tile.ref else { return }
         liveSession = WatchFullScreenLive(deviceId: id, tileTalk: tile.talk)
       }
-      model.controller.onOpenDetail = { tile in
+      model.controller.onOpenDetail = { tile, focus in
         guard case .device(let id) = tile.ref else { return }
-        path.append(WatchRoute.opening(id, containers: model.sections?.containers ?? []))
+        if let focus {
+          path.append(WatchRoute.deviceFocused(id, focus: focus))
+        } else {
+          path.append(WatchRoute.opening(id, containers: model.sections?.containers ?? []))
+        }
       }
       model.refresh()
     }

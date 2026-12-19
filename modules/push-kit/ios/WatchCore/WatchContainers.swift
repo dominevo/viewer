@@ -73,6 +73,8 @@ public enum WatchRoute: Hashable {
   case room(String)
   case container(Int)
   case device(Int)
+  /// The device's page scrolled to its `focus`-th continuous control (a secondary's swipe button).
+  case deviceFocused(Int, focus: Int)
   case linkedDevice(Int)
   case diagnostics
   case walkie

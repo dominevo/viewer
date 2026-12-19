@@ -5653,7 +5653,11 @@
         "consequenceUnlock": "It will be unlocked now.",
         "consequenceDisarm": "The alarm will be disarmed now.",
         "consequenceGarageOpen": "The garage door will open now.",
-        "consequenceGeneric": "It will run now."
+        "consequenceGeneric": "It will run now.",
+        "secondarySetpoint": "Target",
+        "secondaryLevel": "Level",
+        "secondarySpeed": "Speed",
+        "secondaryPosition": "Position"
       },
       "detail": {
         "missing": "This device is not available",
