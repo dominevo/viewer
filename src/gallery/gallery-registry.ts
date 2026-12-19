@@ -23,6 +23,8 @@ export const GALLERY_SECTIONS: readonly GallerySection[] = [
 export const GALLERY_ALLOWLIST: Readonly<Record<string, string>> = {
   'src/components/ui/AnchoredDropdown.tsx': 'a popover placed on a measured anchor; drawn through SelectRow and Selector',
   'src/components/ui/AnchoredMenu.tsx': 'a popover placed on a measured anchor; drawn through MenuRow and FilterChip menus',
+  'src/components/ui/CatalogIconSheet.tsx': 'the searchable icon sheet a SheetModal opens from CatalogIconPicker, which is drawn',
+  'src/components/ui/NumberOrDeviceField.tsx': 'drawn over DeviceValueField, which resolves picked devices through the hub',
   'src/components/ui/CarouselPager.tsx': 'a paging container with no look of its own',
   'src/components/ui/ColorPickerRow.tsx': 'a row over a native colour picker module',
   'src/components/ui/confirm.tsx': 'a provider and hooks (useConfirm, useNotice, usePrompt); the dialog is a SheetModal',

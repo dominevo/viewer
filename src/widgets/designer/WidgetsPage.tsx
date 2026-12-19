@@ -1,0 +1,132 @@
+/**
+ * Settings → Widgets & complications (planning#1353): the designs the Home Screen widgets and the watch face
+ * complications draw. A list with Create under it; a row opens the edit form. iOS only (the page is not listed
+ * elsewhere).
+ */
+import React, { useState } from 'react'
+import { StyleSheet, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
+import { WidgetDesignSchema } from '@dominevo/types/client'
+
+import { CatalogIcon } from '../../components/CatalogIcon.js'
+import { Button } from '../../components/ui/Button.js'
+import { EmptyState } from '../../components/ui/EmptyState.js'
+import { KitScreenScroll } from '../../components/ui/KitScreenScroll.js'
+import { Row } from '../../components/ui/Row.js'
+import { Section } from '../../components/ui/Section.js'
+import { LayoutGrid } from '../../lib/icons.js'
+import { useTheme } from '../../theme/theme-provider.js'
+import { SCREEN_GUTTER, SPACING } from '../../theme/tokens.js'
+import { useWidgetDesignsStore, WIDGET_DESIGNS_MAX } from '../../store/widget-designs-store.js'
+import { DEFAULT_ICON_KEY } from './preview-content.js'
+import { WidgetEditForm } from './WidgetEditForm.js'
+import {
+  designFromDraft,
+  designIdsOf,
+  draftFromRaw,
+  listWithDesign,
+  listWithout,
+  newDesignId,
+  newDraft,
+  type WidgetDraft,
+} from './widget-draft.js'
+
+interface Entry {
+  readonly draft: WidgetDraft
+}
+
+/** The entries of the raw list this build can read, in order; the rest stay in the list, untouched, and out of sight. */
+function entriesOf(raw: unknown): readonly Entry[] {
+  const list: readonly unknown[] = Array.isArray(raw) ? raw : []
+  return list.flatMap((item) => {
+    const draft = draftFromRaw(item)
+    return draft === null ? [] : [{ draft }]
+  })
+}
+
+type Editing = { readonly draft: WidgetDraft; readonly existing: boolean }
+
+export function WidgetsPage(): React.JSX.Element {
+  const { t } = useTranslation()
+  const raw = useWidgetDesignsStore((s) => s.raw)
+  const [editing, setEditing] = useState<Editing | null>(null)
+  const entries = entriesOf(raw)
+  const full = Array.isArray(raw) && raw.length >= WIDGET_DESIGNS_MAX
+
+  if (editing !== null) {
+    return (
+      <WidgetEditForm
+        key={editing.draft.id}
+        initial={editing.draft}
+        existing={editing.existing}
+        onSave={(draft) => {
+          const parsed = WidgetDesignSchema.safeParse(designFromDraft(draft))
+          if (!parsed.success) return
+          useWidgetDesignsStore.getState().setDesigns(listWithDesign(useWidgetDesignsStore.getState().raw, designFromDraft(draft)))
+          setEditing({ draft, existing: true })
+        }}
+        onDelete={() => {
+          useWidgetDesignsStore.getState().setDesigns(listWithout(useWidgetDesignsStore.getState().raw, editing.draft.id))
+          setEditing(null)
+        }}
+        onClose={() => setEditing(null)}
+      />
+    )
+  }
+
+  const create = (): void => setEditing({ draft: newDraft(newDesignId(designIdsOf(raw))), existing: false })
+
+  return (
+    <KitScreenScroll contentContainerStyle={styles.content} testID="widgets-page">
+      {entries.length === 0 ? (
+        <EmptyState
+          icon={LayoutGrid}
+          title={t('v2.widgets.list.emptyTitle')}
+          body={t('v2.widgets.list.emptyBody')}
+          action={{ label: t('v2.widgets.list.create'), onPress: create, testID: 'widgets-create' }}
+          testID="widgets-empty"
+        />
+      ) : (
+        <>
+          <Section>
+            <WidgetRows entries={entries} onOpen={(draft) => setEditing({ draft, existing: true })} />
+          </Section>
+          <View style={styles.create}>
+            <Button label={t('v2.widgets.list.create')} onPress={create} disabled={full} testID="widgets-create" />
+          </View>
+        </>
+      )}
+    </KitScreenScroll>
+  )
+}
+
+function WidgetRows({
+  entries,
+  onOpen,
+}: {
+  readonly entries: readonly Entry[]
+  readonly onOpen: (draft: WidgetDraft) => void
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const { colors } = useTheme()
+  return (
+    <>
+      {entries.map(({ draft }, index) => (
+        <Row
+          key={draft.id}
+          label={draft.name}
+          description={t(`v2.widgets.template.${draft.template}`)}
+          leading={<CatalogIcon iconKey={draft.icon ?? DEFAULT_ICON_KEY} size={20} color={colors.foreground} />}
+          onPress={() => onOpen(draft)}
+          last={index === entries.length - 1}
+          testID={`widget-row-${draft.id}`}
+        />
+      ))}
+    </>
+  )
+}
+
+const styles = StyleSheet.create({
+  content: { paddingHorizontal: SCREEN_GUTTER, paddingTop: SPACING.xl, paddingBottom: SPACING['3xl'], gap: SPACING['2xl'] },
+  create: { alignItems: 'stretch' },
+})

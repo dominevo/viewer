@@ -31,12 +31,14 @@ import { ServerPage } from './settings/ServerPage.js'
 import { SettingsGrid } from './settings/SettingsGrid.js'
 import { SettingsList } from './settings/SettingsList.js'
 import { WatchPage } from './settings/WatchPage.js'
+import { WidgetsPage } from '../widgets/designer/WidgetsPage.js'
 import { SETTINGS_TWO_COL_MIN } from './settings/settings-grid.js'
 import {
   APP_PAGE_LABEL_KEYS,
   DEFAULT_WIDE_PAGE,
   PAGE_PARAM,
   pageHref,
+  pageOwnsScroll,
   pageParam,
   resolvePage,
   type SettingsPage,
@@ -96,11 +98,17 @@ export function GeneralSettingsScreen(): React.JSX.Element {
             </KeyboardAwareScrollView>
           </View>
           <View style={{ flex: 1 }}>
-            <KeyboardAwareScrollView contentContainerStyle={contentStyle} keyboardShouldPersistTaps="handled">
-              {page === null ? null : <SettingsPageBody page={page} />}
-            </KeyboardAwareScrollView>
+            {pageOwnsScroll(page) ? (
+              <WidgetsPage />
+            ) : (
+              <KeyboardAwareScrollView contentContainerStyle={contentStyle} keyboardShouldPersistTaps="handled">
+                {page === null ? null : <SettingsPageBody page={page} />}
+              </KeyboardAwareScrollView>
+            )}
           </View>
         </View>
+      ) : pageOwnsScroll(page) ? (
+        <WidgetsPage />
       ) : (
         <KeyboardAwareScrollView contentContainerStyle={contentStyle} keyboardShouldPersistTaps="handled">
           {page === null ? <SettingsList selected={null} onOpen={open} /> : <SettingsPageBody page={page} />}
@@ -123,6 +131,9 @@ function SettingsPageBody({ page }: { readonly page: SettingsPage }): React.JSX.
       )
     case 'watch':
       return <WatchPage />
+    case 'widgets':
+      // Rendered by the screen itself (`pageOwnsScroll`): the page owns its scroll. Kept for the exhaustive switch.
+      return <WidgetsPage />
     case 'diagnostics':
       return (
         <SettingsGrid>

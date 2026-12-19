@@ -3,7 +3,11 @@ import React from 'react'
 import { View, StyleSheet } from 'react-native'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SPACING } from '../../theme/tokens.js'
+import { CatalogIconPicker } from '../../components/ui/CatalogIconPicker.js'
 import { CodeBlock } from '../../components/ui/CodeBlock.js'
+import { PaletteRoleSwatches } from '../../components/ui/PaletteRoleSwatches.js'
+import { SaveDiscardBar } from '../../components/ui/SaveDiscardBar.js'
+import { TextField } from '../../components/ui/TextField.js'
 import { JobProgress } from '../../components/ui/JobProgress.js'
 import { LogView } from '../../components/ui/LogView.js'
 import type { LogViewLine } from '../../components/ui/log-view-model.js'
@@ -36,11 +40,29 @@ function StripFixture({ progress }: { readonly progress: { readonly kind: 'known
   return <ProgressStrip progress={progress} width={280} color={colors.primary} trackColor={colors.border} height={4} />
 }
 
+const ROLE_CHOICES = [
+  { id: 'primary', role: 'primary', label: 'Accent' },
+  { id: 'live', role: 'live', label: 'Live' },
+  { id: 'info', role: 'info', label: 'Info' },
+  { id: 'success', role: 'success', label: 'Secured' },
+  { id: 'warning', role: 'warning', label: 'Warning' },
+] as const
+
 const NAV_OPTIONS = [{ value: 'live', label: 'Live' }, { value: 'recorded', label: 'Recorded' }, { value: 'events', label: 'Events' }]
 
 export const DATA_ENTRIES: readonly GalleryEntry[] = [
   { file: `${F}SegmentedControl.tsx`, component: 'SegmentedControl', variant: 'solid', state: 'default', render: () => <SegmentedControl options={NAV_OPTIONS} value="live" onChange={noop} /> },
   { file: `${F}SegmentedControl.tsx`, component: 'SegmentedControl', variant: 'solid-small', state: 'default', render: () => <SegmentedControl size="sm" options={NAV_OPTIONS} value="recorded" onChange={noop} /> },
+  { file: `${F}TextField.tsx`, component: 'TextField', variant: 'default', state: 'empty', render: () => <TextField label="Name" placeholder="Living room temperature" value="" onChangeText={noop} /> },
+  { file: `${F}TextField.tsx`, component: 'TextField', variant: 'suffix', state: 'filled', render: () => <TextField label="Maximum" value="100" suffix="%" onChangeText={noop} /> },
+  { file: `${F}TextField.tsx`, component: 'TextField', variant: 'default', state: 'error', render: () => <TextField label="Name" value="" error="Give the widget a name." onChangeText={noop} /> },
+  { file: `${F}PaletteRoleSwatches.tsx`, component: 'PaletteRoleSwatches', variant: 'roles', state: 'default', render: () => <PaletteRoleSwatches choices={ROLE_CHOICES} value="live" onChange={noop} /> },
+  { file: `${F}PaletteRoleSwatches.tsx`, component: 'PaletteRoleSwatches', variant: 'roles', state: 'disabled', render: () => <PaletteRoleSwatches choices={ROLE_CHOICES} value="primary" onChange={noop} disabled /> },
+  { file: `${F}CatalogIconPicker.tsx`, component: 'CatalogIconPicker', variant: 'default', state: 'no-icon', render: () => <CatalogIconPicker label="Icon" defaultLabel="Default icon" value={null} onChange={noop} /> },
+  { file: `${F}CatalogIconPicker.tsx`, component: 'CatalogIconPicker', variant: 'default', state: 'picked', render: () => <CatalogIconPicker label="Icon" defaultLabel="Default icon" value="lightbulb" onChange={noop} /> },
+  { file: `${F}SaveDiscardBar.tsx`, component: 'SaveDiscardBar', variant: 'with-message', state: 'dirty', render: () => <SaveDiscardBar message="Unsaved changes" onSave={noop} onDiscard={noop} /> },
+  { file: `${F}SaveDiscardBar.tsx`, component: 'SaveDiscardBar', variant: 'plain', state: 'clean', render: () => <SaveDiscardBar dirty={false} onSave={noop} onDiscard={noop} /> },
+  { file: `${F}SaveDiscardBar.tsx`, component: 'SaveDiscardBar', variant: 'plain', state: 'saving', render: () => <SaveDiscardBar saving onSave={noop} onDiscard={noop} /> },
   { file: `${F}ScopeBar.tsx`, component: 'ScopeBar', variant: 'glass', state: 'default', render: () => <ScopeBar safeArea={false} options={NAV_OPTIONS} value="events" onChange={noop} /> },
   {
     file: `${F}SegmentedTabs.tsx`, component: 'SegmentedTabs', variant: 'counts', state: 'default',

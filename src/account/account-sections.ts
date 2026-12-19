@@ -204,7 +204,7 @@ export function buildAccountSections(): readonly AccountSection[] {
       apply: (v) => useWallSpansStore.getState().applyAccount(v),
       readCached: (id) => cachedJson(WALL_SPANS_STORAGE_KEY, id, WALL_SPANS_DEFAULTS),
     }),
-    // The namespace value is the published `WidgetDesignList` `{ designs }`: this section IS its `designs`, kept LOSSLESS (read returns the hub value as received, undefined before any row), so the engine never writes it back.
+    // The namespace value is the published `WidgetDesignList` `{ designs }`: this section IS its `designs`, kept LOSSLESS (read returns the hub value as received, undefined before any row). Only the widget designer edits it (`setDesigns`), replacing one entry and leaving the rest as received.
     section({
       namespace: WIDGETS_PREFERENCE_NAMESPACE,
       name: 'designs',

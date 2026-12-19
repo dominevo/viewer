@@ -13,6 +13,7 @@ import {
   WidgetDesignListSchema,
 } from '@dominevo/types/client'
 import { widgetDesignsJson, writeWidgetDesignsToNative } from '../write-widget-designs.js'
+import { listWithDesign } from '../designer/widget-draft.js'
 import { WIDGET_DESIGNS_MAX, useWidgetDesignsStore, validDesigns } from '../../store/widget-designs-store.js'
 import { buildAccountSections } from '../../account/account-sections.js'
 import { createAccountSettingsSync } from '../../account/account-settings-sync.js'
@@ -118,6 +119,18 @@ describe('the viewer.widgets section through the sync ENGINE', () => {
     const write = vi.fn().mockResolvedValue(undefined)
     await writeWidgetDesignsToNative(useWidgetDesignsStore.getState().raw, HUB, write)
     expect(JSON.parse(write.mock.calls[0][0])).toEqual({ designs: [gauge] })
+  })
+
+  it('a designer save is pushed to the hub with every entry this build cannot read left as it was', async () => {
+    const { port, sync } = engine()
+    port.writeAsAnotherDevice(WIDGETS_PREFERENCE_NAMESPACE, { designs: [gauge, newer] })
+    await sync.start(HUB)
+    await sync.poll()
+    const renamed = { ...gauge, name: 'Renamed', bindings: [{ ...gauge.bindings[0], label: 'Kept' }] }
+    useWidgetDesignsStore.getState().setDesigns(listWithDesign(useWidgetDesignsStore.getState().raw, renamed))
+    await sync.flush()
+    expect(port.calls.filter((c) => c.startsWith('put'))).toHaveLength(1)
+    expect(port.row(WIDGETS_PREFERENCE_NAMESPACE)?.value).toEqual({ designs: [renamed, newer] })
   })
 
   it('first contact with no row makes no put', async () => {

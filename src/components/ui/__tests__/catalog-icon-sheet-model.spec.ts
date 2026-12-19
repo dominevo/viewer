@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { ICON_KEYS } from '@dominevo/types/client'
 
-import { iconListRows, iconSections } from '../icon-picker-model.js'
+import { iconListRows, iconSections } from '../catalog-icon-sheet-model.js'
 
 describe('iconSections', () => {
   it('offers every catalog icon exactly once', () => {

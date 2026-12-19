@@ -148,4 +148,10 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.tokens.scope.*", values: ["addon-routes","admin","devices-all-manage","devices-all-view","devices-manage","devices-some-manage","devices-some-view","devices-view","events-view","events-view-talk","grid-view","grid-view-talk","named-manage","named-view","other","preferences"] },
   { pattern: "v2.tracks.debugPreset.*", values: {"file":"src/components/events/track/debug-note-presets.ts","symbol":"PRESET_IDS"} },
   { pattern: "v2.tracks.rescore.verdict.*", values: ["auto-assignable","ambiguous","suggestion","below-threshold","no-eligible-identity","empty-gallery","model-mismatch"] },
+  { pattern: "v2.widgets.color.*", values: ["accent","live","info","secured","warning"] },
+  { pattern: "v2.widgets.errors.*", values: ["nameRequired","valueRequired","cameraRequired","numberInvalid","deviceRequired","rangeOrder"] },
+  { pattern: "v2.widgets.family.*", values: ["small","medium","accessoryCircular","accessoryRectangular","accessoryInline","accessoryCorner"] },
+  { pattern: "v2.widgets.tap.*", values: ["open-device","open-camera-live","open-app","primary-action"] },
+  { pattern: "v2.widgets.template.*", values: ["device-state","value","gauge","camera-snapshot","multi"] },
+  { pattern: "v2.widgets.templateHint.*", values: ["device-state","value","gauge","camera-snapshot","multi"] },
 ]

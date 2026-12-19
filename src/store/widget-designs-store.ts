@@ -7,9 +7,9 @@
  * (`WIDGETS_PREFERENCE_NAMESPACE`). The shape is the hub's published
  * `WidgetDesignList`, never mirrored by hand.
  *
- * LOSSLESS: the viewer never authors designs in this phase, so `raw` keeps the
- * hub's `designs` value exactly as received and `read` returns it untouched.
- * The sync engine therefore never sees a local change and never writes an
+ * LOSSLESS: `raw` keeps the hub's `designs` value exactly as received and `read` returns it
+ * untouched. The designer (`widgets/designer`) is the only author: it replaces ONE entry and
+ * leaves every other entry as it was (`setDesigns`), so the sync engine never writes an
  * older or trimmed list over a newer one (a 65th design, a `version: 2`
  * design, a template word this build does not know). Filtering to what this
  * build can draw happens only on the way to native (`validDesigns`).
@@ -66,6 +66,8 @@ interface WidgetDesignsState {
   hydrate: () => Promise<void>
   /** Adopt the hub's value, unchanged. */
   applyAccount: (raw: unknown) => void
+  /** The designer's save: the list as the operator left it. A local edit, so the account sync pushes it to the hub. */
+  setDesigns: (designs: readonly unknown[]) => void
 }
 
 function persist(serverId: string | null, raw: unknown): void {
@@ -101,6 +103,10 @@ export const useWidgetDesignsStore = create<WidgetDesignsState>((set, get) => ({
   applyAccount: (raw) => {
     set({ raw })
     persist(get().serverId, raw)
+  },
+  setDesigns: (designs) => {
+    set({ raw: designs })
+    persist(get().serverId, designs)
   },
 }))
 

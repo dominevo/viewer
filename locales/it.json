@@ -4820,11 +4820,117 @@
       "actorDevice": "Il dispositivo stesso",
       "actorUnknown": "Origine sconosciuta"
     },
+    "saveBar": {
+      "save": "Salva",
+      "discard": "Annulla"
+    },
+    "catalogIconPicker": {
+      "hint": "Apre l'elenco delle icone"
+    },
+    "numberOrDevice": {
+      "number": "Numero",
+      "device": "Valore di un dispositivo",
+      "noDevice": "Nessun valore scelto"
+    },
+    "widgets": {
+      "list": {
+        "emptyTitle": "Nessun widget",
+        "emptyBody": "Crea un widget o una complicazione per il quadrante: scegli un valore di un dispositivo, l'aspetto e cosa fa un tocco.",
+        "create": "Crea un widget"
+      },
+      "backToList": "Tutti i widget",
+      "cancelNew": "Annulla",
+      "unsaved": "Modifiche non salvate",
+      "unnamed": "questo widget",
+      "delete": "Elimina widget",
+      "deleteTitle": "Eliminare {{name}}?",
+      "deleteMessage": "Sparisce dalla schermata Home e dal quadrante al prossimo aggiornamento.",
+      "discardTitle": "Scartare le modifiche?",
+      "discardMessage": "Questo widget ha modifiche non salvate. Uscendo ora le perdi.",
+      "discardConfirm": "Scarta",
+      "section": {
+        "basics": "Widget",
+        "camera": "Telecamera",
+        "value": "Valore",
+        "values": "Valori",
+        "range": "Intervallo del quadrante",
+        "look": "Aspetto",
+        "format": "Formato del numero",
+        "tap": "Tocco"
+      },
+      "field": {
+        "name": "Nome",
+        "namePlaceholder": "Temperatura del soggiorno",
+        "template": "Modello",
+        "value": "Valore",
+        "valueEmpty": "Nessun valore scelto",
+        "caption": "Didascalia (facoltativa)",
+        "captionPlaceholder": "Etichetta breve per questa riga",
+        "removeRow": "Rimuovi questa riga",
+        "addRow": "Aggiungi una riga ({{count}} di {{max}})",
+        "camera": "Telecamera",
+        "cameraEmpty": "Nessuna telecamera scelta",
+        "rangeMin": "Minimo del quadrante",
+        "rangeMax": "Massimo del quadrante",
+        "rangeHint": "Un numero fisso è nell'unità mostrata sul widget. Il valore di un dispositivo è letto in tempo reale.",
+        "icon": "Icona",
+        "iconDefault": "Icona predefinita",
+        "auto": "Auto",
+        "unit": "Unità",
+        "decimals": "Decimali",
+        "tap": "Al tocco"
+      },
+      "template": {
+        "device-state": "Stato del dispositivo",
+        "value": "Valore",
+        "gauge": "Quadrante",
+        "camera-snapshot": "Immagine di una telecamera",
+        "multi": "Più valori"
+      },
+      "templateHint": {
+        "device-state": "Un'icona e lo stato del dispositivo",
+        "value": "Un numero, grande",
+        "gauge": "Un numero su un quadrante tra due estremi",
+        "camera-snapshot": "L'ultima immagine di una telecamera",
+        "multi": "Fino a quattro valori in un widget"
+      },
+      "family": {
+        "small": "Piccolo",
+        "medium": "Medio",
+        "accessoryCircular": "Circolare",
+        "accessoryRectangular": "Rettangolare",
+        "accessoryInline": "In linea",
+        "accessoryCorner": "Angolo"
+      },
+      "color": {
+        "accent": "Accento",
+        "live": "Live",
+        "info": "Info",
+        "secured": "Protetto",
+        "warning": "Avviso"
+      },
+      "tap": {
+        "open-device": "Apri il dispositivo",
+        "open-camera-live": "Apri la telecamera in diretta",
+        "open-app": "Apri l'app",
+        "primary-action": "Esegui l'azione principale del dispositivo"
+      },
+      "tapOpensDevice": "Una serratura o una centrale d'allarme non si comanda mai da un widget: il tocco apre il dispositivo.",
+      "errors": {
+        "nameRequired": "Dai un nome al widget.",
+        "valueRequired": "Scegli il valore che mostra il widget.",
+        "cameraRequired": "Scegli la telecamera che mostra il widget.",
+        "numberInvalid": "Inserisci un numero.",
+        "deviceRequired": "Scegli il valore di un dispositivo.",
+        "rangeOrder": "Il massimo deve superare il minimo."
+      },
+      "preview": {
+        "snapshotTime": "Ora"
+      }
+    },
     "kitSettings": {
       "loading": "Caricamento impostazioni…",
       "unavailable": "Impossibile caricare queste impostazioni.",
-      "save": "Salva",
-      "discard": "Annulla",
       "saveFailed": "Impostazioni non salvate",
       "pending_one": "{{count}} modifica",
       "pending_other": "{{count}} modifiche",
@@ -5076,6 +5182,7 @@
       "groupServers": "Server",
       "pageGeneral": "Generali",
       "pageWatch": "Apple Watch",
+      "pageWidgets": "Widget e complicazioni",
       "pageDiagnostics": "Diagnostica e dati",
       "pageAbout": "Informazioni",
       "statusConnected": "Connesso",

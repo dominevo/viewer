@@ -4820,11 +4820,117 @@
       "actorDevice": "The device itself",
       "actorUnknown": "Unknown source"
     },
+    "saveBar": {
+      "save": "Save",
+      "discard": "Discard"
+    },
+    "catalogIconPicker": {
+      "hint": "Opens the icon list"
+    },
+    "numberOrDevice": {
+      "number": "Number",
+      "device": "Device value",
+      "noDevice": "No device value picked"
+    },
+    "widgets": {
+      "list": {
+        "emptyTitle": "No widgets yet",
+        "emptyBody": "Design a widget or a watch complication: pick a value from a device, a look, and what a tap does.",
+        "create": "Create a widget"
+      },
+      "backToList": "All widgets",
+      "cancelNew": "Cancel",
+      "unsaved": "Unsaved changes",
+      "unnamed": "this widget",
+      "delete": "Delete widget",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteMessage": "It disappears from the Home Screen and the watch face the next time they refresh.",
+      "discardTitle": "Discard your changes?",
+      "discardMessage": "This widget has edits that are not saved. Leaving it now loses them.",
+      "discardConfirm": "Discard",
+      "section": {
+        "basics": "Widget",
+        "camera": "Camera",
+        "value": "Value",
+        "values": "Values",
+        "range": "Gauge range",
+        "look": "Look",
+        "format": "Number format",
+        "tap": "Tap"
+      },
+      "field": {
+        "name": "Name",
+        "namePlaceholder": "Living room temperature",
+        "template": "Template",
+        "value": "Value",
+        "valueEmpty": "No value picked",
+        "caption": "Caption (optional)",
+        "captionPlaceholder": "Short label for this row",
+        "removeRow": "Remove this row",
+        "addRow": "Add a row ({{count}} of {{max}})",
+        "camera": "Camera",
+        "cameraEmpty": "No camera picked",
+        "rangeMin": "Gauge minimum",
+        "rangeMax": "Gauge maximum",
+        "rangeHint": "A fixed number is in the unit shown on the widget. A device value is read live.",
+        "icon": "Icon",
+        "iconDefault": "Default icon",
+        "auto": "Auto",
+        "unit": "Unit",
+        "decimals": "Decimals",
+        "tap": "When tapped"
+      },
+      "template": {
+        "device-state": "Device state",
+        "value": "Value",
+        "gauge": "Gauge",
+        "camera-snapshot": "Camera picture",
+        "multi": "Several values"
+      },
+      "templateHint": {
+        "device-state": "An icon and the device's state",
+        "value": "One number, big",
+        "gauge": "A number on a dial between two ends",
+        "camera-snapshot": "The latest picture of a camera",
+        "multi": "Up to four values in one widget"
+      },
+      "family": {
+        "small": "Small",
+        "medium": "Medium",
+        "accessoryCircular": "Circular",
+        "accessoryRectangular": "Rectangular",
+        "accessoryInline": "Inline",
+        "accessoryCorner": "Corner"
+      },
+      "color": {
+        "accent": "Accent",
+        "live": "Live",
+        "info": "Info",
+        "secured": "Secured",
+        "warning": "Warning"
+      },
+      "tap": {
+        "open-device": "Open the device",
+        "open-camera-live": "Open the camera live",
+        "open-app": "Open the app",
+        "primary-action": "Run the device's main action"
+      },
+      "tapOpensDevice": "A lock or an alarm panel is never operated from a widget: the tap opens the device instead.",
+      "errors": {
+        "nameRequired": "Give the widget a name.",
+        "valueRequired": "Pick the value this widget shows.",
+        "cameraRequired": "Pick the camera this widget shows.",
+        "numberInvalid": "Enter a number.",
+        "deviceRequired": "Pick a device value.",
+        "rangeOrder": "The maximum must be above the minimum."
+      },
+      "preview": {
+        "snapshotTime": "Now"
+      }
+    },
     "kitSettings": {
       "loading": "Loading settings…",
       "unavailable": "These settings could not be loaded.",
-      "save": "Save",
-      "discard": "Discard",
       "saveFailed": "The settings were not saved",
       "pending_one": "{{count}} change",
       "pending_other": "{{count}} changes",
@@ -5076,6 +5182,7 @@
       "groupServers": "Servers",
       "pageGeneral": "General",
       "pageWatch": "Apple Watch",
+      "pageWidgets": "Widgets & complications",
       "pageDiagnostics": "Diagnostics and data",
       "pageAbout": "About",
       "statusConnected": "Connected",

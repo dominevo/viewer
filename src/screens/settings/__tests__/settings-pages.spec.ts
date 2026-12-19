@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { appPagesFor, PAGE_PARAM, SETTINGS_PATH, pageHref, pageParam, parsePage, resolvePage, serversForList, statusDotLit, statusKind } from '../settings-pages.js'
+import { appPagesFor, pageOwnsScroll, PAGE_PARAM, SETTINGS_PATH, pageHref, pageParam, parsePage, resolvePage, serversForList, statusDotLit, statusKind } from '../settings-pages.js'
 
 describe('the Watch page', () => {
   it('is listed on iOS only, and a route naming it parses everywhere', () => {
@@ -12,6 +12,17 @@ describe('the Watch page', () => {
     expect(appPagesFor('android')).not.toContain('watch')
     expect(appPagesFor('web')).toEqual(['general', 'diagnostics', 'about'])
     expect(parsePage('app:watch')).toEqual({ kind: 'app', id: 'watch' })
+  })
+})
+
+describe('the Widgets & complications page', () => {
+  it('sits right after Watch, is listed on iOS only, and owns its own scroll', () => {
+    expect(appPagesFor('ios')).toEqual(['general', 'watch', 'widgets', 'diagnostics', 'about'])
+    expect(appPagesFor('android')).not.toContain('widgets')
+    expect(parsePage('app:widgets')).toEqual({ kind: 'app', id: 'widgets' })
+    expect(pageOwnsScroll({ kind: 'app', id: 'widgets' })).toBe(true)
+    expect(pageOwnsScroll({ kind: 'app', id: 'watch' })).toBe(false)
+    expect(pageOwnsScroll(null)).toBe(false)
   })
 })
 

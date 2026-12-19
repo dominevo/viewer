@@ -12,7 +12,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { Button } from '../components/ui/Button.js'
+import { SaveDiscardBar } from '../components/ui/SaveDiscardBar.js'
 import { Section } from '../components/ui/Section.js'
 import { SkeletonBox } from '../components/ui/SkeletonBox.js'
 import { useNotice } from '../components/ui/confirm.js'
@@ -20,7 +20,7 @@ import { useConnection } from '../connection/ConnectionProvider.js'
 import { capMutateOrThrow, capQuery, isCapClient } from '../data/cap-query.js'
 import { log } from '../lib/logger.js'
 import { useTheme } from '../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY } from '../theme/tokens.js'
+import { SPACING, TYPOGRAPHY } from '../theme/tokens.js'
 import { FieldCell } from './kit-settings-fields.js'
 import { buildPatch, fieldVisible, initialValues, parseSettingsSchema, type SettingsSchema, type SettingsValues } from './settings-form-model.js'
 
@@ -46,7 +46,6 @@ function Note({ text, tone }: { readonly text: string; readonly tone?: 'danger' 
 
 export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, sectionIds }: SettingsSchemaFormProps): React.JSX.Element {
   const { t } = useTranslation()
-  const { colors } = useTheme()
   const { controller, state } = useConnection()
   const queryClient = useQueryClient()
   const notice = useNotice()
@@ -138,11 +137,13 @@ export function SettingsSchemaForm({ addonId, cap, scope = 'cluster', nodeId, se
         )
       })}
       {pending > 0 || invalid.size > 0 ? (
-        <View style={[styles.bar, { backgroundColor: colors.backgroundElevated, borderColor: colors.border }]}>
-          <Text style={[styles.count, { color: colors.foregroundMuted }]}>{pending > 0 ? t('v2.kitSettings.pending', { count: pending }) : t('v2.kitSettings.invalidNumber')}</Text>
-          <Button label={t('v2.kitSettings.discard')} kind="secondary" onPress={discard} disabled={save.isPending} />
-          <Button label={t('v2.kitSettings.save')} onPress={() => save.mutate()} busy={save.isPending} disabled={invalid.size > 0} />
-        </View>
+        <SaveDiscardBar
+          message={pending > 0 ? t('v2.kitSettings.pending', { count: pending }) : t('v2.kitSettings.invalidNumber')}
+          onDiscard={discard}
+          onSave={() => save.mutate()}
+          saving={save.isPending}
+          saveDisabled={invalid.size > 0}
+        />
       ) : null}
     </View>
   )
@@ -152,6 +153,4 @@ const styles = StyleSheet.create({
   form: { gap: SPACING.xl },
   skeleton: { height: 120, width: '100%' },
   note: { fontSize: TYPOGRAPHY.size.md, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, padding: SPACING.lg, borderWidth: 1, borderRadius: RADIUS.lg },
-  count: { flex: 1, fontSize: TYPOGRAPHY.size.md },
 })

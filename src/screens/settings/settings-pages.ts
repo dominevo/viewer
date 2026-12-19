@@ -11,18 +11,27 @@ import { orderServers } from '../../navigation/user-menu.js'
 export const SETTINGS_PATH = '/general-settings'
 export const PAGE_PARAM = 'page'
 
-export const APP_PAGES = ['general', 'watch', 'diagnostics', 'about'] as const
+export const APP_PAGES = ['general', 'watch', 'widgets', 'diagnostics', 'about'] as const
 export type AppPageId = (typeof APP_PAGES)[number]
 
-/** The pages this platform lists: the Watch page exists only where a watch can pair (iOS). A route naming it elsewhere still resolves. */
+/** The pages that exist only where a watch or a Home Screen widget can (iOS). */
+const IOS_ONLY_PAGES: readonly AppPageId[] = ['watch', 'widgets']
+
+/** The pages this platform lists: Watch and Widgets & complications exist only on iOS. A route naming one elsewhere still resolves. */
 export function appPagesFor(os: string): readonly AppPageId[] {
-  return APP_PAGES.filter((id) => id !== 'watch' || os === 'ios')
+  return APP_PAGES.filter((id) => !IOS_ONLY_PAGES.includes(id) || os === 'ios')
+}
+
+/** A page that lays out its own scroll (a sticky preview and a save bar), so the screen does not wrap it in one. */
+export function pageOwnsScroll(page: SettingsPage | null): boolean {
+  return page !== null && page.kind === 'app' && page.id === 'widgets'
 }
 
 /** i18n key of each App page's row. */
 export const APP_PAGE_LABEL_KEYS: Readonly<Record<AppPageId, string>> = {
   general: 'v2.settingsHome.pageGeneral',
   watch: 'v2.settingsHome.pageWatch',
+  widgets: 'v2.settingsHome.pageWidgets',
   diagnostics: 'v2.settingsHome.pageDiagnostics',
   about: 'v2.settingsHome.pageAbout',
 }
