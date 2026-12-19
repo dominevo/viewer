@@ -5500,6 +5500,23 @@
       "gone": "Non più disponibile",
       "retry": "Riprova"
     },
+    "walkie": {
+      "title": "Interfono",
+      "call": "Interfono · {{speaker}}",
+      "someone": "Qualcuno",
+      "hold": "Tieni premuto per parlare",
+      "talking": "Stai parlando",
+      "receiving": "{{speaker}} sta parlando",
+      "busy": "Qualcuno sta già parlando",
+      "unavailable": "Non disponibile in questo momento",
+      "noTarget": "Nessun destinatario",
+      "noTransport": "Questo dispositivo non è raggiungibile ora",
+      "failed": "Impossibile avviare la conversazione",
+      "audioLost": "Audio interrotto",
+      "micDenied": "Consenti il microfono nelle Impostazioni",
+      "empty": "Ancora nessuno con cui parlare",
+      "loadFailed": "Impossibile caricare l'elenco"
+    },
     "watch": {
       "micUsage": "Dominevo usa il microfono per parlare dall'altoparlante di una telecamera mentre le parli.",
       "common": {
