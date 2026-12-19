@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.169',
+    date: '2026-12-19',
+    notes: {
+      en: [
+        'Opening a notification with the app closed no longer leaves the screen untouchable.',
+        'Playback and timeline: button groups have an edge and a soft shadow.',
+        'Apple Watch: a camera with accessories opens on its own tile.',
+      ],
+      it: [
+        "Aprire una notifica ad app chiusa non blocca più i tocchi sullo schermo.",
+        'Riproduzione e timeline: i gruppi di pulsanti hanno un bordo e un\'ombra leggera.',
+        'Apple Watch: una camera con accessori si apre sul proprio riquadro.',
+      ],
+    },
+  },
+  {
     version: '0.1.168',
     date: '2026-12-19',
     notes: {
