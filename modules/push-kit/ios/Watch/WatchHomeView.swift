@@ -408,7 +408,8 @@ private struct DevicesPage: View {
   }
 }
 
-/// A container is one device: its page draws the primary child's row on top, then the other children under a header.
+/// A container is one device: its page draws the primary child as the hero (the big glyph is its primary action) on top,
+/// then the other children as rows under a header (planning#1382).
 private struct ContainerPage: View {
   @ObservedObject var model: WatchHomeModel
   @ObservedObject var favourites: WatchFavouritesModel
@@ -424,7 +425,7 @@ private struct ContainerPage: View {
         load: model.load, answered: container.map { WatchContainers.answered($0, pool: model.pool) } ?? false,
         rowCount: count)
     ) {
-      if let primary = page?.primary { rows([primary], model: model, favourites: favourites) }
+      if let primary = page?.primary { TileHero(controller: model.controller, tile: primary).listRowBackground(Color.clear) }
       if let others = page?.others, !others.isEmpty {
         Section(WatchHomeText.text(.containerChildren)) { rows(others, model: model, favourites: favourites) }
       }

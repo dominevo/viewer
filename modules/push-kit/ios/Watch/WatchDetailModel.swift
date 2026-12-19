@@ -30,15 +30,35 @@ final class WatchDetailModel: ObservableObject {
 
   var heroTile: WatchTile? { state.detail?.tile ?? poolTile }
 
-  /// Reads the detail, replacing a read still going. A delay lets a lock or cover that is still moving finish first.
-  func load(after delay: TimeInterval = 0) {
+  /// Reads the detail, replacing a read still going (and the pending re-read, whose spinner ends with it).
+  func load() {
+    loadTask?.cancel()
+    heroController.clearAwaiting()
+    generation += 1
+    let mine = generation
+    refreshing = true
+    loadTask = Task { [weak self] in await self?.fetch(mine) }
+  }
+
+  /// A run the hub answered "still moving" (planning#1382): read the detail again after 2, 4 and 8 s until the hero's
+  /// state moved off what the run handed back, so a slow lock or cover does not stay stale.
+  private func rereadUntilChanged() {
+    let baseline = heroTile
     loadTask?.cancel()
     generation += 1
     let mine = generation
     refreshing = true
     loadTask = Task { [weak self] in
-      if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
-      await self?.fetch(mine)
+      defer { if let baseline { self?.heroController.endAwaiting(baseline.id) } }
+      var attempt = 0
+      while let delay = WatchPendingReread.delay(afterAttempts: attempt) {
+        try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+        guard let self, !Task.isCancelled, mine == self.generation else { return }
+        await self.fetch(mine)
+        guard !Task.isCancelled, mine == self.generation else { return }
+        if WatchPendingReread.settled(baseline: baseline, current: self.heroTile) { return }
+        attempt += 1
+      }
     }
   }
 
@@ -137,7 +157,7 @@ final class WatchDetailModel: ObservableObject {
   /// A settled run (a control's or the hero's) reads the detail again: what the device now says is the hub's.
   private func afterRun(_ outcome: WatchRunOutcome) {
     switch outcome {
-    case .done(_, let pending): load(after: pending ? 2 : 0)
+    case .done(_, let pending): if pending { rereadUntilChanged() } else { load() }
     case .refused(.stale), .refused(.notLinked): load()
     case .refused, .unavailable, .unpaired: break
     }

@@ -27,8 +27,15 @@ final class WatchRowController: ObservableObject {
   var onOpenDetail: ((WatchTile, WatchSecondaryKind?) -> Void)?
   /// Runs in flight, by tile id; each removes itself when it ends.
   private var runTasks: [String: Task<Void, Never>] = [:]
+  /// Rows whose run the hub answered "still moving": their glyph keeps its spinner until the owner of the list has read
+  /// the tile change (planning#1382). The owner ends it with `endAwaiting`.
+  @Published private(set) var awaiting: Set<String> = []
 
   func phase(of tile: WatchTile) -> WatchRowPhase { board.phase(of: tile.id) }
+
+  func endAwaiting(_ id: String) { awaiting.remove(id) }
+
+  func clearAwaiting() { if !awaiting.isEmpty { awaiting = [] } }
 
   /// `extra`: one of the row's additional actions (a mode, a stop) instead of its primary.
   func tap(_ tile: WatchTile, extra: WatchTileExtra? = nil) {
@@ -65,6 +72,7 @@ final class WatchRowController: ObservableObject {
   func sceneEnded() {
     runTasks.values.forEach { $0.cancel() }
     runTasks = [:]
+    awaiting = []
   }
 
   private func send(_ tile: WatchTile, _ extra: WatchTileExtra?) {
@@ -90,6 +98,7 @@ final class WatchRowController: ObservableObject {
       log.notice("run status \(http.statusCode, privacy: .public) kind \(tile.kind, privacy: .public)")
     }
     board.finish(tile.id, outcome)
+    if case .done(_, true) = outcome { awaiting.insert(tile.id) }
     switch outcome {
     case .done: WKInterfaceDevice.current().play(.success)
     case .refused, .unavailable, .unpaired: WKInterfaceDevice.current().play(.failure)
@@ -101,11 +110,11 @@ final class WatchRowController: ObservableObject {
 // MARK: Views
 
 /// One row (planning#1342). A home row (`favourites` given, inside a `List`) is tall and shows the full name over two
-/// lines and the state line under it. A device row shows the hub's primary action as its pill (through
-/// `controller.tap`, so confirm / needs-input / local / gated behave as before); the trailing swipe offers the
-/// additional actions the tile's `secondary` lists (a mode, a stop), folded behind "More" past three; the leading swipe
-/// toggles the favourite; the long press offers all of it. A favourite has an accent outline. A camera's row has no
-/// pill and opens its live view. Without `favourites` (the long look's stack) every row keeps its pill.
+/// lines and the state line under it. A device row's glyph is the hub's primary action (through `controller.tap`, so
+/// confirm / needs-input / local / gated behave as before); the leading swipe (finger to the right) offers the
+/// additional actions the tile's `secondary` lists (a mode, a stop), folded behind "More" past three; the trailing swipe
+/// (finger to the left) toggles the favourite; the long press offers all of it. A favourite has an accent outline. A
+/// camera's row has no pill and opens its live view. Without `favourites` (the long look's stack) a camera keeps its pill.
 struct TileRow: View {
   @ObservedObject var controller: WatchRowController
   @ObservedObject private var store = WatchFavouritesModel.shared
@@ -145,14 +154,16 @@ struct TileRow: View {
       row
         .padding(.vertical, 6)
         .listRowBackground(RowBackground(favourite: isFavourite))
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+        // The finger moves LEFT (the trailing edge) for the favourite, RIGHT (the leading edge) for the extras
+        // (planning#1382).
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
           Button { favourites.toggle(deviceId) } label: {
             CatalogGlyph(key: isFavourite ? "star-off" : "star", side: 20)
           }
           .tint(WatchPalette.role(.favourite))
           .accessibilityLabel(WatchHomeText.text(isFavourite ? .unfavourite : .favourite))
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
           if tile.isCamera {
             if let label = actionLabel(look.pill) {
               Button { controller.tap(tile) } label: { Text(label) }.tint(WatchPalette.primary)
@@ -217,26 +228,20 @@ struct TileRow: View {
     }
   }
 
-  /// The generic device row (planning#1350): the category-coloured icon beside the whole name, which takes the FULL row
-  /// width, wraps and is never cut; under it the state on the left and the primary action on the right. A tap on the
-  /// name or the state opens the device's page; the action is its own button.
+  /// The generic device row (planning#1382): the two-state glyph on the left IS the primary action (a tap is
+  /// `controller.tap`, so confirm / needs-input / gated behave as before); beside it the whole name, which takes the
+  /// full width left over, wraps and is never cut, and the state under it. A tap on the name or the state opens the
+  /// device's page. There is no text pill: the glyph is the button.
   @ViewBuilder private func deviceLines(_ look: WatchRowLook) -> some View {
-    let pair = WatchTilePalette.role(of: tile).fillPair(in: WatchPalette.palette)
-    let name = HStack(alignment: .top, spacing: 8) {
-      CatalogGlyph(key: tile.icon, side: 14)
-        .foregroundStyle(WatchPalette.color(pair.on)).frame(width: 26, height: 26)
-        .background(WatchPalette.color(pair.fill), in: Circle())
-      Text(store.displayName(tile)).font(.footnote.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    let state = Text(look.line).font(.caption2).foregroundStyle(WatchPalette.tone(look.tone)).lineLimit(1)
-    VStack(alignment: .leading, spacing: 4) {
-      openingDetail(name)
-      HStack(alignment: .center, spacing: 6) {
-        openingDetail(state)
-        Spacer(minLength: 2)
-        pill(look.pill)
-      }
+    HStack(alignment: .center, spacing: 8) {
+      TileGlyphButton(controller: controller, tile: tile)
+      openingDetail(
+        VStack(alignment: .leading, spacing: 2) {
+          Text(store.displayName(tile)).font(.footnote.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+          Text(look.line).font(.caption2).foregroundStyle(WatchPalette.tone(look.tone)).lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading))
     }
   }
 
@@ -249,6 +254,7 @@ struct TileRow: View {
     }
   }
 
+  /// The camera row's trailing pill (a device row has none: its glyph is the action).
   @ViewBuilder private func pill(_ pill: WatchRowLook.Pill) -> some View {
     switch pill {
     case .none: EmptyView()
@@ -261,6 +267,51 @@ struct TileRow: View {
   private func pillButton(_ label: String) -> some View {
     Button { controller.tap(tile) } label: { Text(label).font(.caption2).lineLimit(1) }
       .buttonStyle(.bordered).controlSize(.mini).tint(WatchPalette.primary)
+  }
+}
+
+/// The device's glyph as its primary-action button (planning#1382): a tap is `controller.tap`, so confirm, needs-input
+/// and gated tiles keep their flow; a glyph with no action (unknown, offline, a sensor, a run in flight) is not a button.
+struct TileGlyphButton: View {
+  @ObservedObject var controller: WatchRowController
+  let tile: WatchTile
+  var side: CGFloat = 36
+
+  var body: some View {
+    let paint = WatchGlyph.paint(
+      of: tile, phase: controller.phase(of: tile), awaiting: controller.awaiting.contains(tile.id))
+    let glyph = WatchGlyphView(paint: paint, side: side).contentShape(Circle())
+    if paint.tappable {
+      Button { controller.tap(tile) } label: { glyph }.buttonStyle(.plain)
+        .accessibilityLabel(tile.primary?.label ?? tile.name)
+    } else {
+      glyph.accessibilityHidden(true)
+    }
+  }
+}
+
+/// The detail page's top (planning#1382): the big glyph (a tap is the primary action), the whole name, the state, and
+/// the phone hint when the action needs the iPhone. The page's own controls come under it.
+struct TileHero: View {
+  @ObservedObject var controller: WatchRowController
+  @ObservedObject private var store = WatchFavouritesModel.shared
+  let tile: WatchTile
+  static let side: CGFloat = 64
+
+  var body: some View {
+    let look = WatchRowText.look(of: tile, phase: controller.phase(of: tile))
+    VStack(spacing: 4) {
+      TileGlyphButton(controller: controller, tile: tile, side: Self.side)
+      Text(store.displayName(tile)).font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+      Text(look.line).font(.caption2).foregroundStyle(WatchPalette.tone(look.tone)).multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+      if controller.phoneHint == tile.id {
+        Text(WatchRowText.text(.openOnPhone)).font(.caption2).foregroundStyle(WatchPalette.muted)
+      }
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, 4)
   }
 }
 

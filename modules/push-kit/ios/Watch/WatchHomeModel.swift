@@ -147,6 +147,30 @@ final class WatchHomeModel: ObservableObject {
     return failed
   }
 
+  /// A run the hub answered "still moving" (planning#1382): read again after 2, 4 and 8 s until the tile's state moved
+  /// off what the run handed back, so a slow device does not stay stale. Every row of every page reads the one pool, so
+  /// the room, container and favourites pages are covered by this. The row's spinner ends with the loop.
+  private func rereadUntilChanged(tile baseline: WatchTile) {
+    refreshTask?.cancel()
+    generation += 1
+    let mine = generation
+    let id = baseline.id
+    refreshTask = Task { [weak self] in
+      // Every exit (settled, used up, superseded by another read) ends the row's spinner.
+      defer { self?.controller.endAwaiting(id) }
+      var attempt = 0
+      while let delay = WatchPendingReread.delay(afterAttempts: attempt) {
+        try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+        guard let self, self.current(mine) else { return }
+        await self.run(generation: mine)
+        guard self.current(mine) else { return }
+        let now: WatchTile? = { if case .device(let device) = baseline.ref { return self.pool.tile(device) } else { return nil } }()
+        if WatchPendingReread.settled(baseline: baseline, current: now) { return }
+        attempt += 1
+      }
+    }
+  }
+
   private func settled(_ tile: WatchTile, _ outcome: WatchRunOutcome) {
     switch outcome {
     case .done(let next, let pending):
@@ -154,15 +178,7 @@ final class WatchHomeModel: ObservableObject {
         pool.replace(next)
         WatchComplicationSync.record(tile: next)
       }
-      if pending {
-        refreshTask?.cancel()
-        generation += 1
-        let mine = generation
-        refreshTask = Task { [weak self] in
-          try? await Task.sleep(nanoseconds: 2_000_000_000)
-          if !Task.isCancelled { await self?.run(generation: mine) }
-        }
-      }
+      if pending { rereadUntilChanged(tile: next ?? tile) }
     case .refused(.stale), .refused(.notLinked): refresh()
     case .refused, .unavailable, .unpaired: break
     }

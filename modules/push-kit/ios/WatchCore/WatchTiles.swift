@@ -20,6 +20,13 @@ public enum WatchTileTone: String, Equatable {
   static func decode(_ raw: Any?) -> WatchTileTone { (raw as? String).flatMap(WatchTileTone.init(rawValue:)) ?? .muted }
 }
 
+/// The hub's `TileAnimation`: what a tile's glyph does while the device runs. An unknown value is none.
+public enum WatchTileAnimation: String, Equatable {
+  case none, pulse, spin
+
+  static func decode(_ raw: Any?) -> WatchTileAnimation { (raw as? String).flatMap(WatchTileAnimation.init(rawValue:)) ?? .none }
+}
+
 /// What the hub's tile says an action asks before it runs (`TileConfirm`: unlock | disarm | garage-open). A kind this
 /// build does not know still asks, and reads with the generic consequence.
 public enum WatchTileConfirm: Equatable {
@@ -158,6 +165,11 @@ public struct WatchTile: Equatable, Identifiable {
   public let talk: Bool
   /// The running-appliance block (planning#1369); nil when the hub sent none.
   public let activity: WatchTileActivity?
+  /// The hub's state of the tile (`on`, `off`, `unknown`, `offline`, `moving`...; `TILE_ROLE_STATES`). Empty from a hub
+  /// that did not send it (planning#1382): the glyph then reads the tone alone.
+  public let state: String
+  /// What the device is doing right now (`TileAnimation`): a moving cover or a running appliance. Absent is none.
+  public let animation: WatchTileAnimation
 
   /// The additional actions the row offers, read only from `secondary`: one per mode other than the current one, and a
   /// Stop for a position that can stop, and one opener per continuous secondary when `canOpenDetail` (the surface has a
@@ -218,9 +230,11 @@ public struct WatchTile: Equatable, Identifiable {
   public init(
     ref: Ref, authority: Int, kind: String, name: String, stateText: String, value: String?, tone: WatchTileTone,
     guarded: Bool, primary: WatchTileAction?, primaryGated: Bool, secondary: [WatchTileSecondary] = [], talk: Bool = false,
-    icon: String? = nil, activity: WatchTileActivity? = nil
+    icon: String? = nil, activity: WatchTileActivity? = nil, state: String = "", animation: WatchTileAnimation = .none
   ) {
     self.activity = activity
+    self.state = state
+    self.animation = animation
     self.icon = WatchTileIcon.key(icon)
     self.secondary = secondary
     self.talk = talk
@@ -539,7 +553,8 @@ public enum WatchTilesWire {
       guarded: raw["guarded"] as? Bool ?? true, primary: action(raw["primary"]),
       primaryGated: raw["primaryGated"] as? Bool ?? false,
       secondary: (raw["secondary"] as? [Any] ?? []).compactMap(decodeSecondary), talk: raw["talk"] as? Bool ?? false,
-      icon: raw["icon"] as? String, activity: WatchTileActivity.decode(raw["activity"]))
+      icon: raw["icon"] as? String, activity: WatchTileActivity.decode(raw["activity"]), state: raw["state"] as? String ?? "",
+      animation: WatchTileAnimation.decode(raw["animation"]))
   }
 
   /// A request that did not reach a verdict on the camera is `unavailable`; a 401 is the credential's.

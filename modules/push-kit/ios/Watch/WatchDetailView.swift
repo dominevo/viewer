@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A device's detail page (planning#1342): the hero (the same row as the lists, so its primary runs through the same
-/// confirm flow), then the facts, the badges and every row with its controls. Values are edited with watch-native
+/// A device's detail page (planning#1342, #1382): the hero (the big glyph, whose tap is the primary action through the
+/// same confirm flow as the lists), then the facts, the badges and every row with its controls. Values are edited with watch-native
 /// controls (a Toggle, a Picker, a Stepper the Digital Crown drives); a control the hub gates behind the phone's lock
 /// asks on the confirm sheet, as the lists do. Every word is the hub's, in the watch's language.
 struct WatchDeviceDetailView: View {
@@ -33,13 +33,15 @@ struct WatchDeviceDetailView: View {
     if let hero = model.heroTile, model.state.status == .loading || model.state.status == .shown || model.state.detail != nil {
       ScrollViewReader { proxy in
         List {
-          TileRow(controller: model.heroController, tile: hero)
+          TileHero(controller: model.heroController, tile: hero)
+            .listRowBackground(Color.clear)
             .tileConfirmSheet(model.heroController)
           if let detail = model.state.detail {
             DetailBody(model: model, detail: detail)
           } else {
             ProgressView().frame(maxWidth: .infinity)
           }
+          FavouriteToggle(deviceId: model.deviceId)
         }
         .onChange(of: model.state.detail) { _, detail in
           // Once, on the first read: a later refresh must not pull the page back while the viewer scrolls.
@@ -66,6 +68,21 @@ struct WatchDeviceDetailView: View {
         Button(WatchRowText.text(.retry)) { model.load() }
       }
     }
+  }
+}
+
+/// The favourite star at the bottom of the page (planning#1382): the same toggle the row's swipe and menu run.
+struct FavouriteToggle: View {
+  @ObservedObject private var favourites = WatchFavouritesModel.shared
+  let deviceId: Int
+
+  var body: some View {
+    let isFavourite = favourites.isFavourite(deviceId)
+    Button { favourites.toggle(deviceId) } label: {
+      CatalogLabel(WatchHomeText.text(isFavourite ? .unfavourite : .favourite), key: isFavourite ? "star-off" : "star")
+        .frame(maxWidth: .infinity)
+    }
+    .tint(WatchPalette.role(.favourite))
   }
 }
 
