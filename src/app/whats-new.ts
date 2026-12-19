@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.174',
+    date: '2026-12-19',
+    notes: {
+      en: [
+        'Intercom: the walkie-talkie list and call answers work again.',
+        'Watch: toggling a device from the list no longer fails after a quick second tap.',
+      ],
+      it: [
+        'Interfono: la lista walkie-talkie e le risposte alle chiamate funzionano di nuovo.',
+        'Watch: accendere o spegnere un dispositivo dalla lista non fallisce più dopo un secondo tocco.',
+      ],
+    },
+  },
+  {
     version: '0.1.173',
     date: '2026-12-19',
     notes: {
