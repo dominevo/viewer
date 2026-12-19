@@ -787,6 +787,13 @@ export const NcMediaPolicySchema = z.object({
    * Absent = on; only an explicit `false` opts out, so it is mirrored here or a phone save would strip the opt-out.
    */
   devices: z.boolean().optional(),
+  /**
+   * How the expanded notification plays the live view (planning#1359). Absent = `webrtc`.
+   * The viewer has no control for it yet; it is mirrored so a phone save does not strip it.
+   */
+  liveTransport: z.enum(['webrtc', 'hls']).optional(),
+  /** Which stream profile the HLS live view uses (planning#1359). Absent = the hub's default. */
+  liveProfile: NcCamProfileSchema.optional(),
 })
 export type NcMediaPolicy = z.infer<typeof NcMediaPolicySchema>
 
