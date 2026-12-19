@@ -18,6 +18,9 @@ final class WatchHomeModel: ObservableObject {
   /// Bumped by every refresh (appearing, the button, the scene): the camera thumbnails read the hub once per value.
   @Published private(set) var thumbnailEpoch = 0
   private var refreshTask: Task<Void, Never>?
+  private var coalescer = WatchReadCoalescer()
+  /// Per-row reads in flight (the pending-run loop, the single-device re-read after a `stale`), by tile id.
+  private var rowReads: [String: Task<Void, Never>] = [:]
   private var generation = 0
   private var lastFailure: WatchNetFailure?
 
@@ -27,16 +30,34 @@ final class WatchHomeModel: ObservableObject {
 
   /// Appearing, and the retry of the unreachable page. The pool keeps what it holds meanwhile; each batch asks with the
   /// revision of its last answer.
+  /// Coalesced (planning#1389): while a read is going this never cancels it, it only owes one follow-up read.
   func refresh() {
-    refreshTask?.cancel()
+    guard coalescer.request() == .start else { return }
+    startRead()
+  }
+
+  private func startRead() {
     generation += 1
     thumbnailEpoch += 1
     let mine = generation
     refreshing = true
     refreshTask = Task { [weak self] in
       await self?.run(generation: mine)
-      // A superseded run leaves the flag to the newer one.
-      if let self, self.current(mine) { self.refreshing = false }
+      guard let self, mine == self.generation else { return }
+      if self.coalescer.finish() {
+        self.startRead()
+      } else {
+        self.refreshing = false
+      }
+    }
+  }
+
+  /// Reads now and returns when the list read that covers this request ended.
+  private func readAndWait() async {
+    refresh()
+    while coalescer.inFlight, let task = refreshTask {
+      await task.value
+      if Task.isCancelled { return }
     }
   }
 
@@ -50,11 +71,19 @@ final class WatchHomeModel: ObservableObject {
   func sceneEnded() {
     refreshTask?.cancel()
     refreshTask = nil
+    rowReads.values.forEach { $0.cancel() }
+    rowReads = [:]
+    generation += 1
+    coalescer.reset()
     refreshing = false
     controller.sceneEnded()
   }
 
   private func current(_ mine: Int) -> Bool { !Task.isCancelled && mine == generation }
+
+  /// A read tied to a generation is dropped when a newer list read supersedes it; one without (a single row's re-read)
+  /// ends only by cancellation.
+  private func wanted(_ mine: Int?) -> Bool { mine.map(current) ?? !Task.isCancelled }
 
   private func run(generation mine: Int) async {
     guard await WatchHub.shared.record() != nil else {
@@ -115,15 +144,16 @@ final class WatchHomeModel: ObservableObject {
 
   /// Asks the hub for `ids` in batches; true when one failed, nil when the refresh was superseded or the credential
   /// was lost (the state is already set then).
-  private func fetchTiles(_ ids: [Int], locale: String, generation mine: Int) async -> Bool? {
+  /// `forced`: asks without the pool's revision, so the hub answers the tile itself (a row known to be stale).
+  private func fetchTiles(_ ids: [Int], locale: String, generation mine: Int?, forced: Bool = false) async -> Bool? {
     var failed = false
     lastFailure = nil
     for batch in WatchTilesWire.batches(ids) {
-      let since = pool.revision(for: batch)
+      let since = forced ? nil : pool.revision(for: batch)
       let result = await WatchHub.shared.authorized(maxBody: 512 * 1024, plane: .controls) { base, token in
         WatchTilesWire.batchRequest(hub: base, token: token, deviceIds: batch, locale: locale, ifChangedSince: since)
       }
-      guard current(mine) else { return nil }
+      guard wanted(mine) else { return nil }
       switch result {
       case .unpaired: load = .notPaired; return nil
       case .unreachable(let failure):
@@ -151,19 +181,18 @@ final class WatchHomeModel: ObservableObject {
   /// off what the run handed back, so a slow device does not stay stale. Every row of every page reads the one pool, so
   /// the room, container and favourites pages are covered by this. The row's spinner ends with the loop.
   private func rereadUntilChanged(tile baseline: WatchTile) {
-    refreshTask?.cancel()
-    generation += 1
-    let mine = generation
     let id = baseline.id
-    refreshTask = Task { [weak self] in
-      // Every exit (settled, used up, superseded by another read) ends the row's spinner.
+    rowReads[id]?.cancel()
+    controller.beginAwaiting(id)
+    rowReads[id] = Task { [weak self] in
+      // Every exit (settled, used up, cancelled) ends the row's spinner.
       defer { self?.controller.endAwaiting(id) }
       var attempt = 0
       while let delay = WatchPendingReread.delay(afterAttempts: attempt) {
         try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-        guard let self, self.current(mine) else { return }
-        await self.run(generation: mine)
-        guard self.current(mine) else { return }
+        guard let self, !Task.isCancelled else { return }
+        await self.readAndWait()
+        guard !Task.isCancelled else { return }
         let now: WatchTile? = { if case .device(let device) = baseline.ref { return self.pool.tile(device) } else { return nil } }()
         if WatchPendingReread.settled(baseline: baseline, current: now) { return }
         attempt += 1
@@ -171,16 +200,30 @@ final class WatchHomeModel: ObservableObject {
     }
   }
 
-  private func settled(_ tile: WatchTile, _ outcome: WatchRunOutcome) {
-    switch outcome {
-    case .done(let next, let pending):
-      if let next {
-        pool.replace(next)
-        WatchComplicationSync.record(tile: next)
+  /// A `stale` refusal (planning#1389): the row shows an old state. Reads only that device, without the pool's revision,
+  /// and repaints the row from the answer. The row ignores taps until then.
+  private func rereadDevice(_ device: Int, tile: WatchTile) {
+    let id = tile.id
+    rowReads[id]?.cancel()
+    controller.beginAwaiting(id)
+    rowReads[id] = Task { [weak self] in
+      defer { self?.controller.endAwaiting(id) }
+      guard let self else { return }
+      if await self.fetchTiles([device], locale: WatchTilesWire.locale(), generation: nil, forced: true) == true {
+        self.log.error("stale row reread failed")
       }
-      if pending { rereadUntilChanged(tile: next ?? tile) }
-    case .refused(.stale), .refused(.notLinked): refresh()
-    case .refused, .unavailable, .unpaired: break
     }
+  }
+
+  private func settled(_ tile: WatchTile, _ outcome: WatchRunOutcome) {
+    switch WatchHomeSettle.action(for: tile, outcome: outcome) {
+    case .none: break
+    case .repaint(let next):
+      pool.replace(next)
+      WatchComplicationSync.record(tile: next)
+    case .rereadDevice(let device): rereadDevice(device, tile: tile)
+    case .refreshAll: refresh()
+    }
+    if case .done(let next, true) = outcome { rereadUntilChanged(tile: next ?? tile) }
   }
 }

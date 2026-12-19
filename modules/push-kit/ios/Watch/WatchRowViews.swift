@@ -35,10 +35,14 @@ final class WatchRowController: ObservableObject {
 
   func endAwaiting(_ id: String) { awaiting.remove(id) }
 
+  /// The row waits for a re-read of its device (a `stale` refusal): taps are ignored and the glyph spins until then.
+  func beginAwaiting(_ id: String) { awaiting.insert(id) }
+
   func clearAwaiting() { if !awaiting.isEmpty { awaiting = [] } }
 
   /// `extra`: one of the row's additional actions (a mode, a stop) instead of its primary.
   func tap(_ tile: WatchTile, extra: WatchTileExtra? = nil) {
+    guard WatchHomeSettle.tapAllowed(awaiting: awaiting.contains(tile.id)) else { return }
     phoneHint = nil
     switch board.tap(tile, extra: extra, opensLive: onOpenLive != nil) {
     case .none: break
