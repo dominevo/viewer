@@ -214,7 +214,7 @@ public enum WatchHomeRows {
   /// own devices and the children of the containers (their pages); a repeat is asked once.
   public static func wanted(favourites: [Int], sections: WatchSections) -> [Int] {
     var seen = Set<Int>()
-    let children = sections.containers.flatMap { ($0.primaryChildId.map { [$0] } ?? []) + $0.childIds }
+    let children = sections.containers.flatMap { [WatchContainers.topId($0)] + $0.childIds }
     let all = favourites + sections.cameras + sections.devices + sections.rooms.flatMap(\.deviceIds) + children
     return all.filter { seen.insert($0).inserted }
   }

@@ -65,9 +65,24 @@ final class WatchContainersTests: XCTestCase {
     XCTAssertEqual(page.others.map(\.name), ["Dev 10", "Dev 12"])
   }
 
-  func testPageWithoutAPrimaryOrWithItsTileMissingHasNoTopRow() throws {
-    let none = WatchContainer(id: 101, primaryChildId: nil, childIds: [10, 12])
-    XCTAssertNil(WatchContainers.page(none, pool: try pool([10, 12])).primary)
+  func testPageWithoutAPrimaryChildIsToppedByTheParentsOwnTile() throws {
+    // A camera with its accessories: the hub names no primary child, the camera stands in for itself.
+    let camera = WatchContainer(id: 101, primaryChildId: nil, childIds: [10, 12])
+    let page = WatchContainers.page(camera, pool: try pool([101, 10, 12]))
+    XCTAssertEqual(page.primary?.name, "Dev 101")
+    XCTAssertEqual(page.others.map(\.name), ["Dev 10", "Dev 12"])
+    XCTAssertFalse(WatchContainers.answered(camera, pool: try pool([10, 12])))
+    XCTAssertTrue(WatchContainers.answered(camera, pool: try pool([101, 10, 12])))
+  }
+
+  func testACameraThatIsAlsoAContainerStaysInTheCamerasAndIsAskedOnce() {
+    let camera = WatchContainer(id: 101, primaryChildId: nil, childIds: [10, 12])
+    let sections = WatchSections(cameras: [101], devices: [5], rooms: [], containers: [camera])
+    XCTAssertEqual(sections.cameras, [101])
+    XCTAssertEqual(WatchHomeRows.wanted(favourites: [], sections: sections), [101, 5, 10, 12])
+  }
+
+  func testPageWithItsNamedPrimaryMissingHasNoTopRow() throws {
     let missing = WatchContainers.page(ac, pool: try pool([10, 12]))
     XCTAssertNil(missing.primary)
     XCTAssertEqual(missing.others.map(\.name), ["Dev 10", "Dev 12"])

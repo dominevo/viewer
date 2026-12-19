@@ -48,10 +48,16 @@ public enum WatchContainers {
     containers.first { $0.id == id }
   }
 
-  /// The page's composition: the primary child's tile first (only when the hub named one and its tile is in the pool),
-  /// then every other child whose tile is in the pool, in the hub's order; a repeated child is drawn once.
+  /// The id whose tile tops the page: the primary child the hub named, else the parent itself (a camera with its
+  /// accessories, a host with its ports: the parent stands in for itself).
+  public static func topId(_ container: WatchContainer) -> Int {
+    container.primaryChildId ?? container.id
+  }
+
+  /// The page's composition: the top tile first (see `topId`; absent while its tile is not in the pool), then every
+  /// other child whose tile is in the pool, in the hub's order; a repeated child is drawn once.
   public static func page(_ container: WatchContainer, pool: WatchTilePool) -> WatchContainerPage {
-    let primary = container.primaryChildId.flatMap { pool.tile($0) }
+    let primary = pool.tile(topId(container))
     var seen = Set<Int>()
     let others = container.childIds.compactMap { id -> WatchTile? in
       guard id != container.primaryChildId, seen.insert(id).inserted else { return nil }
@@ -60,9 +66,9 @@ public enum WatchContainers {
     return WatchContainerPage(primary: primary, others: others)
   }
 
-  /// Every child id of the page was answered (a tile or nothing), the primary included.
+  /// Every id of the page was answered (a tile or nothing), the top tile included.
   public static func answered(_ container: WatchContainer, pool: WatchTilePool) -> Bool {
-    let ids = container.childIds + (container.primaryChildId.map { [$0] } ?? [])
+    let ids = container.childIds + [topId(container)]
     return ids.allSatisfy(pool.isKnown)
   }
 }
