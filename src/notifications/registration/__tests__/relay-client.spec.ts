@@ -282,7 +282,7 @@ describe('relay client: the walkie tokens (planning#1305)', () => {
     const input = { relayDeviceId: REGISTERED.relayDeviceId, appAttestKeyId: 'KEY-ID+/=' }
     expect(await t.client.setWalkieTokens({ ...input, watchVoipToken: 'wv' })).toEqual({ ok: true, value: undefined })
     expect(t.calls[1]?.init.method).toBe('PATCH')
-    expect(t.calls[1]?.init.body).toBe('{"watchVoipToken":"wv"}')
+    expect(t.calls[1]?.init.body).toBe('{"pushToTalkToken":null,"watchVoipToken":"wv"}')
   })
 })
 

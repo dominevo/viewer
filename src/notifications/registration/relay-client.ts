@@ -72,8 +72,8 @@ export interface RelayClient {
    * relay takes it only on a PATCH, never on the registration (planning#972).
    */
   /**
-   * Relay token kind `watch-voip` (the watch). The patch body names it `watchVoipToken`: a GUESS until the relay
-   * documents the field name.
+   * Relay token kind `watch-voip` (the watch). The patch body names it `watchVoipToken`, and always carries
+   * `pushToTalkToken: null` so a channel token left by an earlier build is cleared.
    */
   setWalkieTokens(input: { relayDeviceId: string; appAttestKeyId: string; watchVoipToken: string | null }): Promise<RelayResult<void>>
   setVoipToken(input: { relayDeviceId: string; appAttestKeyId: string; voipToken: string | null }): Promise<RelayResult<void>>
@@ -214,7 +214,8 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
       patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ apnsToken })),
 
     setWalkieTokens: ({ relayDeviceId, appAttestKeyId, watchVoipToken }) =>
-      patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ watchVoipToken })),
+      // `pushToTalkToken: null` clears the channel token an earlier build registered; the phone has no channel now.
+      patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ pushToTalkToken: null, watchVoipToken })),
 
     setVoipToken: ({ relayDeviceId, appAttestKeyId, voipToken }) =>
       patchDevice(relayDeviceId, appAttestKeyId, JSON.stringify({ voipToken })),

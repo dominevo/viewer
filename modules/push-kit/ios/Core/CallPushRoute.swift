@@ -26,6 +26,17 @@ public enum CallPushRoute: Equatable {
 
 /// What the phone does with a walkie wake it was handed: the call is ALWAYS reported (the system punishes a call push
 /// that is not), and ends at once when it cannot be played.
+/// How long a walkie call may ring unanswered. A call nobody answers must end, or it counts as a live call for ever
+/// and every later wake is reported as busy.
+public enum WalkieCallTimeout {
+  public static let seconds: TimeInterval = 30
+
+  /// The timer fired for `uuid`: end the call only while it is still ringing (live and not the answered one).
+  public static func shouldExpire(_ uuid: UUID, live: Set<UUID>, answered: UUID?) -> Bool {
+    live.contains(uuid) && answered != uuid
+  }
+}
+
 public enum WalkieCallDecision: Equatable {
   case ring(WalkieIncoming)
   /// Report a call for this push, then end it. `why` is logged.

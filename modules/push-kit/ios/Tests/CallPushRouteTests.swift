@@ -61,6 +61,16 @@ final class CallPushRouteTests: XCTestCase {
     XCTAssertEqual(WalkieText.unavailable(nil, preferredLanguages: en), "Unavailable right now")
   }
 
+  func testAnUnansweredWalkieCallExpiresAndAnAnsweredOrEndedOneDoesNot() {
+    let ringing = UUID()
+    let answered = UUID()
+    XCTAssertEqual(WalkieCallTimeout.seconds, 30)
+    XCTAssertTrue(WalkieCallTimeout.shouldExpire(ringing, live: [ringing], answered: nil))
+    XCTAssertTrue(WalkieCallTimeout.shouldExpire(ringing, live: [ringing, answered], answered: answered))
+    XCTAssertFalse(WalkieCallTimeout.shouldExpire(answered, live: [answered], answered: answered))
+    XCTAssertFalse(WalkieCallTimeout.shouldExpire(ringing, live: [], answered: nil))
+  }
+
   func testAWalkieCallRingsUnlessDoNotDisturbOrBusy() {
     let voice = WalkieIncoming(sessionId: "s-1", speakerName: "Anna", listenURL: URL(string: "wss://h.test/l")!)
     XCTAssertEqual(WalkieCallDecision.decide(.voice(voice), doNotDisturb: false, busy: false), .ring(voice))

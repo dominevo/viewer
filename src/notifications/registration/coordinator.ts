@@ -41,10 +41,11 @@ export interface RegistrationMeta {
   readonly keySlot?: 'legacy'
   /** The call token (PushKit) both the relay and this hub hold for the phone; absent: none handed over. */
   readonly voipToken?: string
-  /** The watch's walkie tokens both the relay and this hub hold (planning#1305); absent: none handed over. */
   /** A channel token an earlier build left at the hub: present means one sync must clear it, and the save drops it. */
   readonly pttToken?: string
+  /** The watch's call token both the relay and this hub hold (planning#1305); absent: none handed over. */
   readonly watchVoipToken?: string
+  /** Fingerprint of the watch's wake key the hub holds, with `watchVoipToken`. */
   readonly watchKeyFingerprint?: string
   /** This hub's id at the relay: the name a ring carries, so an answered ring finds its saved server. */
   readonly hubId?: string

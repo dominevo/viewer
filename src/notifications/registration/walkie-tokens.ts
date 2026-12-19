@@ -1,6 +1,10 @@
 /**
- * What the phone holds for the walkie (planning#1305): the watch's registration. The phone itself is woken by its call
- * token, like the doorbell, so it has no walkie token of its own. The watch shares its registration when it launches; it is kept here so a phone restart does not read "none" and
+ * What the phone holds for the walkie (planning#1305): the watch's registration.
+ *
+ * The phone itself is woken through its ring call (VoIP) token, like the doorbell, so it has no walkie token of its
+ * own. Routing a wake to that token is the hub's half.
+ *
+ * The watch shares its registration when it launches. It is kept here so a phone restart does not read "none" and
  * withdraw it at the hub.
  */
 import type { WalkieWatchRegistration } from 'dominevo-push-kit'

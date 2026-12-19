@@ -46,6 +46,8 @@ final class RingCallCenter: NSObject {
   /// doorbell (`onRingAnswered`) and a ring never opens a listen.
   private var walkieCalls: [UUID: WalkieIncoming] = [:]
   private var answeredWalkie: UUID?
+  /// The unanswered timer of each ringing walkie call; cancelled on answer and on every end path.
+  private var walkieTimeouts: [UUID: DispatchWorkItem] = [:]
   private let log = PushKitLog(subsystem: Bundle.main.bundleIdentifier ?? "push-kit", category: "ring", source: "app")
 
   private static let tokenDefaultsKey = "push-kit.ring.voipToken"
@@ -193,11 +195,34 @@ final class RingCallCenter: NSObject {
       provider.reportNewIncomingCall(with: uuid, update: walkieUpdate(speaker: voice.speakerName)) { [weak self] error in
         if let error = error {
           self?.log.warning("walkie: the system refused the call", ["error": "\(error)"])
-          self?.walkieCalls[uuid] = nil
+          self?.clearWalkie(uuid)
+        } else {
+          self?.scheduleWalkieTimeout(uuid)
         }
         completion()
       }
     }
+  }
+
+  private func scheduleWalkieTimeout(_ uuid: UUID) {
+    walkieTimeouts.removeValue(forKey: uuid)?.cancel()
+    let work = DispatchWorkItem { [weak self] in
+      guard let self = self,
+        WalkieCallTimeout.shouldExpire(uuid, live: Set(self.walkieCalls.keys), answered: self.answeredWalkie)
+      else { return }
+      self.log.info("walkie: nobody answered")
+      self.provider?.reportCall(with: uuid, endedAt: Date(), reason: .unanswered)
+      self.clearWalkie(uuid)
+    }
+    walkieTimeouts[uuid] = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + WalkieCallTimeout.seconds, execute: work)
+  }
+
+  /// Forgets a walkie call and its timer: the centre is no longer busy with it.
+  private func clearWalkie(_ uuid: UUID) {
+    walkieTimeouts.removeValue(forKey: uuid)?.cancel()
+    walkieCalls[uuid] = nil
+    if answeredWalkie == uuid { answeredWalkie = nil }
   }
 
   private func walkieUpdate(speaker: String?) -> CXCallUpdate {
@@ -225,8 +250,7 @@ final class RingCallCenter: NSObject {
   func walkieListenEnded() {
     guard let uuid = answeredWalkie else { return }
     provider?.reportCall(with: uuid, endedAt: Date(), reason: .remoteEnded)
-    walkieCalls[uuid] = nil
-    answeredWalkie = nil
+    clearWalkie(uuid)
   }
 
   private func keyCandidates(fingerprint: String?) -> [PushKeyCandidate] {
@@ -320,7 +344,7 @@ extension RingCallCenter: CXProviderDelegate {
   func providerDidReset(_ provider: CXProvider) {
     log.warning("ring: provider reset")
     for uuid in Array(rings.keys) { forget(uuid, cause: "reset") }
-    walkieCalls.removeAll()
+    for uuid in Array(walkieCalls.keys) { clearWalkie(uuid) }
     answeredWalkie = nil
     Task { @MainActor in WalkiePhone.shared.abort() }
   }
@@ -328,6 +352,7 @@ extension RingCallCenter: CXProviderDelegate {
   func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
     if walkieCalls[action.callUUID] != nil {
       answeredWalkie = action.callUUID
+      walkieTimeouts.removeValue(forKey: action.callUUID)?.cancel()
       // The category is set before the system activates the session; the listen starts in `didActivate`.
       try? WalkiePhone.configureSessionCategory()
       action.fulfill()
@@ -347,11 +372,9 @@ extension RingCallCenter: CXProviderDelegate {
 
   func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
     if walkieCalls[action.callUUID] != nil {
-      walkieCalls[action.callUUID] = nil
-      if answeredWalkie == action.callUUID {
-        answeredWalkie = nil
-        Task { @MainActor in WalkiePhone.shared.abort() }
-      }
+      let wasAnswered = answeredWalkie == action.callUUID
+      clearWalkie(action.callUUID)
+      if wasAnswered { Task { @MainActor in WalkiePhone.shared.abort() } }
       action.fulfill()
       return
     }
