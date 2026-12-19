@@ -18,6 +18,8 @@ public enum WatchComplicationKind {
   /// The widget kinds the watch widget bundle declares; the app reloads the device one when a read changed a state.
   public static let launcher = "DominevoWatchLauncher"
   public static let device = "DominevoWatchDevice"
+  /// The walkie complication: one device or group to talk to.
+  public static let talk = "DominevoWatchTalk"
 }
 
 /// Where the watch app keeps its credential. The widget extension carries the same keychain access group, so it reads
@@ -42,12 +44,21 @@ public enum WatchDeepLink {
   public enum Target: Equatable {
     case home
     case device(Int)
+    /// A walkie target's talk page (planning#1305). Opening it never starts a talk.
+    case talk(WalkieTarget)
   }
+
+  /// A group id travels as one path segment: everything but the unreserved characters is percent-encoded.
+  private static let segment = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
 
   public static func url(for target: Target) -> URL {
     switch target {
     case .home: return URL(string: "\(scheme)://home")!
     case .device(let id): return URL(string: "\(scheme)://device/\(max(id, 0))")!
+    case .talk(.device(let id)): return URL(string: "\(scheme)://talk/device/\(max(id, 0))")!
+    case .talk(.group(let id)):
+      let encoded = id.addingPercentEncoding(withAllowedCharacters: segment) ?? ""
+      return URL(string: "\(scheme)://talk/group/\(encoded)") ?? url(for: .home)
     }
   }
 
@@ -60,10 +71,18 @@ public enum WatchDeepLink {
   /// nil for a URL that is not this app's; a malformed device id reads as the home.
   public static func parse(_ url: URL) -> Target? {
     guard url.scheme?.lowercased() == scheme else { return nil }
-    guard url.host?.lowercased() == "device" else { return .home }
     let parts = url.pathComponents.filter { $0 != "/" }
-    guard parts.count == 1, let id = Int(parts[0]), id > 0 else { return .home }
-    return .device(id)
+    switch url.host?.lowercased() {
+    case "device":
+      guard parts.count == 1, let id = Int(parts[0]), id > 0 else { return .home }
+      return .device(id)
+    case "talk":
+      guard parts.count == 2, let target = WatchTalkKey.decode((parts[0] == "device" ? "d:" : "g:") + parts[1]),
+        parts[0] == "device" || parts[0] == "group"
+      else { return .home }
+      return .talk(target)
+    default: return .home
+    }
   }
 
   /// What the app does with a target given what it has read so far. The row opens once the tile is there; while the
@@ -71,6 +90,7 @@ public enum WatchDeepLink {
   public enum Resolution: Equatable {
     case pending
     case open(Int)
+    case talk(WalkieTarget)
     case home
   }
 
@@ -80,6 +100,8 @@ public enum WatchDeepLink {
 
   /// `waited` is how long the link has been waiting, in seconds.
   public static func resolve(_ target: Target, pool: WatchTilePool, load: WatchHomeLoad, waited: Double = 0) -> Resolution {
+    // A talk page needs no tile: the page itself reads the target list.
+    if case .talk(let talk) = target { return .talk(talk) }
     guard case .device(let id) = target else { return .home }
     if pool.tile(id) != nil { return .open(id) }
     if pool.isKnown(id) { return .home }
@@ -144,12 +166,39 @@ public struct WatchComplicationSnapshot: Codable, Equatable {
   public private(set) var favourites: [Int]
   /// The ids of the sections the hub listed, in its order (cameras, then devices).
   public private(set) var listed: [Int]
+  /// The walkie targets the app last read (groups first), for the walkie complication's configuration sheet.
+  public private(set) var talkTargets: [WatchTalkTarget]
 
-  public init(devices: [WatchDeviceSnapshot] = [], favourites: [Int] = [], listed: [Int] = []) {
+  public init(
+    devices: [WatchDeviceSnapshot] = [], favourites: [Int] = [], listed: [Int] = [], talkTargets: [WatchTalkTarget] = []
+  ) {
     v = Self.version
     self.devices = devices
     self.favourites = favourites
     self.listed = listed
+    self.talkTargets = talkTargets
+  }
+
+  /// A file written before the walkie complication has no `talkTargets`: it reads as none, not as a broken file.
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    v = try c.decode(Int.self, forKey: .v)
+    devices = try c.decode([WatchDeviceSnapshot].self, forKey: .devices)
+    favourites = try c.decode([Int].self, forKey: .favourites)
+    listed = try c.decode([Int].self, forKey: .listed)
+    talkTargets = try c.decodeIfPresent([WatchTalkTarget].self, forKey: .talkTargets) ?? []
+  }
+
+  private enum CodingKeys: String, CodingKey { case v, devices, favourites, listed, talkTargets }
+
+  public func talkTarget(_ key: String) -> WatchTalkTarget? { talkTargets.first { $0.key == key } }
+
+  /// True when the list changed, so the caller reloads the walkie complications only then.
+  @discardableResult
+  public mutating func setTalkTargets(_ targets: [WatchTalkTarget]) -> Bool {
+    guard targets != talkTargets else { return false }
+    talkTargets = targets
+    return true
   }
 
   public func device(_ id: Int) -> WatchDeviceSnapshot? { devices.first { $0.deviceId == id } }
@@ -381,6 +430,7 @@ public enum WatchComplicationText {
     case appName, unknown, chooseDevice, deviceFallbackName
     case launcherName, launcherDescription, deviceName, deviceDescription
     case tapOpenDevice, tapOpenApp, tapTypeName, deviceTypeName
+    case talkName, talkDescription, talkFallbackName, chooseTarget, parameterTarget, talkTargetTypeName
   }
 
   public static func text(_ label: Label, preferredLanguages: [String] = Locale.preferredLanguages) -> String {
@@ -398,6 +448,12 @@ public enum WatchComplicationText {
     case .tapOpenApp: return t("tapOpenApp")
     case .tapTypeName: return t("tapTypeName")
     case .deviceTypeName: return t("deviceTypeName")
+    case .talkName: return t("talkName")
+    case .talkDescription: return t("talkDescription")
+    case .talkFallbackName: return t("talkFallbackName")
+    case .chooseTarget: return t("chooseTarget")
+    case .parameterTarget: return t("parameterTarget")
+    case .talkTargetTypeName: return t("talkTargetTypeName")
     }
   }
 

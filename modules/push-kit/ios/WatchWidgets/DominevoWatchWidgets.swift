@@ -7,6 +7,7 @@ struct DominevoWatchWidgetBundle: WidgetBundle {
   var body: some Widget {
     DominevoLauncherWidget()
     DeviceComplicationWidget()
+    TalkComplicationWidget()
   }
 }
 

@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
 /// Containers on the watch (planning#1361): a device that groups other devices (an air conditioner with a climate and a
 /// switch child) is ONE row in the lists; a tap opens a page with its primary child on top, then the other children. The
 /// hub lists the container id in place of its children; the rules below also keep a child out of a list defensively.
@@ -72,6 +76,8 @@ public enum WatchRoute: Hashable {
   case linkedDevice(Int)
   case diagnostics
   case walkie
+  /// One walkie target's talk page, opened by a walkie complication.
+  case talk(WalkieTarget)
 
   /// Where a tap on a row's body goes: a container's page when the id is a listed container, else the device's page.
   public static func opening(_ deviceId: Int, containers: [WatchContainer]) -> WatchRoute {

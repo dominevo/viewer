@@ -31,9 +31,14 @@ struct WatchHomeView: View {
     case .open(let id):
       // The same link twice is one page, as before.
       if path.last != .linkedDevice(id) { path.append(.linkedDevice(id)) }
+    case .talk(let target):
+      if path.last != .talk(target) { path.append(.talk(target)) }
     case .home:
       // A link that lands on the home closes the page an earlier link opened.
-      if case .linkedDevice = path.last { path.removeLast() }
+      switch path.last {
+      case .linkedDevice, .talk: path.removeLast()
+      default: break
+      }
     }
     pendingLink = nil
   }
@@ -57,6 +62,7 @@ struct WatchHomeView: View {
           case .linkedDevice(let id): LinkedDevicePage(model: model, favourites: favourites, deviceId: id)
           case .diagnostics: DiagnosticsView()
           case .walkie: WalkiePage()
+          case .talk(let target): WalkieTargetPage(target: target)
           }
         }
     }

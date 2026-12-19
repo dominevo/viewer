@@ -396,6 +396,10 @@ const WIDGET_PARAMETER_KEYS = [
   "tapTypeName",
   "tapOpenDevice",
   "tapOpenApp",
+  "parameterTarget",
+  "talkTargetTypeName",
+  "talkName",
+  "talkDescription",
 ];
 
 /**

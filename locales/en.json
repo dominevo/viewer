@@ -5682,7 +5682,13 @@
         "tapOpenDevice": "Open the device",
         "tapOpenApp": "Open the app",
         "tapTypeName": "Tap action",
-        "deviceTypeName": "Device"
+        "deviceTypeName": "Device",
+        "parameterTarget": "Target",
+        "talkTargetTypeName": "Target",
+        "talkName": "Walkie-talkie",
+        "talkDescription": "Talk to one device or group. Tap to open the app ready to talk.",
+        "talkFallbackName": "Walkie-talkie",
+        "chooseTarget": "Choose who to talk to"
       }
     },
     "widget": {

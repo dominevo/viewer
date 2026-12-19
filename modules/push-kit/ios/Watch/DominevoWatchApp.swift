@@ -19,7 +19,11 @@ struct DominevoWatchApp: App {
       guard phase == .active || phase == .background else { return }
       Task {
         await WatchPairingStatus.shared.load()
-        if phase == .active { await WatchHub.shared.refreshIfDue() }
+        if phase == .active {
+          await WatchHub.shared.refreshIfDue()
+          // The walkie complications' edit sheet lists what the hub last said, so it is read whenever the app opens.
+          _ = await WalkieWatch.shared.loadTargets()
+        }
         await WatchHub.shared.report(foreground: phase == .active)
       }
     }

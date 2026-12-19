@@ -139,6 +139,13 @@ final class WalkieWatch: NSObject {
 
   func release() { engine.release() }
 
+  /// The targets the hub lists, handed to the walkie complications' edit sheet; nil when the hub did not answer.
+  func loadTargets() async -> [WalkieTargetEntry]? {
+    guard let entries = await engine.targets() else { return nil }
+    WatchComplicationSync.record(talkTargets: entries)
+    return entries
+  }
+
   /// Hold-to-reply: the watch talks to whoever spoke last.
   func reply() async {
     guard let id = engine.lastSpeakerDeviceId else {
@@ -316,7 +323,7 @@ final class WalkiePageModel: ObservableObject {
   func refresh() async {
     let walkie = WalkieWatch.shared
     walkie.onPhaseChange = { [weak self] phase in self?.phase = phase }
-    if let entries = await walkie.engine.targets() { load = .loaded(entries) } else { load = .failed }
+    if let entries = await walkie.loadTargets() { load = .loaded(entries) } else { load = .failed }
   }
 
   func press(_ target: WalkieTarget) {
@@ -355,6 +362,29 @@ struct WalkiePage: View {
       case .loaded(let entries):
         ForEach(entries) { entry in
           WalkieRow(entry: entry, model: model)
+        }
+      }
+    }
+    .navigationTitle(WalkieText.title())
+    .task { await model.refresh() }
+  }
+}
+
+/// The page a walkie complication opens: the one target's hold-to-talk button. Opening it never starts a talk.
+struct WalkieTargetPage: View {
+  let target: WalkieTarget
+  @StateObject private var model = WalkiePageModel()
+
+  var body: some View {
+    List {
+      switch model.load {
+      case .loading: ProgressView()
+      case .failed: Text(WalkieText.loadFailed()).foregroundStyle(.secondary)
+      case .loaded(let entries):
+        if let entry = entries.first(where: { $0.target == target }) {
+          WalkieRow(entry: entry, model: model).disabled(!entry.available)
+        } else {
+          Text(WalkieText.notice(for: .refused(.noTarget)) ?? WalkieText.empty()).foregroundStyle(.secondary)
         }
       }
     }

@@ -31,6 +31,16 @@ enum WatchComplicationSync {
     record(ids: [id], answer: .tiles([tile], revision: nil))
   }
 
+  /// The walkie targets the hub listed, for the walkie complication's edit sheet; the complications redraw their names
+  /// only when the list changed.
+  static func record(talkTargets entries: [WalkieTargetEntry]) {
+    guard let store = WatchComplicationStore.appGroup() else { return }
+    let targets = entries.map { WatchTalkTarget(target: $0.target, name: $0.name) }
+    var changed = false
+    store.update { changed = $0.setTalkTargets(targets) }
+    if changed { WidgetCenter.shared.reloadTimelines(ofKind: WatchComplicationKind.talk) }
+  }
+
   /// The favourites and the listing order, for the device picker of the edit sheet.
   static func record(favourites: [Int], sections: WatchSections?) {
     guard let store = WatchComplicationStore.appGroup() else { return }
