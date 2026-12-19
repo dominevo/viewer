@@ -10,6 +10,7 @@
  * nothing, and importing this file never throws.
  */
 import { requireOptionalNativeModule } from 'expo'
+import type { WalkieTargetDevice, WalkieTargetGroup, WalkieUnavailableReason } from '@dominevo/types'
 
 /**
  * Which server's slot a call is about: the app's server key. `null` is the legacy slot, the one shared key an earlier
@@ -579,10 +580,13 @@ export function subscribeWatchProbeResults(listener: (body: unknown) => void): (
 // do-not-disturb switch. No UI. Null on web, Android and a binary built before it existed: every function does nothing.
 
 /** Who a walkie talk is addressed to. */
-export type WalkieTargetRef = Readonly<{ kind: 'device' | 'group'; id: number }>
+export type WalkieTargetRef =
+  | Readonly<{ kind: 'device'; id: WalkieTargetDevice['deviceId'] }>
+  | Readonly<{ kind: 'group'; id: WalkieTargetGroup['groupId'] }>
 
-/** One row of `walkieTargets`, named for display. */
-export type WalkieTargetItem = WalkieTargetRef & Readonly<{ name: string; ownerName?: string; available?: boolean }>
+/** One row of `walkieTargets`, named for display; `reason` says why a device is not `available`. */
+export type WalkieTargetItem = WalkieTargetRef &
+  Readonly<{ name: string; ownerName?: string; available?: boolean; reason?: WalkieUnavailableReason }>
 
 export type WalkieEventName = 'onWalkieToken' | 'onWalkieJoined' | 'onWalkiePhase' | 'onWalkieEnded'
 
@@ -592,7 +596,7 @@ interface WalkieNative {
   isWalkieEnabled(): Promise<boolean>
   pushToTalkToken(): Promise<string | null>
   walkieTargets(): Promise<WalkieTargetItem[] | null>
-  startTalk(kind: string, id: number): Promise<boolean>
+  startTalk(kind: string, id: string): Promise<boolean>
   stopTalk(): Promise<void>
   replyTalk(): Promise<void>
   rejoinChannel(): Promise<void>
@@ -624,7 +628,7 @@ export async function walkieTargets(): Promise<WalkieTargetItem[] | null> {
 
 /** Asks the system for the floor on the channel; the microphone follows its audio session. False: refused up front. */
 export async function startWalkieTalk(target: WalkieTargetRef): Promise<boolean> {
-  return (await walkieNative?.startTalk(target.kind, target.id)) === true
+  return (await walkieNative?.startTalk(target.kind, String(target.id))) === true
 }
 
 export async function stopWalkieTalk(): Promise<void> {

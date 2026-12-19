@@ -1,4 +1,22 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import {
+  WALKIE_ATTACH_MS,
+  WALKIE_END_REASONS,
+  WALKIE_FRAME_BYTES,
+  WALKIE_FRAME_MS,
+  WALKIE_IDLE_MS,
+  WALKIE_MAX_MS,
+  WALKIE_PLANE_PREFIX,
+  WALKIE_REFUSALS,
+  WALKIE_REPLAY_MAX_FRAMES,
+  WALKIE_SKIP_REASONS,
+  WALKIE_UNAVAILABLE_REASONS,
+  WalkieControlSchema,
+  WalkieStartResultSchema,
+  WalkieTargetsResultSchema,
+} from '@dominevo/types/client'
 
 // No native module in a unit test: `requireOptionalNativeModule` answers null, as on web.
 vi.mock('expo', () => ({
@@ -27,6 +45,61 @@ describe('the walkie JS API without the native module', () => {
     expect(await walkieTargets()).toBeNull()
     expect(await startWalkieTalk({ kind: 'device', id: 101 })).toBe(false)
     expect(onWalkieEvent('onWalkieToken', () => undefined)()).toBeUndefined()
+  })
+})
+
+// The Swift twins of the published contract (planning#1305): a number or a word that drifts fails here, the same way
+// the widgets spec pins `batchMax` to WIDGET_VALUE_BATCH_MAX.
+const IOS = join(__dirname, '../../ios')
+const wire = readFileSync(join(IOS, 'Core/WalkieWire.swift'), 'utf8')
+const audio = readFileSync(join(IOS, 'Core/WalkieAudio.swift'), 'utf8')
+const swiftNumber = (source: string, name: string): number => Number(new RegExp(`static let ${name} = ([\\d_]+)`).exec(source)?.[1]?.replaceAll('_', ''))
+
+describe('the Swift walkie constants', () => {
+  it('are the published ones, not local copies', () => {
+    expect(swiftNumber(wire, 'idleMs')).toBe(WALKIE_IDLE_MS)
+    expect(swiftNumber(wire, 'maxMs')).toBe(WALKIE_MAX_MS)
+    expect(swiftNumber(wire, 'attachMs')).toBe(WALKIE_ATTACH_MS)
+    expect(swiftNumber(wire, 'replayMaxFrames')).toBe(WALKIE_REPLAY_MAX_FRAMES)
+    expect(swiftNumber(audio, 'frameBytes')).toBe(WALKIE_FRAME_BYTES)
+    expect(swiftNumber(audio, 'frameMs')).toBe(WALKIE_FRAME_MS)
+    expect(/static let planePrefix = "([^"]+)"/.exec(wire)?.[1]).toBe(WALKIE_PLANE_PREFIX)
+  })
+
+  it('name every refusal, skip, unavailable and end word the contract publishes', () => {
+    for (const word of [...WALKIE_REFUSALS, ...WALKIE_SKIP_REASONS, ...WALKIE_UNAVAILABLE_REASONS, ...WALKIE_END_REASONS]) {
+      expect(wire, `WalkieWire.swift does not spell "${word}"`).toContain(`"${word}"`)
+    }
+  })
+})
+
+describe('the answers the Swift decoders are written against', () => {
+  it('accepts a walkieTargets answer carrying dnd and a string group id', () => {
+    const parsed = WalkieTargetsResultSchema.parse({
+      devices: [{ deviceId: 101, name: 'Kitchen', ownerName: 'Anna', available: false, reason: 'dnd' }],
+      groups: [{ groupId: 'g-102', name: 'Family', memberCount: 3 }],
+      dnd: true,
+    })
+    expect(parsed.dnd).toBe(true)
+  })
+
+  it('accepts the busy and no-transport refusals and a rate-limited skip', () => {
+    expect(WalkieStartResultSchema.parse({ ok: false, refused: 'busy' })).toEqual({ ok: false, refused: 'busy' })
+    expect(WalkieStartResultSchema.parse({ ok: false, refused: 'no-transport' }).ok).toBe(false)
+    const granted = WalkieStartResultSchema.parse({
+      ok: true,
+      sessionId: 's-1',
+      sendUrl: 'wss://hub.example.test/addon/provider-personal-devices/walkie/s-1/send',
+      codec: 'g711-ulaw-8k',
+      frameMs: 20,
+      woken: 0,
+      skipped: [{ deviceId: 7, reason: 'rate-limited' }],
+    })
+    expect(granted.ok && granted.skipped[0]?.reason).toBe('rate-limited')
+  })
+
+  it('accepts an ended message with the revoked reason', () => {
+    expect(WalkieControlSchema.parse({ t: 'ended', reason: 'revoked' })).toEqual({ t: 'ended', reason: 'revoked' })
   })
 })
 

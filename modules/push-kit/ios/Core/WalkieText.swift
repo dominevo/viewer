@@ -45,7 +45,7 @@ public enum WalkieText {
     case .refused(.noTransport): key = "walkie.noTransport"
     case .refused(.other), .failed: key = "walkie.failed"
     case .sendFailed, .listenFailed: key = "walkie.audioLost"
-    case .remoteEnded: return nil
+    case .remoteEnded, .revoked: return nil
     }
     return NativeText.text(key, preferredLanguages: preferredLanguages)
   }

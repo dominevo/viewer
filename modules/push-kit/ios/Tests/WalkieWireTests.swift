@@ -18,8 +18,8 @@ final class WalkieWireTests: XCTestCase {
   func testStartCallNamesTheKindAndTheId() throws {
     let device = try XCTUnwrap(JSONSerialization.jsonObject(with: WalkieWire.startCall(.device(101), as: me).input) as? [String: Any])
     XCTAssertEqual(device["target"] as? [String: AnyHashable], ["kind": "device", "deviceId": 101])
-    let group = try XCTUnwrap(JSONSerialization.jsonObject(with: WalkieWire.startCall(.group(102), as: me).input) as? [String: Any])
-    XCTAssertEqual(group["target"] as? [String: AnyHashable], ["kind": "group", "groupId": 102])
+    let group = try XCTUnwrap(JSONSerialization.jsonObject(with: WalkieWire.startCall(.group("g-102"), as: me).input) as? [String: Any])
+    XCTAssertEqual(group["target"] as? [String: AnyHashable], ["kind": "group", "groupId": "g-102"])
   }
 
   func testEveryCallCarriesTheCallersIdentityAndDndIsNamedDnd() throws {
@@ -73,21 +73,52 @@ final class WalkieWireTests: XCTestCase {
   // Start
 
   func testAGrantedStartIsReadWithAnAbsoluteOrRelativeSendUrl() {
-    let absolute = reply(#"{"ok":true,"sessionId":"s-1","sendUrl":"wss://hub.example.test/addon/personal-devices/walkie/s-1/send","codec":"g711-ulaw-8k","frameMs":20,"woken":2,"skipped":0}"#)
+    let absolute = reply(#"{"ok":true,"sessionId":"s-1","sendUrl":"wss://hub.example.test/addon/provider-personal-devices/walkie/s-1/send","codec":"g711-ulaw-8k","frameMs":20,"woken":2,"skipped":0}"#)
     XCTAssertEqual(
       WalkieWire.decodeStart(absolute),
-      .started(WalkieSession(sessionId: "s-1", sendURL: URL(string: "wss://hub.example.test/addon/personal-devices/walkie/s-1/send")!, woken: 2)))
-    let relative = reply(#"{"ok":true,"sessionId":"s-1","sendUrl":"/addon/personal-devices/walkie/s-1/send","codec":"g711-ulaw-8k"}"#)
+      .started(WalkieSession(sessionId: "s-1", sendURL: URL(string: "wss://hub.example.test/addon/provider-personal-devices/walkie/s-1/send")!, woken: 2)))
+    let relative = reply(#"{"ok":true,"sessionId":"s-1","sendUrl":"/addon/provider-personal-devices/walkie/s-1/send","codec":"g711-ulaw-8k"}"#)
     XCTAssertEqual(
       WalkieWire.decodeStart(relative),
-      .started(WalkieSession(sessionId: "s-1", sendURL: URL(string: "wss://hub.example.test/addon/personal-devices/walkie/s-1/send")!)))
+      .started(WalkieSession(sessionId: "s-1", sendURL: URL(string: "wss://hub.example.test/addon/provider-personal-devices/walkie/s-1/send")!)))
   }
 
   func testAStartKeepsHowManyWereWokenAndWhyTheOthersWereSkipped() {
     let granted = reply(#"{"ok":true,"sessionId":"s-1","sendUrl":"wss://hub.example.test/x","codec":"g711-ulaw-8k","frameMs":20,"woken":1,"skipped":[{"deviceId":103,"reason":"dnd"},{"reason":"no id"}]}"#)
     guard case .started(let session) = WalkieWire.decodeStart(granted) else { return XCTFail("expected a start") }
     XCTAssertEqual(session.woken, 1)
-    XCTAssertEqual(session.skipped, [WalkieSkipped(deviceId: 103, reason: "dnd")])
+    XCTAssertEqual(session.skipped, [WalkieSkipped(deviceId: 103, reason: .dnd)])
+  }
+
+  func testEverySkipWordOfTheContractIsNamedAndAnUnknownOneIsKept() {
+    for (word, expected) in [
+      ("dnd", WalkieSkipReason.dnd), ("no-transport", .noTransport), ("rate-limited", .rateLimited),
+      ("brand-new", .other("brand-new")),
+    ] {
+      let granted = reply(#"{"ok":true,"sessionId":"s-1","sendUrl":"wss://h.test/x","codec":"g711-ulaw-8k","woken":0,"skipped":[{"deviceId":7,"reason":"\#(word)"}]}"#)
+      guard case .started(let session) = WalkieWire.decodeStart(granted) else { return XCTFail("expected a start") }
+      XCTAssertEqual(session.skipped, [WalkieSkipped(deviceId: 7, reason: expected)])
+    }
+  }
+
+  func testEveryEndReasonOfTheContractIsNamedRevokedIncluded() {
+    for (word, expected) in [
+      ("released", WalkieEndReason.released), ("idle", .idle), ("max", .max), ("revoked", .revoked),
+      ("brand-new", .other("brand-new")),
+    ] {
+      XCTAssertEqual(WalkieWire.decodeListen(text: #"{"t":"ended","reason":"\#(word)"}"#), .ended(reason: expected))
+    }
+  }
+
+  func testTheUnavailableWordsOfTheContractAreNamed() {
+    XCTAssertEqual(WalkieUnavailableReason(word: "dnd"), .dnd)
+    XCTAssertEqual(WalkieUnavailableReason(word: "no-transport"), .noTransport)
+    XCTAssertEqual(WalkieUnavailableReason(word: "x"), .other("x"))
+  }
+
+  func testStartBusyAndNoTransportAreRefusalsNotFailures() {
+    XCTAssertEqual(WalkieWire.decodeStart(reply(#"{"ok":false,"refused":"busy"}"#)), .refused(.busy))
+    XCTAssertEqual(WalkieWire.decodeStart(reply(#"{"ok":false,"refused":"no-transport"}"#)), .refused(.noTransport))
   }
 
   func testEveryRefusalWordIsNamedAndAnUnknownOneIsKept() {
@@ -118,15 +149,33 @@ final class WalkieWireTests: XCTestCase {
   // Targets
 
   func testTargetsAreReadFromDevicesAndGroupsOnlyAndTheMalformedAreSkipped() {
-    let body = reply(#"{"devices":[{"deviceId":101,"name":"Kitchen","ownerName":"Anna","available":true},{"deviceId":103,"name":"Hall","ownerName":"Bruno","available":false,"reason":"dnd"},{"name":"No id","available":true},{"deviceId":104,"name":" ","available":true}],"groups":[{"groupId":102,"name":"Family","memberCount":3}]}"#)
+    let body = reply(#"{"devices":[{"deviceId":101,"name":"Kitchen","ownerName":"Anna","available":true},{"deviceId":103,"name":"Hall","ownerName":"Bruno","available":false,"reason":"dnd"},{"name":"No id","available":true},{"deviceId":104,"name":" ","available":true}],"groups":[{"groupId":"g-102","name":"Family","memberCount":3}],"dnd":true}"#)
     XCTAssertEqual(
       WalkieWire.decodeTargets(body),
-      [
-        WalkieTargetEntry(target: .group(102), name: "Family"),
-        WalkieTargetEntry(target: .device(101), name: "Kitchen", ownerName: "Anna", available: true),
-        WalkieTargetEntry(target: .device(103), name: "Hall", ownerName: "Bruno", available: false),
-      ])
+      WalkieTargets(
+        entries: [
+          WalkieTargetEntry(target: .group("g-102"), name: "Family"),
+          WalkieTargetEntry(target: .device(101), name: "Kitchen", ownerName: "Anna", available: true),
+          WalkieTargetEntry(target: .device(103), name: "Hall", ownerName: "Bruno", available: false, reason: .dnd),
+        ], dnd: true))
     XCTAssertNil(WalkieWire.decodeTargets(WalkieReply(status: 500, data: Data(), hub: hub)))
+  }
+
+  func testTheHubsDoNotDisturbIsDecodedAndAMissingOneIsUnknownNotOff() {
+    XCTAssertEqual(WalkieWire.decodeTargets(reply(#"{"devices":[],"groups":[],"dnd":false}"#))?.dnd, false)
+    XCTAssertEqual(WalkieWire.decodeTargets(reply(#"{"devices":[],"groups":[],"dnd":true}"#))?.dnd, true)
+    XCTAssertNil(WalkieWire.decodeTargets(reply(#"{"devices":[],"groups":[]}"#))?.dnd)
+  }
+
+  /// The numbers of the contract, read from the published `walkie-protocol` constants in `walkie.spec.ts`.
+  func testTheContractNumbersAreTheSwiftConstants() {
+    XCTAssertEqual(WalkieLimits.idleMs, 3_000)
+    XCTAssertEqual(WalkieLimits.maxMs, 60_000)
+    XCTAssertEqual(WalkieLimits.attachMs, 10_000)
+    XCTAssertEqual(WalkieLimits.replayMaxFrames, 150)
+    XCTAssertEqual(WalkieLimits.planePrefix, "walkie")
+    XCTAssertEqual(WalkieAudio.frameBytes, 160)
+    XCTAssertEqual(WalkieAudio.frameMs, 20)
   }
 
   func testTheGuessedTargetShapesAreNoLongerRead() {
@@ -139,7 +188,7 @@ final class WalkieWireTests: XCTestCase {
   private func wake(_ overrides: [String: Any] = [:]) -> [AnyHashable: Any] {
     var wake: [String: Any] = [
       "v": 1, "kind": "walkie", "sessionId": "s-1", "from": ["deviceId": 101, "name": "Anna"],
-      "target": ["kind": "group", "name": "Family"], "listenUrl": "wss://hub.example.test/addon/personal-devices/walkie/s-1/listen",
+      "target": ["kind": "group", "name": "Family"], "listenUrl": "wss://hub.example.test/addon/provider-personal-devices/walkie/s-1/listen",
       "listenToken": "tok-1", "codec": "g711-ulaw-8k", "frameMs": 20, "startedAt": 1_000,
     ]
     for (key, value) in overrides { wake[key] = value }
@@ -159,7 +208,7 @@ final class WalkieWireTests: XCTestCase {
     XCTAssertEqual(voice.speakerName, "Anna")
     XCTAssertEqual(voice.targetName, "Family")
     XCTAssertEqual(voice.fromDeviceId, 101)
-    XCTAssertEqual(voice.listenURL.absoluteString, "wss://hub.example.test/addon/personal-devices/walkie/s-1/listen?lt=tok-1")
+    XCTAssertEqual(voice.listenURL.absoluteString, "wss://hub.example.test/addon/provider-personal-devices/walkie/s-1/listen?lt=tok-1")
   }
 
   func testAWakeThatCannotBeUsedIsNamedNeverIgnored() {
@@ -182,7 +231,7 @@ final class WalkieWireTests: XCTestCase {
 
   func testListenMessages() {
     XCTAssertEqual(WalkieWire.decodeListen(text: #"{"t":"hello","frames":3}"#), .ignored)
-    XCTAssertEqual(WalkieWire.decodeListen(text: #"{"t":"ended","reason":"idle"}"#), .ended(reason: "idle"))
+    XCTAssertEqual(WalkieWire.decodeListen(text: #"{"t":"ended","reason":"idle"}"#), .ended(reason: .idle))
     XCTAssertEqual(WalkieWire.decodeListen(text: "not json"), .ignored)
     XCTAssertEqual(WalkieWire.decodeListen(binary: Data(count: 160)), .frames(Data(count: 160)))
     XCTAssertEqual(WalkieWire.decodeListen(binary: Data()), .ignored)

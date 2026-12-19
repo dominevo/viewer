@@ -176,6 +176,7 @@ final class WalkieChannel: NSObject {
     case .refused(let refusal): return "refused:\(refusal)"
     case .failed: return "failed"
     case .remoteEnded: return "remote-ended"
+    case .revoked: return "revoked"
     case .listenFailed: return "listen-failed"
     case .sendFailed: return "send-failed"
     }

@@ -37,17 +37,25 @@ public final class WalkieModule: Module {
         case .device(let id):
           var row: [String: Any] = ["kind": "device", "id": id, "name": entry.name, "available": entry.available]
           if let owner = entry.ownerName { row["ownerName"] = owner }
+          switch entry.reason {
+          case .dnd: row["reason"] = "dnd"
+          case .noTransport: row["reason"] = "no-transport"
+          case .other, nil: break
+          }
           return row
         case .group(let id): return ["kind": "group", "id": id, "name": entry.name]
         }
       }
     }.runOnQueue(.main)
 
-    // `kind` is `device` or `group`. Resolves once the system accepted the request; the audio follows.
-    AsyncFunction("startTalk") { (kind: String, id: Int) -> Bool in
+    // `kind` is `device` (id: the device number as text) or `group` (id: the group id). Resolves once the system
+    // accepted the request; the audio follows.
+    AsyncFunction("startTalk") { (kind: String, id: String) -> Bool in
       guard #available(iOS 16.0, *) else { return false }
       switch kind {
-      case "device": WalkieChannel.shared.startTalk(target: .device(id))
+      case "device":
+        guard let deviceId = Int(id) else { return false }
+        WalkieChannel.shared.startTalk(target: .device(deviceId))
       case "group": WalkieChannel.shared.startTalk(target: .group(id))
       default: return false
       }

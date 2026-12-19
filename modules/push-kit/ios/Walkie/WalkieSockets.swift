@@ -6,11 +6,12 @@ import os
 final class WalkieSendSocket: @unchecked Sendable {
   private let log = Logger(subsystem: "walkie", category: "send")
   private let task: URLSessionWebSocketTask
-  private let onFailure: @Sendable (String) -> Void
+  /// The reason, and the HTTP status of the refused upgrade when the hub answered one (409: a second sender).
+  private let onFailure: @Sendable (String, Int?) -> Void
   private let lock = NSLock()
   private var closed = false
 
-  init(url: URL, token: String, onFailure: @escaping @Sendable (String) -> Void) {
+  init(url: URL, token: String, onFailure: @escaping @Sendable (String, Int?) -> Void) {
     var request = URLRequest(url: url)
     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     task = URLSession(configuration: .ephemeral).webSocketTask(with: request)
@@ -24,7 +25,7 @@ final class WalkieSendSocket: @unchecked Sendable {
     task.send(.data(frame)) { [weak self] error in
       guard let self = self, let error = error, !self.lock.withLock({ self.closed }) else { return }
       self.log.error("send failed: \(error.localizedDescription, privacy: .public)")
-      self.onFailure(error.localizedDescription)
+      self.onFailure(error.localizedDescription, (self.task.response as? HTTPURLResponse)?.statusCode)
     }
   }
 
@@ -46,14 +47,14 @@ final class WalkieListenSocket: @unchecked Sendable {
   private let log = Logger(subsystem: "walkie", category: "listen")
   private let task: URLSessionWebSocketTask
   private let onMessage: @Sendable (WalkieListenMessage) -> Void
-  private let onFailure: @Sendable (String) -> Void
+  private let onFailure: @Sendable (String, Int?) -> Void
   private let lock = NSLock()
   private var closed = false
 
   /// `token` is the extension credential for the `Authorization` header; the listen token is already in `url`.
   init(
     url: URL, token: String?, onMessage: @escaping @Sendable (WalkieListenMessage) -> Void,
-    onFailure: @escaping @Sendable (String) -> Void
+    onFailure: @escaping @Sendable (String, Int?) -> Void
   ) {
     var request = URLRequest(url: url)
     if let token = token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
@@ -73,7 +74,7 @@ final class WalkieListenSocket: @unchecked Sendable {
       switch result {
       case .failure(let error):
         self.log.error("listen failed: \(error.localizedDescription, privacy: .public)")
-        self.onFailure(error.localizedDescription)
+        self.onFailure(error.localizedDescription, (self.task.response as? HTTPURLResponse)?.statusCode)
       case .success(let message):
         let decoded: WalkieListenMessage
         switch message {

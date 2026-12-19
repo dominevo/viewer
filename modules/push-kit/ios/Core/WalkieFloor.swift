@@ -7,6 +7,9 @@ public enum WalkieEnd: Equatable {
   case failed(String)
   /// The speaker let go (the hub sent `ended`).
   case remoteEnded
+  /// The hub revoked the session (the device was removed) or no longer honours the listen token (401/403): over for
+  /// good, announced without a notice and never retried.
+  case revoked
   case listenFailed(String)
   case sendFailed(String)
 }
@@ -25,9 +28,14 @@ public enum WalkieEvent: Equatable {
   case release
   case started(WalkieStart)
   case incoming(WalkieIncoming)
-  case listenEnded
+  /// The hub's `ended`, with its reason.
+  case listenEnded(reason: WalkieEndReason = .released)
   case listenFailed(String)
+  /// The listen socket was refused with this HTTP status.
+  case listenRejected(status: Int)
   case sendFailed(String)
+  /// The send socket was refused with this HTTP status (409: a second sender on the session).
+  case sendRejected(status: Int)
   case setDoNotDisturb(Bool)
   /// The screen showed the end; back to idle.
   case acknowledge
@@ -70,18 +78,38 @@ public struct WalkieFloor: Equatable {
     case .release: return release()
     case .started(let result): return started(result)
     case .incoming(let voice): return receive(voice)
-    case .listenEnded:
+    case .listenEnded(let reason):
       guard case .receiving = phase else { return [.drop("listen ended while not receiving")] }
+      // A revoked session has nothing left to play out: stop at once.
+      if reason == .revoked {
+        phase = .ended(.revoked)
+        return [.closeListen]
+      }
       phase = .ended(.remoteEnded)
       return [.finishListen]
     case .listenFailed(let why):
       guard case .receiving = phase else { return [.drop("listen failed while not receiving: \(why)")] }
       phase = .ended(.listenFailed(why))
       return [.closeListen, .drop("listen failed: \(why)")]
+    case .listenRejected(let status):
+      guard case .receiving = phase else { return [.drop("listen rejected (\(status)) while not receiving")] }
+      // The token the wake handed out is no longer honoured (the wake was not `woken`, or the session is gone):
+      // one quiet end, no second attempt.
+      if status == 401 || status == 403 {
+        phase = .ended(.revoked)
+        return [.closeListen, .drop("listen token revoked (\(status))")]
+      }
+      phase = .ended(.listenFailed("status \(status)"))
+      return [.closeListen, .drop("listen rejected: status \(status)")]
     case .sendFailed(let why):
       guard case .talking(let session) = phase else { return [.drop("send failed while not talking: \(why)")] }
       phase = .ended(.sendFailed(why))
       return [.stopStreaming(sessionId: session.sessionId), .drop("send failed: \(why)")]
+    case .sendRejected(let status):
+      guard case .talking(let session) = phase else { return [.drop("send rejected (\(status)) while not talking")] }
+      // 409: another sender already holds this session's /send. Shown as busy; the next press is the user's.
+      phase = status == 409 ? .ended(.refused(.busy)) : .ended(.sendFailed("status \(status)"))
+      return [.stopStreaming(sessionId: session.sessionId), .drop("send rejected: status \(status)")]
     case .setDoNotDisturb(let enabled):
       doNotDisturb = enabled
       return []

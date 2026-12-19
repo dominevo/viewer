@@ -21,7 +21,7 @@ final class WalkieFloorTests: XCTestCase {
   func testEveryRefusalEndsTheTalkWithItsReasonAndIsLogged() {
     for refusal: WalkieRefusal in [.busy, .unavailable, .noTarget, .noTransport] {
       var floor = WalkieFloor()
-      _ = floor.handle(.press(.group(102)))
+      _ = floor.handle(.press(.group("g-102")))
       let effects = floor.handle(.started(.refused(refusal)))
       XCTAssertEqual(floor.phase, .ended(.refused(refusal)))
       XCTAssertEqual(effects.count, 1)
@@ -51,7 +51,7 @@ final class WalkieFloorTests: XCTestCase {
     var floor = WalkieFloor()
     XCTAssertEqual(floor.handle(.incoming(voice())), [.openListen(voice())])
     XCTAssertEqual(floor.phase, .receiving(voice()))
-    XCTAssertEqual(floor.handle(.listenEnded), [.finishListen])
+    XCTAssertEqual(floor.handle(.listenEnded()), [.finishListen])
     XCTAssertEqual(floor.phase, .ended(.remoteEnded))
   }
 
@@ -109,6 +109,93 @@ final class WalkieFloorTests: XCTestCase {
     XCTAssertEqual(floor.phase, .ended(.sendFailed("closed")))
   }
 
+  // Hub behaviour after review (planning#1305)
+
+  func testASecondSendSocketRefusedWith409ShowsBusyStopsTheMicAndNeverRetries() {
+    var floor = WalkieFloor()
+    _ = floor.handle(.press(.device(101)))
+    _ = floor.handle(.started(.started(session)))
+    let effects = floor.handle(.sendRejected(status: 409))
+    XCTAssertEqual(floor.phase, .ended(.refused(.busy)))
+    XCTAssertEqual(effects.first, .stopStreaming(sessionId: "s-1"))
+    XCTAssertFalse(effects.contains(.startTalk(.device(101))), "a rejected send must not ask for the floor again")
+    // The sockets keep failing after the first rejection: nothing more happens.
+    guard case .drop = floor.handle(.sendRejected(status: 409)).first else { return XCTFail("a late failure is dropped") }
+    XCTAssertEqual(floor.phase, .ended(.refused(.busy)))
+  }
+
+  func testAnotherSendStatusIsALostAudioNotBusy() {
+    var floor = WalkieFloor()
+    _ = floor.handle(.press(.device(101)))
+    _ = floor.handle(.started(.started(session)))
+    _ = floor.handle(.sendRejected(status: 502))
+    XCTAssertEqual(floor.phase, .ended(.sendFailed("status 502")))
+  }
+
+  func testWalkieStartBusyAndNoTransportEndTheTalkWithoutOpeningAnything() {
+    for refusal: WalkieRefusal in [.busy, .noTransport] {
+      var floor = WalkieFloor()
+      _ = floor.handle(.press(.device(101)))
+      let effects = floor.handle(.started(.refused(refusal)))
+      XCTAssertEqual(floor.phase, .ended(.refused(refusal)))
+      XCTAssertFalse(effects.contains { if case .beginStreaming = $0 { return true } else { return false } })
+      XCTAssertEqual(floor.handle(.acknowledge), [])
+      XCTAssertEqual(floor.phase, .idle, "the next press is the user's, there is no retry loop")
+    }
+  }
+
+  func testARevokedSessionStopsTheListenAtOnceWithoutANotice() {
+    var floor = WalkieFloor()
+    _ = floor.handle(.incoming(voice()))
+    XCTAssertEqual(floor.handle(.listenEnded(reason: .revoked)), [.closeListen])
+    XCTAssertEqual(floor.phase, .ended(.revoked))
+    XCTAssertNil(WalkieText.notice(for: .revoked))
+    var gate = WalkieEndGate()
+    XCTAssertEqual(gate.ended(.revoked, playingTail: true), .revoked, "announced at once: there is no tail to wait for")
+  }
+
+  func testEveryOtherEndReasonLetsTheTailPlayOut() {
+    for reason: WalkieEndReason in [.released, .idle, .max, .other("later")] {
+      var floor = WalkieFloor()
+      _ = floor.handle(.incoming(voice()))
+      XCTAssertEqual(floor.handle(.listenEnded(reason: reason)), [.finishListen])
+      XCTAssertEqual(floor.phase, .ended(.remoteEnded))
+    }
+  }
+
+  func testARevokedListenTokenEndsQuietlyOnceAndNeverReopens() {
+    for status in [401, 403] {
+      var floor = WalkieFloor()
+      _ = floor.handle(.incoming(voice()))
+      let effects = floor.handle(.listenRejected(status: status))
+      XCTAssertEqual(floor.phase, .ended(.revoked))
+      XCTAssertTrue(effects.contains(.closeListen))
+      XCTAssertFalse(effects.contains(.openListen(voice())), "a 401/403 must not reopen the socket")
+      // The same failure delivered again (a retry storm would produce these): dropped, state unchanged.
+      guard case .drop = floor.handle(.listenRejected(status: status)).first else { return XCTFail("expected a drop") }
+      XCTAssertEqual(floor.phase, .ended(.revoked))
+    }
+  }
+
+  func testAnotherListenStatusIsAFailedListenNotARevocation() {
+    var floor = WalkieFloor()
+    _ = floor.handle(.incoming(voice()))
+    _ = floor.handle(.listenRejected(status: 503))
+    XCTAssertEqual(floor.phase, .ended(.listenFailed("status 503")))
+  }
+
+  func testTheSilenceRuleGivesTheFirstFrameTenSecondsThenThreeOfIdle() {
+    var rule = WalkieSilenceRule(startedAtMs: 0)
+    XCTAssertEqual(rule.verdict(atMs: 9_999), .live, "before the first frame the attach grace applies, not the 3 s idle")
+    XCTAssertEqual(rule.verdict(atMs: 10_000), .idle)
+    rule.frame(atMs: 9_000)
+    XCTAssertEqual(rule.verdict(atMs: 11_999), .live)
+    XCTAssertEqual(rule.verdict(atMs: 12_000), .idle)
+    rule.frame(atMs: 59_000)
+    XCTAssertEqual(rule.verdict(atMs: 59_999), .live)
+    XCTAssertEqual(rule.verdict(atMs: 60_000), .max)
+  }
+
   func testAbortStopsWhateverRuns() {
     var talking = WalkieFloor()
     _ = talking.handle(.press(.device(101)))
@@ -123,7 +210,7 @@ final class WalkieFloorTests: XCTestCase {
   func testAbortAfterAnEndedListenStillClosesTheTailAndTheSocket() {
     var floor = WalkieFloor()
     _ = floor.handle(.incoming(voice()))
-    XCTAssertEqual(floor.handle(.listenEnded), [.finishListen])
+    XCTAssertEqual(floor.handle(.listenEnded()), [.finishListen])
     XCTAssertEqual(floor.handle(.abort), [.closeListen])
     XCTAssertEqual(floor.phase, .idle)
   }

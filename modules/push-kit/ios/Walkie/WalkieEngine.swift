@@ -60,6 +60,8 @@ final class WalkieEngine {
   private var player: WalkiePlayer?
   private var draining = false
   private var gate = WalkieEndGate()
+  private var silence: WalkieSilenceRule?
+  private var silenceTask: Task<Void, Never>?
 
   /// The phase after every event, for the UI and the host.
   var onPhase: ((WalkiePhase) -> Void)?
@@ -109,7 +111,12 @@ final class WalkieEngine {
     }
   }
 
-  func targets() async -> [WalkieTargetEntry]? { await hub.targets() }
+  /// The rows; the hub's own do-not-disturb flag, when it answered one, becomes this device's.
+  func targets() async -> [WalkieTargetEntry]? {
+    guard let answer = await hub.targets() else { return nil }
+    if let dnd = answer.dnd, dnd != floor.doNotDisturb { dispatch(.setDoNotDisturb(dnd)) }
+    return answer.entries
+  }
 
   private func dispatch(_ event: WalkieEvent) {
     let before = floor.phase
@@ -132,7 +139,7 @@ final class WalkieEngine {
         if case .started(let session) = result {
           log.notice("walkie start: woken \(session.woken ?? -1, privacy: .public) skipped \(session.skipped.count, privacy: .public)")
           for skip in session.skipped {
-            log.warning("walkie skipped device \(skip.deviceId, privacy: .public): \(skip.reason, privacy: .public)")
+            log.warning("walkie skipped device \(skip.deviceId, privacy: .public): \(String(describing: skip.reason), privacy: .public)")
           }
         }
         self?.dispatch(.started(result))
@@ -160,8 +167,10 @@ final class WalkieEngine {
   private func startUplink(_ session: WalkieSession, token: String) {
     // The finger may have been lifted while the credential was read.
     guard case .talking(let current) = floor.phase, current == session else { return }
-    let socket = WalkieSendSocket(url: session.sendURL, token: token) { [weak self] why in
-      Task { @MainActor in self?.dispatch(.sendFailed(why)) }
+    let socket = WalkieSendSocket(url: session.sendURL, token: token) { [weak self] why, status in
+      Task { @MainActor in
+        if let status, status >= 400 { self?.dispatch(.sendRejected(status: status)) } else { self?.dispatch(.sendFailed(why)) }
+      }
     }
     let uplink = WalkieUplink(socket: socket)
     let capture = TalkCapture(
@@ -212,15 +221,45 @@ final class WalkieEngine {
         url: voice.listenURL, token: token,
         onMessage: { [weak self] message in
           switch message {
-          case .frames(let data): player.push(data)
-          case .ended: Task { @MainActor in self?.dispatch(.listenEnded) }
+          case .frames(let data):
+            player.push(data)
+            Task { @MainActor in self?.silence?.frame(atMs: Self.nowMs()) }
+          case .ended(let reason): Task { @MainActor in self?.dispatch(.listenEnded(reason: reason)) }
           case .ignored: break
           }
         },
-        onFailure: { [weak self] why in Task { @MainActor in self?.dispatch(.listenFailed(why)) } })
+        onFailure: { [weak self] why, status in
+          Task { @MainActor in
+            if let status, status >= 400 { self?.dispatch(.listenRejected(status: status)) } else { self?.dispatch(.listenFailed(why)) }
+          }
+        })
       guard case .receiving(let current) = self.floor.phase, current == voice else { return listener.close() }
       self.listener = listener
       listener.open()
+      self.watchSilence()
+    }
+  }
+
+  private static func nowMs() -> Int { Int(DispatchTime.now().uptimeNanoseconds / 1_000_000) }
+
+  /// Safety net for a hub that vanished without `ended`: the same attach / idle / max rule the hub applies.
+  private func watchSilence() {
+    silence = WalkieSilenceRule(startedAtMs: Self.nowMs())
+    silenceTask?.cancel()
+    silenceTask = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        guard let self, !Task.isCancelled, let rule = self.silence else { return }
+        switch rule.verdict(atMs: Self.nowMs()) {
+        case .live: continue
+        case .idle:
+          self.log.warning("listen silent past the attach/idle window: ending")
+          return self.dispatch(.listenEnded(reason: .idle))
+        case .max:
+          self.log.warning("listen past the maximum length: ending")
+          return self.dispatch(.listenEnded(reason: .max))
+        }
+      }
     }
   }
 
@@ -234,6 +273,9 @@ final class WalkieEngine {
   }
 
   private func closeListen() {
+    silenceTask?.cancel()
+    silenceTask = nil
+    silence = nil
     listener?.close()
     listener = nil
     player?.stop()
