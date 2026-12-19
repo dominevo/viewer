@@ -98,11 +98,11 @@ struct DesignProvider: AppIntentTimelineProvider {
   }
 
   func snapshot(for configuration: DesignWidgetIntent, in context: Context) async -> DesignEntry {
-    await entry(for: configuration)
+    await entry(for: configuration, family: context.family)
   }
 
   func timeline(for configuration: DesignWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
-    let entry = await entry(for: configuration)
+    let entry = await entry(for: configuration, family: context.family)
     return Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(Self.refreshInterval)))
   }
 
@@ -114,7 +114,7 @@ struct DesignProvider: AppIntentTimelineProvider {
     }
   }
 
-  private func entry(for configuration: DesignWidgetIntent) async -> DesignEntry {
+  private func entry(for configuration: DesignWidgetIntent, family: WidgetFamily) async -> DesignEntry {
     guard let id = configuration.design?.id else { return DesignEntry(date: Date(), design: nil, values: WidgetDesignValues()) }
     let list = WidgetDesignStore.appGroup()?.load()
     guard let design = list?.designs.first(where: { $0.id == id }) else {
@@ -123,7 +123,10 @@ struct DesignProvider: AppIntentTimelineProvider {
     // No credential is every value missing (the renderer's own empty state), never a made-up number.
     let access = DesignHub.access(preferredSlot: list?.slot)
     let source = HubWidgetValueSource(credentials: access?.credentials, onCredentialRefused: access?.onRefused)
-    async let values = WidgetDesignValues.read(design, from: source)
+    // A camera snapshot reads its picture with the same credential, at the width the family needs (cache-only).
+    let snapshots = HubWidgetSnapshotSource(credentials: access?.credentials, onCredentialRefused: access?.onRefused)
+    async let values = WidgetDesignValues.read(
+      design, values: source, snapshots: snapshots, family: family == .systemMedium ? .medium : .small)
     async let tap = tapPlan(design, access: access)
     return await DesignEntry(date: Date(), design: design, values: values, tap: tap)
   }
@@ -180,7 +183,9 @@ struct DesignEntryView: View {
         let content = WidgetContent.make(design: design, values: entry.values)
         tapTarget(design, content: WidgetDesignView(design: design, values: entry.values, family: family))
           .containerBackground(for: .widget) {
-            if family == .systemSmall {
+            if content.isSnapshot && (family == .systemSmall || family == .systemMedium) {
+              WidgetDesignView.snapshotFill(values: entry.values, scheme: colorScheme)
+            } else if family == .systemSmall || family == .systemMedium {
               WidgetDesignView.containerColor(content: content, scheme: colorScheme)
             } else {
               Color.clear
@@ -220,6 +225,6 @@ struct DominevoDesignWidget: Widget {
     }
     .configurationDisplayName("Dominevo widget")
     .description("A widget you designed in the app.")
-    .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
   }
 }

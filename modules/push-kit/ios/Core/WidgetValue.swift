@@ -100,16 +100,31 @@ public protocol WidgetValueSource: Sendable {
   func values(for bindings: [WidgetBinding]) async -> [WidgetValue]
 }
 
-/// What one render draws from: the primary value and, for a gauge, a device-bound min and max.
+/// What one render draws from: the primary value and, for a gauge, a device-bound min and max; for a `multi` widget one
+/// value per pick; for a camera snapshot the picture.
 public struct WidgetDesignValues: Equatable, Sendable {
   public let primary: WidgetValue
   public let min: WidgetValue?
   public let max: WidgetValue?
+  /// One answer per bound pick of a `multi` design, in binding order (empty for every other template).
+  public let rows: [WidgetValue]
+  /// The camera's latest JPEG; nil draws the camera's placeholder, never a stale or made-up picture.
+  public let snapshot: Data?
 
-  public init(primary: WidgetValue = .missing(.noBinding), min: WidgetValue? = nil, max: WidgetValue? = nil) {
+  public init(
+    primary: WidgetValue = .missing(.noBinding), min: WidgetValue? = nil, max: WidgetValue? = nil,
+    rows: [WidgetValue] = [], snapshot: Data? = nil
+  ) {
     self.primary = primary
     self.min = min
     self.max = max
+    self.rows = rows
+    self.snapshot = snapshot
+  }
+
+  /// The same values with a camera picture.
+  public func with(snapshot: Data?) -> WidgetDesignValues {
+    WidgetDesignValues(primary: primary, min: min, max: max, rows: rows, snapshot: snapshot)
   }
 
   /// One read for the whole design (`readPlan`), the answers laid back by position. A source that answers fewer
@@ -118,6 +133,10 @@ public struct WidgetDesignValues: Equatable, Sendable {
     let plan = design.readPlan
     if plan.isEmpty { return WidgetDesignValues() }
     let answers = await source.values(for: plan)
+    if design.template == .multi {
+      let rows = plan.indices.map { $0 < answers.count ? answers[$0] : WidgetValue.missing(.readFailed) }
+      return WidgetDesignValues(primary: rows[0], rows: rows)
+    }
     var next = 0
     func take() -> WidgetValue {
       defer { next += 1 }

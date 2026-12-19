@@ -203,20 +203,21 @@ final class WidgetFormattingTests: XCTestCase {
 final class WidgetContentTests: XCTestCase {
   private let en = Locale(identifier: "en_US")
 
-  /// Published templates this build does not draw, and a word it has never heard: one notice, no value, no crash.
-  func testTemplatesThatAreNotDrawnShowTheNoticeAndNoValue() {
-    for template in [WidgetTemplate.cameraSnapshot, .multi, .unsupported("clock")] {
-      let design = WidgetDesign(id: "u", name: "U", families: [], template: template, bindings: [])
-      let content = WidgetContent.make(design: design, values: WidgetDesignValues(), locale: en, preferredLanguages: ["en"])
-      XCTAssertTrue(content.unsupported, "\(template)")
-      XCTAssertEqual(content.headline, "Not supported in this version")
-      XCTAssertEqual(content.number, "—")
-      XCTAssertNil(content.fraction)
-    }
-    let design = WidgetDesign(id: "u", name: "U", families: [], template: .multi, bindings: [])
+  /// A template word this build has never heard: one notice, no value, no crash. Every published template is drawn.
+  func testAnUnknownTemplateShowsTheNoticeAndNoValue() {
+    let design = WidgetDesign(id: "u", name: "U", families: [], template: .unsupported("clock"), bindings: [])
+    let content = WidgetContent.make(design: design, values: WidgetDesignValues(), locale: en, preferredLanguages: ["en"])
+    XCTAssertTrue(content.unsupported)
+    XCTAssertEqual(content.headline, "Not supported in this version")
+    XCTAssertEqual(content.number, "—")
+    XCTAssertNil(content.fraction)
     XCTAssertEqual(
       WidgetContent.make(design: design, values: WidgetDesignValues(), locale: en, preferredLanguages: ["it"]).headline,
       "Non supportato in questa versione")
+    for template in [WidgetTemplate.cameraSnapshot, .multi] {
+      let drawn = WidgetDesign(id: "u", name: "U", families: [], template: template, bindings: [])
+      XCTAssertFalse(WidgetContent.make(design: drawn, values: WidgetDesignValues(), locale: en).unsupported, "\(template)")
+    }
   }
 
   func testGaugeWithNullValueHasNoArcAndADash() {

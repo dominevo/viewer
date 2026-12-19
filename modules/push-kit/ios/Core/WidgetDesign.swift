@@ -14,18 +14,33 @@ public struct WidgetBinding: Codable, Equatable, Hashable, Sendable {
   public let deviceId: Int
   public let cap: String?
   public let path: String?
+  /// The caption of this pick inside a `multi` widget. NOT in the published `WidgetBindingSchema` yet: the decode
+  /// tolerates its absence (the row then falls back to `key`), and reads it the day the hub adds it.
+  public let label: String?
 
-  public init(key: String = "main", deviceId: Int, cap: String? = nil, path: String? = nil) {
+  public init(key: String = "main", deviceId: Int, cap: String? = nil, path: String? = nil, label: String? = nil) {
     self.key = key
     self.deviceId = deviceId
     self.cap = cap
     self.path = path
+    self.label = label
   }
+
+  /// What a multi row is called: its label, else its key, never the default key `main` (a lone unnamed pick).
+  public var caption: String? {
+    if let label, !label.isEmpty { return label }
+    return key.isEmpty || key == "main" ? nil : key
+  }
+}
+
+/// How many bindings a `multi` widget reads and draws at most (the largest family shows four).
+public enum WidgetMulti {
+  public static let maxRows = 4
 }
 
 public enum WidgetTemplate: Equatable, Sendable, Codable {
   case deviceState, value, gauge
-  /// Published templates this build does not draw yet: the widget shows "not supported in this version".
+  /// A camera's latest picture, and several readings in one widget.
   case cameraSnapshot, multi
   /// A word the published schema does not (yet) have: the widget draws the same notice, never crashes.
   case unsupported(String)
@@ -285,9 +300,14 @@ public struct WidgetDesign: Codable, Equatable, Sendable, Identifiable {
   /// The value a template is about: the first binding the operator picked.
   public var primary: WidgetBinding? { bindings.first }
 
-  /// Every binding one render reads, in a stable order: the primary one, then a device-bound min and max.
+  /// Every binding one render reads, in a stable order: the primary one, then a device-bound min and max. A `multi`
+  /// design reads its first `WidgetMulti.maxRows` picks; a camera snapshot reads no value (the picture is its own read).
   public var readPlan: [WidgetBinding] {
-    [primary, range?.min?.binding, range?.max?.binding].compactMap { $0 }
+    switch template {
+    case .cameraSnapshot: return []
+    case .multi: return Array(bindings.prefix(WidgetMulti.maxRows))
+    default: return [primary, range?.min?.binding, range?.max?.binding].compactMap { $0 }
+    }
   }
 }
 
