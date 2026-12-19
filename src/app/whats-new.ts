@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.163',
+    date: '2026-12-19',
+    notes: {
+      en: [
+        'iPhone widgets show real device values; a missing value shows empty.',
+        'A widget tap runs the main action; locks, gates and alarms open the device.',
+        'The widget home link opens the cameras.',
+      ],
+      it: [
+        'Widget iPhone: valori reali dei dispositivi; un valore mancante resta vuoto.',
+        "Un tocco sul widget esegue l'azione; serrature, cancelli e allarmi aprono il dispositivo.",
+        'Il link Home del widget apre le telecamere.',
+      ],
+    },
+  },
+  {
     version: '0.1.162',
     date: '2026-12-18',
     notes: {
