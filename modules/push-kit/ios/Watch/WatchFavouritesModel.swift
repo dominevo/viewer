@@ -11,9 +11,23 @@ final class WatchFavouritesModel: ObservableObject {
   private let log = Logger(subsystem: "watchprobe", category: "home")
   @Published private(set) var state: WatchFavouritesState
 
+  /// False for a preview list (the row gallery): edits change the list in memory only, never the stored list or the phone.
+  private let synced: Bool
+
   init() {
     state = Self.load()
+    synced = true
   }
+
+  #if DEBUG
+    /// A list that lives in memory (the row gallery): `ids` are the favourites, nothing is read or written elsewhere.
+    init(preview ids: [Int]) {
+      var preview = WatchFavouritesState()
+      preview.receive(WatchFavouritesSnapshot(ids: ids, applied: []), now: Self.now)
+      state = preview
+      synced = false
+    }
+  #endif
 
   private static var now: Double { Date().timeIntervalSince1970 }
 
@@ -44,6 +58,7 @@ final class WatchFavouritesModel: ObservableObject {
 
   func toggle(_ deviceId: Int) {
     let edit = state.toggle(deviceId, editId: UUID().uuidString, now: Self.now)
+    guard synced else { return }
     persist()
     ProbeLink.shared.sendFavouriteEdit(WatchFavourites.encode(edit))
     log.notice("favourite edit on \(edit.on, privacy: .public) pending \(self.state.pending.count, privacy: .public)")

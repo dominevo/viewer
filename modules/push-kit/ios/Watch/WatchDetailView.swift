@@ -41,7 +41,7 @@ struct WatchDeviceDetailView: View {
           } else {
             ProgressView().frame(maxWidth: .infinity)
           }
-          FavouriteToggle(deviceId: model.deviceId)
+          FavouriteToggle(deviceId: model.deviceId, favourites: .shared)
         }
         .onChange(of: model.state.detail) { _, detail in
           // Once, on the first read: a later refresh must not pull the page back while the viewer scrolls.
@@ -73,8 +73,13 @@ struct WatchDeviceDetailView: View {
 
 /// The favourite star at the bottom of the page (planning#1382): the same toggle the row's swipe and menu run.
 struct FavouriteToggle: View {
-  @ObservedObject private var favourites = WatchFavouritesModel.shared
+  @ObservedObject private var favourites: WatchFavouritesModel
   let deviceId: Int
+
+  init(deviceId: Int, favourites: WatchFavouritesModel) {
+    self.deviceId = deviceId
+    _favourites = ObservedObject(wrappedValue: favourites)
+  }
 
   var body: some View {
     let isFavourite = favourites.isFavourite(deviceId)
