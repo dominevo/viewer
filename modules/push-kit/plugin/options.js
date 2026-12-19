@@ -316,7 +316,7 @@ function watchSpec(options) {
     name: options.watchName,
     bundleSuffix: options.watchBundleSuffix,
     // `Core` is the phone's own shared core: the watch builds its media strip from the same tile model.
-    folders: ["Core", "WatchCore", "Walkie", "Watch"],
+    folders: ["Core", "WatchCore", "WatchUI", "Walkie", "Watch"],
     // Bundled media of the diagnostics probe (planning#1242): plain resources of the watch target.
     resourceFolders: ["WatchProbeResources"],
     infoPlist: watchInfoPlist(options),
@@ -584,7 +584,7 @@ function widgetSpecs(options) {
       name: options.watchWidgetsName,
       bundleSuffix: options.watchWidgetsBundleSuffix,
       // The complication reads the same hub client pieces as the watch app (request builders, decoders, strings).
-      folders: ["Core", "WatchCore", "WatchWidgets"],
+      folders: ["Core", "WatchCore", "WatchUI", "WatchWidgets"],
       // The launcher's mark, an image set the plugin writes from the watch icon. Its own file name: the project
       // refuses a second reference to the watch app's `Assets.xcassets`.
       assetCatalog: WIDGET_ASSET_CATALOG,

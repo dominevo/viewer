@@ -58,10 +58,10 @@ final class WatchIntercomTests: XCTestCase {
     snapshot.setTalkTargets([WatchTalkTarget(target: .device(4), name: "Hall")])
     let known = WatchTalkLook.make(key: "d:4", snapshot: snapshot, preferredLanguages: en)
     XCTAssertEqual(known.title, "Hall")
-    XCTAssertEqual(known.symbol, "mic.fill")
+    XCTAssertEqual(known.icon, "mic")
     let missing = WatchTalkLook.make(key: "g:gone", snapshot: snapshot, preferredLanguages: en)
     XCTAssertEqual(missing.title, WatchComplicationText.text(.talkFallbackName, preferredLanguages: en))
-    XCTAssertEqual(missing.symbol, "person.2.fill")
+    XCTAssertEqual(missing.icon, "users")
   }
 
   func testUnconfiguredComplicationAsksAndOpensTheHome() {

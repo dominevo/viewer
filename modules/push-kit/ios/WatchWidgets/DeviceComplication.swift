@@ -160,33 +160,20 @@ struct DeviceProvider: AppIntentTimelineProvider {
 
 // MARK: Views
 
-private extension WatchTileTone {
-  var color: Color {
-    switch self {
-    case .success: return .green
-    case .warning: return .orange
-    case .danger: return .red
-    case .primary: return .accentColor
-    case .info: return .blue
-    case .muted: return .secondary
-    }
-  }
-}
-
 struct DeviceComplicationView: View {
   @Environment(\.widgetFamily) private var family
   let entry: DeviceEntry
 
   var body: some View {
     let look = entry.look
-    let tint = look.unknown ? Color.secondary : look.tone.color
+    let tint = WatchPalette.tone(look.unknown ? .muted : look.tone)
     Group {
       switch family {
       case .accessoryCircular:
         ZStack {
           AccessoryWidgetBackground()
           VStack(spacing: 1) {
-            Image(systemName: look.symbol).font(.body).foregroundStyle(tint)
+            CatalogGlyph(key: look.icon, side: 20).foregroundStyle(tint)
             if !look.stateLine.isEmpty {
               Text(look.stateLine).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.5)
             }
@@ -195,7 +182,7 @@ struct DeviceComplicationView: View {
         }
       case .accessoryRectangular:
         VStack(alignment: .leading, spacing: 1) {
-          Label { Text(look.title).lineLimit(1) } icon: { Image(systemName: look.symbol) }
+          Label { Text(look.title).lineLimit(1) } icon: { CatalogGlyph(key: look.icon, side: 16) }
             .font(.headline).foregroundStyle(tint)
           if !look.stateLine.isEmpty { Text(look.stateLine).font(.body).lineLimit(2).minimumScaleFactor(0.7) }
         }
@@ -203,7 +190,7 @@ struct DeviceComplicationView: View {
       case .accessoryInline:
         Text(inline(look))
       case .accessoryCorner:
-        Image(systemName: look.symbol).font(.title3).foregroundStyle(tint)
+        CatalogGlyph(key: look.icon, side: 22).foregroundStyle(tint)
           .widgetLabel { Text(look.stateLine.isEmpty ? look.title : look.stateLine) }
       default:
         Text(look.title)

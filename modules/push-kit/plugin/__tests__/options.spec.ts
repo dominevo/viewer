@@ -272,7 +272,7 @@ describe('push kit plugin options', () => {
     it('shares the extensions app group and keychain group, and compiles only its own folder', () => {
       const options = resolveOptions({ ios }, { watch: true })
       expect(watchEntitlements(options)).toEqual(extensionEntitlements(options))
-      expect(watchSpec(options)?.folders).toEqual(['Core', 'WatchCore', 'Walkie', 'Watch'])
+      expect(watchSpec(options)?.folders).toEqual(['Core', 'WatchCore', 'WatchUI', 'Walkie', 'Watch'])
       expect(watchSpec(options)?.resourceFolders).toEqual(['WatchProbeResources'])
     })
 
@@ -327,7 +327,7 @@ describe('push kit plugin options', () => {
       expect(`${options.bundleIdentifier}.${phone.bundleSuffix}`).toBe('app.example.viewer.widgets')
       expect(phone).toMatchObject({ name: 'DominevoWidgets', platform: 'ios', deploymentTarget: '18.0', folders: ['Core', 'WatchCore', 'WidgetViews', 'Widgets'], parentSuffix: null })
       expect(`${options.bundleIdentifier}.${watch.bundleSuffix}`).toBe('app.example.viewer.watchkitapp.widgets')
-      expect(watch).toMatchObject({ name: 'DominevoWatchWidgets', platform: 'watchos', deploymentTarget: '11.0', folders: ['Core', 'WatchCore', 'WatchWidgets'], parentName: 'DominevoWatch' })
+      expect(watch).toMatchObject({ name: 'DominevoWatchWidgets', platform: 'watchos', deploymentTarget: '11.0', folders: ['Core', 'WatchCore', 'WatchUI', 'WatchWidgets'], parentName: 'DominevoWatch' })
       expect(phone.infoPlist.NSExtension).toEqual({ NSExtensionPointIdentifier: 'com.apple.widgetkit-extension' })
       expect(watch.infoPlist.NSExtension).toEqual({ NSExtensionPointIdentifier: 'com.apple.widgetkit-extension' })
     })

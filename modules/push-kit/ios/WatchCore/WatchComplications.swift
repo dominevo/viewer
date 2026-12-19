@@ -123,10 +123,16 @@ public struct WatchDeviceSnapshot: Codable, Equatable {
   public let stateText: String
   public let value: String?
   public let tone: WatchTileTone.RawValue
+  /// The tile's catalog icon key. A snapshot written before the key existed has none and draws the neutral circle.
+  public let icon: String?
   /// Seconds since 1970 of the last SUCCESSFUL read that confirmed this state.
   public let readAt: Double
 
-  public init(deviceId: Int, kind: String, name: String, stateText: String, value: String?, tone: String, readAt: Double) {
+  public init(
+    deviceId: Int, kind: String, name: String, stateText: String, value: String?, tone: String, icon: String? = nil,
+    readAt: Double
+  ) {
+    self.icon = icon
     self.deviceId = deviceId
     self.kind = kind
     self.name = name
@@ -141,16 +147,18 @@ public struct WatchDeviceSnapshot: Codable, Equatable {
     guard case .device(let id) = tile.ref else { return nil }
     self.init(
       deviceId: id, kind: tile.kind, name: tile.name, stateText: tile.stateText, value: tile.value,
-      tone: tile.tone.rawValue, readAt: readAt)
+      tone: tile.tone.rawValue, icon: tile.icon, readAt: readAt)
   }
 
   /// The same facts, ignoring when they were read: what decides whether a complication has to redraw.
   func sameState(as other: WatchDeviceSnapshot) -> Bool {
     kind == other.kind && name == other.name && stateText == other.stateText && value == other.value && tone == other.tone
+      && icon == other.icon
   }
 
   func read(at: Double) -> WatchDeviceSnapshot {
-    WatchDeviceSnapshot(deviceId: deviceId, kind: kind, name: name, stateText: stateText, value: value, tone: tone, readAt: at)
+    WatchDeviceSnapshot(
+      deviceId: deviceId, kind: kind, name: name, stateText: stateText, value: value, tone: tone, icon: icon, readAt: at)
   }
 }
 
@@ -314,9 +322,10 @@ public enum WatchComplicationFreshness {
 
 // MARK: Look
 
-/// What a complication draws, whatever the family: the kind's symbol, the device's name, one state line and a tone.
+/// What a complication draws, whatever the family: the device's catalog icon, its name, one state line and a tone.
 public struct WatchComplicationLook: Equatable {
-  public let symbol: String
+  /// A key of the generated icon catalog (`CatalogIcons`), always one this build can draw.
+  public let icon: String
   public let title: String
   public let stateLine: String
   public let tone: WatchTileTone
@@ -324,28 +333,8 @@ public struct WatchComplicationLook: Equatable {
   /// device): drawn neutral, never in the tone of a state it cannot vouch for.
   public let unknown: Bool
 
-  public static let unknownSymbol = "questionmark.circle"
-
-  /// The kind's glyph; one per kind, the same on every family.
-  public static func symbol(for kind: String) -> String {
-    switch kind {
-    case "lock": return "lock.fill"
-    case "light": return "lightbulb.fill"
-    case "switch": return "powerplug.fill"
-    case "fan": return "fan.fill"
-    case "heater", "climate": return "thermometer.medium"
-    case "siren": return "bell.fill"
-    case "alarm": return "shield.fill"
-    case "cover": return "arrow.up.and.down"
-    case "valve": return "drop.fill"
-    case "action": return "play.fill"
-    case "camera": return "video.fill"
-    case "vacuum", "mower": return "fan.fill"
-    case "media": return "play.rectangle.fill"
-    case "sensor-binary", "sensor-measurement": return "sensor.fill"
-    default: return "circle.fill"
-    }
-  }
+  /// The catalog icon of the "choose a device" prompt.
+  public static let promptIcon = "settings"
 
   /// A device with no state to claim: a camera is its name and icon only, and is never "unknown".
   static func carriesState(_ kind: String) -> Bool { kind != "camera" }
@@ -364,21 +353,21 @@ public struct WatchComplicationLook: Equatable {
   public static func make(
     entry: WatchDeviceSnapshot?, now: Double, lastReadFailed: Bool, preferredLanguages: [String] = Locale.preferredLanguages
   ) -> WatchComplicationLook {
-    guard let entry else { return unknownLook(title: nil, kind: nil, preferredLanguages: preferredLanguages) }
+    guard let entry else { return unknownLook(title: nil, icon: nil, preferredLanguages: preferredLanguages) }
     guard carriesState(entry.kind) else {
-      return WatchComplicationLook(symbol: symbol(for: entry.kind), title: entry.name, stateLine: "", tone: .muted, unknown: false)
+      return WatchComplicationLook(icon: WatchTileIcon.key(entry.icon), title: entry.name, stateLine: "", tone: .muted, unknown: false)
     }
     if WatchComplicationFreshness.isStale(readAt: entry.readAt, now: now, lastReadFailed: lastReadFailed) {
-      return unknownLook(title: entry.name, kind: entry.kind, preferredLanguages: preferredLanguages)
+      return unknownLook(title: entry.name, icon: entry.icon, preferredLanguages: preferredLanguages)
     }
     return WatchComplicationLook(
-      symbol: symbol(for: entry.kind), title: entry.name, stateLine: line(of: entry),
+      icon: WatchTileIcon.key(entry.icon), title: entry.name, stateLine: line(of: entry),
       tone: WatchTileTone(rawValue: entry.tone) ?? .muted, unknown: false)
   }
 
-  private static func unknownLook(title: String?, kind: String?, preferredLanguages: [String]) -> WatchComplicationLook {
+  private static func unknownLook(title: String?, icon: String?, preferredLanguages: [String]) -> WatchComplicationLook {
     WatchComplicationLook(
-      symbol: kind.map(symbol(for:)) ?? unknownSymbol,
+      icon: WatchTileIcon.key(icon),
       title: title ?? WatchComplicationText.text(.deviceFallbackName, preferredLanguages: preferredLanguages),
       stateLine: WatchComplicationText.text(.unknown, preferredLanguages: preferredLanguages), tone: .muted, unknown: true)
   }
@@ -386,7 +375,7 @@ public struct WatchComplicationLook: Equatable {
   /// A device complication nobody configured yet.
   public static func prompt(preferredLanguages: [String] = Locale.preferredLanguages) -> WatchComplicationLook {
     WatchComplicationLook(
-      symbol: "gearshape", title: WatchComplicationText.text(.appName, preferredLanguages: preferredLanguages),
+      icon: promptIcon, title: WatchComplicationText.text(.appName, preferredLanguages: preferredLanguages),
       stateLine: WatchComplicationText.text(.chooseDevice, preferredLanguages: preferredLanguages), tone: .muted,
       unknown: false)
   }

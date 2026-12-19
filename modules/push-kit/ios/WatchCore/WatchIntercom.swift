@@ -58,18 +58,18 @@ public enum WatchTalkLook {
   ) -> WatchComplicationLook {
     guard let key, let target = WatchTalkKey.decode(key) else {
       return WatchComplicationLook(
-        symbol: "gearshape", title: WatchComplicationText.text(.talkName, preferredLanguages: preferredLanguages),
+        icon: WatchComplicationLook.promptIcon, title: WatchComplicationText.text(.talkName, preferredLanguages: preferredLanguages),
         stateLine: WatchComplicationText.text(.chooseTarget, preferredLanguages: preferredLanguages), tone: .muted,
         unknown: false)
     }
     let name = snapshot.talkTarget(key)?.name ?? WatchComplicationText.text(.talkFallbackName, preferredLanguages: preferredLanguages)
-    let symbol: String
+    let icon: String
     switch target {
-    case .device: symbol = "mic.fill"
-    case .group: symbol = "person.2.fill"
+    case .device: icon = "mic"
+    case .group: icon = "users"
     }
     return WatchComplicationLook(
-      symbol: symbol, title: name, stateLine: WalkieText.hold(preferredLanguages: preferredLanguages), tone: .primary,
+      icon: icon, title: name, stateLine: WalkieText.hold(preferredLanguages: preferredLanguages), tone: .primary,
       unknown: false)
   }
 

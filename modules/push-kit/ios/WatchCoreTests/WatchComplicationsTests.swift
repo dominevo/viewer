@@ -15,7 +15,7 @@ final class WatchComplicationsTests: XCTestCase {
   private func entry(_ id: Int = 1, kind: String = "lock", state: String = "Locked", value: String? = nil, readAt: Double = 1000)
     -> WatchDeviceSnapshot
   {
-    WatchDeviceSnapshot(deviceId: id, kind: kind, name: "Dev \(id)", stateText: state, value: value, tone: "success", readAt: readAt)
+    WatchDeviceSnapshot(deviceId: id, kind: kind, name: "Dev \(id)", stateText: state, value: value, tone: "success", icon: kind == "camera" ? "video" : kind, readAt: readAt)
   }
 
   // MARK: deep link
@@ -62,7 +62,7 @@ final class WatchComplicationsTests: XCTestCase {
     XCTAssertFalse(look.unknown)
     XCTAssertEqual(look.stateLine, "Locked")
     XCTAssertEqual(look.tone, .success)
-    XCTAssertEqual(look.symbol, "lock.fill")
+    XCTAssertEqual(look.icon, "lock")
   }
 
   func testOldStateIsUnknownNeutral() {
@@ -91,7 +91,7 @@ final class WatchComplicationsTests: XCTestCase {
     let look = WatchComplicationLook.make(entry: camera, now: 99_999_999, lastReadFailed: true, preferredLanguages: ["en"])
     XCTAssertFalse(look.unknown)
     XCTAssertEqual(look.stateLine, "")
-    XCTAssertEqual(look.symbol, "video.fill")
+    XCTAssertEqual(look.icon, "video")
   }
 
   func testMeasurementDrawsItsValueAndOthersJoinValue() {
@@ -119,6 +119,27 @@ final class WatchComplicationsTests: XCTestCase {
     XCTAssertEqual(snapshot.device(1)?.readAt, 20)
     XCTAssertTrue(snapshot.apply(ids: [1], tiles: [tile(1, state: "Unlocked", tone: .warning)], now: 30))
     XCTAssertEqual(snapshot.device(1)?.stateText, "Unlocked")
+  }
+
+  func testSnapshotRoundTripsTheIconKeyAndAnOldOneDrawsTheNeutralCircle() throws {
+    let lock = WatchTile(
+      ref: .device(1), authority: 1, kind: "lock", name: "Dev 1", stateText: "Locked", value: nil, tone: .success,
+      guarded: false, primary: nil, primaryGated: false, icon: "lock")
+    var snapshot = WatchComplicationSnapshot()
+    XCTAssertTrue(snapshot.apply(ids: [1], tiles: [lock], now: 10))
+    let decoded = try JSONDecoder().decode(WatchComplicationSnapshot.self, from: JSONEncoder().encode(snapshot))
+    XCTAssertEqual(decoded.device(1)?.icon, "lock")
+    XCTAssertEqual(WatchComplicationLook.make(entry: decoded.device(1), now: 20, lastReadFailed: false).icon, "lock")
+    // A change of icon alone is a redraw.
+    let swapped = WatchTile(
+      ref: .device(1), authority: 1, kind: "lock", name: "Dev 1", stateText: "Locked", value: nil, tone: .success,
+      guarded: false, primary: nil, primaryGated: false, icon: "key")
+    XCTAssertTrue(snapshot.apply(ids: [1], tiles: [swapped], now: 30))
+    let old = try JSONDecoder().decode(
+      WatchDeviceSnapshot.self,
+      from: Data(#"{"deviceId":1,"kind":"lock","name":"x","stateText":"s","tone":"success","readAt":1}"#.utf8))
+    XCTAssertNil(old.icon)
+    XCTAssertEqual(WatchComplicationLook.make(entry: old, now: 2, lastReadFailed: false).icon, ControlIcon.neutralKey)
   }
 
   func testAnAbsentTileRemovesTheDeviceAndAnActionTileIsIgnored() {
