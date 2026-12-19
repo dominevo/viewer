@@ -16,9 +16,9 @@ host and the dashboard's React interpreter read the same document.
 | v1 field | v2 |
 | --- | --- |
 | `bindings[i]` `{key, deviceId, cap, path, label}` | `sources[i]` `{key, kind: 'device', deviceId, cap, path, label}` (`camera-snapshot`: `kind: 'camera'`) |
-| `range.min/max` fixed or device-bound | `sources[0].range` (same `fixed`/`device` ends; a device end is one more `device` source named `<key>-min` / `<key>-max`) |
+| `range.min/max` fixed or device-bound | `sources[0].range` (each end is `{kind:'fixed', value}` or `{kind:'source', key}`, the key of another source of the design) |
 | `style` `{category, colorRole, icon}` | `style` unchanged |
-| `format` `{unit, precision}` | the `format` prop of the `value` and `text` nodes of the preset |
+| `format` `{unit, precision}` | the `format` of the SOURCE (`{unit, precision}`), so every node bound to it draws the same number |
 | `families` | the keys of `sizes` (below); a family the template never drew keeps no tree |
 | `template` | picks the preset trees; it is not stored |
 
@@ -82,14 +82,14 @@ The ROOT of a size tree may also carry `background: 'surface' | 'accent' | 'pict
 | `spacer` | none |
 | `text` | `text` (literal, punctuation only) or `bind`, `format?`, `size`, `weight`, `ink`, `lines`, `shrink` |
 | `icon` | `key` or `bind`, `size`, `ink` |
-| `value` | `bind` (a number), `unit?` bind, `format? { unit, precision }`, `size`, `ink` (number and unit on one baseline) |
+| `value` | `bind` (a number), `unit?` bind, `size`, `ink` (number and unit on one baseline) |
 | `gauge` | `bind` (a 0..1 fraction), `style` (`ring | bar`), `size`, `ink`, `center?` (a node) |
 | `sparkline` | `bind` (a series), `ink`, `size` |
 | `image` | `bind` (a picture), `fit` (`fill`) |
 | `device-tile` | `bind` (an item of device tiles): the common hero tile (icon, name, state, tone, running detail) |
 | `button` | `action` (`calendar.previous | calendar.next | calendar.today`), `child` |
 
-An unknown `kind` is a notice node, never a failure. Bounds (enforced at decode, excess nodes are dropped): depth <= 6,
+An unknown `kind` is a notice node, never a failure. Bounds (enforced at decode, excess nodes are dropped): depth <= 8,
 nodes per tree <= 64, `list.limit` <= 12, `grid.cols` <= 7. Bind paths: `<sourceKey>.<field>` from the root,
 `$.<field>` inside a `list` item, `design.name` and `design.icon` for the design itself.
 
@@ -121,7 +121,7 @@ Reads use the device credential, tRPC GET `?input={"json":...}`.
   answers are the existing `WidgetValue` plus `series?: number[]` (oldest first, base unit, <= 48 points). A non-admin
   credential gets `{ value: null, reason: 'not-visible' }` for `node-metric` / `pipeline`.
 - `device-tiles`: the existing `deviceTiles.getTiles` (`deviceIds`, `locale`).
-- `running`: new `deviceTiles.getRunning` `{ deviceIds?, limit <= 8, locale }`, answering the `getTiles` shape
+- `running`: no new method; the engine reads `deviceTiles.getTiles` and the `activity` block of each tile
   (`{ tiles, revision? }`) limited to tiles with `activity.running === true`, ordered by `activity.endsAt`.
 - `camera`: the existing cached snapshot route.
 - `calendar`: `calendarsRead.listCalendars` / `listEvents` (the read grant, <= 62 days, <= 500 events per call); the phone's
@@ -137,4 +137,13 @@ administrators only.
 
 The viewer decodes only v2, interprets the tree in one host and reads every source above (branch `feat/widget-engine-1399`).
 Waiting on the hub: the v2 schema in `@dominevo/types`, the v1 -> v2 migration, `readValues` source routing and `series`,
-`getRunning`, the admin gate, the presets. The app's designer keeps writing v1 until then.
+the admin gate, the presets. The app's designer keeps writing v1 until then.
+
+## Notes from the Swift implementation
+
+- Extra primitive: `swatch` (a colour bar of an event). Extra box props: `shape` (rect, circle, capsule), `soft` (the fill
+  at a quarter strength), `fillBind`, `dimUnless`. Extra text prop: `inkBind` (the ink a bound field carries).
+- Calendar fields a tree binds: collections `rows`, `weekdays`, `days`, `weeks`, `upcoming`; record fields `title`,
+  `offCurrent`, `banner`, `todayLabel`, `emptyText`.
+- The preset fixtures in `Tests/Fixtures/presets/` are one file per template with every size class inside, not one file
+  per template and size.
