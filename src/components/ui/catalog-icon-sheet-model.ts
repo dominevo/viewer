@@ -19,10 +19,13 @@ export interface IconSection {
   readonly keys: readonly IconKey[]
 }
 
-/** A catalog key read as a name: `alarm-clock` is "Alarm clock". The catalog has no localized label of its own. */
-export function iconDisplayName(key: string): string {
-  const words = key.replace(/[-_]+/g, ' ').trim()
-  return words === '' ? key : words.charAt(0).toUpperCase() + words.slice(1)
+/**
+ * The picker field's text once an icon is picked. The generated catalog carries no localized per-icon label (only
+ * keys, lucide tags and room words), so the field names the state in the app's language and the thumbnail shows
+ * which icon it is; a key such as `alarm-clock` is never spelled out in English.
+ */
+export function pickedIconLabel(t: (key: string) => string): string {
+  return t('v2.catalogIconPicker.picked')
 }
 
 /** The tile edge that fills `width` exactly with `columns` tiles and `gap` between them. */

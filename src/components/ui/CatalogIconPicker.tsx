@@ -8,7 +8,7 @@ import { useTheme } from '../../theme/theme-provider.js'
 import { ICON, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { CatalogIcon } from '../CatalogIcon.js'
 import { CatalogIconSheet } from './CatalogIconSheet.js'
-import { iconDisplayName } from './catalog-icon-sheet-model.js'
+import { pickedIconLabel } from './catalog-icon-sheet-model.js'
 
 export interface CatalogIconPickerProps {
   /** The picked icon, or null when none. */
@@ -59,7 +59,7 @@ export function CatalogIconPicker({
           ) : null}
         </View>
         <Text numberOfLines={1} style={[styles.text, { color: value === null ? colors.foregroundMuted : colors.foreground }]}>
-          {value === null ? defaultLabel : iconDisplayName(value)}
+          {value === null ? defaultLabel : pickedIconLabel(t)}
         </Text>
         <ChevronRight size={ICON.md} color={colors.foregroundSubtle} />
       </Pressable>

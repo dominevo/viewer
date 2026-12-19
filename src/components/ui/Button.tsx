@@ -12,7 +12,7 @@
 import React from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTheme } from '../../theme/theme-provider.js'
-import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { RADIUS, SPACING, TYPOGRAPHY, type ColorTokens } from '../../theme/tokens.js'
 
 /** Label size (pt): between the body's `md` and the title's `lg`, as every button already was. */
 const BUTTON_FONT_SIZE = 15
@@ -33,6 +33,31 @@ export interface ButtonProps {
   readonly testID?: string
 }
 
+export interface ButtonPaint {
+  readonly fill: string | undefined
+  readonly ink: string
+  /** The 1px edge: the outline of a secondary button, and a resting (disabled) one so it keeps its edge on a hover-fill card. */
+  readonly edge: string | undefined
+}
+
+/**
+ * A resting (disabled) button drops its fill for the quiet surface and its ink for the disabled foreground, so it
+ * reads the same in both themes instead of a washed-out or muddied accent; the quiet fill equals a `surfaceHover`
+ * card, so the resting button also carries a subtle edge.
+ */
+export function buttonPaint(colors: ColorTokens, kind: ButtonKind, disabled: boolean): ButtonPaint {
+  if (disabled) {
+    return {
+      fill: kind === 'secondary' ? undefined : colors.surfaceHover,
+      ink: colors.foregroundDisabled,
+      edge: kind === 'secondary' ? colors.border : colors.borderSubtle,
+    }
+  }
+  if (kind === 'primary') return { fill: colors.primary, ink: colors.primaryForeground, edge: undefined }
+  if (kind === 'danger') return { fill: colors.dangerFill, ink: colors.dangerOn, edge: undefined }
+  return { fill: undefined, ink: colors.foreground, edge: colors.border }
+}
+
 export function Button({
   label,
   onPress,
@@ -44,24 +69,7 @@ export function Button({
   testID,
 }: ButtonProps): React.JSX.Element {
   const { colors } = useTheme()
-  // A resting (disabled) button drops its fill for the quiet surface and its ink for the disabled foreground, so it
-  // reads the same in both themes instead of a washed-out or muddied accent.
-  const fill = disabled
-    ? kind === 'secondary'
-      ? undefined
-      : colors.surfaceHover
-    : kind === 'primary'
-      ? colors.primary
-      : kind === 'danger'
-        ? colors.dangerFill
-        : undefined
-  const ink = disabled
-    ? colors.foregroundDisabled
-    : kind === 'secondary'
-      ? colors.foreground
-      : kind === 'danger'
-        ? colors.dangerOn
-        : colors.primaryForeground
+  const { fill, ink, edge } = buttonPaint(colors, kind, disabled)
   const inert = disabled || busy
   return (
     <Pressable
@@ -74,7 +82,8 @@ export function Button({
       style={[
         styles.button,
         size === 'lg' ? styles.lg : styles.md,
-        fill !== undefined ? { backgroundColor: fill } : { borderWidth: 1, borderColor: colors.border },
+        fill !== undefined ? { backgroundColor: fill } : null,
+        edge !== undefined ? { borderWidth: 1, borderColor: edge } : null,
         grow ? styles.grow : null,
       ]}
     >

@@ -4825,7 +4825,8 @@
       "discard": "Annulla"
     },
     "catalogIconPicker": {
-      "hint": "Apre l'elenco delle icone"
+      "hint": "Apre l'elenco delle icone",
+      "picked": "Icona scelta"
     },
     "numberOrDevice": {
       "number": "Numero",

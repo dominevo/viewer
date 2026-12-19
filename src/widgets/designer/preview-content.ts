@@ -6,15 +6,27 @@
  * override shows the hub's own unit here. The nothing-picked state shows a dash.
  */
 import { MULTI_ROW_LIMIT, colorChoiceOf, WIDGET_COLOR_CHOICES } from './widget-design-rules.js'
+import { iconKeyForDeviceType } from '../../accessories/accessory-icon-keys.js'
 import type { PaletteRoleId } from '../../theme/palette-roles.js'
 import { parseFixed, type DraftBinding, type WidgetDraft } from './widget-draft.js'
 import type { WidgetFamily, WidgetTemplate } from '@dominevo/types/client'
+import type { IconKey } from '@dominevo/types'
 
 /** Shown where there is no reading. */
 export const NO_READING = '—'
 
 /** The catalog icon a template draws when the design names none (`ControlIcon.neutralKey`). */
 export const DEFAULT_ICON_KEY = 'circle'
+
+/** What "default icon" draws for a design: the first picked device's type icon, else the template's neutral circle. */
+export function defaultIconKeyFor(firstDeviceType: string | undefined): IconKey {
+  return firstDeviceType === undefined ? DEFAULT_ICON_KEY : iconKeyForDeviceType(firstDeviceType)
+}
+
+/** The icon a design draws in the list: its own pick, else the default for its first device's type. */
+export function designIconKey(icon: IconKey | null | undefined, firstDeviceType: string | undefined): IconKey {
+  return icon ?? defaultIconKeyFor(firstDeviceType)
+}
 
 /** The hub's display string of one value, keyed by `valueKey`; `null` when it is unknown. */
 export type PreviewReadings = ReadonlyMap<string, string | null>

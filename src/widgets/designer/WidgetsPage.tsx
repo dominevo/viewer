@@ -18,7 +18,9 @@ import { LayoutGrid } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
 import { useWidgetDesignsStore, WIDGET_DESIGNS_MAX } from '../../store/widget-designs-store.js'
-import { DEFAULT_ICON_KEY } from './preview-content.js'
+import { indexResolved } from '../../components/device-value-picker/device-value-picker-model.js'
+import { useResolvedDevices } from '../../components/device-value-picker/use-device-search.js'
+import { designIconKey } from './preview-content.js'
 import { WidgetEditForm } from './WidgetEditForm.js'
 import {
   designIdsOf,
@@ -126,6 +128,12 @@ function WidgetRows({
 }): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
+  // The same fallback as the editor: a design with no icon of its own draws its first device's type icon.
+  const resolved = useResolvedDevices(
+    entries.flatMap(({ draft }) => (draft.bindings[0] === undefined ? [] : [draft.bindings[0].deviceId])),
+    undefined,
+  )
+  const { byId } = indexResolved(resolved.result)
   return (
     <>
       {entries.map(({ draft }, index) => (
@@ -133,7 +141,13 @@ function WidgetRows({
           key={draft.id}
           label={draft.name}
           description={t(`v2.widgets.template.${draft.template}`)}
-          leading={<CatalogIcon iconKey={draft.icon ?? DEFAULT_ICON_KEY} size={20} color={colors.foreground} />}
+          leading={
+            <CatalogIcon
+              iconKey={designIconKey(draft.icon, draft.bindings[0] === undefined ? undefined : byId.get(draft.bindings[0].deviceId)?.type)}
+              size={20}
+              color={colors.foreground}
+            />
+          }
           onPress={() => onOpen(draft)}
           last={index === entries.length - 1}
           testID={`widget-row-${draft.id}`}

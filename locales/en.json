@@ -4825,7 +4825,8 @@
       "discard": "Discard"
     },
     "catalogIconPicker": {
-      "hint": "Opens the icon list"
+      "hint": "Opens the icon list",
+      "picked": "Chosen icon"
     },
     "numberOrDevice": {
       "number": "Number",

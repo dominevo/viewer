@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { ICON_KEYS } from '@dominevo/types/client'
 
-import { iconDisplayName, iconListRows, iconSections, tileSizeFor } from '../catalog-icon-sheet-model.js'
+import { pickedIconLabel, iconListRows, iconSections, tileSizeFor } from '../catalog-icon-sheet-model.js'
 
 describe('iconSections', () => {
   it('offers every catalog icon exactly once', () => {
@@ -36,10 +36,11 @@ describe('iconListRows', () => {
   })
 })
 
-describe('iconDisplayName', () => {
-  it('reads a catalog key as a name, never the raw id', () => {
-    expect(iconDisplayName('alarm-clock')).toBe('Alarm clock')
-    expect(iconDisplayName('thermometer')).toBe('Thermometer')
+describe('pickedIconLabel', () => {
+  it('is the localized state text, not an English name derived from the key', () => {
+    const it = (key: string): string => (key === 'v2.catalogIconPicker.picked' ? 'Icona scelta' : key)
+    expect(pickedIconLabel(it)).toBe('Icona scelta')
+    expect(pickedIconLabel(it)).not.toMatch(/alarm/i)
   })
 })
 

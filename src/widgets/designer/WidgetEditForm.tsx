@@ -13,9 +13,8 @@ import { KitScreenScroll } from '../../components/ui/KitScreenScroll.js'
 import { SaveDiscardBar } from '../../components/ui/SaveDiscardBar.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../../theme/tokens.js'
-import { iconKeyForDeviceType } from '../../accessories/accessory-icon-keys.js'
 import { useLeaveGuard } from './use-leave-guard.js'
-import { buildPreviewContent, DEFAULT_ICON_KEY } from './preview-content.js'
+import { buildPreviewContent, defaultIconKeyFor } from './preview-content.js'
 import { familiesFor } from './widget-design-rules.js'
 import {
   FormatSection,
@@ -86,7 +85,7 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
   const resolved = useResolvedDevices(readBindingsOf(draft).map((b) => b.deviceId), undefined)
   const { byId } = indexResolved(resolved.result)
   const firstDevice = draft.bindings[0] === undefined ? undefined : byId.get(draft.bindings[0].deviceId)
-  const defaultIconKey = firstDevice === undefined ? DEFAULT_ICON_KEY : iconKeyForDeviceType(firstDevice.type)
+  const defaultIconKey = defaultIconKeyFor(firstDevice?.type)
   const content = useMemo(
     () => buildPreviewContent(draft, readingsOf(draft, byId), bindingKey, defaultIconKey),
     [draft, byId, defaultIconKey],

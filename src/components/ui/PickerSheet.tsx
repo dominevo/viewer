@@ -139,7 +139,7 @@ export function PickerSearchRow({
 }): React.JSX.Element {
   const { colors } = useTheme()
   return (
-    <View style={[styles.searchRow, { backgroundColor: colors.surface }]}>
+    <View style={[styles.searchRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <Search size={14} color={colors.foregroundMuted} />
       <TextInput
         testID={testID}
@@ -212,6 +212,8 @@ const styles = StyleSheet.create({
     marginHorizontal: SPACING.lg,
     paddingHorizontal: SPACING.md,
     borderRadius: RADIUS.md,
+    // The same hairline edge as the kit's SearchField, so the field keeps its outline where the fill matches the sheet.
+    borderWidth: StyleSheet.hairlineWidth,
   },
   sheet: { maxHeight: '92%', borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl },
   subtitle: { fontSize: 12 },
