@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.175',
+    date: '2026-12-19',
+    notes: {
+      en: [
+        'Watch: the refresh button sits at the bottom of every page and no longer covers rows.',
+        'Calendar widget: calendars from the hub show up again.',
+      ],
+      it: [
+        'Watch: il pulsante aggiorna è in basso su ogni pagina e non copre più le righe.',
+        'Widget calendario: i calendari dell\'hub compaiono di nuovo.',
+      ],
+    },
+  },
+  {
     version: '0.1.174',
     date: '2026-12-19',
     notes: {
