@@ -101,6 +101,11 @@ interface PushKitNative {
   writeWidgetDesigns?(json: string, hubKey: string | null): Promise<void>
   /** Absent on a binary built before the design widget existed. */
   readWidgetActionOutcome?(): Promise<WidgetActionOutcome | null>
+  /** Absent on a binary built before the calendar widget existed. */
+  calendarAccessState?(): Promise<CalendarAccessState>
+  requestCalendarAccess?(): Promise<PhoneCalendarStatus>
+  chooseCalendarHubOnly?(): Promise<void>
+  writeCalendarHub?(hubKey: string | null): Promise<void>
   /** Absent on a binary built before bucket images existed. */
   writeBucketImage?(hash: string, base64: string): Promise<void>
   listBucketImages?(): Promise<string[]>
@@ -388,6 +393,39 @@ export interface WidgetActionOutcome {
 export async function readWidgetActionOutcome(): Promise<WidgetActionOutcome | null> {
   if (native === null || typeof native.readWidgetActionOutcome !== 'function') return null
   return (await native.readWidgetActionOutcome()) ?? null
+}
+
+/** What the system says about reading the iPhone's calendars. `denied` also covers restricted and write-only. */
+export type PhoneCalendarStatus = 'notDetermined' | 'granted' | 'denied'
+
+/** `shouldAsk`: a calendar widget exists, the system was not asked, and the operator did not pick "Solo hub". */
+export interface CalendarAccessState {
+  readonly status: PhoneCalendarStatus
+  readonly shouldAsk: boolean
+}
+
+/** The calendar widget's access state; null on a binary without the calendar widget. */
+export async function readCalendarAccessState(): Promise<CalendarAccessState | null> {
+  if (native === null || typeof native.calendarAccessState !== 'function') return null
+  return native.calendarAccessState()
+}
+
+/** The system prompt for full calendar access (iOS asks once); the answer, or null on a binary without it. */
+export async function requestCalendarAccess(): Promise<PhoneCalendarStatus | null> {
+  if (native === null || typeof native.requestCalendarAccess !== 'function') return null
+  return native.requestCalendarAccess()
+}
+
+/** "Solo hub": the widget reads the hub only and the app never asks again. */
+export async function chooseCalendarHubOnly(): Promise<void> {
+  if (native === null || typeof native.chooseCalendarHubOnly !== 'function') return
+  await native.chooseCalendarHubOnly()
+}
+
+/** The hub the calendar widget reads with (its credential slot); another hub's cached events are dropped. */
+export async function writeCalendarHub(hubKey: string | null): Promise<void> {
+  if (native === null || typeof native.writeCalendarHub !== 'function') return
+  await native.writeCalendarHub(hubKey)
 }
 
 /** The bucket images on the device (content hashes); empty on a binary without them. */

@@ -145,6 +145,33 @@ public final class PushKitModule: Module {
       WidgetCenter.shared.reloadAllTimelines()
     }
 
+    // The calendar widget (planning#1364). The widget cannot ask for the iPhone's calendars, so it leaves a note when it
+    // runs; the app reads the state here and asks once ("Consenti" / "Solo hub").
+    AsyncFunction("calendarAccessState") { () throws -> [String: Any] in
+      let config = try Self.config()
+      let status = PhoneCalendars.status()
+      return ["status": status.rawValue, "shouldAsk": CalendarAccessAsk(config: config)?.shouldAsk(status: status) ?? false]
+    }
+
+    AsyncFunction("requestCalendarAccess") { () async throws -> String in
+      let status = await PhoneCalendars.requestAccess()
+      WidgetCenter.shared.reloadTimelines(ofKind: CalendarStore.widgetKind)
+      return status.rawValue
+    }
+
+    AsyncFunction("chooseCalendarHubOnly") { () throws in
+      CalendarAccessAsk(config: try Self.config())?.chooseHubOnly()
+      WidgetCenter.shared.reloadTimelines(ofKind: CalendarStore.widgetKind)
+    }
+
+    // The hub the calendar widget reads with: its slot, stamped like the design list. Another hub's cache is dropped.
+    AsyncFunction("writeCalendarHub") { (hubKey: String?) throws in
+      guard let store = CalendarStore.appGroup() else { throw WidgetDesignWriteError.noAppGroup.exception }
+      let slot = Self.slot(hubKey).id
+      store.update { $0.slot == slot ? $0 : CalendarCacheFile(slot: slot) }
+      WidgetCenter.shared.reloadTimelines(ofKind: CalendarStore.widgetKind)
+    }
+
     AsyncFunction("writeRegistration") { (record: RegistrationRecord) throws in
       let config = try Self.config()
       try RegistrationStore(config: config, slot: Self.slot(record.hubKey)).write(
@@ -201,6 +228,8 @@ public final class PushKitModule: Module {
         ControlIconPicks(config: config)?.clearAll()
         // Signed out of the device: the widget has no designs and no credential, it asks to pick again.
         if WidgetDesignStore.appGroup()?.save(WidgetDesignList(designs: [])) == true { WidgetCenter.shared.reloadAllTimelines() }
+        // The calendar widget loses its hub with the credential: no cached events of a hub the device left.
+        if CalendarStore.appGroup()?.save(CalendarCacheFile()) == true { WidgetCenter.shared.reloadTimelines(ofKind: CalendarStore.widgetKind) }
         DecryptionFailureFlag(config: config)?.clear()
       } else {
         // One server's slot: the others keep decrypting.
@@ -210,6 +239,9 @@ public final class PushKitModule: Module {
         let slot = Self.slot(options?.hubKey)
         if let store = WidgetDesignStore.appGroup(), store.load().slot == slot.id {
           if store.save(WidgetDesignList(designs: [])) { WidgetCenter.shared.reloadAllTimelines() }
+        }
+        if let calendars = CalendarStore.appGroup(), calendars.load().slot == slot.id, calendars.save(CalendarCacheFile()) {
+          WidgetCenter.shared.reloadTimelines(ofKind: CalendarStore.widgetKind)
         }
       }
     }

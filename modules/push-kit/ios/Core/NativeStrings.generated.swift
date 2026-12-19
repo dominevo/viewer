@@ -4,6 +4,7 @@
 public enum NativeStrings {
   public static let tables: [String: [String: String]] = [
     "en": [
+      "calendar.accessUsage": "Dominevo shows your iPhone calendars in its calendar widget. They are read on this phone only and never sent to the hub.",
       "calendar.allDay": "All day",
       "calendar.empty": "Nothing scheduled",
       "calendar.more": "+{{count}}",
@@ -168,6 +169,7 @@ public enum NativeStrings {
       "widget.intent.calendarParamPhone": "iPhone calendars",
       "widget.intent.calendarParamView": "View",
       "widget.intent.calendarParamWeekday": "First weekday",
+      "widget.intent.calendarToday": "Today",
       "widget.intent.calendarViewAgenda": "Agenda",
       "widget.intent.calendarViewDay": "Day",
       "widget.intent.calendarViewMonth": "Month",
@@ -198,6 +200,7 @@ public enum NativeStrings {
       "widget.unsupported": "Update the app",
     ],
     "it": [
+      "calendar.accessUsage": "Dominevo mostra i calendari dell'iPhone nel widget del calendario. Vengono letti solo su questo telefono e mai inviati all'hub.",
       "calendar.allDay": "Tutto il giorno",
       "calendar.empty": "Niente in programma",
       "calendar.more": "+{{count}}",
@@ -362,6 +365,7 @@ public enum NativeStrings {
       "widget.intent.calendarParamPhone": "Calendari dell'iPhone",
       "widget.intent.calendarParamView": "Vista",
       "widget.intent.calendarParamWeekday": "Primo giorno",
+      "widget.intent.calendarToday": "Oggi",
       "widget.intent.calendarViewAgenda": "Agenda",
       "widget.intent.calendarViewDay": "Giorno",
       "widget.intent.calendarViewMonth": "Mese",
