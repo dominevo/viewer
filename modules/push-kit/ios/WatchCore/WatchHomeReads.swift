@@ -71,7 +71,10 @@ public enum WatchHomeSettle {
     }
   }
 
-  /// A tap on a row is ignored while its run or its re-read is pending: a second tap would run against the state the
-  /// row has not caught up with yet, and be refused `stale` again.
-  public static func tapAllowed(awaiting: Bool) -> Bool { !awaiting }
+  /// An action tap on a row is ignored while its run or its re-read is pending: a second one would run against the state
+  /// the row has not caught up with yet, and be refused `stale` again. Opening the detail page sends nothing, so it stays
+  /// open (`extra` is the additional action the tap asked for, nil for the primary).
+  public static func tapAllowed(awaiting: Bool, extra: WatchTileExtra? = nil) -> Bool {
+    !awaiting || extra?.opensDetail == true
+  }
 }

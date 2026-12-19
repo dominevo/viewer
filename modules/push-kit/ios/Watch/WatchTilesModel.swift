@@ -17,6 +17,8 @@ final class WatchTilesModel: ObservableObject {
   /// The tiles query in flight; a newer load cancels it, and a generation check drops an answer that still lands.
   private var loadTask: Task<Void, Never>?
   private var loadGeneration = 0
+  private var coalescer = WatchReadCoalescer()
+  private var pendingReread: Task<Void, Never>?
 
   init(cameraId: Int) {
     self.cameraId = cameraId
@@ -25,11 +27,21 @@ final class WatchTilesModel: ObservableObject {
 
   var presentation: WatchTileRows.Presentation { WatchTileRows.presentation(for: answer) }
 
+  /// Coalesced (planning#1389): a request while a read is going owes one follow-up and never cancels it.
   func load() {
+    guard coalescer.request() == .start else { return }
+    startLoad()
+  }
+
+  private func startLoad() {
     loadTask?.cancel()
     loadGeneration += 1
     let generation = loadGeneration
-    loadTask = Task { [weak self] in await self?.fetchTiles(generation: generation) }
+    loadTask = Task { [weak self] in
+      await self?.fetchTiles(generation: generation)
+      guard let self, generation == self.loadGeneration, !Task.isCancelled else { return }
+      if self.coalescer.finish() { self.startLoad() } else { self.controller.clearAwaiting() }
+    }
   }
 
   private func fetchTiles(generation: Int) async {
@@ -60,28 +72,30 @@ final class WatchTilesModel: ObservableObject {
   func sceneEnded() {
     loadTask?.cancel()
     loadTask = nil
+    pendingReread?.cancel()
+    loadGeneration += 1
+    coalescer.reset()
     controller.sceneEnded()
   }
 
   private func settled(_ tile: WatchTile, _ outcome: WatchRunOutcome) {
-    switch outcome {
-    case .done(let next, let pending):
+    switch WatchHomeSettle.action(for: tile, outcome: outcome) {
+    case .none: break
+    case .repaint(let next):
       tiles = WatchTileRows.replacing(tiles, with: next)
       answer = .tiles(tiles, revision: nil)
-      // A lock or cover still moving is read again shortly.
-      if pending {
-        loadTask?.cancel()
-        loadGeneration += 1
-        let generation = loadGeneration
-        loadTask = Task { [weak self] in
-          try? await Task.sleep(nanoseconds: 2_000_000_000)
-          if !Task.isCancelled { await self?.fetchTiles(generation: generation) }
-        }
-      }
-    case .refused(.stale), .refused(.notLinked):
+    case .rereadDevice, .refreshAll:
+      // The camera's tiles are one small query: it is the single read here. The row ignores taps until it lands.
+      controller.beginAwaiting(tile.id)
       load()
-    case .refused, .unavailable, .unpaired:
-      break
+    }
+    if case .done(_, true) = outcome {
+      pendingReread?.cancel()
+      // A lock or cover still moving is read again shortly, after the read in flight if there is one.
+      pendingReread = Task { [weak self] in
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        if !Task.isCancelled { self?.load() }
+      }
     }
   }
 }

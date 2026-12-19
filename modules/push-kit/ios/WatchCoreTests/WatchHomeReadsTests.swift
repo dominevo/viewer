@@ -80,6 +80,13 @@ final class WatchHomeReadsTests: XCTestCase {
   func testTapsAreIgnoredWhileTheRowIsPending() {
     XCTAssertFalse(WatchHomeSettle.tapAllowed(awaiting: true))
     XCTAssertTrue(WatchHomeSettle.tapAllowed(awaiting: false))
+    let run = WatchTileExtra(action: "stop", value: nil, label: "Stop")
+    XCTAssertFalse(WatchHomeSettle.tapAllowed(awaiting: true, extra: run))
+  }
+
+  func testOpeningTheDetailStaysOpenWhilePending() {
+    let detail = WatchTileExtra(action: WatchTileExtra.openDetailAction, value: nil, label: "Level")
+    XCTAssertTrue(WatchHomeSettle.tapAllowed(awaiting: true, extra: detail))
   }
 
   func testSingleIdReadRequestCarriesOnlyThatId() throws {

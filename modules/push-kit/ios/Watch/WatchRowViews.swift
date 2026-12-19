@@ -42,7 +42,7 @@ final class WatchRowController: ObservableObject {
 
   /// `extra`: one of the row's additional actions (a mode, a stop) instead of its primary.
   func tap(_ tile: WatchTile, extra: WatchTileExtra? = nil) {
-    guard WatchHomeSettle.tapAllowed(awaiting: awaiting.contains(tile.id)) else { return }
+    guard WatchHomeSettle.tapAllowed(awaiting: awaiting.contains(tile.id), extra: extra) else { return }
     phoneHint = nil
     switch board.tap(tile, extra: extra, opensLive: onOpenLive != nil) {
     case .none: break
