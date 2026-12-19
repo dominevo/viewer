@@ -24,7 +24,9 @@ const decl = (id: string, priority?: number): ShellActionDecl => ({
 })
 const LEFT = [{ ...decl('date'), appearance: 'pill' as const }]
 const CAMERA = decl('camera')
-const ACTIONS = [decl('linked', 1), decl('ptz', 3), decl('settings', 2), { ...decl('quality', 4), appearance: 'badge' as const }]
+// The camera bar's priorities (use-camera-frame-header): settings leaves first, then quality;
+// linked and PTZ are the last to go (planning#1371).
+const ACTIONS = [decl('linked', 4), decl('ptz', 3), decl('settings', 1), { ...decl('quality', 2), appearance: 'badge' as const }]
 const rightWidthOf = (badges: number): number =>
   badges === 0 ? 0 : badges * BADGE_ICON + (badges - 1) * SPACING.md
 
@@ -133,7 +135,7 @@ describe('the camera switch and the quality badge (planning#1197)', () => {
     }
   })
 
-  it('the quality badge wears its word and is the last control to leave the bar', () => {
+  it('PTZ and linked devices are the last to leave the bar; settings goes first, then quality (planning#1371)', () => {
     for (let available = 120; available <= WIDTH_390; available += 6) {
       const layout = fitCameraBar({
         available,
@@ -145,8 +147,51 @@ describe('the camera switch and the quality badge (planning#1197)', () => {
         dayCaption: '8',
         pinned: [CAMERA],
       })
-      const left = layout.fit.inline.map((a) => a.id)
-      if (left.length > 0) expect(left).toContain('quality')
+      const overflow = layout.fit.overflow.map((a) => a.id)
+      // Shed order: settings, then quality, then (only past that) PTZ / linked.
+      if (overflow.includes('quality')) expect(overflow).toContain('settings')
+      if (overflow.includes('ptz') || overflow.includes('linked')) {
+        expect(overflow).toContain('quality')
+        expect(overflow).toContain('settings')
+      }
+    }
+    // 390 pt, two badges: PTZ and linked flat, the view options behind the menu.
+    const phone = fitCameraBar({
+      available: WIDTH_390,
+      left: [...LEFT, CAMERA],
+      actions: ACTIONS,
+      qualityLabel: 'HD',
+      rightWidth: rightWidthOf(2),
+      compactCaption: 'Today',
+      dayCaption: '8',
+      pill: true,
+    })
+    expect(phone.fit.inline.map((a) => a.id)).toEqual(expect.arrayContaining(['ptz', 'linked']))
+    expect(phone.fit.overflow.map((a) => a.id)).toContain('settings')
+    const narrow = fitCameraBar({
+      available: 280,
+      left: LEFT,
+      actions: ACTIONS,
+      qualityLabel: 'HD',
+      rightWidth: rightWidthOf(1),
+      compactCaption: 'Today',
+      dayCaption: '8',
+    })
+    expect(narrow.fit.overflow.map((a) => a.id)).toContain('settings')
+  })
+
+  it('the quality badge wears its word when it stays in the bar', () => {
+    for (let available = 120; available <= WIDTH_390; available += 6) {
+      const layout = fitCameraBar({
+        available,
+        left: LEFT,
+        actions: ACTIONS,
+        qualityLabel: 'HD',
+        rightWidth: rightWidthOf(1),
+        compactCaption: 'Today',
+        dayCaption: '8',
+        pinned: [CAMERA],
+      })
       const quality = layout.fit.inline.find((a) => a.id === 'quality')
       if (quality !== undefined) expect(quality.caption).toBe('HD')
     }

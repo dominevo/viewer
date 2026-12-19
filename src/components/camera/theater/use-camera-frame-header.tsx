@@ -32,7 +32,7 @@ import { MenuRow } from '../../ui/MenuRow.js'
 import { Calendar, Check, ChevronLeft, ChevronRight, Gauge, Lightbulb, Move, Settings, Video } from '../../../lib/icons.js'
 import { hapticTap } from '../../../lib/haptics.js'
 import { useShellRailShown } from '../../../apps/use-shell.js'
-import { BAR_CHIP_ICON, type BarFit } from '../../../shell/bar-fit.js'
+import { BAR_CHIP_ICON, BAR_HIT, type BarFit } from '../../../shell/bar-fit.js'
 import { fitCameraBar } from './camera-bar-fit.js'
 import type { ShellActionDecl } from '../../../shell/shell-frame-types.js'
 import { useShellHeader } from '../../../shell/use-shell-header.js'
@@ -53,10 +53,11 @@ export const CAMERA_BAR_TEST_IDS = {
 
 /**
  * Which controls stay in the bar when a phone runs out of room (higher stays; the rest go behind
- * `⋯`, `shell/bar-fit.ts`): quality is never moved (its menu anchors to its own button), then
- * PTZ (it drives the camera now), the view options, and the linked devices last.
+ * `⋯`, `shell/bar-fit.ts`): the linked devices and PTZ stay flat (planning#1371) — they are the
+ * last to leave, only when even they do not fit the line; the view options go behind `⋯` first,
+ * then the quality badge.
  */
-const PRIORITY = { quality: 4, ptz: 3, settings: 2, linked: 1 } as const
+const PRIORITY = { linked: 4, ptz: 3, quality: 2, settings: 1 } as const
 
 /** The status glyphs' size in the bar. */
 const BADGE_ICON = BAR_CHIP_ICON
@@ -106,6 +107,8 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
 
   const dateCaption = dateLabel()
 
+  const { width: windowWidth } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
   const onQualityPress = useMemo(
     () =>
       onToggleQuality === undefined
@@ -113,6 +116,14 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
         : (): void => {
             const anchor = qualityRef.current
             if (anchor === null) {
+              // The badge is behind `⋯` (unmounted): hang the menu from the bar's right end,
+              // where that button sits.
+              setQualityAnchor({
+                x: windowWidth - SPACING.lg - insets.right - BAR_HIT,
+                y: insets.top,
+                width: BAR_HIT,
+                height: BAR_HIT,
+              })
               onToggleQuality()
               return
             }
@@ -121,7 +132,7 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
               onToggleQuality()
             })
           },
-    [onToggleQuality],
+    [onToggleQuality, windowWidth, insets.right, insets.top],
   )
 
   // ‹ date › then the camera switch: the picture's navigation, flat at the left on every width
@@ -264,8 +275,6 @@ export function useCameraFrameHeader(props: CameraFrameHeaderProps): React.JSX.E
     [batteryShown, linkShown, streamShown, battery, networkLink, colors, status],
   )
 
-  const { width: windowWidth } = useWindowDimensions()
-  const insets = useSafeAreaInsets()
   const phone = !useShellRailShown()
   const badgeCount = [batteryShown, linkShown, streamShown].filter(Boolean).length
   const rightWidth = badgeCount === 0 ? 0 : badgeCount * BADGE_ICON + (badgeCount - 1) * SPACING.md
