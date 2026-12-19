@@ -15,10 +15,10 @@ Pod::Spec.new do |s|
   s.source         = { :git => 'https://github.com/example/dominevo-push-kit.git', :tag => "#{s.version}" }
   s.static_framework = true
   # The pure core is compiled into the app AND into each extension target.
-  s.source_files   = 'ios/Core/*.swift', 'ios/Module/*.swift'
+  s.source_files   = 'ios/Core/*.swift', 'ios/Walkie/*.swift', 'ios/Module/*.swift'
   s.requires_arc   = true
   # The doorbell ring (planning#972): the call-push registry and the system call provider.
-  s.frameworks     = 'PushKit', 'CallKit', 'WatchConnectivity', 'UserNotifications', 'WidgetKit'
+  s.frameworks     = 'PushKit', 'CallKit', 'WatchConnectivity', 'UserNotifications', 'WidgetKit', 'PushToTalk'
 
   s.dependency "ExpoModulesCore"
   s.dependency "ExpoNotifications"

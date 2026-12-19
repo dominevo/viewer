@@ -65,9 +65,9 @@ final class WalkieEngine {
   /// A talk or a listen ended; the host releases its audio session.
   var onEnd: ((WalkieEnd) -> Void)?
 
-  init(doNotDisturb: Bool, access: @escaping @Sendable () async -> WalkieAccess?) {
+  init(doNotDisturb: Bool, transport: WalkieTransport, access: @escaping @Sendable () async -> WalkieAccess?) {
     self.access = access
-    hub = WalkieHub(transport: WalkieURLTransport(access: access))
+    hub = WalkieHub(transport: transport)
     floor = WalkieFloor(doNotDisturb: doNotDisturb)
   }
 

@@ -71,6 +71,7 @@ public enum WatchRoute: Hashable {
   case device(Int)
   case linkedDevice(Int)
   case diagnostics
+  case walkie
 
   /// Where a tap on a row's body goes: a container's page when the id is a listed container, else the device's page.
   public static func opening(_ deviceId: Int, containers: [WatchContainer]) -> WatchRoute {

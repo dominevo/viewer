@@ -7,6 +7,8 @@ struct DominevoWatchApp: App {
 
   init() {
     ProbeLink.shared.activate()
+    // The walkie's call-push registry: a push that opens the app arrives before any view exists.
+    Task { @MainActor in WalkieWatch.shared.start() }
   }
 
   var body: some Scene {

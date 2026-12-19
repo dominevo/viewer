@@ -56,6 +56,7 @@ struct WatchHomeView: View {
           case .device(let id): WatchDeviceDetailView(deviceId: id, poolTile: model.pool.tile(id))
           case .linkedDevice(let id): LinkedDevicePage(model: model, favourites: favourites, deviceId: id)
           case .diagnostics: DiagnosticsView()
+          case .walkie: WalkiePage()
           }
         }
     }
@@ -163,6 +164,12 @@ private struct HomeGrid: View {
             .buttonStyle(.plain)
         }
       }
+      // The household walkie (planning#1305): a full-width block like settings, outside `gridSections`.
+      NavigationLink(value: WatchRoute.walkie) {
+        SectionBlock(symbol: "mic.circle", title: WalkieText.title(), role: nil)
+      }
+      .buttonStyle(.plain)
+      .padding(.top, 6)
       NavigationLink(value: WatchRoute.section(.settings)) {
         SectionBlock(symbol: WatchHomeSection.settings.symbol, title: sectionTitle(.settings), role: nil)
       }

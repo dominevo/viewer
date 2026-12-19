@@ -566,3 +566,96 @@ export function subscribeWatchProbeResults(listener: (body: unknown) => void): (
   const subscription = watchProbeNative.addListener('onWatchProbeResult', listener)
   return () => subscription.remove()
 }
+
+// ── The household walkie-talkie (planning#1305) ──────────────────────
+//
+// A third native module (`PushKitWalkie`), iOS 16+ only: the Push to Talk channel, the talk start/stop and the
+// do-not-disturb switch. No UI. Null on web, Android and a binary built before it existed: every function does nothing.
+
+/** Who a walkie talk is addressed to. */
+export type WalkieTargetRef = Readonly<{ kind: 'device' | 'group'; id: number }>
+
+/** One row of `walkieTargets`, named for display. */
+export type WalkieTargetItem = WalkieTargetRef & Readonly<{ name: string }>
+
+export type WalkieEventName = 'onWalkieToken' | 'onWalkieJoined' | 'onWalkiePhase' | 'onWalkieEnded'
+
+export type WalkieEventBody = Readonly<Record<string, unknown>>
+
+interface WalkieNative {
+  isWalkieEnabled(): Promise<boolean>
+  pushToTalkToken(): Promise<string | null>
+  walkieTargets(): Promise<WalkieTargetItem[] | null>
+  startTalk(kind: string, id: number): Promise<boolean>
+  stopTalk(): Promise<void>
+  setDoNotDisturb(enabled: boolean): Promise<void>
+  isDoNotDisturb(): Promise<boolean>
+  addListener(event: WalkieEventName, listener: (body: WalkieEventBody) => void): RingSubscription
+}
+
+const walkieNative = requireOptionalNativeModule<WalkieNative>('PushKitWalkie')
+
+/** True when this binary carries the walkie module (it may still be switched off in the build). */
+export const isWalkieAvailable = walkieNative !== null
+
+/** True when this build joined (or can join) the walkie channel. */
+export async function isWalkieEnabled(): Promise<boolean> {
+  return (await walkieNative?.isWalkieEnabled()) === true
+}
+
+/** The channel's ephemeral token (hex): the `pttToken` of `registerPush`. Null until the system issued one. */
+export async function pushToTalkToken(): Promise<string | null> {
+  return (await walkieNative?.pushToTalkToken()) ?? null
+}
+
+/** The devices and groups this device may talk to; null when the hub did not answer (never an empty list). */
+export async function walkieTargets(): Promise<WalkieTargetItem[] | null> {
+  return (await walkieNative?.walkieTargets()) ?? null
+}
+
+/** Asks the system for the floor on the channel; the microphone follows its audio session. False: refused up front. */
+export async function startWalkieTalk(target: WalkieTargetRef): Promise<boolean> {
+  return (await walkieNative?.startTalk(target.kind, target.id)) === true
+}
+
+export async function stopWalkieTalk(): Promise<void> {
+  await walkieNative?.stopTalk()
+}
+
+/** Do not disturb: this device neither plays nor is woken (the hub is told too). */
+export async function setWalkieDoNotDisturb(enabled: boolean): Promise<void> {
+  await walkieNative?.setDoNotDisturb(enabled)
+}
+
+export async function isWalkieDoNotDisturb(): Promise<boolean> {
+  return (await walkieNative?.isDoNotDisturb()) === true
+}
+
+/** Subscribes to a walkie event; the returned function unsubscribes. A no-op without the module. */
+export function onWalkieEvent(event: WalkieEventName, listener: (body: WalkieEventBody) => void): () => void {
+  if (walkieNative === null) return () => undefined
+  const subscription = walkieNative.addListener(event, listener)
+  return () => subscription.remove()
+}
+
+/** What the watch hands the phone for `registerPush({ watch })`: its call token and the public half of its wake key. */
+export interface WalkieWatchRegistration {
+  readonly voipToken: string
+  readonly publicKeyJwk: string
+  readonly keyFingerprint: string
+}
+
+/**
+ * Reads a message from the watch (`subscribeWatchProbeResults`) as the walkie registration, or null when it is some
+ * other message or lacks a field: the watch's messages are untrusted.
+ */
+export function parseWalkieWatchRegistration(body: unknown): WalkieWatchRegistration | null {
+  if (typeof body !== 'object' || body === null) return null
+  const raw = body as Record<string, unknown>
+  if (raw.kind !== 'walkie-watch') return null
+  const { voipToken, publicKeyJwk, keyFingerprint } = raw
+  if (typeof voipToken !== 'string' || voipToken === '') return null
+  if (typeof publicKeyJwk !== 'string' || publicKeyJwk === '') return null
+  if (typeof keyFingerprint !== 'string' || keyFingerprint === '') return null
+  return { voipToken, publicKeyJwk, keyFingerprint }
+}

@@ -2,8 +2,8 @@
   "platforms": ["apple", "android"],
   "apple": {
     "podspecPath": "dominevo-push-kit.podspec",
-    "modules": ["PushKitModule", "RingModule", "ShareInboxModule", "WatchProbeModule"],
-    "appDelegateSubscribers": ["RingAppDelegateSubscriber"]
+    "modules": ["PushKitModule", "RingModule", "WalkieModule", "ShareInboxModule", "WatchProbeModule"],
+    "appDelegateSubscribers": ["RingAppDelegateSubscriber", "WalkieAppDelegateSubscriber"]
   },
   "android": {
     "modules": ["expo.modules.dominevopushkit.RingModule", "expo.modules.dominevopushkit.ShareInboxModule"]
