@@ -95,11 +95,21 @@
     let shape: Shape
 
     var body: some View {
-      Group {
-        switch shape {
-        case .scroll: ScrollView { Text("Notice").padding(.horizontal, 4) }
-        default: List { Text("Row one"); Text("Row two"); Text("Row three") }
+      ScrollViewReader { proxy in
+        Group {
+          switch shape {
+          case .scroll:
+            ScrollView {
+              VStack(spacing: 6) {
+                ForEach(1...14, id: \.self) { Text("Row \($0)").frame(maxWidth: .infinity, minHeight: 44).background(.gray.opacity(0.3)).id($0) }
+              }
+              .padding(.horizontal, 4)
+            }
+          default: List { ForEach(1...14, id: \.self) { Text("Row \($0)").id($0) } }
+          }
         }
+        // The end of the content: the last row must sit fully above the button.
+        .onAppear { proxy.scrollTo(14, anchor: .bottom) }
       }
       .navigationTitle(shape.rawValue)
       .refreshButton(refreshing: false) {}

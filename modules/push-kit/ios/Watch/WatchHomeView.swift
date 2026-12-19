@@ -45,7 +45,7 @@ struct WatchHomeView: View {
 
   var body: some View {
     NavigationStack(path: $path) {
-      HomeGrid(model: model)
+      HomeGrid()
         .navigationDestination(for: WatchRoute.self) { route in
           switch route {
           case .section(let section):
@@ -145,7 +145,6 @@ private struct SectionBlock: View {
 }
 
 private struct HomeGrid: View {
-  @ObservedObject var model: WatchHomeModel
   private let columns = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
 
   var body: some View {
@@ -173,7 +172,6 @@ private struct HomeGrid: View {
     .padding(.horizontal, 4)
     // The app's name beside the clock; the product name is the same in every language.
     .navigationTitle(WatchHomeText.appName)
-    .refreshButton(model)
   }
 }
 
@@ -231,16 +229,23 @@ final class WatchFullScreenLive: Identifiable {
 
 // MARK: Pages
 
-/// The refresh of every page that reads from the hub (the home, the lists, the detail, the linked device, the walkie
-/// targets), one placement: the bottom bar, so it never competes with the back button (leading) or the devices filter
-/// (trailing). A page with nothing to read (settings, diagnostics, the live view) has none. A spinner replaces the
-/// glyph while the read is going and the button is disabled.
+/// The refresh of every page that reads from the hub (the lists, the detail, the linked device, the walkie targets), one
+/// placement: the bottom bar, so it never competes with the back button (leading) or the devices filter (trailing). A
+/// page with nothing to read (the home, which only navigates, settings, diagnostics, the live view) has none. The bar
+/// floats over the content, so the modifier reserves `reservedHeight` at the end of the page's content (a bottom safe
+/// area inset, which List and ScrollView both honour): the last row is never covered. A spinner replaces the glyph
+/// while the read is going and the button is disabled.
 struct RefreshButton: ViewModifier {
   let refreshing: Bool
   let action: () -> Void
 
+  /// The floating button's height with its margin.
+  static let reservedHeight: CGFloat = 44
+
   func body(content: Content) -> some View {
-    content.toolbar {
+    content
+      .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: Self.reservedHeight) }
+      .toolbar {
       ToolbarItem(placement: .bottomBar) {
         Button(action: action) {
           if refreshing { ProgressView() } else { CatalogGlyph(key: "refresh-cw", side: 18) }
