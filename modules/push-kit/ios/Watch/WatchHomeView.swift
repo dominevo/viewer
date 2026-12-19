@@ -80,11 +80,7 @@ struct WatchHomeView: View {
       }
       model.controller.onOpenDetail = { tile, focus in
         guard case .device(let id) = tile.ref else { return }
-        if let focus {
-          path.append(WatchRoute.deviceFocused(id, focus: focus))
-        } else {
-          path.append(WatchRoute.opening(id, containers: model.sections?.containers ?? []))
-        }
+        path.append(WatchRoute.opening(id, containers: model.sections?.containers ?? [], focus: focus))
       }
       model.refresh()
     }

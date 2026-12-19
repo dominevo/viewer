@@ -77,6 +77,8 @@ final class WatchContainersTests: XCTestCase {
     XCTAssertEqual(WatchRoute.opening(100, containers: [ac]), .container(100))
     XCTAssertEqual(WatchRoute.opening(11, containers: [ac]), .device(11))
     XCTAssertEqual(WatchRoute.opening(5, containers: []), .device(5))
+    XCTAssertEqual(WatchRoute.opening(11, containers: [ac], focus: .setpoint), .deviceFocused(11, focus: .setpoint))
+    XCTAssertEqual(WatchRoute.opening(100, containers: [ac], focus: .setpoint), .container(100))
   }
 
   func testAnsweredCountsThePrimaryAndEveryChild() throws {

@@ -75,7 +75,7 @@ final class WatchTileExtrasTests: XCTestCase {
       secondary: #"[{"type":"level","value":1,"step":5},{"type":"speed","value":1,"steps":null},{"type":"setpoint","value":1,"unit":"°F","min":0,"max":9,"step":1}]"#)
     let extras = sliders.extras(preferredLanguages: ["en"])
     XCTAssertEqual(extras.map(\.label), ["Level", "Speed", "Target"])
-    XCTAssertEqual(extras.map(\.focus), [0, 1, 2])
+    XCTAssertEqual(extras.map(\.focus), [.level, .speed, .setpoint])
     XCTAssertTrue(extras.allSatisfy(\.opensDetail))
     XCTAssertEqual(Set(extras.map(\.id)).count, 3)
   }
@@ -85,7 +85,7 @@ final class WatchTileExtrasTests: XCTestCase {
       + String(modes(3, current: "m0").dropFirst())
     let extras = try tile(secondary: secondary).extras(preferredLanguages: ["en"])
     XCTAssertEqual(extras.map(\.label), ["Target", "Mode 1", "Mode 2"])
-    XCTAssertEqual(extras.first?.focus, 0)
+    XCTAssertEqual(extras.first?.focus, .setpoint)
     XCTAssertEqual(extras.dropFirst().map(\.opensDetail), [false, false])
   }
 
@@ -94,8 +94,16 @@ final class WatchTileExtrasTests: XCTestCase {
     let open = try XCTUnwrap(climate.extras().first)
     XCTAssertNil(WatchTilesWire.runRequest(hub: hub, token: "t", tile: climate, extra: open, locale: "en"))
     var board = WatchRowBoard()
-    XCTAssertEqual(board.tap(climate, extra: open), .openDetail(focus: 0))
+    XCTAssertEqual(board.tap(climate, extra: open), .openDetail(focus: .level))
     XCTAssertEqual(board.phase(of: climate.id), .idle)
+  }
+
+  func testASurfaceWithoutADetailPageGetsNoOpeners() throws {
+    let both = try tile(secondary: #"[{"type":"level","value":1,"step":5},{"type":"position","value":5,"canStop":true}]"#, kind: "cover")
+    let extras = both.extras(canOpenDetail: false, preferredLanguages: ["en"])
+    XCTAssertEqual(extras.map(\.label), ["Stop"])
+    XCTAssertFalse(extras.contains { $0.opensDetail })
+    XCTAssertEqual(try tile(secondary: #"[{"type":"setpoint","value":1,"unit":"C","min":0,"max":9,"step":1}]"#).extras(canOpenDetail: false), [])
   }
 
   func testAGatedTileAndACameraOfferNoExtras() throws {

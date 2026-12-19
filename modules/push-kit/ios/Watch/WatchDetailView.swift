@@ -8,10 +8,10 @@ struct WatchDeviceDetailView: View {
   @StateObject private var model: WatchDetailModel
 
   /// The continuous control a secondary's swipe button asked for: the page scrolls to it once the detail is read.
-  private let focus: Int?
+  private let focus: WatchSecondaryKind?
   @State private var focused = false
 
-  init(deviceId: Int, poolTile: WatchTile?, focus: Int? = nil) {
+  init(deviceId: Int, poolTile: WatchTile?, focus: WatchSecondaryKind? = nil) {
     _model = StateObject(wrappedValue: WatchDetailModel(deviceId: deviceId, poolTile: poolTile))
     self.focus = focus
   }
@@ -42,8 +42,10 @@ struct WatchDeviceDetailView: View {
           }
         }
         .onChange(of: model.state.detail) { _, detail in
-          guard !focused, let focus, let id = detail?.continuousControlId(focus: focus) else { return }
+          // Once, on the first read: a later refresh must not pull the page back while the viewer scrolls.
+          guard !focused, let focus, let detail else { return }
           focused = true
+          guard let id = detail.continuousControlId(for: focus) else { return }
           withAnimation { proxy.scrollTo(id, anchor: .center) }
         }
       }

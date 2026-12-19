@@ -39,6 +39,27 @@ final class WatchDetailTests: XCTestCase {
     ].joined(separator: ",")
   }
 
+  // MARK: focus
+
+  private func slider(_ id: String) -> String {
+    #"{"kind":"slider","id":"\#(id)","label":\#(t(id)),"value":1,"min":0,"max":9,"step":1,"unit":""}"#
+  }
+
+  func testAFocusFindsTheControlOfItsKindPastOtherSliders() throws {
+    let row = #"{"id":"r","icon":"fan","label":null,"status":null,"pills":[],"controls":[\#(slider("cover.tilt")),\#(slider("volume.gain")),\#(slider("climate.target")),\#(slider("fan.speed"))]}"#
+    let page = try detail(bodyJSON(rows: "[\(row)]"))
+    XCTAssertEqual(page.continuousControlId(for: .setpoint), "climate.target")
+    XCTAssertEqual(page.continuousControlId(for: .speed), "fan.speed")
+  }
+
+  func testAFocusWithNoMatchingControlOpensAtTheTop() throws {
+    let toggle = #"{"kind":"toggle","id":"fan.level","label":\#(t("x")),"on":true}"#
+    let row = #"{"id":"r","icon":"fan","label":null,"status":null,"pills":[],"controls":[\#(slider("cover.tilt")),\#(toggle)]}"#
+    let page = try detail(bodyJSON(rows: "[\(row)]"))
+    XCTAssertNil(page.continuousControlId(for: .level))
+    XCTAssertNil(page.continuousControlId(for: .position))
+  }
+
   // MARK: decode
 
   func testEveryControlKindDecodesAndAnUnknownOneIsDroppedWithItsRowKept() throws {

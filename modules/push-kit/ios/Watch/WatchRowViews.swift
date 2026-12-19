@@ -24,7 +24,7 @@ final class WatchRowController: ObservableObject {
   /// A tap on the body of a device row (not its pill) opens that device's detail page; unset where there is none (the
   /// long look, the detail page's own hero).
   /// `focus`: the continuous control a swipe button asked for (nil for a tap on the row's body).
-  var onOpenDetail: ((WatchTile, Int?) -> Void)?
+  var onOpenDetail: ((WatchTile, WatchSecondaryKind?) -> Void)?
   /// Runs in flight, by tile id; each removes itself when it ends.
   private var runTasks: [String: Task<Void, Never>] = [:]
 
@@ -118,7 +118,8 @@ struct TileRow: View {
   @State private var pickedExtra: WatchTileExtra?
 
   var body: some View {
-    let extras = tile.extras()
+    // Openers only where a detail page exists to open: not the detail page's own hero, not the long look.
+    let extras = tile.extras(canOpenDetail: controller.onOpenDetail != nil)
     let look = WatchRowText.look(of: tile, phase: controller.phase(of: tile))
     let deviceId: Int? = { if case .device(let id) = tile.ref { return id } else { return nil } }()
     let isFavourite = deviceId.map { favourites?.isFavourite($0) ?? false } ?? false

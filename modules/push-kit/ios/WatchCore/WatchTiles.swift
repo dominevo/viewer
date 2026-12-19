@@ -79,6 +79,32 @@ public enum WatchTileSecondary: Equatable {
   case modes(current: String?, options: [WatchTileModeOption])
 }
 
+/// A continuous secondary, by what it drives. `controlRole` is the last segment of the hub's detail control id
+/// (`climate.target`, `brightness.level`, `fan.speed`, `cover.position`): the detail page finds the control of the
+/// same kind by it.
+public enum WatchSecondaryKind: String, Hashable {
+  case setpoint, level, speed, position
+
+  public var controlRole: String {
+    switch self {
+    case .setpoint: return "target"
+    case .level: return "level"
+    case .speed: return "speed"
+    case .position: return "position"
+    }
+  }
+
+  /// The native-strings key of the swipe button's label.
+  public var labelKey: String {
+    switch self {
+    case .setpoint: return "watch.tiles.secondarySetpoint"
+    case .level: return "watch.tiles.secondaryLevel"
+    case .speed: return "watch.tiles.secondarySpeed"
+    case .position: return "watch.tiles.secondaryPosition"
+    }
+  }
+}
+
 /// An additional action of a row: the hub's `run` takes `action` and, for a value action, `value`.
 public struct WatchTileExtra: Equatable, Identifiable {
   /// The action of an extra that is not run on the hub: it opens the device's detail page on a continuous control.
@@ -87,16 +113,15 @@ public struct WatchTileExtra: Equatable, Identifiable {
   public let action: String
   public let value: String?
   public let label: String
-  /// For an `openDetail` extra: the position of the control among the tile's continuous secondaries (setpoint, level,
-  /// speed, position), in the order the hub sent them. The detail page focuses its matching continuous control.
-  public let focus: Int?
+  /// For an `openDetail` extra: the kind of the continuous secondary. The detail page focuses the control of that kind.
+  public let focus: WatchSecondaryKind?
 
   public var id: String { value.map { "\(action):\($0)" } ?? action }
 
   /// A button that navigates instead of running: never sent to the hub, never confirmed.
   public var opensDetail: Bool { action == Self.openDetailAction }
 
-  public init(action: String, value: String?, label: String, focus: Int? = nil) {
+  public init(action: String, value: String?, label: String, focus: WatchSecondaryKind? = nil) {
     self.action = action
     self.value = value
     self.label = label
@@ -130,27 +155,29 @@ public struct WatchTile: Equatable, Identifiable {
   public let talk: Bool
 
   /// The additional actions the row offers, read only from `secondary`: one per mode other than the current one, and a
-  /// Stop for a position that can stop. A gated tile and a camera offer none.
-  public func extras(preferredLanguages: [String] = Locale.preferredLanguages) -> [WatchTileExtra] {
+  /// Stop for a position that can stop, and one opener per continuous secondary when `canOpenDetail` (the surface has a
+  /// detail page to open: the detail page's own hero and the long look do not). A gated tile and a camera offer none.
+  public func extras(
+    canOpenDetail: Bool = true, preferredLanguages: [String] = Locale.preferredLanguages
+  ) -> [WatchTileExtra] {
     guard extrasRunnable else { return [] }
-    var focus = 0
-    func opener(_ kind: String) -> [WatchTileExtra] {
-      defer { focus += 1 }
-      let label = NativeText.text("watch.tiles.secondary\(kind)", [:], preferredLanguages: preferredLanguages)
-      return [WatchTileExtra(action: WatchTileExtra.openDetailAction, value: kind.lowercased(), label: label, focus: focus)]
+    func opener(_ kind: WatchSecondaryKind) -> [WatchTileExtra] {
+      guard canOpenDetail else { return [] }
+      let label = NativeText.text(kind.labelKey, [:], preferredLanguages: preferredLanguages)
+      return [WatchTileExtra(action: WatchTileExtra.openDetailAction, value: kind.rawValue, label: label, focus: kind)]
     }
     return secondary.flatMap { control -> [WatchTileExtra] in
       switch control {
       case .modes(let current, let options):
         return options.filter { $0.value != current }.map { WatchTileExtra(action: "setMode", value: $0.value, label: $0.label) }
       case .position(_, let canStop):
-        let open = opener("Position")
+        let open = opener(.position)
         guard canStop else { return open }
         let label = NativeText.text("watch.tiles.stop", [:], preferredLanguages: preferredLanguages)
         return open + [WatchTileExtra(action: "stop", value: nil, label: label)]
-      case .level: return opener("Level")
-      case .speed: return opener("Speed")
-      case .setpoint: return opener("Setpoint")
+      case .level: return opener(.level)
+      case .speed: return opener(.speed)
+      case .setpoint: return opener(.setpoint)
       }
     }
   }
@@ -654,7 +681,7 @@ public enum WatchRowEffect: Equatable {
   /// A camera: its live view.
   case openLive
   /// A continuous secondary's swipe button: the device's detail page, focused on that control.
-  case openDetail(focus: Int?)
+  case openDetail(focus: WatchSecondaryKind?)
 }
 
 /// The phases of every row and each transition between them, so the view model only performs effects:

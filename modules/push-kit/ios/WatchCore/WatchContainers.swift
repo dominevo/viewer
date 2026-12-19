@@ -73,8 +73,8 @@ public enum WatchRoute: Hashable {
   case room(String)
   case container(Int)
   case device(Int)
-  /// The device's page scrolled to its `focus`-th continuous control (a secondary's swipe button).
-  case deviceFocused(Int, focus: Int)
+  /// The device's page scrolled to its control of the `focus` kind (a secondary's swipe button).
+  case deviceFocused(Int, focus: WatchSecondaryKind)
   case linkedDevice(Int)
   case diagnostics
   case walkie
@@ -82,7 +82,10 @@ public enum WatchRoute: Hashable {
   case talk(WalkieTarget)
 
   /// Where a tap on a row's body goes: a container's page when the id is a listed container, else the device's page.
-  public static func opening(_ deviceId: Int, containers: [WatchContainer]) -> WatchRoute {
-    WatchContainers.container(deviceId, in: containers) != nil ? .container(deviceId) : .device(deviceId)
+  /// A `focus` (a secondary's swipe button) lands on the device's page, scrolled to that control; a container has no
+  /// such control, so it still opens its own page.
+  public static func opening(_ deviceId: Int, containers: [WatchContainer], focus: WatchSecondaryKind? = nil) -> WatchRoute {
+    if WatchContainers.container(deviceId, in: containers) != nil { return .container(deviceId) }
+    return focus.map { .deviceFocused(deviceId, focus: $0) } ?? .device(deviceId)
   }
 }
