@@ -46,7 +46,9 @@ public final class WalkieModule: Module {
         case .group(let id): return ["kind": "group", "id": id, "name": entry.name]
         }
       }
-    }.runOnQueue(.main)
+      // No `.runOnQueue`: an `async` closure is a concurrent function, which has none (the build fails); `targets()`
+      // is `@MainActor` and hops on its own.
+    }
 
     // `kind` is `device` (id: the device number as text) or `group` (id: the group id). Resolves once the system
     // accepted the request; the audio follows.
