@@ -34,6 +34,8 @@ export interface ShellBarProps {
   readonly subtitle?: string;
   /** Actions right after Back (a picture's navigation / context). */
   readonly leftActions?: readonly ShellActionDecl[];
+  /** `compact`: the left pill is 20% narrower (`GLASS_BAR_COMPACT`, planning#1374). */
+  readonly leftSegment?: "compact";
   /** The screen's actions, at the right. */
   readonly actions: readonly ShellActionDecl[];
   /**
@@ -60,6 +62,7 @@ export const ShellBar = memo(function ShellBar({
   title,
   subtitle,
   leftActions = [],
+  leftSegment,
   actions,
   overflowActions,
   right,
@@ -103,7 +106,7 @@ export const ShellBar = memo(function ShellBar({
     >
       {leading}
       {leftActions.length > 0 ? (
-        <GlassActionBar testID={`${testID}-left-actions`} items={leftActions} />
+        <GlassActionBar testID={`${testID}-left-actions`} items={leftActions} segment={leftSegment ?? "default"} />
       ) : null}
       {logo}
       {hasTitle ? (

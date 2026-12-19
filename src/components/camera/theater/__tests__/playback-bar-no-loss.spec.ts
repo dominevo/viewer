@@ -31,11 +31,11 @@ describe('no control the legacy bar kept is lost, 230 to 529 pt', () => {
   })
 
   it('a fallback is only ever taken to keep MORE controls than the centred result', () => {
-    // An off-centre row must earn it: centred:false is reported only with the standard button.
+    // An off-centre row must earn it, and steps the button down only inside the ladder (planning#1374).
     for (let width = 230; width <= 529; width++) {
       for (const host of hosts()) {
         const m = playbackBarMetrics(width, host)
-        if (!m.centred) expect(m.button).toBe(36)
+        if (!m.centred) expect([m.button >= 30, m.button <= 36]).toEqual([true, true])
       }
     }
   })

@@ -59,6 +59,8 @@ export interface ShellHeaderSpec {
   readonly form?: "root" | "inner";
   /** Actions drawn at the LEFT, right after Back (a picture's navigation / context). */
   readonly leftActions?: readonly ShellActionDecl[];
+  /** `compact`: the left pill is 20% narrower (`GLASS_BAR_COMPACT`, planning#1374). */
+  readonly leftSegment?: "compact";
   /**
    * `plain`: Back is the bare chevron, not a glass disc. Only the camera detail's bar asks for it:
    * its Back sits beside a glass pill of left actions and keeps the look it had (planning#1302).

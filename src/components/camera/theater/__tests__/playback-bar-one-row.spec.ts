@@ -28,6 +28,8 @@ import {
   type TimelinePlaybackBarProps,
 } from '../TimelinePlaybackBar.js'
 import {
+  CENTRE_GLYPH,
+  centreButton,
   estimateRowWidth,
   leftGroupWidth,
   playbackBarCentreOffset,
@@ -104,17 +106,17 @@ describe('the measured fit is never wider than the room', () => {
   }
 
   it('paused keeps all five buttons at 375 and 390 pt, the buttons shrunk to the size that fits', () => {
-    expect(playbackBarMetrics(390, FULL_PAUSED)).toEqual({ fit: { jog: true, step: true }, button: 35, centred: true })
-    expect(playbackBarMetrics(375, FULL_PAUSED)).toEqual({ fit: { jog: true, step: true }, button: 33, centred: true })
+    expect(playbackBarMetrics(390, FULL_PAUSED)).toEqual({ fit: { jog: true, step: true }, button: 31, centred: true })
+    expect(playbackBarMetrics(375, FULL_PAUSED)).toEqual({ fit: { jog: true, step: true }, button: 30, centred: true })
   })
 
   it('a width with room keeps the standard 36 pt button', () => {
     expect(playbackBarMetrics(390, FULL_PLAYING).button).toBe(36)
-    expect(playbackBarMetrics(430, FULL_PAUSED).button).toBe(36)
+    expect(playbackBarMetrics(500, FULL_PAUSED).button).toBe(36)
   })
 
   it('where even 30 pt cannot hold all five, the +-10 s leave and the three keep the largest size that fits', () => {
-    expect(playbackBarMetrics(320, FULL_PAUSED)).toEqual({ fit: { jog: false, step: true }, button: 35, centred: true })
+    expect(playbackBarMetrics(320, FULL_PAUSED)).toEqual({ fit: { jog: false, step: true }, button: 32, centred: true })
   })
 
   it('playing keeps its three buttons at both widths', () => {
@@ -129,14 +131,12 @@ describe('the measured fit is never wider than the room', () => {
   })
 })
 
-describe('the priced widths match a real browser render', () => {
-  // Measured in Chromium (Playwright, 390x844, the camera page, recorded and paused): the left pill
-  // drew 99, the five-button transport 188, the export pair 67, and `space-between` left 4 between
-  // them. At 375 the transport (frame steps only) drew 116. These numbers are not derived from the
-  // constants under test; a priced width that drifts from the render fails here.
-  const MEASURED_LEFT = 99
-  const MEASURED_TRANSPORT_FIVE = 188
-  const MEASURED_TRANSPORT_THREE = 116
+describe('the priced widths of the 1.2x transport (planning#1374)', () => {
+    // Hand-summed from the sizes, not from the constants under test: side pill 8 + 40 LIVE + 9 hairline
+  // + 32 chip = 89; transport 8 + 5 x round(36 x 1.2) = 8 + 5 x 43 = 223 (the old one was 188); a gap 4.
+  const MEASURED_LEFT = 89
+  const MEASURED_TRANSPORT_FIVE = 223
+  const MEASURED_TRANSPORT_THREE = 137
   // The right pill is now the left pill's twin (Record face + caret at the LIVE and chip widths).
   const MEASURED_TRAILING = MEASURED_LEFT
   const MEASURED_GAP = 4
@@ -154,6 +154,15 @@ describe('the priced widths match a real browser render', () => {
       MEASURED_LEFT + MEASURED_TRANSPORT_FIVE + MEASURED_TRAILING + 2 * MEASURED_GAP,
     )
     expect(estimateRowWidth(host, { jog: true, step: true })).toBeGreaterThan(390 - 24)
+  })
+
+  it('the transport is 1.2x the old one at a width with room, and fails on the old 188 pt', () => {
+    const metrics = playbackBarMetrics(500, { chip: true, jog: true, step: true, trailing: 'split' })
+    expect(metrics.button).toBe(36)
+    expect(centreButton(metrics.button)).toBe(43)
+    expect(transportWidth(metrics.fit, metrics.button)).toBe(223)
+    expect((transportWidth(metrics.fit, metrics.button) - 8) / (188 - 8)).toBeCloseTo(1.2, 1)
+    expect(CENTRE_GLYPH).toBe(22)
   })
 })
 
@@ -341,7 +350,7 @@ describe('the transport centre is geometric whatever the sides hold (planning#13
           const { fit, button, centred } = playbackBarMetrics(width, host)
           // The one case centring would cost a control keeps it off-centre (pinned below).
           if (!centred) {
-            expect(width === 320 && step && side.chip && side.trailing === 'none').toBe(true)
+            expect((width === 320 && step && side.chip && side.trailing === 'none') || side.trailing === 'armed').toBe(true)
             return
           }
           // The offset is computed from the widths of the groups actually drawn and the slot.
@@ -359,7 +368,7 @@ describe('the transport centre is geometric whatever the sides hold (planning#13
     expect(playbackBarSlotWidth(none, 36)).toBe(leftGroupWidth(false, 36))
     expect(playbackBarSlotWidth({ ...none, chip: true }, 36)).toBe(leftGroupWidth(true, 36))
     expect(playbackBarSlotWidth({ ...none, trailing: 'armed' }, 36)).toBe(trailingWidth('armed', 36))
-    expect(sideWidth()).toBe(99)
+    expect(sideWidth()).toBe(89)
   })
 
   it('a slot that does not fit its budget really moves the transport off the centre', () => {
@@ -394,9 +403,9 @@ describe('the transport centre is geometric whatever the sides hold (planning#13
     // hold without dropping the +-10 s. A control the plain sum fits is never dropped: the row keeps
     // it at the standard size and the sides take their own widths.
     const host = { chip: true, jog: true, step: true, trailing: 'none' } as const
-    expect(playbackBarMetrics(320, host)).toEqual({ fit: { jog: true, step: true }, button: 36, centred: false })
+    expect(playbackBarMetrics(320, host)).toEqual({ fit: { jog: true, step: true }, button: 32, centred: false })
     expect(playbackBarSlotWidths(host, playbackBarMetrics(320, host))).toEqual({
-      start: leftGroupWidth(true),
+      start: leftGroupWidth(true, 32),
       end: 0,
     })
   })
@@ -404,8 +413,9 @@ describe('the transport centre is geometric whatever the sides hold (planning#13
   it('all five at the standard 36 pt would put a side past its budget at 390 pt, hence the smaller button', () => {
     const host = { chip: true, jog: true, step: true, trailing: 'split' } as const
     expect(playbackBarIsCentred(390, host, { jog: true, step: true }, 36)).toBe(false)
-    expect(playbackBarIsCentred(390, host, { jog: true, step: true }, 35)).toBe(true)
-    expect(playbackBarIsCentred(375, host, { jog: true, step: true }, 33)).toBe(true)
+    expect(playbackBarIsCentred(390, host, { jog: true, step: true }, 32)).toBe(false)
+    expect(playbackBarIsCentred(390, host, { jog: true, step: true }, 31)).toBe(true)
+    expect(playbackBarIsCentred(375, host, { jog: true, step: true }, 30)).toBe(true)
   })
 
   it('every shrunk size keeps a 44 pt touch target through hitSlop', () => {

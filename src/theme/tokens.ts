@@ -243,6 +243,13 @@ export const GLASS_BAR = {
   divider: { height: 16, marginX: SPACING.sm },
 } as const
 
+/**
+ * The camera header's LEFT pill (‹ date › + camera switch), 20% narrower than the default
+ * segments so the actions at the right keep their room (planning#1374): 44 -> 32 per segment,
+ * the date word's side padding 8 -> 5. The 44 pt hit comes back through slop.
+ */
+export const GLASS_BAR_COMPACT = { segment: 32, captionPadX: 5 } as const
+
 /** The width of one segment of a bar `height` tall: the 44 pt hit, or the dense `height - 4`. */
 export function glassBarSegment(height: number, dense: boolean): number {
   return dense ? height - GLASS_BAR.denseInset : GLASS_BAR.segment

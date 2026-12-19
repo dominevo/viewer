@@ -145,7 +145,7 @@ describe('left glass pill (planning#1294): ‹ date › camera share one pill', 
     const base = { ...PHONE, available: 1000, left: FOUR, actions: RIGHT.slice(0, 1), rightWidth: 0, pill: true }
     const loose = fitBarActions(base)
     const glass = fitBarActions({ ...base, leftPill: true })
-    const segments = FOUR.map(glassSegmentWidth).reduce((a, b) => a + b, 0)
+    const segments = FOUR.map((a) => glassSegmentWidth(a)).reduce((a, b) => a + b, 0)
     const looseSegments = FOUR.map(actionWidth).reduce((a, b) => a + b, 0)
     expect(glass.used - loose.used).toBe(
       segments - looseSegments - 3 * BAR_TIGHT_GAP + 2 * GLASS_ACTION_BAR_PADDING + GLASS_BAR_EDGE,

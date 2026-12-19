@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { fitBarActions } from '../../../../shell/bar-fit.js'
+import { fitBarActions, glassSegmentWidth } from '../../../../shell/bar-fit.js'
 import type { ShellActionDecl } from '../../../../shell/shell-frame-types.js'
 import { Calendar } from '../../../../lib/icons.js'
 import { SPACING } from '../../../../theme/tokens.js'
@@ -283,5 +283,61 @@ describe('both glass pills never exceed the line (planning#1294)', () => {
     const loose = fitCameraBar(input)
     const glass = fitCameraBar({ ...input, leftPill: true })
     expect(glass.fit.used).not.toBe(loose.fit.used)
+  })
+})
+
+describe('the compact left pill gives its room to the right-hand actions (planning#1374)', () => {
+  const FULL_LEFT = [
+    decl('dayPrev'),
+    { ...decl('date'), appearance: 'pill' as const },
+    decl('dayNext'),
+    CAMERA,
+  ]
+  const run = (width: number, badges: number, leftCompact: boolean) =>
+    fitCameraBar({
+      available: width - 2 * SPACING.lg,
+      left: FULL_LEFT,
+      actions: ACTIONS,
+      qualityLabel: 'HD',
+      rightWidth: rightWidthOf(badges),
+      compactCaption: '7',
+      dayCaption: '7',
+      pill: true,
+      leftPill: true,
+      ...(leftCompact ? { leftCompact } : {}),
+    })
+  const leftPillWidth = (leftCompact: boolean): number =>
+    FULL_LEFT.reduce((sum, a) => sum + glassSegmentWidth(a.id === 'date' ? { ...a, caption: '7' } : a, leftCompact), 0)
+
+  it('the left pill is 20% narrower at its segments (178 -> 136 pt of segments with the day number)', () => {
+    expect(leftPillWidth(false)).toBe(178)
+    expect(leftPillWidth(true)).toBe(136)
+    expect(leftPillWidth(true) / leftPillWidth(false)).toBeLessThanOrEqual(0.8)
+  })
+
+  it('390 pt, two badges: linked now stays flat where the old left pill pushed everything behind the menu', () => {
+    const old = run(390, 2, false)
+    const now = run(390, 2, true)
+    expect(old.fit.inline.map((a) => a.id)).toEqual([])
+    expect(now.fit.inline.map((a) => a.id)).toEqual(['linked'])
+    // PTZ needs 44 more points than the room left: it stays the next to leave, never before linked.
+    expect(now.fit.overflow.map((a) => a.id)).toEqual(['ptz', 'settings', 'quality'])
+    expect(now.fit.used).toBeLessThanOrEqual(390 - 2 * SPACING.lg)
+  })
+
+  it('390 pt, no badge: linked AND ptz stay flat; the old pill kept only linked', () => {
+    expect(run(390, 0, false).fit.inline.map((a) => a.id)).toEqual(['linked'])
+    expect(run(390, 0, true).fit.inline.map((a) => a.id)).toEqual(['linked', 'ptz'])
+  })
+
+  it('never keeps a lower priority flat while a higher one leaves, at any width', () => {
+    const rank: Record<string, number> = { linked: 4, ptz: 3, quality: 2, settings: 1 }
+    for (let width = 320; width <= 430; width += 5) {
+      for (const badges of [0, 1, 2, 3]) {
+        const { fit } = run(width, badges, true)
+        const lowestKept = Math.min(...fit.inline.map((a) => rank[a.id] ?? 0), 9)
+        for (const gone of fit.overflow) expect(rank[gone.id] ?? 0, `${width}/${badges}`).toBeLessThanOrEqual(lowestKept)
+      }
+    }
   })
 })

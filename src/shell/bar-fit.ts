@@ -16,7 +16,7 @@ import {
   GLASS_CAPTIONED_GAP,
   GLASS_CAPTIONED_PADDING,
 } from "../components/camera-card-metrics.js";
-import { GLASS_BAR, SPACING } from "../theme/tokens.js";
+import { GLASS_BAR, GLASS_BAR_COMPACT, SPACING } from "../theme/tokens.js";
 import type { ShellActionDecl } from "./shell-frame-types.js";
 
 /** One bar button: the 44 pt platform touch floor (planning#1197). */
@@ -76,6 +76,8 @@ export interface BarFitInput {
   readonly pill?: boolean;
   /** The left actions share ONE glass pill too (planning#1294). */
   readonly leftPill?: boolean;
+  /** The left pill is drawn compact (`GLASS_BAR_COMPACT`, planning#1374). */
+  readonly leftCompact?: boolean;
 }
 
 export interface BarFit {
@@ -90,11 +92,13 @@ const PILL_CHROME_X = 2 * GLASS_BAR.padX + GLASS_BAR.edge;
 const PILL_BADGES_INSET = 2 * SPACING.sm;
 
 /** A segment of the LEFT glass pill: the 44 pt hit, or its glyph and word when it carries a caption. */
-export function glassSegmentWidth(action: ShellActionDecl): number {
-  if (action.caption === undefined) return CARD_ACTION_WIDTH;
+export function glassSegmentWidth(action: ShellActionDecl, compact = false): number {
+  const segment = compact ? GLASS_BAR_COMPACT.segment : CARD_ACTION_WIDTH;
+  const padding = compact ? GLASS_BAR_COMPACT.captionPadX : GLASS_CAPTIONED_PADDING;
+  if (action.caption === undefined) return segment;
   const text = action.caption.length * CAPTION_CHAR_PX;
   const glyph = action.appearance === "badge" ? 0 : CARD_ACTION_GLYPH + GLASS_CAPTIONED_GAP;
-  return Math.max(CARD_ACTION_WIDTH, 2 * GLASS_CAPTIONED_PADDING + glyph + text);
+  return Math.max(segment, 2 * padding + glyph + text);
 }
 
 /** What the bar needs in a row, spacer included at its 0 minimum. */
@@ -105,11 +109,12 @@ export function barWidth(
   rightWidth: number,
   pill = false,
   leftPill = false,
+  leftCompact = false,
 ): number {
   if (pill) {
     const leftGroup =
       leftPill && left.length > 0
-        ? [left.map(glassSegmentWidth).reduce((sum, w) => sum + w, 0) + PILL_CHROME_X]
+        ? [left.map((a) => glassSegmentWidth(a, leftCompact)).reduce((sum, w) => sum + w, 0) + PILL_CHROME_X]
         : left.map(actionWidth);
     const leading = [BACK_WIDTH, ...leftGroup];
     const group = [
@@ -145,18 +150,19 @@ export function fitBarActions(input: BarFitInput): BarFit {
   const { available, left, actions, rightWidth } = input;
   const pill = input.pill === true;
   const leftPill = input.leftPill === true;
+  const leftCompact = input.leftCompact === true;
   const pinned = input.pinned ?? [];
   let inline = actions;
   while (
     inline.length > 0 &&
-    barWidth(left, inline, inline.length < actions.length || pinned.length > 0, rightWidth, pill, leftPill) >
+    barWidth(left, inline, inline.length < actions.length || pinned.length > 0, rightWidth, pill, leftPill, leftCompact) >
       available
   ) {
     inline = dropLowest(inline);
   }
   // The menu lists what moved in the order the bar declared it, then what is pinned there.
   const overflow = [...actions.filter((a) => !inline.includes(a)), ...pinned];
-  return { inline, overflow, used: barWidth(left, inline, overflow.length > 0, rightWidth, pill, leftPill) };
+  return { inline, overflow, used: barWidth(left, inline, overflow.length > 0, rightWidth, pill, leftPill, leftCompact) };
 }
 
 /** The title keeps at least this much room before an action moves behind `⋯`. */

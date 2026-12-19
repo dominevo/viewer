@@ -67,7 +67,9 @@ import { GlassSurface } from '../../ui/GlassSurface.js'
 import { playbackBarLayout } from './timeline-layout.js'
 import {
   BAR_BUTTON,
-  BAR_GLYPH,
+  CENTRE_GLYPH,
+  centreButton,
+  centreGroupHeight,
   chipSegmentWidth,
   EXPORT_CARET,
   EXPORT_FACE,
@@ -325,7 +327,7 @@ export const JOG_BADGE_TEST_ID = 'playback-bar-jog-badge'
 export const JOG_LEVEL_OPTION_TEST_ID = 'playback-bar-jog-level-option'
 
 /** The digit's size follows the bar glyph it sits in (0.42x, at least 8 pt). */
-const JOG_BADGE_FONT = jogBadgeFontSize(BAR_GLYPH)
+const JOG_BADGE_FONT = jogBadgeFontSize(CENTRE_GLYPH)
 
 /** The spoken span of each level (menu rows and the jog buttons' labels). */
 const JOG_SPAN_KEYS: Readonly<Record<JogLevelMs, string>> = {
@@ -466,7 +468,7 @@ export function TimelinePlaybackBar({
   const exportCaretWidth = metrics.centred ? chipWidth : EXPORT_CARET
   const slots = playbackBarSlotWidths(barHost, metrics)
   /** A shrunk segment still reaches the 44 pt hit target through slop. */
-  const segmentSlop = Math.ceil((44 - button) / 2)
+  const segmentSlop = Math.ceil((44 - centreButton(button)) / 2)
   const showJog = layout.showJog && fit.jog
   const showStep = layout.showStep && fit.step
   const gutter = playbackBarGutter(barWidth)
@@ -522,10 +524,12 @@ export function TimelinePlaybackBar({
       ? t('v2.streamBar.play')
       : t('v2.streamBar.pause')
 
+  // The transport is drawn 20% over the side pills (planning#1374).
+  const transportButton = centreButton(button)
   const buttonBox = {
-    width: button,
-    height: button,
-    borderRadius: button / 2,
+    width: transportButton,
+    height: transportButton,
+    borderRadius: transportButton / 2,
   }
   const playBox = buttonBox
 
@@ -995,7 +999,7 @@ export function TimelinePlaybackBar({
               })
         }
       >
-        <Glyph size={BAR_GLYPH} color={colors.foreground} />
+        <Glyph size={CENTRE_GLYPH} color={colors.foreground} />
         {clip ? null : (
           <View pointerEvents="none" style={styles.jogBadgeBox}>
             <Text testID={JOG_BADGE_TEST_ID} style={[styles.jogBadge, TABULAR, { color: colors.foreground, fontSize: JOG_BADGE_FONT, lineHeight: JOG_BADGE_FONT + 2 }]}>
@@ -1023,9 +1027,9 @@ export function TimelinePlaybackBar({
         hint={disabled ? t('v2.playback.stepBackUnavailable') : undefined}
       >
         {back ? (
-          <StepBack size={BAR_GLYPH} color={colors.foreground} />
+          <StepBack size={CENTRE_GLYPH} color={colors.foreground} />
         ) : (
-          <StepForward size={BAR_GLYPH} color={colors.foreground} />
+          <StepForward size={CENTRE_GLYPH} color={colors.foreground} />
         )}
       </GlassPressable>
     )
@@ -1043,34 +1047,35 @@ export function TimelinePlaybackBar({
         }}
         disabled={scrubbing}
         style={[styles.centred, playBox, { backgroundColor: colors.primary }]}
-        hitSlop={hitSlopFor(button)}
+        hitSlop={hitSlopFor(transportButton)}
         accessibilityRole="button"
         accessibilityState={{ disabled: scrubbing }}
         accessibilityLabel={primaryLabel}
       >
         {scrubDirection === 'forward' ? (
-          <FastForward size={BAR_GLYPH} color={colors.primaryForeground} fill={colors.primaryForeground} />
+          <FastForward size={CENTRE_GLYPH} color={colors.primaryForeground} fill={colors.primaryForeground} />
         ) : scrubDirection === 'backward' ? (
-          <Rewind size={BAR_GLYPH} color={colors.primaryForeground} fill={colors.primaryForeground} />
+          <Rewind size={CENTRE_GLYPH} color={colors.primaryForeground} fill={colors.primaryForeground} />
         ) : paused ? (
-          <Play size={BAR_GLYPH} color={colors.primaryForeground} fill={colors.primaryForeground} />
+          <Play size={CENTRE_GLYPH} color={colors.primaryForeground} fill={colors.primaryForeground} />
         ) : (
-          <Pause size={BAR_GLYPH} color={colors.primaryForeground} fill={colors.primaryForeground} />
+          <Pause size={CENTRE_GLYPH} color={colors.primaryForeground} fill={colors.primaryForeground} />
         )}
       </Pressable>
       {loading || faulted ? (
         // AROUND the button, not inside it and not beside it. A FAILING stream
         // rings the same button in the danger colour; the reason and the retry
         // live in the fault notice docked under this bar.
-        <TransportSpinnerRing size={button} color={faulted ? colors.danger : colors.primary} />
+        <TransportSpinnerRing size={transportButton} color={faulted ? colors.danger : colors.primary} />
       ) : null}
     </View>
   )
 
   // ONE glass pill: the jog outside, the frame steps either side of Play.
+  const centreHeight = centreGroupHeight(button)
   const centreEl = (
-    <View style={[styles.group, { height: GROUP_HEIGHT, borderRadius: GROUP_RADIUS }]}>
-      <GlassSurface fill radius={GROUP_RADIUS} pointerEvents="none" />
+    <View style={[styles.group, { height: centreHeight, borderRadius: centreHeight / 2 }]}>
+      <GlassSurface fill radius={centreHeight / 2} pointerEvents="none" />
       {showJog ? jogButton('back') : null}
       {showStep ? stepButton(-1) : null}
       {playButton}

@@ -53,9 +53,25 @@ export const BAR_GUTTER_NARROW = SPACING.md
 export const BAR_GROUP_GAP = SPACING.sm
 
 /** The LIVE segment of the left group (word + lock), fixed so it can be priced. */
-export const LIVE_SEGMENT = 44
+export const LIVE_SEGMENT = 40
 /** The speed-over-quality chip segment of the left group. */
-export const CHIP_SEGMENT = 38
+export const CHIP_SEGMENT = 32
+
+/** The centred transport is drawn this much bigger than the side pills (planning#1374). */
+export const CENTRE_SCALE = 1.2
+
+/** The transport button (and play disc) at a ladder size: 20% over the side segment. */
+export function centreButton(button: number = BAR_BUTTON): number {
+  return Math.round(button * CENTRE_SCALE)
+}
+
+/** The transport's glyph: the bar glyph, 20% bigger. */
+export const CENTRE_GLYPH = Math.round(BAR_GLYPH * CENTRE_SCALE)
+
+/** The transport pill's height: its buttons plus the same inset the side pills carry. */
+export function centreGroupHeight(button: number = BAR_BUTTON): number {
+  return centreButton(button) + (BAR_GROUP_HEIGHT - BAR_BUTTON)
+}
 /** A hairline between two sub-groups of a pill, with its margins (`GLASS_BAR.divider`). */
 export const SEGMENT_DIVIDER = 1 + 2 * GLASS_BAR.divider.marginX
 
@@ -140,7 +156,7 @@ export function leftGroupWidth(chip: boolean, button: number = BAR_BUTTON): numb
 /** The transport: ONE pill holding play, the frame steps either side and the jog outside them. */
 export function transportWidth(fit: PlaybackBarFit, button: number = BAR_BUTTON): number {
   const segments = 1 + (fit.step ? 2 : 0) + (fit.jog ? 2 : 0)
-  return 2 * BAR_GROUP_PAD + segments * button
+  return 2 * BAR_GROUP_PAD + segments * centreButton(button)
 }
 
 /** The trailing group. */
@@ -291,10 +307,15 @@ export function playbackBarMetrics(width: number, host: PlaybackBarHost): Playba
   // Never drop a control the plain sum still fits: whenever it keeps MORE than the centred result,
   // keep them at the standard size with the compact pills and let the sides sit at their own widths
   // (the transport is then off-centre).
-  const plain =
-    ladder.find((rung) => estimateRowWidth(host, rung, BAR_BUTTON, true) <= playbackBarRoom(width)) ?? floor
-  if (keptControls(plain) <= keptControls(centred.fit)) return centred
-  return { fit: plain, button: BAR_BUTTON, centred: false }
+  // The 20% bigger transport (planning#1374) costs room, so the plain fit also steps the button down.
+  const room = playbackBarRoom(width)
+  for (const rung of ladder) {
+    if (keptControls(rung) <= keptControls(centred.fit)) break
+    for (let button = BAR_BUTTON; button >= BAR_BUTTON_MIN; button--) {
+      if (estimateRowWidth(host, rung, button, true) <= room) return { fit: rung, button, centred: false }
+    }
+  }
+  return centred
 }
 
 function centredMetrics(

@@ -13,7 +13,7 @@ import { StyleSheet, Text, View, type GestureResponderEvent, type ViewInstance }
 
 import type { LucideIcon } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
-import { GLASS_BAR, glassBarSegment, RADIUS, SPACING, TYPOGRAPHY, withAlpha } from '../../theme/tokens.js'
+import { GLASS_BAR, GLASS_BAR_COMPACT, glassBarSegment, RADIUS, SPACING, TYPOGRAPHY, withAlpha } from '../../theme/tokens.js'
 import { GlassPressable } from './GlassButton.js'
 import { GlassSurface } from './GlassSurface.js'
 
@@ -98,9 +98,9 @@ export interface GlassActionBarProps {
   readonly testID?: string
   /**
    * `dense`: the segments are `height - 4` wide (36), the timeline's rows; the 44 pt hit stays
-   * through slop. Default: the 44 pt segment.
+   * through slop. `compact`: the camera header's left pill (`GLASS_BAR_COMPACT`). Default: the 44 pt segment.
    */
-  readonly segment?: 'default' | 'dense'
+  readonly segment?: 'default' | 'dense' | 'compact'
   /** The bar's height; default `GLASS_BAR.height`. Only a row that compacts to fit passes another. */
   readonly height?: number
   /** `bar` = the darker wash (a pill over video), `dense` = the wash under native glass (a pill under a fade). */
@@ -122,8 +122,11 @@ export function GlassActionBar({
   flush = false,
 }: GlassActionBarProps): React.JSX.Element {
   const { colors } = useTheme()
-  const segmentWidth = glassBarSegment(height, segment === 'dense')
-  const slop = Math.max(0, Math.ceil((GLASS_BAR.segment - height) / 2))
+  const compact = segment === 'compact'
+  const segmentWidth = compact ? GLASS_BAR_COMPACT.segment : glassBarSegment(height, segment === 'dense')
+  const captionPad = compact ? { paddingHorizontal: GLASS_BAR_COMPACT.captionPadX } : null
+  // A compact segment is 12 pt short of the 44 pt hit: slop reclaims 4 per side (the neighbour's reaches the rest).
+  const slop = Math.max(compact ? 4 : 0, Math.ceil((GLASS_BAR.segment - height) / 2))
   // The pill's own box is the bar's height, stated on the OUTER box. Left to the content, the native
   // glass view (`flexGrow: 1`) grows to whatever height its parent offers: in the camera header that
   // was the 52 pt bar row, so the pill drew ~52 pt with its segments stuck to the top (planning#1294).
@@ -161,7 +164,7 @@ export function GlassActionBar({
               testID={item.testID}
               hitSlop={slop}
               hint={item.hint}
-              style={[item.caption === undefined ? styles.segment : styles.captioned, { height }, active ? { backgroundColor: item.activeTint ?? withAlpha(colors.primary, 0.3), borderRadius: RADIUS.pill } : null, item.caption === undefined ? { width: segmentWidth } : { minWidth: segmentWidth }, item.disabled === true ? styles.disabled : null]}
+              style={[item.caption === undefined ? styles.segment : styles.captioned, { height }, active ? { backgroundColor: item.activeTint ?? withAlpha(colors.primary, 0.3), borderRadius: RADIUS.pill } : null, item.caption === undefined ? { width: segmentWidth } : [{ minWidth: segmentWidth }, captionPad], item.disabled === true ? styles.disabled : null]}
               onPress={item.onPress}
             >
               {wordOnly ? null : (item.glyph ?? (Icon === undefined ? null : <Icon size={GLASS_BAR.glyph} color={tone} />))}

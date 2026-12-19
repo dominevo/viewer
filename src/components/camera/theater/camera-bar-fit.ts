@@ -32,6 +32,8 @@ export interface CameraBarFitInput {
   readonly pill?: boolean
   /** The left actions share one glass pill too (planning#1294). */
   readonly leftPill?: boolean
+  /** The left pill is drawn compact (`GLASS_BAR_COMPACT`, planning#1374). */
+  readonly leftCompact?: boolean
 }
 
 export interface CameraBarLayout {
@@ -49,13 +51,13 @@ function withDateCaption(left: readonly ShellActionDecl[], caption: string): rea
 }
 
 function layout(input: CameraBarFitInput, caption: string): CameraBarLayout {
-  const { available, actions, qualityLabel, rightWidth, pinned, pill, leftPill } = input
+  const { available, actions, qualityLabel, rightWidth, pinned, pill, leftPill, leftCompact } = input
   const left = withDateCaption(input.left, caption)
   const captioned = actions.map((a) =>
     a.id === 'quality' && qualityLabel !== undefined ? { ...a, caption: qualityLabel } : a,
   )
   const run = (leftNow: readonly ShellActionDecl[]): BarFit =>
-    fitBarActions({ available, left: leftNow, actions: captioned, rightWidth, ...(pinned === undefined ? {} : { pinned }), ...(pill === true ? { pill } : {}), ...(leftPill === true ? { leftPill } : {}) })
+    fitBarActions({ available, left: leftNow, actions: captioned, rightWidth, ...(pinned === undefined ? {} : { pinned }), ...(pill === true ? { pill } : {}), ...(leftPill === true ? { leftPill } : {}), ...(leftCompact === true ? { leftCompact } : {}) })
   const fit = run(left)
   if (fit.used <= available) return { fit, left, dateCaption: caption }
   const bare = left.filter((a) => !DAY_ARROW_IDS.includes(a.id))

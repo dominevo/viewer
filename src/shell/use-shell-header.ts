@@ -20,6 +20,7 @@ export function sameSpec(a: ShellHeaderSpec, b: ShellHeaderSpec): boolean {
     a.overlay === b.overlay &&
     a.form === b.form &&
     a.leftActions === b.leftActions &&
+    a.leftSegment === b.leftSegment &&
     a.backStyle === b.backStyle &&
     a.actions === b.actions &&
     a.overflowActions === b.overflowActions &&
