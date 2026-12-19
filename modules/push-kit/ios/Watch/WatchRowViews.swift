@@ -214,29 +214,36 @@ struct TileRow: View {
     }
   }
 
-  /// The generic device row (planning#1350): the category-coloured icon beside the whole name, which wraps and is never
-  /// cut; under it the state on the left and the primary action on the right. A tap on the name or the state opens the
-  /// device's page; the action is its own button.
+  /// The generic device row (planning#1350): the category-coloured icon beside the whole name, which takes the FULL row
+  /// width, wraps and is never cut; under it the state on the left and the primary action on the right. A tap on the
+  /// name or the state opens the device's page; the action is its own button.
   @ViewBuilder private func deviceLines(_ look: WatchRowLook) -> some View {
     let pair = WatchTilePalette.role(of: tile).fillPair(in: WatchPalette.palette)
-    let lines = VStack(alignment: .leading, spacing: 4) {
-      HStack(alignment: .top, spacing: 8) {
-        Image(systemName: TileSymbol.name(for: tile.kind)).font(.caption.weight(.semibold))
-          .foregroundStyle(WatchPalette.color(pair.on)).frame(width: 26, height: 26)
-          .background(WatchPalette.color(pair.fill), in: Circle())
-          .accessibilityHidden(true)
-        Text(store.displayName(tile)).font(.footnote.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-      }
-      Text(look.line).font(.caption2).foregroundStyle(TileTone.color(look.tone)).lineLimit(1)
+    let name = HStack(alignment: .top, spacing: 8) {
+      Image(systemName: TileSymbol.name(for: tile.kind)).font(.caption.weight(.semibold))
+        .foregroundStyle(WatchPalette.color(pair.on)).frame(width: 26, height: 26)
+        .background(WatchPalette.color(pair.fill), in: Circle())
+        .accessibilityHidden(true)
+      Text(store.displayName(tile)).font(.footnote.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
-    HStack(alignment: .bottom, spacing: 6) {
-      if case .device = tile.ref, let open = controller.onOpenDetail {
-        Button { open(tile) } label: { lines }.buttonStyle(.plain)
-      } else {
-        lines
+    let state = Text(look.line).font(.caption2).foregroundStyle(TileTone.color(look.tone)).lineLimit(1)
+    VStack(alignment: .leading, spacing: 4) {
+      openingDetail(name)
+      HStack(alignment: .center, spacing: 6) {
+        openingDetail(state)
+        Spacer(minLength: 2)
+        pill(look.pill)
       }
-      Spacer(minLength: 2)
-      pill(look.pill)
+    }
+  }
+
+  /// `content` as a tap that opens the device's page, when the row has one.
+  @ViewBuilder private func openingDetail<Content: View>(_ content: Content) -> some View {
+    if case .device = tile.ref, let open = controller.onOpenDetail {
+      Button { open(tile) } label: { content }.buttonStyle(.plain)
+    } else {
+      content
     }
   }
 
