@@ -90,8 +90,16 @@ public enum WatchRoute: Hashable {
   /// Where a tap on a row's body goes: a container's page when the id is a listed container, else the device's page.
   /// A `focus` (a secondary's swipe button) lands on the device's page, scrolled to that control; a container has no
   /// such control, so it still opens its own page.
-  public static func opening(_ deviceId: Int, containers: [WatchContainer], focus: WatchSecondaryKind? = nil) -> WatchRoute {
-    if WatchContainers.container(deviceId, in: containers) != nil { return .container(deviceId) }
+  ///
+  /// `current`: the page the tap came from. The hero of a container page can be the container itself (the hub named no
+  /// primary child), and its name must then open the DEVICE's page, not the container page it is already on
+  /// (planning#1382).
+  public static func opening(
+    _ deviceId: Int, containers: [WatchContainer], focus: WatchSecondaryKind? = nil, from current: WatchRoute? = nil
+  ) -> WatchRoute {
+    if current != .container(deviceId), WatchContainers.container(deviceId, in: containers) != nil {
+      return .container(deviceId)
+    }
     return focus.map { .deviceFocused(deviceId, focus: $0) } ?? .device(deviceId)
   }
 }

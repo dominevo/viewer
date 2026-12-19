@@ -10,6 +10,14 @@ describe('the native palette generator', () => {
     for (const token of TOKENS) expect(palettes.dark.has(token) && palettes.light.has(token)).toBe(true)
   })
 
+  it('carries foregroundSubtle, the ring of a muted or dashed watch glyph (planning#1382)', () => {
+    expect(TOKENS).toContain('foregroundSubtle')
+    const palettes = readPalettes()
+    expect(palettes.dark.get('foregroundSubtle')).toBe('#78716c')
+    expect(expectedSource(palettes)).toContain('public let foregroundSubtle: PaletteColor')
+    expect(expectedSource(palettes)).toContain('foregroundSubtle: PaletteColor(0x78716c)')
+  })
+
   it('refuses a token that is missing or not an opaque #rrggbb', () => {
     const source = "const dark: ColorTokens = {\n  background: '#0c0a09',\n  scrim: '#00000099',\n}\nconst light: ColorTokens = {\n}\n"
     expect([...readMode(source, 'dark').keys()]).toEqual(['background'])

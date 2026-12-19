@@ -122,6 +122,11 @@ struct TileRow: View {
   var favourites: WatchFavouritesModel?
   /// The page's refresh epoch: given, a camera row draws the hub's held frame; nil (the long look) keeps the symbol.
   var thumbnailEpoch: Int?
+  /// The row as a page's top (planning#1382): the big glyph over the whole name and the state, centred. It is the same
+  /// row otherwise: the glyph is the primary action, a tap on the name opens the detail, and with `favourites` the
+  /// swipes, the menu and the More sheet offer the extras and the favourite.
+  var hero = false
+  static let heroSide: CGFloat = 64
   @State private var showingMore = false
   /// The extra picked in the More sheet, run when that sheet has dismissed.
   @State private var pickedExtra: WatchTileExtra?
@@ -233,15 +238,26 @@ struct TileRow: View {
   /// full width left over, wraps and is never cut, and the state under it. A tap on the name or the state opens the
   /// device's page. There is no text pill: the glyph is the button.
   @ViewBuilder private func deviceLines(_ look: WatchRowLook) -> some View {
-    HStack(alignment: .center, spacing: 8) {
-      TileGlyphButton(controller: controller, tile: tile)
-      openingDetail(
-        VStack(alignment: .leading, spacing: 2) {
-          Text(store.displayName(tile)).font(.footnote.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-          Text(look.line).font(.caption2).foregroundStyle(WatchPalette.tone(look.tone)).lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading))
+    let alignment: HorizontalAlignment = hero ? .center : .leading
+    let text = openingDetail(
+      VStack(alignment: alignment, spacing: 2) {
+        Text(store.displayName(tile)).font(.footnote.weight(.semibold)).multilineTextAlignment(hero ? .center : .leading)
+          .fixedSize(horizontal: false, vertical: true)
+        Text(look.line).font(.caption2).foregroundStyle(WatchPalette.tone(look.tone)).lineLimit(2)
+          .multilineTextAlignment(hero ? .center : .leading).fixedSize(horizontal: false, vertical: true)
+      }
+      .frame(maxWidth: .infinity, alignment: hero ? .center : .leading))
+    if hero {
+      VStack(spacing: 4) {
+        TileGlyphButton(controller: controller, tile: tile, side: Self.heroSide)
+        text
+      }
+      .frame(maxWidth: .infinity)
+    } else {
+      HStack(alignment: .center, spacing: 8) {
+        TileGlyphButton(controller: controller, tile: tile)
+        text
+      }
     }
   }
 
@@ -287,31 +303,6 @@ struct TileGlyphButton: View {
     } else {
       glyph.accessibilityHidden(true)
     }
-  }
-}
-
-/// The detail page's top (planning#1382): the big glyph (a tap is the primary action), the whole name, the state, and
-/// the phone hint when the action needs the iPhone. The page's own controls come under it.
-struct TileHero: View {
-  @ObservedObject var controller: WatchRowController
-  @ObservedObject private var store = WatchFavouritesModel.shared
-  let tile: WatchTile
-  static let side: CGFloat = 64
-
-  var body: some View {
-    let look = WatchRowText.look(of: tile, phase: controller.phase(of: tile))
-    VStack(spacing: 4) {
-      TileGlyphButton(controller: controller, tile: tile, side: Self.side)
-      Text(store.displayName(tile)).font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-      Text(look.line).font(.caption2).foregroundStyle(WatchPalette.tone(look.tone)).multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-      if controller.phoneHint == tile.id {
-        Text(WatchRowText.text(.openOnPhone)).font(.caption2).foregroundStyle(WatchPalette.muted)
-      }
-    }
-    .frame(maxWidth: .infinity)
-    .padding(.vertical, 4)
   }
 }
 

@@ -33,7 +33,7 @@ struct WatchDeviceDetailView: View {
     if let hero = model.heroTile, model.state.status == .loading || model.state.status == .shown || model.state.detail != nil {
       ScrollViewReader { proxy in
         List {
-          TileHero(controller: model.heroController, tile: hero)
+          TileRow(controller: model.heroController, tile: hero, hero: true)
             .listRowBackground(Color.clear)
             .tileConfirmSheet(model.heroController)
           if let detail = model.state.detail {

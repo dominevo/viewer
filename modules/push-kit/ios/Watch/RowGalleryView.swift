@@ -45,7 +45,7 @@
 
     var body: some View {
       List {
-        TileHero(controller: controller, tile: tile).listRowBackground(Color.clear)
+        TileRow(controller: controller, tile: tile, hero: true).listRowBackground(Color.clear)
         if case .device(let id) = tile.ref { FavouriteToggle(deviceId: id, favourites: favourites) }
       }
       .navigationTitle(tile.name)
@@ -63,7 +63,10 @@
         WatchContainers.page($0, pool: RowFixtures.pool)
       }
       List {
-        if let primary = page?.primary { TileHero(controller: controller, tile: primary).listRowBackground(Color.clear) }
+        if let primary = page?.primary {
+          TileRow(controller: controller, tile: primary, favourites: favourites, hero: true)
+          if case .device(let id) = primary.ref { FavouriteToggle(deviceId: id, favourites: favourites) }
+        }
         if let others = page?.others, !others.isEmpty {
           Section(WatchHomeText.text(.containerChildren)) {
             ForEach(others) { TileRow(controller: controller, tile: $0, favourites: favourites) }

@@ -80,7 +80,7 @@ struct WatchHomeView: View {
       }
       model.controller.onOpenDetail = { tile, focus in
         guard case .device(let id) = tile.ref else { return }
-        path.append(WatchRoute.opening(id, containers: model.sections?.containers ?? [], focus: focus))
+        path.append(WatchRoute.opening(id, containers: model.sections?.containers ?? [], focus: focus, from: path.last))
       }
       model.refresh()
     }
@@ -425,7 +425,12 @@ private struct ContainerPage: View {
         load: model.load, answered: container.map { WatchContainers.answered($0, pool: model.pool) } ?? false,
         rowCount: count)
     ) {
-      if let primary = page?.primary { TileHero(controller: model.controller, tile: primary).listRowBackground(Color.clear) }
+      if let primary = page?.primary {
+        // The same row as the lists, as the page's top: its name opens the primary's detail, its swipes and menu offer
+        // the extras and the favourite, and the star is also a row of its own.
+        TileRow(controller: model.controller, tile: primary, favourites: favourites, hero: true)
+        if case .device(let id) = primary.ref { FavouriteToggle(deviceId: id, favourites: favourites) }
+      }
       if let others = page?.others, !others.isEmpty {
         Section(WatchHomeText.text(.containerChildren)) { rows(others, model: model, favourites: favourites) }
       }

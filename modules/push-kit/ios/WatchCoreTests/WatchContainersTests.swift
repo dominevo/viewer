@@ -96,6 +96,32 @@ final class WatchContainersTests: XCTestCase {
     XCTAssertEqual(WatchRoute.opening(100, containers: [ac], focus: .setpoint), .container(100))
   }
 
+  func testTheHeroOfAContainerThatIsItsOwnPrimaryOpensTheDeviceNotItsOwnPage() {
+    // The hub named no primary child: the hero IS the container, and its name must leave the container page.
+    let alone = WatchContainer(id: 100, primaryChildId: nil, childIds: [10])
+    XCTAssertEqual(WatchContainers.topId(alone), 100)
+    XCTAssertEqual(WatchRoute.opening(100, containers: [alone], from: .container(100)), .device(100))
+    XCTAssertEqual(
+      WatchRoute.opening(100, containers: [alone], focus: .setpoint, from: .container(100)), .deviceFocused(100, focus: .setpoint))
+    // From a list the same tap still opens the container.
+    XCTAssertEqual(WatchRoute.opening(100, containers: [alone], from: .section(.devices)), .container(100))
+  }
+
+  func testTheContainerHeroKeepsTheExtrasOfARow() {
+    let climate = WatchTile(
+      ref: .device(11), authority: 11, kind: "climate", name: "AC", stateText: "Heating", value: nil, tone: .warning,
+      guarded: false, primary: WatchTileAction(id: "turnOff", label: "Off", confirm: nil, needsInput: false, local: false),
+      primaryGated: false,
+      secondary: [
+        .modes(current: "heat", options: [WatchTileModeOption(value: "heat", label: "Heat"), WatchTileModeOption(value: "cool", label: "Cool")]),
+        .setpoint(value: 21, unit: "°C", min: 16, max: 30, step: 0.5),
+      ])
+    // On a container page a detail page exists to open: a mode and the setpoint opener are offered, as on a list row.
+    XCTAssertEqual(climate.extras(canOpenDetail: true).map(\.id), ["setMode:cool", "openDetail:setpoint"])
+    // The detail page's own hero opens nothing further.
+    XCTAssertEqual(climate.extras(canOpenDetail: false).map(\.id), ["setMode:cool"])
+  }
+
   func testAnsweredCountsThePrimaryAndEveryChild() throws {
     XCTAssertTrue(WatchContainers.answered(ac, pool: try pool([10, 11, 12])))
     XCTAssertFalse(WatchContainers.answered(ac, pool: try pool([10, 11])))
