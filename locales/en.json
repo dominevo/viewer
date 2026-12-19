@@ -4867,7 +4867,7 @@
       },
       "field": {
         "name": "Name",
-        "namePlaceholder": "Living room temperature",
+        "namePlaceholder": "e.g. Living room temperature",
         "template": "Template",
         "value": "Value",
         "valueEmpty": "No value picked",

@@ -57,6 +57,11 @@ export interface FilterChipProps {
    */
   readonly disabled?: boolean
   /**
+   * The chip sits on the elevated layer (a sheet), where `surface` is the same colour as the ground in dark and the
+   * chip would read as bare text: it takes the hover surface instead.
+   */
+  readonly raised?: boolean
+  /**
    * `tab` for a chip that SWITCHES the list under it rather than narrowing a
    * facet (the Notification Center's rule-kind strip): announced as a tab,
    * with `active` as its selected state. Default `button`.
@@ -73,12 +78,13 @@ export const FilterChip = memo(function FilterChip({
   anchorRef,
   accessibilityLabel,
   disabled = false,
+  raised = false,
   count,
   menu = false,
   role = 'button',
 }: FilterChipProps) {
   const { colors } = useTheme()
-  const background = active ? colors.primary : colors.surface
+  const background = active ? colors.primary : raised ? colors.surfaceHover : colors.surface
   const foreground = active ? colors.primaryForeground : colors.foregroundMuted
   const text =
     count !== undefined

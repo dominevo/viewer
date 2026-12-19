@@ -152,9 +152,17 @@ export const CatalogIconSheet = memo(function CatalogIconSheet({
             accessibilityRole="button"
             accessibilityLabel={defaultLabel}
             accessibilityState={{ selected: current === null }}
-            style={[styles.defaultTile, { borderColor: current === null ? colors.primary : colors.border }]}
+            style={[
+              styles.defaultTile,
+              current === null
+                ? { borderColor: colors.primary, backgroundColor: colors.primary, borderStyle: 'solid' }
+                : { borderColor: colors.border },
+            ]}
           >
-            <Text style={[styles.defaultLabel, { color: colors.foregroundMuted }]} numberOfLines={2}>
+            <Text
+              style={[styles.defaultLabel, { color: current === null ? colors.primaryForeground : colors.foregroundMuted }]}
+              numberOfLines={2}
+            >
               {defaultLabel}
             </Text>
           </Pressable>
@@ -188,7 +196,7 @@ export const CatalogIconSheet = memo(function CatalogIconSheet({
                         width: tile,
                         height: tile,
                         backgroundColor: selected ? colors.primary : colors.surfaceHover,
-                        borderColor: selected ? colors.primary : colors.border,
+                        borderColor: selected ? colors.primary : colors.borderSubtle,
                       },
                     ]}
                   >

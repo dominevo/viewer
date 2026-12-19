@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { WIDGET_TEMPLATES, type WidgetTemplate } from '@dominevo/types/client'
+import type { IconKey } from '@dominevo/types'
 
 import { CAMERA_REQUIRES } from '../../components/device-value-picker/picked-devices.js'
 import { DeviceValueField } from '../../components/device-value-picker/DeviceValueField.js'
@@ -39,6 +40,8 @@ export interface SectionsProps {
   readonly update: (patch: Partial<WidgetDraft>) => void
   readonly errors: DraftErrors
   readonly opensDevice: boolean
+  /** What "default icon" draws for the picked device (its type's catalogue icon). */
+  readonly defaultIconKey?: IconKey
 }
 
 function Fields({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
@@ -244,7 +247,7 @@ export function RangeSection({ draft, update, errors }: SectionsProps): React.JS
   )
 }
 
-export function LookSection({ draft, update }: SectionsProps): React.JSX.Element | null {
+export function LookSection({ draft, update, defaultIconKey = DEFAULT_ICON_KEY }: SectionsProps): React.JSX.Element | null {
   const { t } = useTranslation()
   if (!templateHasLook(draft.template)) return null
   const choices = WIDGET_COLOR_CHOICES.map((c) => ({ id: c.id, role: c.role, label: t(`v2.widgets.color.${c.id}`) }))
@@ -255,7 +258,7 @@ export function LookSection({ draft, update }: SectionsProps): React.JSX.Element
         <CatalogIconPicker
           label={t('v2.widgets.field.icon')}
           defaultLabel={t('v2.widgets.field.iconDefault')}
-          defaultIconKey={DEFAULT_ICON_KEY}
+          defaultIconKey={defaultIconKey}
           value={draft.icon}
           onChange={(icon) => update({ icon })}
           testID="widget-icon"

@@ -80,6 +80,8 @@ export function buildPreviewContent(
   draft: WidgetDraft,
   readings: PreviewReadings,
   key: (binding: DraftBinding) => string,
+  /** The icon an unset `icon` falls back to: the picked device type's catalogue icon, else the plain circle. */
+  defaultIconKey: string = DEFAULT_ICON_KEY,
 ): PreviewContent {
   const title = draft.name.trim() === '' ? NO_READING : draft.name.trim()
   const isSnapshot = draft.template === 'camera-snapshot'
@@ -111,7 +113,7 @@ export function buildPreviewContent(
     isSnapshot,
     isMulti,
     rows,
-    iconKey: draft.icon ?? DEFAULT_ICON_KEY,
+    iconKey: draft.icon ?? defaultIconKey,
     role: (WIDGET_COLOR_CHOICES.find((c) => c.id === draft.color) ?? colorChoiceOf(undefined)).role,
   }
 }

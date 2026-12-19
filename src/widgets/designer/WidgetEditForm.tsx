@@ -1,8 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { useNavigation } from 'expo-router'
-import { usePreventRemove } from 'expo-router/react-navigation'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { WidgetFamily } from '@dominevo/types/client'
 
 import { indexResolved } from '../../components/device-value-picker/device-value-picker-model.js'
@@ -14,7 +13,9 @@ import { KitScreenScroll } from '../../components/ui/KitScreenScroll.js'
 import { SaveDiscardBar } from '../../components/ui/SaveDiscardBar.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../../theme/tokens.js'
-import { buildPreviewContent } from './preview-content.js'
+import { iconKeyForDeviceType } from '../../accessories/accessory-icon-keys.js'
+import { useLeaveGuard } from './use-leave-guard.js'
+import { buildPreviewContent, DEFAULT_ICON_KEY } from './preview-content.js'
 import { familiesFor } from './widget-design-rules.js'
 import {
   FormatSection,
@@ -69,12 +70,11 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
   const { t } = useTranslation()
   const { colors } = useTheme()
   const confirm = useConfirm()
+  const insets = useSafeAreaInsets()
   const [saved, setSaved] = useState(initial)
   const [draft, setDraft] = useState(initial)
   const [showErrors, setShowErrors] = useState(false)
   const [saveProblem, setSaveProblem] = useState<Exclude<SaveResult, 'saved'> | null>(null)
-  const navigation = useNavigation()
-  const leavingRef = useRef(false)
   const [family, setFamily] = useState<WidgetFamily>('small')
 
   const dirty = !sameDraft(draft, saved)
@@ -85,9 +85,11 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
 
   const resolved = useResolvedDevices(readBindingsOf(draft).map((b) => b.deviceId), undefined)
   const { byId } = indexResolved(resolved.result)
+  const firstDevice = draft.bindings[0] === undefined ? undefined : byId.get(draft.bindings[0].deviceId)
+  const defaultIconKey = firstDevice === undefined ? DEFAULT_ICON_KEY : iconKeyForDeviceType(firstDevice.type)
   const content = useMemo(
-    () => buildPreviewContent(draft, readingsOf(draft, byId), bindingKey),
-    [draft, byId],
+    () => buildPreviewContent(draft, readingsOf(draft, byId), bindingKey, defaultIconKey),
+    [draft, byId, defaultIconKey],
   )
 
   const update = (patch: Partial<WidgetDraft>): void =>
@@ -111,22 +113,14 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
   }
 
   // Any other way out of this screen (header back, swipe back, a page switch) asks first, as the rule editors do.
-  usePreventRemove(dirty, ({ data }) => {
-    if (leavingRef.current) {
-      navigation.dispatch(data.action)
-      return
-    }
-    void confirm({
+  useLeaveGuard(dirty, () =>
+    confirm({
       title: t('v2.widgets.discardTitle'),
       message: t('v2.widgets.discardMessage'),
       confirmLabel: t('v2.widgets.discardConfirm'),
       destructive: true,
-    }).then((leave) => {
-      if (!leave) return
-      leavingRef.current = true
-      navigation.dispatch(data.action)
-    })
-  })
+    }),
+  )
 
   const remove = async (): Promise<void> => {
     const yes = await confirm({
@@ -138,7 +132,7 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
     if (yes) onDelete()
   }
 
-  const props = { draft, update, errors, opensDevice: tapOpensDevice(draft, byId) }
+  const props = { draft, update, errors, opensDevice: tapOpensDevice(draft, byId), defaultIconKey }
 
   return (
     <View style={styles.root} testID="widget-edit-form">
@@ -175,17 +169,19 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
           ) : null}
         </View>
       </KitScreenScroll>
-      <SaveDiscardBar
-        dirty={dirty}
-        message={saveProblem !== null ? t(`v2.widgets.save.${saveProblem}`) : dirty ? t('v2.widgets.unsaved') : undefined}
-        onSave={save}
-        onDiscard={() => {
-          setDraft(saved)
-          setShowErrors(false)
-          setSaveProblem(null)
-        }}
-        testID="widget-save-bar"
-      />
+      <View style={{ paddingBottom: insets.bottom }}>
+        <SaveDiscardBar
+          dirty={dirty}
+          message={saveProblem !== null ? t(`v2.widgets.save.${saveProblem}`) : dirty ? t('v2.widgets.unsaved') : undefined}
+          onSave={save}
+          onDiscard={() => {
+            setDraft(saved)
+            setShowErrors(false)
+            setSaveProblem(null)
+          }}
+          testID="widget-save-bar"
+        />
+      </View>
     </View>
   )
 }
@@ -195,7 +191,8 @@ const styles = StyleSheet.create({
   content: { paddingBottom: SPACING['3xl'] },
   sticky: {
     paddingHorizontal: SCREEN_GUTTER,
-    paddingVertical: SPACING.md,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.lg,
     gap: SPACING.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
     alignItems: 'stretch',

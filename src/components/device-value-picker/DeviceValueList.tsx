@@ -241,6 +241,7 @@ function FacetChips({
             label={t(FACET_LABEL[key])}
             value={facetSummary(browse.facets[key], t(`${UI}.facet.any`), labelOf(key))}
             menu
+            raised
             active={browse.facets[key].length > 0 || open === key}
             accessibilityLabel={t(FACET_LABEL[key])}
             onPress={() => {

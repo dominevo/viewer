@@ -44,8 +44,24 @@ export function Button({
   testID,
 }: ButtonProps): React.JSX.Element {
   const { colors } = useTheme()
-  const fill = kind === 'primary' ? colors.primary : kind === 'danger' ? colors.danger : undefined
-  const ink = kind === 'secondary' ? colors.foreground : colors.primaryForeground
+  // A resting (disabled) button drops its fill for the quiet surface and its ink for the disabled foreground, so it
+  // reads the same in both themes instead of a washed-out or muddied accent.
+  const fill = disabled
+    ? kind === 'secondary'
+      ? undefined
+      : colors.surfaceHover
+    : kind === 'primary'
+      ? colors.primary
+      : kind === 'danger'
+        ? colors.dangerFill
+        : undefined
+  const ink = disabled
+    ? colors.foregroundDisabled
+    : kind === 'secondary'
+      ? colors.foreground
+      : kind === 'danger'
+        ? colors.dangerOn
+        : colors.primaryForeground
   const inert = disabled || busy
   return (
     <Pressable
@@ -60,7 +76,6 @@ export function Button({
         size === 'lg' ? styles.lg : styles.md,
         fill !== undefined ? { backgroundColor: fill } : { borderWidth: 1, borderColor: colors.border },
         grow ? styles.grow : null,
-        disabled ? styles.disabled : null,
       ]}
     >
       {busy ? <ActivityIndicator size="small" color={ink} /> : null}
@@ -116,7 +131,6 @@ const styles = StyleSheet.create({
   md: { paddingVertical: SPACING.md, paddingHorizontal: SPACING.lg, borderRadius: RADIUS.md },
   lg: { paddingVertical: SPACING.lg, paddingHorizontal: SPACING.xl, borderRadius: RADIUS.lg },
   grow: { flex: 1 },
-  disabled: { opacity: 0.5 },
   label: { fontSize: BUTTON_FONT_SIZE, fontWeight: TYPOGRAPHY.weight.medium },
   footer: { flexDirection: 'row', gap: SPACING.md },
 })

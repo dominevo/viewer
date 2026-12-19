@@ -343,12 +343,17 @@ function QueueDialog({ queue, depth }: QueueDialogProps): React.ReactElement | n
                 styles.buttonPrimary,
                 {
                   backgroundColor:
-                    head.kind === 'confirm' && head.destructive ? colors.danger : colors.primary,
+                    head.kind === 'confirm' && head.destructive ? colors.dangerFill : colors.primary,
                 },
               ]}
               onPress={() => settle(head, true, draft)}
             >
-              <Text style={[styles.buttonLabel, styles.buttonPrimaryLabel]}>
+              <Text
+                style={[
+                  styles.buttonLabel,
+                  { color: head.kind === 'confirm' && head.destructive ? colors.dangerOn : colors.primaryForeground },
+                ]}
+              >
                 {head.kind === 'confirm'
                   ? head.confirmLabel
                   : head.kind === 'prompt'
@@ -442,6 +447,4 @@ const styles = StyleSheet.create({
   },
   buttonPrimary: { borderColor: 'transparent' },
   buttonLabel: { fontSize: 14, fontWeight: '600' },
-  // ui-check-ok: label over primary AND danger fills; no on-danger token (pre-existing)
-  buttonPrimaryLabel: { color: '#ffffff' },
 })

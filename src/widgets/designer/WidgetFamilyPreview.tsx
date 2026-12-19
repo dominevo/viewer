@@ -209,7 +209,7 @@ export function WidgetFamilyPreview({ family, content, testID }: WidgetFamilyPre
         family === 'accessoryRectangular' && styles.rectangular,
         family === 'accessoryInline' && styles.inline,
         home
-          ? { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth }
+          ? { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }
           : { backgroundColor: colors.neutralFill },
         content.isSnapshot && home && styles.noPad,
       ]}

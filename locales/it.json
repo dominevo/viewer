@@ -4867,7 +4867,7 @@
       },
       "field": {
         "name": "Nome",
-        "namePlaceholder": "Temperatura del soggiorno",
+        "namePlaceholder": "Es. Temperatura del soggiorno",
         "template": "Modello",
         "value": "Valore",
         "valueEmpty": "Nessun valore scelto",
