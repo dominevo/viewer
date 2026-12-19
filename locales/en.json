@@ -2690,6 +2690,8 @@
     },
     "ptz": {
       "title": "PTZ",
+      "autotrack": "Autotrack",
+      "autotrackFailed": "Autotrack could not be changed.",
       "showControls": "Show PTZ controls",
       "hideControls": "Hide PTZ controls",
       "notAvailable": "PTZ controls are not available for this camera.",

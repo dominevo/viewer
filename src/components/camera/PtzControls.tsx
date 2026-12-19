@@ -32,6 +32,8 @@ import { hapticTap } from '../../lib/haptics.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../theme/tokens.js'
 import { usePtz } from '../../data/use-ptz.js'
+import { usePtzAutotrack } from '../../data/use-ptz-autotrack.js'
+import { ToggleRow } from '../ui/ToggleRow.js'
 import { useCanActuate } from '../../hooks/use-user-scope.js'
 import { useNotice } from '../ui/confirm'
 
@@ -109,6 +111,17 @@ export function PtzControls({ deviceId, hasFeature, onInteract }: PtzControlsPro
     notice({ title: t('v2.ptz.home'), message, dismissLabel: t('v2.common.ok') })
   })
 
+  const autotrack = usePtzAutotrack(deviceId, controllable)
+  const onAutotrack = (next: boolean): void => {
+    autotrack.setEnabled(next).catch((error: unknown) => {
+      notice({
+        title: t('v2.ptz.autotrack'),
+        message: error instanceof Error ? error.message : t('v2.ptz.autotrackFailed'),
+        dismissLabel: t('v2.common.ok'),
+      })
+    })
+  }
+
   // No PTZ cap (or no controllable axis) → disabled shell with a clear note.
   if (!controllable || !ptz.available) {
     return (
@@ -176,6 +189,20 @@ export function PtzControls({ deviceId, hasFeature, onInteract }: PtzControlsPro
           </View>
         ) : null}
       </View>
+
+      {/* Shown only once the camera ANSWERED `ptz-autotrack.getStatus`: no answer is no switch,
+          never an "off" (D315). */}
+      {autotrack.value === null ? null : (
+        <View style={styles.autotrack}>
+          <ToggleRow
+            label={t('v2.ptz.autotrack')}
+            value={autotrack.value}
+            onValueChange={onAutotrack}
+            haptic="action"
+            last
+          />
+        </View>
+      )}
 
       {/* A disabled Home says WHY — a disabled feature must never look like a
           broken one (D62). Setting a home is an admin task for now. */}
@@ -248,6 +275,7 @@ const styles = StyleSheet.create({
   homeBtn: { width: BTN, height: BTN, alignItems: 'center', justifyContent: 'center' },
   zoomCol: { alignItems: 'center', gap: SPACING.sm },
   zoomLabel: { fontSize: 11 },
+  autotrack: { alignSelf: 'stretch' },
   presets: { alignSelf: 'stretch', gap: SPACING.sm },
   presetsLabel: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
   presetList: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
