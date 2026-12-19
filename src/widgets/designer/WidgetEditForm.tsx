@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import { useNavigation } from 'expo-router'
+import { usePreventRemove } from 'expo-router/react-navigation'
 import type { WidgetFamily } from '@dominevo/types/client'
 
 import { indexResolved } from '../../components/device-value-picker/device-value-picker-model.js'
@@ -24,6 +26,7 @@ import {
 } from './WidgetFormSections.js'
 import { WidgetFamilyPreview } from './WidgetFamilyPreview.js'
 import { bindingKey, readBindingsOf, readingsOf, tapOpensDevice } from './widget-readings.js'
+import type { SaveResult } from './widget-save.js'
 import { sameDraft, validateDraft, withTemplate, type DraftErrors, type WidgetDraft } from './widget-draft.js'
 
 export interface WidgetEditFormProps {
@@ -31,7 +34,8 @@ export interface WidgetEditFormProps {
   readonly initial: WidgetDraft
   /** `true` when this design is already in the list (Delete exists only then). */
   readonly existing: boolean
-  readonly onSave: (draft: WidgetDraft) => void
+  /** What the Save did; the form says so when it was not `saved`. */
+  readonly onSave: (draft: WidgetDraft) => SaveResult
   readonly onDelete: () => void
   readonly onClose: () => void
 }
@@ -49,6 +53,9 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
   const [saved, setSaved] = useState(initial)
   const [draft, setDraft] = useState(initial)
   const [showErrors, setShowErrors] = useState(false)
+  const [saveProblem, setSaveProblem] = useState<Exclude<SaveResult, 'saved'> | null>(null)
+  const navigation = useNavigation()
+  const leavingRef = useRef(false)
   const [family, setFamily] = useState<WidgetFamily>('small')
 
   const dirty = !sameDraft(draft, saved)
@@ -72,9 +79,32 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
   const save = (): void => {
     setShowErrors(true)
     if (Object.keys(validateDraft(draft)).length > 0) return
-    onSave(draft)
-    setSaved(draft)
+    const result = onSave(draft)
+    if (result === 'saved') {
+      setSaveProblem(null)
+      setSaved(draft)
+    } else {
+      setSaveProblem(result)
+    }
   }
+
+  // Any other way out of this screen (header back, swipe back, a page switch) asks first, as the rule editors do.
+  usePreventRemove(dirty, ({ data }) => {
+    if (leavingRef.current) {
+      navigation.dispatch(data.action)
+      return
+    }
+    void confirm({
+      title: t('v2.widgets.discardTitle'),
+      message: t('v2.widgets.discardMessage'),
+      confirmLabel: t('v2.widgets.discardConfirm'),
+      destructive: true,
+    }).then((leave) => {
+      if (!leave) return
+      leavingRef.current = true
+      navigation.dispatch(data.action)
+    })
+  })
 
   const back = async (): Promise<void> => {
     if (dirty) {
@@ -143,11 +173,12 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
       </KitScreenScroll>
       <SaveDiscardBar
         dirty={dirty}
-        message={dirty ? t('v2.widgets.unsaved') : undefined}
+        message={saveProblem !== null ? t(`v2.widgets.save.${saveProblem}`) : dirty ? t('v2.widgets.unsaved') : undefined}
         onSave={save}
         onDiscard={() => {
           setDraft(saved)
           setShowErrors(false)
+          setSaveProblem(null)
         }}
         testID="widget-save-bar"
       />

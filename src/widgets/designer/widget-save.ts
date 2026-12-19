@@ -1,0 +1,36 @@
+/**
+ * What a designer Save does, as pure rules: whether the list may be written yet, and the list a draft makes.
+ */
+import { WidgetDesignSchema } from '@dominevo/types/client'
+import type { AccountSyncStatus } from '../../account/account-settings-sync.js'
+import { designFromDraft, listWithDesign, type WidgetDraft } from './widget-draft.js'
+
+/**
+ * The hub's list is known well enough to write one entry into it. A Save replaces the whole list on the hub, so
+ * writing before the list arrived would drop every design the hub holds. Known = a copy exists (cache or hub), or the
+ * hub answered with no list, or it keeps no account settings at all (a local-only list).
+ */
+export function listReadyToWrite(raw: unknown, status: AccountSyncStatus): boolean {
+  if (raw !== undefined) return true
+  if (status.state === 'synced') return true
+  return status.state === 'local-only' && status.unavailable !== undefined
+}
+
+export type SavePlan =
+  | { readonly kind: 'ok'; readonly list: readonly unknown[] }
+  | { readonly kind: 'notReady' }
+  | { readonly kind: 'invalid' }
+
+/**
+ * The list to store for `draft`, or why not. The design is built once and checked against the published schema; the
+ * built record (not the schema's copy, which drops the multi-row caption) goes in the list.
+ */
+export function planSave(raw: unknown, ready: boolean, draft: WidgetDraft): SavePlan {
+  if (!ready) return { kind: 'notReady' }
+  const record = designFromDraft(draft)
+  if (!WidgetDesignSchema.safeParse(record).success) return { kind: 'invalid' }
+  return { kind: 'ok', list: listWithDesign(raw, record) }
+}
+
+/** What a Save reports back to the form. */
+export type SaveResult = 'saved' | Exclude<SavePlan['kind'], 'ok'>

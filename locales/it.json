@@ -4836,7 +4836,14 @@
       "list": {
         "emptyTitle": "Nessun widget",
         "emptyBody": "Crea un widget o una complicazione per il quadrante: scegli un valore di un dispositivo, l'aspetto e cosa fa un tocco.",
-        "create": "Crea un widget"
+        "create": "Crea un widget",
+        "full": "L'elenco contiene {{max}} widget, anche di tipi che questa versione non mostra. Eliminane uno per aggiungerne un altro.",
+        "notReadyTitle": "Caricamento dei widget",
+        "notReadyBody": "L'elenco dei widget non è ancora arrivato dall'hub. Salvare ora lo sostituirebbe, quindi Crea attende."
+      },
+      "save": {
+        "invalid": "Questo widget non è abbastanza completo per essere salvato. Controlla i campi evidenziati.",
+        "notReady": "L'elenco dei widget non è ancora arrivato dall'hub. Riprova tra un momento."
       },
       "backToList": "Tutti i widget",
       "cancelNew": "Annulla",

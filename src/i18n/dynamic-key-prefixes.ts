@@ -151,6 +151,7 @@ export const DYNAMIC_KEY_FAMILIES: readonly DynamicKeyFamily[] = [
   { pattern: "v2.widgets.color.*", values: ["accent","live","info","secured","warning"] },
   { pattern: "v2.widgets.errors.*", values: ["nameRequired","valueRequired","cameraRequired","numberInvalid","deviceRequired","rangeOrder"] },
   { pattern: "v2.widgets.family.*", values: ["small","medium","accessoryCircular","accessoryRectangular","accessoryInline","accessoryCorner"] },
+  { pattern: "v2.widgets.save.*", values: ["invalid","notReady"] },
   { pattern: "v2.widgets.tap.*", values: ["open-device","open-camera-live","open-app","primary-action"] },
   { pattern: "v2.widgets.template.*", values: ["device-state","value","gauge","camera-snapshot","multi"] },
   { pattern: "v2.widgets.templateHint.*", values: ["device-state","value","gauge","camera-snapshot","multi"] },
