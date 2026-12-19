@@ -148,6 +148,10 @@ final class WalkieEngine {
     case .stopStreaming(let sessionId): stopStreaming(sessionId)
     case .openListen(let voice): openListen(voice)
     case .finishListen:
+      // The speaker is done: the tail drains in silence, which the watchdog must not call an idle end.
+      silenceTask?.cancel()
+      silenceTask = nil
+      silence?.finish()
       draining = true
       player?.finish()
     case .closeListen: closeListen()

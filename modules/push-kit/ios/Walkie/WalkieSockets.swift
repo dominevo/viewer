@@ -18,12 +18,20 @@ final class WalkieSendSocket: @unchecked Sendable {
     self.onFailure = onFailure
   }
 
-  func open() { task.resume() }
+  private var failure = WalkieFailureLatch()
+
+  func open() {
+    lock.withLock { failure.reset() }
+    task.resume()
+  }
 
   func send(_ frame: Data) {
-    guard !lock.withLock({ closed }) else { return }
+    // After the first failure further frames are dropped silently: one callback, one log line.
+    guard !lock.withLock({ closed || failure.tripped }) else { return }
     task.send(.data(frame)) { [weak self] error in
-      guard let self = self, let error = error, !self.lock.withLock({ self.closed }) else { return }
+      guard let self = self, let error = error,
+        self.lock.withLock({ !self.closed && self.failure.trip() })
+      else { return }
       self.log.error("send failed: \(error.localizedDescription, privacy: .public)")
       self.onFailure(error.localizedDescription, (self.task.response as? HTTPURLResponse)?.statusCode)
     }

@@ -67,8 +67,23 @@ describe('the Swift walkie constants', () => {
   })
 
   it('name every refusal, skip, unavailable and end word the contract publishes', () => {
-    for (const word of [...WALKIE_REFUSALS, ...WALKIE_SKIP_REASONS, ...WALKIE_UNAVAILABLE_REASONS, ...WALKIE_END_REASONS]) {
-      expect(wire, `WalkieWire.swift does not spell "${word}"`).toContain(`"${word}"`)
+    // Each vocabulary is looked up in ITS OWN block: a word spelled elsewhere in the file does not count.
+    const block = (start: string, end: string): string => {
+      const from = wire.indexOf(start)
+      expect(from, `${start} not found in WalkieWire.swift`).toBeGreaterThanOrEqual(0)
+      const to = wire.indexOf(end, from)
+      expect(to, `end of ${start} not found`).toBeGreaterThan(from)
+      return wire.slice(from, to)
+    }
+    const vocabularies: ReadonlyArray<readonly [string, string, string, readonly string[]]> = [
+      ['refusals', 'public static func refusal(', '\n  }\n', WALKIE_REFUSALS],
+      ['skip reasons', 'public enum WalkieSkipReason', '\n}\n', WALKIE_SKIP_REASONS],
+      ['unavailable reasons', 'public enum WalkieUnavailableReason', '\n}\n', WALKIE_UNAVAILABLE_REASONS],
+      ['end reasons', 'public enum WalkieEndReason', '\n}\n', WALKIE_END_REASONS],
+    ]
+    for (const [label, start, end, words] of vocabularies) {
+      const text = block(start, end)
+      for (const word of words) expect(text, `${label}: "${word}" missing from its Swift block`).toContain(`"${word}"`)
     }
   })
 })

@@ -196,6 +196,25 @@ final class WalkieFloorTests: XCTestCase {
     XCTAssertEqual(rule.verdict(atMs: 60_000), .max)
   }
 
+  func testAFinishedSilenceRuleNeverCallsTheDrainingTailIdleOrMax() {
+    var rule = WalkieSilenceRule(startedAtMs: 0)
+    rule.frame(atMs: 1_000)
+    XCTAssertEqual(rule.verdict(atMs: 20_000), .idle)
+    rule.finish()
+    XCTAssertEqual(rule.verdict(atMs: 20_000), .live)
+    XCTAssertEqual(rule.verdict(atMs: 90_000), .live)
+  }
+
+  func testTheSendFailureLatchReportsOnceNoMatterHowManyFramesFail() {
+    var latch = WalkieFailureLatch()
+    var callbacks = 0
+    for _ in 0..<50 where latch.trip() { callbacks += 1 }
+    XCTAssertEqual(callbacks, 1)
+    XCTAssertTrue(latch.tripped)
+    latch.reset()
+    XCTAssertTrue(latch.trip(), "a reopened socket reports its own first failure")
+  }
+
   func testAbortStopsWhateverRuns() {
     var talking = WalkieFloor()
     _ = talking.handle(.press(.device(101)))
