@@ -1,122 +1,140 @@
-# Widget engine 1399: schema and wire proposal (additive to `WidgetDesign` v1)
+# Widget engine 1399: `WidgetDesign` v2, a tree of primitives (supersedes the template-based proposal)
 
-For dominevo/planning#1399. The native side (`WidgetDesign.swift`, `WidgetValue*.swift`, `Calendar*.swift`,
-`WatchActivity.swift`) already decodes these shapes; the server can adopt them verbatim in `WidgetDesignSchema` and the
-snapshot producers. Everything is additive: `version` stays `1`, no existing field changes meaning, and a build that
-does not know a word draws the "update the app" notice for that design (it never fails the list).
+For dominevo/planning#1399 and the Dashboards app (#765). v2 REPLACES v1 outright: no template words, no compatibility
+layer. The format is platform-neutral (no SwiftUI/React concept, abstract sizes, one tree per size class); the iPhone
+host and the dashboard's React interpreter read the same document.
 
-## 1. Design fields
+## 1. Migration, no compatibility
 
-### Templates (closed set grows by three)
+- Every stored v1 design is converted ONCE to v2 by the hub, at migration time. After that the hub validates and serves
+  only v2, and the native side decodes only `version: 2` (a design of another version is dropped from the list).
+- The conversion is a function of the v1 `template`: it keeps `id`, `name`, `tap`, `families`, and builds `sources`,
+  `style` and `sizes` as below. The per-template trees are the files in
+  `modules/push-kit/ios/Tests/Fixtures/presets/` (`<template>.<sizeClass>.json`); the hub copies them verbatim. A native
+  spec decodes and interprets every file, so a tree that stops drawing fails the suite.
 
-| template | draws |
+| v1 field | v2 |
 | --- | --- |
-| `list` | up to `limit` common device tiles (icon, name, state text, tone), one row each. Families: small (3), medium (4), large (8). |
-| `sparkline` | the latest value of ONE binding and a line over its `series`. Without a series it draws the value alone. |
-| `calendar` | agenda / day / week / month with `‹ Today ›` navigation, week numbers, palette. Families: small, medium, large, accessoryRectangular, accessoryCircular. |
+| `bindings[i]` `{key, deviceId, cap, path, label}` | `sources[i]` `{key, kind: 'device', deviceId, cap, path, label}` (`camera-snapshot`: `kind: 'camera'`) |
+| `range.min/max` fixed or device-bound | `sources[0].range` (same `fixed`/`device` ends; a device end is one more `device` source named `<key>-min` / `<key>-max`) |
+| `style` `{category, colorRole, icon}` | `style` unchanged |
+| `format` `{unit, precision}` | the `format` prop of the `value` and `text` nodes of the preset |
+| `families` | the keys of `sizes` (below); a family the template never drew keeps no tree |
+| `template` | picks the preset trees; it is not stored |
 
-Existing templates (`device-state`, `value`, `gauge`, `camera-snapshot`, `multi`) are unchanged; `value`, `gauge`,
-`multi` and `sparkline` accept the new binding sources below.
+Preset trees per v1 template (size classes `small`, `medium`, `accessoryCircular`, `accessoryRectangular`, `accessoryInline`):
 
-### Families
+- `device-state`: `small`: lit emphasis; `column[ row[icon accent, spacer, text title muted], spacer, text title, text state muted ]`.
+  `medium`: `row[icon xl, column[text title, text state]]`. `accessoryCircular`: `icon`. `accessoryRectangular`:
+  `column[row[icon, text title], text state]`. `accessoryInline`: `text "title · state"`.
+- `value`: `small`: `column[ row[icon accent, spacer, text title muted], spacer, value number+unit display ]`. `medium`:
+  `row[icon xl, column[text title, value]]`. `accessoryCircular`: `column[value number, text unit]`.
+  `accessoryRectangular`: `column[row[icon, text title], value text]`. `accessoryInline`: `text "title · value"`.
+- `gauge`: `small`: `column[ gauge ring(center: value number, text unit), text title muted ]`. `medium`:
+  `row[gauge ring, column[text title, text value]]`. `accessoryCircular`: `gauge ring(center: value number)`.
+  `accessoryRectangular`: `column[row[icon, text title], value text, gauge bar]`. `accessoryInline`: as `value`.
+- `camera-snapshot`: root `background: picture`; `small` / `medium`: `column[ icon (only without picture), spacer, text title onPicture ]`
+  over an `image`; accessories: `icon`; inline: `text title`.
+- `multi`: one `row[text caption muted, spacer, text value]` per source (at most 4) inside a `column`; `medium`: a 2-column
+  `grid` of `column[value, text caption]`; `accessoryInline`: the values joined by ` · `.
 
-`large` is added to `WIDGET_FAMILIES` (the month view and an 8-row list need it).
-
-### Binding (`WidgetBindingSchema`)
+## 2. The document
 
 ```
-{
-  key: string,
-  source?: 'device' | 'running' | 'node-metric' | 'pipeline' | 'calendar',   // absent = 'device'
-  deviceId?: int,        // required when source is 'device'; optional for 'running'; absent otherwise
-  cap?: string, path?: string,           // device slice (unchanged)
-  label?: string,                        // caption inside multi / list (unchanged)
-  nodeId?: string,       // node-metric: one node; absent = the cluster aggregate
-  metric?: string,       // node-metric and pipeline, see below
-  ids?: string[]         // calendar: calendar ids of the source named by `key`; absent or empty = all
+WidgetDesign {
+  version: 2, id, name,
+  families: SizeClass[],            // the classes offered; each has a tree in `sizes`
+  sources: Source[],                // data, addressed by `key`
+  style?: { role?: Ink role, icon?: catalog key, category?: tile kind },   // what the ink `accent` means
+  sizes: { [SizeClass]: Node },     // one tree per size class
+  tap: 'open-device' | 'open-camera-live' | 'open-app' | 'primary-action'
 }
+SizeClass = 's' | 'm' | 'l'                                  // generic: the dashboard S / M / L
+          | 'small' | 'medium' | 'large'                      // iPhone home screen
+          | 'accessoryCircular' | 'accessoryRectangular' | 'accessoryInline'   // lock screen / watch
 ```
 
-A binding with a `source` this build does not know decodes as unsupported; a design whose first binding is unsupported
-draws the notice. `deviceId` is omitted (not sent as 0) when the source has no device.
+Size-class mapping: `s` = `small`, `m` = `medium`, `l` = `large` (an iPhone host looks up `small` then `s`; the dashboard
+looks up `s` then `small`). The `accessory*` classes have no generic twin: a dashboard ignores them. A class with no tree
+draws the notice.
 
-| source | meaning | admin only |
-| --- | --- | --- |
-| `device` | the existing slice read | no |
-| `running` | the appliance activity of a device (`WatchTileActivity`: running, progress, startedAt, endsAt, energyKwh, lastEndedAt, label). With `deviceId`: that device. Without: every running device, ordered by `endsAt` (the `list` template reads this) | no |
-| `node-metric` | a node metric, `metric` in `cpu`, `memory`, `load`, `disk`, `temperature`, `nodes-online` | yes |
-| `pipeline` | a pipeline metric, `metric` in `fps`, `queue`, `latency`, `active-cameras`, `dropped`, `status` | yes |
-| `calendar` | calendars of one source: `key: 'hub'` reads `calendarsRead` (the existing `listCalendars` / `listEvents`), `key: 'phone'` is filled by the phone (EventKit), never by the hub | no |
+### Tokens (no free numbers or colours anywhere)
 
-A `calendar` design with no `calendar` bindings reads both sources, all calendars.
+- `space`: `none | xs | s | m | l | xl`.
+- `size` (text and icon): `xs | s | m | l | xl | xxl | display`.
+- `weight`: `regular | medium | semibold`.
+- `ink`: palette roles `foreground | muted | subtle | primary | success | warning | danger | info | live | favourite |
+  onPicture`, plus three bound inks: `accent` (the design's `style.role`, else the category or tone of the state),
+  `tone` (the tone of the bound tile) and `data` (a colour carried by the bound item, e.g. a calendar's own colour).
+- `icon`: a catalog key (the generated icon catalog); an unknown key is the neutral circle.
+- Native mapping (informative): space 0/2/4/8/12/16, text 10/12/14/18/22/28/34, icon 14/18/22/26/40.
 
-### `limit?: int` (1..8)
+### Nodes
 
-How many tiles a `list` draws at most; absent = what the family holds.
+Every node: `{ kind, ... }`; containers share `pad`, `fill` (ink), `outline` (ink), `grow` (takes the remaining space).
+The ROOT of a size tree may also carry `background: 'surface' | 'accent' | 'picture' | 'none'`.
 
-### `calendar?: object` (only for the `calendar` template)
+| kind | props |
+| --- | --- |
+| `row` / `column` | `children`, `space`, `align` (`start | center | end | baseline`) |
+| `grid` | `cols`, `children` (cells fill row by row), `space` |
+| `list` | `of` (a collection), `axis` (`row | column`), `space`, `limit` (required, <= 12), `item` (a node), `overflow?` (a node, bound to `{count}`), `empty?` |
+| `spacer` | none |
+| `text` | `text` (literal, punctuation only) or `bind`, `format?`, `size`, `weight`, `ink`, `lines`, `shrink` |
+| `icon` | `key` or `bind`, `size`, `ink` |
+| `value` | `bind` (a number), `unit?` bind, `format? { unit, precision }`, `size`, `ink` (number and unit on one baseline) |
+| `gauge` | `bind` (a 0..1 fraction), `style` (`ring | bar`), `size`, `ink`, `center?` (a node) |
+| `sparkline` | `bind` (a series), `ink`, `size` |
+| `image` | `bind` (a picture), `fit` (`fill`) |
+| `device-tile` | `bind` (an item of device tiles): the common hero tile (icon, name, state, tone, running detail) |
+| `button` | `action` (`calendar.previous | calendar.next | calendar.today`), `child` |
 
-```
-{
-  view: 'agenda' | 'day' | 'week' | 'month',            // default 'agenda'; a size that cannot hold it falls back to its default
-  firstWeekday: 'auto' | 'monday' | 'sunday' | 'saturday',  // default 'auto' (the locale)
-  weekNumbers: boolean,                                  // default false; ISO week number in the week and month views
-  palette: 'calendar' | 'mono'                           // 'calendar' = each event in its calendar colour (default); 'mono' = `style.colorRole`
-}
-```
+An unknown `kind` is a notice node, never a failure. Bounds (enforced at decode, excess nodes are dropped): depth <= 6,
+nodes per tree <= 64, `list.limit` <= 12, `grid.cols` <= 7. Bind paths: `<sourceKey>.<field>` from the root,
+`$.<field>` inside a `list` item, `design.name` and `design.icon` for the design itself.
 
-Navigation (`‹ Today ›`) is native state per design id (App Group); it is not part of the design.
+## 3. Sources
 
-## 2. Snapshot wire
+`Source { key, kind, ... }`; an unknown `kind` yields no data (its binds draw "—").
 
-All reads use the extension's device credential, tRPC GET with `?input={"json":...}`, the envelope the widget already
-reads.
+| kind | params | fields | admin only |
+| --- | --- | --- | --- |
+| `device` | `deviceId`, `cap?`, `path?`, `range?`, `label?` | `number`, `unit`, `text` (value with unit, or the state word), `state`, `fraction`, `ink` | no |
+| `node-metric` | `nodeId?`, `metric` (`cpu | memory | load | disk | temperature | nodes-online`) | as `device` + `series` | yes |
+| `pipeline` | `metric` (`fps | queue | latency | active-cameras | dropped | status`) | as `device` + `series` | yes |
+| `camera` | `deviceId` | `picture`, `name` | no |
+| `device-tiles` | `deviceIds` | collection `tiles` | no |
+| `running` | `deviceIds?` (absent = every running device), `limit?` | collection `tiles` (ordered by end time); each item also has `detail` (a countdown / elapsed / text), `progress` | no |
+| `calendar` | `view` (`agenda | day | week | month`), `firstWeekday` (`auto | monday | sunday | saturday`), `weekNumbers`, `hub?` ids, `phone?` ids, `palette` (`calendar | mono`) | root `title`, `offCurrent`, `banner`; collections `weekdays` (`label`), `days`, `upcoming` | no |
 
-### 2.1 `device`, `node-metric`, `pipeline`: `deviceTiles.readValues` (existing procedure)
+Tile item fields: `title`, `state`, `value`, `icon`, `tone`, `lit`, `detail`, `progress`.
+Calendar `days` item fields: `label`, `number`, `weekNumber` (empty unless `weekNumbers`), `today`, `inPeriod`, `more`
+(`+N`, empty when nothing is cut), `events` (collection of `title`, `time`, `allDay`, ink `data`). Domain logic (date math,
+week numbers, the `‹ Today ›` offset with its 5-minute / midnight expiry, count-down and elapsed formatting) lives in the
+source, never in the tree. With `palette: mono` the `data` ink is `accent`. A view the size cannot hold is the source's
+business: the preset trees use the `view` they were made for.
 
-Item (additive; `deviceId` becomes optional):
+## 4. Wire
 
-```
-{ source?: 'device'|'node-metric'|'pipeline', deviceId?: int, cap?: string, path?: string, nodeId?: string, metric?: string }
-```
+Reads use the device credential, tRPC GET `?input={"json":...}`.
+- `device`, `node-metric`, `pipeline`: `deviceTiles.readValues` items `{ source?, deviceId?, cap?, path?, nodeId?, metric? }`;
+  answers are the existing `WidgetValue` plus `series?: number[]` (oldest first, base unit, <= 48 points). A non-admin
+  credential gets `{ value: null, reason: 'not-visible' }` for `node-metric` / `pipeline`.
+- `device-tiles`: the existing `deviceTiles.getTiles` (`deviceIds`, `locale`).
+- `running`: new `deviceTiles.getRunning` `{ deviceIds?, limit <= 8, locale }`, answering the `getTiles` shape
+  (`{ tiles, revision? }`) limited to tiles with `activity.running === true`, ordered by `activity.endsAt`.
+- `camera`: the existing cached snapshot route.
+- `calendar`: `calendarsRead.listCalendars` / `listEvents` (the read grant, <= 62 days, <= 500 events per call); the phone's
+  calendars are read on the device.
 
-Answer per item is the existing `WidgetValue`, plus one optional field:
+## 5. Presets
 
-```
-{ value: number|string|boolean|null, quantity?: string, display?: { unit?, precision? }, reason?: 'not-visible'|'no-binding'|'no-value'|'read-failed',
-  series?: number[] }    // NEW: oldest first, base unit, at most 48 points, evenly spaced; used by `sparkline`
-```
+Calendar (`agenda`, `day`, `week`, `month`), running, device status, node / pipeline metrics and the rest are presets: ordinary
+v2 designs the hub serves with a `presetId`, duplicable and editable. `node-metric` / `pipeline` presets are offered to
+administrators only.
 
-- A non-admin credential reading `node-metric` / `pipeline` gets `{ value: null, reason: 'not-visible' }` (the existing
-  reason), never an error: the widget draws "—".
-- `quantity` / `display` are resolved like a device slice (`percent`, `duration`, `rate`, `temperature`, `count`).
-- `pipeline` `status` answers a text (`ok` | `degraded` | `down`), drawn through the state words.
-- The answer has exactly one entry per item, in order (unchanged rule).
+## 6. Native status
 
-### 2.2 `running` (all running devices): `deviceTiles.getRunning` (new)
-
-Input: `{ deviceIds?: int[], limit?: int (<= 8), locale: 'en'|'it' }`. Output: EXACTLY the `getTiles` answer shape
-(`{ tiles: Tile[], revision?: string }`), where every `Tile` is the common tile the watch and the phone already draw
-(`ref`, `authority`, `kind`, `icon`, `name`, `stateText`, `value?`, `tone`, `state`, `animation`, `activity?`...), limited
-to tiles whose `activity.running === true`, ordered by `activity.endsAt` ascending (nulls last). With `deviceIds`: only
-those devices, in that order, running or not. Empty list = nothing is running (an answer, not a failure).
-
-### 2.3 `list` of devices: `deviceTiles.getTiles` (existing)
-
-The `list` template reads its `source: 'device'` bindings with the existing batched `getTiles` (`deviceIds`, `locale`).
-Entries the hub does not show come back `null` and are skipped.
-
-### 2.4 `calendar`
-
-No new wire. `calendarsRead.listCalendars` / `listEvents` as `CalendarWire` decodes them today (grant: the extension read
-cap, <= 62 days and <= 500 events per call). The phone's calendars are read on the device.
-
-## 3. Presets
-
-A preset is a normal design the hub serves with a `presetId`; the viewer lets the operator duplicate and edit it. Presets
-that read `node-metric` or `pipeline` are offered to administrators only.
-
-## 4. Native status
-
-Decode and rendering of everything above is in the viewer (branch `feat/widget-engine-1399`). Pending on the hub:
-`WidgetDesignSchema` words, `readValues` source routing and `series`, `getRunning`, the admin gate, the presets.
+The viewer decodes only v2, interprets the tree in one host and reads every source above (branch `feat/widget-engine-1399`).
+Waiting on the hub: the v2 schema in `@dominevo/types`, the v1 -> v2 migration, `readValues` source routing and `series`,
+`getRunning`, the admin gate, the presets. The app's designer keeps writing v1 until then.
