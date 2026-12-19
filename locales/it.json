@@ -5695,7 +5695,7 @@
         "calendarToday": "Oggi"
       },
       "pickDesign": "Scegli un widget",
-      "unsupported": "Aggiorna l'app",
+      "unsupported": "Non supportato in questa versione",
       "state": {
         "on": "Acceso",
         "off": "Spento",

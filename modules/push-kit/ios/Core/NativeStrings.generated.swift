@@ -197,7 +197,7 @@ public enum NativeStrings {
       "widget.state.on": "On",
       "widget.state.open": "Open",
       "widget.state.unlocked": "Unlocked",
-      "widget.unsupported": "Update the app",
+      "widget.unsupported": "Not supported in this version",
     ],
     "it": [
       "calendar.accessUsage": "Dominevo mostra i calendari dell'iPhone nel widget del calendario. Vengono letti solo su questo telefono e mai inviati all'hub.",
@@ -393,7 +393,7 @@ public enum NativeStrings {
       "widget.state.on": "Acceso",
       "widget.state.open": "Aperto",
       "widget.state.unlocked": "Aperta",
-      "widget.unsupported": "Aggiorna l'app",
+      "widget.unsupported": "Non supportato in questa versione",
     ],
   ]
 }

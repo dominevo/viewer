@@ -40,6 +40,12 @@ import { OVERLAY_CONFIG_STORAGE_KEY, useOverlayConfigStore } from '../store/over
 import { OVERLAY_DEFAULTS } from '../components/camera/overlay/overlay-config.js'
 import { CAMERA_PREFS_STORAGE_KEY, useCameraPrefsStore } from '../store/camera-prefs-store.js'
 import { accountGridsOf, useGridStore } from '../store/grid-store.js'
+import { WIDGETS_PREFERENCE_NAMESPACE } from '@dominevo/types/client'
+import {
+  WIDGET_DESIGNS_DEFAULTS,
+  WIDGET_DESIGNS_STORAGE_KEY,
+  useWidgetDesignsStore,
+} from '../store/widget-designs-store.js'
 
 /** The slice of a zustand store a section needs. */
 interface StoreLike<S> {
@@ -198,6 +204,17 @@ export function buildAccountSections(): readonly AccountSection[] {
       read: (s) => s.doc,
       apply: (v) => useWallSpansStore.getState().applyAccount(v),
       readCached: (id) => cachedJson(WALL_SPANS_STORAGE_KEY, id, WALL_SPANS_DEFAULTS),
+    }),
+    // The namespace value is the published `WidgetDesignList` `{ designs }`: this section IS its `designs`.
+    section({
+      namespace: WIDGETS_PREFERENCE_NAMESPACE,
+      name: 'designs',
+      store: useWidgetDesignsStore,
+      slice: (s) => s.designs,
+      scope: (s) => (s.hydrated ? s.serverId : null),
+      read: (s) => s.designs,
+      apply: (v) => useWidgetDesignsStore.getState().applyAccount(v),
+      readCached: (id) => cachedJson(WIDGET_DESIGNS_STORAGE_KEY, id, WIDGET_DESIGNS_DEFAULTS),
     }),
   ]
 }

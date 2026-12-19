@@ -38,6 +38,7 @@ export const STORAGE_KEY_LEVELS: readonly StorageKeyLevel[] = [
   { key: 'v2.language', match: 'per-hub', level: 'account', what: 'app language (viewer.app)' },
   { key: 'dominevo.v2.reel-filter', match: 'per-hub', level: 'account', what: 'Recent reel filter (viewer.app)' },
   { key: 'dominevo.v2.wall-spans', match: 'per-hub', level: 'account', what: 'tile sizes of the derived walls (viewer.grids)' },
+  { key: 'dominevo.v2.widget-designs', match: 'per-hub', level: 'account', what: 'widget designs (viewer.widgets)' },
   { key: 'dominevo.v2.reel-highlight', match: 'per-hub', level: 'account', what: 'reel highlight (viewer.app)' },
   { key: 'dominevo.v2.events-filter', match: 'per-hub', level: 'account', what: 'events parked rows (viewer.app)' },
   { key: 'dominevo.v2.app-prefs', match: 'per-hub', level: 'account', what: 'order and hidden apps of the shell (viewer.app)' },

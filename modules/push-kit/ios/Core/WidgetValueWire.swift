@@ -5,7 +5,7 @@ import Foundation
 /// device-bound min and max included. Pure: no clock, no keychain; the transport is injected.
 public enum WidgetValueWire {
   public static let procedure = "/trpc/deviceTiles.readValues"
-  /// The hub takes at most this many items in one call (`WIDGET_VALUE_BATCH_MAX`).
+  /// The hub takes at most this many items in one call (`WIDGET_VALUE_BATCH_MAX`; a spec in the app fails when this number drifts from the published one).
   public static let batchMax = 32
   public static let timeout: TimeInterval = 10
 

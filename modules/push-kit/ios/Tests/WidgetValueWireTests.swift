@@ -22,8 +22,8 @@ final class WidgetValueWireTests: XCTestCase {
 
   private var gauge: WidgetDesign {
     WidgetDesign(
-      id: "g", name: "Tank", families: [.systemSmall], template: .gauge,
-      bindings: [WidgetDesign.primaryKey: WidgetBinding(deviceId: 101, path: "level")],
+      id: "g", name: "Tank", families: [.small], template: .gauge,
+      bindings: [WidgetBinding(deviceId: 101, path: "level")],
       range: WidgetRange(min: .fixed(0), max: .device(WidgetBinding(deviceId: 101, path: "capacity"))))
   }
 

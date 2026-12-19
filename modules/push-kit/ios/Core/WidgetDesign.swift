@@ -1,16 +1,22 @@
 import Foundation
 
 // The widget design (planning#1353): what the operator composes in Settings -> Widgets and the hub keeps in the account
-// settings (`viewer.widgets`). One design drives every widget family through one renderer. v1 wire shape; every enum
-// decodes an unknown word into a harmless case, so a hub newer than the app never makes a widget fail to load.
+// settings (`viewer.widgets`). One design drives every widget family through one renderer. This is the hub's published
+// `WidgetDesign` v1 (`@dominevo/types`, `WidgetDesignSchema`) exactly: kebab-case template and tap ids, a `bindings`
+// array, a per-design `version`. There is no other shape. The app validates the list against the published schema before
+// it writes it, so the words below are the schema's; an unknown template or family word still decodes into a harmless
+// case (a design newer than this build draws a notice, never fails the list).
 
-/// Where one number or state comes from: a device, optionally one capability and a path inside its state.
+/// Where one number or state comes from: a device, optionally one capability and a path inside its state. `key` names
+/// the pick inside its design.
 public struct WidgetBinding: Codable, Equatable, Hashable, Sendable {
+  public let key: String
   public let deviceId: Int
   public let cap: String?
   public let path: String?
 
-  public init(deviceId: Int, cap: String? = nil, path: String? = nil) {
+  public init(key: String = "main", deviceId: Int, cap: String? = nil, path: String? = nil) {
+    self.key = key
     self.deviceId = deviceId
     self.cap = cap
     self.path = path
@@ -19,15 +25,19 @@ public struct WidgetBinding: Codable, Equatable, Hashable, Sendable {
 
 public enum WidgetTemplate: Equatable, Sendable, Codable {
   case deviceState, value, gauge
-  /// A template this app does not know: the widget draws a notice, never crashes.
+  /// Published templates this build does not draw yet: the widget shows "not supported in this version".
+  case cameraSnapshot, multi
+  /// A word the published schema does not (yet) have: the widget draws the same notice, never crashes.
   case unsupported(String)
 
   public init(from decoder: Decoder) throws {
     let word = try decoder.singleValueContainer().decode(String.self)
     switch word {
-    case "deviceState": self = .deviceState
+    case "device-state": self = .deviceState
     case "value": self = .value
     case "gauge": self = .gauge
+    case "camera-snapshot": self = .cameraSnapshot
+    case "multi": self = .multi
     default: self = .unsupported(word)
     }
   }
@@ -35,25 +45,30 @@ public enum WidgetTemplate: Equatable, Sendable, Codable {
   public func encode(to encoder: Encoder) throws {
     var container = encoder.singleValueContainer()
     switch self {
-    case .deviceState: try container.encode("deviceState")
+    case .deviceState: try container.encode("device-state")
     case .value: try container.encode("value")
     case .gauge: try container.encode("gauge")
+    case .cameraSnapshot: try container.encode("camera-snapshot")
+    case .multi: try container.encode("multi")
     case .unsupported(let word): try container.encode(word)
     }
   }
 }
 
+/// The widget families a design may be offered in (`WIDGET_FAMILIES`).
 public enum WidgetFamilyName: Equatable, Sendable, Codable {
-  case systemSmall, accessoryCircular, accessoryRectangular, accessoryInline
+  case small, medium, accessoryCircular, accessoryRectangular, accessoryInline, accessoryCorner
   case unsupported(String)
 
   public init(from decoder: Decoder) throws {
     let word = try decoder.singleValueContainer().decode(String.self)
     switch word {
-    case "systemSmall": self = .systemSmall
+    case "small": self = .small
+    case "medium": self = .medium
     case "accessoryCircular": self = .accessoryCircular
     case "accessoryRectangular": self = .accessoryRectangular
     case "accessoryInline": self = .accessoryInline
+    case "accessoryCorner": self = .accessoryCorner
     default: self = .unsupported(word)
     }
   }
@@ -61,39 +76,51 @@ public enum WidgetFamilyName: Equatable, Sendable, Codable {
   public func encode(to encoder: Encoder) throws {
     var container = encoder.singleValueContainer()
     switch self {
-    case .systemSmall: try container.encode("systemSmall")
+    case .small: try container.encode("small")
+    case .medium: try container.encode("medium")
     case .accessoryCircular: try container.encode("accessoryCircular")
     case .accessoryRectangular: try container.encode("accessoryRectangular")
     case .accessoryInline: try container.encode("accessoryInline")
+    case .accessoryCorner: try container.encode("accessoryCorner")
     case .unsupported(let word): try container.encode(word)
     }
   }
 }
 
-/// How the widget is coloured: a device category (`ControlCategory` vocabulary) or a palette role by name, plus the
-/// catalog icon key. Nothing here is a colour value; the renderer takes colours from the palette only.
+/// How the widget is coloured: a palette entry (`colorRole`) and/or a device category (`TileKind` vocabulary), plus the
+/// catalog icon key. Nothing here is a colour value; the renderer takes colours from the app palette only, so an entry
+/// the app palette has no role for falls to the category's role, then to the accent.
 public struct WidgetStyle: Codable, Equatable, Sendable {
   public let category: String?
-  public let role: String?
+  public let colorRole: String?
   public let icon: String?
 
-  public init(category: String? = nil, role: String? = nil, icon: String? = nil) {
+  public init(category: String? = nil, colorRole: String? = nil, icon: String? = nil) {
     self.category = category
-    self.role = role
+    self.colorRole = colorRole
     self.icon = icon
   }
 
-  /// A role named outright wins; otherwise the category's role; otherwise the accent.
+  /// The category an entry id stands for when it is also a category word ("lock", "sensor", "cover", "switch").
+  private var entryCategory: ControlCategory? {
+    guard let colorRole else { return nil }
+    let category = ControlCategory.of(colorRole)
+    return category == .other ? nil : category
+  }
+
+  /// A palette role named outright wins; then an entry that is a category word; then the category; then the accent.
   public func paletteRole(state: String?) -> PaletteRole {
-    if let role, let named = PaletteRole.named(role) { return named }
+    if let colorRole, let named = PaletteRole.named(colorRole) { return named }
+    if let entry = entryCategory { return entry.role(state: state) }
     if let category { return ControlCategory.of(category).role(state: state) }
     return .primary
   }
 
   /// Whether the tile is drawn lit (category colour over the surface) for this state.
   public func isLit(state: String?) -> Bool {
-    guard let category else { return role != nil }
-    return ControlCategory.of(category).isLit(state: state)
+    if let category { return ControlCategory.of(category).isLit(state: state) }
+    if let entry = entryCategory { return entry.isLit(state: state) }
+    return colorRole != nil
   }
 }
 
@@ -184,9 +211,9 @@ public enum WidgetTap: Equatable, Sendable, Codable {
 
   public init(from decoder: Decoder) throws {
     switch try decoder.singleValueContainer().decode(String.self) {
-    case "openDevice": self = .openDevice
-    case "openCameraLive": self = .openCameraLive
-    case "primaryAction": self = .primaryAction
+    case "open-device": self = .openDevice
+    case "open-camera-live": self = .openCameraLive
+    case "primary-action": self = .primaryAction
     // An unknown tap opens the app: it never runs anything.
     default: self = .openApp
     }
@@ -195,23 +222,24 @@ public enum WidgetTap: Equatable, Sendable, Codable {
   public func encode(to encoder: Encoder) throws {
     var container = encoder.singleValueContainer()
     switch self {
-    case .openDevice: try container.encode("openDevice")
-    case .openCameraLive: try container.encode("openCameraLive")
-    case .openApp: try container.encode("openApp")
-    case .primaryAction: try container.encode("primaryAction")
+    case .openDevice: try container.encode("open-device")
+    case .openCameraLive: try container.encode("open-camera-live")
+    case .openApp: try container.encode("open-app")
+    case .primaryAction: try container.encode("primary-action")
     }
   }
 }
 
 public struct WidgetDesign: Codable, Equatable, Sendable, Identifiable {
-  /// The binding key of the value a template is about.
-  public static let primaryKey = "primary"
+  /// The one design version this build reads (`WidgetDesignSchema.version`); another number fails the decode.
+  public static let supportedVersion = 1
 
+  public let version: Int
   public let id: String
   public let name: String
   public let families: [WidgetFamilyName]
   public let template: WidgetTemplate
-  public let bindings: [String: WidgetBinding]
+  public let bindings: [WidgetBinding]
   public let style: WidgetStyle
   public let format: WidgetFormat
   public let range: WidgetRange?
@@ -219,9 +247,10 @@ public struct WidgetDesign: Codable, Equatable, Sendable, Identifiable {
 
   public init(
     id: String, name: String, families: [WidgetFamilyName], template: WidgetTemplate,
-    bindings: [String: WidgetBinding], style: WidgetStyle = WidgetStyle(), format: WidgetFormat = WidgetFormat(),
+    bindings: [WidgetBinding], style: WidgetStyle = WidgetStyle(), format: WidgetFormat = WidgetFormat(),
     range: WidgetRange? = nil, tap: WidgetTap = .openApp
   ) {
+    self.version = Self.supportedVersion
     self.id = id
     self.name = name
     self.families = families
@@ -233,22 +262,28 @@ public struct WidgetDesign: Codable, Equatable, Sendable, Identifiable {
     self.tap = tap
   }
 
-  private enum Key: String, CodingKey { case id, name, families, template, bindings, style, format, range, tap }
+  private enum Key: String, CodingKey { case version, id, name, families, template, bindings, style, format, range, tap }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
+    version = try container.decode(Int.self, forKey: .version)
+    guard version == Self.supportedVersion else {
+      throw DecodingError.dataCorruptedError(
+        forKey: .version, in: container, debugDescription: "unsupported design version \(version)")
+    }
     id = try container.decode(String.self, forKey: .id)
     name = try container.decode(String.self, forKey: .name)
-    families = try container.decodeIfPresent([WidgetFamilyName].self, forKey: .families) ?? []
+    families = try container.decode([WidgetFamilyName].self, forKey: .families)
     template = try container.decode(WidgetTemplate.self, forKey: .template)
-    bindings = try container.decodeIfPresent([String: WidgetBinding].self, forKey: .bindings) ?? [:]
+    bindings = try container.decode([WidgetBinding].self, forKey: .bindings)
     style = try container.decodeIfPresent(WidgetStyle.self, forKey: .style) ?? WidgetStyle()
     format = try container.decodeIfPresent(WidgetFormat.self, forKey: .format) ?? WidgetFormat()
     range = try container.decodeIfPresent(WidgetRange.self, forKey: .range)
     tap = try container.decodeIfPresent(WidgetTap.self, forKey: .tap) ?? .openApp
   }
 
-  public var primary: WidgetBinding? { bindings[Self.primaryKey] }
+  /// The value a template is about: the first binding the operator picked.
+  public var primary: WidgetBinding? { bindings.first }
 
   /// Every binding one render reads, in a stable order: the primary one, then a device-bound min and max.
   public var readPlan: [WidgetBinding] {
@@ -256,18 +291,15 @@ public struct WidgetDesign: Codable, Equatable, Sendable, Identifiable {
   }
 }
 
-/// The designs the operator made, as the hub keeps them (`viewer.widgets`): the list a widget picks from.
+/// The designs the operator made, as the hub keeps them (`viewer.widgets`, `WidgetDesignList`): the list a widget picks
+/// from. `slot` is the only addition, stamped by the app when it writes the file.
 public struct WidgetDesignList: Codable, Equatable, Sendable {
-  public static let currentVersion = 1
-
-  public let version: Int
   public let designs: [WidgetDesign]
   /// The push slot of the hub these designs belong to (`PushSlot.id`): the widget reads values with that hub's
   /// credential. Absent: the first usable slot.
   public let slot: String?
 
-  public init(version: Int = WidgetDesignList.currentVersion, designs: [WidgetDesign], slot: String? = nil) {
-    self.version = version
+  public init(designs: [WidgetDesign], slot: String? = nil) {
     self.designs = designs
     self.slot = slot
   }

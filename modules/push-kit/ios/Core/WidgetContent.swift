@@ -34,7 +34,8 @@ public struct WidgetContent: Equatable {
     let lit = design.style.isLit(state: state)
 
     switch design.template {
-    case .unsupported:
+    // camera-snapshot and multi are published templates this build does not draw: the notice, never a half render.
+    case .unsupported, .cameraSnapshot, .multi:
       let notice = WidgetText.unsupported(preferredLanguages: preferredLanguages)
       return WidgetContent(
         title: design.name, headline: notice, number: WidgetFormatter.dash, unit: nil, fraction: nil, iconKey: iconKey,

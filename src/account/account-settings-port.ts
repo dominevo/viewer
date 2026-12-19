@@ -14,9 +14,13 @@
  * with the row as it is now, never with an error, so the caller can merge and
  * retry (`account-settings-sync.ts`).
  */
+import { WIDGETS_PREFERENCE_NAMESPACE } from '@dominevo/types/client'
 
-/** The three account namespaces. Each account setting is in exactly one. */
-export const ACCOUNT_NAMESPACES = ['viewer.app', 'viewer.cameras', 'viewer.grids'] as const
+/**
+ * The account namespaces. Each account setting is in exactly one. `viewer.widgets`
+ * is the hub's published `WIDGETS_PREFERENCE_NAMESPACE` (the widget designs).
+ */
+export const ACCOUNT_NAMESPACES = ['viewer.app', 'viewer.cameras', 'viewer.grids', WIDGETS_PREFERENCE_NAMESPACE] as const
 
 export type AccountNamespace = (typeof ACCOUNT_NAMESPACES)[number]
 

@@ -140,7 +140,7 @@ public final class PushKitModule: Module {
     AsyncFunction("writeWidgetDesigns") { (json: String, hubKey: String?) throws in
       guard let store = WidgetDesignStore.appGroup() else { throw WidgetDesignWriteError.noAppGroup.exception }
       guard let list = WidgetDesignList.decode(Data(json.utf8)) else { throw WidgetDesignWriteError.decode.exception }
-      let stamped = WidgetDesignList(version: list.version, designs: list.designs, slot: Self.slot(hubKey).id)
+      let stamped = WidgetDesignList(designs: list.designs, slot: Self.slot(hubKey).id)
       guard store.save(stamped) else { throw WidgetDesignWriteError.save.exception }
       WidgetCenter.shared.reloadAllTimelines()
     }

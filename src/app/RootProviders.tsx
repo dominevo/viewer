@@ -12,6 +12,7 @@ import { EmbedWarmup } from './EmbedWarmup.js'
 import { AppUpdateActivityBridge } from './AppUpdateActivityBridge.js'
 import { HubUpdatesBridge } from './HubUpdatesBridge.js'
 import { CalendarAccessGate } from './CalendarAccessGate.js'
+import { WidgetDesignsBridge } from '../widgets/WidgetDesignsBridge.js'
 import { WhatsNewGate } from './WhatsNewGate.js'
 import { SplashOverlay } from '../components/splash/SplashOverlay.js'
 import { HighlightTonePlayer } from '../live/HighlightTonePlayer.js'
@@ -88,6 +89,7 @@ export function RootProviders({ children }: { children: React.ReactNode }) {
                     <AppUpdateActivityBridge />
                     <WhatsNewGate />
                     <CalendarAccessGate />
+                    <WidgetDesignsBridge />
                     <EmbedWarmup />
                     <HighlightTonePlayer />
                     <ServerScopeBinder />

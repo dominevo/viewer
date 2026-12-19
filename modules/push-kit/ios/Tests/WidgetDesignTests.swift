@@ -7,40 +7,94 @@ final class WidgetDesignTests: XCTestCase {
     try JSONDecoder().decode(WidgetDesign.self, from: Data(json.utf8))
   }
 
+  /// A minimal v1 design with the given extra members.
+  private func v1(_ extra: String = "", template: String = "value") -> String {
+    #"{"version":1,"id":"x","name":"n","families":["small"],"template":"\#(template)","bindings":[{"key":"main","deviceId":101}]\#(extra)}"#
+  }
+
+  func testDecodesTheRealV1ListTheHubPublishes() throws {
+    let list = try XCTUnwrap(WidgetDesignList.decode(try WidgetFixtures.publishedV1()))
+    XCTAssertEqual(
+      list.designs.map(\.template), [.deviceState, .value, .gauge, .cameraSnapshot, .multi])
+    XCTAssertEqual(
+      list.designs[0].families,
+      [.small, .medium, .accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner])
+    XCTAssertEqual(list.designs.map(\.tap), [.primaryAction, .openDevice, .openDevice, .openCameraLive, .openApp])
+    XCTAssertEqual(list.designs[1].style.colorRole, "sensor")
+    XCTAssertEqual(list.designs[1].primary, WidgetBinding(key: "main", deviceId: 102, path: "temperature"))
+    XCTAssertEqual(list.designs[4].bindings.map(\.key), ["a", "b"])
+    XCTAssertTrue(list.designs.allSatisfy { $0.version == 1 })
+  }
+
+  func testTheOldPhaseADraftShapeIsRefused() throws {
+    // camelCase template, a bindings MAP, no per-design version: the draft the app no longer writes.
+    let draft = #"""
+      {"version":1,"designs":[{"id":"d1","name":"Tank","families":["systemSmall"],"template":"deviceState",
+       "bindings":{"primary":{"deviceId":7}},"tap":"openDevice"}]}
+      """#
+    XCTAssertNil(WidgetDesignList.decode(Data(draft.utf8)))
+  }
+
+  func testADesignOfAnotherVersionIsRefused() {
+    XCTAssertThrowsError(try decode(v1().replacingOccurrences(of: #""version":1"#, with: #""version":2"#)))
+    XCTAssertThrowsError(try decode(v1().replacingOccurrences(of: #""version":1,"#, with: "")))
+  }
+
   func testDecodesAFullGaugeWithBothRangeKinds() throws {
     let design = try decode(
       """
-      {"id":"d1","name":"Tank","families":["systemSmall","accessoryCircular"],"template":"gauge",
-       "bindings":{"primary":{"deviceId":7,"cap":"level","path":"value"}},
+      {"version":1,"id":"d1","name":"Tank","families":["small","accessoryCircular"],"template":"gauge",
+       "bindings":[{"key":"main","deviceId":107,"cap":"level","path":"value"}],
        "style":{"category":"sensor","icon":"droplet"},"format":{"unit":"L","precision":0},
-       "range":{"min":{"kind":"fixed","value":5},"max":{"kind":"device","binding":{"deviceId":8,"path":"capacity"}}},
-       "tap":"openCameraLive"}
+       "range":{"min":{"kind":"fixed","value":5},
+                "max":{"kind":"device","binding":{"key":"max","deviceId":108,"path":"capacity"}}},
+       "tap":"open-camera-live"}
       """)
     XCTAssertEqual(design.template, .gauge)
-    XCTAssertEqual(design.families, [.systemSmall, .accessoryCircular])
-    XCTAssertEqual(design.primary, WidgetBinding(deviceId: 7, cap: "level", path: "value"))
+    XCTAssertEqual(design.families, [.small, .accessoryCircular])
+    XCTAssertEqual(design.primary, WidgetBinding(key: "main", deviceId: 107, cap: "level", path: "value"))
     XCTAssertEqual(design.range?.min, .fixed(5))
-    XCTAssertEqual(design.range?.max, .device(WidgetBinding(deviceId: 8, path: "capacity")))
+    XCTAssertEqual(design.range?.max, .device(WidgetBinding(key: "max", deviceId: 108, path: "capacity")))
     XCTAssertEqual(design.tap, .openCameraLive)
-    XCTAssertEqual(design.readPlan, [WidgetBinding(deviceId: 7, cap: "level", path: "value"), WidgetBinding(deviceId: 8, path: "capacity")])
+    XCTAssertEqual(
+      design.readPlan,
+      [WidgetBinding(key: "main", deviceId: 107, cap: "level", path: "value"), WidgetBinding(key: "max", deviceId: 108, path: "capacity")])
   }
 
-  func testAnUnknownTemplateIsUnsupportedNotAFailure() throws {
-    let design = try decode(#"{"id":"x","name":"n","template":"snapshot"}"#)
-    XCTAssertEqual(design.template, .unsupported("snapshot"))
+  func testEncodingWritesTheV1ShapeBack() throws {
+    let list = try XCTUnwrap(WidgetDesignList.decode(try WidgetFixtures.publishedV1()))
+    let json = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(list.encode())) as? [String: Any])
+    let first = try XCTUnwrap((json["designs"] as? [[String: Any]])?.first)
+    XCTAssertEqual(first["template"] as? String, "device-state")
+    XCTAssertEqual(first["tap"] as? String, "primary-action")
+    XCTAssertEqual(first["version"] as? Int, 1)
+    XCTAssertTrue(first["bindings"] is [Any])
+    XCTAssertEqual(WidgetDesignList.decode(try XCTUnwrap(list.encode())), list)
+  }
+
+  func testAWordTheSchemaDoesNotHaveIsUnsupportedNotAFailure() throws {
+    let design = try decode(v1(template: "clock"))
+    XCTAssertEqual(design.template, .unsupported("clock"))
     XCTAssertEqual(design.tap, .openApp)
-    XCTAssertTrue(design.families.isEmpty)
   }
 
   func testAnUnknownRangeKindReadsAsAMissingEnd() throws {
     let design = try decode(
-      #"{"id":"x","name":"n","template":"gauge","range":{"min":{"kind":"formula","value":1},"max":{"kind":"fixed","value":9}}}"#)
+      v1(#","range":{"min":{"kind":"formula","value":1},"max":{"kind":"fixed","value":9}}"#, template: "gauge"))
     XCTAssertNil(design.range?.min)
     XCTAssertEqual(design.range?.max, .fixed(9))
   }
 
   func testAnUnknownTapNeverActs() throws {
-    XCTAssertEqual(try decode(#"{"id":"x","name":"n","template":"value","tap":"selfDestruct"}"#).tap, .openApp)
+    XCTAssertEqual(try decode(v1(#","tap":"self-destruct""#)).tap, .openApp)
+  }
+
+  func testAnEntryThatIsACategoryWordColoursLikeThatCategory() {
+    let style = WidgetStyle(colorRole: "lock")
+    XCTAssertEqual(style.paletteRole(state: "locked"), .success)
+    XCTAssertEqual(style.paletteRole(state: "unlocked"), .danger)
+    XCTAssertEqual(WidgetStyle(colorRole: "live").paletteRole(state: nil), .live)
+    XCTAssertEqual(WidgetStyle(colorRole: "person").paletteRole(state: nil), .primary)
   }
 
   func testRoundTripKeepsRangeShape() throws {
@@ -149,12 +203,20 @@ final class WidgetFormattingTests: XCTestCase {
 final class WidgetContentTests: XCTestCase {
   private let en = Locale(identifier: "en_US")
 
-  func testUnsupportedTemplateDrawsANoticeAndNoValue() {
-    let design = WidgetDesign(id: "u", name: "U", families: [], template: .unsupported("snapshot"), bindings: [:])
-    let content = WidgetContent.make(design: design, values: WidgetDesignValues(), locale: en, preferredLanguages: ["en"])
-    XCTAssertTrue(content.unsupported)
-    XCTAssertEqual(content.headline, "Update the app")
-    XCTAssertNil(content.fraction)
+  /// Published templates this build does not draw, and a word it has never heard: one notice, no value, no crash.
+  func testTemplatesThatAreNotDrawnShowTheNoticeAndNoValue() {
+    for template in [WidgetTemplate.cameraSnapshot, .multi, .unsupported("clock")] {
+      let design = WidgetDesign(id: "u", name: "U", families: [], template: template, bindings: [])
+      let content = WidgetContent.make(design: design, values: WidgetDesignValues(), locale: en, preferredLanguages: ["en"])
+      XCTAssertTrue(content.unsupported, "\(template)")
+      XCTAssertEqual(content.headline, "Not supported in this version")
+      XCTAssertEqual(content.number, "—")
+      XCTAssertNil(content.fraction)
+    }
+    let design = WidgetDesign(id: "u", name: "U", families: [], template: .multi, bindings: [])
+    XCTAssertEqual(
+      WidgetContent.make(design: design, values: WidgetDesignValues(), locale: en, preferredLanguages: ["it"]).headline,
+      "Non supportato in questa versione")
   }
 
   func testGaugeWithNullValueHasNoArcAndADash() {
@@ -188,7 +250,7 @@ final class WidgetContentTests: XCTestCase {
 
   func testUnknownIconFallsBackToTheNeutralOne() {
     let design = WidgetDesign(
-      id: "i", name: "I", families: [], template: .value, bindings: [:], style: WidgetStyle(icon: "no-such-icon"))
+      id: "i", name: "I", families: [], template: .value, bindings: [], style: WidgetStyle(icon: "no-such-icon"))
     XCTAssertEqual(WidgetContent.make(design: design, values: WidgetDesignValues()).iconKey, ControlIcon.neutralKey)
   }
 
@@ -211,14 +273,14 @@ final class WidgetDeepLinkTests: XCTestCase {
         id: base.id, name: base.name, families: [], template: base.template, bindings: base.bindings, tap: tap)
       return WidgetDeepLink.url(for: design, scheme: "dominevo")?.absoluteString
     }
-    XCTAssertEqual(link(.openDevice), "dominevo://device/2")
-    XCTAssertEqual(link(.primaryAction), "dominevo://device/2")
-    XCTAssertEqual(link(.openCameraLive), "dominevo://camera/2")
+    XCTAssertEqual(link(.openDevice), "dominevo://device/102")
+    XCTAssertEqual(link(.primaryAction), "dominevo://device/102")
+    XCTAssertEqual(link(.openCameraLive), "dominevo://camera/102")
     XCTAssertEqual(link(.openApp), "dominevo://home")
   }
 
   func testNoBindingOpensTheHome() {
-    let design = WidgetDesign(id: "n", name: "n", families: [], template: .value, bindings: [:], tap: .openDevice)
+    let design = WidgetDesign(id: "n", name: "n", families: [], template: .value, bindings: [], tap: .openDevice)
     XCTAssertEqual(WidgetDeepLink.url(for: design, scheme: "")?.absoluteString, "dominevo://home")
   }
 }
@@ -246,13 +308,13 @@ final class WidgetGaugeTests: XCTestCase {
 
   func testFixedEndsAreTypedInTheDisplayUnit() {
     let design = WidgetDesign(
-      id: "f", name: "f", families: [], template: .gauge, bindings: [WidgetDesign.primaryKey: WidgetBinding(deviceId: 1)],
+      id: "f", name: "f", families: [], template: .gauge, bindings: [WidgetBinding(deviceId: 1)],
       format: WidgetFormat(unit: "°F"), range: WidgetRange(min: .fixed(32), max: .fixed(212)))
     let values = WidgetDesignValues(primary: WidgetValue(value: .number(50), quantity: "temperature"))
     XCTAssertEqual(try XCTUnwrap(WidgetGauge.fraction(design: design, values: values)), 0.5, accuracy: 1e-9)
     // A device-bound end stays base: 0 degC .. 100 degC read from a device gives the same arc.
     let bound = WidgetDesign(
-      id: "b", name: "b", families: [], template: .gauge, bindings: [WidgetDesign.primaryKey: WidgetBinding(deviceId: 1)],
+      id: "b", name: "b", families: [], template: .gauge, bindings: [WidgetBinding(deviceId: 1)],
       format: WidgetFormat(unit: "°F"),
       range: WidgetRange(min: .device(WidgetBinding(deviceId: 2)), max: .device(WidgetBinding(deviceId: 3))))
     let read = WidgetDesignValues(primary: values.primary, min: WidgetValue(value: .number(0)), max: WidgetValue(value: .number(100)))
@@ -264,7 +326,7 @@ final class WidgetGaugeTests: XCTestCase {
   func testDeviceBoundEndNeedsItsRead() {
     let design = WidgetDesign(
       id: "g", name: "g", families: [], template: .gauge,
-      bindings: [WidgetDesign.primaryKey: WidgetBinding(deviceId: 1)],
+      bindings: [WidgetBinding(deviceId: 1)],
       range: WidgetRange(min: .fixed(0), max: .device(WidgetBinding(deviceId: 2))))
     let primary = WidgetValue(value: .number(50))
     XCTAssertNil(WidgetGauge.fraction(design: design, values: WidgetDesignValues(primary: primary, max: .missing(.readFailed))))

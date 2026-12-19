@@ -34,6 +34,7 @@
  * `AccountUnavailableError`), the engine is local-only: the stores keep their
  * caches exactly as before and the status says so, and why.
  */
+import { WIDGETS_PREFERENCE_NAMESPACE } from '@dominevo/types/client'
 import { log } from '../lib/logger.js'
 import {
   ACCOUNT_NAMESPACES,
@@ -127,7 +128,12 @@ type Meta = Readonly<Record<AccountNamespace, NamespaceMeta>>
 const EMPTY_META: NamespaceMeta = { revision: null, base: null }
 
 function emptyMeta(): Meta {
-  return { 'viewer.app': EMPTY_META, 'viewer.cameras': EMPTY_META, 'viewer.grids': EMPTY_META }
+  return {
+    'viewer.app': EMPTY_META,
+    'viewer.cameras': EMPTY_META,
+    'viewer.grids': EMPTY_META,
+    [WIDGETS_PREFERENCE_NAMESPACE]: EMPTY_META,
+  }
 }
 
 /** Parse stored bookkeeping; anything unreadable is "never synced". */

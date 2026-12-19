@@ -358,7 +358,7 @@ export async function writeControlIcons(hubKey: string, picks: ControlIconPicks)
 }
 
 /**
- * Replaces the design list the design widget offers (planning#1353): `json` is the NATIVE shape (`{version, designs}`),
+ * Replaces the design list the design widget offers (planning#1353): `json` is the published `WidgetDesignList` v1 (`{designs}`, validated by the app),
  * written for the hub `hubKey` (the registration slot whose credential the widget reads values with), and the widget
  * timelines reload. A binary without the widget does nothing; one that cannot decode the list rejects.
  */

@@ -1,0 +1,63 @@
+{
+  "designs": [
+    {
+      "version": 1,
+      "id": "fixture-front-door",
+      "name": "Front door",
+      "families": ["small", "medium", "accessoryCircular", "accessoryRectangular", "accessoryInline", "accessoryCorner"],
+      "template": "device-state",
+      "bindings": [{ "key": "main", "deviceId": 101, "cap": "lock" }],
+      "style": { "category": "lock", "icon": "lock" },
+      "tap": "primary-action"
+    },
+    {
+      "version": 1,
+      "id": "fixture-temperature",
+      "name": "Living room",
+      "families": ["small", "accessoryCircular"],
+      "template": "value",
+      "bindings": [{ "key": "main", "deviceId": 102, "path": "temperature" }],
+      "style": { "colorRole": "sensor", "category": "climate", "icon": "thermometer" },
+      "format": { "unit": "°C", "precision": 1 },
+      "tap": "open-device"
+    },
+    {
+      "version": 1,
+      "id": "fixture-tank",
+      "name": "Tank",
+      "families": ["small", "accessoryCircular"],
+      "template": "gauge",
+      "bindings": [
+        { "key": "main", "deviceId": 103, "path": "level" },
+        { "key": "max", "deviceId": 103, "path": "capacity" }
+      ],
+      "format": { "precision": 0 },
+      "range": {
+        "min": { "kind": "fixed", "value": 0 },
+        "max": { "kind": "device", "binding": { "key": "max", "deviceId": 103, "path": "capacity" } }
+      },
+      "tap": "open-device"
+    },
+    {
+      "version": 1,
+      "id": "fixture-driveway",
+      "name": "Driveway",
+      "families": ["small"],
+      "template": "camera-snapshot",
+      "bindings": [{ "key": "main", "deviceId": 104 }],
+      "tap": "open-camera-live"
+    },
+    {
+      "version": 1,
+      "id": "fixture-overview",
+      "name": "Overview",
+      "families": ["medium"],
+      "template": "multi",
+      "bindings": [
+        { "key": "a", "deviceId": 101, "cap": "lock" },
+        { "key": "b", "deviceId": 102, "path": "temperature" }
+      ],
+      "tap": "open-app"
+    }
+  ]
+}
