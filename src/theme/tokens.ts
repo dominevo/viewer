@@ -229,7 +229,11 @@ export const GLASS = {
  *
  * `segment` is the 44 pt hit; a `dense` bar (the timeline's rows) draws `height - denseInset`
  * (36) and keeps the 44 pt hit through slop. A separator is a hairline `divider.height` tall in
- * `border`, only between sub-groups. The glass edge is a hairline pair, rounded up to `edge`.
+ * `border`, only between sub-groups. The glass edge is a hairline pair, rounded up to `edge`; it is
+ * drawn on native glass too (a rim laid over the system view), or a group over a flat page would
+ * vanish. The soft drop shadow is only for a group over a flat page (the timeline's bars and
+ * tools, the playback bar's groups): `GlassActionBar` `shadow` is off by default, and a bar over
+ * video (the camera header and cards) keeps it off.
  */
 export const GLASS_BAR = {
   height: 40,

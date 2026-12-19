@@ -40,6 +40,7 @@ export const TimelineZoomControls = memo(function TimelineZoomControls({
     <View style={styles.layer} pointerEvents="box-none">
       <GlassActionBar
         testID="timeline-zoom-controls"
+        shadow
         items={[
           { id: 'shorter', icon: Minus, label: t('v2.theater.zoomShorter'), disabled: shorter === null, onPress: () => step(shorter) },
           { id: 'range', readout: formatZoomSpan(zoomSpanLabel(zoomIndex), t), label: t('v2.theater.zoomRange') },

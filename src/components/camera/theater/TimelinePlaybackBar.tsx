@@ -1288,7 +1288,7 @@ export function TimelinePlaybackBar({
         accessibilityLabel={t('v2.theater.playbackBar')}
       >
         <Animated.View entering={dock.entering} exiting={dock.exiting} style={styles.dockGlass} pointerEvents="none">
-          <GlassSurface fill radius={OVERLAY_RADIUS} pointerEvents="none" />
+          <GlassSurface fill radius={OVERLAY_RADIUS} shadow={false} pointerEvents="none" />
         </Animated.View>
         {rows}
       </View>

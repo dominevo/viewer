@@ -181,7 +181,7 @@ export const TimelineFloatingTools = memo(function TimelineFloatingTools({
         style={[styles.bar, { bottom: SPACING.sm, left: leftReserve, right: rightReserve }]}
         pointerEvents="box-none"
       >
-        <GlassActionBar testID="timeline-tools-bar" items={items} segment="dense" />
+        <GlassActionBar testID="timeline-tools-bar" items={items} segment="dense" shadow />
         <View style={styles.zoomAnchor} pointerEvents="box-none">
           {menuOpen ? (
             <View

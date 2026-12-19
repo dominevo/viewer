@@ -261,7 +261,7 @@ export const TimelineToolbarInline = memo(function TimelineToolbarInline(
           </View>
         ) : null}
 
-        <GlassActionBar testID="timeline-date-pill" items={dateItems} segment="dense" height={barHeight} />
+        <GlassActionBar testID="timeline-date-pill" items={dateItems} segment="dense" height={barHeight} shadow />
 
         <View style={styles.spacer} />
 
@@ -291,7 +291,7 @@ export const TimelineToolbarInline = memo(function TimelineToolbarInline(
           // Menu is a SIBLING of the clipped GlassSurface — overflow:hidden on
           // the bar would otherwise cut the drop-down (reviewer, 1.0.636).
           <View style={styles.actionsOuter} testID="timeline-actions-capsule">
-            <GlassActionBar items={actionItems} segment="dense" height={barHeight} />
+            <GlassActionBar items={actionItems} segment="dense" height={barHeight} shadow />
             {props.qualityOpen && props.qualityOptions && props.qualityOptions.length > 0 ? (
               <View
                 style={[

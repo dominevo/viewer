@@ -110,6 +110,8 @@ export interface GlassActionBarProps {
   readonly dense?: boolean
   /** No side padding: the end segments touch the pill's curve (icon-only header actions, no wider than the discs they replace). */
   readonly flush?: boolean
+  /** The soft drop shadow under the group: only for a group over a flat page (the timeline's), never over video. */
+  readonly shadow?: boolean
 }
 
 export function GlassActionBar({
@@ -123,6 +125,7 @@ export function GlassActionBar({
   variant,
   dense,
   flush = false,
+  shadow = false,
 }: GlassActionBarProps): React.JSX.Element {
   const { colors } = useTheme()
   const compact = segment === 'compact'
@@ -135,7 +138,7 @@ export function GlassActionBar({
   // was the 52 pt bar row, so the pill drew ~52 pt with its segments stuck to the top (planning#1294).
   const box = { height }
   return (
-    <GlassSurface shadow={false} variant={variant} dense={dense} style={box} contentStyle={[styles.row, box, flush ? styles.flush : null]} testID={testID}>
+    <GlassSurface shadow={shadow} variant={variant} dense={dense} style={box} contentStyle={[styles.row, box, flush ? styles.flush : null]} testID={testID}>
       {leading === undefined || leading === null ? null : <View style={styles.leading}>{leading}</View>}
       {items.map((item) => {
         if (isDivider(item)) {

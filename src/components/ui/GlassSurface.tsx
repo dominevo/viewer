@@ -168,9 +168,17 @@ export function GlassSurface({
       testID={testID}
       pointerEvents={pointerEvents}
       onLayout={onLayout}
-      style={[{ borderRadius: radius }, fill ? StyleSheet.absoluteFill : null, effective === 'glass' || !shadow ? null : look.dropShadow, style]}
+      style={[{ borderRadius: radius }, fill ? StyleSheet.absoluteFill : null, shadow ? look.dropShadow : null, style]}
     >
       {surface}
+      {/* The native glass draws no rim of its own: over a flat page the group would vanish. The blur and solid
+          surfaces carry their edge on the surface itself. A sibling layer, so it never fights the native view. */}
+      {effective === 'glass' ? (
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.edge, { borderRadius: radius, borderColor: look.hairline }]}
+        />
+      ) : null}
     </View>
   )
 }
