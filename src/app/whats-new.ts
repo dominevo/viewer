@@ -31,6 +31,24 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.172',
+    date: '2026-12-19',
+    notes: {
+      en: [
+        'Watch: tap a device icon to switch it; full on and off icons, names use the whole row.',
+        'Watch: swipe left for favourite, right for more actions; cameras open the live view.',
+        'Watch: a container shows its main device as a full row, with its children below.',
+        'Expanded notifications show device rows with the same icon and full name.',
+      ],
+      it: [
+        "Watch: tocca l'icona di un dispositivo per cambiarlo; icone acceso/spento, nome su tutta la riga.",
+        'Watch: swipe a sinistra per i preferiti, a destra per altre azioni; le camere aprono la live.',
+        'Watch: un contenitore mostra il dispositivo principale come riga intera, con i figli sotto.',
+        'Le notifiche estese mostrano i dispositivi con la stessa icona e il nome intero.',
+      ],
+    },
+  },
+  {
     version: '0.1.171',
     date: '2026-12-19',
     notes: {
