@@ -142,7 +142,7 @@ export const TrackClipPlayer = memo(function TrackClipPlayer({
           ref={liveRef}
           deviceId={deviceId}
           target={target}
-          muted
+          muted={false}
           initialSeekMs={seedSeekMs}
           onPlaybackState={(embed) => {
             playback.reportEmbedState(embed)
