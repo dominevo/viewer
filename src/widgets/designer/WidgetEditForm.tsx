@@ -26,6 +26,7 @@ import {
 } from './WidgetFormSections.js'
 import { WidgetFamilyPreview } from './WidgetFamilyPreview.js'
 import { bindingKey, readBindingsOf, readingsOf, tapOpensDevice } from './widget-readings.js'
+import { useRegisterUnsavedChanges } from '../../hooks/unsaved-changes-guard.js'
 import type { SaveResult } from './widget-save.js'
 import { sameDraft, validateDraft, withTemplate, type DraftErrors, type WidgetDraft } from './widget-draft.js'
 
@@ -59,6 +60,7 @@ export function WidgetEditForm({ initial, existing, onSave, onDelete, onClose }:
   const [family, setFamily] = useState<WidgetFamily>('small')
 
   const dirty = !sameDraft(draft, saved)
+  useRegisterUnsavedChanges(dirty)
   const errors = showErrors ? validateDraft(draft) : NO_ERRORS
   const offered = familiesFor(draft.template)
   const shown = offered.includes(family) ? family : (offered[0] ?? 'small')

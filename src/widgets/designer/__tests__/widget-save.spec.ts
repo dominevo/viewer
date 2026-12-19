@@ -45,3 +45,22 @@ describe('planSave', () => {
     expect(plan.list[0]).toBe(other)
   })
 })
+
+describe('the multi-row caption', () => {
+  it('survives planSave: the record written to the list still carries each row label', () => {
+    const multi: WidgetDraft = {
+      ...newDraft('w1'),
+      name: 'Rooms',
+      template: 'multi',
+      bindings: [
+        { key: 'main', deviceId: 1, label: 'Kitchen' },
+        { key: 'main', deviceId: 2 },
+      ],
+    }
+    const plan = planSave([], true, multi)
+    expect(plan.kind).toBe('ok')
+    if (plan.kind !== 'ok') return
+    const written: unknown = plan.list[0]
+    expect(written).toMatchObject({ bindings: [{ deviceId: 1, label: 'Kitchen' }, { deviceId: 2 }] })
+  })
+})

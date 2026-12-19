@@ -52,6 +52,8 @@ export function WidgetsPage(): React.JSX.Element {
   const { colors } = useTheme()
   const [editing, setEditing] = useState<Editing | null>(null)
   const ready = listReadyToWrite(raw, syncStatus)
+  // The hub answered with a failure and nothing is cached: say so instead of loading forever.
+  const offline = !ready && syncStatus.state === 'error'
   const entries = entriesOf(raw)
   const full = Array.isArray(raw) && raw.length >= WIDGET_DESIGNS_MAX
 
@@ -85,8 +87,8 @@ export function WidgetsPage(): React.JSX.Element {
       {entries.length === 0 && !ready ? (
         <EmptyState
           icon={LayoutGrid}
-          title={t('v2.widgets.list.notReadyTitle')}
-          body={t('v2.widgets.list.notReadyBody')}
+          title={offline ? t('v2.widgets.list.offlineTitle') : t('v2.widgets.list.notReadyTitle')}
+          body={offline ? t('v2.widgets.list.offlineBody') : t('v2.widgets.list.notReadyBody')}
           testID="widgets-not-ready"
         />
       ) : entries.length === 0 ? (

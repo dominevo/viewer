@@ -21,6 +21,8 @@ import { useServer } from '../app/ServerProvider.js'
 import { useShellReturn } from '../apps/use-shell-return.js'
 import { serverTitle } from '../apps/use-switch-to-server.js'
 import { ScreenHeader } from '../components/ScreenHeader.js'
+import { useConfirm } from '../components/ui/confirm.js'
+import { hasUnsavedChanges } from '../hooks/unsaved-changes-guard.js'
 import { KeyboardAwareScrollView } from '../components/ui/KeyboardInset.js'
 import { useTheme } from '../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../theme/tokens.js'
@@ -51,6 +53,7 @@ export function GeneralSettingsScreen(): React.JSX.Element {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const router = useRouter()
+  const confirm = useConfirm()
   // Popped from a sheet row: give the sheet back (planning#1223).
   useShellReturn()
   const params = useLocalSearchParams<{ page?: string }>()
@@ -67,8 +70,21 @@ export function GeneralSettingsScreen(): React.JSX.Element {
 
   // Wide: the page replaces in place (the list stays). Phone: the page is pushed, back returns to the list.
   const open = (next: SettingsPage): void => {
-    if (wide) router.setParams({ [PAGE_PARAM]: pageParam(next) })
-    else router.push(pageHref(next))
+    if (wide) {
+      const go = (): void => router.setParams({ [PAGE_PARAM]: pageParam(next) })
+      if (!hasUnsavedChanges()) return go()
+      // An open editor would be replaced in place: ask first, as a route removal does.
+      void confirm({
+        title: t('v2.settingsHome.leaveTitle'),
+        message: t('v2.settingsHome.leaveMessage'),
+        confirmLabel: t('v2.settingsHome.leaveConfirm'),
+        destructive: true,
+      }).then((leave) => {
+        if (leave) go()
+      })
+      return
+    }
+    router.push(pageHref(next))
   }
 
   const openServer = page?.kind === 'server' ? servers.find((s) => s.id === page.serverId) : undefined

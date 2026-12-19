@@ -4838,6 +4838,8 @@
         "emptyBody": "Crea un widget o una complicazione per il quadrante: scegli un valore di un dispositivo, l'aspetto e cosa fa un tocco.",
         "create": "Crea un widget",
         "full": "L'elenco contiene {{max}} widget, anche di tipi che questa versione non mostra. Eliminane uno per aggiungerne un altro.",
+        "offlineTitle": "Hub non raggiungibile",
+        "offlineBody": "Non riesco a caricare i widget dall'hub. Crea resta disattivato finché non si caricano, così non si sovrascrive nulla. Si ricaricano quando l'hub torna raggiungibile.",
         "notReadyTitle": "Caricamento dei widget",
         "notReadyBody": "L'elenco dei widget non è ancora arrivato dall'hub. Salvare ora lo sostituirebbe, quindi Crea attende."
       },
@@ -5190,6 +5192,9 @@
       "pageGeneral": "Generali",
       "pageWatch": "Apple Watch",
       "pageWidgets": "Widget e complicazioni",
+      "leaveTitle": "Scartare le modifiche?",
+      "leaveMessage": "Questa pagina ha modifiche non salvate. Cambiando ora le perdi.",
+      "leaveConfirm": "Scarta",
       "pageDiagnostics": "Diagnostica e dati",
       "pageAbout": "Informazioni",
       "statusConnected": "Connesso",

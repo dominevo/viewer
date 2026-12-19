@@ -4838,6 +4838,8 @@
         "emptyBody": "Design a widget or a watch complication: pick a value from a device, a look, and what a tap does.",
         "create": "Create a widget",
         "full": "The list holds {{max}} designs, including ones this version cannot show. Delete one to add another.",
+        "offlineTitle": "The hub can't be reached",
+        "offlineBody": "Your widgets could not be loaded from the hub. Create stays off until they can, so nothing is overwritten. They load again when the hub is back.",
         "notReadyTitle": "Loading your widgets",
         "notReadyBody": "The widget list has not arrived from the hub yet. Saving now would replace it, so Create waits."
       },
@@ -5190,6 +5192,9 @@
       "pageGeneral": "General",
       "pageWatch": "Apple Watch",
       "pageWidgets": "Widgets & complications",
+      "leaveTitle": "Discard your changes?",
+      "leaveMessage": "This page has edits that are not saved. Switching now loses them.",
+      "leaveConfirm": "Discard",
       "pageDiagnostics": "Diagnostics and data",
       "pageAbout": "About",
       "statusConnected": "Connected",
