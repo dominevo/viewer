@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.176',
+    date: '2026-12-20',
+    notes: {
+      en: [
+        'New: design your own widgets and complications in General settings.',
+        'Widgets draw the medium size, the watch corner, a camera snapshot and several values.',
+      ],
+      it: [
+        'Novità: crea i tuoi widget e complicazioni nelle impostazioni generali.',
+        'I widget disegnano il formato medio, l\'angolo del Watch, uno snapshot e più valori.',
+      ],
+    },
+  },
+  {
     version: '0.1.175',
     date: '2026-12-19',
     notes: {
