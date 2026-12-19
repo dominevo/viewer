@@ -54,8 +54,19 @@ export function maxBindingsFor(template: WidgetTemplate): number {
   return template === 'multi' ? MULTI_MAX_ROWS : 1
 }
 
-/** Device types whose primary action the widget never runs from the Home Screen: a tap opens the device (phase A rule). */
-export const OPENS_DEVICE_TYPES: readonly string[] = ['lock', 'alarm-panel']
+/**
+ * The device types the picker can tell apart whose primary action the widget never runs from the Home Screen, each with
+ * the tile `family` the hub gives it (`ControlGlyph.guardedFamilies` in Swift). The widget itself decides from the
+ * hub's tile (`WidgetTapPlan.canRun`: runnable, nothing to confirm, no phone-only action); a guarded family is the
+ * tile the hub marks guarded.
+ */
+export const OPENS_FAMILY_BY_DEVICE_TYPE: Readonly<Record<string, string>> = { lock: 'lock', 'alarm-panel': 'alarm' }
+
+/** Guarded families that are covers told apart by role (gate, garage door): a device search item carries no role, so the preview cannot flag them. */
+export const OPENS_FAMILIES_BY_ROLE: readonly string[] = ['gate', 'garage']
+
+/** Device types whose primary action the widget never runs from the Home Screen: a tap opens the device. */
+export const OPENS_DEVICE_TYPES: readonly string[] = Object.keys(OPENS_FAMILY_BY_DEVICE_TYPE)
 
 /**
  * The units the renderer converts a reading to (`WidgetUnits.scales`). `Auto` — no unit — shows the device's own

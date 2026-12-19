@@ -5,12 +5,15 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { WIDGET_FAMILIES, WIDGET_TEMPLATES } from '@dominevo/types/client'
+import { DeviceType, WIDGET_FAMILIES, WIDGET_TEMPLATES } from '@dominevo/types/client'
 
 import { PALETTE_ROLES } from '../../../theme/palette-roles.js'
 import {
   MULTI_MAX_ROWS,
   MULTI_ROW_LIMIT,
+  OPENS_DEVICE_TYPES,
+  OPENS_FAMILIES_BY_ROLE,
+  OPENS_FAMILY_BY_DEVICE_TYPE,
   WIDGET_COLOR_CHOICES,
   WIDGET_UNITS,
   familiesFor,
@@ -87,6 +90,27 @@ describe('tapsFor', () => {
 describe('WIDGET_UNITS (WidgetUnits.scales)', () => {
   it('lists only units the renderer converts', () => {
     for (const unit of WIDGET_UNITS) expect(formatting.includes(`"${unit}":`), unit).toBe(true)
+  })
+})
+
+describe('which taps open the device (WidgetTapPlan / ControlGlyph.guardedFamilies)', () => {
+  const grid = read('Core/ControlGrid.swift')
+  const plan = read('WatchCore/WidgetPrimaryAction.swift')
+
+  it('runs only a tile that is runnable, asks nothing and does not need the phone', () => {
+    expect(plan.includes('tile.runnable && !tile.needsConfirm && !tile.opensPhone')).toBe(true)
+  })
+
+  it('opens exactly the families Swift guards', () => {
+    const swift = /guardedFamilies: Set<String> = \[([^\]]*)\]/.exec(grid)?.[1] ?? ''
+    const guarded = swift.split(',').map((w) => w.trim().replace(/"/g, '')).filter((w) => w !== '').sort()
+    const ours = [...Object.values(OPENS_FAMILY_BY_DEVICE_TYPE), ...OPENS_FAMILIES_BY_ROLE].sort()
+    expect(ours).toEqual(guarded)
+  })
+
+  it('lists the device types of those families', () => {
+    expect([...OPENS_DEVICE_TYPES].sort()).toEqual(['alarm-panel', 'lock'])
+    expect(OPENS_DEVICE_TYPES.every((type) => (Object.values(DeviceType) as string[]).includes(type))).toBe(true)
   })
 })
 

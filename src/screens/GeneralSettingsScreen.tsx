@@ -148,8 +148,8 @@ function SettingsPageBody({ page }: { readonly page: SettingsPage }): React.JSX.
     case 'watch':
       return <WatchPage />
     case 'widgets':
-      // Rendered by the screen itself (`pageOwnsScroll`): the page owns its scroll. Kept for the exhaustive switch.
-      return <WidgetsPage />
+      // Never reached: the screen renders this page itself (`pageOwnsScroll`); the case keeps the switch exhaustive.
+      return <></>
     case 'diagnostics':
       return (
         <SettingsGrid>

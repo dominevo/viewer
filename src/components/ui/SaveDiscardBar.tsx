@@ -22,8 +22,8 @@ export interface SaveDiscardBarProps {
 
 /**
  * SaveDiscardBar — THE Save / Discard pair of an edit form: edits stay in a local draft, Save writes it once, Discard
- * returns to what is stored. Sits at the foot of the form (outside its scroll, so it stays in reach), on the elevated
- * layer with a hairline above it. The plugin settings form and the widget designer use it.
+ * returns to what is stored. Rendered inside the form, below its fields: one row on the elevated
+ * layer with a full 1px border and `RADIUS.lg` corners. The plugin settings form and the widget designer use it.
  */
 export function SaveDiscardBar({
   onSave,
