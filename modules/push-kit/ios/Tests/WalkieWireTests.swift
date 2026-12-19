@@ -66,7 +66,7 @@ final class WalkieWireTests: XCTestCase {
   func testAnotherCodecAClearTextSocketAndAMissingAnswerAreNotAStart() {
     XCTAssertEqual(
       WalkieWire.decodeStart(reply(#"{"ok":true,"sessionId":"s-1","sendUrl":"wss://h.test/x","codec":"opus"}"#)),
-      .failed("codec Optional(\"opus\")"))
+      .failed("codec Optional(opus)"))
     XCTAssertEqual(
       WalkieWire.decodeStart(reply(#"{"ok":true,"sessionId":"s-1","sendUrl":"ws://hub.example.test/x","codec":"g711-ulaw-8k"}"#)),
       .failed("no usable send url"))

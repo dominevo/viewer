@@ -37,6 +37,9 @@ function resolveOptions(expoConfig, props = {}) {
     // registers for call pushes must report every one of them to the system as a call.
     ring: props.ring === true,
     ringCallerLabel: props.ringCallerLabel || "Doorbell",
+    // The household walkie-talkie (planning#1305): the Push to Talk entitlement and background mode on the app, the
+    // call mode on the watch. Off unless asked for: a build with the entitlement but no channel is refused by Apple.
+    walkie: props.walkie === true,
     // The watchOS app target (planning#1242). Off unless asked for. Its target name differs from the iOS app's,
     // and its bundle id is `<main bundle id>.<suffix>`; Apple requires the `.watchkitapp` form for a companion.
     watch: props.watch === true,
@@ -129,6 +132,7 @@ function infoPlistKeys(options) {
 const COMMUNICATION_ENTITLEMENT = "com.apple.developer.usernotifications.communication";
 const APP_ATTEST_ENTITLEMENT = "com.apple.developer.devicecheck.appattest-environment";
 const INTENT_ACTIVITY = "INSendMessageIntent";
+const PUSH_TO_TALK_ENTITLEMENT = "com.apple.developer.push-to-talk";
 
 /**
  * `keychain-access-groups` REPLACES the implicit default group. The app's own
@@ -149,6 +153,7 @@ function appEntitlements(existing, options) {
   if (options.communication) next[COMMUNICATION_ENTITLEMENT] = true;
   // App only: an extension never attests.
   if (options.appAttestEnvironment !== "none") next[APP_ATTEST_ENTITLEMENT] = options.appAttestEnvironment;
+  if (options.walkie) next[PUSH_TO_TALK_ENTITLEMENT] = true;
   return next;
 }
 
@@ -170,7 +175,12 @@ function ringInfoPlistKeys(options) {
 /** `UIBackgroundModes` with the call mode added when the ring is on; otherwise unchanged. */
 function backgroundModes(existing, options) {
   const modes = existing || [];
-  return options.ring ? unique([...modes, RING_BACKGROUND_MODE]) : modes;
+  const wanted = [
+    ...(options.ring ? [RING_BACKGROUND_MODE] : []),
+    // Push to Talk keeps the channel alive; `audio` lets the mic and the speaker run while the app is not frontmost.
+    ...(options.walkie ? ["push-to-talk", "audio"] : []),
+  ];
+  return wanted.length > 0 ? unique([...modes, ...wanted]) : modes;
 }
 
 /** The keys every extension target carries, whatever its point. */
@@ -306,7 +316,7 @@ function watchSpec(options) {
     name: options.watchName,
     bundleSuffix: options.watchBundleSuffix,
     // `Core` is the phone's own shared core: the watch builds its media strip from the same tile model.
-    folders: ["Core", "WatchCore", "Watch"],
+    folders: ["Core", "WatchCore", "Walkie", "Watch"],
     // Bundled media of the diagnostics probe (planning#1242): plain resources of the watch target.
     resourceFolders: ["WatchProbeResources"],
     infoPlist: watchInfoPlist(options),
@@ -354,7 +364,8 @@ function watchInfoPlist(options) {
     // the probe, the usage description stays. watchOS takes audio under `UIBackgroundModes`: App Store Connect
     // refuses `audio` in `WKBackgroundModes` (error 90362), which holds only session types.
     NSMicrophoneUsageDescription: "Dominevo uses the microphone to talk through a camera's speaker while you talk to it.",
-    UIBackgroundModes: ["audio"],
+    // `voip` is the walkie's wake: a VoIP push must be reported as a call (planning#1305).
+    UIBackgroundModes: options.walkie ? ["audio", "voip"] : ["audio"],
     WKCompanionAppBundleIdentifier: options.bundleIdentifier,
     ...infoPlistKeys(options),
   };

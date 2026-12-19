@@ -56,7 +56,7 @@ function withPushKit(config, props) {
       ringInfoPlistKeys(options),
       calendarUsageInfoPlist(readLocaleCatalogs(cfg.modRequest.projectRoot)),
     );
-    if (options.ring) {
+    if (options.ring || options.walkie) {
       cfg.modResults.UIBackgroundModes = backgroundModes(cfg.modResults.UIBackgroundModes, options);
     }
     if (options.communication) {

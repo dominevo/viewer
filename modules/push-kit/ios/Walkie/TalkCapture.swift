@@ -5,11 +5,27 @@ import os
 enum MicrophoneAccess {
   static func request() async -> Bool {
     await withCheckedContinuation { continuation in
-      AVAudioApplication.requestRecordPermission { continuation.resume(returning: $0) }
+      // The pod supports iOS 15.1: `AVAudioApplication` arrived in 17.
+      if #available(iOS 17.0, watchOS 10.0, *) {
+        AVAudioApplication.requestRecordPermission { continuation.resume(returning: $0) }
+      } else {
+        #if os(iOS)
+        AVAudioSession.sharedInstance().requestRecordPermission { continuation.resume(returning: $0) }
+        #else
+        continuation.resume(returning: false)
+        #endif
+      }
     }
   }
 
-  static var denied: Bool { AVAudioApplication.shared.recordPermission == .denied }
+  static var denied: Bool {
+    if #available(iOS 17.0, watchOS 10.0, *) { return AVAudioApplication.shared.recordPermission == .denied }
+    #if os(iOS)
+    return AVAudioSession.sharedInstance().recordPermission == .denied
+    #else
+    return false
+    #endif
+  }
 
   /// The diagnostics probe's session: it also plays.
   static func activateRecordingSession() throws {
@@ -21,9 +37,9 @@ enum MicrophoneAccess {
 }
 
 /// The microphone as G.711 µ-law at 8 kHz mono: the engine runs at the hardware rate, `AVAudioConverter` resamples to
-/// 16-bit 8 kHz, and `WatchMuLaw` encodes. Bytes are handed to `onBytes` on the audio thread's converter callback.
+/// 16-bit 8 kHz, and `MuLaw` encodes. Bytes are handed to `onBytes` on the audio thread's converter callback.
 final class TalkCapture: @unchecked Sendable {
-  private let log = Logger(subsystem: "watch", category: "talk")
+  private let log = Logger(subsystem: "walkie", category: "capture")
   private let engine = AVAudioEngine()
   private let onBytes: @Sendable ([UInt8]) -> Void
   private let onInterrupted: @Sendable (String) -> Void
@@ -47,7 +63,7 @@ final class TalkCapture: @unchecked Sendable {
     guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw Failure.noInput }
     guard
       let target = AVAudioFormat(
-        commonFormat: .pcmFormatInt16, sampleRate: Double(WatchTalkWire.sampleRate), channels: 1, interleaved: true),
+        commonFormat: .pcmFormatInt16, sampleRate: Double(WalkieAudio.sampleRate), channels: 1, interleaved: true),
       let converter = AVAudioConverter(from: inputFormat, to: target)
     else { throw Failure.noConverter }
     let emit = onBytes
@@ -67,7 +83,7 @@ final class TalkCapture: @unchecked Sendable {
         return buffer
       }
       guard failure == nil, let samples = out.int16ChannelData, out.frameLength > 0 else { return }
-      emit(WatchMuLaw.encode(Array(UnsafeBufferPointer(start: samples[0], count: Int(out.frameLength)))))
+      emit(MuLaw.encode(Array(UnsafeBufferPointer(start: samples[0], count: Int(out.frameLength)))))
     }
     do {
       try engine.start()

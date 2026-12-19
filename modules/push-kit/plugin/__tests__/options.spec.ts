@@ -210,6 +210,27 @@ describe('push kit plugin options', () => {
     expect(backgroundModes(undefined, on)).toEqual(['voip'])
   })
 
+  describe('the walkie (planning#1305)', () => {
+    it('adds nothing unless a build asks for it', () => {
+      const off = resolveOptions({ ios })
+      expect(appEntitlements({}, off)).not.toHaveProperty('com.apple.developer.push-to-talk')
+      expect(backgroundModes(['audio'], off)).toEqual(['audio'])
+      expect(watchInfoPlist(resolveOptions({ ios }, { watch: true })).UIBackgroundModes).toEqual(['audio'])
+    })
+
+    it('takes the Push to Talk entitlement and its background modes on the app, keeping the ring mode', () => {
+      const on = resolveOptions({ ios }, { walkie: true, ring: true })
+      expect(appEntitlements({}, on)['com.apple.developer.push-to-talk']).toBe(true)
+      expect(backgroundModes(['audio'], on)).toEqual(['audio', 'voip', 'push-to-talk'])
+      expect(backgroundModes(undefined, resolveOptions({ ios }, { walkie: true }))).toEqual(['push-to-talk', 'audio'])
+    })
+
+    it('lets the watch be woken by a call push', () => {
+      const options = resolveOptions({ ios }, { watch: true, walkie: true })
+      expect(watchInfoPlist(options).UIBackgroundModes).toEqual(['audio', 'voip'])
+    })
+  })
+
   describe('the watch app target', () => {
     it('is absent unless enabled', () => {
       expect(watchSpec(resolveOptions({ ios }))).toBeNull()
@@ -251,7 +272,7 @@ describe('push kit plugin options', () => {
     it('shares the extensions app group and keychain group, and compiles only its own folder', () => {
       const options = resolveOptions({ ios }, { watch: true })
       expect(watchEntitlements(options)).toEqual(extensionEntitlements(options))
-      expect(watchSpec(options)?.folders).toEqual(['Core', 'WatchCore', 'Watch'])
+      expect(watchSpec(options)?.folders).toEqual(['Core', 'WatchCore', 'Walkie', 'Watch'])
       expect(watchSpec(options)?.resourceFolders).toEqual(['WatchProbeResources'])
     })
 
