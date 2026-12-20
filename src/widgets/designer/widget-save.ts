@@ -10,9 +10,10 @@ import { designFromDraft, listWithDesign, type WidgetDraft } from './widget-draf
  * writing before the list arrived would drop every design the hub holds. Known = a copy exists (cache or hub), or the
  * hub answered with no list, or it keeps no account settings at all (a local-only list).
  */
-export function listReadyToWrite(raw: unknown, status: AccountSyncStatus): boolean {
+export function listReadyToWrite(raw: unknown, status: AccountSyncStatus, hubKey: string | null): boolean {
   if (raw !== undefined) return true
-  if (status.state === 'synced') return true
+  // A `synced` counts only for the hub it describes: after a switch the previous hub's answer is not this one's.
+  if (status.state === 'synced') return hubKey !== null && status.syncedFor === hubKey
   return status.state === 'local-only' && status.unavailable !== undefined
 }
 

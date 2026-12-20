@@ -287,11 +287,13 @@ export function createAccountSettingsSync(deps: AccountSyncDeps): AccountSync {
   const guarded = async (what: string, run: () => Promise<void>): Promise<void> => {
     if (port === null) return
     if (status.state !== 'error' && status.state !== 'local-only') setStatus({ ...status, state: 'syncing' })
+    // A run that outlived its hub (a switch while it was in flight) says nothing about the hub bound now.
+    const boundTo = serverId
     try {
       await run()
-      markSynced()
+      if (serverId === boundTo) markSynced()
     } catch (e: unknown) {
-      fail(what, e)
+      if (serverId === boundTo) fail(what, e)
     }
   }
 

@@ -259,6 +259,31 @@ describe('status of a hub switch', () => {
   })
 })
 
+describe('an exchange that outlives its hub', () => {
+  it('does not stamp the hub bound now as synced when the previous hub’s exchange ends', async () => {
+    const r = rig()
+    const realGet = r.port.get
+    const gates: Array<() => void> = []
+    // Every read is held until the test releases it, in order: hub A's first, hub B's second.
+    vi.spyOn(r.port, 'get').mockImplementation(async (namespaces) => {
+      await new Promise<void>((resolve) => gates.push(resolve))
+      return realGet(namespaces)
+    })
+    void r.sync.start(HUB)
+    await settle()
+    const second = r.sync.start('hub-b')
+    await settle()
+    // A's run ends while B has not been answered.
+    gates[0]?.()
+    await settle()
+    expect(r.sync.status().syncedFor).not.toBe('hub-b')
+    gates[1]?.()
+    await second
+    await settle()
+    expect(r.sync.status()).toMatchObject({ state: 'synced', syncedFor: 'hub-b' })
+  })
+})
+
 describe('offline: the local cache keeps working', () => {
   it('a change made offline is kept, survives a restart, and goes out on the next poll', async () => {
     const r = rig()

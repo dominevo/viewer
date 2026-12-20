@@ -15,15 +15,21 @@ const complete: WidgetDraft = {
 
 describe('listReadyToWrite', () => {
   it('is not ready before any copy of the hub list exists and the hub has not answered', () => {
-    expect(listReadyToWrite(undefined, status({ state: 'syncing' }))).toBe(false)
-    expect(listReadyToWrite(undefined, LOCAL_ONLY_STATUS)).toBe(false)
-    expect(listReadyToWrite(undefined, status({ state: 'error', error: 'offline' }))).toBe(false)
+    expect(listReadyToWrite(undefined, status({ state: 'syncing' }), 'hub-a')).toBe(false)
+    expect(listReadyToWrite(undefined, LOCAL_ONLY_STATUS, 'hub-a')).toBe(false)
+    expect(listReadyToWrite(undefined, status({ state: 'error', error: 'offline' }), 'hub-a')).toBe(false)
   })
 
   it('is ready once a copy exists, the hub answered, or the hub keeps no account settings', () => {
-    expect(listReadyToWrite([], LOCAL_ONLY_STATUS)).toBe(true)
-    expect(listReadyToWrite(undefined, status({ state: 'synced' }))).toBe(true)
-    expect(listReadyToWrite(undefined, status({ state: 'local-only', unavailable: 'hub' }))).toBe(true)
+    expect(listReadyToWrite([], LOCAL_ONLY_STATUS, 'hub-a')).toBe(true)
+    expect(listReadyToWrite(undefined, status({ state: 'synced', syncedFor: 'hub-a' }), 'hub-a')).toBe(true)
+    expect(listReadyToWrite(undefined, status({ state: 'local-only', unavailable: 'hub' }), 'hub-a')).toBe(true)
+  })
+
+  it('does not take another hub’s synced for the bound hub’s answer', () => {
+    expect(listReadyToWrite(undefined, status({ state: 'synced', syncedFor: 'hub-a' }), 'hub-b')).toBe(false)
+    expect(listReadyToWrite(undefined, status({ state: 'synced' }), 'hub-a')).toBe(false)
+    expect(listReadyToWrite(undefined, status({ state: 'synced', syncedFor: 'hub-a' }), null)).toBe(false)
   })
 })
 

@@ -7,6 +7,7 @@
  * byte-identical with the admin's); this hook only wires it to the reads.
  */
 import { useMemo, useState } from 'react'
+import { useServerScopeStore } from '../../store/server-scope.js'
 import type { DeviceSearchItem, DeviceSearchRequires, DeviceSearchResult } from '@dominevo/types'
 
 import {
@@ -71,6 +72,7 @@ export function useDeviceValueBrowse(options: DeviceValueBrowseOptions): DeviceV
   const [openFacet, setOpenFacet] = useState<FacetKey | null>(null)
   const [showIncompatible, setShowIncompatible] = useState(false)
   const query = useDebouncedValue(text.trim(), SEARCH_DEBOUNCE_MS)
+  const hubKey = useServerScopeStore((s) => s.serverId)
 
   const filters = toSearchFilters(facets, options.fixedTypes)
   const search = useDeviceValueSearch(
@@ -82,6 +84,7 @@ export function useDeviceValueBrowse(options: DeviceValueBrowseOptions): DeviceV
       ...(options.contextDeviceId !== undefined ? { contextDeviceId: options.contextDeviceId } : {}),
     },
     options.enabled,
+    hubKey,
   )
   const recent = useResolvedDevices(options.enabled ? options.recentIds : [], options.requires)
 

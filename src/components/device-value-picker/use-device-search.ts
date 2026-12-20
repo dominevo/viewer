@@ -92,6 +92,11 @@ export function deviceSearchKey(query: DeviceSearchQuery, hubKey: string | null 
   return ['v2', 'device-search', hubKey, JSON.stringify(query)]
 }
 
+/** The previous answer may stand in for the next one only when both belong to the same hub. */
+export function sameHubKey(previousKey: readonly unknown[] | undefined, hubKey: string | null): boolean {
+  return previousKey !== undefined && previousKey[2] === hubKey
+}
+
 /** The picker's list. `enabled` keeps a closed picker from asking. */
 export function useDeviceValueSearch(query: DeviceSearchQuery, enabled: boolean, hubKey: string | null = null): DeviceValueSearch {
   const { state } = useConnection()
@@ -101,7 +106,7 @@ export function useDeviceValueSearch(query: DeviceSearchQuery, enabled: boolean,
     enabled: enabled && state === 'connected',
     staleTime: SEARCH_STALE_MS,
     // The previous answer stays on screen while a keystroke's answer loads, but never across a hub switch.
-    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === hubKey ? previous : undefined),
+    placeholderData: (previous, previousQuery) => (sameHubKey(previousQuery?.queryKey, hubKey) ? previous : undefined),
     initialPageParam: null,
     queryFn: ({ pageParam }) =>
       call({ ...query, cursor: typeof pageParam === 'string' ? pageParam : null }),

@@ -17,6 +17,7 @@ import { useAccountSyncStore } from '../../account/account-sync-store.js'
 import { LayoutGrid } from '../../lib/icons.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING, TYPOGRAPHY } from '../../theme/tokens.js'
+import { useServerScopeStore } from '../../store/server-scope.js'
 import { useWidgetDesignsStore, WIDGET_DESIGNS_MAX } from '../../store/widget-designs-store.js'
 import { indexResolved } from '../../components/device-value-picker/device-value-picker-model.js'
 import { useResolvedDevices } from '../../components/device-value-picker/use-device-search.js'
@@ -53,7 +54,8 @@ export function WidgetsPage(): React.JSX.Element {
   const syncStatus = useAccountSyncStore((s) => s.status)
   const { colors } = useTheme()
   const [editing, setEditing] = useState<Editing | null>(null)
-  const ready = listReadyToWrite(raw, syncStatus)
+  const hubKey = useServerScopeStore((s) => s.serverId)
+  const ready = listReadyToWrite(raw, syncStatus, hubKey)
   // The hub answered with a failure and nothing is cached: say so instead of loading forever.
   const offline = !ready && syncStatus.state === 'error'
   const entries = entriesOf(raw)
@@ -67,7 +69,7 @@ export function WidgetsPage(): React.JSX.Element {
         existing={editing.existing}
         onSave={(draft) => {
           const store = useWidgetDesignsStore.getState()
-          const plan = planSave(store.raw, listReadyToWrite(store.raw, useAccountSyncStore.getState().status), draft)
+          const plan = planSave(store.raw, listReadyToWrite(store.raw, useAccountSyncStore.getState().status, useServerScopeStore.getState().serverId), draft)
           if (plan.kind !== 'ok') return plan.kind
           store.setDesigns(plan.list)
           return 'saved'
