@@ -78,6 +78,13 @@ public struct DeviceValueCatalogStore: Sendable {
     DeviceValueCatalogFile.decode(try? Data(contentsOf: url)) ?? DeviceValueCatalogFile()
   }
 
+  /// Writes the catalogue only when it differs from the one held; `changed` is false when nothing was written (and the
+  /// caller has nothing to reload). `saved` is false when the write failed.
+  public func saveIfChanged(_ file: DeviceValueCatalogFile) -> (saved: Bool, changed: Bool) {
+    if load() == file, FileManager.default.fileExists(atPath: url.path) { return (true, false) }
+    return (save(file), true)
+  }
+
   @discardableResult
   public func save(_ file: DeviceValueCatalogFile) -> Bool {
     guard let data = try? JSONEncoder().encode(file) else { return false }

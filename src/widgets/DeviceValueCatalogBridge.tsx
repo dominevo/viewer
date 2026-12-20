@@ -3,14 +3,15 @@
  * widgets lay out by themselves, equal to the hub's (planning#1418). iOS only; a no-op on a binary without
  * `writeDeviceValueCatalog`. Renders nothing.
  *
- * Reads, once per hub connection and then at most every STALE_MS: every device (`deviceManager.search`, ids only), the
- * caps each is bound to (`getBindingsBatch`), then the values of those caps (`search` by ids with `requires`): the
- * picker's own question, so what the widget offers is what the picker would offer.
+ * Only for the devices the INSTALLED Devices widgets show: native answers which (`devicesWidgetPickedIds`: the extension
+ * records each widget's picks, `WidgetCenter` says which kinds are installed). With none installed nothing is fetched. For
+ * those ids the hub is asked the picker's own question (the caps each is bound to, then their values), at most every
+ * STALE_MS, and the file is handed to native only when the JSON differs from the last one handed over.
  */
 import { useQuery } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
-import type { DeviceSearchItem, DeviceSearchResult } from '@dominevo/types'
+import type { DeviceSearchItem } from '@dominevo/types'
 import { useConnection } from '../connection/ConnectionProvider.js'
 import { BULK_QUERY_DEADLINE_MS, capQuery } from '../data/cap-query.js'
 import { log } from '../lib/logger.js'
@@ -19,6 +20,8 @@ import { useActiveServerId } from '../store/server-scope.js'
 import { writeDeviceValueCatalogToNative } from './device-value-catalog.js'
 
 const STALE_MS = 30 * 60_000
+/** Widgets are edited outside the app: coming back to it, the picks are read again within this. Cheap: one native call. */
+const PICKS_POLL_MS = 15_000
 const PAGE = 200
 
 function chunks<T>(list: readonly T[], size: number): T[][] {
@@ -33,9 +36,22 @@ export function DeviceValueCatalogBridge(): null {
   const { controller, state } = useConnection()
   const enabled = Platform.OS === 'ios' && hubKey !== null && slotHubKey !== undefined && state === 'connected'
 
-  const catalog = useQuery<readonly DeviceSearchItem[]>({
-    queryKey: ['v2', 'device-value-catalog', hubKey],
+  const picks = useQuery<readonly number[]>({
+    queryKey: ['v2', 'device-widget-picks', slotHubKey],
     enabled,
+    staleTime: 0,
+    refetchInterval: PICKS_POLL_MS,
+    queryFn: async () => {
+      const kit = await import('dominevo-push-kit')
+      return kit.devicesWidgetPickedIds(slotHubKey ?? null)
+    },
+  })
+  const pickedIds = picks.data
+  const pickedKey = pickedIds === undefined ? '' : pickedIds.join(',')
+
+  const catalog = useQuery<readonly DeviceSearchItem[]>({
+    queryKey: ['v2', 'device-value-catalog', hubKey, pickedKey],
+    enabled: enabled && pickedIds !== undefined && pickedIds.length > 0,
     staleTime: STALE_MS,
     refetchInterval: STALE_MS,
     queryFn: async () => {
@@ -44,16 +60,8 @@ export function DeviceValueCatalogBridge(): null {
       // Documented boundary: the tRPC proxy is walked by path (see cap-query.ts).
       const client = system.trpcClient as unknown as Record<string, unknown>
       const opts = { deadlineMs: BULK_QUERY_DEADLINE_MS, rethrow: true } as const
-      const ids: number[] = []
-      let cursor: string | null = null
-      do {
-        const page: DeviceSearchResult | null = await capQuery(client, 'deviceManager', 'search', { limit: PAGE, cursor }, opts)
-        if (page === null) throw new Error('device list unreadable')
-        ids.push(...page.items.map((i) => i.id))
-        cursor = page.nextCursor
-      } while (cursor !== null)
       const items: DeviceSearchItem[] = []
-      for (const batch of chunks(ids, PAGE)) {
+      for (const batch of chunks(pickedIds ?? [], PAGE)) {
         const bindings = await capQuery(client, 'deviceManager', 'getBindingsBatch', { deviceIds: batch }, opts)
         if (bindings === null) throw new Error('device bindings unreadable')
         const caps = [...new Set(bindings.flatMap((b) => b.entries.map((e) => e.capName)))]
@@ -67,11 +75,14 @@ export function DeviceValueCatalogBridge(): null {
   })
 
   const items = catalog.data
+  const lastWritten = useRef<string | null>(null)
   useEffect(() => {
     if (!enabled || items === undefined || slotHubKey === undefined) return
     void (async () => {
       const kit = await import('dominevo-push-kit')
-      await writeDeviceValueCatalogToNative(items, slotHubKey, kit.writeDeviceValueCatalog)
+      const key = `${slotHubKey ?? ''}|${JSON.stringify(items.map((i) => [i.id, i.values.map((v) => [v.cap, v.path, v.label, v.unit, v.quantity])]))}`
+      if (lastWritten.current === key) return
+      if (await writeDeviceValueCatalogToNative(items, slotHubKey, kit.writeDeviceValueCatalog)) lastWritten.current = key
     })()
   }, [enabled, items, slotHubKey])
 

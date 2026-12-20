@@ -102,6 +102,7 @@ interface PushKitNative {
   writeWidgetDesigns?(json: string, hubKey: string | null): Promise<void>
   /** Absent on a binary built before the Devices widgets' per-device value existed. */
   writeDeviceValueCatalog?(json: string, hubKey: string | null): Promise<void>
+  devicesWidgetPickedIds?(hubKey: string | null): Promise<number[]>
   /** Absent on a binary built before the design widget existed. */
   readWidgetActionOutcome?(): Promise<WidgetActionOutcome | null>
   /** Absent on a binary built before the calendar widget existed. */
@@ -390,6 +391,15 @@ export async function writeWidgetDesigns(json: string, hubKey: string | null): P
 export async function writeDeviceValueCatalog(json: string, hubKey: string | null): Promise<void> {
   if (native === null || typeof native.writeDeviceValueCatalog !== 'function') return
   await native.writeDeviceValueCatalog(json, hubKey)
+}
+
+/**
+ * The device ids the installed Devices widgets show on hub `hubKey`; empty when none is installed or the binary is older
+ * (the caller then has nothing to build a catalogue for).
+ */
+export async function devicesWidgetPickedIds(hubKey: string | null): Promise<number[]> {
+  if (native === null || typeof native.devicesWidgetPickedIds !== 'function') return []
+  return native.devicesWidgetPickedIds(hubKey)
 }
 
 /** Why a design write was refused: the exception name the native side throws. */

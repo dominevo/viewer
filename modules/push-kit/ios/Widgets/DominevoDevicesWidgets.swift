@@ -146,6 +146,17 @@ struct DeviceWidgetIntent: WidgetConfigurationIntent {
 
 // MARK: Timeline
 
+extension DevicesWidgetKind {
+  /// The `WidgetCenter` kind of the widget that shows this one.
+  var widgetKind: String {
+    switch self {
+    case .single: DominevoDeviceWidget.kind
+    case .grid: DominevoDevicesGridWidget.kind
+    case .list: DominevoDevicesListWidget.kind
+    }
+  }
+}
+
 enum DevicesTimeline {
   /// Reads the tiles the picks name and builds the one entry. Only the picks of the signed-in hub are read (a pick of
   /// another hub is refused and logged, nothing is asked of the hub for it) and every command is stamped with that hub.
@@ -157,6 +168,8 @@ enum DevicesTimeline {
   ) async -> Timeline<DesignEntry> {
     let now = Date()
     let sizeClass = DesignTimeline.sizeClass(family)
+    // The app builds the value catalogue only for the devices the installed widgets show.
+    DeviceWidgetPicksStore.appGroup()?.record(kind: kind.widgetKind, picks: picks, now: now)
     var shown: [Int] = []
     var tiles: [WatchTile] = []
     var slot: String?

@@ -147,14 +147,26 @@ public final class PushKitModule: Module {
     }
 
     // The values each device offers the Devices widgets' "Value" parameter (planning#1418): `json` is the catalogue
-    // (`{devices: {<id>: [{id, cap, path, label, unit}]}}`) of the hub `hubKey`; it replaces the App Group file and the
+    // (`{devices: {<id>: [{id, cap, path, label, unit, quantity}]}}`) of the hub `hubKey`; it replaces the App Group file and the
     // Devices widgets reload. A body this build cannot decode is refused (the file keeps the last good one).
     AsyncFunction("writeDeviceValueCatalog") { (json: String, hubKey: String?) throws in
       guard let store = DeviceValueCatalogStore.appGroup() else { throw WidgetDesignWriteError.noAppGroup.exception }
       guard let file = DeviceValueCatalogFile.decode(Data(json.utf8)) else { throw WidgetDesignWriteError.decode.exception }
       let stamped = DeviceValueCatalogFile(slot: Self.slot(hubKey).id, devices: file.devices)
-      guard store.save(stamped) else { throw WidgetDesignWriteError.save.exception }
-      WidgetCenter.shared.reloadAllTimelines()
+      let result = store.saveIfChanged(stamped)
+      guard result.saved else { throw WidgetDesignWriteError.save.exception }
+      // Only a different catalogue is worth redrawing every widget for.
+      if result.changed { WidgetCenter.shared.reloadAllTimelines() }
+    }
+
+    // The devices the INSTALLED Devices widgets show on the hub `hubKey` (planning#1418): the extension records each
+    // kind's picks, and a kind that is not installed is ignored. Empty when no Devices widget is installed.
+    AsyncFunction("devicesWidgetPickedIds") { (hubKey: String?) async throws -> [Int] in
+      guard let store = DeviceWidgetPicksStore.appGroup() else { return [] }
+      let installed: Set<String> = try await withCheckedThrowingContinuation { continuation in
+        WidgetCenter.shared.getCurrentConfigurations { continuation.resume(with: $0.map { Set($0.map(\.kind)) }) }
+      }
+      return store.load().deviceIds(slot: Self.slot(hubKey).id, installedKinds: installed)
     }
 
     // The calendar widget (planning#1364). The widget cannot ask for the iPhone's calendars, so it leaves a note when it
