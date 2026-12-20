@@ -38,7 +38,7 @@ describe('graphics maps are exhaustive against the hub vocabulary (planning#1409
   })
 
   it('names a device type whose icon is not a catalog key, with no generic glyph drawn instead', () => {
-    const gaps = iconGaps(vocab({ deviceTypes: ['light', 'generic', 'kettle'], deviceTypeIconKey: () => 'kettle-glyph' }), ['lightbulb', 'box'])
+    const gaps = iconGaps(vocab({ deviceTypes: ['light', 'generic', 'kettle'], deviceTypeIconKey: (type) => (type === 'kettle' ? 'kettle-glyph' : type === 'light' ? 'lightbulb' : 'box') }), ['lightbulb', 'box'])
     expect(gaps.filter((g: string) => g.includes('"kettle"'))).toEqual(['device type "kettle" wears "kettle-glyph", which is not a catalog icon key'])
   })
 
