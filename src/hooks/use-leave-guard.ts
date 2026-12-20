@@ -8,6 +8,9 @@ type PreventedAction = Parameters<NonNullable<Parameters<typeof usePreventRemove
 /** What runs once the guard is released: replay the held action, or the screen's own way out (save-then-leave). */
 type AfterRelease = () => void
 
+/** Leaves on the screen's own terms: releases the guard, then runs `go`. */
+export type LeaveThen = (go: AfterRelease) => void
+
 /**
  * Guards leaving a screen while `dirty`: any way out is held and `askLeave` decides. On a yes the guard is released
  * FIRST (a state flip that makes `usePreventRemove` stop preventing) and only then is the held action replayed, from
@@ -18,7 +21,7 @@ type AfterRelease = () => void
  * `go` (a `router.back()`), so that exit is not held either. The guard re-arms after the exit has been dispatched, for
  * a screen that stays mounted across it (a pager that replaces its own route).
  */
-export function useLeaveGuard(dirty: boolean, askLeave: () => Promise<boolean>): (go: () => void) => void {
+export function useLeaveGuard(dirty: boolean, askLeave: () => Promise<boolean>): LeaveThen {
   const navigation = useNavigation()
   const [leaving, setLeaving] = useState(false)
   const after = useRef<AfterRelease | null>(null)
