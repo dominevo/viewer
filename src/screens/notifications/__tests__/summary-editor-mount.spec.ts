@@ -42,14 +42,17 @@ vi.mock('../../../connection/ConnectionProvider.js', async () =>
 interface GuardState {
   enabled: boolean
   callback: ((event: { readonly data: { readonly action: string } }) => void) | null
+  /** Every distinct arming, in order: the save's exit must pass through a DISARMED render. */
+  history: boolean[]
 }
-const guard: GuardState = { enabled: false, callback: null }
+const guard: GuardState = { enabled: false, callback: null, history: [] }
 
 vi.mock('expo-router/react-navigation', () => ({
   usePreventRemove: (
     enabled: boolean,
     callback: (event: { readonly data: { readonly action: string } }) => void,
   ): void => {
+    if (guard.history[guard.history.length - 1] !== enabled) guard.history.push(enabled)
     guard.enabled = enabled
     guard.callback = callback
   },
@@ -154,6 +157,7 @@ afterEach(() => {
   resetStubConnection()
   guard.enabled = false
   guard.callback = null
+  guard.history = []
 })
 
 describe('digest editor Save gate (mounted)', () => {
@@ -212,8 +216,9 @@ describe('digest editor route (mounted)', () => {
     expect(guard.enabled).toBe(true)
     fireEvent.click(dom.getByText('Save changes'))
     await vi.waitFor(() => expect(routerCalls().some((call) => call.kind === 'back')).toBe(true))
-    act(() => guard.callback?.({ data: { action: 'GO_BACK' } }))
-    expect(routerCalls().some((call) => call.kind === 'dispatch' && call.target === 'GO_BACK')).toBe(true)
+    // The guard was RELEASED (armed, then disarmed) before the save's exit
+    // went out, so that removal is not held; it re-arms afterwards.
+    await vi.waitFor(() => expect(guard.history).toEqual([false, true, false, true]))
   })
 
   it('a rule still loading is titled "Summary", never "New summary"', async () => {

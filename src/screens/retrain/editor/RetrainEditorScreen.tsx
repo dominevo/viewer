@@ -15,8 +15,8 @@
 import type { ViewInstance } from 'react-native'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
-import { useNavigation, useRouter } from 'expo-router'
-import { usePreventRemove } from 'expo-router/react-navigation'
+import { useRouter } from 'expo-router'
+import { useLeaveGuard } from '../../../hooks/use-leave-guard.js'
 import { useTranslation } from 'react-i18next'
 import { parseRetrainRevisionConflict } from '@dominevo/types/client'
 import type { RetrainFrame } from '@dominevo/types'
@@ -96,7 +96,6 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
   const { t } = useTranslation()
   const { colors } = useTheme()
   const router = useRouter()
-  const navigation = useNavigation()
   const confirm = useConfirm()
   const notice = useNotice()
   const { token } = useServer()
@@ -195,16 +194,8 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
   )
 
   // ── Leaving with edits asks first: back, prev / next, the hardware back.
-  const leaving = useRef(false)
-  useEffect(() => {
-    leaving.current = false
-  }, [frameId])
-  usePreventRemove(session.dirty, ({ data }) => {
-    if (leaving.current) {
-      navigation.dispatch(data.action)
-      return
-    }
-    void confirm({
+  useLeaveGuard(session.dirty, () =>
+    confirm({
       title: t('v2.retrain.editor.unsavedTitle', 'Discard unsaved changes?'),
       message: t(
         'v2.retrain.editor.unsavedBody',
@@ -213,12 +204,8 @@ export function RetrainEditorScreen({ frameId, deviceId, collectionId }: Retrain
       confirmLabel: t('v2.retrain.editor.discard', 'Discard changes'),
       cancelLabel: t('v2.retrain.editor.keepEditing', 'Keep editing'),
       destructive: true,
-    }).then((ok) => {
-      if (!ok) return
-      leaving.current = true
-      navigation.dispatch(data.action)
-    })
-  })
+    }),
+  )
 
   const goBack = useCallback(() => {
     if (router.canGoBack()) router.back()

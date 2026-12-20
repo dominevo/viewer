@@ -15,14 +15,14 @@
  * read-only; "new" on such a hub is a notice, never a form whose only feedback
  * would be a 403 taken after it was filled in (`summary-source.ts`).
  */
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { useNavigation, useRouter } from 'expo-router'
-import { usePreventRemove } from 'expo-router/react-navigation'
+import { useRouter } from 'expo-router'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../../theme/tokens.js'
 import { useConfirm } from '../../../components/ui/confirm.js'
+import { useLeaveGuard } from '../../../hooks/use-leave-guard.js'
 import { RuleErrorBanner, SaveBlockedNotice } from '../../../components/notifications/RuleFormFields.js'
 import { useNcErrorText } from '../../../components/notifications/use-nc-error-text.js'
 import { PruneBanner } from '../../../components/notifications/PruneBanner.js'
@@ -115,7 +115,6 @@ interface SummaryEditorFormProps {
 function SummaryEditorForm({ rule, readOnly, seed, onLeave }: SummaryEditorFormProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
-  const navigation = useNavigation()
   const confirm = useConfirm()
   const targetsQuery = useNcTargets()
   const errorText = useNcErrorText()
@@ -126,7 +125,6 @@ function SummaryEditorForm({ rule, readOnly, seed, onLeave }: SummaryEditorFormP
 
   const [form, setForm] = useState<SummaryFormState>(seed)
   const [showInvalid, setShowInvalid] = useState(false)
-  const leavingRef = useRef(false)
 
   const ownTargets = useMemo(() => targetsQuery.data ?? [], [targetsQuery.data])
   const ownTargetIds = useMemo(() => ownTargets.map((target) => target.id), [ownTargets])
@@ -136,23 +134,15 @@ function SummaryEditorForm({ rule, readOnly, seed, onLeave }: SummaryEditorFormP
   )
 
   const dirty = !readOnly && isSummaryFormDirty(form, seed)
-  usePreventRemove(dirty, ({ data }) => {
-    if (leavingRef.current) {
-      navigation.dispatch(data.action)
-      return
-    }
-    void confirm({
+  const leaveThen = useLeaveGuard(dirty, () =>
+    confirm({
       title: t('v2.nc.rules.editor.unsaved.title'),
       message: t('v2.nc.rules.editor.unsaved.body'),
       confirmLabel: t('v2.nc.rules.editor.unsaved.discard'),
       cancelLabel: t('v2.nc.rules.editor.unsaved.keep'),
       destructive: true,
-    }).then((ok) => {
-      if (!ok) return
-      leavingRef.current = true
-      navigation.dispatch(data.action)
-    })
-  })
+    }),
+  )
 
   const update = (patch: Partial<SummaryFormState>): void => setForm((prev) => ({ ...prev, ...patch }))
 
@@ -174,10 +164,7 @@ function SummaryEditorForm({ rule, readOnly, seed, onLeave }: SummaryEditorFormP
   const unlisted =
     rule !== null ? unlistedTargetNote(rule.targets, targetsQuery.data?.map((tgt) => tgt.id), verdict) : undefined
 
-  const leave = (): void => {
-    leavingRef.current = true
-    onLeave()
-  }
+  const leave = (): void => leaveThen(onLeave)
 
   const handleSave = (): void => {
     if (problems.length > 0) {

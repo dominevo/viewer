@@ -11,6 +11,8 @@ import { act, cleanup, render, waitFor } from '@testing-library/react'
 
 import { useLeaveGuard } from '../use-leave-guard.js'
 
+let leaveWith: (go: () => void) => void = () => {}
+
 const nav = vi.hoisted(() => ({
   armed: false,
   callback: null as null | ((o: { data: { action: string } }) => void),
@@ -35,7 +37,7 @@ vi.mock('expo-router/react-navigation', () => ({
 }))
 
 function Probe({ ask }: { ask: () => Promise<boolean> }): null {
-  useLeaveGuard(true, ask)
+  leaveWith = useLeaveGuard(true, ask)
   return null
 }
 
@@ -53,6 +55,23 @@ describe('useLeaveGuard', () => {
     await waitFor(() => expect(nav.left).toBe(1))
     expect(ask).toHaveBeenCalledTimes(1)
     expect(nav.prevented).toBe(1)
+  })
+
+  it('leaves through its own exit (after a save) without being held, and without asking', async () => {
+    const ask = vi.fn().mockResolvedValue(true)
+    render(React.createElement(Probe, { ask }))
+    act(() => leaveWith(() => nav.dispatch('back')))
+    await waitFor(() => expect(nav.left).toBe(1))
+    expect(ask).not.toHaveBeenCalled()
+    expect(nav.prevented).toBe(0)
+  })
+
+  it('arms again after leaving, for a screen that stays mounted', async () => {
+    const ask = vi.fn().mockResolvedValue(true)
+    render(React.createElement(Probe, { ask }))
+    act(() => nav.dispatch('back'))
+    await waitFor(() => expect(nav.left).toBe(1))
+    await waitFor(() => expect(nav.armed).toBe(true))
   })
 
   it('stays when the operator keeps editing', async () => {

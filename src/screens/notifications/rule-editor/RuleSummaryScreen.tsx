@@ -18,11 +18,11 @@
  * A confirmed admin editing a SAVED rule also gets "Test now", which really
  * delivers — it asks first.
  */
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { useNavigation, useRouter } from 'expo-router'
-import { usePreventRemove } from 'expo-router/react-navigation'
+import { useRouter } from 'expo-router'
+import { useLeaveGuard } from '../../../hooks/use-leave-guard.js'
 import { ChevronRight } from '../../../lib/icons.js'
 import { useTheme } from '../../../theme/theme-provider.js'
 import { RADIUS, SPACING } from '../../../theme/tokens.js'
@@ -60,34 +60,26 @@ export function RuleSummaryScreen({ id, kind: kindParam }: RuleSummaryScreenProp
   const { t } = useTranslation()
   const { colors } = useTheme()
   const router = useRouter()
-  const navigation = useNavigation()
   const confirm = useConfirm()
   const verdict = useAdminVerdict()
   const targetsQuery = useNcTargets()
   const editor = useRuleDraft({ id, kind: kindParam })
   const { draft, kind, rule, discard } = editor
-  const leavingRef = useRef(false)
   useSummaryHold(editor.draftKey)
 
   const dirty = draft !== undefined && isDraftDirty(draft)
-  usePreventRemove(dirty, ({ data }) => {
-    if (leavingRef.current) {
-      navigation.dispatch(data.action)
-      return
-    }
-    void confirm({
+  const leaveThen = useLeaveGuard(dirty, () =>
+    confirm({
       title: t('v2.nc.rules.editor.unsaved.title'),
       message: t('v2.nc.rules.editor.unsaved.body'),
       confirmLabel: t('v2.nc.rules.editor.unsaved.discard'),
       cancelLabel: t('v2.nc.rules.editor.unsaved.keep'),
       destructive: true,
     }).then((ok) => {
-      if (!ok) return
-      leavingRef.current = true
-      discard()
-      navigation.dispatch(data.action)
-    })
-  })
+      if (ok) discard()
+      return ok
+    }),
+  )
 
   // A draft never outlives its summary: leaving with no changes drops it too,
   // so the next open reads the rule as the hub has it now.
@@ -108,18 +100,14 @@ export function RuleSummaryScreen({ id, kind: kindParam }: RuleSummaryScreenProp
   const handleSave = (): void => {
     editor
       .save()
-      .then(() => {
-        leavingRef.current = true
-        router.back()
-      })
+      .then(() => leaveThen(() => router.back()))
       .catch((error: unknown) => {
         // A NEW rule the hub stored before refusing its summary: this is no
         // longer a "new" screen — it becomes the stored rule's editor, with
         // the draft (moved under its id) and the notice riding along.
         const next = adoptedRuleRoute(id, error)
         if (next === null) return // refused: the error or the missing-field list is on screen
-        leavingRef.current = true
-        router.replace(next)
+        leaveThen(() => router.replace(next))
       })
   }
 

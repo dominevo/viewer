@@ -13,7 +13,7 @@ import { KitScreenScroll } from '../../components/ui/KitScreenScroll.js'
 import { SaveDiscardBar } from '../../components/ui/SaveDiscardBar.js'
 import { useTheme } from '../../theme/theme-provider.js'
 import { SCREEN_GUTTER, SPACING } from '../../theme/tokens.js'
-import { useLeaveGuard } from './use-leave-guard.js'
+import { useLeaveGuard } from '../../hooks/use-leave-guard.js'
 import { buildPreviewContent, defaultIconKeyFor } from './preview-content.js'
 import { familiesFor } from './widget-design-rules.js'
 import {

@@ -31,8 +31,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { useIsFocused, useNavigation, useRouter } from 'expo-router'
-import { usePreventRemove } from 'expo-router/react-navigation'
+import { useIsFocused, useRouter } from 'expo-router'
+import { useLeaveGuard } from '../../hooks/use-leave-guard.js'
 import { alarmPatchLanded } from '@dominevo/types/client'
 import type { AlarmArmMode, NcAlarmConfig, NcAlarmSettings } from '@dominevo/types'
 import { useMe, useAdminVerdict } from '../../data/use-me.js'
@@ -241,7 +241,6 @@ function AlarmSettingsForm({ config, panelId, guardLeave }: AlarmSettingsFormPro
   const [modeTab, setModeTab] = useState<AlarmArmMode | null>(null)
   const { t } = useTranslation()
   const errorText = useNcErrorText()
-  const navigation = useNavigation()
   const confirm = useConfirm()
   const [edits, setEdits] = useState<AlarmSettingsEdits>(EMPTY_ALARM_EDITS)
   // The settings as they were at the first edit: a later answer that differs
@@ -373,23 +372,19 @@ function AlarmSettingsForm({ config, panelId, guardLeave }: AlarmSettingsFormPro
   const changedElsewhere = origin !== null && !alarmEditsEmpty(edits) && alarmSettingsChanged(origin, latest)
   const busy = save.isPending || refreshing
 
-  usePreventRemove(dirty && guardLeave, ({ data }) => {
-    if (leavingRef.current) {
-      navigation.dispatch(data.action)
-      return
-    }
-    void confirm({
+  useLeaveGuard(dirty && guardLeave, () =>
+    confirm({
       title: t('v2.nc.alarm.leave.title'),
       message: t('v2.nc.alarm.leave.body'),
       confirmLabel: t('v2.nc.alarm.leave.discard'),
       cancelLabel: t('v2.nc.alarm.leave.keep'),
       destructive: true,
     }).then((ok) => {
-      if (!ok) return
-      leavingRef.current = true
-      navigation.dispatch(data.action)
-    })
-  })
+      // A re-read that answers after this must not send the discarded draft (`send`).
+      if (ok) leavingRef.current = true
+      return ok
+    }),
+  )
 
   const edit = (change: (prev: AlarmSettingsEdits) => AlarmSettingsEdits): void => {
     setOrigin((prev) => prev ?? latest)
