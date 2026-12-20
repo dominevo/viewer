@@ -157,6 +157,34 @@ legacy offset keys. No second renderer exists.
 The designer of the app writes v2 (sources plus the preset trees of its templates: device state, value, gauge,
 several values, camera), never a template word.
 
+### Devices presets (iOS)
+
+Three widgets, each a preset of the engine over the `device-tiles` source (source key `d`, collection `d.items`, record
+`hint.empty`; `design.name` is the optional title). Written natively by `WidgetDevicesPresets`; the fixtures are
+`Tests/Fixtures/presets/devices-{single,grid,list}-{compact,extended}.json`.
+
+| Kind (WidgetKit) | Size classes | What a size draws |
+| --- | --- | --- |
+| Device (`single`) | `small`, `medium` | one device, always |
+| Devices grid (`grid`) | `medium`, `large` | `medium`: 8 cells Compact (4 columns), 2 Extended. `large`: 16 Compact (4 columns); Extended 6 (2 columns), or 8 when more than 6 devices are picked ("tight") |
+| Devices list (`list`) | `medium`, `large` | rows: 2 at `medium`, 6 at `large`, both densities |
+
+- **Density** is `compact | extended`. Compact is icon, name and state per cell and never draws the controls strip.
+  Extended adds the `controls` leaf (buttons, stepper or chips) to a device that has one.
+- **Options** a person picks, and nothing else: `title` (empty draws no header), `deviceIds`, `density`, `accent`
+  (the role the title is inked with) and `background` (the role whose fill tints the widget; none is the system
+  background). The source `limit` is the most any of the kind's sizes shows; the list cap is `WIDGET_MAX_LIST_LIMIT` (16).
+- **Actions.** A cell is a `device.run` button bound to `$.primary`; a control button's own `command` runs through the
+  `controls` leaf. A `device.*` action requires `bind`; a `calendar.*` action refuses it. Guarded commands run only from the
+  authenticated intent (the phone unlocked), never from a plain button.
+- **Hub-slot stamping.** The hub a command was read from is a credential slot. The viewer stamps it on every command of
+  the data it reads (`WidgetData.stamped(slot:)`: values, item primaries and every control button) and a slot arriving in
+  hub data is never believed (decoding a `WidgetValue` or a control button drops it). A command runs only under the slot
+  it carries, so a widget picked on one hub never runs a device of another. **Unstamped commands are refused**: a command
+  without a slot is dropped at run time (logged `unstamped`), the button stays inert.
+- **Render harness.** `WidgetRenderTests` (macOS, `swift test`) draws every preset above with `WidgetDrawView` into PNGs,
+  light and dark, at 170x170, 364x170 and 364x382 points. It runs only when `WIDGET_RENDER_OUT` names a directory.
+
 ## 6. Native status
 
 The viewer decodes only v2 and interprets the tree in one host (branch `feat/widget-engine-1399`). The design list is
