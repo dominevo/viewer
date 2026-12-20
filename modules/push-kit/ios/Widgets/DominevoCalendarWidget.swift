@@ -166,9 +166,10 @@ struct CalendarWidgetIntent: WidgetConfigurationIntent {
   static let description = IntentDescription("Your next events, from the hub and the iPhone.")
 
   @Parameter(title: "Calendar view", default: .agenda) var view: CalendarViewOption
-  /// Empty or unset: every calendar of the hub (nothing at all when the phone's are empty too).
+  /// Once any calendar is picked (hub or iPhone), only the picked ones are shown and this source's empty list reads
+  /// nothing; with none picked anywhere the widget asks to choose.
   @Parameter(title: "Hub calendars") var hubCalendars: [HubCalendarEntity]?
-  /// Empty or unset: every calendar of the phone (nothing at all when the hub's are empty too).
+  /// Same rule as the hub calendars: an empty list reads no iPhone calendar once the hub has a pick.
   @Parameter(title: "iPhone calendars") var phoneCalendars: [PhoneCalendarEntity]?
   @Parameter(title: "First weekday", default: .auto) var firstWeekday: FirstWeekdayOption
   @Parameter(title: "Accent", default: .dominevo) var accent: CalendarAccentOption

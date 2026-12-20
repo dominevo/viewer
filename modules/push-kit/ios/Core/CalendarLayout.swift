@@ -58,18 +58,20 @@ public enum CalendarLayout {
       hubEvents = cached?.events ?? []
       freshness = cached.map { .stale($0.updatedAt) } ?? .unknown
     }
-    return CalendarMerged(events: ordered(hubEvents + withoutHubCopies(phone, of: hubEvents)), hub: freshness)
+    return CalendarMerged(events: ordered(hubEvents + phone), hub: freshness)
   }
 
-  /// The phone events that are not a copy of a hub event: the same calendar synced on the phone shows up in both
+  /// The events without the phone copies of a hub event: the same calendar synced on the phone shows up in both
   /// sources, and the hub one is kept. A copy has the same title, start, end and all-day flag; same-source events are
-  /// never compared.
-  static func withoutHubCopies(_ phone: [CalendarEventItem], of hub: [CalendarEventItem]) -> [CalendarEventItem] {
+  /// never compared. Call it on the events that SURVIVED the selection and the hidden-calendar filter, never before:
+  /// a hub event that is not drawn must not take its picked phone copy with it.
+  public static func withoutHubCopies(_ events: [CalendarEventItem]) -> [CalendarEventItem] {
     struct Shape: Hashable {
       let title: String, start: Date, end: Date, allDay: Bool
     }
-    let seen = Set(hub.map { Shape(title: $0.title, start: $0.start, end: $0.end, allDay: $0.allDay) })
-    return phone.filter { !seen.contains(Shape(title: $0.title, start: $0.start, end: $0.end, allDay: $0.allDay)) }
+    func shape(_ event: CalendarEventItem) -> Shape { Shape(title: event.title, start: event.start, end: event.end, allDay: event.allDay) }
+    let hub = Set(events.filter { $0.source == .hub }.map(shape))
+    return events.filter { $0.source == .hub || !hub.contains(shape($0)) }
   }
 
   /// All-day first, then by start, longer first, title, key. One entry per `key`.

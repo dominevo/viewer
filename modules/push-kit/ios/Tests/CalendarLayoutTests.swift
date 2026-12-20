@@ -25,26 +25,24 @@ final class CalendarLayoutTests: XCTestCase {
     XCTAssertEqual(unanswered.hub, .stale(at(19, 8)))
   }
 
+  // The copy guard runs on what is DRAWN (after the selection and the hidden filter), see CalendarSnapshot.
   func testAHubEventAndItsPhoneCopyAreDrawnOnceAndTheHubOneIsKept() {
     let hub = ev("h1", at(19, 10), at(19, 11), source: .hub)
     let copy = CalendarFixture.event("p1", at(19, 10), at(19, 11), source: .phone, title: "h1", calendarId: "phone-family")
-    let merged = CalendarLayout.merge(hub: .answered([hub], truncated: false), cached: nil, phone: [copy])
-    XCTAssertEqual(merged.events.map(\.key), [hub.key])
+    XCTAssertEqual(CalendarLayout.withoutHubCopies([hub, copy]).map(\.key), [hub.key])
   }
 
   func testTwoPhoneEventsAtTheSameTimeWithDifferentTitlesAreBothKept() {
     let a = CalendarFixture.event("a", at(19, 10), at(19, 11), source: .phone, title: "Family")
     let b = CalendarFixture.event("b", at(19, 10), at(19, 11), source: .phone, title: "Waste")
     let same = CalendarFixture.event("c", at(19, 10), at(19, 11), source: .phone, title: "Family", calendarId: "c2")
-    let merged = CalendarLayout.merge(hub: .answered([], truncated: false), cached: nil, phone: [a, b, same])
-    XCTAssertEqual(Set(merged.events.map(\.id)), ["a", "b", "c"])
+    XCTAssertEqual(Set(CalendarLayout.withoutHubCopies([a, b, same]).map(\.id)), ["a", "b", "c"])
   }
 
   func testAPhoneEventDifferingInAllDayFlagIsNotACopy() {
     let hub = ev("h", at(19, 0), at(20, 0), allDay: true, source: .hub)
     let phone = CalendarFixture.event("p", at(19, 0), at(20, 0), allDay: false, source: .phone, title: "h")
-    let merged = CalendarLayout.merge(hub: .answered([hub], truncated: false), cached: nil, phone: [phone])
-    XCTAssertEqual(merged.events.count, 2)
+    XCTAssertEqual(CalendarLayout.withoutHubCopies([hub, phone]).count, 2)
   }
 
   func testNoAnswerAndNoCacheIsUnknownNotEmpty() {

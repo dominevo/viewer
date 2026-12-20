@@ -249,6 +249,43 @@ struct WidgetCalendarSelectionTests {
     #expect(ids == ["p"])
   }
 
+  private func drawn(config: CalendarWidgetConfig, hub: [CalendarEventItem], phone: [CalendarEventItem], hidden: [String] = []) -> [CalendarEventItem] {
+    let calendar = utc()
+    let period = CalendarPeriods.period(kind: .month, now: now, offset: 0, calendar: calendar)
+    let infos = hidden.map { CalendarInfo(id: $0, name: "Waste", colorHex: "#336699", source: .hub, visible: false) }
+    let load = CalendarLoad(calendars: infos, reads: [period.rangeKey: .answered(hub, truncated: false)], cached: [:], paired: true)
+    return CalendarSnapshot.make(
+      config: config, size: .large, offset: 0, now: now, calendar: calendar, locale: locale, load: load, phone: phone, phoneRead: true
+    ).events
+  }
+
+  private func phoneCopy(of hub: CalendarEventItem) -> CalendarEventItem {
+    CalendarEventItem(
+      id: "phone-\(hub.id)", calendarId: "phone-family", source: .phone, title: hub.title, start: hub.start, end: hub.end,
+      allDay: hub.allDay, colorHex: "#aa0000")
+  }
+
+  @Test("a hub event and its phone copy draw once, the hub one; a copy of an event that is not drawn survives")
+  func copyGuardJudgesWhatIsDrawn() {
+    let hubEvent = event("Family", day: 20)
+    let copy = phoneCopy(of: hubEvent)
+    let both = CalendarWidgetConfig(view: .month, hubCalendarIds: ["c"], phoneCalendarIds: ["phone-family"])
+    #expect(drawn(config: both, hub: [hubEvent], phone: [copy]).map(\.source) == [.hub])
+    // The hub calendar is not picked: its event is filtered out and must not take the picked phone copy with it.
+    let phoneOnly = CalendarWidgetConfig(view: .month, hubCalendarIds: [], phoneCalendarIds: ["phone-family"])
+    #expect(drawn(config: phoneOnly, hub: [hubEvent], phone: [copy]).map(\.source) == [.phone])
+    // The hub calendar is picked but hidden by the hub.
+    #expect(drawn(config: both, hub: [hubEvent], phone: [copy], hidden: ["c"]).map(\.source) == [.phone])
+  }
+
+  @Test("the complication reads the hub pick through the one selection rule")
+  func complicationUsesTheRule() {
+    let picked = CalendarWidgetConfig.scoped(hub: ["c"], phone: nil, whenNothingPicked: nil)
+    #expect(picked.hub == ["c"] && picked.phone == [])
+    let none = CalendarWidgetConfig.scoped(hub: [], phone: nil, whenNothingPicked: nil)
+    #expect(none.hub == nil && none.phone == nil)
+  }
+
   @Test("nothing picked anywhere in a design reads every calendar of both sources")
   func nothingPickedReadsAll() {
     let config = CalendarWidgetConfig.options(WidgetCalendarOptions(view: .month, hub: [], phone: nil))
