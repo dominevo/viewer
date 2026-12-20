@@ -4834,6 +4834,9 @@
       "noDevice": "Nessun valore scelto"
     },
     "widgets": {
+      "example": {
+        "name": "Esempio: {{name}}"
+      },
       "list": {
         "emptyTitle": "Nessun widget",
         "emptyBody": "Crea un widget o una complicazione per il quadrante: scegli un valore di un dispositivo, l'aspetto e cosa fa un tocco.",

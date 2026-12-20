@@ -4834,6 +4834,9 @@
       "noDevice": "No device value picked"
     },
     "widgets": {
+      "example": {
+        "name": "Example: {{name}}"
+      },
       "list": {
         "emptyTitle": "No widgets yet",
         "emptyBody": "Design a widget or a watch complication: pick a value from a device, a look, and what a tap does.",

@@ -5,6 +5,7 @@
 // screen in the group — tabs AND detail — shares one connection. Auth guard is
 // lifted here from the old tabs layout: no active server/token → back to login.
 import { AccountSyncBridge } from "../../src/account/AccountSyncBridge";
+import { ExampleWidgetSeeder } from "../../src/widgets/ExampleWidgetSeeder";
 import { useMemo } from "react";
 import { Redirect, Stack, useGlobalSearchParams, usePathname } from "expo-router";
 import { useTheme } from "../../src/theme/theme-provider";
@@ -196,6 +197,7 @@ export default function AppLayout() {
           from wherever they were made, other devices' changes arrive on
           resume and every minute in the foreground. */}
       <AccountSyncBridge />
+      <ExampleWidgetSeeder />
       <DeviceEnrollmentProvider>
       <SnapshotOverviewBridge>
         {/* The shell (rail + content box). The content box is the positioned
