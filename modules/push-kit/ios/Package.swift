@@ -6,7 +6,7 @@ import PackageDescription
 // Xcode project.
 let package = Package(
   name: "PushKitCore",
-  platforms: [.iOS(.v15), .macOS(.v12)],
+  platforms: [.iOS(.v15), .macOS(.v13)],
   products: [
     .library(name: "PushKitCore", targets: ["PushKitCore"]),
     .library(name: "WatchCore", targets: ["WatchCore"]),
@@ -16,6 +16,10 @@ let package = Package(
     // The pure half of the watch (credential, long look); the watch app compiles the same folder next to `Core`,
     // so WatchCore imports PushKitCore only where it is a separate module (`canImport`).
     .target(name: "WatchCore", dependencies: ["PushKitCore"], path: "WatchCore"),
+    // The widgets' one SwiftUI host, compiled on macOS so the render harness can draw it; the widget extension compiles
+    // the same folder next to `Core`.
+    .target(name: "WidgetViews", dependencies: ["PushKitCore"], path: "WidgetViews"),
+    .testTarget(name: "WidgetRenderTests", dependencies: ["WidgetViews", "PushKitCore"], path: "WidgetRenderTests"),
     .testTarget(name: "WatchCoreTests", dependencies: ["WatchCore", "PushKitCore"], path: "WatchCoreTests"),
     .testTarget(
       name: "PushKitCoreTests",

@@ -1,6 +1,10 @@
 import SwiftUI
 import WidgetKit
 
+#if canImport(PushKitCore)
+  import PushKitCore
+#endif
+
 // The one SwiftUI host of the widget engine (planning#1399). It paints a `WidgetDraw` tree that `WidgetInterpreter`
 // (Core, tested) resolved: sizes and spacing are the token scale below, colours are the shared palette
 // (`Palette.generated.swift`) or the colour a bound item carries, icons are the generated catalog. Nothing here decides
