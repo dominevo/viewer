@@ -161,9 +161,11 @@ public enum WidgetDevicesPresets {
   /// values both have the room; a device with neither draws the head and the controls at the bottom.
   private static func large(extended: Bool, values: Bool) -> String {
     let head = tap(
-      #"{"kind":"row","space":"m","align":"center","children":[\#(icon("xl")),{"kind":"column","grow":true,"space":"none","children":[\#(name("l")),\#(state("s"))]}]}"#)
+      #"{"kind":"row","space":"m","align":"center","children":[\#(icon("xxl")),{"kind":"column","grow":true,"space":"none","children":[\#(name("xl")),\#(state("m"))]}]}"#)
+    // The values sit top-aligned under the head at a fixed spacing; the spacer takes the rest, so the controls stay at the bottom.
     let body =
-      [head] + (values ? [valueList(count: DeviceValueRows.capacity(.large), cols: 2, roomy: true)] : [#"{"kind":"spacer"}"#]) + (extended ? [controls] : [])
+      [head] + (values ? [valueList(count: DeviceValueRows.capacity(.large), cols: 2, roomy: true)] : []) + [#"{"kind":"spacer"}"#]
+      + (extended ? [controls] : [])
     return listNode(count: 1, space: "none", item: #"{"kind":"column","space":"m","grow":true,"stretch":true,"children":[\#(body.joined(separator: ","))]}"#)
   }
 
@@ -187,11 +189,11 @@ public enum WidgetDevicesPresets {
     #"{"kind":"row","space":"s","align":"center","children":[{"kind":"text","bind":"$.label","size":"\#(size)","ink":"muted","shrink":true},{"kind":"spacer"},{"kind":"text","bind":"$.reading","size":"\#(size)","weight":"semibold","shrink":true}]}"#
   }
 
-  /// `roomy`: the large Device, whose values share the height left above the controls (`even`) in the larger type.
+  /// `roomy`: the large Device, whose values are drawn in the larger type, top-aligned at a fixed spacing (never stretched).
   private static func valueList(count: Int, cols: Int, roomy: Bool = false) -> String {
     """
-    {"kind":"list","of":"$.values","axis":"column","space":"\(cols > 1 ? "m" : "xs")","limit":\(count),"cols":\(cols),"grow":true\(roomy ? ",\"even\":true" : ""),
-     "item":\(valueRow(roomy ? "m" : "xs"))}
+    {"kind":"list","of":"$.values","axis":"column","space":"\(cols > 1 ? "m" : "xs")","limit":\(count),"cols":\(cols)\(roomy ? "" : ",\"grow\":true"),
+     "item":\(valueRow(roomy ? "l" : "xs"))}
     """
   }
 

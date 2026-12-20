@@ -299,6 +299,16 @@ struct DeviceValueCatalogTests {
     #expect(shown.contains("Living climate"))
   }
 
+  // MARK: The large Device
+
+  @Test("the large Device shows the readings of a device that is not composite, the medium one keeps its tile")
+  func largeShowsEveryReading() async throws {
+    let large = texts(try await drawn(.single, .large, [vacuum]))
+    #expect(large.contains("Battery") && large.contains { $0.contains("87") }, "a reading the tile carries is a row")
+    let medium = texts(try await drawn(.single, .medium, [vacuum]))
+    #expect(!medium.contains("Battery"))
+  }
+
   // MARK: The grid
 
   @Test("a grid cell draws every reading in a second line, under the state the tile draws")

@@ -40,7 +40,7 @@
                       "bind" : "$.icon",
                       "ink" : "tone",
                       "kind" : "icon",
-                      "size" : "xl"
+                      "size" : "xxl"
                     },
                     {
                       "children" : [
@@ -48,7 +48,7 @@
                           "bind" : "$.name",
                           "kind" : "text",
                           "shrink" : true,
-                          "size" : "l",
+                          "size" : "xl",
                           "weight" : "semibold"
                         },
                         {
@@ -56,7 +56,7 @@
                           "ink" : "muted",
                           "kind" : "text",
                           "shrink" : true,
-                          "size" : "s"
+                          "size" : "m"
                         }
                       ],
                       "grow" : true,

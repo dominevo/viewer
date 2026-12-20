@@ -126,7 +126,7 @@ public enum DeviceValueRows {
   /// the tile stays. nil keeps today's tile. A device the catalogue does not know is logged once per device with its id (the
   /// catalogue is written by the app, so a missing one is a gap to see, not a state to draw around).
   public static func composite(
-    deviceId: Int, slot: String?, catalog: DeviceValueCatalogFile, log: PushKitLog?
+    deviceId: Int, slot: String?, catalog: DeviceValueCatalogFile, log: PushKitLog?, everyValue: Bool = false
   ) -> [DeviceValueOption]? {
     guard let options = catalog.options(slot: slot, deviceId: deviceId) else {
       if WidgetLogOnce.first("device-values-missing|\(deviceId)") {
@@ -136,6 +136,7 @@ public enum DeviceValueRows {
       }
       return nil
     }
+    if everyValue { return options.isEmpty ? nil : options }
     let measured = options.filter { $0.quantity != nil }
     return Set(measured.compactMap(\.quantity)).count >= 2 ? measured : nil
   }
@@ -167,7 +168,9 @@ public enum DeviceValueRows {
     let drawn = deviceIds.prefix(WidgetDevicesPresets.shown(kind, size, options))
     var found: [Int: [DeviceValueRow]] = [:]
     for deviceId in drawn {
-      guard let offered = composite(deviceId: deviceId, slot: slot, catalog: catalog, log: log) else { continue }
+      // The large Device has the room for every reading the tile carries, composite or not (a fan's speed and mode).
+      let everyValue = kind == .single && size == .large
+      guard let offered = composite(deviceId: deviceId, slot: slot, catalog: catalog, log: log, everyValue: everyValue) else { continue }
       let read = await rows(
         deviceId: deviceId, options: offered, limit: capacity(kind: kind, size: size), source: source, log: log)
       if !read.isEmpty { found[deviceId] = read }
