@@ -24,6 +24,14 @@ export const TONE_TOKENS = {
   muted: { ink: 'foregroundMuted', fill: 'neutralFill', on: 'neutralOn' },
 }
 
+const GENERIC_TYPE = 'generic'
+
+/**
+ * The only device types allowed to wear the generic icon: the generic type itself, and `container`, which the hub
+ * deliberately maps to the same box. Any other type landing on the generic key is a type the hub forgot to map.
+ */
+const GENERIC_ICON_TYPES = [GENERIC_TYPE, 'container']
+
 /** The vocabulary the hub publishes. */
 export function readHubVocabulary() {
   const hub = require('@dominevo/types/client')
@@ -51,10 +59,14 @@ export function tileKindsWithoutLook(vocab) {
 export function iconGaps(vocab, nodeKeys) {
   const have = new Set(nodeKeys)
   const catalog = new Set(vocab.iconKeys)
+  const genericKey = vocab.deviceTypeIconKey(GENERIC_TYPE)
   const gaps = []
   for (const type of vocab.deviceTypes) {
     const key = vocab.deviceTypeIconKey(type)
-    if (!catalog.has(key)) gaps.push(`device type "${type}" wears "${key}", which is not a catalog icon key`)
+    // `deviceTypeIconKey` answers the generic key for a type its table lacks, so that answer is a gap unless allowed.
+    if (key === genericKey && !GENERIC_ICON_TYPES.includes(type)) {
+      gaps.push(`device type "${type}" wears the generic icon "${key}": the hub has no icon mapped for it`)
+    } else if (!catalog.has(key)) gaps.push(`device type "${type}" wears "${key}", which is not a catalog icon key`)
     else if (!have.has(key)) gaps.push(`device type "${type}" wears "${key}", which has no lucide node`)
   }
   for (const key of vocab.iconKeys) if (!have.has(key)) gaps.push(`icon key "${key}" has no lucide node`)

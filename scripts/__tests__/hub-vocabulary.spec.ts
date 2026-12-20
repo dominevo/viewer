@@ -42,6 +42,13 @@ describe('graphics maps are exhaustive against the hub vocabulary (planning#1409
     expect(gaps.filter((g: string) => g.includes('"kettle"'))).toEqual(['device type "kettle" wears "kettle-glyph", which is not a catalog icon key'])
   })
 
+  it('names a device type the hub forgot to map, which deviceTypeIconKey answers with the generic key', () => {
+    const table: Record<string, string> = { light: 'lightbulb', generic: 'box', container: 'box' }
+    const fallback = (type: string): string => table[type] ?? table.generic
+    const gaps = iconGaps(vocab({ deviceTypes: ['light', 'generic', 'container', 'kettle'], deviceTypeIconKey: fallback }), ['lightbulb', 'box'])
+    expect(gaps).toEqual(['device type "kettle" wears the generic icon "box": the hub has no icon mapped for it'])
+  })
+
   it('names a catalog key and a device type icon that have no lucide node', () => {
     const gaps = iconGaps(vocab({ iconKeys: ['lightbulb', 'box', 'orphan'] }), ['box'])
     expect(gaps).toContain('device type "light" wears "lightbulb", which has no lucide node')
