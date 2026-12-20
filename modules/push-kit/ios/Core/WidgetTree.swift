@@ -32,6 +32,8 @@ public enum WidgetBackground: String, Codable, Sendable { case surface, accent, 
 public enum WidgetInk: String, Codable, Sendable {
   case foreground, muted, subtle, primary, success, warning, danger, info, live, favourite, onPicture
   case accent, tone, data
+  /// The ink on the calendar's accent circle: white on the primary accent, the role's `on` ink on any other.
+  case onAccent
 }
 
 /// What a tap on a button does; the host maps it to an App Intent.

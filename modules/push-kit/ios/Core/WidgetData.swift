@@ -32,11 +32,17 @@ public struct WidgetData: Equatable, Sendable {
   public var collections: [String: [WidgetItem]]
   /// The calendar painting its marks in the design's accent instead of each calendar's colour.
   public var mono: Bool
+  /// The calendar's accent when it is not the primary one: the ink put on the today circle is that role's `on` ink.
+  public var accent: PaletteRole?
+  /// The role whose fill tints the widget: every foreground ink becomes that role's `on` ink. nil is the system background.
+  public var backdrop: PaletteRole?
 
   public init(
     values: [String: WidgetValue] = [:], pictures: [String: Data] = [:], records: [String: WidgetItem] = [:],
-    collections: [String: [WidgetItem]] = [:], mono: Bool = false
+    collections: [String: [WidgetItem]] = [:], mono: Bool = false, accent: PaletteRole? = nil, backdrop: PaletteRole? = nil
   ) {
+    self.accent = accent
+    self.backdrop = backdrop
     self.values = values
     self.pictures = pictures
     self.records = records

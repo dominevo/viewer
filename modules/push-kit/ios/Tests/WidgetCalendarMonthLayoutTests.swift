@@ -107,13 +107,13 @@ struct WidgetCalendarMonthLayoutTests {
     let (head, _, rows) = parts(month())
     let numbers = try rows.map { row -> String in
       let first = try #require(children(row).first.flatMap(children)?.first.flatMap(slot))
-      #expect(first.0.width == 2 && first.0.align == .end)
+      #expect(first.0.width == 3 && first.0.align == .end)
       return first.1
     }
     // 28 May 2026 is in ISO week 22; the grid runs from the week of 27 April (18) to the week of 25 May (22).
     #expect(numbers == ["18", "19", "20", "21", "22"])
     let spacer = try #require(children(head).first.flatMap(children)?.first.flatMap(slot))
-    #expect(spacer.0.width == 2 && spacer.1.isEmpty, "the header must leave the week column empty so the letters stay over the days")
+    #expect(spacer.0.width == 3 && spacer.1.isEmpty, "the header must leave the week column empty so the letters stay over the days")
   }
 
   @Test("a Sunday-first row belongs to the ISO week of its Thursday")
@@ -132,7 +132,7 @@ struct WidgetCalendarMonthLayoutTests {
     let (head, _, rows) = parts(draw)
     #expect(children(head).count == 1)
     #expect(rows.allSatisfy { children($0).count == 1 })
-    #expect(!nodes(draw).contains { slot($0)?.0.width == 2 && slot($0)?.1.isEmpty == true })
+    #expect(!nodes(draw).contains { slot($0)?.0.width == 3 && slot($0)?.1.isEmpty == true })
   }
 
   @Test("one size for every event title, one for every +N, and none of them shrinks")
@@ -173,9 +173,10 @@ struct WidgetCalendarMonthLayoutTests {
   @Test("a two-digit week number always fits its reserved width: at least the widest digit twice, plus slack")
   func weekNumberWidthFits() {
     // 8 pt is the xxs size; the widest digit of the system font is about 0.62 of its size, medium weight a little more.
-    let reserved = DrawSlot.reservedPoints(characters: 2, textPoints: 8)
+    // The week-number column asks for three characters (the slot rule is 0.66 of the size each); the day numbers keep two.
+    let reserved = DrawSlot.reservedPoints(characters: 3, textPoints: 8)
     #expect(reserved >= 2 * 8 * 0.62 + 4, "two digits must not be cut to an ellipsis")
-    #expect(DrawSlot.reservedPoints(characters: 3, textPoints: 8) > reserved)
+    #expect(DrawSlot.reservedPoints(characters: 2, textPoints: 10) == 2 * 10 * 0.66, "day numbers are as wide as before")
     #expect(DrawSlot.reservedPoints(characters: 0, textPoints: 8) == 0)
   }
 
@@ -239,53 +240,13 @@ struct WidgetCalendarSelectionTests {
     #expect(snapshot(CalendarWidgetConfig.picked(view: .month, hub: ["other"], phone: nil, firstWeekday: .auto)).events.isEmpty)
   }
 
-  @Test("the options carry the empty pick through the preset document, a hub design never sets it")
-  func optionsCarryTheFlag() throws {
+  @Test("the empty pick is local to the widget: never in the document, put back on the decoded design")
+  func emptyPickIsLocal() throws {
     let options = WidgetCalendarOptions(view: .month, hub: [], phone: [], nothingSelected: true)
     let data = try JSONEncoder().encode(options)
-    #expect(try JSONDecoder().decode(WidgetCalendarOptions.self, from: data).nothingSelected)
-    #expect(!WidgetCalendarOptions().nothingSelected)
-  }
-}
-
-@Suite("Calendar widget colours")
-struct WidgetCalendarColoursTests {
-  private func chipFills(_ palette: WidgetCalendarOptions.Palette) -> [DrawInk] {
-    let calendar = utc()
-    func coloured(_ title: String, hex: String) -> CalendarEventItem {
-      let start = calendar.date(from: DateComponents(year: 2026, month: 5, day: 20, hour: 9))!
-      return CalendarEventItem(
-        id: title, calendarId: title, source: .hub, title: title, start: start, end: start.addingTimeInterval(3600), allDay: false, colorHex: hex)
-    }
-    let events = [coloured("Meeting", hex: "#336699"), coloured("Dentist", hex: "#993366")]
-    let options = WidgetCalendarOptions(view: .month, palette: palette)
-    let design = WidgetCalendarPresets.design(id: "cal", options: options)
-    let period = CalendarPeriods.period(kind: .month, now: now, offset: 0, calendar: calendar)
-    let load = CalendarLoad(calendars: [], reads: [period.rangeKey: .answered(events, truncated: false)], cached: [:], paired: true)
-    let snapshot = CalendarSnapshot.make(
-      config: CalendarWidgetConfig(view: .month), size: .large, offset: 0, now: now, calendar: calendar, locale: locale, load: load,
-      phone: [], phoneRead: false)
-    let data = WidgetData().with(calendar: "cal", snapshot: snapshot, options: options, now: now, calendar: calendar, locale: locale, languages: en)
-    let draw = WidgetInterpreter(design: design, data: data, locale: locale, languages: en).draw(.large)
-    // A chip is the soft rectangle that carries an event title.
-    return nodes(draw).compactMap { node -> DrawInk? in
-      guard case .stack(_, _, _, let box, let kids) = node, box.soft, box.shape == .rect, let fill = box.fill else { return nil }
-      return kids.contains { nodes($0).contains { slot($0)?.1 == "Meeting" || slot($0)?.1 == "Dentist" } } ? fill : nil
-    }
-  }
-
-  @Test("the calendars' own colours keep one ink per calendar")
-  func calendarColours() {
-    let fills = chipFills(.calendar)
-    #expect(Set(fills.map { "\($0)" }).count == 2)
-    #expect(fills.contains(.hex("#336699")) && fills.contains(.hex("#993366")))
-  }
-
-  @Test("the single colour inks every chip alike, from the palette and not from an event")
-  func singleColour() {
-    let fills = chipFills(.mono)
-    #expect(fills.count == 2)
-    #expect(Set(fills.map { "\($0)" }).count == 1)
-    #expect(!fills.contains { if case .hex = $0 { return true } else { return false } })
+    #expect(try JSONDecoder().decode(WidgetCalendarOptions.self, from: data).nothingSelected == false, "a hub document cannot set it")
+    #expect(!String(decoding: data, as: UTF8.self).contains("nothingSelected"))
+    #expect(WidgetCalendarPresets.design(id: "cal", options: options).sources.first?.calendar?.nothingSelected == true)
+    #expect(WidgetCalendarPresets.design(id: "cal", options: WidgetCalendarOptions(view: .month)).sources.first?.calendar?.nothingSelected == false)
   }
 }

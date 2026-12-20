@@ -394,7 +394,7 @@ struct DesignEntryView: View {
         let accessory = DesignCalendar.isLockScreen(entry.sizeClass)
         tapTarget(design, content: WidgetDrawView(draw: draw, action: arrow).padding(accessory ? 0 : 2))
           .containerBackground(for: .widget) {
-            WidgetBackdrop.view(interpreter: interpreter, draw: draw, scheme: colorScheme, accessory: accessory)
+            WidgetBackdrop.view(interpreter: interpreter, draw: draw, scheme: colorScheme, accessory: accessory, sizeClass: entry.sizeClass)
           }
       } else {
         Text(WidgetText.pickDesign())

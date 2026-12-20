@@ -12,7 +12,8 @@ public enum WidgetCalendarPresets {
     // The preset is data this file wrote: a failure here is a bug the specs catch, never a runtime state.
     guard let design = try? JSONDecoder.widget().decode(WidgetDesign.self, from: Data(document(id: id, name: name, options: options).utf8))
     else { return WidgetDesign(id: id, name: name, families: [.small], sources: [], sizes: [:]) }
-    return design
+    // The empty pick is this widget's own state, never part of the document: it is put back on the decoded design.
+    return options.nothingSelected ? design.mapCalendar { var next = $0; next.nothingSelected = true; return next } : design
   }
 
   /// The preset as the JSON document the hub stores.
@@ -23,9 +24,9 @@ public enum WidgetCalendarPresets {
        "sources":[{"key":"cal","kind":"calendar","calendar":\(encode(options))}],
        "style":{"icon":"calendar"},"tap":"open-app",
        "sizes":{
-        "small":\(tree(options.view, .small, weekNumbers: options.weekNumbers)),
-        "medium":\(tree(options.view, .medium, weekNumbers: options.weekNumbers)),
-        "large":\(tree(options.view, .large, weekNumbers: options.weekNumbers)),
+        "small":\(tree(options.view, .small, weekNumbers: options.weekNumbers, accent: options.accent)),
+        "medium":\(tree(options.view, .medium, weekNumbers: options.weekNumbers, accent: options.accent)),
+        "large":\(tree(options.view, .large, weekNumbers: options.weekNumbers, accent: options.accent)),
         "accessoryRectangular":\(rectangular),
         "accessoryCircular":\(circular),
         "accessoryInline":\(inline)}}
@@ -37,13 +38,24 @@ public enum WidgetCalendarPresets {
     return text
   }
 
-  private static func tree(_ view: CalendarViewKind, _ size: CalendarSize, weekNumbers: Bool = true) -> String {
+  /// The inks the accent changes. The primary accent is the look the widget always had (muted chevrons, a foreground
+  /// title, a primary today circle), so it keeps those words; any other accent paints all three in its own role.
+  private struct Look {
+    let accent: CalendarTint
+
+    var circle: String { accent.rawValue }
+    var chevron: String { accent == .primary ? "muted" : accent.rawValue }
+    var title: String { accent == .primary ? "foreground" : accent.rawValue }
+  }
+
+  private static func tree(_ view: CalendarViewKind, _ size: CalendarSize, weekNumbers: Bool = true, accent: CalendarTint = .primary) -> String {
     let compact = size == .small
+    let look = Look(accent: accent)
     switch size.effective(view) {
-    case .agenda: return agenda(limit: size == .small ? 4 : (size == .medium ? 5 : 12), compact: compact)
-    case .week: return week(events: size == .medium ? 3 : 8, compact: compact)
-    case .day: return day(allDay: size == .small ? 1 : 2, compact: compact)
-    case .month: return month(weekNumbers: weekNumbers)
+    case .agenda: return agenda(limit: size == .small ? 4 : (size == .medium ? 5 : 12), compact: compact, look)
+    case .week: return week(events: size == .medium ? 3 : 8, compact: compact, look)
+    case .day: return day(allDay: size == .small ? 1 : 2, compact: compact, look)
+    case .month: return month(weekNumbers: weekNumbers, look)
     }
   }
 
@@ -60,35 +72,35 @@ public enum WidgetCalendarPresets {
 
   /// A previous / next arrow: an icon a size up from the title's pill text, in a box that pads it to a comfortable tap
   /// target (the icon size plus the padding on each side).
-  private static func chevron(_ action: String, _ key: String, size: String = "m", pad: String = "s") -> String {
+  private static func chevron(_ action: String, _ key: String, _ look: Look, size: String = "m", pad: String = "s") -> String {
     """
     {"kind":"button","action":"\(action)","child":{"kind":"row","pad":"\(pad)","children":[
-     {"kind":"icon","key":"\(key)","size":"\(size)","ink":"muted"}]}}
+     {"kind":"icon","key":"\(key)","size":"\(size)","ink":"\(look.chevron)"}]}}
     """
   }
 
   /// The title row. The sizes the room has: the title with Today and both chevrons on its right (previous, Today, next),
   /// or, in a small box, the title between the two chevrons with Today on the title itself.
-  private static func header(compact: Bool) -> String {
+  private static func header(compact: Bool, _ look: Look) -> String {
     if compact {
       return """
         {"kind":"row","space":"s","align":"center","children":[
-         \(chevron("calendar.previous", "chevron-left", size: "s", pad: "xs")),
+         \(chevron("calendar.previous", "chevron-left", look, size: "s", pad: "xs")),
          {"kind":"spacer"},
-         {"kind":"button","action":"calendar.today","child":\(text("cal.title", size: "s", weight: "semibold", extra: #","shrink":true"#))},
+         {"kind":"button","action":"calendar.today","child":\(text("cal.title", size: "s", weight: "semibold", ink: look.title, extra: #","shrink":true"#))},
          {"kind":"spacer"},
-         \(chevron("calendar.next", "chevron-right", size: "s", pad: "xs"))]}
+         \(chevron("calendar.next", "chevron-right", look, size: "s", pad: "xs"))]}
         """
     }
     return """
       {"kind":"row","space":"s","align":"center","children":[
-       \(text("cal.title", size: "m", weight: "semibold", extra: #","shrink":true"#)),
+       \(text("cal.title", size: "m", weight: "semibold", ink: look.title, extra: #","shrink":true"#)),
        {"kind":"spacer"},
-       \(chevron("calendar.previous", "chevron-left")),
+       \(chevron("calendar.previous", "chevron-left", look)),
        {"kind":"button","action":"calendar.today","child":
         {"kind":"row","pad":"xs","shape":"capsule","soft":true,"fillBind":"cal.todayPillInk","children":[
          \(text("cal.todayLabel", size: "xs", weight: "semibold", extra: #","inkBind":"cal.todayPillInk""#))]}},
-       \(chevron("calendar.next", "chevron-right"))]}
+       \(chevron("calendar.next", "chevron-right", look))]}
       """
   }
 
@@ -108,17 +120,19 @@ public enum WidgetCalendarPresets {
      \(text("$.title", size: "xxs", weight: "medium", extra: #","grow":true"#))]}
     """
 
-  /// A day number; today is a filled circle in the primary ink.
-  private static let dayHead = """
-    {"kind":"row","align":"center","pad":"xs","fill":"primary","fillIf":"$.today","shape":"circle","children":[
+  /// A day number; today is a filled circle in the accent.
+  private static func dayHead(_ look: Look) -> String {
+    """
+    {"kind":"row","align":"center","pad":"xs","fill":"\(look.circle)","fillIf":"$.today","shape":"circle","children":[
      \(text("$.label", size: "xs", weight: "medium", extra: #","inkBind":"$.todayInk","width":2,"align":"center""#))]}
     """
+  }
 
   private static func more(_ bind: String = "$.moreText") -> String { text(bind, size: "xxs", weight: "semibold", ink: "muted") }
 
-  private static func agenda(limit: Int, compact: Bool) -> String {
+  private static func agenda(limit: Int, compact: Bool, _ look: Look) -> String {
     column([
-      header(compact: compact),
+      header(compact: compact, look),
       """
       {"kind":"list","of":"cal.rows","axis":"column","space":"xs","limit":\(limit),
        "item":{"kind":"row","space":"xs","align":"center","children":[
@@ -133,14 +147,14 @@ public enum WidgetCalendarPresets {
   }
 
   /// A column per day: the weekday and the date (today a filled circle), then the day's events as chips.
-  private static func week(events: Int, compact: Bool) -> String {
+  private static func week(events: Int, compact: Bool, _ look: Look) -> String {
     column([
-      header(compact: compact),
+      header(compact: compact, look),
       """
       {"kind":"list","of":"cal.days","axis":"row","space":"xs","limit":7,"grow":true,"stretch":true,
        "item":{"kind":"column","space":"xs","align":"center","grow":true,"stretch":true,"children":[
          \(text("$.weekday", size: "xxs", weight: "semibold", ink: "muted")),
-         \(dayHead),
+         \(dayHead(look)),
          {"kind":"list","of":"$.events","axis":"column","space":"xs","limit":\(events),"grow":true,
           "item":\(chip),"overflow":\(more())}]}}
       """,
@@ -149,9 +163,9 @@ public enum WidgetCalendarPresets {
   }
 
   /// The day on a time axis: the all-day events on top, the timed ones in columns where they overlap.
-  private static func day(allDay: Int, compact: Bool) -> String {
+  private static func day(allDay: Int, compact: Bool, _ look: Look) -> String {
     column([
-      header(compact: compact),
+      header(compact: compact, look),
       """
       {"kind":"list","of":"cal.allDay","axis":"column","space":"none","limit":\(allDay),
        "item":{"kind":"row","space":"xs","align":"center","children":[
@@ -166,7 +180,7 @@ public enum WidgetCalendarPresets {
 
   /// The month: the header, one weekday letter per column, then the weeks, which share the height that is left. The ISO
   /// week number leads each week; its column is reserved in the header too, so the letters stay over the days.
-  private static func month(weekNumbers: Bool) -> String {
+  private static func month(weekNumbers: Bool, _ look: Look) -> String {
     let weekdays = """
       {"kind":"list","of":"cal.weekdays","axis":"row","space":"xs","limit":7,"grow":true,
        "item":\(text("$.label", size: "xxs", weight: "semibold", ink: "muted", extra: #","grow":true,"align":"center""#))}
@@ -174,18 +188,18 @@ public enum WidgetCalendarPresets {
     let days = """
       {"kind":"list","of":"$.days","axis":"row","space":"xs","limit":7,"grow":true,"stretch":true,
        "item":{"kind":"column","space":"none","align":"center","dimUnless":"$.inPeriod","grow":true,"stretch":true,"children":[
-         \(dayHead),
+         \(dayHead(look)),
          {"kind":"list","of":"$.events","axis":"column","space":"none","limit":3,"grow":true,
           "item":\(chip),"overflow":\(more())}]}}
       """
     // The number sits level with the day numbers, which carry the same padding (their circle).
     func padded(_ cell: String) -> String { #"{"kind":"row","pad":"xs","children":[\#(cell)]}"# }
-    let headerCells = (weekNumbers ? [padded(blank(size: "xxs", extra: #","width":2"#))] : []) + [weekdays]
+    let headerCells = (weekNumbers ? [padded(blank(size: "xxs", extra: #","width":3"#))] : []) + [weekdays]
     let weekCells =
       (weekNumbers
-        ? [padded(text("$.weekNumber", size: "xxs", weight: "medium", ink: "subtle", extra: #","width":2,"align":"end""#))] : []) + [days]
+        ? [padded(text("$.weekNumber", size: "xxs", weight: "medium", ink: "subtle", extra: #","width":3,"align":"end""#))] : []) + [days]
     return column([
-      header(compact: false),
+      header(compact: false, look),
       #"{"kind":"row","space":"xs","children":[\#(headerCells.joined(separator: ","))]}"#,
       """
       {"kind":"list","of":"cal.weeks","axis":"column","space":"xs","limit":6,"grow":true,"stretch":true,

@@ -8,6 +8,8 @@ import Foundation
 public enum DrawInk: Equatable, Sendable {
   case foreground, muted, subtle, onPicture
   case role(PaletteRole)
+  /// The ink put on a role's fill (`PaletteRole.fillPair`); `muted` is the secondary text on it.
+  case onFill(PaletteRole, muted: Bool)
   case hex(String)
 }
 
@@ -31,13 +33,12 @@ public struct DrawSlot: Equatable, Sendable {
   public let align: WidgetAlign
   public let size: WidgetSize
 
-  /// The width, in points, a `width`-character slot reserves at a text of `textPoints`. The widest digit of the system
-  /// font is about 0.62 of its size and a medium weight is wider still, so a character is given 0.7 and the slot half a
-  /// size of slack: a two-digit week number is always drawn in full, never cut to an ellipsis (planning#1399). The
-  /// header's blank cell uses the same rule, so the letters stay over the days.
+  /// The width, in points, a `width`-character slot reserves at a text of `textPoints`: a digit is about 0.66 of its
+  /// size wide. A design that must never cut a number to an ellipsis asks for a character more than it has digits (the
+  /// calendar's two-digit week number asks for three, planning#1399); the day numbers keep their two.
   public static func reservedPoints(characters: Int, textPoints: Double) -> Double {
     guard characters > 0 else { return 0 }
-    return Double(characters) * textPoints * 0.7 + textPoints * 0.5
+    return Double(characters) * textPoints * 0.66
   }
 }
 
@@ -97,7 +98,19 @@ public struct WidgetInterpreter {
   /// The tree of a size class, resolved. A design with no tree for the class (nor its twin) draws the notice.
   public func draw(_ size: WidgetSizeClass) -> WidgetDraw {
     guard let tree = design.tree(for: size) else { return .notice(WidgetText.unsupported(preferredLanguages: languages)) }
+    // The lock screen has no container to tint: its text keeps the system inks.
+    if size.isAccessory, data.backdrop != nil {
+      var plain = data
+      plain.backdrop = nil
+      return WidgetInterpreter(design: design, data: plain, locale: locale, languages: languages).draw(size)
+    }
     return resolve(tree.bounded(), item: nil)
+  }
+
+  /// The fill the container takes (the backdrop role's fill token), nil for the system background.
+  public func backdropFill(in palette: Palette, size: WidgetSizeClass) -> PaletteColor? {
+    guard !size.isAccessory else { return nil }
+    return data.backdrop.map { $0.fillPair(in: palette).fill }
   }
 
   // MARK: The design's own state
@@ -179,10 +192,12 @@ public struct WidgetInterpreter {
 
   func ink(_ ink: WidgetInk, item: WidgetItem?) -> DrawInk {
     switch ink {
-    case .foreground: return .foreground
-    case .muted: return .muted
-    case .subtle: return .subtle
+    // On a tinted background the text is the ink the palette pairs with that fill, never the system foreground.
+    case .foreground: return data.backdrop.map { .onFill($0, muted: false) } ?? .foreground
+    case .muted: return data.backdrop.map { .onFill($0, muted: true) } ?? .muted
+    case .subtle: return data.backdrop.map { .onFill($0, muted: true) } ?? .subtle
     case .onPicture: return .onPicture
+    case .onAccent: return data.accent.map { .onFill($0, muted: false) } ?? .onPicture
     case .primary: return .role(.primary)
     case .success: return .role(.success)
     case .warning: return .role(.warning)

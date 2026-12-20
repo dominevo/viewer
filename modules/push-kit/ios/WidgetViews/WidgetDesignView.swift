@@ -144,6 +144,7 @@ struct WidgetDrawView: View {
     case .subtle: return palette.foregroundSubtle.swiftUI
     case .onPicture: return palette.onPicture.swiftUI
     case .role(let role): return role.color(in: palette).swiftUI
+    case .onFill(let role, let muted): return role.fillPair(in: palette).on.swiftUI.opacity(muted ? 0.72 : 1)
     case .hex(let hex): return Color(dataHex: hex)
     }
   }
@@ -325,7 +326,7 @@ struct WidgetDrawView: View {
     case .live: return .role(.live)
     case .favourite: return .role(.favourite)
     case .subtle: return .subtle
-    case .muted, .accent, .tone, .data: return .muted
+    case .muted, .accent, .tone, .data, .onAccent: return .muted
     }
   }
 
@@ -338,13 +339,15 @@ enum WidgetBackdrop {
   static let litFill = 0.22
 
   @ViewBuilder static func view(
-    interpreter: WidgetInterpreter, draw: WidgetDraw, scheme: ColorScheme, accessory: Bool
+    interpreter: WidgetInterpreter, draw: WidgetDraw, scheme: ColorScheme, accessory: Bool, sizeClass: WidgetSizeClass
   ) -> some View {
     let palette = (scheme == .light ? PaletteScheme.light : PaletteScheme.dark).palette
     if accessory {
       Color.clear
     } else if let picture = firstPicture(draw), let image = image(picture) {
       image
+    } else if let tint = interpreter.backdropFill(in: palette, size: sizeClass) {
+      tint.swiftUI
     } else if interpreter.lit {
       interpreter.accentRole.color(in: palette).mixed(over: palette.surface, amount: litFill).swiftUI
     } else {

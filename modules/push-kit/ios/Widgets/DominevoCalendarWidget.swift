@@ -32,16 +32,47 @@ enum FirstWeekdayOption: String, AppEnum {
   var value: CalendarFirstWeekday { CalendarFirstWeekday(rawValue: rawValue) ?? .auto }
 }
 
-/// Each event in its calendar's own colour, or every event in the one accent of the generated palette.
-enum CalendarColoursOption: String, AppEnum {
-  case calendar, single
+/// The widget's own colours, every one a role of the generated palette. The accent colours the today marker, the
+/// chevrons and the month title; the background tints the whole widget with the role's fill. Event chips keep the
+/// colour their calendar has on the hub in every combination.
+enum CalendarAccentOption: String, AppEnum {
+  case dominevo, green, blue, red, yellow
 
-  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Colours"
-  static let caseDisplayRepresentations: [CalendarColoursOption: DisplayRepresentation] = [
-    .calendar: "Calendar colours", .single: "Single colour",
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Accent"
+  static let caseDisplayRepresentations: [CalendarAccentOption: DisplayRepresentation] = [
+    .dominevo: "Dominevo", .green: "Green", .blue: "Blue", .red: "Red", .yellow: "Yellow",
   ]
 
-  var palette: WidgetCalendarOptions.Palette { self == .single ? .mono : .calendar }
+  var tint: CalendarTint {
+    switch self {
+    case .dominevo: .primary
+    case .green: .success
+    case .blue: .info
+    case .red: .danger
+    case .yellow: .warning
+    }
+  }
+}
+
+enum CalendarBackgroundOption: String, AppEnum {
+  case system, dominevo, green, blue, red, yellow
+
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Background"
+  static let caseDisplayRepresentations: [CalendarBackgroundOption: DisplayRepresentation] = [
+    .system: "System", .dominevo: "Dominevo", .green: "Green", .blue: "Blue", .red: "Red", .yellow: "Yellow",
+  ]
+
+  /// nil keeps the system background.
+  var tint: CalendarTint? {
+    switch self {
+    case .system: nil
+    case .dominevo: .primary
+    case .green: .success
+    case .blue: .info
+    case .red: .danger
+    case .yellow: .warning
+    }
+  }
 }
 
 struct HubCalendarEntity: AppEntity {
@@ -135,12 +166,13 @@ struct CalendarWidgetIntent: WidgetConfigurationIntent {
   static let description = IntentDescription("Your next events, from the hub and the iPhone.")
 
   @Parameter(title: "Calendar view", default: .agenda) var view: CalendarViewOption
-  /// Empty or unset: no calendar of the hub.
+  /// Empty or unset: every calendar of the hub (nothing at all when the phone's are empty too).
   @Parameter(title: "Hub calendars") var hubCalendars: [HubCalendarEntity]?
-  /// Empty or unset: no calendar of the phone.
+  /// Empty or unset: every calendar of the phone (nothing at all when the hub's are empty too).
   @Parameter(title: "iPhone calendars") var phoneCalendars: [PhoneCalendarEntity]?
   @Parameter(title: "First weekday", default: .auto) var firstWeekday: FirstWeekdayOption
-  @Parameter(title: "Colours", default: .calendar) var colours: CalendarColoursOption
+  @Parameter(title: "Accent", default: .dominevo) var accent: CalendarAccentOption
+  @Parameter(title: "Background", default: .system) var background: CalendarBackgroundOption
 
   init() {}
 
@@ -164,8 +196,8 @@ struct CalendarProvider: AppIntentTimelineProvider {
   func timeline(for configuration: CalendarWidgetIntent, in context: Context) async -> Timeline<DesignEntry> {
     let config = configuration.config
     let options = WidgetCalendarOptions(
-      view: config.view, firstWeekday: config.firstWeekday, palette: configuration.colours.palette, hub: config.hubCalendarIds, phone: config.phoneCalendarIds,
-      nothingSelected: config.selectsNothing)
+      view: config.view, firstWeekday: config.firstWeekday, hub: config.hubCalendarIds, phone: config.phoneCalendarIds,
+      nothingSelected: config.selectsNothing, accent: configuration.accent.tint, background: configuration.background.tint)
     let design = WidgetCalendarPresets.design(id: "calendar", options: options)
     // The offset a placed widget already holds is kept under the configuration's own key, as before.
     return await DesignTimeline.build(design, offsetKey: config.key, family: context.family)

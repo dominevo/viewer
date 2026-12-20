@@ -73,7 +73,7 @@ public enum WidgetCalendarSource {
         "weekday": .text(CalendarText.weekdaySymbol(day, calendar: calendar, locale: locale, short: true)),
         "weekNumber": .text(startsRow ? isoWeek(of: period.days, from: index, calendar: iso) : ""),
         "today": .flag(calendar.isDate(day, inSameDayAs: now)),
-        "todayInk": .ink(calendar.isDate(day, inSameDayAs: now) ? .onPicture : .foreground),
+        "todayInk": .ink(calendar.isDate(day, inSameDayAs: now) ? .onAccent : .foreground),
         "inPeriod": .flag(day >= period.focusStart && day < period.focusEnd),
         "events": .items(events.map(event)), "count": .number(Double(events.count)),
       ]
@@ -86,7 +86,7 @@ public enum WidgetCalendarSource {
     var head: WidgetItem = [
       "title": .text(snapshot.title), "offCurrent": .flag(snapshot.offCurrent), "banner": .text(banner ?? ""),
       "todayLabel": .text(CalendarText.today(preferredLanguages: languages)),
-      "todayPillInk": .ink(snapshot.offCurrent ? .primary : .muted),
+      "todayPillInk": .ink(snapshot.offCurrent ? options.accent.ink : .muted),
       "emptyText": .text(CalendarText.empty(preferredLanguages: languages)),
       "dayNumber": .text(String(calendar.component(.day, from: now))),
       "weekdayName": .text(CalendarText.weekdaySymbol(now, calendar: calendar, locale: locale, short: false)),
@@ -119,6 +119,8 @@ extension WidgetData {
     next.records.merge(built.records) { _, new in new }
     next.collections.merge(built.collections) { _, new in new }
     next.mono = options.palette == .mono
+    next.accent = options.accent == .primary ? nil : options.accent.role
+    next.backdrop = options.background?.role
     return next
   }
 }

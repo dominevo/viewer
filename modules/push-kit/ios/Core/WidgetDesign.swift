@@ -89,13 +89,19 @@ public struct WidgetCalendarOptions: Codable, Equatable, Hashable, Sendable {
   /// The calendars of each source; absent or empty = all.
   public let hub: [String]?
   public let phone: [String]?
+  /// The colour role the today marker, the chevrons and the month title take. `primary` is the look the widget always had.
+  public let accent: CalendarTint
+  /// The role whose fill tints the whole widget (the text on it takes the role's `on` ink); nil is the system background.
+  public let background: CalendarTint?
   /// A widget whose pick chose no calendar at all (a person's own configuration, not a hub design): it shows no event
-  /// and says where to choose, instead of falling back to "all".
-  public let nothingSelected: Bool
+  /// and says where to choose, instead of falling back to "all". Local to the widget that reads its own intent: it is
+  /// not part of the document a hub design carries (`WidgetCalendarPresets.design` puts it back after decoding).
+  public var nothingSelected: Bool
 
   public init(
     view: CalendarViewKind = .agenda, firstWeekday: CalendarFirstWeekday = .auto, weekNumbers: Bool = true,
-    palette: Palette = .calendar, hub: [String]? = nil, phone: [String]? = nil, nothingSelected: Bool = false
+    palette: Palette = .calendar, hub: [String]? = nil, phone: [String]? = nil, nothingSelected: Bool = false,
+    accent: CalendarTint = .primary, background: CalendarTint? = nil
   ) {
     self.nothingSelected = nothingSelected
     self.view = view
@@ -104,9 +110,11 @@ public struct WidgetCalendarOptions: Codable, Equatable, Hashable, Sendable {
     self.palette = palette
     self.hub = hub
     self.phone = phone
+    self.accent = accent
+    self.background = background
   }
 
-  private enum Key: String, CodingKey { case view, firstWeekday, weekNumbers, palette, hub, phone, nothingSelected }
+  private enum Key: String, CodingKey { case view, firstWeekday, weekNumbers, palette, hub, phone, accent, background }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
@@ -116,7 +124,75 @@ public struct WidgetCalendarOptions: Codable, Equatable, Hashable, Sendable {
     palette = container.token(.palette, Palette.calendar)
     hub = container.optionalToken(.hub)
     phone = container.optionalToken(.phone)
-    nothingSelected = container.token(.nothingSelected, false)
+    accent = container.token(.accent, CalendarTint.primary)
+    background = container.optionalToken(.background)
+    nothingSelected = false
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: Key.self)
+    try container.encode(view, forKey: .view)
+    try container.encode(firstWeekday, forKey: .firstWeekday)
+    try container.encode(weekNumbers, forKey: .weekNumbers)
+    try container.encode(palette, forKey: .palette)
+    try container.encodeIfPresent(hub, forKey: .hub)
+    try container.encodeIfPresent(phone, forKey: .phone)
+    try container.encode(accent, forKey: .accent)
+    try container.encodeIfPresent(background, forKey: .background)
+  }
+}
+
+/// A widget colour the operator picks: a role of the generated palette, never a value. Its ink is the role's own word,
+/// its fill and the ink on that fill come from the role's fill pair.
+public enum CalendarTint: String, Codable, Hashable, Sendable, CaseIterable {
+  case primary, success, info, danger, warning
+
+  public var role: PaletteRole {
+    switch self {
+    case .primary: return .primary
+    case .success: return .success
+    case .info: return .info
+    case .danger: return .danger
+    case .warning: return .warning
+    }
+  }
+
+  public var ink: WidgetInk {
+    switch self {
+    case .primary: return .primary
+    case .success: return .success
+    case .info: return .info
+    case .danger: return .danger
+    case .warning: return .warning
+    }
+  }
+}
+
+extension WidgetSizeClass {
+  /// The lock screen and the watch: no container background, so a tinted background never reaches them.
+  public var isAccessory: Bool {
+    switch self {
+    case .accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner: return true
+    default: return false
+    }
+  }
+}
+
+extension WidgetSource {
+  /// The same source with other calendar options.
+  public func with(calendar options: WidgetCalendarOptions?) -> WidgetSource {
+    WidgetSource(
+      key: key, kind: kind, deviceId: deviceId, deviceIds: deviceIds, cap: cap, path: path, label: label, nodeId: nodeId,
+      metric: metric, limit: limit, format: format, range: range, calendar: options)
+  }
+}
+
+extension WidgetDesign {
+  /// The design with the calendar options of every calendar source passed through `change`.
+  public func mapCalendar(_ change: (WidgetCalendarOptions) -> WidgetCalendarOptions) -> WidgetDesign {
+    WidgetDesign(
+      id: id, name: name, families: families, sources: sources.map { source in source.calendar.map { source.with(calendar: change($0)) } ?? source },
+      sizes: sizes, style: style, tap: tap)
   }
 }
 
