@@ -4,11 +4,57 @@ import XCTest
 @testable import WatchCore
 
 final class WatchDesignListTests: XCTestCase {
-  private func design(_ id: String, _ families: [WidgetSizeClass], tap: WidgetTap = .openApp, device: Int = 0) -> WidgetDesign {
+  private func design(
+    _ id: String, _ families: [WidgetSizeClass], tap: WidgetTap = .openApp, device: Int = 0, place: WidgetPlace = .watch,
+    tree: WidgetNode = .spacer
+  ) -> WidgetDesign {
     var sizes: [WidgetSizeClass: WidgetNode] = [:]
-    for family in families { sizes[family] = .spacer }
+    for family in families { sizes[family] = tree }
     return WidgetDesign(
-      id: id, name: "Design \(id)", families: families, sources: device > 0 ? [WidgetSource(deviceId: device)] : [], sizes: sizes, tap: tap)
+      id: id, name: "Design \(id)", families: families, sources: device > 0 ? [WidgetSource(deviceId: device)] : [], sizes: sizes,
+      place: place, tap: tap)
+  }
+
+  private func gauge(_ style: WidgetGaugeStyle) -> WidgetNode {
+    .gauge(bind: "main", style: style, size: .m, ink: .accent, center: .value(bind: "main", unit: nil, size: .s, weight: .semibold, ink: .foreground))
+  }
+
+  private let sparkline = WidgetNode.sparkline(bind: "main", ink: .accent, size: .m, style: .area)
+  private let toggle = WidgetNode.button(
+    action: .deviceRun, bind: "main.command", child: .icon(key: "power", bind: nil, size: .m, ink: .accent))
+
+  func testARoundFaceAdmitsOnlyASimpleValueARingOrAToggle() {
+    let value = WidgetNode.stack(
+      axis: .column, space: .none, align: .center, box: WidgetBox(),
+      children: [.value(bind: "main", unit: nil, size: .l, weight: .semibold, ink: .foreground)])
+    for family in [WidgetSizeClass.accessoryCircular, .accessoryCorner] {
+      for tree in [value, gauge(.ring), gauge(.full), toggle] {
+        XCTAssertTrue(WatchDesignList.fits(design("ok", [family], tree: tree), family: family), "\(family) \(tree)")
+      }
+      for tree in [gauge(.bar), gauge(.zones), sparkline] {
+        XCTAssertFalse(WatchDesignList.fits(design("no", [family], tree: tree), family: family), "\(family) \(tree)")
+      }
+    }
+  }
+
+  func testTheWideFamiliesKeepEveryVariant() {
+    for tree in [gauge(.bar), gauge(.zones), gauge(.ring), sparkline] {
+      XCTAssertTrue(WatchDesignList.fits(design("wide", [.accessoryRectangular, .accessoryInline], tree: tree), family: .accessoryRectangular))
+    }
+  }
+
+  func testACornerThatReadsTheCircularTreeIsJudgedOnThatTree() {
+    var sizes: [WidgetSizeClass: WidgetNode] = [.accessoryCircular: sparkline]
+    let wide = WidgetDesign(id: "c", name: "C", families: [.accessoryCorner], sources: [], sizes: sizes, place: .watch)
+    XCTAssertFalse(WatchDesignList.fits(wide, family: .accessoryCorner))
+    sizes = [.accessoryCircular: gauge(.full)]
+    let ring = WidgetDesign(id: "c", name: "C", families: [.accessoryCorner], sources: [], sizes: sizes, place: .watch)
+    XCTAssertTrue(WatchDesignList.fits(ring, family: .accessoryCorner))
+  }
+
+  func testOnlyAWatchDesignFits() {
+    XCTAssertFalse(WatchDesignList.fits(design("lock", [.accessoryCircular], place: .lock), family: .accessoryCircular))
+    XCTAssertFalse(WatchDesignList.fits(design("home", [.accessoryCircular], place: .home), family: .accessoryCircular))
   }
 
   private func read(_ designs: [WidgetDesign]) -> WidgetDesignRead {

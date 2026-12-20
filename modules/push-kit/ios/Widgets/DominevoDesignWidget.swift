@@ -28,11 +28,11 @@ struct DesignEntity: AppEntity {
 }
 
 enum DesignList {
-  /// The designs the app wrote. A store that cannot be opened is an empty list, never made-up designs.
+  /// The designs the app wrote for the phone (a watch design is not offered here). A store that cannot be opened is an empty list, never made-up designs.
   /// `trace`: the call site, logged with the reason when the list is empty (a reason only, never a design name).
   static func current(trace: String? = nil) -> [WidgetDesign] {
     let read = WidgetDesignStore.appGroup()?.read()
-    let designs = read?.list?.designs ?? []
+    let designs = (read?.list?.designs ?? []).filter(\.isOnPhone)
     if designs.isEmpty, let trace {
       let pick = WidgetDesignPick.resolve(read: read, pickedId: nil)
       DesignHub.log.warning("design widget \(trace) empty", ["reason": pick.reason])

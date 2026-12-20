@@ -87,7 +87,7 @@ public enum WidgetCalendarComplications {
   public static func document(_ kind: Kind, options: WidgetCalendarOptions) -> String {
     let trees = trees(kind).map { "\"\($0.key.rawValue)\":\($0.value)" }.sorted().joined(separator: ",")
     return """
-      {"version":2,"id":"watch-calendar-\(kind.rawValue)","name":"\(kind.rawValue)",
+      {"version":2,"place":"watch","id":"watch-calendar-\(kind.rawValue)","name":"\(kind.rawValue)",
        "families":[\(kind.families.map { "\"\($0.rawValue)\"" }.joined(separator: ","))],
        "sources":[{"key":"cal","kind":"calendar","calendar":\(encode(options))}],
        "style":{"icon":"calendar"},"tap":"open-app","sizes":{\(trees)}}

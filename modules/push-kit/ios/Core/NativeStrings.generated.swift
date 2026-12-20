@@ -289,6 +289,10 @@ public enum NativeStrings {
       "widget.state.on": "On",
       "widget.state.open": "Open",
       "widget.state.unlocked": "Unlocked",
+      "widget.trend.h1": "{{delta}} vs 1 h ago",
+      "widget.trend.h24": "{{delta}} vs 24 h ago",
+      "widget.trend.h3": "{{delta}} vs 3 h ago",
+      "widget.trend.m15": "{{delta}} vs 15 min ago",
       "widget.unsupported": "Not supported in this version",
     ],
     "it": [
@@ -577,6 +581,10 @@ public enum NativeStrings {
       "widget.state.on": "Acceso",
       "widget.state.open": "Aperto",
       "widget.state.unlocked": "Aperta",
+      "widget.trend.h1": "{{delta}} rispetto a 1 h fa",
+      "widget.trend.h24": "{{delta}} rispetto a 24 h fa",
+      "widget.trend.h3": "{{delta}} rispetto a 3 h fa",
+      "widget.trend.m15": "{{delta}} rispetto a 15 min fa",
       "widget.unsupported": "Non supportato in questa versione",
     ],
   ]

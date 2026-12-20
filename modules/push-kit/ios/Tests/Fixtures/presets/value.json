@@ -1,4 +1,4 @@
-{"version":2,"id":"p-value","name":"Living room","families":["small","accessoryCircular","accessoryRectangular","accessoryInline"],
+{"version":2,"place":"home","id":"p-value","name":"Living room","families":["small","accessoryCircular","accessoryRectangular","accessoryInline"],
  "sources":[{"key":"main","kind":"device","deviceId":102,"path":"temperature","format":{"unit":"°C","precision":1}}],
  "style":{"category":"climate","icon":"thermometer"},"tap":"open-device",
  "sizes":{

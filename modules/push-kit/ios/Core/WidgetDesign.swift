@@ -173,6 +173,20 @@ extension WidgetSizeClass {
   }
 }
 
+/// The window a trend is measured over; the hub answers `trend` for the window the source asks.
+public enum WidgetTrendWindow: String, Codable, Hashable, Sendable {
+  case m15 = "15m"
+  case h1 = "1h"
+  case h3 = "3h"
+  case h24 = "24h"
+}
+
+/// Where a design is shown, chosen when it is made: the Home Screen, the Lock Screen or a watch face. A design carries every
+/// family of its place; there is no migration, so a design that names none (or one this build does not know) is not read.
+public enum WidgetPlace: String, Codable, Hashable, Sendable {
+  case home, lock, watch
+}
+
 /// A data source of a design, addressed by its `key` from the tree's binds.
 public struct WidgetSource: Codable, Equatable, Hashable, Sendable {
   public let key: String
@@ -195,12 +209,16 @@ public struct WidgetSource: Codable, Equatable, Hashable, Sendable {
   /// The bounds of the fraction a gauge draws.
   public let range: WidgetRange?
   public let calendar: WidgetCalendarOptions?
+  /// The window a trend is measured over (the hub answers `trend` for it); absent asks for none.
+  public let trendWindow: WidgetTrendWindow?
 
   public init(
     key: String = "main", kind: WidgetSourceKind = .device, deviceId: Int = 0, deviceIds: [Int]? = nil, cap: String? = nil,
     path: String? = nil, label: String? = nil, nodeId: String? = nil, metric: String? = nil, limit: Int? = nil,
-    format: WidgetFormat = WidgetFormat(), range: WidgetRange? = nil, calendar: WidgetCalendarOptions? = nil
+    format: WidgetFormat = WidgetFormat(), range: WidgetRange? = nil, calendar: WidgetCalendarOptions? = nil,
+    trendWindow: WidgetTrendWindow? = nil
   ) {
+    self.trendWindow = trendWindow
     self.key = key
     self.kind = kind
     self.deviceId = deviceId
@@ -217,7 +235,7 @@ public struct WidgetSource: Codable, Equatable, Hashable, Sendable {
   }
 
   private enum Key: String, CodingKey {
-    case key, kind, deviceId, deviceIds, cap, path, label, nodeId, metric, limit, format, range, calendar
+    case key, kind, deviceId, deviceIds, cap, path, label, nodeId, metric, limit, format, range, calendar, trendWindow
   }
 
   public init(from decoder: Decoder) throws {
@@ -235,11 +253,13 @@ public struct WidgetSource: Codable, Equatable, Hashable, Sendable {
     format = container.token(.format, WidgetFormat())
     range = container.optionalToken(.range)
     calendar = container.optionalToken(.calendar)
+    trendWindow = container.optionalToken(.trendWindow)
   }
 
   public func encode(to encoder: Encoder) throws {
     var container = encoder.container(keyedBy: Key.self)
     try container.encode(key, forKey: .key)
+    try container.encodeIfPresent(trendWindow, forKey: .trendWindow)
     try container.encode(kind, forKey: .kind)
     if deviceId > 0 { try container.encode(deviceId, forKey: .deviceId) }
     try container.encodeIfPresent(deviceIds, forKey: .deviceIds)
@@ -366,18 +386,23 @@ public enum WidgetRangeEnd: Equatable, Hashable, Sendable, Codable {
 public struct WidgetRange: Codable, Equatable, Hashable, Sendable {
   public let min: WidgetRangeEnd?
   public let max: WidgetRangeEnd?
+  /// The thresholds a `zones` gauge splits the range at, in the order they were written: each is a fixed number or the number
+  /// of another source, like the ends. A list with one end this build cannot read is absent (a shifted split would lie).
+  public let zones: [WidgetRangeEnd]?
 
-  public init(min: WidgetRangeEnd? = nil, max: WidgetRangeEnd? = nil) {
+  public init(min: WidgetRangeEnd? = nil, max: WidgetRangeEnd? = nil, zones: [WidgetRangeEnd]? = nil) {
     self.min = min
     self.max = max
+    self.zones = zones
   }
 
-  private enum Key: String, CodingKey { case min, max }
+  private enum Key: String, CodingKey { case min, max, zones }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)
     min = container.optionalToken(.min)
     max = container.optionalToken(.max)
+    zones = container.optionalToken(.zones)
   }
 }
 
@@ -418,11 +443,17 @@ public struct WidgetDesign: Equatable, Sendable, Identifiable {
   public let style: WidgetStyle
   public let sizes: [WidgetSizeClass: WidgetNode]
   public let tap: WidgetTap
+  /// Where the design is shown. A document without one is not a design this build reads (`WidgetDesignRefusal.noPlace`).
+  public let place: WidgetPlace
+
+  /// A design the app shows on the phone (the Home Screen and the Lock Screen); the watch has its own list.
+  public var isOnPhone: Bool { place != .watch }
 
   public init(
     id: String, name: String, families: [WidgetSizeClass], sources: [WidgetSource], sizes: [WidgetSizeClass: WidgetNode],
-    style: WidgetStyle = WidgetStyle(), tap: WidgetTap = .openApp, log: PushKitLog? = nil
+    place: WidgetPlace = .home, style: WidgetStyle = WidgetStyle(), tap: WidgetTap = .openApp, log: PushKitLog? = nil
   ) {
+    self.place = place
     self.version = Self.supportedVersion
     self.id = id
     self.name = name
@@ -469,7 +500,7 @@ public struct WidgetDesign: Equatable, Sendable, Identifiable {
 }
 
 extension WidgetDesign: Codable {
-  private enum Key: String, CodingKey { case version, id, name, families, sources, style, sizes, tap }
+  private enum Key: String, CodingKey { case version, id, name, families, sources, style, sizes, tap, place }
 
   /// One entry that cannot be read is dropped, never the whole design.
   private struct Lenient<T: Decodable>: Decodable {
@@ -499,6 +530,8 @@ extension WidgetDesign: Codable {
         forKey: .version, in: container, debugDescription: "unsupported design version \(version)")
     }
     self.version = version
+    guard let placed: WidgetPlace = container.optionalToken(.place) else { throw WidgetDesignRefusal.noPlace }
+    place = placed
     id = try container.decode(String.self, forKey: .id)
     name = try container.decode(String.self, forKey: .name)
     families = (try container.decode([Lenient<WidgetSizeClass>].self, forKey: .families)).compactMap(\.value)
@@ -520,6 +553,7 @@ extension WidgetDesign: Codable {
   public func encode(to encoder: Encoder) throws {
     var container = encoder.container(keyedBy: Key.self)
     try container.encode(version, forKey: .version)
+    try container.encode(place, forKey: .place)
     try container.encode(id, forKey: .id)
     try container.encode(name, forKey: .name)
     try container.encode(families, forKey: .families)
@@ -529,6 +563,9 @@ extension WidgetDesign: Codable {
     try container.encode(tap, forKey: .tap)
   }
 }
+
+/// Why a design is refused outright (the list drops it) rather than kept as a notice.
+enum WidgetDesignRefusal: Error { case noPlace }
 
 /// The designs the operator made, as the hub keeps them (`viewer.widgets`, `WidgetDesignList`): the list a widget picks
 /// from. `slot` is the only addition, stamped by the app when it writes the file.
@@ -555,17 +592,23 @@ public struct WidgetDesignList: Codable, Equatable, Sendable {
     }
 
     init(from decoder: Decoder) throws {
-      if let read = try? WidgetDesign(from: decoder) {
-        design = read
-        return
-      }
+      design = Self.read(decoder)
+    }
+
+    private static func read(_ decoder: Decoder) -> WidgetDesign? {
+      do {
+        return try WidgetDesign(from: decoder)
+      } catch WidgetDesignRefusal.noPlace {
+        // No migration: a design made before places existed is not shown, and not kept as a notice either.
+        log.warning("widget design dropped: no place")
+        return nil
+      } catch {}
       guard let head = try? Head(from: decoder) else {
-        Self.log.warning("widget design dropped: no id")
-        design = nil
-        return
+        log.warning("widget design dropped: no id")
+        return nil
       }
-      Self.log.warning("widget design refused, kept as a notice: id=\(head.id, privacy: .public)")
-      design = WidgetDesign(id: head.id, name: head.name ?? head.id, families: [.small, .medium, .large], sources: [], sizes: [:])
+      log.warning("widget design refused, kept as a notice: id=\(head.id, privacy: .public)")
+      return WidgetDesign(id: head.id, name: head.name ?? head.id, families: [.small, .medium, .large], sources: [], sizes: [:])
     }
 
     private static let log = Logger(subsystem: "push-kit", category: "widget-design")

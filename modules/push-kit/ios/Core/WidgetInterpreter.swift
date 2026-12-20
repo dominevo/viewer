@@ -59,6 +59,42 @@ public struct DrawTick: Equatable, Sendable {
   public let label: String
 }
 
+/// One band of a zones gauge: `from...to` of the range (0...1) in the palette role's colour.
+public struct DrawGaugeZone: Equatable, Sendable {
+  public let from: Double
+  public let to: Double
+  public let role: PaletteRole
+}
+
+/// What a gauge is drawn as besides its fraction: the style, the arc marker, and the bands of a zones gauge (empty draws
+/// the zones style as a plain bar).
+public struct DrawGaugeLook: Equatable, Sendable {
+  public let style: WidgetGaugeStyle
+  public let marker: Bool
+  public let zones: [DrawGaugeZone]
+}
+
+/// A marked extreme of a series: where it is and its value as text (in the display unit).
+public struct DrawExtreme: Equatable, Sendable {
+  public let index: Int
+  public let text: String
+}
+
+public struct DrawSparkline: Equatable, Sendable {
+  public let points: [Double]
+  public let style: WidgetSparklineStyle
+  /// The first lowest and the last highest point; only the extremes style carries them.
+  public let low: DrawExtreme?
+  public let high: DrawExtreme?
+
+  public init(points: [Double], style: WidgetSparklineStyle = .line, low: DrawExtreme? = nil, high: DrawExtreme? = nil) {
+    self.points = points
+    self.style = style
+    self.low = low
+    self.high = high
+  }
+}
+
 public indirect enum WidgetDraw: Equatable, Sendable {
   case stack(axis: WidgetAxis, space: WidgetSpace, align: WidgetAlign, box: DrawBox, children: [WidgetDraw])
   case grid(cols: Int, space: WidgetSpace, box: DrawBox, children: [WidgetDraw])
@@ -69,8 +105,9 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   /// A timer the system draws live, in the text style of the node.
   case timer(Date, countdown: Bool, size: WidgetSize, weight: WidgetWeight, ink: DrawInk)
   case icon(key: String, size: WidgetSize, ink: DrawInk)
-  case gauge(fraction: Double?, style: WidgetGaugeStyle, size: WidgetSize, ink: DrawInk, center: WidgetDraw?)
-  case sparkline([Double], ink: DrawInk, size: WidgetSize)
+  case gauge(fraction: Double?, look: DrawGaugeLook, size: WidgetSize, ink: DrawInk, center: WidgetDraw?)
+  /// A series of at least two points; fewer is the dash notice, never a flat line at zero.
+  case sparkline(DrawSparkline, ink: DrawInk, size: WidgetSize)
   /// A camera picture; nil draws the camera's placeholder, never a stale one.
   case image(Data?)
   case tile(WidgetItem)
@@ -84,6 +121,18 @@ public indirect enum WidgetDraw: Equatable, Sendable {
   case timeline(items: [DrawTimelineItem], ticks: [DrawTick], from: Double, to: Double, now: Double?, size: WidgetSize)
   /// A node kind this build does not know, or a tree beyond the bounds.
   case notice(String)
+}
+
+extension WidgetTrendWindow {
+  /// The suffix of the `native.widget.trend.*` word for this window.
+  var textKey: String {
+    switch self {
+    case .m15: return "m15"
+    case .h1: return "h1"
+    case .h3: return "h3"
+    case .h24: return "h24"
+    }
+  }
 }
 
 public struct WidgetInterpreter {
@@ -188,8 +237,27 @@ public struct WidgetInterpreter {
     case "fraction": return WidgetGauge.fraction(source: source, values: data.values).map(WidgetField.number)
     case "series": return value.series.map(WidgetField.series)
     case "command": return value.command.map(WidgetField.command)
+    // The gauge's range ends as text, in the display unit; an end that cannot be read is no field (the dash).
+    case "min": return rangeEnd(source.range?.min, source, value)
+    case "max": return rangeEnd(source.range?.max, source, value)
+    // The trend exists only when the hub answered one: `hasTrend` guards the row that draws it.
+    case "hasTrend": return .flag(value.trend != nil)
+    case "trend": return value.trend.map { .text(trendText($0, source, value)) }
+    case "trendIcon": return value.trend.map { .text($0.delta > 0 ? "trending-up" : $0.delta < 0 ? "trending-down" : "move-right") }
+    case "trendInk": return value.trend.map { .ink($0.delta > 0 ? .success : $0.delta < 0 ? .danger : .muted) }
     default: return nil
     }
+  }
+
+  private func rangeEnd(_ end: WidgetRangeEnd?, _ source: WidgetSource, _ value: WidgetValue) -> WidgetField? {
+    WidgetGauge.end(end, source: source, values: data.values).map {
+      .text(WidgetFormatter.bareNumber($0, like: value, format: source.format, locale: locale))
+    }
+  }
+
+  private func trendText(_ trend: WidgetValueTrend, _ source: WidgetSource, _ value: WidgetValue) -> String {
+    let change = WidgetFormatter.change(trend.delta, like: value, format: source.format, locale: locale)
+    return NativeText.text("widget.trend.\(trend.window.textKey)", ["delta": change], preferredLanguages: languages)
   }
 
   private func iconKey(_ asked: String?) -> String {
@@ -312,23 +380,24 @@ public struct WidgetInterpreter {
       return .icon(key: iconKey(asked), size: size, ink: ink(tint, item: item))
     case .value(let bind, let unit, let size, let weight, let tint):
       return .text(valueText(bind, unit: unit, item: item), size: size, weight: weight, ink: ink(tint, item: item), lines: 1, shrink: true)
-    case .gauge(let bind, let style, let size, let tint, let center):
+    case .gauge(let bind, let style, let size, let tint, let center, let marker):
       let key = bind.split(separator: ".").first.map(String.init) ?? bind
       // A value source gives its range; any other bind is a number field of a record or an item, already 0...1 (a
       // calendar's countdown: how far through the window the clock is).
       let source = design.source(key)
       let fraction: Double?
+      var zones: [DrawGaugeZone] = []
       if let source, source.kind.readsValue {
         fraction = WidgetGauge.fraction(source: source, values: data.values)
+        if style == .zones { zones = WidgetGauge.zones(source: source, values: data.values) }
       } else {
         fraction = number(bind, item: item).flatMap { WidgetGauge.fraction(value: $0, min: 0, max: 1) }
       }
       return .gauge(
-        fraction: fraction, style: style, size: size, ink: ink(tint, item: item), center: center.map { resolve($0, item: item) })
-    case .sparkline(let bind, let tint, let size):
-      var points: [Double] = []
-      if case .series(let found)? = field(bind.contains(".") ? bind : bind + ".series", item: item) { points = found }
-      return .sparkline(points, ink: ink(tint, item: item), size: size)
+        fraction: fraction, look: DrawGaugeLook(style: style, marker: marker, zones: zones), size: size,
+        ink: ink(tint, item: item), center: center.map { resolve($0, item: item) })
+    case .sparkline(let bind, let tint, let size, let style):
+      return sparkline(bind, style: style, ink: ink(tint, item: item), size: size, item: item)
     case .image(let bind): return .image(data.pictures[bind])
     case .deviceTile(let bind):
       if bind == "$" { return item.map(WidgetDraw.tile) ?? .notice(WidgetFormatter.dash) }
@@ -350,6 +419,30 @@ public struct WidgetInterpreter {
       return timeline(of, ticks, from, to, now, size, item: item)
     case .unsupported: return .notice(WidgetText.unsupported(preferredLanguages: languages))
     }
+  }
+
+  /// A series drawn in a style. Fewer than two points is the dash notice (a refused read, a source that keeps no history):
+  /// a flat line at zero would read as a measurement. The extremes style marks the first lowest and the last highest point.
+  private func sparkline(_ bind: String, style: WidgetSparklineStyle, ink: DrawInk, size: WidgetSize, item: WidgetItem?) -> WidgetDraw {
+    let path = bind.contains(".") ? bind : bind + ".series"
+    guard case .series(let points)? = field(path, item: item), points.count >= 2 else { return .notice(WidgetFormatter.dash) }
+    var low: DrawExtreme?
+    var high: DrawExtreme?
+    if style == .extremes, let found = WidgetSeries.extremes(points) {
+      let key = path.split(separator: ".").first.map(String.init) ?? path
+      func mark(_ index: Int) -> DrawExtreme {
+        let text: String
+        if let value = data.values[key], let source = design.source(key) {
+          text = WidgetFormatter.bareNumber(points[index], like: value, format: source.format, locale: locale)
+        } else {
+          text = WidgetFormatter.number(points[index], precision: nil, locale: locale)
+        }
+        return DrawExtreme(index: index, text: text)
+      }
+      low = mark(found.low)
+      high = mark(found.high)
+    }
+    return .sparkline(DrawSparkline(points: points, style: style, low: low, high: high), ink: ink, size: size)
   }
 
   private func number(_ path: String?, item: WidgetItem?) -> Double? {

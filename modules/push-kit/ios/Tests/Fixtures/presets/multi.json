@@ -1,4 +1,4 @@
-{"version":2,"id":"p-multi","name":"House","families":["small","medium"],
+{"version":2,"place":"home","id":"p-multi","name":"House","families":["small","medium"],
  "sources":[{"key":"a","kind":"device","deviceId":101,"cap":"lock","label":"Door"},
             {"key":"b","kind":"device","deviceId":102,"path":"temperature","label":"Living","format":{"unit":"°C","precision":1}},
             {"key":"c","kind":"device","deviceId":104,"path":"humidity","label":"Humidity"}],

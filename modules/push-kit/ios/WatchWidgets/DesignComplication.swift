@@ -32,7 +32,7 @@ enum WatchDesigns {
   static func read() -> WidgetDesignRead? { WidgetDesignStore.appGroup()?.read() }
 
   /// Every design the phone sent that some face family can draw.
-  static func all() -> [WidgetDesign] { read()?.list?.designs ?? [] }
+  static func all() -> [WidgetDesign] { (read()?.list?.designs ?? []).filter { $0.place == .watch } }
 }
 
 struct WatchDesignQuery: EntityQuery {

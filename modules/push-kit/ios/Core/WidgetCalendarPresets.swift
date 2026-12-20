@@ -18,7 +18,7 @@ public enum WidgetCalendarPresets {
   /// The preset as the JSON document the hub stores.
   public static func document(id: String, name: String = "Calendar", options: WidgetCalendarOptions) -> String {
     """
-      {"version":2,"id":"\(id)","name":"\(name)",
+      {"version":2,"place":"home","id":"\(id)","name":"\(name)",
        "families":["small","medium","large","accessoryRectangular","accessoryCircular","accessoryInline"],
        "sources":[{"key":"cal","kind":"calendar","calendar":\(encode(options))}],
        "style":{"icon":"calendar"},"tap":"open-app",

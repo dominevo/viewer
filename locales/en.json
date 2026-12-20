@@ -5962,6 +5962,12 @@
       },
       "pickDesign": "Choose a widget",
       "createInApp": "Create a widget in the Dominevo app",
+      "trend": {
+        "m15": "{{delta}} vs 15 min ago",
+        "h1": "{{delta}} vs 1 h ago",
+        "h3": "{{delta}} vs 3 h ago",
+        "h24": "{{delta}} vs 24 h ago"
+      },
       "unsupported": "Not supported in this version",
       "state": {
         "on": "On",

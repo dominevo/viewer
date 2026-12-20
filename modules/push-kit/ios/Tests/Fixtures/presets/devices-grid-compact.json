@@ -191,6 +191,7 @@
   "style" : {
     "colorRole" : "primary"
   },
+  "place" : "home",
   "tap" : "open-app",
   "version" : 2
 }

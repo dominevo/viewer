@@ -460,7 +460,7 @@ struct WidgetDevicesWordsTests {
     case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return 1 + (children.map(depth).max() ?? 0)
     case .list(_, _, _, _, _, _, _, let item, let overflow, let empty):
       return 1 + ([item, overflow, empty].compactMap { $0 }.map(depth).max() ?? 0)
-    case .gauge(_, _, _, _, let center): return 1 + (center.map(depth) ?? 0)
+    case .gauge(_, _, _, _, let center, _): return 1 + (center.map(depth) ?? 0)
     case .button(_, _, let child): return 1 + depth(child)
     default: return 1
     }

@@ -10,7 +10,7 @@ private let en = ["en"]
 
 private func design(bind: String, source: String = #"{"key":"cal","kind":"calendar","calendar":{}}"#) throws -> WidgetDesign {
   let json = """
-    {"version":2,"id":"g","name":"G","families":["accessoryCircular"],"sources":[\(source)],"tap":"open-app",
+    {"version":2,"place":"home","id":"g","name":"G","families":["accessoryCircular"],"sources":[\(source)],"tap":"open-app",
      "sizes":{"accessoryCircular":{"kind":"list","of":"cal.items","axis":"row","limit":1,
        "item":{"kind":"gauge","bind":"\(bind)","style":"ring","size":"m","ink":"data"}}}}
     """

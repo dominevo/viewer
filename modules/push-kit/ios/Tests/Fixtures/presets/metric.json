@@ -1,4 +1,4 @@
-{"version":2,"id":"p-metric","name":"Hub CPU","families":["medium"],
+{"version":2,"place":"home","id":"p-metric","name":"Hub CPU","families":["medium"],
  "sources":[{"key":"cpu","kind":"node-metric","nodeId":"hub","metric":"cpu","format":{"unit":"%","precision":0}}],"style":{"icon":"cpu"},"tap":"open-app",
  "sizes":{
   "medium":{"kind":"column","pad":"m","space":"xs","children":[

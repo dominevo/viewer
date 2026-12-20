@@ -36,7 +36,10 @@ public enum WidgetWeight: String, Codable, Sendable { case regular, medium, semi
 public enum WidgetAxis: String, Codable, Sendable { case row, column }
 public enum WidgetAlign: String, Codable, Sendable { case start, center, end, baseline }
 public enum WidgetShape: String, Codable, Sendable { case rect, circle, capsule }
-public enum WidgetGaugeStyle: String, Codable, Sendable { case ring, bar }
+/// `ring` is the 270 degree arc (open at the bottom), `full` the closed 360 degree ring, `bar` a plain bar and `zones` a bar
+/// split at the range's thresholds with a knob at the value.
+public enum WidgetGaugeStyle: String, Codable, Sendable { case ring, bar, full, zones }
+public enum WidgetSparklineStyle: String, Codable, Sendable { case line, area, extremes, bars }
 public enum WidgetBackground: String, Codable, Sendable { case surface, accent, picture, none }
 
 /// The palette roles a node may be inked with, and the three inks that come from the data (`accent`: the design's role,
@@ -217,8 +220,9 @@ public indirect enum WidgetNode: Equatable, Sendable {
   case text(text: String?, bind: String?, style: WidgetTextStyle)
   case icon(key: String?, bind: String?, size: WidgetSize, ink: WidgetInk)
   case value(bind: String, unit: String?, size: WidgetSize, weight: WidgetWeight, ink: WidgetInk)
-  case gauge(bind: String, style: WidgetGaugeStyle, size: WidgetSize, ink: WidgetInk, center: WidgetNode?)
-  case sparkline(bind: String, ink: WidgetInk, size: WidgetSize)
+  /// `marker`: a dot at the end of the value arc (the arc styles).
+  case gauge(bind: String, style: WidgetGaugeStyle, size: WidgetSize, ink: WidgetInk, center: WidgetNode?, marker: Bool = false)
+  case sparkline(bind: String, ink: WidgetInk, size: WidgetSize, style: WidgetSparklineStyle = .line)
   case image(bind: String)
   case deviceTile(bind: String)
   /// `bind` is an item path to a `.command` field; a device action requires it, a calendar action has none.
@@ -236,7 +240,7 @@ public indirect enum WidgetNode: Equatable, Sendable {
   enum Key: String, CodingKey {
     case kind, children, space, align, cols, of, axis, limit, item, overflow, empty, text, bind, key, size, weight, ink, inkBind
     case lines, shrink, unit, style, center, action, child, pad, fill, fillBind, soft, outline, shape, grow, dimUnless
-    case ticks, from, to, now, stretch, fillIf, width, even, showIf
+    case ticks, from, to, now, stretch, fillIf, width, even, showIf, marker
   }
 }
 
@@ -296,13 +300,15 @@ extension WidgetNode: Decodable {
       }
       self = .gauge(
         bind: bind, style: container.token(.style, WidgetGaugeStyle.ring), size: container.token(.size, WidgetSize.m),
-        ink: container.token(.ink, WidgetInk.accent), center: node(.center))
+        ink: container.token(.ink, WidgetInk.accent), center: node(.center), marker: container.token(.marker, false))
     case "sparkline":
       guard let bind: String = container.optionalToken(.bind) else {
         self = .unsupported(kind)
         return
       }
-      self = .sparkline(bind: bind, ink: container.token(.ink, WidgetInk.accent), size: container.token(.size, WidgetSize.m))
+      self = .sparkline(
+        bind: bind, ink: container.token(.ink, WidgetInk.accent), size: container.token(.size, WidgetSize.m),
+        style: container.token(.style, WidgetSparklineStyle.line))
     case "image":
       guard let bind: String = container.optionalToken(.bind) else {
         self = .unsupported(kind)
@@ -404,9 +410,10 @@ extension WidgetNode {
         of: of, axis: axis, space: space, limit: limit, cols: cols, even: even, box: box, item: item,
         overflow: overflow?.clamp(depth: depth + 1, budget: &budget, report: &report),
         empty: empty?.clamp(depth: depth + 1, budget: &budget, report: &report))
-    case .gauge(let bind, let style, let size, let ink, let center):
+    case .gauge(let bind, let style, let size, let ink, let center, let marker):
       return .gauge(
-        bind: bind, style: style, size: size, ink: ink, center: center?.clamp(depth: depth + 1, budget: &budget, report: &report))
+        bind: bind, style: style, size: size, ink: ink, center: center?.clamp(depth: depth + 1, budget: &budget, report: &report),
+        marker: marker)
     case .button(let action, let bind, let child):
       guard let child = child.clamp(depth: depth + 1, budget: &budget, report: &report) else {
         Self.record(1, depth: depth + 1, &report)
@@ -423,7 +430,7 @@ extension WidgetNode {
     case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return 1 + children.reduce(0) { $0 + $1.count }
     case .list(_, _, _, _, _, _, _, let item, let overflow, let empty):
       return 1 + item.count + (overflow?.count ?? 0) + (empty?.count ?? 0)
-    case .gauge(_, _, _, _, let center): return 1 + (center?.count ?? 0)
+    case .gauge(_, _, _, _, let center, _): return 1 + (center?.count ?? 0)
     case .button(_, _, let child): return 1 + child.count
     default: return 1
     }
@@ -504,18 +511,20 @@ extension WidgetNode: Encodable {
       try container.encode(size, forKey: .size)
       try container.encode(weight, forKey: .weight)
       try container.encode(ink, forKey: .ink)
-    case .gauge(let bind, let style, let size, let ink, let center):
+    case .gauge(let bind, let style, let size, let ink, let center, let marker):
       try container.encode("gauge", forKey: .kind)
       try container.encode(bind, forKey: .bind)
       try container.encode(style, forKey: .style)
       try container.encode(size, forKey: .size)
       try container.encode(ink, forKey: .ink)
       try container.encodeIfPresent(center, forKey: .center)
-    case .sparkline(let bind, let ink, let size):
+      if marker { try container.encode(marker, forKey: .marker) }
+    case .sparkline(let bind, let ink, let size, let style):
       try container.encode("sparkline", forKey: .kind)
       try container.encode(bind, forKey: .bind)
       try container.encode(ink, forKey: .ink)
       try container.encode(size, forKey: .size)
+      if style != .line { try container.encode(style, forKey: .style) }
     case .image(let bind):
       try container.encode("image", forKey: .kind)
       try container.encode(bind, forKey: .bind)

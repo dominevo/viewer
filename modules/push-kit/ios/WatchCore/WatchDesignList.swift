@@ -11,8 +11,26 @@ public enum WatchDesignList {
   /// The WidgetKit kind of the design complication; the watch app reloads its timelines when a list arrives.
   public static let widgetKind = "DominevoWatchDesign"
 
-  /// A design a family of the face can draw: only a design that offers THAT family.
-  public static func fits(_ design: WidgetDesign, family: WidgetSizeClass) -> Bool { design.families.contains(family) }
+  /// A design a family of the face can draw: a watch design that offers THAT family and, on a round family, draws something
+  /// a round face can show (`roundLegible`).
+  public static func fits(_ design: WidgetDesign, family: WidgetSizeClass) -> Bool {
+    guard design.place == .watch, design.families.contains(family) else { return false }
+    guard centred(family) else { return true }
+    return design.tree(for: family).map(roundLegible) ?? false
+  }
+
+  /// What a circular or corner face can show: a plain value or icon, a gauge that is a ring or an arc, or a toggle. A bar, a
+  /// zones strip, a chart or anything laid out in rows is too small to read there, so such a tree is not offered.
+  static func roundLegible(_ node: WidgetNode) -> Bool {
+    switch node {
+    case .stack(_, _, _, _, let children): return children.allSatisfy(roundLegible)
+    case .spacer, .text, .icon, .value: return true
+    case .gauge(_, let style, _, _, let center, _):
+      return (style == .ring || style == .full) && (center.map(roundLegible) ?? true)
+    case .button(let action, _, let child): return action == .deviceRun && roundLegible(child)
+    default: return false
+    }
+  }
 
   /// The designs offered for a family, in the list's order.
   public static func fitting(_ designs: [WidgetDesign], family: WidgetSizeClass) -> [WidgetDesign] {

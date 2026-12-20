@@ -7,7 +7,7 @@ import Testing
 
 @Suite("Widget design pick")
 struct WidgetDesignPickTests {
-  private let v2 = #"{"version":2,"id":"d1","name":"One","families":["small"],"sources":[],"sizes":{"small":{"kind":"text","text":"ok"}}}"#
+  private let v2 = #"{"version":2,"place":"home","id":"d1","name":"One","families":["small"],"sources":[],"sizes":{"small":{"kind":"text","text":"ok"}}}"#
 
   private func tempDirectory() throws -> URL {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("design-pick-\(UUID().uuidString)")

@@ -101,6 +101,41 @@ public enum WidgetFormatter {
     let shown = unit.flatMap { WidgetUnits.convert(base, quantity: value.quantity, to: $0) } ?? base
     return number(shown, precision: format.precision ?? value.display?.precision, locale: locale)
   }
+
+  /// Another number in `value`'s own quantity (a range end, a series point; base unit in), formatted the way the value is.
+  public static func bareNumber(_ base: Double, like value: WidgetValue, format: WidgetFormat, locale: Locale = .current) -> String {
+    let shown = unit(value, format: format).flatMap { WidgetUnits.convert(base, quantity: value.quantity, to: $0) } ?? base
+    return number(shown, precision: format.precision ?? value.display?.precision, locale: locale)
+  }
+
+  /// A change of the value over a window, signed (`+0.8 °C`, `-1.5 °C`, `0 °C`): a difference converts by the unit's scale
+  /// alone, never its offset (a 1 °C step is 1.8 °F, not 33.8). A quantity without a table is shown as the hub sent it.
+  public static func change(_ delta: Double, like value: WidgetValue, format: WidgetFormat, locale: Locale = .current) -> String {
+    let unit = unit(value, format: format)
+    let shown = unit.flatMap { unit in
+      WidgetUnits.convert(delta, quantity: value.quantity, to: unit).flatMap { moved in
+        WidgetUnits.convert(0, quantity: value.quantity, to: unit).map { moved - $0 }
+      }
+    } ?? delta
+    let digits = number(shown, precision: format.precision ?? value.display?.precision, locale: locale)
+    let signed = shown > 0 && digits != dash && !digits.hasPrefix("-") ? "+\(digits)" : digits
+    return joined(signed, unit: unit)
+  }
+}
+
+public enum WidgetSeries {
+  /// The index of the lowest point (the FIRST when several are equal) and of the highest (the LAST). nil below two points:
+  /// one point has no extremes to mark.
+  public static func extremes(_ points: [Double]) -> (low: Int, high: Int)? {
+    guard points.count >= 2, points.allSatisfy(\.isFinite) else { return nil }
+    var low = 0
+    var high = 0
+    for (index, point) in points.enumerated() {
+      if point < points[low] { low = index }
+      if point >= points[high] { high = index }
+    }
+    return (low, high)
+  }
 }
 
 public enum WidgetGauge {
@@ -145,5 +180,31 @@ extension WidgetGauge {
       value: primary.number,
       min: bound(source.range?.min, read: read(source.range?.min), primary: primary, format: source.format),
       max: bound(source.range?.max, read: read(source.range?.max), primary: primary, format: source.format))
+  }
+
+  /// A range end in the BASE unit given everything read (a fixed number, or another source's reading).
+  public static func end(_ end: WidgetRangeEnd?, source: WidgetSource, values: [String: WidgetValue]) -> Double? {
+    guard let primary = values[source.key] else { return nil }
+    var read: WidgetValue?
+    if case .source(let key)? = end { read = values[key] }
+    return bound(end, read: read, primary: primary, format: source.format)
+  }
+
+  /// The most thresholds a zones gauge draws: three bands, from the palette's info, success and danger.
+  static let maxThresholds = 2
+
+  /// The bands of a zones gauge: the range split at the thresholds the operator picked. Empty (the gauge draws as a bar)
+  /// when there are none, more than the bands the palette has, or any end, threshold or the range itself cannot be read:
+  /// a guessed split would colour the value wrongly. A threshold outside the range sits on its edge; the order of the
+  /// thresholds does not matter.
+  public static func zones(source: WidgetSource, values: [String: WidgetValue]) -> [DrawGaugeZone] {
+    guard let ends = source.range?.zones, !ends.isEmpty, ends.count <= maxThresholds,
+      let low = end(source.range?.min, source: source, values: values), let high = end(source.range?.max, source: source, values: values)
+    else { return [] }
+    let cuts = ends.compactMap { fraction(value: end($0, source: source, values: values), min: low, max: high) }
+    guard cuts.count == ends.count else { return [] }
+    let edges = [0] + cuts.sorted() + [1]
+    let roles: [PaletteRole] = cuts.count == 2 ? [.info, .success, .danger] : [.success, .danger]
+    return roles.indices.map { DrawGaugeZone(from: edges[$0], to: edges[$0 + 1], role: roles[$0]) }
   }
 }

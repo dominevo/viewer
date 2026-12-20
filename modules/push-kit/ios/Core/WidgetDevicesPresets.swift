@@ -74,7 +74,7 @@ public enum WidgetDevicesPresets {
     let ids = options.deviceIds.map(String.init).joined(separator: ",")
     let name = options.title.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
     return """
-      {"version":2,"id":"devices-\(kind.rawValue)","name":"\(name)",
+      {"version":2,"place":"home","id":"devices-\(kind.rawValue)","name":"\(name)",
        "families":[\(families.map { "\"\($0.rawValue)\"" }.joined(separator: ","))],
        "sources":[{"key":"\(sourceKey)","kind":"device-tiles","deviceIds":[\(ids)],"limit":\(limit(kind, families, options))}],
        "style":{"colorRole":"\(options.accent.rawValue)"},"tap":"open-app",

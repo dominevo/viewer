@@ -11,10 +11,13 @@ public enum WatchDesignSync {
   /// The size classes a watch face draws.
   public static let families: Set<WidgetSizeClass> = [.accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner]
 
-  /// A design the watch can draw at least one family of.
-  public static func drawable(_ design: WidgetDesign) -> Bool { design.families.contains { families.contains($0) } }
+  /// A design made for the watch (`place`) that offers at least one family a face draws. The place decides, never the
+  /// families: a Lock Screen design offers the same accessory families and is not a complication.
+  public static func drawable(_ design: WidgetDesign) -> Bool {
+    design.place == .watch && design.families.contains { families.contains($0) }
+  }
 
-  /// What the phone sends: only the designs a watch face can draw (a Home Screen design means nothing there), in the
+  /// What the phone sends: only the designs placed on the watch (a Home Screen or Lock Screen design means nothing there), in the
   /// list's own order. The slot is not sent: the watch reads the hub with its own credential.
   public static func forWatch(_ list: WidgetDesignList) -> [WidgetDesign] { list.designs.filter(drawable) }
 

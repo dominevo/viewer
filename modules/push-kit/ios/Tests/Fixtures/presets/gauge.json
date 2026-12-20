@@ -1,4 +1,4 @@
-{"version":2,"id":"p-gauge","name":"Tank","families":["small","accessoryCircular"],
+{"version":2,"place":"home","id":"p-gauge","name":"Tank","families":["small","accessoryCircular"],
  "sources":[{"key":"main","kind":"device","deviceId":103,"path":"level","format":{"precision":0},"range":{"min":{"kind":"fixed","value":0},"max":{"kind":"source","key":"cap"}}},
             {"key":"cap","kind":"device","deviceId":103,"path":"capacity"}],
  "style":{"category":"sensor","icon":"droplet"},"tap":"open-device",

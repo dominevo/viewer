@@ -1,4 +1,4 @@
-{"version":2,"id":"p-device-state","name":"Front door","families":["small","accessoryCircular","accessoryRectangular","accessoryInline"],
+{"version":2,"place":"home","id":"p-device-state","name":"Front door","families":["small","accessoryCircular","accessoryRectangular","accessoryInline"],
  "sources":[{"key":"main","kind":"device","deviceId":101,"cap":"lock"}],"style":{"category":"lock","icon":"lock"},"tap":"primary-action",
  "sizes":{
   "small":{"kind":"column","pad":"m","space":"xs","children":[

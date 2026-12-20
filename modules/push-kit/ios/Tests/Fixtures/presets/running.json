@@ -1,4 +1,4 @@
-{"version":2,"id":"p-running","name":"Appliances","families":["medium"],
+{"version":2,"place":"home","id":"p-running","name":"Appliances","families":["medium"],
  "sources":[{"key":"run","kind":"running","deviceIds":[301,302],"limit":3}],"style":{"icon":"washing-machine"},"tap":"open-app",
  "sizes":{
   "medium":{"kind":"column","pad":"m","space":"s","children":[

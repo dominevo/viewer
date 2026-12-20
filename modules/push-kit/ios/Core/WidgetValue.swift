@@ -70,6 +70,19 @@ public enum WidgetValueReason: Equatable, Sendable, Codable {
   }
 }
 
+/// The change of a reading over a window: `delta` in the quantity's base unit, `from` the reading at the window's start.
+public struct WidgetValueTrend: Codable, Equatable, Sendable {
+  public let delta: Double
+  public let window: WidgetTrendWindow
+  public let from: Double
+
+  public init(delta: Double, window: WidgetTrendWindow, from: Double) {
+    self.delta = delta
+    self.window = window
+    self.from = from
+  }
+}
+
 public struct WidgetValue: Codable, Equatable, Sendable {
   public let value: WidgetScalar?
   public let quantity: String?
@@ -79,11 +92,15 @@ public struct WidgetValue: Codable, Equatable, Sendable {
   public let series: [Double]?
   /// What a `device.run` button bound to this value runs. The hub produces it; a command this build cannot read is absent.
   public let command: WidgetCommand?
+  /// How the value moved over the window the source asked (`trendWindow`). Absent when the hub did not answer one: a design
+  /// then draws no trend, never a zero change.
+  public let trend: WidgetValueTrend?
 
   public init(
     value: WidgetScalar?, quantity: String? = nil, display: WidgetValueDisplay? = nil, reason: WidgetValueReason? = nil,
-    series: [Double]? = nil, command: WidgetCommand? = nil
+    series: [Double]? = nil, command: WidgetCommand? = nil, trend: WidgetValueTrend? = nil
   ) {
+    self.trend = trend
     self.command = command
     self.series = series
     self.value = value
@@ -92,7 +109,7 @@ public struct WidgetValue: Codable, Equatable, Sendable {
     self.reason = reason
   }
 
-  private enum Key: String, CodingKey { case value, quantity, display, reason, series, command }
+  private enum Key: String, CodingKey { case value, quantity, display, reason, series, command, trend }
 
   /// Read as the synthesized decoder did, except `command`: one this build cannot read is dropped, never the reading.
   public init(from decoder: Decoder) throws {
@@ -105,11 +122,15 @@ public struct WidgetValue: Codable, Equatable, Sendable {
     // A slot in hub data is never believed: only the viewer stamps the hub a command was read from (`stamped(slot:)`).
     let decoded: WidgetCommand? = container.optionalToken(.command)
     command = decoded?.stamped(slot: nil)
+    // A trend this build cannot read (a window it does not know) is dropped, never the reading.
+    trend = container.optionalToken(.trend)
   }
 
   /// The same value, its command stamped with the hub it was read from.
   public func stamped(slot: String?) -> WidgetValue {
-    WidgetValue(value: value, quantity: quantity, display: display, reason: reason, series: series, command: command?.stamped(slot: slot))
+    WidgetValue(
+      value: value, quantity: quantity, display: display, reason: reason, series: series, command: command?.stamped(slot: slot),
+      trend: trend)
   }
 
   /// A read that produced nothing: drawn as "—", never as a zero.

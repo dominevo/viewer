@@ -41,7 +41,7 @@ struct WidgetCommandHandOverTests {
     let design = try JSONDecoder.widget().decode(
       WidgetDesign.self,
       from: Data(
-        #"{"version":2,"id":"t","name":"T","families":["medium"],"sources":[],"sizes":{"medium":{"kind":"list","of":"d.items","item":{"kind":"controls","bind":"$.controls","size":"s"}}}}"#.utf8))
+        #"{"version":2,"place":"home","id":"t","name":"T","families":["medium"],"sources":[],"sizes":{"medium":{"kind":"list","of":"d.items","item":{"kind":"controls","bind":"$.controls","size":"s"}}}}"#.utf8))
     let data = WidgetData(collections: ["d.items": [["controls": .controls([.buttons([off, on])])]]])
     let drawn = WidgetInterpreter(design: design, data: data, locale: Locale(identifier: "en_US"), languages: ["en"]).draw(.medium)
     func strips(_ node: WidgetDraw) -> [[DrawControlButton]] {

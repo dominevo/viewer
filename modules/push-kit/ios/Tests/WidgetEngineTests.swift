@@ -90,7 +90,7 @@ struct WidgetDocumentTests {
     case .stack(_, _, _, _, let children), .grid(_, _, _, let children): return children.contains(where: containsNotice)
     case .list(_, _, _, _, _, _, _, let item, let overflow, let empty):
       return [item, overflow, empty].compactMap { $0 }.contains(where: containsNotice)
-    case .gauge(_, _, _, _, let center): return center.map(containsNotice) ?? false
+    case .gauge(_, _, _, _, let center, _): return center.map(containsNotice) ?? false
     case .button(_, _, let child): return containsNotice(child)
     default: return false
     }
@@ -105,7 +105,7 @@ struct WidgetDocumentTests {
   @Test("an unknown node kind is a notice and an unknown source kind is tolerated")
   func unknownIsTolerated() throws {
     let json = """
-      {"version":2,"id":"x","name":"X","families":["small"],
+      {"version":2,"place":"home","id":"x","name":"X","families":["small"],
        "sources":[{"key":"a","kind":"hologram"},{"key":"b","kind":"device","deviceId":5}],
        "sizes":{"small":{"kind":"column","children":[{"kind":"teleporter"},{"kind":"text","text":"ok"}]}}}
       """
@@ -127,7 +127,7 @@ struct WidgetDocumentTests {
     for _ in 0..<12 { nested = #"{"kind":"column","children":["# + nested + "]}" }
     let wide = (0..<100).map { _ in #"{"kind":"text","text":"n"}"# }.joined(separator: ",")
     let json = """
-      {"version":2,"id":"x","name":"X","families":["small","medium"],"sources":[],
+      {"version":2,"place":"home","id":"x","name":"X","families":["small","medium"],"sources":[],
        "sizes":{"small":\(nested),"medium":{"kind":"column","children":[\(wide)]}}}
       """
     let design = try JSONDecoder().decode(WidgetDesign.self, from: Data(json.utf8))
@@ -320,10 +320,10 @@ struct WidgetSourceTests {
     #expect(texts(.stack(axis: .column, space: .none, align: .start, box: DrawBox(), children: refused)).contains(WidgetFormatter.dash))
   }
 
-  @Test("a sparkline node draws its series; a refusal draws an empty line and the dash")
+  @Test("a sparkline node draws its series; a refusal draws the dash")
   func sparkline() throws {
     let design = try JSONDecoder().decode(WidgetDesign.self, from: Data("""
-      {"version":2,"id":"p-spark","name":"Spark","families":["medium"],
+      {"version":2,"place":"home","id":"p-spark","name":"Spark","families":["medium"],
        "sources":[{"key":"cpu","kind":"node-metric","nodeId":"hub","metric":"cpu","format":{"unit":"%","precision":0}}],
        "sizes":{"medium":{"kind":"column","children":[
          {"kind":"value","bind":"cpu","size":"xl"},
@@ -331,10 +331,10 @@ struct WidgetSourceTests {
       """.utf8))
     let value = WidgetValue(value: .number(42), quantity: nil, series: [1, 5, 3])
     let ok = flatten(interpreter(design, WidgetData(values: ["cpu": value])).draw(.medium))
-    #expect(ok.contains(.sparkline([1, 5, 3], ink: .role(.primary), size: .l)))
+    #expect(ok.contains(.sparkline(DrawSparkline(points: [1, 5, 3]), ink: .role(.primary), size: .l)))
     #expect(texts(.stack(axis: .column, space: .none, align: .start, box: DrawBox(), children: ok)).contains("42%"))
     let refused = flatten(interpreter(design, WidgetData(values: ["cpu": .missing(.notVisible)])).draw(.medium))
-    #expect(refused.contains(.sparkline([], ink: .role(.primary), size: .l)))
+    #expect(!refused.contains { if case .sparkline = $0 { return true } else { return false } })
     #expect(texts(.stack(axis: .column, space: .none, align: .start, box: DrawBox(), children: refused)).contains(WidgetFormatter.dash))
   }
 

@@ -156,7 +156,7 @@ struct WidgetCalendarPresetTests {
 struct WidgetTimelineTests {
   private func design() throws -> WidgetDesign {
     let json = """
-      {"version":2,"id":"t","name":"T","families":["medium"],"sources":[],
+      {"version":2,"place":"home","id":"t","name":"T","families":["medium"],"sources":[],
        "sizes":{"medium":{"kind":"timeline","of":"t.items","ticks":"t.ticks","from":"t.from","to":"t.to","now":"t.now"}}}
       """
     return try JSONDecoder.widget().decode(WidgetDesign.self, from: Data(json.utf8))

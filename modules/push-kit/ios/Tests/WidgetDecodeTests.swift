@@ -9,7 +9,7 @@ import Testing
 @Suite("Widget decoding")
 struct WidgetDecodeTests {
   private let v1 = #"{"version":1,"id":"old","name":"Old","families":["small"],"template":"value","bindings":[]}"#
-  private let v2 = #"{"version":2,"id":"new","name":"New","families":["small"],"sources":[],"sizes":{"small":{"kind":"text","text":"ok"}}}"#
+  private let v2 = #"{"version":2,"place":"home","id":"new","name":"New","families":["small"],"sources":[],"sizes":{"small":{"kind":"text","text":"ok"}}}"#
 
   @Test("a list with one v1 and one v2 element keeps both: the v1 one draws the notice, the v2 one renders")
   func oneBadElementKeepsTheList() throws {
@@ -47,7 +47,7 @@ struct WidgetDecodeTests {
   func depthIsBoundedWhileDecoding() throws {
     var nested = #"{"kind":"text","text":"leaf"}"#
     for _ in 0..<100 { nested = #"{"kind":"column","children":["# + nested + "]}" }
-    let json = #"{"version":2,"id":"x","name":"X","families":["small"],"sources":[],"sizes":{"small":\#(nested)}}"#
+    let json = #"{"version":2,"place":"home","id":"x","name":"X","families":["small"],"sources":[],"sizes":{"small":\#(nested)}}"#
     let state = WidgetDecodeGuard()
     let decoder = JSONDecoder()
     decoder.userInfo[.widgetGuard] = state
@@ -61,7 +61,7 @@ struct WidgetDecodeTests {
   func nodeBudgetIsPerTree() throws {
     let wide = (0..<100).map { _ in #"{"kind":"text","text":"n"}"# }.joined(separator: ",")
     let tree = #"{"kind":"column","children":[\#(wide)]}"#
-    let json = #"{"version":2,"id":"x","name":"X","families":["small","medium"],"sources":[],"sizes":{"small":\#(tree),"medium":\#(tree)}}"#
+    let json = #"{"version":2,"place":"home","id":"x","name":"X","families":["small","medium"],"sources":[],"sizes":{"small":\#(tree),"medium":\#(tree)}}"#
     let state = WidgetDecodeGuard()
     let decoder = JSONDecoder()
     decoder.userInfo[.widgetGuard] = state
