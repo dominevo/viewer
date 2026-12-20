@@ -31,6 +31,20 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.178',
+    date: '2026-12-20',
+    notes: {
+      en: [
+        'Home screen widgets are drawn by one new engine; the calendar widget uses it too.',
+        'Widgets you design are checked against the hub before they are saved.',
+      ],
+      it: [
+        'I widget della schermata Home usano un nuovo motore unico, anche quello del calendario.',
+        'I widget che crei vengono verificati con l’hub prima di essere salvati.',
+      ],
+    },
+  },
+  {
     version: '0.1.177',
     date: '2026-12-20',
     notes: {
