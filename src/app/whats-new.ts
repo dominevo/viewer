@@ -31,6 +31,22 @@ export interface WhatsNewEntry {
 // i18n-ok: release notes carry their own `en` + `it` text per entry (typed, held by whats-new.spec.ts)
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '0.1.180',
+    date: '2026-12-20',
+    notes: {
+      en: [
+        'The calendar widget fills its space again and shows week numbers.',
+        'The calendar widget lists your hub calendars.',
+        'Rows no longer show a dash for a device whose state is unknown.',
+      ],
+      it: [
+        'Il widget calendario riempie di nuovo lo spazio e mostra i numeri di settimana.',
+        'Il widget calendario mostra i calendari dell’hub.',
+        'Le righe non mostrano più un trattino per un dispositivo con stato sconosciuto.',
+      ],
+    },
+  },
+  {
     version: '0.1.179',
     date: '2026-12-20',
     notes: {
